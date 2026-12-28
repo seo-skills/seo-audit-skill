@@ -2,7 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { countedUnder, defineRule, pass, warn } from '../define-rule.js';
 import { hasName } from '../a11y/button-name.js';
 import { isGenericAnchorText, isGenericLinkText } from '../generic-link-text.js';
-import { isInvisibleOnly, linkName, visibleText } from '../a11y/visible-text.js';
+import { isInvisibleOnly, linkName, shownText, visibleText } from '../a11y/visible-text.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
 import { counted, every } from '../count.js';
 
@@ -17,7 +17,7 @@ function imageAltByHref(context: AuditContext): Map<string, string> {
   const alts = new Map<string, string>();
   context.$('a[href]').each((_, el) => {
     const anchor = context.$(el);
-    if (visibleText(anchor.text())) return;
+    if (visibleText(shownText(context.$, el))) return;
     const alt = anchor
       .find('img[alt]')
       .map((_i, img) => context.$(img).attr('alt')?.trim() ?? '')
@@ -44,7 +44,7 @@ function namelessLinks(context: AuditContext): Map<string, string> {
   const issues = new Map<string, string>();
   $('a[href]').each((_, el) => {
     const link = $(el);
-    const invisible = isInvisibleOnly(link.text());
+    const invisible = isInvisibleOnly(shownText($, el));
     if (!invisible && link.find('img').length === 0) return;
     if (hasName($, el) || link.closest('[aria-hidden="true"], [hidden]').length > 0) return;
     try {

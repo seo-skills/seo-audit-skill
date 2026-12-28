@@ -65,16 +65,24 @@ export function hiddenByClass($: CheerioAPI, el: Element): 'stated' | 'named' | 
   return named ? 'named' : null;
 }
 
+/** What the source holds and a page with scripts on does not show: a lazy image's copy in `<noscript>` is markup, not words */
+const NOT_SHOWN = 'noscript, script, style, template';
+
+/** The text of an element as it is written, without what no visitor with scripts on meets */
+export function shownText($: CheerioAPI, el: Element, leaveOut = NOT_SHOWN): string {
+  const node = $(el);
+  if (node.find(leaveOut).length === 0) return node.text();
+  const copy = node.clone();
+  copy.find(leaveOut).remove();
+  return copy.text();
+}
+
 /**
  * The text of an element a screen reader reads: what `aria-hidden="true"`
  * takes out, such as the word an icon font draws its arrow with, is no name.
  */
 export function readText($: CheerioAPI, el: Element): string {
-  const node = $(el);
-  if (node.find('[aria-hidden="true"]').length === 0) return visibleText(node.text());
-  const copy = node.clone();
-  copy.find('[aria-hidden="true"]').remove();
-  return visibleText(copy.text());
+  return visibleText(shownText($, el, `[aria-hidden="true"], ${NOT_SHOWN}`));
 }
 
 /**
@@ -107,10 +115,11 @@ export function linkName($: CheerioAPI, el: Element): string {
   const label = visibleText(link.attr('aria-label'));
   if (label) return label;
   for (const id of (link.attr('aria-labelledby') ?? '').split(/\s+/).filter(Boolean)) {
-    const text = visibleText($(`[id="${quoted(id)}"]`).first().text());
+    const target = $(`[id="${quoted(id)}"]`).get(0) as Element | undefined;
+    const text = target ? visibleText(shownText($, target)) : '';
     if (text) return text;
   }
-  const text = visibleText(link.text());
+  const text = visibleText(shownText($, el));
   if (text) return text;
   const inside = link
     .find('img[alt], [aria-label]')

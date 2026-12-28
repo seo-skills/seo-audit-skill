@@ -51,9 +51,9 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'perf-render-blocking': 'Add async/defer to scripts; use media queries for non-critical CSS',
   'perf-lazy-above-fold': 'Remove loading="lazy" from above-fold images; add fetchpriority="high"',
   'perf-lcp-hints':
-    'Put the LCP image in the HTML as an <img> (or preload it with <link rel="preload" as="image">), never lazy-load it, and give it fetchpriority="high"',
+    'Put the LCP image in the HTML as an <img> (or preload it with <link rel="preload" as="image">), never lazy-load it, and give it fetchpriority="high"; for a CSS background or a video poster, put fetchpriority="high" on the preload',
   'perf-lcp-subparts':
-    'Work on the part named: a slow server for time to first byte; an image found late (put it in the HTML or preload it) for load delay; a large file (resize, compress, serve from a CDN) for load time; render-blocking CSS or scripts for render delay',
+    'Work on the part named: a slow connection or server for time to first byte; an image found late (put it in the HTML or preload it) for load delay; a large file (resize, compress, serve from a CDN) for load time; render-blocking CSS or scripts for render delay',
   'perf-download-weight':
     'Cut what the page downloads: compress and resize images, split or drop unused JavaScript, and keep the HTML and each script or stylesheet under 2 MB decoded so Googlebot reads all of it',
   'perf-private-static-cache':
@@ -271,9 +271,9 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
 
   // ============ JavaScript Rendering (16 rules) ============
   'js-rendered-title': 'Ensure the page title is present in raw HTML, not only injected by JavaScript',
-  'js-rendered-description': 'Include meta description in server-rendered HTML; don\'t rely solely on JavaScript to inject it',
+  'js-rendered-description': 'Keep the meta description when the page renders: a script removes or empties the one the HTML has',
   'js-rendered-h1': 'Include H1 heading in server-rendered HTML for faster indexing; don\'t rely solely on client-side rendering',
-  'js-rendered-canonical': 'Include canonical tag in server-rendered HTML; JavaScript-injected canonicals may be missed by crawlers',
+  'js-rendered-canonical': 'Keep the canonical tag when the page renders: a script removes or empties the one the HTML has',
   'js-canonical-mismatch': 'Fix canonical URL mismatch between raw HTML and rendered DOM; ensure they agree on the preferred URL',
   'js-noindex-mismatch': 'Fix noindex mismatch between raw and rendered HTML; JavaScript should not add or remove noindex directives',
   'js-title-modified': 'Avoid JavaScript that modifies the title tag after page load; search engines may use the original title',
@@ -285,7 +285,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'js-ssr-check': 'Implement server-side rendering (SSR) or static generation for important content pages',
   'js-console-errors': 'Fix uncaught JavaScript errors; a halted script never writes the content or tags it was responsible for',
   'js-document-write': 'Replace document.write() with DOM manipulation methods; it blocks the HTML parser and harms rendering',
-  'js-failed-requests': 'Fix failing script and stylesheet requests; resources that never load cannot render their content',
+  'js-failed-requests': 'Fix the requests listed: a script, stylesheet or data request that never loads cannot render its content, and a font that does not load leaves the text in a fallback font',
 
   // ============ Accessibility (31 rules) ============
   'a11y-aria-labels': 'Add aria-label or visible text to interactive elements for screen readers',

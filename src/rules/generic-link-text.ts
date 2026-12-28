@@ -1,3 +1,6 @@
+import type { AuditContext } from '../types.js';
+import { baseUrlOf, finalUrlOf } from '../crawler/url-filter.js';
+import { pagesOfOneList } from '../pages/indexability.js';
 import { foldAccents } from './eeat/fold-accents.js';
 
 /**
@@ -75,6 +78,21 @@ const SITE_WORDS = [
 ];
 
 /**
+ * The generic words that can be what a page is called: the documentation of a
+ * `Link` component, of the `details` element or of the language Go. "More",
+ * "here" and "continue" point somewhere and name nothing.
+ */
+const CAN_BE_A_NAME = [
+  'link', 'info', 'details', 'go', 'this',
+  'bağlantı', 'detay', 'detaylar', 'ayrıntılar',
+  'einzelheiten',
+  'détails', 'lien',
+  'detalles', 'enlace',
+  'dettagli',
+  'detalhes',
+];
+
+/**
  * A text as the lists compare it: case, accents, spaces, soft hyphens and
  * closing dots aside. Turkish `I` and `ı` read as `i`, as does `İ`, and `ß`
  * as `ss`, so capitals match whichever language's rules made them.
@@ -91,6 +109,7 @@ function fold(text: string): string {
 const setOf = (...lists: ReadonlyArray<readonly string[]>): ReadonlySet<string> => new Set(lists.flat().map(fold));
 const linkTexts = setOf(...Object.values(GENERIC), OUT_OF_CONTEXT);
 const anchorTexts = setOf(...Object.values(GENERIC), SITE_WORDS);
+const names = setOf(CAN_BE_A_NAME, OUT_OF_CONTEXT);
 
 /** Whether a link's whole text says nothing to a reader who hears it on its own */
 export function isGenericLinkText(text: string): boolean {
@@ -100,4 +119,41 @@ export function isGenericLinkText(text: string): boolean {
 /** Whether a link's whole text says nothing to a search engine about the page it leads to */
 export function isGenericAnchorText(text: string): boolean {
   return anchorTexts.has(fold(text));
+}
+
+/** The last part of an address's path as `fold` writes it: `/prop-types/link.html` is `link` */
+function lastSegment(url: string): string {
+  const segment = new URL(url).pathname.replace(/\/+$/, '').split('/').at(-1) ?? '';
+  try {
+    return fold(decodeURIComponent(segment).replace(/\.(?:html?|php|aspx?)$/i, '').replace(/[-_+]/g, ' '));
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Whether a generic word is the right one for this link after all: it is the
+ * name of the page it leads to ("Link" on `/prop-types/link`), or it turns
+ * the pages of the list it stands on ("Weiter" on `?page=2`). A word that
+ * leads to several addresses here (`/a/details`, `/b/details`) names none.
+ */
+export function genericTextFits(context: AuditContext, text: string, href: string): boolean {
+  let to: string;
+  try {
+    to = new URL(href, baseUrlOf(context)).href;
+  } catch {
+    return false;
+  }
+  if (pagesOfOneList(to, finalUrlOf(context))) return true;
+  const word = fold(text);
+  if (!names.has(word) || lastSegment(to) !== word) return false;
+  const { $ } = context;
+  return $('a[href]').toArray().every((el) => {
+    if (fold($(el).text()) !== word) return true;
+    try {
+      return new URL($(el).attr('href')!, baseUrlOf(context)).href.replace(/#.*$/, '') === to.replace(/#.*$/, '');
+    } catch {
+      return true;
+    }
+  });
 }

@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { countedUnder, defineRule, pass, warn } from '../define-rule.js';
 import { hasName } from '../a11y/button-name.js';
-import { isGenericAnchorText, isGenericLinkText } from '../generic-link-text.js';
+import { genericTextFits, isGenericAnchorText, isGenericLinkText } from '../generic-link-text.js';
 import { isInvisibleOnly, linkName, shownText, visibleText } from '../a11y/visible-text.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
 import { counted, every } from '../count.js';
@@ -116,7 +116,7 @@ export const anchorTextRule = defineRule({
       }
 
       // Check for non-descriptive patterns
-      if (isGenericAnchorText(text) && !permalinks.has(text)) {
+      if (isGenericAnchorText(text) && !permalinks.has(text) && !genericTextFits(context, text, link.href)) {
         issues.push({
           href: link.href,
           text: link.text,

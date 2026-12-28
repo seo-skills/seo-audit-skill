@@ -259,6 +259,25 @@ export function pageNumberInUrl(url: string, params = PAGE_PARAMS): Required<Omi
   return PAGE_WORDS.has(word) ? { label: `/${word}/N`, method: 'path', pageNumber: path.number } : undefined;
 }
 
+/** An address without the page number it states; `/blog/page/2` and `/blog?page=2` are `/blog` */
+function withoutPageNumber(url: string): { list: string; numbered: boolean } {
+  const at = new URL(url);
+  // `?p=12` is a post in WordPress as often as a page number
+  const page = pageNumberInUrl(url, PAGE_PARAMS.filter(({ name }) => name !== 'p'));
+  let path = barePath(at);
+  if (page?.method === 'path') path = numberedPath(at)!.series.replace(/\/[^/]*$/, '');
+  else if (page) for (const name of [...at.searchParams.keys()]) if (name.toLowerCase() === page.method) at.searchParams.delete(name);
+  at.searchParams.sort();
+  return { list: `${at.host}${path}?${at.searchParams}`, numbered: page !== undefined };
+}
+
+/** Whether two addresses are pages of one list: the same apart from the page number at least one of them states */
+export function pagesOfOneList(a: string, b: string): boolean {
+  if (!parsed(a) || !parsed(b)) return false;
+  const [one, other] = [withoutPageNumber(a), withoutPageNumber(b)];
+  return (one.numbered || other.numbered) && one.list === other.list;
+}
+
 /**
  * Whether a page belongs to a paginated series, and which page of it the URL
  * says it is. The one definition of "paginated": every check that asks reads

@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { countedUnder, defineRule, pass, warn, fail } from '../define-rule.js';
-import { isGenericLinkText } from '../generic-link-text.js';
+import { genericTextFits, isGenericLinkText } from '../generic-link-text.js';
 import { NOT_ON_PAGE, hiddenByClass, isInvisibleOnly, linkName, shownText } from './visible-text.js';
 import { agree, counted } from '../count.js';
 
@@ -39,6 +39,9 @@ const MIN_LINK_LENGTH = 2;
  * - URLs as link text
  * - Text made only of invisible characters, such as a zero-width space
  *
+ * A generic word that fits its link is left alone (`genericTextFits`): the name
+ * of the page it leads to, or the next page of the list.
+ *
  * The same text on links to different pages is a11y-identical-links-purpose's
  * finding, and an empty link is a11y-aria-labels'.
  */
@@ -59,7 +62,8 @@ export const linkTextRule = defineRule({
     $('a[href]').each((_, el) => {
       const $el = $(el);
       const href = $el.attr('href') || '';
-      const text = linkName($, el).toLowerCase();
+      const name = linkName($, el);
+      const text = name.toLowerCase();
 
       // Skip anchor links and javascript
       if (href.startsWith('#') || href.startsWith('javascript:')) {
@@ -70,7 +74,7 @@ export const linkTextRule = defineRule({
 
       // A link with no name at all is a11y-aria-labels' finding, and a page
       // number ("2") or "X" for the network is as short as it should be
-      if (text.length < MIN_LINK_LENGTH) {
+      if (name.length < MIN_LINK_LENGTH) {
         // Text that draws nothing looks like a name in the source and is none
         if (!text && isInvisibleOnly(shownText($, el)) && $el.closest('[aria-hidden="true"], [hidden]').length === 0) {
           genericLinks.push({ text: '', href: href.slice(0, 50), issue: INVISIBLE_ONLY });
@@ -81,12 +85,12 @@ export const linkTextRule = defineRule({
       }
 
       // Check for generic patterns
-      if (isGenericLinkText(text) && !isTagName(href, text)) {
+      if (isGenericLinkText(text) && !isTagName(href, text) && !genericTextFits(context, text, href)) {
         // Check for aria-label that provides context
         const ariaLabel = $el.attr('aria-label')?.trim();
         if (!ariaLabel) {
           genericLinks.push({
-            text,
+            text: name,
             href: href.slice(0, 50),
             issue: 'Generic link text - not descriptive',
           });
@@ -96,7 +100,7 @@ export const linkTextRule = defineRule({
       // Check for URL as link text
       if (/^https?:\/\//i.test(text) || /^www\./i.test(text)) {
         genericLinks.push({
-          text: text.slice(0, 40),
+          text: name.slice(0, 40),
           href: href.slice(0, 50),
           issue: 'URL used as link text',
         });

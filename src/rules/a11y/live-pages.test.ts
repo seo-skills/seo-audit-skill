@@ -8,6 +8,7 @@ import type { AuditRule } from '../../types.js';
 import { ariaLabelsRule } from './aria-labels.js';
 import { buttonNameRule } from './button-name.js';
 import { identicalLinksPurposeRule } from './identical-links-purpose.js';
+import { linkTextRule } from './link-text.js';
 import { anchorTextRule } from '../links/anchor-text.js';
 
 type Case = [what: string, rule: AuditRule, html: string, status: string, message?: RegExp, url?: string];
@@ -18,6 +19,8 @@ const check = (cases: Case[]) =>
     expect(result.status, result.message).toBe(status);
     if (message) expect(result.message).toMatch(message);
   });
+
+const detailsOf = async (rule: AuditRule, html: string) => (await rule.run(createTestContext(html))).details as Record<string, unknown>;
 
 /** A lazy image and the copy of it that stands in <noscript> */
 const lazy = (alt: string, file: string) => `<img alt="${alt}" src="data:,"><noscript><img alt="${alt}" src="/${file}"></noscript>`;
@@ -35,5 +38,32 @@ describe('names without what <noscript> holds', () => {
     const link = { href: 'https://example.com/story', text: '', isInternal: true, isNoFollow: false };
     const result = await anchorTextRule.run(createTestContext(`<a href="/story">${lazy('Our story', 's.jpg')}</a>`, { links: [link] }));
     expect(result.message).toBe('The 1 link has descriptive anchor text');
+  });
+});
+
+describe('generic words that fit their link', () => {
+  const pager = (word: string) => `<nav><a href="/themes?size=l&page=2">2</a><a href="/themes?page=2&size=l">${word}</a></nav>`;
+  check([
+    ['the page of a component called Link', linkTextRule, '<a href="/prop-types/link">Link</a>', 'pass'],
+    ['a link called Link to another page', linkTextRule, '<a href="/prop-types/list">Link</a>', 'warn'],
+    ['"Details" of two things', linkTextRule, '<a href="/a/details">Details</a><a href="/b/details">Details</a>', 'warn', /^Found 2 /],
+    ['"More" on a page called more', linkTextRule, '<a href="/more">More</a>', 'warn'],
+    ['"Read more" on a page called read-more', linkTextRule, '<a href="/read-more">Read more</a>', 'warn'],
+    ['the next page of a list', linkTextRule, pager('Weiter'), 'pass', undefined, 'https://example.com/themes?size=l'],
+    ['the first page, from the second', linkTextRule, '<a href="/blog/">Continue</a>', 'pass', undefined, 'https://example.com/blog/page/2/'],
+    ['the second page of another list', linkTextRule, pager('Weiter'), 'warn', undefined, 'https://example.com/apps?size=l'],
+    ['a post whose address is a number', linkTextRule, '<a href="/?p=12">Read more</a>', 'warn'],
+    ['a generic text, as it is written', linkTextRule, '<a href="/contact">Daha Fazla Bilgi</a>', 'warn'],
+  ]);
+
+  it('quotes a text as the page writes it', async () => {
+    expect((await detailsOf(linkTextRule, '<a href="/contact">Daha Fazla Bilgi</a>')).issues).toEqual(['"Daha Fazla Bilgi" - Generic link text - not descriptive']);
+  });
+
+  it('agrees with links-anchor-text', async () => {
+    const link = (path: string) => ({ href: `https://example.com${path}`, text: 'Link', isInternal: true, isNoFollow: false });
+    const run = async (path: string) => anchorTextRule.run(createTestContext(`<a href="${path}">Link</a>`, { links: [link(path)] }));
+    expect((await run('/prop-types/link')).status).toBe('pass');
+    expect((await run('/prop-types/list')).status).toBe('not-measured');
   });
 });

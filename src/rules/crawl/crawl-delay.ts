@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { counted } from '../count.js';
+import { RobotsMatcher } from '../../crawler/robots.js';
 
 /**
  * Threshold in seconds above which crawl-delay is considered excessive
@@ -8,47 +9,17 @@ import { counted } from '../count.js';
 const EXCESSIVE_DELAY_THRESHOLD = 10;
 
 /**
- * Parse Crawl-delay value from robots.txt content for relevant user-agents
+ * The longest Crawl-delay a search engine is given, each read from the group it
+ * obeys: its own, or else `*`. `*` comes first, so that a delay it sets is
+ * named after it and not after an engine that only falls back to it.
  */
-function parseCrawlDelay(content: string): { delay: number | null; userAgent: string | null } {
-  const lines = content.split('\n').map((line) => line.trim());
-
-  let inRelevantUserAgent = false;
-  let sawAnyUserAgent = false;
-  let currentUserAgent: string | null = null;
-
-  for (const line of lines) {
-    if (line.startsWith('#') || !line) {
-      continue;
-    }
-
-    const colonIndex = line.indexOf(':');
-    if (colonIndex === -1) continue;
-
-    const directive = line.substring(0, colonIndex).trim().toLowerCase();
-    const value = line.substring(colonIndex + 1).trim();
-
-    if (directive === 'user-agent') {
-      sawAnyUserAgent = true;
-      const isRelevant =
-        value === '*' ||
-        value.toLowerCase().includes('googlebot') ||
-        value.toLowerCase().includes('bingbot');
-      if (isRelevant) {
-        inRelevantUserAgent = true;
-        currentUserAgent = value;
-      } else {
-        inRelevantUserAgent = false;
-      }
-    } else if ((inRelevantUserAgent || !sawAnyUserAgent) && directive === 'crawl-delay') {
-      const delay = parseFloat(value);
-      if (!Number.isNaN(delay) && delay >= 0) {
-        return { delay, userAgent: currentUserAgent || '*' };
-      }
-    }
+function longestCrawlDelay(content: string): { delay: number | null; userAgent: string | null } {
+  let longest: { delay: number | null; userAgent: string | null } = { delay: null, userAgent: null };
+  for (const userAgent of ['*', 'Googlebot', 'Bingbot']) {
+    const delay = new RobotsMatcher(content, userAgent).crawlDelaySeconds;
+    if (delay !== undefined && delay > (longest.delay ?? -1)) longest = { delay, userAgent };
   }
-
-  return { delay: null, userAgent: null };
+  return longest;
 }
 
 /**
@@ -76,7 +47,7 @@ export const crawlDelayRule = defineRule({
       );
     }
 
-    const { delay, userAgent } = parseCrawlDelay(robotsTxtContent);
+    const { delay, userAgent } = longestCrawlDelay(robotsTxtContent);
 
     if (delay === null) {
       return pass(

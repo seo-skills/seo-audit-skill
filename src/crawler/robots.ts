@@ -18,7 +18,7 @@ import type { RobotsSnapshot, RobotsTxtOutcome, UrlRequester } from '../types.js
 export type { RobotsSnapshot, RobotsTxtOutcome } from '../types.js';
 
 /** One Allow or Disallow rule within a group. */
-interface RobotsRule {
+export interface RobotsRule {
   /** True for Allow, false for Disallow */
   allow: boolean;
   /** The raw path pattern, which may contain * and $ */
@@ -123,7 +123,8 @@ export function parseRobotsTxt(content: string): RobotsGroup[] {
  * Built once per crawl from the site's robots.txt.
  */
 export class RobotsMatcher {
-  private readonly rules: RobotsRule[];
+  /** The rules of the governing group, in file order */
+  readonly rules: readonly RobotsRule[];
   /** The governing group's `Crawl-delay`, in seconds, when it declares one */
   readonly crawlDelaySeconds: number | undefined;
 

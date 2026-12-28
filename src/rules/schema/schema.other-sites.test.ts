@@ -176,6 +176,13 @@ describe('schema-entity-conflict', () => {
 });
 
 describe('schema-article', () => {
+  it('counts a node of two types once', async () => {
+    const node = { '@type': ['Article', 'TechArticle'], headline: 'H' };
+    const result = await run('schema-article', doc(node));
+    expect(result.details).toMatchObject({ articlesFound: 1, warnings: ['Article: missing recommended fields: author, datePublished, dateModified, image'] });
+    expect((await run('schema-article', doc([node, { '@type': 'Article' }]))).details?.articlesFound).toBe(2);
+  });
+
   it('warns on a bare Article scope around a terms page (mozilla.org)', async () => {
     const result = await run('schema-article', '<main itemscope itemtype="http://schema.org/Article"><h1>Terms</h1></main>');
     expect(result.status).toBe('warn');

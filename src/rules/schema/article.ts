@@ -59,7 +59,9 @@ export const structuredDataArticleRule = defineRule({
   category: 'schema',
   weight: 12,
   run: async (context: AuditContext) => {
-    const found = findItemsByType(context, ARTICLE_TYPES);
+    const items = findItemsByType(context, ARTICLE_TYPES);
+    // A node with two of these types is one article
+    const found = items.filter((item, i) => items.findIndex((other) => other.data === item.data) === i);
     const articles = found.filter((article) => !isOfAnotherPage(article, context));
 
     if (articles.length === 0 && found.length > 0) {
@@ -114,7 +116,7 @@ export const structuredDataArticleRule = defineRule({
       `${every(articles.length, 'Article schema')} ${articles.length === 1 ? 'has its' : 'have their'} recommended fields`,
       {
         articlesFound: articles.length,
-        articleTypes: articles.map((a) => a.type),
+        articleTypes: items.filter((item) => articles.some((a) => a.data === item.data)).map((item) => item.type),
       }
     );
   },

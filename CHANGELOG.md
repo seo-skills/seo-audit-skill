@@ -2141,6 +2141,8 @@ scoring model stays 11.
   measured.
 - **`schema-video`** warns of an `embedUrl` that is a YouTube watch page (`youtu.be/…`,
   `youtube.com/watch`) and not the player: 19 pages of a live site.
+- **`schema-article`** lists an article with two types, such as `Article` and
+  `TechArticle`, once. It was counted as two, with the same missing fields twice.
 
 ### Security
 

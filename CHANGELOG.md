@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [9.0.0] - 2026-12-26
+## [9.0.0] - 2026-12-28
 
 Everything since 8.1.0, the last version on npm. A version 8.1.1 was tagged
 in the repository on 2026-12-20 but never published to npm; its changes are
@@ -28,7 +28,7 @@ steps during development; only the last step ships.
   continue after an interruption (`--resume`).
 - **A crawl can cover a whole domain** (`--include-subdomains`, off by default)
   and audits the pages only the sitemap lists (on by default).
-- **Fewer false alarms.** Findings from a crawl of four live sites were checked
+- **Fewer false alarms.** Findings from crawls of fifteen live sites were checked
   against the pages themselves, and thresholds against public sources.
 - **18 new rules**, all advisory: 416 rules in all, none removed.
 - **A render measures more**: which element is the LCP and why it is slow, what
@@ -1488,6 +1488,432 @@ and so did the page snapshot and the duplicate checks.
   A crawl requests such a page once, not once per spelling.
 - **`url-stop-words`** reads `HTML` as one word, not four letters, and IT or WHO in a
   mixed-case path as a name.
+
+#### Checked on eleven more sites
+
+620 pages of eleven sites were crawled: shops, news, documentation, a public health
+body, a charity and pages drawn by JavaScript. A sample of
+their findings was judged against the stored pages: 18.0% were false alarms on the first
+seven sites, before these changes, and 15.8% on four sites the first changes were not
+made for. What those four showed was then fixed too, and is not in that count. The
+scoring model stays 11.
+
+**Titles, addresses, share tags and languages**
+
+- A page that is only an instant refresh ("Redirecting") is no longer asked for a title,
+  description, H1, canonical, viewport, favicon, `lang`, share tags or social profiles.
+  `redirect-meta-refresh` and `redirect-http-refresh` report the redirect.
+- `/tag/x/page/1` counts as the first page of its series, so its title, H1, share text and
+  content are compared with other pages. `/page/2` and on, and every `?page=N`, are left
+  out as before.
+- `social-og-image-reachable`: an image 1200 pixels wide or more with a card's shape
+  passes; 1200×628 and 1200×600 were called not sharp.
+- `social-twitter-card` reads a card declared with `property=`, as X does.
+  `social-twitter-attribute` still reports the attribute.
+- `social-share-buttons` looks for buttons: the share part of a photo lightbox, sprite
+  icons and headings no longer count as a widget. A hidden or empty share element is not
+  measured. It counts every LinkedIn share address, no longer takes a WhatsApp chat link
+  for a share link, and does not ask WordPress pages (as opposed to posts) for buttons.
+- `social-profiles` also reads short YouTube addresses, YouTube subscribe links, Telegram,
+  Medium, regional hosts, links with a query, and `sameAs` inside an `@graph`.
+- `url-slug-keywords`: `/gb/en/`, `/index.html` and the like are homepages and need no
+  keyword.
+- `url-stop-words`: the suggested address keeps its folders.
+- `url-stop-words` no longer counts the name of the site ("who" on who.int) or a folder
+  named by one word (`/about/`) as filler.
+- `social-profiles` counts the follow button of X (`intent/follow?screen_name=`).
+- `i18n-hreflang-conflicting`: one URL for several regions of a language (`en` and
+  `en-IE`) is allowed, as Google documents, and is listed as `sharedUrls`. One code with
+  several URLs, and one URL for two languages, still fail.
+- `core-robots-meta` warns about a directive written as two words (`no index, no follow`),
+  which search engines ignore.
+- `i18n-hreflang` no longer warns about a missing `x-default`, which Google calls
+  optional. `i18n-hreflang-x-default` still says whether there is one.
+- `i18n-hreflang-to-redirect` finds targets that the crawl or its link checks saw
+  redirect, and says where they lead. Before, most of them passed.
+- `core-canonical-loop` says when the canonical redirects, back to the page or to another
+  URL.
+- `core-robots-meta` passes `noarchive`: it hides a cached copy and does not keep a page
+  out of search.
+- `core-h1-present` reads the alt text of a logo, or an ARIA label, as the text of the H1.
+- `url-parameters`, `url-length` and `url-slug-keywords` judge the canonical address when
+  it is on the same site, and are not measured on a noindex page. The length and parameter
+  count kept for the page are still those of its own URL.
+- `url-uppercase` accepts language folders such as `/en-US/` and `/zh-Hant/`.
+- `url-stop-words` leaves short names such as `/who-we-are` and `/what-we-do` alone.
+- `social-profiles` leaves out the accounts in an author's bio, and finds the site's own
+  links outside the header and footer.
+- `social-duplicate-og` does not compare a page with its own language versions.
+- A page that only sends the browser on is asked nothing by any rule about its content;
+  one list of those rules serves the whole engine.
+
+**Content, E-E-A-T, AI readiness and legal**
+
+- The text of a page no longer includes menus, sidebars, footers, cookie banners and
+  comment forms built from plain `div`s. Word count, near-duplicate checks and the rules
+  below read the page's own text, so some thin pages are now reported that their menus had
+  hidden.
+- `content-word-count`, `content-thin-vs-site`, `geo-content-structure` and others do not
+  judge a page that forwards at once. A page whose text only JavaScript writes is not
+  measured without a render instead of being called thin.
+- `content-reading-level` scores sentences only. A page that lists other pages, or is
+  mostly labels or tables, is not measured.
+- `content-keyword-stuffing` skips code, counts a label repeated on every card once, and
+  on a list reads only the text about the list.
+- `content-article-links` leaves out related-article cards, links within the page and
+  indexes.
+- `content-heading-unique` and `content-heading-hierarchy` ignore headings in menus and
+  sidebars, and the desktop and mobile copies of one heading.
+- `content-hidden-text`, `content-title-pattern`, `content-date-agreement` and
+  `content-stale-copyright` have fewer false alarms: more title separators, "since" years,
+  and an owner written between © and the year.
+- A short WordPress page that an SEO plugin marks `Article` is no longer treated as an
+  article.
+- `eeat-author-byline` and `eeat-author-expertise` ask articles only; product reviewers
+  and commenters are not authors.
+- `eeat-affiliate-disclosure`: sponsored links to the site's own pages are not affiliate
+  links, and disclosures in seven languages are recognised.
+- `eeat-physical-address` no longer takes the word "store" for a shop.
+- `eeat-about-page`, `eeat-contact-page`, `eeat-terms-of-service`, `eeat-citations`,
+  `eeat-content-dates`, `eeat-trust-signals` and `eeat-ymyl-detection` read more ways of
+  naming these pages and signals, and fewer unrelated words.
+- `geo-schema-drift` has fewer false alarms on text the page shows in another form.
+- `geo-llms-txt` checks that an `llms.txt` the page references on its own site is really
+  there.
+- `legal-cookie-consent`: a page that loads trackers and shows no banner in its HTML is
+  not measured without a render when a tag manager or another script may add one. It warns
+  when nothing could, or when the rendered page has none. It recognises more consent
+  services, also ones an inline script loads, and no longer takes the "save my name" box
+  of a WordPress comment form for a banner.
+- `geo-ai-bot-access` and `geo-content-signals` read robots.txt with the crawl's own
+  reader: several `User-agent` lines share a group, and a crawler with a group of its own
+  does not read the one for `*`.
+- The header of an article or a section counts as its content; the site's header does not.
+- `content-duplicate-near`, `content-thin-vs-site` and `content-word-count` do not judge a
+  list that a script fills from a template.
+- `content-hidden-text` leaves out closed menu panels in the site header and the full
+  wording of a shortened title.
+- `eeat-disclaimers` no longer asks news for a disclaimer. `eeat-editorial-policy` takes
+  "Ethics" for a policy only on articles, and `eeat-terms-of-service` skips the terms of
+  one section.
+- `geo-semantic-html` counts `role="main"` as the main area.
+- A page is not taken for an article because its template writes `og:type` article on
+  every page: it needs an `<article>` around its H1, or a date or byline beside it.
+  `eeat-author-byline`, `eeat-citations`, `content-article-links` and
+  `eeat-editorial-policy` no longer ask it of listings, sign-up forms and shops.
+- `eeat-physical-address` reads an address under a list of types and inside a publisher.
+  On a page that links the site's imprint or contact page it is not measured; the finding
+  is reported on that page.
+- `eeat-privacy-policy` and `eeat-terms-of-service` are not measured where the footer has
+  one page for all legal texts. A page of advice about online privacy is no policy, and a
+  newsletter form needs no terms.
+- `eeat-citations` no longer counts every .org site as an authority. `eeat-content-dates`
+  ignores a Last-Modified header that is only the time of the answer.
+- `eeat-nap-consistency` is not measured when no phone or address is stated twice.
+  `eeat-trust-signals` matches whole words. `eeat-author-expertise` asks no credentials of
+  a publisher.
+- `eeat-author-byline` and `eeat-author-expertise` read a list of authors in JSON-LD.
+  `eeat-disclaimers` finds a disclaimer in the text also when the page has small print,
+  and "technical debt" is no financial topic.
+- `eeat-affiliate-disclosure` no longer takes an offer of sponsored posts or a partner
+  program in the menu for a disclosure.
+- `legal-cookie-consent` recognises CookieScript, components named for a cookie banner and
+  "cookie settings" links in seven languages, and sees Google tags served from the site's
+  own address. The id of a heading is no banner.
+- `content-broken-html` reports an attribute written twice in one tag.
+- `content-thin-vs-site` no longer holds a page to the median of unlike pages unless it is
+  next to empty; its messages say what is compared.
+- `content-duplicate-h1` lets pages in two languages share the site's name as H1; an
+  untranslated heading is still reported. `content-date-agreement` reads "Updated" dates
+  as updates. `content-stale-copyright` reads footers built from a `<div>`.
+- `content-reading-level` needs 100 words, and reads sentences written inside linked
+  cards. `content-word-count` skips a visitor's own pages and counts the words of Chinese,
+  Japanese and Thai.
+- `content-keyword-stuffing` does not count the names in a list of links.
+  `content-hidden-text` ignores the choices of a filter, and `content-heading-unique` a
+  basket in a header built from a `<div>`.
+- `geo-schema-drift` no longer looks for the name of the site in the page.
+
+**Links, crawl and redirects**
+
+- **What a cut-off crawl cannot know does not count against the score.**
+  `links-weak-inbound`, `links-chrome-inbound` and `links-inbound-anchor-text` still list
+  their findings, say how many linked pages were not read, and are advisory when that is
+  more than a tenth of the crawl. `crawl-sitemap-orphan-urls` is not measured when the
+  sitemap files read and the pages read are different parts of a large site.
+- **A check that got no answer is no warning.** `links-broken-internal` and
+  `crawl-sitemap-non-200` are not measured (`could-not-verify`) when nothing is broken and
+  some requests timed out or were rate-limited. Broken links and redirecting sitemap URLs
+  are reported as before.
+- `links-chrome-inbound` and `links-inbound-anchor-text` leave out front pages (`/gb/en/`,
+  `/index.html`) and numbered pages of a list; `links-chrome-inbound` also sign-in,
+  account and basket pages, and a page that is only an instant refresh.
+- `links-broken-fragment` knows `#top`, percent-encoded fragments and text fragments
+  (`#:~:text=`). The name of a form field is no longer taken for a target.
+- `links-nofollow-internal` leaves out links to the same page ("Cancel reply"),
+  add-to-cart addresses, sign-in, account and basket pages, and addresses robots.txt
+  disallows. It counts every link; the count stopped at 8.
+- `links-external-redirect` no longer lists a sign-in form, a share form or the same URL
+  with parameters added as a link's new address.
+- `links-anchor-text` leaves out a heading's link to itself, and says when a link has no
+  text instead of calling all of them descriptive.
+- `links-invalid` leaves out `<a href="#" role="button">`; `links-tel-mailto` accepts
+  `mailto:?subject=...` (RFC 6068).
+- `redirect-javascript` reports an address changed as the page loads, not one changed by a
+  click or a form. `redirect-type` accepts a temporary redirect to a sign-in page.
+- `crawl-schema-noindex-conflict` leaves out sign-in, account and basket pages;
+  `crawl-sitemap-date-drift` compares the page that answered, not the URL that redirected
+  to it.
+- `crawl-sitemap-domain` is not measured without a sitemap; `technical-sitemap-exists`
+  reports that.
+- `crawl-sitemap-duplicate-urls` leaves URLs that only repeat across files to
+  `crawl-sitemap-cross-duplicates`.
+- `crawl-blocked-resources` ignores WooCommerce's rules for `/wp-content/uploads/`, and
+  says what it judges.
+- `crawl-blocked-images` says when all images are on another host;
+  `crawl-sitemap-in-robotstxt` says when `/robots.txt` answers with an HTML page.
+- `crawl-pagination-orphaned` asks nothing of page 1 of a list with one page.
+  `/page/3/index.html` counts as page 3 of a list, and `/page/1/` is compared with the
+  list it repeats.
+- `crawl-blocked-resources` and `crawl-crawl-delay` read robots.txt by the group a search
+  engine obeys: every `User-agent` line of a group counts, and a Googlebot or Bingbot
+  group replaces `*`. A Disallow that an Allow opens for CSS and JS is no finding, and
+  `/*.json` is not JavaScript. The longest `Crawl-delay` is reported, not the first.
+- robots.txt with several groups for the same crawler is read as RFC 9309 asks, all of
+  them as one; only the first counted. This changes what a crawl may fetch, its delay, the
+  robots.txt score cap and every check that reads robots.txt targets.
+- `links-onclick` accepts a button or box that holds a link to the address its handler
+  opens.
+- `links-broken-fragment` leaves out empty, hidden links that a script fills, and is not
+  measured where a script of the page reads the fragment (`/countries#A`).
+- `links-inbound-anchor-text` counts addresses with one canonical, or that redirect to
+  each other, as one page before it calls a name generic.
+- `crawl-sitemap-url-limit` says that a file with 50,000 URLs is full.
+- `links-external-redirect`, `links-redirect-chains` and `redirect-type` accept a redirect
+  that only puts the visitor's language in front of the path (`/privacy/` to
+  `/en-US/privacy/`): for the last two, only a temporary one. `links-redirect-chains` also
+  leaves out account pages behind a sign-in form.
+- Sign-in and account pages are recognised where one script serves every page
+  (`index.php?route=account/login`).
+- `links-broken-internal` leaves out mail addresses Cloudflare hid
+  (`/cdn-cgi/l/email-protection`) while the script that restores them is on the page.
+- `links-avoidable-redirect` judges every internal link, not only the first 20 the crawl
+  had not asked.
+- `links-nofollow-internal` accepts nofollow on an address that only passes the visitor
+  on, such as an advert's click counter.
+- `links-broken-fragment` is not measured where an element is marked as the anchor for a
+  script (`data-anchor`), and lists only the fragments no script answers.
+- `links-invalid` says that a link to `#` leads to the top of the page (`byReason.top`)
+  and no longer calls it empty. `links-non-http-protocol` counts `javascript:` links.
+- `links-whitespace-href`: whitespace around an address is advisory, since browsers strip
+  it; an href of nothing but whitespace still warns.
+- `links-weak-inbound` does not judge a noindex page.
+- `crawl-blocked-resources`: a rule for a directory is advisory and says what was not
+  checked; a rule for one HTML file or PDF is no finding. A rule for the CSS or JS file
+  type still counts.
+- `crawl-hreflang-reciprocity` names the other address when the whole set gives one for
+  the page.
+- `crawl-noindex-in-sitemap` and `crawl-sitemap-non-canonical` are not measured when there
+  was no sitemap, or no listed page, to compare.
+- `redirect-type` and `crawl-pagination-canonical` say in a pass what they looked at.
+- `links-broken-fragment`: a script that compares one named fragment (`#login`) answers
+  for that one only; the other missing targets are still reported.
+
+**Images, mobile and accessibility**
+
+- `mobile-interstitials`: a drawer moved off the screen (`translate-x-full`, `transform:
+  translateX(100%)`) no longer counts as covering it.
+- `a11y-aria-hidden-focusable`: a closed dialog, tooltip or panel, and a link that is
+  itself `aria-hidden`, are not measured without a render instead of failing or passing
+  unseen.
+- `a11y-aria-labels`, `a11y-button-name`: the word an `aria-hidden` icon font draws with
+  is no name; `role="textbox"` and other built fields need one; all unnamed buttons are
+  counted, not the first eight.
+- `a11y-heading-order`, `a11y-empty-heading`: headings that are hidden or have another
+  role are left out, `role="heading"` counts, and an empty H1 no longer passes as "has
+  content".
+- `a11y-focus-visible`: a `:focus` rule for something that takes no focus is not reported;
+  one that matches nothing on the page is not measured.
+- `a11y-color-contrast`: without a render, inline colours that show no problem are not
+  measured instead of passed.
+- `a11y-touch-targets`: skip links and inputs hidden from sight at 1x1 px are not tap
+  targets.
+- `a11y-axe-*`: WCAG level AAA problems say so and come last.
+- `a11y-redundant-alt` compares letters of every script; `a11y-link-text` accepts a tag's
+  own name; `a11y-skip-link` names a skip link that leads to another address.
+- `images-alt-present`: `role="presentation"` and `aria-hidden="true"` declare decoration,
+  as `alt=""` does.
+- `images-alt-quality`: finds unfilled placeholders (`[unpopulated]`) and machine-made
+  ids.
+- `images-dimensions`: a box named for its aspect ratio (`aspect-ratio-box`) holds its
+  image's place.
+- `images-size`, `images-responsive`, `images-modern-format`: files are asked for as a
+  browser asks, and a weight impossible for the width in the address is confirmed with
+  GET.
+- `images-modern-format` says that its share includes SVG; `images-lazy-loading` no longer
+  takes WordPress's 1x1 on an SVG for its size; `images-loaded-not-shown` leaves out
+  statistics pixels.
+- Accessible names and headings: what an inline `display: none` hides is left out; a menu
+  level its button says is closed is not measured without a render.
+- `a11y-focus-visible`: a focus style drawn on a part inside the control counts
+  (Material's tabs).
+- `images-alt-quality` finds camera names (`FLB_4394`); `images-filename-quality` accepts
+  words after a camera's number.
+- `images-figure-captions`: a figure needs a caption only when nothing else describes it:
+  alt text on its images, a name of its own or `role="presentation"` is enough.
+- `images-modern-format`: reads the format the server states for an address without an
+  extension, says "not measured" when nothing states it, and leaves out old-format files
+  under 8 KB (counted in the details).
+- `images-dimensions`: an address used several times is judged tag by tag.
+- `a11y-list-structure`: finds an `<li>` with another role (`role="none"`) in a plain
+  list.
+- `a11y-label-name-mismatch`: leaves out text for screen readers alone, and finds Chinese,
+  Japanese and Thai words inside a name.
+- `a11y-identical-links-purpose`: addresses that differ only in `utm_` parameters, or by a
+  redirect the crawl met, are one destination.
+- `a11y-aria-labels`, `a11y-aria-hidden-focusable`: parts hidden by a `hidden` or `d-none`
+  class, closed Bootstrap modals and links an embed script replaces are not reported as
+  problems.
+- `a11y-empty-heading` reads the label of a link or icon inside;
+  `a11y-form-multiple-labels` skips hidden controls; `a11y-table-headers` judges nested
+  tables apart.
+- `a11y-skip-link`: a page with more than 20 links before its content is no longer called
+  simple because its menu is built of plain boxes.
+- `a11y-link-text`: a pass says how many links have no text at all; `a11y-axe-media`
+  ignores an empty `<blink>`.
+- `mobile-font-size`: with a phone render, up to 5% of small text passes and is named;
+  `a11y-touch-targets` skips clipped targets a pixel or two wide.
+
+**Performance, JavaScript and HTML validation**
+
+- A page that sends the browser on with a meta refresh is no longer compared with the page
+  it leads to: the 11 `js-*` rules that compare raw and rendered HTML answer not measured,
+  and `perf-dom-size` counts the page's own HTML.
+- `js-ssr-check`: a page with almost no text in its HTML and scripts that may add it is
+  not measured without a render (it passed); with a render that adds the text it warns.
+- `js-rendered-title`, `-description`, `-h1`, `-canonical` say whether the raw HTML had
+  the element, so the advice fits.
+- `js-blocked-resources` reads robots.txt as Googlebot does (its own group, `Allow`, query
+  strings) and counts a file once.
+- `js-failed-requests` names failed data, script and document requests.
+- `htmlval-lorem-ipsum` ignores code samples, and finds a phrase split by inline tags.
+- `htmlval-missing-charset` checks the first 1,024 bytes, where the HTML standard wants
+  the declaration. An `http-equiv` tag without a charset no longer counts as one.
+- `perf-duplicate-js`: plugins and companion files (jquery-migrate, jquery.blockUI) are
+  not second copies of the library.
+- `perf-font-loading`: icon fonts are not asked for `display=swap`. Without a render, a
+  page whose fonts could only be in external stylesheets is not measured (it passed). A
+  render also finds Google Fonts imported from CSS without `display`.
+- `perf-preconnect` no longer fails with "Invalid URL" on `//host` hints and `data:`
+  images, and counts each origin once.
+- `perf-lazy-above-fold` uses measured positions in a render: a lazy image below the first
+  screen is no finding.
+- `perf-dom-size` judges the rendered DOM when there is one. The stored metric stays the
+  HTML's; the rendered counts are in `details.rendered`.
+- `perf-image-encoding` lists an image once and falls back to transferred bytes.
+- `perf-asset-cache-policy`, `perf-asset-compression` and the short-cache count skip
+  `blob:` and `data:` files.
+- The minify estimate reads nested template literals; it reported minified bundles as
+  unminified.
+- Images inside fixed or absolute boxes are no longer named as layout shift causes.
+- `perf-render-blocking` and `perf-unused-code` word body scripts and uncompressed bytes
+  as what they are.
+- `perf-css-file-size` counts a stylesheet linked more than once as one file.
+- `perf-font-loading` says how many external stylesheets it did not read for fonts,
+  instead of calling the page's fonts optimized.
+- `perf-video-for-animations` says that it did not check whether a GIF is animated, and
+  has advice for a still one.
+- `perf-font-loading` counts one file per `@font-face`: fallback formats and the preload
+  of the same font no longer add to "font files", now called declared, not loaded.
+- `perf-preconnect` no longer asks for a hint to an origin the page uses only for async,
+  deferred or module scripts.
+- `perf-minify-js`, `perf-minify-css`: inline code whose minifying would save 2 KiB or
+  less passes and names the saving, the limit external files already had.
+- `perf-lazy-above-fold`: without a render, a lazy image after a header that shows large
+  images of its own is not called the hero; with one, a closed menu's icon is no longer
+  taken for another copy of the same file on the first screen.
+- `perf-dom-size`: the options of a closed list are not judged as children of one element.
+  They get no layout box. They still count as nodes, and the stored numbers are the same.
+- `perf-page-weight` says when the compressed size is an estimate.
+- `perf-private-static-cache` and the `private-cache` flag leave out Google tags a site's
+  own tag server writes per request.
+- `js-rendered-description` says "empty" when the tag is there without a value.
+
+**Structured data, security and technical**
+
+- **Structured data is judged by Google's current requirements.** `schema-product` accepts
+  a review or a rating in place of an offer, warns (no longer fails) when only the image
+  is missing, reads a ProductGroup with its variants and skips products that are only
+  named. `schema-video` accepts `embedUrl` or `contentUrl`, names its suggestions, and
+  warns when `contentUrl` is the page's own address.
+- `schema-organization` and `schema-local-business` read every schema.org subtype
+  (NewsMediaOrganization, FurnitureStore), and `openingHoursSpecification` counts as
+  opening hours. A shop that is only an offer's seller owes no address.
+- `schema-entity-type-drift` no longer reports one node that has two types, and
+  `schema-entity-id` no longer asks for an `@id` on reviewers and founders.
+- `/gb/en/` is a homepage, and `/js/` is not one (`schema-breadcrumb`,
+  `schema-organization`, `links-chrome-inbound`, `content-thin-vs-site`,
+  `content-title-pattern`).
+- `security-hsts` fails `max-age=0`, which switches HSTS off; `security-hsts-directives`
+  is not measured then.
+- `security-leaked-secrets` passes a Google OAuth client ID, warns (no longer fails) on a
+  Google API key or a Firebase address, and finds OAuth client secrets.
+- `security-cookie-flags` no longer asks for HttpOnly on CSRF tokens, which the page's
+  script has to read.
+- `security-protocol-relative` no longer counts `dns-prefetch` and `preconnect` hints.
+- `security-sri` also covers Jetpack's CDN (`c0.wp.com`).
+- `security-https-redirect` is not measured when the `http://` address gives no answer.
+- `security-csp` no longer calls a policy "properly configured": `security-csp-xss` judges
+  how strict it is.
+- `technical-robots-txt-exists` fails when `/robots.txt` answers with a web page, and
+  `technical-robots-txt-valid` then measures nothing. It knows `Content-Signal`,
+  `Content-Usage` and `License`.
+- `technical-sitemap-valid` is not measured on a site without a sitemap, which
+  `technical-sitemap-exists` reports.
+- `technical-www-redirect` passes when the `www.` form of a subdomain is an error.
+- `technical-duplicate-ga`, `technical-duplicate-gtm` and `technical-consent-mode` see
+  Google tags that a page's own script adds, in a rendered audit.
+- **No answer to our own request is not a finding.** `technical-404-page`,
+  `security-https-redirect`, `technical-www-redirect`, `technical-robots-txt-exists`,
+  `technical-robots-txt-valid`, `technical-sitemap-exists` and `technical-sitemap-valid`
+  are not measured (`could-not-verify`) when the request times out or the run's time ends
+  first. An answer of HTTP 429 to the 404, http, www. or sitemap-exists check is not
+  measured either.
+- `schema-entity-conflict` compares logos among the pages of one language: a logo drawn
+  for each language is no conflict.
+- `schema-article` warns (no longer fails) when the headline is missing: Google requires
+  no Article property.
+- `security-csp-xss` is not measured for a policy that sets no script rules, as for a page
+  without a policy; `security-csp` lists the missing directives.
+- `technical-consent-mode` reads tags in scripts, frames and event handlers only, not in
+  connection hints, links or text. It, `technical-duplicate-gtm` and
+  `technical-duplicate-ga` see an ID written in a `data-` attribute.
+- `technical-consent-mode` is not measured on a page that has only a Tag Manager
+  container, because the consent default may be set inside it. A page that configures
+  Google Analytics itself still warns.
+
+**The crawl itself**
+
+- A crawl no longer waits for hours on a host that keeps refusing it. After a few refusals
+  (429 or 503) or unanswered requests in a row, the rest of that host's links and images
+  are reported as not verified, with the reason. The run names the host at its end, and
+  JSON lists it in `extras.crawl.givenUpHosts`.
+- The time limit of the external link checks (`max_seconds`) also holds while other
+  requests to the same host wait, or already ask the same URL.
+- A link that redirects to a host asking for a pause no longer pauses the host it is on.
+- Link and image checks keep their connection open. Every HEAD opened a new one, which
+  made the checks slower and led to connection timeouts. Delays and requests at a time are
+  unchanged.
+- A link whose HEAD answers 404 or a 5xx, and whose confirming GET gets no answer, is not
+  verified. It was called broken.
+- A link of the site that got no answer is asked once more after the others.
+- A crawl's image requests still under way when its pages ended are counted in
+  `phases.imageChecks`.
+- While links and images are checked, the terminal, the dashboard, the desktop app and
+  MCP's `audit_status` say how far the checks are, and which host they wait for and why:
+  it asked to slow down (with the seconds left), it does not answer, or it is asked at a
+  slow pace.
+- `Auditor` option `onLinkChecks`, told the same once a second.
 
 ### Security
 

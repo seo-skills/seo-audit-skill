@@ -73,7 +73,14 @@ describe('mobile-font-size from the phone render', () => {
     const result = await fontSizeRule.run(phone({ fontSizes: sample(1000, 100) }));
     expect(result.status).toBe('warn');
     expect(result.message).toMatch(/^10% of the text is under 12px/);
-    expect((await fontSizeRule.run(phone({ fontSizes: sample(1000, 3) }))).message).toMatch(/^Under 1% of the text/);
+    expect((await fontSizeRule.run(phone({ fontSizes: sample(1000, 51) }))).status).toBe('warn');
+  });
+
+  it('passes a footnote or a count, and still names it', async () => {
+    const result = await fontSizeRule.run(phone({ fontSizes: sample(1000, 3) }));
+    expect(result.status).toBe('pass');
+    expect(result.message).toMatch(/Under 1% is smaller, such as "Terms apply" at 10px/);
+    expect(result.details).toMatchObject({ smallChars: 3, legiblePercent: 100 });
   });
 
   it('passes when all measured text is legible, even if the CSS has a small size somewhere', async () => {

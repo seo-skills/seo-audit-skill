@@ -20,6 +20,8 @@ interface FontIssue {
   value: string;
 }
 
+/** Text under the legible size a page may hold without a finding: a footnote, a count, the letters of a badge */
+const NEGLIGIBLE_SHARE = 0.05;
 /** The line height under which wrapped lines are hard to follow */
 const MIN_LINE_HEIGHT = 1.2;
 /** Text long enough to wrap on any phone */
@@ -43,7 +45,8 @@ function isTight(style: string | undefined): boolean {
  * When the mobile render ran, the rule reads the font size of a sample of
  * visible text as the phone displays it instead: under 60% of the text at
  * 12px or more fails, the line Lighthouse's legible-font-size audit drew
- * (developer.chrome.com/docs/lighthouse/seo/font-size). A page the phone
+ * (developer.chrome.com/docs/lighthouse/seo/font-size); more than 5% under it
+ * warns, and less is named in a pass. A page the phone
  * shows zoomed out has its text measured at the size it appears, and the
  * message says why: the page has no device-width viewport, or its content is
  * wider than the screen and the phone shrinks the page to fit.
@@ -169,6 +172,9 @@ function judgeMeasured(context: AuditContext): RuleResult | null {
   if (sample.smallChars > 0) {
     const share = sample.smallChars / sample.sampledChars;
     const amount = share < 0.01 ? 'Under 1%' : `${Math.round(share * 100)}%`;
+    if (share <= NEGLIGIBLE_SHARE) {
+      return pass('mobile-font-size', `Nearly all measured text is ${LEGIBLE_FONT_PX}px or larger at a phone's width. ${amount} is smaller${example}`, details);
+    }
     return warn('mobile-font-size', `${amount} of the text is under ${LEGIBLE_FONT_PX}px at a phone's width${example}`, details);
   }
   return pass('mobile-font-size', `All measured text is ${LEGIBLE_FONT_PX}px or larger at a phone's width`, details);

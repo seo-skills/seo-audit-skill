@@ -1,7 +1,9 @@
 import { isTag, type Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { writtenChildren, writtenParent } from '../../pages/parse-html.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { counted } from '../count.js';
+import { isUnrenderedScriptShell } from '../../pages/script-shell.js';
 import { renderedAnotherPage } from '../js/utils/refresh-page.js';
 
 /**
@@ -101,6 +103,10 @@ export function calculateDomStats($: AuditContext['$']): DomStats {
  * included, as Lighthouse does; without one, the HTML's own. The numbers
  * kept as page metrics are the HTML's in both, so runs with and without a
  * render stay comparable; the rendered ones are under `rendered`.
+ *
+ * HTML that is only a shell scripts fill does not pass without a render: its
+ * few elements are not the page's. One that is too large as it is still counts,
+ * and a short page that shows an image is no shell.
  */
 export const domSizeRule = defineRule({
   id: 'perf-dom-size',
@@ -155,6 +161,15 @@ export const domSizeRule = defineRule({
 
     if (severity === 'warn') {
       return warn('perf-dom-size', `DOM size could be optimized: ${issues.join('; ')}`, details);
+    }
+
+    if (isUnrenderedScriptShell(context) && context.images.length === 0) {
+      return notMeasured(
+        'perf-dom-size',
+        `The HTML shows next to nothing before its scripts run (${counted(stats.totalNodes, 'element')}); how large the DOM gets takes a browser render to see`,
+        details,
+        'needs-render'
+      );
     }
 
     return pass(

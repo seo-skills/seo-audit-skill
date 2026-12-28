@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { preloadedLazyImage } from './lcp-hints.js';
+import { isUnrenderedScriptShell } from '../../pages/script-shell.js';
 import { lazyHeroInHtml } from './lazy-hero.js';
 import { agree, counted } from '../count.js';
 import { readImageSizing } from '../../render/image-sizing.js';
@@ -67,10 +68,16 @@ export const lazyAboveFoldRule = defineRule({
     // No images on page (with a render, a script may still have inserted a
     // lazy LCP image, so the measured check below runs)
     if (images.length === 0 && !lcpNode) {
-      return pass('perf-lazy-above-fold', 'No images found on page', {
-        aboveFoldImages: [],
-        totalImages: 0,
-      });
+      const none = { aboveFoldImages: [], totalImages: 0 };
+      if (isUnrenderedScriptShell(context)) {
+        return notMeasured(
+          'perf-lazy-above-fold',
+          'The HTML shows next to nothing before its scripts run; whether they add images takes a browser render to see',
+          none,
+          'needs-render'
+        );
+      }
+      return pass('perf-lazy-above-fold', 'No images found on page', none);
     }
 
     // Use context.images with isLazyLoaded property

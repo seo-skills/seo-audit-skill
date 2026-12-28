@@ -3,6 +3,7 @@ import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 import { linkHeaderLinks } from '../../pages/indexability.js';
+import { isUnrenderedScriptShell } from '../../pages/script-shell.js';
 import { lazyHeroInHtml } from './lazy-hero.js';
 import { srcsetUrls } from '../../crawler/image-source.js';
 
@@ -171,6 +172,7 @@ export function preloadedLazyImage(context: AuditContext): string | null {
  * page that contradicts itself fails: it preloads an image at high priority
  * and also marks it loading="lazy". Otherwise the rule is not measured: the first image or a
  * "hero" class is often a logo or an icon, and the LCP element is often text.
+ * A page without an image passes, unless its HTML is a shell scripts fill.
  *
  * A lazy LCP image is charged once, by perf-lazy-above-fold; this rule points
  * to it.
@@ -189,6 +191,14 @@ export const lcpHintsRule = defineRule({
     // name it; it can only say that there is no image to be one
     const { $ } = context;
     if ($('img, video[poster], input[type="image"], [style*="url("]').length === 0) {
+      if (isUnrenderedScriptShell(context)) {
+        return notMeasured(
+          'perf-lcp-hints',
+          'The HTML shows next to nothing before its scripts run; whether they add an image that is the LCP element takes a browser render to see',
+          { measured: false },
+          'needs-render'
+        );
+      }
       return pass('perf-lcp-hints', 'The page has no image that could be the LCP element', { measured: false });
     }
     const lazy = preloadedLazyImage(context);

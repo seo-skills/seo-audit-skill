@@ -52,7 +52,7 @@ export const twitterAttributeRule = defineRule({
       .map((_, el) => ($(el).attr('property') ?? '').toLowerCase())
       .get();
     if (withName + withProperty.length === 0) {
-      return notMeasured(ID, 'No Twitter card tags on this page', undefined, 'not-applicable');
+      return notMeasured(ID, 'No Twitter card tags in <head>', undefined, 'not-applicable');
     }
 
     const image = $('meta[name="twitter:image" i], meta[property="twitter:image" i], meta[name="twitter:image:src" i]')

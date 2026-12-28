@@ -2674,6 +2674,8 @@ scoring model stays 11.
   600×315". Facebook shows an image under that size as a small picture instead of the
   large card, and takes none under 200×200. The verdict is unchanged; on four live sites
   205 findings are about images between the two sizes.
+- `social-meta-multiple` and `social-twitter-attribute` say "in `<head>`" where they said
+  that the page has no share tags: two pages had them in `<body>`.
 
 ### Measured on recorded sites, step by step
 

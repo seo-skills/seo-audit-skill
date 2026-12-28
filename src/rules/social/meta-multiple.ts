@@ -33,7 +33,7 @@ export const socialMetaMultipleRule = defineRule({
     });
 
     if (values.size === 0) {
-      return notMeasured(ID, 'No Open Graph or Twitter tags on this page', undefined, 'not-applicable');
+      return notMeasured(ID, 'No Open Graph or Twitter tags in <head>', undefined, 'not-applicable');
     }
     const conflicting = [...values]
       .filter(([key, set]) => set.size > 1 && !ARRAYS.test(key))

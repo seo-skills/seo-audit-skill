@@ -205,6 +205,12 @@ describe('social-og-image-reachable', () => {
 });
 
 describe('social-meta-multiple', () => {
+  it('says that <head> has no tags, not the page, when they are in <body>', async () => {
+    const context = createTestContext('<html><head></head><body><div></div><meta property="og:title" content="A"><meta name="twitter:card" content="summary"></body></html>', { url: PAGE });
+    expect((await socialMetaMultipleRule.run(context)).message).toBe('No Open Graph or Twitter tags in <head>');
+    expect((await twitterAttributeRule.run(context)).message).toBe('No Twitter card tags in <head>');
+  });
+
   it('warns about a property declared twice with different values', async () => {
     const result = await socialMetaMultipleRule.run(
       page('<meta property="og:title" content="A"><meta property="og:title" content="B">')

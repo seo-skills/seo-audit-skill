@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
-import { noPageHere } from '../../site/groups.js';
+import { canonicalElsewhere, noPageHere } from '../../site/groups.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isVisitorUrl } from '../visitor-url.js';
 import { asFarAsRead } from './partial-crawl.js';
@@ -37,6 +37,11 @@ export const chromeInboundRule = defineRule({
 
     if (sendsOn(context)) {
       return pass('links-chrome-inbound', 'The page only leads on to another, which is the one to link (redirect-meta-refresh reports it)', { inbound: edges.length });
+    }
+
+    const canonical = canonicalElsewhere(context.site!, context.url);
+    if (canonical !== undefined) {
+      return notMeasured('links-chrome-inbound', `Not judged: the page names ${canonical} as its canonical, so that is the page to link to`, undefined, 'not-applicable');
     }
 
     if (edges.length === 0) {

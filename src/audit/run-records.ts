@@ -7,6 +7,7 @@ import type { CrawledPage } from '../crawler/index.js';
 import type { UrlService } from '../net/url-service.js';
 import { collectMetrics, pageMetricsOf } from '../pages/page-metrics.js';
 import { isListed } from '../scoring/rule-tally.js';
+import { isHiddenMailUrl, restoresHiddenMail } from '../site/hidden-mail.js';
 import { linksOfPage, resolveLinkTargets, type AuditLinks, type PageLink } from '../site/page-links.js';
 import type { PageRecord } from '../site/page-record.js';
 import type { AuditRecorder } from './audit-recorder.js';
@@ -19,6 +20,8 @@ export class RunRecords {
   private readonly records: PageRecord[] = [];
   /** Every distinct URL the run's pages link to, and whether it is the site's own */
   private readonly linkedUrls = new Map<string, boolean>();
+  /** Mail addresses Cloudflare hid, linked on a page without the script that restores them */
+  private readonly unrestoredMail = new Set<string>();
   private readonly keptLinks = new Map<number, PageLink[]>();
   private settledLinks: AuditLinks | undefined;
 
@@ -63,6 +66,8 @@ export class RunRecords {
   private takeLinks(page: CrawledPage, record: PageRecord): PageLink[] {
     const links = linksOfPage(page.error || page.offHost || record.state === 'redirect' ? undefined : page.context, record);
     for (const { url, internal } of links) if (!this.linkedUrls.has(url)) this.linkedUrls.set(url, internal);
+    const unrestored = links.filter(({ url }) => isHiddenMailUrl(url));
+    if (unrestored.length > 0 && !restoresHiddenMail(page.context.$)) for (const { url } of unrestored) this.unrestoredMail.add(url);
     return links;
   }
 
@@ -74,7 +79,7 @@ export class RunRecords {
   ): Promise<void> {
     const { recorder } = this.options;
     if (!recorder?.linkTargets && this.keptLinks.size === 0) return;
-    const targets = await resolveLinkTargets(this.linkedUrls, { pages: this.list(), site, service, external });
+    const targets = await resolveLinkTargets(this.linkedUrls, { pages: this.list(), site, service, external, unrestoredMail: this.unrestoredMail });
     recorder?.linkTargets?.(targets);
     if (this.keptLinks.size > 0) this.settledLinks = { pages: this.keptLinks, targets };
   }

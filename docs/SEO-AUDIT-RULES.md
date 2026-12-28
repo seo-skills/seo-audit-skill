@@ -395,7 +395,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
-| `links-broken-internal` | No Broken Internal Links | 1 | fail | Fails on internal links that return 404, 410 or 5xx; not measured when none is broken and some got no answer |
+| `links-broken-internal` | No Broken Internal Links | 1 | fail | Fails on internal links that return 404, 410 or 5xx; not measured when none is broken and some got no answer or refused the check (401, 403) |
 | `links-external-valid` | External Links Valid | 1 | warn | Checks external links are accessible |
 | `links-external-redirect` | External Links That Redirect | 2 (advisory) | warn | External links whose address redirects, listed with the URL each ends at |
 | `links-internal-present` | Internal Links Present | 1 | warn | Checks page has internal links |
@@ -410,7 +410,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 | `links-tel-mailto` | Valid Tel & Mailto Links | 1 | warn | Validates tel: and mailto: link formats |
 | `links-redirect-chains` | No Redirect Chains | 1 | warn/fail | Samples up to 20 internal link targets: 1-2 redirect hops warn, 3 or more fail |
 | `links-avoidable-redirect` | Internal Links Redirected for URL Form | 2 (advisory) | warn | Internal links whose redirect only changes a trailing slash, letter case or http to https (in a crawl also the query's parameter order); read from the crawl's own checks, else from the status check of every link |
-| `links-orphan-pages` | Inbound Internal Links | 6 | fail | No internal page links here (requires --crawl); one linking page passes, judged by `links-weak-inbound`. The pages that fail are those a crawl read from the sitemap; `crawl-sitemap-orphan-urls` lists every unlinked sitemap URL |
+| `links-orphan-pages` | Inbound Internal Links | 6 | fail | No internal page links here (requires --crawl), nor to another form of the page whose canonical names it; one linking page passes, judged by `links-weak-inbound`. The pages that fail are those a crawl read from the sitemap; `crawl-sitemap-orphan-urls` lists every unlinked sitemap URL |
 | `links-localhost` | No Localhost Links | 8 | fail | Detects links whose host is localhost, `*.localhost`, 127.0.0.0/8, 0.0.0.0 or ::1, or that use a common dev-server port (:3000, :8080, :5173 and others) on a private host or the site's own domain; the words in a path do not count |
 | `links-local-file` | No Local File References | 8 | fail | Detects `file:` URLs, Windows drive paths (`C:\`) and Windows network paths (`\\host\share`) in `href` or `src`; site routes such as `/home/` pass |
 | `links-broken-fragment` | No Broken Fragment Links | 6 | warn | Detects #anchor links with no matching ID; not measured where a script of the page answers them |
@@ -423,11 +423,11 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 | `links-inbound-low-quality` | Inbound Links Passing No Link Equity | 3 | warn | Every inbound internal link is nofollow or comes from a page canonicalized elsewhere (requires --crawl) |
 | `links-inbound-anchor-text` | Descriptive Inbound Anchor Text | 2 | warn | All followed inbound internal links use generic anchor text like "click here" (requires --crawl) |
 | `links-nofollow-internal` | Nofollow On Internal Links | 4 | warn | Same-host links must not carry rel=nofollow, except to an action, a visitor's own page, an address that only passes the visitor on (a temporary redirect) or one robots.txt disallows |
-| `links-weak-inbound` | Single Inbound Link | 3 | warn | A non-entry page is linked with a followed link from more than one distinct page (requires --crawl); a noindex page is not judged |
+| `links-weak-inbound` | Single Inbound Link | 3 | warn | A non-entry page is linked with a followed link from more than one distinct page (requires --crawl); a noindex page, or one whose canonical names another page, is not judged |
 | `links-chrome-inbound` | Chrome-Only Inbound Links | 4 | warn | At least one inbound link sits outside nav, header, and footer (requires --crawl) |
 
 #### links-broken-internal
-- **What it checks:** Each distinct internal link target on the page, with fragments stripped and links to the page itself skipped. Each target gets a HEAD request, confirmed with GET when HEAD fails. 404, 410 and 5xx fail. A target that gives no answer (timeout or network error) is reported as unchecked and warns. Other 4xx statuses pass. In a crawl, a target the crawl already fetched or checked is judged by what that exact URL answered then, following its redirects, with no new request: a page linked as `/b` is judged by `/b`, even when the crawl audited the same page as `/b/`.
+- **What it checks:** Each distinct internal link target on the page, with fragments stripped and links to the page itself skipped. Each target gets a HEAD request, confirmed with GET when HEAD fails. 404, 410 and 5xx fail. When none is broken and a target gives no answer (timeout or network error) or answers another 4xx, such as 401 or 403, the page is not measured (`could-not-verify`): the message says how many could not be verified, and `uncheckedLinks` and `refusedLinks` list them. A mail address Cloudflare hid (`/cdn-cgi/l/email-protection`) is left out while the script that restores it is on the page. In a crawl, a target the crawl already fetched or checked is judged by what that exact URL answered then, following its redirects, with no new request: a page linked as `/b` is judged by `/b`, even when the crawl audited the same page as `/b/`.
 - **Fix:** Update or remove links returning 404. Point to correct destination URLs.
 
 #### links-external-valid
@@ -487,6 +487,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 
 #### links-orphan-pages / links-weak-inbound
 - **What they check:** How many pages link to this one. A link to a URL that redirects here counts, since it leads here; `throughRedirects` in the details says how many of the pages (`links-orphan-pages`) or links (`links-weak-inbound`) that is, and the rest are the page list's `inlinks`. A URL that only redirects is not judged and is not another linking page: its record repeats the links of the page it leads to. `links-redirect-chains` reports the links that go through a redirect. Nor is a URL that answers 4xx or 5xx judged, by these or by the other inbound-link and depth rules: `links-broken-internal` names the links to it. Crawl mode only
+- **Canonicals:** `links-weak-inbound`, `links-chrome-inbound` and `links-inbound-low-quality` do not judge a page whose canonical names another page: that is the page to link to. `links-orphan-pages` counts, for the page named, the links to its other forms (`/form?ref=menu` with the canonical `/form`); `throughCanonicals` says how many of the pages link only that way. A form has the page's content, or its path and title. A different page that names this one does not count, since its canonical may be a mistake; when the page is an orphan, `otherPagesNamingThisCanonical` counts them
 - **Fix:** Link to the page from relevant pages, by its final URL
 
 #### links-inbound-low-quality

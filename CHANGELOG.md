@@ -1722,7 +1722,11 @@ scoring model stays 11.
 - Sign-in and account pages are recognised where one script serves every page
   (`index.php?route=account/login`).
 - `links-broken-internal` leaves out mail addresses Cloudflare hid
-  (`/cdn-cgi/l/email-protection`) while the script that restores them is on the page.
+  (`/cdn-cgi/l/email-protection`) while the script that restores them is on the page. The
+  link list no longer calls them broken, and `links-nofollow-internal` leaves them out.
+- `links-broken-internal` no longer calls a link that answered 401, 403 or another refusal
+  accessible. When nothing is broken it is not measured (`could-not-verify`) and says how
+  many links could not be verified.
 - `links-avoidable-redirect` judges every internal link, not only the first 20 the crawl
   had not asked.
 - `links-nofollow-internal` accepts nofollow on an address that only passes the visitor
@@ -1734,6 +1738,11 @@ scoring model stays 11.
 - `links-whitespace-href`: whitespace around an address is advisory, since browsers strip
   it; an href of nothing but whitespace still warns.
 - `links-weak-inbound` does not judge a noindex page.
+- `links-weak-inbound`, `links-chrome-inbound` and `links-inbound-low-quality` do not
+  judge a page whose canonical names another page; they asked for links to it.
+- `links-orphan-pages` counts links to another form of the page (`/form?ref=menu`) whose
+  canonical names it, and says how many there are. Links to a different page that names it
+  as canonical do not count, and the message says so.
 - `crawl-blocked-resources`: a rule for a directory is advisory and says what was not
   checked; a rule for one HTML file or PDF is no finding. A rule for the CSS or JS file
   type still counts.

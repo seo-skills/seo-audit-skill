@@ -507,7 +507,8 @@ A linked URL is `ok`, `broken`, `unverified` or `not-checked`. On your site any
 4xx or 5xx is broken. On another site 404, 410, a 5xx other than 503, a domain
 that does not resolve and a refused connection are; a 403, 429 or timeout there
 is `unverified`, because it is often a bot wall. Listing asks no URL again: one
-the audit did not request is `not-checked`.
+the audit did not request is `not-checked`, and so is a mail address Cloudflare
+hid, which a script on the page restores.
 
 An audit stored by an older version has no list of links. The command says so,
 JSON has `"stored": false` with the reason in `notice`, and both exit 0. CSV and

@@ -13,7 +13,8 @@ export type LinkType = (typeof LINK_TYPES)[number];
  * does not resolve, it refuses connections, or it redirects in a loop. On
  * another site only an answer that says "gone" counts (404, 410, 5xx): a 403
  * or 429 there is a bot wall as often as not, so it is `unverified`, as is a
- * URL that gave no answer in time.
+ * URL that gave no answer in time. A mail address Cloudflare hid is
+ * `not-checked`: the page's script restores it before anyone follows it.
  */
 export const LINK_CHECKS = ['ok', 'broken', 'unverified', 'not-checked'] as const;
 export type LinkCheck = (typeof LINK_CHECKS)[number];

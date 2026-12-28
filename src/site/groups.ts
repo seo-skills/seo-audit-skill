@@ -61,6 +61,17 @@ export function noPageHere(site: SiteContext, url: string): string | undefined {
 }
 
 /**
+ * The canonical a page names when that is another page, as declared. Undefined
+ * for a page without one, and for one that names itself, be it in another form
+ * of its page key or under a URL that redirects to it.
+ */
+export function canonicalElsewhere(site: SiteContext, url: string): string | undefined {
+  const key = site.normalize(url);
+  const canonical = site.pages?.get(key)?.canonical;
+  return canonical && landingKey(site, canonical) !== landingKey(site, key) ? canonical : undefined;
+}
+
+/**
  * Whether a page takes part in duplicate comparisons, and why not.
  *
  * Mirrors what a search engine would index: a page that returned 200, is not
@@ -83,10 +94,8 @@ export function pageEligibility(site: SiteContext, url: string, options: Eligibi
   if (!options.includeNonIndexable) {
     if (info.noindex) return { eligible: false, reason: 'noindex' };
     if (info.disallowed) return { eligible: false, reason: 'blocked by robots.txt' };
-    // Named under a URL that redirects to it, the page still names itself
-    if (info.canonical && landingKey(site, info.canonical) !== landingKey(site, key)) {
-      return { eligible: false, reason: `canonicalised to ${info.canonical}` };
-    }
+    const canonical = canonicalElsewhere(site, key);
+    if (canonical !== undefined) return { eligible: false, reason: `canonicalised to ${canonical}` };
   }
   if (!options.includePaginated && info.isPaginated) {
     return { eligible: false, reason: 'a later page of a paginated series' };

@@ -381,6 +381,15 @@ describe('links that redirect for this visit', () => {
     // A copy of the page without the script keeps the dead link
     expect((await run(brokenInternalRule, page(PAGE, hidden, { urls }))).status).toBe('fail');
   });
+
+  it('links-nofollow-internal takes a mail address Cloudflare hid for no link of the site', async () => {
+    const mail = '<a href="/cdn-cgi/l/email-protection#a4cdca" rel="nofollow">Mail</a>';
+    expect(await run(nofollowInternalRule, page(PAGE, mail))).toMatchObject({ status: 'pass', message: 'No internal links carry rel=nofollow' });
+    expect(await run(nofollowInternalRule, page(PAGE, `${mail}<a href="/yayinevi" rel="nofollow">Yayınevleri</a>`))).toMatchObject({
+      status: 'warn',
+      details: { linkCount: 1, links: [{ href: '/yayinevi' }] },
+    });
+  });
 });
 
 describe('hrefs that lead to no page', () => {

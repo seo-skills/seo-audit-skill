@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
-import { noPageHere } from '../../site/groups.js';
+import { canonicalElsewhere, noPageHere } from '../../site/groups.js';
 import { redirectsTo } from '../../site/redirect-aliases.js';
 import { getOwnPageInfo } from '../crawl/site-page-utils.js';
 import { asFarAsRead } from './partial-crawl.js';
@@ -47,6 +47,12 @@ export const weakInboundRule = defineRule({
     // More links help a page to be found in search, which this one asks not to be
     if (getOwnPageInfo(context)?.noindex) {
       return notMeasured('links-weak-inbound', 'Not judged: the page is noindex, so links to it have nothing to lift in search', undefined, 'not-applicable');
+    }
+
+    // Nor is this the address to be found: what links to it lift is the page it names
+    const canonical = canonicalElsewhere(context.site, context.url);
+    if (canonical !== undefined) {
+      return notMeasured('links-weak-inbound', `Not judged: the page names ${canonical} as its canonical, so that is the page to link to`, undefined, 'not-applicable');
     }
 
     // Links that lead here, whichever address they name; a nofollow link passes nothing

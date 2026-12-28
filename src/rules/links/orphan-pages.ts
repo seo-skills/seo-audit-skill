@@ -1,7 +1,9 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { formsNaming } from '../../site/canonical-forms.js';
 import { noPageHere } from '../../site/groups.js';
 import { addressesOf, landingKey, linkingPageCount, redirectsTo } from '../../site/redirect-aliases.js';
+import { counted } from '../count.js';
 
 /**
  * Rule: Inbound Internal Links
@@ -18,6 +20,11 @@ import { addressesOf, landingKey, linkingPageCount, redirectsTo } from '../../si
  *
  * A link to a URL that redirects here counts, and a URL that redirects is not
  * judged: it is an address of the page it leads to, not a page.
+ *
+ * So does a link to another form of the page (`/form?ref=menu`) whose canonical
+ * names it: a search engine takes such a link for one to this page. A
+ * different page that names this one as canonical, as when a template puts the
+ * home page there on every page, does not count: its links lead to that page.
  *
  * Requires the site-wide link graph, so it runs in crawl mode only.
  */
@@ -47,15 +54,30 @@ export const orphanPagesRule = defineRule({
       addressesOf(site, url).flatMap((address) => [...(site.inboundLinksByUrl.get(address) ?? [])].map((from) => landingKey(site, from)))
     );
     inbound.delete(own);
+    // The rest are the page's `inlinks`: pages that name this address itself
+    const throughRedirects = inbound.size - linkingPageCount(site, url);
+
+    const { forms, others } = formsNaming(site, own);
+    const same = new Set([own, ...forms.map((form) => landingKey(site, form))]);
+    const linkedFormFrom = new Set<string>();
+    for (const form of forms) {
+      for (const address of addressesOf(site, form)) {
+        for (const linker of site.inboundLinksByUrl.get(address) ?? []) {
+          const from = landingKey(site, linker);
+          // One form of the page linking to another is the page linking to itself
+          if (!same.has(from) && !inbound.has(from)) linkedFormFrom.add(from);
+        }
+      }
+    }
+    const throughCanonicals = linkedFormFrom.size;
+    for (const from of linkedFormFrom) inbound.add(from);
     const inboundCount = inbound.size;
     const outboundCount = site.outboundLinksByUrl.get(url)?.size ?? 0;
-
-    // The rest are the page's `inlinks`: pages that name this address itself
-    const throughRedirects = inboundCount - linkingPageCount(site, url);
 
     const details = {
       inboundLinkCount: inboundCount,
       ...(throughRedirects > 0 && { throughRedirects }),
+      ...(throughCanonicals > 0 && { throughCanonicals }),
       outboundInternalLinkCount: outboundCount,
       pagesCrawled: site.pageCount,
       linkedFrom: Array.from(inbound).slice(0, 5),
@@ -88,9 +110,12 @@ export const orphanPagesRule = defineRule({
     if (inboundCount === 0) {
       return fail(
         'links-orphan-pages',
-        `No internal links point to this page across ${site.pageCount} crawled pages`,
+        `No internal links point to this page across ${site.pageCount} crawled pages${
+          others.length > 0 ? `; ${counted(others.length, 'different page names', 'different pages name')} it as canonical, and links to those do not count` : ''
+        }`,
         {
           ...details,
+          ...(others.length > 0 && { otherPagesNamingThisCanonical: others.length, examplePagesNamingThisCanonical: others.slice(0, 5) }),
           impact:
             'Crawlers find pages by following links. An orphan is discoverable only via the sitemap or an external link, receives no internal link equity, and is easily missed during site changes.',
         }
@@ -100,14 +125,18 @@ export const orphanPagesRule = defineRule({
     if (inboundCount === 1) {
       return pass(
         'links-orphan-pages',
-        'One internal page links here; a single followed link is judged by links-weak-inbound',
+        throughCanonicals === 1
+          ? 'One internal page links here, through an address whose canonical names this page'
+          : 'One internal page links here; a single followed link is judged by links-weak-inbound',
         details
       );
     }
 
     return pass(
       'links-orphan-pages',
-      `${inboundCount} internal pages link here${throughRedirects > 0 ? `, ${throughRedirects} of them only through a URL that redirects here` : ''}`,
+      `${inboundCount} internal pages link here${throughRedirects > 0 ? `, ${throughRedirects} of them only through a URL that redirects here` : ''}${
+        throughCanonicals > 0 ? `, ${throughCanonicals === inboundCount ? 'all' : throughCanonicals} of them only through an address whose canonical names this page` : ''
+      }`,
       details
     );
   },

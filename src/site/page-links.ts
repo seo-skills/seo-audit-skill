@@ -11,6 +11,7 @@ import type { PageRecord } from './page-record.js';
 import { verdictFor, type UrlFailure, type UrlInfo } from '../net/url-service.js';
 import { redactUserinfo, stripUserinfo } from '../crawler/url-filter.js';
 import { brokenReason, externalTarget, unverifiedReason } from './external-links.js';
+import { isHiddenMailUrl } from './hidden-mail.js';
 import { observedRedirectEnd } from './first-hops.js';
 import type { LinkCheck, LinkType } from '../storage/audits-db/links-model.js';
 
@@ -97,6 +98,9 @@ type Answer = Pick<LinkTarget, 'check' | 'status' | 'redirectsTo' | 'reason'>;
 
 const NOT_CHECKED: Answer = { check: 'not-checked', status: null, redirectsTo: null, reason: null };
 
+/** The 404 it answers is no visitor's: the page's script turns the link into `mailto:` first */
+const HIDDEN_MAIL: Answer = { ...NOT_CHECKED, reason: 'a mail address Cloudflare hides, restored by a script on the page' };
+
 /** What the crawl recorded of a page is what its URL answered */
 function answerOfPage(page: PageRecord, observed: UrlObservation | undefined): Answer {
   const status = page.statusCode || null;
@@ -136,12 +140,13 @@ function answerOf({ end, first }: { end?: UrlInfo; first?: UrlInfo }, internal: 
  * fetched for it, else from its redirects and status checks.
  *
  * @param urls - The distinct linked URLs, and whether each is the site's own
+ * @param known.unrestoredMail - Hidden mail addresses linked on a page without the script that restores them
  */
 export async function resolveLinkTargets(
   urls: ReadonlyMap<string, boolean>,
-  known: { pages: readonly PageRecord[]; site?: SiteContext | undefined; service?: UrlRequester | undefined; external?: ExternalLinkCheck | undefined }
+  known: { pages: readonly PageRecord[]; site?: SiteContext | undefined; service?: UrlRequester | undefined; external?: ExternalLinkCheck | undefined; unrestoredMail?: ReadonlySet<string> | undefined }
 ): Promise<LinkTarget[]> {
-  const { pages, site, service, external } = known;
+  const { pages, site, service, external, unrestoredMail } = known;
   const keyOf = (url: string): string => {
     try {
       return site?.normalize(url) ?? url;
@@ -158,6 +163,10 @@ export async function resolveLinkTargets(
 
   const targets: LinkTarget[] = [];
   for (const [url, internal] of urls) {
+    if (internal && isHiddenMailUrl(url) && !unrestoredMail?.has(url)) {
+      targets.push({ url, internal, page: null, ...HIDDEN_MAIL });
+      continue;
+    }
     const page = byKey.get(keyOf(url));
     let answer: Answer | undefined;
     if (page && page.url === url) answer = answerOfPage(page, site?.formStatus?.get(url));

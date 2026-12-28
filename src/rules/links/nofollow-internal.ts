@@ -6,13 +6,15 @@ import { judgeRobotsTargets, TARGET_AGENT } from '../../crawler/robots.js';
 import { urlServiceFor } from '../../net/url-service.js';
 import { observationFor } from '../../site/first-hops.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
+import { isHiddenMailUrl } from '../../site/hidden-mail.js';
 import { isActionUrl, isVisitorUrl } from '../visitor-url.js';
 
 const SAMPLE_LIMIT = 8;
 
 /**
  * The URL an href leads to when it is another page of the site.
- * Relative URLs are internal. Fragments, mailto, tel, and javascript are not links.
+ * Relative URLs are internal. Fragments, mailto, tel, and javascript are not links,
+ * nor is a mail address Cloudflare hid.
  */
 function internalTarget(href: string, context: AuditContext): string | undefined {
   const trimmed = href.trim();
@@ -26,6 +28,7 @@ function internalTarget(href: string, context: AuditContext): string | undefined
     if (target.host !== page.host && context.isInternalHost?.(target.host) !== true) return undefined;
     target.hash = '';
     page.hash = '';
+    if (isHiddenMailUrl(target.href)) return undefined;
     // "Cancel reply" leads to #respond on this page, written with its full address
     return target.href === page.href ? undefined : target.href;
   } catch {

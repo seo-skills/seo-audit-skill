@@ -1,15 +1,8 @@
-import type { AuditContext, SiteContext } from '../../types.js';
+import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
-import { noPageHere } from '../../site/groups.js';
-import { landingKey } from '../../site/redirect-aliases.js';
+import { canonicalElsewhere, noPageHere } from '../../site/groups.js';
 import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
 import { counted } from '../count.js';
-
-/** Named under a URL that redirects to it, a page still names itself */
-function isCanonicalizedAway(site: SiteContext, from: string): boolean {
-  const canonical = site.pages?.get(from)?.canonical;
-  return typeof canonical === 'string' && canonical.length > 0 && landingKey(site, canonical) !== landingKey(site, from);
-}
 
 export const inboundLowQualityRule = defineRule({
   id: 'links-inbound-low-quality',
@@ -28,6 +21,11 @@ export const inboundLowQualityRule = defineRule({
     const missing = noPageHere(context.site!, context.url);
     if (missing !== undefined) return notMeasured('links-inbound-low-quality', `Not judged: ${missing}`, undefined, 'not-compared');
 
+    const canonical = canonicalElsewhere(context.site!, context.url);
+    if (canonical !== undefined) {
+      return notMeasured('links-inbound-low-quality', `Not judged: the page names ${canonical} as its canonical, so that is the page to link to`, undefined, 'not-applicable');
+    }
+
     if (edges.length === 0) {
       return pass(
         'links-inbound-low-quality',
@@ -37,9 +35,9 @@ export const inboundLowQualityRule = defineRule({
 
     const site = context.site!;
     const nofollowCount = edges.filter((edge) => edge.nofollow).length;
-    const canonicalizedSourceCount = edges.filter((edge) => isCanonicalizedAway(site, edge.from)).length;
+    const canonicalizedSourceCount = edges.filter((edge) => canonicalElsewhere(site, edge.from) !== undefined).length;
     const equityPassing = edges.filter(
-      (edge) => !edge.nofollow && !isCanonicalizedAway(site, edge.from)
+      (edge) => !edge.nofollow && canonicalElsewhere(site, edge.from) === undefined
     );
 
     const details = {

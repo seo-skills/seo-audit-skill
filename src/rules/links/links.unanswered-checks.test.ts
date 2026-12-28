@@ -90,6 +90,26 @@ describe('links-broken-internal (ISSUE-005)', () => {
     expect(result.details?.brokenLinks).toBeUndefined();
   });
 
+  it('says how many links refused the check, and calls them neither broken nor accessible', async () => {
+    stubServer({
+      [`${PAGE}/members`]: { HEAD: 401, GET: 401 },
+      [`${PAGE}/old`]: { HEAD: 403, GET: 403 },
+      [`${PAGE}/slow`]: { HEAD: 'network-error', GET: 'network-error' },
+      [`${PAGE}/gone`]: { HEAD: 404, GET: 404 },
+    });
+    const judge = (...paths: string[]) => brokenInternalRule.run(createTestContext('<html></html>', { url: PAGE, links: paths.map((path) => link(`${PAGE}/${path}`)) }));
+    expect(await judge('old', 'members', 'fine')).toMatchObject({
+      status: 'not-measured',
+      reason: 'could-not-verify',
+      message: 'No broken internal links found, but 2 of 3 could not be verified (answered HTTP 401, 403, which may be meant for this check only)',
+      details: { refusedCount: 2, refusedLinks: [{ href: `${PAGE}/old`, statusCode: 403 }, { href: `${PAGE}/members`, statusCode: 401 }] },
+    });
+    expect((await judge('old', 'slow')).message).toBe(
+      'No broken internal links found, but 2 of 2 could not be verified (1 answered HTTP 403, which may be meant for this check only; 1: no answer, or the host was limiting requests)'
+    );
+    expect(await judge('old', 'gone')).toMatchObject({ status: 'fail', message: 'Found 1 broken internal link out of 2', details: { brokenCount: 1, refusedCount: 1 } });
+  });
+
   it('checks each distinct URL once and skips links to the page itself', async () => {
     const calls = stubServer({});
     const links = [

@@ -5,19 +5,27 @@ import { rethrowIfAborted } from '../../shared/errors.js';
 import { internalLinkTargets } from './link-targets.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { observedFinalStatus } from '../../site/first-hops.js';
+import { isHiddenMailUrl, restoresHiddenMail } from '../../site/hidden-mail.js';
 import { counted, every } from '../count.js';
 
 /**
- * Cloudflare writes each mail address of a page as a link to this address, and
- * the script it adds to the page turns it back into `mailto:`. A copy of such a
- * page without the script keeps a link that leads nowhere.
+ * Why some links have no verdict: the site refused the check, or gave no answer.
  */
-function isHiddenMail(href: string, $: AuditContext['$']): boolean {
-  return /^https?:\/\/[^/]+\/cdn-cgi\/l\/email-protection$/.test(href) && $('script[src*="/email-decode"]').length > 0;
+function unverifiedMessage(total: number, unchecked: number, hostRefused: boolean, refusedWith: readonly number[]): string {
+  const noAnswer = hostRefused ? 'the site kept refusing requests' : 'no answer, or the host was limiting requests';
+  const statuses = [...new Set(refusedWith)].sort((a, b) => a - b).join(', ');
+  const start = 'No broken internal links found, but';
+  if (refusedWith.length === 0) return `${start} ${unchecked} of ${total} could not be checked (${noAnswer})`;
+  const refused = `answered HTTP ${statuses}, which may be meant for this check only`;
+  if (unchecked === 0) return `${start} ${refusedWith.length} of ${total} could not be verified (${refused})`;
+  return `${start} ${unchecked + refusedWith.length} of ${total} could not be verified (${refusedWith.length} ${refused}; ${unchecked}: ${noAnswer})`;
 }
 
 /**
  * Rule: Check that internal links return 200 (fail if 404/410/5xx)
+ *
+ * Another 4xx, such as 401 or 403, is the server refusing this client. It says
+ * neither that a visitor gets the page nor that the link is broken.
  */
 export const brokenInternalRule = defineRule({
   id: 'links-broken-internal',
@@ -37,13 +45,14 @@ export const brokenInternalRule = defineRule({
       );
     }
 
-    const targets = internalLinkTargets(links, finalUrlOf(context)).filter((href) => !isHiddenMail(href, context.$));
+    const targets = internalLinkTargets(links, finalUrlOf(context)).filter((href) => !(isHiddenMailUrl(href) && restoresHiddenMail(context.$)));
 
     const brokenLinks: Array<{ href: string; statusCode: number }> = [];
     // Status 0 means the check got no answer (timeout or network error). That
     // says nothing about the page, and on developer.mozilla.org every such URL
     // answered 200 when asked again, so it is reported apart from broken.
     const uncheckedLinks: string[] = [];
+    const refusedLinks: Array<{ href: string; statusCode: number }> = [];
 
     // Asked once per run whichever page links them, and in parallel within
     // the service's limits; results are read back in link order. A form the
@@ -68,6 +77,8 @@ export const brokenInternalRule = defineRule({
         uncheckedLinks.push(href);
       } else if (info.status === 404 || info.status === 410 || info.status >= 500) {
         brokenLinks.push({ href, statusCode: info.status });
+      } else if (info.status >= 400) {
+        refusedLinks.push({ href, statusCode: info.status });
       }
     });
 
@@ -77,6 +88,10 @@ export const brokenInternalRule = defineRule({
       ...(uncheckedLinks.length > 0 && {
         uncheckedCount: uncheckedLinks.length,
         uncheckedLinks: uncheckedLinks.slice(0, 10),
+      }),
+      ...(refusedLinks.length > 0 && {
+        refusedCount: refusedLinks.length,
+        refusedLinks: refusedLinks.slice(0, 10),
       }),
     };
 
@@ -92,12 +107,12 @@ export const brokenInternalRule = defineRule({
       );
     }
 
-    if (uncheckedLinks.length > 0) {
+    if (uncheckedLinks.length > 0 || refusedLinks.length > 0) {
       // Our request failed, not the page's link: nothing to fix, and no pass either
-      const refused = answers.some((info) => info && 'failure' in info && info.failure === 'host-refused');
+      const hostRefused = answers.some((info) => info && 'failure' in info && info.failure === 'host-refused');
       return notMeasured(
         'links-broken-internal',
-        `No broken internal links found, but ${uncheckedLinks.length} of ${targets.length} could not be checked (${refused ? 'the site kept refusing requests' : 'no answer, or the host was limiting requests'})`,
+        unverifiedMessage(targets.length, uncheckedLinks.length, hostRefused, refusedLinks.map(({ statusCode }) => statusCode)),
         details,
         'could-not-verify'
       );

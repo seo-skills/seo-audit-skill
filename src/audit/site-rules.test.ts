@@ -30,7 +30,7 @@ const FULL = `<!doctype html><html lang="en"><head><title>Blue widgets and how t
 <p>${'Widgets come in many sizes and every size has its own use around the house. '.repeat(20)}</p>
 <img src="/a.png" alt="A widget" width="100" height="100"><img src="https://cdn.example.net/b.jpg" alt="">
 <a href="/b">Another page</a><a href="https://example.com/c/">Third</a><a href="https://other.example/x">Elsewhere</a>
-<a href="/guide.pdf">The guide (PDF)</a><a href="http://example.com/d">Plain http</a></main>
+<a href="/guide.pdf">The guide (PDF)</a><a href="http://example.com/d">Plain http</a><a href="/out/1469" rel="nofollow">Advert</a></main>
 <footer><a href="/privacy">Privacy policy</a><a href="/terms">Terms of service</a><a href="/contact">Contact</a></footer></body></html>`;
 
 const HTML: Array<[string, string, string]> = [

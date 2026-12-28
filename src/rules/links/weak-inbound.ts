@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { noPageHere } from '../../site/groups.js';
 import { redirectsTo } from '../../site/redirect-aliases.js';
+import { getOwnPageInfo } from '../crawl/site-page-utils.js';
 import { asFarAsRead } from './partial-crawl.js';
 import { getInboundEdges, linkingPages, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
 
@@ -41,6 +42,11 @@ export const weakInboundRule = defineRule({
     const page = redirectsTo(context.site, context.url);
     if (page !== undefined) {
       return notMeasured('links-weak-inbound', `Not judged: redirects to ${page}, where links to this URL count`, undefined, 'not-compared');
+    }
+
+    // More links help a page to be found in search, which this one asks not to be
+    if (getOwnPageInfo(context)?.noindex) {
+      return notMeasured('links-weak-inbound', 'Not judged: the page is noindex, so links to it have nothing to lift in search', undefined, 'not-applicable');
     }
 
     // Links that lead here, whichever address they name; a nofollow link passes nothing

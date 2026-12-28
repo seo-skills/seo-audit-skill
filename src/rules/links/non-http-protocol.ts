@@ -15,6 +15,7 @@ export const nonHttpProtocolRule = defineRule({
   weight: 4,
   run: (context: AuditContext) => {
     const found: Array<{ href: string; protocol: string; text: string }> = [];
+    let javascript = 0;
 
     context.$('a[href]').each((_i, el) => {
       const node = context.$(el);
@@ -23,6 +24,7 @@ export const nonHttpProtocolRule = defineRule({
       if (!match) return;
 
       const protocol = match[1].toLowerCase();
+      if (protocol === 'javascript') javascript++;
       if (ALLOWED_SCHEMES.has(protocol)) return;
 
       const text = (node.text().trim() || node.attr('title') || '').slice(0, 200);
@@ -47,8 +49,10 @@ export const nonHttpProtocolRule = defineRule({
 
     return pass(
       'links-non-http-protocol',
-      'All links use HTTP(S), tel: or mailto: protocols',
-      { totalLinksChecked: context.$('a[href]').length }
+      javascript > 0
+        ? `No link uses a protocol another program opens; ${counted(javascript, 'javascript: link is', 'javascript: links are')} for links-invalid`
+        : 'All links use HTTP(S), tel: or mailto: protocols',
+      { totalLinksChecked: context.$('a[href]').length, ...(javascript > 0 && { javascriptLinks: javascript }) }
     );
   },
 });

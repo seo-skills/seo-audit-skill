@@ -1,3 +1,4 @@
+import type { Element } from 'domhandler';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule } from '../define-rule.js';
 import { namedWith } from './page-elements.js';
@@ -15,9 +16,9 @@ const TRUST_BADGES = {
       /256[-\s]?bit\s*encryption/i,
       /mcafee\s*secure/i,
       /norton\s*secured?/i,
-      /verisign/i,
-      /digicert/i,
-      /comodo/i,
+      /\bverisign\b/i,
+      /\bdigicert\b/i,
+      /\bcomodo\b/i,
       /trustwave/i,
     ],
     selectors: [
@@ -32,13 +33,13 @@ const TRUST_BADGES = {
   },
   business: {
     patterns: [
-      /better\s*business\s*bureau|bbb/i,
+      /better\s*business\s*bureau|\bbbb\b/i,
       /chamber\s*of\s*commerce/i,
       /accredited\s*business/i,
       /certified\s*(by|partner)/i,
       /official\s*partner/i,
       /authorized\s*(dealer|reseller|partner)/i,
-      /iso\s*\d{4,5}/i,
+      /\biso\s*\d{4,5}/i,
       /soc\s*2/i,
     ],
     selectors: [
@@ -54,7 +55,7 @@ const TRUST_BADGES = {
     patterns: [
       /trustpilot/i,
       /google\s*reviews?/i,
-      /yelp/i,
+      /\byelp\b/i,
       /\d+(\.\d)?\s*(out\s*of\s*5|stars?)/i,
       /\d+\+?\s*reviews?/i,
       /rated\s*\d+(\.\d)?/i,
@@ -107,7 +108,7 @@ const TRUST_BADGES = {
       /free\s*(returns?|shipping)/i,
       /satisfaction\s*guarantee/i,
       /secure\s*payment/i,
-      /visa|mastercard|amex|paypal|stripe/i,
+      /\b(?:visa|mastercard|amex|paypal|stripe)\b/i,
     ],
     selectors: [
       '[class*="guarantee"]',
@@ -122,7 +123,7 @@ const TRUST_BADGES = {
     patterns: [
       /member\s*of/i,
       /affiliated\s*with/i,
-      /association/i,
+      /\bassociation\b/i,
       /board[-\s]?certified/i,
       // "Code licensed under MIT" and "a registered trademark" vouch for nobody
       /(?<!un)licensed(?!\s+under)/i,
@@ -143,9 +144,25 @@ const TRUST_BADGES = {
 /** The word a `[class*="…"]` selector asks for */
 const CLASS_WORD = /^\[class\*="([^"]+)"\]$/;
 
+const WHOLE_WORDS = new Set(['press', 'bbb', 'ssl', 'review', 'rating', 'award', 'badge']);
+const isWhole = (name: string, word: string): boolean => new RegExp(`(?:^|[^a-z0-9])${word}s?(?=$|[^a-z0-9])`, 'i').test(name.replace(/([a-z])([A-Z])/g, '$1-$2'));
+
+/** What the site itself tells the press is no mention in it */
+const OWN_PRESS = /press[-_]?(?:release|cent(?:er|re)|room|office|kit|contact)/i;
+
+/** A review or a rating gives a number, stars or somebody's words. "review-notice" on a remark about the app gives none */
+const REVIEWS = new Set(['review', 'rating']);
+function saysReview($: AuditContext['$'], el: Element): boolean {
+  // `customerReviews` names the box for them
+  if (/(?:review|rating)s(?![a-z])/i.test($(el).attr('class') ?? '')) return true;
+  return /\d|[★☆⭐]|["“„«]/.test($(el).text()) || $(el).find('svg, img, blockquote, q, [class*="star"]').length > 0 || /star/i.test($(el).attr('class') ?? '');
+}
+
 /**
  * The first element a selector finds. A class has to hold its word at the
- * start of a word, see `namedWith`: "press" is not in `compress`.
+ * start of a word, see `namedWith`: "press" is not in `compress`. The short
+ * ones have to be a whole word: "press" is in `white-pressed`, and "bbb" in
+ * the random letters of an id.
  */
 function firstMatch($: AuditContext['$'], selector: string) {
   const word = selector.match(CLASS_WORD)?.[1];
@@ -154,8 +171,9 @@ function firstMatch($: AuditContext['$'], selector: string) {
     // secure.gravatar.com is a host's name, not a seal
     return /src\*=/.test(selector) ? found.filter((_, el) => /ssl|secure/i.test(($(el).attr('src') ?? '').replace(/^(?:https?:)?\/\/[^/]*/i, '').replace(/[?#].*$/, ''))).first() : found.first();
   }
+  const named = namedWith($, word).filter((el) => !WHOLE_WORDS.has(word) || isWhole($(el).attr('class') ?? '', word)).filter((el) => !REVIEWS.has(word) || saysReview($, el)).filter((el) => word !== 'press' || !OWN_PRESS.test($(el).attr('class') ?? ''));
   // A badge that vouches for a business is a picture; "New" beside a menu entry is not
-  return $(namedWith($, word)).filter((_, el) => word !== 'badge' || $(el).is('img') || $(el).find('img, svg').length > 0).first();
+  return $(named).filter((_, el) => word !== 'badge' || $(el).is('img') || $(el).find('img, svg').length > 0).first();
 }
 
 /**

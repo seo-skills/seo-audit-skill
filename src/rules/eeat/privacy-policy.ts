@@ -1,10 +1,10 @@
 import type { AuditContext, RuleResult } from '../../types.js';
-import { defineRule } from '../define-rule.js';
+import { defineRule, notMeasured } from '../define-rule.js';
 import { PRIVACY_LINK_TEXT, everyLanguage } from '../local-phrases.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { foldAccents, foldHref } from './fold-accents.js';
-import { namesLegalPage } from './legal-link.js';
+import { legalHubLink, namesLegalPage } from './legal-link.js';
 
 /**
  * Privacy policy link detection patterns. Text and hrefs are matched with
@@ -36,15 +36,25 @@ const PRIVACY_PATTERNS = {
     'legal/privacy',
     'policies/privacy',
     'data-protection',
-    'privacidad', // Spanish; also Portuguese "privacidade"
-    'confidentialite', // French
-    'gizlilik', // Turkish
     'kvkk', // Turkish
     'aydinlatma-metni', // Turkish
   ],
   // Words common enough to need reading in their place, see `namesLegalPage`
   words: ['privacy'],
+  // The same word in Spanish, Portuguese, French and Turkish. `/privacidad-en-linea`
+  // is advice for parents, `/politica-de-privacidad` the policy
+  localWords: /privacidade?|confidentialite|gizlilik/i,
 };
+
+/** What a policy's address says beside the word, or nothing beside it */
+const SAYS_POLICY = /polit|polic|aviso|declara|notice|statement|charte|protection|cookie|legal|bildirim|sozlesme|kvkk|ilke|metni/i;
+
+function namesLocalPolicy(href: string, inFooter: boolean): boolean {
+  return href.split(/[/?&=#.]+/).some((part) => {
+    const word = part.match(PRIVACY_PATTERNS.localWords)?.[0];
+    return word !== undefined && (inFooter || part.length === word.length || SAYS_POLICY.test(part));
+  });
+}
 
 /**
  * Looks for a link to a privacy policy (E-E-A-T trust signal)
@@ -99,6 +109,7 @@ export const privacyPolicyRule = defineRule({
       const location = detectLocation($, el);
       if (
         PRIVACY_PATTERNS.urls.some((url) => hrefLower.includes(url)) ||
+        namesLocalPolicy(hrefLower, location === 'footer') ||
         PRIVACY_PATTERNS.words.some((word) => namesLegalPage(hrefLower, word, location === 'footer'))
       ) {
         foundLinks.push({ href, text: text.slice(0, 50), location });
@@ -126,6 +137,16 @@ export const privacyPolicyRule = defineRule({
           links: foundLinks.slice(0, 3),
         },
       };
+    }
+
+    const hub = legalHubLink(context);
+    if (hub) {
+      return notMeasured(
+        'eeat-privacy-policy',
+        `No link names a privacy policy; the footer's "${hub.text}" page may hold it, which this page does not show`,
+        { hasPrivacyPolicy: false, legalPage: hub.href },
+        'could-not-verify'
+      );
     }
 
     // No privacy policy link found

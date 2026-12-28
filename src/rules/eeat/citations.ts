@@ -1,5 +1,5 @@
 import type { AuditContext, RuleResult } from '../../types.js';
-import { defineRule } from '../define-rule.js';
+import { defineRule, notMeasured } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isArticlePage, isHomepageUrl } from '../content/page-kind.js';
 import { inMainContent, isLinkIndex } from '../content/utils/text-extractor.js';
@@ -20,7 +20,8 @@ const AUTHORITATIVE_DOMAINS = {
     /\.ac\.[a-z]{2}$/i, // e.g., .ac.uk
   ],
   organizations: [
-    /\.org$/i,
+    // Anyone can register a .org: these set standards or are encyclopaedias
+    /(?:^|\.)(?:w3|whatwg|ietf|rfc-editor|iso|ieee|unicode|wikipedia|wikidata|un|worldbank|oecd|amnesty|icrc)\.org$/i,
     /who\.int$/i,
     /cdc\.gov$/i,
     /nih\.gov$/i,
@@ -106,6 +107,10 @@ export const citationsRule = defineRule({
     const currentDomain = new URL(finalUrlOf(context)).hostname;
     const currentSite = siteOf(currentDomain);
 
+    const isOwn = (domain: string): boolean => siteOf(domain) === currentSite;
+    /** Linked .org sites: what they are the address does not tell */
+    const otherOrg = new Set<string>();
+
     const citations: Array<{
       href: string;
       domain: string;
@@ -126,9 +131,8 @@ export const citationsRule = defineRule({
 
         // Skip the publisher's own sites (developer.mozilla.org citing
         // www.mozilla.org is not an outside source)
-        if (siteOf(domain) === currentSite) {
-          return;
-        }
+        if (isOwn(domain)) return;
+        if (/\.org$/i.test(domain)) otherOrg.add(domain);
 
         // Check if it's an authoritative domain
         for (const [type, patterns] of Object.entries(AUTHORITATIVE_DOMAINS)) {
@@ -215,13 +219,21 @@ export const citationsRule = defineRule({
     const externalLinkCount = $('a[href^="http"]').filter((_, el) => {
       const href = $(el).attr('href') || '';
       try {
-        return siteOf(new URL(href).hostname) !== currentSite && !SHARES.test(href) && inMainContent($, el);
+        return !isOwn(new URL(href).hostname) && !SHARES.test(href) && inMainContent($, el);
       } catch {
         return false;
       }
     }).length;
 
     const pageUrl = finalUrlOf(context);
+    if (otherOrg.size > 0 && isArticlePage($, pageUrl) && !isHomepageUrl(pageUrl) && !isLinkIndex($)) {
+      return notMeasured(
+        'eeat-citations',
+        `The article links to ${counted(otherOrg.size, '.org site')}, such as ${[...otherOrg][0]}; whether ${otherOrg.size === 1 ? 'it is an authority' : 'they are authorities'} on the subject cannot be told from the address`,
+        { citationCount: 0, externalLinkCount, orgSites: [...otherOrg].slice(0, 5), hasCitationMarkup, hasReferencesSection },
+        'could-not-verify'
+      );
+    }
     if (externalLinkCount > 0 && isArticlePage($, pageUrl) && !isHomepageUrl(pageUrl) && !isLinkIndex($)) {
       return {
         ruleId: 'eeat-citations',
@@ -242,7 +254,10 @@ export const citationsRule = defineRule({
       ruleId: 'eeat-citations',
       status: 'pass',
       score: 100,
-      message: 'No external citations found (may not be needed for this content type)',
+      message:
+        externalLinkCount > 0
+          ? `${counted(externalLinkCount, 'external link')}, none to a recognized authority; only an article is asked to cite one`
+          : 'No external citations found (may not be needed for this content type)',
       details: {
         citationCount: 0,
         hasCitationMarkup,

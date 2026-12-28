@@ -1,5 +1,5 @@
-import { finalUrlOf } from '../../crawler/url-filter.js';
-import { isArticlePage } from '../content/page-kind.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { isArticlePage, isListingUrl } from '../content/page-kind.js';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule } from '../define-rule.js';
 import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
@@ -62,6 +62,14 @@ const EDITORIAL_SIGNALS = {
 /** Sections of a site that explain its product. Their pages may be marked up as articles; no reader asks who edits them */
 const PRODUCT_SECTION = /^(?:integrations?|help(?:-cent(?:er|re))?|support|docs|documentation|features?|products?|solutions)$/i;
 
+const absolute = (href: string, base: string): string => {
+  try {
+    return new URL(href, base).href;
+  } catch {
+    return href;
+  }
+};
+
 /** Whether the first folder of a URL, after any language code, is a product section */
 function isInProductSection(url: string): boolean {
   try {
@@ -99,6 +107,9 @@ export const editorialPolicyRule = defineRule({
     $('a[href]').each((_, el) => {
       const href = $(el).attr('href') || '';
       const text = $(el).text().trim();
+
+      // `/category/ethics` and `/tag/fact-check` are topics the site writes about
+      if (isListingUrl(absolute(href, baseUrlOf(context)))) return;
 
       // "Ethics" is an editor's code beside an article, elsewhere a department
       if (!isContentSite && /^ethics$/i.test(text)) return;

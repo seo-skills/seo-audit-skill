@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { AuditContext, AuditRule } from '../../types.js';
-import { createTestContext } from '../../testing/test-context.js';
+import { createTestContext, createTestSite } from '../../testing/test-context.js';
 import { aboutPageRule } from './about-page.js';
 import { affiliateDisclosureRule } from './affiliate-disclosure.js';
 import { authorBylineRule } from './author-byline.js';
@@ -14,7 +14,9 @@ import { contactPageRule } from './contact-page.js';
 import { contentDatesRule } from './content-dates.js';
 import { disclaimersRule } from './disclaimers.js';
 import { editorialPolicyRule } from './editorial-policy.js';
+import { napConsistencyRule } from './nap-consistency.js';
 import { physicalAddressRule } from './physical-address.js';
+import { privacyPolicyRule } from './privacy-policy.js';
 import { termsOfServiceRule } from './terms-of-service.js';
 import { trustSignalsRule } from './trust-signals.js';
 
@@ -70,7 +72,69 @@ const CASES: Array<[rule: AuditRule, what: string, body: string, status: string,
 
   [termsOfServiceRule, 'a developer preview', '<span class="adev-dev-preview">preview</span>', 'pass'],
   [termsOfServiceRule, 'reviews by users', '<div class="review-list">Great</div>', 'warn'],
+
+  // A second set of sites
+  [affiliateDisclosureRule, 'an offer of sponsored posts to companies', '<a rel="sponsored" href="https://host.net/">Host</a><h3>Sponsored Posts</h3><p>We do have sponsored post options for companies.</p>', 'warn'],
+  [affiliateDisclosureRule, 'a post labelled as sponsored', '<a rel="sponsored" href="https://host.net/">Host</a><span class="label">Sponsored Post</span>', 'pass'],
+  [affiliateDisclosureRule, 'a partner program in the menu', '<a rel="sponsored" href="https://host.net/">Host</a><nav><a href="/partners">Partner program</a></nav>', 'warn'],
+
+  [authorBylineRule, 'the author of a product on a list', '<div class="product-list"><div class="author">Kolektif</div></div>', 'not-measured'],
+  [authorBylineRule, 'an author named in a list of authors', '<h1>Post</h1>', 'pass', { url: POST }, '<script type="application/ld+json">[{"@type":"Article","author":[{"@type":"Person","name":"Ada"}]}]</script>'],
+  [authorExpertiseRule, 'profiles of the leadership', '<div class="has-bio"><a href="https://www.linkedin.com/in/ada">Ada</a></div>', 'not-measured'],
+  [authorExpertiseRule, 'a publication signed by its publisher', '<article><h1>Report</h1><div class="file--author"><div>Author(s)</div> <div>UNICEF</div></div></article>', 'not-measured', { url: 'https://www.unicef.org/news/report' }],
+  [authorExpertiseRule, 'a publication signed by somebody else', '<article><h1>Report</h1><div class="file--author"><div>Author(s)</div> <div>Ada L.</div></div></article>', 'warn', { url: 'https://www.unicef.org/news/report' }],
+
+  [citationsRule, 'an article that links to a .org nobody vouches for', '<article><h1>Kits</h1><p><a href="https://www.30secondsofcode.org/">30</a></p></article>', 'not-measured', { url: POST }],
+  [citationsRule, 'an article that links to a standard', '<article><h1>Kits</h1><p><a href="https://www.w3.org/TR/">W3C</a></p></article>', 'pass', { url: POST }],
+
+  [contentDatesRule, 'an article whose only date is the time of the answer', '<h1>Post</h1>', 'warn', { url: POST, headers: { date: 'Mon, 28 Dec 2026 09:10:00 GMT', 'last-modified': 'Mon, 28 Dec 2026 08:39:53 GMT' } }],
+  [contentDatesRule, 'a file last changed in May', '<h1>Post</h1>', 'pass', { url: POST, headers: { date: 'Mon, 28 Dec 2026 09:10:00 GMT', 'last-modified': 'Mon, 04 May 2026 08:39:53 GMT' } }],
+
+  [disclaimersRule, 'accessibility debt', `<main><h1>Accessibility debt</h1><p>${'Accessibility debt grows with each release. '.repeat(8)}</p></main>`, 'pass'],
+  [disclaimersRule, 'credit card debt', `<main><h1>Credit card debt</h1><p>${'Pay off debt before you take out loans. '.repeat(8)}</p></main>`, 'warn'],
+  [disclaimersRule, 'a disclaimer in the text, beside a small line about something else', `<main><h1>Diabetes treatments</h1><p>${'Treatments ease the symptoms. '.repeat(8)}</p><p>This is not medical advice.</p><small>© Clinic</small></main>`, 'pass'],
+
+  [editorialPolicyRule, 'a topic named ethics', '<nav><a href="/category/ethics">Ethics</a></nav>', 'warn', { url: POST }],
+
+  [physicalAddressRule, 'an address under a list of types', '<a class="cart" href="/cart">0</a>', 'pass', {}, '<script type="application/ld+json">{"@graph":[{"@type":["Organization","OnlineStore"],"address":{"@type":"PostalAddress","streetAddress":"Cemal Ulusoy Caddesi No:43","addressCountry":"TR"}}]}</script>'],
+  [physicalAddressRule, 'the address of an event a shop lists', '<a class="cart" href="/cart">0</a>', 'warn', {}, '<script type="application/ld+json">{"@type":"Event","location":{"@type":"Place","address":{"streetAddress":"Main 1","addressLocality":"Bonn"}}}</script>'],
+  [physicalAddressRule, 'a shop that links its imprint', '<a class="cart" href="/cart">0</a><footer><a href="/about/">About us (Impressum)</a></footer>', 'not-measured'],
+  [physicalAddressRule, 'a contact page without an address', '<a class="cart" href="/cart">0</a><footer><a href="/contact/">Contact</a></footer>', 'warn', { url: 'https://example.com/contact' }],
+  [physicalAddressRule, 'an imprint without an address', '<a class="cart" href="/cart">0</a><footer><a href="/contact/">Contact</a><a href="/impressum/">Impressum</a></footer>', 'warn', { url: 'https://example.com/impressum' }],
+
+  [privacyPolicyRule, 'advice for parents and a page for legal texts', '<nav><a href="/es/cuidado-infantil/privacidad-en-linea">Privacidad en línea</a></nav><footer><a href="/es/aviso-legal">Aviso legal</a></footer>', 'not-measured'],
+  [privacyPolicyRule, 'advice for parents alone', '<nav><a href="/es/cuidado-infantil/privacidad-en-linea">Privacidad en línea</a></nav>', 'warn'],
+  [privacyPolicyRule, 'a policy named by its address', '<p><a href="/es/politica-de-privacidad">aquí</a></p>', 'pass'],
+  [privacyPolicyRule, 'the legal page that names no policy', '<footer><a href="/legal">Legal</a></footer>', 'warn', { url: 'https://example.com/legal' }],
+
+  [termsOfServiceRule, 'the form of a newsletter', '<form id="newsletter-form"><input type="email"><button class="newsletter-signup">Sign Up Now</button></form><form><input type="email"><button>Sign Up</button></form>', 'pass'],
+  [termsOfServiceRule, 'the form for an account', '<form><input type="email"><input type="password"><button>Sign Up</button></form>', 'warn'],
+  [termsOfServiceRule, 'an account and a page for legal texts', '<form><input type="password"><button>Sign Up</button></form><footer><a href="/legal/">Legal</a></footer>', 'not-measured'],
 ];
+
+describe('eeat-trust-signals reads whole words', () => {
+  it.each([
+    ['a remark in a box named review-notice', '<div class="ky-landing-review-notice">Mobil uygulamada üye olamazsınız.</div>', []],
+    ['random letters and a pressed button', '<div class="js-view-dom-id-29bbbd82"></div><a class="btn-white-pressed">Work</a><h3 class="heading--press-release">News</h3><p>Advisable in all associations.</p>', []],
+    ['a review with stars, and the press', '<div class="review">★★★★★ Great</div><div class="press-logos"><img alt="Daily"></div>', ['reviews', 'media']],
+  ])('%s', async (_, body, types) => {
+    expect((await run(trustSignalsRule, body)).details).toMatchObject({ signalTypes: types });
+  });
+});
+
+describe('eeat-nap-consistency', () => {
+  const organization = (phone?: string) => `<html><head><script type="application/ld+json">{"@type":"Organization","name":"Acme"${phone ? `,"telephone":"${phone}"` : ''}}</script></head><body></body></html>`;
+  const verdict = async (...phones: Array<string | undefined>) => {
+    const { contexts } = await createTestSite(phones.map((phone, i) => ({ url: `https://example.com/${i}`, html: organization(phone) })));
+    return (await napConsistencyRule.run([...contexts.values()][0]!)).status;
+  };
+  it('needs two statements to compare', async () => {
+    expect(await verdict(undefined, undefined)).toBe('not-measured');
+    expect(await verdict('0212 519 87 20', undefined)).toBe('not-measured');
+    expect(await verdict('0212 519 87 20', '0212 519 87 20')).toBe('pass');
+    expect(await verdict('0212 519 87 20', '0212 519 87 21')).toBe('warn');
+  });
+});
 
 describe('sites the E-E-A-T rules were not tuned for', () => {
   it.each(CASES)('$0.id: %s', async (...args) => {

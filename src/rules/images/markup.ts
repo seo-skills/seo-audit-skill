@@ -53,6 +53,8 @@ export interface ImageMarkup {
   held: Place['held'];
   /** Where nothing holds it, the sides nothing says the length of */
   missing: Place['missing'];
+  /** The same two of each tag, in the order of `tags` */
+  places: Place[];
   /** `srcset`, or a `<picture>` around it, on the tag that names the file */
   responsive: boolean;
   /** Inside the page's header or navigation */
@@ -101,9 +103,11 @@ function readMarkup($: CheerioAPI, base: string): Map<string, ImageMarkup> {
     const attribute = (name: string) => imageAttribute(el, source, name);
     // Both attributes hold it; the page's CSS is read only for an image that lacks one
     const written = [attribute('width'), attribute('height')].every((size) => isSizeAttribute(size) && !size!.includes('%'));
+    const place: Place = written ? { held: 'css', missing: { width: false, height: false } } : placeOf($, el, style, attribute);
     const own: ImageMarkup = {
       tags: [el],
-      ...(written ? { held: 'css' as const, missing: { width: false, height: false } } : placeOf($, el, style, attribute)),
+      ...place,
+      places: [place],
       responsive: hasSrcset(source.tag) || inPicture(source.tag),
       inChrome: img.closest('header, nav, [role="banner"], [role="navigation"]').length > 0,
       wantedEarly: says(attribute('loading'), 'eager') || says(attribute('fetchpriority'), 'high'),
@@ -112,6 +116,7 @@ function readMarkup($: CheerioAPI, base: string): Map<string, ImageMarkup> {
     const seen = found.get(src);
     found.set(src, seen ? {
       tags: [...seen.tags, el],
+      places: [...seen.places, place],
       held: heldTwice(seen.held, own.held),
       missing: { width: seen.missing.width || own.missing.width, height: seen.missing.height || own.missing.height },
       responsive: seen.responsive && own.responsive,

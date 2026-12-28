@@ -496,7 +496,7 @@ describe('what every finding lists', () => {
     ['images-modern-format', 'legacyImages', many('alt="A"')],
     ['images-responsive', 'images', many('alt="A" width="800" height="600"')],
     ['images-filename-quality', 'images', many('alt="A"')],
-    ['images-figure-captions', 'images', many('alt="A"').replace(/<img[^>]*>/g, '<figure>$&</figure>')],
+    ['images-figure-captions', 'images', many('alt=""').replace(/<img[^>]*>/g, '<figure>$&</figure>')],
   ])('%s: ten images, a repeated one taking one place', async (rule, field, body) => {
     const again = body.slice(body.lastIndexOf('<figure>') >= 0 ? body.indexOf('<figure>') : body.indexOf('<img src="/IMG_0'), body.indexOf(rule === 'images-figure-captions' ? '</figure>' : '>', body.indexOf('IMG_0')) + (rule === 'images-figure-captions' ? 9 : 1));
     const { details } = await judge(rule, page(body + again));

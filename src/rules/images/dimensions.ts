@@ -46,8 +46,13 @@ export const dimensionsRule = defineRule({
     const markup = imageMarkup(context);
     let heldByClassNames = 0;
     let neverShown = 0;
+    /** Of an address the page uses more than once, each `<img>` is judged by its own tag */
+    const met = new Map<string, number>();
     for (const img of images) {
-      const place = markup.get(img.src);
+      const use = met.get(img.src) ?? 0;
+      met.set(img.src, use + 1);
+      const uses = markup.get(img.src);
+      const place = uses?.places[use] ?? uses;
       if (place?.held === 'class') heldByClassNames++;
       if (place?.held === 'never shown') neverShown++;
       if (place?.held) continue;

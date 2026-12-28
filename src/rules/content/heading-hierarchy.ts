@@ -1,6 +1,8 @@
+import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import { counted } from '../count.js';
+import { FOR_SCREEN_READERS, readText } from '../a11y/visible-text.js';
 import { inMainContent } from './utils/text-extractor.js';
 import { forwardsTo } from './utils/unread-page.js';
 
@@ -8,7 +10,7 @@ interface HeadingInfo {
   level: number;
   text: string;
   index: number;
-  /** In the page's own content, not in a menu or a sidebar */
+  /** In the page's own content, not in a menu or a sidebar, and met by someone */
   own: boolean;
 }
 
@@ -30,12 +32,16 @@ export const hierarchyRule = defineRule({
     const { $ } = context;
     const headings: HeadingInfo[] = [];
 
+    // `<h2 class="sr-only"><span aria-hidden="true">Title</span></h2>`, the anchor
+    // of a table of contents: not drawn, and not read out either
+    const isMetByNobody = (el: Element): boolean => $(el).is(FOR_SCREEN_READERS) && readText($, el) === '';
+
     // Collect all headings in document order
     $('h1, h2, h3, h4, h5, h6').each((index, el) => {
       const tagName = el.tagName?.toLowerCase() || '';
       const level = parseInt(tagName.replace('h', ''), 10);
       const text = $(el).text().trim();
-      headings.push({ level, text, index, own: inMainContent($, el) });
+      headings.push({ level, text, index, own: inMainContent($, el) && !isMetByNobody(el) });
     });
 
     const target = forwardsTo(context);

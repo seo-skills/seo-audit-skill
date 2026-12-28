@@ -146,6 +146,7 @@ function visibleTextBefore($: CheerioAPI): string[] {
 
 const mainContentBefore = ($: CheerioAPI): string => {
   const body = $('body').clone();
+  body.find('template:not([shadowrootmode])').remove();
   body.find(NON_CONTENT_SELECTOR).remove();
   return body.text().trim();
 };

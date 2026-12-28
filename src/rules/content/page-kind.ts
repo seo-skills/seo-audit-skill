@@ -10,11 +10,19 @@ const ARTICLE = new Set(['Article', 'NewsArticle', 'BlogPosting', 'TechArticle',
 const PRODUCT = new Set(['Product']);
 
 /**
+ * Whether these types of one page or node name an article. `APIReference` is a
+ * TechArticle in schema.org's tree, so generators write both: a reference is
+ * looked up, not read, and names no writer.
+ */
+const statesArticle = (types: readonly unknown[]): boolean =>
+  types.some((type) => typeof type === 'string' && ARTICLE.has(type)) && !types.includes('APIReference');
+
+/**
  * Coarse kind for comparing a page with others like it.
  * Schema type wins. The path is only a fallback.
  */
 export function pageKindFrom(types: string[], url: string): PageKind {
-  if (types.some((type) => ARTICLE.has(type))) return 'article';
+  if (statesArticle(types)) return 'article';
   if (types.some((type) => PRODUCT.has(type))) return 'product';
   try {
     const path = new URL(url).pathname.toLowerCase();
@@ -118,7 +126,7 @@ export function isArticlePage($: CheerioAPI, url: string): boolean {
     });
     for (const node of nodes) {
       const type = (node as Record<string, unknown> | null)?.['@type'];
-      if ((Array.isArray(type) ? type : [type]).some((t) => typeof t === 'string' && ARTICLE.has(t)) && !isShortWordPressPage($)) return true;
+      if (statesArticle(Array.isArray(type) ? type : [type]) && !isShortWordPressPage($)) return true;
     }
   }
   // WordPress SEO plugins write og:type "article" on every page, a landing page

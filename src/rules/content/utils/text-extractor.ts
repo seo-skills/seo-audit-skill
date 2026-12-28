@@ -59,11 +59,32 @@ function isOwnHeader($: CheerioAPI, el: Element): boolean {
   return !isLinkList($, el);
 }
 
+/** Links a page of links has at least */
+const INDEX_LINKS = 15;
+
+/**
+ * The menus inside `main` that stand before the box of the title: documentation
+ * themes put the list of all pages there, in a plain `<div>`. Only what comes
+ * before the H1's box is read, and only where that box holds a text: the list
+ * an index page is about follows its title.
+ */
+function menusBeforeTitle($: CheerioAPI, main: AnyNode, dropped: ReadonlySet<AnyNode>): AnyNode[] {
+  const title = $(main).find('h1').get(0);
+  const menus: AnyNode[] = [];
+  for (let at: AnyNode | null = title ?? null; at && at !== main; at = at.parent) {
+    for (let beside = at.prev; beside; beside = beside.prev) {
+      if (beside.type !== 'tag' || dropped.has(beside) || $(beside).find('a[href]').length < INDEX_LINKS || !isLinkList($, beside)) continue;
+      if ($(at).find('p').length > 0) menus.push(beside);
+    }
+  }
+  return menus;
+}
+
 /**
  * The elements that are not the page's own content: what
  * {@link NON_CONTENT_SELECTOR} matches, boxes whose class or id says menu,
  * sidebar or footer, and the link lists that stand beside the page's one
- * `<main>`. Many sites build their chrome from plain `<div>`s: on a Turkish news
+ * `<main>` or, inside it, before the box of its title. Many sites build their chrome from plain `<div>`s: on a Turkish news
  * site it was 420 words of every page, enough for an empty one to pass.
  *
  * A name alone does not settle it: a box that holds the `<main>`, the H1 or
@@ -103,6 +124,7 @@ export const nonContentElements = oncePerDocument(($: CheerioAPI): ReadonlySet<A
         if (beside !== at && beside.type === 'tag' && !dropped.has(beside) && isLinkList($, beside)) dropped.add(beside);
       }
     }
+    for (const menu of menusBeforeTitle($, mains[0], dropped)) dropped.add(menu);
   }
   return dropped;
 });
@@ -129,11 +151,14 @@ export function bodyTextWithout($: CheerioAPI, selector: string): string {
   return textOf($('body').get().flatMap((body) => body.children), new Set<AnyNode>($(selector).get()));
 }
 
+/** A `<template>` shows nothing until a script copies it out, unless it is a declarative shadow root */
+const isInertTemplate = (node: AnyNode): boolean => 'attribs' in node && node.name === 'template' && node.attribs.shadowrootmode === undefined;
+
 function textOf(roots: readonly AnyNode[], dropped: ReadonlySet<AnyNode>): string {
   const parts: string[] = [];
   const walk = (nodes: readonly AnyNode[]): void => {
     for (const node of nodes) {
-      if (dropped.has(node)) continue;
+      if (dropped.has(node) || isInertTemplate(node)) continue;
       if (node.type === 'text') parts.push(node.data);
       else if ('children' in node) {
         // Two cells or list items are two words, though no space divides them
@@ -276,8 +301,6 @@ export function getWordFrequency(words: string[]): Map<string, number> {
   return frequency;
 }
 
-/** Links a page of links has at least */
-const INDEX_LINKS = 15;
 /** Share of the words inside links from which a page is an index, not a text with links */
 const INDEX_SHARE = 0.5;
 /** A paragraph of this many words that ends as a sentence is writing, though the card around it is one link */

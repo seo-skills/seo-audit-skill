@@ -10,6 +10,7 @@ import { counted } from '../count.js';
  */
 const AUTHORITATIVE_DOMAINS = {
   government: [
+    /(?:^|\.)europa\.eu$/i, // The institutions of the European Union
     /\.gov$/i,
     /\.gov\.[a-z]{2}$/i, // e.g., .gov.uk
     /\.mil$/i,
@@ -23,6 +24,7 @@ const AUTHORITATIVE_DOMAINS = {
     // Anyone can register a .org: these set standards or are encyclopaedias
     /(?:^|\.)(?:w3|whatwg|ietf|rfc-editor|iso|ieee|unicode|wikipedia|wikidata|un|worldbank|oecd|amnesty|icrc)\.org$/i,
     /who\.int$/i,
+    /(?:^|\.)wipo\.int$/i,
     /cdc\.gov$/i,
     /nih\.gov$/i,
     /fda\.gov$/i,
@@ -77,8 +79,22 @@ const CITATION_SELECTORS = [
  * Quality content often cites authoritative sources to back up claims.
  * This is especially important for YMYL content.
  */
-/** A button that posts the page to a network leads to no source */
-const SHARES = /\/sharer|\/intent\/|\/share(?:article|offsite)?(?:[/?]|$)|\/submit\?|\/pin\/create|whatsapp\.com\/send|\/share\/url/i;
+/**
+ * A button that posts the page to a network, hands it to a chat assistant as a
+ * question, or adds the site to the reader's preferred sources leads to no source
+ */
+const SHARES = new RegExp(
+  [
+    /\/sharer|\/intent\/|\/share(?:article|-?offsite)?(?:[/?]|$)|\/submit\?|\/pin\/create|whatsapp\.com\/send|\/share\/url/.source,
+    /\/\/wa\.me\/\?(?:.*&)?text=/.source,
+    /\/\/(?:www\.)?google\.com\/preferences\/source/.source,
+    // The question asked of an assistant; `udm=50` is the search engine's own
+    /\/\/(?:chat\.openai\.com|(?:www\.)?(?:chatgpt\.com|perplexity\.ai|claude\.ai|grok\.com))\/[^?]*\?(?:.*&)?q=/.source,
+    /\/\/(?:x|twitter)\.com\/i\/grok\?/.source,
+    /\/\/(?:www\.)?google\.com\/search\?(?:.*&)?udm=50(?:&|$)/.source,
+  ].join('|'),
+  'i'
+);
 
 /**
  * The registrable part of a hostname, approximately: the last two labels, or

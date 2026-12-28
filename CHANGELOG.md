@@ -2386,6 +2386,29 @@ scoring model stays 11.
   several. A help article was held to the median of the blog, 3,060 words where the help
   articles have 280. Short pages that another host's median hid are found now. An address
   under `/docs/` no longer makes a page an article or a product.
+- **Timings from the render are not called a slow server when a second measurement says
+  otherwise.** On four live sites 49 of 65 `cwv-ttfb` failures were pages whose first byte
+  took over 1.8 s in the render and 0.8 s or less in the audit's own request. `cwv-ttfb` is
+  then not measured and gives both numbers; so are `cwv-fcp`, `cwv-lcp` and
+  `perf-lcp-subparts` where the value would be good without that wait (48, 41 and 41 pages).
+  A page slow in both keeps its finding, and no threshold changed.
+- `a11y-axe-*`: a violation only WCAG Level AAA asks for warns; it failed when axe called it
+  serious. On four live sites 1,012 failures of `a11y-axe-other` are 71, the others warnings.
+- `a11y-touch-targets`, at a phone's width, exempts a link in a sentence whose words are split
+  over several elements, and measures a checkbox or radio button with its label. A menu of
+  links is not taken for a sentence.
+- `js-failed-requests` counts a request the page called off apart when the same address
+  loaded afterwards or its frame was replaced; a script that never came still fails. `ping`
+  requests, addresses that are not http(s), Cloudflare's `/cdn-cgi/rum` and the checks of a
+  Turnstile challenge are counted apart too. A font host's stylesheet and an error-tracking
+  host warn, as a font and an analytics host do.
+- `js-rendered-description` and `js-rendered-canonical` leave an element the HTML never had
+  to `core-description-present` and `core-canonical-present`, which already report it, and a
+  noindex page is not asked for a canonical. On four live sites 44 failures were such copies.
+- `perf-asset-compression` knows the two encodings that use a shared dictionary (`dcb` and
+  `dcz`); a file sent that way was listed as not compressed.
+- `images-loaded-not-shown` counts a file once, and not when another image that loads with
+  the page shows it. The logo of a menu shown twice was called downloaded for nothing.
 
 ### Security
 
@@ -2980,6 +3003,21 @@ scoring model stays 11.
   more pages than the line did. JSON has the number as `coverage.redirectsJudged`.
 - The audit list and the score chart say that their page count is of every URL asked for,
   redirects and errors included.
+- **The audit's own requests are not the page's failures.** axe-core asked again for every
+  stylesheet of another host, and for one without CORS headers the refusal was reported by
+  `js-failed-requests` and `js-console-errors`. It no longer asks, and finds the same
+  violations. With the change to `js-failed-requests` above, its failures on four live sites
+  fall from 471 pages to 155.
+- `js-console-errors` leaves out the message with no words that Cloudflare's Turnstile writes
+  to detect developer tools (`%c` and a style). Its real messages are reported.
+- **A render that ran out of time names what it waited for**: "still waiting for script
+  https://example.com/a.js", up to three requests and the number of the others.
+- `perf-lcp-hints` advised `fetchpriority="high"` on a CSS background or a video, which take
+  no such attribute. It now advises the preload that does (44 pages on four live sites).
+- `perf-lcp-subparts` calls time to first byte the connection and the server, not the server
+  alone, and `cwv-lcp` says when it was read: an element drawn later is not seen.
+- `images-oversized-delivery` works out the size an image with `object-fit: cover` needs from
+  the box it fills; it counted the part that is cut off as waste.
 
 ### Measured on recorded sites, step by step
 

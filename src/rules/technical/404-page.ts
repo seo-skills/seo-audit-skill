@@ -17,6 +17,17 @@ function generateRandomPath(runToken?: string): string {
 }
 
 /**
+ * Where the test address was sent, for a message; undefined when it answered
+ * itself. Without its query, which often repeats the test address: that one is
+ * new in every run, and the message should not be.
+ */
+function landedAt(testUrl: string, testPath: string, finalUrl: string | undefined): string | undefined {
+  if (!finalUrl || finalUrl === testUrl || !URL.canParse(finalUrl)) return undefined;
+  const { origin, pathname } = new URL(finalUrl);
+  return pathname.includes(testPath) ? 'another address' : `${origin}${pathname}`;
+}
+
+/**
  * Common default server error page signatures
  */
 const DEFAULT_ERROR_SIGNATURES = [
@@ -172,6 +183,7 @@ export const fourOhFourPageRule = defineRule({
     try {
       const result = await getText(context, testUrl);
       const { statusCode, html } = result;
+      const landed = landedAt(testUrl, testPath, result.finalUrl);
 
       // Too many requests is about this audit, not about missing pages
       if (statusCode === 429) return noAnswer('technical-404-page', testUrl, 'HTTP 429, too many requests', { statusCode });
@@ -181,11 +193,14 @@ export const fourOhFourPageRule = defineRule({
         if (statusCode === 200) {
           return fail(
             'technical-404-page',
-            `Non-existent page returned 200 instead of 404 (soft 404 issue)`,
+            landed
+              ? `Non-existent page redirects to ${landed}, which answers 200, instead of returning 404 (soft 404 issue)`
+              : `Non-existent page returned 200 instead of 404 (soft 404 issue)`,
             {
               testUrl,
               statusCode,
-              issue: 'Soft 404 - returns 200 for non-existent pages',
+              ...(landed && { finalUrl: result.finalUrl }),
+              issue: landed ? 'Soft 404 - redirects non-existent pages to one that returns 200' : 'Soft 404 - returns 200 for non-existent pages',
             }
           );
         }
@@ -204,10 +219,11 @@ export const fourOhFourPageRule = defineRule({
 
         return warn(
           'technical-404-page',
-          `Non-existent page returned ${statusCode} instead of 404`,
+          landed ? `Non-existent page redirects to ${landed}, which answers ${statusCode}, instead of returning 404` : `Non-existent page returned ${statusCode} instead of 404`,
           {
             testUrl,
             statusCode,
+            ...(landed && { finalUrl: result.finalUrl }),
           }
         );
       }

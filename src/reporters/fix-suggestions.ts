@@ -164,7 +164,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'technical-url-structure': 'Use short, descriptive URLs with hyphens between words, without underscores or special characters',
   'technical-trailing-slash': 'Be consistent with trailing slashes; redirect duplicates',
   'technical-www-redirect': 'Choose www or non-www and redirect the other version',
-  'technical-404-page': 'Create custom 404 page with navigation links and search',
+  'technical-404-page': 'Answer 404 for addresses that do not exist, not 200 or a redirect to another page, with a custom page that has navigation links and search',
   'technical-soft-404': 'Return proper 404 status code for missing pages instead of 200; avoid soft 404s that waste crawl budget',
   'technical-server-error': 'Fix 5xx server errors; check server logs, increase resources, or fix application bugs',
   'technical-4xx-non-404': 'Fix 4xx errors (403 Forbidden, 410 Gone, etc.); check permissions, authentication, and removed content',

@@ -870,7 +870,7 @@ export async function getText(
   context: { url: string; urls?: UrlRequester; signal?: AbortSignal },
   url: string,
   options: { maxBytes?: number } = {}
-): Promise<{ statusCode: number; html: string; headers: Record<string, string> }> {
+): Promise<{ statusCode: number; html: string; headers: Record<string, string>; finalUrl: string }> {
   const info = await urlServiceFor(context).get(url, {
     method: 'GET',
     needBytes: 'all',
@@ -878,7 +878,7 @@ export async function getText(
     ...(options.maxBytes !== undefined && { maxBytes: options.maxBytes }),
   });
   if (info.status === 0) throw new Error(`${url} did not answer (${info.failure ?? 'network'})`);
-  return { statusCode: info.status, html: new TextDecoder('utf-8').decode(info.bytes ?? new Uint8Array(0)), headers: info.headers };
+  return { statusCode: info.status, html: new TextDecoder('utf-8').decode(info.bytes ?? new Uint8Array(0)), headers: info.headers, finalUrl: info.finalUrl };
 }
 
 /**

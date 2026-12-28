@@ -151,6 +151,14 @@ export const robotsTxtValidRule = defineRule({
           'not-applicable'
         );
       }
+      // RFC 9309, 2.2: a file may hold no group at all, and then nothing is disallowed
+      if (content.split(/\r\n?|\n/).every((line) => /^\uFEFF?\s*(?:#|$)/.test(line))) {
+        return pass(
+          'technical-robots-txt-valid',
+          `robots.txt ${content.includes('#') ? 'holds only comments' : 'is empty'}, which is valid: crawlers may fetch every page. If it should hold rules, they are missing`,
+          { url: robotsTxtUrl, empty: true, userAgents: [], sitemapUrls: [], hasDirectives: false }
+        );
+      }
       const validation = validateRobotsTxt(content);
 
       if (validation.isValid) {

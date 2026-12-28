@@ -2288,6 +2288,12 @@ scoring model stays 11.
   (`Disallow: /assets/chat*.js`) for a rule about all JS files.** In a folder that usually holds
   scripts it is still listed, off the score. On one live site this took 141 pages off the
   score of the rule.
+- **`technical-robots-txt-valid` passes an empty robots.txt, and one with only comments.** It
+  failed them for having no User-agent line, which RFC 9309 does not ask for. The text says that the
+  file is empty, in case it should not be. On one live site this was 2 pages.
+- **`technical-404-page` says where a missing page is sent.** When it redirects to a
+  sign-in page that answers 200, the text names that page, and the advice is to answer 404,
+  not only to design a custom page.
 
 ### Security
 

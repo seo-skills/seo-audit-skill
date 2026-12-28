@@ -761,7 +761,7 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 | `technical-consent-mode` | Google Consent Mode | 3 | warn | A Google tag is paired with a consent update |
 
 #### technical-robots-txt-exists / technical-robots-txt-valid
-- **What it checks:** A web page served at `/robots.txt` with status 200 (a single-page app's shell) is no robots.txt: `technical-robots-txt-exists` fails, and the syntax is not measured. `Content-Signal`, `Content-Usage` and `License` are known directives.
+- **What it checks:** A web page served at `/robots.txt` with status 200 (a single-page app's shell) is no robots.txt: `technical-robots-txt-exists` fails, and the syntax is not measured. `Content-Signal`, `Content-Usage` and `License` are known directives. An empty file, or one with only comments, is valid (RFC 9309) and passes: it disallows nothing, and the message says that it is empty.
 - **Fix:** Create robots.txt with proper User-agent, Allow, Disallow, and Sitemap directives.
 
 #### technical-sitemap-exists / technical-sitemap-valid
@@ -781,7 +781,8 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 - **Fix:** Set up 301 redirect so www and non-www resolve to one canonical form.
 
 #### technical-404-page
-- **Fix:** Create a helpful custom 404 page with navigation links to main content.
+- **What it checks:** What an address that cannot exist answers. 200 fails, whether the address answers itself or redirects to a page that does (a sign-in page, say); the message then names that page.
+- **Fix:** Answer 404 for addresses that do not exist, with a helpful custom page that has navigation links to main content.
 
 #### technical-soft-404
 - **What it checks:** A page that answers 200 and says that it does not exist, in English, German, Spanish, French, Italian, Dutch, Portuguese or Turkish. The title or the first H1 has to be such a phrase as a whole, beside a site name ("Page not found | Shop", "404 - Sayfa bulunamadı"), on a page under 500 words; or the text says so on a page under 100 words. In the languages other than English, an error number alone ("Fehler 404"), a phrase that goes on after a colon ("Page introuvable : que faire ?") and a page marked up as an article need a page under 100 words too, since articles about the error start that way.

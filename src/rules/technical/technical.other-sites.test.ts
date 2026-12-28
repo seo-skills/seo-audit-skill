@@ -1,6 +1,7 @@
 import * as cheerio from 'cheerio';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuditContext } from '../../types.js';
+import { UrlService } from '../../net/url-service.js';
 import { createTestContext } from '../../testing/test-context.js';
 import '../loader.js';
 import { getRuleById } from '../registry.js';
@@ -50,6 +51,37 @@ describe('technical-robots-txt-valid', () => {
     expect((await run('technical-robots-txt-valid')).status).toBe('pass');
     serve({ 'https://example.com/robots.txt': { body: `${text}\nDissallow: /admin` } });
     expect(await run('technical-robots-txt-valid')).toMatchObject({ status: 'warn', details: { issues: [expect.stringContaining('dissallow')] } });
+  });
+});
+
+describe('technical-robots-txt-valid on a file without rules', () => {
+  it.each([
+    ['', 'is empty'],
+    ['\uFEFF \r\n\n', 'is empty'],
+    ['# nothing here\n\n  # yet', 'holds only comments'],
+  ])('passes %j and says so', async (body, words) => {
+    serve({ 'https://example.com/robots.txt': { body } });
+    const result = await run('technical-robots-txt-valid');
+    expect(result).toMatchObject({ status: 'pass', details: { empty: true } });
+    expect(result.message).toContain(words);
+  });
+});
+
+describe('technical-404-page', () => {
+  /** Every address but the start page redirects to `target`, which answers 200 */
+  const probe = async (target: (asked: string) => string) => {
+    const urls = new UrlService({ siteUrl: 'https://example.com/' });
+    const get = async (url: string) => ({ url, status: 200, headers: {}, contentType: 'text/html', contentLength: null, finalUrl: target(url), verdict: 'ok', bytes: new Uint8Array(0) });
+    Object.assign(urls, { get });
+    return run('technical-404-page', { urls });
+  };
+
+  it('names the page a missing address is sent to, without the part that is new in every run', async () => {
+    const result = await probe((asked) => `https://example.com/signin?back=${encodeURIComponent(asked)}`);
+    expect(result).toMatchObject({ status: 'fail', message: expect.stringContaining('redirects to https://example.com/signin, which answers 200') });
+    expect(result.details?.finalUrl).toContain('/signin?back=');
+    expect((await probe((asked) => asked.replace('.com/', '.com/en/'))).message).toContain('redirects to another address');
+    expect((await probe((asked) => asked)).message).toBe('Non-existent page returned 200 instead of 404 (soft 404 issue)');
   });
 });
 

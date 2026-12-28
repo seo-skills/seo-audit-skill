@@ -24,6 +24,7 @@ import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
 import { pagesOfResult } from '../scoring/rule-tally.js';
 import type { RuleSummary } from '../dashboard/contract.js';
 import { getRuleById } from '../rules/registry.js';
+import { hasCategoryScore } from '../scoring/category-score.js';
 
 /**
  * Grouped issue for display
@@ -406,17 +407,20 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
   console.log(chalk.gray('-'.repeat(50)));
 
   // Sort categories by score (worst first for priority)
-  const sortedCategories = [...result.categoryResults].sort((a, b) => a.score - b.score);
+  // and those without a score last
+  const order = (c: AuditResult['categoryResults'][number]) => (hasCategoryScore(c) ? c.score : Infinity);
+  const sortedCategories = [...result.categoryResults].sort((a, b) => (order(a) === order(b) ? 0 : order(a) - order(b)));
 
   for (const categoryResult of sortedCategories) {
     const category = getCategoryById(categoryResult.categoryId);
     const categoryName = category?.name ?? categoryResult.categoryId;
-    const scoreColor = getScoreColor(categoryResult.score);
+    const scored = hasCategoryScore(categoryResult);
+    const scoreColor = getScoreColor(scored ? categoryResult.score : null);
     const bar = renderCompactBar(categoryResult.score);
 
     // Category name and progress bar
     console.log(
-      `${categoryName.padEnd(20)} ${scoreColor(bar)} ${scoreColor(`${categoryResult.score}%`)}`
+      `${categoryName.padEnd(20)} ${scoreColor(bar)} ${scoreColor(scored ? `${categoryResult.score}%` : 'not measured')}`
     );
 
     // Pass/warn/fail counts on second line

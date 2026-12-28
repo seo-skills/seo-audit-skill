@@ -28,6 +28,7 @@ import { AUDIT_SCHEMA_VERSION, hasScore, type AuditResult, type StoredAuditResul
 import { printedDetails } from './details.js';
 import { getFixSuggestion } from './fix-suggestions.js';
 import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
+import { hasCategoryScore } from '../scoring/category-score.js';
 
 /**
  * Get letter grade from score
@@ -261,7 +262,7 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
   lines.push(`${t1}<categories>${nl}`);
   for (const cat of result.categoryResults) {
     lines.push(
-      `${t2}<cat id="${cat.categoryId}" score="${cat.score}" p="${cat.passCount}" w="${cat.warnCount}" f="${cat.failCount}"` +
+      `${t2}<cat id="${cat.categoryId}" score="${hasCategoryScore(cat) ? cat.score : 'not-measured'}" p="${cat.passCount}" w="${cat.warnCount}" f="${cat.failCount}"` +
       ((cat.notMeasuredCount ?? 0) > 0 ? ` nm="${cat.notMeasuredCount}"` : '') +
       `/>${nl}`
     );

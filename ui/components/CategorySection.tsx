@@ -11,6 +11,7 @@ import { pageHref, pagesHref } from '../lib/page-links.js';
 import { RuleCard } from './RuleCard.js';
 import { Status } from './Status.js';
 import { ScoreMeter } from './ScoreMeter.js';
+import { hasCategoryScore } from '@core/scoring/category-score.js';
 
 interface CategorySectionProps {
   category: CategoryResult;
@@ -31,7 +32,8 @@ interface CategorySectionProps {
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 export function CategorySection({ category, checks, expanded, onToggle, ruleMetadata, multiPage = false, severalHosts = false, auditId }: CategorySectionProps) {
-  const color = getScoreColor(category.score);
+  const scored = hasCategoryScore(category);
+  const color = getScoreColor(scored ? category.score : null);
   const name = CATEGORY_NAMES[category.categoryId] ?? category.categoryId;
 
   const counts = countChecks(checksOf(category));
@@ -54,9 +56,9 @@ export function CategorySection({ category, checks, expanded, onToggle, ruleMeta
             {name}
           </span>
           <span className="figure text-[13px] w-6 text-right" style={{ color }}>
-            {Math.round(category.score)}
+            {scored ? Math.round(category.score) : '–'}
           </span>
-          <ScoreMeter value={category.score} score={Math.round(category.score)} label={`${name} score ${Math.round(category.score)}`} />
+          {scored ? <ScoreMeter value={category.score} score={Math.round(category.score)} label={`${name} score ${Math.round(category.score)}`} /> : <span className="text-[13px] text-[var(--color-text-muted)]">Not measured</span>}
         </span>
         <span className="ml-auto flex items-center gap-4 text-[13px] shrink-0">
           {counts.fail > 0 && <Status status="fail" word={plural(counts.fail, 'fail', 'fails')} />}

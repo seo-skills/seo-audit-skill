@@ -18,6 +18,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Status } from './Status.js';
 import type { CategoryResult } from '../../src/types.js';
 import { CATEGORY_NAMES, type Fix } from '../lib/fixes.js';
+import { hasCategoryScore } from '@core/scoring/category-score.js';
 
 const SHORT: Record<string, string> = {
   core: 'Core', perf: 'Perf', links: 'Links', images: 'Images', security: 'Security', a11y: 'A11y',
@@ -72,8 +73,11 @@ export function PointsStrip({ categories, weights, fixes, active, onPick }: Poin
     return () => observer.disconnect();
   }, []);
 
-  const totalWeight = categories.reduce((sum, c) => sum + (weights[c.categoryId] ?? 0), 0);
-  const weighed = categories.filter((c) => (weights[c.categoryId] ?? 0) > 0);
+  // A category nothing was measured in is not in the score: no column, a line in the table
+  const scored = categories.filter(hasCategoryScore);
+  const unscored = categories.filter((c) => !hasCategoryScore(c) && (weights[c.categoryId] ?? 0) > 0);
+  const totalWeight = scored.reduce((sum, c) => sum + (weights[c.categoryId] ?? 0), 0);
+  const weighed = scored.filter((c) => (weights[c.categoryId] ?? 0) > 0);
   const columns = width - (weighed.length - 1) * GAP;
   const rows = weighed
     .map((c) => {
@@ -227,6 +231,13 @@ export function PointsStrip({ categories, weights, fixes, active, onPick }: Poin
                   <td className="num figure">{r.lost.toFixed(2)}</td>
                   <td className="num figure">{r.own.filter((f) => f.status === 'fail').length || '–'}</td>
                   <td className="num figure">{r.own.filter((f) => f.status === 'warn').length || '–'}</td>
+                </tr>
+              ))}
+              {unscored.map((c) => (
+                <tr key={c.categoryId}>
+                  <td>{CATEGORY_NAMES[c.categoryId] ?? c.categoryId}</td>
+                  <td className="num figure">{weights[c.categoryId]}%</td>
+                  <td colSpan={4} className="text-[var(--color-text-muted)]">Not measured, so not in the score</td>
                 </tr>
               ))}
             </tbody>

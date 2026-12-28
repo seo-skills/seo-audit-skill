@@ -11,6 +11,7 @@ import type {
 import { AUDIT_SCHEMA_VERSION } from '../types.js';
 import { countsTowardScore, isNotMeasured } from '../rules/define-rule.js';
 import { isListed, tallyResults } from './rule-tally.js';
+import { hasCategoryScore } from './category-score.js';
 
 /**
  * Score values for each rule status
@@ -146,7 +147,9 @@ export function calculateCategoryScore(results: RuleResult[]): number {
  *     written in. An uppercase path is charged by url-uppercase alone; the
  *     schema rules judge microdata and RDFa where the page has no such
  *     JSON-LD; external links that gave no answer are not measured, and
- *     neither are script files no render read (perf-source-maps). Otherwise
+ *     neither are script files no render read (perf-source-maps). A category
+ *     in which nothing could be measured is left out of the overall score; it
+ *     was averaged in as 0. Otherwise
  *     single pages score as in 10.
  */
 export const SCORING_VERSION = 11;
@@ -177,7 +180,8 @@ export function calculateOverallScore(
 
   for (const result of categoryResults) {
     const weight = categoryWeights.get(result.categoryId) ?? 0;
-    if (weight > 0) {
+    // A category nothing could be measured in has no score: its 0 is not a grade
+    if (weight > 0 && hasCategoryScore(result)) {
       totalWeightedScore += result.score * weight;
       totalWeight += weight;
     }

@@ -92,7 +92,7 @@ export function statusHtml(status: DisplayStatus): string {
  * in the terminal and the dashboard (verdict bucket B) and amber here. The
  * scale lives in `src/scoring/verdict.ts` and nowhere else.
  */
-export function getScoreColor(score: number): string {
+export function getScoreColor(score: number | null): string {
   return verdictStyle(score).color;
 }
 
@@ -101,7 +101,7 @@ export function getScoreColor(score: number): string {
  * suffix to `getScoreColor()` — that yields `var(--color-pass)20`, which is
  * dropped silently and leaves the badge with no background at all.
  */
-export function getScoreBackground(score: number): string {
+export function getScoreBackground(score: number | null): string {
   return verdictStyle(score).backgroundColor;
 }
 

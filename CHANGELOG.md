@@ -1942,6 +1942,9 @@ scoring model stays 11.
 - A finding of several pages shows the message of the first one; the reports say so.
 - "Not measured" no longer says "reason not recorded" over checks that give their reason,
   nor asks for a render of a crawl that was rendered.
+- A category in which nothing could be measured no longer counts as 0 in the overall score,
+  which cost up to its whole weight. It is left out, and every report and the dashboard say
+  "not measured" where they showed 0. JSON keeps `score: 0` with all its counts at 0.
 
 **The crawl itself**
 

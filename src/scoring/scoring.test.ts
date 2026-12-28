@@ -104,6 +104,17 @@ describe('calculateOverallScore', () => {
     expect(calculateOverallScore(categoryResults, categories)).toBe(0);
   });
 
+  it('leaves out a category in which nothing could be measured, and keeps one that failed', () => {
+    const measured: CategoryResult[] = [
+      { categoryId: 'cat-a', score: 100, passCount: 3, warnCount: 0, failCount: 0, results: [] },
+      { categoryId: 'cat-b', score: 50, passCount: 0, warnCount: 2, failCount: 0, results: [] },
+    ];
+    const zero = { categoryId: 'cat-c', score: 0, passCount: 0, warnCount: 0, results: [] };
+    // (100 × 30 + 50 × 50) ÷ 80
+    expect(calculateOverallScore([...measured, { ...zero, failCount: 0, notMeasuredCount: 4 }], categories)).toBe(69);
+    expect(calculateOverallScore([...measured, { ...zero, failCount: 4 }], categories)).toBe(55);
+  });
+
   it('calculates weighted average correctly', () => {
     // cat-a: score 100, weight 30 = 3000
     // cat-b: score 50, weight 50 = 2500

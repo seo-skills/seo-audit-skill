@@ -39,6 +39,7 @@ import {
 import { getIcon, SEOMATOR_FAVICON, SEOMATOR_TOOL_URL, SEOMATOR_WORDMARK } from './html-report/brand.js';
 import { generateStyles } from './html-report/styles.js';
 import { generateScript } from './html-report/script.js';
+import { hasCategoryScore } from '../scoring/category-score.js';
 
 export function renderHtmlReport(result: StoredAuditResult): string {
   if (!hasScore(result)) return renderNoPages(result);
@@ -247,7 +248,8 @@ export function renderHtmlReport(result: StoredAuditResult): string {
   const categorySectionsHtml = result.categoryResults.map(cat => {
     const category = getCategoryById(cat.categoryId);
     const categoryName = category?.name ?? cat.categoryId;
-    const categoryColor = getScoreColor(cat.score);
+    const scored = hasCategoryScore(cat);
+    const categoryColor = getScoreColor(scored ? cat.score : null);
 
     // Get aggregated issues for this category
     const aggregatedIssues = aggregatedByCategory.get(cat.categoryId) || [];
@@ -355,7 +357,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
         <div class="category-header">
           <div class="category-title">
             <span class="category-name">${escapeHtml(categoryName)}</span>
-            <span class="category-score" style="background: ${getScoreBackground(cat.score)}; color: ${categoryColor}">${cat.score}/100</span>
+            <span class="category-score" style="background: ${getScoreBackground(scored ? cat.score : null)}; color: ${categoryColor}">${scored ? `${cat.score}/100` : 'Not measured'}</span>
           </div>
           <div class="category-stats">
             <span class="category-stat pass">${cat.passCount} passed</span>
@@ -536,14 +538,15 @@ export function renderHtmlReport(result: StoredAuditResult): string {
           ${result.categoryResults.map(cat => {
             const category = getCategoryById(cat.categoryId);
             const catName = category?.name ?? cat.categoryId;
-            const catColor = getScoreColor(cat.score);
+            const scored = hasCategoryScore(cat);
+            const catColor = getScoreColor(scored ? cat.score : null);
             return `
             <a href="#category-${cat.categoryId}" class="category-progress-item">
               <span class="category-progress-name">${escapeHtml(catName)}</span>
               <div class="category-progress-bar">
                 <div class="category-progress-fill" style="width: ${cat.score}%; background: ${catColor};"></div>
               </div>
-              <span class="category-progress-value" style="color: ${catColor};">${cat.score}%</span>
+              <span class="category-progress-value" style="color: ${catColor};"${scored ? '' : ' title="Not measured"'}>${scored ? `${cat.score}%` : '–'}</span>
             </a>
             `;
           }).join('')}

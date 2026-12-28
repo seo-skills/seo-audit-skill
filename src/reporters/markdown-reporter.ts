@@ -11,6 +11,7 @@ import { customResults, customSearchRows } from './custom-section.js';
 import { notMeasuredGroups } from './not-measured.js';
 import { scoreToVerdict } from '../scoring/verdict.js';
 import { getCategoryById } from '../categories/index.js';
+import { hasCategoryScore } from '../scoring/category-score.js';
 
 /**
  * Get emoji for score range
@@ -182,10 +183,10 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
   for (const categoryResult of result.categoryResults) {
     const category = getCategoryById(categoryResult.categoryId);
     const categoryName = category?.name ?? categoryResult.categoryId;
-    const emoji = getScoreEmoji(categoryResult.score);
+    const score = hasCategoryScore(categoryResult) ? `${categoryResult.score} ${getScoreEmoji(categoryResult.score)}` : 'not measured';
 
     const row =
-      `| ${escapeMarkdown(categoryName)} | ${categoryResult.score} ${emoji} ` +
+      `| ${escapeMarkdown(categoryName)} | ${score} ` +
       `| ${categoryResult.passCount} | ${categoryResult.warnCount} | ${categoryResult.failCount} |`;
 
     lines.push(anyNotMeasured ? `${row} ${categoryResult.notMeasuredCount ?? 0} |` : row);

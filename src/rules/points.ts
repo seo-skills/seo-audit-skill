@@ -46,6 +46,8 @@ function scored(summary: RuleSummary): boolean {
 export function attachPoints(categories: CategoryResult[]): void {
   let totalCategoryWeight = 0;
   for (const category of categories) {
+    // Left out of the overall score, so it takes no share of the points either
+    if (!(category.results as RuleSummary[]).some((s) => scored(s) && s.measuredPages > 0)) continue;
     totalCategoryWeight += getCategoryById(category.categoryId)?.weight ?? 0;
   }
 

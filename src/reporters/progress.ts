@@ -8,6 +8,7 @@ import { checkCounts, givenUpWords, waitReason } from '../audit/check-words.js';
 import type { CrawlProgress, StatusCheckProgress } from '../crawler/crawler.js';
 import { getCategoryById } from '../categories/index.js';
 import { getRuleCount } from '../rules/registry.js';
+import { hasCategoryScore } from '../scoring/category-score.js';
 
 /** Whether a bar or a spinner draws on stderr: in a pipe or a log neither shows anything */
 const isTerminal = (): boolean => process.stderr.isTTY === true && process.stderr.columns !== 0;
@@ -204,8 +205,9 @@ export class ProgressReporter {
     categoryName: string,
     result: CategoryResult
   ): void {
-    const scoreColor = this.getScoreColor(result.score);
-    const scoreStr = `${result.score}`.padStart(3);
+    const scored = hasCategoryScore(result);
+    const scoreColor = scored ? this.getScoreColor(result.score) : chalk.gray;
+    const scoreStr = (scored ? `${result.score}` : '–').padStart(3);
 
     const passStr = chalk.green(`${result.passCount} passed`);
     const warnStr = result.warnCount > 0 ? chalk.yellow(`, ${result.warnCount} warnings`) : '';
@@ -481,9 +483,10 @@ export class ProgressReporter {
       if (!category) continue;
 
       const icon = this.getCategoryIcon(result);
-      const scoreColor = this.getScoreColor(result.score);
+      const scored = hasCategoryScore(result);
+      const scoreColor = scored ? this.getScoreColor(result.score) : chalk.gray;
 
-      this.log(`${icon} ${chalk.bold(category.name)} - ${scoreColor(`${result.score}/100`)}`);
+      this.log(`${icon} ${chalk.bold(category.name)} - ${scoreColor(scored ? `${result.score}/100` : 'not measured')}`);
 
       // Show individual rule results
       for (const ruleResult of result.results) {

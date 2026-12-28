@@ -59,7 +59,10 @@ export interface AuditGate {
 export interface CategoryResult {
   /** Category identifier */
   categoryId: string;
-  /** Calculated score for this category (0-100) */
+  /**
+   * Calculated score for this category (0-100). Also 0 when none of its checks
+   * took a reading: `hasCategoryScore()` tells the two apart.
+   */
   score: number;
   /** Number of rules that passed */
   passCount: number;

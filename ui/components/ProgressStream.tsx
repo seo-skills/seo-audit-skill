@@ -20,6 +20,7 @@ import { CATEGORY_NAMES } from '../lib/fixes.js';
 import { runProgress } from '../lib/run-progress.js';
 import { crawlDelay, rateLimit } from '../lib/run-waits.js';
 import { StatusShape } from './Status.js';
+import { hasCategoryScore } from '@core/scoring/category-score.js';
 
 interface ProgressStreamProps {
   run: RunState;
@@ -53,7 +54,7 @@ export function ProgressStream({ run, onStop, onRestartWithoutDelay }: ProgressS
     return () => clearInterval(id);
   }, []);
 
-  const scores = new Map(run.categories.map((c) => [c.categoryId, c.score]));
+  const scores = new Map(run.categories.map((c) => [c.categoryId, hasCategoryScore(c) ? c.score : null]));
   const crawling = run.phase === 'crawling' && run.crawl !== null;
 
   // A crawl counts pages, first read and then scored: its categories are all
@@ -173,12 +174,12 @@ export function ProgressStream({ run, onStop, onRestartWithoutDelay }: ProgressS
                 return (
                   <li key={id} className="flex items-center gap-2 py-1 text-[13px]">
                     <span className="status">
-                      <StatusShape status={done ? 'pass' : 'not-measured'} />
+                      <StatusShape status={done && score !== null ? 'pass' : 'not-measured'} />
                     </span>
                     <span style={{ color: done ? 'var(--color-text)' : 'var(--color-text-muted)' }}>
                       {CATEGORY_NAMES[id] ?? id}
                     </span>
-                    {done && <span className="figure ml-auto text-[var(--color-text-muted)]">{Math.round(score)}</span>}
+                    {done && <span className="figure ml-auto text-[var(--color-text-muted)]">{score === null ? '–' : Math.round(score)}</span>}
                   </li>
                 );
               })}

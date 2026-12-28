@@ -14,6 +14,7 @@ import { chromeInboundRule } from './chrome-inbound.js';
 import { externalRedirectRule } from './external-redirect.js';
 import { inboundAnchorTextRule } from './inbound-anchor-text.js';
 import { invalidLinksRule } from './invalid-links.js';
+import { onclickRule } from './onclick.js';
 import { nofollowInternalRule } from './nofollow-internal.js';
 import { telMailtoRule } from './tel-mailto.js';
 import { weakInboundRule } from './weak-inbound.js';
@@ -71,6 +72,53 @@ describe('links-broken-fragment', () => {
 
   it('does not take the name of a form field or a meta tag for a target', async () => {
     expect((await broken('<input name="email"><a href="#email">Email</a>')).status).toBe('warn');
+  });
+});
+
+describe('links-broken-fragment, on who.int', () => {
+  const PAGE = 'https://www.who.int/countries';
+  const LETTERS = '<ul><li><a href="/countries#A">A</a></li><li><a href="/countries#B">B</a></li></ul>';
+  const SLOT = '<a href="#XWVXNQGG" style="display: none"></a>';
+
+  it('leaves out the empty, hidden links a script fills', async () => {
+    expect(await run(brokenFragmentRule, page(PAGE, SLOT))).toMatchObject({ status: 'pass', details: { fragmentLinksChecked: 0 } });
+    // A link with words, or one a visitor sees, is a link
+    expect((await run(brokenFragmentRule, page(PAGE, '<a href="#give" style="display: none">Donate</a>'))).status).toBe('warn');
+    expect((await run(brokenFragmentRule, page(PAGE, `${SLOT}<a href="#XWVXNQGG">Donate</a>`))).status).toBe('warn');
+  });
+
+  it.each([
+    "var a = $(location).attr('hash'); if (a.length == 2) { $('a').filter(byLetter).click(); }",
+    'var hash = document.location.hash.substr(1);',
+    "window.addEventListener('hashchange', sync);",
+  ])('cannot tell where a script reads the fragment: %s', async (script) => {
+    expect(await run(brokenFragmentRule, page(PAGE, `${LETTERS}<script>${script}</script>`))).toMatchObject({
+      status: 'not-measured',
+      reason: 'could-not-verify',
+      details: { brokenFragments: ['A', 'B'] },
+    });
+  });
+
+  it('still warns where no script reads it, one that only sets it included', async () => {
+    expect((await run(brokenFragmentRule, page(PAGE, LETTERS))).status).toBe('warn');
+    expect((await run(brokenFragmentRule, page(PAGE, `${LETTERS}<script>location.hash = 'A'; var hash = md5(x);</script>`))).status).toBe('warn');
+  });
+});
+
+describe('links-onclick', () => {
+  const PAGE = 'https://www.who.int/emergencies/overview';
+  const judge = async (body: string) => (await run(onclickRule, page(PAGE, body))).status;
+
+  it('accepts a button that holds the link it opens', async () => {
+    expect(await judge(`<button onclick="window.location.href='/emergencies/funding'" role="tab"><span><a class="nav-link" href="/emergencies/funding">Funding</a></span></button>`)).toBe('pass');
+  });
+
+  it.each([
+    `<div class="cpr-button" onclick="window.location.href = 'https://data.who.int/offices';">BROWSE ALL WHO OFFICES</div>`,
+    `<button onclick="window.location.href='/emergencies/funding'"><a href="/emergencies/partners">Partners</a></button>`,
+    `<button onclick="window.location.href='/emergencies/funding'"><a href="#">Funding</a></button>`,
+  ])('still fails %s', async (body) => {
+    expect(await judge(body)).toBe('fail');
   });
 });
 
@@ -223,5 +271,20 @@ describe('the inbound rules', () => {
     const whole = await run(rule, linked(`${ORIGIN}/pricing`, edge, 1));
     expect(whole.status).toBe('warn');
     expect(whole.advisory).toBeUndefined();
+  });
+
+  it('do not call a name generic because it leads to one page under several addresses', async () => {
+    const at = (path: string) => `${ORIGIN}${path}`;
+    const judge = async (canonicals: Record<string, string>) => {
+      const context = linked(at('/europe/home?v=welcome'), { anchor: 'Europe' });
+      const site = context.site!;
+      const own = site.inboundEdgesByUrl!.get(context.url)!;
+      for (const url of [at('/europe/home'), at('/regions/europe')]) site.inboundEdgesByUrl!.set(url, own);
+      for (const [url, canonical] of Object.entries(canonicals)) site.pages!.set(at(url), { ...site.pages!.get(at('/start-here'))!, canonical: at(canonical) });
+      return (await run(inboundAnchorTextRule, context)).status;
+    };
+    expect(await judge({ '/europe/home': '/europe', '/europe/home?v=welcome': '/europe' })).toBe('pass');
+    // Three pages by one name: it tells none of them apart
+    expect(await judge({ '/europe/home': '/europe/home', '/europe/home?v=welcome': '/europe/home?v=welcome' })).toBe('warn');
   });
 });

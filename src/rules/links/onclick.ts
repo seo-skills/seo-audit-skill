@@ -41,6 +41,26 @@ function hasCrawlableHref(href: string | undefined, base: string): boolean {
 }
 
 /**
+ * Whether a link in or around an element leads where its onclick goes, as in
+ * `<button onclick="window.location.href='/funding'"><a href="/funding">`:
+ * a crawler follows the link, and the handler only makes the area larger.
+ */
+function linkGoesThere($: AuditContext['$'], el: Parameters<AuditContext['$']>[0], onclick: string, base: string): boolean {
+  const resolved = (url: string | undefined): string | undefined => {
+    if (!hasCrawlableHref(url, base)) return undefined;
+    const target = new URL(url!.trim(), base);
+    target.hash = '';
+    return target.href;
+  };
+  const goesTo = new Set([...onclick.matchAll(/(['"])((?:(?!\1).)+)\1/g)].map((quoted) => resolved(quoted[2])));
+  const node = $(el);
+  return [...node.find('a[href]').toArray(), ...node.closest('a[href]').toArray()].some((link) => {
+    const to = resolved($(link).attr('href'));
+    return to !== undefined && goesTo.has(to);
+  });
+}
+
+/**
  * Rule: Check for onclick-based navigation instead of proper href links
  *
  * Using onclick handlers on anchor tags or other elements for page navigation
@@ -55,6 +75,7 @@ function hasCrawlableHref(href: string | undefined, base: string): boolean {
  * href attribute", and it lists `<a href="/products/category/shoes"
  * onclick="javascript:goTo('shoes')">` as one Google can parse. Lighthouse's
  * `crawlable-anchors` audit likewise flags anchors without a usable href.
+ * So is another element that holds, or sits in, a link to the same address.
  */
 export const onclickRule = defineRule({
   id: 'links-onclick',
@@ -85,7 +106,7 @@ export const onclickRule = defineRule({
     $('span[onclick], div[onclick], button[onclick]').each((_i, el) => {
       const node = $(el);
       const onclick = node.attr('onclick') || '';
-      if (containsNavigation(onclick)) {
+      if (containsNavigation(onclick) && !linkGoesThere($, el, onclick, base)) {
         const tag = (el as unknown as { tagName: string }).tagName || 'unknown';
         found.push({
           element: tag,

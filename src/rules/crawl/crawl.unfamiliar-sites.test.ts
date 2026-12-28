@@ -15,6 +15,7 @@ import { sitemapDateDriftRule } from './sitemap-date-drift.js';
 import { sitemapDomainRule } from './sitemap-domain.js';
 import { sitemapDuplicateUrlsRule } from './sitemap-duplicate-urls.js';
 import { sitemapInRobotstxtRule } from './sitemap-in-robotstxt.js';
+import { sitemapUrlLimitRule } from './sitemap-url-limit.js';
 import { sitemapOrphanUrlsRule } from './sitemap-orphan-urls.js';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -173,5 +174,17 @@ describe('crawl-sitemap-orphan-urls', () => {
   it('still lists them when some of the files read are of the part crawled, or the crawl read all it found', async () => {
     expect((await judge([...ESTONIAN, 'https://ikea.test/gb/en/sofas/'], 40, false)).status).toBe('warn');
     expect((await judge(ESTONIAN, 0, false)).status).toBe('warn');
+  });
+});
+
+describe('crawl-sitemap-url-limit', () => {
+  const judge = (urlCount: number) => sitemapUrlLimitRule.run(createTestContext('', { sitemapDocuments: [{ url: 'https://who.test/sitemap.xml', urlCount, isIndex: false }] as AuditContext['sitemapDocuments'] }));
+
+  it('says that a full file is full, not that it nears the limit', async () => {
+    const full = await judge(50_000);
+    expect(full.status).toBe('warn');
+    expect(full.message).toContain('the most a file may hold');
+    expect((await judge(45_000)).message).toContain('approaching the 50,000 limit');
+    expect((await judge(50_001)).status).toBe('fail');
   });
 });

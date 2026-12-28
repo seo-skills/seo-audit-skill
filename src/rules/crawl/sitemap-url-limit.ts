@@ -108,10 +108,10 @@ export const sitemapUrlLimitRule = defineRule({
     if (urlCount > WARN_THRESHOLD) {
       return warn(
         'crawl-sitemap-url-limit',
-        `${subject} contains ${urlCount.toLocaleString()} URLs, approaching the ${MAX_URLS.toLocaleString()} limit`,
+        `${subject} contains ${urlCount.toLocaleString()} URLs, ${urlCount === MAX_URLS ? 'the most a file may hold' : `approaching the ${MAX_URLS.toLocaleString()} limit`}`,
         {
           ...details,
-          recommendation: 'Consider splitting into multiple sitemaps before reaching the limit',
+          recommendation: urlCount === MAX_URLS ? 'Put further URLs in another sitemap file' : 'Consider splitting into multiple sitemaps before reaching the limit',
         }
       );
     }

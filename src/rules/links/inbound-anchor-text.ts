@@ -1,3 +1,4 @@
+import { landingKey } from '../../site/redirect-aliases.js';
 import { crawlOf, noPageHere } from '../../site/groups.js';
 import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
@@ -8,23 +9,35 @@ import { isGenericAnchorText } from '../generic-link-text.js';
 import { GENERIC_ALT_PATTERNS } from '../images/alt-quality.js';
 import { agree, counted, every } from '../count.js';
 
-/** One page giving this many addresses the same anchor tells none of them apart */
+/** One page giving this many pages the same anchor tells none of them apart */
 const MIN_SHARED = 3;
 
-/** Per crawl: `page + anchor` → how many addresses that page links with it */
+/** Per crawl: `page + anchor` → how many pages that page links with it */
 const targetsCache = new WeakMap<object, Map<string, number>>();
 
 const anchorKey = (from: string, anchor: string): string => `${from}\n${anchor.trim().toLowerCase()}`;
 
+/** The page an address stands for: `/europe/home` and `/europe/home?v=welcome` with one canonical are one page, as is a URL that redirects */
+function pageAt(site: SiteContext, url: string): string {
+  const page = landingKey(site, url);
+  const canonical = site.pages?.get(page)?.canonical;
+  return canonical ? landingKey(site, canonical) : page;
+}
+
 function targetsByAnchor(site: SiteContext): Map<string, number> {
   const cached = targetsCache.get(crawlOf(site));
   if (cached) return cached;
-  const counts = new Map<string, number>();
-  for (const edges of site.inboundEdgesByUrl?.values() ?? []) {
-    for (const key of new Set(edges.map((edge) => anchorKey(edge.from, edge.anchor)))) {
-      counts.set(key, (counts.get(key) ?? 0) + 1);
+  const targets = new Map<string, Set<string>>();
+  for (const [url, edges] of site.inboundEdgesByUrl ?? []) {
+    const page = pageAt(site, url);
+    for (const { from, anchor } of edges) {
+      const key = anchorKey(from, anchor);
+      const pages = targets.get(key);
+      if (pages) pages.add(page);
+      else targets.set(key, new Set([page]));
     }
   }
+  const counts = new Map([...targets].map(([key, pages]) => [key, pages.size]));
   targetsCache.set(crawlOf(site), counts);
   return counts;
 }

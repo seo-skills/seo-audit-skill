@@ -426,7 +426,7 @@ describe('a real problem beside the false alarm that hid it', () => {
 
   it('names Turkish and Greek links as they are written', async () => {
     const result = await run('a11y-identical-links-purpose', doc('<a href="/a">Başarı hikayesini görüntüle</a><a href="/b">Başarı hikayesini görüntüle</a>'));
-    expect(result.message).toContain('başarı hikayesini görüntüle');
+    expect(result.message).toContain('Başarı hikayesini görüntüle');
   });
 });
 

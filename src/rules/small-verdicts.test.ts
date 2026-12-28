@@ -98,7 +98,7 @@ describe('links', () => {
 
     ['a11y-identical-links-purpose', 'an element and a word', doc('<a href="/title-element">&lt;title&gt;</a><a href="/title">title</a>'), 'pass', /share/],
     ['a11y-identical-links-purpose', 'C, C++ and C#', doc('<a href="/c">C</a><a href="/cpp">C++</a><a href="/cs">C#</a>'), 'pass', /share/],
-    ['a11y-identical-links-purpose', 'the same words, punctuated', doc('<a href="/a">Read more</a><a href="/b">Read more…</a><a href="/c">Read more &gt;</a><a href="/d">“Read more”</a>'), 'warn', /"read more" \(4 targets\)/],
+    ['a11y-identical-links-purpose', 'the same words, punctuated', doc('<a href="/a">Read more</a><a href="/b">Read more…</a><a href="/c">Read more &gt;</a><a href="/d">“Read more”</a>'), 'warn', /"read more" \(4 targets\)/i],
   ]);
 
   const external = (answers: Record<string, { status: number; verdict: string }>): Extra => ({

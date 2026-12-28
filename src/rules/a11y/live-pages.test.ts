@@ -67,3 +67,21 @@ describe('generic words that fit their link', () => {
     expect((await run('/prop-types/list')).status).toBe('not-measured');
   });
 });
+
+describe('two addresses of one destination', () => {
+  check([
+    ['an address that names where the click came from', identicalLinksPurposeRule, '<a href="/apps/7?ref=RECOMMENDED">Cargo</a><a href="/apps/7">Cargo</a>', 'pass'],
+    ['that parameter beside another difference', identicalLinksPurposeRule, '<a href="/apps/7?ref=RECOMMENDED">Cargo</a><a href="/apps/8">Cargo</a>', 'warn', /"Cargo" \(2 targets\)/],
+    ['one number written two ways', identicalLinksPurposeRule, '<a href="tel:08501112233">Call us</a><a href="tel:0850 111 22-33">Call us</a>', 'pass'],
+    ['two numbers', identicalLinksPurposeRule, '<a href="tel:08501112233">Call us</a><a href="tel:08501112234">Call us</a>', 'warn'],
+    ['http and https', identicalLinksPurposeRule, '<a href="http://shop.test/a">Shop</a><a href="https://shop.test/a/">Shop</a>', 'pass'],
+    ['a query written with %20 beside one a parameter was taken from', identicalLinksPurposeRule, '<a href="/s?q=a%20b">Red shoes</a><a href="/s?q=a%20b&utm_source=x">Red shoes</a>', 'pass'],
+    ['a name with a Turkish capital', identicalLinksPurposeRule, '<a href="/a">E-İhracat</a><a href="/b">E-İhracat</a>', 'warn', /"E-İhracat" \(2 targets\)/],
+    ['one name in two cases', identicalLinksPurposeRule, '<a href="/a">Read more</a><a href="/b">READ MORE…</a>', 'warn', /"Read more" \(2 targets\)/],
+  ]);
+
+  it('lists the addresses as the page writes them', async () => {
+    const { ambiguous } = await detailsOf(identicalLinksPurposeRule, '<a href="http://shop.test/a?ref=x">Shop</a><a href="/b">Shop</a>');
+    expect(ambiguous).toEqual([{ text: 'Shop', destinations: ['http://shop.test/a?ref=x', 'https://example.com/b'], count: 2 }]);
+  });
+});

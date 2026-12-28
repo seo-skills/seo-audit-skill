@@ -4,6 +4,7 @@ import { baseUrlOf } from '../../crawler/url-filter.js';
 import { linkName } from './visible-text.js';
 import { agree, counted } from '../count.js';
 import { observedRedirectEnd } from '../../site/first-hops.js';
+import { isTrackingParam } from '../url/tracking-params.js';
 
 /** What a name of code starts with: `<title>`, `</title>`, `@media`, `::before`, `.class`, `--color`, `$el` */
 const CODE_START = /^(?:<\/?|[@#$&~]|::?|\.|--?)(?=[\p{L}\p{N}])/u;
@@ -31,24 +32,35 @@ function normalise(text: string): string {
     .join(' ');
 }
 
+/** What a telephone number is written with to be read easily: `tel:0850 255-18 39` calls `tel:08502551839` */
+const NUMBER_SPACING = /(?:%20|[\s().\-/])+/g;
+
 /**
- * The page an address leads to. `utm_` parameters tell analytics where a
- * click came from and change nothing on the page; a redirect the crawl met
- * ends where it sent the crawl.
+ * The page an address leads to, and the form to compare it by. Tracking
+ * parameters (`utm_source`, `ref`) say where a click came from, and `http:`
+ * is the page `https:` is; a redirect the crawl met ends where it sent the
+ * crawl.
  */
-function destinationOf(href: string, base: string, site: AuditContext['site']): string {
+function destinationOf(href: string, base: string, site: AuditContext['site']): { shown: string; same: string } {
+  // `/docs` and `/docs/` are the same page, and a differing fragment is
+  // usually a position within one rather than a separate destination.
+  const bare = (address: string) => address.replace(/#.*$/, '').replace(/\/+$/, '') || '/';
   try {
     const url = new URL(href, base);
+    if (url.protocol === 'tel:') return { shown: url.href, same: url.href.replace(NUMBER_SPACING, '') };
     url.hash = '';
     const end = observedRedirectEnd(site, url.href);
     const known = end && !end.loop ? end.finalUrl : site?.redirectTargetByUrl?.get(site.normalize(url.href));
     const final = known ? new URL(known, url) : url;
     final.hash = '';
-    for (const name of [...final.searchParams.keys()]) if (/^utm_/i.test(name)) final.searchParams.delete(name);
-    return final.href;
+    const shown = bare(final.href);
+    for (const name of [...final.searchParams.keys()]) if (isTrackingParam(name)) final.searchParams.delete(name);
+    // Written again whether or not a parameter went, so `%20` and `+` compare alike
+    if (final.search) final.search = final.searchParams.toString();
+    return { shown, same: bare(final.href).replace(/^http:/, 'https:') };
   } catch {
     // An href that does not parse is compared as written
-    return href;
+    return { shown: bare(href), same: bare(href) };
   }
 }
 
@@ -70,7 +82,8 @@ export const identicalLinksPurposeRule = defineRule({
     const { $, url } = context;
 
     const base = baseUrlOf(context);
-    const byText = new Map<string, Set<string>>();
+    /** By the compared form of the name: the name as the page writes it, and each destination by its compared form */
+    const byText = new Map<string, { text: string; to: Map<string, string> }>();
 
     $('a[href]').each((_, el) => {
       const $el = $(el);
@@ -80,22 +93,20 @@ export const identicalLinksPurposeRule = defineRule({
       const href = $el.attr('href')?.trim();
       if (!href || href.startsWith('#')) return;
 
-      // `/docs` and `/docs/` are the same page, and a differing fragment is
-      // usually a position within one rather than a separate destination.
-      const destination = destinationOf(href, base, context.site).replace(/#.*$/, '').replace(/\/+$/, '') || '/';
-
       const key = normalise(name);
       if (!key) return;
-      if (!byText.has(key)) byText.set(key, new Set());
-      byText.get(key)!.add(destination);
+      const { shown, same } = destinationOf(href, base, context.site);
+      if (!byText.has(key)) byText.set(key, { text: name.replace(/\s+/g, ' '), to: new Map() });
+      const { to } = byText.get(key)!;
+      if (!to.has(same)) to.set(same, shown);
     });
 
-    const ambiguous = Array.from(byText)
-      .filter(([, hrefs]) => hrefs.size > 1)
-      .map(([text, hrefs]) => ({
+    const ambiguous = Array.from(byText.values())
+      .filter(({ to }) => to.size > 1)
+      .map(({ text, to }) => ({
         text,
-        destinations: Array.from(hrefs).slice(0, 5),
-        count: hrefs.size,
+        destinations: Array.from(to.values()).slice(0, 5),
+        count: to.size,
       }));
 
     const details = { url, ambiguous };

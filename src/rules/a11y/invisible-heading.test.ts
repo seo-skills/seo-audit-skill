@@ -21,8 +21,8 @@ describe('a heading or title of zero-width characters alone', () => {
     ['content-title-same-as-description', 'pass', /missing/],
     ['content-heading-unique', 'pass', /No headings/],
     ['a11y-empty-heading', 'fail', /2 empty headings/],
-    ['js-rendered-h1', 'fail', /missing or empty/],
-    ['js-rendered-title', 'fail', /missing or empty/],
+    ['js-rendered-h1', 'not-measured', /counted under core-h1-present/],
+    ['js-rendered-title', 'not-measured', /counted under core-title-present/],
     ['js-h1-modified', 'pass', /not present in either/],
     ['js-title-modified', 'pass', /not present in either/],
   ])('%s: %s', async (id, status, message) => {

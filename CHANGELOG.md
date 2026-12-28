@@ -2401,10 +2401,11 @@ scoring model stays 11.
   loaded afterwards or its frame was replaced; a script that never came still fails. `ping`
   requests, addresses that are not http(s), Cloudflare's `/cdn-cgi/rum` and the checks of a
   Turnstile challenge are counted apart too. A font host's stylesheet and an error-tracking
-  host warn, as a font and an analytics host do.
-- `js-rendered-description` and `js-rendered-canonical` leave an element the HTML never had
-  to `core-description-present` and `core-canonical-present`, which already report it, and a
-  noindex page is not asked for a canonical. On four live sites 44 failures were such copies.
+  host warn, as a font and an analytics host do, and so does Google Analytics' `/g/collect`
+  sent through the site's own address.
+- `js-rendered-title`, `js-rendered-description`, `js-rendered-h1` and `js-rendered-canonical`
+  leave an element the HTML never had to the `core-*-present` rule that already reports it,
+  and a noindex page is not asked for a canonical. On four live sites 44 failures were such copies.
 - `perf-asset-compression` knows the two encodings that use a shared dictionary (`dcb` and
   `dcz`); a file sent that way was listed as not compressed.
 - `images-loaded-not-shown` counts a file once, and not when another image that loads with

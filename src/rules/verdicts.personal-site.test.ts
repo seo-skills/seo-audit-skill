@@ -36,6 +36,12 @@ describe('js-failed-requests', () => {
     expect((await judge([failed('https://o1.ingest.us.sentry.io/api/1/envelope/', 'fetch', 'net::ERR_CERT_AUTHORITY_INVALID')])).status).toBe('warn');
   });
 
+  it("knows Google Analytics' own request when the site passes it on", async () => {
+    const refused = (url: string) => judge([{ ...failed(url, 'fetch', 'HTTP 403'), statusCode: 403 }]);
+    expect((await refused('https://example.com/metrics/g/collect?v=2&tid=G-ABC123')).status).toBe('warn');
+    expect((await refused('https://example.com/g/collect?list=G-ABC123')).status).toBe('fail');
+  });
+
   it('does not hold the site to requests that are not its own, and lists them apart', async () => {
     const status = (url: string, type: string, statusCode: number) => ({ ...failed(url, type, `HTTP ${statusCode}`), statusCode });
     const others = [

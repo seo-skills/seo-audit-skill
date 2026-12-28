@@ -270,9 +270,9 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'content-title-pattern': 'Use the same title suffix the rest of the site uses, including the separator',
 
   // ============ JavaScript Rendering (16 rules) ============
-  'js-rendered-title': 'Ensure the page title is present in raw HTML, not only injected by JavaScript',
+  'js-rendered-title': 'Keep the title when the page renders: a script removes or empties the one the HTML has',
   'js-rendered-description': 'Keep the meta description when the page renders: a script removes or empties the one the HTML has',
-  'js-rendered-h1': 'Include H1 heading in server-rendered HTML for faster indexing; don\'t rely solely on client-side rendering',
+  'js-rendered-h1': 'Keep the H1 when the page renders: a script removes or empties the one the HTML has',
   'js-rendered-canonical': 'Keep the canonical tag when the page renders: a script removes or empties the one the HTML has',
   'js-canonical-mismatch': 'Fix canonical URL mismatch between raw HTML and rendered DOM; ensure they agree on the preferred URL',
   'js-noindex-mismatch': 'Fix noindex mismatch between raw and rendered HTML; JavaScript should not add or remove noindex directives',

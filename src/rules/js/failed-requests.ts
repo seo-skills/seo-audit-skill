@@ -19,8 +19,15 @@ const DATA_TYPES = new Set(['fetch', 'xhr', 'ping']);
 const MEASUREMENT_HOST =
   /(?:^|\.)(?:google-analytics\.com|analytics\.google\.com|googletagmanager\.com|doubleclick\.net|clarity\.ms|hotjar\.(?:com|io)|connect\.facebook\.net|mxpnl\.com|mixpanel\.com|segment\.(?:com|io)|mc\.yandex\.(?:ru|com)|bat\.bing\.com|analytics\.tiktok\.com|ingest(?:\.[a-z]+)?\.sentry\.io)$/i;
 
+/**
+ * Whether a request only measures the visit: it goes to a measurement host, or
+ * is Google Analytics' `/g/collect` sent through the site's own address, as a
+ * first-party tag gateway does. Its property id tells it from a path of the site.
+ */
 function isMeasurement({ url }: FailedRequestInfo): boolean {
-  return URL.canParse(url) && MEASUREMENT_HOST.test(new URL(url).hostname);
+  if (!URL.canParse(url)) return false;
+  const { hostname, pathname, searchParams } = new URL(url);
+  return MEASUREMENT_HOST.test(hostname) || (pathname.endsWith('/g/collect') && /^G-/.test(searchParams.get('tid') ?? ''));
 }
 
 /**

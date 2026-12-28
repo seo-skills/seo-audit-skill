@@ -1216,7 +1216,7 @@ Compares the served HTML with the DOM after JavaScript runs, and checks the rend
 | `js-document-write` | No document.write() | 7 | warn | Inline scripts do not use `document.write()` |
 
 #### js-rendered-title / js-rendered-description / js-rendered-h1 / js-rendered-canonical
-- **What it checks:** The title, meta description, H1 and canonical link in the DOM after JavaScript runs. Each rule fails when its element is missing or empty there, so an element injected by JavaScript passes. A description or canonical the served HTML did not have either is the finding of `core-description-present` or `core-canonical-present`: these two are then not measured and name that rule. A noindex page needs no canonical. Not measured without `--cwv`.
+- **What it checks:** The title, meta description, H1 and canonical link in the DOM after JavaScript runs. Each rule fails when its element is missing or empty there, so an element injected by JavaScript passes. An element the served HTML did not have either is the finding of `core-title-present`, `core-description-present`, `core-h1-present` or `core-canonical-present`: the rule here is then not measured and names that one. A noindex page needs no canonical. Not measured without `--cwv`.
 - **Fix:** Output these elements in the server HTML (SSR or static generation) so they are present before and after JavaScript runs, and keep scripts from removing them.
 
 #### js-canonical-mismatch / js-noindex-mismatch

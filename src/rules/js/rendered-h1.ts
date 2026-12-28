@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { visibleText } from '../a11y/visible-text.js';
-import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { countedUnder, defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { renderedAnotherPage } from './utils/refresh-page.js';
 import { missingAfterRender } from './utils/compare-dom.js';
 
@@ -10,6 +10,9 @@ import { missingAfterRender } from './utils/compare-dom.js';
  * Checks that an H1 heading exists in the rendered DOM after JavaScript
  * execution. Pages that rely entirely on client-side rendering may not
  * have any H1 visible to search engine crawlers.
+ *
+ * It reports an H1 the HTML had and a script lost. One the HTML never had is
+ * the finding of `core-h1-present`.
  */
 export const renderedH1Rule = defineRule({
   id: 'js-rendered-h1',
@@ -33,14 +36,12 @@ export const renderedH1Rule = defineRule({
     const h1Text = visibleText(rendered$('h1').first().text());
 
     if (!h1Text) {
-      return fail(
-        'js-rendered-h1',
-        'H1 heading is missing or empty in the rendered DOM after JavaScript execution',
-        {
-          renderedH1: null,
-          ...missingAfterRender(visibleText(context.$('h1').first().text()), 'an H1 heading'),
-        }
-      );
+      const written = visibleText(context.$('h1').first().text());
+      const details = { renderedH1: null, ...missingAfterRender(written, 'an H1 heading') };
+      if (!written) {
+        return countedUnder('js-rendered-h1', 'core-h1-present', 'The HTML has no H1 with text, and no script added one', details);
+      }
+      return fail('js-rendered-h1', 'H1 heading is missing or empty in the rendered DOM after JavaScript execution', details);
     }
 
     return pass(

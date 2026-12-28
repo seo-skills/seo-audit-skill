@@ -29,6 +29,9 @@ const COMMON_TARGETS = new Set(['main', 'main-content', 'maincontent', 'content'
 const FIRST_FOCUSABLE = 5;
 const FIRST_FOCUSABLE_NAMED = 10;
 
+/** More links than this to go through make a page one a skip link helps on, whatever its menu is built of */
+const MANY_LINKS = 20;
+
 /** Characters that may lie between the target and the start of the main content: a breadcrumb, a title */
 const NEAR = 300;
 
@@ -224,7 +227,13 @@ export const skipLinkRule = defineRule({
     // Check if page is simple enough to not need skip link
     const navElements = $('nav, [role="navigation"]').length;
     const headerSize = $('header').text().trim().length;
-    const isSimplePage = navElements === 0 && headerSize < 100;
+    // A menu can be built of plain boxes: then its links stand before the content, or fill a page that marks none
+    const start = $('main, [role="main"], h1').get(0);
+    const links = $('a[href]').toArray().filter((el) => $(el).closest(HIDDEN).length === 0);
+    const all = start ? $('body *').toArray() : [];
+    const from = start ? all.indexOf(start) : -1;
+    const linksToPass = start ? links.filter((el) => all.indexOf(el) < from).length : links.length;
+    const isSimplePage = navElements === 0 && headerSize < 100 && linksToPass <= MANY_LINKS;
 
     if (isSimplePage) {
       return pass('a11y-skip-link', 'Page is simple enough that skip link may not be needed', {

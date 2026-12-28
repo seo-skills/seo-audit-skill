@@ -1,10 +1,19 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { agree, counted } from '../count.js';
+import { FOR_SCREEN_READERS } from './visible-text.js';
 
 /** Compare on words only: case, punctuation and spacing are not meaningful */
 function words(text: string): string {
   return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+/** Scripts that put no space between words, so a word is found inside the text and not between spaces */
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+
+function holds(name: string, visible: string): boolean {
+  if (UNSPACED.test(visible)) return name.replace(/ /g, '').includes(visible.replace(/ /g, ''));
+  return ` ${name} `.includes(` ${visible} `);
 }
 
 /**
@@ -30,7 +39,7 @@ export const labelNameMismatchRule = defineRule({
       // What the reader sees: a <noscript> image fallback and an icon's
       // aria-hidden or visually hidden text are not on the button
       const $seen = $el.clone();
-      $seen.find('noscript, script, style, svg, [aria-hidden="true"], [hidden]').remove();
+      $seen.find(`noscript, script, style, svg, [aria-hidden="true"], [hidden], ${FOR_SCREEN_READERS}`).remove();
       const visible = $seen.text().replace(/\s+/g, ' ').trim();
       const accessible = $el.attr('aria-label')?.trim();
       if (!visible || !accessible) return;
@@ -41,7 +50,7 @@ export const labelNameMismatchRule = defineRule({
 
       // The name may add context ("Search products" for "Search"), so it only
       // has to contain the visible text, not equal it.
-      if (` ${accessibleWords} `.includes(` ${visibleWords} `)) return;
+      if (holds(accessibleWords, visibleWords)) return;
 
       mismatched.push({
         tag: ((el as { tagName?: string }).tagName ?? '?').toLowerCase(),

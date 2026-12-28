@@ -3,6 +3,7 @@ import { defineRule, pass, warn } from '../define-rule.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
 import { linkName } from './visible-text.js';
 import { agree, counted } from '../count.js';
+import { observedRedirectEnd } from '../../site/first-hops.js';
 
 /** What a name of code starts with: `<title>`, `</title>`, `@media`, `::before`, `.class`, `--color`, `$el` */
 const CODE_START = /^(?:<\/?|[@#$&~]|::?|\.|--?)(?=[\p{L}\p{N}])/u;
@@ -28,6 +29,27 @@ function normalise(text: string): string {
     })
     .filter(Boolean)
     .join(' ');
+}
+
+/**
+ * The page an address leads to. `utm_` parameters tell analytics where a
+ * click came from and change nothing on the page; a redirect the crawl met
+ * ends where it sent the crawl.
+ */
+function destinationOf(href: string, base: string, site: AuditContext['site']): string {
+  try {
+    const url = new URL(href, base);
+    url.hash = '';
+    const end = observedRedirectEnd(site, url.href);
+    const known = end && !end.loop ? end.finalUrl : site?.redirectTargetByUrl?.get(site.normalize(url.href));
+    const final = known ? new URL(known, url) : url;
+    final.hash = '';
+    for (const name of [...final.searchParams.keys()]) if (/^utm_/i.test(name)) final.searchParams.delete(name);
+    return final.href;
+  } catch {
+    // An href that does not parse is compared as written
+    return href;
+  }
 }
 
 /**
@@ -60,13 +82,7 @@ export const identicalLinksPurposeRule = defineRule({
 
       // `/docs` and `/docs/` are the same page, and a differing fragment is
       // usually a position within one rather than a separate destination.
-      let destination = href;
-      try {
-        destination = new URL(href, base).href;
-      } catch {
-        // An href that does not parse is compared as written
-      }
-      destination = destination.replace(/#.*$/, '').replace(/\/+$/, '') || '/';
+      const destination = destinationOf(href, base, context.site).replace(/#.*$/, '').replace(/\/+$/, '') || '/';
 
       const key = normalise(name);
       if (!key) return;

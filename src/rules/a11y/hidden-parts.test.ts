@@ -13,9 +13,14 @@ import { colorContrastRule } from './color-contrast.js';
 import { emptyHeadingRule } from './empty-heading.js';
 import { focusVisibleRule } from './focus-visible.js';
 import { headingOrderRule } from './heading-order.js';
+import { formMultipleLabelsRule } from './form-multiple-labels.js';
+import { identicalLinksPurposeRule } from './identical-links-purpose.js';
+import { labelNameMismatchRule } from './label-name-mismatch.js';
+import { listStructureRule } from './list-structure.js';
 import { linkTextRule } from './link-text.js';
 import { redundantAltRule } from './redundant-alt.js';
 import { skipLinkRule } from './skip-link.js';
+import { tableHeadersRule } from './table-headers.js';
 
 const run = async (rule: AuditRule, html: string) => rule.run(createTestContext(html));
 
@@ -79,5 +84,75 @@ describe('markup of sites the rules were not written on', () => {
     const result = await run(rule, html);
     expect(result.status, result.message).toBe(status);
     if (message) expect(result.message).toMatch(message);
+  });
+});
+
+const EMBED = '<script async src="https://iframely.net/embed.js"></script>';
+const HIDDEN_CSS = '<style>.hidden{display:none!important}</style>';
+const search = (label: string, word: string, close: string) =>
+  `<button aria-label="${label}" aria-expanded="false"><span class="search-label">${word}</span><span class="close-btn"><span class="visually-hidden">${close}</span></span></button>`;
+const LABELS = '<label for="more">Show more</label><label for="more">Show less</label>';
+const bank = (rows: number) => `<table border="1"><tbody>${'<tr><td>IBAN TR34</td></tr>'.repeat(rows)}</tbody></table>`;
+const links = (count: number) => Array.from({ length: count }, (_, i) => `<div class="menu-item"><a href="/k/${i}">Kategori ${i}</a></div>`).join('');
+
+const SECOND_ROUND: Case[] = [
+  ['a closed Bootstrap modal', ariaHiddenFocusableRule, '<div class="modal fade" id="modal3" tabindex="-1" aria-hidden="true"><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>', 'not-measured'],
+  ['a slide a script gave a tabindex', ariaHiddenFocusableRule, '<div class="slick-slide" tabindex="-1" aria-hidden="true"><a href="/sale">Sale</a></div>', 'fail'],
+  ["an advert box the page's own CSS hides", ariaHiddenFocusableRule, `${HIDDEN_CSS}<div aria-hidden="true" class="partners hidden"><a href="/ad">Ad</a></div>`, 'pass'],
+  ['the same box without that CSS', ariaHiddenFocusableRule, '<div aria-hidden="true" class="partners hidden"><a href="/ad">Ad</a></div>', 'not-measured'],
+  ['a box hidden on phones alone', ariaHiddenFocusableRule, '<div aria-hidden="true" class="hidden md:block"><a href="/ad">Ad</a></div>', 'fail'],
+
+  ['a hidden link that proves an account', ariaLabelsRule, '<a rel="me" href="https://mastodon.social/@smashingmag" class="hidden"></a>', 'pass'],
+  ['an empty link wide screens show', ariaLabelsRule, '<a href="/account" class="hidden md:flex"></a>', 'warn'],
+  ['a link an embed script replaces', ariaLabelsRule, `<a href="https://bsky.app/post/3n" data-iframely-url="https://iframely.net/api/iframe?url=x"></a>${EMBED}`, 'pass'],
+  ['the same link without the script', ariaLabelsRule, '<a href="https://bsky.app/post/3n" data-iframely-url="https://iframely.net/api/iframe?url=x"></a>', 'warn'],
+  ['an empty share link beside that script', ariaLabelsRule, `<a href="https://x.com/share" class="share" data-url="https://example.com/post"></a>${EMBED}`, 'warn'],
+
+  ['a heading around a labelled logo link', emptyHeadingRule, '<h1>Ads</h1><h2><a href="/ads/" aria-label="Mozilla Ads"><svg></svg></a></h2>', 'pass'],
+  ['a heading around an unlabelled icon', emptyHeadingRule, '<h1>Ads</h1><h2><a href="/ads/"><svg></svg></a></h2>', 'fail'],
+
+  ['two labels of a hidden checkbox', formMultipleLabelsRule, `<input id="more" type="checkbox" hidden>${LABELS}`, 'pass'],
+  ['two labels of a checkbox people meet', formMultipleLabelsRule, `<input id="more" type="checkbox">${LABELS}`, 'warn'],
+
+  ['a word for screen readers beside the visible one', labelNameMismatchRule, search('Toggle search form', 'Search', 'Close'), 'pass'],
+  ['a visible word the name leaves out', labelNameMismatchRule, search('Toggle form', 'Search', 'Close'), 'warn'],
+  ['Chinese words inside the name', labelNameMismatchRule, `${search('切换搜索框', '搜索', '关闭')}<button aria-label="打开Cookies设置对话框"> Cookies设置 </button>`, 'pass'],
+  ['a Chinese word the name leaves out', labelNameMismatchRule, search('切换菜单', '搜索', '关闭'), 'warn'],
+  ['part of a word in a script with spaces', labelNameMismatchRule, '<button aria-label="Research">Search</button>', 'warn'],
+
+  ['an entry of a list with another role', listStructureRule, '<ul class="main-nav__primary"><li><a href="/a">Articles</a></li><li role="none" class="nav-item"><button>More</button></li></ul>', 'fail'],
+  ['the same entry in a menu', listStructureRule, '<ul role="menubar"><li role="none"><a role="menuitem" href="/a">Articles</a></li></ul>', 'pass'],
+  ['a list that says its roles', listStructureRule, '<ul role="list"><li role="listitem">A</li></ul>', 'pass'],
+
+  ['two addresses that differ for analytics', identicalLinksPurposeRule, '<a href="https://f.org/?utm_source=m&amp;utm_campaign=nav">Foundation</a><a href="https://f.org/?utm_source=m&amp;utm_campaign=footer">Foundation</a>', 'pass'],
+  ['two addresses that differ in more', identicalLinksPurposeRule, '<a href="https://f.org/?utm_source=m&amp;form=footer">Donate</a><a href="https://f.org/?utm_source=m&amp;form=home">Donate</a>', 'warn'],
+
+  ['boxes of bank details in a layout table', tableHeadersRule, `<table border="0"><tbody><tr><td>${bank(4)}</td><td>${bank(3)}</td></tr></tbody></table>`, 'pass'],
+  ['a price table inside a layout table', tableHeadersRule, '<table border="0"><tr><td><table><tr><td>Boy</td><td>Fiyat</td></tr><tr><td>S</td><td>10</td></tr></table></td></tr></table>', 'fail', /^1 table missing/],
+
+  ['a menu built of plain boxes', skipLinkRule, links(40), 'warn'],
+  ['a page with few links', skipLinkRule, `<h1>Kitap</h1>${links(4)}`, 'pass'],
+  ['an index whose links are its content', skipLinkRule, `<h1>Kategoriler</h1>${links(40)}`, 'pass'],
+
+  ['a link around an image without alt', linkTextRule, '<a href="/app"><img src="/app.png"></a><a href="/kitap">Kitaplar</a>', 'pass', /1 link has no text at all/],
+];
+
+describe('markup of four more sites the rules had not met', () => {
+  it.each(SECOND_ROUND)('%s', async (_what, rule, html, status, message) => {
+    const result = await run(rule, html);
+    expect(result.status, result.message).toBe(status);
+    if (message) expect(result.message).toMatch(message);
+  });
+
+  it('two addresses of one page, once the crawl met the redirect', async () => {
+    const context = createTestContext('<a href="/category/ux/">UX</a><a href="/categories/ux">UX</a>');
+    expect((await identicalLinksPurposeRule.run(context)).status).toBe('warn');
+    const at = (path: string) => new URL(path, context.url).href;
+    const formStatus = new Map([
+      [at('/categories/ux'), { status: 301, location: at('/category/ux/') }],
+      [at('/category/ux/'), { status: 200 }],
+    ]);
+    context.site = { formStatus, normalize: (url: string) => url } as unknown as typeof context.site;
+    expect((await identicalLinksPurposeRule.run(context)).status).toBe('pass');
   });
 });

@@ -16,7 +16,7 @@ const SCOPES = new Set(['col', 'row', 'colgroup', 'rowgroup']);
  */
 function scopeIsEnough($: CheerioAPI, $table: Cheerio<Element>): boolean {
   let sawData = false;
-  for (const row of $table.find('tr').toArray()) {
+  for (const row of own($, $table, 'tr').toArray()) {
     const headers = $(row).children('th').toArray();
     if (headers.some((th) => !SCOPES.has($(th).attr('scope')?.toLowerCase() ?? ''))) return false;
     if (sawData && headers.some((th) => /^col/i.test($(th).attr('scope') ?? ''))) return false;
@@ -24,6 +24,10 @@ function scopeIsEnough($: CheerioAPI, $table: Cheerio<Element>): boolean {
   }
   return true;
 }
+
+/** What of a table is its own: the cells of a table inside one of its cells are that table's */
+const own = ($: CheerioAPI, $table: Cheerio<Element>, selector: string): Cheerio<Element> =>
+  $table.find(selector).filter((_, el) => $(el).closest('table').is($table)) as Cheerio<Element>;
 
 interface TableIssue {
   /** Table identifier */
@@ -68,8 +72,8 @@ export const tableHeadersRule = defineRule({
         role === 'presentation' || role === 'none' || $table.hasClass('layout');
 
       // Get table dimensions
-      const rows = $table.find('tr').length;
-      const cols = $table.find('tr').first().find('td, th').length;
+      const rows = own($, $table, 'tr').length;
+      const cols = own($, $table, 'tr').first().children('td, th').length;
 
       // Skip very small tables or layout tables
       if (isLayoutTable) {
@@ -83,7 +87,7 @@ export const tableHeadersRule = defineRule({
       }
 
       const tableId = $table.attr('id') || `table-${index + 1}`;
-      const $headers = $table.find('th');
+      const $headers = own($, $table, 'th');
 
       // Check for any headers
       if ($headers.length === 0) {
@@ -111,7 +115,7 @@ export const tableHeadersRule = defineRule({
 
       // Headers in the first row alone, or the first column alone, need no scope
       // (W3C H63); with both, scope says which way each one reads
-      const inFirstRow = $table.find('tr').first().find('th').length;
+      const inFirstRow = own($, $table, 'tr').first().children('th').length;
       const both = inFirstRow > 1 && $headers.length > inFirstRow;
       if (headersWithoutScope > 0 && both && rows > 2) {
         issues.push({
@@ -123,9 +127,9 @@ export const tableHeadersRule = defineRule({
       }
 
       // Check for complex tables needing id/headers
-      const hasComplexStructure = $table.find('[colspan], [rowspan]').length > 0;
+      const hasComplexStructure = own($, $table, '[colspan], [rowspan]').length > 0;
 
-      if (hasComplexStructure && !$table.find('[headers]').length && !scopeIsEnough($, $table)) {
+      if (hasComplexStructure && !own($, $table, '[headers]').length && !scopeIsEnough($, $table)) {
         issues.push({
           table: tableId,
           issue: 'Complex table (colspan/rowspan) needs a scope on every header, or id/headers attributes',

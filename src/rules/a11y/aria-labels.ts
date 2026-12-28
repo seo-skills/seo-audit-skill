@@ -1,10 +1,11 @@
 import { namedByChild } from './button-name.js';
-import { NOT_ON_PAGE, quoted, readText, visibleText } from './visible-text.js';
+import { NOT_ON_PAGE, hiddenByClass, quoted, readText, visibleText } from './visible-text.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import type { Cheerio, CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { counted } from '../count.js';
+import { registrableDomain } from '../../crawler/scope.js';
 
 interface MissingAriaLabel {
   /** Element tag name */
@@ -42,6 +43,29 @@ const FIELD_ROLES = ['textbox', 'searchbox', 'spinbutton', 'slider'];
 const NATIVE = 'input, select, textarea, button';
 
 const isField = ($el: Cheerio<Element>): boolean => FIELD_ROLES.includes(($el.attr('role') ?? '').trim().toLowerCase());
+
+const siteOf = (address: string | undefined): string => {
+  try {
+    return registrableDomain(new URL(address ?? '', 'https://relative.invalid/').hostname) ?? '';
+  } catch {
+    return '';
+  }
+};
+
+/**
+ * An empty link a script on the page replaces with an embed:
+ * `<a href="https://…/post/1" data-iframely-url="https://iframely.net/api/…"></a>`
+ * beside `iframely.net/embed.js`. Told by a `data-` address on another site
+ * whose script the page loads.
+ */
+function isEmbedPlaceholder($: CheerioAPI, el: Element, pageUrl: string): boolean {
+  if (el.name !== 'a' || $(el).children().length > 0 || $(el).text().trim() !== '') return false;
+  const services = Object.entries(el.attribs)
+    .filter(([name, value]) => name.startsWith('data-') && /^(?:https?:)?\/\//i.test(value))
+    .map(([, value]) => siteOf(value))
+    .filter((site) => site !== '' && site !== siteOf(pageUrl));
+  return services.length > 0 && $('script[src]').toArray().some((script) => services.includes(siteOf($(script).attr('src'))));
+}
 
 /**
  * Check if element has accessible name via text content, title, or associated label
@@ -132,6 +156,7 @@ export const ariaLabelsRule = defineRule({
         const el: Element = node;
         // Assistive technology skips it; a11y-aria-hidden-focusable judges those a keyboard still reaches
         if ($(el).closest(`[aria-hidden="true"], ${NOT_ON_PAGE}`).length > 0) return;
+        if (hiddenByClass($, el) || isEmbedPlaceholder($, el, context.url)) return;
         checkedCount.total++;
 
         if (!hasAccessibleName($, el)) {

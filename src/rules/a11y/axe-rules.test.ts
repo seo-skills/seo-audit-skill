@@ -59,6 +59,13 @@ describe('grouped axe rules', () => {
     expect(result.details?.violations).toEqual([expect.objectContaining({ axeRule: 'link-in-text-block', wcag: ['wcag2a'] })]);
   });
 
+  it('say of a level AAA rule that it is one, after what a site is expected to meet', async () => {
+    const enhanced = { ...violation('color-contrast-enhanced'), tags: ['wcag2aaa', 'wcag146'] };
+    const both = await rule('other').run(rendered([enhanced, violation('link-in-text-block')]));
+    expect(both.message).toBe('axe found other problems: link-in-text-block (serious, 2 elements); color-contrast-enhanced (serious, beyond WCAG AA: level AAA, 2 elements)');
+    expect(both.status).toBe('fail');
+  });
+
   it('skip the axe rules disable_axe_rules lists', async () => {
     const landmarks = rule('landmarks');
     const result = await landmarks.run(rendered([violation('region')]), { disable_axe_rules: ['region'] });

@@ -448,6 +448,24 @@ describe('what an image answer means', () => {
     expect(page.broken.map((info) => info.url)).toEqual(['https://gone.test/b.png']);
   });
 
+  it('asks with GET for a weight no file of the width asked for can have, and only for that', async () => {
+    const requests: string[] = [];
+    const accepts = new Set<string | null>();
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: RequestInit) => {
+      requests.push(`${init?.method} ${new URL(String(input)).pathname}`);
+      accepts.add(new Headers(init?.headers).get('accept'));
+      // A resizing service that answers HEAD with the size of its original
+      const small = String(input).includes('blinds') && init?.method === 'GET';
+      return new Response(null, { status: 200, headers: { 'content-length': small ? '3949' : '951804' } });
+    }));
+    const images = ['https://cdn.test/blinds.jpeg?imwidth=160', 'https://cdn.test/hero.jpeg?imwidth=1600', 'https://cdn.test/plain.jpeg'].map((src) => ({ src }));
+    const page = pageImages(await checkImages(service(), [{ images }], budget), images);
+    expect([...page.sizes.values()]).toEqual([3949, 951804, 951804]);
+    expect(requests.sort()).toEqual(['GET /blinds.jpeg', 'HEAD /blinds.jpeg', 'HEAD /hero.jpeg', 'HEAD /plain.jpeg']);
+    // As a browser asks, or a service that sends WebP answers with the size of the PNG
+    expect([...accepts]).toEqual([expect.stringContaining('image/webp')]);
+  });
+
   it('learns the size of an image the link cache already knows loads', async () => {
     const cache = { get: (url: string) => ({ statusCode: 200, isValid: true, finalUrl: url }), set: () => {} };
     const requests: string[] = [];

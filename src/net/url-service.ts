@@ -71,6 +71,9 @@ export interface UrlServiceOptions {
  */
 export const MEMO_BODY_BYTES = 64 * 1024 * 1024;
 
+/** What browsers send for a page and for an image, in one: a status check is asked once for both */
+const BROWSER_ACCEPT = 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8';
+
 /** Headers kept on a `UrlInfo` */
 const KEPT_HEADERS = ['x-robots-tag', 'link', 'content-type', 'content-length', 'content-range', 'location'];
 
@@ -571,6 +574,8 @@ export class UrlService implements UrlRequester {
     const timer = requestSignal(request.timeoutMs ?? this.timeoutMs, signals.length ? AbortSignal.any(signals) : undefined);
     const method = request.needBytes !== undefined ? 'GET' : (request.method ?? 'GET');
     const headers: Record<string, string> = { 'User-Agent': getUserAgent(), ...request.headers };
+    // A status check stands for what a browser gets: an image service answers with the PNG when WebP is not asked for
+    if (request.needBytes === undefined && !Object.keys(headers).some((name) => name.toLowerCase() === 'accept')) headers['Accept'] = BROWSER_ACCEPT;
     if (typeof request.needBytes === 'number') headers['Range'] = `bytes=0-${request.needBytes - 1}`;
     this.requestCount++;
     try {

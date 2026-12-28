@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, fail } from '../define-rule.js';
+import { countedUnder, defineRule, pass, fail } from '../define-rule.js';
+import { headingLevel } from './visible-text.js';
 import { counted, every } from '../count.js';
 
 /**
@@ -20,11 +21,12 @@ export const emptyHeadingRule = defineRule({
 
     const empty: { tag: string; reason: string }[] = [];
     let total = 0;
+    let firstH1Empty = false;
 
     $('h1, h2, h3, h4, h5, h6').each((_, el) => {
       const $el = $(el);
+      if (headingLevel($, el) === null) return;
       total++;
-      if ($el.attr('aria-hidden') === 'true') return;
 
       const tag = (el as { tagName?: string }).tagName ?? 'h?';
       const text = $el.text().trim();
@@ -34,7 +36,10 @@ export const emptyHeadingRule = defineRule({
       if (text || imgAlt) return;
       if ($el.attr('aria-label')?.trim() || $el.attr('aria-labelledby')?.trim()) return;
       // The page's first H1 being empty is core-h1-present's finding
-      if (el === $('h1').get(0)) return;
+      if (el === $('h1').get(0)) {
+        firstH1Empty = true;
+        return;
+      }
 
       empty.push({ tag, reason: 'no text, labelled image, or ARIA label' });
     });
@@ -43,6 +48,10 @@ export const emptyHeadingRule = defineRule({
 
     if (empty.length > 0) {
       return fail('a11y-empty-heading', `${counted(empty.length, 'empty heading')} found`, details);
+    }
+
+    if (firstH1Empty) {
+      return countedUnder('a11y-empty-heading', 'core-h1-present', 'The H1 is empty', details);
     }
 
     return pass(

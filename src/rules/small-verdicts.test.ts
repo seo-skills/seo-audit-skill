@@ -220,7 +220,7 @@ describe('accessibility', () => {
     ['a11y-table-headers', 'a table with no headers', table('<tr><td>A</td><td>B</td></tr><tr><td>1</td><td>2</td></tr>'), 'fail', /missing header cells/],
 
     ['a11y-skip-link', "the page's address before the fragment", doc(`<a href="https://example.com/#main">Skip to content</a>${nav}${main}`), 'pass', /present/],
-    ['a11y-skip-link', "another page's fragment", doc(`<a href="/other#main">Skip to content</a>${nav}${main}`), 'warn', /No skip link/],
+    ['a11y-skip-link', "another page's fragment", doc(`<a href="/other#main">Skip to content</a>${nav}${main}`), 'warn', /"Skip to content" \(\/other#main\) does not lead/],
     ['a11y-skip-link', 'a target that is not there', doc(`<a href="#content">Skip to content</a>${nav}${main}`), 'warn', /"Skip to content" \(#content\) does not lead/],
     ['a11y-skip-link', 'no skip link', doc(`${nav}${main}`), 'warn', /^No skip link found/],
   ]);

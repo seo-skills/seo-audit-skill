@@ -192,13 +192,18 @@ function axeResult(context: AuditContext): AxeResult | undefined {
   return axe && Array.isArray(axe.violations) ? axe : undefined;
 }
 
+/** Level AAA alone, such as 7:1 contrast: WCAG does not recommend it as a rule for whole sites */
+const isEnhanced = (v: AxeViolation): boolean => v.tags.some((tag) => /^wcag2\d?aaa$/.test(tag));
+
 /** A finding from axe violations: serious or critical fails, the rest warn */
 function fromViolations(ruleId: string, version: string, area: string, violations: AxeViolation[]): RuleResult {
   if (violations.length === 0) {
     return pass(ruleId, `axe ${version} found no ${area} problems in the rendered page`, { engine: `axe-core ${version}` });
   }
-  const findings = violations.map((v) => ({ axeRule: v.id, impact: v.impact, wcag: v.tags, help: v.help, helpUrl: v.helpUrl, elements: v.nodes, examples: v.targets }));
-  const message = `axe found ${area} problems: ${violations.map((v) => `${v.id} (${v.impact ?? 'unrated'}, ${v.nodes} element${v.nodes === 1 ? '' : 's'})`).join('; ')}`;
+  // What a site can choose to meet comes after what it is expected to
+  const ordered = [...violations].sort((a, b) => Number(isEnhanced(a)) - Number(isEnhanced(b)));
+  const findings = ordered.map((v) => ({ axeRule: v.id, impact: v.impact, wcag: v.tags, help: v.help, helpUrl: v.helpUrl, elements: v.nodes, examples: v.targets }));
+  const message = `axe found ${area} problems: ${ordered.map((v) => `${v.id} (${v.impact ?? 'unrated'}${isEnhanced(v) ? ', beyond WCAG AA: level AAA' : ''}, ${v.nodes} element${v.nodes === 1 ? '' : 's'})`).join('; ')}`;
   const details = { engine: `axe-core ${version}`, violations: findings };
   return violations.some((v) => v.impact && SERIOUS.has(v.impact)) ? fail(ruleId, message, details) : warn(ruleId, message, details);
 }

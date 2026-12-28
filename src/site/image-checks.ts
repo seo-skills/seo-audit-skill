@@ -2,7 +2,8 @@
  * Image checking for a whole run.
  *
  * Every unique image URL of the run is asked once, however many pages show
- * it: HEAD, confirmed with GET when HEAD fails. The answers are shared by
+ * it: HEAD, confirmed with GET when HEAD fails or states a weight the file
+ * cannot have. The answers are shared by
  * `images-broken` (does it load), `images-size` and `images-responsive` (how
  * large is the file the server states).
  *
@@ -107,6 +108,15 @@ function shownFiles(images: ReadonlyArray<ImageRef>): Map<string, Shown> {
 }
 
 const statedSize = (info: UrlInfo | undefined): number | null => (info?.verdict === 'ok' && info.status === 200 ? info.contentLength : null);
+
+/** The width a resizing address asks for: `?imwidth=160`, `?w=640` */
+const ASKED_WIDTH = /[?&](?:w|width|imwidth|wid)=(\d{1,4})(?:px)?(?:&|$)/i;
+
+/** The bytes of the uncompressed picture, twice as high as wide, at the width an address asks for: no file sent for it is heavier */
+function heaviestOf(target: string): number {
+  const width = Number(ASKED_WIDTH.exec(target)?.[1] ?? 0);
+  return width > 0 ? Math.max(HEAVY_BYTES, width * width * 2 * 4) : Infinity;
+}
 
 /** Whether an image's weight depends on its narrower files too; see the module comment */
 function narrowerCount(target: string, { files, widest }: Shown, results: ReadonlyMap<string, UrlInfo>): boolean {
@@ -386,6 +396,20 @@ export async function checkImages(
       if (info.status === 200) results.set(target, info);
       return info;
     });
+    // An image service may answer HEAD with the size of the original it holds: 929 KB for a file it
+    // sends as 4. A weight no file of the width asked for can have is asked for again, with GET
+    const confirmWeight = async (target: string, stop?: AbortSignal): Promise<UrlInfo> => {
+      const info = await service.get(target, { method: 'GET' }, stop);
+      if (info.verdict === 'ok' && info.status === 200 && info.contentLength !== null) results.set(target, info);
+      return info;
+    };
+    const confirmed = new Set<string>();
+    const confirmHeavy = async () => {
+      const heavy = [...results].filter(([target, info]) => !confirmed.has(target) && (statedSize(info) ?? 0) > heaviestOf(target)).map(([target]) => target);
+      for (const target of heavy) confirmed.add(target);
+      await askWithin(heavy, window, refusedBy, budget, confirmWeight);
+    };
+    await confirmHeavy();
     // The narrower files of an image whose `src` is heavy and loaded by no screen: a phone's can
     // be another picture, heavier than the widest. For `first` the widest is asked whatever the budget
     const always = new Set<string>();
@@ -412,6 +436,7 @@ export async function checkImages(
       })
     );
     await askWithin([...within].filter((target) => !always.has(target)), window, refusedBy, budget, askSize);
+    await confirmHeavy();
   } finally {
     window.close();
   }

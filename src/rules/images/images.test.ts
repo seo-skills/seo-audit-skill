@@ -122,6 +122,8 @@ describe('the image-sizing probe in a real browser', () => {
   it('counts loaded images that are hidden or boxless, and not tracking pixels', async (ctx) => {
     const image = pngDataUrl(40, 20);
     const pixel = pngDataUrl(1, 1);
+    // The size of WordPress.com's statistics pixel
+    const statistics = pngDataUrl(6, 5);
     // Skipped, not failed, where no Playwright browser is installed
     const browser = await chromium.launch().catch((error: Error) => {
       if (/Executable doesn't exist/i.test(error.message)) return null;
@@ -140,7 +142,8 @@ describe('the image-sizing probe in a real browser', () => {
           `<div style="display:none"><img src="${image}#in-hidden-parent" alt="tab"></div>` +
           `<img src="${image}#invisible" style="visibility:hidden" alt="invisible">` +
           `<img src="${cdn}" style="display:none" alt="slide">` +
-          `<img src="${pixel}" width="1" height="1" style="display:none" alt="">`,
+          `<img src="${pixel}" width="1" height="1" style="display:none" alt="">` +
+          `<img src="${statistics}" style="display:none" alt="">`,
         { waitUntil: 'load' }
       );
       const result = readImageSizing(await page.evaluate(IMAGE_SIZING_PROBE.script as string));

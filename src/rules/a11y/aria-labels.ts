@@ -1,8 +1,8 @@
 import { namedByChild } from './button-name.js';
-import { quoted, visibleText } from './visible-text.js';
+import { quoted, readText, visibleText } from './visible-text.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import type { CheerioAPI } from 'cheerio';
+import type { Cheerio, CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { counted } from '../count.js';
 
@@ -34,13 +34,23 @@ const INTERACTIVE_SELECTORS = [
 ];
 
 /**
+ * Fields built from other elements, such as a code editor's
+ * `<div role="textbox" contenteditable>`. What stands in one is its value, so
+ * its text names nothing. A native field is a11y-form-labels' to judge.
+ */
+const FIELD_ROLES = ['textbox', 'searchbox', 'spinbutton', 'slider'];
+const NATIVE = 'input, select, textarea, button';
+
+const isField = ($el: Cheerio<Element>): boolean => FIELD_ROLES.includes(($el.attr('role') ?? '').trim().toLowerCase());
+
+/**
  * Check if element has accessible name via text content, title, or associated label
  */
 function hasAccessibleName($: CheerioAPI, el: Element): boolean {
   const $el = $(el);
 
-  // Check for visible text content
-  if (visibleText($el.text())) {
+  // Check for text a screen reader reads
+  if (!isField($el) && readText($, el)) {
     return true;
   }
 
@@ -112,7 +122,8 @@ export const ariaLabelsRule = defineRule({
     const missingLabels: MissingAriaLabel[] = [];
     const checkedCount = { total: 0 };
 
-    for (const selector of INTERACTIVE_SELECTORS) {
+    const fields = FIELD_ROLES.map((role) => `[role="${role}"]:not(${NATIVE}):not([aria-label]):not([aria-labelledby])`);
+    for (const selector of [...INTERACTIVE_SELECTORS, ...fields]) {
       $(selector).each((_, node) => {
         // A CSS selector only ever matches elements, but cheerio types the
         // callback as AnyNode. Narrow rather than cast so a text or comment

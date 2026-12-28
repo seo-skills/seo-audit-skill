@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import type { Cheerio, CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { agree, counted } from '../count.js';
@@ -31,6 +31,8 @@ export const focusVisibleRule = defineRule({
     const { $ } = context;
 
     const issues: string[] = [];
+    /** Rules for something this page's HTML does not hold */
+    const unused: string[] = [];
     let hasOutlineNone = false;
     let hasFocusVisibleSupport = false;
 
@@ -79,7 +81,8 @@ export const focusVisibleRule = defineRule({
       for (const selector of selectors) {
         const focus = selector.match(/^(.*):focus$/);
         if (focus && !styled(focus[1])) {
-          issues.push(`${selector} removes the focus outline and draws nothing in its place`);
+          const reach = reachOf($, focus[1]);
+          if (reach !== 'no control') (reach === 'nothing here' ? unused : issues).push(`${selector} removes the focus outline and draws nothing in its place`);
         } else if (selector === '*' && !styled('*')) {
           issues.push('Global selector removes all outlines');
         } else if (/^(?:a|button|input|select|textarea)$/i.test(selector) && !styled(selector)) {
@@ -96,6 +99,15 @@ export const focusVisibleRule = defineRule({
 
     // Check link tags for external stylesheets (can't analyze, but note it)
     const externalStyles = $('link[rel="stylesheet"]').length;
+
+    if (issues.length === 0 && !hasOutlineNone && unused.length > 0) {
+      return notMeasured(
+        'a11y-focus-visible',
+        `The page's CSS takes the focus outline from ${counted(unused.length, 'selector')} that ${agree(unused.length, 'matches', 'match')} nothing in its HTML; whether a script adds such a control needs a rendered check`,
+        { unusedRules: unused.slice(0, 10), externalStylesheets: externalStyles },
+        'could-not-verify'
+      );
+    }
 
     if (issues.length === 0 && !hasOutlineNone) {
       return pass('a11y-focus-visible', 'No focus indicator issues detected', {
@@ -127,6 +139,26 @@ export const focusVisibleRule = defineRule({
     );
   },
 });
+
+/** What Tab stops at; `tabindex="-1"` takes the focus from a script only, as the target of a skip link does */
+const TAB_STOPS = 'a[href], area[href], button, input:not([type="hidden"]), select, textarea, summary, iframe, audio[controls], video[controls], [contenteditable]:not([contenteditable="false"]), [tabindex]';
+
+/**
+ * What a `:focus` rule names on this page: something Tab stops at, only what
+ * it does not (a card's `<header>`), or nothing, where a stylesheet is shared
+ * by pages that lack the part or a script adds it later.
+ */
+function reachOf($: CheerioAPI, selector: string): 'a control' | 'no control' | 'nothing here' {
+  if (selector === '') return 'a control';
+  try {
+    const found = $(selector);
+    if (found.length === 0) return 'nothing here';
+    return found.filter(TAB_STOPS).filter((_, el) => !(Number($(el).attr('tabindex')) < 0)).length > 0 ? 'a control' : 'no control';
+  } catch {
+    // A selector the parser does not know: taken at its word
+    return 'a control';
+  }
+}
 
 /** A selector that ends in a plain class: `.btn`, `a.btn`, `.card .btn` */
 const CLASS_SELECTOR = /^[^:[\]]*\.[\w-]+$/;

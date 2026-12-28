@@ -1,0 +1,64 @@
+/**
+ * What an image's markup declares, on shops and news sites the rules were not
+ * written on, shortened. Beside each is the case it must not hide.
+ */
+import { describe, expect, it } from 'vitest';
+import { judge, page } from './test-page.js';
+
+const result = (rule: string, body: string) => judge(rule, page(body));
+const FILL = ['a', 'b', 'c'].map((name) => `<img src="/${name}.jpg" alt="Product ${name}" width="300" height="300">`).join('');
+
+describe('images-alt-present', () => {
+  it.each([
+    ['role="presentation"', '<img role="presentation" src="/PE982220.jpg" class="pub__image">', 'pass'],
+    ['role="none"', '<img role="none" src="/a.jpg">', 'pass'],
+    ['aria-hidden on it', '<img src="/greeting.svg" aria-hidden="true">', 'pass'],
+    ['aria-hidden around it', '<span aria-hidden="true"><img src="/greeting.svg"></span>', 'pass'],
+    ['neither', '<img class="avatar" src="/avatar/7a08.jpg">', 'fail'],
+    ['a role taken back by a name', '<img role="presentation" aria-label="Sofa" src="/a.jpg">', 'fail'],
+    ['the same address once decoration and once not', '<img role="presentation" src="/a.jpg"><img src="/a.jpg">', 'fail'],
+  ])('%s', async (_what, body, status) => {
+    expect((await result('images-alt-present', body)).status).toBe(status);
+  });
+});
+
+describe('images-alt-quality', () => {
+  it.each([
+    ['a template placeholder', '[unpopulated]', 'warn'],
+    ['an unfilled variable', '{{ image.alt }}', 'warn'],
+    ['a storage id', 'gdRwzFuw1YjTPo6TJ1sPRXWx-h1yzSKA0WPFMLf9sM1-H2E9pko9WLiQpXqgafdezh', 'warn'],
+    ['a credit in brackets', '[Foto: Anadolu Ajansı]', 'pass'],
+    ['words joined by hyphens', 'Samsung-Galaxy-S27-Ultra-Kamera-4K', 'pass'],
+    ['one long word', 'Sicherheitsbeauftragtenverordnung', 'pass'],
+  ])('%s', async (_what, alt, status) => {
+    expect((await result('images-alt-quality', `<img src="/a.jpg" alt="${alt}">`)).status).toBe(status);
+  });
+});
+
+describe('images-dimensions', () => {
+  it.each([
+    ['a padding box around it', '<span class="pub__aspect-ratio-box pub__aspect-ratio-box--square"><img class="pub__image" src="/a.jpg" alt="Sofa"></span>', 'pass'],
+    ['a wrapper between the two', '<span class="hri-aspect-ratio-box"><div class="_wrapper_1gw8f_1"><img src="/a.jpg" alt="Sofa"></div></span>', 'pass'],
+    ['a class that only keeps proportions', '<span class="keep-aspect-ratio"><img src="/a.jpg" alt="Sofa"></span>', 'warn'],
+    ['a plain link around it', '<a class="listing-product__image-link"><img class="listing-image" src="/a.jpg" alt="Sofa"></a>', 'warn'],
+  ])('%s', async (_what, body, status) => {
+    expect((await result('images-dimensions', body)).status).toBe(status);
+  });
+});
+
+describe('what a message says', () => {
+  it('names SVG in the share of modern formats when SVG is in it', async () => {
+    const icons = '<img src="/user.svg" alt="User">';
+    expect((await result('images-modern-format', `${icons}<img src="/news.png" alt="News">`)).message).toContain('50.0% WebP/AVIF/SVG');
+    expect((await result('images-modern-format', '<img src="/a.webp" alt="A"><img src="/news.png" alt="News">')).message).toContain('50.0% WebP/AVIF)');
+  });
+
+  it('does not call an SVG small for the 1×1 WordPress writes when it cannot read the size', async () => {
+    const text = `<p>${'Words of the article. '.repeat(900)}</p>`;
+    const late = (src: string) => result('images-lazy-loading', `${FILL}${text}<img src="${src}" width="1" height="1" alt="Debugging">`);
+    const svg = await late('/explorations-in-debugging-4.svg');
+    expect(svg.status).toBe('warn');
+    expect(svg.message).not.toContain('little to gain');
+    expect((await late('/pixel.png')).message).toContain('little to gain');
+  });
+});

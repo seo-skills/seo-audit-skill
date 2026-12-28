@@ -408,6 +408,23 @@ export function isDrawn($: CheerioAPI, el: Element, view: View): boolean | 'mayb
   return plain !== 'none' || (others.some((value) => value !== 'none') && 'maybe');
 }
 
+/**
+ * The box of the padding trick, named for what it does: `pub__aspect-ratio-box`,
+ * `aspect-ratio-container`, `ratio-box--16-9`. `keep-aspect-ratio` on an image
+ * says that it scales, not that its place is held, and ends in none of these.
+ */
+const RATIO_BOX = /(?:^|[-_])(?:aspect-?ratio|ratio)[-_]?(?:box|container|wrapper|holder|placeholder)(?:$|[-_])/i;
+/** Elements between the box and its image: a wrapper, a `<picture>` */
+const RATIO_BOX_DEPTH = 3;
+
+function inRatioBox(el: Element): boolean {
+  let at = el.parent;
+  for (let depth = 0; depth < RATIO_BOX_DEPTH && at && isTag(at); depth++, at = at.parent) {
+    if (classesOf(at).some((name) => RATIO_BOX.test(name))) return true;
+  }
+  return false;
+}
+
 export type Held = 'css' | 'class' | 'never shown' | null;
 
 export interface Place {
@@ -419,7 +436,7 @@ export interface Place {
 /**
  * What holds the image's place on every screen that shows it: `css` for its
  * attributes, its `style` and the page's own `<style>`; `class` when class
- * names of a framework have to say so; null when nothing the page shows does.
+ * names of a framework, or a box named for its aspect ratio, have to say so; null when nothing the page shows does.
  * `never shown` when no screen draws it, which moves nothing either.
  */
 export function placeOf($: CheerioAPI, el: Element, style: string | undefined, attribute: Attribute = (name) => el.attribs[name]): Place {
@@ -436,13 +453,14 @@ export function placeOf($: CheerioAPI, el: Element, style: string | undefined, a
     return { width: each.some(({ width }) => width), height: each.some(({ height }) => height) };
   };
   const sides = missing(true);
+  if ((sides.width || sides.height) && inRatioBox(el)) return { held: 'class', missing: NONE };
   if (sides.width || sides.height) return { held: null, missing: sides };
   const byCss = missing(false);
   return { held: byCss.width || byCss.height ? 'class' : 'css', missing: NONE };
 }
 
-/** On whose class names `class` rests: "Tailwind CSS" */
-export const classNamesOf = ($: CheerioAPI): string => frameworkNames(frameworksOf($));
+/** On whose class names `class` rests: "Tailwind CSS", or the site's own where it uses no framework */
+export const classNamesOf = ($: CheerioAPI): string => frameworkNames(frameworksOf($)) || 'the site';
 
 /** About the size an image is drawn at on a screen, in CSS pixels; null for a side what is read does not say */
 export function drawnSize($: CheerioAPI, el: Element, view: View, attribute: Attribute = (name) => el.attribs[name]): { width: number | null; height: number | null } {

@@ -26,6 +26,26 @@ export function isHidden($: CheerioAPI, el: AnyNode): boolean {
   return [el, ...$(el).parents().toArray()].some((node) => hidesItself(node as Element));
 }
 
+/** Tailwind names that move an element by all of its own length, or to the far edge of the screen */
+const MOVED_AWAY = /(?:^|\s)!?(?:-?translate-[xy]-(?:full|\[-?100%\])|-?(?:left|right|top|bottom|start|end|inset-x|inset-y)-full)(?=\s|$)/;
+
+/** A distance of the element's whole length, or of the whole screen */
+const WHOLE = '-?(?:1\\d\\d|[2-9]\\d\\d)(?:\\.\\d+)?(?:%|vw|vh)';
+const MOVED_BY_STYLE = new RegExp(`translate(?:x|y|3d)?\\((?:[^,)]*,\\s*)?${WHOLE}`);
+
+/**
+ * Whether the element, or anything around it, is moved off the screen: a
+ * drawer that waits beside it, `fixed right-0 top-0 h-full translate-x-full`,
+ * until a script takes the last name away. A name for wider screens only
+ * (`md:translate-x-full`) leaves it on a phone's.
+ */
+export function isOffScreen($: CheerioAPI, el: AnyNode): boolean {
+  return [el, ...$(el).parents().toArray()].some((node) => {
+    const { style = '', class: className = '' } = (node as Element).attribs;
+    return MOVED_AWAY.test(className) || MOVED_BY_STYLE.test(styleValue(style, 'transform'));
+  });
+}
+
 /** The plain rules of a stylesheet: comments and every @-block (media, keyframes, layers) left out */
 export function topLevelRules(css: string): Array<{ selectors: string[]; body: string }> {
   const text = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@(?:import|charset|namespace|layer)[^;{]*;/gi, '');

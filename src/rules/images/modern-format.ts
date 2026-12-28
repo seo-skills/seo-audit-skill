@@ -123,7 +123,7 @@ export const modernFormatRule = defineRule({
     if (legacyImages.length > 0 && (modernImages.length > 0 || sourcesWithModernFormats > 0)) {
       return warn(
         'images-modern-format',
-        `Partial modern format adoption (${modernPercentage}% WebP/AVIF)${notKnown}`,
+        `Partial modern format adoption (${modernPercentage}% WebP/AVIF${formatStats['svg'] ? '/SVG' : ''})${notKnown}`,
         {
           ...tallied,
           legacyImageCount: legacyImages.length,

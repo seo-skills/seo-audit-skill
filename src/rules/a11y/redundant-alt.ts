@@ -2,9 +2,9 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { agree, counted } from '../count.js';
 
-/** Normalise for comparison: case, punctuation and whitespace are not meaningful here */
+/** Normalise for comparison: case, punctuation and whitespace are not meaningful here; letters of every script are */
 function normalise(text: string): string {
-  return text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return text.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
 }
 
 /**
@@ -37,7 +37,8 @@ export const redundantAltRule = defineRule({
       const surrounding = $container.text().trim();
       if (!surrounding) return;
 
-      if (normalise(surrounding) === normalise(alt)) {
+      const words = normalise(alt);
+      if (words !== '' && words === normalise(surrounding)) {
         redundant.push({ alt: alt.slice(0, 80), context: surrounding.slice(0, 80) });
       }
     });

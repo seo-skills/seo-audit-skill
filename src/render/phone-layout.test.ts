@@ -38,6 +38,13 @@ const PAGES: Record<string, string> = {
   // The same 16px text and 30px icon links side by side, once with a
   // device-width viewport and once without
   '/fits': page(`<p>${TEXT}</p>${ICONS}`, DEVICE_WIDTH),
+  // A skip link and the radio inputs behind colour swatches, hidden from sight at 1x1 px beside a real link
+  '/hidden-targets': page(
+    `<a href="#main" style="position:absolute;clip:rect(1px,1px,1px,1px);width:1px;height:1px;overflow:hidden">Skip to content</a>
+     <input type="radio" name="colour" aria-label="Red" style="position:absolute;width:1px;height:1px;margin:0"><input type="radio" name="colour" aria-label="Blue" style="position:absolute;width:1px;height:1px;margin:0">
+     ${ICONS}<p>${TEXT}</p>`,
+    DEVICE_WIDTH
+  ),
   '/no-viewport': page(`<p>${TEXT}</p>${ICONS}`),
   // No viewport, and content wider than the 980px layout
   '/no-viewport-wide': page(`<p>${TEXT}</p><div style="width:1200px;height:20px">wide</div>`),
@@ -104,6 +111,11 @@ describe.skipIf(!available)('the phone-layout probes', () => {
       expect(find(result, id), id).toMatchObject({ status: 'pass', details: { measured: 'phone-width render' } });
     }
   }, 60_000);
+
+  it('do not count what is hidden from sight as a tap target', async () => {
+    const result = await phoneAudit('/hidden-targets');
+    expect(find(result, 'a11y-touch-targets')).toMatchObject({ status: 'pass', details: { checked: 2 } });
+  });
 
   it('measure a page without a device-width viewport as the phone shows it, zoomed out', async () => {
     const result = await phoneAudit('/no-viewport');

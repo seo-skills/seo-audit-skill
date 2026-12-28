@@ -22,11 +22,39 @@ export function isInvisibleOnly(text: string): boolean {
 }
 
 /**
+ * The text of an element a screen reader reads: what `aria-hidden="true"`
+ * takes out, such as the word an icon font draws its arrow with, is no name.
+ */
+export function readText($: CheerioAPI, el: Element): string {
+  const node = $(el);
+  if (node.find('[aria-hidden="true"]').length === 0) return visibleText(node.text());
+  const copy = node.clone();
+  copy.find('[aria-hidden="true"]').remove();
+  return visibleText(copy.text());
+}
+
+/**
  * An id from the page, for between the double quotes of a selector: whatever
  * it holds (React writes `:r1:`), it stays text and cannot end the string.
  */
 export function quoted(id: string): string {
   return id.replace(/["\\]/g, '\\$&');
+}
+
+/**
+ * The level an element has as a heading, or null for one that is none to a
+ * screen reader: hidden by its markup, or an `<h3 role="presentation">` that
+ * only borrows the look. axe-core's heading-order reads them the same way.
+ */
+export function headingLevel($: CheerioAPI, el: Element): number | null {
+  const role = ($(el).attr('role') ?? '').trim().toLowerCase();
+  if (role !== '' && role !== 'heading') return null;
+  if ($(el).closest('[aria-hidden="true"], [hidden]').length > 0) return null;
+  const stated = Number($(el).attr('aria-level'));
+  if (Number.isInteger(stated) && stated > 0) return stated;
+  const own = /^h([1-6])$/i.exec(el.name)?.[1];
+  // A role="heading" without a level is read as level 2 (WAI-ARIA 1.2)
+  return own ? Number(own) : 2;
 }
 
 /** What a link is called: its label, its text, or what the image or icon inside it says */

@@ -15,6 +15,12 @@ interface GenericLink {
 
 const INVISIBLE_ONLY = 'Link holds only invisible characters';
 
+/** Whether a link leads to the listing of a tag called what it says: "pdf" on `/tag/pdf/`, which is the name of what is there */
+function isTagName(href: string, text: string): boolean {
+  const [, tag] = /\/(?:tag|tags|etiket|etiketler|topic|topics|konu)\/([^/?#]+)\/?(?:[?#]|$)/i.exec(href) ?? [];
+  return tag?.toLowerCase().replace(/[-_+]/g, ' ') === text.toLowerCase();
+}
+
 /**
  * Links that are too short to be descriptive
  */
@@ -71,7 +77,7 @@ export const linkTextRule = defineRule({
       }
 
       // Check for generic patterns
-      if (isGenericLinkText(text)) {
+      if (isGenericLinkText(text) && !isTagName(href, text)) {
         // Check for aria-label that provides context
         const ariaLabel = $el.attr('aria-label')?.trim();
         if (!ariaLabel) {

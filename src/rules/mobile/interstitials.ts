@@ -2,7 +2,7 @@ import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { isHidden, styleValue } from './markup.js';
+import { isHidden, isOffScreen, styleValue } from './markup.js';
 import { agree, counted } from '../count.js';
 
 interface InterstitialIssue {
@@ -49,7 +49,7 @@ function overlaysIn($: CheerioAPI): { covering: InterstitialIssue[]; named: Inte
     const el = node as Element;
     const { style = '', class: className = '', id = '' } = el.attribs;
     const names = `${className} ${id}`;
-    if (ACCEPTED_NAME.test(names) || isHidden($, el)) return;
+    if (ACCEPTED_NAME.test(names) || isHidden($, el) || isOffScreen($, el)) return;
 
     const fixed = styleValue(style, 'position').startsWith('fixed');
     const covers = fixed ? coversScreen(style) || fixedByClass(`fixed ${className}`) : fixedByClass(className);

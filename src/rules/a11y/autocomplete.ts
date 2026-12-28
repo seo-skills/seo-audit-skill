@@ -11,7 +11,8 @@ const EXPECTED: Record<string, string> = {
  * Rule: Autocomplete tokens on email and telephone fields
  *
  * A missing or wrong autocomplete token makes the browser offer the wrong
- * saved value. Other input types are left to form-label checks.
+ * saved value. WCAG 1.3.5 asks for it on fields about the visitor; the HTML
+ * does not say whose address a field takes, so the message does. Other input types are left to form-label checks.
  */
 export const autocompleteRule = defineRule({
   id: 'a11y-autocomplete',
@@ -40,10 +41,10 @@ export const autocompleteRule = defineRule({
 
     return warn(
       'a11y-autocomplete',
-      `${counted(missing.length, 'email or telephone input')} ${agree(missing.length, 'is', 'are')} missing the matching autocomplete token`,
+      `${counted(missing.length, 'email or telephone input')} ${agree(missing.length, 'is', 'are')} missing the matching autocomplete token, needed where ${agree(missing.length, 'it asks', 'they ask')} for the visitor's own data`,
       {
         missing,
-        recommendation: 'Set autocomplete="email" on email fields and autocomplete="tel" on telephone fields.',
+        recommendation: 'Set autocomplete="email" on email fields and autocomplete="tel" on telephone fields that ask for the visitor\'s own data. A field for somebody else\'s address or number needs none.',
       }
     );
   },

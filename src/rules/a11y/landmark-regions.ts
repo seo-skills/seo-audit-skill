@@ -38,6 +38,7 @@ export const landmarkRegionsRule = defineRule({
     const landmarks: Record<string, LandmarkInfo> = {};
     const missing: string[] = [];
     const warnings: string[] = [];
+    let unlabelledNavs = 0;
 
     // Check for main landmark
     const mainElements = $('main, [role="main"]');
@@ -69,9 +70,10 @@ export const landmarkRegionsRule = defineRule({
             labelled++;
           }
         });
-        if (labelled < navElements.length) {
+        unlabelledNavs = navElements.length - labelled;
+        if (unlabelledNavs > 0) {
           warnings.push(
-            `${navElements.length} nav landmarks found; ${navElements.length - labelled} lack labels`
+            `${navElements.length} nav landmarks found; ${unlabelledNavs} lack labels`
           );
         }
       }
@@ -163,7 +165,11 @@ export const landmarkRegionsRule = defineRule({
         missing,
         landmarks,
         warnings,
-        recommendation: 'Add landmark regions for better screen reader navigation',
+        recommendation: [
+          ...(missing.length > 0 ? ['Add landmark regions for better screen reader navigation'] : []),
+          ...(unlabelledNavs > 0 ? ['Give each <nav> its own aria-label, so a screen reader can tell them apart'] : []),
+          ...(mainElements.length > 1 ? ['Keep one <main> element'] : []),
+        ].join('. '),
       }
     );
   },

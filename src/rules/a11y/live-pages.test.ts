@@ -6,9 +6,11 @@ import { describe, it, expect } from 'vitest';
 import { createTestContext } from '../../testing/test-context.js';
 import type { AuditRule } from '../../types.js';
 import { ariaLabelsRule } from './aria-labels.js';
+import { autocompleteRule } from './autocomplete.js';
 import { buttonNameRule } from './button-name.js';
 import { identicalLinksPurposeRule } from './identical-links-purpose.js';
 import { labelNameMismatchRule } from './label-name-mismatch.js';
+import { landmarkRegionsRule } from './landmark-regions.js';
 import { linkTextRule } from './link-text.js';
 import { skipLinkRule } from './skip-link.js';
 import { videoCaptionsRule } from './video-captions.js';
@@ -131,5 +133,25 @@ describe('what a button shows beside its label', () => {
   it('writes a space between two elements', async () => {
     const { mismatched } = await detailsOf(labelNameMismatchRule, '<a href="/r" aria-label="Reviews"><span>4.5</span><span>141 reviews</span></a>');
     expect(mismatched).toEqual([{ tag: 'a', visible: '4.5 141 reviews', accessible: 'Reviews' }]);
+  });
+});
+
+describe('advice that fits the page', () => {
+  const page = (nav: string) => `<header></header>${nav}<main></main><footer></footer>`;
+
+  it('asks for labels where only the labels of the navs are missing', async () => {
+    const { recommendation } = await detailsOf(landmarkRegionsRule, page('<nav></nav><nav></nav>'));
+    expect(recommendation).toBe('Give each <nav> its own aria-label, so a screen reader can tell them apart');
+  });
+
+  it('asks for the regions where one is missing', async () => {
+    const { recommendation } = await detailsOf(landmarkRegionsRule, page(''));
+    expect(recommendation).toBe('Add landmark regions for better screen reader navigation');
+  });
+
+  it('says whose data an autocomplete token is for', async () => {
+    const result = await autocompleteRule.run(createTestContext('<input type="tel" name="sms">'));
+    expect(result.status).toBe('warn');
+    expect(result.message).toMatch(/needed where it asks for the visitor's own data$/);
   });
 });

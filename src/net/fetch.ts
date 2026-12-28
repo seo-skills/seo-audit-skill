@@ -29,7 +29,7 @@ import { currentNetPolicy, hostPortKey, pinKey, privateAddressesOf, runWithNetPo
 import { getUserAgent } from '../crawler/user-agent.js';
 import { ReplayMissError } from './replay-miss.js';
 import { deliverError } from './deliver-error.js';
-import { KeptConnections } from './head-connections.js';
+import { KeptConnections, MAX_SENDS } from './head-connections.js';
 import { HopWatcher, type OnAnswer } from './hop-watcher.js';
 import { bodyReadError } from './failure-words.js';
 import { dispatchThrough, proxyFor, proxySettings, type ProxySettings } from './proxy.js';
@@ -326,14 +326,15 @@ export async function netFetch(input: string | URL, init?: RequestInit, onAnswer
   const send = (network: Dispatcher) =>
     globalThis.fetch(input, { ...init, dispatcher: onAnswer ? new HopWatcher(network, onAnswer) : network } as RequestInit);
   const network = networkDispatcher(policy);
-  const kept = new KeptConnections(network);
   const repeatable = !init?.method || init.method === 'GET' || init.method === 'HEAD';
-  try {
-    return await send(kept);
-  } catch (error) {
-    if (!repeatable || init?.signal?.aborted || !kept.mayAskAgain(error)) throw error;
-    if (tally) tally.requests++;
-    return send(new KeptConnections(network));
+  for (let sends = 1; ; sends++) {
+    const kept = new KeptConnections(network);
+    try {
+      return await send(kept);
+    } catch (error) {
+      if (!repeatable || init?.signal?.aborted || !kept.mayAskAgain(error) || sends === MAX_SENDS) throw error;
+      if (tally) tally.requests++;
+    }
   }
 }
 

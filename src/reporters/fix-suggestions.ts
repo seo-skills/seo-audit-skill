@@ -90,7 +90,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'links-dead-end-pages': 'Add navigation links, related content, or breadcrumbs to avoid dead ends',
   'links-https-downgrade': 'Update HTTP links to HTTPS or remove insecure external links',
   'links-external-count': 'Reduce external links to essential, high-quality resources only',
-  'links-invalid': 'Replace javascript: links with buttons, fix malformed URLs',
+  'links-invalid': 'Replace javascript: links with buttons, fix malformed URLs and misspelt schemes such as ttps://',
   'links-malformed-href': 'Write each href as a full URL (https://example.com/page) or a path (/page), with forward slashes',
   'links-tel-mailto': 'Use E.164 format for phone (+1234567890), valid email for mailto',
   'links-redirect-chains': 'Update links to point directly to final destination URLs',

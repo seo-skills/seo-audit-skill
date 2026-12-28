@@ -2210,6 +2210,9 @@ scoring model stays 11.
   a page a script fills, when it was not rendered.** They said that it has no links, which
   the served HTML cannot tell. The signs are those `js-ssr-check` reads. On two live sites 43
   of 73 pages were such shells, in both rules.
+- **A misspelt `http(s)` (`ttps://`, `httpshttps://`) is called a misspelling, by
+  `links-invalid` only.** `links-non-http-protocol` said that browsers hand such a link to
+  another program. Both of its findings on one live site were misspellings.
 
 ### Security
 

@@ -21,6 +21,7 @@ import { netFetch, readBodyCapped, MAX_PAGE_BYTES } from '../net/fetch.js';
 import { imageAttribute, imageSource, inTemplate, pageImgs, srcsetUrls } from './image-source.js';
 import { loadedFiles } from './image-candidates.js';
 import { stripUserinfo } from './url-filter.js';
+import { mistypedHttpScheme } from './mistyped-scheme.js';
 import { decodeHtml, type PageEncoding } from '../net/decode.js';
 import { replayedResponseTime, replayScope } from '../net/replay.js';
 import { requestSignal } from '../net/request-signal.js';
@@ -429,23 +430,6 @@ function imageAltOf($: CheerioAPI, $el: Cheerio<Element>): string {
 }
 
 /**
- * Whether a scheme is `http:` or `https:` with one letter missing, added or
- * wrong: `ttps://`, `htps://`, `httpss://`. Other schemes (`sms:`, `ftp:`,
- * `whatsapp:`) are two letters away or more.
- */
-function isMistypedHttp(protocol: string): boolean {
-  const scheme = protocol.slice(0, -1);
-  if (scheme === 'http' || scheme === 'https') return false;
-  return ['http', 'https'].some((right) => {
-    if (Math.abs(right.length - scheme.length) > 1) return false;
-    let at = 0;
-    while (at < right.length && right[at] === scheme[at]) at++;
-    const [a, b] = [right.slice(at), scheme.slice(at)];
-    return a.slice(1) === b.slice(1) || a.slice(1) === b || a === b.slice(1);
-  });
-}
-
-/**
  * Extract links from parsed HTML
  * @param $ - Cheerio instance
  * @param baseUrl - What relative links resolve against: the final URL with `<base href>` applied
@@ -498,7 +482,7 @@ function extractLinks($: CheerioAPI, baseUrl: string, internalHosts: { has(host:
       const normalizedHref = resolvedUrl.href;
 
       // A browser cannot open it either, whatever host it names
-      if (isMistypedHttp(resolvedUrl.protocol)) {
+      if (mistypedHttpScheme(normalizedHref) !== null) {
         invalidLinks.push({ href, reason: 'malformed', text });
         return;
       }

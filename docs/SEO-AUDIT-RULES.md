@@ -406,7 +406,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 | `links-dead-end-pages` | No Dead-End Pages | 1 | warn | Checks page has outgoing internal links |
 | `links-https-downgrade` | No HTTPS Downgrade Links | 1 | warn | Checks HTTPS pages don't link to HTTP |
 | `links-external-count` | External Links Count | 1 | warn | Warns if >100 external links |
-| `links-invalid` | No Invalid Links | 1 | warn | Detects links that lead to no page: empty, `#` (the top of the page), javascript: or malformed hrefs |
+| `links-invalid` | No Invalid Links | 1 | warn | Detects links that lead to no page: empty, `#` (the top of the page), javascript: or malformed hrefs, a misspelt `ttps://` among them |
 | `links-malformed-href` | Malformed Link Addresses | 3 (advisory) | warn | Hrefs the URL parser accepts but that are mistyped: `www.` with no scheme, `http//`, `https:/`, backslashes in the path |
 | `links-tel-mailto` | Valid Tel & Mailto Links | 1 | warn | Validates tel: and mailto: link formats |
 | `links-redirect-chains` | No Redirect Chains | 1 | warn/fail | Samples up to 20 internal link targets: 1-2 redirect hops warn, 3 or more fail |
@@ -481,7 +481,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Write each link as a full URL or a path, with forward slashes
 
 #### links-non-http-protocol
-- **What it checks:** Anchor hrefs whose scheme is not `http:`, `https:`, `tel:`, `mailto:` or `javascript:`, such as `ftp:`, `file:`, `intent:`, `chrome:` or `data:`. Browsers hand these to external handlers. links-tel-mailto validates `tel:` and `mailto:` links, and links-invalid covers `javascript:`
+- **What it checks:** Anchor hrefs whose scheme is not `http:`, `https:`, `tel:`, `mailto:` or `javascript:`, such as `ftp:`, `file:`, `intent:`, `chrome:` or `data:`. Browsers hand these to external handlers. links-tel-mailto validates `tel:` and `mailto:` links, and links-invalid covers `javascript:` and misspelt `http(s)` schemes (`ttps://`, `httpshttps://`)
 - **Fix:** Prefer HTTP(S) URLs unless the non-HTTP protocol is intentional
 
 #### links-inbound-all-nofollow / links-inbound-mixed-follow

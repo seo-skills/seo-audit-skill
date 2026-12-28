@@ -1,12 +1,13 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { mistypedHttpScheme } from '../../crawler/mistyped-scheme.js';
 import { counted } from '../count.js';
 
 /**
  * Rule: Check for invalid links
  *
  * Empty hrefs, javascript: pseudo-URLs and malformed URLs that can't be
- * parsed. `href="#"` is a valid address, the top of the page; a link that has it
+ * parsed, among them `ttps://`: http(s) misspelt. `href="#"` is a valid address, the top of the page; a link that has it
  * leads to no other page, so it is reported in those words.
  */
 export const invalidLinksRule = defineRule({
@@ -48,8 +49,13 @@ export const invalidLinksRule = defineRule({
     if (byReason.javascript) {
       issues.push(`${counted(byReason.javascript, 'javascript: link')}`);
     }
-    if (byReason.malformed) {
-      issues.push(`${counted(byReason.malformed, 'malformed URL')}`);
+    // Among the malformed, and named for what they are: a slip of the keyboard
+    const misspelt = invalidLinks.filter((link) => link.reason === 'malformed' && mistypedHttpScheme(link.href) !== null);
+    if (byReason.malformed > misspelt.length) {
+      issues.push(`${counted(byReason.malformed - misspelt.length, 'malformed URL')}`);
+    }
+    if (misspelt.length > 0) {
+      issues.push(`${misspelt.length} with http(s) misspelt ("${mistypedHttpScheme(misspelt[0].href)}:")`);
     }
 
     return warn(
@@ -58,13 +64,14 @@ export const invalidLinksRule = defineRule({
       {
         invalidCount: invalidLinks.length,
         byReason,
+        ...(misspelt.length > 0 && { misspeltSchemes: misspelt.length }),
         invalidLinks: invalidLinks.slice(0, 10).map((l) => ({
           href: l.href,
           reason: l.reason,
           text: l.text,
         })),
         recommendation:
-          'Use a button for what a script does (javascript: and "#" links), fix malformed URLs, add proper hrefs to empty links',
+          'Use a button for what a script does (javascript: and "#" links), fix malformed URLs and misspelt schemes (https://), add proper hrefs to empty links',
       }
     );
   },

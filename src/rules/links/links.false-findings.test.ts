@@ -13,6 +13,8 @@ import { depthRule } from './depth.js';
 import { deadEndPagesRule } from './dead-end-pages.js';
 import { inboundAnchorTextRule } from './inbound-anchor-text.js';
 import { internalPresentRule } from './internal-present.js';
+import { invalidLinksRule } from './invalid-links.js';
+import { nonHttpProtocolRule } from './non-http-protocol.js';
 import { orphanPagesRule } from './orphan-pages.js';
 import { redirectChainsRule } from './redirect-chains.js';
 
@@ -125,6 +127,19 @@ describe('links-dead-end-pages and links-internal-present: a shell a script fill
       expect((await run(rule, { ...page(HOME, SHELL), rendered$: cheerio.load(TEXT) })).status).toBe('warn');
     });
   }
+});
+
+describe('a misspelt http(s) scheme', () => {
+  it('is named once, by links-invalid', async () => {
+    for (const scheme of ['ttps', 'httpshttps']) {
+      const context = page(HOME, `<a href="${scheme}://fonts.example/a">Font</a><a href="ftp://files.example/b">File</a>`);
+      expect(context.links.map(({ href }) => href)).toEqual(['ftp://files.example/b']);
+      const invalid = await run(invalidLinksRule, context);
+      expect(invalid.message).toBe(`1 link leads to no page: 1 with http(s) misspelt ("${scheme}:")`);
+      expect(await run(nonHttpProtocolRule, context)).toMatchObject({ status: 'warn', details: { nonHttpLinkCount: 1, protocols: ['ftp'] } });
+      expect(await run(nonHttpProtocolRule, page(HOME, `<a href="${scheme}://fonts.example/a">Font</a>`))).toMatchObject({ status: 'pass', details: { misspeltLinks: 1 } });
+    }
+  });
 });
 
 describe('links-depth: a host no link leads to from the start page', () => {

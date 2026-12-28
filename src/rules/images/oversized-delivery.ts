@@ -21,6 +21,18 @@ interface Oversized {
   wasteBytes: number;
 }
 
+/**
+ * The pixels an image needs to be sharp in its box. Under `object-fit: cover`
+ * it is scaled until both sides are filled and the rest is cut off, so it needs
+ * its own proportions at that scale, which is more than the box holds.
+ */
+function pixelsNeeded({ width, height, naturalWidth, naturalHeight, fit }: ImageSizingEntry): number {
+  const box = width * height * PIXEL_RATIO * PIXEL_RATIO;
+  if (fit !== 'cover') return box;
+  const scale = Math.max((width * PIXEL_RATIO) / naturalWidth, (height * PIXEL_RATIO) / naturalHeight);
+  return naturalWidth * naturalHeight * scale * scale;
+}
+
 const kib = (bytes: number) => `${Math.round(bytes / 1024)} KiB`;
 
 /** An image's size in bytes: from the render's own record, else one HEAD per run */
@@ -42,7 +54,8 @@ async function imageBytes(context: AuditContext, url: string): Promise<number | 
  * A 2000 px photo shown in a 200 px box downloads a hundred times the pixels
  * the page needs. Each image resource is judged by the largest box it is shown
  * in, at a 2x pixel ratio; the estimated waste is the share of its bytes
- * holding pixels nobody sees.
+ * holding more detail than the screen shows. The part `object-fit: cover` cuts
+ * off is not counted: the image needs its height or width to fill the box.
  */
 export const oversizedDeliveryRule = defineRule({
   id: ID,
@@ -65,13 +78,13 @@ export const oversizedDeliveryRule = defineRule({
     const byUrl = new Map<string, ImageSizingEntry>();
     for (const entry of entries) {
       const known = byUrl.get(entry.src);
-      if (!known || entry.width * entry.height > known.width * known.height) byUrl.set(entry.src, entry);
+      if (!known || pixelsNeeded(entry) > pixelsNeeded(known)) byUrl.set(entry.src, entry);
     }
 
     const oversized: Oversized[] = [];
     let unknownSize = 0;
     for (const entry of byUrl.values()) {
-      const needed = entry.width * entry.height * PIXEL_RATIO * PIXEL_RATIO;
+      const needed = pixelsNeeded(entry);
       const natural = entry.naturalWidth * entry.naturalHeight;
       if (natural <= needed) continue;
       const bytes = await imageBytes(context, entry.src);

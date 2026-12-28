@@ -60,6 +60,16 @@ describe('images-oversized-delivery', () => {
     expect(result.details?.oversizedCount).toBe(1);
   });
 
+  it('needs the whole image at the size that fills the box, when object-fit cuts the rest off', async () => {
+    const texture = 'https://example.com/texture.webp';
+    const judge = (naturalWidth: number, naturalHeight: number) =>
+      oversizedDeliveryRule.run(page([{ src: texture, naturalWidth, naturalHeight, width: 400, height: 100, fit: 'cover' }], [asset(texture, 100 * 1024)]));
+    // Sharp at 800x800, a quarter of its pixels; the box alone would say 800x200
+    expect((await judge(1600, 1600)).details?.totalWasteBytes).toBe(75 * 1024);
+    // As tall as the box needs at 2x, however much of its width is cut off
+    expect((await judge(3000, 200)).status).toBe('pass');
+  });
+
   it('judges a resource by the largest box it is shown in', async () => {
     const hero = 'https://example.com/hero.jpg';
     const result = await oversizedDeliveryRule.run(

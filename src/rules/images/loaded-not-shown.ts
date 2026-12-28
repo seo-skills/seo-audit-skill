@@ -16,7 +16,9 @@ const SHOWN_URL_CHARS = 300;
  * images" audit asks for hidden images, not only offscreen ones, to load
  * later. Counted by the render's image-sizing probe once the page settled:
  * loaded (natural size known) with no box, `display: none` or
- * `visibility: hidden`. Images of 8 px or less, tracking pixels and spacers,
+ * `visibility: hidden`. A file counts once, and not at all when another
+ * `<img>` shows it, unless that one is lazy and too far down to have loaded
+ * the file by itself. Images of 8 px or less, tracking pixels and spacers,
  * are not counted.
  *
  * What the listed images cost comes from the render's network ledger (the

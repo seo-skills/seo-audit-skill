@@ -39,12 +39,12 @@ function show(initialOptions?: Partial<RunFormOptions>, initialUrl = 'https://x.
 const labelled = (name: string) => [...document.querySelectorAll('label')].find((label) => label.textContent!.startsWith(name))!;
 const input = (name: string) => labelled(name).querySelector('input')!;
 const click = (element: HTMLElement) => act(() => element.click());
-const row = (title: string) => document.querySelector(`section[aria-label="${title}"] :is(h2, h3) button`) as HTMLButtonElement | null;
-/** A row inside More settings, opened */
-const open = (title: string) => {
-  if (!row(title)) click(row('More settings')!);
-  click(row(title)!);
-};
+const more = () => document.querySelector('section[aria-label="More settings"] h2 button') as HTMLButtonElement;
+const isOpen = () => more().getAttribute('aria-expanded') === 'true';
+/** The titled parts of the open row */
+const groups = () => [...document.querySelectorAll('section h3')].map((title) => title.firstChild!.textContent);
+/** What the row says was changed */
+const changed = () => [...more().querySelectorAll('strong')].map((one) => one.textContent);
 const type = (field: HTMLInputElement, text: string) =>
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text);
@@ -73,7 +73,8 @@ it('starts with the whole site, up to 1,000 pages, which the session takes', () 
 it('audits one page when asked to, and has no crawl settings then', () => {
   show();
   click(input('This page only'));
-  expect(row('Crawl')).toBeNull();
+  click(more());
+  expect(groups()).toEqual(['Categories', 'Other']);
   expect(document.body.textContent).not.toContain('Include subdomains');
   expect(command()).toBe('seomator audit https://x.test/');
   submit();
@@ -83,7 +84,7 @@ it('audits one page when asked to, and has no crawl settings then', () => {
 
 it('says beside the choice what the settings make of it', () => {
   show();
-  open('Crawl');
+  click(more());
   type(input('Pages, at most'), '50');
   expect(labelled('Whole site').textContent).toContain('up to 50 pages, from links and the sitemap');
   expect(command()).toContain('-m 50');
@@ -126,7 +127,7 @@ describe('options remembered from before', () => {
     localStorage.setItem(KEY, JSON.stringify({ ...old, maxPages: 50 }));
     show();
     expect(command()).toContain('--crawl -m 50 ');
-    open('Crawl');
+    click(more());
     type(input('Pages, at most'), '10');
     show();
     expect(command()).toContain('--crawl -m 10 ');
@@ -158,53 +159,50 @@ it('runs a one-page audit again as one page, and does not make that the next cho
   expect(command()).toContain('-m 1000');
 });
 
-it('has every other setting under one closed row, which names what was changed', () => {
-  show({ measureCwv: true });
-  expect(document.querySelectorAll('section h2 button')).toHaveLength(1);
-  expect(row('More settings')!.textContent).toBe('More settingsall at their defaults');
-  click(row('More settings')!);
-  const titles = ['Crawl', 'Extra browser tests', 'Categories'];
-  expect(titles.map((title) => row(title)!.getAttribute('aria-expanded'))).toEqual(['false', 'false', 'false']);
-  const changed = (title: string) => [...row(title)!.querySelectorAll('strong')].map((one) => one.textContent);
-  expect(titles.flatMap(changed)).toEqual([]);
-  expect(row('Crawl')!.textContent!.replaceAll('\u00a0', ' ')).toBe('Crawl1,000 pages · 2 at once · 1 hour');
+it('has every other setting in one closed row, which names what was changed', () => {
+  show();
+  expect(isOpen()).toBe(false);
+  expect(more().textContent).toBe('More settingsall at their defaults');
+  expect(labelled('Core Web Vitals and the rendered page')).toBeUndefined();
+  click(more());
+  expect(groups()).toEqual(['Crawl', 'Categories', 'Other']);
+  // Nothing in it has to be opened again
+  expect(document.querySelectorAll('section [aria-expanded]')).toHaveLength(1);
+  expect(labelled('Links')).toBeDefined();
   show({
     measureCwv: true, mobile: true, phoneLayout: true, maxPages: 20, concurrency: 6, maxDuration: 1800, ignoreCrawlDelay: true, crawlSitemapUrls: false,
     categories: ['core', 'links'], staging: true, timeout: 60, save: false,
   });
-  expect(changed('More settings')).toEqual([
-    '20 pages', '2 at once (6 set)', '30 minutes', 'crawl-delay ignored', 'sitemap pages not audited', 'mobile parity', 'phone layout',
+  expect(changed()).toEqual([
+    'rendered in a browser', 'mobile parity', 'phone layout', '20 pages', '2 at once (6 set)', '30 minutes', 'crawl-delay ignored', 'sitemap pages not audited',
     'Core, Links', 'staging', 'not saved', '60 s timeout',
   ]);
-  click(row('More settings')!);
-  expect(changed('Crawl')).toEqual(['20 pages', '2 at once (6 set)', '30 minutes', 'crawl-delay ignored', 'sitemap pages not audited']);
-  expect(changed('Extra browser tests')).toEqual(['mobile parity', 'phone layout']);
-  expect(changed('Categories')).toHaveLength(2);
   show({ hosts: ['docs.x.test'], excludeHosts: ['old.x.test'], maxPagesPerHost: 5 });
-  click(row('More settings')!);
-  expect(changed('Crawl')).toEqual(['1 more host', '1 left out', '5 a host']);
-  expect(row('Extra browser tests')).toBeNull();
+  expect(changed()).toEqual(['1 more host', '1 left out', '5 a host']);
 });
 
-it('has no row for extra browser tests where there is none to choose', () => {
+it('offers the extra browser tests under the render they need, and only those this host has', () => {
+  show();
+  click(more());
+  expect(labelled('Mobile parity')).toBeUndefined();
+  click(input('Core Web Vitals and the rendered page'));
+  expect(input('Mobile parity').checked).toBe(false);
   const desktop = { ...DEFAULT_CAPABILITIES, mobileParity: false, simulateInteraction: false };
-  show({ measureCwv: true, crawl: false }, undefined, desktop);
-  click(row('More settings')!);
-  expect(row('Extra browser tests')).toBeNull();
   show({ measureCwv: true }, undefined, desktop);
-  open('Extra browser tests');
+  click(more());
   expect(input('Phone layout on every page').checked).toBe(false);
   expect(labelled('Mobile parity')).toBeUndefined();
+  expect(document.body.textContent).not.toContain('not in this app');
 });
 
-it('opens a row whose line cannot say what is in it', () => {
+it('opens when its line cannot say what is in it', () => {
   show({ categories: ['core', 'links', 'perf', 'images'] });
-  expect(row('Categories')!.getAttribute('aria-expanded')).toBe('true');
+  expect(isOpen()).toBe(true);
   show({ hosts: ['https://docs.x.test/'] });
-  expect(row('Crawl')!.getAttribute('aria-expanded')).toBe('true');
+  expect(isOpen()).toBe(true);
   expect(document.body.textContent).toContain('must be a hostname');
   // Shut away and sent off: it opens again, at the field, and nothing runs
-  click(row('More settings')!);
+  click(more());
   submit();
   expect(onRun).not.toHaveBeenCalled();
   expect(document.activeElement).toBe(input('Also crawl these hosts'));

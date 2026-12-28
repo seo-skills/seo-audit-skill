@@ -65,25 +65,26 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:7360/
    theirs.
 4. Pick the options. The form remembers what you change for the next audit, but not
    what **Run again** or another link filled in, and not the hosts, which are of one site.
-   - **Core Web Vitals and the rendered page** opens each page in a real
-     browser for Core Web Vitals, accessibility (axe-core), unused code and
-     image sizing. It is off by default in this form, as it is in `seomator
-     audit`, and adds 5 to 15 seconds a page. Ticked, it says what that comes to for
-     the pages of this crawl. Without it, the audit page says
-     how many checks a render would add and links to a rerun with rendering on.
    - **Include subdomains** (off) crawls every other host of the domain too.
-   - The rest is under **More settings**. Closed, it names what you changed. In it are
-     these rows, and staging, checking external links again, saving to history and
-     the page timeout. A row that would do nothing is not shown.
+   - The rest is under **More settings**. Closed, it names what you changed. What would
+     do nothing is not shown.
+     - **Core Web Vitals and the rendered page** opens each page in a real
+       browser for Core Web Vitals, accessibility (axe-core), unused code and
+       image sizing. It is off by default in this form, as it is in `seomator
+       audit`, and adds 5 to 15 seconds a page. Ticked, it says what that comes to for
+       the pages of this crawl. Without it, the audit page says
+       how many checks a render would add and links to a rerun with rendering on.
+       With it on, **Mobile parity**, **Simulate interaction** and, for a crawl, the
+       phone layout of each page are offered under it (all off).
      - **Crawl**, for the whole site: "Pages, at most" (1 to 1,000), "Pages at
        once" (1 to 20, at most 2 per host), a time limit for the pages (one hour
        when empty), whether the URLs in the sitemap are checked (on), whether
        pages only the sitemap lists are audited (on; it needs the first, as in the
        CLI), ignoring the site's crawl-delay, other hosts to crawl, hosts to
        leave out and a page limit per host.
-     - **Extra browser tests**, with rendering on: **Mobile parity**, **Simulate
-       interaction** and, for a crawl, the phone layout of each page (all off).
      - **Categories**.
+     - **Other**: staging, checking external links again, saving to history, page
+       timeout.
 
    The right column shows the project settings the run reads and the same run as a `seomator audit` command.
 5. Click **Run audit**. A crawl shows pages being discovered, then each page as

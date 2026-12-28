@@ -256,9 +256,9 @@ need the signature; Electron does.
 
 Expected. The desktop app renders pages in a hidden Electron window, which
 renders a page once, at desktop size, and does not drive an interaction. **Phone
-layout on every page** is offered for a crawl, under **Extra browser tests**; an
-audit of one page has no such row. For the other two, use `seomator audit <url> --cwv --mobile --simulate-interaction` or the
-web dashboard.
+layout on every page** is offered for a crawl, under **Core Web Vitals and the
+rendered page** in **More settings**. For the other two, use
+`seomator audit <url> --cwv --mobile --simulate-interaction` or the web dashboard.
 
 ### An audit finished but was not saved
 

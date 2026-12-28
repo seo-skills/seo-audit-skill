@@ -3,11 +3,11 @@
  * run screen).
  *
  * Under the address stands the one choice that decides what a run is: the whole
- * site or this page. Then the everyday options, a line each. Everything else
- * waits in one closed row, More settings, that names what differs from the
- * default, so nothing set is out of sight. In it are the rows Crawl, Extra
- * browser tests and Categories, and the settings that belong to none. A row whose settings would do nothing is not there: Crawl for
- * one page, Extra browser tests without a browser or where the host has none.
+ * site or this page, and Include subdomains. Everything else waits in one closed
+ * row, More settings, that names what differs from the default, so nothing set is
+ * out of sight. Open, it shows all of it under plain titles: no row opens inside
+ * another. What would do nothing is not there: Crawl for one page, the extra
+ * browser tests without a browser or where the host has none.
  *
  * The right column has the project's own settings and the same run as a CLI
  * command: every option here is a real flag, so the two can be copied across.
@@ -92,48 +92,39 @@ export function AuditRunner({
     ? [...options.hosts, ...(coversHosts(options) ? options.excludeHosts : [])].find((host) => hostPatternProblem(host) !== null)
     : undefined;
 
-  // What each closed row holds; `changed` is what differs from the default
-  const crawlSummary: Summary = [
-    part(`${options.maxPages.toLocaleString('en-US')} ${options.maxPages === 1 ? 'page' : 'pages'}`, options.maxPages !== DEFAULTS.maxPages),
+  const count = (n: number, one: string): string => `${n.toLocaleString('en-US')} ${one}${n === 1 ? '' : 's'}`;
+  const crawlChanges = [
+    options.maxPages !== DEFAULTS.maxPages && count(options.maxPages, 'page'),
     // One host gets two whatever was asked for: a choice that waits for more hosts is still named
-    options.concurrency !== DEFAULTS.concurrency && options.concurrency > 2 && !coversHosts(options)
-      ? part(`2 at once (${options.concurrency} set)`, true)
-      : part(`${coversHosts(options) ? options.concurrency : Math.min(options.concurrency, 2)} at once`, options.concurrency !== DEFAULTS.concurrency),
-    part(timeLimit(options), options.maxDuration !== 0 && options.maxDuration !== HOUR),
-    options.ignoreCrawlDelay && part('crawl-delay ignored', true),
-    !options.checkSitemapUrls ? part('sitemap not checked', true) : !options.crawlSitemapUrls && part('sitemap pages not audited', true),
-    options.hosts.length > 0 && part(`${options.hosts.length} more ${options.hosts.length === 1 ? 'host' : 'hosts'}`, true),
-    coversHosts(options) && options.excludeHosts.length > 0 && part(`${options.excludeHosts.length} left out`, true),
-    coversHosts(options) && options.maxPagesPerHost > 0 && part(`${options.maxPagesPerHost.toLocaleString('en-US')} a host`, true),
-    wrongHost !== undefined && part('a host to correct', true),
+    options.concurrency !== DEFAULTS.concurrency &&
+      (options.concurrency > 2 && !coversHosts(options) ? `2 at once (${options.concurrency} set)` : `${options.concurrency} at once`),
+    options.maxDuration !== 0 && options.maxDuration !== HOUR && timeLimit(options),
+    options.ignoreCrawlDelay && 'crawl-delay ignored',
+    !options.checkSitemapUrls ? 'sitemap not checked' : !options.crawlSitemapUrls && 'sitemap pages not audited',
+    options.hosts.length > 0 && count(options.hosts.length, 'more host'),
+    coversHosts(options) && options.excludeHosts.length > 0 && `${options.excludeHosts.length} left out`,
+    coversHosts(options) && options.maxPagesPerHost > 0 && `${options.maxPagesPerHost.toLocaleString('en-US')} a host`,
+    wrongHost !== undefined && 'a host to correct',
   ];
-  const renderExtras: Summary = [
-    canMobile && options.mobile && part('mobile parity', true),
-    canInteract && options.simulateInteraction && part('interaction', true),
-    canPhone && options.crawl && options.phoneLayout && part('phone layout', true),
-  ];
-  const hasRenderExtras = canMobile || canInteract || (canPhone && options.crawl);
   const chosenNames =
     partial && chosen.length <= NAMED_CATEGORIES ? allCategories.filter((c) => chosen.includes(c.id)).map((c) => c.name).join(', ') : null;
-  // The outer row names only what was changed, in any of the rows inside it
-  const changes: Summary = [
-    ...(options.crawl ? crawlSummary : []),
-    ...(rendering ? renderExtras : []),
-    partial && part(chosenNames ?? `${chosen.length} of ${allCategories.length} categories`, true),
-    options.staging && part('staging', true),
-    options.refresh && part('links checked again', true),
-    !(options.save && canSave) && part('not saved', true),
-    options.timeout !== DEFAULTS.timeout && part(`${options.timeout} s timeout`, true),
-  ].filter((one) => one && one.changed);
+  // What the closed row says: every setting in it that is not at its default
+  const changes = [
+    rendering && 'rendered in a browser',
+    rendering && canMobile && options.mobile && 'mobile parity',
+    rendering && canInteract && options.simulateInteraction && 'interaction',
+    rendering && canPhone && options.crawl && options.phoneLayout && 'phone layout',
+    ...(options.crawl ? crawlChanges : []),
+    partial && (chosenNames ?? `${chosen.length} of ${allCategories.length} categories`),
+    options.staging && 'staging',
+    options.refresh && 'links checked again',
+    !(options.save && canSave) && 'not saved',
+    options.timeout !== DEFAULTS.timeout && `${options.timeout} s timeout`,
+  ].filter((change): change is string => typeof change === 'string');
 
-  // Rows start closed. One opens itself when its line cannot say what is in it:
-  // a host that is none, or more categories than fit by name
-  const [opened, setOpened] = useState<Record<string, boolean>>(() => ({
-    settings: wrongHost !== undefined || (initialOptions?.categories?.length ?? 0) > NAMED_CATEGORIES,
-    crawl: wrongHost !== undefined,
-    categories: (initialOptions?.categories?.length ?? 0) > NAMED_CATEGORIES,
-  }));
-  const row = (id: string) => ({ open: opened[id] === true, onToggle: () => setOpened((now) => ({ ...now, [id]: !now[id] })) });
+  // Closed at first, but for what its line cannot say: a host that is none, or
+  // more categories than fit by name
+  const [moreOpen, setMoreOpen] = useState(() => wrongHost !== undefined || (initialOptions?.categories?.length ?? 0) > NAMED_CATEGORIES);
 
   const trimmed = url.trim();
   // "example.com" gets https; "ftp://example.com" is sent as typed, so the
@@ -152,7 +143,7 @@ export function AuditRunner({
     if (!normalizedUrl) return;
     if (wrongHost !== undefined) {
       // The session would refuse the run; the field that has it can be shut away
-      flushSync(() => setOpened((now) => ({ ...now, settings: true, crawl: true })));
+      flushSync(() => setMoreOpen(true));
       document.querySelector<HTMLElement>('#audit-crawl [aria-invalid=true]')?.focus();
       return;
     }
@@ -235,17 +226,8 @@ export function AuditRunner({
           />
         </div>
 
-        <div className="mt-3 pt-3 border-t border-[var(--color-border)]">
-          <Option
-            label="Core Web Vitals and the rendered page"
-            hint={`LCP, CLS, ${canInteract ? 'INP, ' : ''}TBT, accessibility (axe)${canCover ? ', unused JavaScript and CSS' : ''}, image sizing. 5 to 15 seconds more a page.`}
-            note={rendering && options.crawl ? renderCost(options) : undefined}
-            checked={rendering}
-            disabled={isRunning || !canRender}
-            disabledReason={!canRender ? 'This build cannot render pages in a browser.' : undefined}
-            onChange={(value) => set('measureCwv', value)}
-          />
-          {options.crawl && (
+        {options.crawl && (
+          <div className="mt-3 pt-3 border-t border-[var(--color-border)]">
             <Option
               label="Include subdomains"
               hint="Crawls support., docs. and every other host of the domain, each by its own robots.txt, within the page limit."
@@ -253,14 +235,54 @@ export function AuditRunner({
               disabled={isRunning}
               onChange={(value) => set('includeSubdomains', value)}
             />
-          )}
-        </div>
+          </div>
+        )}
 
         <div className="mt-3 border-t border-[var(--color-border)]">
-          <Disclosure title="More settings" summary={changes.length > 0 ? changes : [part('all at their defaults')]} {...row('settings')}>
+          <Disclosure title="More settings" changes={changes} open={moreOpen} onToggle={() => setMoreOpen(!moreOpen)}>
             <div className="ml-[26px]">
+              <Option
+                label="Core Web Vitals and the rendered page"
+                hint={`LCP, CLS, ${canInteract ? 'INP, ' : ''}TBT, accessibility (axe)${canCover ? ', unused JavaScript and CSS' : ''}, image sizing. 5 to 15 seconds more a page.`}
+                note={rendering && options.crawl ? renderCost(options) : undefined}
+                checked={rendering}
+                disabled={isRunning || !canRender}
+                disabledReason={!canRender ? 'This build cannot render pages in a browser.' : undefined}
+                onChange={(value) => set('measureCwv', value)}
+              />
+              {/* What a rendered page can be asked besides, once it is rendered */}
+              <div className="ml-[26px]">
+                {rendering && canMobile && (
+                  <Option
+                    label="Mobile parity"
+                    hint="Renders again at a phone size and reports what differs from desktop."
+                    checked={options.mobile}
+                    disabled={isRunning}
+                    onChange={(value) => set('mobile', value)}
+                  />
+                )}
+                {rendering && canInteract && (
+                  <Option
+                    label="Simulate interaction"
+                    hint="Clicks and scrolls the page so responsiveness (INP) can be measured."
+                    checked={options.simulateInteraction}
+                    disabled={isRunning}
+                    onChange={(value) => set('simulateInteraction', value)}
+                  />
+                )}
+                {rendering && canPhone && options.crawl && (
+                  <Option
+                    label="Phone layout on every page"
+                    hint="Lays each page out at a phone's width too: font size, horizontal scroll, tap targets."
+                    checked={options.phoneLayout}
+                    disabled={isRunning}
+                    onChange={(value) => set('phoneLayout', value)}
+                  />
+                )}
+              </div>
+
               {options.crawl && (
-                <Disclosure inner id="audit-crawl" title="Crawl" summary={crawlSummary} {...row('crawl')}>
+                <Group id="audit-crawl" title="Crawl">
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 py-1.5">
                     <NumberField
                       label="Pages, at most"
@@ -331,57 +353,14 @@ export function AuditRunner({
                       </>
                     )}
                   </div>
-                </Disclosure>
+                </Group>
               )}
 
-              {rendering && hasRenderExtras && (
-                <Disclosure
-                  inner
-                  title="Extra browser tests"
-                  summary={renderExtras.some(Boolean) ? renderExtras : [part('none')]}
-                  {...row('render')}
-                >
-                  {canMobile && (
-                    <Option
-                      label="Mobile parity"
-                      hint="Renders again at a phone size and reports what differs from desktop."
-                      checked={options.mobile}
-                      disabled={isRunning}
-                      onChange={(value) => set('mobile', value)}
-                    />
-                  )}
-                  {canInteract && (
-                    <Option
-                      label="Simulate interaction"
-                      hint="Clicks and scrolls the page so responsiveness (INP) can be measured."
-                      checked={options.simulateInteraction}
-                      disabled={isRunning}
-                      onChange={(value) => set('simulateInteraction', value)}
-                    />
-                  )}
-                  {canPhone && options.crawl && (
-                    <Option
-                      label="Phone layout on every page"
-                      hint="Lays each page out at a phone's width too: font size, horizontal scroll, tap targets."
-                      checked={options.phoneLayout}
-                      disabled={isRunning}
-                      onChange={(value) => set('phoneLayout', value)}
-                    />
-                  )}
-                </Disclosure>
-              )}
-
-              <Disclosure
-                inner
+              <Group
                 title="Categories"
-                summary={[
-                  part(`${chosen.length} of ${allCategories.length}`, partial),
-                  chosenNames !== null && part(chosenNames, true),
-                  categories && part(`${chosenWeight}% of the score`, partial),
-                ]}
-                {...row('categories')}
+                note={[`${chosen.length} of ${allCategories.length}`, categories && `${chosenWeight}% of the score`].filter(Boolean).join(' · ')}
               >
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-3 gap-y-0.5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-0.5">
                   {allCategories.map((category) => (
                     <label
                       key={category.id}
@@ -412,9 +391,9 @@ export function AuditRunner({
                     Select all
                   </button>
                 )}
-              </Disclosure>
+              </Group>
 
-              <div className="pt-1.5 border-t border-[var(--color-border)]">
+              <Group title="Other">
                 <Option
                   label="Staging site"
                   hint="Kept out of search on purpose: crawls past robots.txt and waives its and noindex's score caps, listed with the result."
@@ -447,7 +426,7 @@ export function AuditRunner({
                     onChange={(value) => set('timeout', value)}
                   />
                 </div>
-              </div>
+              </Group>
             </div>
           </Disclosure>
         </div>
@@ -510,25 +489,28 @@ function Command({ parts }: { parts: string[] }) {
 /** Categories a closed row names before it only counts them */
 const NAMED_CATEGORIES = 3;
 
-/** One value a closed row prints, and whether somebody changed it */
-interface SummaryPart {
-  text: string;
-  changed: boolean;
+/** A titled part of the open row */
+function Group({ id, title, note, children }: { id?: string; title: string; note?: string; children: ReactNode }) {
+  return (
+    <section id={id} aria-label={title} className="mt-3 pt-4 border-t border-[var(--color-border)] min-w-0">
+      <h3 className="flex items-baseline gap-2.5 pb-1.5 text-sm font-medium" style={{ color: 'var(--color-text)' }}>
+        {title}
+        {note && <span className="figure ml-auto text-xs font-normal text-[var(--color-text-muted)]">{note}</span>}
+      </h3>
+      <div className="space-y-0.5">{children}</div>
+    </section>
+  );
 }
-type Summary = Array<SummaryPart | false | null>;
-const part = (text: string, changed = false): SummaryPart => ({ text, changed });
 
 /**
- * A row that opens in place. Closed, it still says what it holds: what differs
- * from the default in ink, and never cut off, so a setting chosen inside it is
- * never out of sight.
+ * A row that opens in place. Closed, it names what differs from the default,
+ * never cut off, so a setting chosen inside it is never out of sight.
  */
-function Disclosure({ id, inner = false, title, summary, open, onToggle, children }: { id?: string; inner?: boolean; title: string; summary: Summary; open: boolean; onToggle: () => void; children: ReactNode }) {
-  const Heading = inner ? 'h3' : 'h2';
+function Disclosure({ title, changes, open, onToggle, children }: { title: string; changes: string[]; open: boolean; onToggle: () => void; children: ReactNode }) {
   const bodyId = useId();
   return (
-    <section id={id} className={`min-w-0 ${inner ? 'border-t first:border-t-0 border-[var(--color-border)]' : 'border-b border-[var(--color-border)]'}`} aria-label={title}>
-      <Heading>
+    <section className="border-b border-[var(--color-border)] min-w-0" aria-label={title}>
+      <h2>
         <button
           type="button"
           aria-expanded={open}
@@ -551,16 +533,17 @@ function Disclosure({ id, inner = false, title, summary, open, onToggle, childre
             {title}
           </span>
           <span className="figure ml-auto min-w-0 text-right text-xs text-[var(--color-text-muted)]">
-            {summary.filter((one) => one !== false && one !== null).map((one, i, all) => (
-              <Fragment key={one.text}>
-                {one.changed ? <strong className="font-medium text-[var(--color-text)]">{one.text}</strong> : one.text}
+            {changes.length === 0 && 'all at their defaults'}
+            {changes.map((change, i) => (
+              <Fragment key={change}>
+                <strong className="font-medium text-[var(--color-text)]">{change}</strong>
                 {/* The dot stays at the end of a line that wraps */}
-                {i < all.length - 1 && '\u00a0· '}
+                {i < changes.length - 1 && '\u00a0· '}
               </Fragment>
             ))}
           </span>
         </button>
-      </Heading>
+      </h2>
       {open && (
         <div id={bodyId} className="reveal pb-3 space-y-0.5">
           {children}

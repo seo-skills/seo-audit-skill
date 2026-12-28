@@ -234,7 +234,7 @@ const GUIDE_SECTION = /^(?:guides?|learn|resources|insights)$/i;
 
 /** An address that names a legal text, a price list or a tool, by its first or last word */
 const NAMES_NO_ARTICLE =
-  /^(?:terms|privacy|legal|cookies?|gdpr|dpa|imprint|impressum|pricing|careers?)(?:-|$)|(?:^|-)(?:policy|policies|terms|agreement|pricing|handbook|calculators?|generators?|checkers?|converters?|tools?|templates?|demo)$/i;
+  /^(?:datenschutz(?:erkl(?:ä|ae)rung)?|politique-de-confidentialit(?:é|e)|mentions-l(?:é|e)gales|pol(?:í|i)tica-de-privacida(?:d|de)|aviso-legal|informativa-(?:sulla-)?privacy|note-legali|privacy(?:beleid|verklaring)|gizlilik-politika(?:sı|si)|kullan(?:ı|i)m-ko(?:ş|s)ullar(?:ı|i))$|^(?:terms|privacy|legal|cookies?|gdpr|dpa|imprint|impressum|pricing|careers?)(?:-|$)|(?:^|-)(?:policy|policies|terms|agreement|pricing|handbook|calculators?|generators?|checkers?|converters?|tools?|templates?|demo)$/i;
 
 const CHROME = 'nav, header, footer, aside, dialog, noscript, template, [hidden], [aria-hidden="true"]';
 /** Fields a visitor works with; a search, newsletter or comment form is on articles too */

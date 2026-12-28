@@ -46,8 +46,9 @@ const EDITORIAL_SIGNALS = {
     /expert\s+reviewed/i,
   ],
   corrections: [
-    /correction\s*:/i,
-    /update\s*:/i,
+    // "Error correction: high" is a setting of a QR code. "Last update:" is a
+    // date, which `eeat-content-dates` reads
+    /(?<!\berror[\s-])correction\s*:/i,
     /editor'?s?\s+note/i,
     /this\s+(article|post)\s+(has\s+been\s+)?(updated|corrected)/i,
   ],

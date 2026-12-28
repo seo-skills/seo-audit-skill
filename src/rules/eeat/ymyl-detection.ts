@@ -27,6 +27,8 @@ export const YMYL_CATEGORIES = {
       /\b(credit\s*cards|annual\s*percentage\s*rate|down\s*payments?|refinanc(?:e|ing)|invest\s+in\s+(?:stocks?|shares|funds?|bonds|gold|property|real\s*estate|crypto\w*|bitcoin))\b/gi,
     ],
     threshold: 4,
+    // An incoterm names insurance too: alone it is no advice about money
+    notAlone: /^insurance$/i,
     // A calculator or a comparison says little beside its headline
     thresholdWhenTitled: 3,
   },
@@ -37,6 +39,8 @@ export const YMYL_CATEGORIES = {
       /\b(divorce|child\s*custody|alimony|probate|power\s*of\s*attorney|criminal\s*(?:law|charges?|defen[cs]e)|felony|misdemeanor|parole|immigration|asylum)\b/gi,
     ],
     threshold: 4,
+    // A test and a review end in a verdict too
+    notAlone: /^verdict$/i,
   },
   safety: {
     name: 'Safety & Security',
@@ -91,11 +95,14 @@ export function detectYMYL($: CheerioAPI): YMYLDetectionResult {
 
   for (const [key, category] of Object.entries(YMYL_CATEGORIES)) {
     let totalMatches = 0;
+    const notAlone = 'notAlone' in category ? category.notAlone : null;
+    let hasOwnTerm = notAlone === null;
 
     for (const pattern of category.patterns) {
       const matches = fullText.match(pattern);
       if (matches) {
         totalMatches += matches.length;
+        hasOwnTerm ||= matches.some((term) => !notAlone!.test(term));
       }
     }
 
@@ -107,7 +114,7 @@ export function detectYMYL($: CheerioAPI): YMYLDetectionResult {
     details[key] = { matches: totalMatches, threshold };
 
     const named = category.patterns.some((pattern) => topic.search(pattern) !== -1);
-    if (named && totalMatches >= threshold) {
+    if (named && hasOwnTerm && totalMatches >= threshold) {
       detectedCategories.push(category.name);
     }
   }

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AuditSession, SESSION_MAX_DURATION_MS, type AuditRunArgs } from './audit-session.js';
+import { AuditSession, type AuditRunArgs } from './audit-session.js';
 import { projectRun, projectSettings, settingsLost } from './project-settings.js';
 import { getUserAgent } from '../crawler/user-agent.js';
 import type { Auditor, AuditorOptions } from '../audit/auditor.js';
@@ -107,8 +107,8 @@ describe('a run started with a seomator.toml', () => {
   it('cannot raise the bounds of a session, nor touch its network policy', async () => {
     const network = { mode: 'strict' as const };
     const { engine, args } = await started(`${TOML}\n[network]\nmode = "open"\n`, { crawl: true }, { network });
-    expect(args).toMatchObject({ maxPages: 1000, timeout: 120_000, maxDuration: 3600 });
-    expect(engine.maxDurationMs).toBeLessThanOrEqual(SESSION_MAX_DURATION_MS);
+    expect(args).toMatchObject({ maxPages: 5000, timeout: 120_000, maxDuration: 80_000 });
+    expect(engine.maxDurationMs).toBe(80_000_000);
     expect(engine.network).toBe(network);
     expect((await started(TOML, { crawl: true })).engine.network).toBeUndefined();
   });

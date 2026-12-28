@@ -553,7 +553,8 @@ All are advisory: reported in every format, never scored.
   robots.txt `Crawl-delay` it says how often a page can come, how long the whole
   crawl may take, and **Restart without the delay** starts it again on a site of
   your own. The run state of the API carries both, as `waiting` and `crawlDelay`.
-- **New audit audits the whole site by default**, up to 1,000 pages. **Whole site**
+- **New audit audits the whole site by default**, up to 10,000 pages and
+  for six hours at most (a day can be asked for). **Whole site**
   and **This page only** stand under the address, with what will run beside them; it
   was one page, and ten once a crawl was ticked. A one-page default the form had
   remembered gives way once, other remembered options stay, and **Run again** of a
@@ -563,8 +564,11 @@ All are advisory: reported in every format, never scored.
   is under one closed row, **More settings**, which names what was changed. The
   list of the same choices at the right is gone. With rendering on, the form says
   how long it takes for that many pages. The command it prints now includes the
-  one-hour time limit its crawls have.
+  time limit its crawls have.
 - **A crawl its page limit stopped offers to crawl more**, from the audit's page.
+- **The run screen answers while a large crawl is scored.** The dashboard and the
+  desktop app were sent the run's state after every rule on every page; they now get
+  the latest ten times a second, and the start, the end and each phase at once.
 - **The HTML report prints as a document.** The first page names the site, the
   pages and the date, which were missing on paper. Bars and shapes are drawn,
   every finding has its fix and its first pages open, a finding is not cut
@@ -607,8 +611,9 @@ All are advisory: reported in every format, never scored.
 - **`-m, --max-pages` on `audit` and `crawl` accepts 1 to 10,000**, the same
   range as `crawler.max_pages` in `seomator.toml`. The flag stopped at 1,000,
   so a crawl the config file allowed could not be asked for on the command
-  line. `serve --audit` and the MCP server keep their cap of 1,000: their runs
-  share one long-lived process.
+  line. `serve --audit`, the dashboard, the desktop app and the MCP server take the
+  same range now. Their runs share one process that stays open: a crawl that comes
+  near its memory limit stops asking for pages, scores what it has and says so.
 - **Page HTML is stored by default** (see "Stored HTML" above).
 - **A crawl audits the pages only the sitemap lists, by default**
   (`crawl_sitemap_urls`, below), and checks the status of those it has no page
@@ -3448,8 +3453,8 @@ what can break a script or CI job, why scores move, and what to change.
   single-page `audit` of a start page that stays 503 now fails with error code
   `rate-limited` (still exit 2) instead of `http-error`, and the message says
   the site may be down.
-- Web, desktop and MCP runs stop requesting pages after one hour and score
-  what they fetched. The CLI has no limit unless you set one.
+- Web, desktop and MCP runs stop requesting pages after one hour, unless they ask
+  for up to a day, and score what they fetched. The CLI has no limit unless you set one.
 - Requires Node.js 20.18.1 or later (was 20.3.0). The HTML parser already
   needed it; `package.json` now says so.
 - **The new SEOmator brand, from seomator.com.** The logo is the orange emblem

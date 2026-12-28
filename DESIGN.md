@@ -306,7 +306,7 @@ fallback lists them all. Clicking a column filters the queue.
 scrolling. Before a run, the left side is the form: the agent's sentence (the
 toolbar already says "New audit", so the page heading is for screen readers), a
 40px URL field and "Run audit" (orange), then one radio group, a line each:
-**Whole site**, the default, with what it will do ("up to 1,000 pages, from links
+**Whole site**, the default, with what it will do ("up to 10,000 pages, from links
 and the sitemap"; it follows the settings), and **This page only**. Below a
 hairline, **Include subdomains**. Below another, one closed row, **More settings**,
 which names every change from the default in ink and wraps rather than cuts them.

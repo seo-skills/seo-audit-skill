@@ -58,10 +58,10 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:7360/
 
 1. Click **New audit** in the toolbar, or open `http://127.0.0.1:7360/run`.
 2. Type the URL. The form adds `https://` when you leave out the scheme.
-3. Choose what to audit. **Whole site** is the default: up to 1,000 pages of the
+3. Choose what to audit. **Whole site** is the default: up to 10,000 pages of the
    site, from links and the sitemap, starting at the address you typed. The text
    beside it follows the settings. **This page only** audits that one URL. The
-   1,000 is this form's own default; the HTTP API, the command line and MCP keep
+   10,000 is this form's own default; the HTTP API, the command line and MCP keep
    theirs.
 4. Pick the options. The form remembers what you change for the next audit, but not
    what **Run again** or another link filled in, and not the hosts, which are of one site.
@@ -76,9 +76,9 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:7360/
        how many checks a render would add and links to a rerun with rendering on.
        With it on, **Mobile parity**, **Simulate interaction** and, for a crawl, the
        phone layout of each page are offered under it (all off).
-     - **Crawl**, for the whole site: "Pages, at most" (1 to 1,000), "Pages at
-       once" (1 to 20, at most 2 per host), a time limit for the pages (one hour
-       when empty), whether the URLs in the sitemap are checked (on), whether
+     - **Crawl**, for the whole site: "Pages, at most" (1 to 10,000), "Pages at
+       once" (1 to 20, at most 2 per host), a time limit for the pages (six hours
+       when empty, a day at most), whether the URLs in the sitemap are checked (on), whether
        pages only the sitemap lists are audited (on; it needs the first, as in the
        CLI), ignoring the site's crawl-delay, other hosts to crawl, hosts to
        leave out and a page limit per host.
@@ -95,8 +95,7 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:7360/
 6. When the run finishes, the dashboard opens the stored audit. **Run again** on
    that page opens the form with the options that audit was run with: a one-page
    audit stays one page. When the page limit stopped the crawl, the page says how many
-   more were found, and **Crawl up to 1,000 pages** opens the form with that limit.
-   Past 1,000, use `seomator audit --crawl -m`, which takes up to 10,000.
+   more were found, and **Crawl up to 10,000 pages** opens the form with that limit.
 
 ### Use a project's settings
 
@@ -121,8 +120,8 @@ run, so an edit needs no restart.
   config**, and still counts in the score.
 
 A file cannot loosen what protects the server: no key sets the
-[private-address policy](./configuration.md), and the limits of a run (1,000
-pages, 20 at once, 120 seconds a page, one hour) hold for what a file says too.
+[private-address policy](./configuration.md), and the limits of a run (10,000
+pages, 20 at once, 120 seconds a page, one day) hold for what a file says too.
 
 A run that fails says why above the form. A run with **Save to history** off, or
 one that could not be stored, says so there too, with its score, **Export HTML**
@@ -582,7 +581,7 @@ seomator serve [options]
 | `--config <path>` | file | the `seomator.toml` found from this folder up | Config file for the audits started in the dashboard. A file that is missing or has a mistake in it is exit code 2. |
 | `--audit <url>` | absolute http(s) URL | none | Start an audit as soon as the server listens. A URL without a scheme is an error that suggests the `https://` form. |
 | `--crawl` | | off | With `--audit`: crawl the site. |
-| `-m, --max-pages <n>` | integer, 1 to 1000 | `10` | With `--audit` and `--crawl`: most pages to audit. |
+| `-m, --max-pages <n>` | integer, 1 to 10000 | `10` | With `--audit` and `--crawl`: most pages to audit. |
 | `--cwv` | | off | With `--audit`: render the page in a browser to measure Core Web Vitals. `--no-cwv` is still accepted. |
 | `-c, --categories <list>` | comma-separated category ids | every category | With `--audit`: categories to run. An unknown id is an error that lists the valid ids. |
 | `--mobile` | | off | With `--audit`: also render at a mobile viewport. Implies `--cwv`. |
@@ -592,7 +591,7 @@ seomator serve [options]
 | `--include-subdomains` | | start host only | With `--audit` and `--crawl`: crawl every host under the URL's domain. |
 | `--hosts <list>` | comma-separated hosts | none | With `--audit` and `--crawl`: also crawl these hosts. |
 | `--exclude-hosts <list>` | comma-separated hosts | none | Leave these hosts out of a crawl of several. |
-| `--max-pages-per-host <n>` | integer, 0 to 1000 | `0` | Most pages one host may take; `0` sets no limit of its own. |
+| `--max-pages-per-host <n>` | integer, 0 to 10000 | `0` | Most pages one host may take; `0` sets no limit of its own. |
 | `--phone-layout` | | off | With `--audit`, `--crawl` and `--cwv`: also lay each page out at a phone's width. |
 | `-h, --help` | | | Print help. |
 
@@ -853,7 +852,7 @@ other key is `400 invalid-option`. Nothing is clamped.
 |---|---|---|---|
 | `url` | string | required | An absolute `http` or `https` URL, at most 2048 characters |
 | `crawl` | boolean | `false` | |
-| `maxPages` | integer | `10` | 1 to 1000. Used when `crawl` is true. |
+| `maxPages` | integer | `10` | 1 to 10000. Used when `crawl` is true. |
 | `concurrency` | integer | `3` | 1 to 20. Used when `crawl` is true. |
 | `timeout` | integer, ms | `30000` | 1000 to 120000 |
 | `measureCwv` | boolean | `false` | |
@@ -865,7 +864,7 @@ other key is `400 invalid-option`. Nothing is clamped.
 | `crawlSitemapUrls` | boolean | `true` | `false` only checks the status of sitemap URLs no link led to |
 | `includeSubdomains` | boolean | `false` | |
 | `hosts`, `excludeHosts` | string array | `[]` | Host names, or `*.example.com`; at most 100 |
-| `maxPagesPerHost` | integer | `0` | 0 to 1000; `0` sets no limit of its own |
+| `maxPagesPerHost` | integer | `0` | 0 to 10000; `0` sets no limit of its own |
 | `phoneLayout` | boolean | `false` | Needs `measureCwv` |
 
 A key left out takes the value of the [project's settings](#use-a-projects-settings),

@@ -55,18 +55,18 @@ export const MAX_RECENT_RULES = 50;
  */
 export const RUN_RETENTION_MS = 15 * 60 * 1000;
 
-/** How long a session run (dashboard, desktop, MCP) may crawl by default */
+/** How long a session run (dashboard, desktop, MCP) may crawl when nobody says */
 export const SESSION_MAX_DURATION_MS = 60 * 60 * 1000;
 
 /** Bounds on what a client may ask for */
 export const RUN_LIMITS = {
-  maxPages: { min: 1, max: 1000, fallback: 10 },
+  maxPages: { min: 1, max: 10_000, fallback: 10 },
   concurrency: { min: 1, max: 20, fallback: 3 },
   timeout: { min: 1000, max: 120_000, fallback: 30_000 },
   /** Pages one host may take in a crawl of several; 0 is no limit of its own */
-  maxPagesPerHost: { min: 0, max: 1000, fallback: 0 },
-  /** A crawl's time limit in seconds, inside the session's own hour */
-  maxDuration: { min: 10, max: 3600, fallback: 0 },
+  maxPagesPerHost: { min: 0, max: 10_000, fallback: 0 },
+  /** A crawl's time limit in seconds, up to a day; without one the session's own hour holds */
+  maxDuration: { min: 10, max: 86_400, fallback: 0 },
 } as const;
 
 /** What a client asks for when starting a run */
@@ -593,7 +593,7 @@ export class AuditSession {
       maxDurationMs: SESSION_MAX_DURATION_MS,
       ...host,
       staging: args.staging,
-      ...(args.maxDuration !== null && { maxDurationMs: Math.min(args.maxDuration * 1000, SESSION_MAX_DURATION_MS) }),
+      ...(args.maxDuration !== null && { maxDurationMs: args.maxDuration * 1000 }),
       ...(args.ignoreCrawlDelay && { respectCrawlDelay: false }),
       ...(args.checkSitemapUrls === false && { checkSitemapUrls: false }),
       ...(args.crawlSitemapUrls === false && { crawlSitemapUrls: false }),

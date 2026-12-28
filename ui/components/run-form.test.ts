@@ -4,7 +4,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CAPABILITIES, RUN_LIMITS, normalizeRunArgs, type AuditRunArgs } from '../../src/dashboard/audit-session.js';
-import { DEFAULTS, MOST_PAGES, renderCost, wholeSitePlan, type RunFormOptions } from '../lib/run-options.js';
+import { DEFAULTS, MOST_PAGES, MOST_TIME, renderCost, wholeSitePlan, type RunFormOptions } from '../lib/run-options.js';
 import { crawlMore, rerunHref, rerunOptions } from '../lib/audit-state.js';
 import type { AuditResult } from '../../src/types.js';
 import { AuditRunner } from './AuditRunner.js';
@@ -54,18 +54,18 @@ const command = () => document.querySelector('pre')!.textContent!.replace(/\s+/g
 const submit = () => act(() => document.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
 const stored = () => JSON.parse(localStorage.getItem(KEY)!) as Record<string, unknown>;
 
-it('starts with the whole site, up to 1,000 pages, which the session takes', () => {
+it('starts with the whole site, up to 10,000 pages, which the session takes', () => {
   show();
   const group = document.querySelector('[role=radiogroup]')!;
   expect(group.getAttribute('aria-label')).toBe('What to audit');
   expect(group.querySelectorAll('input[type=radio][name=audit-scope]')).toHaveLength(2);
   expect(input('Whole site').checked).toBe(true);
-  expect(labelled('Whole site').textContent).toBe('Whole site, up to 1,000 pages, from links and the sitemap');
-  expect(command()).toBe('seomator audit https://x.test/ --crawl -m 1000 --max-duration 3600');
+  expect(labelled('Whole site').textContent).toBe('Whole site, up to 10,000 pages, from links and the sitemap');
+  expect(command()).toBe('seomator audit https://x.test/ --crawl -m 10000 --max-duration 21600');
   submit();
   const [url, options] = onRun.mock.calls[0]!;
-  expect(normalizeRunArgs({ url, ...options }, DEFAULT_CAPABILITIES)).toMatchObject({ crawl: true, maxPages: 1000, maxDuration: 3600 });
-  expect(MOST_PAGES).toBe(RUN_LIMITS.maxPages.max);
+  expect(normalizeRunArgs({ url, ...options }, DEFAULT_CAPABILITIES)).toMatchObject({ crawl: true, maxPages: 10_000, maxDuration: 21_600 });
+  expect([MOST_PAGES, MOST_TIME]).toEqual([RUN_LIMITS.maxPages.max, RUN_LIMITS.maxDuration.max]);
   // What a request that names no limit gets has not moved
   expect(normalizeRunArgs({ url }, DEFAULT_CAPABILITIES)).toMatchObject({ crawl: false, maxPages: 10 });
 });
@@ -95,14 +95,14 @@ it('says beside the choice what the settings make of it', () => {
   expect(input('Also audit sitemap pages').disabled).toBe(true);
   expect(labelled('Also audit sitemap pages').textContent).toContain('Needs the sitemap check above.');
   expect(wholeSitePlan({ ...DEFAULTS, maxPages: 1 }, 'http://localhost:3000')).toBe('up to 1 page, from links and the sitemap');
-  expect(wholeSitePlan(DEFAULTS, 'https://x.test/blog/post')).toBe('up to 1,000 pages, starting at this page, from links and the sitemap');
+  expect(wholeSitePlan(DEFAULTS, 'https://x.test/blog/post')).toBe('up to 10,000 pages, starting at this page, from links and the sitemap');
 });
 
 it('says what a browser costs a crawl of this size', () => {
-  expect(renderCost(DEFAULTS)).toBe('1,000 pages would take about 42 minutes to 2.1 hours more. The crawl stops at its time limit, 1 hour.');
+  expect(renderCost(DEFAULTS)).toBe('10,000 pages would take about 6.9 hours to 20.8 hours more. The crawl stops at its time limit, 6 hours.');
   expect(renderCost({ ...DEFAULTS, maxPages: 50 })).toBe('50 pages would take about 2 minutes to 6 minutes more.');
   // Six at once only when the pages are on other hosts too
-  expect(renderCost({ ...DEFAULTS, concurrency: 6, includeSubdomains: true })).toContain('about 14 minutes to 2.1 hours more');
+  expect(renderCost({ ...DEFAULTS, concurrency: 6, includeSubdomains: true })).toContain('about 2.3 hours to 20.8 hours more');
   show({ measureCwv: true, crawl: false });
   expect(document.body.textContent).not.toContain('would take about');
 });
@@ -114,10 +114,10 @@ describe('options remembered from before', () => {
     localStorage.setItem(KEY, JSON.stringify(old));
     show();
     expect(input('Whole site').checked).toBe(true);
-    expect(command()).toBe('seomator audit https://x.test/ --crawl -m 1000 --max-duration 3600 --staging --timeout 45000');
+    expect(command()).toBe('seomator audit https://x.test/ --crawl -m 10000 --max-duration 21600 --staging --timeout 45000');
     // Chosen now, it holds
     click(input('This page only'));
-    expect(stored()).toMatchObject({ crawl: false, staging: true, timeout: 45, version: 2 });
+    expect(stored()).toMatchObject({ crawl: false, staging: true, timeout: 45, version: 3 });
     show();
     expect(input('This page only').checked).toBe(true);
     expect(command()).toBe('seomator audit https://x.test/ --staging --timeout 45000');
@@ -131,6 +131,16 @@ describe('options remembered from before', () => {
     type(input('Pages, at most'), '10');
     show();
     expect(command()).toContain('--crawl -m 10 ');
+  });
+
+  it('reads 1,000 pages, once the most, as the whole site', () => {
+    localStorage.setItem(KEY, JSON.stringify({ ...old, crawl: true, maxPages: 1000, version: 2 }));
+    show();
+    expect(command()).toContain('-m 10000 ');
+    click(more());
+    type(input('Pages, at most'), '1000');
+    show();
+    expect(command()).toContain('-m 1000 ');
   });
 
   it('starts anew from an entry it cannot read', () => {
@@ -156,7 +166,7 @@ it('runs a one-page audit again as one page, and does not make that the next cho
   // A plain New audit after all of them
   show();
   expect(input('Whole site').checked).toBe(true);
-  expect(command()).toContain('-m 1000');
+  expect(command()).toContain('-m 10000');
 });
 
 it('has every other setting in one closed row, which names what was changed', () => {
@@ -213,10 +223,9 @@ it('offers more pages when the page limit stopped a crawl', () => {
   const stopped = (limit: number) =>
     ({ run: { crawl: true, maxPages: limit, measureCwv: true, categories: ['core'] }, coverage: { pageLimit: { limit, notCrawled: 5 } } }) as unknown as AuditResult;
   const more = crawlMore('https://x.test/', stopped(10), 'a1')!;
-  expect(more.text).toBe('Crawl up to 1,000 pages');
-  expect(rerunOptions(new URL(more.href!, 'https://y').searchParams)).toMatchObject({ crawl: true, maxPages: 1000, measureCwv: true, categories: ['core'] });
-  // The form's own most: the command line goes further
-  expect(crawlMore('https://x.test/', stopped(1000))).toEqual({ text: 'To crawl more, use the command line: seomator audit --crawl -m takes up to 10,000 pages.' });
+  expect(more.text).toBe('Crawl up to 10,000 pages');
+  expect(rerunOptions(new URL(more.href, 'https://y').searchParams)).toMatchObject({ crawl: true, maxPages: 10_000, measureCwv: true, categories: ['core'] });
+  // Nothing crawls more
   expect(crawlMore('https://x.test/', stopped(10_000))).toBeNull();
   expect(crawlMore('https://x.test/', { run: { crawl: true, maxPages: 10 } } as unknown as AuditResult)).toBeNull();
 });

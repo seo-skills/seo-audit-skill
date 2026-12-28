@@ -46,7 +46,7 @@ describe('parseRunArgs', () => {
   it('rejects out-of-range numbers rather than clamping them', () => {
     for (const [option, value] of [
       ['maxPages', 0],
-      ['maxPages', 5000],
+      ['maxPages', 10_001],
       ['concurrency', 0],
       ['concurrency', 100],
       ['timeout', 10],

@@ -155,18 +155,14 @@ export function rerunHref(startUrl: string, result: Pick<AuditResult, 'run'> & P
   return `/run?${params.toString()}`;
 }
 
-/** The most pages a crawl from the command line takes (`MAX_PAGES_RANGE`) */
-const MOST_PAGES_CLI = 10_000;
-
 /**
  * The way on from a crawl its page limit stopped: the form with the same
- * options and the largest limit it takes, or the command line past that.
- * Null when no page was left out, or when no surface crawls more.
+ * options and the largest limit it takes. Null when no page was left out, or
+ * when nothing crawls more.
  */
-export function crawlMore(startUrl: string, result: Pick<AuditResult, 'run' | 'coverage'>, auditId?: string): { text: string; href?: string } | null {
+export function crawlMore(startUrl: string, result: Pick<AuditResult, 'run' | 'coverage'>, auditId?: string): { text: string; href: string } | null {
   const limit = result.coverage?.pageLimit?.limit;
-  if (limit === undefined || limit >= MOST_PAGES_CLI) return null;
-  if (limit >= MOST_PAGES) return { text: `To crawl more, use the command line: seomator audit --crawl -m takes up to ${MOST_PAGES_CLI.toLocaleString('en-US')} pages.` };
+  if (limit === undefined || limit >= MOST_PAGES) return null;
   const run = { ...result.run, crawl: true, maxPages: MOST_PAGES } as AuditResult['run'];
   return { text: `Crawl up to ${MOST_PAGES.toLocaleString('en-US')} pages`, href: rerunHref(startUrl, { run }, false, auditId) };
 }

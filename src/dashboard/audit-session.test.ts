@@ -83,7 +83,7 @@ describe('normalizeRunArgs', () => {
       },
       DEFAULT_CAPABILITIES
     );
-    expect(args.maxPages).toBe(1000);
+    expect(args.maxPages).toBe(10_000);
     expect(args.concurrency).toBe(1);
     expect(args.timeout).toBe(1000);
     expect(args.categories).toEqual(['core', 'perf']);

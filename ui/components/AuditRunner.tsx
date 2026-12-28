@@ -22,7 +22,7 @@ import { getHost } from '../lib/api-client.js';
 import { CATEGORY_NAMES } from '../lib/fixes.js';
 import { hostPatternProblem } from '../../src/crawler/scope.js';
 import {
-  DEFAULTS, HOUR, MOST_PAGES, cliCommand, coversHosts, loadOptions, rememberOption, renderCost, timeLimit, wholeSitePlan, type RunFormOptions,
+  DEFAULTS, HOUR, MOST_PAGES, MOST_TIME, TIME_LIMIT, cliCommand, coversHosts, loadOptions, rememberOption, renderCost, timeLimit, wholeSitePlan, type RunFormOptions,
 } from '../lib/run-options.js';
 import { ProjectSettings } from './ProjectSettings.js';
 
@@ -98,7 +98,7 @@ export function AuditRunner({
     // One host gets two whatever was asked for: a choice that waits for more hosts is still named
     options.concurrency !== DEFAULTS.concurrency &&
       (options.concurrency > 2 && !coversHosts(options) ? `2 at once (${options.concurrency} set)` : `${options.concurrency} at once`),
-    options.maxDuration !== 0 && options.maxDuration !== HOUR && timeLimit(options),
+    options.maxDuration !== 0 && options.maxDuration !== TIME_LIMIT && timeLimit(options),
     options.ignoreCrawlDelay && 'crawl-delay ignored',
     !options.checkSitemapUrls ? 'sitemap not checked' : !options.crawlSitemapUrls && 'sitemap pages not audited',
     options.hosts.length > 0 && count(options.hosts.length, 'more host'),
@@ -158,7 +158,7 @@ export function AuditRunner({
         concurrency: o.concurrency,
         ignoreCrawlDelay: o.ignoreCrawlDelay,
         // What the form shows is what runs: said even when it is off, or a project's own setting would come in its place
-        maxDuration: o.maxDuration > 0 ? o.maxDuration : HOUR,
+        maxDuration: o.maxDuration > 0 ? o.maxDuration : TIME_LIMIT,
         checkSitemapUrls: o.checkSitemapUrls,
         crawlSitemapUrls: o.checkSitemapUrls && o.crawlSitemapUrls,
         includeSubdomains: o.includeSubdomains,
@@ -303,12 +303,12 @@ export function AuditRunner({
                       onChange={(value) => set('concurrency', value)}
                     />
                     <NumberField
-                      label="Time limit, minutes"
+                      label="Time limit, hours"
                       value={options.maxDuration}
-                      min={10}
-                      max={HOUR}
-                      scale={60}
-                      placeholder="60"
+                      min={60}
+                      max={MOST_TIME}
+                      scale={HOUR}
+                      placeholder={String(TIME_LIMIT / HOUR)}
                       hint="For pages; link checks and scoring come after"
                       disabled={isRunning}
                       onChange={(value) => set('maxDuration', value)}
@@ -676,7 +676,7 @@ function NumberField({
   value: number;
   min: number;
   max: number;
-  /** How many of `value` make one of what is typed: 60 for minutes of a value in seconds */
+  /** How many of `value` make one of what is typed: 3,600 for hours of a value in seconds */
   scale?: number;
   placeholder?: string;
   hint?: string;

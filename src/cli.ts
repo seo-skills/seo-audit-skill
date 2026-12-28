@@ -207,7 +207,7 @@ program
   .option('--config <path>', 'Config file for the audits started in the dashboard (default: the seomator.toml found from this folder up)')
   .option('--audit <url>', 'Audit this URL as soon as the server starts', validateUrl)
   .option('--crawl', 'With --audit: crawl the site', false)
-  .option('-m, --max-pages <n>', 'With --audit: max pages to crawl', (v) => parseIntValue(v, 'max-pages', 1, 1000))
+  .option('-m, --max-pages <n>', 'With --audit: max pages to crawl', (v) => parseIntValue(v, 'max-pages', 1, 10000))
   .option('--cwv', 'With --audit: render in a browser for Core Web Vitals (slower)')
   .addOption(new Option('--no-cwv').hideHelp())
   .option('-c, --categories <list>', 'With --audit: categories to run', parseCategories)

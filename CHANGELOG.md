@@ -2056,6 +2056,12 @@ scoring model stays 11.
   on a phone (the desktop copy of a table in `hidden xl:grid`), nor boxes that an inline
   `clip-path` cuts away entirely. On four live sites 102 of its 105 warnings were about such
   a box; those pages are "not measured" now, and the other 3 count 3 tables instead of 6.
+- `i18n-hreflang` and `i18n-hreflang-return-links` look for a page's self-reference at its
+  canonical when that is another address; they asked for the wrong address to be added. A
+  page listed only as `x-default` was told it is missing from its own set: `i18n-hreflang`
+  now says so and names the code to add. On four live sites the message changes on 62 pages
+  (all still warn), and one false `i18n-hreflang-return-links` warning is gone. The fix text
+  of `i18n-hreflang-return-links` now describes what it checks.
 
 ### Security
 

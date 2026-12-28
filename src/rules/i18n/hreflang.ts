@@ -2,8 +2,9 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { isHreflangTag, withHeadBreakNote } from '../htmlval/head-source.js';
 import { isHreflangCode, isXDefault } from './language-tag.js';
-import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 import { counted } from '../count.js';
+import { selfReference } from './self-reference.js';
 
 interface HreflangTag {
   /** Language/region code */
@@ -28,7 +29,8 @@ interface HreflangIssue {
  * Hreflang tells search engines which language/region version to show users.
  *
  * Requirements:
- * - Each page should have self-referencing hreflang
+ * - Each page should have self-referencing hreflang; a page whose canonical is
+ *   another address is looked for at that address (`self-reference.ts`)
  * - x-default is optional: `i18n-hreflang-x-default` says whether there is one
  * - All URLs should be absolute
  * - Language codes should be valid ISO 639-1
@@ -83,10 +85,7 @@ const check = defineRule({
   weight: 10,
   run: (context: AuditContext) => {
     const { $ } = context;
-    // Resolve against the document's base; compare with the URL that served
-    // the page, which is what a self-reference names after a redirect
-    const url = finalUrlOf(context);
-    const base = baseUrlOf(context);
+    const self = selfReference(context);
     const issues: HreflangIssue[] = [];
     const hreflangTags: HreflangTag[] = [];
 
@@ -133,6 +132,7 @@ const check = defineRule({
 
     // Validate each hreflang tag
     let hasSelfReference = false;
+    let selfIsXDefault = false;
     let hasXDefault = false;
     const seenLanguages = new Set<string>();
     // Codes are case-insensitive: en-GB and en-gb are one code
@@ -155,6 +155,7 @@ const check = defineRule({
       // Check for x-default
       if (isXDefault(hreflang)) {
         hasXDefault = true;
+        if (self?.names(href)) selfIsXDefault = true;
         continue;
       }
 
@@ -188,21 +189,21 @@ const check = defineRule({
       }
 
       // Check for self-reference
-      try {
-        const hrefUrl = new URL(href, base);
-        const currentUrl = new URL(url);
-        if (hrefUrl.pathname === currentUrl.pathname && hrefUrl.host === currentUrl.host) {
-          hasSelfReference = true;
-        }
-      } catch {
-        // Invalid URL - already caught by absolute URL check
-      }
+      if (self?.names(href)) hasSelfReference = true;
     }
 
     // Check for missing self-reference
     if (!hasSelfReference) {
+      const subject = self?.canonicalElsewhere ? `This page's canonical address (${self.canonicalElsewhere})` : 'This page';
+      const lang = $('html').attr('lang')?.trim() ?? '';
+      // Its code is named only when the page states it and no other entry has it
+      const own = isHreflangCode(lang) && !isXDefault(lang) && !seenCodes.has(lang.toLowerCase()) ? `hreflang="${lang}"` : 'an hreflang entry';
       issues.push({
-        issue: 'Missing self-referencing hreflang for current page',
+        issue: selfIsXDefault
+          ? `${subject} is listed only as x-default; add ${own} for its own language too`
+          : self?.canonicalElsewhere
+          ? `${subject} is missing from the hreflang set`
+          : 'Missing self-referencing hreflang for current page',
       });
     }
 

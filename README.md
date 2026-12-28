@@ -1109,7 +1109,7 @@ the launch checklist.
 | `i18n-lang-attribute` | HTML lang attribute present |
 | `i18n-hreflang` | Hreflang tags for multilingual sites |
 | `i18n-hreflang-region` | The region in an hreflang code is a country code: `en-GB`, not `en-UK` (advisory) |
-| `i18n-hreflang-return-links` | Hreflang targets link back to source |
+| `i18n-hreflang-return-links` | Hreflang set lists the page itself |
 | `i18n-hreflang-to-noindex` | Hreflang should not point to noindexed pages |
 | `i18n-hreflang-to-non-canonical` | Hreflang should point to canonical URLs |
 | `i18n-hreflang-to-broken` | Hreflang should not point to broken URLs |

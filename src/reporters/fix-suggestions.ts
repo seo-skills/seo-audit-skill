@@ -425,8 +425,8 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
 
   // ============ Internationalization (13 rules) ============
   'i18n-lang-attribute': 'Add lang attribute to <html> tag: <html lang="en">',
-  'i18n-hreflang': 'Add <link rel="alternate" hreflang="xx"> for each language version with self-reference',
-  'i18n-hreflang-return-links': 'Add reciprocal hreflang links; page A linking to page B must have page B linking back to page A',
+  'i18n-hreflang': 'Add <link rel="alternate" hreflang="xx"> for each language version, this page included; x-default does not stand for the page\'s own language',
+  'i18n-hreflang-return-links': 'Add this page to its own hreflang set: a <link rel="alternate" hreflang="xx"> with its own address, or with its canonical address when that is another one',
   'i18n-hreflang-to-noindex': 'Remove noindex from hreflang target pages or remove them from hreflang annotations',
   'i18n-hreflang-to-non-canonical': 'Point hreflang annotations to canonical URLs only; avoid linking to non-canonical versions',
   'i18n-hreflang-to-broken': 'Fix broken hreflang target URLs (4xx/5xx); ensure all hreflang targets are accessible',

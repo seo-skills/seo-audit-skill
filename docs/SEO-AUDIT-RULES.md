@@ -204,7 +204,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Fix:** Move the canonical element into the `<head>`
 
 #### core-canonical-attributes
-- **What it checks:** Canonical elements carrying attributes other than `rel` and `href`. `hreflang`, `lang`, `media`, or `type` change the element's semantics and cause search engines to ignore it (fail); any other extra attribute is superfluous (warn)
+- **What it checks:** Canonical elements carrying attributes other than `rel` and `href`. `hreflang`, `lang`, `media`, or `type` change the element's semantics and cause search engines to ignore it (fail); any other extra attribute is superfluous (warn). `data-*` attributes, which frameworks write on every head tag, are not counted
 - **Fix:** Simplify the canonical element to only `rel` and `href`; use alternate annotations (e.g. hreflang links) where appropriate
 
 #### core-canonical-multiple
@@ -1781,12 +1781,12 @@ Checks language declarations and multi-language hreflang implementation.
 - **Fix:** Add `<html lang="en">` with a valid BCP 47 language code (e.g., "en", "en-US", "zh-Hans").
 
 #### i18n-hreflang
-- **What it checks:** Each `<link rel="alternate" hreflang>`. An empty value, a code that is not an ISO 639-1 language with an optional ISO 15924 script and ISO 3166-1 alpha-2 region (`en`, `en-GB`, `zh-Hant`, `zh-Hans-US`, in any case; numeric regions such as `es-419` are not hreflang codes), or a repeated code (`en-GB` and `en-gb` are one code) fails. A relative href or no self-reference warns. The optional `x-default` is `i18n-hreflang-x-default`'s subject. A page with no hreflang link elements passes when the HTTP `Link` header declares hreflang. Otherwise it warns only when the page links to its own path under another locale prefix (`/en/docs/x` to `/fr/docs/x`) and its first path segment matches `<html lang>`. Hreflang in the XML sitemap is not read here; the advisory `crawl-sitemap-hreflang` checks it.
+- **What it checks:** Each `<link rel="alternate" hreflang>`. An empty value, a code that is not an ISO 639-1 language with an optional ISO 15924 script and ISO 3166-1 alpha-2 region (`en`, `en-GB`, `zh-Hant`, `zh-Hans-US`, in any case; numeric regions such as `es-419` are not hreflang codes), or a repeated code (`en-GB` and `en-gb` are one code) fails. A relative href or no self-reference warns; a page listed only as `x-default` is told to add the code of its own language. The optional `x-default` is `i18n-hreflang-x-default`'s subject. A page with no hreflang link elements passes when the HTTP `Link` header declares hreflang. Otherwise it warns only when the page links to its own path under another locale prefix (`/en/docs/x` to `/fr/docs/x`) and its first path segment matches `<html lang>`. Hreflang in the XML sitemap is not read here; the advisory `crawl-sitemap-hreflang` checks it.
 - **Fix:** Add `<link rel="alternate" hreflang="xx" href="...">` for each language version.
 
 #### i18n-hreflang-return-links
-- **What it checks:** Whether the page's own hreflang set contains an entry whose href is this page (same host and path). It does not fetch the targets. In a crawl, `crawl-hreflang-reciprocity` checks that targets annotate this page in return.
-- **Fix:** Add a `<link rel="alternate" hreflang="xx" href="...">` that points at the current page URL.
+- **What it checks:** Whether the page's own hreflang set contains an entry whose href is this page (same host and path), or its canonical when that is another address. It does not fetch the targets. In a crawl, `crawl-hreflang-reciprocity` checks that targets annotate this page in return.
+- **Fix:** Add a `<link rel="alternate" hreflang="xx" href="...">` that points at the current page URL, or at its canonical when that is another address.
 
 #### i18n-hreflang-to-noindex
 - **What it checks:** This page declares hreflang link elements and also carries `noindex` in a `robots` or `googlebot` meta tag or the X-Robots-Tag header. Noindex hreflang targets are checked by `crawl-hreflang-to-noindex` in a crawl.

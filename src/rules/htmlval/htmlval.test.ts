@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { titleOutsideHeadRule } from './title-outside-head.js';
 import { baseUrlRule } from './base-url.js';
+import { getFixSuggestion } from '../../reporters/fix-suggestions.js';
 import { sizeLimitRule } from './size-limit.js';
 import { invalidHeadRule } from './invalid-head.js';
 import { scanHead } from './head-source.js';
@@ -121,6 +122,10 @@ describe('HTML Validation Rules', () => {
   });
 
   describe('sizeLimitRule', () => {
+    it('advises the size it measures against', () => {
+      expect(getFixSuggestion('htmlval-size-limit')).toMatch(/below 2MB, where Googlebot stops reading/);
+    });
+
     it('should pass for a small document', async () => {
       const html = '<html><head><title>Page</title></head><body>Hello</body></html>';
       const result = await sizeLimitRule.run(createContext(html));

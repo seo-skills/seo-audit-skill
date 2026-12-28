@@ -445,7 +445,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'htmlval-invalid-head': 'Move everything but title, meta, script, style, link, base, noscript and template (and any stray text) out of <head>; at the least, keep the canonical and hreflang tags above it, since Google reads them only in <head> (robots meta tags are read in <body> too)',
   'htmlval-noscript-in-head': 'Move <noscript> content from <head> to <body>; <noscript> in <head> can cause parsing issues',
   'htmlval-multiple-heads': 'Remove duplicate <head> elements; HTML documents must have exactly one <head>',
-  'htmlval-size-limit': 'Reduce HTML document size below 5MB; large HTML slows parsing and may not be fully indexed',
+  'htmlval-size-limit': 'Reduce the HTML document to well below 2MB, where Googlebot stops reading; what comes after that may not be indexed',
   'htmlval-lorem-ipsum': 'Replace placeholder "Lorem ipsum" text with actual content before publishing',
   'htmlval-multiple-titles': 'Remove duplicate <title> tags; HTML documents must have exactly one <title> in <head>',
   'htmlval-multiple-descriptions': 'Remove duplicate meta description tags; use only one <meta name="description"> per page',

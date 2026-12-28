@@ -18,14 +18,14 @@ describe('crawl-blocked-resources', () => {
   };
 
   it.each([
-    [['User-agent: Googlebot', 'User-agent: AhrefsBot']],
+    [['User-agent: Googlebot', 'User-agent: ExampleBot']],
     [['User-agent: *', 'User-agent: GPTBot', '', '# a comment', 'User-agent: CCBot']],
   ])('reads every User-agent line of a group: %j', async (agents) => {
     expect(await blocked(...agents, 'Disallow: /wp-includes/')).toEqual({ status: 'warn', rules: ['/wp-includes/'] });
   });
 
   it('ignores a group for other bots', async () => {
-    expect((await blocked('User-agent: AhrefsBot', 'User-agent: GPTBot', 'Disallow: /js/')).status).toBe('pass');
+    expect((await blocked('User-agent: ExampleBot', 'User-agent: GPTBot', 'Disallow: /js/')).status).toBe('pass');
   });
 
   it('reads the group of a named engine in place of *', async () => {
@@ -63,8 +63,8 @@ describe('crawl-blocked-resources', () => {
 
 describe('crawl-crawl-delay', () => {
   it('reads every User-agent line of a group', async () => {
-    expect(await judge(crawlDelayRule, ['User-agent: Bingbot', 'User-agent: AhrefsBot', 'Crawl-delay: 30'])).toMatchObject({ status: 'warn', details: { crawlDelay: 30, userAgent: 'Bingbot' } });
-    expect((await judge(crawlDelayRule, ['User-agent: AhrefsBot', 'Crawl-delay: 30'])).status).toBe('pass');
+    expect(await judge(crawlDelayRule, ['User-agent: Bingbot', 'User-agent: ExampleBot', 'Crawl-delay: 30'])).toMatchObject({ status: 'warn', details: { crawlDelay: 30, userAgent: 'Bingbot' } });
+    expect((await judge(crawlDelayRule, ['User-agent: ExampleBot', 'Crawl-delay: 30'])).status).toBe('pass');
   });
 
   it('finds a long delay behind a short one, and names the group', async () => {
@@ -75,7 +75,7 @@ describe('crawl-crawl-delay', () => {
 });
 
 describe('several groups for one agent (css-tricks.com)', () => {
-  const FILE = ['User-agent: *', 'Allow: /', '', 'User-agent: AhrefsBot', 'Disallow: /', '', 'User-agent: *', 'Disallow: /wp-admin/', 'Disallow: /js/', '', 'User-agent: *', 'Crawl-delay: 20'];
+  const FILE = ['User-agent: *', 'Allow: /', '', 'User-agent: ExampleBot', 'Disallow: /', '', 'User-agent: *', 'Disallow: /wp-admin/', 'Disallow: /js/', '', 'User-agent: *', 'Crawl-delay: 20'];
 
   it('are read as one', async () => {
     const matcher = new RobotsMatcher(FILE.join('\n'), 'SEOmatorBot/9.0');

@@ -2409,7 +2409,8 @@ scoring model stays 11.
   over several elements, and measures a checkbox or radio button with its label. A menu of
   links is not taken for a sentence.
 - `js-failed-requests` counts a request the page called off apart when the same address
-  loaded afterwards or its frame was replaced; a script that never came still fails. `ping`
+  loaded afterwards or its frame was replaced, or it was a video the player had enough of; a
+  script that never came still fails. `ping`
   requests, addresses that are not http(s), Cloudflare's `/cdn-cgi/rum` and the checks of a
   Turnstile challenge are counted apart too. A font host's stylesheet and an error-tracking
   host warn, as a font and an analytics host do, and so does Google Analytics' `/g/collect`

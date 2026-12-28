@@ -39,6 +39,8 @@ function isMeasurement({ url }: FailedRequestInfo): boolean {
  */
 function isCancelled(request: FailedRequestInfo): boolean {
   if (request.failure !== 'net::ERR_ABORTED') return false;
+  // A player stops a download itself once it has enough of the video
+  if (request.resourceType === 'media') return true;
   return request.cancelled !== undefined || DATA_TYPES.has(request.resourceType) || isMeasurement(request);
 }
 

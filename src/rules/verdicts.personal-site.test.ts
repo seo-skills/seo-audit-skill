@@ -31,6 +31,12 @@ describe('js-failed-requests', () => {
     expect((await judge([failed('https://example.com/api/list', 'xhr', 'net::ERR_ABORTED')])).status).toBe('pass');
   });
 
+  it('does not take a video the player stopped downloading for a failure', async () => {
+    const video = 'https://example.com/intro.webm';
+    expect((await judge([failed(video, 'media', 'net::ERR_ABORTED')])).status).toBe('pass');
+    expect((await judge([failed(video, 'media', 'HTTP 404')])).status).toBe('warn');
+  });
+
   it('warns about a tracker that did not load, and does not fail the page', async () => {
     expect((await judge([failed('https://www.googletagmanager.com/gtag/js?id=G-1', 'script', 'net::ERR_NAME_NOT_RESOLVED')])).status).toBe('warn');
     expect((await judge([failed('https://o1.ingest.us.sentry.io/api/1/envelope/', 'fetch', 'net::ERR_CERT_AUTHORITY_INVALID')])).status).toBe('warn');

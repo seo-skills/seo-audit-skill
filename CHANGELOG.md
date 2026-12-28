@@ -2298,6 +2298,14 @@ scoring model stays 11.
   `gtag(` call, repeated in the data the framework ships with the page, was asked for a consent
   update. A call counts only in a script that runs; tag addresses and IDs count anywhere, as before.
   On one live site 2 of 3 warnings were such articles.
+- **A reply in a forum topic is no page of a list.** `/t/topic/107/2` with the canonical
+  `/t/topic/107` was read as page 2 by every rule that asks. When the path before the
+  number ends in a number too, only a next/prev tag or a page parameter makes it a page of a series.
+  On one live site this ended 2 warnings in each of `crawl-pagination-canonical` and
+  `crawl-pagination-orphaned`.
+- **The advice of `crawl-pagination-orphaned` is about its finding**, the missing
+  `rel="next"` and `rel="prev"` tags. It asked for links from the list page, and did not say
+  that Google no longer uses the tags.
 
 ### Security
 

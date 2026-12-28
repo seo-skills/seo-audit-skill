@@ -287,7 +287,10 @@ export function pagesOfOneList(a: string, b: string): boolean {
  * 2. The URL ends in a bare number and the page confirms that it counts pages:
  *    its canonical is the same path without the number, or a rel=prev/next
  *    link names that path or the same path with another number. Alone, the
- *    number proves nothing: `/product/6` and `/blog/2024` end in one too.
+ *    number proves nothing: `/product/6` and `/blog/2024` end in one too. Nor
+ *    does the canonical when the path before it ends in a number as well:
+ *    `/t/topic/107/2` with the canonical `/t/topic/107` is reply 2 of topic 107,
+ *    and only a rel=prev/next link says otherwise.
  * 3. The page declares rel=prev or rel=next.
  */
 export function readPagination(page: IndexabilityInput): Pagination | undefined {
@@ -309,7 +312,8 @@ export function readPagination(page: IndexabilityInput): Pagination | undefined 
       const other = numberedPath(to);
       return barePath(to) === series || (other?.series === series && other.number !== number);
     };
-    if ((first && barePath(first) === series) || hrefs.some(inSeries)) {
+    const seriesIsNumbered = /\/\d+$/.test(series);
+    if ((first && !seriesIsNumbered && barePath(first) === series) || hrefs.some(inSeries)) {
       return { label: hrefs.length > 0 ? REL_LABEL : '/N', method: 'path', pageNumber: number, bare: true };
     }
   }

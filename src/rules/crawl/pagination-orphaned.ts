@@ -32,9 +32,8 @@ function linksToLaterPage(context: AuditContext, pageUrl: string): boolean {
  * Rule: Pagination Orphaned
  *
  * Detects pages that appear to be paginated (based on URL patterns)
- * but lack rel="next" or rel="prev" links. Without these link
- * relationships, search engines cannot understand the pagination
- * series and may treat each page as standalone content.
+ * but lack rel="next" or rel="prev" links. Google stopped using the tags;
+ * another search engine may still read the series from them.
  */
 export const paginationOrphanedRule = defineRule({
   id: 'crawl-pagination-orphaned',
@@ -91,7 +90,7 @@ export const paginationOrphanedRule = defineRule({
         url,
         matchedPattern: label,
         hasPaginationLinks: false,
-        impact: 'Search engines may not understand the pagination series without rel="next"/"prev"',
+        impact: 'Google no longer uses rel="next"/"prev"; other search engines may, and without the tags they are not told which pages form the series',
         recommendation: 'Add <link rel="next"> and/or <link rel="prev"> to declare the pagination relationship',
       }
     );

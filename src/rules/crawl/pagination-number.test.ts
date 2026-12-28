@@ -74,6 +74,17 @@ describe('a number at the end of a URL', () => {
     expect((await paginationCanonicalRule.run(shopPage('/blog/3', `${O}/blog/3`, rel('prev', '/blog/2')))).status).toBe('pass');
   });
 
+  it('is a reply where the path before it is numbered too, unless a tag or a parameter says it is a page', async () => {
+    const reply = shopPage('/t/which-rose/107/2', `${O}/t/which-rose/107`);
+    expect(readPagination(reply)).toBeUndefined();
+    expect(isPaginatedPage(reply)).toBe(false);
+    for (const rule of [paginationCanonicalRule, paginationOrphanedRule]) expect((await rule.run(reply)).status).toBe('pass');
+
+    expect(readPagination(shopPage('/category/15/2', `${O}/category/15`, rel('prev', '/category/15')))?.pageNumber).toBe(2);
+    expect(readPagination(shopPage('/category/15/page/2', `${O}/category/15`))?.pageNumber).toBe(2);
+    expect(readPagination(shopPage('/category/15?page=2', `${O}/category/15`))?.pageNumber).toBe(2);
+  });
+
   it('belongs to the URL that served the page, not to one that redirects to it', () => {
     const page = shopPage('/blog/3', `${O}/blog`, '', '/blog');
     expect(readPagination(page)).toBeUndefined();

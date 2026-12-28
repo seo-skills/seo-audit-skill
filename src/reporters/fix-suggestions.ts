@@ -194,7 +194,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'crawl-pagination-loop': 'Fix pagination loop where pages link back to earlier pages in the sequence',
   'crawl-pagination-sequence': 'Ensure pagination follows correct sequential order (page 1 → 2 → 3); fix gaps or misordering',
   'crawl-pagination-noindex': 'Remove noindex from paginated pages; use self-referencing canonicals instead to preserve link equity',
-  'crawl-pagination-orphaned': 'Link paginated pages from the main listing page or navigation; orphaned pagination pages may not be crawled',
+  'crawl-pagination-orphaned': 'Add <link rel="next"> and <link rel="prev"> to the pages of the series; Google no longer uses them, other search engines may',
   'crawl-blocked-images': 'Allow image paths for Googlebot-Image in robots.txt, or serve images from a path that is not disallowed',
   'crawl-canonical-chain': 'Point the canonical directly at the final canonical URL instead of chaining through intermediate pages',
   'crawl-canonical-loop': 'Make every page in the loop canonicalize to a single final URL',

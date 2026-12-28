@@ -3,6 +3,9 @@ import { defineRule, pass, warn } from '../define-rule.js';
 import { pathText } from '../url-text.js';
 import { counted } from '../count.js';
 
+/** Underscores that join two words; one at an end of a name (`/_next`) separates nothing */
+const BETWEEN_WORDS = /(?<=[\p{L}\p{M}\p{N}])_+(?=[\p{L}\p{N}])/gu;
+
 /**
  * Rule: Check if URL path uses underscores instead of hyphens
  *
@@ -32,16 +35,16 @@ export const underscoresRule = defineRule({
       }
 
       const address = pathText(urlObj);
-      const underscoreMatches = address.match(/_/g);
+      const underscoreMatches = address.match(BETWEEN_WORDS)?.join('');
 
       if (!underscoreMatches || underscoreMatches.length === 0) {
-        return pass('url-underscores', 'URL path uses no underscores', {
+        return pass('url-underscores', address.includes('_') ? 'URL path has no underscores between words' : 'URL path uses no underscores', {
           url,
           path: pathname,
         });
       }
 
-      const suggestedPath = address.replace(/_/g, '-');
+      const suggestedPath = address.replace(BETWEEN_WORDS, (run) => '-'.repeat(run.length));
 
       return warn(
         'url-underscores',

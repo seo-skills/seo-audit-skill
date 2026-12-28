@@ -2,10 +2,13 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { writtenSiteUrls } from './written-urls.js';
 import { agree, counted } from '../count.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { isNoindex, readCanonical } from '../../pages/indexability.js';
 
 /**
  * Known tracking parameter names that should not appear in indexed URLs.
  * These create duplicate content if not handled with canonical tags.
+ * In lower case: a name is looked up that way.
  */
 const TRACKING_PARAMS = new Set([
   // Google Analytics / Ads
@@ -41,7 +44,7 @@ const TRACKING_PARAMS = new Set([
   '_hsmi',
   '__hstc',
   '__hsfp',
-  'hsCtaTracking',
+  'hsctatracking',
 
   // Other common trackers
   'ref',
@@ -52,7 +55,7 @@ const TRACKING_PARAMS = new Set([
 
 /** Whether a query parameter only says where a visit came from */
 export function isTrackingParam(name: string): boolean {
-  return TRACKING_PARAMS.has(name) || /^(?:utm_|_ga)/i.test(name);
+  return TRACKING_PARAMS.has(name.toLowerCase()) || /^(?:utm_|_ga)/i.test(name);
 }
 
 /**
@@ -105,7 +108,7 @@ export const trackingParamsRule = defineRule({
           trackingParameters: foundTrackers,
           trackingParameterCount: foundTrackers.length,
           ...linkedDetails,
-          fix: 'Use canonical tags to point to the clean URL without tracking parameters',
+          fix: fixFor(context),
         }
       );
     }
@@ -128,6 +131,17 @@ export const trackingParamsRule = defineRule({
     return pass('url-tracking-params', 'No tracking parameters found in URL', { url, linkedUrlsChecked: linked.length });
   },
 });
+
+/** What is left to do about a page's own URL, after what the page already says */
+function fixFor(context: AuditContext): string {
+  const { $, headers, url } = context;
+  const canonical = readCanonical({ $, headers, url, finalUrl: finalUrlOf(context), baseUrl: baseUrlOf(context) });
+  if (canonical && trackersIn(canonical).length === 0) {
+    return `The canonical already names a URL without tracking parameters (${canonical}); drop the parameters from your own links to this page`;
+  }
+  if (isNoindex({ $, headers })) return 'The page is noindex, so this URL stays out of search; drop the parameters from your own links to this page';
+  return 'Use canonical tags to point to the clean URL without tracking parameters';
+}
 
 /** How many offending links to list in details */
 const MAX_LISTED = 10;

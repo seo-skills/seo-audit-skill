@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { NOT_SHOWN, searchAddress } from './search-address.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { pathText } from '../url-text.js';
+import { DOCUMENT_TITLE } from '../document-title.js';
 import { hreflangRegionIssue, isHreflangCode } from '../i18n/language-tag.js';
 
 /**
@@ -39,9 +40,6 @@ const DYNAMIC_PATTERNS = [
   /^\/?index\.(php|html?)\?./i,
 ];
 
-/** `/de`, `/pt-br`: a homepage, not a page that lacks a name */
-const LANGUAGE_ROOT = /^[a-z]{2}(?:[-_][a-z]{2})?$/i;
-
 /** The file a server sends for a folder: `/index.html` is the homepage */
 const INDEX_FILE = /^(?:index|default)\.(?:html?|php|aspx?|jsp)$/i;
 
@@ -53,10 +51,17 @@ function isCountry(code: string): boolean {
   return issue === null || issue.likely !== undefined;
 }
 
+/** `/de`, `/pt-br`, `/uk`: a homepage, not a page that lacks a name. `/qr` is no language and no country */
+function isLocale(segment: string): boolean {
+  const [first, second, ...rest] = segment.split(/[-_]/);
+  if (second === undefined) return isLanguage(first) || isCountry(first);
+  return rest.length === 0 && /^[a-z]{2}$/i.test(second) && (isLanguage(first) || (isCountry(first) && isLanguage(second)));
+}
+
 /** The homepage of the site, of a language (`/de/`) or of a country and language (`/gb/en/`, `/en/us`) */
 function isHomePath(segments: string[]): boolean {
   if (segments.length === 0) return true;
-  if (segments.length === 1) return LANGUAGE_ROOT.test(segments[0]);
+  if (segments.length === 1) return isLocale(segments[0]);
   const [first, second] = segments;
   return segments.length === 2 && ((isCountry(first) && isLanguage(second)) || (isLanguage(first) && isCountry(second)));
 }
@@ -94,10 +99,18 @@ function isDescriptiveSlug(slug: string): boolean {
   return /\p{L}[\p{L}\p{M}]/u.test(slug);
 }
 
+/** Whether a two-letter name (`/qr`, `/hr`) is a word the page's own title or H1 uses */
+function isNamedByPage(slug: string, heading: string): boolean {
+  if (!/^\p{L}{2}$/u.test(slug)) return false;
+  return heading.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).includes(slug.toLowerCase());
+}
+
 /**
  * Analyze URL slug for keyword presence
+ *
+ * @param heading - The page's title and H1, which say whether two letters name its subject
  */
-function analyzeSlug(url: string): {
+function analyzeSlug(url: string, heading: string): {
   path: string;
   slugs: string[];
   hasDescriptiveSlug: boolean;
@@ -157,7 +170,8 @@ function analyzeSlug(url: string): {
     }
 
     // Check if any segment is descriptive
-    const descriptiveSegments = segments.filter(isDescriptiveSlug);
+    // Two letters count at the end of the path only: before it they are mostly a language
+    const descriptiveSegments = segments.filter((segment, at) => isDescriptiveSlug(segment) || (at === segments.length - 1 && isNamedByPage(segment, heading)));
     const hasDescriptiveSlug = descriptiveSegments.length > 0;
 
     if (!hasDescriptiveSlug) {
@@ -195,10 +209,10 @@ export const slugKeywordsRule = defineRule({
   category: 'url',
   weight: 15,
   run: async (context: AuditContext) => {
-    const { url } = context;
+    const { url, $ } = context;
     const address = searchAddress(context);
     if (address === undefined) return notMeasured('url-slug-keywords', NOT_SHOWN, { url }, 'not-applicable');
-    const analysis = analyzeSlug(address);
+    const analysis = analyzeSlug(address, `${$(DOCUMENT_TITLE).first().text()} ${$('h1').first().text()}`);
 
     const details = {
       url,

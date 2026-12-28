@@ -128,6 +128,22 @@ const KEEP_WORDS = new Set([
  */
 const STOP_WORD_RATIO_THRESHOLD = 0.4; // 40%
 
+/** Words that turn a sentence round: "do not sell" without them says "sell" */
+const NEGATIONS = new Set(
+  'not no never none nor neither without cannot dont doesnt didnt isnt arent wasnt werent wont wouldnt cant couldnt shouldnt hasnt havent hadnt mustnt'.split(' ')
+);
+
+/** Words a question begins with: "how much does a chatbot cost" is one only with them */
+const QUESTION_WORDS = new Set(
+  'how what when where which who whom whose why is are was were do does did can could will would should has have am may must'.split(' ')
+);
+
+/** Whether a slug still says the same without its stop words */
+const canLoseWords = (words: string[]): boolean =>
+  !QUESTION_WORDS.has(words[0]!) &&
+  // `don-t` is split at its apostrophe
+  !words.some((word, at) => NEGATIONS.has(word) || (word === 't' && NEGATIONS.has(`${words[at - 1]}t`)));
+
 /** Shorter slugs lose their meaning, not their length, when a word goes */
 const MIN_WORDS = 3;
 
@@ -207,6 +223,7 @@ function analyzeStopWords(url: string): {
 
     // Generate suggestions
     const suggestions: string[] = [];
+    let sameMeaning = true;
     if (stopWords.length > 0) {
       // The same address without its stop words: the folders stay, and a
       // segment that is a name (/about, /who-we-are) or nothing else keeps it
@@ -214,10 +231,13 @@ function analyzeStopWords(url: string): {
         if (isPhrase(wordsOf[at]!)) return lowerCaseAddress(segment);
         const [, name, extension] = /^(.*?)(\.[^.]+)?$/.exec(segment)!;
         const kept = name.split(/[-_]/).filter((word) => word.length > 0 && !isStopWord(lowerCaseAddress(word)));
-        return kept.length > 0 ? lowerCaseAddress(kept.join('-')) + (extension ?? '') : segment;
+        if (kept.length === 0) return segment;
+        // No address is better than one that says something else, or nothing
+        if (wordsOf[at]!.some(isStopWord) && (kept.length < 2 || !canLoseWords(wordsOf[at]!))) sameMeaning = false;
+        return lowerCaseAddress(kept.join('-')) + (extension ?? '');
       });
       const suggestion = `/${shorter.join('/')}`;
-      if (suggestion !== lowerCaseAddress(path).replace(/\/$/, '')) suggestions.push(`Consider: ${suggestion}`);
+      if (sameMeaning && suggestion !== lowerCaseAddress(path).replace(/\/$/, '')) suggestions.push(`Consider: ${suggestion}`);
     }
 
     return {

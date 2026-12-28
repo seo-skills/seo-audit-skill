@@ -1,6 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { pathText } from '../url-text.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { isNoindex, readCanonical } from '../../pages/indexability.js';
 
 /**
  * Common query parameter names used by internal search implementations.
@@ -31,12 +33,23 @@ const SEARCH_PATH_PATTERNS = [
   /\/site-search\/?$/i,
 ];
 
+/** What makes a URL look like a search results page, or null when nothing does */
+function searchSigns(url: URL): { param: string | null; path: boolean } | null {
+  const param = [...url.searchParams.keys()].find((key) => SEARCH_PARAMS.has(key.toLowerCase())) ?? null;
+  const path = SEARCH_PATH_PATTERNS.some((pattern) => pattern.test(url.pathname));
+  // A search path without parameters could be a search landing page
+  return param !== null || (path && url.search.length > 1) ? { param, path } : null;
+}
+
 /**
  * Rule: Check if URL looks like an internal search results page
  *
  * Internal search results pages typically have thin, duplicate content
  * with little SEO value. They should be blocked from indexing using
- * noindex directives or robots.txt to prevent crawl budget waste.
+ * noindex directives or robots.txt to prevent crawl budget waste. A page that
+ * is noindex already passes. One whose canonical names a page that is no search
+ * result is still reported, but not told to add noindex: Google advises
+ * against noindex as a way to choose a canonical.
  */
 export const internalSearchRule = defineRule({
   id: 'url-internal-search',
@@ -46,81 +59,46 @@ export const internalSearchRule = defineRule({
   category: 'url',
   weight: 4,
   run: async (context: AuditContext) => {
-    const { url } = context;
+    const { url, $, headers } = context;
+    if (!URL.canParse(url)) return pass('url-internal-search', 'Could not parse URL', { url });
 
-    try {
-      const urlObj = new URL(url);
-      const pathname = urlObj.pathname;
-      const params = urlObj.searchParams;
-
-      // Check if any query parameter matches search patterns
-      let matchedParam: string | null = null;
-      for (const key of params.keys()) {
-        if (SEARCH_PARAMS.has(key.toLowerCase())) {
-          matchedParam = key;
-          break;
-        }
-      }
-
-      // Check if the path matches search result patterns
-      let matchedPath = false;
-      for (const pattern of SEARCH_PATH_PATTERNS) {
-        if (pattern.test(pathname)) {
-          matchedPath = true;
-          break;
-        }
-      }
-
-      // Both a search path and search parameter strongly indicate a search page
-      if (matchedPath && matchedParam) {
-        return warn(
-          'url-internal-search',
-          `URL appears to be an internal search page (path: ${pathText(urlObj)}, param: ${matchedParam})`,
-          {
-            url,
-            path: pathname,
-            searchParameter: matchedParam,
-            searchValue: params.get(matchedParam) || '',
-            fix: 'Add noindex directive to prevent search result pages from being indexed',
-          }
-        );
-      }
-
-      // A search parameter alone is a strong signal
-      if (matchedParam) {
-        return warn(
-          'url-internal-search',
-          `URL may be an internal search page (param: ${matchedParam}=${params.get(matchedParam) || ''})`,
-          {
-            url,
-            path: pathname,
-            searchParameter: matchedParam,
-            searchValue: params.get(matchedParam) || '',
-            fix: 'Add noindex directive to prevent search result pages from being indexed',
-          }
-        );
-      }
-
-      // A search path without parameters could be a search landing page
-      if (matchedPath && params.toString().length > 0) {
-        return warn(
-          'url-internal-search',
-          `URL path suggests a search results page: ${pathText(urlObj)}`,
-          {
-            url,
-            path: pathname,
-            fix: 'Add noindex directive if this is an internal search results page',
-          }
-        );
-      }
-
+    const urlObj = new URL(url);
+    const signs = searchSigns(urlObj);
+    if (!signs) {
       return pass(
         'url-internal-search',
         'URL does not appear to be an internal search page',
         { url }
       );
-    } catch {
-      return pass('url-internal-search', 'Could not parse URL', { url });
     }
+
+    const { param, path } = signs;
+    const value = param === null ? '' : urlObj.searchParams.get(param) || '';
+    const details = {
+      url,
+      path: urlObj.pathname,
+      ...(param !== null && { searchParameter: param, searchValue: value }),
+    };
+    if (isNoindex({ $, headers })) {
+      return pass('url-internal-search', 'URL looks like an internal search page, and the page is noindex', { ...details, noindex: true });
+    }
+
+    const canonical = readCanonical({ $, headers, url, finalUrl: finalUrlOf(context), baseUrl: baseUrlOf(context) });
+    const cleanCanonical = canonical && !searchSigns(new URL(canonical)) ? canonical : undefined;
+    const fix = cleanCanonical
+      ? `The canonical already names a page that is not a search result (${cleanCanonical}): keep it, add no noindex, and link to that page rather than to this URL`
+      : param !== null
+      ? 'Add noindex directive to prevent search result pages from being indexed'
+      : 'Add noindex directive if this is an internal search results page';
+
+    return warn(
+      'url-internal-search',
+      param === null
+        ? `URL path suggests a search results page: ${pathText(urlObj)}`
+        : path
+        ? `URL appears to be an internal search page (path: ${pathText(urlObj)}, param: ${param})`
+        : `URL may be an internal search page (param: ${param}=${value})`,
+      { ...details, ...(cleanCanonical && { canonicalUrl: cleanCanonical }), fix }
+    );
   },
 });

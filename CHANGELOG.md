@@ -2070,6 +2070,20 @@ scoring model stays 11.
   comparisons and the rendered H1 and title checks. On four live sites `core-h1-present` now
   fails 3 pages whose H1 is a loading placeholder, and `a11y-empty-heading` finds empty
   headings on 4 more pages. Text that uses a zero-width joiner inside a word is kept as is.
+- `url-tracking-params` and `url-internal-search` read what the page already says. A page
+  whose canonical is clean is told to clean its links (47 pages on four live sites) or to
+  keep that canonical (15 pages), not to add a canonical or a noindex. A noindex search page
+  passes `url-internal-search`. `hsCtaTracking` is found; its capitals hid it.
+- `url-stop-words` suggests no address when the slug has a negation or begins as a question,
+  or when fewer than two words would stay: "do-not-sell-my-data" became "sell-data". On four
+  live sites 13 of 14 warned pages lose a suggestion; the warnings stay.
+- `url-slug-keywords` takes two letters at the end of a path as a word when the title or H1
+  uses them, and calls `/xx` a homepage only when it names a language or a country. Two false
+  warnings on four live sites are gone.
+- `url-spaces` suggests hyphens only for a space in the path. A space in the query string
+  passes when the canonical names an address without it; otherwise the message says where it
+  is. `url-underscores` counts only underscores between words, not the one in `/_draft`. One
+  false finding of each on four live sites is gone.
 
 ### Security
 

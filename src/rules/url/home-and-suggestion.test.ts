@@ -22,14 +22,55 @@ describe('url-slug-keywords asks no keyword of a homepage', () => {
 
 describe('url-stop-words suggests an address in the same folder', () => {
   it('keeps the folders and shortens the slug', async () => {
-    const result = await stopWordsRule.run(at('/gb/en/ideas/awkward-no-more-that-space-under-the-stairs-pub1b3e69f1/'));
+    const result = await stopWordsRule.run(at('/gb/en/ideas/awkward-and-more-that-space-under-the-stairs-pub1b3e69f1/'));
     expect(result.status).toBe('warn');
     expect(result.details?.suggestions).toEqual(['Consider: /gb/en/ideas/awkward-space-stairs-pub1b3e69f1']);
   });
 
   it('keeps a folder made of stop words, and the file extension', async () => {
-    const result = await stopWordsRule.run(at('/about/what-is-in-the-box.html'));
-    expect(result.details?.suggestions).toEqual(['Consider: /about/what-box.html']);
+    const result = await stopWordsRule.run(at('/about/all-of-the-tools-in-the-box.html'));
+    expect(result.details?.suggestions).toEqual(['Consider: /about/tools-box.html']);
+  });
+});
+
+describe('url-stop-words suggests no address that says something else', () => {
+  it.each([
+    ['a negation', '/do-not-sell-my-personal-information'],
+    ['a negation without its apostrophe', '/why-you-dont-need-it-for-the-shop'],
+    ['a negation split at its apostrophe', '/you-don-t-need-this-in-the-shop'],
+    ['"without"', '/all-of-the-popups-without-any-code'],
+    ['a question', '/blog/how-much-does-a-widget-cost'],
+    ['a question that begins with a verb', '/can-i-change-the-link-of-a-code'],
+    ['one word left over', '/about/this-is-all-about-pricing'],
+  ])('%s', async (_what, path) => {
+    const result = await stopWordsRule.run(at(path));
+    expect(result.status).toBe('warn');
+    expect(result.details?.suggestions).toEqual([]);
+  });
+
+  it('still shortens a slug that keeps its meaning', async () => {
+    expect((await stopWordsRule.run(at('/our-commitment-to-transparency'))).details?.suggestions).toEqual(['Consider: /commitment-transparency']);
+  });
+});
+
+describe('url-slug-keywords reads a two-letter name', () => {
+  const titled = (path: string, title: string, h1 = '') =>
+    slugKeywordsRule.run(createTestContext(`<html><head><title>${title}</title></head><body><h1>${h1}</h1></body></html>`, { url: `https://example.com${path}` }));
+
+  it('as a word when the title or the H1 uses it', async () => {
+    expect((await titled('/tr/qr', 'QR Kod Oluşturucu')).status).toBe('pass');
+    expect((await titled('/tr/qr', 'Kodlar', 'Ücretsiz QR')).status).toBe('pass');
+    expect((await titled('/qr', 'QR codes')).message).toBe('URL contains descriptive keywords: qr');
+  });
+
+  it('as no word when the page never uses it, or it is only the folder before an id', async () => {
+    expect((await titled('/tr/qr', 'Aqrar kodlar')).status).toBe('warn');
+    expect((await titled('/qr', 'Codes')).status).toBe('warn');
+    expect((await titled('/tr/12', 'Shop TR')).status).toBe('warn');
+  });
+
+  it('as a homepage when it is a language or a country', async () => {
+    for (const path of ['/de', '/uk', '/us', '/au/', '/pt-br', '/en_GB', '/ch-de']) expect([path, (await titled(path, 'Shop')).message]).toEqual([path, 'URL is a homepage, which needs no keywords in its path']);
   });
 });
 
@@ -54,7 +95,7 @@ describe('url-stop-words tells a name from filler', () => {
       expect(result.details?.stopWordsFound).toEqual([]);
     }
     expect((await on('https://example.com/about/this-is-all-about-you')).status).toBe('warn');
-    expect((await on('https://example.com/who-we-are/the-ones-who-do-it-for-you')).details?.suggestions).toEqual(['Consider: /who-we-are/ones']);
+    expect((await on('https://example.com/who-we-are/the-people-who-do-it-with-care')).details?.suggestions).toEqual(['Consider: /who-we-are/people-care']);
   });
 
   it('still reports the same words on another site, and filler on a site named by a stop word', async () => {

@@ -381,19 +381,19 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
 
   // ============ URL Structure (14 rules) ============
   'url-slug-keywords': 'Use descriptive keywords in URL slugs (e.g., /blue-running-shoes instead of /product-12345)',
-  'url-stop-words': 'Remove stop words (a, the, of) from URLs; prefer /best-running-shoes over /the-best-running-shoes-for-you',
+  'url-stop-words': 'Remove stop words (a, the, of) from URLs; prefer /best-running-shoes over /the-best-running-shoes-for-you, and keep a word the meaning needs (not, without, how)',
   'url-uppercase': 'Convert uppercase characters in URLs to lowercase; set up 301 redirects from uppercase versions',
   'url-underscores': 'Replace underscores with hyphens in URLs; search engines treat hyphens as word separators',
   'url-double-slash': 'Remove double slashes from URL paths; configure server to normalize or redirect',
-  'url-spaces': 'Remove spaces from URLs (encoded as %20 or +); use hyphens instead',
+  'url-spaces': 'Use hyphens instead of spaces (%20) in URL paths; keep spaces out of parameter values, or name an address without them as the canonical',
   'url-non-ascii': 'Replace non-ASCII characters in URLs with ASCII equivalents or transliterate',
   'url-length': 'Keep URLs under 2048 characters; shorter URLs (under 75 chars) are easier to share and remember',
   'url-repetitive-path': 'Remove repetitive path segments (e.g., /blog/blog/post); simplify URL structure',
   'url-parameters': 'Minimize URL parameters; use clean URL paths instead of query strings for important pages',
   'url-parameter-order': 'Build each URL\'s query string in one fixed parameter order wherever the site links to it, and point a canonical at that form',
   'url-session-ids': 'Remove session IDs from URLs; use cookies instead to prevent duplicate content issues',
-  'url-tracking-params': 'Strip tracking parameters (utm_*, gclid, fbclid) from canonical URLs; use canonical tags or parameter handling in GSC',
-  'url-internal-search': 'Block internal search result pages from indexing with noindex or robots.txt; they create thin content',
+  'url-tracking-params': 'Link to URLs without tracking parameters (utm_*, gclid, fbclid) from your own pages, and name the URL without them as the canonical',
+  'url-internal-search': 'Block internal search result pages from indexing with noindex or robots.txt, as they create thin content; one whose canonical names a page that is not a search result needs no noindex',
   'url-http-https-duplicate': 'Redirect HTTP version to HTTPS and set canonical to HTTPS to prevent duplicate content',
 
   // ============ Redirects (11 rules) ============

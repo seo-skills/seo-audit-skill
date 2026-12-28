@@ -1574,13 +1574,15 @@ These rules read the address as written, not its percent-encoding: `/t%C3%BCrk%C
 | `url-parameter-order` | One Order for Query Parameters | 3 (advisory) | warn | Warns when the page and its links write the same URL with its query parameters in more than one order |
 
 #### url-slug-keywords
-- **Language homepages pass:** `/de` and `/pt-br` need no keyword.
+- **Language and country homepages pass:** `/de`, `/us` and `/pt-br` need no keyword. Two letters that name neither, such as `/qr`, are a page.
+- **Two letters can be a word:** `/tr/qr` passes when the page's title or H1 uses "QR".
 - **Any script counts:** `/обувь` and `/東京` are words; `/ürün-12345` is an id, like `/product-12345`.
 - **Good:** `/blue-running-shoes`. **Bad:** `/product-12345`, `/?p=123`.
 - **Fix:** Use descriptive keywords in URL slugs. Avoid numeric IDs and query parameters.
 
 #### url-stop-words
 - **Short paths pass:** a path of one or two words (`/about`, `/our-data`) keeps them.
+- **Suggested address:** left out when the slug has a negation (`not`, `without`, `dont`) or begins as a question (`how`, `can`), or when fewer than two words would stay: without its stop words it would say something else.
 - **Fix:** Remove unnecessary stop words. Prefer `/best-running-shoes` over `/the-best-running-shoes-for-you`.
 
 #### url-uppercase
@@ -1588,12 +1590,14 @@ These rules read the address as written, not its percent-encoding: `/t%C3%BCrk%C
 - **Fix:** Use lowercase URLs. Set up redirects from uppercase to lowercase versions.
 
 #### url-underscores
+- **What it checks:** Underscores between two letters or digits of the path. One at an end of a name (`/_next`, `/draft_`) separates no words.
 - **Fix:** Use hyphens (`-`) instead of underscores (`_`). Google treats hyphens as word separators.
 
 #### url-double-slash
 - **Fix:** Remove double slashes from URL paths. Configure server to normalize.
 
 #### url-spaces
+- **What it checks:** An encoded space in the path fails. One in the query string only fails too, and the message says where it is; it passes when the canonical names an address without one.
 - **Fix:** Replace spaces with hyphens in URLs. Never use `%20` in permanent URLs.
 
 #### url-non-ascii
@@ -1615,12 +1619,12 @@ These rules read the address as written, not its percent-encoding: `/t%C3%BCrk%C
 - **Fix:** Remove session IDs from URLs. Use cookies for session management instead.
 
 #### url-tracking-params
-- **What it checks:** Tracking parameters (`utm_*`, `gclid`, `fbclid` and similar) in the page's requested URL, then in its internal links as written. A crawl drops these parameters before it requests a URL, so a site that links to its own pages with them is found from the href. Links to other sites are not read.
+- **What it checks:** Tracking parameters (`utm_*`, `gclid`, `fbclid` and similar) in the page's requested URL, then in its internal links as written. A crawl drops these parameters before it requests a URL, so a site that links to its own pages with them is found from the href. Links to other sites are not read. The advice follows the page: where the canonical is already clean, only the links are left to fix.
 - **Fix:** Strip UTM and tracking parameters from canonical URLs and from links between your own pages. Handle via server-side analytics.
 
 #### url-internal-search
-- **What it checks:** The URL only: a query parameter that search forms use (`q`, `s`, `query`, `search`, `keyword` and similar), or a path ending in `/search`, `/results`, `/search-results` or `/site-search` with a query string. A noindex on the page does not change the result.
-- **Fix:** Block internal search result pages from indexing with noindex or robots.txt.
+- **What it checks:** The URL: a query parameter that search forms use (`q`, `s`, `query`, `search`, `keyword` and similar), or a path ending in `/search`, `/results`, `/search-results` or `/site-search` with a query string. A noindex page passes. A page whose canonical names a page that is not a search result still warns, with the advice to keep that canonical and link to it.
+- **Fix:** Block internal search result pages from indexing with noindex or robots.txt, unless their canonical already names the plain page.
 
 #### url-http-https-duplicate
 - **What it checks:** An absolute canonical URL whose protocol differs from the page's, such as an HTTPS page with an `http://` canonical. A missing or relative canonical passes. The rule does not request the page over the other protocol.

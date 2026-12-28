@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { counted, every } from '../count.js';
 
@@ -10,6 +10,33 @@ function decoded(fragment: string): string {
   } catch {
     return fragment;
   }
+}
+
+/**
+ * The fragments that only empty, hidden links name, such as the
+ * `<a href="#XWVXNQGG" style="display: none"></a>` a donation script fills:
+ * nobody can follow them, so they are no links of the page yet.
+ */
+function placeholderFragments($: AuditContext['$']): Set<string> {
+  const followed = new Map<string, boolean>();
+  $('a[href*="#"]').each((_, el) => {
+    const link = $(el);
+    const { href, style = '', hidden } = el.attribs;
+    const isHidden = hidden !== undefined || /(?:^|;)\s*display\s*:\s*none/i.test(style);
+    const isEmpty = link.text().trim() === '' && link.children().length === 0;
+    const fragment = href.trim().slice(href.trim().indexOf('#') + 1);
+    followed.set(fragment, followed.get(fragment) === true || !(isHidden && isEmpty));
+  });
+  return new Set([...followed].filter(([, can]) => !can).map(([fragment]) => fragment));
+}
+
+/** An inline script that reads the fragment of the address: `location.hash`, jQuery's `$(location).attr('hash')`, a `hashchange` listener */
+const READS_FRAGMENT = /\blocation\s*\.\s*hash\b(?!\s*=[^=])|\$\(\s*(?:window\.|document\.)?location\s*\)\s*\.\s*(?:attr|prop)\(\s*['"]hash['"]\s*\)|\bhashchange\b/;
+
+function readsFragment($: AuditContext['$']): boolean {
+  return $('script:not([src])')
+    .toArray()
+    .some((el) => READS_FRAGMENT.test($(el).text()));
 }
 
 /**
@@ -42,6 +69,7 @@ export const brokenFragmentRule = defineRule({
 
     // Collect same-page links that contain a fragment
     const fragmentLinks: Array<{ href: string; fragment: string }> = [];
+    const placeholders = placeholderFragments($);
 
     for (const link of links) {
       if (!link.isInternal) continue;
@@ -51,7 +79,7 @@ export const brokenFragmentRule = defineRule({
 
       const fragment = link.href.slice(hashIdx + 1);
       // Skip bare "#" (handled by other rules) and empty fragments
-      if (!fragment) continue;
+      if (!fragment || placeholders.has(fragment)) continue;
 
       // Only validate fragments for same-page links
       try {
@@ -106,21 +134,29 @@ export const brokenFragmentRule = defineRule({
         .filter((f) => brokenFragments.includes(f.fragment))
         .slice(0, 5);
 
-      return warn(
-        'links-broken-fragment',
-        `Found ${counted(brokenFragments.length, 'fragment link')} pointing to non-existent IDs`,
-        {
-          brokenCount: brokenFragments.length,
-          totalFragmentLinks: fragmentLinks.length,
-          brokenFragments: brokenFragments.slice(0, 5),
-          brokenLinks: brokenLinks.map((l) => ({
-            href: l.href,
-            fragment: l.fragment,
-          })),
-          recommendation:
-            'Add matching id attributes to target elements or update the fragment references',
-        }
-      );
+      const details = {
+        brokenCount: brokenFragments.length,
+        totalFragmentLinks: fragmentLinks.length,
+        brokenFragments: brokenFragments.slice(0, 5),
+        brokenLinks: brokenLinks.map((l) => ({
+          href: l.href,
+          fragment: l.fragment,
+        })),
+      };
+      // `/countries#A` opens the countries under A: the script, not an id, answers
+      if (readsFragment($)) {
+        return notMeasured(
+          'links-broken-fragment',
+          `${counted(brokenFragments.length, 'fragment has', 'fragments have')} no matching ID, but a script of the page reads the fragment and may act on it`,
+          details,
+          'could-not-verify'
+        );
+      }
+
+      return warn('links-broken-fragment', `Found ${counted(brokenFragments.length, 'fragment link')} pointing to non-existent IDs`, {
+        ...details,
+        recommendation: 'Add matching id attributes to target elements or update the fragment references',
+      });
     }
 
     return pass(

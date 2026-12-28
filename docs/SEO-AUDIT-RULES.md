@@ -1169,7 +1169,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Warn:** A copyright year in the footer (`<footer>`, `role=contentinfo` or a box named footer) is behind the current year. A range uses its end year. No footer copyright passes.
 
 #### content-date-agreement
-- **Warn:** `datePublished`, a `<time datetime>`, and a `/20xx/` path disagree on the year. `dateModified` and a `<time>` marked as an update ("Updated May 25, 2022") are not compared. One source passes.
+- **Warn:** `datePublished`, a `<time datetime>`, and a `/20xx/` path disagree on the year. `dateModified` and a `<time>` marked as an update ("Updated May 25, 2022") are not compared, nor is a `<time>` that goes with a lower heading than the H1, such as the date of a related post. One source passes.
 
 #### content-hidden-text
 - **Warn:** 80 or more characters hidden by an inline style (`display:none`, `visibility:hidden`, `font-size:0`, a large negative `text-indent`, `opacity:0`). Navigation, dialogs, tab and accordion panels, elements a script fades in (`data-w-id`, `data-aos`, a `transform` beside `opacity:0`) the choices of a filter or a form, and `sr-only` classes are ignored. Stylesheet-only hiding is not visible to this rule.

@@ -1,5 +1,6 @@
 import type { CheerioAPI } from 'cheerio';
-import type { Element } from 'domhandler';
+import type { AnyNode, Element } from 'domhandler';
+import { oncePerDocument } from '../../pages/page-document.js';
 import { extractJsonLdScripts } from '../schema/utils.js';
 import { inMainContent, isLinkIndex, linkShare } from './utils/text-extractor.js';
 
@@ -53,12 +54,28 @@ function isShortWordPressPage($: CheerioAPI): boolean {
 /** What a page prints beside an article's title */
 const DATE_OR_BYLINE = 'time, [itemprop="datePublished"], [itemprop="author"], [rel="author"], [class*="byline"], [class*="published"], [class*="post-date"], [class*="entry-date"], [class*="article-date"]';
 
-/** Whether a date or a byline goes with the H1. One that goes with a lower heading dates a book or an event on a list */
+/** Whether a date or a byline goes with the H1. One that goes with a lower heading dates a book or an event on a list, or another post */
+export function goesWithH1($: CheerioAPI, el: Element): boolean {
+  const { headed, withH1 } = headedBoxes($);
+  let box: AnyNode | null = el.parent;
+  while (box && !headed.has(box)) box = box.parent;
+  return box !== null && withH1.has(box);
+}
+
+/** Every element around a heading, and those around an H1 */
+const headedBoxes = oncePerDocument(($: CheerioAPI): { headed: ReadonlySet<AnyNode>; withH1: ReadonlySet<AnyNode> } => {
+  const around = (selector: string): Set<AnyNode> => {
+    const boxes = new Set<AnyNode>();
+    for (const heading of $(selector).toArray()) {
+      for (let box: AnyNode | null = heading.parent; box && !boxes.has(box); box = box.parent) boxes.add(box);
+    }
+    return boxes;
+  };
+  return { headed: around('h1, h2, h3, h4'), withH1: around('h1') };
+});
+
 function isDatedBesideH1($: CheerioAPI): boolean {
-  return $(DATE_OR_BYLINE).toArray().some((el) => {
-    const box = $(el).parents().filter((_, parent) => $(parent).find('h1, h2, h3, h4').length > 0).first();
-    return box.find('h1').length > 0 && inMainContent($, el);
-  });
+  return $(DATE_OR_BYLINE).toArray().some((el) => goesWithH1($, el as Element) && inMainContent($, el));
 }
 
 /**

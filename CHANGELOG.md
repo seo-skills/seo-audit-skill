@@ -2025,6 +2025,10 @@ scoring model stays 11.
   `aria-hidden` "#" of an anchor link and the line breaks and indents of the source were
   counted, so a heading of 70 characters was reported at 71. On four live sites 15 of 1,009
   warnings are gone and others give the right length.
+- **`content-date-agreement` reads only the dates that go with the page's H1.** The dates of
+  the related posts under an article were compared with its `datePublished` when their cards
+  stood inside the same `<article>`. A page whose own date is another year is still reported.
+  On one live site all 32 warnings came from such cards and are gone.
 
 ### Security
 

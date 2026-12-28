@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
+import { goesWithH1 } from './page-kind.js';
 import { extractJsonLdScripts, extractTypedItems } from '../schema/utils.js';
 
 interface DatedSource {
@@ -65,11 +66,14 @@ export const dateAgreementRule = defineRule({
 
     const { $ } = context;
     // Among several articles, one without the H1 is the card of another page, with its date
-    const severalArticles = $('article').length > 1 && $('h1').length > 0;
+    const hasH1 = $('h1').length > 0;
+    const severalArticles = $('article').length > 1 && hasH1;
     const visible = new Set<number>();
     $('time[datetime]').each((_, el) => {
       const article = $(el).closest('article');
       if (severalArticles && article.length > 0 && article.find('h1').length === 0) return;
+      // So is one under a lower heading: "Related posts", and the title and day of each
+      if (hasH1 && !goesWithH1($, el)) return;
       // `<time datetime="">Dec 1, 2026</time>`: the reader sees the text
       const year = yearOf($(el).attr('datetime')?.trim() || $(el).text());
       if (year === null) return;

@@ -2346,6 +2346,12 @@ scoring model stays 11.
 - `eeat-disclaimers` and `eeat-ymyl-detection`: "verdict" and "insurance" need another term
   of the same field beside them. An API field, a component and a delivery term made pages legal
   or financial advice. 4 warnings on three live sites are gone.
+- **What a script may add is no longer called missing.** A page whose HTML is an empty shell
+  that a script fills was failed for having no H1, no `<main>`, no headings, no landmarks and
+  no social profiles, on top of `js-ssr-check`, which reports the shell itself. Without a
+  render these five rules now say `not-measured`, with the reason `needs-render`. A page of
+  which the server sends any link, heading or `<main>` is judged as before, and so is the
+  `<head>` of a shell.
 
 ### Security
 

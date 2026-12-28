@@ -6,6 +6,7 @@ import { redactUserinfo, redactUserinfoDeep, stripUserinfo } from '../crawler/ur
 import { replayScope } from '../net/replay.js';
 import { ERROR_PAGE_RULES, isErrorPage } from '../pages/error-pages.js';
 import { instantRefreshTarget, NOT_ASKED_OF_REFRESH } from '../pages/refresh-pages.js';
+import { isBareShell, NOT_KNOWN_OF_SHELL } from '../pages/script-shell.js';
 import { notMeasured, RENDER_NOT_REQUESTED } from '../rules/define-rule.js';
 import { getRulesByCategory } from '../rules/registry.js';
 import { buildCategoryResult } from '../scoring/scoring.js';
@@ -154,6 +155,20 @@ export class RuleRunner {
           redactUserinfo(`This page only redirects, by an instant refresh to ${goesTo}; redirect-meta-refresh reports it`),
           { pageUrl: stripUserinfo(context.url) },
           'not-applicable'
+        ),
+        ...(rule.advisory && { advisory: true }),
+      };
+      this.options.onRuleComplete(rule.id, rule.name, result);
+      return result;
+    }
+    // Nor is what is missing from the body known before a script fills it
+    if (NOT_KNOWN_OF_SHELL.has(rule.id) && isBareShell(context)) {
+      const result: RuleResult = {
+        ...notMeasured(
+          rule.id,
+          'The HTML is a shell that a script fills, and it was not rendered, so what its body holds is not known: rerun with --render',
+          { pageUrl: stripUserinfo(context.url) },
+          'needs-render'
         ),
         ...(rule.advisory && { advisory: true }),
       };

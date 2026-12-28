@@ -32,6 +32,9 @@ export const ENOUGH_TEXT = 500;
 /** Script types the browser runs; JSON-LD and templates add nothing to the page */
 const RUNNABLE_TYPE = /^(?:|module|(?:text|application)\/(?:x-)?(?:java|ecma)script)$/i;
 
+/** What a visitor fills in */
+const FORM_FIELDS = 'textarea, select, input:not([type="hidden"])';
+
 /** What the served HTML shows of client-side rendering */
 export interface ShellSigns {
   /** Characters of visible text in the body */
@@ -69,12 +72,35 @@ export function shellSigns($: CheerioAPI): ShellSigns {
  * Whether the page was not rendered and its HTML is a shell a script fills, so
  * that what is missing from it may be on the page: an empty framework root or a
  * "JavaScript is required" note with little text, or next to no text and
- * scripts that could add some. These are the pages `js-ssr-check` reports or
- * leaves for a render. A page that only sends the browser on is none.
+ * scripts that could add some. A page that only sends the browser on is none,
+ * and neither is a short form: a server that writes a field for the visitor
+ * wrote the page, and a tool or a sign-in has few words.
  */
 export function isUnrenderedScriptShell(context: AuditContext): boolean {
   if (context.rendered$) return false;
   const { bodyTextLength, emptyRoot, noscriptMessage, runsScripts } = shellSigns(context.$);
   if (bodyTextLength < ENOUGH_TEXT && (emptyRoot !== null || noscriptMessage !== null)) return true;
+  if (context.$(FORM_FIELDS).length > 0) return false;
   return bodyTextLength < THIN_TEXT && runsScripts && !refreshTarget(context);
+}
+
+/**
+ * The rules that call something missing from the body, which a script may add.
+ * The rules about its links, words and images say so themselves; what the head
+ * lacks, search engines and share previews read in the HTML as it is served.
+ */
+export const NOT_KNOWN_OF_SHELL: ReadonlySet<string> = new Set([
+  'a11y-landmark-regions',
+  'a11y-main-landmark',
+  'content-heading-hierarchy',
+  'core-h1-present',
+  'social-profiles',
+]);
+
+/**
+ * Whether nothing of the page's body is there to judge: an unrendered shell
+ * without a link or a heading.
+ */
+export function isBareShell(context: AuditContext): boolean {
+  return context.$('a[href], h1, h2, h3, h4, h5, h6, main, [role="main"]').length === 0 && isUnrenderedScriptShell(context);
 }

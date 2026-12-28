@@ -201,11 +201,15 @@ function analyzeStopWords(url: string): {
     // Generate suggestions
     const suggestions: string[] = [];
     if (stopWords.length > 0) {
-      // Suggest URL without stop words
-      const nonStopWords = words.filter((w) => !isStopWord(w));
-      if (nonStopWords.length > 0) {
-        suggestions.push(`Consider: /${nonStopWords.join('-')}`);
-      }
+      // The same address without its stop words: the folders stay, and a
+      // segment made of nothing else (/about) keeps its name
+      const shorter = segments.map((segment) => {
+        const [, name, extension] = /^(.*?)(\.[^.]+)?$/.exec(segment)!;
+        const kept = name.split(/[-_]/).filter((word) => word.length > 0 && !isStopWord(lowerCaseAddress(word)));
+        return kept.length > 0 ? lowerCaseAddress(kept.join('-')) + (extension ?? '') : segment;
+      });
+      const suggestion = `/${shorter.join('/')}`;
+      if (suggestion !== lowerCaseAddress(path).replace(/\/$/, '')) suggestions.push(`Consider: ${suggestion}`);
     }
 
     return {

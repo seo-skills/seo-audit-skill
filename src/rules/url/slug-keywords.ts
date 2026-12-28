@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { pathText } from '../url-text.js';
+import { hreflangRegionIssue, isHreflangCode } from '../i18n/language-tag.js';
 
 /**
  * Patterns that indicate generic/non-descriptive URLs
@@ -34,11 +35,30 @@ const DYNAMIC_PATTERNS = [
   // Common CMS patterns with IDs
   /^\/?node\/\d+$/i,
   /^\/?\?p=\d+$/i,
-  /^\/?index\.(php|html?)(\?|$)/i,
+  /^\/?index\.(php|html?)\?./i,
 ];
 
 /** `/de`, `/pt-br`: a homepage, not a page that lacks a name */
 const LANGUAGE_ROOT = /^[a-z]{2}(?:[-_][a-z]{2})?$/i;
+
+/** The file a server sends for a folder: `/index.html` is the homepage */
+const INDEX_FILE = /^(?:index|default)\.(?:html?|php|aspx?|jsp)$/i;
+
+const isLanguage = (code: string) => /^[a-z]{2}$/i.test(code) && isHreflangCode(code);
+function isCountry(code: string): boolean {
+  if (!/^[a-z]{2}$/i.test(code)) return false;
+  const issue = hreflangRegionIssue(`en-${code}`);
+  // /uk/ is written for the United Kingdom everywhere but in ISO 3166
+  return issue === null || issue.likely !== undefined;
+}
+
+/** The homepage of the site, of a language (`/de/`) or of a country and language (`/gb/en/`, `/en/us`) */
+function isHomePath(segments: string[]): boolean {
+  if (segments.length === 0) return true;
+  if (segments.length === 1) return LANGUAGE_ROOT.test(segments[0]);
+  const [first, second] = segments;
+  return segments.length === 2 && ((isCountry(first) && isLanguage(second)) || (isLanguage(first) && isCountry(second)));
+}
 
 /**
  * Minimum slug length to be considered descriptive
@@ -120,12 +140,10 @@ function analyzeSlug(url: string): {
     }
 
     // Extract slug segments (exclude empty segments and file extensions)
-    const segments = path
-      .split('/')
-      .filter((s) => s.length > 0)
-      .map((s) => s.replace(/\.[^.]+$/, '')); // Remove file extensions
+    const written = path.split('/').filter((s) => s.length > 0);
+    const segments = written.map((s) => s.replace(/\.[^.]+$/, '')); // Remove file extensions
 
-    if (segments.length === 0 || (segments.length === 1 && LANGUAGE_ROOT.test(segments[0]))) {
+    if (isHomePath(INDEX_FILE.test(written.at(-1) ?? '') ? written.slice(0, -1) : written)) {
       // Root path, or the homepage of a language - always pass
       return {
         path,
@@ -210,7 +228,9 @@ export const slugKeywordsRule = defineRule({
     if (analysis.hasDescriptiveSlug) {
       return pass(
         'url-slug-keywords',
-        `URL contains descriptive keywords: ${analysis.slugs.join('/')}`,
+        analysis.slugs.length > 0
+          ? `URL contains descriptive keywords: ${analysis.slugs.join('/')}`
+          : 'URL is a homepage, which needs no keywords in its path',
         details
       );
     }

@@ -52,6 +52,12 @@ function isLinkList($: CheerioAPI, el: Element): boolean {
   return all > 0 && wordsIn(links.map((link) => textOf([link], code)).join(' ')) >= all * 0.8;
 }
 
+/** Whether a header inside the page's content says something of its own: a title, a signature, first lines. A logo and a menu do not */
+function isOwnHeader($: CheerioAPI, el: Element): boolean {
+  if (/(?:^|\s)(?:site|page|global|top|main)-?header(?:\s|$)/i.test(el.attribs.class ?? '') || el.attribs.role === 'banner') return false;
+  return !isLinkList($, el);
+}
+
 /**
  * The elements that are not the page's own content: what
  * {@link NON_CONTENT_SELECTOR} matches, boxes whose class or id says menu,
@@ -64,6 +70,8 @@ function isLinkList($: CheerioAPI, el: Element): boolean {
  */
 export const nonContentElements = oncePerDocument(($: CheerioAPI): ReadonlySet<AnyNode> => {
   const dropped = new Set<AnyNode>($(NON_CONTENT_SELECTOR).get());
+  // The header of an article or a section is its title and its first lines, not the site's
+  for (const el of $('main header, [role="main"] header, article header').get() as Element[]) if (isOwnHeader($, el)) dropped.delete(el);
   const inDropped = (el: AnyNode): boolean => {
     for (let at = el.parent; at; at = at.parent) if (dropped.has(at)) return true;
     return false;

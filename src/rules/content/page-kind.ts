@@ -124,22 +124,41 @@ export function listsOtherPages($: CheerioAPI, url: string, withOwnText = false)
   if (isArticlePage($, url)) return false;
   const types = topTypes($);
   if (LIST_TYPES.some((type) => types.has(type)) && ![...ARTICLE, ...PRODUCT].some((type) => types.has(type))) return true;
-  const teasers = new Set<string>();
-  const teaserLinks: Element[] = [];
+  const { paths, cards } = teasersOf($, url);
+  const headings = $('h2, h3, h4').filter((_, el) => inMainContent($, el)).length;
+  return paths.size >= MANY_TEASERS && paths.size >= headings * TEASER_SHARE && (withOwnText || proseBeside($, cards) < OWN_PROSE);
+}
+
+/** The headings that are links to other pages of the site, by address, and the card around each */
+function teasersOf($: CheerioAPI, url: string): { paths: Set<string>; cards: Set<Element> } {
+  const paths = new Set<string>();
+  const cards = new Set<Element>();
   $('h2 a[href], h3 a[href], h4 a[href], a[href] h2, a[href] h3, a[href] h4').each((_, el) => {
     if (!inMainContent($, el)) return;
     try {
       const target = new URL($(el).closest('a').attr('href') ?? '', url);
-      if (target.host === new URL(url).host && target.pathname !== new URL(url).pathname) {
-        teasers.add(target.pathname);
-        teaserLinks.push(el);
-      }
+      if (target.host !== new URL(url).host || target.pathname === new URL(url).pathname) return;
+      paths.add(target.pathname);
     } catch {
       // An address that does not parse leads nowhere
+      return;
     }
+    // A card is the widest box around the teaser that holds no other heading
+    let card = $(el);
+    while (card.parent().length > 0 && !card.parent().is('body, main') && card.parent().find('h1, h2, h3, h4').length <= 1) card = card.parent();
+    cards.add(card[0] as Element);
+    // Teasers in one flat list have no box: the paragraphs right after the heading are the teaser's
+    for (const line of card.nextUntil(':not(p)').toArray()) cards.add(line);
   });
-  const headings = $('h2, h3, h4').filter((_, el) => inMainContent($, el)).length;
-  return teasers.size >= MANY_TEASERS && teasers.size >= headings * TEASER_SHARE && (withOwnText || proseBeside($, teaserLinks) < OWN_PROSE);
+  return { paths, cards };
+}
+
+const FEW_TEASERS = 3;
+
+/** The cards of other pages on this one: their text is those pages' titles and first lines. None where one or two stand alone */
+export function teaserCards($: CheerioAPI, url: string): ReadonlySet<Element> {
+  const { paths, cards } = teasersOf($, url);
+  return paths.size >= FEW_TEASERS ? cards : new Set();
 }
 
 /**
@@ -147,16 +166,7 @@ export function listsOtherPages($: CheerioAPI, url: string, withOwnText = false)
  * landing page may link more headings than it has of its own, and still says
  * something itself.
  */
-function proseBeside($: CheerioAPI, teaserLinks: Element[]): number {
-  const cards = new Set<Element>();
-  for (const el of teaserLinks) {
-    // A card is the widest box around the teaser that holds no other heading
-    let card = $(el);
-    while (card.parent().length > 0 && !card.parent().is('body, main') && card.parent().find('h1, h2, h3, h4').length <= 1) card = card.parent();
-    cards.add(card[0] as Element);
-    // Teasers in one flat list have no box: the paragraphs right after the heading are the teaser's
-    for (const line of card.nextUntil(':not(p)').toArray()) cards.add(line);
-  }
+function proseBeside($: CheerioAPI, cards: ReadonlySet<Element>): number {
   return $('p')
     .toArray()
     .filter((el) => inMainContent($, el) && $(el).closest('a').length === 0 && ![el, ...$(el).parents().toArray()].some((box) => cards.has(box as Element)))
@@ -195,7 +205,8 @@ function runningWords($: CheerioAPI): number {
  * nowhere says it is one is the likeliest to name no author and no date.
  *
  * Legal texts, prices, tools, short page names (`/about`, `/alternatives`)
- * and the homepage are left out however much they say.
+ * and the homepage are left out however much they say, and so is a page whose
+ * own markup calls it a plain WebPage: length alone does not overrule it.
  */
 export function readsAsArticle($: CheerioAPI, url: string): boolean {
   if (isArticlePage($, url)) return true;
@@ -213,6 +224,7 @@ export function readsAsArticle($: CheerioAPI, url: string): boolean {
   if (section !== -1 && section < segments.length - 1) return runningWords($) >= 150;
 
   // A post's address says what it is about; one or two words name a section
+  if (topTypes($).has('WebPage')) return false;
   const slug = segments[segments.length - 1];
   if (slug.split(/[-_]+/).length < 3 && /^[\x00-\x7f]*$/.test(slug)) return false;
   return $('h2').length >= 3 && $('details, [aria-expanded]').length < MANY_FOLDS && runningWords($) >= 700;

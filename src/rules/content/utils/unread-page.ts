@@ -47,14 +47,19 @@ function sentencesIn(code: string): number {
   return total;
 }
 
+/** A template a script in the page fills with data: Kendo, Handlebars, Mustache. `text/template` is left out: every WooCommerce page carries some */
+const CLIENT_TEMPLATE = 'script[type*="kendo-t" i], script[type*="handlebars" i], script[type*="mustache" i], script[type*="x-tmpl" i], script[type="text/ng-template" i]';
+
 /**
  * Whether the page's text is in a script that writes it, not in the HTML: a
  * list of quotes in `var data = [...]` and a loop that appends them. Without a
- * render, such a page reads as empty to the audit and full to a visitor.
+ * render, such a page reads as empty to the audit and full to a visitor. A list
+ * filled from a template is the same: its HTML holds the filter above it.
  */
 export const textIsInScript = oncePerDocument(($: CheerioAPI): boolean => {
   const own = countWords(extractMainContent($));
   if (own >= LITTLE_TEXT) return false;
+  if ($(CLIENT_TEMPLATE).length > 0) return true;
   return $('body script:not([src])')
     .toArray()
     .some((script) => {

@@ -1,5 +1,5 @@
 import type { CheerioAPI } from 'cheerio';
-import type { AnyNode } from 'domhandler';
+import type { AnyNode, Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import {
@@ -12,7 +12,7 @@ import {
   readsAsEnglish,
   declaredLanguage,
 } from './utils/text-extractor.js';
-import { listsOtherPages } from './page-kind.js';
+import { listsOtherPages, teaserCards } from './page-kind.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { getKeywordWords } from './utils/stopwords.js';
 
@@ -106,11 +106,12 @@ function repeatedLabels($: CheerioAPI): Set<AnyNode> {
 const TEXT_BLOCK_WORDS = 15;
 
 /** The text of a listing outside its cards: the paragraphs a shop writes under its products */
-function textAboutTheList($: CheerioAPI): string {
+function textAboutTheList($: CheerioAPI, cards: ReadonlySet<Element>): string {
   return $('p, div, section')
     .toArray()
     .filter((el) => el.name === 'p' || $(el).find('p, div, ul, ol, table, section, article, h1, h2, h3, h4').length === 0)
     .filter((el) => inMainContent($, el) && $(el).closest('a, li, article, table').length === 0)
+    .filter((el) => ![el, ...$(el).parents().toArray()].some((box) => cards.has(box as Element)))
     // Beside one linked heading stand the first lines of the page it leads to
     .filter((el) => $(el).parent().find('h2 a, h3 a, h4 a, a h2, a h3, a h4').length !== 1)
     .map((el) => $(el).text())
@@ -145,12 +146,14 @@ export const keywordStuffingRule = defineRule({
 
     // Main content without URLs, whose domains tokenize into fragments like
     // "com"; without tables, where every ticked cell repeats "Included";
-    // without code; without the labels each card repeats; and without the
+    // without code; without the labels each card repeats and the titles of
+    // other pages, a list of yearly reports with one name; and without the
     // date and length a listing prints under each post
     // A list of guides to CSS says CSS in each title: there, only what is
     // written about the list is read
     const listing = listsOtherPages($, finalUrlOf(context), true);
-    const mainContent = stripUrls(listing ? textAboutTheList($) : mainContentWithout($, NOT_WRITING, repeatedLabels($)))
+    const cards = teaserCards($, finalUrlOf(context));
+    const mainContent = stripUrls(listing ? textAboutTheList($, cards) : mainContentWithout($, NOT_WRITING, [...repeatedLabels($), ...cards]))
       .replace(DATE_LINE, ' ')
       .replace(DURATION, ' ');
     const allWords = tokenize(mainContent);

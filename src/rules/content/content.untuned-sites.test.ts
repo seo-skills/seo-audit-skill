@@ -261,3 +261,49 @@ describe('against the rest of the crawl', () => {
     expect(await status('/short')).toBe('warn');
   });
 });
+
+describe('headers, templates and menus of a large public site', () => {
+  it('reads the header of a section, not the header of the site', () => {
+    const doc = (cls: string) => `<main><header class="${cls}"><h2>computed</h2><p>${prose(20)}</p><nav>${links(5)}</nav></header><p>${prose(30)}</p></main>`;
+    expect(words(doc('docs-reference-header'))).toBe(51);
+    expect(words(doc('site-header'))).toBe(30);
+    expect(words(`<main><article><header><code>linkedSignal options</code></header><p>${prose(30)}</p></article></main>`)).toBe(32);
+    expect(words(`<header><h1>Shop</h1><p>${prose(20)}</p></header><main><p>${prose(30)}</p></main>`)).toBe(30);
+    expect(words(`<main><header><a href="/">Logo</a>${links(5)}</header><p>${prose(30)}</p></main>`)).toBe(30);
+  });
+
+  it('does not call a list a script fills from a template thin', async () => {
+    const list = (script: string) => run(wordCountRule, `<h1>Activities</h1><p>We don't have any results</p>${script}`);
+    expect(await list('<script type="text/x-kendo-tmpl" id="t"><div>#: Title #</div></script>')).toMatchObject({ status: 'not-measured', reason: 'needs-render' });
+    // WooCommerce prints this one on every page
+    expect((await list('<script type="text/template" id="tmpl-variation-template"></script>')).status).toBe('fail');
+  });
+
+  it('tells a closed menu panel from hidden copy in the header', async () => {
+    const panel = (inside: string) => run(hiddenTextRule, `<header class="site-header"><div class="mega-menu-layout" style="display:none">${inside}</div></header>`);
+    expect((await panel(`<h2>Data at the organisation</h2><ul>${links(12, 'Dashboards')}</ul>`)).status).toBe('pass');
+    expect((await panel(`<p>${prose(40)}</p>${links(3)}`)).status).toBe('warn');
+    const title = `Sudan conflict and refugee crisis, ${prose(20)}`;
+    const cut = (shown: string) => run(hiddenTextRule, `<main><a href="/r"><span class="trimmed">${shown}</span><span style="display: none">${title}</span></a></main>`);
+    expect((await cut('Sudan conflict and refugee crisis...')).status).toBe('pass');
+    expect((await cut('Read more about our reports...')).status).toBe('warn');
+    expect((await run(hiddenTextRule, `<main><div style="display:none">${links(12, 'Dashboards')}</div></main>`)).status).toBe('warn');
+  });
+
+  it('does not take the titles of listed reports for stuffing', async () => {
+    const report = (i: number) => `<div class="item"><a href="/item/${i}"><h3>World health statistics ${letters(i)}q</h3></a><p>Health statistics of ${letters(i)}z</p></div>`;
+    const reports = Array.from({ length: 40 }, (_, i) => report(i)).join('');
+    const features = Array.from({ length: 50 }, (_, i) => `<h2>${letters(i)}p</h2>`).join('');
+    const publications = (text: string) => run(keywordStuffingRule, `<main><p>${text}</p>${features}<div>${reports}</div></main>`);
+    expect((await publications(prose(300))).status).toBe('pass');
+    expect((await publications(`${prose(250)} ${'World health statistics now. '.repeat(50)}`)).status).toBe('warn');
+  });
+
+  it('reads a description a shop prints twice once', async () => {
+    const text = 'There is a bud on this plant. To support its weight, the legs and trunk grow thick and strong. It will bloom into a large flower soon, when it lies in the sun.';
+    const extra = '<li>Seed</li><li>Overgrow</li>';
+    expect((await run(readingLevelRule, `<main><h1>Ivysaur</h1><p>${text}</p><ul>${extra}</ul><div id="tab-description"><p>${text}</p></div></main>`)).status).toBe('not-measured');
+    const more = 'The cat sat on the mat. The dog ran to the park. We like to play in the sun all day. '.repeat(1);
+    expect((await run(readingLevelRule, `<main><h1>Ivysaur</h1><p>${text}</p><p>${more}</p></main>`)).status).toBe('warn');
+  });
+});

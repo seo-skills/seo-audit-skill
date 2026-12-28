@@ -33,6 +33,8 @@ function contentLinks({ $, isInternalHost }: AuditContext, pageUrl: string, base
   $('body a[href]').each((_, el) => {
     const href = ($(el).attr('href') ?? '').trim();
     if (href.startsWith('#') || !inMainContent($, el)) return;
+    // The header of an article holds its share buttons and its category beside the first lines
+    if ($(el).closest('header').length > 0 && $(el).closest('p').length === 0) return;
     try {
       const target = new URL(href, baseUrl);
       if (target.protocol !== 'http:' && target.protocol !== 'https:') return;

@@ -26,13 +26,21 @@ const NOT_WRITING = 'pre, form, select, textarea, button';
 const HOLDS_BLOCKS = 'p, div, ul, ol, li, dl, dd, table, blockquote, section, article, h1, h2, h3, h4, h5, h6, pre, form';
 
 /** The blocks that end as sentences do, in the page's main content */
-function proseOf($: CheerioAPI): string {
+function proseBlocks($: CheerioAPI): string[] {
   return $('p, blockquote, dd, li, td, div, section')
     .toArray()
     .filter((el) => (el.name === 'p' || $(el).find(HOLDS_BLOCKS).length === 0) && inMainContent($, el) && $(el).closest(NOT_WRITING).length === 0)
     .map((el) => $(el).text().replace(/\s+/g, ' ').trim())
-    .filter((text) => /[.!?]["'”’)]*$/.test(text))
-    .join('\n');
+    .filter((text) => /[.!?]["'”’)]*$/.test(text));
+}
+
+/** A shop prints the same description beside the picture and in its tab: it is read once */
+const proseOf = ($: CheerioAPI): string => [...new Set(proseBlocks($))].join('\n');
+
+/** Words of the blocks that repeat an earlier one */
+function printedAgain($: CheerioAPI): number {
+  const blocks = proseBlocks($);
+  return tokenize(blocks.join('\n')).length - tokenize([...new Set(blocks)].join('\n')).length;
 }
 
 /**
@@ -114,7 +122,7 @@ export const readingLevelRule = defineRule({
     if (runsOn || proseWords.length > 0 || $('p, li').length > 0) {
       words = proseWords;
       // A few teasers on a listing do not speak for a page of labels
-      const half = allWords.length / 2;
+      const half = Math.max(0, allWords.length - printedAgain($)) / 2;
       if (words.length < Math.max(MIN_WORDS_FOR_CHECK, runsOn ? half : Math.min(half, ENOUGH_PROSE))) {
         return notMeasured(
           'content-reading-level',

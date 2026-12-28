@@ -1,5 +1,6 @@
 import type { AuditContext, RuleOptionValues } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured, readRuleOptions } from '../define-rule.js';
+import { textIsInScript } from './utils/unread-page.js';
 import {
   ELIGIBILITY_RULE_OPTIONS,
   eligibilityFrom,
@@ -66,6 +67,10 @@ export const duplicateNearRule = defineRule({
     const eligible = pageEligibility(site, url, eligibility);
     if (!eligible.eligible) {
       return notMeasured('content-duplicate-near', `Not compared: ${eligible.reason}`, undefined, 'not-compared');
+    }
+
+    if (textIsInScript(context.$)) {
+      return notMeasured('content-duplicate-near', "Not compared: a script writes this page's text, and pages are compared in the HTML", undefined, 'not-compared');
     }
 
     const self = site.pages!.get(site.normalize(url));

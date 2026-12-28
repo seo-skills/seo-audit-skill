@@ -252,6 +252,8 @@ export interface SitePageInfo {
    * characters of main content.
    */
   shingles?: Uint32Array;
+  /** The same without the text of `<pre>`, on a page with code samples that says enough beside them */
+  proseShingles?: Uint32Array;
   /** A later page of a series: `rel="prev"`, `/page/N`, `?page=N` and similar */
   isPaginated?: boolean;
   /**

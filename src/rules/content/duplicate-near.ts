@@ -2,12 +2,14 @@ import type { AuditContext, RuleOptionValues } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured, readRuleOptions } from '../define-rule.js';
 import { textIsInScript } from './utils/unread-page.js';
 import {
+  areAlternates,
   ELIGIBILITY_RULE_OPTIONS,
   eligibilityFrom,
   listedUrls,
   nearDuplicateAnalysis,
   pageEligibility,
 } from '../../site/groups.js';
+import { MIN_SHINGLES } from '../../site/near-duplicates.js';
 
 /** Similarity above which a page fails: near-duplicate content */
 const DUPLICATE_THRESHOLD = 0.8;
@@ -74,7 +76,7 @@ export const duplicateNearRule = defineRule({
     }
 
     const self = site.pages!.get(site.normalize(url));
-    if (!self?.shingles || self.shingles.length < 5) {
+    if (!self?.shingles || self.shingles.length < MIN_SHINGLES) {
       return pass('content-duplicate-near', 'Page has insufficient content for near-duplicate detection', {
         url,
         reason: 'skipped',
@@ -108,10 +110,20 @@ export const duplicateNearRule = defineRule({
     const language = (lang?: string) => lang?.trim().toLowerCase().split(/[-_]/)[0] || undefined;
     const own = language(self.lang);
     const other = highest && language(site.pages!.get(highest.url)?.lang);
-    const untranslated =
-      own && other && own !== other
-        ? `This page says it is in "${own}" and the other in "${other}", yet they share most of their text: translate the one that is not in its language. If both are meant to read the same, link them with hreflang or a canonical.`
+    const alternates = highest !== undefined && areAlternates(site, url, highest.url);
+    const mixed = own && other && own !== other;
+    const shared = `This page says it is in "${own}" and the other in "${other}", yet they share most of their text: translate the one that is not in its language.`;
+    const untranslated = mixed
+      ? alternates
+        ? shared
+        : `${shared} If both are meant to read the same, link them with hreflang or a canonical.`
+      : alternates
+        ? 'The two are linked with hreflang already. If they are for different languages, translate the one that is not in its language; versions of one language for different regions may share their text.'
         : undefined;
+    // Linked versions are swapped for each other in results, so they do not compete
+    const untranslatedImpact = alternates
+      ? `A search engine treats language versions whose main content is not translated as duplicates${mixed ? ', and a visitor who is sent to one reads a page in another language' : ''}`
+      : undefined;
 
     if (highest && highest.similarity > failAbove) {
       return fail(
@@ -119,7 +131,7 @@ export const duplicateNearRule = defineRule({
         `Near-duplicate content detected: ${Math.round(highest.similarity * 100)}% similar to ${highest.url}`,
         {
           ...details,
-          impact: 'Near-duplicate pages compete for the same queries, and a search engine may rank a different one than you intend',
+          impact: untranslatedImpact ?? 'Near-duplicate pages compete for the same queries, and a search engine may rank a different one than you intend',
           recommendation:
             untranslated ??
             'Consolidate similar pages, differentiate their content significantly, or use canonical tags to indicate the preferred version.',
@@ -133,7 +145,7 @@ export const duplicateNearRule = defineRule({
         `Similar content detected: ${Math.round(highest.similarity * 100)}% similar to ${highest.url}`,
         {
           ...details,
-          impact: 'Highly similar content may compete with itself in search rankings',
+          impact: untranslatedImpact ?? 'Highly similar content may compete with itself in search rankings',
           recommendation:
             untranslated ??
             'Review both pages and differentiate their content, titles, and meta descriptions to target different search intents.',

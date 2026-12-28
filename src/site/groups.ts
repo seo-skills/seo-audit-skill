@@ -11,7 +11,7 @@
 
 import type { RuleOptionSpec, RuleOptionValues, SiteContext, SitePageInfo } from '../types.js';
 import { landingKey, redirectsTo } from './redirect-aliases.js';
-import { findNearDuplicates, type NearDuplicateAnalysis } from './near-duplicates.js';
+import { findNearDuplicates, MIN_SHINGLES, type NearDuplicateAnalysis } from './near-duplicates.js';
 
 /** Which pages a duplicate check compares */
 export interface EligibilityOptions {
@@ -262,9 +262,9 @@ export function nearDuplicateAnalysis(
 
   const pages = [];
   for (const [url, info] of site.pages ?? []) {
-    if (!info.shingles || info.shingles.length < 5) continue;
+    if (!info.shingles || info.shingles.length < MIN_SHINGLES) continue;
     if (!pageEligibility(site, url, options).eligible) continue;
-    pages.push({ url, shingles: info.shingles });
+    pages.push({ url, shingles: info.shingles, ...(info.proseShingles && { prose: info.proseShingles }) });
   }
   const analysis = findNearDuplicates(pages, above);
   perSite.set(cacheKey, analysis);

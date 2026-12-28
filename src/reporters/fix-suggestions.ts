@@ -257,7 +257,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'content-title-pixel-width': 'Keep title under ~580px pixel width to avoid truncation in Google search results',
   'content-description-pixel-width': 'Keep meta description under ~920px pixel width to avoid truncation in search results',
   'content-duplicate-exact': 'Remove or consolidate pages with identical content; use canonical tags for intentional duplicates',
-  'content-duplicate-near': 'Differentiate pages with near-duplicate content; add unique value or consolidate with canonical tags',
+  'content-duplicate-near': 'Differentiate pages with near-duplicate content, or consolidate them with canonical tags; translate the main content of language versions that share it',
   'content-duplicate-h1': 'Give each page a unique H1 that reflects its specific topic',
   'content-title-same-as-description': 'Write a distinct meta description that expands on the title and encourages clicks',
   'content-mojibake': 'Re-save the page as UTF-8 and serve charset=utf-8 so curly quotes and accented letters are not shown corrupted',

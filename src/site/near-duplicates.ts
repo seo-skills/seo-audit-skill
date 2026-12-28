@@ -11,7 +11,8 @@
  * 3. A candidate whose signatures agree on fewer than 40% of positions is
  *    dropped: its similarity is far below either threshold.
  * 4. Every remaining candidate is confirmed with the exact Jaccard similarity
- *    of the two sorted trigram arrays. No verdict rests on an estimate.
+ *    of the two sorted trigram arrays. No verdict rests on an estimate. Where
+ *    a page holds code samples, the text without them has to be as similar.
  *
  * Pairs are counted and confirmed as they come, never collected: on a
  * template-heavy site nearly every pair of pages is similar, and 1,200 such
@@ -23,6 +24,8 @@
  * it could not compare, rather than run without bound.
  */
 
+/** A page with fewer trigrams than this is too short to compare */
+export const MIN_SHINGLES = 5;
 /** Words read from the start of the main content */
 const MAX_WORDS = 500;
 /** Signature length, as bands × rows */
@@ -121,6 +124,8 @@ function sameArray(a: Uint32Array, b: Uint32Array): boolean {
 export interface ShingledPage {
   url: string;
   shingles: Uint32Array;
+  /** The same without the code samples, on a page that has some and says enough beside them */
+  prose?: Uint32Array;
 }
 
 export interface SimilarPage {
@@ -238,7 +243,12 @@ export function findNearDuplicates(
     if (estimate(signatures[a], signatures[b]) < ESTIMATE_FLOOR) return true;
     const left = representatives[a];
     const right = representatives[b];
-    const similarity = jaccardSorted(left.page.shingles, right.page.shingles);
+    let similarity = jaccardSorted(left.page.shingles, right.page.shingles);
+    // Two endpoints of a reference share the samples of its template: what is
+    // written beside them has to be alike too
+    if (similarity > above && (left.page.prose || right.page.prose)) {
+      similarity = Math.min(similarity, jaccardSorted(left.page.prose ?? left.page.shingles, right.page.prose ?? right.page.shingles));
+    }
     if (similarity > above) {
       addGroup(left.outside, right.members, similarity);
       addGroup(right.outside, left.members, similarity);

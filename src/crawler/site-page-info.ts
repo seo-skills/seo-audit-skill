@@ -5,14 +5,14 @@ import type { FetchResult } from './fetcher.js';
 import type { AuditContext, NotHtmlAnswer, UrlObservation, SitePageInfo } from '../types.js';
 import { summarizeSchemaNodes } from '../rules/schema/utils.js';
 import { pageKindFrom } from '../rules/content/page-kind.js';
-import { extractMainContent, countWords } from '../rules/content/utils/text-extractor.js';
+import { extractMainContent, mainContentWithout, countWords } from '../rules/content/utils/text-extractor.js';
 import { stripUserinfo, baseUrlOf } from './url-filter.js';
 import { DOCUMENT_TITLE } from '../rules/document-title.js';
 import { visibleText } from '../rules/a11y/visible-text.js';
 import type { UrlInfo } from '../net/url-service.js';
 import { createHash } from 'node:crypto';
 import { readCanonical, isNoindex, isNofollow, isPaginatedPage } from '../pages/indexability.js';
-import { shingleText } from '../site/near-duplicates.js';
+import { MIN_SHINGLES, shingleText } from '../site/near-duplicates.js';
 import { bodyText as visibleBodyText } from '../rules/content/utils/visible-text.js';
 import { mainContentHash } from '../site/stable-text.js';
 import { fileSize } from './html-answer.js';
@@ -188,7 +188,12 @@ export function buildSitePageInfo(
   const bodyText = visibleBodyText($);
   if (bodyText.length >= 50) info.contentHash = createHash('md5').update(bodyText).digest('hex');
   const main = mainContent.replace(/\s+/g, ' ').trim();
-  if (main.length >= 100) info.shingles = shingleText(main);
+  if (main.length >= 100) {
+    info.shingles = shingleText(main);
+    // A page that is hardly more than code is compared by its code alone
+    const prose = $('pre').length > 0 ? shingleText(mainContentWithout($, 'pre')) : undefined;
+    if (prose && prose.length >= MIN_SHINGLES) info.proseShingles = prose;
+  }
   const mainHash = mainContentHash(main);
   if (mainHash) info.mainHash = mainHash;
   if (page.context.html) info.sizeBytes = Buffer.byteLength(page.context.html, 'utf8');

@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, fail } from '../define-rule.js';
 import type { Element } from 'domhandler';
-import { NOT_ON_PAGE, quoted } from './visible-text.js';
+import { NOT_ON_PAGE, hiddenByClass, quoted } from './visible-text.js';
 import { agree, counted } from '../count.js';
 
 /** Elements that are keyboard-focusable without needing a tabindex */
@@ -28,7 +28,7 @@ const OPENED_BY_SCRIPT = ['dialog', 'alertdialog', 'tooltip', 'menu', 'listbox',
  * control that announces nothing.
  *
  * Whether an element is on the page at all is for the stylesheet to say. A
- * closed dialog or panel, and a link that is itself `aria-hidden` (the `#`
+ * closed dialog or panel, a part whose class is `hidden`, and a link that is itself `aria-hidden` (the `#`
  * beside a heading), are therefore not measured without a render.
  */
 export const ariaHiddenFocusableRule = defineRule({
@@ -50,9 +50,12 @@ export const ariaHiddenFocusableRule = defineRule({
     const closedParts = [OPENED_BY_SCRIPT, ...closedBy].join(', ');
     // Nothing inside an inert, hidden or closed element, and no disabled control, takes focus.
     // A negative tabindex on the hidden element itself is the correct fix
+    // A window with its own close control is opened by a script, and closed while it is aria-hidden
+    const hasDismiss = (el: Element): boolean => $(el).find('[data-bs-dismiss], [data-dismiss]').length > 0;
     const takesFocus = (el: Element): boolean => {
       const tabindex = $(el).attr('tabindex');
       if ($(el).attr('disabled') !== undefined || $(el).closest(`[inert], ${NOT_ON_PAGE}`).length > 0) return false;
+      if (hiddenByClass($, el) === 'stated') return false;
       return tabindex === undefined || Number(tabindex) >= 0;
     };
 
@@ -64,6 +67,7 @@ export const ariaHiddenFocusableRule = defineRule({
       const $el = $(el);
       const tag = ((el as { tagName?: string }).tagName ?? '?').toLowerCase();
       if (tag === 'body') return;
+      const byClass = hiddenByClass($, el);
 
       const focusable = $el.find(NATIVELY_FOCUSABLE).filter((__, child) => takesFocus(child));
 
@@ -71,7 +75,7 @@ export const ariaHiddenFocusableRule = defineRule({
         undecided.push({ problem: 'focusable-itself', detail: `<${tag}> is itself a control` });
       }
       if (focusable.length > 0) {
-        ($el.closest(closedParts).length === 0 ? issues : undecided).push({
+        ($el.closest(closedParts).length === 0 && byClass === null && !hasDismiss(el) ? issues : undecided).push({
           problem: 'focusable-descendant',
           detail: `<${tag}> hides ${counted(focusable.length, 'focusable element')}`,
         });

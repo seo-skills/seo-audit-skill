@@ -1,5 +1,6 @@
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
+import { topLevelRules } from '../mobile/markup.js';
 
 /**
  * Characters that take part in text and draw nothing: zero-width spaces and
@@ -23,6 +24,46 @@ export function isInvisibleOnly(text: string): boolean {
 
 /** Off the page by its own markup, whatever the stylesheet says */
 export const NOT_ON_PAGE = '[hidden], dialog:not([open]), [style*="display:none" i], [style*="display: none" i]';
+
+/** Drawn for screen readers alone: the names Bootstrap, Tailwind CSS and WordPress give it */
+export const FOR_SCREEN_READERS = '.visually-hidden, .visuallyhidden, .sr-only, .screen-reader-text';
+
+/** Tailwind's `md:flex` and Bootstrap's `d-md-block`: a hidden element some screen or state does show */
+const SHOWN_SOMEWHERE = /(?:^|\s)(?:(?:[^\s:]+:)+!?(?:block|flex|grid|contents|table|flow-root|list-item|inline)(?:-\S+)?|d-(?:sm|md|lg|xl|xxl)-(?!none)\S+)(?=\s|$)/;
+
+const switchedOff = new WeakMap<CheerioAPI, Set<string>>();
+
+/** Class names the page's own `<style>` takes off the page for good: `.hidden{display:none!important}` */
+function offByCss($: CheerioAPI): Set<string> {
+  let names = switchedOff.get($);
+  if (!names) {
+    names = new Set();
+    for (const { selectors, body } of topLevelRules($('style').toArray().map((el) => $(el).text()).join('\n'))) {
+      if (!/(?:^|;)\s*display\s*:\s*none\s*!important/i.test(body)) continue;
+      for (const selector of selectors) if (/^\.[\w-]+$/.test(selector)) names.add(selector.slice(1));
+    }
+    switchedOff.set($, names);
+  }
+  return names;
+}
+
+/**
+ * Whether a class name takes the element, or what is around it, off the page:
+ * `stated` when the page's own CSS says so, `named` for `hidden` and `d-none`
+ * alone, whose stylesheet is not read. One that another class shows on some
+ * screen (`hidden md:flex`) is on the page.
+ */
+export function hiddenByClass($: CheerioAPI, el: Element): 'stated' | 'named' | null {
+  const off = offByCss($);
+  let named = false;
+  for (const node of [el, ...$(el).parents().toArray()]) {
+    const classes = node.attribs['class'] ?? '';
+    const names = classes.split(/\s+/);
+    if (names.some((name) => off.has(name))) return 'stated';
+    if ((names.includes('hidden') || names.includes('d-none')) && !SHOWN_SOMEWHERE.test(classes)) named = true;
+  }
+  return named ? 'named' : null;
+}
 
 /**
  * The text of an element a screen reader reads: what `aria-hidden="true"`

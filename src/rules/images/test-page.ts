@@ -17,12 +17,12 @@ export function document(body: string, head = '', url = `${SITE}/`): AuditContex
   return createAuditContext(url, { html, $: load(html), headers: {}, statusCode: 200, responseTime: 10 });
 }
 
-/** Its image files answer as `answers` says by the end of their address, the others with 1 KB */
+/** Its image files answer as `answers` says by the end of their address, the others with 20 KB, a small photo: a file worth converting, and none too heavy */
 export function page(body: string, answers: Record<string, Answer> = {}, head = '', at?: string): AuditContext {
   const context = document(body, head, at);
   const answer = (url: string): UrlInfo => {
     const own = Object.entries(answers).find(([end]) => url.endsWith(end));
-    const given = own ? own[1] : KB;
+    const given = own ? own[1] : 20 * KB;
     const status = given !== null && typeof given === 'object' ? given.status : 200;
     return { url, status, verdict: status === 200 ? 'ok' : status === 404 ? 'broken' : 'unverified', contentLength: typeof given === 'number' ? given : null } as UrlInfo;
   };

@@ -38,6 +38,7 @@ export const SITE_FIELDS = [
 
 /** Rules known to read one of {@link SITE_FIELDS}: not tried during the crawl */
 export const SITE_RULES: ReadonlySet<string> = new Set<string>([
+  'a11y-identical-links-purpose',
   'content-duplicate-description',
   'content-duplicate-exact',
   'content-duplicate-h1',

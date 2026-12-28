@@ -46,6 +46,16 @@ describe('grouped axe rules', () => {
     expect((await rule('tables').run(context)).status).toBe('pass');
   });
 
+  it('says nothing of a <blink> with nothing in it, and does of one with text', async () => {
+    const media = async (html: string) => {
+      const context = createTestContext(html);
+      context.probes = { axe: { version: '4.14.1', violations: [violation('blink')] } };
+      return (await rule('media').run(context)).status;
+    };
+    expect(await media('<blink class="spacer-gif"></blink>')).toBe('pass');
+    expect(await media('<blink class="spacer-gif"></blink><blink>Sale</blink>')).toBe('fail');
+  });
+
   it('leave violations a static rule answers to that rule', async () => {
     expect(AXE_STATIC_EQUIVALENTS['image-alt']).toBe('images-alt-present');
     const result = await rule('other').run(rendered([violation('image-alt'), violation('color-contrast')]));

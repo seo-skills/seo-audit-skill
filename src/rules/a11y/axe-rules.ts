@@ -296,6 +296,14 @@ export function withAxeVerdict(rule: AuditRule): AuditRule {
   return wrapped;
 }
 
+/** `<blink>` and `<marquee>` move what they hold: with nothing in any of them on the page, nothing moves */
+function movesNothing({ rendered$, $ }: AuditContext, axeId: string): boolean {
+  if (axeId !== 'blink' && axeId !== 'marquee') return false;
+  const page = rendered$ ?? $;
+  const found = page(axeId).toArray();
+  return found.length > 0 && found.every((el) => page(el).text().trim() === '' && page(el).children().length === 0);
+}
+
 function groupRule(group: (typeof GROUPS)[number]): AuditRule {
   const id = `a11y-axe-${group.key}`;
   const rule: AuditRule = defineRule({
@@ -323,7 +331,7 @@ function groupRule(group: (typeof GROUPS)[number]): AuditRule {
       }
       const disabled = new Set(readRuleOptions(rule, options).disable_axe_rules as string[]);
       const mine = axe.violations.filter((v) => {
-        if (disabled.has(v.id) || AXE_STATIC_EQUIVALENTS[v.id]) return false;
+        if (disabled.has(v.id) || AXE_STATIC_EQUIVALENTS[v.id] || movesNothing(context, v.id)) return false;
         return group.key === 'other' ? !GROUPED.has(v.id) : group.ids.includes(v.id);
       });
       const alsoStatic = axe.violations.filter(

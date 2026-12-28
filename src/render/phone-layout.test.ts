@@ -38,9 +38,10 @@ const PAGES: Record<string, string> = {
   // The same 16px text and 30px icon links side by side, once with a
   // device-width viewport and once without
   '/fits': page(`<p>${TEXT}</p>${ICONS}`, DEVICE_WIDTH),
-  // A skip link and the radio inputs behind colour swatches, hidden from sight at 1x1 px beside a real link
+  // Skip links (one a pixel wide and a line high) and the radio inputs behind colour swatches, hidden from sight beside a real link
   '/hidden-targets': page(
     `<a href="#main" style="position:absolute;clip:rect(1px,1px,1px,1px);width:1px;height:1px;overflow:hidden">Skip to content</a>
+     <a href="#topics" style="left:-999px;position:absolute;width:1px;height:1px;min-height:20px;overflow:hidden">Jump to all topics</a>
      <input type="radio" name="colour" aria-label="Red" style="position:absolute;width:1px;height:1px;margin:0"><input type="radio" name="colour" aria-label="Blue" style="position:absolute;width:1px;height:1px;margin:0">
      ${ICONS}<p>${TEXT}</p>`,
     DEVICE_WIDTH

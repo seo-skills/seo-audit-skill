@@ -3,7 +3,7 @@
  * written on, shortened. Beside each is the case it must not hide.
  */
 import { describe, expect, it } from 'vitest';
-import { judge, page } from './test-page.js';
+import { KB, judge, page } from './test-page.js';
 
 const result = (rule: string, body: string) => judge(rule, page(body));
 const FILL = ['a', 'b', 'c'].map((name) => `<img src="/${name}.jpg" alt="Product ${name}" width="300" height="300">`).join('');
@@ -55,6 +55,48 @@ describe('images-dimensions', () => {
     ['a plain link around it', '<a class="listing-product__image-link"><img class="listing-image" src="/a.jpg" alt="Sofa"></a>', 'warn'],
   ])('%s', async (_what, body, status) => {
     expect((await result('images-dimensions', body)).status).toBe(status);
+  });
+});
+
+describe('an address the page uses more than once', () => {
+  it('is judged tag by tag for its dimensions', async () => {
+    const logo = '<img src="/logo.svg" width="32" height="32" alt="">';
+    const { status, details } = await result('images-dimensions', `${logo}${logo}<img src="/logo.svg" alt="Firefox">`);
+    expect(status).toBe('warn');
+    expect(details).toMatchObject({ issueCount: 1, missingBothCount: 1, totalImages: 3 });
+    expect((await result('images-dimensions', logo + logo)).status).toBe('pass');
+  });
+});
+
+describe('images-figure-captions', () => {
+  it.each([
+    ['an image that says what it shows', '<figure><img src="/a.jpg" alt="Person with a laptop bag."></figure>', 'pass'],
+    ['an avatar that is no figure', '<figure role="presentation" class="bio-image"><a href="/author/v"><img src="/v.jpg" alt=""></a></figure>', 'pass'],
+    ['a figure nothing describes', '<figure><img src="/a.jpg"></figure>', 'warn'],
+    ['one image of two described', '<figure><img src="/a.jpg" alt="Sofa"><img src="/b.jpg" alt=""></figure>', 'warn'],
+  ])('%s', async (_what, body, status) => {
+    expect((await result('images-figure-captions', body)).status).toBe(status);
+  });
+});
+
+describe('images-modern-format, by what the server answers', () => {
+  const COVER = '<img src="https://img.kitapyurdu.com/v1/getImage/fn:12026219/wh:7dcb1aeb6" alt="Kitap">';
+  const sent = async (contentType: string | null, bytes: number, body = COVER) => {
+    const context = page(body, { '': bytes });
+    for (const answer of context.imageCheck!.results.values()) answer.contentType = contentType;
+    return judge('images-modern-format', context);
+  };
+
+  it('reads the format of an address without an extension', async () => {
+    expect((await sent('image/png', 40 * KB)).status).toBe('warn');
+    expect((await sent('image/webp', 40 * KB)).status).toBe('pass');
+    expect(await sent(null, 40 * KB)).toMatchObject({ status: 'not-measured', details: { unknownFormatCount: 1 } });
+  });
+
+  it('leaves out a file too small to gain from a conversion, and counts it', async () => {
+    const icon = '<img src="/firefox-enterprise-64.png" alt="Firefox">';
+    expect(await sent('image/png', 2552, icon)).toMatchObject({ status: 'pass', details: { smallLegacyCount: 1 } });
+    expect((await sent('image/png', 8 * KB, icon)).status).toBe('warn');
   });
 });
 

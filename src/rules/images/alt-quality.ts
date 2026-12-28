@@ -66,6 +66,7 @@ function isOnlyGeneric(words: string[]): boolean {
 const FILE_NAME = [
   /[\p{L}\p{N})\]_-]\.(?:png|jpe?g|webp|gif|svg|avif|bmp|tiff?|heic)$/iu,
   /^(img|dsc|pic|photo|image|screenshot)[_-]?\d+/i,
+  /^_?(?:[a-z]{2,4})_\d{4,}$/i, // FLB_4394, _MG_0127
   /^(?:screen ?shot|ekran (?:resmi|görüntüsü|alıntısı)|bildschirm\u00ad?foto)[\s_-]+\d/i,
   /^adsız tasarım(?:[\s_-]*\(?\d+\)?)*$/i,
 ];

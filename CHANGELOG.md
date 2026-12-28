@@ -2294,6 +2294,10 @@ scoring model stays 11.
 - **`technical-404-page` says where a missing page is sent.** When it redirects to a
   sign-in page that answers 200, the text names that page, and the advice is to answer 404,
   not only to design a custom page.
+- **`technical-consent-mode` takes no code sample for a Google tag.** An article that shows a
+  `gtag(` call, repeated in the data the framework ships with the page, was asked for a consent
+  update. A call counts only in a script that runs; tag addresses and IDs count anywhere, as before.
+  On one live site 2 of 3 warnings were such articles.
 
 ### Security
 

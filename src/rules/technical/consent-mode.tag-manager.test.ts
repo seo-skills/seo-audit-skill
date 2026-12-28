@@ -39,6 +39,18 @@ describe('technical-consent-mode and Tag Manager', () => {
     expect((await run(hints, `<button onclick="gtag('event','x')">Buy</button>`)).status).toBe('warn');
   });
 
+  it('takes no code sample of an article, repeated in the page data, for a tag', async () => {
+    const sample = "gtag('event', 'form_shown', { type: 'login' });";
+    const article = `<pre><code>${sample}</code></pre>`;
+    const next = (text: string) => `<script>self.__next_f.push([1,${JSON.stringify(text)}])</script>`;
+    for (const data of [next(sample), `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ sample })}</script>`]) {
+      expect(await run('', article + data)).toMatchObject({ status: 'pass', message: 'No Google tag found' });
+      expect((await run(`<script>${sample}</script>`, article + data)).status).toBe('warn');
+    }
+    // A tag the framework adds from that data is still seen by its address or ID
+    expect((await run('', next('https://www.googletagmanager.com/gtag/js?id=G-ABCDEF1234'))).status).toBe('warn');
+  });
+
   it('sees a container named in a data attribute (mozilla.org)', async () => {
     const page = (attributes: string) => createTestContext(`<html ${attributes}><head><script src="/media/js/gtm-snippet.js"></script></head><body></body></html>`);
     const one = page('data-gtm-container-id="GTM-MW3R8V"');

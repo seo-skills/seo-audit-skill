@@ -2,7 +2,9 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { renderedGoogleTags, tagCode, tagIdsInData } from './google-tags.js';
 
-const GOOGLE_TAG = /googletagmanager\.com|google-analytics\.com|gtag\s*\(|\bG-[A-Z0-9]{8,}\b|\bUA-\d+-\d+\b/;
+const GOOGLE_TAG = /googletagmanager\.com|google-analytics\.com|\bG-[A-Z0-9]{8,}\b|\bUA-\d+-\d+\b/;
+/** A call of the tag's function: a sign of a tag only in code that runs */
+const TAG_CALL = /gtag\s*\(/;
 /** A Tag Manager container: consent is usually set inside it, by its settings or a consent tag, where the page does not show it */
 const TAG_MANAGER = /googletagmanager\.com\/(?:gtm\.js|ns\.html)|\bGTM-[A-Z0-9]{4,}\b/;
 /** A Google tag the page configures itself, outside any container */
@@ -23,7 +25,7 @@ export const consentModeRule = defineRule({
   weight: 3,
   run: (context: AuditContext) => {
     const code = tagCode(context.$);
-    if (!GOOGLE_TAG.test(code) && !TAG_MANAGER.test(code)) {
+    if (!GOOGLE_TAG.test(code) && !TAG_MANAGER.test(code) && !TAG_CALL.test(tagCode(context.$, { calledOnly: true }))) {
       const added = [...renderedGoogleTags(context), ...tagIdsInData(context.$)];
       if (added.length > 0) {
         if (CONSENT.test(`${context.html}\n${context.renderedHtml ?? ''}`)) {

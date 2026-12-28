@@ -245,7 +245,10 @@ export const fontLoadingRule = defineRule({
     if (optimizations.length === 0) optimizations.push('only icon fonts, which need no display value');
 
     // Without a render, fonts a stylesheet of the site declares are unknown: say so
-    const unread = loaded ? 0 : $('link[rel="stylesheet"][href]').length - analysis.googleFontsLinks.length;
+    const unread = loaded ? 0 : new Set(
+      $('link[rel="stylesheet"][href]').map((_, el) => $(el).attr('href')).get()
+        .filter((href) => !analysis.googleFontsLinks.some((link) => link.href === href))
+    ).size;
     if (unread > 0) {
       return pass(
         'perf-font-loading',

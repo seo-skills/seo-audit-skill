@@ -223,7 +223,7 @@ describe('perf-font-loading beside stylesheets it did not read', () => {
   const google = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans&display=swap">';
 
   it('says how many it did not read without a render', async () => {
-    const result = await fontLoadingRule.run(createTestContext(`${google}<link rel="stylesheet" href="/main.css">`));
+    const result = await fontLoadingRule.run(createTestContext(`${google}${'<link rel="stylesheet" href="/main.css">'.repeat(2)}`));
     expect(result.status).toBe('pass');
     expect(result.message).toContain('1 other external stylesheet was not read');
     expect((await fontLoadingRule.run(createTestContext(google))).message).toContain('Font loading is optimized');

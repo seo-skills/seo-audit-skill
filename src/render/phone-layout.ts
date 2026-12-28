@@ -40,6 +40,13 @@ export const LEGIBLE_TEXT_SHARE = 0.6;
  */
 export const MIN_TARGET_PX = 24;
 
+/**
+ * Letters of plain text a line of links needs around them to be a sentence
+ * when the text is in elements of its own, as page builders write it. The
+ * separators, badges and short labels of a menu stay under it.
+ */
+const SENTENCE_LETTERS = 20;
+
 /** Visible text nodes sampled, in document order */
 const TEXT_SAMPLE = 400;
 /** Interactive elements measured */
@@ -214,14 +221,40 @@ export const TAP_TARGET_PROBE: RenderProbe = {
   ${ZOOM}
   const MIN = ${MIN_TARGET_PX};
   const selector = 'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="menuitem"]';
-  // 2.5.8's inline exception: a link inside a sentence is sized by the text
+  // The text a line of links runs in, outside its links and controls
+  const lineText = (node) => {
+    let text = '';
+    for (const child of node.childNodes) {
+      if (child.nodeType === 3) text += child.nodeValue;
+      else if (child.nodeType === 1 && !child.matches(selector) && getComputedStyle(child).display === 'inline') text += lineText(child);
+    }
+    return text;
+  };
+  // 2.5.8's inline exception: a link inside a sentence is sized by the text.
+  // The text can be beside it, or in inline elements of the same line
   const inSentence = (el) => {
     const parent = el.parentElement;
     if (!parent) return false;
     for (const child of parent.childNodes) {
       if (child.nodeType === 3 && child.nodeValue.trim()) return true;
     }
-    return false;
+    if (el.closest('nav, [role="navigation"]')) return false;
+    let line = parent;
+    while (line.parentElement && getComputedStyle(line).display === 'inline') line = line.parentElement;
+    return (lineText(line).match(/\\p{L}/gu) || []).length >= ${SENTENCE_LETTERS};
+  };
+  // A click on its label sets a checkbox or radio button: the larger of the
+  // two is what a finger has to meet
+  const tapBox = (el, own) => {
+    if (!el.matches('input[type="checkbox"], input[type="radio"]')) return own;
+    let best = own;
+    for (const label of el.labels || []) {
+      const style = getComputedStyle(label);
+      if (style.visibility !== 'visible' || style.pointerEvents === 'none') continue;
+      const box = label.getBoundingClientRect();
+      if (Math.min(box.width, box.height) > Math.min(best.width, best.height)) best = box;
+    }
+    return best;
   };
   const targets = [];
   for (const el of document.querySelectorAll(selector)) {
@@ -237,8 +270,9 @@ export const TAP_TARGET_PROBE: RenderProbe = {
     if ((rect.width <= 2 && rect.height <= 2) || (clips && (rect.width <= 2 || rect.height <= 2)) || (/^(absolute|fixed)$/.test(style.position) && /^rect[(][01](px)?,? [01](px)?,? [01](px)?,? [01](px)?[)]$/.test(style.clip)) || /^inset[(](50|100)%[)]$/.test(style.clipPath)) continue;
     if (style.display === 'inline' && inSentence(el)) continue;
     // As displayed: a zoomed-out page shows every target smaller
-    const box = { left: rect.left * zoom, top: rect.top * zoom, right: rect.right * zoom, bottom: rect.bottom * zoom, width: rect.width * zoom, height: rect.height * zoom };
-    targets.push({ el, box, small: box.width < MIN || box.height < MIN });
+    const shown = (r) => ({ left: r.left * zoom, top: r.top * zoom, right: r.right * zoom, bottom: r.bottom * zoom, width: r.width * zoom, height: r.height * zoom });
+    const box = shown(tapBox(el, rect));
+    targets.push({ el, box, own: shown(rect), small: box.width < MIN || box.height < MIN });
   }
   const distanceToBox = (x, y, box) => Math.hypot(Math.max(box.left - x, 0, x - box.right), Math.max(box.top - y, 0, y - box.bottom));
   const out = { checked: targets.length, undersized: 0, crowded: 0, examples: [], zoom: Math.round(zoom * 1000) / 1000 };
@@ -250,8 +284,8 @@ export const TAP_TARGET_PROBE: RenderProbe = {
     const crowded = targets.some((o) => {
       if (o === t || o.el.contains(t.el) || t.el.contains(o.el)) return false;
       // Its circle touches the other target, or the other's circle
-      if (distanceToBox(x, y, o.box) < MIN / 2) return true;
-      return o.small && Math.hypot(x - (o.box.left + o.box.width / 2), y - (o.box.top + o.box.height / 2)) < MIN;
+      if (distanceToBox(x, y, o.own) < MIN / 2) return true;
+      return o.small && Math.hypot(x - (o.own.left + o.own.width / 2), y - (o.own.top + o.own.height / 2)) < MIN;
     });
     if (!crowded) continue;
     out.crowded++;

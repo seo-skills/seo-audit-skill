@@ -46,6 +46,23 @@ const PAGES: Record<string, string> = {
      ${ICONS}<p>${TEXT}</p>`,
     DEVICE_WIDTH
   ),
+  // Links in a sentence a page builder wrote in elements of its own, and a
+  // checkbox in a label a finger can meet
+  '/built': page(
+    `<p style="margin:0"><span>From co-founding a workshop </span><a href="/a">Alpha</a><span> and co-founding </span><b><a href="/b">Beta</a></b><span>, he wrote on.</span></p>
+     <label style="display:block;height:44px;margin:0"><input type="checkbox" style="width:16px;height:16px;margin:0"> <span>Remember me</span></label><button style="height:30px">Send</button>`,
+    DEVICE_WIDTH
+  ),
+  // The same small targets without either: a line of links, and a checkbox whose label is as small
+  '/crowded': page(
+    `<div style="line-height:18px"><a href="/a">Alpha</a><span> | </span><a href="/b">Beta</a><span> New </span><a href="/c">Gamma</a></div>
+     <div style="line-height:18px"><a href="/d">Delta</a></div>`,
+    DEVICE_WIDTH
+  ),
+  '/checkbox': page(
+    `<label for="c" style="font-size:12px;line-height:16px">Yes</label><div style="display:flex"><input id="c" type="checkbox" style="width:16px;height:16px;margin:0"><button style="width:16px;height:16px;padding:0">x</button></div>`,
+    DEVICE_WIDTH
+  ),
   '/no-viewport': page(`<p>${TEXT}</p>${ICONS}`),
   // No viewport, and content wider than the 980px layout
   '/no-viewport-wide': page(`<p>${TEXT}</p><div style="width:1200px;height:20px">wide</div>`),
@@ -116,6 +133,17 @@ describe.skipIf(!available)('the phone-layout probes', () => {
   it('do not count what is hidden from sight as a tap target', async () => {
     const result = await phoneAudit('/hidden-targets');
     expect(find(result, 'a11y-touch-targets')).toMatchObject({ status: 'pass', details: { checked: 2 } });
+  });
+
+  it('exempt links in a sentence of elements, and measure a checkbox with its label', async () => {
+    expect(find(await phoneAudit('/built'), 'a11y-touch-targets')).toMatchObject({ status: 'pass', details: { checked: 2, undersized: 0 } });
+  });
+
+  it('report a line of small links, and a checkbox whose label is small too', async () => {
+    expect(find(await phoneAudit('/crowded'), 'a11y-touch-targets')).toMatchObject({ status: 'fail', details: { checked: 4 } });
+    const checkbox = find(await phoneAudit('/checkbox'), 'a11y-touch-targets');
+    expect(checkbox.status).toBe('fail');
+    expect(checkbox.message).toContain('#c');
   });
 
   it('measure a page without a device-width viewport as the phone shows it, zoomed out', async () => {

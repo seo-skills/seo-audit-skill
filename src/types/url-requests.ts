@@ -154,6 +154,8 @@ export interface UrlRequester {
   isOwn(url: string): boolean;
   /** A status check: HEAD, confirmed with GET when HEAD fails */
   status(url: string, signal?: AbortSignal): Promise<UrlInfo>;
+  /** A status check whose first one got no answer, or a 500, 502 or 504, made once more */
+  statusAgain(url: string, signal?: AbortSignal): Promise<UrlInfo>;
   /** What one exact URL answers first, without following a redirect */
   firstHop(url: string, signal?: AbortSignal, beforeFallback?: () => Promise<void>): Promise<UrlInfo>;
   /** What this run already learned about a URL, asking nothing */

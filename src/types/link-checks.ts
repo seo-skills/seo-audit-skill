@@ -11,6 +11,8 @@ export interface ExternalLinkCheck {
   results: Map<string, UrlInfo>;
   /** Targets the budget did not reach: never counted either way */
   notChecked: Set<string>;
+  /** Those of `notChecked` the time limit left out; the rest were over the number one run checks */
+  outOfTime?: ReadonlySet<string>;
   /** Target URL to the pages that link to it, in page order */
   linkedFrom: Map<string, string[]>;
 }

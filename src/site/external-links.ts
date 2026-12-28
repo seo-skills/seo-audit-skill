@@ -7,7 +7,7 @@
  * broken targets with the pages that link to them.
  */
 import type { ExternalLinkCheck, ExternalLinksExtras, LinkInfo, UrlInfo, UrlRequester } from '../types.js';
-import { RequestAbandonedError } from '../net/url-service.js';
+import { PASSING_ERRORS, RequestAbandonedError } from '../net/url-service.js';
 
 export type { ExternalLinksExtras } from '../types.js';
 
@@ -47,7 +47,8 @@ export function externalTarget(href: string): string | null {
  *
  * Targets linked from the most pages go first, so a budget that runs out
  * leaves the least-linked ones unchecked. A target the budget did not reach
- * is listed as not checked; it never makes a page pass or warn.
+ * is listed as not checked; it never makes a page pass or warn. One that
+ * answered 500, 502 or 504 is asked once more after the others.
  */
 export async function checkExternalLinks(
   service: UrlRequester,
@@ -73,6 +74,7 @@ export async function checkExternalLinks(
   );
   const toCheck = targets.slice(0, budget.maxUrls);
   const notChecked = new Set(targets.slice(budget.maxUrls));
+  const outOfTime = new Set<string>();
   const results = new Map<string, UrlInfo>();
   if (toCheck.length > 0) onStart?.(toCheck.length, () => results.size);
 
@@ -86,17 +88,31 @@ export async function checkExternalLinks(
         } catch (error) {
           if (!(error instanceof RequestAbandonedError)) throw error;
           notChecked.add(target);
+          outOfTime.add(target);
+        }
+      })
+    );
+    const failing = [...results].filter(([, info]) => PASSING_ERRORS.has(info.status)).map(([target]) => target);
+    await Promise.all(
+      failing.map(async (target) => {
+        try {
+          results.set(target, await service.statusAgain(target, stop.signal));
+        } catch (error) {
+          // Out of time: its first answer stands
+          if (!(error instanceof RequestAbandonedError)) throw error;
         }
       })
     );
   } finally {
     clearTimeout(timer);
   }
-  return { enabled: true, results, notChecked, linkedFrom };
+  return { enabled: true, results, notChecked, outOfTime, linkedFrom };
 }
 
 /** Why a target could not be verified, in words a report can show */
-export function unverifiedReason(info: UrlInfo): string {
+export function unverifiedReason(info: Pick<UrlInfo, 'status' | 'failure' | 'rateLimited'>): string {
+  // A 503 says the server is unavailable, not that it counted requests
+  if (info.status === 503) return 'unavailable (HTTP 503)';
   if (info.rateLimited) return `rate-limited (HTTP ${info.status})`;
   if (info.status) return `refused (HTTP ${info.status})`;
   if (info.failure === 'timeout') return 'timed out';
@@ -108,9 +124,17 @@ export function unverifiedReason(info: UrlInfo): string {
   return 'no response';
 }
 
+/** Why a target of an external link was left out, in words a report can show */
+export function notCheckedReason(check: ExternalLinkCheck, target: string): string {
+  if (!check.enabled) return 'not asked: external link checks are turned off';
+  if (check.outOfTime?.has(target)) return 'not asked: the time limit of the external link checks came first (max_seconds)';
+  if (check.notChecked.has(target)) return 'not asked: more external links than one run checks (max_urls)';
+  return 'not asked in this run';
+}
+
 /** What a broken target answered */
-export function brokenReason(info: UrlInfo): string {
-  if (info.status) return `HTTP ${info.status}`;
+export function brokenReason(info: Pick<UrlInfo, 'status' | 'failure'>): string {
+  if (info.status) return info.status >= 500 ? `HTTP ${info.status} (server error)` : `HTTP ${info.status}`;
   if (info.failure === 'dns') return 'domain does not resolve';
   if (info.failure === 'refused') return 'connection refused';
   return 'no response';

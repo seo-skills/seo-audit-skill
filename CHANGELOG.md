@@ -2213,6 +2213,17 @@ scoring model stays 11.
 - **A misspelt `http(s)` (`ttps://`, `httpshttps://`) is called a misspelling, by
   `links-invalid` only.** `links-non-http-protocol` said that browsers hand such a link to
   another program. Both of its findings on one live site were misspellings.
+- **`links-external-redirect` no longer offers an address that is not the link's new one.**
+  Permanent share addresses (`youtu.be`, `wa.me`, `doi.org` and six more hosts) stay as they
+  are; general shorteners still count. An error page or a bot check a link ended at is listed
+  in `errorPageRedirects`, not offered as the address to link to. A share button that carries
+  the page's address without its query is known as one. On four live sites 150 of the listed
+  redirects were share addresses or error pages; 116 pages had no other finding.
+- **A HEAD that is redirected to an error page is confirmed with a GET,** whose answer counts:
+  some servers refuse only the HEAD that way.
+- **`links-external-valid` asks a link that answered 500, 502 or 504 once more** after the
+  other links, and the second answer counts. A 5xx that stays is called a server error; the
+  advice said that the page no longer exists.
 
 ### Security
 

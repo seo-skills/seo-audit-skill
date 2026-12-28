@@ -3,11 +3,21 @@ import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { urlServiceFor } from '../../net/url-service.js';
 import { SINGLE_PAGE_BUDGET_MS, checkExternalLinks, externalTarget } from '../../site/external-links.js';
 import { finalUrlOf, stripUserinfo } from '../../crawler/url-filter.js';
+import { endsAtErrorPage } from '../../net/error-destination.js';
 import { agree, counted } from '../count.js';
 import { isSignInUrl } from '../visitor-url.js';
 import { addsLanguage } from '../language-redirect.js';
 
 const ID = 'links-external-redirect';
+
+/**
+ * Hosts whose addresses are made to be shared and kept: the service gives them
+ * out, and says that they stay. General shorteners (bit.ly) are left out: where
+ * their owner points them does change.
+ */
+const SHARE_HOSTS = new Set(['youtu.be', 'wa.me', 'm.me', 'doi.org', 'dx.doi.org', 'hdl.handle.net', 'join.slack.com', 'discord.gg', 'maps.app.goo.gl']);
+
+const isShareAddress = (url: string): boolean => SHARE_HOSTS.has(new URL(url).hostname.replace(/^www\./, ''));
 
 /** Whether a URL's query holds another URL, spelled with or without percent-encoding */
 function carries(url: string, other: string): boolean {
@@ -27,7 +37,9 @@ function carries(url: string, other: string): boolean {
  */
 function endsForThisVisit(from: string, to: string, pageUrl: string): boolean {
   if (isSignInUrl(to) && !isSignInUrl(from)) return true;
-  if (carries(from, pageUrl) && carries(to, pageUrl)) return true;
+  // A share button carries the page's address without what a visit added (`?ref=menu`)
+  const page = pageUrl.split(/[?#]/)[0];
+  if (carries(from, page) && carries(to, page)) return true;
   const [asked, ended] = [new URL(from), new URL(to)];
   if (asked.origin !== ended.origin || asked.pathname !== ended.pathname || asked.searchParams.size >= ended.searchParams.size) return false;
   return [...asked.searchParams].every(([name, value]) => ended.searchParams.getAll(name).includes(value));
@@ -85,6 +97,8 @@ export const externalRedirectRule = defineRule({
     const redirecting: Array<{ url: string; finalUrl: string; status: number }> = [];
     let checked = 0;
     let forThisVisit = 0;
+    let shareAddresses = 0;
+    const toErrorPage: Array<{ url: string; finalUrl: string }> = [];
     const toLanguage: Array<{ url: string; finalUrl: string }> = [];
     let notChecked = 0;
     for (const target of targets) {
@@ -97,7 +111,9 @@ export const externalRedirectRule = defineRule({
         // ends on the same address without it
         const from = stripUserinfo(target);
         const to = stripUserinfo(info.finalUrl);
-        if (to !== from && endsForThisVisit(from, to, finalUrlOf(context))) forThisVisit++;
+        if (to !== from && isShareAddress(from)) shareAddresses++;
+        else if (endsAtErrorPage(from, to)) toErrorPage.push({ url: from, finalUrl: to });
+        else if (to !== from && endsForThisVisit(from, to, finalUrlOf(context))) forThisVisit++;
         else if (to !== from && addsLanguage(from, to)) toLanguage.push({ url: from, finalUrl: to });
         else if (to !== from) redirecting.push({ url: from, finalUrl: to, status: info.status });
       } else notChecked++;
@@ -108,6 +124,8 @@ export const externalRedirectRule = defineRule({
       checked,
       ...(notChecked > 0 && { noAnswer: notChecked }),
       ...(forThisVisit > 0 && { redirectedForThisVisit: forThisVisit }),
+      ...(shareAddresses > 0 && { shareAddresses }),
+      ...(toErrorPage.length > 0 && { redirectedToErrorPage: toErrorPage.length, errorPageRedirects: toErrorPage.slice(0, LISTED) }),
       ...(toLanguage.length > 0 && { redirectedToLanguage: toLanguage.length, languageRedirects: toLanguage.slice(0, LISTED) }),
     };
 
@@ -123,14 +141,25 @@ export const externalRedirectRule = defineRule({
     if (checked === 0) {
       return notMeasured(ID, 'No external link was checked this run', details, 'could-not-verify');
     }
-    if (notChecked > 0) {
-      const message = `${counted(checked, 'external link')} checked ${agree(checked, 'does', 'do')} not redirect, but ${notChecked} of ${targets.length} gave no answer or were not asked`;
+    if (notChecked + toErrorPage.length > 0) {
+      const answered = checked - toErrorPage.length;
+      const unknown = [
+        ...(notChecked > 0 ? [`${notChecked} of ${targets.length} gave no answer or were not asked`] : []),
+        ...(toErrorPage.length > 0
+          ? [`${toErrorPage.length} of ${targets.length} led this check to an error page or a bot check (first, ${toErrorPage[0].url})`]
+          : []),
+      ].join(', and ');
+      const message =
+        answered > 0
+          ? `${counted(answered, 'external link')} checked ${agree(answered, 'does', 'do')} not redirect, but ${unknown}`
+          : `Where the external links lead is not known: ${unknown}`;
       return notMeasured(ID, message, details, 'could-not-verify');
     }
-    if (forThisVisit + toLanguage.length > 0) {
+    if (forThisVisit + toLanguage.length + shareAddresses > 0) {
       const led = [
         ...(forThisVisit > 0 ? [`${forThisVisit} led to a sign-in, a share form or the same URL with parameters added`] : []),
         ...(toLanguage.length > 0 ? [`${toLanguage.length} led to the same page in a language`] : []),
+        ...(shareAddresses > 0 ? [`${counted(shareAddresses, 'is a permanent share address', 'are permanent share addresses')} (youtu.be, wa.me, doi.org and the like)`] : []),
       ];
       return pass(ID, `None of the ${checked} external links checked moved to a new address; ${led.join(', ')}`, details);
     }

@@ -20,6 +20,7 @@ import { throwIfAborted, waitUnlessAborted } from '../shared/errors.js';
 import { currentReplay, markReplayMiss } from './replay.js';
 import { findReplayMiss } from './replay-miss.js';
 import { readCertificate, tlsHostOf } from './tls.js';
+import { endsAtErrorPage } from './error-destination.js';
 import { HostPatience, type GivenUpHost, type GivenUpReason } from './host-patience.js';
 import { proxyFailure, proxyFor, proxySettings } from './proxy.js';
 import type { HostWait, RequestPace, TlsReading, UrlFailure, UrlInfo, UrlRequest, UrlRequester, UrlVerdict } from '../types.js';
@@ -81,6 +82,9 @@ const KEPT_HEADERS = ['x-robots-tag', 'link', 'content-type', 'content-length', 
 /** The statuses `fetch` follows */
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 
+/** Server errors that are often gone on a second try */
+export const PASSING_ERRORS: ReadonlySet<number> = new Set([500, 502, 504]);
+
 /** Statuses that say a link's target is gone, as opposed to refused or slow */
 const GONE_STATUSES = new Set([404, 410]);
 
@@ -100,7 +104,7 @@ export function verdictFor(status: number, failure?: UrlFailure): UrlVerdict {
 }
 
 /** A request's failure reason, from the error fetch threw */
-function failureOf(error: unknown, timedOut: boolean): UrlFailure {
+export function failureOf(error: unknown, timedOut: boolean): UrlFailure {
   if (findReplayMiss(error)) return 'replay-miss';
   if (timedOut) return 'timeout';
   if (findPrivateAddressError(error)) return 'private-address';
@@ -310,7 +314,7 @@ export class UrlService implements UrlRequester {
     return bare(new URL(url).host) === bare(this.siteHost);
   }
 
-  /** A status check: HEAD, confirmed with GET when HEAD fails */
+  /** A status check: HEAD, confirmed with GET when HEAD fails or is sent to an error page */
   status(url: string, signal?: AbortSignal): Promise<UrlInfo> {
     return this.get(url, {}, signal);
   }
@@ -318,13 +322,27 @@ export class UrlService implements UrlRequester {
   /**
    * A status check of a URL whose first one got no answer, made once more:
    * a connection that timed out says little about a site that answers the
-   * rest. The new answer replaces the old one for whoever asks after.
+   * rest, and a 500, 502 or 504 is often over a minute later. The new answer
+   * replaces the old one for whoever asks after; no answer replaces no status.
    */
-  async statusAgain(url: string): Promise<UrlInfo> {
-    const known = await this.status(url);
-    if (known.status !== 0 || (known.failure !== 'timeout' && known.failure !== 'network')) return known;
-    this.memo.delete(memoKey(url, {}));
-    return this.status(url);
+  async statusAgain(url: string, signal?: AbortSignal): Promise<UrlInfo> {
+    const known = await this.status(url, signal);
+    const passing = PASSING_ERRORS.has(known.status);
+    if (!passing && known.failure !== 'timeout' && known.failure !== 'network') return known;
+    const key = memoKey(url, {});
+    const before = this.memo.get(key);
+    this.memo.delete(key);
+    const keep = () => {
+      if (before) this.memo.set(key, before);
+      return known;
+    };
+    try {
+      const again = await this.status(url, signal);
+      return passing && again.status === 0 ? keep() : again;
+    } catch (error) {
+      keep();
+      throw error;
+    }
   }
 
   /**
@@ -710,7 +728,9 @@ export class UrlService implements UrlRequester {
   private async attempt(url: string, request: UrlRequest, signal?: AbortSignal): Promise<UrlInfo> {
     if (request.method === undefined && request.needBytes === undefined) {
       const head = await this.send(url, { ...request, method: 'HEAD' }, signal);
-      if (head.status !== 0 && head.status < 400) return head;
+      // Some servers send a HEAD to an error page and give a GET what it asked for
+      const misled = request.followRedirects !== false && endsAtErrorPage(url, head.finalUrl);
+      if (head.status !== 0 && head.status < 400 && !misled) return head;
       if (request.beforeFallback) {
         await request.beforeFallback();
         throwIfAborted(this.options.signal);
@@ -718,7 +738,12 @@ export class UrlService implements UrlRequester {
       }
       if (!request.hasTurn) await this.takeTurn(url, signal);
       const get = await this.send(url, { ...request, method: 'GET' }, signal);
-      if (get.status !== 0) return get;
+      if (get.status !== 0) {
+        // The redirect the HEAD met is not what the URL answers
+        if (misled && sameRequest(get.finalUrl, url)) this.memo.delete(memoKey(url, { followRedirects: false }));
+        return get;
+      }
+      if (misled && head.status < 400) return head;
       // Silent only when both were
       if (!this.silences.has(get)) this.silences.delete(head);
       if (head.status === 0 || head.status === 429 || head.status === 503) return head;

@@ -81,7 +81,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
 
   // ============ Links (25 rules) ============
   'links-broken-internal': 'Fix or remove broken internal links (404 errors)',
-  'links-external-valid': 'Remove or update broken external links',
+  'links-external-valid': 'Remove or update broken external links; where the server answers with a 5xx error, open the link again later before removing it',
   'links-external-redirect': 'Point each external link at the URL it now ends at, after checking that page is still the one you meant',
   'links-internal-present': 'Add internal links to relevant pages for better navigation',
   'links-nofollow-appropriate': 'Mark paid links rel="sponsored" and user-written links rel="ugc" (nofollow also works for both); keep nofollow off ordinary internal links',

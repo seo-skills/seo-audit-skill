@@ -6,11 +6,13 @@ import { describe, expect, it } from 'vitest';
 import * as cheerio from 'cheerio';
 import { createAuditContext, type FetchResult } from '../../crawler/fetcher.js';
 import { createTestContext, createTestSite } from '../../testing/test-context.js';
-import type { AuditContext, AuditRule, InboundEdge, LinkInfo, RuleResult } from '../../types.js';
+import type { AuditContext, AuditRule, InboundEdge, LinkInfo, RuleResult, UrlInfo } from '../../types.js';
 import { anchorTextRule } from './anchor-text.js';
 import { chromeInboundRule } from './chrome-inbound.js';
 import { depthRule } from './depth.js';
 import { deadEndPagesRule } from './dead-end-pages.js';
+import { externalRedirectRule } from './external-redirect.js';
+import { externalValidRule } from './external-valid.js';
 import { inboundAnchorTextRule } from './inbound-anchor-text.js';
 import { internalPresentRule } from './internal-present.js';
 import { invalidLinksRule } from './invalid-links.js';
@@ -82,6 +84,37 @@ describe('links-orphan-pages: a page that names another as its canonical', () =>
   });
 });
 
+describe('links-external-redirect: where a link ended is not always its new address', () => {
+  function redirected(from: string, to: string, pageUrl = HOME): Promise<RuleResult> {
+    const results = new Map([[from, { url: from, status: 200, finalUrl: to, verdict: 'ok', headers: {}, contentType: null, contentLength: null } as UrlInfo]]);
+    const externalLinks = { enabled: true, results, notChecked: new Set<string>(), linkedFrom: new Map() };
+    return run(externalRedirectRule, createTestContext('', { url: pageUrl, links: [link(from, false)], externalLinks }));
+  }
+
+  it('leaves permanent share addresses as they are, but not general shorteners', async () => {
+    const video = await redirected('https://youtu.be/abc', 'https://www.youtube.com/watch?v=abc&feature=youtu.be');
+    expect(video).toMatchObject({ status: 'pass', details: { shareAddresses: 1 }, message: expect.stringContaining('permanent share address') });
+    expect((await redirected('https://doi.org/10.1/x', 'https://journal.example/x')).status).toBe('pass');
+    expect((await redirected('https://bit.ly/abc', 'https://journal.example/x')).status).toBe('warn');
+  });
+
+  it('knows a share form that carries the page without its query', async () => {
+    const from = 'https://social.example/sharer.php?u=https://shop.test/post';
+    const to = 'https://social.example/share_channel/?link=https%3A%2F%2Fshop.test%2Fpost';
+    expect((await redirected(from, to, 'https://shop.test/post?ref=help')).status).toBe('pass');
+    expect((await redirected(from, to, 'https://shop.test/another?ref=help')).status).toBe('warn');
+  });
+
+  it('never offers an error page or a bot check as the new address', async () => {
+    for (const to of ['https://data.example/human-test/continue?return=x', 'https://data.example/html/error/maintenance.html', 'https://data.example/Home/ErrorPage?code=405']) {
+      const result = await redirected('https://data.example/report', to);
+      expect(result, to).toMatchObject({ status: 'not-measured', reason: 'could-not-verify', details: { redirectedToErrorPage: 1 } });
+    }
+    // An article about errors that moved is an address like any other
+    expect((await redirected('https://docs.example/errors/old', 'https://docs.example/errors/new')).status).toBe('warn');
+  });
+});
+
 describe('links-anchor-text: a word that is the name of the target', () => {
   const PAGE = 'https://shop.test/ui-kit';
   const judge = (html: string) => run(anchorTextRule, page(PAGE, html));
@@ -127,6 +160,21 @@ describe('links-dead-end-pages and links-internal-present: a shell a script fill
       expect((await run(rule, { ...page(HOME, SHELL), rendered$: cheerio.load(TEXT) })).status).toBe('warn');
     });
   }
+});
+
+describe('links-external-valid: a server error is not a page that is gone', () => {
+  async function judge(status: number): Promise<RuleResult> {
+    const url = 'https://partner.example/';
+    const results = new Map([[url, { url, status, finalUrl: url, verdict: 'broken', headers: {}, contentType: null, contentLength: null } as UrlInfo]]);
+    return run(externalValidRule, createTestContext('', { url: HOME, links: [link(url, false)], externalLinks: { enabled: true, results, notChecked: new Set(), linkedFrom: new Map() } }));
+  }
+
+  it('says which of the two it is', async () => {
+    const error = await judge(500);
+    expect(error).toMatchObject({ status: 'warn', details: { brokenLinks: [{ reason: 'HTTP 500 (server error)' }] } });
+    expect(error.details!.recommendation).not.toContain('no longer exist');
+    expect((await judge(404)).details!.recommendation).toBe('Update or remove links to pages that no longer exist.');
+  });
 });
 
 describe('a misspelt http(s) scheme', () => {

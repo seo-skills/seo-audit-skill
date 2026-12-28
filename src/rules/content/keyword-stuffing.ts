@@ -4,6 +4,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import {
   inMainContent,
+  isLinkList,
   mainContentWithout,
   nonContentElements,
   stripUrls,
@@ -119,6 +120,14 @@ function textAboutTheList($: CheerioAPI, cards: ReadonlySet<Element>): string {
     .join('\n');
 }
 
+/** Lists of links to other pages: "Slogan Generator", "Name Generator" are those pages' names, not this one's writing */
+function linkLists($: CheerioAPI): Element[] {
+  return $('ul, ol').toArray().filter((el) => $(el).find('a[href]').length >= FEW_LINKS && isLinkList($, el));
+}
+
+/** A list with fewer links than this may be part of the text */
+const FEW_LINKS = 3;
+
 interface OverusedWord {
   word: string;
   count: number;
@@ -153,10 +162,9 @@ export const keywordStuffingRule = defineRule({
     // written about the list is read
     const listing = listsOtherPages($, finalUrlOf(context), true);
     const cards = teaserCards($, finalUrlOf(context));
-    const mainContent = stripUrls(listing ? textAboutTheList($, cards) : mainContentWithout($, NOT_WRITING, [...repeatedLabels($), ...cards]))
-      .replace(DATE_LINE, ' ')
-      .replace(DURATION, ' ');
-    const allWords = tokenize(mainContent);
+    const plain = (text: string): string => stripUrls(text).replace(DATE_LINE, ' ').replace(DURATION, ' ');
+    const besides = listing ? [] : [...repeatedLabels($), ...cards];
+    const allWords = tokenize(plain(listing ? textAboutTheList($, cards) : mainContentWithout($, NOT_WRITING, besides)));
 
     // The stopword list and the density thresholds are English: on another
     // language, its everyday words would read as stuffing (issue #17)
@@ -172,9 +180,9 @@ export const keywordStuffingRule = defineRule({
 
     // Density is measured against content words, so the sample-size guard has
     // to be measured against content words too.
-    const contentWords = getKeywordWords(allWords, MIN_WORD_LENGTH).filter(
-      (word) => /\p{L}/u.test(word) && word !== 'published' && word !== 'updated'
-    );
+    const contentWordsOf = (words: string[]): string[] =>
+      getKeywordWords(words, MIN_WORD_LENGTH).filter((word) => /\p{L}/u.test(word) && word !== 'published' && word !== 'updated');
+    const contentWords = contentWordsOf(allWords);
 
     if (contentWords.length < MIN_CONTENT_WORDS) {
       return pass(
@@ -193,7 +201,12 @@ export const keywordStuffingRule = defineRule({
       );
     }
 
-    const frequency = getWordFrequency(contentWords);
+    // The names of the pages a list links to are part of this page's length, but
+    // "Slogan Generator", "Quiz Generator" repeat nothing the page says itself
+    const lists = listing ? [] : linkLists($);
+    const frequency = getWordFrequency(
+      lists.length === 0 ? contentWords : contentWordsOf(tokenize(plain(mainContentWithout($, NOT_WRITING, [...besides, ...lists]))))
+    );
 
     // The most frequent content word is, on almost any real page, the subject
     // of the page rather than an attempt to game rankings. A video platform
@@ -250,7 +263,7 @@ export const keywordStuffingRule = defineRule({
       const worst = severelyOverusedWords[0];
       return warn(
         'content-keyword-stuffing',
-        `Very high keyword density: "${worst.word}" appears ${worst.count} times (${worst.density}%)`,
+        `Very high keyword density: "${worst.word}" appears ${worst.count} times, ${worst.density}% of the ${contentWords.length} words that carry meaning`,
         {
           ...details,
           topOffenders: severelyOverusedWords.slice(0, 3),
@@ -266,7 +279,7 @@ export const keywordStuffingRule = defineRule({
     if (overusedWords.length >= WARN_COUNT) {
       return warn(
         'content-keyword-stuffing',
-        `${overusedWords.length} terms exceed ${WARN_DENSITY}% density`,
+        `${overusedWords.length} terms are each more than ${WARN_DENSITY}% of the ${contentWords.length} words that carry meaning`,
         {
           ...details,
           topOffenders: overusedWords.slice(0, 3),

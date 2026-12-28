@@ -1084,18 +1084,18 @@ Analyzes text quality, readability, headings, and duplicate content.
 | `content-title-pattern` | Title Template | 3 | warn | The title keeps the suffix most of the site uses (requires --crawl) |
 
 #### content-word-count
-- **Pass:** >= 300 words. **Warn:** 100-299 (thin). **Fail:** < 100 (extremely thin).
+- **Pass:** >= 300 words. **Warn:** 100-299 (thin). **Fail:** < 100 (extremely thin). A visitor's own page (basket, sign-in, favourites) with less than 300 is not measured. Words of scripts without spaces, such as Chinese, are found by the segmenter of the runtime.
 - **Fix:** Expand content to 300+ words; 500+ for standard pages, 1000+ for articles.
 
 #### content-reading-level
 - **Optimal:** 60-70 Flesch-Kincaid (8th grade level, accessible to general audience).
-- **What it reads:** the main content. Where text runs on for more than 35 words between full stops (menus, tables, card grids), or on a page of under 150 words, only paragraphs written as sentences are read; with fewer than 50 such words, or when they are less than half of a page that runs on, it is not measured.
+- **What it reads:** the main content. Where text runs on for more than 35 words between full stops (menus, tables, card grids), or on a page of under 150 words, only paragraphs written as sentences are read; with fewer than 100 such words, or when they are less than half of a page that runs on, it is not measured.
 - **English only:** the formula and its syllable counter are English. A page that declares another language, or whose words are mostly not ASCII, is reported as not measured.
 - **Fix:** Use shorter sentences, simpler vocabulary, bullet points.
 
 #### content-keyword-stuffing
 - **Fix:** Write for the reader and vary the wording rather than repeating one keyword.
-- **Not counted:** tables, dates, and the length printed under a video or post ("52 min").
+- **Not counted:** tables, dates, and the length printed under a video or post ("52 min"). A word in a list of links to other pages does not count as repeated.
 - **English only:** the stopword list and thresholds are English, so other languages are reported as not measured, the same way as `content-reading-level`.
 
 #### content-heading-hierarchy
@@ -1123,7 +1123,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Consolidate duplicate pages with canonical tags or 301 redirects. Rewrite near-duplicate content.
 
 #### content-broken-html
-- **What it checks:** A block element directly inside `<span>`, `<em>`, `<strong>`, `<b>`, `<i>` or `<label>`; an `<img>` with no source of any kind; `<center>`, `<font>` and other removed elements. Duplicate ids, empty headings and nameless buttons are the accessibility rules' findings.
+- **What it checks:** A block element directly inside `<span>`, `<em>`, `<strong>`, `<b>`, `<i>` or `<label>`; an `<img>` with no source of any kind; `<center>`, `<font>` and other removed elements; one attribute written twice in a tag, of which a browser drops the second. Duplicate ids, empty headings and nameless buttons are the accessibility rules' findings.
 - **Fix:** Use an HTML validator, and start with the nesting errors.
 
 #### content-meta-in-body
@@ -1141,7 +1141,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Write a distinct meta description that expands on the title and encourages clicks from search results
 
 #### content-duplicate-h1
-- **What it checks:** This page's H1 is the exact same text as the H1 of at least one other crawled page. Identical H1s suggest templated or duplicated content. Requires `--crawl`. A missing or empty H1 reports not measured, because the heading rules cover that case
+- **What it checks:** This page's H1 is the exact same text as the H1 of at least one other crawled page. Identical H1s suggest templated or duplicated content. Requires `--crawl`. A missing or empty H1 reports not measured, because the heading rules cover that case. Two pages in different languages, or that name each other in hreflang, may share an H1
 - **Fix:** Give each page a distinct H1 that describes its specific content
 
 #### content-mojibake
@@ -1157,16 +1157,16 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Render the template and remove author notes. Lorem ipsum stays on `htmlval-lorem-ipsum`.
 
 #### content-stale-copyright
-- **Warn:** A copyright year in `footer` or `role=contentinfo` is behind the current year. A range uses its end year. No footer copyright passes.
+- **Warn:** A copyright year in the footer (`<footer>`, `role=contentinfo` or a box named footer) is behind the current year. A range uses its end year. No footer copyright passes.
 
 #### content-date-agreement
-- **Warn:** `datePublished`, a `<time datetime>`, and a `/20xx/` path disagree on the year. `dateModified` is not compared. One source passes.
+- **Warn:** `datePublished`, a `<time datetime>`, and a `/20xx/` path disagree on the year. `dateModified` and a `<time>` marked as an update ("Updated May 25, 2022") are not compared. One source passes.
 
 #### content-hidden-text
-- **Warn:** 80 or more characters hidden by an inline style (`display:none`, `visibility:hidden`, `font-size:0`, a large negative `text-indent`, `opacity:0`). Navigation, dialogs, tab and accordion panels, elements a script fades in (`data-w-id`, `data-aos`, a `transform` beside `opacity:0`) and `sr-only` classes are ignored. Stylesheet-only hiding is not visible to this rule.
+- **Warn:** 80 or more characters hidden by an inline style (`display:none`, `visibility:hidden`, `font-size:0`, a large negative `text-indent`, `opacity:0`). Navigation, dialogs, tab and accordion panels, elements a script fades in (`data-w-id`, `data-aos`, a `transform` beside `opacity:0`) the choices of a filter or a form, and `sr-only` classes are ignored. Stylesheet-only hiding is not visible to this rule.
 
 #### content-thin-vs-site
-- **Warn:** The page has fewer than half the median word count of the crawled pages of the same kind (article, product, or other), this page included, each page counted once whatever URLs redirect to it. When the first folder of its address (`/help/`) has four or more pages of that kind and a lower median, that median is used. The homepage, pages that list other pages, contact, demo, sign-in and legal pages pass. With fewer than four pages of that kind it passes. A single-page audit, or a crawl of fewer than four pages, is not measured.
+- **Warn:** The page has fewer than half the median word count of the crawled pages of the same kind (article, product, or other), this page included, each page counted once whatever URLs redirect to it. When the first folder of its address (`/help/`) has four or more pages of that kind and a lower median, that median is used. The homepage, pages that list other pages, contact, demo, sign-in and legal pages pass. Pages of kind other with no such section of their own are unlike each other: one is reported at a quarter of the median or less, and not measured between a quarter and half. With fewer than four pages of that kind it passes. A single-page audit, or a crawl of fewer than four pages, is not measured.
 
 #### content-title-pattern
 - **Warn:** The title does not end with the suffix used on at least 60% of crawled titles, each page counted once whatever URLs redirect to it. A title that is exactly the brand passes. Needs at least four pages.
@@ -1492,18 +1492,19 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 - **Fix:** Add FTC-compliant disclosure near affiliate content: "This post contains affiliate links."
 
 #### eeat-author-byline / eeat-author-expertise
-- **What counts as an article:** Article markup, an entry of a blog or news section, an entry of a guides, learn, resources or insights section, or a page with one H1, three or more H2s and 700 words or more in paragraphs of running text. Legal texts, price lists, tools and homepages do not count. `eeat-content-dates` uses the same test; other pages are not measured.
+- **What counts as an article:** Article markup, `og:type` article with a publication time on a page made like one article (not a homepage or a listing), an entry of a blog or news section, an entry of a guides, learn, resources or insights section, or a page with one H1, three or more H2s and 700 words or more in paragraphs of running text. Legal texts, price lists, tools and homepages do not count. `eeat-content-dates` uses the same test; other pages are not measured. An author who is the publisher itself is not asked for credentials.
 - **What counts as a byline:** Article markup's author, `rel="author"`, a meta author tag, an element named byline or author, and a credit to a group in the text ("by MDN contributors").
 - **Fix:** Add visible author name with link to bio page. Include credentials, professional background, and social links.
 
 #### eeat-citations
-- **What it checks:** External links in the content to recognised authoritative hosts: government (.gov, .mil), education (.edu, .ac.*), .org and health organisations, research (PubMed, arXiv, DOI and others) and major news sites. Links in nav, header, footer and aside, and links to the publisher's own domain, do not count. Warns when the content links out but to none of these; a page with no external links passes.
+- **What it checks:** External links in the content to recognised authoritative hosts: government (.gov, .mil), education (.edu, .ac.*), health and standards organisations, research (PubMed, arXiv, DOI and others) and major news sites. Links in nav, header, footer and aside, and links to the publisher's own domain, do not count. An article whose only candidates are other .org sites is not measured: anyone can register a .org. Warns when an article links out but to none of these; a page with no external links passes.
 - **Fix:** Link to authoritative sources (.gov, .edu, research papers, industry publications).
 
 #### eeat-contact-page
 - **Fix:** Add a contact page with email, phone, contact form, and/or physical address.
 
 #### eeat-content-dates
+- **Last-Modified:** Counts only when it is more than a day older than the answer; a server that builds pages on request sends the current time.
 - **Fix:** Add `datePublished` and `dateModified` to Article schema, or use `<time>` elements.
 
 #### eeat-disclaimers
@@ -1515,10 +1516,11 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 - **Asked of:** Articles. Pages under integration, help, support, documentation, feature, product and solution folders are not asked, even with Article markup.
 
 #### eeat-physical-address
+- **Where it is judged:** A shop's page without an address that links the site's imprint, or else its contact page, is not measured; the finding is reported on that page.
 - **Fix:** Add business address using Schema.org PostalAddress in Organization or LocalBusiness schema.
 
 #### eeat-privacy-policy / eeat-terms-of-service
-- **What counts:** The link's words, or an address that names the page. A bare "privacy" or "terms" counts at the start or end of a part of the address, and not in a section of articles (`/docs/Web/Privacy`) unless the footer links it.
+- **What counts:** The link's words, or an address that names the page. A bare "privacy" or "terms" counts at the start or end of a part of the address, and not in a section of articles (`/docs/Web/Privacy`) unless the footer links it. Where no link names them and the footer has one page for all legal texts ("Legal", "Aviso legal"), they are not measured.
 - **Fix:** Add privacy policy and terms of service links in the footer of every page.
 
 #### eeat-trust-signals
@@ -1529,7 +1531,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 - **Always passes.** Reports whether the page covers YMYL (Your Money or Your Life) topics, with the matched categories and a confidence level. `eeat-disclaimers` uses the same detection.
 
 #### eeat-nap-consistency
-- **Warn:** One organization name publishes more than one phone number or postal address in the crawl's JSON-LD. Different names are treated as different places. Needs a crawl of at least two pages; a crawl with no JSON-LD is not measured.
+- **Warn:** One organization name publishes more than one phone number or postal address in the crawl's JSON-LD. Different names are treated as different places. Needs a crawl of at least two pages; a crawl whose JSON-LD states no phone or address twice for one name is not measured.
 
 ---
 
@@ -1911,6 +1913,7 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 - **Fix:** Add a `/llms.txt` file describing your site for AI systems (see llmstxt.org), and reference it, for example with `<link rel="llms" href="/llms.txt">` in `<head>`.
 
 #### geo-schema-drift
+- **Not compared:** The name of a `WebSite` node, which names the site and not the page.
 - **Fix:** Ensure structured data (schema.org) accurately reflects the visible page content. Don't include schema for content that doesn't exist on the page.
 
 #### geo-content-signals
@@ -1940,7 +1943,7 @@ Privacy and legal compliance signals.
 | `legal-cookie-consent` | Cookie Consent | 15 | warn | Checks for cookie consent mechanism; not measured without a render when trackers load and a script of the page may add the banner |
 
 #### legal-cookie-consent
-- **Detects:** Consent platforms by name (CookieYes, OneTrust, Cookiebot, Termly, Quantcast, TrustArc, CookiePro, iubenda, Osano, Civic), cookie or consent banner classes and IDs, consent button text, and consent platform scripts.
+- **Detects:** Consent platforms by name (CookieYes, OneTrust, Cookiebot, Termly, Quantcast, TrustArc, CookiePro, CookieScript, iubenda, Osano, Civic), cookie or consent banner classes, IDs and component names (not the id of a heading), consent button text and "cookie settings" links in several languages, and consent platform scripts.
 - **Pass:** Cookie consent mechanism detected, or no tracking scripts present.
 - **Warn:** Tracking scripts detected but no cookie consent mechanism found.
 - **Fix:** Add a cookie consent banner using CookieYes, OneTrust, or Cookiebot.

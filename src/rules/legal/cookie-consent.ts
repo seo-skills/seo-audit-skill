@@ -1,6 +1,9 @@
 import type { CheerioAPI } from 'cheerio';
+import type { Element } from 'domhandler';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, notMeasured } from '../define-rule.js';
+import { COOKIE_SETTINGS_TEXT, everyLanguage } from '../local-phrases.js';
+import { foldAccents } from '../eeat/fold-accents.js';
 import { REPLIES } from '../eeat/page-elements.js';
 
 /**
@@ -26,6 +29,8 @@ const CONSENT_PATTERNS = {
     'cookie-banner',
     'cookie-bar',
     'cookies-eu',
+    'cookie-script',
+    'cookiescript',
     'eucookie',
   ],
   // Class/ID patterns for consent elements
@@ -59,12 +64,14 @@ const CONSENT_PATTERNS = {
     /preferences/i,
     /decline.*cookie/i,
     /reject.*cookie/i,
+    ...everyLanguage(COOKIE_SETTINGS_TEXT),
   ],
   // Script sources
   scripts: [
     'cookieyes.com',
     'onetrust.com',
     'cookiebot.com',
+    'cookie-script.com',
     'termly.io',
     'quantcast.com',
     'trustarc.com',
@@ -82,9 +89,24 @@ const CONSENT_PATTERNS = {
   ],
 };
 
+/** A site's own script named for its banner: `partials-cookie-script-popup-C9JlYmIY.js` */
+const BANNER_SCRIPT = /cookies?[-_.]?(?:consent|banner|notice|script|popup|law|bar|manager)[^/]*\.m?js/i;
+
+/** What an element is called: its class, its id, the component a script puts there, or its own tag */
+function namesOf($: CheerioAPI, el: Element): string {
+  const { class: className = '', id = '', 'data-component': component = '', 'data-module': module = '', 'data-controller': controller = '' } = el.attribs;
+  const names = [className, component, module, controller, el.name.includes('-') ? el.name : ''];
+  if (id === '') return names.join(' ').trim().toLowerCase();
+  // A chapter on "Accessible Cookie Consent Prompts", or the section around it, has its id from the heading
+  const heading = /^h[1-6]$/.test(el.name) ? $(el) : $(el).children('h1, h2, h3, h4, h5, h6').first();
+  const words = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const fromHeading = /cookie|consent/i.test(id) && heading.length > 0 && $(el).find('button, input').length === 0 && words(heading.text()).startsWith(words(id));
+  return [...names, fromHeading ? '' : id].join(' ').trim().toLowerCase();
+}
+
 /** Where the usual trackers are loaded from; an inline snippet names it too */
 const TRACKERS =
-  /googletagmanager\.com|google-analytics\.com|connect\.facebook\.net|static\.hotjar\.com|cdn\.mxpnl\.com|cdn\.segment\.com|clarity\.ms\/tag|mc\.yandex\.ru|bat\.bing\.com|analytics\.tiktok\.com/i;
+  /googletagmanager\.com|google-analytics\.com|connect\.facebook\.net|static\.hotjar\.com|cdn\.mxpnl\.com|cdn\.segment\.com|clarity\.ms\/tag|mc\.yandex\.ru|bat\.bing\.com|analytics\.tiktok\.com|\bgtag\s*\(\s*['"]config['"]|['"]?gtm\.start\b/i;
 const TRACKER_SCRIPTS =
   'script[src*="googletagmanager"], script[src*="google-analytics"], script[src*="analytics"], script[src*="facebook"], script[src*="hotjar"], script[src*="mixpanel"]';
 
@@ -152,36 +174,23 @@ export const cookieConsentRule = defineRule({
             return;
           }
         }
+        if (BANNER_SCRIPT.test(src)) detected.push(`Script: ${src.split('/').pop()?.slice(0, 60)}`);
       });
 
       // Check for consent elements by class/ID
-      $('[class], [id]').each((_, el) => {
+      $('*').each((_, el) => {
+        if (el.type !== 'tag') return;
+        const combined = namesOf($, el);
+        if (combined === '') return;
+        const platform = CONSENT_PATTERNS.platforms.find((name) => combined.includes(name));
+        const element = platform ?? CONSENT_PATTERNS.elements.map((pattern) => combined.match(pattern)?.[0]).find(Boolean);
         // WordPress asks a commenter whether to remember their name: `comment-form-cookies-consent`
-        if ($(el).closest(REPLIES).length > 0) return;
-        const className = $(el).attr('class') || '';
-        const id = $(el).attr('id') || '';
-        const combined = `${className} ${id}`.toLowerCase();
-
-        // Check platform names in classes/IDs
-        for (const platform of CONSENT_PATTERNS.platforms) {
-          if (combined.includes(platform)) {
-            detected.push(`Element: ${platform}`);
-            return;
-          }
-        }
-
-        // Check element patterns
-        for (const pattern of CONSENT_PATTERNS.elements) {
-          if (pattern.test(combined)) {
-            detected.push(`Element: ${combined.match(pattern)?.[0] || 'consent element'}`);
-            return;
-          }
-        }
+        if (element && $(el).closest(REPLIES).length === 0) detected.push(`Element: ${element}`);
       });
 
       // Check for consent-related buttons
       $('button, a, [role="button"]').each((_, el) => {
-        const text = $(el).text().trim();
+        const text = foldAccents($(el).text().trim());
         for (const pattern of CONSENT_PATTERNS.buttons) {
           if (pattern.test(text)) {
             detected.push(`Button: "${text.slice(0, 30)}..."`);

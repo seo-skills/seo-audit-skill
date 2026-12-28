@@ -126,3 +126,39 @@ describe('bots a robots.txt keeps off the site', () => {
     expect(blockedBots(content, BOTS)).toEqual(blocked);
   });
 });
+
+describe('a second set of sites', () => {
+  const GTAG = '<script async src="https://www.googletagmanager.com/gtag/js?id=G-CXX395KXNG"></script>';
+  const page = (body: string, extra = {}) => createTestContext(`<html><body>${body}</body></html>`, extra);
+
+  it.each([
+    ['a chapter about consent prompts', `${GTAG}<h2 id="accessible-cookie-consent-prompts">Accessible Cookie Consent Prompts</h2>`, false],
+    ['the section around that chapter', `${GTAG}<section id="cookie-consent"><h2>Cookie consent prompts</h2><p>Text</p></section>`, false],
+    ['a component a script fills', `${GTAG}<div data-component="CookieBanner"></div>`, true],
+    ['the settings link of a Turkish shop', `${GTAG}<a href="#">Çerez Ayarları</a>`, true],
+    ['a bundle named for the banner', `${GTAG}<script type="module" src="/dist/partials-cookie-script-popup-C9JlYmIY.js"></script>`, true],
+    ['a banner with a heading of its name', `${GTAG}<div id="cookie-notice"><h2>Cookie notice</h2><button>OK</button></div>`, true],
+  ])('legal-cookie-consent: %s', async (_, body, consent) => {
+    const details = (await cookieConsentRule.run(page(body, { rendered$: cheerio.load(body) }))).details;
+    expect(details).toMatchObject({ hasConsent: consent });
+  });
+
+  it('legal-cookie-consent sees a Google tag served from the own site', async () => {
+    const own = `<script>gtag('js', new Date()); gtag('config', 'G-EP331KDLPN');</script>`;
+    expect((await cookieConsentRule.run(page(own))).status).toBe('warn');
+    expect((await cookieConsentRule.run(page(`<script>w[l].push({'gtm.start': new Date()}); createElement('script')</script>`))).details).toMatchObject({ hasTracking: true });
+    expect((await cookieConsentRule.run(page('<link rel="dns-prefetch" href="https://www.googletagmanager.com">'))).status).toBe('pass');
+  });
+
+  it('geo-schema-drift does not look for the name of the site in the page', async () => {
+    const drift = async (node: object) => (await schemaDriftRule.run(page(`<h1>UNICEF</h1><script type="application/ld+json">${JSON.stringify(node)}</script>`))).status;
+    expect(await drift({ '@type': 'WebSite', name: 'Kitapyurdu.com' })).toBe('pass');
+    expect(await drift({ '@type': 'Article', headline: 'Something else entirely' })).toBe('fail');
+  });
+
+  it('geo-content-structure counts the words of Chinese paragraphs', async () => {
+    const chinese = (times: number) => contentStructureRule.run(page(`<main><h1>你好</h1><h2>儿童</h2><p>${'联合国儿童基金会保护儿童的权利。'.repeat(times)}</p><ul><li>一</li></ul></main>`));
+    expect((await chinese(8)).status).toBe('pass');
+    expect((await chinese(1)).status).toBe('warn');
+  });
+});

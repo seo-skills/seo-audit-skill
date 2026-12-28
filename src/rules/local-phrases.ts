@@ -68,6 +68,31 @@ export const PRIVACY_LINK_TEXT: LinkText = {
   ],
 };
 
+/**
+ * Text of a link to one page for all legal texts, which may hold the privacy
+ * policy and the terms; matched like {@link PRIVACY_LINK_TEXT}
+ */
+export const LEGAL_LINK_TEXT: LinkText = {
+  de: [/^rechtliche(?:s|\s+hinweise|\s+informationen)$/i],
+  fr: [/^(?:mentions|informations)\s+legales$/i],
+  es: [/^(?:aviso|informacion)\s+legal$/i],
+  it: [/^(?:note|informazioni)\s+legali$/i],
+  pt: [/^(?:aviso|informacao)\s+legal$/i, /^informacoes\s+legais$/i],
+  nl: [/^juridische?(?:\s+(?:informatie|kennisgeving))?$/i],
+  tr: [/^yasal(?:\s+(?:uyar[ıi]|bilgi(?:ler|lendirme)?|metinler))?$/i],
+};
+
+/** Text of the link that opens the settings of the cookie banner again; matched like {@link PRIVACY_LINK_TEXT} */
+export const COOKIE_SETTINGS_TEXT: LinkText = {
+  de: [/cookie[-\s]*(?:einstellungen|praferenzen|zustimmung)/i],
+  fr: [/(?:parametres|preferences|gestion|gerer)\s+(?:(?:des|les|mes|vos)\s+)?cookies/i],
+  es: [/(?:configura\w*|preferencias|ajustes|gestionar)\s+(?:(?:de|las|mis)\s+)*cookies/i],
+  it: [/(?:impostazioni|preferenze|gestisci)\s+(?:(?:dei|i)\s+)?cookie/i],
+  nl: [/cookie[-\s]*(?:instellingen|voorkeuren)/i],
+  pt: [/(?:configura\w*|preferencias|definicoes|gerir|gerenciar)\s+(?:(?:de|os)\s+)?cookies/i],
+  tr: [/cerez\s*(?:ayarlar[ıi]|tercihleri|yonetimi)/i],
+};
+
 /** Text of a link to the terms of service, matched like {@link PRIVACY_LINK_TEXT} */
 export const TERMS_LINK_TEXT: LinkText = {
   de: [/nutzungsbedingungen/i],

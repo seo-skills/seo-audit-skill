@@ -1,10 +1,10 @@
 import type { AuditContext, RuleResult } from '../../types.js';
-import { defineRule } from '../define-rule.js';
+import { defineRule, notMeasured } from '../define-rule.js';
 import { TERMS_LINK_TEXT, everyLanguage } from '../local-phrases.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { foldAccents, foldHref } from './fold-accents.js';
-import { namesLegalPage } from './legal-link.js';
+import { legalHubLink, namesLegalPage } from './legal-link.js';
 import { namedWith } from './page-elements.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isHomepageUrl } from '../content/page-kind.js';
@@ -135,6 +135,16 @@ export const termsOfServiceRule = defineRule({
     // Check if site likely needs ToS (e-commerce, SaaS indicators)
     const likelyNeedsToS = detectSiteType($);
 
+    const hub = likelyNeedsToS ? legalHubLink(context) : null;
+    if (hub) {
+      return notMeasured(
+        'eeat-terms-of-service',
+        `No link names terms of service; the footer's "${hub.text}" page may hold them, which this page does not show`,
+        { hasTermsOfService: false, siteType: likelyNeedsToS, legalPage: hub.href },
+        'could-not-verify'
+      );
+    }
+
     if (likelyNeedsToS) {
       return {
         ruleId: 'eeat-terms-of-service',
@@ -220,7 +230,11 @@ function detectLocation($: CheerioAPI, el: Element): string {
  * Detect if the site likely needs a ToS based on content indicators
  */
 function detectSiteType($: CheerioAPI): string | null {
-  const has = (...words: string[]): boolean => words.some((word) => namedWith($, word).length > 0);
+  // "Sign up" beside one email field subscribes to a newsletter: no account, no terms
+  const subscribes = (el: Element): boolean =>
+    /newsletter|subscri/i.test(`${$(el).attr('class') ?? ''} ${$(el).attr('id') ?? ''}`) ||
+    $(el).closest('form, [class*="newsletter" i], [id*="newsletter" i]').toArray().some((box) => $(box).is('[class*="newsletter" i], [id*="newsletter" i]') || ($(box).find('input[type="email"]').length > 0 && $(box).find('input[type="password"]').length === 0));
+  const has = (...words: string[]): boolean => words.some((word) => namedWith($, word).some((el) => !subscribes(el)));
 
   // E-commerce indicators
   if (
@@ -235,7 +249,7 @@ function detectSiteType($: CheerioAPI): string | null {
     has('login', 'signup', 'register') ||
     $(
       'form[action*="login"], form[action*="signup"], form[action*="register"], button:contains("Sign Up"), button:contains("Log In"), a:contains("Sign Up"), a:contains("Create Account")'
-    ).length > 0
+    ).toArray().some((el) => el.type === 'tag' && !subscribes(el))
   ) {
     return 'SaaS/membership';
   }

@@ -1,7 +1,9 @@
 import { isArticlePage, readsAsArticle } from '../content/page-kind.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { canNameAuthor } from './page-elements.js';
+import type { Element } from 'domhandler';
 import type { AuditContext, RuleResult } from '../../types.js';
+import { extractJsonLdScripts, extractTypedItems } from '../schema/utils.js';
 import { defineRule, notMeasured } from '../define-rule.js';
 
 /**
@@ -34,6 +36,22 @@ const SOCIAL_PATTERNS = {
   scholar: /scholar\.google\./i,
   orcid: /orcid\.org\//i,
 };
+
+/** What a page writes before the name of its author */
+const BYLINE_WORDS = /^\W*(?:(?:written|posted|published)\s+)?(?:(?:by|authors?)\b(?:\s*\(s\))?)[\s:]*/i;
+const nameKey = (name: string): string => name.replace(/\s+/g, ' ').trim().replace(BYLINE_WORDS, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+/** The names the page gives its own site and publisher */
+function publisherNames($: AuditContext['$'], url: string): Set<string> {
+  const names = $('meta[property="og:site_name" i], meta[name="application-name" i]').toArray().map((el) => $(el).attr('content') ?? '');
+  for (const script of extractJsonLdScripts($)) {
+    for (const { type, data } of extractTypedItems(script)) {
+      if (/^WebSite$|Organization$|^Corporation$/.test(type) && typeof data.name === 'string') names.push(data.name);
+    }
+  }
+  names.push(new URL(url).hostname.replace(/^www\./, '').split('.')[0]);
+  return new Set(names.map(nameKey).filter(Boolean));
+}
 
 /** A box with this many headings lists posts */
 const MANY_HEADINGS = 4;
@@ -122,8 +140,8 @@ export const authorExpertiseRule = defineRule({
             if (!obj || typeof obj !== 'object') return;
             const record = obj as Record<string, unknown>;
 
-            if (record.author && typeof record.author === 'object') {
-              const author = record.author as Record<string, unknown>;
+            for (const author of [record.author].flat() as Array<Record<string, unknown> | null>) {
+              if (!author || typeof author !== 'object') continue;
 
               // Check for description/bio
               if (author.description && typeof author.description === 'string') {
@@ -164,7 +182,7 @@ export const authorExpertiseRule = defineRule({
             }
           };
 
-          checkAuthorSchema(data);
+          for (const item of [data].flat()) checkAuthorSchema(item);
         }
       } catch {
         // Invalid JSON, skip
@@ -188,8 +206,13 @@ export const authorExpertiseRule = defineRule({
       signals.push(`Credentials found: ${credentials.slice(0, 3).join(', ')}${credentials.length > 3 ? '...' : ''}`);
     }
 
-    // 4. Check for social links in page
-    $('a[href]').each((_, el) => {
+    const authorElements = $(authorSelectors.join(', ')).toArray().filter((el): el is Element => el.type === 'tag' && canNameAuthor($, el));
+    const metaAuthor = $('meta[name="author" i]').attr('content')?.trim() ?? '';
+
+    // 4. Check for social links in page. The profiles on a page about the
+    // leadership are the leaders', where nobody is named as its author
+    const hasAuthor = authorElements.length > 0 || metaAuthor !== '' || hasAuthorLink || signals.length > 0;
+    $(hasAuthor ? 'a[href]' : []).each((_, el) => {
       const href = $(el).attr('href') || '';
       // Only check links in author-related areas or with author-related classes
       const isAuthorRelated = $(el).closest('[class*="author"], [class*="bio"], .byline').length > 0;
@@ -244,13 +267,18 @@ export const authorExpertiseRule = defineRule({
     }
 
     // Check if there's an author at all (from author-byline rule context)
-    const hasAnyAuthor = $(authorSelectors.join(', ')).toArray().some((el) => el.type === 'tag' && canNameAuthor($, el)) ||
-      $('meta[name="author" i]').length > 0;
+    const hasAnyAuthor = authorElements.length > 0 || $('meta[name="author" i]').length > 0;
 
     // A reference page signed "Angular Team", a shop's list of products: nobody
     // asks what their author has studied
     if (hasAnyAuthor && !readsAsArticle($, finalUrlOf(context))) {
       return notMeasured('eeat-author-expertise', 'Not an article, so its author needs no credentials', undefined, 'not-applicable');
+    }
+
+    const named = [...authorElements.map((el) => $(el).text()), metaAuthor].map(nameKey).filter(Boolean);
+    const publisher = publisherNames($, finalUrlOf(context));
+    if (named.length > 0 && named.every((name) => publisher.has(name))) {
+      return notMeasured('eeat-author-expertise', 'The author named is the publisher itself, not a person with credentials', undefined, 'not-applicable');
     }
 
     if (hasAnyAuthor) {

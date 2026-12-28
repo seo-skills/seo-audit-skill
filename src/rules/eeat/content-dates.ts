@@ -6,6 +6,18 @@ import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 /** The day a person was born or an event is held is no publication date */
 const OTHER_DATE = /born|birth|death|died|event|due|expir|deadline|(?:start|end)[-_]?date|delivery/i;
 
+const DAY = 86_400_000;
+
+/**
+ * Whether a Last-Modified header is only the time the page was put together: a
+ * site that builds or caches its pages on request answers with the last hour.
+ */
+function isTimeOfAnswer(lastModified: string, answered: string | undefined, now: number): boolean {
+  const modified = Date.parse(lastModified);
+  const at = Date.parse(answered ?? '');
+  return Number.isNaN(modified) || (Number.isNaN(at) ? now : at) - modified < DAY;
+}
+
 /**
  * Rule: Check for content date signals (E-E-A-T)
  *
@@ -13,7 +25,7 @@ const OTHER_DATE = /born|birth|death|died|event|due|expir|deadline|(?:start|end)
  * - Schema.org datePublished/dateModified in JSON-LD
  * - <time> element with datetime attribute
  * - article:published_time / article:modified_time meta tags
- * - Last-Modified HTTP header
+ * - Last-Modified HTTP header, where it is more than a day older than the answer
  */
 export const contentDatesRule = defineRule({
   id: 'eeat-content-dates',
@@ -53,7 +65,7 @@ export const contentDatesRule = defineRule({
             }
           };
 
-          checkDates(data);
+          for (const item of [data].flat()) checkDates(item);
         }
       } catch {
         // Invalid JSON, skip
@@ -82,7 +94,7 @@ export const contentDatesRule = defineRule({
 
     // 4. Check for Last-Modified header
     const lastModified = headers['last-modified'] || headers['Last-Modified'];
-    if (lastModified) {
+    if (lastModified && !isTimeOfAnswer(lastModified, headers['date'] || headers['Date'], context.now ?? Date.now())) {
       signals.push({ type: 'Last-Modified header', value: lastModified });
     }
 

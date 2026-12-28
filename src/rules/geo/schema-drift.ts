@@ -168,9 +168,10 @@ export const schemaDriftRule = defineRule({
       // The writer of the page, in a node of their own: an author not shown, not a headline
       const isAuthor = types.includes('Person') && typeof schema['@id'] === 'string' && authors.has(schema['@id']);
       // Check name / headline
-      const nameValue =
-        extractStringValue(schema.name) ||
-        extractStringValue(schema.headline);
+      // A WebSite node names the site, "UNICEF Monde", on every page: no headline of this one
+      const nameValue = types.includes('WebSite')
+        ? null
+        : extractStringValue(schema.name) || extractStringValue(schema.headline);
 
       if (nameValue) {
         const found = textAppearsIn(nameValue, visibleText);

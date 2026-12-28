@@ -19,7 +19,7 @@ export const YMYL_CATEGORIES = {
   financial: {
     name: 'Financial',
     patterns: [
-      /\b(invest(?:ing|ment|ments|or|ors)|stocks|mutual\s*funds?|retirement|401k|pensions?|mortgages?|loans?|debt|credit\s*(?:scores?|reports?)|savings\s*accounts?|banking|interest\s*rates?|dividends?|capital\s*gains?)\b/gi,
+      /\b(invest(?:ing|ment|ments|or|ors)|stocks|mutual\s*funds?|retirement|401k|pensions?|mortgages?|loans?|debts|(?:credit\s*card|consumer|student|household|personal|medical|mortgage|national|public|government)\s*debt|debt\s*(?:consolidation|relief|collect(?:ion|ors?)|settlement|repayments?|management\s*plans?)|(?:in|into|out\s*of|pay(?:ing)?(?:\s*off)?(?:\s*your)?)\s*debt|credit\s*(?:scores?|reports?)|savings\s*accounts?|banking|interest\s*rates?|dividends?|capital\s*gains?)\b/gi,
       /\b(tax(?:es)?|tax\s*deductions?|irs|financial\s*advis[eo]rs?|estate\s*planning|insurance|bankruptcy|foreclosure)\b/gi,
       /\b(crypto(?:currenc(?:y|ies)|s)?|bitcoin|ethereum|forex|stock\s*(?:brokers?|market|trading)|bonds|(?:day|swing|options?|futures|crypto)\s*trad(?:ing|ers?))\b/gi,
       // The plural and the act: "no credit card required" and "invest in your

@@ -1,6 +1,10 @@
 import type { AuditContext, RuleResult } from '../../types.js';
-import { defineRule } from '../define-rule.js';
-import { namedWith } from './page-elements.js';
+import { defineRule, notMeasured } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { CONTACT_LINK_TEXT, everyLanguage } from '../local-phrases.js';
+import { foldAccents, foldHref } from './fold-accents.js';
+import { pathOf } from './legal-link.js';
+import { leadsToOwnSite, namedWith } from './page-elements.js';
 
 /**
  * Address pattern detection
@@ -51,6 +55,9 @@ const SCHEMA_ADDRESS_TYPES = [
   'Organization',
 ];
 
+/** Where a node names the business behind the page */
+const HOLDS_THE_BUSINESS = ['@graph', 'publisher', 'seller', 'provider', 'mainEntity', 'parentOrganization', 'isPartOf'];
+
 /**
  * Address-related selectors in HTML
  */
@@ -95,11 +102,11 @@ export const physicalAddressRule = defineRule({
             const record = obj as Record<string, unknown>;
 
             // Check @type for address-related types
-            const type = record['@type'];
-            if (typeof type === 'string' && SCHEMA_ADDRESS_TYPES.some((t) => type.includes(t))) {
+            const types = [record['@type']].flat().filter((type): type is string => typeof type === 'string');
+            if (types.some((type) => SCHEMA_ADDRESS_TYPES.some((t) => type.includes(t)))) {
               // Look for address property
               if (record.address) {
-                const addr = record.address as Record<string, unknown>;
+                const addr = [record.address].flat()[0] as Record<string, unknown>;
                 const parts = [
                   addr.streetAddress,
                   addr.addressLocality,
@@ -117,15 +124,12 @@ export const physicalAddressRule = defineRule({
               }
             }
 
-            // Check @graph array
-            if (Array.isArray(record['@graph'])) {
-              for (const item of record['@graph']) {
-                checkAddress(item);
-              }
-            }
+            // A publisher stands inside its article, a shop in an array or @graph.
+            // The place of an event or a job is not the business's address
+            for (const key of HOLDS_THE_BUSINESS) for (const item of [record[key]].flat()) checkAddress(item);
           };
 
-          checkAddress(data);
+          for (const item of [data].flat()) checkAddress(item);
         }
       } catch {
         // Invalid JSON, skip
@@ -220,6 +224,15 @@ export const physicalAddressRule = defineRule({
 
     // No address found
     if (isLocalBusiness || isBusinessSite) {
+      const where = addressPage(context);
+      if (where) {
+        return notMeasured(
+          'eeat-physical-address',
+          `No address on this page; it links "${where.text}", the page where a site gives its address and where this is judged`,
+          { hasAddress: false, isBusinessSite: true, addressPage: where.href },
+          'could-not-verify'
+        );
+      }
       return {
         ruleId: 'eeat-physical-address',
         status: 'warn',
@@ -246,6 +259,35 @@ export const physicalAddressRule = defineRule({
     };
   },
 });
+
+/** The legal notice some countries require, which has to give the address */
+const IMPRINT = { text: /\b(?:impressum|imprint)\b|^(?:mentions\s+legales|aviso\s+legal|note\s+legali)$/i, path: /\/(?:impressum|imprint|mentions-legales|aviso-legal|note-legali)(?:\.\w+)?$/i };
+const CONTACT = { text: /^contact(?:\s+(?:us|details|information))?$/i, path: /\/(?:contact(?:-?us)?|iletisim|bize-ulasin|kontakt|contactez-nous|contacto|contato|contatti)(?:\.\w+)?$/i };
+
+/**
+ * The page of this site that would give the address: its imprint, else its
+ * contact page. A site gives its address once, so it is judged there and not
+ * again on every page that links it. The imprint itself defers to no page, the
+ * contact page only to the imprint.
+ */
+function addressPage(context: AuditContext): { href: string; text: string } | null {
+  const { $ } = context;
+  const page = finalUrlOf(context);
+  const here = pathOf(page, page) ?? '';
+  if (IMPRINT.path.test(foldHref(here))) return null;
+  const kinds = CONTACT.path.test(foldHref(here)) ? [IMPRINT] : [IMPRINT, CONTACT];
+  for (const kind of kinds) {
+    for (const el of $('a[href]').toArray()) {
+      const href = $(el).attr('href') ?? '';
+      const text = $(el).text().replace(/\s+/g, ' ').trim();
+      const path = pathOf(href, page);
+      if (href.startsWith('#') || path === null || path === here || leadsToOwnSite(context, href) !== true) continue;
+      const named = kind.text.test(foldAccents(text)) || (kind === CONTACT && everyLanguage(CONTACT_LINK_TEXT).some((pattern) => pattern.test(text)));
+      if (named || kind.path.test(foldHref(path))) return { href, text: text.slice(0, 50) || path };
+    }
+  }
+  return null;
+}
 
 /**
  * Whether the page is a business's that sells or takes bookings. "product" alone

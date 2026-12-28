@@ -49,10 +49,13 @@ const DISCLOSURE_PATTERNS = {
     /affiliate\s*(link|disclosure|commission)/i,
     /we\s*(may\s+)?(earn|receive)\s*(a\s+)?commission/i,
     /paid\s*(partnership|promotion|sponsorship)/i,
-    /sponsored\s*(content|post|by)/i,
+    /sponsored\s+by/i,
+    /\bthis\s+(?:(?:is|was)\s+(?:a\s+)?|(?:post|article|page|content|episode|video)\s+(?:is|was)\s+)sponsored/i,
     /this\s+(post|article|page)\s+(contains?|includes?)\s+affiliate/i,
     /commission\s+at\s+no\s+(extra|additional)\s+cost/i,
-    /partner\s+(links?|program)/i,
+    /partner\s+links?/i,
+    // Beside "Partner program" in the menu, which invites partners
+    /(?:participa\w+|members?|enrolled)\b[^.]{0,60}\b(?:partner|affiliate|associates)\s+program/i,
     /advertising\s*disclosure/i,
     /material\s+connection/i,
     /compensated\s+for\s+(clicks?|purchases?|referrals?)/i,
@@ -64,6 +67,8 @@ const DISCLOSURE_PATTERNS = {
     /16\s*cfr\s*255/i, // FTC regulation
   ],
 };
+
+const SPONSORED_LABEL = /^[^\p{L}]*(?:sponsored(?:\s+(?:content|post|article))?|paid\s+(?:content|post|article))[^\p{L}]*$/iu;
 
 /**
  * Disclosure location selectors
@@ -185,6 +190,13 @@ export const affiliateDisclosureRule = defineRule({
           break;
         }
       }
+    }
+
+    // "Sponsored post" discloses where it stands alone, as a label. In a sentence
+    // or a heading of the guidelines for writers it is an offer
+    if (foundDisclosures.length === 0) {
+      const label = $('body *').toArray().find((el) => el.children.length === 1 && el.children[0].type === 'text' && SPONSORED_LABEL.test(el.children[0].data) && !/^(?:h[1-6]|a|script|style|title|option)$/.test(el.name));
+      if (label) foundDisclosures.push({ location: 'body', text: $(label).text().trim() });
     }
 
     // Check for FTC compliance mention

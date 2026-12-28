@@ -8,6 +8,9 @@ import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 /** A credit to a named group, as documentation writes it: "Last modified by MDN contributors" */
 const GROUP_BYLINE = /\b[Bb]y\s+(?:the\s+)?(?:\p{Lu}[\p{L}\p{N}.&'\u2019-]*\s+){1,4}[Cc]ontributors\b/u;
 
+/** An entry of a list: a product, a card, a teaser */
+const LISTED = 'li, td, [class*="product"], [class*="card"], [class*="teaser"], [itemtype*="Product"], [itemtype*="Book"]';
+
 /**
  * Rule: Check for author byline (E-E-A-T signal)
  *
@@ -42,9 +45,11 @@ export const authorBylineRule = defineRule({
             const record = obj as Record<string, unknown>;
             if (record.author) {
               if (typeof record.author === 'string') return record.author;
-              if (typeof record.author === 'object') {
-                const author = record.author as Record<string, unknown>;
-                return (author.name as string) || null;
+              // One author, or a list of them
+              for (const author of [record.author].flat()) {
+                if (typeof author === 'string') return author;
+                const name = (author as Record<string, unknown> | null)?.name;
+                if (typeof name === 'string' && name) return name;
               }
             }
             if (Array.isArray(record['@graph'])) {
@@ -55,8 +60,7 @@ export const authorBylineRule = defineRule({
             }
             return null;
           };
-          const found = checkAuthor(data);
-          if (found) schemaAuthor = found;
+          for (const item of [data].flat()) schemaAuthor ??= checkAuthor(item);
         }
       } catch {
         // Invalid JSON, skip
@@ -98,7 +102,8 @@ export const authorBylineRule = defineRule({
       const named = $(selector).filter((_, el) => el.type === 'tag' && canNameAuthor($, el));
       // On a list, each name belongs to what it stands beside: a post, a quote
       if (!isArticle && named.length > 1) continue;
-      const element = named.first();
+      // The one author a list of books names is that book's
+      const element = named.filter((_, el) => isArticle || $(el).closest(LISTED).length === 0).first();
       if (element.length > 0) {
         const text = element.text().trim();
         if (text && text.length < 100) {

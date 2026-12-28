@@ -1,6 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import { extractMainContent, countWords } from './utils/text-extractor.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isVisitorUrl } from '../visitor-url.js';
 import { forwardsTo, textIsInScript } from './utils/unread-page.js';
 
 /**
@@ -32,6 +34,11 @@ export const wordCountRule = defineRule({
     const target = forwardsTo(context);
     if (target !== null) {
       return notMeasured('content-word-count', `Not judged: the page forwards to ${target} at once`, { wordCount: served }, 'not-applicable');
+    }
+
+    // An empty basket or list of favourites is as long as its visitor filled it
+    if (served < THIN_CONTENT_THRESHOLD && isVisitorUrl(finalUrlOf(context))) {
+      return notMeasured('content-word-count', "Not judged: a visitor's own page, such as a basket, a sign-in or a list of favourites", { wordCount: served }, 'not-applicable');
     }
 
     // Google indexes the rendered page, so a page that would be called thin is

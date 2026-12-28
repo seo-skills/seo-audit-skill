@@ -1,5 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import type { CheerioAPI } from 'cheerio';
+import type { Element } from 'domhandler';
 import { extractJsonLdScripts, extractTypedItems } from '../schema/utils.js';
 
 interface DatedSource {
@@ -20,6 +22,18 @@ function yearInPath(url: string): number | null {
   } catch {
     return null;
   }
+}
+
+/** "Updated May 25, 2022" beside an article of 2021, in the languages the link-text lists read */
+const UPDATED = /\b(?:(?:last\s+)?(?:updated|modified|revised|edited|reviewed)|aktualisiert|bearbeitet|mis\s+à\s+jour|actualizado|modificado|atualizado|aggiornato|bijgewerkt|güncelle(?:ndi|me|nme))(?=$|[\s:,.])/i;
+
+/** Whether a `<time>` says it is the day of an update, itself or in the words just before it */
+function isUpdateDate($: CheerioAPI, el: Element): boolean {
+  if ($(el).closest('[itemprop="dateModified"]').length > 0) return true;
+  if (/(?:^|[-_\s])(?:updated|modified)(?:$|[-_\s])/i.test($(el).attr('class') ?? '')) return true;
+  const before = $(el).parent().contents().toArray();
+  const words = before.slice(0, before.indexOf(el)).map((node) => $(node).text()).join(' ').replace(/\s+/g, ' ').trim();
+  return UPDATED.test(words.slice(-30)) || UPDATED.test($(el).text());
 }
 
 /**
@@ -58,7 +72,9 @@ export const dateAgreementRule = defineRule({
       if (severalArticles && article.length > 0 && article.find('h1').length === 0) return;
       // `<time datetime="">Dec 1, 2026</time>`: the reader sees the text
       const year = yearOf($(el).attr('datetime')?.trim() || $(el).text());
-      if (year !== null) visible.add(year);
+      if (year === null) return;
+      if (isUpdateDate($, el)) modified.add(year);
+      else visible.add(year);
     });
 
     const sources: DatedSource[] = [];

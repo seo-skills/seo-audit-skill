@@ -28,6 +28,9 @@ const SAMPLE_LIMIT = 3;
 /** Text no reader is meant to miss: a script, and code whose viewer shows one file at a time */
 const NOT_COPY = 'script, style, noscript, template, textarea, pre, code';
 
+/** The choices of a filter or a form: a button opens them, and none is writing */
+const CHOICES = 'select, option, datalist, button, label:has(input), label:has(select)';
+
 /** A closed panel of the menu: links in the site's header. Words that are no links are still reported */
 function isMenuPanel($: CheerioAPI, el: Element): boolean {
   if ($(el).closest('header, [role="banner"]').length === 0 || $(el).closest('main, [role="main"], article').length > 0) return false;
@@ -89,7 +92,8 @@ export const hiddenTextRule = defineRule({
 
       if (isMenuPanel($, el)) return;
 
-      const copy = node.is(NOT_COPY) ? '' : node.find(NOT_COPY).length > 0 ? node.clone().find(NOT_COPY).remove().end().text() : node.text();
+      const left = `${NOT_COPY}, ${CHOICES}`;
+      const copy = node.is(left) ? '' : node.find(left).length > 0 ? node.clone().find(left).remove().end().text() : node.text();
       const text = copy.replace(/\s+/g, ' ').trim();
       if (text.length < MIN_CHARS) return;
       if (isFullTitle($, el, text)) return;

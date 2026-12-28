@@ -16,7 +16,7 @@ const OPTIMAL_MIN = 60; // Standard readability
 const OPTIMAL_MAX = 70; // 8th-9th grade level
 const ACCEPTABLE_MIN = 50; // Fairly difficult
 const ACCEPTABLE_MAX = 80; // Easy
-const MIN_WORDS_FOR_CHECK = 50; // Need enough text for meaningful analysis
+const MIN_WORDS_FOR_CHECK = 100; // Five sentences of API reference swing the score by 20 points
 const MAX_PROSE_SENTENCE = 35; // Words per sentence; edited prose averages 15 to 25
 const ENOUGH_PROSE = 150; // Words of sentences that speak for a page of labels and cards too
 

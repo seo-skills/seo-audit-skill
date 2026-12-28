@@ -1,6 +1,7 @@
 import type { CheerioAPI } from 'cheerio';
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
+import { countWords } from '../content/utils/text-extractor.js';
 import { forwardsTo, textIsInScript } from '../content/utils/unread-page.js';
 
 /** An article with this many words of running text is content, not the card of a product or a post */
@@ -93,9 +94,8 @@ export const contentStructureRule = defineRule({
     let totalParagraphWords = 0;
     paragraphs.each((_, el) => {
       const text = $(el).text().trim();
-      if (text.length > 0) {
-        totalParagraphWords += text.split(/\s+/).length;
-      }
+      // Chinese and Japanese put no spaces between words
+      totalParagraphWords += countWords(text);
     });
 
     const hasParagraphs = totalParagraphWords >= 30;

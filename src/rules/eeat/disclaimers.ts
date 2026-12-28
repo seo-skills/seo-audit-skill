@@ -106,8 +106,7 @@ export const disclaimersRule = defineRule({
       if (patternKey && DISCLAIMER_PATTERNS[patternKey]) {
         for (const pattern of DISCLAIMER_PATTERNS[patternKey]) {
           // Check disclaimer areas first, then full body
-          const textToCheck = disclaimerAreaText || bodyText;
-          const match = textToCheck.match(pattern);
+          const match = disclaimerAreaText.match(pattern) ?? bodyText.match(pattern);
           if (match) {
             foundDisclaimers.push({
               type: patternKey,
@@ -121,7 +120,7 @@ export const disclaimersRule = defineRule({
 
     // Check for general disclaimers
     for (const pattern of DISCLAIMER_PATTERNS.general) {
-      const match = (disclaimerAreaText || bodyText).match(pattern);
+      const match = disclaimerAreaText.match(pattern) ?? bodyText.match(pattern);
       if (match) {
         foundDisclaimers.push({
           type: 'general',

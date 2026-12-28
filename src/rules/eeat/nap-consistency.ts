@@ -26,6 +26,9 @@ const disagreements = fromSchemaNodes((nodes) => {
   const phones = new Map<string, Set<string>>();
   const addresses = new Map<string, Set<string>>();
   const labels = new Map<string, string>();
+  /** How often each phone or address is stated for a name: once is nothing to compare */
+  const stated = new Map<string, number>();
+  const count = (what: string): void => void stated.set(what, (stated.get(what) ?? 0) + 1);
 
   for (const node of nodes) {
     if (!isIdentity(node) || !node.name) continue;
@@ -37,6 +40,7 @@ const disagreements = fromSchemaNodes((nodes) => {
       if (phone) {
         const set = phones.get(key) ?? new Set<string>();
         set.add(phone);
+        count(`phone ${key}`);
         phones.set(key, set);
       }
     }
@@ -45,19 +49,21 @@ const disagreements = fromSchemaNodes((nodes) => {
       if (address) {
         const set = addresses.get(key) ?? new Set<string>();
         set.add(address);
+        count(`address ${key}`);
         addresses.set(key, set);
       }
     }
   }
 
   const issues: string[] = [];
+  const compared = [...stated.values()].some((count) => count > 1);
   for (const [key, values] of phones) {
     if (values.size > 1) issues.push(`${labels.get(key)} has ${values.size} phone numbers`);
   }
   for (const [key, values] of addresses) {
     if (values.size > 1) issues.push(`${labels.get(key)} has ${values.size} addresses`);
   }
-  return issues;
+  return { issues, compared };
 });
 
 /**
@@ -81,7 +87,11 @@ export const napConsistencyRule = defineRule({
       return notMeasured('eeat-nap-consistency', NO_SCHEMA_NODES);
     }
 
-    const issues = disagreements(nodes);
+    const { issues, compared } = disagreements(nodes);
+
+    if (!compared) {
+      return notMeasured('eeat-nap-consistency', 'No organization in the structured data states a phone number or an address more than once, so there is nothing to compare', { issues: [] }, 'not-applicable');
+    }
 
     if (issues.length === 0) {
       return pass('eeat-nap-consistency', 'Organization names agree on phone and address', { issues: [] });

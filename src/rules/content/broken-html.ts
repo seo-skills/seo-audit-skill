@@ -1,12 +1,38 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { counted } from '../count.js';
+import { scanSource } from '../htmlval/source-scanner.js';
 
 /**
  * Issue severity thresholds
  */
 const WARN_THRESHOLD = 1; // Any issues = warn
 const FAIL_THRESHOLD = 4; // Many issues = fail
+
+/** One attribute as a browser reads it: only a quote right after "=" opens a value */
+const ATTRIBUTE = /[\s/]*([^\s/>=][^\s/>=]*)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>"'][^\s>]*)?)?/y;
+
+/**
+ * The tags that write one attribute twice, as `link media`, and how often. A
+ * browser keeps the first and drops the second, so the parsed page no longer
+ * shows it.
+ */
+function repeatedAttributes(html: string): Map<string, number> {
+  const found = new Map<string, number>();
+  for (const { name, start, closing } of scanSource(html).tags) {
+    if (closing) continue;
+    const seen = new Set<string>();
+    ATTRIBUTE.lastIndex = start + 1 + name.length;
+    for (let match = ATTRIBUTE.exec(html); match; match = ATTRIBUTE.exec(html)) {
+      const attribute = match[1].toLowerCase();
+      // A stray quote is read as part of a name: another mistake, and the names after it are no names
+      if (/["'<]/.test(attribute)) break;
+      if (seen.has(attribute)) found.set(`<${name} ${attribute}>`, (found.get(`<${name} ${attribute}>`) ?? 0) + 1);
+      seen.add(attribute);
+    }
+  }
+  return found;
+}
 
 /**
  * Rule: Check for broken/malformed HTML structure
@@ -15,6 +41,7 @@ const FAIL_THRESHOLD = 4; // Many issues = fail
  * - Invalid nesting (block elements inside inline ones)
  * - Images without a source
  * - Deprecated elements
+ * - An attribute written twice in one tag
  *
  * Duplicate IDs, empty headings, unnamed buttons and unlabelled inputs have
  * rules of their own in the accessibility category, which score them; a link
@@ -83,6 +110,16 @@ export const brokenHtmlRule = defineRule({
       }
     }
 
+    // 4. Check for an attribute written twice
+    const repeated = [...repeatedAttributes(context.html)];
+    if (repeated.length > 0) {
+      issues.push({
+        type: 'duplicate-attribute',
+        element: repeated[0][0],
+        details: `Attribute written twice in one tag, of which a browser drops the second: ${repeated.slice(0, 5).map(([where, count]) => `${where} (found ${count})`).join(', ')}`,
+      });
+    }
+
     // Categorize issues
     const criticalCount = issues.filter(
       (i) => i.type === 'invalid-nesting'
@@ -98,6 +135,7 @@ export const brokenHtmlRule = defineRule({
         'invalid-nesting': issues.filter((i) => i.type === 'invalid-nesting').length,
         'missing-attribute': issues.filter((i) => i.type === 'missing-attribute').length,
         'deprecated-element': issues.filter((i) => i.type === 'deprecated-element').length,
+        'duplicate-attribute': issues.filter((i) => i.type === 'duplicate-attribute').length,
       },
     };
 

@@ -48,32 +48,39 @@ function parseSignals(content: string): SignalParse {
 }
 
 function blockedTrainingBots(content: string): string[] {
-  const groups: Array<{ agents: string[]; disallows: string[] }> = [];
-  let current: { agents: string[]; disallows: string[] } | null = null;
+  interface Group {
+    agents: string[];
+    disallows: string[];
+    /** A rule was read, an Allow too: the next User-agent line starts another group */
+    closed: boolean;
+  }
+  const groups: Group[] = [];
+  let current: Group | null = null;
 
   for (const rawLine of content.split('\n')) {
     const line = rawLine.replace(/#.*$/, '').trim();
     if (!line) continue;
     const agent = /^user-agent:\s*(.+)$/i.exec(line);
     if (agent) {
-      if (!current || current.disallows.length > 0) {
-        current = { agents: [], disallows: [] };
+      if (!current || current.closed) {
+        current = { agents: [], disallows: [], closed: false };
         groups.push(current);
       }
       current.agents.push(agent[1].trim().toLowerCase());
       continue;
     }
-    const disallow = /^disallow:\s*(.*)$/i.exec(line);
-    if (disallow && current) current.disallows.push(disallow[1].trim());
+    const rule = /^(dis)?allow:\s*(.*)$/i.exec(line);
+    if (!rule || !current) continue;
+    current.closed = true;
+    if (rule[1]) current.disallows.push(rule[2].trim());
   }
 
   return TRAINING_BOTS.filter((bot) => {
     const name = bot.toLowerCase();
-    return groups.some(
-      (group) =>
-        group.agents.some((agent) => agent === '*' || agent === name) &&
-        group.disallows.includes('/')
-    );
+    // A bot with a group of its own does not read the one for everybody
+    const own = groups.filter((group) => group.agents.includes(name));
+    const read = own.length > 0 ? own : groups.filter((group) => group.agents.includes('*'));
+    return read.some((group) => group.disallows.includes('/'));
   });
 }
 

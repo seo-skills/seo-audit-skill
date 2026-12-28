@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { siteOriginOf } from '../../crawler/robots.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
 import { looksLikeHtml, probeOnce } from './probe.js';
 import { counted } from '../count.js';
 
@@ -26,6 +27,7 @@ import { counted } from '../count.js';
  *
  * Scoring:
  * - llms.txt referenced, or served at /llms.txt: pass
+ * - Referenced on this site, and not there: warn
  * - Neither: warn (informational)
  */
 export const llmsTxtRule = defineRule({
@@ -39,13 +41,23 @@ export const llmsTxtRule = defineRule({
     const { $ } = context;
 
     const references: string[] = [];
+    /** Where the references lead */
+    const targets: string[] = [];
+    const refer = (href: string, as: string): void => {
+      references.push(as);
+      try {
+        targets.push(new URL(href, baseUrlOf(context)).href);
+      } catch {
+        // An address that does not parse leads nowhere
+      }
+    };
 
     // Check for <link rel="llms" href="...">
     const llmsLink = $('link[rel="llms"]');
     if (llmsLink.length > 0) {
       const href = llmsLink.first().attr('href');
       if (href) {
-        references.push(`<link rel="llms" href="${href}">`);
+        refer(href, `<link rel="llms" href="${href}">`);
       }
     }
 
@@ -54,7 +66,7 @@ export const llmsTxtRule = defineRule({
     if (llmsMeta.length > 0) {
       const content = llmsMeta.first().attr('content');
       if (content) {
-        references.push(`<meta name="llms" content="${content}">`);
+        refer(content, `<meta name="llms" content="${content}">`);
       }
     }
 
@@ -64,7 +76,7 @@ export const llmsTxtRule = defineRule({
       const href = $(el).attr('href') || '';
       for (const path of llmsPaths) {
         if (href === path || href.endsWith(path)) {
-          references.push(`<a href="${href}"> link to ${path}`);
+          refer(href, `<a href="${href}"> link to ${path}`);
           return false; // break each loop for this element
         }
       }
@@ -78,7 +90,7 @@ export const llmsTxtRule = defineRule({
       if (rel === 'llms') return;
       for (const path of llmsPaths) {
         if (href === path || href.endsWith(path)) {
-          references.push(`<link rel="${rel}" href="${href}">`);
+          refer(href, `<link rel="${rel}" href="${href}">`);
           return false;
         }
       }
@@ -90,7 +102,19 @@ export const llmsTxtRule = defineRule({
       note: 'llms.txt is an emerging standard (llmstxt.org) - not yet required but recommended for AI visibility',
     };
 
+    const origin = siteOriginOf(context);
     if (references.length > 0) {
+      // A link to a file that is not there helps nobody: an app answers any
+      // address with its own HTML and a 200
+      const target = targets.find((url) => origin !== null && url.startsWith(`${origin}/`));
+      const answer = target ? await probeOnce(context, target, {}) : null;
+      if (target && answer && (answer.status >= 400 || (answer.status === 200 && looksLikeHtml(answer)))) {
+        return warn(
+          'geo-llms-txt',
+          `The page references ${target}, which ${answer.status >= 400 ? `answers ${answer.status}` : 'answers with an HTML page instead of the file'}`,
+          { ...details, recommendation: 'Publish the file at the address the page links to, as text or Markdown, or remove the link' }
+        );
+      }
       return pass(
         'geo-llms-txt',
         `llms.txt reference found (${counted(references.length, 'reference')})`,
@@ -98,7 +122,6 @@ export const llmsTxtRule = defineRule({
       );
     }
 
-    const origin = siteOriginOf(context);
     const file = origin ? await probeOnce(context, `${origin}/llms.txt`, {}) : null;
     if (file?.status === 200 && !looksLikeHtml(file)) {
       return pass('geo-llms-txt', `The site publishes ${origin}/llms.txt`, details);

@@ -55,6 +55,21 @@ const inboundSite = (edges: InboundEdge[]): SiteContext => ({
 
 const CASES: FixCase[] = [
   {
+    ruleId: 'security-mixed-content',
+    offending: () => page('<html><body><script src="http://cdn.example.net/x.js"></script></body></html>'),
+    corrected: () => page('<html><body><script src="https://cdn.example.net/x.js"></script></body></html>'),
+    fix: 'over https://',
+    // security-protocol-relative asks to remove these
+    withdrawn: 'protocol-relative',
+  },
+  {
+    ruleId: 'perf-js-file-size',
+    offending: () => page(`<html><body><script>var a="${'x'.repeat(200_000)}"</script></body></html>`),
+    corrected: () => page('<html><body><script src="/a.js"></script></body></html>'),
+    fix: 'Move large inline scripts into files',
+    withdrawn: 'tree shaking',
+  },
+  {
     ruleId: 'security-sri',
     offending: () => page('<html><body><script src="https://cdn.jsdelivr.net/npm/x@1.2.3/x.js"></script></body></html>'),
     corrected: () =>

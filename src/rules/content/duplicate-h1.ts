@@ -1,11 +1,21 @@
-import type { AuditContext, RuleOptionValues, SiteContext } from '../../types.js';
+import type { AuditContext, RuleOptionValues, SiteContext, SitePageInfo } from '../../types.js';
 import { defineRule, pass, warn, notMeasured, readRuleOptions } from '../define-rule.js';
 import { ELIGIBILITY_RULE_OPTIONS, duplicatesOf, eligibilityFrom, pageEligibility } from '../../site/groups.js';
 import { counted } from '../count.js';
 
+const nameKey = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+/** Whether an H1 is only the name of the site, as its address or its structured data gives it */
+function isSiteName(h1: string, page: SitePageInfo, url: string): boolean {
+  const names = (page.schemaNodes ?? []).filter((node) => node.types.some((type) => type === 'WebSite' || type.endsWith('Organization'))).map((node) => node.name ?? '');
+  if (URL.canParse(url)) names.push(new URL(url).hostname.replace(/^www\./, '').split('.')[0]);
+  return names.some((name) => name !== '' && nameKey(name) === nameKey(h1));
+}
+
 /**
  * Whether two pages are one page in two languages: each declares another
- * language, or one names the other as its alternate. A brand's name heads both.
+ * language, or one names the other as its alternate. The site's name may head
+ * both; a sentence that does was left untranslated.
  */
 function isTranslation(site: SiteContext, url: string, other: string): boolean {
   const [a, b] = [site.pages?.get(url), site.pages?.get(other)];
@@ -54,7 +64,7 @@ export const duplicateH1Rule = defineRule({
       return notMeasured('content-duplicate-h1', `Not compared: ${eligible.reason}`, { h1 }, 'not-compared');
     }
 
-    const duplicateUrls = (duplicatesOf(site, url, 'h1', eligibility) ?? []).filter((other) => !isTranslation(site, url, other));
+    const duplicateUrls = (duplicatesOf(site, url, 'h1', eligibility) ?? []).filter((other) => !(isSiteName(h1, thisPage, url) && isTranslation(site, url, other)));
 
     if (duplicateUrls.length > 0) {
       return warn(

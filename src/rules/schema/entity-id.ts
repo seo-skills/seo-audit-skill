@@ -18,8 +18,8 @@ function isIdentity(type: string): boolean {
   return IDENTITY.has(type) || type.endsWith('Organization') || type.endsWith('Business');
 }
 
-/** Properties through which a page names the person it is by or about */
-const PERSON_OF_THE_PAGE = new Set(['author', 'creator', 'editor', 'publisher', 'mainEntity', 'about']);
+/** Properties that name whom a page is by or about, and a team's people, who write the site's articles */
+const PERSON_OF_THE_SITE = new Set(['author', 'creator', 'editor', 'publisher', 'mainEntity', 'about', 'employee', 'member']);
 
 /**
  * Whether other pages could mean the same entity. A review's author or a
@@ -30,7 +30,7 @@ function isSharedEntity(item: TypedItem): boolean {
   if (!isIdentity(item.type)) return false;
   if (item.type !== 'Person' || !item.within) return true;
   const holder = [item.within.data['@type']].flat();
-  return PERSON_OF_THE_PAGE.has(item.within.key) && !holder.includes('Review');
+  return PERSON_OF_THE_SITE.has(item.within.key) && !holder.includes('Review');
 }
 
 function idValue(data: Record<string, unknown>): string | null {

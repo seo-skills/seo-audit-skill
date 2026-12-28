@@ -616,7 +616,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 | `security-info-disclosure` | Software Version Disclosure | 3 | warn | Headers do not advertise server software and version |
 | `security-paste-blocking` | Inputs Allow Pasting | 2 | fail | Input fields do not prevent pasting |
 | `security-trusted-types` | Trusted Types | 2 | warn | CSP requires Trusted Types for DOM XSS sinks |
-| `security-leaked-secrets` | Leaked Secrets | 10 | fail | Scans HTML and inline scripts for API keys, tokens and passwords left in public view |
+| `security-leaked-secrets` | Leaked Secrets | 10 | warn/fail | Scans HTML and inline scripts for API keys, tokens and passwords left in public view |
 | `security-password-http` | Password Input on HTTP | 10 | fail | Detects password fields on non-HTTPS pages |
 | `security-protocol-relative` | Protocol-Relative URLs | 6 | warn | Detects `//example.com` URLs |
 | `security-cookie-flags` | Cookie Security Flags | 10 | warn/fail | Checks Set-Cookie for Secure, HttpOnly and SameSite |
@@ -630,11 +630,11 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 
 #### security-https / security-https-redirect
 - **On a development server:** an audit of a loopback address (`localhost`, `*.localhost`, 127.0.0.0/8, 0.0.0.0, ::1) cannot show how the live site is served. These rules are not measured there, reason `not-applicable`, and say so: `security-https`, `security-https-redirect`, `technical-www-redirect`; `security-ssl-expiry` and `security-ssl-protocol` over `http://` (over `https://` they read the certificate the server sends); `security-hsts` and `security-hsts-directives` when no header is sent; `security-password-http` on a page with a password field; `security-form-https` when the only `http://` action is the server itself; `core-canonical-http-mismatch` when the protocols differ; and `crawl-sitemap-domain` when the sitemap names one other host throughout, the live one. A private-network address (192.168.x) or a staging name is judged as any site is.
-- **What `security-https-redirect` checks:** The first response of the audited URL's path over `http://`, without following it. In a crawl the origin is asked once, at the start URL, and every page reads that answer.
+- **What `security-https-redirect` checks:** The first response of the audited URL's path over `http://`, without following it. In a crawl the origin is asked once, at the start URL, and every page reads that answer. Not measured (`could-not-verify`) when the `http://` address gives no answer: a closed port 80 serves nothing unencrypted.
 - **Fix:** Install SSL certificate, set up 301 redirect from HTTP to HTTPS.
 
 #### security-hsts
-- **What it checks:** The `Strict-Transport-Security` header of the response that served the page. A missing header or one without a valid `max-age` fails; a `max-age` under a year (31536000 seconds, as Lighthouse's `has-hsts` audit asks) warns, since a staged rollout starts low. A page served over HTTP is not measured (`not-applicable`): browsers ignore the header over HTTP, and `security-https` reports the page.
+- **What it checks:** The `Strict-Transport-Security` header of the response that served the page. A missing header or one without a valid `max-age` fails, and so does `max-age=0`, which switches HSTS off; a `max-age` under a year (31536000 seconds, as Lighthouse's `has-hsts` audit asks) warns, since a staged rollout starts low. A page served over HTTP is not measured (`not-applicable`): browsers ignore the header over HTTP, and `security-https` reports the page.
 - **Fix:** Add `Strict-Transport-Security: max-age=31536000; includeSubDomains`
 
 #### security-csp
@@ -680,13 +680,14 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Add `Referrer-Policy: strict-origin-when-cross-origin`
 
 #### security-leaked-secrets
-- **Detects:** AWS keys, API tokens, private keys, database URLs in page source.
+- **Detects:** AWS keys, API tokens, OAuth client secrets, private keys, database URLs in page source. A Google API key or a Firebase address is meant for the browser, so it warns: limit the key to the website and to the APIs it needs. A Google OAuth client ID is public and only listed in the details.
 - **Fix:** Remove secrets immediately and rotate compromised credentials.
 
 #### security-password-http
 - **Fix:** Never serve login forms over HTTP. Ensure all password fields are on HTTPS pages.
 
 #### security-protocol-relative
+- **What it checks:** Files the page loads from a `//` address. A `dns-prefetch` or `preconnect` hint loads nothing and is not counted.
 - **Fix:** Replace `//example.com/file.js` with `https://example.com/file.js`.
 
 #### security-ssl-expiry
@@ -750,10 +751,11 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 | `technical-consent-mode` | Google Consent Mode | 3 | warn | A Google tag is paired with a consent update |
 
 #### technical-robots-txt-exists / technical-robots-txt-valid
+- **What it checks:** A web page served at `/robots.txt` with status 200 (a single-page app's shell) is no robots.txt: `technical-robots-txt-exists` fails, and the syntax is not measured. `Content-Signal`, `Content-Usage` and `License` are known directives.
 - **Fix:** Create robots.txt with proper User-agent, Allow, Disallow, and Sitemap directives.
 
 #### technical-sitemap-exists / technical-sitemap-valid
-- **What it checks:** `/sitemap.xml`, and the sitemaps robots.txt names when it is absent. A gzip file (`sitemap.xml.gz`) is judged by the XML in it, as the crawl reads it. technical-sitemap-valid fails a file without a `<urlset>` or `<sitemapindex>`, one without entries, and a gzip file that cannot be unpacked; it warns when a sitemap with entries has other mistakes, or when no sitemap could be read.
+- **What it checks:** `/sitemap.xml`, and the sitemaps robots.txt names when it is absent. A gzip file (`sitemap.xml.gz`) is judged by the XML in it, as the crawl reads it. technical-sitemap-valid fails a file without a `<urlset>` or `<sitemapindex>`, one without entries, and a gzip file that cannot be unpacked; it warns when a sitemap with entries has other mistakes, or when the sitemap robots.txt names could not be read. Without any sitemap it is not measured; technical-sitemap-exists reports that.
 - **Fix:** Create sitemap.xml with all canonical URLs. Validate format and lastmod dates.
 
 #### technical-url-structure
@@ -765,7 +767,7 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 - **Fix:** Link each page in the form the server serves, and redirect the other form to it.
 
 #### technical-www-redirect
-- **What it checks:** Where the `www.` form and the bare name of the host lead, at the audited URL's path, and which one the page's canonical names. In a crawl both names are asked once, at the start URL. A page without a canonical passes when both lead to one host, and fails when each serves the site itself.
+- **What it checks:** Where the `www.` form and the bare name of the host lead, at the audited URL's path, and which one the page's canonical names. In a crawl both names are asked once, at the start URL. A page without a canonical passes when both lead to one host, and fails when each serves the site itself. An error at the `www.` form of a subdomain (`www.blog.example.com`) passes.
 - **Fix:** Set up 301 redirect so www and non-www resolve to one canonical form.
 
 #### technical-404-page
@@ -792,7 +794,7 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 - **Fix:** Set `method="post"` on the form
 
 #### technical-duplicate-gtm / technical-duplicate-ga
-- **What it checks:** More than one distinct Google Tag Manager container ID (`GTM-`), or more than one distinct Google Analytics property ID (`UA-` or `G-`), in the page HTML. This is usually a configuration error, such as a plugin adding a second snippet
+- **What it checks:** More than one distinct Google Tag Manager container ID (`GTM-`), or more than one distinct Google Analytics property ID (`UA-` or `G-`), in the page HTML and, with `--render`, in the tags the page's scripts added. This is usually a configuration error, such as a plugin adding a second snippet
 - **Fix:** Verify all containers/properties are intentional; consolidate into a single one where possible
 
 ---
@@ -988,7 +990,7 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 | `schema-review` | Review Schema | 10 | warn/fail | Validates Review/AggregateRating |
 | `schema-video` | Video Schema | 10 | warn/fail | Validates VideoObject |
 | `schema-website-search` | WebSite Schema | 8 | warn | The homepage has WebSite markup with the name and URL Google uses for the site name |
-| `schema-entity-id` | Schema Entity @id | 8 (advisory) | warn | Organization, WebSite, Person, and Business entities use an absolute @id |
+| `schema-entity-id` | Schema Entity @id | 8 (advisory) | warn | Organization, WebSite, Person, and Business entities use an absolute @id; a review's author or a company's founder needs none |
 | `schema-rating-scope` | AggregateRating Scope | 8 | warn | AggregateRating is not on a legal or account URL, and ratingValue is visible |
 | `schema-entity-conflict` | Schema Entity Conflicts | 6 | warn | One absolute @id does not carry two logos or two phone numbers (requires --crawl) |
 | `schema-entity-dangling` | Dangling Schema References | 6 | warn | Absolute @id references (publisher, author, isPartOf, about, brand, and others) are declared somewhere in the crawl (requires --crawl) |
@@ -1012,25 +1014,28 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 - **Required (missing fails):** headline. **Recommended (missing warns):** author, datePublished, dateModified, image, the properties Google lists. An `author` given as a plain string instead of a Person or Organization warns.
 
 #### schema-breadcrumb
-- **What it checks:** Pages two or more levels below the homepage (or a language's front page).
+- **What it checks:** Pages two or more levels below the homepage (or a language's front page, such as `/de` or `/gb/en/`).
 - **Fix:** Add BreadcrumbList with at least 2 itemListElement items.
 
 #### schema-faq
 - **Fix:** Each Question in mainEntity needs `name` and `acceptedAnswer` with `text`.
 
 #### schema-local-business
-- **Fix:** Include name, address (as PostalAddress), telephone, geo coordinates.
+- **What it checks:** LocalBusiness and all its schema.org subtypes (Restaurant, Hotel, FurnitureStore). A business that is only named, such as an offer's seller, is not judged.
+- **Fix:** Include name, address (as PostalAddress), telephone, openingHoursSpecification, geo coordinates.
 
 #### schema-organization
 - **Fix:** Give each Organization a `name` (or `legalName`), and the homepage's a `url` and an absolute `logo` URL.
 
 #### schema-product
+- **What it checks:** A name and one of offers, review and aggregateRating (Google, "Product snippet"); an offer without an image warns, since a merchant listing needs one. A ProductGroup needs a name, and its variants the rest. A product that is only named (itemReviewed, isRelatedTo) is not judged.
 - **Fix:** Include name, image and offers with price and priceCurrency (`lowPrice` and priceCurrency on an AggregateOffer). Missing sku, gtin, brand or reviews are listed in the details and do not warn.
 
 #### schema-review
 - **Fix:** Include author, and reviewRating with ratingValue. A review that stands alone also needs itemReviewed; one inside the thing it reviews does not.
 
 #### schema-video
+- **What it checks:** Besides the required fields, `contentUrl` or `embedUrl`; a `contentUrl` that is the page's own address warns.
 - **Fix:** Include name, thumbnailUrl, uploadDate. Use ISO 8601 for duration (PT1M30S).
 
 #### schema-website-search

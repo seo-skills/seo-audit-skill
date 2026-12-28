@@ -57,6 +57,7 @@ describe('schema-entity-id', () => {
     const result = await run('schema-entity-id', doc({ '@type': 'Article', author: [{ '@type': 'Person', name: 'Ada' }, { '@type': 'Person', name: 'Bo' }] }));
     expect(result).toMatchObject({ status: 'warn', message: 'Person missing @id', details: { missing: ['Person', 'Person'] } });
     expect((await run('schema-entity-id', doc({ '@graph': [{ '@type': 'Person', name: 'Ada' }] }))).status).toBe('warn');
+    expect((await run('schema-entity-id', doc({ ...STORE, employee: [{ '@type': 'Person', name: 'Ada' }] }))).status).toBe('warn');
   });
 });
 

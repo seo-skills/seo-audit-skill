@@ -70,6 +70,20 @@ const FILE_NAME = [
   /^adsız tasarım(?:[\s_-]*\(?\d+\)?)*$/i,
 ];
 
+/** What a template prints where its text is missing: "[unpopulated]", "{{ image.alt }}", "%alt%" */
+const UNFILLED = /^(?:\[[\p{L}_.-]+\]|\{\{.*\}\}|\$\{.*\}|<%.*%>|%[a-z_.]+%)$/iu;
+
+/**
+ * An identifier, as storage services name their files: one long run without a
+ * space that keeps changing between small letters, capitals and digits. Words
+ * joined by hyphens ("Galaxy-S27-Ultra-Kamera-4K") change now and then.
+ */
+function isIdentifier(alt: string): boolean {
+  if (!/^[\w-]{20,}$/.test(alt)) return false;
+  const changes = alt.match(/[a-z](?=[A-Z\d])|[A-Z](?=\d)|\d(?=[A-Za-z])/g)?.length ?? 0;
+  return changes / alt.length >= 0.2;
+}
+
 const EMPTY_ALT_ADVICE = 'Write alt="" if it only decorates. If it is all a link or button holds, say what that does instead';
 
 /**
@@ -156,6 +170,11 @@ export const altQualityRule = defineRule({
           alt: img.alt,
           issue: 'Alt text appears to be a file name',
         });
+        continue;
+      }
+
+      if (UNFILLED.test(alt) || isIdentifier(img.alt.trim())) {
+        issues.push({ src: img.src, alt: img.alt, issue: UNFILLED.test(alt) ? 'Alt text is a template placeholder that was not filled in' : 'Alt text is a machine-made identifier' });
         continue;
       }
 

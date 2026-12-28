@@ -16,7 +16,8 @@ const isPixels = (size: string | undefined): boolean => isSizeAttribute(size) &&
  * page's `<style>` blocks, that positions it or gives it both sizes, or one
  * and an `aspect-ratio`. Class names of Tailwind CSS and Bootstrap that say
  * the same (`size-6`, `absolute inset-0`, `h-full w-full` in a box of known
- * height) count too and are counted apart, for their stylesheet is not read.
+ * height) count too, as does a box named for its aspect ratio
+ * (`aspect-ratio-box`); they are counted apart, for their stylesheet is not read.
  * It has to hold on every screen the image is shown on; an image no screen
  * shows moves nothing. One only another stylesheet sizes, under names that do
  * not say so, is reported.

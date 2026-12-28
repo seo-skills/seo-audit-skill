@@ -1,4 +1,6 @@
 import type { AuditContext, ImageInfo } from '../../types.js';
+import type { Element } from 'domhandler';
+import { imageFormat } from '../../crawler/image-proxy.js';
 import { imageMarkup, listed } from './markup.js';
 import { imageSource, srcsetUrls } from '../../crawler/image-source.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
@@ -48,6 +50,9 @@ const TYPICAL_AREA = 600 * 400;
 
 const isLittle = ({ width, height }: Size): boolean => (width !== null || height !== null) && Math.max(width ?? 0, height ?? 0) <= LITTLE_PX;
 const areaOf = ({ width, height }: Size): number => (width === null && height === null ? TYPICAL_AREA : (width ?? height!) * (height ?? width!));
+
+/** `width="1" height="1"` on an SVG: WordPress could not read its size and writes this, whatever it is drawn at */
+const isSizeUnread = ({ attribs }: Element): boolean => attribs['width'] === '1' && attribs['height'] === '1' && imageFormat(attribs['src'] ?? '') === 'svg';
 
 /** Largest box a render drew each file in, and the place nearest to the top; null when it measured no positions */
 function measuredBoxes(context: AuditContext): { screen: number; of: (img: ImageInfo) => (Size & { top: number }) | null } | null {
@@ -126,7 +131,7 @@ export const lazyLoadingRule = defineRule({
     const notLazyLoaded = belowFoldImages
       .filter(couldWait)
       .map((img) => {
-        const sizes = tagsOf(img).map((tag) => drawnSize($, tag, 'laptop'));
+        const sizes = tagsOf(img).map((tag) => drawnSize($, tag, 'laptop', isSizeUnread(tag) ? () => undefined : undefined));
         return { src: img.src, size: measured?.of(img) ?? sizes.sort((a, b) => areaOf(b) - areaOf(a))[0] ?? { width: null, height: null } };
       })
       .sort((a, b) => Number(isLittle(a.size)) - Number(isLittle(b.size)) || areaOf(b.size) - areaOf(a.size));

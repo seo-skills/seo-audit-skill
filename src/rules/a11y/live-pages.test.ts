@@ -10,6 +10,7 @@ import { buttonNameRule } from './button-name.js';
 import { identicalLinksPurposeRule } from './identical-links-purpose.js';
 import { linkTextRule } from './link-text.js';
 import { skipLinkRule } from './skip-link.js';
+import { videoCaptionsRule } from './video-captions.js';
 import { anchorTextRule } from '../links/anchor-text.js';
 
 type Case = [what: string, rule: AuditRule, html: string, status: string, message?: RegExp, url?: string];
@@ -100,4 +101,16 @@ describe('a sidebar inside <main>', () => {
     const { recommendation } = await detailsOf(skipLinkRule, `<main><aside>${links(40)}</aside><h1>Components</h1></main>`);
     expect(recommendation).toContain('past the navigation inside your <main>');
   });
+});
+
+describe('sound and video', () => {
+  check([
+    ['a recording a visitor plays', videoCaptionsRule, '<figure><audio controls src="/a.mp3"></audio></figure>', 'warn', /^1 audio player without a transcript, needed unless it repeats the page's text$/],
+    ['a recording with a transcript', videoCaptionsRule, '<p><audio controls src="/a.mp3"></audio><a href="/a-transcript">Transcript</a></p>', 'pass'],
+    ['a sound of the interface', videoCaptionsRule, '<audio><source src="/bell.mp3"></audio>', 'pass', /^No video or audio player found/],
+    ['a muted loop that can be paused', videoCaptionsRule, '<video src="/a.mp4" controls autoplay muted loop></video>', 'pass'],
+    ['a muted video a visitor starts', videoCaptionsRule, '<video src="/a.mp4" controls muted></video>', 'fail', /^1 video element missing captions$/],
+    ['a video and a recording', videoCaptionsRule, '<video src="/a.mp4" controls></video><audio controls src="/a.mp3"></audio>', 'fail', /^1 video element missing captions; 1 audio player without/],
+    ['an embed from the domain without cookies', videoCaptionsRule, '<iframe src="https://www.youtube-nocookie.com/embed/x"></iframe>', 'not-measured', /^1 embedded player/],
+  ]);
 });

@@ -299,7 +299,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'a11y-table-headers': 'Add <th scope="col/row"> to data table headers, and scope="colgroup/rowgroup" to one that spans several',
   'a11y-touch-targets':
     'Make each tap target at least 24x24 CSS pixels at a phone\'s width, or leave room so it does not crowd its neighbours; 44x44 is easier to hit',
-  'a11y-video-captions': 'Add <track kind="captions"> or link to transcript for videos',
+  'a11y-video-captions': 'Add <track kind="captions"> or link to transcript for videos; give an audio recording a transcript unless it repeats the text of the page',
   'a11y-zoom-disabled': 'Let users zoom: take user-scalable=no and maximum-scale=1 out of the viewport tag',
   'a11y-accesskey-unique': 'Assign each accesskey value to only one element; duplicate accesskeys are ambiguous',
   'a11y-aria-hidden-focusable': 'Remove aria-hidden from elements containing focusable content, or make that content unfocusable',

@@ -26,6 +26,10 @@ interface VideoIssue {
  * - Native HTML5 <video> elements
  * - YouTube/Vimeo embeds (iframe)
  * - Other video embeds
+ * - <audio controls>, a recording a visitor plays: text is its alternative, not
+ *   captions, and a recording of the page's own text needs none (WCAG 1.2.1),
+ *   which the HTML does not say. So it warns and never fails. An <audio> without
+ *   controls shows no player: a page uses one for a sound of its interface.
  */
 export const videoCaptionsRule = defineRule({
   id: 'a11y-video-captions',
@@ -40,6 +44,9 @@ export const videoCaptionsRule = defineRule({
     const validVideos: string[] = [];
     let silentVideos = 0;
     let embeds = 0;
+    let audioWithoutControls = 0;
+    const audioIssues: VideoIssue[] = [];
+    let audioWithTranscript = 0;
 
     // Check HTML5 video elements
     $('video').each((index, el) => {
@@ -49,8 +56,10 @@ export const videoCaptionsRule = defineRule({
 
       // A muted clip that plays by itself has no sound to caption, and a
       // visitor without controls cannot turn any on (WCAG 2.2 SC 1.2.2 asks
-      // for captions on the audio of a video)
-      if ($video.attr('muted') !== undefined && $video.attr('controls') === undefined) {
+      // for captions on the audio of a video). Muted, looping and playing by
+      // itself, it is an animation whether or not it can be paused
+      const has = (name: string) => $video.attr(name) !== undefined;
+      if (has('muted') && (!has('controls') || (has('autoplay') && has('loop')))) {
         silentVideos++;
         return;
       }
@@ -98,7 +107,7 @@ export const videoCaptionsRule = defineRule({
       const src = $iframe.attr('src') || '';
 
       // Check if this is a video embed
-      const isYouTube = /youtube\.com|youtu\.be/i.test(src);
+      const isYouTube = /youtube(?:-nocookie)?\.com|youtu\.be/i.test(src);
       const isVimeo = /vimeo\.com/i.test(src);
       const isVideo = isYouTube || isVimeo || /video|player/i.test(src);
 
@@ -114,6 +123,10 @@ export const videoCaptionsRule = defineRule({
     // Check for audio elements (transcripts needed)
     $('audio').each((index, el) => {
       const $audio = $(el);
+      if ($audio.attr('controls') === undefined) {
+        audioWithoutControls++;
+        return;
+      }
       const audioId = $audio.attr('id') || `audio-${index + 1}`;
 
       // Check for nearby transcript
@@ -122,15 +135,12 @@ export const videoCaptionsRule = defineRule({
         $parent.find('a[href*="transcript"]').length > 0 ||
         $parent.text().toLowerCase().includes('transcript');
 
-      if (!hasTranscript) {
-        issues.push({
-          video: `Audio: ${audioId}`,
-          issue: 'Audio element without transcript link',
-        });
-      }
+      if (hasTranscript) audioWithTranscript++;
+      else audioIssues.push({ video: `Audio: ${audioId}`, issue: 'Audio player without a transcript link' });
     });
 
-    const totalMedia = issues.length + validVideos.length;
+    const totalMedia = issues.length + validVideos.length + audioIssues.length + audioWithTranscript;
+    const validMedia = validVideos.length + audioWithTranscript;
 
     if (totalMedia === 0 && embeds > 0) {
       return notMeasured(
@@ -142,39 +152,32 @@ export const videoCaptionsRule = defineRule({
     }
 
     if (totalMedia === 0) {
-      return pass('a11y-video-captions', silentVideos > 0 ? `${counted(silentVideos, 'muted video')} ${agree(silentVideos, 'has', 'have')} no sound to caption` : 'No video or audio elements found on page', {
+      const message =
+        silentVideos > 0
+          ? `${counted(silentVideos, 'muted video')} ${agree(silentVideos, 'has', 'have')} no sound to caption`
+          : audioWithoutControls > 0
+            ? 'No video or audio player found on page'
+            : 'No video or audio elements found on page';
+      return pass('a11y-video-captions', message, {
         silentVideos,
+        ...(audioWithoutControls > 0 && { audioWithoutControls }),
         note: 'If adding video content, include captions or transcripts',
       });
     }
 
-    if (issues.length === 0) {
+    if (issues.length === 0 && audioIssues.length === 0) {
       return pass('a11y-video-captions', 'All video/audio elements have captions or transcripts', {
-        mediaWithCaptions: validVideos.length,
+        mediaWithCaptions: validMedia,
       });
     }
 
-    // Fail if majority of videos lack captions
-    if (issues.length > validVideos.length) {
-      return fail(
-        'a11y-video-captions',
-        `${counted(issues.length, 'video/audio element')} missing captions`,
-        {
-          issues: issues.slice(0, 10),
-          totalMedia,
-          validMedia: validVideos.length,
-        }
-      );
-    }
+    const askTranscript = `${counted(audioIssues.length, 'audio player')} without a transcript, needed unless ${agree(audioIssues.length, 'it repeats', 'they repeat')} the page's text`;
+    const details = { issues: [...issues, ...audioIssues].slice(0, 10), totalMedia, validMedia };
+    if (issues.length === 0) return warn('a11y-video-captions', askTranscript, details);
 
-    return warn(
-      'a11y-video-captions',
-      `${counted(issues.length, 'video/audio element')} may need captions`,
-      {
-        issues,
-        totalMedia,
-        validMedia: validVideos.length,
-      }
-    );
+    // Fail if majority of videos lack captions
+    const missing = issues.length > validVideos.length;
+    const message = `${counted(issues.length, 'video element')} ${missing ? 'missing' : 'may need'} captions${audioIssues.length > 0 ? `; ${askTranscript}` : ''}`;
+    return missing ? fail('a11y-video-captions', message, details) : warn('a11y-video-captions', message, details);
   },
 });

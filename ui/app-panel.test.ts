@@ -455,7 +455,7 @@ describe('Changes', () => {
     await show(LEAD, 'changes', () => block('Numbers'));
     expect(clean(block('The page'))).toContain('Same in both: Status code, Indexability, Canonical, Meta description, H1, Words of main contentNot compared: In sitemap (a crawl read no sitemap, or did not store it)');
     expect(clean(block('Issues'))).toBe('IssuesNo issue on this page in either audit.');
-    expect(leads(linkTo('Text and HTML, side by side'))).toEqual({ section: 'source', against: BEFORE });
+    expect(leads(linkTo('Compare text and HTML'))).toEqual({ section: 'source', against: BEFORE });
     const other = new URL(linkTo('The page in the earlier audit')!.getAttribute('href')!, S);
     expect([other.pathname, other.searchParams.get('page')]).toEqual([`/audits/${BEFORE}/pages`, LEAD]);
   });
@@ -479,7 +479,7 @@ describe('Changes', () => {
     await open(address(HUB, 'changes', { against: GAP }));
     await until(() => block('Not in the audit it is compared with'));
     expect(clean(block('Not in the audit it is compared with'))).toContain(`The audit of ${day(14)} did not request this address: that crawl did not reach it. There is nothing to compare it with. See the page’s source`);
-    expect(linkTo('Text and HTML, side by side')).toBeUndefined();
+    expect(linkTo('Compare text and HTML')).toBeUndefined();
     expect(tabs()['Changes']).toBeNull();
   });
 

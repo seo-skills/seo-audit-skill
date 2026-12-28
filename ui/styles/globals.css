@@ -376,7 +376,8 @@
   /* A long table under a sticky header: below 920px the box scrolls
      sideways, and a header cannot stick to the window from inside one. */
   .table-sticky { overflow-x: clip; }
-  .table-sticky > .tbl > thead th { position: sticky; top: var(--sticky-top, var(--header-height)); z-index: 2; background: var(--color-bg-elevated); box-shadow: inset 0 -1px 0 var(--color-border); border-bottom-color: transparent; }
+  /* 1px under the bar: half of the collapsed top border is no part of the cell, and rows showed through it */
+  .table-sticky > .tbl > thead th { position: sticky; top: calc(var(--sticky-top, var(--header-height)) - 1px); z-index: 2; background: var(--color-bg-elevated); box-shadow: inset 0 -1px 0 var(--color-border); border-bottom-color: transparent; }
   @media (max-width: 919px) {
     .table-sticky { overflow-x: auto; }
     .table-sticky > .tbl > thead th { position: static; }
@@ -517,7 +518,8 @@
   @media (hover: hover) and (pointer: fine) {
     .panel-tab:not([aria-current]):hover { background: var(--color-bg-hover); }
   }
-  .panel-content { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 20px 32px; }
+  /* A sticky header stops at the padding, so it is told to go over it */
+  .panel-content { --sticky-top: -18px; flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 20px 32px; }
   /* The source viewer fills the panel and scrolls inside */
   .panel-content[data-section='source'] { padding: 0; overflow: hidden; }
   .panel-content:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
@@ -538,7 +540,7 @@
     .panel-group { margin: 0; }
     .panel-group::before { display: none; }
     .panel-tab[aria-current]::after { border-radius: 4px 4px 0 0; box-shadow: inset 0 -2px var(--color-text); }
-    .panel-content { padding: 16px 16px 32px; }
+    .panel-content { --sticky-top: -16px; padding: 16px 16px 32px; }
     .panel-cells { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .panel-cells > div:nth-child(2) { border-right: 0; }
     .panel-cells > div:nth-child(-n + 2) { border-bottom: 1px solid var(--color-border); }

@@ -114,8 +114,8 @@ export function Changes({ read, pair, history, panel }: { read: PageRead<PageCom
           />
         )}
         {pair && read.data && !once && (
-          <SectionLink panel={panel} change={{ section: 'source', against: pair.other }}>
-            Text and HTML, side by side
+          <SectionLink panel={panel} change={{ section: 'source', against: pair.other }} className="btn">
+            Compare text and HTML
           </SectionLink>
         )}
         {pair && (pair.other === pair.before ? read.data?.before : read.data?.after) && (

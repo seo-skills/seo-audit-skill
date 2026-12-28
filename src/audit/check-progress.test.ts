@@ -96,6 +96,6 @@ it('stops asking again when the links that got no answer still get none', async 
   // A HEAD and a GET for each of the 30, then for at most eight of them
   expect(inChecks).toBeGreaterThan(60);
   expect(inChecks).toBeLessThanOrEqual(76);
-  expect(allResults(result).find((each) => each.ruleId === 'links-broken-internal')).toMatchObject({ status: 'warn', details: { uncheckedCount: 30 } });
+  expect(allResults(result).find((each) => each.ruleId === 'links-broken-internal')).toMatchObject({ status: 'not-measured', details: { uncheckedCount: 30 } });
   expect((result.extras!['crawl'] as { givenUpHosts?: unknown }).givenUpHosts).toBeUndefined();
 }, 20_000);

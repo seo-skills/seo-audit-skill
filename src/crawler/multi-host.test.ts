@@ -78,12 +78,15 @@ function links(host: string, path: string): string[] | null {
 const sitemap = (urls: string[]) =>
   `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`;
 
+// Status checks send a browser's Accept too, which also takes images: a page is asked for without them
+const isPageRequest = (accept: unknown) => String(accept).startsWith('text/html') && !String(accept).includes('image/');
+
 beforeAll(async () => {
   server = http.createServer((req, res) => {
     const name = (req.headers.host ?? '').replace(/:\d+$/, '');
     const host = name.replace('.shop.test', '');
     const path = req.url ?? '/';
-    log.push({ host: name, path, method: req.method ?? '', html: String(req.headers.accept).startsWith('text/html'), at: Date.now() });
+    log.push({ host: name, path, method: req.method ?? '', html: isPageRequest(req.headers.accept), at: Date.now() });
     const send = (type: string, body: string) => {
       res.writeHead(200, { 'content-type': type });
       res.end(body);

@@ -2684,8 +2684,8 @@ scoring model stays 11.
 - **`social-og-image-reachable` says that a missing share image is missing.** Some
   servers answer a request for part of a file with 206 and their "not found" page, and
   the finding said "is not an image (served as text/html)". The whole file is then asked
-  for once, and the finding says "cannot be loaded (HTTP 404)". It was 235 pages of one
-  site, all naming one image.
+  for once, and the finding says "cannot be loaded (HTTP 404)". On one live site 235
+  pages had such an answer, 234 of them for one missing image.
 - **`social-og-image-reachable` says what a small image does.** It said "the minimum is
   600×315". Facebook shows an image under that size as a small picture instead of the
   large card, and takes none under 200×200. The verdict is unchanged; on four live sites

@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isUnrenderedScriptShell } from '../../pages/script-shell.js';
 import { counted } from '../count.js';
 
 /**
@@ -33,6 +34,14 @@ export const internalPresentRule = defineRule({
     });
 
     if (uniqueInternalLinks.length === 0) {
+      if (isUnrenderedScriptShell(context)) {
+        return notMeasured(
+          'links-internal-present',
+          'The HTML holds no internal links and little text; whether scripts add them takes a browser render to see',
+          { internalLinkCount: 0 },
+          'needs-render'
+        );
+      }
       return warn(
         'links-internal-present',
         'No internal links found on this page',

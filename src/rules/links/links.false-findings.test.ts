@@ -10,7 +10,9 @@ import type { AuditContext, AuditRule, InboundEdge, LinkInfo, RuleResult } from 
 import { anchorTextRule } from './anchor-text.js';
 import { chromeInboundRule } from './chrome-inbound.js';
 import { depthRule } from './depth.js';
+import { deadEndPagesRule } from './dead-end-pages.js';
 import { inboundAnchorTextRule } from './inbound-anchor-text.js';
+import { internalPresentRule } from './internal-present.js';
 import { orphanPagesRule } from './orphan-pages.js';
 import { redirectChainsRule } from './redirect-chains.js';
 
@@ -110,6 +112,19 @@ describe('links-redirect-chains: sign in with another account', () => {
     expect((await judge(301)).status).toBe('warn');
     expect((await judge(302, 'https://shop.test/account/login')).status).toBe('warn');
   });
+});
+
+describe('links-dead-end-pages and links-internal-present: a shell a script fills', () => {
+  const SHELL = '<body><noscript>You need to enable JavaScript to sign in.</noscript><div id="root"></div><script src="/app.js"></script></body>';
+  const TEXT = `<body><p>${'Words that the server sent with the page. '.repeat(20)}</p><script src="/app.js"></script></body>`;
+
+  for (const rule of [deadEndPagesRule, internalPresentRule]) {
+    it(`${rule.id} waits for a render`, async () => {
+      expect(await run(rule, page(HOME, SHELL))).toMatchObject({ status: 'not-measured', reason: 'needs-render' });
+      expect((await run(rule, page(HOME, TEXT))).status).toBe('warn');
+      expect((await run(rule, { ...page(HOME, SHELL), rendered$: cheerio.load(TEXT) })).status).toBe('warn');
+    });
+  }
 });
 
 describe('links-depth: a host no link leads to from the start page', () => {

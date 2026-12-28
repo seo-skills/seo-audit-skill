@@ -2206,6 +2206,10 @@ scoring model stays 11.
   redirect to another host's sign-in page, at an address made for that visit, and the advice
   was to link to that address. A permanent redirect still counts. On one live site 38 of 125
   findings were this link.
+- **`links-dead-end-pages` and `links-internal-present` are not measured (`needs-render`) on
+  a page a script fills, when it was not rendered.** They said that it has no links, which
+  the served HTML cannot tell. The signs are those `js-ssr-check` reads. On two live sites 43
+  of 73 pages were such shells, in both rules.
 
 ### Security
 

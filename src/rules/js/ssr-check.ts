@@ -1,33 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { ENOUGH_TEXT, shellSigns, THIN_TEXT } from '../../pages/script-shell.js';
 import { refreshTarget, renderedAnotherPage } from './utils/refresh-page.js';
 import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
-
-/**
- * Common root element selectors used by client-side rendering frameworks.
- */
-const CSR_ROOT_SELECTORS = ['#root', '#app', '#__next', '#__nuxt', '#__svelte'];
-
-/**
- * Patterns in <noscript> content that indicate JS-only rendering.
- */
-const NOSCRIPT_JS_PATTERNS = [
-  /enable\s+javascript/i,
-  /javascript\s+is\s+required/i,
-  /you\s+need\s+to\s+enable\s+javascript/i,
-  /this\s+app\s+requires\s+javascript/i,
-  /please\s+enable\s+javascript/i,
-  /javascript\s+must\s+be\s+enabled/i,
-  /requires\s+javascript/i,
-];
-
-/** Below this many characters of text the HTML shows little of a page */
-const THIN_TEXT = 200;
-/** Above this many the page has content of its own */
-const ENOUGH_TEXT = 500;
-
-/** Script types the browser runs; JSON-LD and templates add nothing to the page */
-const RUNNABLE_TYPE = /^(?:|module|(?:text|application)\/(?:x-)?(?:java|ecma)script)$/i;
 
 /**
  * Rule: SSR Check
@@ -51,41 +26,9 @@ export const ssrCheckRule = defineRule({
   run: async (context: AuditContext) => {
     const { $ } = context;
 
-    const bodyText = visibleBodyText($);
-    const bodyTextLength = bodyText.length;
-
-    // Check for CSR root elements
-    let hasEmptyRoot = false;
-    let rootSelector: string | null = null;
-
-    for (const selector of CSR_ROOT_SELECTORS) {
-      const el = $(selector);
-      if (el.length > 0) {
-        const rootText = el.text().trim();
-        const rootChildren = el.children().length;
-        // Consider "empty" if the root has very little text and few children
-        if (rootText.length < 50 && rootChildren <= 2) {
-          hasEmptyRoot = true;
-          rootSelector = selector;
-          break;
-        }
-      }
-    }
-
-    // Check for noscript messages indicating JS requirement
-    let hasJsRequiredNoscript = false;
-    let noscriptMessage: string | null = null;
-
-    $('noscript').each((_, el) => {
-      const text = $(el).text().trim();
-      for (const pattern of NOSCRIPT_JS_PATTERNS) {
-        if (pattern.test(text)) {
-          hasJsRequiredNoscript = true;
-          noscriptMessage = text.slice(0, 200);
-          return false; // break .each()
-        }
-      }
-    });
+    const { bodyTextLength, emptyRoot: rootSelector, noscriptMessage, runsScripts } = shellSigns($);
+    const hasEmptyRoot = rootSelector !== null;
+    const hasJsRequiredNoscript = noscriptMessage !== null;
 
     // Count script tags for context
     const scriptCount = $('script').length;
@@ -158,8 +101,7 @@ export const ssrCheckRule = defineRule({
       }
     }
 
-    const runnable = $('script').toArray().some((el) => RUNNABLE_TYPE.test((el.attribs['type'] ?? '').split(';')[0].trim()));
-    if (!context.rendered$ && bodyTextLength < THIN_TEXT && runnable) {
+    if (!context.rendered$ && bodyTextLength < THIN_TEXT && runsScripts) {
       return notMeasured(
         'js-ssr-check',
         `The HTML has only ${bodyTextLength} characters of text; whether scripts add the rest takes a browser render to see`,

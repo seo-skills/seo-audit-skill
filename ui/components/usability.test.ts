@@ -10,7 +10,7 @@ import { PageError, readFailure } from './PageError.js';
 import { ProgressStream } from './ProgressStream.js';
 import { RunningAudit } from './RunningAudit.js';
 import { TrendChart, scoreScale } from './TrendChart.js';
-import { pagesPlan } from './AuditRunner.js';
+import { pagesPlan } from '../lib/run-options.js';
 import { ChangedPages, PageRow, crowding } from './compare/ChangedPages.js';
 import { IssueChanges } from './compare/IssueChanges.js';
 import { IDLE_RUN_STATE, useAuditStore } from '../stores/audit-store.js';

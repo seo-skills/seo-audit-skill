@@ -8,7 +8,7 @@ import { applyRuleOverrides } from '../src/rules/overrides.js';
 import { projectSettings } from '../src/dashboard/project-settings.js';
 import { saveAuditToDatabase } from '../src/storage/save-audit.js';
 import { makeAuditResult, tempDatabase } from '../src/storage/audits-db/test-fixtures.js';
-import { shellPath } from './components/AuditRunner.js';
+import { shellPath } from './lib/run-options.js';
 import { $, click, close, control, open, text, until, useApp } from './test-app.js';
 
 const SITE = 'https://shop.test/';

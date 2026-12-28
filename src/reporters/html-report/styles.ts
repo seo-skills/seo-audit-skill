@@ -771,7 +771,7 @@ ${REPORT_FONT_FACES}
     }
 
     /* ========================================
-       Issues Summary Table (Ahrefs-style)
+       Issues Summary Table
        ======================================== */
     .issues-summary {
       background: var(--color-bg-elevated);

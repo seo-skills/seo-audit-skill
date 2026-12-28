@@ -4,7 +4,7 @@
  * site was measured. Pure functions, so the wording is tested once and both
  * surfaces (desktop and web) say the same thing.
  */
-import type { RunFormOptions } from '../components/AuditRunner.js';
+import { MOST_PAGES, type RunFormOptions } from './run-options.js';
 import type { AuditResult, NotMeasuredReason, RuleResult, StoredAuditResult } from '../../src/types.js';
 import type { AuditStatus } from '../../src/storage/types.js';
 import { coverageLine } from '../../src/reporters/coverage-line.js';
@@ -16,7 +16,7 @@ export const NOT_MEASURED_REASONS: Record<NotMeasuredReason, { label: string; ac
   'not-applicable': { label: 'did not apply' },
   'needs-render': { label: 'needs a browser render', action: 'Run again with "Core Web Vitals and the rendered page" on, or with the option the check names' },
   'not-requested': { label: 'not asked for in this run', action: 'Run again with "Core Web Vitals and the rendered page" on, or with the option the check names' },
-  'needs-crawl': { label: 'needs a crawl', action: 'Run again with "Crawl linked pages" on' },
+  'needs-crawl': { label: 'needs a crawl', action: 'Run again with "Whole site"' },
   'could-not-verify': { label: 'could not verify', action: 'Run again later; the site or a third party did not answer' },
   'not-compared': { label: 'not compared', action: 'Only indexable, self-canonical pages are compared' },
   'probe-failed': { label: 'check failed to run', action: 'Run again with rendering; the page did not answer the check' },
@@ -119,14 +119,18 @@ export function advisoryCount(result: AuditResult): number {
  * The run page link for "Run again", carrying the stored run options. What the
  * run left off is written as 0, so a choice the form remembers from another
  * run does not come back on. An audit stored without its options (before
- * 3.4.0) says nothing, and the form keeps what it remembers. With the audit's
+ * 3.4.0) says only whether it was one page or more. With the audit's
  * id the form can say which of its project settings a run now would not apply.
  */
-export function rerunHref(startUrl: string, result: Pick<AuditResult, 'run'>, render = false, auditId?: string): string {
+export function rerunHref(startUrl: string, result: Pick<AuditResult, 'run'> & Partial<Pick<AuditResult, 'crawledPages'>>, render = false, auditId?: string): string {
   const params = new URLSearchParams({ url: startUrl, ...(auditId && { again: auditId }) });
   const { run } = result;
   if (render) params.set('render', '1');
-  if (!run) return `/run?${params.toString()}`;
+  if (!run) {
+    // One page then is one page now, whatever the form starts with
+    if (result.crawledPages) params.set('crawl', result.crawledPages > 1 ? '1' : '0');
+    return `/run?${params.toString()}`;
+  }
   if (!render) params.set('render', run.measureCwv ? '1' : '0');
   if (run.measureCwv) {
     if (run.mobile) params.set('mobile', '1');
@@ -151,6 +155,22 @@ export function rerunHref(startUrl: string, result: Pick<AuditResult, 'run'>, re
   return `/run?${params.toString()}`;
 }
 
+/** The most pages a crawl from the command line takes (`MAX_PAGES_RANGE`) */
+const MOST_PAGES_CLI = 10_000;
+
+/**
+ * The way on from a crawl its page limit stopped: the form with the same
+ * options and the largest limit it takes, or the command line past that.
+ * Null when no page was left out, or when no surface crawls more.
+ */
+export function crawlMore(startUrl: string, result: Pick<AuditResult, 'run' | 'coverage'>, auditId?: string): { text: string; href?: string } | null {
+  const limit = result.coverage?.pageLimit?.limit;
+  if (limit === undefined || limit >= MOST_PAGES_CLI) return null;
+  if (limit >= MOST_PAGES) return { text: `To crawl more, use the command line: seomator audit --crawl -m takes up to ${MOST_PAGES_CLI.toLocaleString('en-US')} pages.` };
+  const run = { ...result.run, crawl: true, maxPages: MOST_PAGES } as AuditResult['run'];
+  return { text: `Crawl up to ${MOST_PAGES.toLocaleString('en-US')} pages`, href: rerunHref(startUrl, { run }, false, auditId) };
+}
+
 /** What {@link rerunHref} carried, as the form's own options; empty for a plain link to the form */
 export function rerunOptions(params: URLSearchParams): Partial<RunFormOptions> {
   const on = (name: string) => params.get(name) === '1';
@@ -160,7 +180,7 @@ export function rerunOptions(params: URLSearchParams): Partial<RunFormOptions> {
     const value = Number(params.get(name));
     return Number.isInteger(value) && value > 0 ? Math.min(value, max) : null;
   };
-  const maxPages = number('maxPages', 1000);
+  const maxPages = number('maxPages', MOST_PAGES);
   const concurrency = number('concurrency', 20);
   const timeout = number('timeout', 120);
   return {
@@ -180,7 +200,7 @@ export function rerunOptions(params: URLSearchParams): Partial<RunFormOptions> {
       includeSubdomains: on('subdomains'),
       hosts: list('hosts'),
       excludeHosts: list('excludeHosts'),
-      maxPagesPerHost: number('maxPagesPerHost', 1000) ?? 0,
+      maxPagesPerHost: number('maxPagesPerHost', MOST_PAGES) ?? 0,
       checkSitemapUrls: params.get('sitemapChecks') !== '0',
       crawlSitemapUrls: params.get('sitemapPages') !== '0',
       phoneLayout: on('phoneLayout'),

@@ -553,6 +553,17 @@ All are advisory: reported in every format, never scored.
   robots.txt `Crawl-delay` it says how often a page can come, how long the whole
   crawl may take, and **Restart without the delay** starts it again on a site of
   your own. The run state of the API carries both, as `waiting` and `crawlDelay`.
+- **New audit audits the whole site by default**, up to 1,000 pages. **Whole site**
+  and **This page only** stand under the address, with what will run beside them; it
+  was one page, and ten once a crawl was ticked. A one-page default the form had
+  remembered gives way once, other remembered options stay, and **Run again** of a
+  one-page audit stays one page. `seomator audit`, `seomator.toml`, MCP and the HTTP
+  API keep their defaults.
+- **The New audit form is short again.** The settings of a crawl and of a browser
+  render are closed rows, like Categories, that show their values and what was
+  changed. With rendering on, the form says how long it takes for that many pages. The
+  command it prints now includes the one-hour time limit its crawls have.
+- **A crawl its page limit stopped offers to crawl more**, from the audit's page.
 - **The HTML report prints as a document.** The first page names the site, the
   pages and the date, which were missing on paper. Bars and shapes are drawn,
   every finding has its fix and its first pages open, a finding is not cut

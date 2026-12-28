@@ -106,15 +106,12 @@ describe('the run form', () => {
   const form = (initialOptions: object) =>
     draw(createElement(AuditRunner, { isRunning: false, capabilities: null, categories: null, project: null, onProjectChange: () => {}, initialUrl: 'https://x.test/', initialOptions: { crawl: true, ...initialOptions }, onRun: () => {}, onCancel: () => {} }));
 
-  it('has the sitemap check beside the sitemap pages, and prints the flag of each', () => {
-    const on = form({});
-    expect(on).toContain('Check the URLs in the sitemap');
-    expect(on).not.toContain('sitemap-urls');
+  it('prints the flag of the sitemap check and of the sitemap pages', () => {
+    expect(form({})).not.toContain('sitemap-urls');
     expect(form({ crawlSitemapUrls: false })).toContain('--no-crawl-sitemap-urls');
     const off = form({ checkSitemapUrls: false });
     expect(off).toContain('--no-check-sitemap-urls');
     expect(off).not.toContain('--no-crawl-sitemap-urls');
-    expect(off).toContain('Needs the sitemap check above.');
   });
 });
 

@@ -669,6 +669,9 @@ before.
 - **No credentials in output.** `user:password@` is removed from `details.pageUrl`,
   messages, the coverage fields, the JSON report, the console, MCP replies and the
   database. Query strings are kept.
+- **New audit in the dashboard and the desktop app audits the whole site**, up to 1,000
+  pages, unless you choose **This page only**. It audited one page. The command line, the
+  config file, MCP and the HTTP API keep their defaults.
 - **New screens in the dashboard and the desktop app**: the pages of an audit, issues by
   folder, duplicates and the history of issues, each with a CSV export. A page opens in a
   panel beside the list. In a comparison, more than 20 new URLs are listed after the

@@ -44,7 +44,7 @@ import { IssueTrends, useIssueHistory } from '../components/site-views/IssueTren
 import { Menu } from '../components/Menu.js';
 import { Status } from '../components/Status.js';
 import { CATEGORY_NAMES, missingPoints, rankedFixes } from '../lib/fixes.js';
-import { advisoryCount, completionLabel, coverageText, notMeasuredByReason, reasonInfo, renderHint, rerunHref, runSummary } from '../lib/audit-state.js';
+import { advisoryCount, completionLabel, coverageText, crawlMore, notMeasuredByReason, reasonInfo, renderHint, rerunHref, runSummary } from '../lib/audit-state.js';
 
 const EXPORT_FORMATS = [
   { format: 'html', label: 'HTML report', hint: '.html' },
@@ -422,6 +422,7 @@ export function AuditDetailPage() {
         advisory={advisory}
         comparison={comparison.data && !nothingAudited(comparison.data.previous) ? comparison.data : null}
         completion={runSummary(result, audit.status)}
+        more={crawlMore(audit.startUrl, measured, audit.auditId)}
         coverageBelow={coverage !== null}
         onReveal={reveal}
         onShowAdvisory={() => showChecks({ checks: 'advisory' })}

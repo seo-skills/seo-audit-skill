@@ -305,15 +305,20 @@ fallback lists them all. Clicking a column filters the queue.
 **Run screen:** the same 8/4 split, and the form fits a laptop window without
 scrolling. Before a run, the left side is the form: the agent's sentence (the
 toolbar already says "New audit", so the page heading is for screen readers), a
-40px URL field and "Run audit" (orange), then the two choices most runs make,
-each with its consequence written inline: **Core Web Vitals and the rendered
-page** and **Crawl linked pages**. Their own settings open in place, indented,
-once they are ticked (mobile parity and simulated interaction; pages at most,
-pages at once, a time limit and ignoring crawl-delay). What the host cannot do
-is one line under its parent, not a disabled row each. Below a hairline, two
-closed rows that open in place and show their current values while closed:
-**Categories** (all 20 with their weights, at least one) and **More settings**
-(staging, checking external links again, saving to history, page timeout). The
+40px URL field and "Run audit" (orange), then one radio group, a line each:
+**Whole site**, the default, with what it will do ("up to 1,000 pages, from links
+and the sitemap"; it follows the settings), and **This page only**. Below a
+hairline, the everyday options with their cost: **Core Web Vitals and the rendered
+page**, which says the time it adds to a crawl of this size once ticked, and
+**Include subdomains**. Below another, closed rows that open in place: **Crawl**
+(limits, pace, sitemap, hosts), **Browser render** (mobile parity, interaction,
+phone layout), **Categories** (all 20 with their weights, at least one) and **More
+settings** (staging, checking external links again, saving to history, page
+timeout). A closed row prints its values, those changed from the default in ink,
+and wraps rather than cuts them. A row whose settings would do nothing is left out:
+Crawl for one page, Browser render without a browser. A row opens itself when its
+line cannot say what is in it: a wrong host, or more than three categories from a
+link. What the host cannot do is one line in its row, not a disabled option each. The
 right column is a live summary of every choice, including those in closed rows,
 and the same run as a `seomator audit` command, each flag kept whole when it
 wraps. During a run the headline becomes the phase ("Auditing
@@ -508,3 +513,4 @@ data, never a slogan, never a claim the numbers don't support. Examples:
 | 2026-12-26 | One page of an audit is a panel from the right, not a screen of its own; it can be expanded to the window | Owner picked it from three drawings. Four screens (page, stored HTML, page diff, compared page) each lost the list; the panel keeps it, and Next page goes through it. No scrim, against the drawing: the list beside it stays in use |
 | 2026-12-26 | The toolbar is solid, not blurred | "No frosted panels" already said so; what scrolled under it showed as smears |
 | 2026-12-26 | Two versions of a page are red and green rows with stronger words, and `−`/`+` on every changed row; the old view was grey | Owner: the grey diff could not be read. An exception to "green only for change since the previous run" in form, not in meaning: it is a change since another audit |
+| 2026-12-28 | Run form: the whole site by default, as a choice under the address; the settings of a crawl and of a render move into closed rows | Owner: somebody who typed a domain got one page and could take it for the site; and the open settings "look cluttered". With a crawl and a render on, the form was 1,095px high; it now fits 800px at 1280 wide |

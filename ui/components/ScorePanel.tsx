@@ -32,6 +32,8 @@ interface ScorePanelProps {
   comparison: StoredComparison | null;
   /** How the run ended, in a sentence */
   completion: string;
+  /** The way on when the page limit stopped the crawl */
+  more: { text: string; href?: string } | null;
   /** The Site section below says more about it */
   coverageBelow: boolean;
   /** Jump to a check in "All checks" */
@@ -56,7 +58,7 @@ function when(iso: string, reference: string): string {
 }
 
 export function ScorePanel(props: ScorePanelProps) {
-  const { result, auditId, missing, scored, notMeasured, advisory, comparison, completion, coverageBelow, hint, fixes, arriving, onReveal, onShowAdvisory } = props;
+  const { result, auditId, missing, scored, notMeasured, advisory, comparison, completion, more, coverageBelow, hint, fixes, arriving, onReveal, onShowAdvisory } = props;
   const cap = result.scoreCap;
   const binding = cap?.caps[0];
   // The bar shows the exact score; under a cap it shows the score that holds
@@ -122,9 +124,21 @@ export function ScorePanel(props: ScorePanelProps) {
         </dl>
         <p className="mt-3 text-xs text-[var(--color-text-muted)]">
           {completion}
-          {coverageBelow && (
+          {more && (
             <>
               {' '}
+              {more.href ? (
+                <Link to={more.href} className="underline underline-offset-[3px] hover:text-[var(--color-text)]">
+                  {more.text}
+                </Link>
+              ) : (
+                more.text
+              )}
+            </>
+          )}
+          {coverageBelow && (
+            <>
+              {more?.href ? ' · ' : ' '}
               <JumpLink to="site" className="underline underline-offset-[3px] hover:text-[var(--color-text)]">Details</JumpLink>
             </>
           )}

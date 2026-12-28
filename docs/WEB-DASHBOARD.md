@@ -58,32 +58,45 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:7360/
 
 1. Click **New audit** in the toolbar, or open `http://127.0.0.1:7360/run`.
 2. Type the URL. The form adds `https://` when you leave out the scheme.
-3. Pick the options. The form remembers them for the next audit.
+3. Choose what to audit. **Whole site** is the default: up to 1,000 pages of the
+   site, from links and the sitemap, starting at the address you typed. The text
+   beside it follows the settings. **This page only** audits that one URL. The
+   1,000 is this form's own default; the HTTP API, the command line and MCP keep
+   theirs.
+4. Pick the options. The form remembers what you change for the next audit, but not
+   what **Run again** or another link filled in, and not the hosts, which are of one site.
    - **Core Web Vitals and the rendered page** opens each page in a real
      browser for Core Web Vitals, accessibility (axe-core), unused code and
      image sizing. It is off by default in this form, as it is in `seomator
-     audit`, and adds 5 to 15 seconds a page. Without it, the audit page says
+     audit`, and adds 5 to 15 seconds a page. Ticked, it says what that comes to for
+     the pages of this crawl. Without it, the audit page says
      how many checks a render would add and links to a rerun with rendering on.
-     Ticked, it offers **Mobile parity** and **Simulate interaction**.
-   - **Crawl linked pages** audits pages linked from the start URL as well.
-     Ticked, it offers "Pages, at most" (1 to 1,000), "Pages at once" (1 to 20,
-     at most 2 per host), a time limit for the pages and ignoring the site's crawl-delay. It
-     also sets what the crawl covers: subdomains and named hosts (off), hosts to
-     leave out, a page limit per host, whether the URLs in the sitemap are checked
-     (on), and whether pages only the sitemap lists are audited (on). The second
-     needs the first, as in the CLI.
-     With rendering on, it offers the phone layout of each page (off).
-   - **Categories** and **More settings** (staging, checking external links
-     again, saving to history, page timeout) are closed rows that show their
-     current values; click one to change them. The right column lists every
-     choice and the same run as a `seomator audit` command.
-4. Click **Run audit**. A crawl shows pages being discovered, then each page as
+   - **Include subdomains** (off) crawls every other host of the domain too.
+   - The rest is in closed rows that show their current values, with what you changed
+     in a stronger colour; click one to open it. A row that would do nothing is not shown.
+     - **Crawl**, for the whole site: "Pages, at most" (1 to 1,000), "Pages at
+       once" (1 to 20, at most 2 per host), a time limit for the pages (one hour
+       when empty), whether the URLs in the sitemap are checked (on), whether
+       pages only the sitemap lists are audited (on; it needs the first, as in the
+       CLI), ignoring the site's crawl-delay, other hosts to crawl, hosts to
+       leave out and a page limit per host.
+     - **Browser render**, with rendering on: **Mobile parity**, **Simulate
+       interaction** and, for a crawl, the phone layout of each page (all off).
+     - **Categories**.
+     - **More settings**: staging, checking external links again, saving to
+       history, page timeout.
+
+   The right column lists every choice and the same run as a `seomator audit` command.
+5. Click **Run audit**. A crawl shows pages being discovered, then each page as
    it is scored. You can leave the screen: the bar at the top counts the run on
    every other one (**Running 23 / 60**) and leads back to it. **Stop** ends the run. The pages scored until then are kept as an
    interrupted audit, and **Open what was audited** opens it. **Resume** there, or on
    the audit's page, goes on with the crawl without fetching its pages again.
-5. When the run finishes, the dashboard opens the stored audit. **Run again** on
-   that page opens the form with the options that audit was run with.
+6. When the run finishes, the dashboard opens the stored audit. **Run again** on
+   that page opens the form with the options that audit was run with: a one-page
+   audit stays one page. When the page limit stopped the crawl, the page says how many
+   more were found, and **Crawl up to 1,000 pages** opens the form with that limit.
+   Past 1,000, use `seomator audit --crawl -m`, which takes up to 10,000.
 
 ### Use a project's settings
 

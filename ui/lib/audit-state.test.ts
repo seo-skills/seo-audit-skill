@@ -85,7 +85,9 @@ describe('advisory and rerun', () => {
   it('carries the stored run options into "Run again"', () => {
     const result = audit([], { run: { crawl: true, maxPages: 25, measureCwv: true } as never });
     expect(rerunHref('https://example.com/', result)).toBe('/run?url=https%3A%2F%2Fexample.com%2F&render=1&crawl=1&maxPages=25');
-    expect(rerunHref('https://example.com/', audit([]), true)).toBe('/run?url=https%3A%2F%2Fexample.com%2F&render=1');
+    // Stored without its options: how many pages it had is all it can say
+    expect(rerunHref('https://example.com/', audit([]), true)).toBe('/run?url=https%3A%2F%2Fexample.com%2F&render=1&crawl=0');
+    expect(rerunHref('https://example.com/', audit([], { crawledPages: 8 }))).toBe('/run?url=https%3A%2F%2Fexample.com%2F&crawl=1');
   });
 
   it('says what the run left off, so a remembered choice does not come back on', () => {

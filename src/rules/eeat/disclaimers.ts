@@ -198,6 +198,17 @@ export const disclaimersRule = defineRule({
       };
     }
 
+    // News has no disclaimer of its own to ask for
+    if (requiredCategories.length === 0) {
+      return {
+        ruleId: 'eeat-disclaimers',
+        status: 'pass',
+        score: 100,
+        message: `No disclaimer is customary for this content (${ymylResult.categories.join(', ')})`,
+        details: { isYMYL: true, ymylCategories: ymylResult.categories, confidence: ymylResult.confidence, disclaimers: [] },
+      };
+    }
+
     // YMYL content without disclaimers
     return {
       ruleId: 'eeat-disclaimers',

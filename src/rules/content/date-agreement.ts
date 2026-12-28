@@ -49,9 +49,15 @@ export const dateAgreementRule = defineRule({
       }
     }
 
+    const { $ } = context;
+    // Among several articles, one without the H1 is the card of another page, with its date
+    const severalArticles = $('article').length > 1 && $('h1').length > 0;
     const visible = new Set<number>();
-    context.$('time[datetime]').each((_, el) => {
-      const year = yearOf(context.$(el).attr('datetime'));
+    $('time[datetime]').each((_, el) => {
+      const article = $(el).closest('article');
+      if (severalArticles && article.length > 0 && article.find('h1').length === 0) return;
+      // `<time datetime="">Dec 1, 2026</time>`: the reader sees the text
+      const year = yearOf($(el).attr('datetime')?.trim() || $(el).text());
       if (year !== null) visible.add(year);
     });
 

@@ -1,5 +1,7 @@
+import type { CheerioAPI } from 'cheerio';
 import type { AuditContext, RuleResult } from '../../types.js';
-import { defineRule } from '../define-rule.js';
+import { defineRule, notMeasured } from '../define-rule.js';
+import { REPLIES } from '../eeat/page-elements.js';
 
 /**
  * Cookie consent detection patterns
@@ -28,12 +30,12 @@ const CONSENT_PATTERNS = {
   ],
   // Class/ID patterns for consent elements
   elements: [
-    /cookie[-_]?consent/i,
-    /cookie[-_]?banner/i,
-    /cookie[-_]?notice/i,
-    /cookie[-_]?modal/i,
-    /cookie[-_]?popup/i,
-    /cookie[-_]?bar/i,
+    /cookies?[-_]?consent/i,
+    /cookies?[-_]?banner/i,
+    /cookies?[-_]?notice/i,
+    /cookies?[-_]?modal/i,
+    /cookies?[-_]?popup/i,
+    /cookies?[-_]?bar/i,
     /gdpr[-_]?consent/i,
     /gdpr[-_]?banner/i,
     /gdpr[-_]?notice/i,
@@ -69,8 +71,52 @@ const CONSENT_PATTERNS = {
     'iubenda.com',
     'osano.com',
     'civiccomputing.com',
+    'usercentrics.eu',
+    'privacy-center.org',
+    'consentmanager.net',
+    'cookiehub.net',
+    'cookieinformation.com',
+    'cookiefirst.com',
+    'axept.io',
+    'efilli.com',
   ],
 };
+
+/** Where the usual trackers are loaded from; an inline snippet names it too */
+const TRACKERS =
+  /googletagmanager\.com|google-analytics\.com|connect\.facebook\.net|static\.hotjar\.com|cdn\.mxpnl\.com|cdn\.segment\.com|clarity\.ms\/tag|mc\.yandex\.ru|bat\.bing\.com|analytics\.tiktok\.com/i;
+const TRACKER_SCRIPTS =
+  'script[src*="googletagmanager"], script[src*="google-analytics"], script[src*="analytics"], script[src*="facebook"], script[src*="hotjar"], script[src*="mixpanel"]';
+
+/** Whether a page loads a tracker: with a script's address, an inline loader, or the frame for browsers without scripts */
+function loadsTracker($: CheerioAPI): boolean {
+  return (
+    $(TRACKER_SCRIPTS).length > 0 ||
+    $('script:not([src])').toArray().some((el) => !/json/i.test($(el).attr('type') ?? '') && TRACKERS.test($(el).html() ?? '')) ||
+    $('noscript').toArray().some((el) => /<(?:iframe|img)\b/i.test($(el).html() ?? '') && TRACKERS.test($(el).html() ?? ''))
+  );
+}
+
+/** A container fills itself after the page has loaded: with trackers, and often with the consent banner */
+const TAG_MANAGERS = /googletagmanager\.com\/(?:gtm\.js|ns\.html)|cdn\.segment\.com/i;
+/** What an inline script needs to add something to the page */
+const ADDS_TO_PAGE = /createElement|appendChild|insertBefore|insertAdjacent|innerHTML|document\.write|import\s*\(|import\s+['"{]|load\w*Script|\$\.getScript/i;
+
+/**
+ * Whether a script of this page may add a banner its HTML does not show: a tag
+ * manager, or any script that is not a known tracker. A site's own bundle does
+ * it as often as a consent service.
+ */
+function mayAddBanner($: CheerioAPI): boolean {
+  return $('script, noscript').toArray().some((el) => {
+    if (/json|template/i.test($(el).attr('type') ?? '')) return false;
+    const src = $(el).attr('src');
+    const text = src ?? $(el).html() ?? '';
+    if (TAG_MANAGERS.test(text)) return true;
+    if (el.name === 'noscript' || TRACKERS.test(text)) return false;
+    return src !== undefined || ADDS_TO_PAGE.test(text);
+  });
+}
 
 /**
  * Checks for cookie consent mechanism presence
@@ -90,67 +136,78 @@ export const cookieConsentRule = defineRule({
   weight: 15,
 
   run(context: AuditContext): RuleResult {
-    const { $ } = context;
+    // Banners and trackers are both added by scripts: the rendered page has them,
+    // where the audit made one
+    const pages = context.rendered$ ? [context.$, context.rendered$] : [context.$];
     const detected: string[] = [];
     const issues: string[] = [];
 
-    // Check for consent platform scripts
-    $('script[src]').each((_, el) => {
-      const src = $(el).attr('src') || '';
-      for (const platform of CONSENT_PATTERNS.scripts) {
-        if (src.includes(platform)) {
+    for (const $ of pages) {
+      // Check for consent platform scripts
+      $('script[src]').each((_, el) => {
+        const src = $(el).attr('src') || '';
+        for (const platform of CONSENT_PATTERNS.scripts) {
+          if (src.includes(platform)) {
+            detected.push(`Script: ${platform}`);
+            return;
+          }
+        }
+      });
+
+      // Check for consent elements by class/ID
+      $('[class], [id]').each((_, el) => {
+        // WordPress asks a commenter whether to remember their name: `comment-form-cookies-consent`
+        if ($(el).closest(REPLIES).length > 0) return;
+        const className = $(el).attr('class') || '';
+        const id = $(el).attr('id') || '';
+        const combined = `${className} ${id}`.toLowerCase();
+
+        // Check platform names in classes/IDs
+        for (const platform of CONSENT_PATTERNS.platforms) {
+          if (combined.includes(platform)) {
+            detected.push(`Element: ${platform}`);
+            return;
+          }
+        }
+
+        // Check element patterns
+        for (const pattern of CONSENT_PATTERNS.elements) {
+          if (pattern.test(combined)) {
+            detected.push(`Element: ${combined.match(pattern)?.[0] || 'consent element'}`);
+            return;
+          }
+        }
+      });
+
+      // Check for consent-related buttons
+      $('button, a, [role="button"]').each((_, el) => {
+        const text = $(el).text().trim();
+        for (const pattern of CONSENT_PATTERNS.buttons) {
+          if (pattern.test(text)) {
+            detected.push(`Button: "${text.slice(0, 30)}..."`);
+            return;
+          }
+        }
+      });
+
+      // Check for inline scripts with consent logic
+      $('script:not([src])').each((_, el) => {
+        const content = $(el).html() || '';
+        // A lazy loader names the service: loadScriptLazy('https://bundles.efilli.com/site.js')
+        const platform = CONSENT_PATTERNS.scripts.find((name) => new RegExp(`//(?:[\\w-]+\\.)*${name.replace('.', '\\.')}/`).test(content));
+        if (platform && !/json/i.test($(el).attr('type') ?? '')) {
           detected.push(`Script: ${platform}`);
-          return;
+          return false;
         }
-      }
-    });
-
-    // Check for consent elements by class/ID
-    const allElements = $('[class], [id]');
-    allElements.each((_, el) => {
-      const className = $(el).attr('class') || '';
-      const id = $(el).attr('id') || '';
-      const combined = `${className} ${id}`.toLowerCase();
-
-      // Check platform names in classes/IDs
-      for (const platform of CONSENT_PATTERNS.platforms) {
-        if (combined.includes(platform)) {
-          detected.push(`Element: ${platform}`);
-          return;
+        if (
+          /cookie.?consent|gdpr.?consent|accept.?cookies|cookie.?banner/i.test(content) &&
+          content.length < 50000 // Avoid scanning huge scripts
+        ) {
+          detected.push('Inline consent script');
+          return false; // Stop after first match
         }
-      }
-
-      // Check element patterns
-      for (const pattern of CONSENT_PATTERNS.elements) {
-        if (pattern.test(combined)) {
-          detected.push(`Element: ${combined.match(pattern)?.[0] || 'consent element'}`);
-          return;
-        }
-      }
-    });
-
-    // Check for consent-related buttons
-    $('button, a, [role="button"]').each((_, el) => {
-      const text = $(el).text().trim();
-      for (const pattern of CONSENT_PATTERNS.buttons) {
-        if (pattern.test(text)) {
-          detected.push(`Button: "${text.slice(0, 30)}..."`);
-          return;
-        }
-      }
-    });
-
-    // Check for inline scripts with consent logic
-    $('script:not([src])').each((_, el) => {
-      const content = $(el).html() || '';
-      if (
-        /cookie.?consent|gdpr.?consent|accept.?cookies|cookie.?banner/i.test(content) &&
-        content.length < 50000 // Avoid scanning huge scripts
-      ) {
-        detected.push('Inline consent script');
-        return false; // Stop after first match
-      }
-    });
+      });
+    }
 
     // Deduplicate detections
     const uniqueDetected = [...new Set(detected)];
@@ -169,7 +226,16 @@ export const cookieConsentRule = defineRule({
     }
 
     // Check if the site likely needs consent (has tracking/analytics)
-    const hasTracking = $('script[src*="googletagmanager"], script[src*="google-analytics"], script[src*="analytics"], script[src*="facebook"], script[src*="hotjar"], script[src*="mixpanel"]').length > 0;
+    const hasTracking = pages.some(loadsTracker);
+
+    if (hasTracking && !context.rendered$ && mayAddBanner(context.$)) {
+      return notMeasured(
+        'legal-cookie-consent',
+        "Trackers are loaded and the HTML shows no consent banner, but the page's scripts may add one; audit with a render to see",
+        { hasConsent: false, hasTracking: true },
+        'needs-render'
+      );
+    }
 
     if (hasTracking) {
       issues.push('Tracking scripts detected but no cookie consent mechanism found');

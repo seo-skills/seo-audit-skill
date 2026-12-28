@@ -11,7 +11,7 @@ export const YMYL_CATEGORIES = {
   health: {
     name: 'Health & Medical',
     patterns: [
-      /\b(symptoms?|diagnos(?:is|es|ed)|medications?|dosages?|prescriptions?|diseases?|illness(?:es)?|surgery|medical|doctors?|physicians?|nurses?|hospitals?|clinics?|patients?|treatments?|remed(?:y|ies)|therap(?:y|ies)|vaccines?|infections?)\b/gi,
+      /\b(symptoms?|diagnos(?:is|es|ed)|medications?|dosages?|prescriptions?|diseases?|illness(?:es)?|surgery|medical|doctors?|physicians?|nurses?|hospitals?|clinics?|patients?|(?<!\b(?:window|surface|floor|wall|wood|water|heat)\s)treatments?|remed(?:y|ies)|therap(?:y|ies)|vaccines?|infections?)\b/gi,
       /\b(cancer|diabetes|blood\s*pressure|cholesterol|depression|anxiety|mental\s*health|addiction|pregnancy|fertility|weight\s*loss|nutrition|diets?|supplements?|vitamins?)\b/gi,
     ],
     threshold: 5, // Minimum pattern matches
@@ -74,9 +74,10 @@ export interface YMYLDetectionResult {
  */
 export function detectYMYL($: CheerioAPI): YMYLDetectionResult {
   // Get main content text (exclude nav, footer, sidebar)
-  const mainContent = $('main, article, [role="main"], .content, .post-content, .entry-content')
-    .first()
-    .text();
+  const main = $('main, article, [role="main"], .content, .post-content, .entry-content').first();
+  // The state a framework ships in a script inside <main> is not what the page says
+  const code = main.find('script, style, noscript, template');
+  const mainContent = code.length > 0 ? main.clone().find('script, style, noscript, template').remove().end().text() : main.text();
   const bodyText = mainContent || visibleBodyText($);
 
   // Also check title and meta description

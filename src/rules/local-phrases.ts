@@ -31,6 +31,22 @@ export const ABOUT_LINK_TEXT: LinkText = {
   nl: [/^over\s+ons$/i],
 };
 
+/** How a page says that its links or its content are paid for; matched as written */
+export const DISCLOSURE_TEXT: LinkText = {
+  de: [/(?:affiliate|partner|werbe)[-\s]?links?/i, /bezahlte\s+(?:partnerschaft|werbung)/i],
+  fr: [/liens?\s+(?:d['’]affiliation|affiliés?|sponsorisés?)/i, /(?:partenariat|collaboration)\s+(?:rémunérée?|commerciale?)/i],
+  es: [/enlaces?\s+de\s+afiliad/i, /(?:contenido|colaboración)\s+(?:patrocinad|pagad)/i],
+  it: [/link\s+(?:di\s+)?affilia/i, /contenuto\s+sponsorizzato/i],
+  nl: [/affiliate[-\s]?links?/i, /betaalde\s+(?:samenwerking|promotie)/i],
+  pt: [/links?\s+de\s+afiliad/i, /conteúdo\s+patrocinado/i],
+  tr: [
+    /(?:marka|ticari|ücretli)\s+(?:i|İ)ş\s*birliğ?i/i,
+    /(?:satış\s+ortaklığı|affiliate|ortaklık)\s+(?:link|bağlantı)/i,
+    /sponsorlu\s+(?:içerik|yazı|bağlantı|link)/i,
+    /reklam\s+içer(?:ir|mektedir|iyor)/i,
+  ],
+};
+
 /**
  * Text of a link to the privacy policy, matched with its accents removed (see
  * `foldAccents`). Folding keeps the dotless ı, so [ıi] stands for it; an

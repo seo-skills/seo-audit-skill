@@ -1,5 +1,7 @@
 import type { CheerioAPI } from 'cheerio';
+import type { Element } from 'domhandler';
 import { extractJsonLdScripts } from '../schema/utils.js';
+import { inMainContent, isLinkIndex, linkShare } from './utils/text-extractor.js';
 
 export type PageKind = 'article' | 'product' | 'other';
 
@@ -37,6 +39,17 @@ export function isListingUrl(url: string): boolean {
   }
 }
 
+/** Words from which a WordPress page (not a post) may be an article */
+const PAGE_ARTICLE_WORDS = 300;
+
+/**
+ * WordPress keeps posts and pages apart, and names the kind on `<body>`. SEO
+ * plugins mark both Article, a pricing or a membership page too.
+ */
+function isShortWordPressPage($: CheerioAPI): boolean {
+  return /(?:^|\s)page-id-\d+(?:\s|$)/.test($('body').attr('class') ?? '') && runningWords($) < PAGE_ARTICLE_WORDS;
+}
+
 /**
  * Whether this page is itself an article: its own JSON-LD (not a list it
  * carries) or `og:type` says so, or its URL is an entry inside a blog or news
@@ -52,7 +65,7 @@ export function isArticlePage($: CheerioAPI, url: string): boolean {
     });
     for (const node of nodes) {
       const type = (node as Record<string, unknown> | null)?.['@type'];
-      if ((Array.isArray(type) ? type : [type]).some((t) => typeof t === 'string' && ARTICLE.has(t))) return true;
+      if ((Array.isArray(type) ? type : [type]).some((t) => typeof t === 'string' && ARTICLE.has(t)) && !isShortWordPressPage($)) return true;
     }
   }
   // WordPress SEO plugins write og:type "article" on every page, a landing page
@@ -71,6 +84,95 @@ export function isArticlePage($: CheerioAPI, url: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** The nodes a page's JSON-LD states at the top, inside `@graph` too, not those nested in them */
+function topTypes($: CheerioAPI): Set<string> {
+  const types = new Set<string>();
+  for (const script of extractJsonLdScripts($)) {
+    const top = Array.isArray(script) ? script : [script];
+    for (const node of top.flatMap((n) => [n, ...[(n as Record<string, unknown> | null)?.['@graph'] ?? []].flat()])) {
+      const type = (node as Record<string, unknown> | null)?.['@type'];
+      for (const t of Array.isArray(type) ? type : [type]) if (typeof t === 'string') types.add(t);
+    }
+  }
+  return types;
+}
+
+const LIST_TYPES = ['ItemList', 'CollectionPage', 'SearchResultsPage'];
+/** This many headings that are links to pages of the site make a page of teasers */
+const MANY_TEASERS = 8;
+/** A landing page ends in a row of teasers too; on a list they are most of the headings */
+const TEASER_SHARE = 0.5;
+/** Words of its own sentences from which a page with teasers is more than its teasers */
+const OWN_PROSE = 150;
+const FEW_LINKS = 5;
+
+/**
+ * Whether a page's content is a list of other pages or products, by its address,
+ * its own JSON-LD, or its make: mostly links, or many linked headings. Its
+ * words are the names and first lines of what it lists.
+ *
+ * A page with as many teasers and a text of its own is no list, unless
+ * `withOwnText` asks for it: a rule that can tell the two apart reads the text.
+ */
+export function listsOtherPages($: CheerioAPI, url: string, withOwnText = false): boolean {
+  if (isLinkIndex($)) return true;
+  // `/author/jane-austen` may be her biography, which links to next to nothing
+  if (isListingUrl(url)) return linkShare($).links >= FEW_LINKS;
+  // An article ends in the teasers of others
+  if (isArticlePage($, url)) return false;
+  const types = topTypes($);
+  if (LIST_TYPES.some((type) => types.has(type)) && ![...ARTICLE, ...PRODUCT].some((type) => types.has(type))) return true;
+  const { paths, cards } = teasersOf($, url);
+  const headings = $('h2, h3, h4').filter((_, el) => inMainContent($, el)).length;
+  return paths.size >= MANY_TEASERS && paths.size >= headings * TEASER_SHARE && (withOwnText || proseBeside($, cards) < OWN_PROSE);
+}
+
+/** The headings that are links to other pages of the site, by address, and the card around each */
+function teasersOf($: CheerioAPI, url: string): { paths: Set<string>; cards: Set<Element> } {
+  const paths = new Set<string>();
+  const cards = new Set<Element>();
+  $('h2 a[href], h3 a[href], h4 a[href], a[href] h2, a[href] h3, a[href] h4').each((_, el) => {
+    if (!inMainContent($, el)) return;
+    try {
+      const target = new URL($(el).closest('a').attr('href') ?? '', url);
+      if (target.host !== new URL(url).host || target.pathname === new URL(url).pathname) return;
+      paths.add(target.pathname);
+    } catch {
+      // An address that does not parse leads nowhere
+      return;
+    }
+    // A card is the widest box around the teaser that holds no other heading
+    let card = $(el);
+    while (card.parent().length > 0 && !card.parent().is('body, main') && card.parent().find('h1, h2, h3, h4').length <= 1) card = card.parent();
+    cards.add(card[0] as Element);
+    // Teasers in one flat list have no box: the paragraphs right after the heading are the teaser's
+    for (const line of card.nextUntil(':not(p)').toArray()) cards.add(line);
+  });
+  return { paths, cards };
+}
+
+const FEW_TEASERS = 3;
+
+/** The cards of other pages on this one: their text is those pages' titles and first lines. None where one or two stand alone */
+export function teaserCards($: CheerioAPI, url: string): ReadonlySet<Element> {
+  const { paths, cards } = teasersOf($, url);
+  return paths.size >= FEW_TEASERS ? cards : new Set();
+}
+
+/**
+ * Words written as sentences outside the teaser cards. A customer story or a
+ * landing page may link more headings than it has of its own, and still says
+ * something itself.
+ */
+function proseBeside($: CheerioAPI, cards: ReadonlySet<Element>): number {
+  return $('p')
+    .toArray()
+    .filter((el) => inMainContent($, el) && $(el).closest('a').length === 0 && ![el, ...$(el).parents().toArray()].some((box) => cards.has(box as Element)))
+    .map((el) => $(el).text().replace(/\s+/g, ' ').trim())
+    .filter((text) => /[.!?]["'”’)]*$/.test(text))
+    .reduce((total, text) => total + text.split(' ').length, 0);
 }
 
 /** Sections that hold articles beside courses, tools and downloads */
@@ -103,7 +205,8 @@ function runningWords($: CheerioAPI): number {
  * nowhere says it is one is the likeliest to name no author and no date.
  *
  * Legal texts, prices, tools, short page names (`/about`, `/alternatives`)
- * and the homepage are left out however much they say.
+ * and the homepage are left out however much they say, and so is a page whose
+ * own markup calls it a plain WebPage: length alone does not overrule it.
  */
 export function readsAsArticle($: CheerioAPI, url: string): boolean {
   if (isArticlePage($, url)) return true;
@@ -121,6 +224,7 @@ export function readsAsArticle($: CheerioAPI, url: string): boolean {
   if (section !== -1 && section < segments.length - 1) return runningWords($) >= 150;
 
   // A post's address says what it is about; one or two words name a section
+  if (topTypes($).has('WebPage')) return false;
   const slug = segments[segments.length - 1];
   if (slug.split(/[-_]+/).length < 3 && /^[\x00-\x7f]*$/.test(slug)) return false;
   return $('h2').length >= 3 && $('details, [aria-expanded]').length < MANY_FOLDS && runningWords($) >= 700;

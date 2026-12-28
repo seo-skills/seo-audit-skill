@@ -1,5 +1,7 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule } from '../define-rule.js';
+import { DISCLOSURE_TEXT, everyLanguage } from '../local-phrases.js';
+import { leadsToOwnSite } from './page-elements.js';
 import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
 
 /**
@@ -54,6 +56,7 @@ const DISCLOSURE_PATTERNS = {
     /advertising\s*disclosure/i,
     /material\s+connection/i,
     /compensated\s+for\s+(clicks?|purchases?|referrals?)/i,
+    ...everyLanguage(DISCLOSURE_TEXT),
   ],
   ftcCompliant: [
     /ftc\s*(guidelines?|disclosure|complian)/i,
@@ -77,6 +80,9 @@ const DISCLOSURE_LOCATIONS = [
   'aside',
 ];
 
+/** The addresses a site forwards its affiliate links from: `/go/hosting`, `/recommends/tool` */
+const FORWARDER = /\/(?:go|out|goto|away|recommends?|refer|redirect|aff|affiliate|visit|link)\//i;
+
 /**
  * Checks that pages with affiliate or sponsored links disclose them
  *
@@ -99,9 +105,13 @@ export const affiliateDisclosureRule = defineRule({
     // 1. Detect affiliate links
     const affiliateLinks: Array<{ href: string; type: string }> = [];
 
+    // `rel="sponsored"` on a banner for the site's own newsletter earns nobody a commission
+    const isOwnPage = (href: string): boolean => leadsToOwnSite(context, href) === true && !FORWARDER.test(href);
+
     // Check URL parameters
     $('a[href]').each((_, el) => {
       const href = $(el).attr('href') || '';
+      if (isOwnPage(href)) return;
 
       // Check URL parameters
       for (const pattern of AFFILIATE_PATTERNS.urlParams) {
@@ -126,6 +136,7 @@ export const affiliateDisclosureRule = defineRule({
     for (const selector of AFFILIATE_PATTERNS.selectors) {
       $(selector).each((_, el) => {
         const href = $(el).attr('href') || '';
+        if (isOwnPage(href)) return;
         if (!affiliateLinks.find((l) => l.href === href.slice(0, 80))) {
           affiliateLinks.push({ href: href.slice(0, 80), type: 'selector' });
         }
@@ -135,6 +146,7 @@ export const affiliateDisclosureRule = defineRule({
     // Check for rel="sponsored"
     $('a[rel*="sponsored"]').each((_, el) => {
       const href = $(el).attr('href') || '';
+      if (isOwnPage(href)) return;
       if (!affiliateLinks.find((l) => l.href === href.slice(0, 80))) {
         affiliateLinks.push({ href: href.slice(0, 80), type: 'sponsored-rel' });
       }
@@ -188,7 +200,8 @@ export const affiliateDisclosureRule = defineRule({
     const hasDisclosurePage = $('a[href*="disclosure"], a[href*="affiliate"], a[href*="sponsored"]')
       .filter((_, el) => {
         const text = $(el).text().toLowerCase();
-        return text.includes('disclosure') || text.includes('affiliate');
+        // "Responsible disclosure" is how to report a security hole
+        return (text.includes('disclosure') && !/responsible|vulnerabilit|security/.test(text)) || text.includes('affiliate');
       }).length > 0;
 
     // Evaluate results

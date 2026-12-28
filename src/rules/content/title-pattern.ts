@@ -1,5 +1,6 @@
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isHomepageUrl } from './page-kind.js';
+import { forwardsTo } from './utils/unread-page.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
@@ -8,7 +9,7 @@ import { redirectsTo } from '../../site/redirect-aliases.js';
 
 const MIN_TITLES = 4;
 const DOMINANT_SHARE = 0.6;
-const SEPARATOR = /\s+[|\-–—]\s+/;
+const SEPARATOR = /\s+[|\-–—•·»›]\s+/;
 
 function suffixOf(title: string): string | null {
   const parts = title.split(SEPARATOR);
@@ -70,6 +71,11 @@ export const titlePatternRule = defineRule({
     const page = redirectsTo(site, context.url);
     if (page !== undefined) {
       return notMeasured('content-title-pattern', `Not compared: redirects to ${page}`, undefined, 'not-compared');
+    }
+
+    const target = forwardsTo(context);
+    if (target !== null) {
+      return notMeasured('content-title-pattern', `Not compared: forwards to ${target} at once`, undefined, 'not-compared');
     }
 
     const { titles, dominant, dominantCount } = titleEndings(site);

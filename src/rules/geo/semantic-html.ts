@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import { counted } from '../count.js';
+import { forwardsTo } from '../content/utils/unread-page.js';
 
 /**
  * Semantic HTML5 elements that help AI systems understand content structure.
@@ -50,13 +51,18 @@ export const semanticHtmlRule = defineRule({
   weight: 25,
   run: (context: AuditContext) => {
     const { $ } = context;
+    const target = forwardsTo(context);
+    if (target !== null) {
+      return notMeasured('geo-semantic-html', `Not judged: the page forwards to ${target} at once`, undefined, 'not-applicable');
+    }
 
     const found: string[] = [];
     const missing: string[] = [];
     const elementCounts: Record<string, number> = {};
 
     for (const element of SEMANTIC_ELEMENTS) {
-      const count = $(element).length;
+      // `<section role="main">` names the main area as `<main>` does
+      const count = $(element === 'main' ? 'main, [role="main"]' : element).length;
       if (count > 0) {
         found.push(element);
         elementCounts[element] = count;

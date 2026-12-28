@@ -1,28 +1,136 @@
 import type { CheerioAPI } from 'cheerio';
-import type { AnyNode } from 'domhandler';
+import type { AnyNode, Element } from 'domhandler';
 import { oncePerDocument } from '../../../pages/page-document.js';
 
 /** Elements that are not the page's main content: code, chrome, hidden copy */
 export const NON_CONTENT_SELECTOR =
   'script, style, noscript, nav, footer, header, aside, ' +
   '[role="navigation"], [role="banner"], [role="contentinfo"], ' +
-  '[aria-hidden="true"], .nav, .navigation, .footer, .header, .sidebar';
+  '[aria-hidden="true"], .nav, .navigation, .footer, .header, .sidebar, ' +
+  '[role="complementary"], .widget-area, #respond, .comment-respond, .comment-form';
+
+/** What a card, a table or an article calls its own last row, which is content */
+const OWN_FOOTER = /^(?:card|entry|article|post|product|item|modal|table|panel|quote|section|content)[-_]/;
 
 /**
- * The body's text without the elements `selector` matches, with a space
- * around every block element. The page is read in place: copying a body to cut
- * elements out of the copy cost more than the whole walk.
+ * What page furniture a class or an id names, where the page has no element for it.
+ * `no-footer-ad`, `content-and-sidebar` say something about the page, and
+ * `lg:w-sidebar`, `bg-footer` about its looks.
  */
+const SPEAKS_OF_IT = /:|(?:^|[-_])(?:no|has|with|without|and)[-_]|(?:list|grid|content|main|layout|page)__|^(?:bg|text|border)[-_]/;
+const namesSidebar = (name: string): boolean => /(?:^|[-_])side-?bar(?:$|[-_])/.test(name) && !SPEAKS_OF_IT.test(name);
+function namesMenuOrFooter(name: string): boolean {
+  if (SPEAKS_OF_IT.test(name)) return false;
+  if (/^(?:push|mobile|mega|side|hamburger)[-_]?menu(?:$|[-_])|^off-?canvas(?:$|[-_])/.test(name)) return true;
+  return (/^footer(?:$|[-_])|[-_]footer$/.test(name)) && !OWN_FOOTER.test(name);
+}
+
+/** The banner that asks about cookies, which a script adds to the rendered page */
+const COOKIE_BANNER = /(?:cookie|consent)s?[-_]?(?:banner|bar|popup|pop-up|notice|modal|dialog|consent)|^onetrust|^cookiebot/;
+
+/** Running text of this length is the page's own, whatever its box is called */
+const RUNNING_WORDS = 100;
+
+const wordsIn = (text: string): number => text.split(/\s+/).filter(Boolean).length;
+
+/** Words in the paragraphs of a sentence or more */
+function runningWords($: CheerioAPI, el: Element): number {
+  let total = 0;
+  $(el).find('p').each((_, p) => {
+    const words = wordsIn($(p).text());
+    if (words >= 15) total += words;
+  });
+  return total;
+}
+
+/** Whether nearly all an element says is links: a menu, on a page that names none */
+function isLinkList($: CheerioAPI, el: Element): boolean {
+  const code = new Set<AnyNode>($(el).find('script, style, noscript').get());
+  const all = wordsIn(textOf([el], code));
+  // Links do not nest, but a button may hold one
+  const links = $(el).find('a, button').toArray().filter((link) => $(link).parents('a, button').length === 0);
+  return all > 0 && wordsIn(links.map((link) => textOf([link], code)).join(' ')) >= all * 0.8;
+}
+
+/** Whether a header inside the page's content says something of its own: a title, a signature, first lines. A logo and a menu do not */
+function isOwnHeader($: CheerioAPI, el: Element): boolean {
+  if (/(?:^|\s)(?:site|page|global|top|main)-?header(?:\s|$)/i.test(el.attribs.class ?? '') || el.attribs.role === 'banner') return false;
+  return !isLinkList($, el);
+}
+
+/**
+ * The elements that are not the page's own content: what
+ * {@link NON_CONTENT_SELECTOR} matches, boxes whose class or id says menu,
+ * sidebar or footer, and the link lists that stand beside the page's one
+ * `<main>`. Many sites build their chrome from plain `<div>`s: on a Turkish news
+ * site it was 420 words of every page, enough for an empty one to pass.
+ *
+ * A name alone does not settle it: a box that holds the `<main>`, the H1 or
+ * running text is kept.
+ */
+export const nonContentElements = oncePerDocument(($: CheerioAPI): ReadonlySet<AnyNode> => {
+  const dropped = new Set<AnyNode>($(NON_CONTENT_SELECTOR).get());
+  // The header of an article or a section is its title and its first lines, not the site's
+  for (const el of $('main header, [role="main"] header, article header').get() as Element[]) if (isOwnHeader($, el)) dropped.delete(el);
+  const inDropped = (el: AnyNode): boolean => {
+    for (let at = el.parent; at; at = at.parent) if (dropped.has(at)) return true;
+    return false;
+  };
+
+  let words: number | undefined;
+  for (const el of $('body [class], body [id]').get() as Element[]) {
+    // The id of a heading or a link is made from its words: "footer-card"
+    if (/^(?:h[1-6]|p|a|main)$/.test(el.name)) continue;
+    const names = `${el.attribs.class ?? ''} ${el.attribs.id ?? ''}`.toLowerCase().split(/\s+/);
+    const banner = names.some((name) => COOKIE_BANNER.test(name));
+    const furniture = banner || names.some(namesMenuOrFooter);
+    if (!furniture && !names.some(namesSidebar)) continue;
+    if (dropped.has(el) || inDropped(el) || $(el).find('main, [role="main"], h1').length > 0) continue;
+    if (!banner && runningWords($, el) >= RUNNING_WORDS) continue;
+    if (!furniture) {
+      // `product-list__side-bar` is the list beside a sidebar: what holds half the page is not its side
+      words ??= wordsIn(bodyTextWithout($, NON_CONTENT_SELECTOR));
+      if (wordsIn(textOf([el], dropped)) >= words / 2) continue;
+    }
+    dropped.add(el);
+  }
+
+  const mains = $('main, [role="main"]').get();
+  if (mains.length === 1) {
+    for (let at: AnyNode = mains[0]; at.parent && !('name' in at && at.name === 'body'); at = at.parent as AnyNode) {
+      for (const beside of at.parent.children as AnyNode[]) {
+        if (beside !== at && beside.type === 'tag' && !dropped.has(beside) && isLinkList($, beside)) dropped.add(beside);
+      }
+    }
+  }
+  return dropped;
+});
+
+/** Whether an element belongs to the page's own content, as {@link extractMainContent} reads it */
+export function inMainContent($: CheerioAPI, el: AnyNode): boolean {
+  const dropped = nonContentElements($);
+  for (let at: AnyNode | null = el; at; at = at.parent) if (dropped.has(at)) return false;
+  return true;
+}
+
 /** Elements a browser puts on a line or in a cell of their own */
 const BLOCK = new Set(
   ('address article aside blockquote br button dd details dialog div dl dt fieldset figcaption figure footer form ' +
     'h1 h2 h3 h4 h5 h6 header hr li main nav ol option p pre section summary table tbody td tfoot th thead tr ul').split(' ')
 );
 
+/**
+ * The body's text without the elements `selector` matches, with a space
+ * around every block element. The page is read in place: copying a body to cut
+ * elements out of the copy cost more than the whole walk.
+ */
 export function bodyTextWithout($: CheerioAPI, selector: string): string {
-  const dropped = new Set<AnyNode>($(selector).get());
+  return textOf($('body').get().flatMap((body) => body.children), new Set<AnyNode>($(selector).get()));
+}
+
+function textOf(roots: readonly AnyNode[], dropped: ReadonlySet<AnyNode>): string {
   const parts: string[] = [];
-  const walk = (nodes: AnyNode[]): void => {
+  const walk = (nodes: readonly AnyNode[]): void => {
     for (const node of nodes) {
       if (dropped.has(node)) continue;
       if (node.type === 'text') parts.push(node.data);
@@ -35,8 +143,14 @@ export function bodyTextWithout($: CheerioAPI, selector: string): string {
       }
     }
   };
-  for (const body of $('body').get()) walk(body.children);
+  walk(roots);
   return parts.join('');
+}
+
+/** The page's own content, without what `selector` matches and the elements of `besides` */
+export function mainContentWithout($: CheerioAPI, selector: string, besides: Iterable<AnyNode> = []): string {
+  const dropped = new Set<AnyNode>([...nonContentElements($), ...(selector ? $(selector).get() : []), ...besides]);
+  return textOf($('body').get().flatMap((body) => body.children), dropped).trim();
 }
 
 /**
@@ -44,7 +158,7 @@ export function bodyTextWithout($: CheerioAPI, selector: string): string {
  * Excludes: scripts, styles, navigation, headers, footers.
  * Read once per document: six rules and the score caps ask for it.
  */
-export const extractMainContent = oncePerDocument(($: CheerioAPI): string => bodyTextWithout($, NON_CONTENT_SELECTOR).trim());
+export const extractMainContent = oncePerDocument(($: CheerioAPI): string => mainContentWithout($, ''));
 
 /**
  * Matches URLs, bare domains and email addresses.
@@ -119,10 +233,10 @@ export function countWords(text: string): number {
 
 /**
  * Count sentences in text
- * Splits on sentence-ending punctuation
+ * Splits on sentence-ending punctuation; the points in "£5.50" and "v2.1" end nothing
  */
 export function countSentences(text: string): number {
-  const sentences = text.split(/[.!?]+/).filter((s) => s.trim().length > 0);
+  const sentences = text.split(/[.!?]+(?!\d)/).filter((s) => s.trim().length > 0);
   return Math.max(1, sentences.length);
 }
 
@@ -137,4 +251,26 @@ export function getWordFrequency(words: string[]): Map<string, number> {
     frequency.set(word, count + 1);
   }
   return frequency;
+}
+
+/** Links a page of links has at least */
+const INDEX_LINKS = 15;
+/** Share of the words inside links from which a page is an index, not a text with links */
+const INDEX_SHARE = 0.5;
+
+/**
+ * How much of the page's own content is links: an index of guides, a wall of
+ * teasers. A link's words are counted once, however it is nested.
+ */
+export const linkShare = oncePerDocument(($: CheerioAPI): { links: number; share: number } => {
+  const dropped = nonContentElements($);
+  const links = $('body a[href]').toArray().filter((el) => inMainContent($, el) && !($(el).attr('href') ?? '').startsWith('#'));
+  const words = countWords(extractMainContent($));
+  return { links: links.length, share: words === 0 ? 0 : countWords(links.map((el) => textOf([el], dropped)).join(' ')) / words };
+});
+
+/** Whether the page's content is an index of links */
+export function isLinkIndex($: CheerioAPI): boolean {
+  const { links, share } = linkShare($);
+  return links >= INDEX_LINKS && share >= INDEX_SHARE;
 }

@@ -1,7 +1,7 @@
-import { isArticlePage } from './page-kind.js';
+import { isArticlePage, isHomepageUrl } from './page-kind.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
-import { extractMainContent, countWords, NON_CONTENT_SELECTOR } from './utils/text-extractor.js';
+import { extractMainContent, countWords, inMainContent, isLinkIndex } from './utils/text-extractor.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
@@ -18,16 +18,27 @@ const MIN_WORDS_FOR_CHECK = 100; // Skip check for very short content
  * Too few links = missed opportunities for internal linking and citations.
  * Too many links = potential link spam or poor user experience.
  */
-/** http(s) links outside the elements extractMainContent drops */
-function contentLinks({ $, isInternalHost }: AuditContext, pageUrl: string, baseUrl: string): Array<{ isInternal: boolean }> {
+/** A link that holds a heading, a picture or a box is the card of another page, not a link in the text */
+const CARD = 'h1, h2, h3, h4, h5, h6, img, picture, div, article';
+
+interface ContentLink {
+  isInternal: boolean;
+  isCard: boolean;
+}
+
+/** http(s) links outside the elements extractMainContent drops, to other pages: "Back to top" is not one */
+function contentLinks({ $, isInternalHost }: AuditContext, pageUrl: string, baseUrl: string): ContentLink[] {
   const host = new URL(pageUrl).host;
-  const found: Array<{ isInternal: boolean }> = [];
+  const found: ContentLink[] = [];
   $('body a[href]').each((_, el) => {
-    if ($(el).closest(NON_CONTENT_SELECTOR).length > 0) return;
+    const href = ($(el).attr('href') ?? '').trim();
+    if (href.startsWith('#') || !inMainContent($, el)) return;
+    // The header of an article holds its share buttons and its category beside the first lines
+    if ($(el).closest('header').length > 0 && $(el).closest('p').length === 0) return;
     try {
-      const target = new URL($(el).attr('href') ?? '', baseUrl);
+      const target = new URL(href, baseUrl);
       if (target.protocol !== 'http:' && target.protocol !== 'https:') return;
-      found.push({ isInternal: target.host === host || isInternalHost?.(target.host) === true });
+      found.push({ isInternal: target.host === host || isInternalHost?.(target.host) === true, isCard: $(el).find(CARD).length > 0 });
     } catch {
       // Malformed href: not a link a reader can follow
     }
@@ -74,12 +85,18 @@ export const articleLinksRule = defineRule({
     // Calculate density (links per 100 words)
     const linksPer100Words = (totalLinks / wordCount) * 100;
 
+    // The cards under an article ("read next") are the template's; its writer
+    // is asked only about the links in the text
+    const cardLinks = links.filter((l) => l.isCard).length;
+    const textLinksPer100Words = ((totalLinks - cardLinks) / wordCount) * 100;
+
     const details = {
       wordCount,
       totalLinks,
       internalLinks,
       externalLinks,
       linksPer100Words: parseFloat(linksPer100Words.toFixed(2)),
+      ...(cardLinks > 0 && { cardLinks, textLinksPer100Words: parseFloat(textLinksPer100Words.toFixed(2)) }),
       thresholds: {
         min: MIN_LINKS_PER_100_WORDS,
         max: MAX_LINKS_PER_100_WORDS,
@@ -87,12 +104,14 @@ export const articleLinksRule = defineRule({
     };
 
     // Every page's density is recorded; only an article's is judged
-    if (!isArticlePage($, finalUrlOf(context))) {
+    // An SEO plugin marks a homepage and an index of guides Article too
+    const pageUrl = finalUrlOf(context);
+    if (!isArticlePage($, pageUrl) || isHomepageUrl(pageUrl) || isLinkIndex($)) {
       return pass('content-article-links', 'Not an article, so its link density is not judged', { ...details, isArticle: false });
     }
 
     // Too few links
-    if (linksPer100Words < MIN_LINKS_PER_100_WORDS) {
+    if (details.linksPer100Words < MIN_LINKS_PER_100_WORDS) {
       const suggestedLinks = Math.ceil(
         (wordCount * MIN_LINKS_PER_100_WORDS) / 100
       );
@@ -110,10 +129,10 @@ export const articleLinksRule = defineRule({
     }
 
     // Too many links
-    if (linksPer100Words > MAX_LINKS_PER_100_WORDS) {
+    if (textLinksPer100Words > MAX_LINKS_PER_100_WORDS) {
       return warn(
         'content-article-links',
-        `Link density too high: ${details.linksPer100Words} links per 100 words (maximum ${MAX_LINKS_PER_100_WORDS})`,
+        `Link density too high: ${parseFloat(textLinksPer100Words.toFixed(2))} links per 100 words (maximum ${MAX_LINKS_PER_100_WORDS})`,
         {
           ...details,
           impact:

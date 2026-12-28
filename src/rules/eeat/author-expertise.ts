@@ -1,5 +1,6 @@
-import { isArticlePage } from '../content/page-kind.js';
+import { isArticlePage, readsAsArticle } from '../content/page-kind.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { canNameAuthor } from './page-elements.js';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, notMeasured } from '../define-rule.js';
 
@@ -33,6 +34,9 @@ const SOCIAL_PATTERNS = {
   scholar: /scholar\.google\./i,
   orcid: /orcid\.org\//i,
 };
+
+/** A box with this many headings lists posts */
+const MANY_HEADINGS = 4;
 
 const POST_AUTHOR = 'a[href*="/author/"], [rel="author"], .author, .byline';
 
@@ -82,14 +86,15 @@ export const authorExpertiseRule = defineRule({
     let hasAuthorLink = false;
 
     for (const selector of authorSelectors) {
-      const element = $(selector).first();
+      const element = $(selector).filter((_, el) => el.type === 'tag' && canNameAuthor($, el)).first();
       if (element.length > 0) {
         const text = element.text().trim();
         if (text.length > 10) {
           authorText = text;
 
           // Check for bio (longer text)
-          if (text.length > 100) {
+          // `.author-articles` holds what the author wrote, not who they are
+          if (text.length > 100 && element.find('article').length < 2 && element.find('h2, h3').length < MANY_HEADINGS) {
             authorBio = text;
             signals.push(`Author bio found (${text.length} chars)`);
           }
@@ -239,8 +244,14 @@ export const authorExpertiseRule = defineRule({
     }
 
     // Check if there's an author at all (from author-byline rule context)
-    const hasAnyAuthor = $(authorSelectors.join(', ')).length > 0 ||
+    const hasAnyAuthor = $(authorSelectors.join(', ')).toArray().some((el) => el.type === 'tag' && canNameAuthor($, el)) ||
       $('meta[name="author" i]').length > 0;
+
+    // A reference page signed "Angular Team", a shop's list of products: nobody
+    // asks what their author has studied
+    if (hasAnyAuthor && !readsAsArticle($, finalUrlOf(context))) {
+      return notMeasured('eeat-author-expertise', 'Not an article, so its author needs no credentials', undefined, 'not-applicable');
+    }
 
     if (hasAnyAuthor) {
       return {

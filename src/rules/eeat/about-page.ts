@@ -1,6 +1,7 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule } from '../define-rule.js';
 import { ABOUT_LINK_TEXT, everyLanguage } from '../local-phrases.js';
+import { leadsToOwnSite } from './page-elements.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 
@@ -53,11 +54,9 @@ export const aboutPageRule = defineRule({
       const href = $(el).attr('href') || '';
       const text = $(el).text().trim();
 
-      // Skip empty or external links
-      if (!href || href.startsWith('http') && !href.includes(context.url)) {
-        // Allow relative links and same-domain links
-        if (href.startsWith('http')) return;
-      }
+      // Another site's about page says nothing about this one. A site may link
+      // its own with the full address
+      if (!href || leadsToOwnSite(context, href) !== true) return;
 
       // Check link text
       for (const pattern of ABOUT_PATTERNS.linkText) {

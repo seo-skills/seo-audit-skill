@@ -63,6 +63,24 @@ function extractStringValue(value: unknown): string | null {
   return null;
 }
 
+const typesOf = (node: Record<string, unknown>): string[] =>
+  (Array.isArray(node['@type']) ? node['@type'] : [node['@type']]).filter((type): type is string => typeof type === 'string');
+
+/** Nodes about the whole site: what they say of themselves stands on every page and is copied from none */
+const ABOUT_THE_SITE = new Set(['Organization', 'NewsMediaOrganization', 'Corporation', 'WebSite', 'Person']);
+
+/** The `@id`s that another node names as its author */
+function authorIds(schemas: Array<Record<string, unknown>>): Set<string> {
+  const ids = new Set<string>();
+  for (const schema of schemas) {
+    for (const author of [schema.author].flat()) {
+      const id = (author as Record<string, unknown> | null | undefined)?.['@id'];
+      if (typeof id === 'string') ids.add(id);
+    }
+  }
+  return ids;
+}
+
 interface DriftCheck {
   field: string;
   schemaValue: string;
@@ -143,8 +161,12 @@ export const schemaDriftRule = defineRule({
 
     const checks: DriftCheck[] = [];
     let hasNameDrift = false;
+    const authors = authorIds(schemas);
 
     for (const schema of schemas) {
+      const types = typesOf(schema);
+      // The writer of the page, in a node of their own: an author not shown, not a headline
+      const isAuthor = types.includes('Person') && typeof schema['@id'] === 'string' && authors.has(schema['@id']);
       // Check name / headline
       const nameValue =
         extractStringValue(schema.name) ||
@@ -153,17 +175,17 @@ export const schemaDriftRule = defineRule({
       if (nameValue) {
         const found = textAppearsIn(nameValue, visibleText);
         checks.push({
-          field: 'name/headline',
+          field: isAuthor ? 'author.name' : 'name/headline',
           schemaValue: nameValue.substring(0, 100),
           foundOnPage: found,
         });
-        if (!found) {
+        if (!found && !isAuthor) {
           hasNameDrift = true;
         }
       }
 
       // Check description
-      const descValue = extractStringValue(schema.description);
+      const descValue = types.some((type) => ABOUT_THE_SITE.has(type)) ? null : extractStringValue(schema.description);
       if (descValue) {
         // Check against both visible text and meta description
         const foundInBody = textAppearsIn(descValue, visibleText);

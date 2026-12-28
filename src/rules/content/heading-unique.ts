@@ -1,12 +1,17 @@
 import type { AuditContext } from '../../types.js';
 import { countedUnder, defineRule, pass, warn } from '../define-rule.js';
 import { counted } from '../count.js';
+import { inMainContent } from './utils/text-extractor.js';
 
 interface DuplicateInfo {
   text: string;
   count: number;
   levels: number[];
 }
+
+/** `hidden md:block` and `md:hidden`: one block written twice, of which each screen shows one */
+const HIDDEN_BY_DEFAULT = /(?:^|\s)hidden(?:\s|$)/;
+const HIDDEN_FROM_A_WIDTH = /(?:^|\s)(?:sm|md|lg|xl|2xl):hidden(?:\s|$)/;
 
 /**
  * Rule: Check heading text is unique (warn if duplicates)
@@ -22,12 +27,27 @@ export const contentUniqueRule = defineRule({
     const headingTexts: Map<string, { count: number; levels: number[] }> =
       new Map();
 
+    const inBoxOf = (el: Parameters<typeof $>[0], width: RegExp): boolean =>
+      $(el).parents('[class*="hidden"]').toArray().some((box) => width.test($(box).attr('class') ?? ''));
+    /** Headings only narrow screens show, and those only wide ones do */
+    const narrow = new Set<string>();
+    const wide = new Set<string>();
+
     $('h1, h2, h3, h4, h5, h6').each((_, el) => {
+      // A sidebar or footer repeats the titles of the page it stands beside
+      if (el.tagName?.toLowerCase() !== 'h1' && !inMainContent($, el)) return;
       const tagName = el.tagName?.toLowerCase() || '';
       const level = parseInt(tagName.replace('h', ''), 10);
       const text = $(el).text().trim().toLowerCase();
 
       if (text) {
+        const shown = inBoxOf(el, HIDDEN_FROM_A_WIDTH) ? narrow : inBoxOf(el, HIDDEN_BY_DEFAULT) ? wide : null;
+        if (shown) {
+          const twin = shown === narrow ? wide : narrow;
+          const twinShown = twin.has(text) && !shown.has(text);
+          shown.add(text);
+          if (twinShown) return;
+        }
         const existing = headingTexts.get(text);
         if (existing) {
           existing.count++;

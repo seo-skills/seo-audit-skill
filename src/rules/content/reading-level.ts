@@ -1,7 +1,9 @@
 import type { CheerioAPI } from 'cheerio';
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
-import { extractMainContent, NON_CONTENT_SELECTOR, tokenize, countSentences, readsAsEnglish, declaredLanguage } from './utils/text-extractor.js';
+import { inMainContent, mainContentWithout, tokenize, countSentences, readsAsEnglish, declaredLanguage } from './utils/text-extractor.js';
+import { listsOtherPages } from './page-kind.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 import {
   calculateFleschKincaid,
   getReadingLevelDescription,
@@ -16,16 +18,29 @@ const ACCEPTABLE_MIN = 50; // Fairly difficult
 const ACCEPTABLE_MAX = 80; // Easy
 const MIN_WORDS_FOR_CHECK = 50; // Need enough text for meaningful analysis
 const MAX_PROSE_SENTENCE = 35; // Words per sentence; edited prose averages 15 to 25
-const SHORT_PAGE_WORDS = 150; // Few enough for a handful of cards to decide the score
+const ENOUGH_PROSE = 150; // Words of sentences that speak for a page of labels and cards too
 
-/** The paragraphs that end as sentences do, in the page's main content */
-function proseOf($: CheerioAPI): string {
-  return $('p, blockquote, dd')
+/** Code and form fields: neither is the page's writing */
+const NOT_WRITING = 'pre, form, select, textarea, button';
+
+const HOLDS_BLOCKS = 'p, div, ul, ol, li, dl, dd, table, blockquote, section, article, h1, h2, h3, h4, h5, h6, pre, form';
+
+/** The blocks that end as sentences do, in the page's main content */
+function proseBlocks($: CheerioAPI): string[] {
+  return $('p, blockquote, dd, li, td, div, section')
     .toArray()
-    .filter((el) => $(el).closest(NON_CONTENT_SELECTOR).length === 0)
+    .filter((el) => (el.name === 'p' || $(el).find(HOLDS_BLOCKS).length === 0) && inMainContent($, el) && $(el).closest(NOT_WRITING).length === 0)
     .map((el) => $(el).text().replace(/\s+/g, ' ').trim())
-    .filter((text) => /[.!?]["'”’)]*$/.test(text))
-    .join('\n');
+    .filter((text) => /[.!?]["'”’)]*$/.test(text));
+}
+
+/** A shop prints the same description beside the picture and in its tab: it is read once */
+const proseOf = ($: CheerioAPI): string => [...new Set(proseBlocks($))].join('\n');
+
+/** Words of the blocks that repeat an earlier one */
+function printedAgain($: CheerioAPI): number {
+  const blocks = proseBlocks($);
+  return tokenize(blocks.join('\n')).length - tokenize([...new Set(blocks)].join('\n')).length;
 }
 
 /**
@@ -50,7 +65,7 @@ export const readingLevelRule = defineRule({
     const { $ } = context;
 
     // Extract main content
-    const mainContent = extractMainContent($);
+    const mainContent = mainContentWithout($, NOT_WRITING);
     const allWords = tokenize(mainContent);
     const allSentences = countSentences(mainContent);
 
@@ -80,19 +95,35 @@ export const readingLevelRule = defineRule({
       );
     }
 
-    // Sentence length drives the formula. Menus, tables and card grids have few
-    // full stops, so their text runs on for hundreds of words and scores near
-    // 0. Where that is so, or a page is short enough for its cards to decide
-    // the score, only the paragraphs written as sentences are read
+    // Titles and the first lines of other pages are not this page's writing
+    if (listsOtherPages($, finalUrlOf(context))) {
+      return notMeasured(
+        'content-reading-level',
+        'Readability not measured: the page lists other pages',
+        {
+          score: parseFloat(calculateFleschKincaid(allWords, allSentences).toFixed(1)),
+          avgWordsPerSentence: parseFloat((allWords.length / allSentences).toFixed(1)),
+          wordCount: allWords.length,
+          sentenceCount: allSentences,
+        },
+        'not-applicable'
+      );
+    }
+
+    // Sentence length drives the formula. Menus, tables, prices and card grids
+    // are not sentences: they run on for hundreds of words, or end after two,
+    // and pull the score either way. Only what is written as sentences is read
     let words = allWords;
     let sentenceCount = allSentences;
     const runsOn = words.length / sentenceCount > MAX_PROSE_SENTENCE;
+    const prose = proseOf($);
+    const proseWords = tokenize(prose);
     // Text written without paragraph tags cannot be told apart, and is read whole
-    if (runsOn || (words.length < SHORT_PAGE_WORDS && $('p, li').length > 0)) {
-      const prose = proseOf($);
-      words = tokenize(prose);
+    if (runsOn || proseWords.length > 0 || $('p, li').length > 0) {
+      words = proseWords;
       // A few teasers on a listing do not speak for a page of labels
-      if (words.length < Math.max(MIN_WORDS_FOR_CHECK, runsOn ? allWords.length / 2 : 0)) {
+      const half = Math.max(0, allWords.length - printedAgain($)) / 2;
+      if (words.length < Math.max(MIN_WORDS_FOR_CHECK, runsOn ? half : Math.min(half, ENOUGH_PROSE))) {
         return notMeasured(
           'content-reading-level',
           `Readability not measured: the text is mostly lists, labels or tables (${Math.round(allWords.length / allSentences)} words between full stops), not sentences`,

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { blockedBots } from './blocked-bots.js';
 
 /** Keys the Content-Signal draft defines. */
 const KNOWN_KEYS = new Set(['search', 'ai-input', 'ai-train']);
@@ -47,36 +48,6 @@ function parseSignals(content: string): SignalParse {
   return { present, pairs, errors };
 }
 
-function blockedTrainingBots(content: string): string[] {
-  const groups: Array<{ agents: string[]; disallows: string[] }> = [];
-  let current: { agents: string[]; disallows: string[] } | null = null;
-
-  for (const rawLine of content.split('\n')) {
-    const line = rawLine.replace(/#.*$/, '').trim();
-    if (!line) continue;
-    const agent = /^user-agent:\s*(.+)$/i.exec(line);
-    if (agent) {
-      if (!current || current.disallows.length > 0) {
-        current = { agents: [], disallows: [] };
-        groups.push(current);
-      }
-      current.agents.push(agent[1].trim().toLowerCase());
-      continue;
-    }
-    const disallow = /^disallow:\s*(.*)$/i.exec(line);
-    if (disallow && current) current.disallows.push(disallow[1].trim());
-  }
-
-  return TRAINING_BOTS.filter((bot) => {
-    const name = bot.toLowerCase();
-    return groups.some(
-      (group) =>
-        group.agents.some((agent) => agent === '*' || agent === name) &&
-        group.disallows.includes('/')
-    );
-  });
-}
-
 /**
  * Rule: Content-Signal in robots.txt
  *
@@ -102,7 +73,7 @@ export const contentSignalsRule = defineRule({
     }
 
     const parsed = parseSignals(context.robotsTxtContent);
-    const blocked = blockedTrainingBots(context.robotsTxtContent);
+    const blocked = blockedBots(context.robotsTxtContent, TRAINING_BOTS);
     const train = parsed.pairs.get('ai-train');
     const contradiction = train === 'yes' && blocked.length > 0;
 

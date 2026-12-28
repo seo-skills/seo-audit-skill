@@ -3,6 +3,7 @@ import { defineRule } from '../define-rule.js';
 import { CONTACT_LINK_TEXT, everyLanguage } from '../local-phrases.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
+import { namedWith, REPLIES } from './page-elements.js';
 import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
 
 /**
@@ -51,7 +52,7 @@ const CONTACT_METHODS = {
     selector: '[itemtype*="PostalAddress"], [itemprop="address"]',
   },
   chat: {
-    selector: '[class*="chat"], [id*="chat"], [class*="intercom"], [class*="zendesk"], [class*="crisp"], [class*="drift"]',
+    words: ['chat', 'intercom', 'zendesk', 'crisp', 'drift'],
   },
 };
 
@@ -119,7 +120,8 @@ export const contactPageRule = defineRule({
     }
 
     // Form
-    if ($(CONTACT_METHODS.form.selector).length > 0) {
+    // A comment or a review is written in a form with a text box too
+    if ($(CONTACT_METHODS.form.selector).not(REPLIES).toArray().some((form) => $(form).closest(REPLIES).length === 0)) {
       foundMethods.push('contact form');
     }
 
@@ -129,7 +131,7 @@ export const contactPageRule = defineRule({
     }
 
     // Live chat
-    if ($(CONTACT_METHODS.chat.selector).length > 0) {
+    if (CONTACT_METHODS.chat.words.some((word) => namedWith($, word).length > 0) || namedWith($, 'chat', 'id').length > 0) {
       foundMethods.push('live chat');
     }
 

@@ -1,5 +1,6 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule } from '../define-rule.js';
+import { namedWith } from './page-elements.js';
 
 /**
  * Address pattern detection
@@ -187,13 +188,12 @@ export const physicalAddressRule = defineRule({
     }
 
     // Determine if site likely needs an address
-    const isBusinessSite = $(
-      '[class*="cart"], [class*="shop"], [class*="store"], [class*="product"], form[action*="checkout"], [class*="booking"], [class*="appointment"]'
-    ).length > 0;
+    const isBusinessSite = sellsSomething($);
 
     const isLocalBusiness = $('script[type="application/ld+json"]').filter((_, el) => {
       const content = $(el).html() || '';
-      return /LocalBusiness|Store|Restaurant|Hotel|MedicalBusiness/i.test(content);
+      // The type of a node, not a word in its text: a news article may be about an app store
+      return /"@type"\s*:\s*(?:\[[^\]]*)?"[^"]*(?:LocalBusiness|Store|Restaurant|Hotel|MedicalBusiness)"/.test(content);
     }).length > 0;
 
     // Deduplicate addresses
@@ -246,3 +246,14 @@ export const physicalAddressRule = defineRule({
     };
   },
 });
+
+/**
+ * Whether the page is a business's that sells or takes bookings. "product" alone
+ * does not say so: a magazine names its review cards that.
+ */
+function sellsSomething($: AuditContext['$']): boolean {
+  if ($('form[action*="checkout"]').length > 0) return true;
+  if (['cart', 'shop', 'booking', 'appointment'].some((word) => namedWith($, word).length > 0)) return true;
+  if (namedWith($, 'store').some((el) => !/(?:app|play|web|google)[-_]?store/i.test($(el).attr('class') ?? ''))) return true;
+  return namedWith($, 'product').length > 0 && (namedWith($, 'price').length > 0 || $('[itemprop="price"]').length > 0);
+}

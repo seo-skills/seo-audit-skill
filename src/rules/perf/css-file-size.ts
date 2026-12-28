@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { counted } from '../count.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * External stylesheet count thresholds
@@ -25,10 +26,16 @@ export const cssFileSizeRule = defineRule({
   weight: 10,
   run: (context: AuditContext) => {
     const { $ } = context;
+    const base = baseUrlOf(context);
     const externalUrls: string[] = [];
+    const seen = new Set<string>();
     $('link[rel="stylesheet"]').each((_, el) => {
       const href = $(el).attr('href');
-      if (href) externalUrls.push(href);
+      if (!href) return;
+      // One file linked twice is downloaded once
+      const file = URL.canParse(href, base) ? new URL(href, base).href : href;
+      if (!seen.has(file)) externalUrls.push(href);
+      seen.add(file);
     });
     const externalCount = externalUrls.length;
 

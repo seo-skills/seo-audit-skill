@@ -195,7 +195,7 @@ function axeResult(context: AuditContext): AxeResult | undefined {
 /** Level AAA alone, such as 7:1 contrast: WCAG does not recommend it as a rule for whole sites */
 const isEnhanced = (v: AxeViolation): boolean => v.tags.some((tag) => /^wcag2\d?aaa$/.test(tag));
 
-/** A finding from axe violations: serious or critical fails, the rest warn */
+/** A finding from axe violations: serious or critical fails, the rest warn, as does what only level AAA asks for */
 function fromViolations(ruleId: string, version: string, area: string, violations: AxeViolation[]): RuleResult {
   if (violations.length === 0) {
     return pass(ruleId, `axe ${version} found no ${area} problems in the rendered page`, { engine: `axe-core ${version}` });
@@ -205,7 +205,7 @@ function fromViolations(ruleId: string, version: string, area: string, violation
   const findings = ordered.map((v) => ({ axeRule: v.id, impact: v.impact, wcag: v.tags, help: v.help, helpUrl: v.helpUrl, elements: v.nodes, examples: v.targets }));
   const message = `axe found ${area} problems: ${ordered.map((v) => `${v.id} (${v.impact ?? 'unrated'}${isEnhanced(v) ? ', beyond WCAG AA: level AAA' : ''}, ${v.nodes} element${v.nodes === 1 ? '' : 's'})`).join('; ')}`;
   const details = { engine: `axe-core ${version}`, violations: findings };
-  return violations.some((v) => v.impact && SERIOUS.has(v.impact)) ? fail(ruleId, message, details) : warn(ruleId, message, details);
+  return violations.some((v) => v.impact && SERIOUS.has(v.impact) && !isEnhanced(v)) ? fail(ruleId, message, details) : warn(ruleId, message, details);
 }
 
 /**

@@ -71,7 +71,10 @@ describe('grouped axe rules', () => {
 
   it('say of a level AAA rule that it is one, after what a site is expected to meet', async () => {
     const enhanced = { ...violation('color-contrast-enhanced'), tags: ['wcag2aaa', 'wcag146'] };
+    // What only level AAA asks for is a warning, whatever axe's impact
+    expect((await rule('other').run(rendered([enhanced]))).status).toBe('warn');
     const both = await rule('other').run(rendered([enhanced, violation('link-in-text-block')]));
+    expect(both.status).toBe('fail');
     expect(both.message).toBe('axe found other problems: link-in-text-block (serious, 2 elements); color-contrast-enhanced (serious, beyond WCAG AA: level AAA, 2 elements)');
     expect(both.status).toBe('fail');
   });

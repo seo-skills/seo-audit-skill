@@ -20,8 +20,9 @@ import { throwIfAborted, waitUnlessAborted } from '../shared/errors.js';
 import { currentReplay, markReplayMiss } from './replay.js';
 import { findReplayMiss } from './replay-miss.js';
 import { readCertificate, tlsHostOf } from './tls.js';
+import { HostPatience, type GivenUpHost, type GivenUpReason } from './host-patience.js';
 import { proxyFailure, proxyFor, proxySettings } from './proxy.js';
-import type { RequestPace, TlsReading, UrlFailure, UrlInfo, UrlRequest, UrlRequester, UrlVerdict } from '../types.js';
+import type { HostWait, RequestPace, TlsReading, UrlFailure, UrlInfo, UrlRequest, UrlRequester, UrlVerdict } from '../types.js';
 
 export type { RequestPace, UrlFailure, UrlInfo } from '../types.js';
 
@@ -138,12 +139,25 @@ class Slots {
   private waiting: Array<() => void> = [];
   constructor(private free: number) {}
 
-  async take(): Promise<void> {
+  /** @throws {RequestAbandonedError} When `signal` fires first: a budget holds for the wait too */
+  async take(signal?: AbortSignal): Promise<void> {
+    throwIfAbandoned(signal);
     if (this.free > 0) {
       this.free--;
       return;
     }
-    await new Promise<void>((resolve) => this.waiting.push(resolve));
+    await new Promise<void>((resolve, reject) => {
+      const quit = () => {
+        this.waiting.splice(this.waiting.indexOf(go), 1);
+        reject(new RequestAbandonedError());
+      };
+      const go = () => {
+        signal?.removeEventListener('abort', quit);
+        resolve();
+      };
+      this.waiting.push(go);
+      signal?.addEventListener('abort', quit, { once: true });
+    });
   }
 
   give(): void {
@@ -166,6 +180,19 @@ export class RequestAbandonedError extends Error {
 
 /** The run's time limit ends before the host may be asked */
 class TimeLimitError extends Error {}
+
+/** The host was given up while the request waited for it */
+class HostGivenUpError extends Error {
+  constructor(readonly reason: GivenUpReason) {
+    super();
+  }
+}
+
+/** No connection, or nothing on it, in the time a request gets */
+const SILENT_CODES = new Set(['UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH']);
+
+/** A gap between requests shorter than this is not worth a word */
+const SHOWN_GAP_MS = 1_000;
 
 function throwIfAbandoned(signal?: AbortSignal): void {
   if (signal?.aborted) throw new RequestAbandonedError();
@@ -191,6 +218,15 @@ export class UrlService implements UrlRequester {
   private readonly perHost: number;
   private readonly maxRetryAfterMs: number;
   private readonly backoffBaseMs: number;
+  /** Answers that say the host took no connection, or sent nothing on it, in time; with the host that was silent */
+  private readonly silences = new WeakMap<UrlInfo, string>();
+  private readonly patience: HostPatience;
+  /** Requests under way or waiting, by host, with one of their URLs */
+  private readonly asking = new Map<string, { requests: number; url: string }>();
+  /** The status each paused host answered */
+  private readonly refusals = new Map<string, number>();
+  /** Told when a host asks to slow down, as a crawl's pages tell it */
+  onRefused: ((refusal: { host: string; waitMs: number; status: number }) => void) | undefined;
   /**
    * Hosts a crawl covers besides the audited one. Their answers are the
    * site's own: never kept for another run, and never called external.
@@ -215,6 +251,33 @@ export class UrlService implements UrlRequester {
     this.own = new Slots(Math.max(1, options.ownConcurrency ?? this.perHost));
     this.maxRetryAfterMs = options.maxRetryAfterMs ?? 120000;
     this.backoffBaseMs = options.backoffBaseMs ?? 5000;
+    this.patience = new HostPatience(this.maxRetryAfterMs);
+  }
+
+  /** The hosts no longer asked in this run, and why */
+  givenUpHosts(): GivenUpHost[] {
+    return this.patience.givenUp();
+  }
+
+  /** Ask the hosts given up again, until one more failure each: later questions about them are few, and time has passed */
+  tryGivenUpAgain(): void {
+    this.patience.tryAgain();
+  }
+
+  /** What the requests under way are waiting for, the hosts with most of them first */
+  waits(): HostWait[] {
+    const now = Date.now();
+    return [...this.asking]
+      .sort(([, a], [, b]) => b.requests - a.requests)
+      .flatMap(([host, { url }]): HostWait[] => {
+        if (this.patience.isOver(host)) return [];
+        const until = this.pausedUntil.get(host) ?? 0;
+        if (until > now) return [{ host, reason: 'rate-limited', status: this.refusals.get(host)!, until }];
+        const unanswered = this.patience.silentUrls(host);
+        if (unanswered > 0) return [{ host, reason: 'no-answer', unanswered }];
+        const gapMs = this.pace?.gapMs(url) ?? 0;
+        return gapMs >= SHOWN_GAP_MS ? [{ host, reason: 'pace', gapMs }] : [];
+      });
   }
 
   /**
@@ -247,6 +310,18 @@ export class UrlService implements UrlRequester {
   /** A status check: HEAD, confirmed with GET when HEAD fails */
   status(url: string, signal?: AbortSignal): Promise<UrlInfo> {
     return this.get(url, {}, signal);
+  }
+
+  /**
+   * A status check of a URL whose first one got no answer, made once more:
+   * a connection that timed out says little about a site that answers the
+   * rest. The new answer replaces the old one for whoever asks after.
+   */
+  async statusAgain(url: string): Promise<UrlInfo> {
+    const known = await this.status(url);
+    if (known.status !== 0 || (known.failure !== 'timeout' && known.failure !== 'network')) return known;
+    this.memo.delete(memoKey(url, {}));
+    return this.status(url);
   }
 
   /**
@@ -339,19 +414,23 @@ export class UrlService implements UrlRequester {
    *
    * `signal` lets one caller stop waiting (a budget running out) without
    * cancelling the run. A request it aborted is forgotten, so a later caller
-   * asks again rather than inheriting the abort.
+   * asks again rather than inheriting the abort. It holds for a request
+   * another caller started, too: that one goes on, for its own caller.
    */
   get(url: string, request: UrlRequest = {}, signal?: AbortSignal): Promise<UrlInfo> {
     const key = memoKey(url, request);
     const known = this.memo.get(key);
-    const pending = known ?? this.load(url, request, signal);
+    const started = known ?? this.load(url, request, signal);
     if (!known) {
-      this.memo.set(key, pending);
-      pending.then(
-        (info) => this.countBody(key, pending, info),
-        () => this.memo.delete(key)
+      this.memo.set(key, started);
+      started.then(
+        (info) => this.countBody(key, started, info),
+        () => {
+          if (this.memo.get(key) === started) this.memo.delete(key);
+        }
       );
     }
+    const pending = known ? this.join(known, () => this.get(url, request, signal), signal) : started;
     if (!currentReplay()) return pending;
     // Every rule that reads an answer the recordings did not have is told,
     // not only the first one to ask
@@ -359,6 +438,25 @@ export class UrlService implements UrlRequester {
       if (info.failure === 'replay-miss') markReplayMiss(info.url);
       return info;
     });
+  }
+
+  /** Wait for a request another caller started, no longer than `signal` lets this one, and ask `again` when that caller gave it up */
+  private async join(known: Promise<UrlInfo>, again: () => Promise<UrlInfo>, signal?: AbortSignal): Promise<UrlInfo> {
+    let quit = () => {};
+    try {
+      if (!signal) return await known;
+      const over = new Promise<never>((_, reject) => {
+        quit = () => reject(new RequestAbandonedError());
+        if (signal.aborted) quit();
+        else signal.addEventListener('abort', quit, { once: true });
+      });
+      return await Promise.race([known, over]);
+    } catch (error) {
+      if (!(error instanceof RequestAbandonedError) || signal?.aborted) throw error;
+      return again();
+    } finally {
+      signal?.removeEventListener('abort', quit);
+    }
   }
 
   /**
@@ -463,29 +561,93 @@ export class UrlService implements UrlRequester {
     return info;
   }
 
-  /** Ask again while the host answers 429 or 503, as a crawl does */
   private async withRateLimitRetries(url: string, request: UrlRequest, signal?: AbortSignal): Promise<UrlInfo> {
-    const host = new URL(url).host;
+    try {
+      return await this.whileAsking(url, () => this.askUntilAnswered(url, request, signal));
+    } catch (error) {
+      const failure = error instanceof HostGivenUpError ? (`host-${error.reason}` as const) : error instanceof TimeLimitError ? 'time-limit' : undefined;
+      if (!failure) throw error;
+      return { url, status: 0, headers: {}, contentType: null, contentLength: null, finalUrl: url, verdict: 'unknown', failure };
+    }
+  }
+
+  /** Counts a request as waiting for its host, for {@link waits} */
+  private async whileAsking<T>(url: string, fn: () => Promise<T>): Promise<T> {
+    const { host } = new URL(url);
+    const asking = this.asking.get(host) ?? { requests: 0, url };
+    this.asking.set(host, asking);
+    asking.requests++;
+    try {
+      return await fn();
+    } finally {
+      if (--asking.requests === 0) this.asking.delete(host);
+    }
+  }
+
+  /**
+   * Ask again while the host answers 429 or 503, as a crawl does. The host
+   * that refuses is the one waited for and counted: a link that redirects to
+   * another site does not hold up the host it is on.
+   *
+   * @throws {HostGivenUpError} When the host is not asked any more
+   * @throws {TimeLimitError}
+   */
+  private async askUntilAnswered(url: string, request: UrlRequest, signal?: AbortSignal): Promise<UrlInfo> {
+    const { host } = new URL(url);
     const own = this.isOwn(url);
+    let refusal: UrlInfo | undefined;
     for (let attempt = 1; ; attempt++) {
+      // The caller's turn is for its first request; a retry takes its own
+      const paced = request.hasTurn && attempt === 1 ? undefined : url;
+      if (paced !== undefined) await this.pace?.ready(paced, signal);
+      // A URL that was refused itself keeps that answer
+      if (refusal && this.patience.isOver(host)) return refusal;
+      this.throwIfGivenUp(host);
       let info: UrlInfo;
       try {
-        // The caller's turn is for its first request; a retry takes its own
-        const paced = request.hasTurn && attempt === 1 ? undefined : url;
-        if (paced !== undefined) await this.pace?.ready(paced, signal);
-        info = await this.limited(host, own, () => this.attempt(url, request, signal), signal, paced);
+        info = await this.limited(host, own, () => this.attempt(url, request, signal), signal, paced, () => this.throwIfGivenUp(host));
       } catch (error) {
-        if (!(error instanceof TimeLimitError)) throw error;
-        return { url, status: 0, headers: {}, contentType: null, contentLength: null, finalUrl: url, verdict: 'unknown', failure: 'time-limit' };
+        if (refusal && error instanceof HostGivenUpError) return refusal;
+        throw error;
       }
-      if (info.status !== 429 && info.status !== 503) return info;
-      if (attempt > MAX_RATE_LIMIT_RETRIES) return { ...info, rateLimited: true, verdict: 'blocked' };
+      const silent = this.silences.get(info);
+      if (silent !== undefined) {
+        this.patience.silent(silent, url, silent === host && this.isSite(url));
+        // It redirected to the host that is silent
+        if (silent !== host) this.patience.answered(host);
+      }
+      const by = new URL(info.finalUrl).host;
+      const refused = info.status === 429 || info.status === 503;
+      if (info.status !== 0 && !(refused && by === host)) this.patience.answered(host);
+      if (!refused) return info;
+
+      const now = Date.now();
+      const pausedUntil = this.pausedUntil.get(by) ?? 0;
       const requested = parseRetryAfter(info.headers['retry-after']);
-      const wait = Math.min(requested ?? this.backoffBaseMs * 2 ** (attempt - 1), this.maxRetryAfterMs);
-      const until = Math.max(this.pausedUntil.get(host) ?? 0, Date.now() + wait);
-      this.pausedUntil.set(host, until);
-      this.pace?.pause(url, until);
+      // Requests take turns, so the waits grow with the host's refusals, not only with this URL's
+      const asked = requested ?? this.backoffBaseMs * 2 ** Math.max(attempt - 1, this.patience.pausesInRow(by));
+      const wait = Math.min(asked, this.maxRetryAfterMs);
+      refusal = { ...info, rateLimited: true, verdict: 'blocked' };
+      this.patience.refused(by, info.finalUrl, info.status, asked, this.isSite(info.finalUrl));
+      if (attempt > MAX_RATE_LIMIT_RETRIES || this.patience.isOver(by)) return refusal;
+      // Refusals of requests that were under way together are one pause
+      if (pausedUntil <= now) this.patience.paused(by, wait);
+      const until = Math.max(pausedUntil, now + wait);
+      this.pausedUntil.set(by, until);
+      this.refusals.set(by, info.status);
+      this.pace?.pause(info.finalUrl, until);
+      this.onRefused?.({ host: by, waitMs: wait, status: info.status });
+      if (by !== host) {
+        await this.whileAsking(info.finalUrl, () => waitUnlessAborted(until - now, this.options.signal, signal));
+        throwIfAborted(this.options.signal);
+        throwIfAbandoned(signal);
+      }
     }
+  }
+
+  /** @throws {HostGivenUpError} */
+  private throwIfGivenUp(host: string): void {
+    if (this.patience.isOver(host)) throw new HostGivenUpError(this.patience.skip(host));
   }
 
   /**
@@ -494,27 +656,32 @@ export class UrlService implements UrlRequester {
    * then never queue behind slow external hosts, nor theirs behind the site.
    * `paced` is the URL to take the crawl's turn for. A host that asks for a
    * gap takes no global slot: it starts one request a gap, and would hold the
-   * slot while it waits.
+   * slot while it waits. `check` may throw once the wait for a slot or a pause
+   * is over, before the request takes a turn.
    */
-  private async limited<T>(host: string, own: boolean, run: () => Promise<T>, signal?: AbortSignal, paced?: string): Promise<T> {
+  private async limited<T>(host: string, own: boolean, run: () => Promise<T>, signal?: AbortSignal, paced?: string, check?: () => void): Promise<T> {
     const shared = !own && !(paced !== undefined && this.pace && this.pace.gapMs(paced) > 0);
     let slots = own ? this.own : this.hosts.get(host);
     if (!slots) {
       slots = new Slots(this.perHost);
       this.hosts.set(host, slots);
     }
-    await slots.take();
+    await slots.take(signal);
     try {
       // The host's pause is waited out without a shared slot, so a host that
       // asked for minutes does not hold up every other one. It is read again
       // once the slot is taken: a sibling's 429 may have set it meanwhile.
       for (;;) {
+        check?.();
         const paused = (this.pausedUntil.get(host) ?? 0) - Date.now();
-        if (paused > 0) await waitUnlessAborted(paused, this.options.signal, signal);
+        if (paused > 0) {
+          await waitUnlessAborted(paused, this.options.signal, signal);
+          check?.();
+        }
         if (paced !== undefined) await this.takeTurn(paced, signal);
         throwIfAborted(this.options.signal);
         throwIfAbandoned(signal);
-        if (shared) await this.global.take();
+        if (shared) await this.global.take(signal);
         if ((this.pausedUntil.get(host) ?? 0) <= Date.now()) break;
         if (shared) this.global.give();
       }
@@ -548,7 +715,13 @@ export class UrlService implements UrlRequester {
       }
       if (!request.hasTurn) await this.takeTurn(url, signal);
       const get = await this.send(url, { ...request, method: 'GET' }, signal);
-      return get.status === 0 ? head : get;
+      if (get.status !== 0) return get;
+      // Silent only when both were
+      if (!this.silences.has(get)) this.silences.delete(head);
+      if (head.status === 0 || head.status === 429 || head.status === 503) return head;
+      // Servers answer HEAD with statuses a visitor never gets: without the
+      // GET that confirms it, this one is not verified, whatever stopped the GET
+      return { ...get, verdict: 'unknown', failure: get.failure === 'dns' || get.failure === 'refused' ? 'network' : get.failure! };
     }
     return this.send(url, request, signal);
   }
@@ -573,13 +746,20 @@ export class UrlService implements UrlRequester {
     const headers: Record<string, string> = { 'User-Agent': getUserAgent(), ...request.headers };
     if (typeof request.needBytes === 'number') headers['Range'] = `bytes=0-${request.needBytes - 1}`;
     this.requestCount++;
+    const follows = request.followRedirects !== false;
+    // What a status check passes through is what `firstHop` would be told
+    const learn = follows && method === 'HEAD' && !request.headers ? this.firstHopsFrom(url) : undefined;
+    /** The URL an answer is waited for: what the last redirect led to */
+    let waitingFor: string | undefined = url;
     try {
-      const follows = request.followRedirects !== false;
       const response = await netFetch(
         url,
         { method, headers, redirect: follows ? 'follow' : 'manual', signal: timer.signal },
-        // What a status check passes through is what `firstHop` would be told
-        follows && method === 'HEAD' && !request.headers ? this.firstHopsFrom(url) : undefined
+        (status, answered) => {
+          learn?.(status, answered);
+          const target = answered.get('location');
+          waitingFor = follows && REDIRECTS.has(status) && target !== null && URL.canParse(target, waitingFor) ? new URL(target, waitingFor).href : undefined;
+        }
       );
       const kept = keptHeaders(response.headers);
       let bytes: Uint8Array | undefined;
@@ -601,7 +781,12 @@ export class UrlService implements UrlRequester {
       throwIfAborted(this.options.signal);
       throwIfAbandoned(signal);
       const failure = failureOf(error, timer.timedOut());
-      return { url, status: 0, headers: {}, contentType: null, contentLength: null, finalUrl: url, verdict: verdictFor(0, failure), failure };
+      const info: UrlInfo = { url, status: 0, headers: {}, contentType: null, contentLength: null, finalUrl: url, verdict: verdictFor(0, failure), failure };
+      const code = (error as { cause?: { code?: string } })?.cause?.code;
+      if (waitingFor !== undefined && (failure === 'timeout' || (failure === 'network' && SILENT_CODES.has(code ?? '')))) {
+        this.silences.set(info, new URL(waitingFor).host);
+      }
+      return info;
     } finally {
       timer.dispose();
     }

@@ -84,9 +84,10 @@ export const brokenInternalRule = defineRule({
     }
 
     if (uncheckedLinks.length > 0) {
+      const refused = answers.some((info) => info && 'failure' in info && info.failure === 'host-refused');
       return warn(
         'links-broken-internal',
-        `No broken internal links found, but ${uncheckedLinks.length} of ${targets.length} could not be checked (timeout or network error)`,
+        `No broken internal links found, but ${uncheckedLinks.length} of ${targets.length} could not be checked (${refused ? 'the site kept refusing requests' : 'timeout or network error'})`,
         details
       );
     }

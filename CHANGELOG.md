@@ -2314,6 +2314,39 @@ scoring model stays 11.
 - `crawl-hreflang-to-noindex` says when every annotation points to the page itself. It said
   that the other targets were not crawled, and there were none.
 
+- **`eeat-physical-address` and `eeat-terms-of-service` tell a shop by the parts of its page,
+  not by an icon.** An icon of a cart or a store, a chart and a colour class with "store" in
+  its name made documentation and app pages shops that lack an address or terms. On four live
+  sites 2,586 address warnings and 9 warnings about terms are gone.
+- `eeat-physical-address` reads an address on a "Trail". One page was warned about the address
+  it shows, 376 more were not measured, and 765 passed with "No physical address found".
+- **`eeat-author-expertise` looks at every author element for the bio**, not at the first
+  alone, which is often a name at the top of the post. On an article, the author's own page
+  on the site, named in the author markup or linked with `rel="author"`, counts as a sign too.
+  On four live sites 830 of 832 warnings are gone.
+- **`eeat-citations` no longer counts buttons as sources**: those that hand the page to a chat
+  assistant, share it on WhatsApp or LinkedIn, or add the site to the reader's preferred
+  sources. On two live sites 289 articles were warned about external links they do not have,
+  and the count was too high on 249 more. Links to the European Union (`europa.eu`) and to WIPO
+  count as authoritative, which ends 6 more warnings.
+- **`eeat-about-page`, `eeat-contact-page`, `eeat-privacy-policy` and `eeat-terms-of-service`
+  are not measured on an empty shell**: a page a script fills, without one link in its HTML,
+  audited without a browser. They said that the link was missing. This concerns 43 pages of two
+  live sites. A page the server wrote keeps its warning.
+- `eeat-contact-page` no longer accepts the contact page of another site, such as that of an
+  app's maker in an app listing: 69 pages of a live site that passed are warned. Other hosts of
+  the same domain, and hosts the crawl covers, still count. It knows the Italian "Contattaci".
+- `eeat-editorial-policy` no longer takes a date ("Last update: ...") or a QR code's "Error
+  correction: ..." for a corrections policy. 59 articles on four live sites passed by them.
+- `eeat-privacy-policy` no longer accepts an article on how to add a privacy policy, a
+  document that names a privacy law, or another site's policy linked from the text; one hosted
+  elsewhere and linked from the footer still counts. 8 pages on two live sites are now warned.
+- `eeat-author-byline`, `eeat-author-expertise` and `eeat-content-dates` know the names of
+  legal pages in seven more languages, and ask no author or date of them.
+- `eeat-disclaimers` and `eeat-ymyl-detection`: "verdict" and "insurance" need another term
+  of the same field beside them. An API field, a component and a delivery term made pages legal
+  or financial advice. 4 warnings on three live sites are gone.
+
 ### Security
 
 - **A browser render can be held to the private-address check, and over MCP it
@@ -2900,6 +2933,13 @@ scoring model stays 11.
   without a word. The coverage line, the dashboard, the desktop app, `audit_status` and JSON
   (`coverage.botProtected`, `botProtectedSample`) now say how many, and that what the site
   serves there was not measured.
+
+- **The fix for `htmlval-size-limit` names the limit the rule measures**, 2 MB. It said 5 MB.
+- **The coverage line says when a redirect is judged as a page**: `44 redirected to a page (13
+  of them judged as that page, which the crawl has under no other address)`. The checks showed
+  more pages than the line did. JSON has the number as `coverage.redirectsJudged`.
+- The audit list and the score chart say that their page count is of every URL asked for,
+  redirects and errors included.
 
 ### Measured on recorded sites, step by step
 

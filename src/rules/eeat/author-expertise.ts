@@ -1,6 +1,8 @@
-import { isArticlePage, readsAsArticle } from '../content/page-kind.js';
-import { finalUrlOf } from '../../crawler/url-filter.js';
-import { canNameAuthor } from './page-elements.js';
+import { isArticlePage, isHomepageUrl, readsAsArticle } from '../content/page-kind.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { pathOf } from './legal-link.js';
+import { canNameAuthor, leadsToOwnSite } from './page-elements.js';
+import type { Cheerio, CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { extractJsonLdScripts, extractTypedItems } from '../schema/utils.js';
@@ -56,6 +58,43 @@ function publisherNames($: AuditContext['$'], url: string): Set<string> {
 /** A box with this many headings lists posts */
 const MANY_HEADINGS = 4;
 
+/** Whether a box says who the author is. `.author-articles` holds what the author wrote, not who they are */
+function readsAsBio(element: Cheerio<Element>): boolean {
+  return element.text().trim().length > 100 && element.find('article').length < 2 && element.find('h2, h3').length < MANY_HEADINGS;
+}
+
+/**
+ * The bio in another author element than the first: a page often names the
+ * author at its top, and says who that is below the text. The box around the
+ * whole article is none, and neither is one whose text is links to more posts.
+ */
+function bioElsewhere($: CheerioAPI, elements: Element[]): Cheerio<Element> | null {
+  for (const el of elements) {
+    const element = $(el);
+    if (!readsAsBio(element) || element.find('h1').length > 0) continue;
+    const own = element.clone();
+    own.find('a').remove();
+    if (own.text().trim().length > 100) return element;
+  }
+  return null;
+}
+
+/**
+ * The author's own page on this site: the address the markup gives the person,
+ * or a `rel="author"` link. The homepage and this page are nobody's.
+ */
+function ownAuthorPage(context: AuditContext, personUrls: string[]): string | null {
+  const { $ } = context;
+  const here = pathOf(finalUrlOf(context), finalUrlOf(context));
+  const linked = $('a[rel~="author"][href]').toArray().filter((el) => canNameAuthor($, el)).map((el) => $(el).attr('href')!);
+  for (const href of [...personUrls, ...linked]) {
+    if (leadsToOwnSite(context, href) !== true) continue;
+    const page = new URL(href, baseUrlOf(context)).href;
+    if (!isHomepageUrl(page) && pathOf(page, page) !== here) return page;
+  }
+  return null;
+}
+
 const POST_AUTHOR = 'a[href*="/author/"], [rel="author"], .author, .byline';
 
 /**
@@ -102,6 +141,9 @@ export const authorExpertiseRule = defineRule({
     let authorText = '';
     let authorBio = '';
     let hasAuthorLink = false;
+    /** Addresses the markup gives a person named as author */
+    const personUrls: string[] = [];
+    const authorElements = $(authorSelectors.join(', ')).toArray().filter((el): el is Element => el.type === 'tag' && canNameAuthor($, el));
 
     for (const selector of authorSelectors) {
       const element = $(selector).filter((_, el) => el.type === 'tag' && canNameAuthor($, el)).first();
@@ -111,10 +153,11 @@ export const authorExpertiseRule = defineRule({
           authorText = text;
 
           // Check for bio (longer text)
-          // `.author-articles` holds what the author wrote, not who they are
-          if (text.length > 100 && element.find('article').length < 2 && element.find('h2, h3').length < MANY_HEADINGS) {
-            authorBio = text;
-            signals.push(`Author bio found (${text.length} chars)`);
+          const bio = readsAsBio(element as Cheerio<Element>) ? element : bioElsewhere($, authorElements);
+          if (bio) {
+            authorBio = bio.text().trim();
+            if (bio !== element) authorText = `${text} ${authorBio}`;
+            signals.push(`Author bio found (${authorBio.length} chars)`);
           }
 
           // Check for author page link
@@ -172,6 +215,7 @@ export const authorExpertiseRule = defineRule({
               // Check for author URL
               if (author.url) {
                 hasAuthorLink = true;
+                if (typeof author.url === 'string' && [author['@type']].flat().includes('Person')) personUrls.push(author.url);
               }
             }
 
@@ -206,7 +250,6 @@ export const authorExpertiseRule = defineRule({
       signals.push(`Credentials found: ${credentials.slice(0, 3).join(', ')}${credentials.length > 3 ? '...' : ''}`);
     }
 
-    const authorElements = $(authorSelectors.join(', ')).toArray().filter((el): el is Element => el.type === 'tag' && canNameAuthor($, el));
     const metaAuthor = $('meta[name="author" i]').attr('content')?.trim() ?? '';
 
     // 4. Check for social links in page. The profiles on a page about the
@@ -279,6 +322,25 @@ export const authorExpertiseRule = defineRule({
     const publisher = publisherNames($, finalUrlOf(context));
     if (named.length > 0 && named.every((name) => publisher.has(name))) {
       return notMeasured('eeat-author-expertise', 'The author named is the publisher itself, not a person with credentials', undefined, 'not-applicable');
+    }
+
+    const authorPage = hasAnyAuthor ? ownAuthorPage(context, personUrls) : null;
+    if (authorPage) {
+      return {
+        ruleId: 'eeat-author-expertise',
+        status: 'pass',
+        score: 100,
+        message: "Names the author's own page on this site; this page itself says nothing of their expertise",
+        details: {
+          signals: ['Author page link found'],
+          credentials,
+          socialLinks,
+          hasAuthorBio: false,
+          hasAuthorLink: true,
+          authorPage,
+          recommendation: 'Consider adding more expertise indicators: credentials, detailed bio, social profiles',
+        },
+      };
     }
 
     if (hasAnyAuthor) {

@@ -1505,7 +1505,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 | `eeat-nap-consistency` | NAP Consistency | 4 | warn | One organization name keeps a single phone number and address across the crawl's JSON-LD (requires --crawl) |
 
 #### eeat-about-page
-- **What it checks:** A link of the site's own to an about page, by its text or its address: a company's ("About us", "Hakkımızda") or one person's ("About me", "Hakkımda", "Über mich"), in eight languages.
+- **What it checks:** A link of the site's own to an about page, by its text or its address: a company's ("About us", "Hakkımızda") or one person's ("About me", "Hakkımda", "Über mich"), in eight languages. Where a script builds the page, the HTML holds no link and no browser rendered it, this rule, `eeat-contact-page`, `eeat-privacy-policy` and `eeat-terms-of-service` are not measured.
 - **Fix:** Add an "About" or "About Us" page explaining who you are and your expertise.
 
 #### eeat-affiliate-disclosure
@@ -1513,15 +1513,16 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 
 #### eeat-author-byline / eeat-author-expertise
 - **What counts as an article:** Article markup, `og:type` article with a publication time on a page made like one article (not a homepage or a listing), an entry of a blog or news section, an entry of a guides, learn, resources or insights section, or a page with one H1, three or more H2s and 700 words or more in paragraphs of running text. Legal texts, price lists, tools and homepages do not count. `eeat-content-dates` uses the same test; other pages are not measured. An author who is the publisher itself is not asked for credentials.
+- **What counts as expertise:** Credentials, a bio in any of the page's author elements, a job title, social profiles, or the author's own page on this site, named in the author markup or linked with `rel="author"`.
 - **What counts as a byline:** Article markup's author, `rel="author"`, a meta author tag, an element named byline or author, and a credit to a group in the text ("by MDN contributors").
 - **Fix:** Add visible author name with link to bio page. Include credentials, professional background, and social links.
 
 #### eeat-citations
-- **What it checks:** External links in the content to recognised authoritative hosts: government (.gov, .mil), education (.edu, .ac.*), health and standards organisations, research (PubMed, arXiv, DOI and others) and major news sites. Links in nav, header, footer and aside, and links to the publisher's own domain, do not count. An article whose only candidates are other .org sites is not measured: anyone can register a .org. Warns when an article links out but to none of these; a page with no external links passes.
+- **What it checks:** External links in the content to recognised authoritative hosts: government (.gov, .mil), education (.edu, .ac.*), health and standards organisations, the European Union (europa.eu), research (PubMed, arXiv, DOI and others) and major news sites. Links in nav, header, footer and aside, links to the publisher's own domain, and buttons that share the page or send it to a chat assistant, do not count. An article whose only candidates are other .org sites is not measured: anyone can register a .org. Warns when an article links out but to none of these; a page with no external links passes.
 - **Fix:** Link to authoritative sources (.gov, .edu, research papers, industry publications).
 
 #### eeat-contact-page
-- **What it checks:** A link to a contact page, or contact methods on the page itself. An e-mail address Cloudflare hid in the served HTML counts as one. A phone number in the text counts when it is written as one: in groups, with a country code, or after a word such as "phone". A form that is only a text box (a chat, a prompt) is no contact form.
+- **What it checks:** A link to a contact page of this site or of another host of its domain, or contact methods on the page itself. An e-mail address Cloudflare hid in the served HTML counts as one. A phone number in the text counts when it is written as one: in groups, with a country code, or after a word such as "phone". A form that is only a text box (a chat, a prompt) is no contact form.
 - **Fix:** Add a contact page with email, phone, contact form, and/or physical address.
 
 #### eeat-content-dates
@@ -1532,16 +1533,16 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 - **Fix:** Add appropriate disclaimers for medical, financial, or legal content (YMYL topics).
 
 #### eeat-editorial-policy
-- **What it checks:** A link to an editorial or content policy, writing guidelines, a fact-checking, review, ethics or corrections page, or signs of them in the text.
+- **What it checks:** A link to an editorial or content policy, writing guidelines, a fact-checking, review, ethics or corrections page, or signs of them in the text. A "last updated" date is no such sign.
 - **Fix:** Add an editorial policy page documenting content standards, fact-checking process.
 - **Asked of:** Articles. Pages under integration, help, support, documentation, feature, product and solution folders are not asked, even with Article markup.
 
 #### eeat-physical-address
-- **Where it is judged:** A shop's page without an address that links the site's imprint, or else its contact page, is not measured; the finding is reported on that page.
+- **Where it is judged:** A shop's page without an address that links the site's imprint, or else its contact page, is not measured; the finding is reported on that page. An icon, a chart or a colour class with "cart" or "store" in its name does not make a page a shop's.
 - **Fix:** Add business address using Schema.org PostalAddress in Organization or LocalBusiness schema.
 
 #### eeat-privacy-policy / eeat-terms-of-service
-- **What counts:** The link's words, or an address that names the page. A bare "privacy" or "terms" counts at the start or end of a part of the address, and not in a section of articles (`/docs/Web/Privacy`) unless the footer links it. Where no link names them and the footer has one page for all legal texts ("Legal", "Aviso legal"), they are not measured.
+- **What counts:** The link's words, or an address that names the page. A bare "privacy" or "terms" counts at the start or end of a part of the address, and not in a section of articles (`/docs/Web/Privacy`) unless the footer links it. In such a section the link's words alone do not count either, and an address that begins with "how-to" never does. A privacy policy on another site counts when the footer links it. Where no link names them and the footer has one page for all legal texts ("Legal", "Aviso legal"), they are not measured.
 - **Fix:** Add privacy policy and terms of service links in the footer of every page.
 
 #### eeat-trust-signals
@@ -1549,7 +1550,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 - **Fix:** Display customer reviews, certifications, security badges, or media mentions.
 
 #### eeat-ymyl-detection
-- **Always passes.** Reports whether the page covers YMYL (Your Money or Your Life) topics, with the matched categories and a confidence level. `eeat-disclaimers` uses the same detection.
+- **Always passes.** Reports whether the page covers YMYL (Your Money or Your Life) topics, with the matched categories and a confidence level. `eeat-disclaimers` uses the same detection. "Verdict" and "insurance" count only beside another term of their field.
 
 #### eeat-nap-consistency
 - **Warn:** One organization name publishes more than one phone number or postal address in the crawl's JSON-LD. Different names are treated as different places. Needs a crawl of at least two pages; a crawl whose JSON-LD states no phone or address twice for one name is not measured.

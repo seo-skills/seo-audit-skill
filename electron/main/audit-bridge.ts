@@ -9,6 +9,7 @@
 
 import { BrowserWindow, ipcMain } from 'electron';
 import { AuditSession, type AuditRunArgs, type Capabilities } from '@core/dashboard/audit-session.js';
+import { followState } from '@core/dashboard/paced-state.js';
 import { classifyError } from '@core/shared/classify-error.js';
 import {
   IPC_CHANNELS,
@@ -65,9 +66,9 @@ export function getAuditSession(): AuditSession {
 export function registerAuditHandlers(getWindow: () => BrowserWindow | null): void {
   const auditSession = getAuditSession();
 
-  // One subscription for the app's lifetime: every state change goes to
-  // whichever window is open, so a window reopened mid-run is correct at once.
-  auditSession.subscribe((state) => {
+  // One subscription for the app's lifetime: the state goes to whichever
+  // window is open, so a window reopened mid-run is correct at once.
+  followState(auditSession, (state) => {
     getWindow()?.webContents.send(IPC_CHANNELS.AUDIT_STATE, state);
   });
 

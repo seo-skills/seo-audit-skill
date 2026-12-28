@@ -2,10 +2,21 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isHomepageUrl } from '../content/page-kind.js';
-import { findItemsByType, getMissingFields, hasField } from './utils.js';
+import { findItemsByType, getMissingFields, hasField, isReference } from './utils.js';
 import { counted } from '../count.js';
 
-const ORG_TYPES = ['Organization', 'Corporation', 'NGO', 'GovernmentOrganization'];
+/**
+ * Organization and its schema.org subtypes. LocalBusiness and what is under it
+ * are schema-local-business's, which asks for an address too.
+ */
+const ORG_TYPES = [
+  'Organization', 'Airline', 'Consortium', 'Cooperative', 'Corporation', 'GovernmentOrganization', 'LibrarySystem',
+  'NGO', 'NewsMediaOrganization', 'OnlineBusiness', 'OnlineStore', 'PoliticalParty', 'Project', 'FundingAgency',
+  'ResearchProject', 'ResearchOrganization', 'SearchRescueOrganization', 'WorkersUnion',
+  'EducationalOrganization', 'CollegeOrUniversity', 'ElementarySchool', 'HighSchool', 'MiddleSchool', 'Preschool', 'School',
+  'MedicalOrganization', 'DiagnosticLab', 'VeterinaryCare',
+  'PerformingGroup', 'DanceGroup', 'MusicGroup', 'TheaterGroup', 'SportsOrganization', 'SportsTeam',
+];
 const REQUIRED = ['name'];
 const RECOMMENDED = ['url', 'logo'];
 const OPTIONAL = ['sameAs', 'contactPoint', 'address'];
@@ -24,7 +35,9 @@ export const structuredDataOrganizationRule = defineRule({
   category: 'schema',
   weight: 8,
   run: (context: AuditContext) => {
-    const orgs = findItemsByType(context, ORG_TYPES);
+    // A node with two of these types is one organization
+    const seen = new Set<unknown>();
+    const orgs = findItemsByType(context, ORG_TYPES).filter((org) => !isReference(org) && !seen.has(org.data) && seen.add(org.data));
 
     if (orgs.length === 0) {
       return pass('schema-organization', 'No Organization schema found (not required)', {

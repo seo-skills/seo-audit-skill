@@ -47,6 +47,15 @@ export const hstsDirectivesRule = defineRule({
       );
     }
 
+    if (/(?:^|;)\s*max-age\s*=\s*"?0+"?\s*(?:;|$)/i.test(hstsHeader)) {
+      return notMeasured(
+        id,
+        'The HSTS header switches HSTS off (max-age=0), so its directives do nothing; security-hsts reports it',
+        { hstsHeader },
+        'not-applicable'
+      );
+    }
+
     const directives = new Set(hstsHeader.toLowerCase().split(';').map((directive) => directive.trim()));
     const hasIncludeSubDomains = directives.has('includesubdomains');
     const hasPreload = directives.has('preload');

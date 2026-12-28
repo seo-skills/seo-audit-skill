@@ -1,9 +1,10 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { renderedGoogleTags } from './google-tags.js';
 
 const GA_ID_PATTERN = /\bUA-\d+(?:-\d+)?\b|\bG-[A-Z0-9]+\b/g;
 
-function collectGaPropertyIds($: AuditContext['$']): string[] {
+function collectGaPropertyIds($: AuditContext['$'], rendered: string[]): string[] {
   const ids = new Set<string>();
 
   $('script').each((_, script) => {
@@ -19,6 +20,8 @@ function collectGaPropertyIds($: AuditContext['$']): string[] {
       }
     }
   });
+
+  for (const src of rendered) for (const id of src.match(GA_ID_PATTERN) ?? []) ids.add(id);
 
   return [...ids].sort();
 }
@@ -40,7 +43,7 @@ export const duplicateGaRule = defineRule({
       );
     }
 
-    const propertyIds = collectGaPropertyIds($);
+    const propertyIds = collectGaPropertyIds($, renderedGoogleTags(context));
 
     if (propertyIds.length > 1) {
       return warn(

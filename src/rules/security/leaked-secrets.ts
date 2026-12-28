@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, fail } from '../define-rule.js';
+import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { counted } from '../count.js';
 
 interface LeakedSecret {
@@ -21,8 +21,7 @@ const SECRET_PATTERNS: Array<{ name: string; pattern: RegExp }> = [
   { name: 'AWS Secret Key', pattern: /aws_secret_access_key\s*[:=]\s*["']?([A-Za-z0-9/+=]{40})["']?/gi },
 
   // Google
-  { name: 'Google API Key', pattern: /AIza[0-9A-Za-z_-]{35}/g },
-  { name: 'Google OAuth', pattern: /[0-9]+-[0-9A-Za-z_]{32}\.apps\.googleusercontent\.com/g },
+  { name: 'Google OAuth Client Secret', pattern: /GOCSPX-[A-Za-z0-9_-]{28}/g },
 
   // GitHub
   { name: 'GitHub Token', pattern: /gh[pousr]_[A-Za-z0-9_]{36,}/g },
@@ -34,9 +33,6 @@ const SECRET_PATTERNS: Array<{ name: string; pattern: RegExp }> = [
   // Slack
   { name: 'Slack Token', pattern: /xox[baprs]-[0-9]{10,13}-[0-9]{10,13}[a-zA-Z0-9-]*/g },
   { name: 'Slack Webhook', pattern: /hooks\.slack\.com\/services\/T[A-Z0-9]{8,}\/B[A-Z0-9]{8,}\/[a-zA-Z0-9]{20,}/g },
-
-  // Firebase
-  { name: 'Firebase URL', pattern: /[a-z0-9-]+\.firebaseio\.com/gi },
 
   // Twilio
   { name: 'Twilio API Key', pattern: /SK[a-f0-9]{32}/g },
@@ -70,6 +66,21 @@ const SECRET_PATTERNS: Array<{ name: string; pattern: RegExp }> = [
   { name: 'Shopify Access Token', pattern: /shpat_[a-fA-F0-9]{32}/g },
   { name: 'Shopify Shared Secret', pattern: /shpss_[a-fA-F0-9]{32}/g },
 ];
+
+/**
+ * Google values a page is meant to carry: a Maps key, a Firebase app's key and
+ * database address. They grant what their owner allows, and the page cannot
+ * show whether that is limited, so they are named and not called leaked.
+ * (cloud.google.com, "Manage API keys"; firebase.google.com, "Learn about using
+ * and managing API keys for Firebase".)
+ */
+const BROWSER_KEYS: Array<{ name: string; pattern: RegExp; check: string }> = [
+  { name: 'Google API Key', pattern: /AIza[0-9A-Za-z_-]{35}/g, check: 'limit it to this website and to the APIs it needs' },
+  { name: 'Firebase URL', pattern: /[a-z0-9-]+\.firebaseio\.com/gi, check: 'check that its security rules refuse strangers' },
+];
+
+/** An OAuth client ID: Google's sign-in button is set up by writing it in the page */
+const PUBLIC_IDENTIFIER = /[0-9]+-[0-9A-Za-z_]{32}\.apps\.googleusercontent\.com/g;
 
 /**
  * Mask a secret value for safe display.
@@ -138,9 +149,28 @@ export const leakedSecretsRule = defineRule({
       }
     }
 
+    const publicIdentifiers = [...new Set(contentToScan.match(PUBLIC_IDENTIFIER) ?? [])].slice(0, 5);
+    const browserKeys = BROWSER_KEYS.flatMap(({ name, pattern, check }) =>
+      [...new Set(contentToScan.match(pattern) ?? [])].slice(0, 5).map((value) => ({ type: name, match: maskSecret(value), check }))
+    );
+    const known = {
+      ...(browserKeys.length > 0 && { browserKeys }),
+      ...(publicIdentifiers.length > 0 && { publicIdentifiers }),
+    };
+
+    if (leakedSecrets.length === 0 && browserKeys.length > 0) {
+      const checks = [...new Set(browserKeys.map(({ type, check }) => `${type}: ${check}`))];
+      return warn(
+        'security-leaked-secrets',
+        `No secret found, but ${counted(browserKeys.length, 'browser key')} anyone can copy. ${checks.join('; ')}`,
+        known
+      );
+    }
+
     if (leakedSecrets.length === 0) {
       return pass('security-leaked-secrets', 'No exposed secrets detected', {
-        patternsChecked: SECRET_PATTERNS.length,
+        patternsChecked: SECRET_PATTERNS.length + BROWSER_KEYS.length,
+        ...known,
       });
     }
 
@@ -157,6 +187,7 @@ export const leakedSecretsRule = defineRule({
         secrets: leakedSecrets.slice(0, 10),
         totalSecrets: leakedSecrets.length,
         byType,
+        ...known,
       }
     );
   },

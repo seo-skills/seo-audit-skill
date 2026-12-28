@@ -1,8 +1,9 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
 import { urlServiceFor } from '../../net/url-service.js';
 import { notToldFromLoopback } from '../loopback.js';
+import { noAnswer } from '../no-answer.js';
 
 /**
  * What `url` answers first: the status and the Location. The run's first-hop
@@ -52,12 +53,16 @@ export const httpsRedirectRule = defineRule({
       };
 
       if (statusCode === 0) {
-        return warn(
+        // A closed port 80 serves nothing unencrypted, and a slow network looks the same
+        return notMeasured(
           'security-https-redirect',
-          'Could not connect to HTTP version (timeout or network error)',
-          details
+          'The http:// address gave no answer, so there is no redirect to check',
+          details,
+          'could-not-verify'
         );
       }
+
+      if (statusCode === 429) return noAnswer('security-https-redirect', httpUrl, 'HTTP 429, too many requests', details);
 
       // Check if it's a redirect status
       if (statusCode >= 300 && statusCode < 400) {
@@ -110,12 +115,7 @@ export const httpsRedirectRule = defineRule({
       );
     } catch (error) {
       rethrowIfAborted(error, context.signal);
-      const message = error instanceof Error ? error.message : String(error);
-      return fail(
-        'security-https-redirect',
-        `Failed to check HTTP redirect: ${message}`,
-        { url, error: message }
-      );
+      return noAnswer('security-https-redirect', url.replace(/^https:/, 'http:'), error);
     }
   },
 });

@@ -11,6 +11,14 @@ interface ExternalAsset {
 }
 
 /**
+ * Jetpack's CDN: WordPress's own files and those of plugins, under the release
+ * they shipped in (`/c/7.2/wp-includes/...`, `/p/woocommerce/11.3.2/...`). A
+ * WordPress release can have two numbers.
+ */
+const JETPACK_CDN = 'c0.wp.com';
+const JETPACK_RELEASE = /^\/(?:c|p\/[^/]+)\/\d+(?:\.\d+)+\//;
+
+/**
  * Public CDNs that serve a library's files at a fixed URL per version. A file
  * there can carry an integrity hash, because its bytes never change once
  * published. Any other cross-origin file (a tag manager, analytics, a widget,
@@ -26,6 +34,7 @@ const PINNABLE_HOSTS = new Set([
   'stackpath.bootstrapcdn.com',
   'maxcdn.bootstrapcdn.com',
   'ajax.aspnetcdn.com',
+  JETPACK_CDN,
 ]);
 
 /** Three numeric parts, an optional `v`, an optional prerelease such as `-beta.1` */
@@ -66,6 +75,7 @@ export function isPinnedCdnFile(url: URL): boolean {
   if (!PINNABLE_HOSTS.has(host)) return false;
   const path = decodePath(url.pathname);
   if (host === 'cdn.jsdelivr.net' && JSDELIVR_GENERATED.some((pattern) => pattern.test(path))) return false;
+  if (host === JETPACK_CDN) return JETPACK_RELEASE.test(path);
   return PINNED.some((pattern) => pattern.test(path));
 }
 

@@ -130,7 +130,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   // ============ Security (24 rules) ============
   'security-https': 'Install SSL certificate and redirect all HTTP traffic to HTTPS',
   'security-https-redirect': 'Ensure HTTP to HTTPS redirect is in place',
-  'security-hsts': 'Add Strict-Transport-Security header with max-age of at least 1 year',
+  'security-hsts': 'Send Strict-Transport-Security with a max-age of at least 1 year; max-age=0 switches it off',
   'security-csp': 'Implement Content-Security-Policy header to prevent XSS attacks',
   'security-x-frame-options': 'Add X-Frame-Options: DENY or SAMEORIGIN to prevent clickjacking',
   'security-x-content-type-options': 'Add X-Content-Type-Options: nosniff header',
@@ -139,7 +139,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'security-mixed-content': 'Replace HTTP resource URLs with HTTPS or use protocol-relative URLs',
   'security-permissions-policy': 'Add Permissions-Policy header to control browser features',
   'security-referrer-policy': 'Add Referrer-Policy header (recommended: strict-origin-when-cross-origin)',
-  'security-leaked-secrets': 'Remove exposed secrets immediately and rotate compromised credentials',
+  'security-leaked-secrets': 'Remove exposed secrets now and replace them; for a Google browser key, limit it to your website and the APIs it needs',
   'security-password-http': 'Never submit passwords over HTTP; ensure all login forms use HTTPS action URLs',
   'security-protocol-relative': 'Replace protocol-relative URLs (//example.com) with explicit https:// URLs',
   'security-ssl-expiry': 'Renew the TLS certificate now, load the new one on every server or CDN that answers for this host, and turn on automatic renewal; a page served without HTTPS has no certificate to renew, so fix security-https instead',
@@ -157,7 +157,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'security-brand-impersonation': 'Point Sign in with Google, Microsoft, or Apple at that brand or at a URL on your own host',
 
   // ============ Technical SEO (17 rules) ============
-  'technical-robots-txt-exists': 'Create robots.txt at site root with User-agent and sitemap directives',
+  'technical-robots-txt-exists': 'Serve a plain-text robots.txt at the site root with User-agent and sitemap directives',
   'technical-robots-txt-valid': 'Fix syntax errors in robots.txt; use standard directives only',
   'technical-sitemap-exists': 'Create XML sitemap at /sitemap.xml and reference in robots.txt',
   'technical-sitemap-valid': 'Fix sitemap XML errors; ensure all URLs are accessible',
@@ -229,9 +229,9 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'schema-faq': 'Add FAQPage schema with mainEntity array of Question items with acceptedAnswer',
   'schema-local-business': 'Add LocalBusiness schema with name, address (PostalAddress), telephone, and geo coordinates',
   'schema-organization': 'Add Organization schema with name, logo, url, and sameAs for social profiles',
-  'schema-product': 'Add Product schema with name, image, offers (price, priceCurrency, availability)',
+  'schema-product': 'Give each Product a name and offers (price, priceCurrency, availability), a review or an aggregateRating; add an image for merchant listings',
   'schema-review': 'Add Review schema with itemReviewed, author, reviewRating; or AggregateRating with ratingValue, reviewCount',
-  'schema-video': 'Add VideoObject schema with name, thumbnailUrl, uploadDate, and description',
+  'schema-video': 'Give each VideoObject a name, thumbnailUrl, uploadDate and description, and contentUrl (the video file, not the page) or embedUrl',
   'schema-website-search': 'Add WebSite markup with name and url to the homepage; Google reads the site name shown in results from it',
   'schema-entity-id': 'Give Organization, WebSite, and Person one absolute @id and reuse that URL on every page',
   'schema-rating-scope': 'Keep AggregateRating on the page it describes and show the same ratingValue in the visible text',

@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
-import { extractJsonLdScripts, extractTypedItems } from './utils.js';
+import { extractJsonLdScripts, extractTypedItems, type TypedItem } from './utils.js';
 
 const IDENTITY = new Set([
   'Organization',
@@ -16,6 +16,21 @@ const IDENTITY = new Set([
 
 function isIdentity(type: string): boolean {
   return IDENTITY.has(type) || type.endsWith('Organization') || type.endsWith('Business');
+}
+
+/** Properties that name whom a page is by or about, and a team's people, who write the site's articles */
+const PERSON_OF_THE_SITE = new Set(['author', 'creator', 'editor', 'publisher', 'mainEntity', 'about', 'employee', 'member']);
+
+/**
+ * Whether other pages could mean the same entity. A review's author or a
+ * company's founder is a name inside another node, and nothing else on the
+ * site refers to it.
+ */
+function isSharedEntity(item: TypedItem): boolean {
+  if (!isIdentity(item.type)) return false;
+  if (item.type !== 'Person' || !item.within) return true;
+  const holder = [item.within.data['@type']].flat();
+  return PERSON_OF_THE_SITE.has(item.within.key) && !holder.includes('Review');
 }
 
 function idValue(data: Record<string, unknown>): string | null {
@@ -54,7 +69,7 @@ export const entityIdRule = defineRule({
         }
 
         if (id === null) {
-          if (isIdentity(item.type)) missing.push(item.type);
+          if (isSharedEntity(item)) missing.push(item.type);
           continue;
         }
         if (!/^https?:\/\//i.test(id)) relative.push(`${item.type} @id ${id}`);
@@ -69,7 +84,7 @@ export const entityIdRule = defineRule({
     }
 
     const parts: string[] = [];
-    if (missing.length > 0) parts.push(`${missing.join(', ')} missing @id`);
+    if (missing.length > 0) parts.push(`${[...new Set(missing)].join(', ')} missing @id`);
     if (relative.length > 0) parts.push(`relative @id: ${relative.slice(0, 5).join('; ')}`);
 
     return warn('schema-entity-id', parts.join('. '), {

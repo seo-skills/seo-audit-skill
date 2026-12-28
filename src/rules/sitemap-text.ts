@@ -1,4 +1,4 @@
-import type { AuditContext } from '../types.js';
+import type { AuditContext, UrlFailure } from '../types.js';
 import { MAX_SITEMAP_BYTES } from '../net/fetch.js';
 import { urlServiceFor } from '../net/url-service.js';
 import { unpackSitemap } from '../crawler/sitemap.js';
@@ -7,7 +7,8 @@ import { unpackSitemap } from '../crawler/sitemap.js';
 export type SitemapReading =
   | { xml: string }
   /** `absent`: any answer but 200. `no-answer`: none, or one that broke off. `broken-gzip`: a gzip file that does not unpack */
-  | { xml: null; problem: 'absent' | 'no-answer' | 'broken-gzip' };
+  | { xml: null; problem: 'absent' | 'broken-gzip' }
+  | { xml: null; problem: 'no-answer'; failure?: UrlFailure };
 
 /** Every page of a run asks for the same document */
 const unpacked = new WeakMap<Uint8Array, { xml: string | null }>();
@@ -30,7 +31,7 @@ export async function readSitemap(
     timeoutMs: 30_000,
     maxBytes: MAX_SITEMAP_BYTES,
   });
-  if (info.status === 0) return { xml: null, problem: 'no-answer' };
+  if (info.status === 0) return { xml: null, problem: 'no-answer', ...(info.failure && { failure: info.failure }) };
   if (info.status !== 200) return { xml: null, problem: 'absent' };
   const bytes = info.bytes ?? new Uint8Array(0);
   let reading = unpacked.get(bytes);

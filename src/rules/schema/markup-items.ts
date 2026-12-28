@@ -11,6 +11,8 @@ export interface TypedItem {
   data: Record<string, unknown>;
   /** Field names present in the item (excluding @-prefixed fields) */
   fields: string[];
+  /** The property of another item this one is the value of; absent for a node of its own */
+  within?: { key: string; data: Record<string, unknown> };
 }
 
 /**
@@ -187,7 +189,18 @@ function readMarkupItems($: CheerioAPI, baseUrl: string): TypedItem[] {
     for (const owner of owners) for (const name of names) add(owner, name, value);
   }
 
-  return items.flatMap(({ type, data }) => type.map((name) => ({ type: name, data, fields: Object.keys(data).filter((key) => !key.startsWith('@')) })));
+  const holders = new Map<unknown, NonNullable<TypedItem['within']>>();
+  for (const { data } of items) {
+    for (const [key, value] of Object.entries(data)) {
+      for (const part of [value].flat()) if (part && typeof part === 'object' && !holders.has(part)) holders.set(part, { key, data });
+    }
+  }
+
+  return items.flatMap(({ type, data }) => {
+    const within = holders.get(data);
+    const fields = Object.keys(data).filter((key) => !key.startsWith('@'));
+    return type.map((name) => ({ type: name, data, fields, ...(within && { within }) }));
+  });
 }
 
 const read = new WeakMap<CheerioAPI, TypedItem[]>();

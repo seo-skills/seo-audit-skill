@@ -1,8 +1,11 @@
 import { oncePerList } from '../../site/groups.js';
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import { readSitemap, type SitemapReading } from '../sitemap-text.js';
 import { readRobotsTxt, robotsTxtUrlOf, siteOriginOf } from '../../crawler/robots.js';
+import { noAnswer } from '../no-answer.js';
+import { urlServiceFor } from '../../net/url-service.js';
+import { rethrowIfAborted } from '../../shared/errors.js';
 import { counted } from '../count.js';
 
 /**
@@ -137,12 +140,17 @@ export const sitemapValidRule = defineRule({
     // Try to find a sitemap
     let reading: SitemapReading = { xml: null, problem: 'absent' };
     let validatedUrl = sitemapUrl;
+    /** The first place that gave no answer, or one that broke off */
+    let silent: { url: string; why: unknown } | undefined;
+    const isSilent = (tried: SitemapReading) => tried.xml === null && tried.problem === 'no-answer';
 
     // First try default location
     try {
       reading = await readSitemap(context, sitemapUrl);
-    } catch {
-      // Continue to try robots.txt
+      if (isSilent(reading)) silent = { url: sitemapUrl, why: 'no answer, or one that broke off' };
+    } catch (error) {
+      rethrowIfAborted(error, context.signal);
+      silent = { url: sitemapUrl, why: error };
     }
 
     // If not found, try from robots.txt
@@ -154,10 +162,12 @@ export const sitemapValidRule = defineRule({
           if (sitemapsInRobots.length > 0) {
             validatedUrl = sitemapsInRobots[0];
             reading = await readSitemap(context, validatedUrl);
+            if (isSilent(reading)) silent = { url: validatedUrl, why: 'no answer, or one that broke off' };
           }
         }
-      } catch {
-        // Could not fetch
+      } catch (error) {
+        rethrowIfAborted(error, context.signal);
+        silent ??= { url: robotsTxtUrl, why: error };
       }
     }
 
@@ -168,17 +178,27 @@ export const sitemapValidRule = defineRule({
 
     const sitemapContent = reading.xml;
     if (!sitemapContent) {
-      if (reading.xml === null && reading.problem === 'no-answer' && validatedUrl !== sitemapUrl) {
-        return warn(
-          'technical-sitemap-valid',
-          'Could not read the sitemap robots.txt names: the server gave no answer, or one that broke off or was damaged',
-          { url: validatedUrl, checkedUrls: [sitemapUrl, robotsTxtUrl, validatedUrl] }
-        );
+      // The server says the file is there and what it sends cannot be read: a
+      // wrong Content-Encoding, say. A request that ran out of time is not that
+      if (reading.xml === null && reading.problem === 'no-answer' && reading.failure === 'network' && validatedUrl !== sitemapUrl) {
+        const there = await urlServiceFor(context).status(validatedUrl);
+        if (there.status === 200) {
+          return warn(
+            'technical-sitemap-valid',
+            'Could not read the sitemap robots.txt names: the server answers 200, and the file breaks off or is damaged',
+            { url: validatedUrl, checkedUrls: [sitemapUrl, robotsTxtUrl, validatedUrl] }
+          );
+        }
       }
-      return warn(
+      if (silent) {
+        const checkedUrls = [...new Set([sitemapUrl, robotsTxtUrl, validatedUrl])];
+        return noAnswer('technical-sitemap-valid', silent.url, silent.why, { checkedUrls });
+      }
+      return notMeasured(
         'technical-sitemap-valid',
-        'Could not find sitemap to validate',
-        { checkedUrls: [sitemapUrl, robotsTxtUrl] }
+        'No sitemap found, so there is no structure to check; technical-sitemap-exists reports it',
+        { checkedUrls: [sitemapUrl, robotsTxtUrl] },
+        'not-applicable'
       );
     }
 

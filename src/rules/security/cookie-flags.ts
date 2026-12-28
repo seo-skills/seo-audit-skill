@@ -26,6 +26,13 @@ const SESSION_COOKIE_PATTERNS = [
   /remember/i,
 ];
 
+/**
+ * A double-submit token (Laravel and Angular's XSRF-TOKEN, Django's csrftoken)
+ * is read by the page's own script and sent back in a header, so it cannot be
+ * HttpOnly. It proves where a request came from and opens no session.
+ */
+const READ_BY_SCRIPT = /csrf|xsrf/i;
+
 function isSessionCookie(cookie: CookieInfo): boolean {
   return SESSION_COOKIE_PATTERNS.some((pattern) => pattern.test(cookie.name));
 }
@@ -80,7 +87,7 @@ export const cookieFlagsRule = defineRule({
     // Secure only means anything on HTTPS; flagging it on an HTTP page would
     // duplicate security-https, which is the real finding there.
     const missingSecure = secureSite ? cookies.filter((c) => !c.secure) : [];
-    const missingHttpOnly = sessionCookies.filter((c) => !c.httpOnly);
+    const missingHttpOnly = sessionCookies.filter((c) => !c.httpOnly && !READ_BY_SCRIPT.test(c.name));
     const missingSameSite = cookies.filter((c) => c.sameSite === undefined);
     // SameSite=None without Secure is rejected outright by modern browsers.
     const invalidSameSiteNone = cookies.filter((c) => c.sameSite === 'None' && !c.secure);

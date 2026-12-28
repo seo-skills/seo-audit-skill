@@ -126,10 +126,25 @@ export function readsAsArticle($: CheerioAPI, url: string): boolean {
   return $('h2').length >= 3 && $('details, [aria-expanded]').length < MANY_FOLDS && runningWords($) >= 700;
 }
 
-/** `/`, or the front page of one language or region: `/de`, `/pt-br/` */
+const LANGUAGES = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' });
+const REGIONS = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' });
+
+const isLanguage = (code: string): boolean => LANGUAGES.of(code) !== undefined;
+const isRegion = (code: string): boolean => REGIONS.of(code.toUpperCase()) !== undefined;
+
+/**
+ * `/`, or the front page of one language or country: `/de`, `/pt-br/`, and
+ * `/gb/en/` with the country first. `/js/` is a page, not a language; `/en/ai/`
+ * is one too, though `ai` is Anguilla.
+ */
 export function isHomepageUrl(url: string): boolean {
   try {
-    return /^\/(?:[a-z]{2}(?:[-_][a-z]{2,4})?\/?)?$/i.test(new URL(url).pathname);
+    const { pathname } = new URL(url);
+    if (pathname === '/') return true;
+    const one = pathname.match(/^\/([a-z]{2})(?:[-_][a-z]{2,4})?\/?$/i);
+    if (one) return isLanguage(one[1]) || isRegion(one[1]);
+    const two = pathname.match(/^\/([a-z]{2})\/([a-z]{2})\/?$/i);
+    return two !== null && isRegion(two[1]) && isLanguage(two[2]);
   } catch {
     return false;
   }

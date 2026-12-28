@@ -29,7 +29,7 @@ export const structuredDataReviewRule = defineRule({
   weight: 10,
   run: (context: AuditContext) => {
     const { $ } = context;
-    const inJsonLd = extractJsonLdScripts($).flatMap(extractTypedItems);
+    const inJsonLd = extractJsonLdScripts($).flatMap((script) => extractTypedItems(script));
     const isRated = (item: TypedItem) => item.type === 'Review' || item.type === 'AggregateRating';
     // JSON-LD speaks first, as in `findItemsByType`
     const items = inJsonLd.some(isRated) ? inJsonLd : markupItems($, baseUrlOf(context));

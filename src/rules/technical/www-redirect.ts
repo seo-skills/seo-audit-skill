@@ -1,9 +1,11 @@
 import type { AuditContext } from '../../types.js';
+import { noAnswer, isPassingFailure } from '../no-answer.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { redirectChain, urlServiceFor } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { notToldFromLoopback } from '../loopback.js';
+import { registrableDomain } from '../../crawler/scope.js';
 
 /**
  * Gets the www and non-www versions of a URL
@@ -59,14 +61,24 @@ function getCanonicalHostname(context: AuditContext): string | null {
   return null;
 }
 
-/** Where one form of the host leads: the status, 0 for no answer, and the host that gave it */
-async function follow(context: AuditContext, url: string): Promise<{ status: number; host: string }> {
+/**
+ * Where one form of the host leads: the status, 0 for no answer, and the host
+ * that gave it. `unknown` says why the request tells nothing: it timed out,
+ * was cut short, or was one too many for the host.
+ */
+async function follow(context: AuditContext, url: string): Promise<{ status: number; host: string; unknown?: unknown }> {
   try {
     const end = await redirectChain(context, url);
-    return { status: end.statusCode, host: new URL(end.finalUrl).hostname };
+    const at = { status: end.statusCode, host: new URL(end.finalUrl).hostname };
+    if (at.status === 429) return { ...at, unknown: 'HTTP 429, too many requests' };
+    if (at.status !== 0) return at;
+    const { status, failure } = await urlServiceFor(context).firstHop(end.finalUrl);
+    // A status here means the chain was longer than the walk
+    if (status !== 0) return { ...at, unknown: 'too many redirects' };
+    return isPassingFailure(failure) ? { ...at, unknown: failure } : at;
   } catch (error) {
     rethrowIfAborted(error, context.signal);
-    return { status: 0, host: '' };
+    return { status: 0, host: '', unknown: error };
   }
 }
 
@@ -123,7 +135,13 @@ export const wwwRedirectRule = defineRule({
       canonicalHostname,
     };
 
-    // A status of 0 is no answer at all (no DNS, refused, timed out). It is
+    // The host that served the page is there, so its silence is ours too
+    const own = isWww ? www : nonWww;
+    if (own.status === 0) own.unknown ??= 'no connection';
+    if (www.unknown !== undefined) return noAnswer('technical-www-redirect', wwwUrl, www.unknown, details);
+    if (nonWww.unknown !== undefined) return noAnswer('technical-www-redirect', nonWwwUrl, nonWww.unknown, details);
+
+    // A status of 0 is no answer at all (no DNS, refused, no valid certificate). It is
     // not a redirect: the walk follows redirects, so a redirecting host
     // answers with its target's status. A host that does not respond cannot
     // serve a duplicate, so this passes, for that reason.
@@ -133,7 +151,7 @@ export const wwwRedirectRule = defineRule({
 
       return pass(
         'technical-www-redirect',
-        `${silentHost} does not respond, so only the ${accessibleVersion} version serves the site`,
+        `${silentHost} does not respond over ${new URL(url).protocol.slice(0, -1)} (no DNS entry, connection or valid certificate), so only the ${accessibleVersion} version serves the site`,
         details
       );
     }
@@ -170,6 +188,17 @@ export const wwwRedirectRule = defineRule({
       return fail(
         'technical-www-redirect',
         'Both www and non-www versions are accessible (should redirect to one canonical version)',
+        details
+      );
+    }
+
+    // Only a registered domain has a www. people try: nobody publishes or types
+    // www.blog.example.com, so an error there loses no visitor
+    const bareHost = new URL(nonWwwUrl).hostname;
+    if (!isWww && results.wwwStatus >= 400 && registrableDomain(bareHost) !== bareHost) {
+      return pass(
+        'technical-www-redirect',
+        `${bareHost} is a subdomain, and its www. form serves no page (HTTP ${results.wwwStatus})`,
         details
       );
     }

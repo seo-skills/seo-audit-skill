@@ -1,13 +1,14 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { oncePerCrawl } from '../../site/groups.js';
-import { isAbsoluteId, fromSchemaNodes, loadSchemaNodes, NEEDS_ENTITY_CRAWL, NO_SCHEMA_NODES, declaresId, mainLanguage, schemaNodesWithLanguage } from './entity-graph.js';
+import { isAbsoluteId, fromSchemaNodes, loadSchemaNodes, NEEDS_ENTITY_CRAWL, NO_SCHEMA_NODES, declaresId, mainLanguage, phoneKey, schemaNodesWithLanguage } from './entity-graph.js';
 
 /** Every telephone published under each absolute @id */
 const phonesById = fromSchemaNodes((nodes) => {
   const phones = new Map<string, Set<string>>();
   for (const { id, telephone } of nodes) {
-    if (id && isAbsoluteId(id) && telephone) phones.set(id, (phones.get(id) ?? new Set()).add(telephone));
+    const phone = phoneKey(telephone ?? '');
+    if (id && isAbsoluteId(id) && phone) phones.set(id, (phones.get(id) ?? new Set()).add(phone));
   }
   return phones;
 });

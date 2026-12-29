@@ -1,6 +1,7 @@
 import type { CheerioAPI } from 'cheerio';
 import type { AuditContext, SchemaNodeSummary } from '../../types.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
+import { oncePerDocument } from '../../pages/page-document.js';
 import { markupItems, type TypedItem } from './markup-items.js';
 
 export type { TypedItem } from './markup-items.js';
@@ -88,6 +89,35 @@ export function extractTypedItems(data: unknown, within?: TypedItem['within']): 
   }
 
   return items;
+}
+
+/** Every JSON-LD node of the page that says something about its `@id`, at any depth; the fullest one of each */
+const nodesById = oncePerDocument(($: CheerioAPI): ReadonlyMap<string, Record<string, unknown>> => {
+  const nodes = new Map<string, Record<string, unknown>>();
+  const visit = (value: unknown): void => {
+    if (!value || typeof value !== 'object') return;
+    if (!Array.isArray(value)) {
+      const node = value as Record<string, unknown>;
+      const id = node['@id'];
+      if (typeof id === 'string' && Object.keys(node).length > Object.keys(nodes.get(id) ?? { '@id': id }).length) nodes.set(id, node);
+    }
+    for (const inner of Object.values(value)) visit(inner);
+  };
+  for (const script of extractJsonLdScripts($)) visit(script);
+  return nodes;
+});
+
+/**
+ * What the page says of the thing a JSON-LD value stands for. `"author":
+ * {"@id": "#ada"}` only points at the node that names Ada, elsewhere in the
+ * page's JSON-LD; fields written beside the `@id` go before that node's.
+ * An `@id` the page declares nowhere leaves the value as it is.
+ */
+export function resolveNode($: CheerioAPI, value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const node = value as Record<string, unknown>;
+  const declared = typeof node['@id'] === 'string' ? nodesById($).get(node['@id']) : undefined;
+  return declared ? { ...declared, ...node } : node;
 }
 
 /**

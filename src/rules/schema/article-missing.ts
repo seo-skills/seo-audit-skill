@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { countedUnder, defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isNoindex } from '../../pages/indexability.js';
 import { isArticlePage } from '../content/page-kind.js';
@@ -9,6 +9,24 @@ const ID = 'schema-article-missing';
 
 /** Article and every schema.org type under it that a blog or news page uses */
 const ARTICLE_TYPE = /(?:^|[/:])(?:\w*Article|\w*BlogPosting|Report|Review)$/;
+
+/** The same in the text of a script that does not parse */
+const WRITTEN_TYPE = /"@type"\s*:\s*(?:\[[^\]]*)?"(?:[^"]*[/:])?(\w*Article|\w*BlogPosting)"/;
+
+/** The article type a JSON-LD script names whose JSON is broken, so that no reader gets at it */
+function typeInBrokenScript($: AuditContext['$']): string | undefined {
+  for (const el of $('script[type="application/ld+json"]').toArray()) {
+    const text = $(el).html() ?? '';
+    const type = WRITTEN_TYPE.exec(text)?.[1];
+    if (!type) continue;
+    try {
+      JSON.parse(text);
+    } catch {
+      return type;
+    }
+  }
+  return undefined;
+}
 
 /** An entry of a customer story, case study or guide section is an article too, though it needs no byline */
 const STORY_PATH = /\/(?:[a-z]+-)?(?:stories|case-studies|guides)\/[^/]+\/?$/i;
@@ -43,6 +61,9 @@ export const structuredDataArticleMissingRule = defineRule({
     });
     const article = types.find((type) => ARTICLE_TYPE.test(type));
     if (article) return pass(ID, `The article has ${article.replace(/^.*[/:]/, '')} markup`, { type: article });
+
+    const broken = typeInBrokenScript($);
+    if (broken) return countedUnder(ID, 'schema-valid', `The article has ${broken} markup, and its JSON does not parse`, { type: broken });
 
     return warn(ID, 'The page is an article and has no Article markup', {
       types: [...new Set(types)].slice(0, 10),

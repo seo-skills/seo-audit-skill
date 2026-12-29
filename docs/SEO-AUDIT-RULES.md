@@ -1924,7 +1924,7 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 | `geo-semantic-html` | Semantic HTML Structure | 25 | warn/fail | Checks for semantic HTML5 elements |
 | `geo-content-structure` | Content Structure for AI | 25 | warn/fail | Checks content is well-structured for extraction |
 | `geo-ai-bot-access` | AI Bot Access | 20 | warn/fail | Warns when robots.txt blocks some AI answer-engine crawlers with `Disallow: /`, fails when it blocks all; training-only crawlers are not penalised |
-| `geo-llms-txt` | llms.txt Reference | 15 | warn | Warns when the site serves no `/llms.txt` (asked once per origin) and the page references none, or references one on its own site that does not answer |
+| `geo-llms-txt` | llms.txt Reference | 15 | warn | Warns when the site serves no `/llms.txt` at its root (the only address asked, once per origin) and the page references none, or references one on its own site that does not answer |
 | `geo-schema-drift` | Schema Content Drift | 15 | warn/fail | Checks schema markup matches actual content |
 | `geo-content-signals` | Content-Signal Policy | 6 | warn | robots.txt Content-Signal syntax and contradictions with training-crawler blocks |
 | `geo-noai-signals` | AI Opt-Out Directives | 1 (advisory) | pass only | Reports noai and noimageai without scoring them down |

@@ -2489,6 +2489,8 @@ scoring model stays 11.
 - `schema-required-fields`: an app with only its rating and review missing was reported as
   missing a required field. The message now says that its required fields are there and that
   it is not eligible for Google's rich result without a real rating or review.
+- `geo-llms-txt` names the one address it asked for, `/llms.txt` at the root, and what that
+  answered, where it said that the site has no llms.txt.
 
 ### Security
 

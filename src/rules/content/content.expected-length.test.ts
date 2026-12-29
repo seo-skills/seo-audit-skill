@@ -24,6 +24,22 @@ describe('forms for a lost password or an activation mail', () => {
   });
 });
 
+describe('a sign-in page the visitor is sent to', () => {
+  const verdict = async (path: string) => {
+    const url = `https://example.com${path}`;
+    const { contexts } = await createTestSite([page(url, 25), ...[1, 2, 3, 4].map((n) => page(`https://example.com/p${n}`, 400))]);
+    return thinVsSiteRule.run(contexts.get(url)!);
+  };
+
+  it.each(['/auth/', '/en/auth', '/cart'])('is not held to the length of the other pages: %s', async (path) => {
+    expect(await verdict(path)).toMatchObject({ status: 'pass', message: expect.stringContaining('is not compared') });
+  });
+
+  it.each(['/auth-explained', '/authors-we-like'])('still judges a text: %s', async (path) => {
+    expect((await verdict(path)).status).toBe('warn');
+  });
+});
+
 describe('the empty shell of an application', () => {
   const run = (body: string) => wordCountRule.run(createTestContext(`<html><body>${body}</body></html>`, { url: 'https://example.com/plans' }));
   const SCRIPT = '<script type="module" src="/assets/index.js"></script>';

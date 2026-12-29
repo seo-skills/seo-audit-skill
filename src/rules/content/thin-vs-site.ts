@@ -3,6 +3,7 @@ import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { lowerCaseAddress, pathText } from '../url-text.js';
 import { noPageHere } from '../../site/groups.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isVisitorUrl } from '../visitor-url.js';
 import { landingKey, redirectsTo } from '../../site/redirect-aliases.js';
 import { countWords, extractMainContent } from './utils/text-extractor.js';
 import { forwardsTo, textIsInScript } from './utils/unread-page.js';
@@ -23,6 +24,9 @@ const MIN_LISTED = 5;
 /** Contact, demo, sign-in and legal pages are as long as their form or their law needs */
 const FORM_OR_LEGAL =
   /^(?:contact(?:-us)?|contacto|contato|contatti|kontakt|iletisim|bize-ulasin|log-?in|sign-?(?:in|up)|register|(?:lost|forgot|reset)-?password|resend-?activation|terms|privacy|legal|cookies?|gdpr|imprint|impressum)(?:-|$)|(?:^|-)(?:demo|policy)(?:-|$)/i;
+
+/** `/auth/` is a sign-in form; `/docs/auth/` and `/auth-explained` may be texts about one */
+const SIGN_IN_FOLDER = /^auth$/;
 
 /** The folders of a URL, without a leading language code */
 function foldersOf(url: string): string[] {
@@ -191,7 +195,8 @@ export const thinVsSiteRule = defineRule({
     if (isListingUrl(finalUrl) || listsOtherPages(context.$, finalUrl) || (children.get(folderOf(key)) ?? 0) >= MIN_CHILDREN || listsItsChildren(context, finalUrl)) {
       return pass('content-thin-vs-site', 'A page that lists other pages is not compared with them', { kind, words });
     }
-    if (foldersOf(finalUrl).some((folder) => FORM_OR_LEGAL.test(folder))) {
+    const folders = foldersOf(finalUrl);
+    if (folders.some((folder) => FORM_OR_LEGAL.test(folder)) || (folders.length === 1 && SIGN_IN_FOLDER.test(folders[0])) || isVisitorUrl(finalUrl)) {
       return pass('content-thin-vs-site', 'A contact, demo, sign-in or legal page is not compared with the other pages', { kind, words });
     }
 

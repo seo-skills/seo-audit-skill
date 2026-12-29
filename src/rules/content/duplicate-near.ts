@@ -9,7 +9,7 @@ import {
   nearDuplicateAnalysis,
   pageEligibility,
 } from '../../site/groups.js';
-import { MIN_SHINGLES } from '../../site/near-duplicates.js';
+import { MAX_WORDS, MIN_SHINGLES } from '../../site/near-duplicates.js';
 
 /** Similarity above which a page fails: near-duplicate content */
 const DUPLICATE_THRESHOLD = 0.8;
@@ -95,6 +95,9 @@ export const duplicateNearRule = defineRule({
 
     const similar = analysis.similar.get(site.normalize(url)) ?? { nearest: [], count: 0 };
     const highest = similar.nearest[0];
+    // Further down the two may have nothing in common
+    const startOnly = highest !== undefined && [self.wordCount, site.pages!.get(highest.url)?.wordCount].some((words) => (words ?? 0) > MAX_WORDS);
+    const compared = startOnly ? `, comparing the first ${MAX_WORDS} words of each` : '';
     const details = {
       url,
       highestSimilarity: highest ? Math.round(highest.similarity * 100) / 100 : 0,
@@ -103,6 +106,7 @@ export const duplicateNearRule = defineRule({
       // One per URL above, in the same order
       similarities: similar.nearest.map((p) => Math.round(p.similarity * 100) / 100),
       similarCount: similar.count,
+      ...(startOnly && { comparedWords: MAX_WORDS }),
       thresholds: { duplicate: failAbove, similar: warnAbove },
     };
 
@@ -128,7 +132,7 @@ export const duplicateNearRule = defineRule({
     if (highest && highest.similarity > failAbove) {
       return fail(
         'content-duplicate-near',
-        `Near-duplicate content detected: ${Math.round(highest.similarity * 100)}% similar to ${highest.url}`,
+        `Near-duplicate content detected: ${Math.round(highest.similarity * 100)}% similar to ${highest.url}${compared}`,
         {
           ...details,
           impact: untranslatedImpact ?? 'Near-duplicate pages compete for the same queries, and a search engine may rank a different one than you intend',
@@ -142,7 +146,7 @@ export const duplicateNearRule = defineRule({
     if (highest) {
       return warn(
         'content-duplicate-near',
-        `Similar content detected: ${Math.round(highest.similarity * 100)}% similar to ${highest.url}`,
+        `Similar content detected: ${Math.round(highest.similarity * 100)}% similar to ${highest.url}${compared}`,
         {
           ...details,
           impact: untranslatedImpact ?? 'Highly similar content may compete with itself in search rankings',

@@ -27,7 +27,7 @@
 /** A page with fewer trigrams than this is too short to compare */
 export const MIN_SHINGLES = 5;
 /** Words read from the start of the main content */
-const MAX_WORDS = 500;
+export const MAX_WORDS = 500;
 /** Signature length, as bands × rows */
 const BANDS = 32;
 const ROWS = 4;

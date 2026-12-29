@@ -609,7 +609,7 @@ Each finding names up to ten images in the JSON report and up to five in the con
 
 #### images-loaded-not-shown
 - **What it checks:** From the render's image-sizing probe, once the page settled: `<img>` elements that finished downloading but have no box on screen, `display: none` or `visibility: hidden`, such as closed tabs, later carousel slides and collapsed menus. Images of 2 px or less on a side (tracking pixels, spacers) are not counted, and images not loaded yet are neither shown nor counted. A file is counted once, and not at all when another `<img>` that loads with the page shows it; a copy with `loading="lazy"` more than 1250 px below the screen would not have loaded, so it does not excuse the hidden one. Any such image warns, and the message names the first. The details list up to ten of them (a `data:` image is counted but not listed, and a URL over 300 characters is shortened), with what they weighed (`sampleTransferBytes`, the bytes received) when the render's network ledger sized them. Not measured without a render, or when no image had loaded. Advisory
-- **Fix:** Give images that start hidden `loading="lazy"`, or add them when they are shown
+- **Fix:** Add images that start hidden when they are shown, or give those without it `loading="lazy"`. Where the listed ones have it already (`alreadyLazy`), the recommendation says so: a script hid them after they had loaded
 
 ---
 
@@ -1198,7 +1198,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Warn:** `datePublished`, a `<time datetime>`, and a `/20xx/` path disagree on the year. `dateModified` and a `<time>` marked as an update ("Updated May 25, 2022") are not compared, nor is a `<time>` that goes with a lower heading than the H1, such as the date of a related post. One source passes.
 
 #### content-hidden-text
-- **Warn:** 80 or more characters hidden by an inline style (`display:none`, `visibility:hidden`, `font-size:0`, a large negative `text-indent`). Text inside a `font-size:0` box that sets a size of its own is in view, and `opacity:0` alone is not counted: it is how a fade-in starts. Navigation, dialogs, tab and accordion panels, text a control on the page opens or an inline script shows or fills by its `id`, the choices of a filter or a form, and `sr-only` classes are ignored. Stylesheet-only hiding is not visible to this rule.
+- **Warn:** 80 or more characters hidden by an inline style (`display:none`, `visibility:hidden`, `font-size:0`, a large negative `text-indent`). Text inside a `font-size:0` box that sets a size of its own is in view, and `opacity:0` alone is not counted: it is how a fade-in starts. Navigation, dialogs, tab and accordion panels, text a control on the page opens or an inline script shows or fills by its `id`, text under an `x-show`, `v-show` or `ng-show` whose state another control names, boxes of one kind of which one is in view (a download for each system), the choices of a filter or a form, and `sr-only` classes are ignored. Stylesheet-only hiding is not visible to this rule.
 
 #### content-thin-vs-site
 - **Warn:** The page has fewer than half the median word count of the crawled pages of the same kind (article, product, or other) on its host, this page included, each page counted once whatever URLs redirect to it. When the first folder of its address (`/help/`) has four or more pages of that kind there and a median under that of its host or of the whole crawl, that median is used. The homepage, pages that list other pages, contact, demo, sign-in, lost-password and legal pages pass. An address under `/docs/` says nothing of a page's kind. Pages of kind other with no such section of their own are unlike each other: one is reported at a quarter of the median or less, and not measured between a quarter and half. With fewer than four pages of that kind on its host, or a median under 100 words, it passes. A single-page audit, or a crawl of fewer than four pages, is not measured.
@@ -1285,7 +1285,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 | `a11y-axe-landmarks` | Landmarks (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for landmarks: content outside landmarks, banner/contentinfo/main nesting and duplicates. Serious or critical fails |
 | `a11y-axe-keyboard` | Keyboard and Focus (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for keyboard and focus: scrollable regions and frames reachable by keyboard, nested interactive controls. Serious or critical fails |
 | `a11y-axe-tables` | Tables (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for tables: empty headers, invalid scope, duplicate captions. Serious or critical fails |
-| `a11y-axe-lists` | Lists (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for definition lists. Serious or critical fails |
+| `a11y-axe-lists` | Lists (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for definition lists, and for what stands directly inside a `ul` or `ol`. Serious or critical fails |
 | `a11y-axe-media` | Media and Motion (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for autoplaying audio, blink, marquee. Serious or critical fails; autoplaying audio warns |
 | `a11y-axe-frames` | Frames (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for frames: unique titles, testable content. Serious or critical fails; a title two frames share warns |
 | `a11y-axe-aria` | ARIA Validity (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for ARIA attributes and roles each element allows, required attributes, valid values. Serious or critical fails |
@@ -1302,7 +1302,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 | `a11y-input-image-alt` | Image Button Alt Text | 4 | fail | `<input type="image">` elements have alt text |
 | `a11y-label-name-mismatch` | Accessible Name Matches Visible Label | 3 | warn | aria-label contains the element visible text; a counter in an element of its own is not part of it |
 | `a11y-button-name` | Button Accessible Name | 6 | warn | Buttons and role=button controls have an accessible name; a submit, button or reset input is named by its `value`, and a submit or reset input without one by the browser's default label. A `<label>` with text names a `<button>` too. With a render, a name a script gave the button counts |
-| `a11y-autocomplete` | Autocomplete Tokens | 3 | warn | Email and tel inputs set the matching autocomplete token, needed where they ask for the visitor's own data |
+| `a11y-autocomplete` | Autocomplete Tokens | 3 | warn | Email and tel inputs set the matching autocomplete token, needed where they ask for the visitor's own data. A tel box for a code or a card number is left out: by its token (`one-time-code`, `cc-number`), its name, or room for one digit |
 | `a11y-xml-lang-mismatch` | lang and xml:lang Mismatch | 3 | warn | lang and xml:lang on html name the same language |
 | `a11y-aria-hidden-body` | aria-hidden on Document | 8 | fail | html and body are not aria-hidden |
 | `a11y-aria-required` | Required ARIA Structure | 4 | warn | Explicit ARIA widget roles have their required parent and child roles |
@@ -1328,6 +1328,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Follow the help link in each finding
 
 #### a11y-aria-labels
+- **What it checks:** The HTML as served, with the parts it streams in (`<div hidden id="S:0">`) where their script puts them.
 - **Fix:** Add `aria-label`, visible text content, or `title` to interactive elements (buttons, links, inputs).
 
 #### a11y-color-contrast
@@ -1361,7 +1362,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Use `<th scope="col">` for column headers, `<th scope="row">` for row headers.
 
 #### a11y-touch-targets
-- **What it checks:** With `--cwv --mobile` on a single page, the mobile render measures up to 400 visible links, buttons and controls as the phone displays them: one smaller than 24x24 CSS pixels whose 24-pixel circle touches another target fails (WCAG 2.2 SC 2.5.8, Level AA; a link inside a sentence is exempt, also when the sentence is split over several inline elements). A checkbox or radio button is measured with its label, which can be tapped too. What a closed `<details>` or an accordion item folded to no height holds is left out. In a crawl (`--phone-layout`) the open page is made narrower, and the transitions that starts, such as a desktop menu sliding away, get up to a second to end first. A page the phone shows zoomed out (no device-width viewport, or content wider than the screen on a viewport without `initial-scale=1`) has its targets measured at the size they appear, and the message says which cause. With `--cwv` alone (and in a crawl, which renders each page once), axe-core's `target-size` result on the laid-out page, judged as for `a11y-color-contrast`. Without a render, only what the page's own CSS proves: a link or button that its inline style, or a `<style>` rule for `a`, `button`, `.btn` or `role=button`, sizes under 24px with no padding warns. Otherwise not measured: an 18px icon usually sits in a larger padded link.
+- **What it checks:** With `--cwv --mobile` on a single page, the mobile render measures the visible links, buttons and controls (the first 5,000; the message counts what was left) as the phone displays them: one smaller than 24x24 CSS pixels whose 24-pixel circle touches another target fails (WCAG 2.2 SC 2.5.8, Level AA; a link inside a sentence is exempt, also when the sentence is split over several inline elements). A checkbox or radio button is measured with its label, which can be tapped too. What a closed `<details>` or an accordion item folded to no height holds is left out. In a crawl (`--phone-layout`) the open page is made narrower, and the transitions that starts, such as a desktop menu sliding away, get up to a second to end first. A page the phone shows zoomed out (no device-width viewport, or content wider than the screen on a viewport without `initial-scale=1`) has its targets measured at the size they appear, and the message says which cause. With `--cwv` alone (and in a crawl, which renders each page once), axe-core's `target-size` result on the laid-out page, judged as for `a11y-color-contrast`. Without a render, only what the page's own CSS proves: a link or button that its inline style, or a `<style>` rule for `a`, `button`, `.btn` or `role=button`, sizes under 24px with no padding warns. Otherwise not measured: an 18px icon usually sits in a larger padded link.
 - **Fix:** Ensure interactive elements are at least 44x44 CSS pixels (WCAG 2.5.5 Target Size, Level AAA). The Level AA minimum in WCAG 2.5.8 is 24x24.
 
 #### a11y-video-captions
@@ -1386,7 +1387,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Make IDs unique, especially any that ARIA or a label targets.
 
 #### a11y-empty-heading
-- **What it checks:** What a screen reader reads of each heading: its text without `aria-hidden` parts and characters that draw nothing, the alt of an image inside, or an ARIA label.
+- **What it checks:** What a screen reader reads of each heading: its text without `aria-hidden` parts and characters that draw nothing, the alt of an image inside, or an ARIA label. A part the page streams in (`<div hidden id="S:0">`) is read where its script puts it.
 - **Fix:** Give the heading text, or remove it. An image inside a heading needs non-empty `alt`.
 
 #### a11y-form-multiple-labels
@@ -1777,7 +1778,7 @@ Mobile-friendliness checks for font size, viewport, and responsive layout.
 - **Fix:** Add `max-width: 100%` to images, `overflow-x: auto` to tables, use responsive iframes. Give a scrolling box `position: relative` when absolutely positioned elements inside it, such as text for screen readers, escape it.
 
 #### mobile-interstitials
-- **What it checks:** An element that its inline style, or utility classes such as `fixed inset-0`, fix over the screen fails. A popup fixed on the page, a `<dialog open>`, a modal in its open state, or an inline script that opens a dialog as the page loads warns. With `--render` the page after its scripts ran is read too.
+- **What it checks:** An element that its inline style, or utility classes such as `fixed inset-0`, fix over the screen fails. A popup fixed on the page, a `<dialog open>`, a modal in its open state, or an inline script that opens a dialog as the page loads warns. A window whose `x-show`, `v-show` or `ng-show` state starts closed is not open; where the HTML does not say how it starts, a cloak (`x-cloak`) on it decides. With `--render` the page after its scripts ran is read too, and a window that is closed there is not reported.
 - **Skips:** Cookie consent, GDPR, age verification, login dialogs.
 - **Fix:** Remove popups covering main content. Use compact banners instead of full-screen overlays.
 

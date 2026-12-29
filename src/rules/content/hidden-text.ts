@@ -139,6 +139,75 @@ function isShownOnDemand($: CheerioAPI, el: Element): boolean {
   return byScript.has(id) || (byControl.get(id) ?? []).some((control) => !isInside(control));
 }
 
+/** The attributes by which Alpine, Vue and Angular show an element while something is true */
+const SHOWN_WHILE = ['x-show', 'v-show', 'ng-show', 'data-ng-show'];
+/** The attributes by which their controls act: `@click`, `x-on:click`, `v-on:change`, `ng-click`, `x-model` */
+const ACTS = /^(?:@|x-on:|v-on:|ng-(?:click|change|submit|mouse|focus|key)|data-ng-(?:click|change)|x-model|v-model|(?:data-)?ng-model$)/;
+/** Words of an expression that are the language's own */
+const NOT_STATE = new Set(['true', 'false', 'null', 'undefined', 'typeof', 'this', 'length']);
+
+/** Attributes that hold an expression, beside those: `:class`, `x-bind:class`, `ng-class` */
+const EXPRESSION = /^(?::|x-|v-|(?:data-)?ng-)/;
+
+/** The page's controls, each with the names its expressions speak of: `:class="{ active: sort === 'title' }"` beside its `@click` */
+const frameworkControls = oncePerDocument(($: CheerioAPI): ReadonlyArray<{ control: Element; names: ReadonlySet<string> }> =>
+  ($('*').toArray() as Element[])
+    .filter(({ attribs }) => Object.keys(attribs).some((name) => ACTS.test(name)))
+    .map((control) => ({ control, names: new Set(Object.entries(control.attribs).flatMap(([name, value]) => (ACTS.test(name) || EXPRESSION.test(name) ? stateNames(value) : []))) }))
+);
+
+/** The names an expression reads, its strings left out: `sort` in `sort === 'title'` */
+const stateNames = (expression: string): string[] =>
+  (expression.replace(/'[^']*'|"[^"]*"|`[^`]*`/g, ' ').match(/(?<![\w$.])[A-Za-z_$][\w$]*/g) ?? []).filter((name) => !NOT_STATE.has(name));
+
+/**
+ * Whether a framework shows the element once a control is used: it has a
+ * condition, `x-show="sort === 'title'"`, and a control outside it, in the
+ * same component where Alpine marks one, speaks of the same name. A condition nothing on the page can change shows nothing.
+ */
+function isShownByFramework($: CheerioAPI, el: Element): boolean {
+  const names = SHOWN_WHILE.flatMap((name) => stateNames(el.attribs[name] ?? ''));
+  if (names.length === 0) return false;
+  const components = el.attribs['x-show'] !== undefined && !names.includes('$store') ? $(el).parents('[x-data]').toArray() : undefined;
+  return frameworkControls($).some(
+    ({ control, names: spoken }) =>
+      names.some((name) => spoken.has(name)) &&
+      $(control).closest(el).length === 0 &&
+      (!components || components.some((component) => $(control).closest(component).length > 0))
+  );
+}
+
+/** The tags of an element's children, a run of the same one counted once: a heading and paragraphs are `h2 p` */
+const outline = ($: CheerioAPI, el: Element): string => {
+  const tags = $(el).children().toArray().map((child) => child.name);
+  return tags.filter((tag, at) => tag !== tags[at - 1]).join(' ');
+};
+
+/** What two class names have in common up to a `-` or `_`: `download` in `download-windows` and `download-unknown` */
+const stemOf = (el: Element): string => /^([a-z][a-z0-9]{2,})[-_]/i.exec(el.attribs['class']?.trim() ?? '')?.[1]?.toLowerCase() ?? '';
+
+/** How many times the text of the one in view a hidden alternative may have */
+const ALTERNATIVE_LENGTH = 4;
+
+/**
+ * Whether the element is one of several alternatives, of which a script shows
+ * the one that fits the visitor: a download box for each system. They stand
+ * side by side with names of one stem and the same parts under a heading, at
+ * least two are hidden, and one of about the same length is in view.
+ */
+function isAlternative($: CheerioAPI, el: Element, text: string): boolean {
+  const stem = stemOf(el);
+  const parts = outline($, el);
+  if (!stem || !/^h[1-6] /.test(parts)) return false;
+  const alike = ($(el).siblings(el.name).toArray() as Element[]).filter((other) => stemOf(other) === stem && outline($, other) === parts);
+  const isAway = (other: Element): boolean => REMOVED.test(styleOf(other)) || NO_SIZE.test(styleOf(other)) || 'hidden' in other.attribs;
+  const inView = alike.filter((other) => !isAway(other));
+  return (
+    alike.length > inView.length &&
+    inView.some((other) => text.length <= $(other).text().replace(/\s+/g, ' ').trim().length * ALTERNATIVE_LENGTH)
+  );
+}
+
 /** The text of a box that an inline style hides, without the parts that `font-size: 0` leaves in view because they set a size again */
 function hiddenCopy($: CheerioAPI, el: Element): string {
   const left = `${NOT_COPY}, ${CHOICES}`;
@@ -192,7 +261,7 @@ export const hiddenTextRule = defineRule({
 
       const text = hiddenCopy($, el).replace(/\s+/g, ' ').trim();
       if (text.length < MIN_CHARS) return;
-      if (isShownOnDemand($, el) || isFullTitle($, el, text)) return;
+      if (isShownOnDemand($, el) || isShownByFramework($, el) || isFullTitle($, el, text) || isAlternative($, el, text)) return;
       samples.push(text.slice(0, 120));
     });
 
@@ -208,7 +277,7 @@ export const hiddenTextRule = defineRule({
       {
         samples,
         recommendation:
-          'Remove text that is hidden from visitors. Screen-reader text should use a dedicated class such as sr-only, which this rule ignores.',
+          'Remove text that is hidden from visitors, unless a script on the page shows it. Screen-reader text should use a dedicated class such as sr-only, which this rule ignores.',
       }
     );
   },

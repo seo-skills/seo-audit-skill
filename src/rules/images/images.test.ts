@@ -67,6 +67,15 @@ describe('images-loaded-not-shown (advisory)', () => {
     expect(result.message).toBe(`1 image was downloaded but is not shown; first, ${long.slice(0, 300)}`);
   });
 
+  it('does not advise the attribute the images already have', async () => {
+    const advice = async (lazy?: number) =>
+      (await loadedNotShownRule.run(rendered({ images: [shown], loadedNotShown: 3, ...(lazy !== undefined && { loadedNotShownLazy: lazy }) }))).details?.['recommendation'];
+    expect(await advice()).toMatch(/^Give images that start hidden .* loading="lazy"/);
+    expect(await advice(3)).toMatch(/^Add images that start hidden .* All of these already have loading="lazy"/);
+    expect(await advice(3)).not.toContain('Give');
+    expect(await advice(1)).toMatch(/give those without it loading="lazy"\. 1 of these 3 already has it/);
+  });
+
   it('passes when every loaded image is shown', async () => {
     const result = await loadedNotShownRule.run(rendered({ images: [shown], loadedNotShown: 0, loadedNotShownSample: [] }));
     expect(result.status).toBe('pass');
@@ -142,15 +151,20 @@ describe('the image-sizing probe in a real browser', () => {
           `<div style="display:none"><img src="${image}#in-hidden-parent" alt="tab"></div>` +
           `<img src="${image}#invisible" style="visibility:hidden" alt="invisible">` +
           `<img src="${cdn}" style="display:none" alt="slide">` +
+          `<img id="filtered" loading="lazy" src="${image}#filtered" width="40" height="20" style="position:absolute;top:0" alt="card">` +
           `<img src="${pixel}" width="1" height="1" style="display:none" alt="">` +
           `<img src="${statistics}" style="display:none" alt="">`,
         { waitUntil: 'load' }
       );
+      // A filter that hides a lazy card once it has loaded
+      await page.waitForFunction("document.getElementById('filtered').naturalWidth > 0");
+      await page.evaluate("document.getElementById('filtered').style.display = 'none'");
       const result = readImageSizing(await page.evaluate(IMAGE_SIZING_PROBE.script as string));
       expect(result?.images).toHaveLength(1);
       // Where it is on the page, for images-lazy-loading
       expect(result!.images[0]!.top).toBeGreaterThan(result!.screenHeight!);
-      expect(result?.loadedNotShown).toBe(4);
+      expect(result?.loadedNotShown).toBe(5);
+      expect(result?.loadedNotShownLazy).toBe(1);
       // data: images are counted, not listed; a listed URL is whole, so it matches the network ledger
       expect(result?.loadedNotShownSample).toEqual([cdn]);
     } finally {

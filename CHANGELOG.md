@@ -2783,6 +2783,41 @@ scoring model stays 11.
   one recorded site).
 - `security-csp-xss` says that a report-only policy stops no script. It said such a policy
   "restricts scripts" (58 pages of one recorded site). The grade is unchanged.
+- `mobile-interstitials` reported windows that are closed when the page opens. It read a window from
+  the served HTML and did not see that `x-show`, `v-show` or `ng-show` keeps it closed until its state
+  changes, nor that the rendered page had it at `display: none`. A window whose state starts closed is
+  left out, also when only a cloak says so, and with a render a window closed there is not reported.
+  One whose state starts open, or that the render shows open, is still reported. On one live site
+  9 pages failed for 61 closed windows; none does now.
+- `content-hidden-text` reported text that the page shows: a list under `x-show`, `v-show` or
+  `ng-show` that a button brings up, and the boxes of which a script shows the one that fits the
+  visitor, such as a download for each system. The first is left out when another control names the
+  same state, the second when boxes of the same build stand side by side and one of about the same
+  length is in view. A condition nothing changes, a single hidden block and hidden text much longer
+  than the one in view are still reported. The advice no longer says to remove text that a script
+  shows. On 23 stored crawls 3 of 38 findings went, all three wrong.
+- `images-loaded-not-shown` advised `loading="lazy"` for images that have it. The render now counts
+  how many of the listed images are lazy already (`alreadyLazy`), and the recommendation for them is
+  the other half: add them to the page when they are shown, since a script hid them after they loaded.
+- `a11y-autocomplete` took every `type="tel"` box for a telephone number. The type is also used for
+  its number keys, on the one-digit boxes of a code sent by message and on card numbers, and the rule
+  asked for `autocomplete="tel"` there. A box is left out when its token says what else it takes
+  (`one-time-code`, `cc-number`, also a part of a number such as `tel-national`), when it holds one
+  digit, or when its name says code or card. On one live site 17 boxes on 3 pages are no longer
+  reported; 2 telephone boxes and 1 email box there still are.
+- The advice of `a11y-axe-lists` spoke of `dl`, `dt` and `dd` alone, while the rule also reports what
+  stands directly inside a `ul` or `ol`, such as a list in a list. It now covers both.
+- `a11y-touch-targets` measured the first 400 tap targets of a page and then said that all of them
+  were large enough. On a page with a long menu it never reached the footer. It now measures 5,000,
+  and past that the message says how many links and controls were not looked at. The sizes it asks for
+  are the same. In Chromium 2,800 targets take about 20 ms instead of 4. Pages with more than 400
+  targets can now fail, and the counts of others rise.
+- `a11y-empty-heading` and `a11y-aria-labels` skipped the content a page streams in. React's server
+  rendering sends it last, in a `<div hidden id="S:0">` that an inline script moves into place, and
+  the rules took it for hidden. They now read it where the script puts it, instead of the loading
+  markup there; a part no script places stays hidden. On one live site 3 pages whose render had failed
+  have an empty heading that was missed, and 1 page has 11 links without a name. On the 15 other
+  pages with an empty heading the count is the one axe-core gave for the rendered page.
 
 ### Security
 

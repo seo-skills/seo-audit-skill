@@ -1,6 +1,7 @@
 import { namedByChild } from './button-name.js';
 import { isOffPage, hiddenByClass, quoted, readText, visibleText } from './visible-text.js';
 import type { AuditContext } from '../../types.js';
+import { withStreamedParts } from '../../pages/streamed.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import type { Cheerio, CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
@@ -141,7 +142,7 @@ export const ariaLabelsRule = defineRule({
   category: 'a11y',
   weight: 10,
   run: (context: AuditContext) => {
-    const { $ } = context;
+    const $ = withStreamedParts(context.$);
 
     const missingLabels: MissingAriaLabel[] = [];
     const checkedCount = { total: 0 };

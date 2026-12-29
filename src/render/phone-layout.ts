@@ -49,8 +49,11 @@ const SENTENCE_LETTERS = 20;
 
 /** Visible text nodes sampled, in document order */
 const TEXT_SAMPLE = 400;
-/** Interactive elements measured */
-const TARGET_LIMIT = 400;
+/**
+ * Interactive elements measured, in document order. A menu alone can hold a
+ * thousand links, and the crowded ones are often in the footer after them.
+ */
+export const TARGET_LIMIT = 5000;
 /** Elements looked at for one wider than the viewport */
 const ELEMENT_LIMIT = 3000;
 
@@ -129,6 +132,8 @@ export function whyZoomedOut(zoom: number | undefined, width: ContentWidth | und
 export interface TapTargets {
   /** Visible interactive elements measured */
   checked: number;
+  /** Interactive elements left unmeasured once the limit was reached; absent when all were looked at */
+  notLookedAt?: number;
   /** Of those, smaller than 24x24 */
   undersized: number;
   /** Undersized and crowded: the ones that fail 2.5.8 */
@@ -315,8 +320,11 @@ export const TAP_TARGET_PROBE: RenderProbe = {
     return best;
   };
   const targets = [];
-  for (const el of document.querySelectorAll(selector)) {
+  const found = document.querySelectorAll(selector);
+  let lookedAt = 0;
+  for (const el of found) {
     if (targets.length >= ${TARGET_LIMIT}) break;
+    lookedAt++;
     if (el.disabled || el.closest('[inert]')) continue;
     const style = getComputedStyle(el);
     if (style.display === 'none' || style.visibility !== 'visible' || style.pointerEvents === 'none') continue;
@@ -336,17 +344,17 @@ export const TAP_TARGET_PROBE: RenderProbe = {
     targets.push({ el, box, own: shown(rect), small: box.width < MIN || box.height < MIN });
   }
   const distanceToBox = (x, y, box) => Math.hypot(Math.max(box.left - x, 0, x - box.right), Math.max(box.top - y, 0, y - box.bottom));
-  const out = { checked: targets.length, undersized: 0, crowded: 0, examples: [], zoom: Math.round(zoom * 1000) / 1000 };
+  const out = { checked: targets.length, ...(lookedAt < found.length && { notLookedAt: found.length - lookedAt }), undersized: 0, crowded: 0, examples: [], zoom: Math.round(zoom * 1000) / 1000 };
   for (const t of targets) {
     if (!t.small) continue;
     out.undersized++;
     const x = t.box.left + t.box.width / 2;
     const y = t.box.top + t.box.height / 2;
     const crowded = targets.some((o) => {
-      if (o === t || o.el.contains(t.el) || t.el.contains(o.el)) return false;
+      if (o === t) return false;
       // Its circle touches the other target, or the other's circle
-      if (distanceToBox(x, y, o.own) < MIN / 2) return true;
-      return o.small && Math.hypot(x - (o.own.left + o.own.width / 2), y - (o.own.top + o.own.height / 2)) < MIN;
+      const near = distanceToBox(x, y, o.own) < MIN / 2 || (o.small && Math.hypot(x - (o.own.left + o.own.width / 2), y - (o.own.top + o.own.height / 2)) < MIN);
+      return near && !o.el.contains(t.el) && !t.el.contains(o.el);
     });
     if (!crowded) continue;
     out.crowded++;

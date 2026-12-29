@@ -3,6 +3,8 @@ import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { isHidden, isOffScreen, styleValue } from './markup.js';
+import { quoted } from '../a11y/visible-text.js';
+import { CLOAK } from '../content/utils/text-extractor.js';
 import { agree, counted } from '../count.js';
 
 interface InterstitialIssue {
@@ -41,7 +43,56 @@ const OPEN_STATE = /(?:^|\s)(?:show|shown|in|open|opened|is-open|is-active|is-vi
 const OPENS_ON_LOAD =
   /(?:DOMContentLoaded|window\.onload|addEventListener\(\s*["']load["']|\)\.ready\(|\$\(\s*(?:function|\(\)\s*=>))[\s\S]{0,300}?\.?\b(?:showModal|showPopup|openPopup|openModal)\s*\(/;
 
-function overlaysIn($: CheerioAPI): { covering: InterstitialIssue[]; named: InterstitialIssue[] } {
+/** The attributes by which Alpine, Vue and Angular show an element while something is true */
+const SHOWN_WHILE = ['x-show', 'v-show', 'v-if', 'ng-show', 'data-ng-show', 'ng-if', 'data-ng-if'];
+
+/**
+ * Whether an element starts closed because its framework shows it on a
+ * condition that is false at first: `x-show="open"` under
+ * `x-data="{ open: false }"`. Where the first value is not in the HTML, a cloak
+ * on the element decides, since it is there to keep a closed window from
+ * flashing up. A cloak without a condition only waits for the script, and a
+ * first value of `true` opens the window with the page.
+ */
+function startsClosed($: CheerioAPI, el: Element): boolean {
+  const around = [el, ...$(el).parents().toArray()] as Element[];
+  return around.some((node, at) => {
+    const condition = SHOWN_WHILE.map((name) => node.attribs[name]).find((value) => value !== undefined);
+    if (condition === undefined) return false;
+    const [, not, name] = /^\s*(!?)\s*([\w$]+)\s*$/.exec(condition) ?? [];
+    const first = name ? firstValue($, around.slice(at), name) : undefined;
+    return first === undefined ? $(node).is(CLOAK) : first === (not === '!');
+  });
+}
+
+/** The value a component's state gives a name when the page opens, where the HTML says it; the nearest component decides */
+function firstValue($: CheerioAPI, around: Element[], name: string): boolean | undefined {
+  const own = name.replace(/\$/g, '\\$&');
+  const starts = new RegExp(`(?<![\\w$.])["']?${own}["']?\\s*:\\s*(true|false|!0|!1)(?![\\w$])`);
+  const opened = new RegExp(`(?<![\\w$])${own}\\s*=\\s*(?:true|!0)(?![\\w$])`);
+  for (const { attribs } of around) {
+    if (opened.test(attribs['x-init'] ?? attribs['ng-init'] ?? attribs['data-ng-init'] ?? '')) return true;
+    const state = attribs['x-data'];
+    if (state === undefined) continue;
+    // `x-data="promo()"` or `x-data="promo"`: the state is in the script that defines it
+    const component = /^\s*([\w$]+)\s*(?:\(|$)/.exec(state)?.[1];
+    const texts = component
+      ? $('script:not([src])').toArray().map((script) => $(script).text()).filter((code) => code.includes(component)).map((code) => code.slice(code.indexOf(component)))
+      : [state];
+    for (const text of texts) {
+      const value = starts.exec(text)?.[1];
+      if (value) return value === 'true' || value === '!0';
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The overlays a page opens with. `rendered$` is the page after its scripts
+ * ran, when `$` is its source: a window that is closed there does not cover
+ * the page, whatever the source leaves open for a script to close.
+ */
+function overlaysIn($: CheerioAPI, isSource: boolean, rendered$?: CheerioAPI): { covering: InterstitialIssue[]; named: InterstitialIssue[] } {
   const covering: InterstitialIssue[] = [];
   const named: InterstitialIssue[] = [];
 
@@ -50,6 +101,9 @@ function overlaysIn($: CheerioAPI): { covering: InterstitialIssue[]; named: Inte
     const { style = '', class: className = '', id = '' } = el.attribs;
     const names = `${className} ${id}`;
     if (ACCEPTED_NAME.test(names) || isHidden($, el) || isOffScreen($, el)) return;
+    if (isSource && startsClosed($, el)) return;
+    const drawn = rendered$ && id ? rendered$(`[id="${quoted(id)}"]`).get(0) : undefined;
+    if (rendered$ && drawn && isHidden(rendered$, drawn)) return;
 
     const fixed = styleValue(style, 'position').startsWith('fixed');
     const covers = fixed ? coversScreen(style) || fixedByClass(`fixed ${className}`) : fixedByClass(className);
@@ -86,8 +140,9 @@ function overlaysIn($: CheerioAPI): { covering: InterstitialIssue[]; named: Inte
  * Only what is on the screen by itself counts. An element that its inline
  * style or utility classes fix over the screen fails; a popup that is fixed or
  * open in the markup, or that an inline script opens as the page loads, warns.
+ * A window whose framework state starts closed is not open, cloaked or not.
  * With a render, the page after its scripts ran is read as well, so a popup
- * that a script inserted is seen. "Exit intent" and `mouseout` handlers are not
+ * that a script inserted is seen, and one that a script closed is not. "Exit intent" and `mouseout` handlers are not
  * evidence: most analytics and widget bundles have them, and a phone has no
  * mouse to leave with.
  */
@@ -98,10 +153,10 @@ export const interstitialsRule = defineRule({
   category: 'mobile',
   weight: 10,
   run: (context: AuditContext) => {
-    const source = overlaysIn(context.$);
     // The phone's own render when there is one, the desktop render otherwise
     const rendered$ = context.mobile$ ?? context.rendered$;
-    const rendered = rendered$ ? overlaysIn(rendered$) : { covering: [], named: [] };
+    const source = overlaysIn(context.$, true, rendered$);
+    const rendered = rendered$ ? overlaysIn(rendered$, false) : { covering: [], named: [] };
     const merge = (a: InterstitialIssue[], b: InterstitialIssue[]) => [
       ...a,
       ...b.filter((issue) => issue.type !== 'On-load popup' && !a.some((known) => known.element === issue.element)),

@@ -170,6 +170,14 @@ describe('a11y-touch-targets from the phone render', () => {
     expect(result.details).toMatchObject({ measured: 'phone-width render', crowded: 3 });
   });
 
+  it('says what it did not look at where the page has more targets than it measures', async () => {
+    const passed = await touchTargetsRule.run(phone({ tapTargets: { ...taps(0), checked: 5000, notLookedAt: 1200 } }));
+    expect(passed.message).toMatch(/^The first 5000 tap targets at a phone's width are .*; 1200 links and controls after them were not looked at$/);
+    expect(passed.details).toMatchObject({ checked: 5000, notLookedAt: 1200 });
+    expect((await touchTargetsRule.run(phone({ tapTargets: { ...taps(3), notLookedAt: 1 } }))).message).toMatch(/; 1 link or control after them was not looked at$/);
+    expect((await touchTargetsRule.run(phone({ tapTargets: taps(0) }))).message).toMatch(/^All 30 tap targets/);
+  });
+
   it('says when the targets are small because the phone shows the page zoomed out', async () => {
     const result = await touchTargetsRule.run(phone({ tapTargets: taps(2, 0.401), contentWidth: NO_VIEWPORT }));
     expect(result.status).toBe('fail');

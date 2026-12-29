@@ -2452,6 +2452,15 @@ scoring model stays 11.
   `dcz`); a file sent that way was listed as not compressed.
 - `images-loaded-not-shown` counts a file once, and not when another image that loads with
   the page shows it. The logo of a menu shown twice was called downloaded for nothing.
+- **The page's own text leaves out what is closed when the page opens**: a closed `<dialog>`,
+  a `popover`, a hidden window, banner or form, a cookie notice, a template under `v-cloak`
+  that no script has drawn, and the menu before the title of a page without `<main>`. They
+  were counted as content, and their headings as the page's. On 14 recorded sites 91 pages
+  are no longer told their headings repeat, 62 that a heading level is skipped, 97 that a
+  template shows and 97 that text is hidden. `content-word-count` now warns on 31 pages and
+  fails 361 that such text had lifted over its limits; 348 of those are lists on one site
+  whose closed filter window held 66 to 68 words. `a11y-form-labels` still counts these
+  fields in its total and asks no label of them (19 failures are warnings).
 
 ### Security
 

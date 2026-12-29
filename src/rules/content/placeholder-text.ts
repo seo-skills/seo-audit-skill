@@ -4,6 +4,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, fail, pass, warn } from '../define-rule.js';
 import { isDocumentationUrl } from './page-kind.js';
 import { GIVES_EXAMPLE } from './utils/example-words.js';
+import { CLOAK } from './utils/text-extractor.js';
 import { collectVisibleText } from './utils/visible-text.js';
 
 /** Template syntax that only makes sense before render. */
@@ -74,8 +75,11 @@ export const placeholderTextRule = defineRule({
     const notes: string[] = [];
     const examples: string[] = [];
 
-    const chunks = collectVisibleText(context.$);
-    const shown = chunks.some((chunk) => templateIn(chunk)) ? shownExamples(context.$) : new Set<string>();
+    // What a cloak hides in the source is on the page once a script has run, filled in or not
+    const { $, rendered$ } = context;
+    const pages = rendered$ && $(CLOAK).text().includes('{{') ? [$, rendered$] : [$];
+    const chunks = pages.flatMap((page) => collectVisibleText(page));
+    const shown = new Set(chunks.some((chunk) => templateIn(chunk)) ? pages.flatMap((page) => [...shownExamples(page)]) : []);
     const documentation = isDocumentationUrl(context.url);
     /** Documentation writes the form of an address this way */
     const isAddressPattern = (chunk: string): boolean => documentation && templateIn(chunk.replace(ADDRESS_PATTERN, ' ')) === undefined;

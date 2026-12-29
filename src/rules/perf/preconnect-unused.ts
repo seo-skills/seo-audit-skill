@@ -80,8 +80,8 @@ export const preconnectUnusedRule = defineRule({
     }
     return warn(
       'perf-preconnect-unused',
-      `${counted(unused.length, 'preconnect hint')} ${agree(unused.length, 'names', 'name')} an origin the page never requested: ${unused.join(', ')}`,
-      { ...details, unused }
+      `${counted(unused.length, 'preconnect hint')} ${agree(unused.length, 'names', 'name')} an origin the page did not request in this load: ${unused.join(', ')}`,
+      { ...details, unused, recommendation: 'Remove the hint if the pages that share this template show the same; one load can end before a late request, so a single page alone is no proof' }
     );
   },
 });

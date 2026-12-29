@@ -8,6 +8,7 @@ import {
   MIN_CACHE_LIFETIME_SECONDS,
   optsOutOfLongCaching,
   revalidatesEveryUse,
+  sameSite,
 } from '../../site/resources.js';
 import { agree, counted, every } from '../count.js';
 
@@ -26,6 +27,26 @@ function lifetimeLabel(asset: AssetInfo, seconds: number): string {
   if (/(?:^|,)\s*no-cache/i.test(cacheControl)) return 'no-cache';
   if (/max-age/i.test(cacheControl)) return `max-age=${seconds}s`;
   return `expires after ${seconds}s`;
+}
+
+/** Added to a page by Cloudflare on its way to the visitor, not by the site; `/cdn-cgi/image/` is the site's own picture, resized */
+function isAddedByCdn(url: string): boolean {
+  const { hostname, pathname } = new URL(url);
+  return /^\/cdn-cgi\/(?!image)/.test(pathname) || hostname === 'static.cloudflareinsights.com';
+}
+
+/** Whose the listed files are, where the site does not set their headers; empty when all are its own */
+function whoseTheyAre(urls: string[], pageUrl: string): { note: string; cdn: number; others: number } {
+  const known = urls.filter((url) => URL.canParse(url));
+  const cdn = known.filter(isAddedByCdn).length;
+  const others = known.filter((url) => !isAddedByCdn(url) && !sameSite(url, pageUrl)).length;
+  const parts = [
+    cdn > 0 && `${cdn} ${agree(cdn, 'is', 'are')} added by the CDN (Cloudflare)`,
+    others > 0 && `${others} ${agree(others, 'comes', 'come')} from another domain`,
+  ].filter(Boolean);
+  if (parts.length === 0) return { note: '', cdn, others };
+  const all = cdn + others === urls.length;
+  return { note: `; ${all ? 'none is a file of the site itself' : 'of these'}: ${parts.join(' and ')}, where ${agree(cdn + others, 'its', 'their')} owner sets the header`, cdn, others };
 }
 
 /**
@@ -102,10 +123,19 @@ export const assetCachePolicyRule = defineRule({
         hashed > 0
           ? `; ${hashed} of them ${agree(hashed, 'has', 'have')} a content hash in the name and ${agree(hashed, 'is', 'are')} still checked with the server on every use: send max-age=31536000, immutable`
           : '';
+      const owners = whoseTheyAre(offenders.map((o) => o.url), context.url);
       return warn(
         'perf-asset-cache-policy',
-        `${offenders.length} of ${counted(judged, 'static asset')} can be reused from cache for less than ${THRESHOLDS.minMaxAgeSeconds / DAY_SECONDS} days: ${listed.join(', ')}${suffix}${hashedNote}${optedOutNote}`,
-        { ...details, offenders: offenders.map((o) => o.url) }
+        `${offenders.length} of ${counted(judged, 'static asset')} can be reused from cache for less than ${THRESHOLDS.minMaxAgeSeconds / DAY_SECONDS} days: ${listed.join(', ')}${suffix}${owners.note}${hashedNote}${optedOutNote}`,
+        {
+          ...details,
+          offenders: offenders.map((o) => o.url),
+          ...(owners.cdn > 0 && { addedByCdnCount: owners.cdn }),
+          ...(owners.others > 0 && { otherDomainCount: owners.others }),
+          ...(owners.cdn + owners.others === offenders.length && {
+            recommendation: "Nothing to set on your own server: switch off the CDN feature that adds a file if you do not use it, and host another domain's file yourself only if its owner allows it.",
+          }),
+        }
       );
     }
 

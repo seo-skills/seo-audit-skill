@@ -101,7 +101,12 @@ export const cspRule = defineRule({
       return warn(
         'security-csp',
         `Content-Security-Policy is present but missing recommended directives: ${missingRecommended.join(', ')}`,
-        details
+        {
+          ...details,
+          recommendation: `Keep the policy you send and add ${missingRecommended.join(', ')} to it${
+            missingRecommended.includes('script-src') ? '; without script-src or default-src it does not limit scripts. A list that leaves out a host the page uses stops it, so send the new directives as Content-Security-Policy-Report-Only first' : ''
+          }`,
+        }
       );
     }
 

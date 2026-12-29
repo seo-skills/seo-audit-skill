@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { LISTED, imageMarkup, listed, responsiveTechniques } from './markup.js';
+import { LISTED, WORTH_CHANGING_BYTES, imageMarkup, listed, responsiveTechniques } from './markup.js';
 import { imageTarget, pageImages } from '../../site/image-checks.js';
 import { imageCheckFor } from './broken.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
@@ -22,7 +22,9 @@ function pixels(value: string | undefined): number | null {
  *
  * Warns when a large raster image has neither srcset nor a <picture>. Large
  * is 300px or more in either written dimension. An image that writes no size
- * is judged by its file: 100 KB or more is large. When no size is known the
+ * is judged by its file: 100 KB or more is large. One whose file the run knows
+ * to be under 8 KB is left out whatever it writes: a logo of 7 KB has nothing
+ * to save on a smaller screen. When no size is known the
  * rule does not call the image fine; it says it could not tell.
  */
 export const responsiveRule = defineRule({
@@ -60,13 +62,18 @@ export const responsiveRule = defineRule({
     // header or menu is a logo or an icon
     const markup = imageMarkup(context);
     const unsized: string[] = [];
+    // Read, never asked for: without the run's check the written size decides alone
+    const known = context.imageCheck && pageImages(context.imageCheck, images).stated;
+    let light = 0;
     for (const img of images) {
       const written = markup.get(img.src);
       if (/\.svg(?:$|[?#&])|^data:/i.test(img.src) || written?.responsive) continue;
       const width = pixels(img.width);
       const height = pixels(img.height);
       if ((width ?? 0) >= LARGE_PX || (height ?? 0) >= LARGE_PX) {
-        nonResponsiveImages.push({ src: img.src, width: img.width, height: img.height });
+        const bytes = known?.get(imageTarget(img.src) ?? img.src);
+        if (bytes !== undefined && bytes > 0 && bytes < WORTH_CHANGING_BYTES) light++;
+        else nonResponsiveImages.push({ src: img.src, width: img.width, height: img.height });
       } else if (width === null && height === null && !written?.inChrome && !unsized.includes(img.src)) {
         unsized.push(img.src);
       }
@@ -108,6 +115,7 @@ export const responsiveRule = defineRule({
           imagesWithSrcset,
           imagesWithSizes,
           sourceElements,
+          ...(light > 0 && { tooLightToMatter: light }),
         }
       );
     }

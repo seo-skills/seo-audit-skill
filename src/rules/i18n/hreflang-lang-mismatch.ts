@@ -2,6 +2,11 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
+/** Bokmål (`nb`) and Nynorsk (`nn`) are both Norwegian (`no`), and not each other */
+const NORWEGIAN = new Set(['nb', 'nn']);
+const sameLanguage = (a: string, b: string): boolean =>
+  a === b || (a === 'no' && NORWEGIAN.has(b)) || (b === 'no' && NORWEGIAN.has(a));
+
 /**
  * Rule: Hreflang Lang Mismatch
  *
@@ -101,7 +106,7 @@ export const hreflangLangMismatchRule = defineRule({
     const langPrimary = htmlLang.split('-')[0];
     const hreflangPrimary = selfReferenceHreflang.split('-')[0];
 
-    if (langPrimary === hreflangPrimary) {
+    if (sameLanguage(langPrimary, hreflangPrimary)) {
       return pass(
         'i18n-hreflang-lang-mismatch',
         `HTML lang "${htmlLang}" matches hreflang self-reference "${selfReferenceHreflang}"`,

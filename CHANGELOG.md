@@ -2496,6 +2496,10 @@ scoring model stays 11.
 - `images-filename-quality` accepts a screenshot whose name says what it shows
   (`screenshot-editor.png`) and does not judge an address that ends without a file name (11
   recorded pages). The names a phone or a Mac gives a screenshot are still reported.
+- `htmlval-base-url` accepts a `<base>` that sets only a `target`, as HTML does.
+- `i18n-hreflang-lang-mismatch` takes `no` for the language of `nb` and `nn`.
+- `js-document-write` reads scripts that run, not JSON, templates or comments, and
+  `js-description-modified` does not call a change of spaces a change.
 
 ### Security
 

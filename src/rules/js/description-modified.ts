@@ -3,6 +3,8 @@ import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { renderedAnotherPage } from './utils/refresh-page.js';
 import { compareAttribute } from './utils/compare-dom.js';
 
+const singleSpaced = (text: string | null | undefined): string => (text ?? '').replace(/\s+/g, ' ').trim();
+
 /**
  * Rule: Meta Description Changed After Rendering
  *
@@ -52,7 +54,8 @@ export const descriptionModifiedRule = defineRule({
       );
     }
 
-    if (comparison.differs) {
+    // A line break or a double space more is the same text in a snippet
+    if (singleSpaced(comparison.rawValue) !== singleSpaced(comparison.renderedValue)) {
       return warn(
         'js-description-modified',
         'Meta description was modified by JavaScript execution',

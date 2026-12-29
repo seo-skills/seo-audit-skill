@@ -28,32 +28,9 @@ export interface IndexabilityInput {
  */
 const VALUED_DIRECTIVES = new Set(['max-snippet', 'max-image-preview', 'max-video-preview', 'unavailable_after']);
 
-/**
- * The robots directives Google follows for this page.
- *
- * Reads the `robots` and `googlebot` meta tags, and the X-Robots-Tag header.
- * A header segment prefixed with a crawler name applies to that crawler, and
- * so do the segments after it: in `bingbot: nofollow, noindex` both
- * directives are Bing's. Only unprefixed and `googlebot:` directives count.
- */
-export function googleRobotsDirectives({ $, headers }: Pick<IndexabilityInput, '$' | 'headers'>): string[] {
-  const tokens: string[] = [];
-
-  $('meta[name="robots" i], meta[name="googlebot" i]').each((_, el) => {
-    tokens.push(...parseRobotsDirectives($(el).attr('content') ?? ''));
-  });
-
-  tokens.push(...googleHeaderDirectives(headers['x-robots-tag']));
-  return tokens;
-}
-
-/**
- * The directives an X-Robots-Tag header value gives Google, read as
- * `googleRobotsDirectives` reads them: the unprefixed segments and those
- * after `googlebot:`. For a response whose body was never read.
- */
-export function googleHeaderDirectives(header: string | undefined): string[] {
-  const tokens: string[] = [];
+/** The parts of an X-Robots-Tag header value that speak to Google: the unprefixed segments and those after `googlebot:` */
+function googleHeaderSegments(header: string | undefined): string[] {
+  const applicable: string[] = [];
   let agent: string | null = null; // null: the directive applies to every crawler
   for (const segment of (header ?? '').split(',')) {
     let directive = segment;
@@ -62,11 +39,37 @@ export function googleHeaderDirectives(header: string | undefined): string[] {
       agent = prefixed[1].toLowerCase();
       directive = prefixed[2];
     }
-    if (agent === null || agent === 'googlebot') {
-      tokens.push(...parseRobotsDirectives(directive));
-    }
+    if (agent === null || agent === 'googlebot') applicable.push(directive);
   }
-  return tokens;
+  return applicable;
+}
+
+/**
+ * The robots directives Google follows for this page.
+ *
+ * Reads the `robots` and `googlebot` meta tags, every one of them, and the
+ * X-Robots-Tag header. A header segment prefixed with a crawler name applies to
+ * that crawler, and so do the segments after it: in `bingbot: nofollow, noindex`
+ * both directives are Bing's. Only unprefixed and `googlebot:` directives count.
+ */
+export function googleRobotsDirectives(page: Pick<IndexabilityInput, '$' | 'headers'>): string[] {
+  return googleRobotsText(page).flatMap(({ text }) => parseRobotsDirectives(text));
+}
+
+/**
+ * The directives an X-Robots-Tag header value gives Google, read as
+ * `googleRobotsDirectives` reads them. For a response whose body was never read.
+ */
+export function googleHeaderDirectives(header: string | undefined): string[] {
+  return googleHeaderSegments(header).flatMap(parseRobotsDirectives);
+}
+
+/** Robots directives as one place wrote them */
+export interface RobotsText {
+  source: 'meta' | 'header';
+  /** The tag's name, for a message */
+  tag?: 'robots' | 'googlebot';
+  text: string;
 }
 
 /**
@@ -75,33 +78,34 @@ export function googleHeaderDirectives(header: string | undefined): string[] {
  *
  * For directives whose value can hold a comma (an `unavailable_after` date
  * such as `Fri, 25 Jun 2026 15:00:00 PST`), which `googleRobotsDirectives`
- * would cut in two.
+ * would cut in two, and for a rule that names the place.
  */
-export function googleRobotsText({ $, headers }: Pick<IndexabilityInput, '$' | 'headers'>): Array<{ source: 'meta' | 'header'; text: string }> {
-  const out: Array<{ source: 'meta' | 'header'; text: string }> = [];
+export function googleRobotsText({ $, headers }: Pick<IndexabilityInput, '$' | 'headers'>): RobotsText[] {
+  const out: RobotsText[] = [];
   $('meta[name="robots" i], meta[name="googlebot" i]').each((_, el) => {
-    out.push({ source: 'meta', text: $(el).attr('content') ?? '' });
+    const tag = ($(el).attr('name') ?? '').toLowerCase() === 'googlebot' ? 'googlebot' : 'robots';
+    out.push({ source: 'meta', tag, text: $(el).attr('content') ?? '' });
   });
 
-  const applicable: string[] = [];
-  let agent: string | null = null;
-  for (const segment of (headers['x-robots-tag'] ?? '').split(',')) {
-    let directive = segment;
-    const prefixed = /^\s*([a-z][a-z0-9_-]*)\s*:(.*)$/i.exec(segment);
-    if (prefixed && !VALUED_DIRECTIVES.has(prefixed[1].toLowerCase())) {
-      agent = prefixed[1].toLowerCase();
-      directive = prefixed[2];
-    }
-    if (agent === null || agent === 'googlebot') applicable.push(directive);
-  }
-  if (applicable.join('').trim()) out.push({ source: 'header', text: applicable.join(',') });
+  const text = googleHeaderSegments(headers['x-robots-tag']).join(',');
+  if (text.replaceAll(',', '').trim()) out.push({ source: 'header', text });
   return out;
+}
+
+/** What `noindex` is written as: `none` is `noindex, nofollow` in one word */
+const saysNoindex = (directives: string[]): boolean => directives.includes('noindex') || directives.includes('none');
+
+/** The places that tell Google not to index the page, each once, as a finding names them; empty when none does */
+export function noindexSources(page: Pick<IndexabilityInput, '$' | 'headers'>): string[] {
+  const places = googleRobotsText(page)
+    .filter(({ text }) => saysNoindex(parseRobotsDirectives(text)))
+    .map(({ tag }) => (tag === undefined ? 'X-Robots-Tag header' : `meta[name="${tag}" i]`));
+  return [...new Set(places)];
 }
 
 /** Whether Google is told not to index the page */
 export function isNoindex(page: Pick<IndexabilityInput, '$' | 'headers'>): boolean {
-  const tokens = googleRobotsDirectives(page);
-  return tokens.includes('noindex') || tokens.includes('none');
+  return saysNoindex(googleRobotsDirectives(page));
 }
 
 /** Whether Google is told not to follow the page's links */

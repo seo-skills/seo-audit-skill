@@ -1,35 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
-
-/**
- * Check if page has a noindex directive via meta tags or headers
- */
-function hasNoindex($: AuditContext['$'], headers: Record<string, string>): {
-  isNoindexed: boolean;
-  sources: string[];
-} {
-  const sources: string[] = [];
-
-  // Check meta robots
-  const robotsMeta = $('meta[name="robots" i]').attr('content') || '';
-  if (/noindex/i.test(robotsMeta)) {
-    sources.push('meta[name="robots" i]');
-  }
-
-  // Check googlebot meta
-  const googlebotMeta = $('meta[name="googlebot" i]').attr('content') || '';
-  if (/noindex/i.test(googlebotMeta)) {
-    sources.push('meta[name="googlebot" i]');
-  }
-
-  // Check X-Robots-Tag header
-  const xRobotsTag = headers['x-robots-tag'] || headers['X-Robots-Tag'] || '';
-  if (/noindex/i.test(xRobotsTag)) {
-    sources.push('X-Robots-Tag header');
-  }
-
-  return { isNoindexed: sources.length > 0, sources };
-}
+import { noindexSources } from '../../pages/indexability.js';
 
 /**
  * Rule: Pagination Noindex Check
@@ -46,7 +17,7 @@ export const paginationNoindexRule = defineRule({
   category: 'crawl',
   weight: 6,
   run: async (context: AuditContext) => {
-    const { $, headers } = context;
+    const { $ } = context;
 
     const nextLink = $('link[rel="next"]').attr('href');
     const prevLink = $('link[rel="prev"]').attr('href');
@@ -61,7 +32,8 @@ export const paginationNoindexRule = defineRule({
       );
     }
 
-    const { isNoindexed, sources } = hasNoindex($, headers);
+    const sources = noindexSources(context);
+    const isNoindexed = sources.length > 0;
 
     const details = {
       isPaginated: true,

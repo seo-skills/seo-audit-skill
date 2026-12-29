@@ -4,7 +4,7 @@ import { namedSitemaps, readSitemap } from '../sitemap-text.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
 import { robotsTxtUrlOf } from '../../crawler/robots.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
-import { googleHeaderDirectives } from '../../pages/indexability.js';
+import { googleHeaderDirectives, isNoindex } from '../../pages/indexability.js';
 import { checksCutShort } from '../../crawler/sitemap-checks.js';
 import { siteAddress } from '../../site/address-scheme.js';
 import { counted } from '../count.js';
@@ -44,31 +44,6 @@ function normalizeUrl(url: string, home: string): string {
 }
 
 /**
- * Check if page has noindex directive
- */
-function hasNoindex($: AuditContext['$'], headers: Record<string, string>): boolean {
-  // Check meta robots
-  const robotsMeta = $('meta[name="robots" i]').attr('content') || '';
-  if (/noindex/i.test(robotsMeta)) {
-    return true;
-  }
-
-  // Check googlebot meta
-  const googlebotMeta = $('meta[name="googlebot" i]').attr('content') || '';
-  if (/noindex/i.test(googlebotMeta)) {
-    return true;
-  }
-
-  // Check X-Robots-Tag header
-  const xRobotsTag = headers['x-robots-tag'] || headers['X-Robots-Tag'] || '';
-  if (/noindex/i.test(xRobotsTag)) {
-    return true;
-  }
-
-  return false;
-}
-
-/**
  * Extracts URLs from sitemap XML content
  */
 function extractUrlsFromSitemap(content: string): string[] {
@@ -99,12 +74,11 @@ function isSitemapIndex(content: string): boolean {
  * The page's own verdict: is this page noindex, and does the sitemap list it?
  */
 async function judgePage(context: AuditContext): Promise<RuleResult> {
-  const { $, headers } = context;
   // The noindex is the served page's, so the sitemap entry to look for is its URL
   const url = finalUrlOf(context);
 
   // First check if current page is noindexed
-  const isNoindexed = hasNoindex($, headers);
+  const isNoindexed = isNoindex(context);
 
   // If page is not noindexed, this rule passes (no conflict possible)
   if (!isNoindexed) {

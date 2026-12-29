@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isNoindex } from '../../pages/indexability.js';
 import { counted } from '../count.js';
 import { isVisitorUrl } from '../visitor-url.js';
 
@@ -29,31 +30,6 @@ const RICH_RESULT_TYPES = [
   'MusicAlbum',
   'Dataset',
 ];
-
-/**
- * Check if page has noindex directive
- */
-function hasNoindex($: AuditContext['$'], headers: Record<string, string>): boolean {
-  // Check meta robots
-  const robotsMeta = $('meta[name="robots" i]').attr('content') || '';
-  if (/noindex/i.test(robotsMeta)) {
-    return true;
-  }
-
-  // Check googlebot meta
-  const googlebotMeta = $('meta[name="googlebot" i]').attr('content') || '';
-  if (/noindex/i.test(googlebotMeta)) {
-    return true;
-  }
-
-  // Check X-Robots-Tag header
-  const xRobotsTag = headers['x-robots-tag'] || headers['X-Robots-Tag'] || '';
-  if (/noindex/i.test(xRobotsTag)) {
-    return true;
-  }
-
-  return false;
-}
 
 /**
  * Extract schema types from JSON-LD
@@ -105,9 +81,9 @@ export const schemaNoindexConflictRule = defineRule({
   category: 'crawl',
   weight: 15,
   run: async (context: AuditContext) => {
-    const { $, headers } = context;
+    const { $ } = context;
 
-    const isNoindexed = hasNoindex($, headers);
+    const isNoindexed = isNoindex(context);
     const schemaTypes = extractSchemaTypes($);
 
     // Filter to only rich result types

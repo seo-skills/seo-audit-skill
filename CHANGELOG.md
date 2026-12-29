@@ -2485,6 +2485,11 @@ scoring model stays 11.
 - `url-parameters` called `type[]=a&type[]=b` malformed, which works. It says that the URL
   repeats a parameter, of which a search engine may read only one value; "malformed" is kept for
   a second `?`. The verdict is the same.
+- Six rules read `noindex` with a pattern of their own: `core-canonical-to-noindex`,
+  `crawl-noindex-in-sitemap`, `crawl-pagination-noindex`, `crawl-schema-noindex-conflict`,
+  `crawl-indexability-conflict` and `i18n-hreflang-to-noindex`. They missed `content="none"` and
+  a second robots tag, and took `X-Robots-Tag: otherbot: noindex` for Google's. All of them, and
+  `core-nosnippet`, now read the directives the way the crawl does.
 
 ### Security
 

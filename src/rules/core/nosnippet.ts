@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { googleRobotsText } from '../../pages/indexability.js';
 
 /**
  * Rule: Detect nosnippet directive that blocks search engine snippets
@@ -24,58 +25,20 @@ export const nosnippetRule = defineRule({
   category: 'core',
   weight: 7,
   run: async (context: AuditContext) => {
-    const { $, headers } = context;
-
     const issues: string[] = [];
     const directives: string[] = [];
 
-    // Check meta robots tags
-    const robotsMeta = $('meta[name="robots" i]');
-    robotsMeta.each((_, el) => {
-      const content = $(el).attr('content')?.toLowerCase() || '';
-      directives.push(content);
+    // What the page tells Google; a directive for another crawler is not Google's
+    for (const { tag, text } of googleRobotsText(context)) {
+      const content = text.toLowerCase().trim();
+      const place = tag === undefined ? 'X-Robots-Tag header' : `Meta ${tag}`;
+      directives.push(tag === undefined ? `X-Robots-Tag: ${text.trim()}` : tag === 'googlebot' ? `googlebot: ${content}` : content);
 
-      if (content.includes('nosnippet')) {
-        issues.push('Meta robots contains "nosnippet"');
-      }
+      if (content.includes('nosnippet')) issues.push(`${place} contains "nosnippet"`);
 
       // max-snippet:0 blocks snippets; -1 means no limit
       const zero = zeroSnippet(content);
-      if (zero !== null) {
-        issues.push(`Meta robots contains "max-snippet:${zero}" (blocks snippets)`);
-      }
-    });
-
-    // Check googlebot-specific meta tag
-    const googlebotMeta = $('meta[name="googlebot" i]');
-    googlebotMeta.each((_, el) => {
-      const content = $(el).attr('content')?.toLowerCase() || '';
-      directives.push(`googlebot: ${content}`);
-
-      if (content.includes('nosnippet')) {
-        issues.push('Meta googlebot contains "nosnippet"');
-      }
-
-      const zero = zeroSnippet(content);
-      if (zero !== null) {
-        issues.push(`Meta googlebot contains "max-snippet:${zero}" (blocks snippets)`);
-      }
-    });
-
-    // Check X-Robots-Tag header
-    const xRobotsTag = headers['x-robots-tag'] || headers['X-Robots-Tag'] || '';
-    if (xRobotsTag) {
-      const lowerTag = xRobotsTag.toLowerCase();
-      directives.push(`X-Robots-Tag: ${xRobotsTag}`);
-
-      if (lowerTag.includes('nosnippet')) {
-        issues.push('X-Robots-Tag header contains "nosnippet"');
-      }
-
-      const zero = zeroSnippet(lowerTag);
-      if (zero !== null) {
-        issues.push(`X-Robots-Tag header contains "max-snippet:${zero}" (blocks snippets)`);
-      }
+      if (zero !== null) issues.push(`${place} contains "max-snippet:${zero}" (blocks snippets)`);
     }
 
     if (issues.length > 0) {

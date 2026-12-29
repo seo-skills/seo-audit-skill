@@ -169,7 +169,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Fix:** Use HTML canonical only; reserve Link header for non-HTML resources (PDFs)
 
 #### core-nosnippet
-- **Detects:** `nosnippet`, `max-snippet:0` in robots and googlebot meta tags and the X-Robots-Tag header. `max-snippet:-1` means no limit and passes.
+- **Detects:** `nosnippet`, `max-snippet:0` in robots and googlebot meta tags and the X-Robots-Tag header. `max-snippet:-1` means no limit and passes. A directive the header addresses to another crawler (`otherbot: nosnippet`) is not Google's and is left alone.
 - **Fix:** Remove nosnippet unless needed for sensitive content
 
 #### core-robots-meta
@@ -881,7 +881,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** Remove cross-domain URLs from the sitemap. Every URL must be on the host the site is served on, not on the `www.` or bare form that redirects to it, and under the scheme the site is served on.
 
 #### crawl-noindex-in-sitemap
-- **What it checks:** Applies only to a page with noindex (the `robots` or `googlebot` meta tag, or X-Robots-Tag). It reads the sitemap robots.txt names, or `/sitemap.xml` when it names none or that one is not there, and at most the first 3 sitemaps of an index. Fails when the page is listed; not measured when there is no sitemap, or none of its files could be read. In a crawl it also reads the sitemap URLs the crawl did not reach but checked (`check_sitemap_urls`): their page was never downloaded, so only the first response's `X-Robots-Tag` counts, when the answer was a 2xx and the header says `noindex` or `none` for every crawler or for `googlebot`. Such a URL has no page of its own, so it fails the rule on every page of the crawl, with the URLs in `details.sitemapOnly`. When the time limit, or a host the crawl gave up on, stopped those checks short and nothing failed, the rule is not measured (`could-not-verify`); with the checks off, each page is judged alone
+- **What it checks:** Applies only to a page with noindex, read as Google reads it: any `robots` or `googlebot` meta tag, or an X-Robots-Tag that names no crawler or `googlebot`; `none` counts. `core-canonical-to-noindex`, `crawl-pagination-noindex`, `crawl-schema-noindex-conflict`, `crawl-indexability-conflict` and `i18n-hreflang-to-noindex` read it the same way. It reads the sitemap robots.txt names, or `/sitemap.xml` when it names none or that one is not there, and at most the first 3 sitemaps of an index. Fails when the page is listed; not measured when there is no sitemap, or none of its files could be read. In a crawl it also reads the sitemap URLs the crawl did not reach but checked (`check_sitemap_urls`): their page was never downloaded, so only the first response's `X-Robots-Tag` counts, when the answer was a 2xx and the header says `noindex` or `none` for every crawler or for `googlebot`. Such a URL has no page of its own, so it fails the rule on every page of the crawl, with the URLs in `details.sitemapOnly`. When the time limit, or a host the crawl gave up on, stopped those checks short and nothing failed, the rule is not measured (`could-not-verify`); with the checks off, each page is judged alone
 - **Fix:** Either remove the page from the sitemap or remove the noindex directive.
 
 #### crawl-indexability-conflict

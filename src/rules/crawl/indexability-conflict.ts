@@ -3,6 +3,7 @@ import { defineRule, pass, warn } from '../define-rule.js';
 import { RobotsMatcher } from '../../crawler/robots.js';
 import { readRobotsTxt } from '../../crawler/robots.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { noindexSources as noindexSourcesOf } from '../../pages/indexability.js';
 
 /**
  * Get path from URL
@@ -13,36 +14,6 @@ function getPath(url: string): string {
   } catch {
     return '/';
   }
-}
-
-/**
- * Check if page has noindex directive
- */
-function getNoindexDirectives(
-  $: AuditContext['$'],
-  headers: Record<string, string>
-): string[] {
-  const sources: string[] = [];
-
-  // Check meta robots
-  const robotsMeta = $('meta[name="robots" i]').attr('content') || '';
-  if (/noindex/i.test(robotsMeta)) {
-    sources.push('meta[name="robots" i]');
-  }
-
-  // Check googlebot meta
-  const googlebotMeta = $('meta[name="googlebot" i]').attr('content') || '';
-  if (/noindex/i.test(googlebotMeta)) {
-    sources.push('meta[name="googlebot" i]');
-  }
-
-  // Check X-Robots-Tag header
-  const xRobotsTag = headers['x-robots-tag'] || headers['X-Robots-Tag'] || '';
-  if (/noindex/i.test(xRobotsTag)) {
-    sources.push('X-Robots-Tag header');
-  }
-
-  return sources;
 }
 
 /**
@@ -58,12 +29,11 @@ export const indexabilityConflictRule = defineRule({
   category: 'crawl',
   weight: 15,
   run: async (context: AuditContext) => {
-    const { $, headers } = context;
     // robots.txt is judged for the URL that served the page
     const url = finalUrlOf(context);
 
     // Get noindex sources
-    const noindexSources = getNoindexDirectives($, headers);
+    const noindexSources = noindexSourcesOf(context);
     const hasNoindex = noindexSources.length > 0;
 
     // Fetch and parse robots.txt

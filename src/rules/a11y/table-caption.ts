@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { agree, counted, every } from '../count.js';
+import { isPagerTable } from './pager-table.js';
 import { quoted, visibleText } from './visible-text.js';
 
 /**
@@ -26,7 +27,7 @@ export const tableCaptionRule = defineRule({
     $('table').each((_, el) => {
       const $table = $(el);
       // Layout tables carry no data semantics and need no caption.
-      if ($table.attr('role') === 'presentation' || $table.attr('role') === 'none') return;
+      if ($table.attr('role') === 'presentation' || $table.attr('role') === 'none' || isPagerTable($table)) return;
 
       const rows = $table.find('tr').length;
       const cols = $table.find('tr').first().children().length;

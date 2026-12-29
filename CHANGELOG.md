@@ -2465,6 +2465,8 @@ scoring model stays 11.
   by the width of their own letters, which are narrower than the average they were given.
   On an Arabic site 34 titles and 18 descriptions were reported as too long, or as worse than
   they are.
+- `a11y-table-headers` and `a11y-table-caption` leave out a table that lays out navigation
+  (previous, up, next). It was asked for headers and a caption on 22 recorded pages.
 
 ### Security
 

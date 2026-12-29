@@ -32,7 +32,7 @@ export function withoutAgreement(message: string): string {
     .replace(/\bthem\b/g, 'it')
     .replace(/\btheir\b/g, 'its')
     .replace(/\bthese\b/g, 'this')
-    .replace(/(?<=[A-Za-z]{2})ies\b/g, 'y')
+    .replace(/(?<=[A-Za-z]{2})(?<!\bcook)ies\b/g, 'y')
     .replace(/(?<=ss|ch|x)es\b/g, '')
     .replace(/(?<=[A-Za-z]{2})(?<!s)s\b/g, '');
 }

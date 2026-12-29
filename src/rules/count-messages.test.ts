@@ -56,6 +56,10 @@ describe('crawl-sitemap-non-200 says what it found, and no zeros', () => {
 });
 
 describe('counts in messages', () => {
+  it('takes "cookies" for more than one cookie', () => {
+    expect(normalizeMessage('2 cookies have no SameSite attribute')).toBe(normalizeMessage('1 cookie has no SameSite attribute'));
+  });
+
   it('counts one as one', () => {
     expect([counted(0, 'link'), counted(1, 'link'), counted(2, 'entry', 'entries')]).toEqual(['0 links', '1 link', '2 entries']);
     expect([every(1, 'link'), every(3, 'link')]).toEqual(['The 1 link', 'All 3 links']);

@@ -43,6 +43,13 @@ The `package.json` serves **both** the npm CLI package and the Electron desktop 
 
 Published as `@seomator/seo-audit` on npm. Current version: **9.0.0**.
 
+### Version Numbers
+
+**After 9.0.0, stay on 9.x**: new features and rules go out as 9.1.0, 9.2.0, and
+fixes as 9.1.1. Never raise the major version on your own, even for a change that
+looks breaking: keep the old behaviour working or ask first. 10.0.0 needs the
+maintainers' explicit decision. The same rule for a release: `docs/RELEASING.md`.
+
 ### better-sqlite3 Native Module ABI
 
 `better-sqlite3` is a C++ addon compiled against a specific Node.js ABI. Electron and CLI/Node.js use different ABIs:

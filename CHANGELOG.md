@@ -2452,6 +2452,11 @@ scoring model stays 11.
   `dcz`); a file sent that way was listed as not compressed.
 - `images-loaded-not-shown` counts a file once, and not when another image that loads with
   the page shows it. The logo of a menu shown twice was called downloaded for nothing.
+- `legal-cookie-consent` said a page had no cookie banner when the render was read before the
+  banner came. Now a script of the page that names one leaves the page not measured, with the
+  name and the file; so do scripts that could not be read. Without a render, a page whose
+  scripts may add a banner is not measured whether or not its HTML loads a tracker. On one
+  live site 478 of 696 warnings were such pages, and the 218 pages without a banner keep theirs.
 
 ### Security
 

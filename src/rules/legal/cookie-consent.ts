@@ -1,10 +1,13 @@
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import type { AuditContext, RuleResult } from '../../types.js';
+import { CONSENT_SERVICES } from '../../pages/consent-code.js';
 import { defineRule, notMeasured } from '../define-rule.js';
 import { COOKIE_SETTINGS_TEXT, everyLanguage } from '../local-phrases.js';
 import { foldAccents } from '../eeat/fold-accents.js';
 import { REPLIES } from '../eeat/page-elements.js';
+
+const ID = 'legal-cookie-consent';
 
 /**
  * Cookie consent detection patterns
@@ -67,26 +70,7 @@ const CONSENT_PATTERNS = {
     ...everyLanguage(COOKIE_SETTINGS_TEXT),
   ],
   // Script sources
-  scripts: [
-    'cookieyes.com',
-    'onetrust.com',
-    'cookiebot.com',
-    'cookie-script.com',
-    'termly.io',
-    'quantcast.com',
-    'trustarc.com',
-    'iubenda.com',
-    'osano.com',
-    'civiccomputing.com',
-    'usercentrics.eu',
-    'privacy-center.org',
-    'consentmanager.net',
-    'cookiehub.net',
-    'cookieinformation.com',
-    'cookiefirst.com',
-    'axept.io',
-    'efilli.com',
-  ],
+  scripts: CONSENT_SERVICES,
 };
 
 /** Longest text of a control; a sentence of an article that is a link says nothing of a banner */
@@ -150,6 +134,37 @@ function mayAddBanner($: CheerioAPI): boolean {
 }
 
 /**
+ * Not measured, when a banner may exist that this audit had no way to see: the
+ * page was not rendered and its scripts may add one, or the render was read
+ * before a banner that one of its scripts names had appeared.
+ */
+function unseenBanner(context: AuditContext, hasTracking: boolean): RuleResult | undefined {
+  const { rendered$, coverage, renderProblem } = context;
+  const details = { hasConsent: false, hasTracking };
+  if (!rendered$) {
+    if (!mayAddBanner(context.$)) return undefined;
+    const seen = "The HTML shows no consent banner, but the page's scripts may add one";
+    return renderProblem
+      ? notMeasured(ID, `${seen}, and the page could not be rendered to see: ${renderProblem.message}`, details, 'could-not-verify')
+      : notMeasured(ID, `${seen}; audit with a render to see`, details, 'needs-render');
+  }
+  const script = coverage?.js.find((file) => file.consent !== undefined);
+  if (script) {
+    return notMeasured(
+      ID,
+      `No consent banner was on the page when the render read it, about a second after it loaded, but a script of the page names one (${script.consent}): it may appear later, or only for some visitors. Open the page to see`,
+      { ...details, script: script.url, names: script.consent },
+      'could-not-verify'
+    );
+  }
+  // Its scripts were not read, so what they may add is not known
+  if (!coverage && mayAddBanner(rendered$)) {
+    return notMeasured(ID, "The rendered page shows no consent banner, but what its scripts may add later could not be read", details, 'could-not-verify');
+  }
+  return undefined;
+}
+
+/**
  * Checks for cookie consent mechanism presence
  *
  * Cookie consent is legally required in many jurisdictions (GDPR, ePrivacy)
@@ -160,7 +175,7 @@ function mayAddBanner($: CheerioAPI): boolean {
  * @see https://www.cookieyes.com/documentation/
  */
 export const cookieConsentRule = defineRule({
-  id: 'legal-cookie-consent',
+  id: ID,
   name: 'Cookie Consent',
   description: 'Checks for cookie consent mechanism presence',
   category: 'legal',
@@ -233,7 +248,7 @@ export const cookieConsentRule = defineRule({
 
     if (uniqueDetected.length > 0) {
       return {
-        ruleId: 'legal-cookie-consent',
+        ruleId: ID,
         status: 'pass',
         score: 100,
         message: `Cookie consent mechanism detected (${uniqueDetected.length} indicator${uniqueDetected.length > 1 ? 's' : ''})`,
@@ -247,19 +262,13 @@ export const cookieConsentRule = defineRule({
     // Check if the site likely needs consent (has tracking/analytics)
     const hasTracking = pages.some(loadsTracker);
 
-    if (hasTracking && !context.rendered$ && mayAddBanner(context.$)) {
-      return notMeasured(
-        'legal-cookie-consent',
-        "Trackers are loaded and the HTML shows no consent banner, but the page's scripts may add one; audit with a render to see",
-        { hasConsent: false, hasTracking: true },
-        'needs-render'
-      );
-    }
+    const unseen = unseenBanner(context, hasTracking);
+    if (unseen) return unseen;
 
     if (hasTracking) {
       issues.push('Tracking scripts detected but no cookie consent mechanism found');
       return {
-        ruleId: 'legal-cookie-consent',
+        ruleId: ID,
         status: 'warn',
         score: 50,
         message: 'No cookie consent mechanism detected (tracking scripts present)',
@@ -273,7 +282,7 @@ export const cookieConsentRule = defineRule({
 
     // No consent mechanism found, but may not be required
     return {
-      ruleId: 'legal-cookie-consent',
+      ruleId: ID,
       status: 'pass',
       score: 100,
       message: 'No cookie consent mechanism detected (may not be required if no tracking cookies used)',

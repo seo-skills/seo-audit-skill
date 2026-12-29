@@ -130,7 +130,8 @@ describe('legal-cookie-consent', () => {
     expect(await cookieConsentRule.run(page(`${GTAG}<script src="/main.js"></script>`))).toMatchObject(container);
     // Nothing here could; and a rendered page shows that nothing did
     expect((await cookieConsentRule.run(page(GTAG))).status).toBe('warn');
-    expect((await cookieConsentRule.run(page(GTM, { rendered$: cheerio.load(GTM) }))).status).toBe('warn');
+    const coverage = { js: [{ url: 'https://www.googletagmanager.com/gtm.js?id=GTM-X', totalBytes: 9, unusedBytes: 0 }], css: [] };
+    expect((await cookieConsentRule.run(page(GTM, { rendered$: cheerio.load(GTM), coverage }))).status).toBe('warn');
     expect((await cookieConsentRule.run(page('<script type="application/ld+json">{"url":"https://www.googletagmanager.com"}</script>'))).status).toBe('pass');
   });
   it('reads the consent service a lazy loader names', async () => {

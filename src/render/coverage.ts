@@ -8,6 +8,7 @@
  */
 
 import type { ResourceCoverage } from '../types.js';
+import { consentNamedIn } from '../pages/consent-code.js';
 import { minifiableChars } from './minify-estimate.js';
 
 export type { CodeCoverage, ResourceCoverage } from '../types.js';
@@ -71,12 +72,13 @@ export function unusedFromCssRanges(text: string, ranges: Array<{ start: number;
  * reported under the page's own URL, and the rules are about files the
  * browser downloads.
  *
- * Minification is judged here, while the file's text is in memory, and only
- * the count travels on: a crawl keeps every page until its rules have run.
+ * Minification, and whether the file names a cookie banner, are judged here,
+ * while its text is in memory, and only the answers travel on: a crawl keeps every page until its rules have run.
  */
 export function jsUsage(url: string, source: string, functions: Array<{ ranges: V8Range[] }>, pageUrl: string): ResourceCoverage[] {
   if (!url || url === pageUrl) return [];
-  return [{ url, totalBytes: source.length, unusedBytes: unusedFromBlockCoverage(functions), ...minifiable(source, 'js'), ...sourceMapOf(source) }];
+  const consent = consentNamedIn(source);
+  return [{ url, totalBytes: source.length, unusedBytes: unusedFromBlockCoverage(functions), ...minifiable(source, 'js'), ...sourceMapOf(source), ...(consent !== undefined && { consent }) }];
 }
 
 /** One stylesheet's usage; `ranges` are the parts a rule on the page matched */

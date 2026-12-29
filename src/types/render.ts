@@ -294,6 +294,8 @@ export interface ResourceCoverage {
   minifiableBytes?: number;
   /** The source map a script's last lines name; absent when they name none. An inline map is given as `data:` */
   sourceMap?: string;
+  /** The consent service or cookie banner a script names (see `pages/consent-code.ts`); absent when it names none */
+  consent?: string;
 }
 
 /** The same for each script and stylesheet of a page */

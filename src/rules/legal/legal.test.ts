@@ -1,4 +1,6 @@
+import * as cheerio from 'cheerio';
 import { describe, it, expect } from 'vitest';
+import { jsUsage } from '../../render/coverage.js';
 import { cookieConsentRule } from './cookie-consent.js';
 import type { AuditContext } from '../../types.js';
 import { createTestContext } from '../../testing/test-context.js';
@@ -134,5 +136,49 @@ describe('cookieConsentRule', () => {
     const result = await cookieConsentRule.run(context);
     expect(result.status).toBe('pass');
     expect(result.details?.hasConsent).toBe(true);
+  });
+});
+
+describe('a banner the audit had no way to see', () => {
+  const HTML = '<script async src="https://www.googletagmanager.com/gtag/js?id=G-X"></script><script src="/app.js"></script><main>Content</main>';
+  const rendered = (source: string | null, dom = HTML) =>
+    Object.assign(createContext(HTML), {
+      renderedHtml: dom,
+      rendered$: cheerio.load(dom),
+      ...(source !== null && { coverage: { js: jsUsage('https://example.com/app.js', source, [], 'https://example.com/'), css: [] } }),
+    });
+
+  it('is not denied when a script of the page names one that comes later', async () => {
+    const late = `setTimeout(()=>{show({panel:"cookie-consent-module__x1__panel"})},1e4)`;
+    const result = await cookieConsentRule.run(rendered(late));
+    expect(result).toMatchObject({ status: 'not-measured', reason: 'could-not-verify', details: { hasTracking: true, script: 'https://example.com/app.js' } });
+    expect(result.message).toContain('cookie-consent-module__x1__panel');
+    const container = await cookieConsentRule.run(rendered(`load("https://consent.cookiebot.com/uc.js")`));
+    expect(container.details).toMatchObject({ names: 'cookiebot.com' });
+  });
+
+  it('is reported missing when the scripts were read and none names one', async () => {
+    const plain = `track("page");menu("open");note("We write about cookie consent here", "/blog/cookie-consent-guide");params.x="gdpr_consent";tcf.gdprConsent=1;link("https:\\/\\/cookieconsent.example.com\\/")`;
+    expect((await cookieConsentRule.run(rendered(plain))).status).toBe('warn');
+  });
+
+  it('passes once the render has it', async () => {
+    const dom = `${HTML}<div role="dialog" class="cookie-consent-module__x1__panel"><button>Accept</button></div>`;
+    expect((await cookieConsentRule.run(rendered('', dom))).status).toBe('pass');
+  });
+
+  it('is left open when the scripts of the render were not read', async () => {
+    expect(await cookieConsentRule.run(rendered(null))).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
+  });
+
+  it('is left open without a render, with trackers in the HTML or not', async () => {
+    expect(await cookieConsentRule.run(createContext(HTML))).toMatchObject({ status: 'not-measured', reason: 'needs-render' });
+    expect(await cookieConsentRule.run(createContext('<script src="/app.js"></script>'))).toMatchObject({ status: 'not-measured', reason: 'needs-render' });
+    const stopped = Object.assign(createContext(HTML), { renderProblem: { kind: 'load-timeout' as const, message: 'The page never finished loading' } });
+    expect(await cookieConsentRule.run(stopped)).toMatchObject({
+      status: 'not-measured',
+      reason: 'could-not-verify',
+      message: expect.stringContaining('The page never finished loading'),
+    });
   });
 });

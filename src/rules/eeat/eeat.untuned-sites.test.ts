@@ -152,7 +152,7 @@ describe('sites the E-E-A-T rules were not tuned for', () => {
   it('counts the outside links of an article, not the social and share links around it', async () => {
     const chrome = '<div class="webtekno-footer"><a href="https://www.facebook.com/webtekno">f</a><a href="https://onedio.com/">o</a></div><a href="https://twitter.com/intent/tweet?url=x">Share</a>';
     const cited = await run(citationsRule, `<p>As <a href="https://siemens.com/x">Siemens</a> says</p>${chrome}`, { url: POST });
-    expect(cited).toMatchObject({ status: 'warn', message: '1 external link found, but none to recognized authoritative sources' });
+    expect(cited).toMatchObject({ status: 'warn', message: expect.stringMatching(/^1 external link found, but none to a site on this check's list/) });
     expect((await run(citationsRule, `<p>Text</p>${chrome}`, { url: POST })).status).toBe('pass');
     // The theme's credit is no source
     const meta = await run(citationsRule, '<div class="widget-area"><a href="https://wordpress.org/">WordPress.org</a></div>');

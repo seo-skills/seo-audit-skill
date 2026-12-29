@@ -34,6 +34,23 @@ export const ABOUT_LINK_TEXT: LinkText = {
   ku: [/^derbar(?:ê|e)\s+me(?:\s+de)?$/i],
 };
 
+/**
+ * Text of a link to the editorial policy; matched as written. The whole text,
+ * as an article may be about such a policy, except where it says "our"
+ */
+export const EDITORIAL_LINK_TEXT: LinkText = {
+  de: [/^(?:redaktionelle\s+(?:richtlinien|grunds(?:ä|ae)tze|standards)|redaktionsrichtlinien)$/i],
+  fr: [/^(?:politique|charte)\s+(?:é|e)ditoriale$/i],
+  es: [/^(?:pol(?:í|i)tica|normas)\s+editorial(?:es)?$/i],
+  it: [/^politica\s+editoriale$/i],
+  nl: [/^(?:redactioneel\s+beleid|redactiestatuut)$/i],
+  pt: [/^pol(?:í|i)tica\s+editorial$/i],
+  tr: [
+    /^(?:edit(?:ö|o)ryal|yay(?:ı|i)n)\s+(?:standartlar(?:ı|i)|politika(?:sı|si)|(?:i|İ)lkeleri)$/i,
+    /^(?:edit(?:ö|o)ryal|yay(?:ı|i)n)\s+(?:standartlar(?:ı|i)|politika|(?:i|İ)lkeleri)m(?:ı|i)z/i,
+  ],
+};
+
 /** How a page says that its links or its content are paid for; matched as written */
 export const DISCLOSURE_TEXT: LinkText = {
   de: [/(?:affiliate|partner|werbe)[-\s]?links?/i, /bezahlte\s+(?:partnerschaft|werbung)/i],

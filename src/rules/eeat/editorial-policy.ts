@@ -2,6 +2,7 @@ import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 import { isArticlePage, isListingUrl } from '../content/page-kind.js';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule } from '../define-rule.js';
+import { EDITORIAL_LINK_TEXT, everyLanguage } from '../local-phrases.js';
 import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
 
 /**
@@ -19,6 +20,7 @@ const EDITORIAL_PATTERNS = {
     /^review\s+(process|guidelines)$/i,
     /^ethics\s*(policy)?$/i,
     /^corrections?\s*(policy)?$/i,
+    ...everyLanguage(EDITORIAL_LINK_TEXT),
   ],
   // URL path patterns
   urlPaths: [

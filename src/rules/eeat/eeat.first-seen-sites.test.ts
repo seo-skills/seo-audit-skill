@@ -13,6 +13,7 @@ import { citationsRule } from './citations.js';
 import { contactPageRule } from './contact-page.js';
 import { contentDatesRule } from './content-dates.js';
 import { disclaimersRule } from './disclaimers.js';
+import { editorialPolicyRule } from './editorial-policy.js';
 import { napConsistencyRule } from './nap-consistency.js';
 import { physicalAddressRule } from './physical-address.js';
 import { privacyPolicyRule } from './privacy-policy.js';
@@ -30,6 +31,9 @@ const VERDICT = `<main><h1>Verdict</h1><p>${'The verdict was read. '.repeat(6)} 
 const HEALTH = `<main><h1>Symptoms and treatment of a disease</h1><p>${'The doctor names the symptoms, the diagnosis and the treatment of the disease. '.repeat(6)}</p></main>`;
 const LOGIN = '<form action="/login"></form>';
 const ADDRESS = '1003 E 52nd St, Austin TX 78751';
+const API_REFERENCE = { url: 'https://example.com/developers/api' };
+const RELATED = `<div class="author-more-section"><div class="author-more-posts">${[1, 2, 3].map((n) => `<div class="author-more-item"><a href="/blog/p${n}"><h3>Post number ${n}</h3></a></div>`).join('')}</div></div>`;
+const contents = (...titles: string[]) => `<div>${titles.map((title) => `<a href="#${title.toLowerCase().replace(' ', '-')}">${title}</a>`).join('')}</div>`;
 const outside = (text: string) => `<main><article><p>Text</p>${text}</article></main><div class="feedback"><p>To help us improve this site, we would like to know more about your visit today. <a href="https://survey.net/s/1">Fill in this survey</a>. It opens in a new tab and takes two minutes of your time.</p></div>`;
 
 type Case = [rule: AuditRule, what: string, body: string, status: string, message: RegExp, extra?: Partial<AuditContext>, head?: string];
@@ -46,6 +50,15 @@ const CASES: Case[] = [
   [contactPageRule, 'FIXED Kurdish, the other word', '<a href="/x">Têkilî</a>', 'pass', /Contact page found/],
   [contactPageRule, 'FIXED says what this page lacks', '<a href="/x">Têkilî bi xebatê re</a>', 'warn', /^This page links no contact page/],
 
+  [contactPageRule, 'FIXED an example number in API documentation', '<p>Write the number like +905321234567.</p>', 'warn', /shows no contact method/, API_REFERENCE],
+  [contactPageRule, 'a number on any other page', '<p>Call +905321234567.</p>', 'warn', /Only 1 contact method found \(phone/],
+  [contactPageRule, 'a number to call in the documentation', '<a href="tel:+905321234567">Call us</a>', 'warn', /Only 1 contact method found \(phone/, API_REFERENCE],
+
+  ...['Editöryal standartlarımızHer yazıyı nasıl araştırırız.', 'Yayın İlkeleri', 'Redaktionelle Richtlinien', 'Charte éditoriale', 'Política editorial', 'Redactiestatuut'].map((name): Case => [
+    editorialPolicyRule, `FIXED "${name}"`, `<a href="/x">${name}</a>`, 'pass', /Editorial policy page found/, { url: POST }, ld(post())],
+  ),
+  [editorialPolicyRule, 'an article about such policies', '<a href="/x">Yayın ilkeleri nasıl yazılır</a>', 'warn', /No editorial policy/, { url: POST }, ld(post())],
+
   [privacyPolicyRule, 'FIXED Dutch', '<footer><a href="/nl/x">Privacybeleid</a></footer>', 'pass', /found in footer/],
   [privacyPolicyRule, 'FIXED Dutch, the other word', '<footer><a href="/nl/x">Privacyverklaring</a></footer>', 'pass', /found in footer/],
   [privacyPolicyRule, 'a Dutch article about policies', '<a href="/blog/nl-1">Een privacybeleid schrijven</a>', 'warn', /No privacy policy/],
@@ -59,6 +72,10 @@ const CASES: Case[] = [
   [termsOfServiceRule, 'FIXED a tag about reviews', '<article class="card tag-peer-review">A post</article>', 'pass', /may not be required/],
   [termsOfServiceRule, 'FIXED "Sign Up" in a headline', '<a href="/a">Do You Live in Springfield? Sign Up for Free Testing</a>', 'pass', /may not be required/],
   [termsOfServiceRule, 'a button that says so', '<a href="/a">Sign Up for free</a>', 'warn', /No terms/],
+  [termsOfServiceRule, 'FIXED a step in the table of contents', `${contents('Check Inbox', 'Create Account')}<h2 id="create-account">Create Account</h2>`, 'pass', /may not be required/],
+  [termsOfServiceRule, 'FIXED the same where a script writes the text', contents('Check Inbox', 'Troubleshooting', 'Create Account'), 'pass', /may not be required/],
+  [termsOfServiceRule, 'a menu entry that leads to the form', `${contents('Our Features', 'Our Pricing', 'Sign Up')}<section id="sign-up"><form></form></section>`, 'warn', /No terms/],
+  [termsOfServiceRule, 'a button a script answers', '<a href="#">Sign Up</a><a href="#modal">Create Account</a>', 'warn', /No terms/],
   [termsOfServiceRule, 'comments of readers', '<ol><li class="comment">Nice</li></ol>', 'warn', /No terms/],
   [termsOfServiceRule, 'comments a script loads', '<div class="comments"></div>', 'warn', /No terms/],
 
@@ -68,6 +85,10 @@ const CASES: Case[] = [
   [citationsRule, 'FIXED a medical journal', '<article><a href="https://jamanetwork.com/journals/jama/1">Study</a></article>', 'pass', /1 authoritative/, { url: POST }, ld(post())],
   [citationsRule, 'a name that ends like a journal', '<article><a href="https://notbmj.com/1">Blog</a></article>', 'warn', /1 external link/, { url: POST }, ld(post())],
 
+  [citationsRule, "FIXED a product's own documentation", '<article><a href="https://docs.other.com/cli">The command</a></article>', 'not-measured', /documentation at docs\.other\.com; whether it is an authority/, { url: POST }, ld(post())],
+  [citationsRule, 'FIXED documentation beside a .org site', '<article><a href="https://other.com/docs/a">A</a><a href="https://b.org/">B</a></article>', 'not-measured', /1 \.org site, such as b\.org and the documentation at other\.com; whether they are/, { url: POST }, ld(post())],
+  [citationsRule, "FIXED the author's own profiles", '<article><a href="https://a.com/x">A</a><p><a rel="me noopener" href="https://social.net/in/ada">Ada</a></p></article>', 'warn', /^1 external link found, but none to a site on this check's list/, { url: POST }, ld(post())],
+
   [affiliateDisclosureRule, "FIXED the campaign of a sponsor's banner", '<a href="https://host.net/?utm_source=partnerships&amp;utm_medium=web">Host</a>', 'pass', /No affiliate/],
   ...['affiliate', 'affiliates', 'partner', 'partner_x', 'partner-42'].map((source): Case => [
     affiliateDisclosureRule, `utm_source=${source}`, `<a href="https://host.net/?utm_source=${source}">Host</a>`, 'warn', /1 affiliate link/,
@@ -76,6 +97,8 @@ const CASES: Case[] = [
   [authorExpertiseRule, 'FIXED an author given by @id', '<span class="byline">By Ada Bell Jones</span>', 'pass', /own page/, { url: POST }, ld(post({ '@id': '#ada' }), { ...ADA, url: 'https://example.com/people/ada' })],
   [authorExpertiseRule, 'an @id whose node says nothing more', '<span class="byline">By Ada Bell Jones</span>', 'warn', /no expertise/, { url: POST }, ld(post({ '@id': '#ada' }), ADA)],
   [authorExpertiseRule, 'FIXED the humans.txt of the head', '<h1>Post</h1>', 'not-measured', /No author present/, { url: POST }, '<link rel="author" href="/humans.txt">'],
+  [authorExpertiseRule, 'FIXED a list of posts in a box named after the author', RELATED, 'not-measured', /No author present/, { url: POST }],
+  [authorExpertiseRule, 'the same list under the name of the author', `<div class="author-page"><a rel="author" href="https://other.com/ada">Ada Bell Jones</a>${RELATED}</div>`, 'warn', /no expertise/, { url: POST }],
   [authorExpertiseRule, 'FIXED customers who wrote reviews', `<h1>Soap</h1>${LONG}${REVIEWS}`, 'not-measured', /No author present/, { url: 'https://example.com/collections/utility-bar-soap' }],
   [authorExpertiseRule, 'the author of a published review', '<div class="review"><span class="author">Ada Bell Jones</span></div>', 'warn', /no expertise/, { url: POST }],
   [authorExpertiseRule, 'the author of the one review marked up', '<div itemprop="review"><span class="author">Ada Bell Jones</span></div>', 'warn', /no expertise/, { url: POST }],
@@ -119,6 +142,22 @@ describe('sites met for the first time', () => {
   it('FIXED asks for a legal disclaimer only if the page gives advice', async () => {
     const result = await disclaimersRule.run(createTestContext(`<html><body>${VERDICT}</body></html>`));
     expect(result.details?.recommendation).toMatch(/^If this page gives legal advice/);
+  });
+});
+
+describe('eeat-citations says what citation markup the page has', () => {
+  const details = async (body: string, node: object = post()) =>
+    (await citationsRule.run(createTestContext(`<html><head>${ld(node)}</head><body>${body}</body></html>`, { url: POST }))).details;
+
+  it('FIXED reads the citation property of the JSON-LD', async () => {
+    expect(await details('')).toMatchObject({ hasCitationMarkup: false });
+    expect(await details('', { ...post(), citation: [{ '@type': 'CreativeWork', url: 'https://other.com/' }] })).toMatchObject({ hasCitationMarkup: true });
+  });
+
+  it('FIXED takes "Resources" in the footer for no list of sources', async () => {
+    expect(await details('<footer><h3>Resources &amp; Legal</h3></footer>')).toMatchObject({ hasReferencesSection: false });
+    expect(await details('<article><h2>Resources</h2></article>')).toMatchObject({ hasReferencesSection: false });
+    expect(await details('<article><h2>Sources and notes</h2></article>')).toMatchObject({ hasReferencesSection: true });
   });
 });
 

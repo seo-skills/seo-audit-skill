@@ -6,7 +6,7 @@ import { rethrowIfAborted } from '../../shared/errors.js';
 import { internalLinkTargets } from './link-targets.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { counted, every } from '../count.js';
-import { isSignInUrl } from '../visitor-url.js';
+import { isSignInUrl, isVisitorUrl } from '../visitor-url.js';
 import { addsLanguage } from '../language-redirect.js';
 
 /** Links asked about when the crawl has no record of them */
@@ -25,13 +25,15 @@ const withoutHash = (url: string): string => {
 /**
  * Whether where a link ended is an answer to this visit: the sign-in form in
  * front of an account page, a temporary redirect from the site's own sign-in to
- * another host's ("Sign in with ..."), whose address holds a one-time token, or
+ * another host's ("Sign in with ..."), whose address holds a one-time token, one
+ * to a page of the visitor's own (the empty basket in front of a checkout), or
  * one to the visitor's language. The link names the right address, and a direct
- * one would be wrong.
+ * one would be wrong. A permanent redirect says that the address moved, for
+ * everyone.
  */
 async function endsForThisVisit(context: AuditContext, from: string, to: string): Promise<boolean> {
   if (isSignInUrl(to) && !isSignInUrl(from)) return true;
-  if (!addsLanguage(from, to) && !(isSignInUrl(to) && new URL(from).host !== new URL(to).host)) return false;
+  if (!addsLanguage(from, to) && !(isSignInUrl(to) && new URL(from).host !== new URL(to).host) && !(isVisitorUrl(to) && !isSignInUrl(to))) return false;
   const first = observationFor(context.site, from) ?? (await urlServiceFor(context).firstHop(from));
   return first.status === 302 || first.status === 303 || first.status === 307;
 }
@@ -152,7 +154,7 @@ export const redirectChainsRule = defineRule({
       return pass(
         'links-redirect-chains',
         forThisVisit > 0
-          ? `No internal link of the ${sampleSize} checked goes to an address that moved; ${forThisVisit} led to a sign-in or to the visitor's language`
+          ? `No internal link of the ${sampleSize} checked goes to an address that moved; ${forThisVisit} led to a sign-in, a page of the visitor's own or the visitor's language`
           : `${every(sampleSize, 'internal link')} checked ${sampleSize === 1 ? 'resolves' : 'resolve'} directly`,
         {
           ...visit,

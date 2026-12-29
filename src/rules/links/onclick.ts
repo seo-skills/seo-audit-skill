@@ -40,6 +40,30 @@ function hasCrawlableHref(href: string | undefined, base: string): boolean {
   }
 }
 
+/** Where a handler changes the address: `location = `, `location.href = `, `location.assign(` */
+const NAVIGATES = /(?<![\w$])location(?:\s*\.\s*href)?\s*=(?!=)\s*|(?<![\w$])location\s*\.\s*(?:assign|replace)\s*\(\s*/g;
+/** An address written out in full, not one put together with a variable */
+const WHOLE_ADDRESS = /^(['"])((?:(?!\1).)+)\1\s*(?=[;)}\n]|$)/;
+
+/** A URL as links are compared: resolved, without its fragment and a last slash; undefined for none a crawler can follow */
+function targetOf(url: string | undefined, base: string): string | undefined {
+  if (!hasCrawlableHref(url, base)) return undefined;
+  const target = new URL(url!.trim(), base);
+  target.hash = '';
+  return target.href.replace(/\/(?=$|\?)/, '');
+}
+
+/**
+ * Whether the page links every address a handler goes to, somewhere: a card
+ * whose title is a link, say, with the whole card made clickable. A crawler
+ * follows the link. A handler that builds its address is told apart by the
+ * quoted part not being all of it, and proves nothing.
+ */
+function linkedElsewhere(onclick: string, linked: Set<string>, base: string): boolean {
+  const targets = [...onclick.matchAll(NAVIGATES)].map(({ index, 0: text }) => targetOf(WHOLE_ADDRESS.exec(onclick.slice(index + text.length))?.[2], base));
+  return targets.length > 0 && targets.every((target) => target !== undefined && linked.has(target));
+}
+
 /**
  * Whether a link in or around an element leads where its onclick goes, as in
  * `<button onclick="window.location.href='/funding'"><a href="/funding">`:
@@ -75,7 +99,8 @@ function linkGoesThere($: AuditContext['$'], el: Parameters<AuditContext['$']>[0
  * href attribute", and it lists `<a href="/products/category/shoes"
  * onclick="javascript:goTo('shoes')">` as one Google can parse. Lighthouse's
  * `crawlable-anchors` audit likewise flags anchors without a usable href.
- * So is another element that holds, or sits in, a link to the same address.
+ * So is another element that holds, or sits in, a link to the same address, and
+ * any handler whose whole address another link of the page names.
  */
 export const onclickRule = defineRule({
   id: 'links-onclick',
@@ -88,12 +113,14 @@ export const onclickRule = defineRule({
     const base = baseUrlOf(context);
     const found: Array<{ element: string; onclick: string; text: string }> = [];
 
+    const linked = new Set($('a[href]').toArray().map((el) => targetOf($(el).attr('href'), base)).filter((url) => url !== undefined));
+
     // Check <a> elements with onclick containing navigation patterns, unless
     // a crawler can follow their href anyway
     $('a[onclick]').each((_i, el) => {
       const node = $(el);
       const onclick = node.attr('onclick') || '';
-      if (containsNavigation(onclick) && !hasCrawlableHref(node.attr('href'), base)) {
+      if (containsNavigation(onclick) && !hasCrawlableHref(node.attr('href'), base) && !linkedElsewhere(onclick, linked, base)) {
         found.push({
           element: 'a',
           onclick: onclick.slice(0, 100),
@@ -106,7 +133,7 @@ export const onclickRule = defineRule({
     $('span[onclick], div[onclick], button[onclick]').each((_i, el) => {
       const node = $(el);
       const onclick = node.attr('onclick') || '';
-      if (containsNavigation(onclick) && !linkGoesThere($, el, onclick, base)) {
+      if (containsNavigation(onclick) && !linkGoesThere($, el, onclick, base) && !linkedElsewhere(onclick, linked, base)) {
         const tag = (el as unknown as { tagName: string }).tagName || 'unknown';
         found.push({
           element: tag,

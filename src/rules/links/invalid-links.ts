@@ -3,12 +3,17 @@ import { defineRule, pass, warn } from '../define-rule.js';
 import { mistypedHttpScheme } from '../../crawler/mistyped-scheme.js';
 import { counted } from '../count.js';
 
+/** A text as a reader compares it: the pilcrow a documentation tool adds to a heading left out */
+const plainText = (text: string): string => text.replace(/[¶#\s]+/g, ' ').trim().toLowerCase();
+
 /**
  * Rule: Check for invalid links
  *
  * Empty hrefs, javascript: pseudo-URLs and malformed URLs that can't be
  * parsed, among them `ttps://`: http(s) misspelt. `href="#"` is a valid address, the top of the page; a link that has it
- * leads to no other page, so it is reported in those words.
+ * leads to no other page, so it is reported in those words. A `#` link whose
+ * text is the page's own H1 says "you are here", as the last step of a
+ * breadcrumb or the first line of a table of contents does, and is right.
  */
 export const invalidLinksRule = defineRule({
   id: 'links-invalid',
@@ -19,13 +24,16 @@ export const invalidLinksRule = defineRule({
   run: (context: AuditContext) => {
     // `<a href="#" role="button">` says that it is a button: nobody, a crawler
     // included, is told that it leads somewhere
-    const invalidLinks = context.invalidLinks.filter((link) => !(link.isButton && link.reason !== 'malformed'));
+    const named = context.invalidLinks.filter((link) => !(link.isButton && link.reason !== 'malformed'));
+    const h1s = new Set(context.$('h1').toArray().map((el) => plainText(context.$(el).text())).filter(Boolean));
+    const invalidLinks = named.filter((link) => !(link.href === '#' && h1s.has(plainText(link.text))));
+    const toItself = named.length > invalidLinks.length && { linksToThisPage: named.length - invalidLinks.length };
 
     if (invalidLinks.length === 0) {
       return pass(
         'links-invalid',
         'No invalid links found',
-        { invalidCount: 0 }
+        { invalidCount: 0, ...toItself }
       );
     }
 
@@ -64,6 +72,7 @@ export const invalidLinksRule = defineRule({
       {
         invalidCount: invalidLinks.length,
         byReason,
+        ...toItself,
         ...(misspelt.length > 0 && { misspeltSchemes: misspelt.length }),
         invalidLinks: invalidLinks.slice(0, 10).map((l) => ({
           href: l.href,

@@ -103,7 +103,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'links-onclick': 'Replace onclick navigation with proper <a href="..."> links for crawlability and accessibility',
   'links-whitespace-href': 'Trim whitespace from href attributes; ensure URLs are clean and properly formatted',
   'links-inbound-all-nofollow': 'Remove nofollow from internal links pointing to this page if it should receive ranking signal',
-  'links-inbound-anchor-text': 'Use descriptive anchor text on internal links pointing to this page instead of "click here"',
+  'links-inbound-anchor-text': 'Give internal links to this page a text that says what it is about: not "click here", nor the words the same page links others with',
   'links-inbound-low-quality': 'Earn followed links from indexable, self-canonical pages so this URL receives internal link equity',
   'links-inbound-mixed-follow': 'Decide whether internal links to this page should be nofollowed and apply it consistently',
   'links-non-http-protocol': 'Replace non-HTTP links (ftp:, file:, intent:) with HTTP(S) URLs unless the protocol is intentional',

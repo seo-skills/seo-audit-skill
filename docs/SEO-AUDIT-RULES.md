@@ -407,8 +407,8 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 | `links-depth` | Page Depth | 4 | warn/fail | True click distance from the crawl entry point (requires --crawl) |
 | `links-dead-end-pages` | No Dead-End Pages | 1 | warn | Checks page has outgoing internal links |
 | `links-https-downgrade` | No HTTPS Downgrade Links | 1 | warn | Checks HTTPS pages don't link to HTTP |
-| `links-external-count` | External Links Count | 1 | warn | Warns if >100 external links |
-| `links-invalid` | No Invalid Links | 1 | warn | Detects links that lead to no page: empty, `#` (the top of the page), javascript: or malformed hrefs, a misspelt `ttps://` among them |
+| `links-external-count` | External Links Count | 1 | warn | Warns if >100 external links; links to other hosts of the site's own domain are not counted |
+| `links-invalid` | No Invalid Links | 1 | warn | Detects links that lead to no page: empty, `#` (the top of the page), javascript: or malformed hrefs, a misspelt `ttps://` among them; a `#` link with the text of the page's H1 ("you are here") is left out |
 | `links-malformed-href` | Malformed Link Addresses | 3 (advisory) | warn | Hrefs the URL parser accepts but that are mistyped: `www.` with no scheme, `http//`, `https:/`, backslashes in the path |
 | `links-tel-mailto` | Valid Tel & Mailto Links | 1 | warn | Validates tel: and mailto: link formats |
 | `links-redirect-chains` | No Redirect Chains | 1 | warn/fail | Samples up to 20 internal link targets: 1-2 redirect hops warn, 3 or more fail |
@@ -418,7 +418,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 | `links-local-file` | No Local File References | 8 | fail | Detects `file:` URLs, Windows drive paths (`C:\`) and Windows network paths (`\\host\share`) in `href` or `src`; site routes such as `/home/` pass |
 | `links-broken-fragment` | No Broken Fragment Links | 6 | warn | Detects #anchor links with no matching ID; not measured where a script of the page answers them |
 | `links-excessive` | Reasonable Link Count | 5 | warn/fail | Warns above 1,000 links on the page and fails above 3,000 |
-| `links-onclick` | No Onclick Navigation | 5 | fail | Detects onclick-based navigation with no crawlable href: an `<a>` whose href a crawler can follow passes |
+| `links-onclick` | No Onclick Navigation | 5 | fail | Detects onclick-based navigation with no crawlable href: an `<a>` whose href a crawler can follow passes, and so does a handler whose address another link of the page names |
 | `links-whitespace-href` | No Whitespace in Hrefs | 4 | warn | Detects href values of nothing but whitespace; whitespace around an address is advisory |
 | `links-non-http-protocol` | No Non-HTTP Protocol Links | 4 | warn | Detects anchor links using protocols other than HTTP(S), tel: or mailto: (e.g. ftp:, file:, intent:) |
 | `links-inbound-all-nofollow` | Inbound Links All Nofollow | 2 | warn | Every inbound internal link is nofollow, so no link equity reaches the page (requires --crawl) |
@@ -455,7 +455,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Add navigation links, related content, or breadcrumbs.
 
 #### links-redirect-chains
-- **What it leaves out:** a link that ends at the sign-in form, a temporary redirect from the site's own sign-in to another host's ("Sign in with …"), and one that a temporary redirect sends to the same path with a language in front (`/privacy/` to `/en-US/privacy/`): the link names the right address. `redirectedForThisVisit` counts them.
+- **What it leaves out:** a link that ends at the sign-in form, a temporary redirect from the site's own sign-in to another host's ("Sign in with …") or to a page of the visitor's own (an empty basket in front of the checkout), and one that a temporary redirect sends to the same path with a language in front (`/privacy/` to `/en-US/privacy/`): the link names the right address. `redirectedForThisVisit` counts them.
 - **Warn:** 1-2 hops. **Fail:** 3+ hops. **Fix:** Update links to point to final destination URL.
 
 #### links-avoidable-redirect
@@ -472,7 +472,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Ensure `#anchor` links have a matching `id` attribute on the target element.
 
 #### links-onclick
-- **What it checks:** Elements whose `onclick` navigates (`window.location`, `location.href`, `location.assign`, `location.replace`, `document.location`). An `<a>` fails only when its `href` is missing, empty, a bare `#fragment` or not an http(s) URL once resolved against the page: Google crawls `<a>` elements with an `href` and lists `<a href="/shoes" onclick="...">` as a link it can parse. A `span`, `div` or `button` that navigates this way fails.
+- **What it checks:** Elements whose `onclick` navigates (`window.location`, `location.href`, `location.assign`, `location.replace`, `document.location`). An `<a>` fails only when its `href` is missing, empty, a bare `#fragment` or not an http(s) URL once resolved against the page: Google crawls `<a>` elements with an `href` and lists `<a href="/shoes" onclick="...">` as a link it can parse. A `span`, `div` or `button` that navigates this way fails. Neither fails when the page links the same address elsewhere, as a card with a linked title does: the handler's whole address has to stand in quotes for that; one put together with a variable fails.
 - **Fix:** Use proper `<a href="...">` links instead of `onclick` handlers for navigation.
 
 #### links-whitespace-href
@@ -505,7 +505,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Earn followed links from indexable, self-canonical pages so the URL receives internal link equity
 
 #### links-inbound-anchor-text
-- **What it checks:** Anchor text of followed inbound internal links. An anchor is generic when it is empty (a linked image without `alt`; with one, the alt is the anchor), a generic image name ("arrow", "logo"), the anchor the same page gives to three or more addresses, shorter than 2 characters, or exactly a phrase from the list links-anchor-text uses ("click here", "Devamını oku", "Weiterlesen", …). Warns only when every followed inbound link is generic. A page of a series passes, `/blog/2` too when the page confirms the series; a noindex page, or one whose canonical names another page, is not judged. Crawl mode only
+- **What it checks:** Anchor text of followed inbound internal links. An anchor is generic when it is empty (a linked image without `alt`; with one, the alt is the anchor), a generic image name ("arrow", "logo"), the anchor the same page gives to three or more addresses, shorter than 2 characters, or exactly a phrase from the list links-anchor-text uses ("click here", "Devamını oku", "Weiterlesen", …). Warns only when every followed inbound link is generic. For a text that leads to several pages the message says so, and the details name some of the others. A page of a series passes, `/blog/2` too when the page confirms the series; a noindex page, or one whose canonical names another page, is not judged. Crawl mode only
 - **Fix:** Use descriptive anchor text on internal links pointing to this page
 
 ---

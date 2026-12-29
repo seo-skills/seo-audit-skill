@@ -2495,6 +2495,21 @@ scoring model stays 11.
   codes of different languages are a conflict.
 - `technical-sitemap-valid` called a sitemap with an unescaped `&` valid XML, which no parser
   reads. It warns of that, of a `<url>` that is not closed and of one without a `<loc>`.
+- `links-onclick` failed a card whose click opens an address the page also links, in the card's
+  own title for one. It passes when every address in the handler is written out in full and
+  linked on the page; one put together with a variable still fails.
+- `links-redirect-chains` listed a checkout link that sent the crawler, whose basket is empty,
+  to the basket. A temporary redirect to a page of the visitor's own is left out like the one
+  to a sign-in form; a permanent one is reported, whatever it leads to.
+- `links-inbound-anchor-text` called "Notes" generic text when the fault was that one page gives
+  it to several others. It says so, and names some of them; the verdict is the same.
+- `links-external-count` counted a site's own language hosts as external links. Links to another
+  host of the same registered domain are counted apart, in `ownDomainLinks`.
+- `links-invalid` reported the last step of a breadcrumb, a `#` link that carries the page's own
+  H1. That link says "you are here"; every other `#` link is listed as before.
+- `links-nofollow-appropriate` knew paid links by English labels alone. It reads "Sponsorlu
+  bağlantı", "Reklam:", "Anzeige:", "Gesponsert", "Sponsorisé", "Patrocinado" and "Sponsorizzato"
+  as well.
 
 ### Security
 

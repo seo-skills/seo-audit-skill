@@ -25,6 +25,20 @@ function relTokensByHref(context: AuditContext): Map<string, Set<string>> {
 }
 
 /**
+ * The words a page uses to label a paid link. "Partner", "paid plan" or
+ * "advertising" in a link's text name its topic.
+ */
+const PAID_LABEL = /\b(?:sponsored(?: (?:post|link|by|content))?|affiliate link|paid (?:link|placement|partnership)|advertorial)\b/;
+
+/**
+ * The same in the other languages the link texts are read in. "Reklam" (advertising)
+ * and "Anzeige" (ad, but also display) name a topic as often, so they count
+ * only as a label with a colon at the start of the text.
+ */
+const PAID_LABEL_ELSEWHERE =
+  /^\s*(?:reklam|anzeige)\s*:|(?<!\p{L})(?:sponsorlu (?:bağlantı|içerik)|gesponsert(?:e[rsnm]?)?|sponsorisée?s?|patrocinad[oa]s?|sponsorizzat[oaie])(?!\p{L})/u;
+
+/**
  * Rule: Check nofollow used appropriately (external links)
  *
  * Google asks for `rel="sponsored"` on paid links and `rel="ugc"` on links
@@ -52,9 +66,7 @@ export const nofollowAppropriateRule = defineRule({
       if (!link.isInternal && !qualified) {
         // Check if link text contains suspicious patterns (ads, sponsored)
         const text = link.text.toLowerCase();
-        // The words a page uses to label a paid link. "Partner", "paid plan"
-        // or "advertising" in a link's text name its topic.
-        if (/\b(?:sponsored(?: (?:post|link|by|content))?|affiliate link|paid (?:link|placement|partnership)|advertorial)\b/.test(text)) {
+        if (PAID_LABEL.test(text) || PAID_LABEL_ELSEWHERE.test(text)) {
           issues.push({
             href: link.href,
             text: link.text,

@@ -52,11 +52,27 @@ function isGenericAnchor(anchor: string): boolean {
   return GENERIC_ALT_PATTERNS.includes(text) || isGenericAnchorText(text);
 }
 
+/** How many of the other pages a shared text leads to are named */
+const MAX_OTHERS = 3;
+
+/** Some of the other pages that `from` links with the same text */
+function othersWith(site: SiteContext, from: string, anchor: string, own: string): string[] {
+  const key = anchorKey(from, anchor);
+  const others = new Set<string>();
+  for (const url of site.outboundLinksByUrl.get(from) ?? []) {
+    const page = pageAt(site, url);
+    if (page === own || others.has(page)) continue;
+    if (site.inboundEdgesByUrl?.get(url)?.some((edge) => edge.from === from && anchorKey(from, edge.anchor) === key)) others.add(page);
+    if (others.size === MAX_OTHERS) break;
+  }
+  return [...others];
+}
+
 export const inboundAnchorTextRule = defineRule({
   id: 'links-inbound-anchor-text',
   name: 'Descriptive Inbound Anchor Text',
   description:
-    'Warns when every followed internal link pointing to this page uses generic anchor text like "click here"',
+    'Warns when every followed internal link pointing to this page uses generic anchor text like "click here", or a text the same page gives to others too',
   category: 'links',
   weight: 2,
   run: (context: AuditContext) => {
@@ -85,17 +101,21 @@ export const inboundAnchorTextRule = defineRule({
       );
     }
 
-    const generic = followed.filter(
-      (edge) =>
-        isGenericAnchor(edge.anchor) ||
-        (targetsByAnchor(context.site!).get(anchorKey(edge.from, edge.anchor)) ?? 0) >= MIN_SHARED
-    );
+    /** How many pages the linking page gives this text to, this one included */
+    const pagesWith = (edge: (typeof followed)[number]) => targetsByAnchor(context.site!).get(anchorKey(edge.from, edge.anchor)) ?? 0;
+    const isShared = (edge: (typeof followed)[number]) => !isGenericAnchor(edge.anchor) && pagesWith(edge) >= MIN_SHARED;
+    const generic = followed.filter((edge) => isGenericAnchor(edge.anchor) || isShared(edge));
+    const shared = generic.filter(isShared);
+    const own = pageAt(context.site!, context.url);
     const details = {
       followedInboundCount: followed.length,
       genericAnchorCount: generic.length,
-      genericAnchors: generic
-        .map((edge) => ({ from: edge.from, anchor: edge.anchor }))
-        .slice(0, 5),
+      ...(shared.length > 0 && { sharedAnchorCount: shared.length }),
+      genericAnchors: generic.slice(0, 5).map((edge) => ({
+        from: edge.from,
+        anchor: edge.anchor,
+        ...(isShared(edge) && { alsoLeadsTo: othersWith(context.site!, edge.from, edge.anchor, own), otherPages: pagesWith(edge) - 1 }),
+      })),
     };
 
     if (generic.length === followed.length) {
@@ -111,11 +131,17 @@ export const inboundAnchorTextRule = defineRule({
       }
       return asFarAsRead(context, warn(
         'links-inbound-anchor-text',
-        `${every(followed.length, 'followed inbound internal link')} ${agree(followed.length, 'uses', 'use')} generic anchor text`,
+        `${every(followed.length, 'followed inbound internal link')} ${agree(followed.length, 'uses', 'use')} ${
+          shared.length === 0
+            ? 'generic anchor text'
+            : `${shared.length === generic.length ? 'a text' : 'generic anchor text, or one'} that also leads to other pages: "${shared[0].anchor.trim()}" leads to ${pagesWith(shared[0]) - 1} others from ${shared[0].from}`
+        }`,
         {
           ...details,
           suggestion:
-            'Ask for descriptive anchor text on internal links pointing here - it tells search engines what this page is about',
+            shared.length === 0
+              ? 'Ask for descriptive anchor text on internal links pointing here - it tells search engines what this page is about'
+              : 'Give the links to this page a text of its own, one that says how it differs from the other pages linked with the same words',
         }
       ));
     }

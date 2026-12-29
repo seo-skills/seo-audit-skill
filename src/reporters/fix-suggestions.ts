@@ -217,7 +217,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'crawl-sitemap-lastmod': 'Use truthful, valid W3C Datetime <lastmod> values; avoid future dates and stamping every URL with the same date',
   'crawl-sitemap-hreflang': 'Give each sitemap hreflang alternate its own <url> entry that lists the same set back, with full URLs and valid codes',
   'crawl-sitemap-non-200': 'Remove erroring URLs from the sitemap or fix their responses; list final destination URLs, not redirects',
-  'crawl-sitemap-non-canonical': 'List canonical target URLs in the sitemap instead of URLs that canonicalize away',
+  'crawl-sitemap-non-canonical': 'List canonical target URLs in the sitemap instead of URLs that canonicalize away; where the target redirects back to the listed URL, fix the canonical instead',
 
   // ============ Structured Data (15 rules) ============
   'schema-present': 'Add JSON-LD structured data for rich search results',
@@ -372,7 +372,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'eeat-contact-page': 'Link your contact page from this page; if the site has none, add one with email, phone, form, and/or physical address',
   'eeat-content-dates': 'Add datePublished and dateModified to Article schema or use <time> elements',
   'eeat-disclaimers': 'If the page gives medical, financial or legal advice, add the matching disclaimer',
-  'eeat-editorial-policy': 'Add editorial policy page documenting content standards and review process',
+  'eeat-editorial-policy': 'Link the editorial policy from every article; if the site has none, publish one on content standards and review process',
   'eeat-physical-address': 'Add business address using Schema.org PostalAddress for local trust signals',
   'eeat-privacy-policy': 'Add privacy policy link in footer of every page; document data collection practices',
   'eeat-terms-of-service': 'Add ToS link in footer (especially for e-commerce, SaaS, and UGC platforms)',
@@ -408,7 +408,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'redirect-resource': 'Load CSS, JS and images over HTTPS; this is listed here and scored once, by security-mixed-content',
   'redirect-case-normalization': 'Ensure URLs are case-normalized; redirect mixed-case URLs to lowercase canonical versions',
   'redirect-resource-broken': 'Update resource URLs to point directly at a working destination instead of a broken redirect',
-  'redirect-resource-chain': 'Update resource URLs to point directly at the final destination, skipping redirect hops',
+  'redirect-resource-chain': 'Update resource URLs to point directly at the final destination, skipping redirect hops; for files that another company\'s script asks for, remove the tags you do not need',
   'redirect-resource-loop': 'Fix the resource redirect target so the chain resolves to a final resource instead of looping',
 
   // ============ Mobile (12 rules) ============

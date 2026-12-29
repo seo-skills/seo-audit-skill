@@ -472,7 +472,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Ensure `#anchor` links have a matching `id` attribute on the target element.
 
 #### links-onclick
-- **What it checks:** Elements whose `onclick` navigates (`window.location`, `location.href`, `location.assign`, `location.replace`, `document.location`). An `<a>` fails only when its `href` is missing, empty, a bare `#fragment` or not an http(s) URL once resolved against the page: Google crawls `<a>` elements with an `href` and lists `<a href="/shoes" onclick="...">` as a link it can parse. A `span`, `div` or `button` that navigates this way fails. Neither fails when the page links the same address elsewhere, as a card with a linked title does: the handler's whole address has to stand in quotes for that; one put together with a variable fails.
+- **What it checks:** Elements whose `onclick` navigates (`window.location`, `location.href`, `location.assign`, `location.replace`, `document.location`). An `<a>` fails only when its `href` is missing, empty, a bare `#fragment` or not an http(s) URL once resolved against the page: Google crawls `<a>` elements with an `href` and lists `<a href="/shoes" onclick="...">` as a link it can parse. A `span`, `div` or `button` that navigates this way fails. Neither fails when the page links the same address elsewhere, as a card with a linked title does: the handler's whole address has to stand in quotes for that; one put together with a variable fails. `location.reload()` names no address and does not count.
 - **Fix:** Use proper `<a href="...">` links instead of `onclick` handlers for navigation.
 
 #### links-whitespace-href
@@ -488,7 +488,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Prefer HTTP(S) URLs unless the non-HTTP protocol is intentional
 
 #### links-inbound-all-nofollow / links-inbound-mixed-follow
-- **What it checks:** The nofollow state of each internal link pointing at this page, from the crawl's inbound link graph. These two, `links-inbound-low-quality`, `links-inbound-anchor-text` and `links-chrome-inbound` count the links `seomator links` lists: `<a>` links on other pages that name this address, each once whatever URLs redirect to the linking page. Links to a URL that redirects here are not among them. links-inbound-all-nofollow warns when every inbound link is nofollow, so the page receives no link equity; it never fails. links-inbound-mixed-follow warns when the page receives both followed and nofollowed links. Pages with no inbound links pass; links-orphan-pages covers them. Crawl mode only; not measured in a single-page audit
+- **What it checks:** The nofollow state of each internal link pointing at this page, from the crawl's inbound link graph. These two, `links-inbound-low-quality`, `links-inbound-anchor-text` and `links-chrome-inbound` count the links `seomator links` lists: `<a>` links on other pages that name this address, each once whatever URLs redirect to the linking page. Links to a URL that redirects here are not among them, but one outside the navigation is enough for `links-chrome-inbound` to pass (`editorialThroughRedirects`). links-inbound-all-nofollow warns when every inbound link is nofollow, so the page receives no link equity; it never fails. links-inbound-mixed-follow warns when the page receives both followed and nofollowed links. Pages with no inbound links pass; links-orphan-pages covers them. Crawl mode only; not measured in a single-page audit
 - **Fix:** Decide whether internal links to this page should be nofollowed and apply it consistently
 
 #### links-orphan-pages / links-weak-inbound
@@ -910,7 +910,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** Unblock CSS and JS in robots.txt so search engines can render pages correctly.
 
 #### crawl-blocked-images
-- **What it checks:** Same-origin image URLs matched against robots.txt with the RFC 9309 matcher, as `Googlebot-Image` reads it: its own group, else Googlebot's, else `*`; a disallowed image cannot be crawled, so it will not appear in image search. Not measured when robots.txt was not fetched.
+- **What it checks:** Same-origin image URLs matched against robots.txt with the RFC 9309 matcher, as `Googlebot-Image` reads it: its own group, else Googlebot's, else `*`; a disallowed image cannot be crawled, so it will not appear in image search. Each URL is counted once, however often the page shows it. Not measured when robots.txt was not fetched.
 - **Fix:** Remove the disallow covering the image paths, or move images to an allowed path.
 
 #### crawl-sitemap-in-robotstxt
@@ -932,11 +932,11 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** Link to the pagination series from ordinary anchors (e.g. a pager in the body), not only rel="next"/"prev" tags
 
 #### crawl-sitemap-non-200
-- **What it checks:** Every sitemap URL, read from the first response of that exact URL: the crawl's own fetch, or the status check a crawl makes of sitemap URLs it did not reach (`check_sitemap_urls`, on by default: up to 500 or `max_pages`, on the crawl's origin, allowed by its URL patterns and robots.txt, one URL from each child sitemap in turn). A URL listed with `http://` on a site crawled over https is read at its `https://` address, and the message says so (`readUnderCrawlScheme`); what the `http://` address itself answers is not asked. The same goes for an address on the `www.` or bare form of the site's host. 4xx and 5xx fail outright; 3xx and timed-out URLs warn. A check that got no answer is counted as not verified, never as broken. A URL neither crawled nor checked carries no reading (crawl-sitemap-orphan-urls still reports it as an orphan). When the time limit, or a host the crawl gave up on after repeated failures, stopped the checks short of the cap and none found an error, the rule is not measured (`could-not-verify`), and the message says which; with the checks off and no listed URL crawled, it is not measured (`not-requested`); when no listed URL is one the crawl would request (another origin, or kept out by its URL patterns or robots.txt), it is not measured (`not-applicable`). Details break the checks down per child sitemap and name sitemaps that could not be read
+- **What it checks:** Every sitemap URL, read from the first response of that exact URL: the crawl's own fetch, or the status check a crawl makes of sitemap URLs it did not reach (`check_sitemap_urls`, on by default: up to 500 or `max_pages`, on the crawl's origin, allowed by its URL patterns and robots.txt, one URL from each child sitemap in turn), or what a check of a link to it learned in the same run. A URL listed with `http://` on a site crawled over https is read at its `https://` address, and the message says so (`readUnderCrawlScheme`); what the `http://` address itself answers is not asked. The same goes for an address on the `www.` or bare form of the site's host. 4xx and 5xx fail outright; 3xx and timed-out URLs warn. A check that got no answer is counted as not verified, never as broken. A URL neither crawled nor checked carries no reading (crawl-sitemap-orphan-urls still reports it as an orphan). When the time limit, or a host the crawl gave up on after repeated failures, stopped the checks short of the cap and none found an error, the rule is not measured (`could-not-verify`), and the message says which; with the checks off and no listed URL crawled, it is not measured (`not-requested`); when no listed URL is one the crawl would request (another origin, or kept out by its URL patterns or robots.txt), it is not measured (`not-applicable`). Details break the checks down per child sitemap and name sitemaps that could not be read
 - **Fix:** Remove dead URLs from the sitemap, and list final destination URLs instead of redirecting ones
 
 #### crawl-sitemap-non-canonical
-- **What it checks:** Sitemap URLs whose canonical link element resolves to a different URL. The sitemap says "index this", the canonical says "index that", and the canonical wins. A sitemap URL the crawl only status-checked is reported when its 2xx answer names another URL as canonical in the HTTP `Link` header; its HTML is not read, so it is otherwise skipped, like URLs the crawl did not visit. A sitemap URL that redirects is `crawl-sitemap-non-200`'s finding and is only counted here (`redirectedCount`); a canonical that redirects back to the listed URL is `crawl-canonical-redirect`'s. Not measured when the canonical of no listed URL was read
+- **What it checks:** Sitemap URLs whose canonical link element resolves to a different URL. The sitemap says "index this", the canonical says "index that", and the canonical wins. A sitemap URL the crawl only status-checked is reported when its 2xx answer names another URL as canonical in the HTTP `Link` header; its HTML is not read, so it is otherwise skipped, like URLs the crawl did not visit. A sitemap URL that redirects is `crawl-sitemap-non-200`'s finding and is only counted here (`redirectedCount`); a canonical that redirects back to the listed URL is `crawl-canonical-redirect`'s. A canonical whose address the crawl did not fetch is read from what `crawl-canonical-redirect` asks for; where nothing was asked (that rule is off, or the canonical is in a `Link` header), the finding says to check what the target answers first (`targetsNotAsked`). Not measured when the canonical of no listed URL was read
 - **Fix:** List only canonical (self-referencing) URLs in the sitemap
 
 #### crawl-sitemap-disallowed
@@ -1150,7 +1150,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Keep title under ~580px and description under ~920px to avoid SERP truncation.
 
 #### content-duplicate-exact / content-duplicate-near
-- **What they check:** Each page a search engine would index against every other. A URL that only redirects is not compared (`Not compared: redirects to …`), so a page is not a duplicate because an old address leads to it. When the crawl met a page only through URLs that redirect to it, one of them stands for the page. Where a page holds code samples (`<pre>`), near-duplicates have to be alike without them too. Pages linked with hreflang are compared as well: the same text in both means one was not translated.
+- **What they check:** Each page a search engine would index against every other. A URL that only redirects is not compared (`Not compared: redirects to …`), so a page is not a duplicate because an old address leads to it. When the crawl met a page only through URLs that redirect to it, one of them stands for the page. Where a page holds code samples (`<pre>`), near-duplicates have to be alike without them too. Pages linked with hreflang are compared as well: the same text in both means one was not translated. Near-duplicates are compared by the first 500 words of the main content; on a longer page the message says so (`comparedWords`).
 - **Fix:** Consolidate duplicate pages with canonical tags or 301 redirects. Rewrite near-duplicate content.
 
 #### content-broken-html
@@ -1197,7 +1197,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Warn:** 80 or more characters hidden by an inline style (`display:none`, `visibility:hidden`, `font-size:0`, a large negative `text-indent`). Text inside a `font-size:0` box that sets a size of its own is in view, and `opacity:0` alone is not counted: it is how a fade-in starts. Navigation, dialogs, tab and accordion panels, text a control on the page opens or an inline script shows or fills by its `id`, the choices of a filter or a form, and `sr-only` classes are ignored. Stylesheet-only hiding is not visible to this rule.
 
 #### content-thin-vs-site
-- **Warn:** The page has fewer than half the median word count of the crawled pages of the same kind (article, product, or other) on its host, this page included, each page counted once whatever URLs redirect to it. When the first folder of its address (`/help/`) has four or more pages of that kind there and a median under that of its host or of the whole crawl, that median is used. The homepage, pages that list other pages, contact, demo, sign-in, lost-password and legal pages pass. An address under `/docs/` says nothing of a page's kind. Pages of kind other with no such section of their own are unlike each other: one is reported at a quarter of the median or less, and not measured between a quarter and half. With fewer than four pages of that kind on its host, or a median under 100 words, it passes. A single-page audit, or a crawl of fewer than four pages, is not measured.
+- **Warn:** The page has fewer than half the median word count of the crawled pages of the same kind (article, product, or other) on its host, this page included, each page counted once whatever URLs redirect to it. When the first folder of its address (`/help/`) has four or more pages of that kind there and a median under that of its host or of the whole crawl, that median is used. The homepage, pages that list other pages, contact, demo, sign-in (`/auth/` too), account, basket, lost-password and legal pages pass. An address under `/docs/` says nothing of a page's kind. Pages of kind other with no such section of their own are unlike each other: one is reported at a quarter of the median or less, and not measured between a quarter and half. With fewer than four pages of that kind on its host, or a median under 100 words, it passes. A single-page audit, or a crawl of fewer than four pages, is not measured.
 
 #### content-title-pattern
 - **Warn:** The title does not end with the suffix used on at least 60% of crawled titles, each page counted once whatever URLs redirect to it. A title that is exactly the brand passes. Needs at least four pages.
@@ -1460,7 +1460,7 @@ Validates Open Graph, Twitter Cards, and social sharing metadata.
 | `social-tags-in-body` | Share Tags Written in Body | 1 (advisory) | warn | `og:*` and `twitter:*` tags written in `<body>`, where share previews do not read them |
 
 #### social-og-title / social-og-description / social-og-image
-- **What it checks:** Each tag must exist in `<head>` with non-empty content; a missing or empty tag fails, except that a missing `og:description` warns, since The Open Graph protocol lists it as optional. A page with no `og:*` tag in `<head>` at all fails `social-og-title` once ("No Open Graph tags"), and `social-og-description`, `social-og-image` and `social-og-url` are not measured (`not-applicable`): leaving out the block is one decision, not four findings. Only tags written in the head source count, including any written between `</head>` and `<body>`, which the parser still puts in `<head>`: share previews do not read `<body>`, so a tag there is missing (the message says so, and `social-tags-in-body` names it). A tag written in `<head>` after something closed it early still counts, with `details.afterHeadBreak`; `htmlval-invalid-head` reports the break. A tag declared with `name=` (for example `<meta name="og:title">`) instead of `property=` is still found, and warns. `og:image` must be an absolute http(s) URL; any other value warns.
+- **What it checks:** Each tag must exist in `<head>` with non-empty content; a missing or empty tag fails, except that a missing `og:description` warns, since The Open Graph protocol lists it as optional. A page with no `og:*` tag in `<head>` at all fails `social-og-title` once ("No Open Graph tags"), and `social-og-description`, `social-og-image` and `social-og-url` are not measured (`not-applicable`): leaving out the block is one decision, not four findings. Only tags written in the head source count, including any written between `</head>` and `<body>`, which the parser still puts in `<head>`: share previews do not read `<body>`, so a tag there is missing (the message says so, and `social-tags-in-body` names it). A tag written in `<head>` after something closed it early still counts, with `details.afterHeadBreak`; `htmlval-invalid-head` reports the break. A tag declared with `name=` (for example `<meta name="og:title">`) instead of `property=` is still found, and warns. `og:image` must be an absolute http(s) URL; any other value warns, `https:card.png` without its slashes too.
 - **Fix:** Add `<meta property="og:title">`, `og:description`, and `og:image` (1200x630px) for social sharing.
 
 #### social-og-image-size
@@ -1527,7 +1527,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 - **Fix:** Link your "About" page from the navigation or footer. If the site has none, add one that explains who you are and your expertise.
 
 #### eeat-affiliate-disclosure
-- **What counts as an affiliate link:** `rel="sponsored"`, the address of an affiliate network, or a parameter such as `ref=`, `aff=` or `utm_source=affiliate`. `utm_source=partnerships` names a campaign and does not count.
+- **What counts as an affiliate link:** `rel="sponsored"`, the address of an affiliate network, or a parameter such as `ref=`, `aff=` or `utm_source=affiliate`. `utm_source=partnerships` names a campaign and does not count. Neither does `rel="sponsored"` alone under a heading that says "Sponsors", which discloses it, or `ref=` on the link that credits a picture.
 - **Fix:** Add FTC-compliant disclosure near affiliate content: "This post contains affiliate links."
 
 #### eeat-author-byline / eeat-author-expertise
@@ -1554,17 +1554,17 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 - **Fix:** If the page gives medical, financial or legal advice, add the matching disclaimer.
 
 #### eeat-editorial-policy
-- **What it checks:** A link to an editorial or content policy, writing guidelines, a fact-checking, review, ethics or corrections page, or signs of them in the text. The name of the policy's link is read in eight languages. A "last updated" date is no such sign.
-- **Fix:** Add an editorial policy page documenting content standards, fact-checking process.
+- **What it checks:** A link to an editorial or content policy, writing guidelines, a fact-checking, review, ethics or corrections page, or signs of them in the text. The name of the policy's link is read in eight languages; "Publishing policy" and "Editorial process" count on the site's own pages only. A "last updated" date is no such sign.
+- **Fix:** Link the editorial policy from every article; if the site has none, publish one on content standards and fact-checking.
 - **Asked of:** Articles. Pages under integration, help, support, documentation, feature, product and solution folders are not asked, even with Article markup.
 
 #### eeat-physical-address
-- **Where it looks:** Structured data, address elements, and the footer: `<footer>`, or an element that only its class or id names a footer.
-- **Where it is judged:** A shop's page without an address that links the site's imprint, or else its contact page, is not measured; the finding is reported on that page. An icon, a chart or a colour class with "cart" or "store" in its name does not make a page a shop's.
+- **Where it looks:** Structured data of any kind of organization or local business (`Corporation`, `Restaurant`), address elements, and the footer: `<footer>`, or an element that only its class or id names a footer.
+- **Where it is judged:** A shop's page without an address that links the site's imprint, or else its contact page, is not measured; the finding is reported on that page. An icon, a chart or a colour class with "cart" or "store" in its name does not make a page a shop's, nor does such a class on a menu entry whose link leads elsewhere.
 - **Fix:** Add business address using Schema.org PostalAddress in Organization or LocalBusiness schema.
 
 #### eeat-privacy-policy / eeat-terms-of-service
-- **What counts:** The link's words, or an address that names the page. A bare "privacy" or "terms" counts at the start or end of a part of the address, and not in a section of articles (`/docs/Web/Privacy`) unless the footer links it. In such a section the link's words alone do not count either, and an address that begins with "how-to" never does. A privacy policy on another site counts when the footer links it. Where no link names them and the footer has one page for all legal texts ("Legal", "Legal and Privacy", "Aviso legal"), they are not measured.
+- **What counts:** The link's words, or an address that names the page. A bare "privacy" or "terms" counts at the start or end of a part of the address, and not in a section of articles (`/docs/Web/Privacy`) unless the footer links it. In such a section the link's words alone do not count either, and an address that begins with "how-to" never does. A privacy policy on another site counts when the footer links it. Where no link names them and the footer has one page for all legal texts ("Legal", "Legal and Privacy", "Aviso legal", "Sözleşmeler"), they are not measured.
 - **Who needs terms:** A page with signs of a shop, a login or sign-up, or comments and reviews of visitors. Code on show, an icon, the subjects of a post in its class names, and "Sign Up" inside a headline are no such signs.
 - **Fix:** Add privacy policy and terms of service links in the footer of every page.
 
@@ -1734,7 +1734,7 @@ In a crawl, `redirect-broken`, `redirect-loop` and `redirect-type` are the only 
 
 #### redirect-resource-chain
 - **What it checks:** Page resources that resolve through redirect chains of 2 or more hops. Each extra hop adds latency. A single hop (http to https, trailing-slash normalisation) passes, and redirect-resource-loop reports looping resources instead. Not measured without `--cwv`
-- **Fix:** Point resource URLs directly at the final destination
+- **Fix:** Point resource URLs directly at the final destination. A file on another site whose address is not in the HTML (`notInHtml`) is asked for by a script or a style sheet: change it there if that is yours, and remove or delay the tag if it is another company's
 
 The three resource redirect rules read the first 500 resources a render recorded per page. When a page loaded more, the rest are counted in the render's totals but not inspected, and a pass says so ("among the first 500 resources (N more were counted, not inspected)", `details.rowsNotInspected`).
 
@@ -1938,7 +1938,7 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 | `geo-semantic-html` | Semantic HTML Structure | 25 | warn/fail | Checks for semantic HTML5 elements |
 | `geo-content-structure` | Content Structure for AI | 25 | warn/fail | Checks content is well-structured for extraction |
 | `geo-ai-bot-access` | AI Bot Access | 20 | warn/fail | Warns when robots.txt blocks some AI answer-engine crawlers with `Disallow: /`, fails when it blocks all; training-only crawlers are not penalised |
-| `geo-llms-txt` | llms.txt Reference | 15 | warn | Warns when the site serves no `/llms.txt` at its root (the only address asked, once per origin) and the page references none, or references one on its own site that does not answer |
+| `geo-llms-txt` | llms.txt Reference | 15 | warn | Warns when the site serves no `/llms.txt` at its root (the only address asked, once per origin) and the page references none, or references one on its own site, in the HTML or a `Link` header, that does not answer |
 | `geo-schema-drift` | Schema Content Drift | 15 | warn/fail | Checks schema markup matches actual content |
 | `geo-content-signals` | Content-Signal Policy | 6 | warn | robots.txt Content-Signal syntax and contradictions with training-crawler blocks |
 | `geo-noai-signals` | AI Opt-Out Directives | 1 (advisory) | pass only | Reports noai and noimageai without scoring them down |
@@ -1960,7 +1960,7 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 - **Fix:** Allow the answer-engine crawlers (OAI-SearchBot, PerplexityBot, Claude-SearchBot, Google-Extended) in robots.txt. Training crawlers such as GPTBot and ClaudeBot can stay blocked if that is your policy.
 
 #### geo-llms-txt
-- **What it checks:** The page HTML for a reference to llms.txt: `<link rel="llms">`, `<meta name="llms">`, or an `<a>` or `<link>` whose href ends in `/llms.txt` or `/.well-known/llms.txt`. A `Link` response header with `rel="llms-txt"` counts too, and what it names is not asked for. Without a reference the rule asks for `/llms.txt` once per origin and passes when it is served; an HTML page in its place does not count, and no answer is not measured.
+- **What it checks:** The page HTML for a reference to llms.txt: `<link rel="llms">`, `<meta name="llms">`, or an `<a>` or `<link>` whose href ends in `/llms.txt` or `/.well-known/llms.txt`. A `Link` response header with `rel="llms-txt"` counts too. A file a reference names on the page's own site is asked for once, and warns when it is not there. Without a reference the rule asks for `/llms.txt` once per origin and passes when it is served; an HTML page in its place does not count, and no answer is not measured.
 - **Fix:** Add a `/llms.txt` file describing your site for AI systems (see llmstxt.org).
 
 #### geo-schema-drift

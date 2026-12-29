@@ -4,6 +4,7 @@ import type { Element } from 'domhandler';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { siteName } from '../../shared/site-name.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { extractJsonLdScripts, extractTypedItems, resolveNode } from '../schema/utils.js';
 
 /**
  * Social media profile URL patterns
@@ -80,23 +81,28 @@ function isOwnAccount($: CheerioAPI, link: Cheerio<Element>, site: string | unde
 }
 
 /**
- * Objects of a JSON-LD script that may carry the site's `sameAs`: the top ones,
- * and those of an `@graph` but a person, who is a post's author. The person a
- * `WebSite` names as its publisher is the site's owner, and counts.
+ * JSON-LD nodes of the page that may carry the site's `sameAs`: the top ones,
+ * and those of an `@graph` but a person, who is a post's author. Whom a
+ * `WebSite` names as its publisher is the site's owner, person or not, and
+ * counts wherever the node with the owner's fields stands. Any other nested
+ * node (a brand, a seller) is not the site's.
  */
-function profileOwners(script: unknown): Array<Record<string, unknown>> {
-  const top = (Array.isArray(script) ? script : [script]).filter((node) => node !== null && typeof node === 'object') as Array<Record<string, unknown>>;
-  return top.flatMap((node) => {
+function profileOwners($: CheerioAPI): Array<Record<string, unknown>> {
+  const scripts = extractJsonLdScripts($);
+  const publishers = scripts
+    .flatMap((script) => extractTypedItems(script))
+    .filter((item) => item.type === 'WebSite')
+    .flatMap((item) => [item.data.publisher].flat())
+    .map((publisher) => resolveNode($, publisher))
+    .filter((publisher) => publisher !== null);
+  const top = scripts.flat().filter((node) => node !== null && typeof node === 'object') as Array<Record<string, unknown>>;
+  const stated = top.flatMap((node) => {
     const graph = Array.isArray(node['@graph']) ? (node['@graph'] as Array<Record<string, unknown> | null>) : [];
     const isType = (entry: Record<string, unknown>, type: string): boolean => [entry['@type']].flat().includes(type);
     const entries = graph.filter((entry) => entry !== null && typeof entry === 'object') as Array<Record<string, unknown>>;
-    const owners = [node, ...entries]
-      .filter((entry) => isType(entry, 'WebSite'))
-      .map((entry) => entry['publisher'] as Record<string, unknown> | null | undefined)
-      .filter((owner) => owner !== null && typeof owner === 'object');
-    const ownerIds = new Set(owners.map((owner) => owner?.['@id']).filter((id) => typeof id === 'string'));
-    return [node, ...owners, ...entries.filter((entry) => !isType(entry, 'Person') || ownerIds.has(entry['@id'] as string))] as Array<Record<string, unknown>>;
+    return [node, ...entries.filter((entry) => !isType(entry, 'Person'))];
   });
+  return [...publishers, ...stated];
 }
 
 /**
@@ -144,32 +150,14 @@ export const socialProfilesRule = defineRule({
     ];
 
     // Check structured data for sameAs (Organization/Person schema)
-    const scripts = $('script[type="application/ld+json"]');
-    scripts.each((_, el) => {
-      try {
-        const content = $(el).html();
-        if (!content) return;
-
-        for (const item of profileOwners(JSON.parse(content))) {
-          // Check sameAs property
-          const sameAs = item.sameAs;
-          if (sameAs) {
-            const urls = Array.isArray(sameAs) ? sameAs : [sameAs];
-            for (const url of urls) {
-              if (typeof url === 'string') {
-                const { isProfile, platform } = isProfileLink(url);
-                if (isProfile && platform && !platforms.has(platform)) {
-                  platforms.add(platform);
-                  detectedProfiles.push({ platform, url });
-                }
-              }
-            }
-          }
-        }
-      } catch {
-        // Invalid JSON-LD, ignore
+    for (const url of profileOwners($).flatMap((owner) => [owner.sameAs].flat())) {
+      if (typeof url !== 'string') continue;
+      const { isProfile, platform } = isProfileLink(url);
+      if (isProfile && platform && !platforms.has(platform)) {
+        platforms.add(platform);
+        detectedProfiles.push({ platform, url });
       }
-    });
+    }
 
     // Check HTML links in social containers
     for (const container of socialLinkContainers) {

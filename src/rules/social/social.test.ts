@@ -90,6 +90,14 @@ describe('Social Rules', () => {
       expect(result.status).toBe('pass');
     });
 
+    it('FIXED resolves a relative og:url as it does the canonical', async () => {
+      const relative = (ogUrl: string) => ogUrlCanonicalRule.run(createContext(`<html><head><meta property="og:url" content="${ogUrl}"><link rel="canonical" href="/archive"></head></html>`));
+      expect((await relative('/archive')).status).toBe('pass');
+      const other = await relative('/other');
+      expect(other.status).toBe('fail');
+      expect(other.message).toContain('og:url (/other)');
+    });
+
     it('should fail when og:url differs from canonical', async () => {
       const context = createContext(`
         <html><head>

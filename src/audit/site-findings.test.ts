@@ -167,10 +167,10 @@ describe('rules that answer for the site', () => {
     ]);
   });
 
-  it('reads nothing of the page but its address, llms.txt apart', () => {
+  it('reads nothing of the page but its address, apart from the two files a page may name', () => {
     const site: ReadonlySet<string> = new Set([...SITE_FIELDS, ...HOST_FIELDS, 'url', 'finalUrl', 'signal', 'now', 'staging', 'isInternalHost', 'then']);
     const reading = Object.keys(SITE_FINDINGS).filter((id) => [...readsOf(id)].some((field) => !site.has(field)));
-    expect(reading).toEqual(['geo-llms-txt']);
+    expect(reading).toEqual(['geo-llms-txt', 'geo-well-known']);
   });
 
   it('gives one answer about the certificate of a host', async () => {

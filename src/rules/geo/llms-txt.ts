@@ -4,6 +4,7 @@ import { siteOriginOf } from '../../crawler/robots.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
 import { looksLikeHtml, probeOnce } from './probe.js';
 import { counted } from '../count.js';
+import { linkHeaderLinks } from '../../pages/indexability.js';
 
 /**
  * Rule: llms.txt Reference
@@ -18,6 +19,8 @@ import { counted } from '../count.js';
  * - <link rel="llms" href="..."> tag
  * - <meta name="llms" content="..."> tag
  * - Any anchor link pointing to /llms.txt or /.well-known/llms.txt
+ * and the page's own `Link` response header for rel="llms-txt", which a
+ * documentation host sends with the file of its section (/docs/llms.txt).
  *
  * Without a reference it asks for /llms.txt, the path the convention names,
  * once per origin: a file that is there needs no link to be found. No other
@@ -96,6 +99,9 @@ export const llmsTxtRule = defineRule({
         }
       }
     });
+
+    const inHeader = linkHeaderLinks(context.headers['link']).filter(({ params }) => /(?:^|\s)llms(?:-full)?(?:-txt)?(?:\s|$)/i.test(params['rel'] ?? ''));
+    for (const { target, params } of inHeader) references.push(`Link: <${target}>; rel="${params['rel']}"`);
 
     const details: Record<string, unknown> = {
       references,

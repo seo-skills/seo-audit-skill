@@ -18,6 +18,7 @@ import { blockedBots } from './blocked-bots.js';
 import { contentSignalsRule } from './content-signals.js';
 import { contentStructureRule } from './content-structure.js';
 import { llmsTxtRule } from './llms-txt.js';
+import { wellKnownAgentRule } from './well-known.js';
 import { rslLicenseRule } from './rsl-license.js';
 import { schemaDriftRule } from './schema-drift.js';
 import { semanticHtmlRule } from './semantic-html.js';
@@ -74,6 +75,19 @@ describe('geo-content-signals', () => {
   });
   it('still finds a bot blocked beside others', async () => {
     expect(await blocked('User-agent: GPTBot\nUser-agent: CCBot\nDisallow: /\n\nUser-agent: *\nAllow: /')).toEqual(['GPTBot', 'CCBot']);
+  });
+});
+
+describe("files the page's Link header names", () => {
+  const LINK = '</docs/llms.txt>; rel="llms-txt", </docs/.well-known/agent-card.json>; rel="agent-card"';
+  const at = (link: string) => page('<p>Text</p>', { headers: { link } });
+
+  it.each([[llmsTxtRule, '</docs/llms.txt>; rel="llms-txt"'], [wellKnownAgentRule, '/docs/.well-known/agent-card.json']] as const)('are found where they are, not only at the root', async (rule, named) => {
+    answers.set('https://example.com/llms.txt', { status: 404, contentType: 'text/plain', body: '' });
+    const result = await rule.run(at(LINK));
+    expect(result.status).toBe('pass');
+    expect(JSON.stringify([result.message, result.details])).toContain(JSON.stringify(named).slice(1, -1));
+    expect((await rule.run(at('</style.css>; rel="preload"'))).status).toBe('warn');
   });
 });
 

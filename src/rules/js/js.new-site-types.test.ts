@@ -136,6 +136,15 @@ describe('failed requests', () => {
     expect((await failed('script', 'xhr')).message).toContain('2 script/stylesheet or data requests failed');
     expect((await failed('fetch')).status).toBe('fail');
   });
+
+  it('say what the kinds that failed cost, and nothing of the others', async () => {
+    const impact = async (...types: string[]) => String((await failed(...types)).details?.impact);
+    expect(await impact('script')).toBe('A script that never loads cannot render the content it is responsible for.');
+    expect(await impact('stylesheet')).toBe('A missing stylesheet can leave content hidden from a rendering crawler.');
+    expect(await impact('script', 'image')).not.toContain('stylesheet');
+    expect(await impact('script', 'fetch')).toMatch(/^A script .* What a script would have built from the missing data/);
+    expect(await impact('document')).not.toContain('script');
+  });
 });
 
 describe('js-rendered-description', () => {

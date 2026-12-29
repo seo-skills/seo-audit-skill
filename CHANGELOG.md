@@ -2467,6 +2467,17 @@ scoring model stays 11.
   hash, and files sent with `no-store` or `private`, are left alone as before. On the 28,661
   file names found in the pages of fourteen live sites no word, date, version or size was
   taken for a hash.
+- `js-failed-requests`: **"nobody is signed in" is an answer, not a failure.** A script that
+  asks its own site who is visiting (`/api/me`, `/auth/session`) is told 401 in every audit,
+  and the page failed for it. Such an answer is now counted apart. A 403, and a 401 for any
+  other address, still fail: content behind a sign-in is missing for a crawler too.
+- `js-failed-requests`: a measuring tag of another site that the page's own
+  Content-Security-Policy refused is a warning, no longer an indexing-critical failure. It
+  takes both, the refusal and a host named for analytics, metrics or telemetry; any other
+  script the policy refuses still fails.
+- `js-failed-requests` says what each kind of failure costs the page. The impact named a
+  missing script and stylesheet whichever had failed, and said nothing of a refusal by the
+  page's own policy.
 
 ### Security
 

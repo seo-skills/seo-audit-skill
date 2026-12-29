@@ -7,7 +7,7 @@ import { agree, every } from '../count.js';
  * LocalBusiness and its schema.org subtypes. Google asks sites to use the most
  * specific one, so a list of a few would miss most real markup.
  */
-const LOCAL_TYPES = [
+export const LOCAL_TYPES = [
   'LocalBusiness', 'AnimalShelter', 'ArchiveOrganization', 'ChildCare', 'DryCleaningOrLaundry', 'EmploymentAgency',
   'InternetCafe', 'Library', 'RadioStation', 'RealEstateAgent', 'RecyclingCenter', 'SelfStorage', 'ShoppingCenter',
   'TelevisionStation', 'TouristInformationCenter', 'TravelAgency',

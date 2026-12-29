@@ -4,6 +4,7 @@ import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule } from '../define-rule.js';
 import { EDITORIAL_LINK_TEXT, everyLanguage } from '../local-phrases.js';
 import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
+import { leadsToOwnSite } from './page-elements.js';
 
 /**
  * Editorial policy page detection patterns
@@ -34,6 +35,12 @@ const EDITORIAL_PATTERNS = {
     /\/corrections/i,
     /\/about\/editorial/i,
   ],
+};
+
+/** Names a policy has on the site's own pages; on another site's they are that company's rules for its users */
+const OWN_POLICY = {
+  text: /^(?:our\s+)?(?:(?:publishing|publication)\s+(?:policy|guidelines|standards|principles)|editorial\s+(?:process|principles))$/i,
+  path: /\/(?:(?:publishing|publication)[-_]?(?:policy|guidelines|standards|principles)|editorial[-_]?(?:process|principles))(?:[/?#.]|$)/i,
 };
 
 /**
@@ -132,6 +139,10 @@ export const editorialPolicyRule = defineRule({
           return;
         }
       }
+
+      if ((OWN_POLICY.text.test(text) || OWN_POLICY.path.test(href)) && leadsToOwnSite(context, href) === true) {
+        foundLinks.push({ href, text: text.slice(0, 50) || 'Editorial Policy' });
+      }
     });
 
     // Check for editorial signals in page content
@@ -227,12 +238,12 @@ export const editorialPolicyRule = defineRule({
         ruleId: 'eeat-editorial-policy',
         status: 'warn',
         score: 50,
-        message: 'No editorial policy found - recommended for content-focused sites',
+        message: 'No editorial policy linked from this page - recommended for content-focused sites',
         details: {
           hasEditorialPolicy: false,
           signals: [],
           isContentSite: true,
-          recommendation: 'Add an editorial policy page explaining your content creation, review, and correction processes',
+          recommendation: 'Link your editorial policy from every article; if the site has none yet, publish one that explains how content is written, reviewed and corrected',
         },
       };
     }

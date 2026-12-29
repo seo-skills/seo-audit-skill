@@ -1,12 +1,19 @@
-import { readsAsArticle } from '../content/page-kind.js';
+import { isArticlePage, readsAsArticle } from '../content/page-kind.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
-import { canNameAuthor } from './page-elements.js';
+import { canNameAuthor, showsCustomerReviews } from './page-elements.js';
+import { resolveNode } from '../schema/utils.js';
 import { bodyText } from '../content/utils/visible-text.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
 /** A credit to a named group, as documentation writes it: "Last modified by MDN contributors" */
 const GROUP_BYLINE = /\b[Bb]y\s+(?:the\s+)?(?:\p{Lu}[\p{L}\p{N}.&'\u2019-]*\s+){1,4}[Cc]ontributors\b/u;
+
+/** The line a news page prints under its title: "Posted on 2026-11-19 by the Example Group" */
+const POSTED_BY = /^(?:posted|published|written)\s+(?:on\s+\S.{2,40}?\s+)?by\s+\S/i;
+const POSTED_BY_MAX = 150;
+/** How many elements after the H1 that line is looked for in */
+const NEAR_H1 = 3;
 
 /** An entry of a list: a product, a card, a teaser */
 const LISTED = 'li, td, [class*="product"], [class*="card"], [class*="teaser"], [itemtype*="Product"], [itemtype*="Book"]';
@@ -19,6 +26,7 @@ const LISTED = 'li, td, [class*="product"], [class*="card"], [class*="teaser"], 
  * - rel="author" link
  * - meta author tag
  * - Visible byline patterns, a group's ("by MDN contributors") included
+ * - A "Posted on ... by ..." line right under the H1
  */
 export const authorBylineRule = defineRule({
   id: 'eeat-author-byline',
@@ -48,7 +56,7 @@ export const authorBylineRule = defineRule({
               // One author, or a list of them
               for (const author of [record.author].flat()) {
                 if (typeof author === 'string') return author;
-                const name = (author as Record<string, unknown> | null)?.name;
+                const name = resolveNode($, author)?.name;
                 if (typeof name === 'string' && name) return name;
               }
             }
@@ -97,7 +105,9 @@ export const authorBylineRule = defineRule({
       '[itemprop="author"]',
     ];
 
-    const isArticle = readsAsArticle($, finalUrlOf(context));
+    // Length makes no article of a page that customers' reviews lengthen
+    const pageUrl = finalUrlOf(context);
+    const isArticle = isArticlePage($, pageUrl) || (!showsCustomerReviews($) && readsAsArticle($, pageUrl));
     for (const selector of bylineSelectors) {
       const named = $(selector).filter((_, el) => el.type === 'tag' && canNameAuthor($, el));
       // On a list, each name belongs to what it stands beside: a post, a quote
@@ -117,6 +127,17 @@ export const authorBylineRule = defineRule({
     // 5. A visible credit to a group of authors
     const group = bodyText($).match(GROUP_BYLINE)?.[0];
     if (group) signals.push(`Group byline: "${group.replace(/\s+/g, ' ')}"`);
+
+    // 6. The line under the title
+    const postedBy = $('h1')
+      .first()
+      .nextAll()
+      .slice(0, NEAR_H1)
+      .toArray()
+      .filter((el) => canNameAuthor($, el))
+      .map((el) => $(el).text().replace(/\s+/g, ' ').trim())
+      .find((text) => text.length < POSTED_BY_MAX && POSTED_BY.test(text));
+    if (postedBy) signals.push(`Line under the title: "${postedBy}"`);
 
     if (signals.length > 0) {
       return pass(

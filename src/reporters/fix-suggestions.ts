@@ -231,7 +231,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'schema-local-business': 'Add LocalBusiness schema with name, address (PostalAddress), telephone, and geo coordinates',
   'schema-organization': 'Add Organization schema with name, logo, url, and sameAs for social profiles',
   'schema-product': 'Give each Product a name and offers (price, priceCurrency, availability), a review or an aggregateRating; add an image for merchant listings',
-  'schema-review': 'Add Review schema with itemReviewed, author, reviewRating; or AggregateRating with ratingValue, reviewCount',
+  'schema-review': 'Add Review schema with itemReviewed, author, reviewRating; or AggregateRating with ratingValue, reviewCount. Give bestRating and worstRating when the scale is not 1 to 5',
   'schema-video': 'Give each VideoObject a name, thumbnailUrl, uploadDate and description, and contentUrl (the video file, not the page) or embedUrl (the player, such as https://www.youtube.com/embed/VIDEO_ID, not the page to watch it on)',
   'schema-website-search': 'Add WebSite markup with name and url to the homepage; Google reads the site name shown in results from it',
   'schema-entity-id': 'Give Organization, WebSite, and Person one absolute @id and reuse that URL on every page',
@@ -364,14 +364,14 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'social-profiles': 'Add social profile links in header/footer; include sameAs in Organization schema',
 
   // ============ E-E-A-T (14 rules) ============
-  'eeat-about-page': 'Add an "About" or "About Us" page explaining who you are and your expertise',
+  'eeat-about-page': 'Link your "About" page from this page, in the navigation or footer; if the site has none, add one that explains who you are and your expertise',
   'eeat-affiliate-disclosure': 'Add FTC-compliant disclosure near affiliate content and links',
   'eeat-author-byline': 'Add author attribution with name, bio, and link to author page',
   'eeat-author-expertise': 'Add author credentials, professional social links, and relevant experience',
   'eeat-citations': 'Link to authoritative sources (.gov, .edu, research papers) to support claims',
-  'eeat-contact-page': 'Add contact page with email, phone, form, and/or physical address',
+  'eeat-contact-page': 'Link your contact page from this page; if the site has none, add one with email, phone, form, and/or physical address',
   'eeat-content-dates': 'Add datePublished and dateModified to Article schema or use <time> elements',
-  'eeat-disclaimers': 'Add appropriate disclaimers for medical, financial, or legal content (YMYL)',
+  'eeat-disclaimers': 'If the page gives medical, financial or legal advice, add the matching disclaimer',
   'eeat-editorial-policy': 'Add editorial policy page documenting content standards and review process',
   'eeat-physical-address': 'Add business address using Schema.org PostalAddress for local trust signals',
   'eeat-privacy-policy': 'Add privacy policy link in footer of every page; document data collection practices',
@@ -457,7 +457,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   // ============ AI/GEO Readiness (7 rules) ============
   'geo-semantic-html': 'Use semantic HTML elements (<article>, <section>, <nav>, <aside>) instead of generic <div> tags',
   'geo-content-structure': 'Structure content with clear headings, lists, and paragraphs for AI comprehension and featured snippets',
-  'geo-ai-bot-access': 'Allow AI crawlers (GPTBot, Claude, Perplexity) in robots.txt for AI search visibility',
+  'geo-ai-bot-access': 'Allow the AI answer engines (OAI-SearchBot, Claude-SearchBot, PerplexityBot) in robots.txt; training crawlers such as GPTBot and ClaudeBot can stay blocked',
   'geo-llms-txt': 'Add /llms.txt file to provide AI-friendly site information and content guidance',
   'geo-schema-drift': 'Ensure JSON-LD structured data accurately reflects visible page content; fix mismatches between schema and text',
   'geo-content-signals': 'Fix Content-Signal syntax and set ai-train=no when robots.txt disallows training crawlers',
@@ -467,7 +467,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'geo-rsl-license': 'Point the robots.txt License directive at a document that returns 200 and describes the license',
   'geo-markdown-response': 'Serve Markdown for / via Accept: text/markdown, or publish /index.md',
   'geo-markdown-page': 'Serve Markdown for this URL via Accept: text/markdown, or publish the same path with a .md suffix',
-  'geo-pay-per-crawl': 'Add a Pay or Crawler-Price header, or a payment link, when the response is HTTP 402',
+  'geo-pay-per-crawl': 'Add a Pay, Crawler-Price or Payment-Required header, or a payment link, when the response is HTTP 402',
 
   // ============ Legal Compliance (1 rule) ============
   'legal-cookie-consent': 'Check whether the tracking scripts the finding names set cookies; if they do, add a cookie consent banner (CookieYes, OneTrust or Cookiebot, for example) that lets visitors accept or reject non-essential cookies',

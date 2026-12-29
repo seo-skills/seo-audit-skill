@@ -1,3 +1,4 @@
+import type { Element } from 'domhandler';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, notMeasured } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
@@ -44,6 +45,8 @@ const AUTHORITATIVE_DOMAINS = {
     /researchgate\.net/i,
     /arxiv\.org/i,
     /doi\.org/i,
+    // Peer-reviewed journals of medicine
+    /(?:^|\.)(?:jamanetwork|nejm|bmj|thelancet)\.(?:com|org)$/i,
   ],
   news: [
     /reuters\.com$/i,
@@ -231,11 +234,14 @@ export const citationsRule = defineRule({
       };
     }
 
-    // Check if page has external links at all
+    // Check if page has external links at all. On a page with one <main> its text
+    // is in there; a survey or a banner beside it is the site's
+    const main = $('main');
+    const inText = (el: Element): boolean => main.length !== 1 || main.text().trim() === '' || $(el).closest('main').length > 0;
     const externalLinkCount = $('a[href^="http"]').filter((_, el) => {
       const href = $(el).attr('href') || '';
       try {
-        return !isOwn(new URL(href).hostname) && !SHARES.test(href) && inMainContent($, el);
+        return !isOwn(new URL(href).hostname) && !SHARES.test(href) && inMainContent($, el) && inText(el);
       } catch {
         return false;
       }

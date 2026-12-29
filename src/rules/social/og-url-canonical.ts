@@ -88,7 +88,9 @@ export const ogUrlCanonicalRule = defineRule({
     }
 
     // Both exist - compare them
-    const normalizedOgUrl = normalizeUrl(ogUrl!);
+    // A relative og:url is social-og-url's finding; what it names is compared here
+    const resolvedOgUrl = resolveAgainst(ogUrl, baseUrlOf(context));
+    const normalizedOgUrl = normalizeUrl(resolvedOgUrl);
     const normalizedCanonical = normalizeUrl(canonical!);
 
     if (normalizedOgUrl === normalizedCanonical) {
@@ -111,7 +113,7 @@ export const ogUrlCanonicalRule = defineRule({
     if (
       normalizedOgUrl.replace(/^https?:/, '') === normalizedCanonical.replace(/^https?:/, '') &&
       scheme(canonical) !== scheme(page) &&
-      scheme(ogUrl) === scheme(page)
+      scheme(resolvedOgUrl) === scheme(page)
     ) {
       return countedUnder(
         'social-og-url-canonical',

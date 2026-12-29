@@ -69,7 +69,7 @@ function answer(req: http.IncomingMessage, res: http.ServerResponse): void {
   const send = (status: number, type: string, body: string, headers = {}) => void res.writeHead(status, { 'content-type': type, ...headers }).end(body);
   if (path === '/robots.txt') {
     return send(200, 'text/plain', broken
-      ? `Nonsense\nContent-Signal: ai-train=maybe\nLicense: ${base}nothing\nUser-agent: ClaudeBot\nDisallow: /\n\nUser-agent: *\nDisallow: /css/\nDisallow: /private\n\nUser-agent: bingbot\nCrawl-delay: 30\n`
+      ? `Nonsense\nContent-Signal: ai-train=maybe\nLicense: ${base}nothing\nUser-agent: Claude-SearchBot\nDisallow: /\n\nUser-agent: *\nDisallow: /css/\nDisallow: /private\n\nUser-agent: bingbot\nCrawl-delay: 30\n`
       : `User-agent: *\nDisallow: /private\n\nSitemap: ${base}sitemap.xml\n`);
   }
   if (path === '/sitemap.xml') {

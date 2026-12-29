@@ -77,13 +77,31 @@ export function linksNeedRender(context: AuditContext): boolean {
 /** Where a comment or a review is written, and the comments themselves */
 export const REPLIES = '#respond, #comments, .comment-respond, .comment-form, .comments-area, .comment-list, form[action*="comment"], form[id*="comment"], form[class*="comment"], form[id*="review"], form[class*="review"]';
 
+/** One customer's review in the widget of a shop */
+const CUSTOMER_REVIEW = '[class*="jdgm-rev"], [class*="review-widget"]';
+
+/**
+ * Whether an element stands in one of the reviews customers left. A single
+ * `itemprop="review"` may be the review the page itself publishes; several are
+ * a list of other people's.
+ */
+function inCustomerReview($: CheerioAPI, el: Element): boolean {
+  if ($(el).closest(CUSTOMER_REVIEW).length > 0) return true;
+  return $(el).closest('[itemprop~="review"]').length > 0 && $('[itemprop~="review"]').length > 1;
+}
+
+/** Whether customers' reviews stand on the page: their words can make a shop's listing as long as an article */
+export function showsCustomerReviews($: CheerioAPI): boolean {
+  return $(CUSTOMER_REVIEW).length > 0 || $('[itemprop~="review"]').length > 1;
+}
+
 /**
  * Whether an element can name the page's author. The site's footer credits the
  * theme ("Built with Storefront", `rel="author"`), and a comment form asks for
- * the visitor's name (`comment-form-author`). An article's own footer is its own.
+ * the visitor's name (`comment-form-author`); a review is its customer's. An article's own footer is its own.
  */
 export function canNameAuthor($: CheerioAPI, el: Element): boolean {
-  if ($(el).closest(REPLIES).length > 0) return false;
+  if ($(el).closest(REPLIES).length > 0 || inCustomerReview($, el)) return false;
   const footer = $(el).closest('footer, [role="contentinfo"]');
   return footer.length === 0 || footer.closest('article').length > 0;
 }

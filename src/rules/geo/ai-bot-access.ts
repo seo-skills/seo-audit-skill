@@ -24,18 +24,20 @@ const AI_BOTS_BY_PURPOSE = {
     'ChatGPT-User', // ChatGPT user-triggered browsing
     'PerplexityBot',
     'Perplexity-User',
-    'ClaudeBot',
     'Claude-User',
     'Claude-SearchBot',
     'Google-Extended', // gates Gemini and AI Overviews grounding
     'DuckAssistBot',
     'MistralAI-User',
-    'Amazonbot',
+    'Amzn-SearchBot',
+    'Amzn-User',
     'Applebot',
     'YouBot',
   ],
   training: [
     'GPTBot',
+    'ClaudeBot', // Claude-SearchBot and Claude-User fetch for answers
+    'Amazonbot', // Amzn-SearchBot and Amzn-User fetch for answers
     'Google-CloudVertexBot',
     'Applebot-Extended',
     'meta-externalagent',
@@ -77,7 +79,7 @@ export const aiBotAccessRule = defineRule({
   id: 'geo-ai-bot-access',
   name: 'AI Bot Access',
   description:
-    'Checks whether robots.txt blocks AI answer engines (OAI-SearchBot, PerplexityBot, ClaudeBot, Google-Extended). Training-only crawlers such as GPTBot are reported but not penalised.',
+    'Checks whether robots.txt blocks AI answer engines (OAI-SearchBot, PerplexityBot, Claude-SearchBot, Google-Extended). Training-only crawlers such as GPTBot and ClaudeBot are reported but not penalised.',
   category: 'geo',
   weight: 20,
   run: async (context: AuditContext) => {
@@ -136,7 +138,7 @@ export const aiBotAccessRule = defineRule({
         {
           ...details,
           recommendation:
-            'Allow the answer-engine crawlers (OAI-SearchBot, PerplexityBot, ClaudeBot, Google-Extended) to appear in AI answers. Training crawlers such as GPTBot can stay blocked if that is your policy.',
+            'Allow the answer-engine crawlers (OAI-SearchBot, PerplexityBot, Claude-SearchBot, Google-Extended) to appear in AI answers. Training crawlers such as GPTBot and ClaudeBot can stay blocked if that is your policy.',
         }
       );
     }

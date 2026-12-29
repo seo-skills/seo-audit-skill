@@ -51,9 +51,14 @@ export const structuredDataOrganizationRule = defineRule({
       // A parent company is often given by its legal name
       const missing = getMissingFields(org, REQUIRED).filter((field) => field !== 'name' || !hasField(org, 'legalName'));
       if (missing.length > 0) {
-        return warn('schema-organization', `Organization missing: ${missing.join(', ')}`, {
+        // Beside the site's own, complete Organization, say which one it is
+        const where = org.within ? ` in ${org.within.key}` : '';
+        return warn('schema-organization', `Organization${where} missing: ${missing.join(', ')}`, {
           orgCount: orgs.length,
           missing,
+          ...(org.within && { within: org.within.key }),
+          ...(hasField(org, '@id') && { id: org.data['@id'] }),
+          ...(hasField(org, 'sameAs') && { sameAs: org.data.sameAs }),
         });
       }
 

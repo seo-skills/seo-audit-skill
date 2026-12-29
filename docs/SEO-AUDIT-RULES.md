@@ -1041,6 +1041,7 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 - **Fix:** Add BreadcrumbList with at least 2 itemListElement items.
 
 #### schema-faq
+- **What it accepts:** A list in `mainEntity`, or one Question without a list.
 - **Fix:** Each Question in mainEntity needs `name` and `acceptedAnswer` with `text`.
 
 #### schema-local-business
@@ -1048,6 +1049,7 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 - **Fix:** Include name, address (as PostalAddress), telephone, openingHoursSpecification, geo coordinates.
 
 #### schema-organization
+- **Warn:** The message names the property that holds the Organization without a name ("Organization in parentOrganization missing: name") where it stands inside another node.
 - **Fix:** Give each Organization a `name` (or `legalName`), and the homepage's a `url` and an absolute `logo` URL.
 
 #### schema-product
@@ -1055,6 +1057,7 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 - **Fix:** Include name, image and offers with price and priceCurrency (`lowPrice` and priceCurrency on an AggregateOffer). Missing sku, gtin, brand or reviews are listed in the details and do not warn.
 
 #### schema-review
+- **Warn:** A `ratingValue` outside `worstRating` to `bestRating` (1 to 5 where the markup gives none), or written with a decimal comma. "60%" and "6/10" carry their own scale.
 - **Fix:** Include author, and reviewRating with ratingValue. A review that stands alone also needs itemReviewed; one inside the thing it reviews does not.
 
 #### schema-video
@@ -1471,7 +1474,7 @@ Validates Open Graph, Twitter Cards, and social sharing metadata.
 - **Fix:** One tag per property, `name=` for Twitter tags with a full `https://` URL in `twitter:image`, and share text written for each page.
 
 #### social-og-url / social-og-url-canonical
-- **What it checks:** `social-og-url` applies the same presence, `name=` and absolute-URL checks as `og:image`. `social-og-url-canonical` reads `og:url` where `social-og-url` does, resolves a relative canonical against the page, then compares `og:url` with it after lowercasing the host and dropping a trailing slash: a mismatch fails. When either is missing it is not measured (`not-applicable`): `social-og-url` (or `social-og-title`, on a page with no Open Graph tags) reports a missing `og:url`, and `core-canonical-present` a missing canonical.
+- **What it checks:** `social-og-url` applies the same presence, `name=` and absolute-URL checks as `og:image`. `social-og-url-canonical` reads `og:url` where `social-og-url` does, resolves a relative canonical or `og:url` against the page, then compares `og:url` with it after lowercasing the host and dropping a trailing slash: a mismatch fails. When either is missing it is not measured (`not-applicable`): `social-og-url` (or `social-og-title`, on a page with no Open Graph tags) reports a missing `og:url`, and `core-canonical-present` a missing canonical.
 - **Fix:** Set `og:url` to match the canonical URL exactly.
 
 #### social-twitter-card
@@ -1487,7 +1490,7 @@ Validates Open Graph, Twitter Cards, and social sharing metadata.
 - **Fix:** Add share buttons for Facebook, Twitter/X, LinkedIn. 2+ platforms recommended.
 
 #### social-profiles
-- **What it checks:** Links to accounts in the header, footer, navigation and social blocks, `sameAs` in structured data, and other links that are the site's own: `rel="me"`, outside the page's main content, or with the site's name in the account. The accounts in an author's bio are the author's and do not count.
+- **What it checks:** Links to accounts in the header, footer, navigation and social blocks, `sameAs` in structured data (the page's own nodes, and whom its `WebSite` names as publisher, wherever that node stands), and other links that are the site's own: `rel="me"`, outside the page's main content, or with the site's name in the account. The accounts in an author's bio are the author's and do not count.
 - **Fix:** Add profile links in header/footer. Include in Organization schema `sameAs`. 3+ profiles recommended.
 
 ---
@@ -1518,32 +1521,35 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 | `eeat-nap-consistency` | NAP Consistency | 4 | warn | One organization name keeps a single phone number and address across the crawl's JSON-LD (requires --crawl) |
 
 #### eeat-about-page
-- **What it checks:** A link of the site's own to an about page, by its text or its address: a company's ("About us", "Hakkımızda") or one person's ("About me", "Hakkımda", "Über mich"), in eight languages. Where a script builds the page, the HTML holds no link and no browser rendered it, this rule, `eeat-contact-page`, `eeat-privacy-policy` and `eeat-terms-of-service` are not measured.
-- **Fix:** Add an "About" or "About Us" page explaining who you are and your expertise.
+- **What it checks:** A link of the site's own to an about page, by its text or its address: a company's ("About us", "Hakkımızda") or one person's ("About me", "Hakkımda", "Über mich"), in nine languages, or by the site's own name ("About Example"). The link may lead to another host of the same domain, as a documentation's does. Where a script builds the page, the HTML holds no link and no browser rendered it, this rule, `eeat-contact-page`, `eeat-privacy-policy` and `eeat-terms-of-service` are not measured.
+- **Fix:** Link your "About" page from the navigation or footer. If the site has none, add one that explains who you are and your expertise.
 
 #### eeat-affiliate-disclosure
+- **What counts as an affiliate link:** `rel="sponsored"`, the address of an affiliate network, or a parameter such as `ref=`, `aff=` or `utm_source=affiliate`. `utm_source=partnerships` names a campaign and does not count.
 - **Fix:** Add FTC-compliant disclosure near affiliate content: "This post contains affiliate links."
 
 #### eeat-author-byline / eeat-author-expertise
 - **What counts as an article:** Article markup, `og:type` article with a publication time on a page made like one article (not a homepage or a listing), an entry of a blog or news section, an entry of a guides, learn, resources or insights section, or a page with one H1, three or more H2s and 700 words or more in paragraphs of running text. Legal texts, price lists, tools and homepages do not count. `eeat-content-dates` uses the same test; other pages are not measured. An author who is the publisher itself is not asked for credentials.
-- **What counts as expertise:** Credentials, a bio in any of the page's author elements, a job title, social profiles, or the author's own page on this site, named in the author markup or linked with `rel="author"`.
-- **What counts as a byline:** Article markup's author, `rel="author"`, a meta author tag, an element named byline or author, and a credit to a group in the text ("by MDN contributors").
+- **What counts as expertise:** Credentials, a bio in any of the page's author elements, a job title, social profiles, or the author's own page on this site, named in the author markup or linked with `rel="author"`. An author given by `@id` alone is read from the node that declares it. The writers of customers' reviews are not the page's authors.
+- **What counts as a byline:** Article markup's author, `rel="author"`, a meta author tag, an element named byline or author, a "Posted on ... by ..." line right under the H1, and a credit to a group in the text ("by MDN contributors").
 - **Fix:** Add visible author name with link to bio page. Include credentials, professional background, and social links.
 
 #### eeat-citations
-- **What it checks:** External links in the content to recognised authoritative hosts: government (.gov, .mil), education (.edu, .ac.*), health and standards organisations, the European Union (europa.eu), research (PubMed, arXiv, DOI and others) and major news sites. Links in nav, header, footer and aside, links to the publisher's own domain, and buttons that share the page or send it to a chat assistant, do not count. An article whose only candidates are other .org sites is not measured: anyone can register a .org. Warns when an article links out but to none of these; a page with no external links passes.
+- **What it checks:** External links in the content to recognised authoritative hosts: government (.gov, .mil), education (.edu, .ac.*), health and standards organisations, the European Union (europa.eu), research (PubMed, arXiv, DOI, medical journals and others) and major news sites. Links in nav, header, footer and aside, links to the publisher's own domain, and buttons that share the page or send it to a chat assistant, do not count. On a page with one `<main>`, a link to no recognised authority counts only inside it. An article whose only candidates are other .org sites is not measured: anyone can register a .org. Warns when an article links out but to none of these; a page with no external links passes.
 - **Fix:** Link to authoritative sources (.gov, .edu, research papers, industry publications).
 
 #### eeat-contact-page
 - **What it checks:** A link to a contact page of this site or of another host of its domain, or contact methods on the page itself. An e-mail address Cloudflare hid in the served HTML counts as one. A phone number in the text counts when it is written as one: in groups, with a country code, or after a word such as "phone". A form that is only a text box (a chat, a prompt) is no contact form.
-- **Fix:** Add a contact page with email, phone, contact form, and/or physical address.
+- **Fix:** Link your contact page. If the site has none, add one with email, phone, contact form, and/or physical address.
 
 #### eeat-content-dates
+- **Visible dates:** The text of an element whose class names a date counts in figures (2022-05-31, 31.05.2022) or with the month in words, before or after the day, in any script ("May 31, 2022", "31 Mayıs 2022", "31 de mayo de 2022").
 - **Last-Modified:** Counts only when it is more than a day older than the answer; a server that builds pages on request sends the current time.
 - **Fix:** Add `datePublished` and `dateModified` to Article schema, or use `<time>` elements.
 
 #### eeat-disclaimers
-- **Fix:** Add appropriate disclaimers for medical, financial, or legal content (YMYL topics).
+- **News:** A page marked NewsArticle is asked for a disclaimer on health, not on law or finance: a report on a trial advises nobody.
+- **Fix:** If the page gives medical, financial or legal advice, add the matching disclaimer.
 
 #### eeat-editorial-policy
 - **What it checks:** A link to an editorial or content policy, writing guidelines, a fact-checking, review, ethics or corrections page, or signs of them in the text. A "last updated" date is no such sign.
@@ -1551,11 +1557,13 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 - **Asked of:** Articles. Pages under integration, help, support, documentation, feature, product and solution folders are not asked, even with Article markup.
 
 #### eeat-physical-address
+- **Where it looks:** Structured data, address elements, and the footer: `<footer>`, or an element that only its class or id names a footer.
 - **Where it is judged:** A shop's page without an address that links the site's imprint, or else its contact page, is not measured; the finding is reported on that page. An icon, a chart or a colour class with "cart" or "store" in its name does not make a page a shop's.
 - **Fix:** Add business address using Schema.org PostalAddress in Organization or LocalBusiness schema.
 
 #### eeat-privacy-policy / eeat-terms-of-service
-- **What counts:** The link's words, or an address that names the page. A bare "privacy" or "terms" counts at the start or end of a part of the address, and not in a section of articles (`/docs/Web/Privacy`) unless the footer links it. In such a section the link's words alone do not count either, and an address that begins with "how-to" never does. A privacy policy on another site counts when the footer links it. Where no link names them and the footer has one page for all legal texts ("Legal", "Aviso legal"), they are not measured.
+- **What counts:** The link's words, or an address that names the page. A bare "privacy" or "terms" counts at the start or end of a part of the address, and not in a section of articles (`/docs/Web/Privacy`) unless the footer links it. In such a section the link's words alone do not count either, and an address that begins with "how-to" never does. A privacy policy on another site counts when the footer links it. Where no link names them and the footer has one page for all legal texts ("Legal", "Legal and Privacy", "Aviso legal"), they are not measured.
+- **Who needs terms:** A page with signs of a shop, a login or sign-up, or comments and reviews of visitors. Code on show, an icon, the subjects of a post in its class names, and "Sign Up" inside a headline are no such signs.
 - **Fix:** Add privacy policy and terms of service links in the footer of every page.
 
 #### eeat-trust-signals
@@ -1566,7 +1574,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 - **Always passes.** Reports whether the page covers YMYL (Your Money or Your Life) topics, with the matched categories and a confidence level. `eeat-disclaimers` uses the same detection. "Verdict" and "insurance" count only beside another term of their field.
 
 #### eeat-nap-consistency
-- **Warn:** One organization name publishes more than one phone number or postal address in the crawl's JSON-LD. Different names are treated as different places. Needs a crawl of at least two pages; a crawl whose JSON-LD states no phone or address twice for one name is not measured.
+- **Warn:** One organization name publishes more than one phone number or postal address in the crawl's JSON-LD. Different names are treated as different places; case, accents and punctuation make no difference, and names in any script are compared. Needs a crawl of at least two pages; a crawl whose JSON-LD states no phone or address twice for one name is not measured.
 
 ---
 
@@ -1946,8 +1954,8 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 - **Fix:** Organize content with clear headings, lists, tables, and paragraphs. Use definition lists for Q&A content.
 
 #### geo-ai-bot-access
-- **What it checks:** robots.txt groups with `Disallow: /` that apply, by name or through `User-agent: *`, to 13 answer-engine crawlers (OAI-SearchBot, ChatGPT-User, PerplexityBot, ClaudeBot, Google-Extended and others) and 13 training crawlers (GPTBot, CCBot, Claude-Web and others). Some answer engines blocked warns; all of them blocked fails. Blocked training crawlers are listed but pass. A missing robots.txt passes.
-- **Fix:** Allow the answer-engine crawlers (OAI-SearchBot, PerplexityBot, ClaudeBot, Google-Extended) in robots.txt. Training crawlers such as GPTBot can stay blocked if that is your policy.
+- **What it checks:** robots.txt groups with `Disallow: /` that apply, by name or through `User-agent: *`, to 13 answer-engine crawlers (OAI-SearchBot, ChatGPT-User, PerplexityBot, Claude-SearchBot, Amzn-SearchBot, Google-Extended and others) and 15 training crawlers (GPTBot, ClaudeBot, Amazonbot, CCBot and others), by the role their operators document. Some answer engines blocked warns; all of them blocked fails. Blocked training crawlers are listed but pass. A missing robots.txt passes.
+- **Fix:** Allow the answer-engine crawlers (OAI-SearchBot, PerplexityBot, Claude-SearchBot, Google-Extended) in robots.txt. Training crawlers such as GPTBot and ClaudeBot can stay blocked if that is your policy.
 
 #### geo-llms-txt
 - **What it checks:** The page HTML for a reference to llms.txt: `<link rel="llms">`, `<meta name="llms">`, or an `<a>` or `<link>` whose href ends in `/llms.txt` or `/.well-known/llms.txt`. Without a reference the rule asks for `/llms.txt` once per origin and passes when it is served; an HTML page in its place does not count, and no answer is not measured.
@@ -1969,7 +1977,7 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 - **Warn:** A URL other than `/` has neither an `Accept: text/markdown` response nor a sibling `.md` document. `/` is covered by `geo-markdown-response`.
 
 #### geo-pay-per-crawl
-- **Warn:** The response status is 402 and none of `Pay`, `Crawler-Price`, `X-Crawler-Price`, or a `Link` header containing `payment` is set. Any other status passes.
+- **Warn:** The response status is 402 and none of `Pay`, `Crawler-Price`, `X-Crawler-Price`, `Payment-Required` (x402), or a `Link` header containing `payment` is set. Any other status passes.
 
 ---
 

@@ -1335,7 +1335,7 @@ Lighthouse and PageSpeed Insights focus on performance and Core Web Vitals for a
 
 ### Does SEOmator check AI search / GEO readiness?
 
-Yes. The AI/GEO Readiness category checks whether AI crawlers like GPTBot and ClaudeBot are allowed in robots.txt, whether an `/llms.txt` file exists, whether heading structure and semantic HTML are AI-extractable, and whether JSON-LD schema matches the page's visible content.
+Yes. The AI/GEO Readiness category checks whether AI answer engines such as OAI-SearchBot, Claude-SearchBot and PerplexityBot are allowed in robots.txt, whether an `/llms.txt` file exists, whether heading structure and semantic HTML are AI-extractable, and whether JSON-LD schema matches the page's visible content.
 
 ### Is SEOmator free to use?
 

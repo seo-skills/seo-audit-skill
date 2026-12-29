@@ -1,3 +1,5 @@
+import type { CheerioAPI } from 'cheerio';
+import type { Element } from 'domhandler';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, notMeasured } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
@@ -55,6 +57,24 @@ const SCHEMA_ADDRESS_TYPES = [
   'LocalBusiness',
   'Organization',
 ];
+
+const NAMED_FOOTER = '[class*="footer" i], [id*="footer" i]';
+/** The foot of a card, a post or a dialog, not of the page */
+const PART_FOOTER = /(?:card|entry|post|article|modal|dialog|comment|table|widget)[-_]*footer/i;
+
+/** The site's footer where only a class or an id says so: `<div id="section-footer" class="site-footer">` */
+function namedFooters($: CheerioAPI): Element[] {
+  return $(NAMED_FOOTER)
+    .toArray()
+    .filter((el): el is Element => el.type === 'tag' && el.name !== 'html' && el.name !== 'body')
+    .filter((el) => {
+      const box = $(el);
+      if (PART_FOOTER.test(`${box.attr('class') ?? ''} ${box.attr('id') ?? ''}`)) return false;
+      // `<div class="has-sticky-footer">` around the whole page is no footer; some
+      // shop themes put the site's footer inside <main>
+      return box.closest('article').length === 0 && box.find('main, h1').length === 0;
+    });
+}
 
 /** Where a node names the business behind the page */
 const HOLDS_THE_BUSINESS = ['@graph', 'publisher', 'seller', 'provider', 'mainEntity', 'parentOrganization', 'isPartOf'];
@@ -159,8 +179,9 @@ export const physicalAddressRule = defineRule({
     }
 
     // 3. Check footer specifically for addresses
-    const footerText = searchableText($('footer, [role="contentinfo"], .footer').text());
-    if (footerText && foundAddresses.length === 0) {
+    for (const footer of foundAddresses.length === 0 ? [$('footer, [role="contentinfo"], .footer'), $(namedFooters($))] : []) {
+      const footerText = searchableText(footer.text());
+      if (foundAddresses.length > 0) break;
       for (const pattern of Object.values(ADDRESS_PATTERNS)) {
         const match = footerText.match(pattern);
         if (match) {

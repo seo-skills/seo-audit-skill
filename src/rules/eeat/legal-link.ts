@@ -4,7 +4,7 @@ import { LEGAL_LINK_TEXT, everyLanguage } from '../local-phrases.js';
 import { foldAccents } from './fold-accents.js';
 import { leadsToOwnSite } from './page-elements.js';
 
-const LEGAL_HUB = [/^legal(?:\s+(?:notices?|information|info|documents?|cent(?:er|re)|hub))?$/i, ...everyLanguage(LEGAL_LINK_TEXT)];
+const LEGAL_HUB = [/^legal(?:\s+(?:notices?|information|info|documents?|cent(?:er|re)|hub|(?:and|&)\s+privacy))?$/i, ...everyLanguage(LEGAL_LINK_TEXT)];
 
 /** A URL's path without its closing slash, to tell a link to the page itself */
 export function pathOf(url: string, base: string): string | null {

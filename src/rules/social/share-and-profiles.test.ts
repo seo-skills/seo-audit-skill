@@ -165,3 +165,23 @@ describe('social-twitter-card reads the card X reads', () => {
     expect((await card('<meta property="twitter:card" content="large">')).status).toBe('warn');
   });
 });
+
+describe('social-profiles follows the publisher of the site', () => {
+  const sameAs = ['https://www.instagram.com/example', 'https://x.com/example', 'https://www.youtube.com/@example'];
+  const org = { '@type': 'Organization', '@id': 'https://example.com/#org' };
+  const page = (...nodes: object[]) => profiles(`<html><body><script type="application/ld+json">${JSON.stringify({ '@graph': nodes })}</script></body></html>`);
+
+  it('FIXED finds the accounts on a node nested in another', async () => {
+    const site = { '@type': 'WebSite', publisher: { '@id': org['@id'] } };
+    expect((await page(site, { '@type': 'WebPage', isPartOf: { '@type': 'WebSite', publisher: { ...org, sameAs } } })).status).toBe('pass');
+    expect((await page({ '@type': 'WebPage', isPartOf: site, about: { ...org, sameAs } })).status).toBe('pass');
+  });
+
+  it('does not take the accounts of a brand, a seller or a writer', async () => {
+    const other = { '@type': 'Organization', '@id': 'https://example.com/#brand', sameAs };
+    const site = { '@type': 'WebSite', publisher: org };
+    for (const key of ['brand', 'seller', 'author']) {
+      expect((await page(site, { '@type': 'Product', [key]: other })).details, key).toMatchObject({ hasProfiles: false });
+    }
+  });
+});

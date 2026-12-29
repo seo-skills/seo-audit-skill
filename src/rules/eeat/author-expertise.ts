@@ -5,7 +5,7 @@ import { canNameAuthor, leadsToOwnSite } from './page-elements.js';
 import type { Cheerio, CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import type { AuditContext, RuleResult } from '../../types.js';
-import { extractJsonLdScripts, extractTypedItems } from '../schema/utils.js';
+import { extractJsonLdScripts, extractTypedItems, resolveNode } from '../schema/utils.js';
 import { defineRule, notMeasured } from '../define-rule.js';
 
 /**
@@ -95,7 +95,7 @@ function ownAuthorPage(context: AuditContext, personUrls: string[]): string | nu
   return null;
 }
 
-const POST_AUTHOR = 'a[href*="/author/"], [rel="author"], .author, .byline';
+const POST_AUTHOR = 'a[href*="/author/"], a[rel~="author"], .author, .byline';
 
 /**
  * Checks for author expertise indicators
@@ -135,7 +135,8 @@ export const authorExpertiseRule = defineRule({
       '.author-box',
       '[class*="author"]',
       '[itemprop="author"]',
-      '[rel="author"]',
+      // Not the <link rel="author"> of the head, which leads to humans.txt
+      'a[rel~="author"]',
     ];
 
     let authorText = '';
@@ -183,8 +184,8 @@ export const authorExpertiseRule = defineRule({
             if (!obj || typeof obj !== 'object') return;
             const record = obj as Record<string, unknown>;
 
-            for (const author of [record.author].flat() as Array<Record<string, unknown> | null>) {
-              if (!author || typeof author !== 'object') continue;
+            for (const author of [record.author].flat().map((value) => resolveNode($, value))) {
+              if (!author) continue;
 
               // Check for description/bio
               if (author.description && typeof author.description === 'string') {

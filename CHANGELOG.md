@@ -2590,6 +2590,47 @@ scoring model stays 11.
   it is not eligible for Google's rich result without a real rating or review.
 - `geo-llms-txt` names the one address it asked for, `/llms.txt` at the root, and what that
   answered, where it said that the site has no llms.txt.
+- `geo-ai-bot-access` takes ClaudeBot and Amazonbot for training crawlers, as their operators
+  document them. A site that kept them out was told an AI answer engine was blocked, while the
+  crawlers that do answer users were let in. Claude-SearchBot and Claude-User stay answer engines,
+  and Amzn-SearchBot and Amzn-User are new among them. On two live sites 167 pages no longer warn.
+- The E-E-A-T rules know more ways a page names its own pages: an about page by the site's name
+  ("About Example") or on another host of the domain, Kurdish about and contact links, Dutch
+  privacy and terms links, and a footer page "Legal and Privacy". On three live sites 129 warnings
+  of a missing link were wrong, and 24 are now not measured.
+- `eeat-about-page` and `eeat-contact-page` say that this page has no such link, and to link the
+  page if the site has one. They asked for a new page where only the link was missing.
+- An author or a publisher that JSON-LD gives by `@id` alone is read from the node that declares
+  it. `eeat-author-expertise`, `eeat-author-byline` and `social-profiles` missed names, author
+  pages and social accounts that were in the page: 148 wrong warnings on three live sites.
+- `eeat-author-expertise` and `eeat-author-byline` no longer take customers who wrote product
+  reviews, or a `<link rel="author">` to `humans.txt`, for the author, and `eeat-author-byline`
+  reads a "Posted on ... by ..." line under the title.
+- `eeat-terms-of-service` no longer takes a comment in highlighted code, a comment icon, a post's
+  subject classes or "Sign Up" in a headline for a sign of user accounts or user content.
+- `eeat-content-dates` reads a visible date with the day before the month, and month names in any
+  script ("31 May 2022", "31 Mayıs 2022"). Only "May 31, 2022" was read.
+- `eeat-physical-address` reads the footer of a page that names it in a class or an id only. A shop
+  with its address there was told on all 68 pages that it had none.
+- `eeat-affiliate-disclosure` no longer reads `utm_source=partnerships` as an affiliate link. One
+  sponsor's banner had caused 95 warnings.
+- `eeat-citations` counts the external links inside `<main>` where the page has one, not a survey
+  beside it, and knows four medical journals.
+- `eeat-disclaimers` asks no legal or financial disclaimer of a page marked NewsArticle, and its
+  advice now starts with "If this page gives legal advice".
+- `eeat-nap-consistency` and `schema-entity-conflict` compare names, addresses and phone numbers
+  whatever their accents, case, script or punctuation. "Öz" and "Üz" were one firm, a name in
+  Cyrillic was never compared, and one number in two spellings was a conflict.
+- `schema-faq` accepts a single Question or Answer without a list around it, which JSON-LD treats
+  as the same thing.
+- `schema-review` warns when a rating is outside its scale (1 to 5 unless the markup says
+  otherwise) or has a decimal comma. It called 9 of 5 properly configured.
+- `schema-article-missing` leaves an article whose JSON-LD does not parse to `schema-valid`, and
+  no longer asks for a second block of markup.
+- `schema-organization` says which nested Organization has no name.
+- `social-og-url-canonical` resolves a relative `og:url` as it does a relative canonical; two equal
+  addresses were called different.
+- `geo-pay-per-crawl` accepts the `Payment-Required` header of an x402 answer as payment terms.
 
 ### Security
 

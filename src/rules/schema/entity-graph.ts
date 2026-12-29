@@ -57,6 +57,12 @@ export function loadSchemaNodes(context: AuditContext): readonly SchemaNodeSumma
   return schemaNodesOf(site);
 }
 
+/** The digits that tell one telephone number from another, however it is written: `+90 212 111 11 11` is `0212 111-11-11` */
+export function phoneKey(value: string): string {
+  const digits = value.replace(/\D/g, '');
+  return digits.length > 10 ? digits.slice(-10) : digits;
+}
+
 /** True when the value is an absolute http(s) URL. */
 export function isAbsoluteId(value: string): boolean {
   return /^https?:\/\//i.test(value);

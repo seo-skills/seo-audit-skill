@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
-import { describeReadings, readingsDisagree } from './two-readings.js';
+import { askedAgain, describeReadings, readingsDisagree } from './two-readings.js';
 import { TTFB_GOOD_MS as TTFB_GOOD, TTFB_POOR_MS as TTFB_POOR } from './ttfb-thresholds.js';
 
 /**
@@ -19,7 +19,9 @@ import { TTFB_GOOD_MS as TTFB_GOOD, TTFB_POOR_MS as TTFB_POOR } from './ttfb-thr
  *
  * It is one sample of whatever the network did at that moment. When it is poor
  * and the run's own plain request of the page was answered within the good
- * limit, neither number is taken as the server's: not measured, with both.
+ * limit, neither number is taken as the server's: not measured, with both. A
+ * page slow in both is requested once more when the crawl is over
+ * (`audit/slow-pages.ts`), and fails only when that is poor too.
  */
 export const ttfbRule = defineRule({
   id: 'cwv-ttfb',
@@ -61,7 +63,19 @@ export const ttfbRule = defineRule({
 
     const disagreement = readingsDisagree(context);
     if (disagreement) {
-      return notMeasured('cwv-ttfb', `Not judged: ${describeReadings(disagreement)}`, { ...details, responseTimeMs: disagreement.responseTimeMs }, 'could-not-verify');
+      return notMeasured('cwv-ttfb', `Not judged: ${describeReadings(disagreement)}`, {
+        ...details,
+        responseTimeMs: disagreement.responseTimeMs,
+        ...(disagreement.responseTimeAgainMs !== undefined && { responseTimeAgainMs: disagreement.responseTimeAgainMs }),
+      }, 'could-not-verify');
+    }
+
+    const again = context.responseTimeAgain;
+    if (again !== undefined) {
+      const both = { ...details, responseTimeMs: context.responseTime, responseTimeAgainMs: again };
+      return again <= TTFB_POOR
+        ? warn('cwv-ttfb', `${sample}, and ${askedAgain(again)} (needs improvement, should be ${TTFB_GOOD}ms or less)`, both)
+        : fail('cwv-ttfb', `${sample}, and ${askedAgain(again)} (poor, should be ${TTFB_GOOD}ms or less)`, both);
     }
 
     return fail('cwv-ttfb', `${sample} (poor, should be ${TTFB_GOOD}ms or less)`, details);

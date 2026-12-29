@@ -17,6 +17,7 @@ import { askForCrawl } from './request-checks.js';
 import { ResultLedger } from './result-ledger.js';
 import { nextTurn, type RuleRunner } from './rule-runner.js';
 import type { RuleSelection } from './rule-selection.js';
+import { timeSlowPagesAgain } from './slow-pages.js';
 
 /**
  * Pages scored at the same time once a crawl is over, when rules wait on the
@@ -237,7 +238,11 @@ export class PageScorer {
       }
     };
     await this.run.phases.time('scoring', async () => {
-      await site.waitForEarly?.();
+      if (site.waitForEarly) {
+        await site.waitForEarly();
+        // Not for a stored crawl: its readings are of another day
+        await timeSlowPagesAgain(this.run, audited, this.rules, this.options);
+      }
       await Promise.all(Array.from({ length: Math.min(PAGE_SCORING_CONCURRENCY, pages.length) }, worker));
     });
 

@@ -4,7 +4,8 @@
  *
  * Most rules read their own page and nothing else, so a page can be scored by
  * them as soon as it is fetched. The rest read what only a finished crawl
- * knows (`context.site`, the sitemaps, the external link answers) or ask the
+ * knows (`context.site`, the sitemaps, the external link answers, a slow
+ * page's second timing) or ask the
  * network through the run's request service. The second kind waits too: its
  * requests would run beside the crawl's own and past its politeness, and ask
  * for URLs the crawl is about to fetch itself.
@@ -24,6 +25,7 @@ export const SITE_FIELDS = [
   'urls',
   'externalLinks',
   'imageCheck',
+  'responseTimeAgain',
   'sitemapContent',
   'sitemapContentUrl',
   'sitemapUrls',
@@ -36,7 +38,11 @@ export const SITE_FIELDS = [
   'sitemapGaps',
 ] as const satisfies ReadonlyArray<keyof AuditContext>;
 
-/** Rules known to read one of {@link SITE_FIELDS}: not tried during the crawl */
+/**
+ * Rules known to read one of {@link SITE_FIELDS}: not tried during the crawl.
+ * The rules about response time are not here: they read `responseTimeAgain` on
+ * a slow page only, and judge every other page while the crawl runs.
+ */
 export const SITE_RULES: ReadonlySet<string> = new Set<string>([
   'a11y-identical-links-purpose',
   'content-duplicate-description',

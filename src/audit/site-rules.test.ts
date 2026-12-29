@@ -88,6 +88,19 @@ describe('the rules that wait for the crawl to end', () => {
     expect([...SITE_RULES].filter((id) => !found.has(id)).sort(), 'these read their page alone').toEqual([]);
   });
 
+  it('has a slow page wait for its second timing, and no other page', async () => {
+    const ids = ['perf-response-time', 'cwv-ttfb', 'cwv-lcp', 'cwv-fcp', 'perf-lcp-subparts', 'technical-timeout'];
+    const waiting = async (responseTime: number, cwv: AuditContext['cwv']) => {
+      const context = Object.assign(contextOf('https://example.com/a', FULL), { responseTime, cwv });
+      const found: string[] = [];
+      for (const id of ids) if (await reachesForSite(getRuleById(id)!, context)) found.push(id);
+      return found;
+    };
+    expect(await waiting(4000, {})).toEqual(['perf-response-time', 'technical-timeout']);
+    expect(await waiting(4000, { ttfb: 4000, fcp: 5000, lcp: 5000 })).toEqual(ids);
+    expect(await waiting(300, { ttfb: 300, fcp: 5000, lcp: 5000 })).toEqual([]);
+  });
+
   it('catches a rule that swallows the error, and tells rules apart', async () => {
     const context = contextOf('https://example.com/a', FULL);
     const views = pageOnlyViews(context);

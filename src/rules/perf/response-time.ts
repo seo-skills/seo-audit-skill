@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
-import { describeReadings, readingsDisagree } from './two-readings.js';
+import { askedAgain, describeReadings, readingsDisagree } from './two-readings.js';
 import { TTFB_GOOD_MS, TTFB_POOR_MS } from './ttfb-thresholds.js';
 
 const ID = 'perf-response-time';
@@ -19,6 +19,9 @@ const THRESHOLDS = {
  * the network the audit ran on (not the field p75 web.dev's bands describe).
  * When a render measured TTFB, cwv-ttfb scores it and this rule is not
  * measured, so a slow server is counted once.
+ *
+ * A poor reading is taken once more when the crawl is over (`audit/slow-pages.ts`):
+ * a page answered in good time then is not measured, with both numbers.
  */
 export const responseTimeRule = defineRule({
   id: ID,
@@ -49,6 +52,15 @@ export const responseTimeRule = defineRule({
     const sample = `${responseTime}ms, one sample from the network this audit ran on`;
 
     if (responseTime > THRESHOLDS.poor) {
+      const again = context.responseTimeAgain;
+      if (again !== undefined) {
+        const both = `Time to first byte was ${responseTime}ms while the audit ran, and ${askedAgain(again)}`;
+        const readings = { ...details, responseTimeAgainMs: again };
+        if (again <= THRESHOLDS.good) return notMeasured(ID, `Not judged: ${both}`, readings, 'could-not-verify');
+        return again <= THRESHOLDS.poor
+          ? warn(ID, `${both}: needs improvement, over ${THRESHOLDS.good}ms`, readings)
+          : fail(ID, `${both}: poor, over ${THRESHOLDS.poor}ms`, readings);
+      }
       return fail(ID, `Time to first byte was ${sample}: poor, over ${THRESHOLDS.poor}ms`, details);
     }
 

@@ -41,6 +41,7 @@ import { imageDelay } from './run-images.js';
 import { createUrlService, datingBadCertificate, openLinkCache, underNetPolicy } from './run-network.js';
 import { buildRunProfile } from './run-profile.js';
 import { SiteCrawl } from './site-crawl.js';
+import { timeSlowPagesAgain } from './slow-pages.js';
 
 export type {
   OnCategoryStartCallback,
@@ -187,6 +188,7 @@ export class Auditor {
     // Run all categories
     step('checks');
     await askForPage(run, context, this.rules, this.options);
+    await timeSlowPagesAgain(run, [context], this.rules, this.options);
     run.urls.tryGivenUpAgain();
     step('rules');
     const everyResult = await this.runAllCategories(context);

@@ -50,6 +50,12 @@ export interface AuditContext {
   statusCode: number;
   /** Response time in milliseconds */
   responseTime: number;
+  /**
+   * The same for a second plain request, made when the crawl was over and
+   * nothing else was under way. Only a page that came out slow gets one, and
+   * not every one of those (`audit/slow-pages.ts`).
+   */
+  responseTimeAgain?: number;
   /** Core Web Vitals metrics (if available) */
   cwv: CoreWebVitals;
   /** Links found on the page */

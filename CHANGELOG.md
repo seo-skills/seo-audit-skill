@@ -2457,6 +2457,12 @@ scoring model stays 11.
   name and the file; so do scripts that could not be read. Without a render, a page whose
   scripts may add a banner is not measured whether or not its HTML loads a tracker. On one
   live site 478 of 696 warnings were such pages, and the 218 pages without a banner keep theirs.
+- `perf-response-time`, `cwv-ttfb` and `technical-timeout` judged a page by what the line was
+  like while the crawl ran. A page that came out slow is now requested once more when the crawl
+  is over, alone and at the crawl's pace: at most 100 pages and two minutes. When it answers in
+  good time then, it is not measured and the message gives both numbers. When it does not, the
+  second reading decides, and both are given. `cwv-lcp`, `cwv-fcp` and `perf-lcp-subparts` read
+  it too, where only that wait made the paint slow.
 
 ### Security
 

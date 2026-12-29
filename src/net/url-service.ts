@@ -781,6 +781,7 @@ export class UrlService implements UrlRequester {
     const learn = follows && method === 'HEAD' && !request.headers ? this.firstHopsFrom(url) : undefined;
     /** The URL an answer is waited for: what the last redirect led to */
     let waitingFor: string | undefined = url;
+    const sent = performance.now();
     try {
       const response = await netFetch(
         url,
@@ -791,6 +792,7 @@ export class UrlService implements UrlRequester {
           waitingFor = follows && REDIRECTS.has(status) && target !== null && URL.canParse(target, waitingFor) ? new URL(target, waitingFor).href : undefined;
         }
       );
+      const responseMs = Math.round(performance.now() - sent);
       const kept = keptHeaders(response.headers);
       let bytes: Uint8Array | undefined;
       if (request.needBytes === 'all') bytes = await readBodyCapped(response, request.maxBytes ?? MAX_PAGE_BYTES);
@@ -803,6 +805,7 @@ export class UrlService implements UrlRequester {
         contentType: kept['content-type'] ?? null,
         contentLength: fullLength(kept),
         finalUrl: response.url || url,
+        ...(request.timed && { responseMs }),
         ...(kept['location'] && { location: new URL(kept['location'], url).href }),
         ...(bytes && { bytes }),
         verdict: verdictFor(response.status),
@@ -856,7 +859,7 @@ function memoKey(url: string, request: UrlRequest): string {
         .map(([k, v]) => [k.toLowerCase(), v])
         .sort(([a], [b]) => a.localeCompare(b))
     : [];
-  return JSON.stringify([url, request.method ?? 'STATUS', request.followRedirects !== false, headers, request.needBytes ?? null, request.maxBytes ?? null]);
+  return JSON.stringify([url, request.method ?? 'STATUS', request.followRedirects !== false, headers, request.needBytes ?? null, request.maxBytes ?? null, ...(request.timed ? ['timed'] : [])]);
 }
 
 /**

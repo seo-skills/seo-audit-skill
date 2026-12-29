@@ -2786,6 +2786,11 @@ scoring model stays 11.
   reported; 2 telephone boxes and 1 email box there still are.
 - The advice of `a11y-axe-lists` spoke of `dl`, `dt` and `dd` alone, while the rule also reports what
   stands directly inside a `ul` or `ol`, such as a list in a list. It now covers both.
+- `a11y-touch-targets` measured the first 400 tap targets of a page and then said that all of them
+  were large enough. On a page with a long menu it never reached the footer. It now measures 5,000,
+  and past that the message says how many links and controls were not looked at. The sizes it asks for
+  are the same. In Chromium 2,800 targets take about 20 ms instead of 4. Pages with more than 400
+  targets can now fail, and the counts of others rise.
 
 ### Security
 

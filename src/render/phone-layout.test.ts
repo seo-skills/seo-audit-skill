@@ -32,6 +32,8 @@ const page = (body: string, head = ''): string =>
 
 const SMALL_LINKS = '<div style="line-height:16px;font-size:12px"><a href="/x">Alpha</a> <a href="/y">Beta</a></div>';
 
+const LONG_MENU = `<nav>${Array.from({ length: 900 }, (_, i) => `<a href="/${i}" style="display:block;height:40px">Topic ${i}</a>`).join('')}</nav>`;
+
 const PAGES: Record<string, string> = {
   // Small text, an element wider than a phone, and two tiny links side by side
   '/phone': page(
@@ -68,6 +70,9 @@ const PAGES: Record<string, string> = {
     `<label for="c" style="font-size:12px;line-height:16px">Yes</label><div style="display:flex"><input id="c" type="checkbox" style="width:16px;height:16px;margin:0"><button style="width:16px;height:16px;padding:0">x</button></div>`,
     DEVICE_WIDTH
   ),
+  // A long menu before the footer, whose links are small and close together or have room
+  '/long-menu': page(`${LONG_MENU}<footer>${SMALL_LINKS}</footer>`, DEVICE_WIDTH),
+  '/long-menu-roomy': page(`${LONG_MENU}<footer>${ICONS}</footer>`, DEVICE_WIDTH),
   '/no-viewport': page(`<p>${TEXT}</p>${ICONS}`),
   // No viewport, and content wider than the 980px layout
   '/no-viewport-wide': page(`<p>${TEXT}</p><div style="width:1200px;height:20px">wide</div>`),
@@ -180,6 +185,13 @@ describe.skipIf(!available)('the phone-layout probes', () => {
     const checkbox = find(await phoneAudit('/checkbox'), 'a11y-touch-targets');
     expect(checkbox.status).toBe('fail');
     expect(checkbox.message).toContain('#c');
+  });
+
+  it('measure the footer after a menu of hundreds of links', async () => {
+    const crowded = find(await phoneAudit('/long-menu'), 'a11y-touch-targets');
+    expect(crowded).toMatchObject({ status: 'fail', details: { checked: 902, crowded: 2 } });
+    expect(crowded.details).not.toHaveProperty('notLookedAt');
+    expect(find(await phoneAudit('/long-menu-roomy'), 'a11y-touch-targets')).toMatchObject({ status: 'pass', details: { checked: 902 } });
   });
 
   it('leave out links a folded accordion item holds, and measure them once it is open', async () => {

@@ -108,9 +108,12 @@ function judgePhoneTargets(context: AuditContext): RuleResult | null {
   const taps = context.mobileProbes?.['tapTargets'] as TapTargets | undefined;
   if (!taps || typeof taps.checked !== 'number' || typeof taps.crowded !== 'number') return null;
 
+  const unread = taps.notLookedAt ?? 0;
+  const rest = unread > 0 ? `; ${counted(unread, 'link or control', 'links and controls')} after ${agree(taps.checked, 'it', 'them')} ${agree(unread, 'was', 'were')} not looked at` : '';
   const details = {
     measured: 'phone-width render',
     checked: taps.checked,
+    ...(unread > 0 && { notLookedAt: unread }),
     undersized: taps.undersized,
     crowded: taps.crowded,
     examples: taps.examples,
@@ -124,13 +127,13 @@ function judgePhoneTargets(context: AuditContext): RuleResult | null {
     const zoomed = cause ? ` (${cause})` : '';
     return fail(
       'a11y-touch-targets',
-      `${counted(taps.crowded, 'tap target')} at a phone's width ${agree(taps.crowded, 'is', 'are')} smaller than ${MIN_TARGET_PX}x${MIN_TARGET_PX}px with another target too close${zoomed}${example}`,
+      `${counted(taps.crowded, 'tap target')} at a phone's width ${agree(taps.crowded, 'is', 'are')} smaller than ${MIN_TARGET_PX}x${MIN_TARGET_PX}px with another target too close${zoomed}${example}${rest}`,
       details
     );
   }
   return pass(
     'a11y-touch-targets',
-    `${every(taps.checked, 'tap target')} at a phone's width ${agree(taps.checked, 'is', 'are')} at least ${MIN_TARGET_PX}x${MIN_TARGET_PX}px or ${agree(taps.checked, 'has room around it', 'have room around them')}`,
+    `${unread > 0 ? `The first ${counted(taps.checked, 'tap target')}` : every(taps.checked, 'tap target')} at a phone's width ${agree(taps.checked, 'is', 'are')} at least ${MIN_TARGET_PX}x${MIN_TARGET_PX}px or ${agree(taps.checked, 'has room around it', 'have room around them')}${rest}`,
     details
   );
 }

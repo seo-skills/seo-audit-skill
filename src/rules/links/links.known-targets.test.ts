@@ -36,6 +36,12 @@ describe('links-onclick', () => {
     expect((await run(onclickRule, page(body))).status).toBe('pass');
   });
 
+  it('FIXED does not take a reload for a link', async () => {
+    expect((await run(onclickRule, page(card('location.reload()')))).status).toBe('pass');
+    expect((await run(onclickRule, page(card('window.location.reload(true); return false;')))).status).toBe('pass');
+    expect((await run(onclickRule, page(card("location.reload(); location.href='/lamp'")))).status).not.toBe('pass');
+  });
+
   it.each([
     ['an address no link names', `${card("window.location='/lamp'")}<a href="/chair">Chair</a>`],
     ['an address put together with a variable', `${card("window.location='/lamp'+id")}<a href="/lamp">Lamps</a>`],

@@ -57,6 +57,36 @@ describe('links-anchor-text', () => {
   });
 });
 
+describe('links-chrome-inbound', () => {
+  const HOME = 'https://shop.test/';
+  const PAGE = 'https://shop.test/lamps';
+  const OLD = 'https://shop.test/old-lamps';
+  const verdict = (oldLinkInChrome: boolean, from = HOME) => {
+    const edge = (chrome: boolean, source = HOME) => ({ from: source, anchor: 'Lamps', nofollow: false, chrome }) as InboundEdge;
+    const site = {
+      entryUrl: HOME,
+      pageCount: 2,
+      depthByUrl: new Map(),
+      inboundLinksByUrl: new Map([[PAGE, new Set([HOME])]]),
+      outboundLinksByUrl: new Map(),
+      normalize: (url: string) => new URL(url).href,
+      pages: new Map([HOME, PAGE].map((url) => [url, { statusCode: 200 }])),
+      redirectTargetByUrl: new Map([[OLD, PAGE]]),
+      inboundEdgesByUrl: new Map([[PAGE, [edge(true)]], [OLD, [edge(oldLinkInChrome, from)]]]),
+    } as unknown as SiteContext;
+    return run(chromeInboundRule, page(PAGE, '', { site }));
+  };
+
+  it('counts a link in the text to an address that redirects to the page', async () => {
+    expect(await verdict(false)).toMatchObject({ status: 'pass', message: '1 link sits outside site chrome and leads here through a redirect', details: { inbound: 1, editorialThroughRedirects: 1 } });
+  });
+
+  it("still warns when that link is in the menu too, or is the page's own", async () => {
+    expect((await verdict(true)).status).toBe('warn');
+    expect((await verdict(false, PAGE)).status).toBe('warn');
+  });
+});
+
 describe('links-broken-fragment', () => {
   const PAGE = 'https://css-tricks.com/guide/';
   const broken = async (body: string) => run(brokenFragmentRule, page(PAGE, body));

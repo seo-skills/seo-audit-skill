@@ -79,6 +79,23 @@ export function landingKey(site: SiteContext, url: string): string {
 }
 
 /**
+ * The key of the page a canonical leads to. Many canonicals name an address
+ * the crawl did not fetch; what such an address answered is in
+ * `site.canonicalEnds`, when the run asked it.
+ */
+export function canonicalLanding(site: SiteContext, canonical: string): string {
+  const landed = landingKey(site, canonical);
+  const end = site.canonicalEnds?.get(landed);
+  return end === undefined ? landed : landingKey(site, end);
+}
+
+/** Whether the run knows what a canonical's address answers: the crawl fetched it, or it was asked */
+export function canonicalWasAsked(site: SiteContext, canonical: string): boolean {
+  const landed = landingKey(site, canonical);
+  return site.pages?.has(landed) === true || landed !== site.normalize(canonical) || site.canonicalEnds?.has(landed) === true;
+}
+
+/**
  * The page a URL redirects to, when another record of the crawl speaks for
  * that page; undefined for a page, and for the one URL that stands in for a
  * page the crawl did not fetch itself.

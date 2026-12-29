@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { sitemapNon200Rule } from './sitemap-non-200.js';
 import { sitemapNonCanonicalRule } from './sitemap-non-canonical.js';
 import { sitemapDisallowedRule } from './sitemap-disallowed.js';
@@ -130,6 +130,25 @@ describe('sitemapNon200Rule', () => {
     expect(result.status).toBe('pass');
     expect(result.details?.notCrawledCount).toBe(1);
     expect(result.details?.checkedCount).toBe(1);
+  });
+});
+
+describe('sitemapNon200Rule: what a link check learned', () => {
+  const NEVER = 'https://example.com/never-crawled';
+  const verdict = async (first: { status: number; rateLimited?: boolean } | undefined) => {
+    const known = vi.fn(async () => ({ first }));
+    const urls = { known, get: () => { throw new Error('asked'); } } as unknown as AuditContext['urls'];
+    return sitemapNon200Rule.run(ctx({ site: makeSite({ [OK]: {} }), sitemapUrls: [OK, NEVER], urls }));
+  };
+
+  it('counts the 404 a link check got', async () => {
+    expect(await verdict({ status: 404 })).toMatchObject({ status: 'fail', details: { clientErrorCount: 1, notCrawledCount: 0 } });
+  });
+
+  it('leaves out what no check asked, or nobody answered', async () => {
+    for (const first of [undefined, { status: 0 }, { status: 429, rateLimited: true }]) {
+      expect(await verdict(first)).toMatchObject({ status: 'pass', details: { notCrawledCount: 1 } });
+    }
   });
 });
 

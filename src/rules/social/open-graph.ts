@@ -32,6 +32,15 @@ export function findOgTag($: CheerioAPI, key: string): OgTag | null {
 }
 
 /**
+ * Whether a tag's value is a full http(s) URL, the only form every share
+ * preview takes as it is. The URL parser also takes `https:card.png` and
+ * `https:/card.png`, which a reader resolves against the page or drops.
+ */
+export function isFullHttpUrl(value: string): boolean {
+  return /^https?:\/\/[^/]/i.test(value) && URL.canParse(value);
+}
+
+/**
  * Whether the document declares any `og:*` tag, by either attribute. A page
  * without one has made one choice, not four mistakes: social-og-title reports
  * the missing block, and the other Open Graph rules have nothing to judge.

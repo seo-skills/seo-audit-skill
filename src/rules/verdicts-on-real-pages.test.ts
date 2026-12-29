@@ -299,7 +299,7 @@ describe('verdict by the crawl', () => {
 
   it('links-chrome-inbound expects a homepage to be linked from the header', async () => {
     const { site, contexts } = await createTestSite([{ url: HOME, html: '' }, { url: 'https://example.com/de', html: '' }, { url: 'https://example.com/a', html: '' }]);
-    const edge = { source: HOME, anchorText: 'Go', nofollow: false, chrome: true };
+    const edge = { from: HOME, anchorText: 'Go', nofollow: false, chrome: true };
     site.inboundEdgesByUrl = new Map(['https://example.com/de', 'https://example.com/a'].map((url) => [url, [edge]])) as never;
     expect((await judge('links-chrome-inbound', contexts, 'https://example.com/de')).status).toBe('pass');
     expect((await judge('links-chrome-inbound', contexts, 'https://example.com/a')).status).toBe('warn');

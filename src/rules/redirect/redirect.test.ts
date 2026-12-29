@@ -175,6 +175,32 @@ describe('resourceChainRedirectRule', () => {
     expect(result.details?.chainedCount).toBe(1);
   });
 
+  it('does not tell the owner to change an address the HTML does not hold', async () => {
+    const chained = (first: string) => asset({
+      url: 'https://end.test/x.gif',
+      resourceType: 'image',
+      redirectChain: [{ url: first, statusCode: 302 }, { url: 'https://mid.test/x.gif', statusCode: 302 }, { url: 'https://end.test/x.gif', statusCode: 200 }],
+    });
+    const html = '<html><body><script src="https://tags.test/tag.js"></script><img src="//pics.test/a.gif?x=1&amp;y=2" alt=""></body></html>';
+    const run = async (...urls: string[]) => resourceChainRedirectRule.run(createTestContext(html, { assets: urls.map(chained) }));
+    const WRITTEN = 'https://pics.test/a.gif?x=1&y=2';
+    const PIXEL = 'https://sync.test/pixel?id=1';
+    const OWN = 'https://example.com/old.gif';
+
+    const pixel = await run(PIXEL);
+    expect(pixel).toMatchObject({ status: 'warn', message: expect.stringContaining('not named in the HTML'), details: { notInHtml: 1, resources: [{ notInHtml: true }] } });
+    expect(pixel.details?.recommendation).not.toContain('point directly');
+
+    const written = await run(WRITTEN, OWN);
+    expect(written.message).toMatch(/2 or more hops$/);
+    expect(written.details).toMatchObject({ recommendation: 'Update the resource URLs to point directly at the final destination' });
+    expect(written.details).not.toHaveProperty('notInHtml');
+
+    const both = await run(WRITTEN, PIXEL);
+    expect(both.message).toContain('1 of them on other sites');
+    expect(both.details?.recommendation).toMatch(/^Update the resource URLs.*\. The others are on other sites/);
+  });
+
   it('does not double-flag looping resources already failed by redirect-resource-loop', async () => {
     const result = await resourceChainRedirectRule.run(
       createTestContext('<html></html>', {

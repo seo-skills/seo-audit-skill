@@ -7,6 +7,8 @@ import { CONTACT_LINK_TEXT, everyLanguage } from '../local-phrases.js';
 import { foldAccents, foldHref } from './fold-accents.js';
 import { pathOf } from './legal-link.js';
 import { leadsToOwnSite, namedWith, shopParts } from './page-elements.js';
+import { ORG_TYPES } from '../schema/organization.js';
+import { LOCAL_TYPES } from '../schema/local-business.js';
 
 /**
  * Address pattern detection
@@ -57,6 +59,10 @@ const SCHEMA_ADDRESS_TYPES = [
   'LocalBusiness',
   'Organization',
 ];
+/** The kinds of business whose name does not say so: a `Corporation`, a `Restaurant` */
+const BUSINESS_TYPES = new Set([...ORG_TYPES, ...LOCAL_TYPES]);
+const statesAddress = (type: string): boolean =>
+  SCHEMA_ADDRESS_TYPES.some((t) => type.includes(t)) || BUSINESS_TYPES.has(type.replace(/^.*[/:]/, ''));
 
 const NAMED_FOOTER = '[class*="footer" i], [id*="footer" i]';
 /** The foot of a card, a post or a dialog, not of the page */
@@ -124,7 +130,7 @@ export const physicalAddressRule = defineRule({
 
             // Check @type for address-related types
             const types = [record['@type']].flat().filter((type): type is string => typeof type === 'string');
-            if (types.some((type) => SCHEMA_ADDRESS_TYPES.some((t) => type.includes(t)))) {
+            if (types.some(statesAddress)) {
               // Look for address property
               if (record.address) {
                 const addr = [record.address].flat()[0] as Record<string, unknown>;
@@ -312,12 +318,23 @@ function addressPage(context: AuditContext): { href: string; text: string } | nu
 }
 
 /**
+ * Whether an element is a menu entry that only borrows the word for its class:
+ * `<li class="shop-meta"><a href="/community/">Community</a>`. It holds one link,
+ * and neither the link, its text nor a class of its own (`shop`) names a shop.
+ */
+function isOtherMenuEntry($: AuditContext['$'], el: Element, word: string): boolean {
+  if (el.name !== 'li' || ($(el).attr('class') ?? '').toLowerCase().split(/\s+/).includes(word)) return false;
+  const links = $(el).find('a[href]');
+  return links.length === 1 && $(el).find('form, button, input').length === 0 && !new RegExp(word, 'i').test(`${links.attr('href')} ${$(el).text()}`);
+}
+
+/**
  * Whether the page is a business's that sells or takes bookings. "product" alone
  * does not say so: a magazine names its review cards that.
  */
 function sellsSomething($: AuditContext['$']): boolean {
   if ($('form[action*="checkout"]').length > 0) return true;
-  if (['cart', 'shop', 'booking', 'appointment'].some((word) => shopParts($, word).length > 0)) return true;
+  if (['cart', 'shop', 'booking', 'appointment'].some((word) => shopParts($, word).some((el) => !isOtherMenuEntry($, el, word)))) return true;
   // A theme of the shop platform names every section so; an app button of the same name is on other pages too
   if (namedWith($, 'shopify-section').length > 0) return true;
   if (shopParts($, 'store').some((el) => !/(?:app|play|web|google)[-_]?store/i.test($(el).attr('class') ?? ''))) return true;

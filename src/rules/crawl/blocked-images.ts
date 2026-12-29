@@ -24,21 +24,22 @@ export const blockedImagesRule = defineRule({
       return notMeasured('crawl-blocked-images', STAGING_NOT_APPLICABLE, undefined, 'not-applicable');
     }
 
-    // Every image URL, resolved as the browser resolves it. Which of them
-    // the site's robots.txt governs, and what it says about them, is the
-    // shared judge's call: only images on the site's own origin count.
+    // Every image URL once, however often the page shows it, resolved as the
+    // browser resolves it. Which of them the site's robots.txt governs, and
+    // what it says about them, is the shared judge's call: only images on the
+    // site's own origin count.
     const base = baseUrlOf(context);
-    const urls: string[] = [];
+    const urls = new Set<string>();
     for (const image of context.images) {
       if (!image.src) continue;
       try {
-        urls.push(new URL(image.src, base).href);
+        urls.add(new URL(image.src, base).href);
       } catch {
         continue;
       }
     }
 
-    const robots = judgeRobotsTargets(context, urls, IMAGE_AGENT);
+    const robots = judgeRobotsTargets(context, [...urls], IMAGE_AGENT);
     if (robots.kind === 'no-reading') {
       return notMeasured(
         'crawl-blocked-images',
@@ -79,7 +80,7 @@ export const blockedImagesRule = defineRule({
       'crawl-blocked-images',
       imageCount === 0
         ? robots.skipped > 0
-          ? `None of the page's ${counted(robots.skipped, 'image')} is on this host, so its robots.txt says nothing about them`
+          ? `None of the page's ${counted(robots.skipped, 'image URL')} is on this host, so its robots.txt says nothing about them`
           : 'No image URL to check against robots.txt'
         : `No images are disallowed by robots.txt (${imageCount} checked)`,
       details

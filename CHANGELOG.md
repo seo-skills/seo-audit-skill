@@ -1156,7 +1156,42 @@ and so did the page snapshot and the duplicate checks.
   lists its images in page order, and **`images-alt-length`** no longer recommends
   `longdesc`, which HTML dropped.
 
-#### Security
+#
+- A canonical that redirects back to the page names the page itself, also when the crawl did not
+  fetch that address: `crawl-canonical-redirect` asks for it in the same run, and the other rules
+  now read its answer. `crawl-sitemap-non-canonical` told one site to take 56 right addresses out of
+  its sitemap; those failures go. `content-duplicate-description`, `social-duplicate-og`,
+  `content-duplicate-near` and the inbound link rules left such pages out: 38 pages shared a
+  description where the finding said 26. No request is added. Where the target was not asked, the
+  finding says to check it first.
+- `crawl-sitemap-non-200` also reads what a link check of the same run learned about a listed
+  address. It passed over a 404 that `links-broken-internal` reported.
+- `links-chrome-inbound` passes a page that a link in the text reaches through a redirect (4 false
+  warnings on one site).
+- `links-onclick` does not take `location.reload()` for a link.
+- `crawl-blocked-images` counts an image address once, however often the page shows it: 13 where it
+  said 22.
+- `redirect-resource-chain` told owners to update addresses that are not on their site, such as the
+  pixels an advertising tag loads. It now says which files the HTML does not name, and what to do
+  about those. It warns as before.
+- `social-og-image`, `social-og-url` and `social-twitter-attribute` accepted `https:card.png`,
+  without the slashes, as a full address. They warn now.
+- `geo-llms-txt` asks for a file on the page's own site that a `Link` header names, as it does for
+  one in the HTML, and warns when it is not there. A page passed on a header that led to a 404.
+- `eeat-physical-address` does not take a page for a shop's because a menu entry has "shop" in its
+  class (59 false warnings on one site), and reads the address of every kind of organization in the
+  structured data, such as `Corporation` (54 pages of another).
+- `eeat-affiliate-disclosure` does not ask for a disclosure of logos under a heading that says
+  "Sponsors", or for `?ref=` on the link that credits a picture.
+- `eeat-editorial-policy` knows "Publishing policy" and "Editorial process" on the site's own pages,
+  and says that the page links no policy. It said that none was found, on sites that have one.
+- `eeat-terms-of-service` is not measured where the Turkish footer has one page for all contracts
+  ("Sözleşmeler"), as with "Legal" in other languages.
+- `content-thin-vs-site` does not compare a sign-in page at `/auth/`, an account or a basket.
+- `content-duplicate-near` says when it compared only the first 500 words of two long pages; its
+  percentage read as that of the whole pages.
+
+### Security
 
 - **An audit of `localhost` no longer fails for being on this computer.** Every page
   of a development server failed `links-localhost`, `security-https` and
@@ -2756,7 +2791,7 @@ scoring model stays 11.
   says "see this other page", not "moved". The link cache keeps the first status for it; a
   redirect cached before this release is still listed until it is checked again.
 - `geo-llms-txt` and `geo-well-known` accept a file that the page's own `Link` header names
-  (`rel="llms-txt"`, `rel="agent-card"`), wherever it is. The file itself is not fetched, and no
+  (`rel="llms-txt"`, `rel="agent-card"`), wherever it is. `geo-well-known` does not fetch it, and no
   other address is tried. `geo-well-known` says that it looked at the root of the site.
 - Three rules gave advice that did not fit. `content-reading-level` answered "too simplistic" with
   "simplify"; it now says to leave a page that is meant to be easy. `links-chrome-inbound` says

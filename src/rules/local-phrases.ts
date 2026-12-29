@@ -100,7 +100,8 @@ export const LEGAL_LINK_TEXT: LinkText = {
   it: [/^(?:note|informazioni)\s+legali$/i],
   pt: [/^(?:aviso|informacao)\s+legal$/i, /^informacoes\s+legais$/i],
   nl: [/^juridische?(?:\s+(?:informatie|kennisgeving|en\s+privacy))?$/i],
-  tr: [/^yasal(?:\s+(?:uyar[ıi]|bilgi(?:ler|lendirme)?|metinler))?$/i],
+  // "Sözleşmeler", the contracts: where a Turkish shop lists its terms and notices
+  tr: [/^yasal(?:\s+(?:uyar[ıi]|bilgi(?:ler|lendirme)?|metinler))?$/i, /^sozlesmeler(?:imiz)?$/i],
 };
 
 /** Text of the link that opens the settings of the cookie banner again; matched like {@link PRIVACY_LINK_TEXT} */

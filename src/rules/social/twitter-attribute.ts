@@ -2,18 +2,9 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { headTags$ } from '../htmlval/head-source.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
+import { isFullHttpUrl } from './open-graph.js';
 
 const ID = 'social-twitter-attribute';
-
-/** A full http(s) URL, the only form every card reader takes as is */
-function isFullHttpUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'http:' || url.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
 
 function resolve(value: string, base: string): string | undefined {
   try {

@@ -1,19 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
-import { findOgTag, hasOpenGraphTags, nameAttributeMessage, NO_OPEN_GRAPH_TAGS } from './open-graph.js';
+import { findOgTag, hasOpenGraphTags, isFullHttpUrl, nameAttributeMessage, NO_OPEN_GRAPH_TAGS } from './open-graph.js';
 import { headTags$, isShareTag, sharedInBody, withHeadBreakNote } from '../htmlval/head-source.js';
-
-/**
- * Validates if a string is a valid URL
- */
-function isValidUrl(urlString: string): boolean {
-  try {
-    const url = new URL(urlString);
-    return url.protocol === 'http:' || url.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Rule: Check that an og:image meta tag exists with a valid URL
@@ -51,7 +39,7 @@ const check = defineRule({
       );
     }
 
-    if (!isValidUrl(content)) {
+    if (!isFullHttpUrl(content)) {
       return warn(
         'social-og-image',
         `Open Graph image URL is not a valid absolute URL: "${content}"`,

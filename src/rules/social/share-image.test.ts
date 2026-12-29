@@ -6,6 +6,8 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { createTestContext, createTestSite } from '../../testing/test-context.js';
 import { readImageHeader } from './image-header.js';
+import { ogImageRule } from './og-image.js';
+import { ogUrlRule } from './og-url.js';
 import { ogImageReachableRule } from './og-image-reachable.js';
 import { socialMetaMultipleRule } from './meta-multiple.js';
 import { twitterAttributeRule } from './twitter-attribute.js';
@@ -37,6 +39,15 @@ function serve(answers: Record<string, Answer>) {
 function page(head: string) {
   return createTestContext(`<html><head>${head}</head><body></body></html>`, { url: PAGE });
 }
+
+describe('a share address with its slashes missing', () => {
+  const tags = (value: string) => page(`<meta property="og:title" content="T"><meta property="og:image" content="${value}"><meta property="og:url" content="${value}"><meta name="twitter:card" content="summary"><meta name="twitter:image" content="${value}">`);
+  it.each([ogImageRule, ogUrlRule, twitterAttributeRule])('is not a full URL: $id', async (rule) => {
+    for (const value of ['https:card.png', 'https:/example.com/card.png', 'https:///card.png']) expect((await rule.run(tags(value))).status, value).toBe('warn');
+    for (const value of ['https://example.com/card.png', 'HTTP://example.com/card.png']) expect((await rule.run(tags(value))).status, value).toBe('pass');
+  });
+});
+
 const og = (src: string) => `<meta property="og:image" content="${src}">`;
 
 afterEach(() => vi.unstubAllGlobals());

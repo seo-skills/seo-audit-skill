@@ -90,6 +90,7 @@ export const SITE_RULES: ReadonlySet<string> = new Set<string>([
   'images-modern-format',
   'images-responsive',
   'images-size',
+  'js-failed-requests',
   'links-avoidable-redirect',
   'links-broken-internal',
   'links-chrome-inbound',

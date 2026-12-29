@@ -1,5 +1,6 @@
 import type { AuditContext, FailedRequestInfo } from '../../types.js';
 import { defineRule, pass, warn, fail, renderRecordMissing } from '../define-rule.js';
+import { missingFilesHost } from '../../site/missing-files.js';
 import { agree, counted } from '../count.js';
 
 /**
@@ -7,8 +8,9 @@ import { agree, counted } from '../count.js';
  *
  * A broken script may never write the content it was responsible for, and a
  * broken stylesheet can leave content visually hidden. A broken tracking pixel
- * or font is a real bug but not an indexing one, so it is reported without
- * being treated as severe.
+ * or font is a real bug but not an indexing one, so on a single page it is
+ * reported without being treated as severe. Missing on most pages of the site
+ * it is severe whatever its type (see `missingAcrossSite`).
  */
 const INDEXING_CRITICAL_TYPES = new Set(['script', 'stylesheet', 'document', 'fetch', 'xhr']);
 
@@ -92,6 +94,34 @@ function criticalNoun(requests: FailedRequestInfo[]): string {
   return `${[code && 'script/stylesheet', data && 'data', frame && 'document'].filter(Boolean).join(' or ')} request`;
 }
 
+/**
+ * Of a page's failures, the site's own stylesheets, scripts, images and fonts
+ * that do not exist and that most rendered pages of the crawl ask for: one
+ * file to put back, not one fault per page. Worst first, each file once.
+ */
+function missingAcrossSite(context: AuditContext, failures: FailedRequestInfo[]) {
+  const missing = context.site?.missingFiles?.get(missingFilesHost(context));
+  if (!missing) return [];
+  const files = new Map(failures.map((request) => [request.url, request]));
+  return [...files.values()]
+    .flatMap((request) => {
+      const pages = missing.pagesByUrl.get(request.url);
+      return pages === undefined ? [] : [{ request, pages, renderedPages: missing.renderedPages }];
+    })
+    .sort((a, b) => b.pages - a.pages || a.request.url.localeCompare(b.request.url));
+}
+
+/** What a page goes without when such a file is missing */
+function impactOfMissing(types: Set<string>): string {
+  const parts = [
+    types.has('script') && 'the content a script writes',
+    types.has('stylesheet') && 'the layout a stylesheet sets',
+    types.has('font') && 'the typeface of a font (text shows in a fallback font)',
+    types.has('image') && 'the image itself',
+  ].filter(Boolean);
+  return `Every page that asks for a missing file goes without it: ${parts.join(', ')}.`;
+}
+
 /** Compact one failure into a single reportable line */
 function describe(request: FailedRequestInfo): string {
   return `${request.resourceType} ${request.failure}: ${request.url}`;
@@ -109,7 +139,10 @@ function describe(request: FailedRequestInfo): string {
  *
  * A cancelled request, and one that is not the site's own (`isNotTheSites`),
  * is counted apart. A request to an analytics host or for a font never fails
- * the page: neither changes what a crawler reads.
+ * the page: neither changes what a crawler reads. The exception is a file of
+ * the site's own, a font included, that is missing on most pages of a crawl:
+ * that is a fault of the whole site and fails. It is why the rule waits for
+ * the crawl to end.
  *
  * The listed failures stop at a cap; when the render reported a resource
  * ledger, its count of every failed request is given beside them.
@@ -166,6 +199,25 @@ export const failedRequestsRule = defineRule({
           ? `No page resource failed to load; ${counted(notRequested.length, 'request')} ${agree(notRequested.length, 'was', 'were')} not made under the network policy`
           : 'All page resources loaded successfully',
         details
+      );
+    }
+
+    const siteWide = missingAcrossSite(context, failures);
+    if (siteWide.length > 0) {
+      const files = new Set(siteWide.map(({ request }) => request.url));
+      const otherCritical = critical.filter((request) => !files.has(request.url));
+      const listed = siteWide.slice(0, 5).map(({ request, pages, renderedPages }) => `${describe(request)} (on ${pages} of ${renderedPages} pages rendered)`);
+      return fail(
+        'js-failed-requests',
+        `${counted(siteWide.length, 'file')} of the site's own ${agree(siteWide.length, 'is', 'are')} missing on most of its pages, so broken for the whole site: ${listed.join(', ')}${siteWide.length > listed.length ? `, and ${siteWide.length - listed.length} more` : ''}` +
+          (otherCritical.length > 0
+            ? `; also ${counted(otherCritical.length, criticalNoun(otherCritical))} failed on this page: ${describe(otherCritical[0])}`
+            : ''),
+        {
+          ...details,
+          missingAcrossSite: siteWide.map(({ request, pages, renderedPages }) => ({ url: request.url, resourceType: request.resourceType, pages, renderedPages })),
+          impact: impactOfMissing(new Set(siteWide.map(({ request }) => request.resourceType))),
+        }
       );
     }
 

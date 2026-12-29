@@ -2452,6 +2452,14 @@ scoring model stays 11.
   `dcz`); a file sent that way was listed as not compressed.
 - `images-loaded-not-shown` counts a file once, and not when another image that loads with
   the page shows it. The logo of a menu shown twice was called downloaded for nothing.
+- `js-failed-requests`: **a file of the site's own that is missing on most of its pages is a
+  fault of the whole site.** A crawl called a font that answered 404 on every page a
+  "non-critical" warning. A stylesheet, script, image or font of the site that answers 404 or
+  410 on more than half of the pages a crawl rendered (five at least) now fails, and the
+  message names the file and counts the pages. Other sites' files, cancelled requests and a
+  file missing on a few pages stay as they were. Of four live sites it changed one: 86 of 88
+  pages went from a warning to a failure, JavaScript Rendering from 97 to 94, and the overall
+  score, 96, did not move.
 
 ### Security
 

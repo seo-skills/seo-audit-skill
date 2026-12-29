@@ -134,7 +134,7 @@ export function RunPage() {
           <ProgressStream run={run} onStop={() => void cancel()} onRestartWithoutDelay={restartWithoutDelay} />
         </section>
       ) : (
-        <section className="border-b border-[var(--color-border)]">
+        <section>
           <AuditRunner
             isRunning={false}
             capabilities={appInfo?.capabilities ?? null}

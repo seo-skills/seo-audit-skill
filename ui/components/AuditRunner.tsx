@@ -511,7 +511,7 @@ function Group({ id, title, note, children }: { id?: string; title: string; note
 function Disclosure({ title, changes, atDefaults, open, onToggle, children }: { title: string; changes: string[]; /** Whether no changes means none at all */ atDefaults: boolean; open: boolean; onToggle: () => void; children: ReactNode }) {
   const bodyId = useId();
   return (
-    <section className="border-b border-[var(--color-border)] min-w-0" aria-label={title}>
+    <section className="min-w-0" aria-label={title}>
       <h2>
         <button
           type="button"

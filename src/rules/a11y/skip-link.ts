@@ -3,6 +3,7 @@ import type { AnyNode, Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { inTemplate } from '../../crawler/image-source.js';
 import { foldAccents } from '../eeat/fold-accents.js';
 
 /** How a skip link is worded, in the languages the generic link texts are listed in; accents and `ı` folded */
@@ -29,8 +30,8 @@ const COMMON_TARGETS = new Set(['main', 'main-content', 'maincontent', 'content'
 const FIRST_FOCUSABLE = 5;
 const FIRST_FOCUSABLE_NAMED = 10;
 
-/** More links than this to go through make a page one a skip link helps on, whatever its menu is built of */
-const MANY_LINKS = 20;
+/** More stops of the Tab key than this before the content make a page one a skip link helps on, whatever its menu is built of */
+const MANY_STOPS = 20;
 
 /** Characters that may lie between the target and the start of the main content: a breadcrumb, a title */
 const NEAR = 300;
@@ -167,14 +168,13 @@ export const skipLinkRule = defineRule({
     const focusable = $('body')
       .find(FOCUSABLE)
       .toArray()
-      .filter((el) => $(el).attr('type') !== 'hidden' && $(el).attr('tabindex') !== '-1' && $(el).closest(HIDDEN).length === 0)
-      .slice(0, FIRST_FOCUSABLE_NAMED) as Element[];
+      .filter((el) => $(el).attr('type') !== 'hidden' && $(el).attr('tabindex') !== '-1' && $(el).closest(HIDDEN).length === 0) as Element[];
 
     let skipLinkInfo: { text: string; href: string; isVisible: boolean } | null = null;
     /** The first link that says it skips and does not reach the content */
     let missesContent: { text: string; href: string } | undefined;
     let page: ReturnType<typeof layout> | undefined;
-    for (const [index, el] of focusable.entries()) {
+    for (const [index, el] of focusable.slice(0, FIRST_FOCUSABLE_NAMED).entries()) {
       const $el = $(el);
       const href = $el.attr('href')?.trim() ?? '';
       if (el.name !== 'a') continue;
@@ -230,18 +230,18 @@ export const skipLinkRule = defineRule({
     // Check if page is simple enough to not need skip link
     const navElements = $('nav, [role="navigation"]').length;
     const headerSize = $('header').text().trim().length;
-    // A menu can be built of plain boxes: then its links stand before the content, or fill a page that marks none
+    // A menu can be built of plain boxes: then its links and buttons stand before the content, or fill a page that marks none
     const start = $('main, [role="main"], h1').get(0);
-    const links = $('a[href]').toArray().filter((el) => $(el).closest(HIDDEN).length === 0);
+    const stops = focusable.filter((el) => $(el).attr('disabled') === undefined && !inTemplate(el));
     const order = new Map((start ? $('body *').toArray() : []).map((el, at) => [el, at]));
-    const before = (el: AnyNode | undefined) => (link: Element) => order.get(link)! < (el ? order.get(el as Element)! : -1);
+    const before = (el: AnyNode | undefined) => (stop: Element) => order.get(stop)! < (el ? order.get(el as Element)! : -1);
     // A documentation layout puts its sidebar inside <main>: Tab goes through that before the heading too
     const $main = $('main, [role="main"]').first();
     const heading = start === $main.get(0) ? $main.find('h1').get(0) : undefined;
-    const inSidebars = new Set($main.find(`aside, [role="complementary"], ${NAVIGATION}`).find('a[href]').toArray());
-    const sidebarLinks = links.filter(before(heading)).filter((el) => inSidebars.has(el)).length;
-    const linksToPass = start ? links.filter(before(start)).length + sidebarLinks : links.length;
-    const isSimplePage = navElements === 0 && headerSize < 100 && linksToPass <= MANY_LINKS;
+    const inSidebars = new Set($main.find(`aside, [role="complementary"], ${NAVIGATION}`).find(FOCUSABLE).toArray());
+    const sidebarStops = stops.filter(before(heading)).filter((el) => inSidebars.has(el)).length;
+    const stopsToPass = start ? stops.filter(before(start)).length + sidebarStops : stops.length;
+    const isSimplePage = navElements === 0 && headerSize < 100 && stopsToPass <= MANY_STOPS;
 
     if (isSimplePage) {
       return pass('a11y-skip-link', 'Page is simple enough that skip link may not be needed', {
@@ -259,12 +259,14 @@ export const skipLinkRule = defineRule({
       {
         hasMainLandmark,
         ...(missesContent && { skipLink: missesContent }),
-        recommendation: hasMainLandmark
-          ? sidebarLinks > 0
+        recommendation: missesContent
+          ? `Mend the link that is there instead of adding a second one: point it at an element with that id ${hasMainLandmark ? 'on or just inside <main>' : 'where the main content starts'}, past the navigation`
+          : hasMainLandmark
+          ? sidebarStops > 0
             ? 'Add a skip link pointing past the navigation inside your <main> element, to where the content starts'
             : 'Add a skip link pointing to your <main> element'
           : 'Add <main> landmark and a skip link at the top of the page',
-        example: '<a href="#main" class="skip-link">Skip to content</a>',
+        ...(!missesContent && { example: '<a href="#main" class="skip-link">Skip to content</a>' }),
       }
     );
   },

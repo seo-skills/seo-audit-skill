@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 import { agree, counted, every } from '../count.js';
-import { NOT_ON_PAGE } from './visible-text.js';
+import { isOffPage } from './visible-text.js';
 
 /**
  * Rule: Check that SVGs exposed as images have a text alternative
@@ -26,7 +26,7 @@ export const svgImgAltRule = defineRule({
       (_, el) => {
         const $el = $(el);
         // Nothing announces a drawing the page keeps off the screen, such as one a script copies from
-        if ($el.closest(NOT_ON_PAGE).length > 0) return;
+        if (isOffPage($, el)) return;
         total++;
         // On the drawing or around it: an icon in a hidden <span> is hidden too
         if ($el.closest('[aria-hidden="true"]').length > 0) return;

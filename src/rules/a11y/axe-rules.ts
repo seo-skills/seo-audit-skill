@@ -234,9 +234,9 @@ function withStaticViolations(result: RuleResult, area: string, violations: AxeV
     .join('; ');
   const details = { ...result.details, staticRuleViolations: listed };
   if (result.status === 'pass') {
-    return warn(result.ruleId, `axe found ${area} problems in the rendered page that HTML checks also cover: ${named}`, details);
+    return warn(result.ruleId, `axe found ${area} problems in the rendered page, of kinds the HTML checks look for too: ${named}`, details);
   }
-  return { ...result, message: `${result.message}; also, covered by HTML checks: ${named}`, details };
+  return { ...result, message: `${result.message}; also, of kinds the HTML checks look for too: ${named}`, details };
 }
 
 /** What a check found that a person has to confirm, in words for each */

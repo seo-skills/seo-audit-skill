@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { countedUnder, defineRule, pass, warn, fail } from '../define-rule.js';
 import { genericTextFits, isGenericLinkText } from '../generic-link-text.js';
-import { NOT_ON_PAGE, hiddenByClass, isInvisibleOnly, linkName, shownText } from './visible-text.js';
+import { isOffPage, hiddenByClass, isInvisibleOnly, linkName, shownText } from './visible-text.js';
 import { agree, counted } from '../count.js';
 
 interface GenericLink {
@@ -78,7 +78,7 @@ export const linkTextRule = defineRule({
         // Text that draws nothing looks like a name in the source and is none
         if (!text && isInvisibleOnly(shownText($, el)) && $el.closest('[aria-hidden="true"], [hidden]').length === 0) {
           genericLinks.push({ text: '', href: href.slice(0, 50), issue: INVISIBLE_ONLY });
-        } else if (!text && $el.closest(`[aria-hidden="true"], ${NOT_ON_PAGE}`).length === 0 && !hiddenByClass($, el)) {
+        } else if (!text && $el.closest('[aria-hidden="true"]').length === 0 && !isOffPage($, el) && !hiddenByClass($, el)) {
           unnamed++;
         }
         return;

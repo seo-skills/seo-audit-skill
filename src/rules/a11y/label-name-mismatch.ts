@@ -3,7 +3,7 @@ import { defineRule, pass, warn } from '../define-rule.js';
 import { agree, counted } from '../count.js';
 import type { Cheerio } from 'cheerio';
 import type { AnyNode } from 'domhandler';
-import { FOR_SCREEN_READERS, NOT_ON_PAGE } from './visible-text.js';
+import { FOR_SCREEN_READERS, NOT_ON_PAGE, isOffPage } from './visible-text.js';
 
 /** Compare on words only: case, punctuation and spacing are not meaningful */
 function words(text: string): string {
@@ -62,7 +62,7 @@ export const labelNameMismatchRule = defineRule({
 
     $('button[aria-label], a[href][aria-label], [role="button"][aria-label]').each((_, el) => {
       const $el = $(el);
-      if ($el.closest(NOT_ON_PAGE).length > 0) return;
+      if (isOffPage($, el)) return;
       // What the reader sees: a <noscript> image fallback and an icon's
       // aria-hidden or visually hidden text are not on the button
       const $seen = $el.clone();

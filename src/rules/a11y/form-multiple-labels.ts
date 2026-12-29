@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { agree, counted } from '../count.js';
-import { NOT_ON_PAGE } from './visible-text.js';
+import { isOffPage } from './visible-text.js';
 
 /**
  * Rule: Check for form controls with more than one label
@@ -32,7 +32,7 @@ export const formMultipleLabelsRule = defineRule({
     const existingIds = new Set<string>();
     $('[id]').each((_, el) => {
       // Nobody meets a hidden control: the checkbox behind "Show more" and "Show less"
-      if ($(el).attr('type')?.trim().toLowerCase() === 'hidden' || $(el).closest(NOT_ON_PAGE).length > 0) return;
+      if ($(el).attr('type')?.trim().toLowerCase() === 'hidden' || isOffPage($, el)) return;
       const id = $(el).attr('id')?.trim();
       if (id) existingIds.add(id);
     });

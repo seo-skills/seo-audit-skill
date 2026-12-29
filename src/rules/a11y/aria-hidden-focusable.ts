@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, fail } from '../define-rule.js';
 import type { Element } from 'domhandler';
-import { NOT_ON_PAGE, hiddenByClass, quoted } from './visible-text.js';
+import { isOffPage, hiddenByClass, quoted } from './visible-text.js';
 import { agree, counted } from '../count.js';
 
 /** Elements that are keyboard-focusable without needing a tabindex */
@@ -54,7 +54,7 @@ export const ariaHiddenFocusableRule = defineRule({
     const hasDismiss = (el: Element): boolean => $(el).find('[data-bs-dismiss], [data-dismiss], [data-a11y-dialog-hide], [data-micromodal-close]').length > 0;
     const takesFocus = (el: Element): boolean => {
       const tabindex = $(el).attr('tabindex');
-      if ($(el).attr('disabled') !== undefined || $(el).closest(`[inert], ${NOT_ON_PAGE}`).length > 0) return false;
+      if ($(el).attr('disabled') !== undefined || $(el).closest('[inert]').length > 0 || isOffPage($, el)) return false;
       if (hiddenByClass($, el) === 'stated') return false;
       return tabindex === undefined || Number(tabindex) >= 0;
     };

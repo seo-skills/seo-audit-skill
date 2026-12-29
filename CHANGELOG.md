@@ -2547,10 +2547,10 @@ scoring model stays 11.
   directly, and when the browser reports none at all the message says so. INP is still not scored.
 - `url-http-https-duplicate` and `core-canonical-http-mismatch` no longer advise changing an
   `https://` canonical to `http://` on a page still served over `http://`: they say to serve the
-  page over HTTPS and redirect the `http://` address there
+  page over HTTPS and redirect the `http://` address there.
 - `legal-cookie-consent` names the tracking scripts it found, by host or address without the query
   string, in its message and in `details.trackers`. It also says that it did not check whether they
-  set cookies, since some analytics work without any. When it warns is unchanged
+  set cookies, since some analytics work without any. When it warns is unchanged.
 
 ### Security
 
@@ -3170,7 +3170,7 @@ scoring model stays 11.
   list has findings of advisory rules and the totals do not. Both numbers stay, and every report says
   how many of the listed findings are advisory: Markdown, the terminal's total and last line, the HTML
   report's tabs and cards, and the LLM report (`advisoryWarnings` and `advisoryFailures` on `<summary>`,
-  `advisory` on `<issues>`)
+  `advisory` on `<issues>`).
 
 ### Measured on recorded sites, step by step
 

@@ -4,11 +4,13 @@ import { isRobotsTag, withHeadBreakNote } from '../htmlval/head-source.js';
 
 /**
  * Split a robots directive string (meta content or X-Robots-Tag value) into
- * lowercase tokens.
+ * lowercase tokens. A preview limit keeps its value, however it is spaced:
+ * the `none` of `max-image-preview: none` is no `noindex`.
  */
 export function parseRobotsDirectives(content: string): string[] {
   return content
     .toLowerCase()
+    .replace(/\b(max-(?:snippet|image-preview|video-preview))\s*:\s*/g, '$1:')
     .split(/[,\s]+/)
     .map((d) => d.trim())
     .filter((d) => d.length > 0);

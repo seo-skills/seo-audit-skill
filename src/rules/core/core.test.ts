@@ -693,6 +693,13 @@ describe('core-preview-directives (advisory)', () => {
     expect(standard.status).toBe('pass');
   });
 
+  it('says nothing of image previews on a page that has no result, unless another page may show its content', async () => {
+    const result = await previewDirectivesRule.run(page('<meta name="googlebot" content="noindex, nofollow, max-image-preview:none">'));
+    expect(result).toMatchObject({ status: 'not-measured', reason: 'not-applicable', details: { directives: [{ directive: 'max-image-preview:none', source: 'meta' }] } });
+    const embedded = await previewDirectivesRule.run(page('<meta name="googlebot" content="noindex, indexifembedded, max-image-preview:none">'));
+    expect(embedded.status).toBe('warn');
+  });
+
   it("ignores another crawler's directives in the header", async () => {
     const bingOnly = await previewDirectivesRule.run(page('', { 'x-robots-tag': 'bingbot: max-image-preview:none' }));
     expect(bingOnly.status).toBe('not-measured');

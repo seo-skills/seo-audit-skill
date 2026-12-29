@@ -54,6 +54,7 @@ describe.each(Object.keys(SEES))('%s', (id) => {
     ['a header for another crawler', { header: 'otherbot: noindex, nofollow' }],
     ['a tag for another crawler', { metas: [['otherbot', 'noindex']] }],
     ['a tag that allows it', { metas: [['robots', 'index, follow']] }],
+    ['the value of a preview limit', { metas: [['robots', 'max-image-preview: none, max-snippet : -1']] }],
   ] as Array<[string, Parameters<typeof page>[0]]>)('takes %s for none', async (_, signals) => {
     expect(await SEES[id](page(signals))).toBe(false);
   });

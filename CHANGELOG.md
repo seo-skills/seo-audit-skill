@@ -2483,6 +2483,14 @@ scoring model stays 11.
   (23 pages). `a11y-aria-valid` knows the roles `comment`, `mark` and `suggestion` (3 pages).
   `a11y-svg-img-alt` asks no name of a drawing inside an `aria-hidden` box, and
   `a11y-presentation-role-conflict` now sees elements that take focus without a `tabindex`.
+- `content-meta-in-body` warns, and says to delete the copies, when every tag it finds in
+  `<body>` repeats one `<head>` has. It failed and asked to move them there (102 pages of one
+  recorded site). A tag only `<body>` has still fails.
+- `content-mojibake` finds broken text in more languages: `Ä°letiÅŸim`, `Ã–ffnungszeiten`, and
+  Cyrillic. It knew the small letters of Western Europe only.
+- `content-broken-html` does not say an image has no source when a script binds one (`:src`,
+  `v-bind:src`, `[src]`, `ng-src`). On 100 recorded pages one wrong item leaves the list.
+- `content-article-links` advises adding links or removing them, whichever the page needs.
 
 ### Security
 

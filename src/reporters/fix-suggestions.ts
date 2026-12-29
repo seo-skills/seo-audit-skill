@@ -246,9 +246,9 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'content-word-count': 'Expand thin content to at least 300 words for informational pages',
   'content-reading-level': 'Simplify text for broader audience; aim for 8th grade reading level',
   'content-keyword-stuffing': 'Write naturally; avoid repeating keywords excessively',
-  'content-article-links': 'Add relevant internal and external links within article content',
+  'content-article-links': 'Add relevant internal and external links where an article has too few for its length; where it has too many, remove the least relevant ones',
   'content-broken-html': 'Fix HTML validation errors using W3C validator',
-  'content-meta-in-body': 'Move <meta>, <title> and icon elements written in <body> into <head>; check the template that emits them (a tag written in <head> after an element that closes it is htmlval-invalid-head\'s finding)',
+  'content-meta-in-body': 'Move <meta>, <title> and icon elements written in <body> into <head>, or delete them where <head> has the same ones; check the template that emits them (a tag written in <head> after an element that closes it is htmlval-invalid-head\'s finding)',
   'content-mime-type': 'Ensure correct Content-Type header matches actual content',
   'content-duplicate-description': 'Use unique meta descriptions for each page',
   'content-heading-hierarchy': 'Maintain proper heading order (H1 → H2 → H3, no skipping levels)',
@@ -451,7 +451,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'htmlval-lorem-ipsum': 'Replace placeholder "Lorem ipsum" text with actual content before publishing',
   'htmlval-multiple-titles': 'Remove duplicate <title> tags; HTML documents must have exactly one <title> in <head>',
   'htmlval-multiple-descriptions': 'Remove duplicate meta description tags; use only one <meta name="description"> per page',
-  'htmlval-base-url': 'Use at most one <base> element with a valid, non-empty href; relative links resolve against it',
+  'htmlval-base-url': 'Use at most one <base> element, with a valid, non-empty href or a target alone; relative links resolve against it',
   'htmlval-title-outside-head': 'Move the <title> element into the <head>; titles outside <head> may be ignored by search engines',
 
   // ============ AI/GEO Readiness (7 rules) ============

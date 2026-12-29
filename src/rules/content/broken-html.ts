@@ -9,6 +9,9 @@ import { scanSource } from '../htmlval/source-scanner.js';
 const WARN_THRESHOLD = 1; // Any issues = warn
 const FAIL_THRESHOLD = 4; // Many issues = fail
 
+/** A `src` or `srcset` a framework writes: `:src`, `v-bind:src`, `x-bind:src`, `ng-src`, `[src]` */
+const BOUND_SRC = /^(?:(?:v-bind|x-bind)?:|ng-|ng-attr-)src(?:set)?$|^\[src(?:set)?\]$/;
+
 /** One attribute as a browser reads it: only a quote right after "=" opens a value */
 const ATTRIBUTE = /[\s/]*([^\s/>=][^\s/>=]*)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>"'][^\s>]*)?)?/y;
 
@@ -77,9 +80,10 @@ export const brokenHtmlRule = defineRule({
       }
     }
 
-    // 2. Check for images without src; a lazy loader's image names it elsewhere
+    // 2. Check for images without src; a lazy loader's image names it elsewhere,
+    // and one a script fills in (Vue, Alpine, Angular) binds it
     const imagesWithoutSrc = $('img:not([src]), img[src=""]').filter(
-      (_, el) => !Object.keys(el.attribs).some((name) => name === 'srcset' || name.startsWith('data-'))
+      (_, el) => !Object.keys(el.attribs).some((name) => name === 'srcset' || name.startsWith('data-') || BOUND_SRC.test(name))
     );
     if (imagesWithoutSrc.length > 0) {
       issues.push({

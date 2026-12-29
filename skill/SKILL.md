@@ -421,7 +421,8 @@ seomator db prune --older-than 90d --dry-run  # Audits a clean-up would delete; 
 
 The `--format llm` output is a compact XML format optimized for token efficiency:
 - **50-70% smaller** than JSON output
-- Issues sorted with failures first, then by impact (rule and category weight,
+- Issues sorted with failures first, then warnings, then advisory findings, which
+  the score does not count; within each by impact (rule and category weight,
   share of pages, `[rules.override]` priority); the dashboard and the HTML report
   rank one fix queue by score points instead
 - Fix suggestions included for each issue

@@ -3,7 +3,7 @@ import { printedDetails } from './details.js';
 import { hasScore } from '../types.js';
 import { SITE_WIDE_LABEL, siteWideKind } from './site-wide.js';
 import { advisoryPart, advisoryReadings } from '../scoring/rule-tally.js';
-import { collectFindings, splitNote, type Finding } from './findings.js';
+import { collectFindings, splitNote, wordingNote, type Finding, type Wording } from './findings.js';
 import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
 import { collectIgnoredFindings } from '../rules/overrides.js';
 import { coverageLine } from './coverage-line.js';
@@ -110,14 +110,51 @@ function pageAttribution(finding: Finding): string {
   return `- **Affects:** ${scope}${splitNote(finding.split)}${everywhere ? ` (${SITE_WIDE_LABEL[everywhere]})` : ''} — ${where}`;
 }
 
+/** The images an image rule names, a line each; none for another rule */
+function imageNameLines(result: Parameters<typeof imageNames>[0]): string[] {
+  const names = imageNames(result);
+  const more = names.length - NAMED_IMAGES;
+  return [...names.slice(0, NAMED_IMAGES).map((name) => `  - ${escapeMarkdown(name)}`), ...(more > 0 ? [`  - and ${more} more`] : [])];
+}
+
 /** The images an image rule's finding names, and how to fix it; nothing for another rule */
 function imageLines(finding: Finding): string[] {
-  const names = imageNames(finding);
+  const names = imageNameLines(finding);
   const advice = imageAdvice(finding);
-  const more = names.length - NAMED_IMAGES;
   return [
-    ...(names.length > 0 ? ['- **Images:**', ...names.slice(0, NAMED_IMAGES).map((name) => `  - ${escapeMarkdown(name)}`), ...(more > 0 ? [`  - and ${more} more`] : [])] : []),
+    ...(names.length > 0 ? ['- **Images:**', ...names] : []),
     ...(advice ? [`- **How to fix:** ${escapeMarkdown(advice)}`] : []),
+  ];
+}
+
+/** A finding's details, one field a line */
+function detailLines(details: Record<string, unknown> | undefined, indent: string): string[] {
+  return printedDetails(details).map(([key, value]) => {
+    const truncated = value.length > 100 ? value.substring(0, 97) + '...' : value;
+    return `${indent}- ${escapeMarkdown(key)}: ${codeSpan(truncated)}`;
+  });
+}
+
+/** The pages the rule said something else on, each with what it said there; folded, because there can be hundreds */
+function otherWordings(finding: Finding): string[] {
+  if (!finding.others) return [];
+  const named = ({ pages, pageCount }: Wording): string => {
+    const rest = pageCount - Math.min(pages.length, 3);
+    return `${pages.slice(0, 3).map(escapeMarkdown).join(', ')}${pages.length > 0 && rest > 0 ? ` and ${rest} more` : ''}`;
+  };
+  const pages = finding.others.reduce((sum, wording) => sum + wording.pageCount, 0);
+  return [
+    '',
+    '<details>',
+    `<summary>What it says on the other ${pages === 1 ? 'page' : `${pages.toLocaleString('en-US')} pages`}</summary>`,
+    '',
+    ...finding.others.flatMap((wording) => [
+      `- ${[named(wording), escapeMarkdown(wording.message)].filter(Boolean).join(': ')}`,
+      ...imageNameLines({ ruleId: finding.ruleId, details: wording.details }),
+      ...detailLines(wording.details, '  '),
+    ]),
+    '',
+    '</details>',
   ];
 }
 
@@ -226,21 +263,14 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
       lines.push('');
       lines.push(`- **Category:** ${escapeMarkdown(f.categoryName)}`);
       lines.push(`- **Status:** ${getStatusIcon(f.status)} Failed${f.advisory ? ' (advisory: not scored)' : ''}`);
-      lines.push(`- **Message${f.ofFirstPage ? ' (first page; others may differ)' : ''}:** ${escapeMarkdown(f.message)}`);
+      lines.push(`- **Message${f.ofFirstPage ? ' (first page; others may differ)' : wordingNote(f.pageCount, f.others)}:** ${escapeMarkdown(f.message)}`);
       const where = pageAttribution(f);
       if (where) lines.push(where);
       lines.push(...imageLines(f));
 
-      const details = printedDetails(f.details);
-      if (details.length > 0) {
-        lines.push('- **Details:**');
-        for (const [key, displayValue] of details) {
-          const truncated = displayValue.length > 100
-            ? displayValue.substring(0, 97) + '...'
-            : displayValue;
-          lines.push(`  - ${escapeMarkdown(key)}: ${codeSpan(truncated)}`);
-        }
-      }
+      const details = detailLines(f.details, '  ');
+      if (details.length > 0) lines.push('- **Details:**', ...details);
+      lines.push(...otherWordings(f));
       lines.push('');
     }
   }
@@ -257,21 +287,14 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
       lines.push('');
       lines.push(`- **Category:** ${escapeMarkdown(f.categoryName)}`);
       lines.push(`- **Status:** ${getStatusIcon(f.status)} Warning${f.advisory ? ' (advisory: not scored)' : ''}`);
-      lines.push(`- **Message${f.ofFirstPage ? ' (first page; others may differ)' : ''}:** ${escapeMarkdown(f.message)}`);
+      lines.push(`- **Message${f.ofFirstPage ? ' (first page; others may differ)' : wordingNote(f.pageCount, f.others)}:** ${escapeMarkdown(f.message)}`);
       const where = pageAttribution(f);
       if (where) lines.push(where);
       lines.push(...imageLines(f));
 
-      const details = printedDetails(f.details);
-      if (details.length > 0) {
-        lines.push('- **Details:**');
-        for (const [key, displayValue] of details) {
-          const truncated = displayValue.length > 100
-            ? displayValue.substring(0, 97) + '...'
-            : displayValue;
-          lines.push(`  - ${escapeMarkdown(key)}: ${codeSpan(truncated)}`);
-        }
-      }
+      const details = detailLines(f.details, '  ');
+      if (details.length > 0) lines.push('- **Details:**', ...details);
+      lines.push(...otherWordings(f));
       lines.push('');
     }
   }

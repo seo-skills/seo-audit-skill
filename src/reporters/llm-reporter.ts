@@ -4,7 +4,7 @@
  * Produces token-efficient XML output designed for AI agent consumption.
  * Features:
  * - 40-70% smaller than JSON output
- * - Issues sorted by severity (critical first)
+ * - Issues sorted by severity (critical first), what the score counts before advisory findings
  * - Actionable fix suggestions included
  * - One element per line, so grep, sed and a line-limited file reader work on it
  * - Clean stdout for piping to Claude/LLMs
@@ -19,7 +19,7 @@ import { randomBytes } from 'node:crypto';
 import { scoreToVerdict } from '../scoring/verdict.js';
 import { siteWideKind } from './site-wide.js';
 import { advisoryFindings, ruleTallies } from '../scoring/rule-tally.js';
-import { collectFindings, type Finding } from './findings.js';
+import { collectFindings, type Finding, type Wording } from './findings.js';
 import { collectIgnoredFindings } from '../rules/overrides.js';
 import { coverageLine } from './coverage-line.js';
 import { PARTIAL_SCORE, interruptedLine } from './interrupted.js';
@@ -141,6 +141,26 @@ interface IssueData {
   split?: Finding['split'];
   /** The message is the first page's; others may say something else */
   ofFirstPage?: boolean;
+  /** What the rule said on the other pages, when it names something else there */
+  others?: Wording[];
+}
+
+/**
+ * How many of each finding's other wordings to print, in the entries the list
+ * of findings left free. Dealt one at a time from the top, so the first finding
+ * with hundreds does not take them all.
+ */
+function dealWordings(issues: IssueData[], room: number): number[] {
+  const dealt = issues.map(() => 0);
+  for (let before = -1; room > 0 && room !== before; ) {
+    before = room;
+    issues.forEach((issue, i) => {
+      if (room === 0 || dealt[i]! >= (issue.others?.length ?? 0)) return;
+      dealt[i]!++;
+      room--;
+    });
+  }
+  return dealt;
 }
 
 /**
@@ -316,6 +336,7 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
     pageCount: f.pageCount,
     split: f.split,
     ofFirstPage: f.ofFirstPage,
+    others: f.others,
     measuredPages: f.measuredPages,
   }));
 
@@ -330,7 +351,8 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
         (omitted > 0 ? ` omitted="${omitted}" note="ranked by impact; lowest-impact omitted"` : '') +
         `>${nl}`
     );
-    for (const issue of issues) {
+    const dealt = dealWordings(issues, maxIssues - issues.length);
+    for (const [i, issue] of issues.entries()) {
       const scope =
         issue.pageCount > 0 && issue.measuredPages > 1
           ? ` pages="${issue.pageCount}" of="${issue.measuredPages}"${issue.split ? ` failed="${issue.split.failed}" warned="${issue.split.warned}"` : ''}`
@@ -345,7 +367,7 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
           `${t3}<on>${issue.pages.slice(0, 5).map(escapeXml).join(' ')}</on>${nl}`
         );
       }
-      lines.push(`${t3}<msg${issue.ofFirstPage ? ' of="first page"' : ''}>${wrapUntrusted(oneLine(issue.msg), nonce)}</msg>${nl}`);
+      lines.push(`${t3}<msg${issue.ofFirstPage ? ' of="first page"' : issue.others ? ` of="${issue.pageCount - issue.others.reduce((sum, wording) => sum + wording.pageCount, 0)} of the pages"` : ''}>${wrapUntrusted(oneLine(issue.msg), nonce)}</msg>${nl}`);
 
       const finding = { ruleId: issue.rule, status: issue.severity === 'critical' ? ('fail' as const) : ('warn' as const), details: issue.details };
       const fix = imageAdvice(finding) ?? getFixSuggestion(issue.rule);
@@ -360,9 +382,22 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
       if (detailStr) {
         lines.push(`${t3}<details>${wrapUntrusted(oneLine(detailStr), nonce)}</details>${nl}`);
       }
+      if (issue.others) {
+        const left = issue.others.length - dealt[i]!;
+        lines.push(`${t3}<others count="${issue.others.length}"${left > 0 ? ` omitted="${left}" note="--format markdown has all of them"` : ''}>${nl}`);
+        for (const { message, details, pages, pageCount } of issue.others.slice(0, dealt[i]!)) {
+          const said = details ? `${message} (${formatDetails(details)})` : message;
+          lines.push(`${t3}<other pages="${pageCount}"${pages.length > 0 ? ` on="${pages.slice(0, 5).map(escapeXml).join(' ')}"` : ''}>${wrapUntrusted(oneLine(said), nonce)}</other>${nl}`);
+        }
+        lines.push(`${t3}</others>${nl}`);
+      }
       lines.push(`${t2}</issue>${nl}`);
     }
     lines.push(`${t1}</issues>${nl}`);
+    // What the limit left out, by name: a rule cut from the list did not pass
+    const listed = new Set(issues.map((issue) => issue.rule));
+    const cut = [...new Set(ranked.slice(maxIssues).map((f) => f.ruleId))].filter((id) => !listed.has(id));
+    if (cut.length > 0) lines.push(`${t1}<also-found>${idList(cut, nl)}</also-found>${nl}`);
   }
 
   // Passed rules (collapsed into comma-separated list — rule IDs are tool-authored)

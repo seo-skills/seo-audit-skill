@@ -143,3 +143,59 @@ describe('llm report', () => {
     expect(xml).not.toContain('omitted=');
   });
 });
+
+describe('what the score counts comes first', () => {
+  const advisory = (r: RuleResult): RuleResult => ({ ...r, advisory: true });
+  // perf-render-blocking weighs far more than perf-font-loading
+  const result = crawl([
+    ...PAGES.map((p) => advisory(res('perf-render-blocking', p))),
+    advisory(res('perf-dom-size', PAGES[0], 'warn')),
+    res('perf-font-loading', PAGES[0], 'warn'),
+    res('perf-asset-size', PAGES[0]),
+    { ...res('perf-lcp-hints', PAGES[0], 'not-measured'), weight: 0 },
+  ]);
+  const ORDER = ['perf-asset-size', 'perf-font-loading', 'perf-render-blocking', 'perf-dom-size'];
+
+  it('puts an advisory failure below a scored warning, and a check that took no reading last', () => {
+    expect(collectFindings(result).map((f) => f.ruleId)).toEqual([...ORDER, 'perf-lcp-hints']);
+  });
+
+  it('in the agent report and within each section of the markdown report', () => {
+    expect([...renderLlmReport(result).matchAll(/<issue [^>]*rule="([^"]+)"/g)].map((m) => m[1])).toEqual(ORDER);
+    const headings = [...renderMarkdownReport(result).matchAll(/^### (.+)$/gm)].map((m) => m[1].replace(/\\/g, ''));
+    expect(headings).toEqual(['perf-asset-size', 'perf-render-blocking', 'perf-font-loading', 'perf-dom-size']);
+  });
+});
+
+describe('a finding whose pages name something else', () => {
+  const failed = (page: string, file: string): RuleResult => ({
+    ...res('js-failed-requests', page),
+    message: `1 data request failed while rendering: fetch HTTP 503: https://e.com/${file}`,
+    details: { pageUrl: page, failed: file },
+  });
+  const result = crawl([failed(PAGES[0], 'one'), failed(PAGES[1], 'both'), failed(PAGES[2], 'both')]);
+
+  it('is one, with the message of the most pages and those pages first', () => {
+    const [finding, ...rest] = collectFindings(result);
+    expect(rest).toEqual([]);
+    expect(finding).toMatchObject({ pageCount: 3, pages: [PAGES[1], PAGES[2], PAGES[0]], details: { failed: 'both' } });
+    expect(finding.others).toEqual([{ message: expect.stringContaining('/one'), details: { pageUrl: PAGES[0], failed: 'one' }, pages: [PAGES[0]], pageCount: 1 }]);
+  });
+
+  it('keeps every page, message and detail in the markdown and agent reports', () => {
+    const markdown = renderMarkdownReport(result).replace(/\\/g, '');
+    expect(markdown.match(/^### /gm)).toHaveLength(1);
+    expect(markdown).toContain('**Message (on 2 of 3 pages; the others are below):**');
+    expect(markdown).toContain('- https://e.com/: 1 data request failed while rendering: fetch HTTP 503: https://e.com/one');
+    expect(markdown).toContain('  - failed: `one`');
+    const agent = renderLlmReport(result);
+    expect(agent).toMatch(/<msg of="2 of the pages">/);
+    expect(agent).toMatch(/<others count="1">\s*<other pages="1" on="https:\/\/e\.com\/">.*\/one \(pageUrl=https:\/\/e\.com\/, failed=one\)/);
+  });
+
+  it('says how many the agent report had no room for, and names the rules its limit cut', () => {
+    const agent = renderLlmReport(crawl([...result.categoryResults[0].results, res('perf-asset-size', PAGES[0], 'warn')]), 'lines', 1);
+    expect(agent).toContain('<others count="1" omitted="1"');
+    expect(agent).toContain('<also-found>perf-asset-size</also-found>');
+  });
+});

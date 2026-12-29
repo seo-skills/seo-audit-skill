@@ -131,4 +131,35 @@ describe('a deeply nested result', () => {
     const finding: RuleResult = { ...rule('schema-type', 'warn'), details: { pageUrl: 'https://example.com/', types: deep } };
     expect(() => capture(report('schema', [finding]))).not.toThrow();
   });
+
+  it('puts an advisory failure below a scored warning', () => {
+    const out = capture(
+      report('perf', [{ ...rule('perf-render-blocking', 'fail', 20), advisory: true }, rule('perf-font-display', 'warn')])
+    );
+    expect(out.indexOf('perf-font-display')).toBeLessThan(out.indexOf('perf-render-blocking'));
+  });
+
+  const on = (page: string, result: RuleResult): RuleResult => ({ ...result, details: { pageUrl: `https://example.com/${page}` } });
+
+  it('ranks by the share of the pages checked, as the other reports do', () => {
+    // Heavier, on one page of ten; lighter, on all ten
+    const pages = Array.from({ length: 10 }, (_, i) => `p${i}`);
+    const out = capture(
+      report('perf', pages.flatMap((page, i) => [on(page, rule('perf-render-blocking', i === 0 ? 'warn' : 'pass')), on(page, rule('perf-dom-size', 'warn'))]))
+    );
+    expect(out.indexOf('perf-dom-size reported')).toBeLessThan(out.indexOf('perf-render-blocking reported'));
+  });
+
+  it('is one entry when each page names something else, with every page and its message', () => {
+    const redirect = (page: string, status: RuleResult['status'] = 'warn') => on(page, { ...rule('links-external-redirect', status), message: `1 external link redirects; first, https://example.org/${page} goes to https://example.net/` });
+    const out = capture(report('links', [redirect('a'), redirect('b')]));
+    expect(out.match(/links-external-redirect .*\(warning\)/g)).toHaveLength(1);
+    expect(out).toContain('(2 pages) (on 1 of 2 pages; the others are below)');
+    expect(out).toContain('→ /b: 1 external link redirects; first, https://example.org/b goes to');
+  });
+
+  it('keeps a failure and a warning with the same words apart', () => {
+    const out = capture(report('images', [on('a', { ...rule('images-size', 'fail'), message: 'Too big' }), on('b', { ...rule('images-size', 'warn'), message: 'Too big' })]));
+    expect(out).toMatch(/images-size .*\(error\)[\s\S]*images-size .*\(warning\)/);
+  });
 });

@@ -10,9 +10,10 @@
  * A stored audit arrives already aggregated — one row per rule with page counts
  * — so grouping it is a no-op, and the same code serves both shapes.
  *
- * The terminal reporter has its own copy of this grouping and the HTML reporter
- * a third; both predate this module and neither has been migrated. New callers
- * should use this one.
+ * The terminal reporter keeps a grouping of its own, by category and with every
+ * page's images, and shares the key, the order and the wordings from here. The
+ * HTML report and the dashboard have one entry per rule, so no message splits
+ * theirs. New callers should use this one.
  */
 
 import type { RuleResult, RuleStatus, StoredAuditResult } from '../types.js';
@@ -25,6 +26,15 @@ import { rulePriority } from '../rules/priority.js';
 import { isIgnoredByConfig } from '../rules/overrides.js';
 import { measuredPages, pagesOfResult, ruleTallies } from '../scoring/rule-tally.js';
 import type { NotMeasuredReason, OverridePriority } from '../types.js';
+import { addressesIn, withoutNames } from './varying-names.js';
+
+/** What a rule said on some of a finding's pages: the same problem, naming something else */
+export interface Wording {
+  message: string;
+  details: Record<string, unknown> | undefined;
+  pages: string[];
+  pageCount: number;
+}
 
 /** One problem, wherever it was found */
 export interface Finding {
@@ -40,6 +50,12 @@ export interface Finding {
    * a rule, whatever its other pages said ("No profile", "Only 2 profiles")
    */
   ofFirstPage?: boolean;
+  /**
+   * What the rule said on the finding's other pages, when it names something
+   * else there. `message` and `details` are then those of the most pages, and
+   * the pages they are about come first in `pages`
+   */
+  others?: Wording[];
   /** Pages this was seen on, in first-seen order; empty for a single-page audit */
   pages: string[];
   /** How many pages it affected — from the stored count when there is one */
@@ -63,7 +79,7 @@ export interface Finding {
 /** A stored audit arrives already ranked server-side; a live one does not. */
 interface Grouping {
   finding: Finding;
-  pages: Set<string>;
+  wordings: Map<string, Wording>;
   storedPriority: number | undefined;
 }
 
@@ -86,14 +102,62 @@ interface Grouping {
  * collapsing "Missing H1" and "Missing H2" into one finding.
  *
  * A rule that names the one file it found puts the name in curly quotes, and
- * what they hold varies between pages too.
+ * what they hold varies between pages too. Names written without them are in
+ * `varying-names.ts`.
  *
  * "1 link is" on one page and "2 links are" on the next are one finding, so
  * the endings of number are dropped as well. The result is a key to compare,
  * never text to show.
  */
 export function normalizeMessage(message: string): string {
-  return withoutAgreement(message.replace(/“[^”]*”/g, '“…”')).replace(/(?<![A-Za-z0-9])\d+(?:\.\d+)?/g, 'N');
+  return withoutAgreement(message.replace(/“[^”]*”/g, '“…”')).replace(/(?<![A-Za-z0-9])\d+(?:,\d{3})*(?:\.\d+)?(?:x\d+)?/g, 'N');
+}
+
+/**
+ * The key two results of one rule share when they are one finding: its message
+ * without its numbers, and without what it names of the page.
+ */
+export function findingKey(ruleId: string, message: string): string {
+  return normalizeMessage(withoutNames(ruleId, message));
+}
+
+/** Add what a result says to the wordings of its finding, and the pages it says it of */
+export function addWording(wordings: Map<string, Wording>, { message, details }: RuleResult, pages: string[], pageCount: number): void {
+  // Numbers vary within a wording, but not those of an address: /gpt-4 is not /gpt-5
+  const key = [normalizeMessage(message), ...addressesIn(message)].join('\0');
+  let wording = wordings.get(key);
+  if (!wording) wordings.set(key, (wording = { message, details, pages: [], pageCount: 0 }));
+  for (const page of pages) wording.pages.push(page);
+  wording.pageCount += pageCount;
+}
+
+/** The wording of the most pages, the first seen of equals, and then the others in the order they were seen */
+export function mostCommonFirst(wordings: Map<string, Wording>): [Wording, ...Wording[]] {
+  const all = [...wordings.values()];
+  const most = all.reduce((best, wording) => (wording.pageCount > best.pageCount ? wording : best));
+  return [most, ...all.filter((wording) => wording !== most)];
+}
+
+/** " (on 3 of 40 pages; the others are below)" when a finding's message is not that of all its pages; else nothing */
+export function wordingNote(pageCount: number, others: Wording[] | undefined): string {
+  if (!others?.length) return '';
+  const elsewhere = others.reduce((sum, wording) => sum + wording.pageCount, 0);
+  return ` (on ${(pageCount - elsewhere).toLocaleString('en-US')} of ${pageCount.toLocaleString('en-US')} pages; the others are below)`;
+}
+
+/**
+ * Where a finding stands before its impact is asked.
+ *
+ * What the score counts comes first, and what an advisory rule reports after
+ * all of it: "most important first" cannot open with something worth no points.
+ * A failure outranks a warning within each of the two, whatever its weight, and
+ * not across them: an advisory failure is below a scored warning. A check that
+ * took no reading is last.
+ */
+export function reportRank({ status, advisory }: Pick<Finding, 'status' | 'advisory'>): number {
+  if (status === 'not-measured') return 4;
+  if (status === 'pass') return 5;
+  return (advisory ? 2 : 0) + (status === 'fail' ? 0 : 1);
 }
 
 /** " (18 failed, 21 with a warning)" when a finding's pages did not all end the same way; else nothing */
@@ -138,7 +202,7 @@ export function collectFindings(result: StoredAuditResult): Finding[] {
       // a finding is never invisible.
       if (isIgnoredByConfig(ruleResult)) continue;
 
-      const key = `${category.categoryId}:${ruleResult.ruleId}:${status}:${normalizeMessage(ruleResult.message)}`;
+      const key = `${category.categoryId}:${ruleResult.ruleId}:${status}:${findingKey(ruleResult.ruleId, ruleResult.message)}`;
       const summary = ruleResult as Partial<RuleSummary>;
       const page = pageOf(ruleResult);
 
@@ -164,21 +228,21 @@ export function collectFindings(result: StoredAuditResult): Finding[] {
           advisory: ruleResult.advisory === true,
           ...(status === 'not-measured' && ruleResult.reason && { reason: ruleResult.reason }),
         };
-        group = { finding, pages: new Set(), storedPriority: summary.priority };
+        group = { finding, wordings: new Map(), storedPriority: summary.priority };
         byKey.set(key, group);
       }
 
-      const { finding, pages } = group;
-      for (const url of pagesOfResult(ruleResult, page).urls) {
-        if (pages.has(url)) continue;
-        pages.add(url);
-        finding.pages.push(url);
-      }
-      if (summary.affectedPages === undefined) finding.pageCount++;
+      addWording(group.wordings, ruleResult, pagesOfResult(ruleResult, page).urls, 1);
+      if (summary.affectedPages === undefined) group.finding.pageCount++;
     }
   }
 
-  const findings = [...byKey.values()].map(({ finding, storedPriority }) => {
+  const findings = [...byKey.values()].map(({ finding, wordings, storedPriority }) => {
+    const [most, ...others] = mostCommonFirst(wordings);
+    finding.message = most.message;
+    finding.details = most.details;
+    finding.pages = [...new Set([most, ...others].flatMap((wording) => wording.pages))];
+    if (others.length > 0) finding.others = others;
     // `storedPriority ?? compute` and not `finding.priority ?? compute`: the
     // field is initialised to 0, and `0 ?? x` is 0, so reading it back left
     // every finding ranked zero and the order fell through to page count.
@@ -195,12 +259,11 @@ export function collectFindings(result: StoredAuditResult): Finding[] {
     return finding;
   });
 
-  // Severity leads — a failure outranks a warning whatever its weight — then the
-  // ranker, then a total tie-break so the order is stable between runs.
-  const rank: Record<RuleStatus, number> = { fail: 0, warn: 1, 'not-measured': 2, pass: 3 };
+  // See `reportRank`; then the ranker, then a total tie-break so the order is
+  // stable between runs.
   return findings.sort(
     (a, b) =>
-      rank[a.status] - rank[b.status] ||
+      reportRank(a) - reportRank(b) ||
       b.priority - a.priority ||
       b.pageCount - a.pageCount ||
       a.ruleId.localeCompare(b.ruleId)

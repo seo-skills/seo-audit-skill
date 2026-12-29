@@ -20,7 +20,7 @@ import { brokenExternalSection } from './external-links-section.js';
 import { customResults, customSearchRows } from './custom-section.js';
 import { notMeasuredGroups, notMeasuredReason } from './not-measured.js';
 import type { OverridePriority } from '../types.js';
-import { normalizeMessage, type Finding } from './findings.js';
+import { addWording, findingKey, mostCommonFirst, reportRank, wordingNote, type Finding, type Wording } from './findings.js';
 import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
 import { advisoryFindings, measuredPages, pagesOfResult, ruleTallies } from '../scoring/rule-tally.js';
 import { SITE_WIDE_LABEL, siteWideKind } from './site-wide.js';
@@ -37,6 +37,8 @@ interface GroupedIssue {
   ruleName: string;
   status: RuleStatus;
   message: string;
+  /** What the rule said on the other pages, when it names something else there */
+  others?: Wording[];
   /** Carried through so unmeasured checks can be labelled as such, not as warnings. */
   weight?: number;
   /** Why a not-measured check took no reading */
@@ -55,8 +57,6 @@ interface GroupedIssue {
   advice: string | null;
   /** Set once grouping is done; see the sort in `groupIssuesByCategory`. */
   priority: number;
-  /** Pages the rule could be measured on, for the priority share */
-  measuredPages: number;
   /** Pages of the audit the rule took a reading on, passes included */
   checkedPages: number;
   /** `[rules.override]` priority, when the config set one */
@@ -118,16 +118,16 @@ function getPageUrl(result: RuleResult): string | null {
 
 
 /**
- * Group issues by category, rule, and message
+ * Group issues by category, rule, status and message
  */
 function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
   const categoryMap = new Map<string, CategoryIssues>();
-  // `${categoryId}:${ruleId}:${normalizedMessage}` -> the group, so a group is
+  // `${categoryId}:${ruleId}:${status}:${findingKey}` -> the group, so a group is
   // found in constant time instead of by re-normalising every candidate.
   const groupsByKey = new Map<string, GroupedIssue>();
   // What each group already lists, for the same reason: a finding on every
   // page of a 5,000-page crawl searched its own growing list 5,000 times.
-  const listed = new Map<GroupedIssue, { pages: Set<string>; details: Set<string> }>();
+  const listed = new Map<GroupedIssue, { wordings: Map<string, Wording>; details: Set<string> }>();
 
   for (const categoryResult of result.categoryResults) {
     const category = getCategoryById(categoryResult.categoryId);
@@ -164,7 +164,8 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
       // every candidate message on every comparison: that was O(n*m) with
       // eight regex replaces per step — invisible on an 8-page audit, roughly
       // 10^8 regex applications on a 1,000-page crawl.
-      const groupKey = `${categoryResult.categoryId}:${ruleResult.ruleId}:${normalizeMessage(ruleResult.message)}`;
+      const status = isNotMeasured(ruleResult) ? 'not-measured' : ruleResult.status;
+      const groupKey = `${categoryResult.categoryId}:${ruleResult.ruleId}:${status}:${findingKey(ruleResult.ruleId, ruleResult.message)}`;
 
       let existingIssue = groupsByKey.get(groupKey);
 
@@ -183,29 +184,19 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
           images: new Set(),
           advice: imageAdvice(ruleResult),
           priority: 0,
-          measuredPages: 0,
           checkedPages: (ruleResult as Partial<RuleSummary>).measuredPages ?? checkedByRule.get(ruleResult.ruleId) ?? 0,
           ...(ruleResult.overridden?.priority && { override: ruleResult.overridden.priority }),
         };
         categoryIssues.issues.push(existingIssue);
         groupsByKey.set(groupKey, existingIssue);
-        listed.set(existingIssue, { pages: new Set(), details: new Set() });
+        listed.set(existingIssue, { wordings: new Map(), details: new Set() });
       }
       const known = listed.get(existingIssue)!;
 
-      for (const url of seenOn.urls) {
-        if (!known.pages.has(url)) {
-          known.pages.add(url);
-          existingIssue.pages.push(url);
-        }
-      }
+      addWording(known.wordings, ruleResult, seenOn.urls, seenOn.count);
       existingIssue.pageCount += seenOn.count;
       const { failedPages, warnedPages } = ruleResult as Partial<RuleSummary>;
       if (failedPages && warnedPages) existingIssue.split = { failed: failedPages, warned: warnedPages };
-
-      if (!isNotMeasured(ruleResult)) {
-        existingIssue.measuredPages += (ruleResult as Partial<RuleSummary>).measuredPages ?? 1;
-      }
 
       for (const name of imageNames(ruleResult)) existingIssue.images.add(name);
 
@@ -239,33 +230,27 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
   // answers "what first?" the same way.
   for (const category of categories) {
     for (const issue of category.issues) {
+      const [most, ...others] = mostCommonFirst(listed.get(issue)!.wordings);
+      issue.message = most.message;
+      issue.pages = [...new Set([most, ...others].flatMap((wording) => wording.pages))];
+      if (others.length > 0) issue.others = others;
       issue.priority = rulePriority({
         ruleId: issue.ruleId,
         categoryId: category.categoryId,
         status: isNotMeasured(issue) ? 'not-measured' : issue.status,
         affectedPages: Math.max(issue.pageCount, 1),
-        measuredPages: Math.max(issue.measuredPages, 1),
+        measuredPages: Math.max(issue.checkedPages, 1),
         ...(issue.override && { override: issue.override }),
       });
     }
-    const severity = (i: GroupedIssue): number =>
-      i.status === 'fail' ? 0 : isNotMeasured(i) ? 2 : 1;
+    const rank = (issue: GroupedIssue): number => reportRank({ status: isNotMeasured(issue) ? 'not-measured' : issue.status, advisory: issue.advisory });
     category.issues.sort(
       (a, b) =>
-        severity(a) - severity(b) ||
+        rank(a) - rank(b) ||
         b.priority - a.priority ||
         b.pageCount - a.pageCount ||
         a.ruleId.localeCompare(b.ruleId)
     );
-  }
-
-  // Sort issues within each category: errors first, then warnings
-  for (const cat of categories) {
-    // Failures first, then real warnings, then checks that took no reading —
-    // the unmeasured ones are the least actionable, so they sink to the bottom.
-    const rank = (i: GroupedIssue): number =>
-      i.status === 'fail' ? 0 : isNotMeasured(i) ? 2 : 1;
-    cat.issues.sort((a, b) => rank(a) - rank(b));
   }
 
   return categories;
@@ -522,11 +507,19 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
             : chalk.yellow('⚠');
         const everywhere = isNotMeasured(issue) ? null : siteWideKind({ ruleId: issue.ruleId, affectedPages: issue.pageCount, measuredPages: issue.checkedPages });
         const pageCount = issue.pageCount > 1 ? ` (${issue.pageCount} pages${issue.split ? `: ${issue.split.failed} failed, ${issue.split.warned} with a warning` : ''})${everywhere ? `, ${SITE_WIDE_LABEL[everywhere]}` : ''}` : '';
-        console.log(`    ${icon} ${issue.ruleId}: ${issue.message}${chalk.gray(pageCount)}`);
+        console.log(`    ${icon} ${issue.ruleId}: ${issue.message}${chalk.gray(`${pageCount}${wordingNote(issue.pageCount, issue.others)}`)}`);
 
         // Show affected pages
         if (issue.pages.length > 0) {
-          renderPagesList(issue.pages, severalHosts, 5, '      ', issue.pageCount);
+          const elsewhere = (issue.others ?? []).reduce((sum, wording) => sum + wording.pageCount, 0);
+          const own = issue.pageCount - elsewhere;
+          renderPagesList(issue.pages.slice(0, own), severalHosts, 5, '      ', own);
+        }
+        // Each page with a message of its own keeps it: a line for each wording
+        for (const wording of issue.others ?? []) {
+          const named = wording.pages.slice(0, 5).map((page) => pageLabel(page, severalHosts));
+          const more = wording.pageCount > named.length && named.length > 0 ? ` (+${wording.pageCount - named.length} more)` : '';
+          console.log(chalk.gray(`      → ${named.length > 0 ? `${named.join(', ')}${more}: ` : ''}${wording.message}`));
         }
 
         // Which images: one line each, those of the first pages first

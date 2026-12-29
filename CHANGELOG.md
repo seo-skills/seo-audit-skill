@@ -3299,6 +3299,26 @@ scoring model stays 11.
   how many of the listed findings are advisory: Markdown, the terminal's total and last line, the HTML
   report's tabs and cards, and the LLM report (`advisoryWarnings` and `advisoryFailures` on `<summary>`,
   `advisory` on `<issues>`).
+- **"Most important first" opened with findings that are worth no points.** The Markdown and agent
+  reports and the terminal ranked by failure or warning, then by impact, and never asked whether the
+  rule is advisory, so an advisory failure stood above every scored warning: up to five of the first
+  ten entries on nine recorded crawls. What the score counts now comes first, failures before
+  warnings, and what advisory rules found comes after it, in the same order. Scores, severities and
+  counts are as they were. The HTML report and the dashboard already ranked by score points.
+- **One problem was many entries when each page named something else**: an address, an ID, a
+  selector, a title. One crawl of 358 pages had 553 failures and warnings in its Markdown report,
+  236 of them one cache setting, and the agent report's 150 places went to repeats while 403 were
+  left out. Pages with the same problem are now one finding (553 entries become 116; 3,429 become
+  1,071 on nine recorded crawls). It shows what was said on the most pages, and lists every other
+  page with its own message and details below: folded in Markdown, a line each in the terminal, and
+  in `<others>` in the agent report as far as its 150 places go. Two problems of one rule stay two
+  findings. The names are left out of the comparison only: messages, stored audits and Compare
+  are unchanged.
+- The agent report names the rules its limit of 150 findings cut, in `<also-found>`; it gave their
+  number alone.
+- The terminal ranked a finding on one page like one on every page, and put a failure and a warning
+  with the same words in one entry under the first one's label. It now ranks by the share of pages
+  checked, as the other reports do, and keeps the two apart.
 
 ### Measured on recorded sites, step by step
 

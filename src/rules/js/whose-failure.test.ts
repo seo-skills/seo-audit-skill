@@ -53,6 +53,25 @@ describe('js-failed-requests', () => {
   });
 });
 
+describe('js-failed-requests and the question who is visiting', () => {
+  const profile = (path: string, statusCode = 401) => ({ url: `https://example.com${path}`, resourceType: 'fetch', failure: `HTTP ${statusCode}`, statusCode });
+
+  it('takes the 401 of a visitor\'s own profile for "not signed in"', async () => {
+    for (const path of ['/shop/api/v1/customer/profile', '/api/user/profile/']) {
+      expect(await judge(profile(path))).toMatchObject({ status: 'pass', details: { signedOutCount: 1 } });
+    }
+  });
+
+  it.each([
+    ['a profile of someone', profile('/api/user/42/profile')],
+    ['a profile of something else', profile('/api/company/profile')],
+    ['a refusal', profile('/api/customer/profile', 403)],
+    ["another site's address", { ...profile('/api/customer/profile'), url: 'https://api.test/customer/profile' }],
+  ])('still fails for %s', async (_what, request) => {
+    expect((await judge(request)).status).toBe('fail');
+  });
+});
+
 describe('the record of a failed request', () => {
   const request = { url: 'https://cdn.test/a.js', resourceType: 'script', method: 'GET' };
   it.each([

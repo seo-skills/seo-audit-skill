@@ -2,6 +2,8 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { counted } from '../count.js';
+import { drawnSize } from '../images/css-box.js';
+import { firstScreenImages, isSmall } from '../images/first-screen.js';
 
 /**
  * Known critical third-party origins that benefit from preconnect
@@ -46,13 +48,23 @@ const isLateScript = ($el: ReturnType<AuditContext['$']>): boolean =>
   ($el.attr('async') !== undefined || $el.attr('defer') !== undefined || $el.attr('type')?.trim().toLowerCase() === 'module');
 
 /**
+ * The images the first view waits for: likely on the first screen, and larger
+ * than an icon. A sign-in button's 24-pixel logo in the footer is no reason to
+ * open a connection before the page's own files.
+ */
+function firstViewImages($: AuditContext['$']): Set<unknown> {
+  return new Set([...firstScreenImages($)].filter((el) => !(['laptop', 'phone'] as const).every((view) => isSmall(drawnSize($, el, view)))));
+}
+
+/**
  * Analyze preconnect hints on the page
  */
 function analyzePreconnects($: AuditContext['$'], pageUrl: string): PreconnectAnalysis {
   const preconnects: string[] = [];
   const dnsPrefetches: string[] = [];
   const thirdPartyOrigins = new Set<string>();
-  // Origins of anything but an async, deferred or module script
+  // Origins of anything but an async, deferred or module script, or an image
+  // the first view does not wait for
   const neededEarly = new Set<string>();
 
   // Get page origin for comparison
@@ -82,14 +94,14 @@ function analyzePreconnects($: AuditContext['$'], pageUrl: string): PreconnectAn
   });
 
   // Find third-party origins from various resources
-  const collectOrigins = (selector: string, attr: string) => {
+  const collectOrigins = (selector: string, attr: string, isEarly = (el: unknown): boolean => !isLateScript($(el as never))) => {
     $(selector).each((_, el) => {
       const url = $(el).attr(attr);
       if (url) {
         const origin = extractOrigin(url, pageUrl);
         if (origin && origin !== pageOrigin) {
           thirdPartyOrigins.add(origin);
-          if (!isLateScript($(el))) neededEarly.add(origin);
+          if (isEarly(el)) neededEarly.add(origin);
         }
       }
     });
@@ -98,7 +110,8 @@ function analyzePreconnects($: AuditContext['$'], pageUrl: string): PreconnectAn
   // Scripts
   collectOrigins('script[src]', 'src');
   // Images
-  collectOrigins('img[src]', 'src');
+  let firstView: Set<unknown> | undefined;
+  collectOrigins('img[src]', 'src', (el) => (firstView ??= firstViewImages($)).has(el));
   // Stylesheets
   collectOrigins('link[rel="stylesheet"]', 'href');
   // Iframes
@@ -110,7 +123,7 @@ function analyzePreconnects($: AuditContext['$'], pageUrl: string): PreconnectAn
   const missingPreconnects: string[] = [];
   for (const origin of thirdPartyOrigins) {
     // Check if it's a critical origin that should have preconnect. One that
-    // serves only scripts the page does not wait for is not: a connection
+    // serves only files the first view does not wait for is not: a connection
     // opened early for them competes with the files the first view needs
     // (web.dev, "Establish network connections early": only critical ones)
     if (!neededEarly.has(origin)) continue;
@@ -138,7 +151,7 @@ function analyzePreconnects($: AuditContext['$'], pageUrl: string): PreconnectAn
  * Preconnect hints tell the browser to establish early connections
  * to third-party origins, reducing latency for critical resources.
  * Priority origins: fonts, analytics, CDNs, unless the page uses one only
- * for async or deferred scripts
+ * for async or deferred scripts, or for images that are icons or further down
  */
 export const preconnectRule = defineRule({
   id: 'perf-preconnect',

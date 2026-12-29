@@ -30,4 +30,43 @@ describe('js-document-write', () => {
   it('passes a page with no inline scripts', async () => {
     expect((await documentWriteRule.run(createTestContext('<p>hi</p>'))).status).toBe('pass');
   });
+
+  describe('the fallback copy of a library', () => {
+    const CDN = '<script src="https://cdn.test/jquery/3.7.1/jquery.min.js"></script>';
+    const WRITE = `document.write('<script src="/js/jquery-3.7.1.min.js"><\\/script>')`;
+    const run = (html: string, overrides = {}) => documentWriteRule.run(createTestContext(html, overrides));
+
+    it.each([
+      `window.jQuery || ${WRITE}`,
+      `if (!window.jQuery) { ${WRITE} }`,
+      `typeof jQuery == 'undefined' && ${WRITE}`,
+      `if (typeof jQuery === "undefined") document.write(unescape("%3Cscript src='/js/jquery.js'%3E%3C/script%3E"))`,
+    ])('does not run after the script it stands in for: %s', async (code) => {
+      const result = await run(`${CDN}<script>${code}</script>`);
+      expect(result).toMatchObject({ status: 'pass', details: { total: 0, fallbacks: [expect.stringContaining('/js/jquery')] } });
+      expect(result.message).toContain('only when the first does not arrive');
+    });
+
+    it.each([
+      ['no script before it', `<script>window.jQuery || ${WRITE}</script>`],
+      ['a script the parser does not wait for', `${CDN.replace(' src', ' async src')}<script>window.jQuery || ${WRITE}</script>`],
+      ['another library before it', `<script src="/js/app.js"></script><script>window.jQuery || ${WRITE}</script>`],
+      ['no condition', `${CDN}<script>${WRITE}</script>`],
+      ['a condition that is no missing global', `${CDN}<script>if (window.jQuery) { ${WRITE} }</script>`],
+      ['other markup', `${CDN}<script>window.jQuery || document.write('<p>No jQuery</p>')</script>`],
+    ])('still warns with %s', async (_what, html) => {
+      expect(await run(html)).toMatchObject({ status: 'warn', details: { total: 1 } });
+    });
+
+    it('still warns when the render saw the first copy fail', async () => {
+      const failedRequests = [{ url: 'https://cdn.test/jquery/3.7.1/jquery.min.js', resourceType: 'script', method: 'GET', failure: 'net::ERR_FAILED' }];
+      expect((await run(`${CDN}<script>window.jQuery || ${WRITE}</script>`, { renderDiagnostics: { pageErrors: [], consoleMessages: [], failedRequests } })).status).toBe('warn');
+    });
+
+    it('counts only the calls that run', async () => {
+      const result = await run(`${CDN}<script>window.jQuery || ${WRITE}; document.write("x")</script>`);
+      expect(result).toMatchObject({ status: 'warn', details: { total: 1 } });
+      expect(result.message).toContain('Not counted: 1 document.write() call');
+    });
+  });
 });

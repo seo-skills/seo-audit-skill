@@ -73,6 +73,25 @@ describe('security-csp-xss', () => {
   });
 });
 
+describe('security-csp-xss and a report-only policy', () => {
+  const run = (script: string, headers = {}) =>
+    cspXssRule.run(page('', { headers: { 'content-security-policy-report-only': `script-src ${script}; object-src 'none'; base-uri 'none'`, ...headers } }));
+
+  it.each([
+    ["'self' 'unsafe-inline'", 'fail'],
+    ["'self' https://cdn.example.net", 'warn'],
+    ["'self'", 'pass'],
+  ])('says it stops no script: %s', async (script, status) => {
+    const result = await run(script);
+    expect(result).toMatchObject({ status, details: { reportOnly: true } });
+    expect(result.message).toContain('is report-only, so it stops no script');
+  });
+
+  it('grades the enforced one when both are sent', async () => {
+    expect((await run("'unsafe-inline'", { 'content-security-policy': "script-src 'self'; object-src 'none'; base-uri 'none'" })).message).toBe('Content-Security-Policy meaningfully restricts script execution');
+  });
+});
+
 describe('security-brand-impersonation', () => {
   const run = (body: string, url = 'https://www.example.com/') => brandImpersonationRule.run(page(body, { url }));
 

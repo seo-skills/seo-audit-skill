@@ -3,6 +3,7 @@
  * failing host, and a time limit. Driven against a local server.
  */
 import { describe, it, expect, afterEach } from 'vitest';
+import { DEFAULT_USER_AGENT } from './user-agent.js';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Crawler } from './crawler.js';
@@ -157,7 +158,7 @@ describe('Crawl-delay', () => {
 
 describe('robots.txt groups', () => {
   it('matches the product token, not any substring of the user-agent string', () => {
-    const ua = 'SEOmatorBot/3.0 (+https://www.npmjs.com/package/@seomator/seo-audit)';
+    const ua = DEFAULT_USER_AGENT;
     expect(new RobotsMatcher('User-agent: bot\nDisallow: /\n', ua).isAllowed('https://x.com/a')).toBe(true);
     expect(new RobotsMatcher('User-agent: seomator\nDisallow: /\n', ua).isAllowed('https://x.com/a')).toBe(false);
     expect(new RobotsMatcher('User-agent: SEOmatorBot\nCrawl-delay: 3\n', ua).crawlDelaySeconds).toBe(3);

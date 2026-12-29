@@ -661,6 +661,10 @@ All are advisory: reported in every format, never scored.
 
 #### How a crawl reads a site
 
+- **The User-Agent carries the release**: `SEOmatorBot/9.0 (+https://www.npmjs.com/package/@seomator/seo-audit)`.
+  It said `SEOmatorBot/3.0` in every version. robots.txt groups for `SEOmatorBot`
+  apply as before; a firewall rule that allows the whole old string needs the new
+  one, or `[crawler] user_agent` set to the old.
 - **A crawl starts where its start URL lands.** A start URL that redirects to
   the `www.` form of its name, or from `http` to `https`, moves the crawl
   there: its links, robots.txt, `Crawl-delay` and sitemap. The page it lands

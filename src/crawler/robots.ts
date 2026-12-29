@@ -141,7 +141,7 @@ export class RobotsMatcher {
   /**
    * The product tokens a user-agent string carries, lower-cased.
    *
-   * "SEOmatorBot/3.0 (+https://...)" carries "seomatorbot"; a browser-style
+   * "SEOmatorBot/9.0 (+https://...)" carries "seomatorbot"; a browser-style
    * string carries one token per `name/version` pair. A string with no
    * version, such as "Googlebot", is its own token.
    */

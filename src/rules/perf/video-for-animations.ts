@@ -28,6 +28,8 @@ const isServedGif = (src: string): boolean =>
  * An image service hides the GIF's name in its own address. Next.js sends an
  * animated source on in its own format and converts a still one (Next.js docs,
  * "Image Component"), and which it is the address does not say.
+ *
+ * A file the page shows in several places is one to replace, and counts once.
  */
 export const videoForAnimationsRule = defineRule({
   id: 'perf-video-for-animations',
@@ -37,23 +39,22 @@ export const videoForAnimationsRule = defineRule({
   weight: 4,
   run: (context: AuditContext) => {
     const { $, images } = context;
-    const gifUrls: string[] = [];
-    let servedCount = 0;
+    // Each file once, with the places that show it
+    const places = new Map<string, number>();
+    const addPlace = (file: string): void => void places.set(file, (places.get(file) ?? 0) + 1);
+    const served = new Set<string>();
 
     // Check images from context (already extracted by the auditor)
     for (const image of images) {
       if (!image.src) continue;
-      const served = isServedGif(image.src);
-      if (served) servedCount++;
-      if (served || GIF.test(image.src)) gifUrls.push(image.src);
+      if (isServedGif(image.src)) served.add(image.src);
+      if (served.has(image.src) || GIF.test(image.src)) addPlace(image.src);
     }
 
     // Also check <source> elements and any images not captured in context.images
     $('source[type="image/gif"]').each((_, el) => {
       const srcset = $(el).attr('srcset') || $(el).attr('src') || '';
-      if (srcset && !gifUrls.includes(srcset)) {
-        gifUrls.push(srcset);
-      }
+      if (srcset && !places.has(srcset)) addPlace(srcset);
     });
 
     // Check for CSS background GIFs in inline styles
@@ -62,16 +63,18 @@ export const videoForAnimationsRule = defineRule({
       const matches = style.match(/url\s*\(\s*['"]?([^'")]+\.gif[^'")]*)/gi) || [];
       for (const match of matches) {
         const urlMatch = match.match(/url\s*\(\s*['"]?([^'")\s]+)/i);
-        if (urlMatch && urlMatch[1] && !gifUrls.includes(urlMatch[1])) {
-          gifUrls.push(urlMatch[1]);
-        }
+        if (urlMatch?.[1]) addPlace(urlMatch[1]);
       }
     });
 
+    const gifUrls = [...places.keys()];
     const gifCount = gifUrls.length;
+    const placeCount = [...places.values()].reduce((sum, count) => sum + count, 0);
+    const servedCount = served.size;
 
     const details: Record<string, unknown> = {
       gifCount,
+      ...(placeCount > gifCount && { gifPlaces: placeCount }),
       gifUrls: gifUrls.slice(0, MAX_URLS_IN_DETAILS),
       ...(servedCount > 0 && { throughImageService: servedCount }),
     };
@@ -80,13 +83,14 @@ export const videoForAnimationsRule = defineRule({
       const truncatedNote = gifCount > MAX_URLS_IN_DETAILS
         ? ` (showing first ${MAX_URLS_IN_DETAILS})`
         : '';
+      const placesNote = placeCount > gifCount ? `, named in ${placeCount} places of the HTML` : '';
       const servedNote =
         servedCount > 0
           ? `. ${servedCount} ${agree(servedCount, 'goes', 'go')} through an image service, which sends an animated GIF on as it is and may convert a still one: likely animated, not certainly`
           : '';
       return warn(
         'perf-video-for-animations',
-        `Found ${counted(gifCount, 'GIF image')}${truncatedNote}; whether a GIF is animated was not checked. An animated one is much smaller as <video> (MP4/WebM) or animated WebP/AVIF, a still one as PNG or WebP${servedNote}`,
+        `Found ${counted(gifCount, 'GIF image')}${truncatedNote}${placesNote}; whether a GIF is animated was not checked. An animated one is much smaller as <video> (MP4/WebM) or animated WebP/AVIF, a still one as PNG or WebP${servedNote}`,
         details
       );
     }

@@ -314,8 +314,12 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Bundle stylesheets, and move large inline scripts and styles into external files that browsers can cache. For page data, pass fewer fields to client components and return fewer from loaders
 
 #### perf-font-loading
-- **What it checks:** `@font-face` rules without `font-display`, Google Fonts stylesheets without a `display` value, font files with no preload, and more than 6 fonts. A font split into files by `unicode-range` counts once for each family, weight and style, because a browser fetches only the files whose characters the page uses; `fontFileCount` in the details counts the files. A `preconnect` to the Google Fonts hosts loads no font and is not judged, and neither is a font embedded in the CSS as a `data:` URI (`embeddedFontFaces`): no text waits for it.
-- **Fix:** Add `font-display: swap`, preload critical fonts, add `&display=swap` to Google Fonts
+- **What it checks:** `@font-face` rules without `font-display`, Google Fonts stylesheets without a `display` value, font files with no preload, and more than 6 fonts. A font split into files by `unicode-range` counts once for each family, weight and style, because a browser fetches only the files whose characters the page uses; `fontFileCount` in the details counts the files. A `preconnect` to the Google Fonts hosts loads no font and is not judged, and neither is a font embedded in the CSS as a `data:` URI (`embeddedFontFaces`): no text waits for it. A browser downloads only the fonts a page uses; when too many are declared, `downloadedFontFiles` gives how many a render downloaded.
+- **Fix:** Add `font-display: swap`, preload critical fonts, add `&display=swap` to Google Fonts. When only the number of fonts is reported, remove the `@font-face` rules the site does not use
+
+#### perf-preconnect
+- **What it checks:** Font, analytics and CDN hosts the page loads from with neither a `preconnect` nor a `dns-prefetch` hint. A host counts when it serves something the first view waits for: a stylesheet, a frame, a script without `async`, `defer` or `type="module"`, or an image larger than an icon that is likely on the first screen. An icon in the footer does not make its host critical.
+- **Fix:** Add `<link rel="preconnect" href="...">` for the hosts named
 
 #### perf-render-blocking
 - **Fix:** Add `async` for independent scripts, `defer` for scripts needing DOM. A script of a few KB that has to run first, such as one that catches loading errors, goes inline or stays where it is
@@ -364,8 +368,8 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Serve static assets with `Cache-Control: max-age=2592000` (30 days) or longer, a year with `immutable` for content-hashed URLs; send `no-cache` for files that must be checked on every visit
 
 #### perf-asset-compression
-- **What it checks:** Text-based assets (CSS, JS, JSON, XML, SVG) over 2KB observed during render with no gzip/Brotli/deflate/zstd content-encoding, nor one with a shared dictionary (`dcb`, `dcz`). The size is the decoded size the browser counted (CLI and web dashboard), else the content-length header; a file with neither is not judged, and if no other file is flagged the rule reports not measured. Not measured without `--cwv`
-- **Fix:** Enable gzip or Brotli compression for text resources
+- **What it checks:** Text-based assets (CSS, JS, JSON, XML, SVG) over 2KB observed during render with no gzip/Brotli/deflate/zstd content-encoding, nor one with a shared dictionary (`dcb`, `dcz`). The size is the decoded size the browser counted (CLI and web dashboard), else the content-length header; a file with neither is not judged, and if no other file is flagged the rule reports not measured. A file that took fewer bytes to receive than it holds came compressed, whatever its headers say; for one answered from the browser's cache, which receives no body, the headers alone decide. An address the page asks for more than once counts once. Files of another domain are in the count, and the message says how many they are (`otherDomainCount`). Parts of the browser itself (`chrome-extension://`, its PDF viewer) are left out. Not measured without `--cwv`
+- **Fix:** Enable gzip or Brotli compression for text resources; for a file of another domain only whoever runs it can
 
 #### perf-image-encoding
 - **What it checks:** Images observed during render: a transferred size over 100KB (content-length header) warns; legacy BMP/TIFF formats fail, since modern equivalents are smaller by an order of magnitude. Not measured without `--cwv`
@@ -385,7 +389,7 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Move inline scripts, styles and embedded data out of the HTML, or split very long pages
 
 #### perf-video-for-animations
-- **What it checks:** GIF images referenced by `<img>`, `<source type="image/gif">` or an inline `style`. A GIF behind an image service (`/_next/image?url=…`) counts too; such a service may convert a still one, so the message calls it likely animated, not certainly. Any GIF warns; the rule cannot tell whether it is animated.
+- **What it checks:** GIF images referenced by `<img>`, `<source type="image/gif">` or an inline `style`. A GIF behind an image service (`/_next/image?url=…`) counts too; such a service may convert a still one, so the message calls it likely animated, not certainly. Any GIF warns; the rule cannot tell whether it is animated. A file named in several places of the page counts once, and `gifPlaces` gives the places.
 - **Fix:** Convert animated GIFs to `<video>` elements (up to 90% smaller)
 
 ---

@@ -184,7 +184,9 @@ function analyzeFontLoading($: AuditContext['$']): FontAnalysis {
  * - Add &display=swap to Google Fonts URLs (icon fonts excepted)
  *
  * More than 6 fonts warn. The slices of one font, split by `unicode-range`,
- * count as one. A font embedded as a `data:` URI is not waited for, so its face
+ * count as one. When that is all there is to say, the advice is about the
+ * number, and names how many the render downloaded: a face the page does not
+ * use costs its CSS and no download. A font embedded as a `data:` URI is not waited for, so its face
  * is asked for no `font-display`; what it weighs is `perf-page-weight`'s.
  *
  * Fonts declared in an external stylesheet are not in the HTML. A render lists
@@ -276,7 +278,9 @@ export const fontLoadingRule = defineRule({
     }
 
     // Check for too many font files
-    if (analysis.totalFontLinks > THRESHOLDS.maxFontFiles) {
+    const tooMany = analysis.totalFontLinks > THRESHOLDS.maxFontFiles;
+    const onlyTooMany = tooMany && issues.length === 0;
+    if (tooMany) {
       issues.push(
         analysis.fontFileCount > analysis.totalFontLinks
           ? `${analysis.totalFontLinks} fonts declared, in ${analysis.fontFileCount} files split by unicode-range (consider reducing)`
@@ -298,6 +302,10 @@ export const fontLoadingRule = defineRule({
       ...(analysis.embeddedFontFaces > 0 && { embeddedFontFaces: analysis.embeddedFontFaces }),
       totalFontLinks: analysis.totalFontLinks,
       fontFileCount: analysis.fontFileCount,
+      ...(tooMany && loaded && { downloadedFontFiles: loaded.files.length }),
+      ...(onlyTooMany && {
+        recommendation: `font-display and preload are in place; only the number of fonts is left. Remove the @font-face rules of families, weights and styles the site does not use. A browser downloads only the fonts a page uses${loaded ? ` (${loaded.files.length} on this one)` : ''}, so an unused rule costs the size of its CSS.`,
+      }),
     };
 
     if (severity === 'fail') {

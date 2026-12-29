@@ -2762,6 +2762,18 @@ scoring model stays 11.
   "simplify"; it now says to leave a page that is meant to be easy. `links-chrome-inbound` says
   that a list of related pages in a `<nav>` counts as navigation. `crawl-sitemap-orphan-urls` says
   that no page the start page leads to links to the address; it said no page did.
+- `perf-asset-compression` calls no file uncompressed that took fewer bytes to receive than it holds,
+  counts an address once however often the page asks for it, and says how many of the files come
+  from another domain. On one recorded page 8 "files" were 3, none of them the site's own.
+- The rules that read a page's downloads leave out parts of the browser. A page with a PDF in it
+  was told to compress five files of Chrome's own PDF viewer. The stored list of flagged files no
+  longer calls `blob:` addresses uncompressed either.
+- `perf-font-loading` advises on the number of fonts when that is all it found. It asked for
+  `font-display` and a preload on 55 recorded pages that had both.
+- `perf-preconnect` asks no hint for a host that only serves icons, or images below the first
+  screen. A 24-pixel logo in a footer made its host critical.
+- `perf-video-for-animations` counts a GIF once and says in how many places the page names it. One
+  file was "22 GIF images" (44 recorded pages).
 
 ### Security
 

@@ -1,8 +1,9 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured, renderRecordMissing } from '../define-rule.js';
 import { unsizedReason } from './asset-size.js';
-import { decodedSize, fromNetwork, isCompressed, isTextAsset, MIN_COMPRESSIBLE_BYTES } from '../../site/resources.js';
-import { counted } from '../count.js';
+import { decodedSize, isUncompressedText, MIN_COMPRESSIBLE_BYTES, sameSite } from '../../site/resources.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { agree, counted } from '../count.js';
 
 const THRESHOLDS = {
   minSizeBytes: MIN_COMPRESSIBLE_BYTES,
@@ -16,6 +17,9 @@ const THRESHOLDS = {
  * decoded body where the render reported it, else `content-length`. Only
  * assets observed during a rendered page load can be checked, so the rule is
  * not measured without render data.
+ *
+ * A file is counted once however often the page asked for it. One of another
+ * domain is counted apart, because its server is not the site's to set up.
  */
 export const assetCompressionRule = defineRule({
   id: 'perf-asset-compression',
@@ -38,9 +42,13 @@ export const assetCompressionRule = defineRule({
       );
     }
 
-    const candidates = assets.filter(
-      (a) => fromNetwork(a) && a.statusCode >= 200 && a.statusCode < 300 && isTextAsset(a) && !isCompressed(a)
-    );
+    // One entry per address: of its answers, the largest that has a size
+    const byUrl = new Map<string, (typeof assets)[number]>();
+    for (const asset of assets.filter(isUncompressedText)) {
+      const known = byUrl.get(asset.url);
+      if (!known || (decodedSize(asset) ?? -1) > (decodedSize(known) ?? -1)) byUrl.set(asset.url, asset);
+    }
+    const candidates = [...byUrl.values()];
     const sized = candidates.filter((a) => decodedSize(a) !== null);
     const unsized = candidates.filter((a) => decodedSize(a) === null);
 
@@ -65,10 +73,22 @@ export const assetCompressionRule = defineRule({
           : '';
       const unsizedNote =
         unsized.length > 0 ? `; additionally, ${unsizedReason(unsized.length, 'text asset')}` : '';
+      const others = uncompressed.filter((a) => !sameSite(a.url, finalUrlOf(context))).length;
+      const ownersNote =
+        others > 0
+          ? `; ${others === uncompressed.length ? '' : `${others} of them `}${agree(others, 'comes', 'come')} from another domain, whose own server has to compress ${agree(others, 'it', 'them')}`
+          : '';
       return warn(
         'perf-asset-compression',
-        `${counted(uncompressed.length, 'text asset')} served without compression: ${listed.join(', ')}${suffix}${unsizedNote}`,
-        { ...details, uncompressed: uncompressed.map((a) => a.url) }
+        `${counted(uncompressed.length, 'text asset')} served without compression: ${listed.join(', ')}${suffix}${ownersNote}${unsizedNote}`,
+        {
+          ...details,
+          uncompressed: uncompressed.map((a) => a.url),
+          ...(others > 0 && { otherDomainCount: others }),
+          ...(others === uncompressed.length && {
+            recommendation: 'The server to change is the one of the other domain. If you run it, turn on gzip or Brotli there; if not, tell its owner, or do without the file.',
+          }),
+        }
       );
     }
 

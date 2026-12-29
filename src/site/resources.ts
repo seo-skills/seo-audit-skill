@@ -66,20 +66,37 @@ export function seenByLedger(asset: AssetInfo): boolean {
 }
 
 /**
- * Whether a server sent the file. A `blob:` URL is memory a script filled, and
- * a `data:` URL is the file itself: neither has headers to judge.
+ * Whether a server sent the file. A `blob:` URL is memory a script filled, a
+ * `data:` URL is the file itself, and `chrome-extension://` is a part of the
+ * browser, such as its PDF viewer: none has headers a site could set.
  */
 export function fromNetwork(asset: AssetInfo): boolean {
-  return !/^(?:blob|data):/i.test(asset.url);
+  return /^https?:/i.test(asset.url);
 }
 
 /**
  * Whether the response was sent with a content encoding. `dcb` and `dcz` are
  * Brotli and Zstandard against a dictionary the browser already holds
  * (RFC 9842), which Chrome is sent for a file after the first of a set.
+ *
+ * The bytes count is evidence too, for a row that reached the list without the
+ * header: a body sent as it is takes at least its own size to transfer. Read
+ * only when a body was received. Of a file the browser had in its cache it
+ * receives nothing, or the headers of a 304, and what a cached copy says of its
+ * encoding is what the server said: there the header alone decides.
  */
 export function isCompressed(asset: AssetInfo): boolean {
-  return /gzip|br|deflate|zstd|dcb|dcz/i.test(asset.headers['content-encoding'] || '');
+  if (/gzip|br|deflate|zstd|dcb|dcz/i.test(asset.headers['content-encoding'] || '')) return true;
+  const { transferBytes, decodedBytes } = asset;
+  return transferBytes !== undefined && decodedBytes !== undefined && transferBytes > MAX_HEADER_ONLY_BYTES && transferBytes < decodedBytes;
+}
+
+/** A response of no more bytes than this may be headers alone, as the answer that a cached copy is still good (304) */
+const MAX_HEADER_ONLY_BYTES = 2048;
+
+/** Whether a server delivered a text file as it is, however small: what perf-asset-compression judges by its size */
+export function isUncompressedText(asset: AssetInfo): boolean {
+  return isSuccess(asset) && fromNetwork(asset) && isTextAsset(asset) && !isCompressed(asset);
 }
 
 /**
@@ -379,7 +396,7 @@ export function resourceFlags(asset: AssetInfo, page: FlagPage, now?: number): R
     if (GOOGLEBOT_LIMITED_TYPES.has(asset.resourceType) && seenByLedger(asset) && size !== null && size > GOOGLEBOT_FILE_LIMIT_BYTES) {
       flags.push('over-2mb');
     }
-    if (isTextAsset(asset) && !isCompressed(asset) && size !== null && size > MIN_COMPRESSIBLE_BYTES) {
+    if (isUncompressedText(asset) && size !== null && size > MIN_COMPRESSIBLE_BYTES) {
       flags.push('uncompressed');
     }
     if (hasShortCacheLifetime(asset, now)) flags.push('short-cache');

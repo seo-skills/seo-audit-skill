@@ -190,7 +190,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 
 #### core-canonical-http-mismatch
 - **What it checks:** HTTPS page with HTTP canonical URL (or vice versa)
-- **Fix:** Match the canonical protocol to the page protocol (prefer HTTPS)
+- **Fix:** Serve the page over HTTPS, redirect its `http://` address there, and name the `https://` address as the canonical. An `https://` canonical on a page still served over `http://` is right: move the page, not the canonical
 
 #### core-canonical-loop
 - **What it checks:** Whether the canonical points to a URL other than this page (compared lowercase, without a trailing slash). Such a page is canonicalized: search engines index the named URL instead. That is right for a duplicate and wrong for a page that should rank, so the rule is an advisory note and never moves the score. When the canonical is known to redirect, the message says where: back to this page, or to another URL. `crawl-canonical-loop` follows real loops in a crawl. The id is kept so existing config still applies.
@@ -1652,7 +1652,7 @@ These rules read the address as written, not its percent-encoding: `/t%C3%BCrk%C
 
 #### url-http-https-duplicate
 - **What it checks:** An absolute canonical URL whose protocol differs from the page's, such as an HTTPS page with an `http://` canonical. A missing or relative canonical passes. The rule does not request the page over the other protocol.
-- **Fix:** Make the canonical use the same protocol as the page, preferably HTTPS for both.
+- **Fix:** Use HTTPS for both. On an HTTPS page, change the `http://` canonical to `https://`. On a page served over `http://` with an `https://` canonical, serve the page over HTTPS and redirect the `http://` address there; leave the canonical as it is.
 
 #### url-parameter-order
 - **What it checks:** The page's URL and its internal links, as written, grouped by path and by the set of query parameters. Two written forms with the same set in a different order (`?color=red&size=m` and `?size=m&color=red`) are two URLs to a search engine for one page, so it is crawled twice and its signals split until a canonical joins them. URLs with fewer than two parameters are not judged. Advisory: reported, not scored.

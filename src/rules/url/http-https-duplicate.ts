@@ -59,7 +59,11 @@ export const httpHttpsDuplicateRule = defineRule({
             pageProtocol: pageUrl.protocol,
             canonical,
             canonicalProtocol: canonicalUrl.protocol,
-            fix: `Update canonical to use ${pageUrl.protocol}//: ${canonicalUrl.href.replace(canonicalUrl.protocol, pageUrl.protocol)}`,
+            // An https:// canonical is the right one: the page is what has to move
+            fix:
+              canonicalUrl.protocol === 'https:'
+                ? 'Serve this page over https:// and redirect its http:// address there; leave the canonical as it is'
+                : `Update canonical to use ${pageUrl.protocol}//: ${canonicalUrl.href.replace(canonicalUrl.protocol, pageUrl.protocol)}`,
           }
         );
       }

@@ -2545,6 +2545,9 @@ scoring model stays 11.
 - `cwv-inp` asked for `--simulate-interaction` on a run that had it. A page that is never idle
   gave no value, because the metric waits for a quiet moment: the slowest interaction is now read
   directly, and when the browser reports none at all the message says so. INP is still not scored.
+- `url-http-https-duplicate` and `core-canonical-http-mismatch` no longer advise changing an
+  `https://` canonical to `http://` on a page still served over `http://`: they say to serve the
+  page over HTTPS and redirect the `http://` address there
 
 ### Security
 

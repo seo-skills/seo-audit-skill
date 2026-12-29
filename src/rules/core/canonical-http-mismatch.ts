@@ -90,7 +90,7 @@ export const canonicalHttpMismatchRule = defineRule({
         isDowngrade,
         recommendation: isDowngrade
           ? 'Update canonical to use HTTPS to match the page protocol and avoid indexing the insecure version'
-          : 'Ensure canonical protocol matches the page protocol',
+          : 'Serve this page over HTTPS and redirect its http:// address there; leave the canonical as it is',
       }
     );
   },

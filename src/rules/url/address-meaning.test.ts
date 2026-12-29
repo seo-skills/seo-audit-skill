@@ -1,6 +1,8 @@
 /** What a part of an address means: a date, a version, a word of the page's language, a scheme */
 import { describe, expect, it } from 'vitest';
 import { createTestContext } from '../../testing/test-context.js';
+import { canonicalHttpMismatchRule } from '../core/canonical-http-mismatch.js';
+import { getFixSuggestion } from '../../reporters/fix-suggestions.js';
 import { httpHttpsDuplicateRule } from './http-https-duplicate.js';
 import { nonAsciiRule } from './non-ascii.js';
 import { repetitivePathRule } from './repetitive-path.js';
@@ -65,5 +67,18 @@ describe('url-http-https-duplicate', () => {
   it('compares with the address that served the page', async () => {
     expect((await judged('https://example.com/a', 'https://example.com/a')).status).toBe('pass');
     expect((await judged('http://example.com/a', 'https://example.com/a')).status).toBe('warn');
+  });
+
+  it('never asks for an https canonical to become http', async () => {
+    const page = createTestContext('<link rel="canonical" href="https://example.com/a">', { url: 'http://example.com/a' });
+    const advice = [
+      (await httpHttpsDuplicateRule.run(page)).details?.fix,
+      (await canonicalHttpMismatchRule.run(page)).details?.recommendation,
+    ];
+    for (const text of advice) expect(text).toMatch(/^Serve this page over https.*redirect its http:\/\/ address there; leave the canonical as it is$/i);
+    for (const rule of ['url-http-https-duplicate', 'core-canonical-http-mismatch']) {
+      expect(getFixSuggestion(rule)).toMatch(/redirect .*http.* and (?:name|set) .*https/i);
+      expect(getFixSuggestion(rule)).not.toMatch(/same protocol/);
+    }
   });
 });

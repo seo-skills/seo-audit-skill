@@ -24,7 +24,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'core-title-unique': 'Create unique titles for each page: "Page Topic | Brand Name"',
   'core-canonical-conflicting': 'Make the HTML canonical tag and the HTTP Link header name the same URL, or remove one of them (on HTML pages, keep the tag); a relative URL in either is resolved against the page before they are compared',
   'core-canonical-to-homepage': 'Update canonical to point to the actual page URL, not the homepage; each page should self-reference',
-  'core-canonical-http-mismatch': 'Ensure canonical URL uses the same protocol (HTTP/HTTPS) as the page; prefer HTTPS',
+  'core-canonical-http-mismatch': 'Serve the page over HTTPS, redirect its http:// address there, and name the https:// address as the canonical; never change an https:// canonical to http://',
   'core-canonical-loop': 'Nothing to fix if this page should fold into its canonical target; if it should rank on its own, point its canonical at itself (loops are reported by crawl-canonical-loop)',
   'core-canonical-to-noindex': 'Either remove noindex from the canonical target or change canonical to point to an indexable page',
   'core-canonical-attributes': 'Remove invalid or superfluous attributes from canonical elements; keep only rel and href (data-* attributes do no harm)',

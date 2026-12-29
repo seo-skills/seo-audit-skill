@@ -1298,7 +1298,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 | `a11y-input-image-alt` | Image Button Alt Text | 4 | fail | `<input type="image">` elements have alt text |
 | `a11y-label-name-mismatch` | Accessible Name Matches Visible Label | 3 | warn | aria-label contains the element visible text; a counter in an element of its own is not part of it |
 | `a11y-button-name` | Button Accessible Name | 6 | warn | Buttons and role=button controls have an accessible name; a submit, button or reset input is named by its `value`, and a submit or reset input without one by the browser's default label. A `<label>` with text names a `<button>` too. With a render, a name a script gave the button counts |
-| `a11y-autocomplete` | Autocomplete Tokens | 3 | warn | Email and tel inputs set the matching autocomplete token, needed where they ask for the visitor's own data |
+| `a11y-autocomplete` | Autocomplete Tokens | 3 | warn | Email and tel inputs set the matching autocomplete token, needed where they ask for the visitor's own data. A tel box for a code or a card number is left out: by its token (`one-time-code`, `cc-number`), its name, or room for one digit |
 | `a11y-xml-lang-mismatch` | lang and xml:lang Mismatch | 3 | warn | lang and xml:lang on html name the same language |
 | `a11y-aria-hidden-body` | aria-hidden on Document | 8 | fail | html and body are not aria-hidden |
 | `a11y-aria-required` | Required ARIA Structure | 4 | warn | Explicit ARIA widget roles have their required parent and child roles |

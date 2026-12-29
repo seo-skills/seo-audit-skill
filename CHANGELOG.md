@@ -2778,6 +2778,12 @@ scoring model stays 11.
 - `images-loaded-not-shown` advised `loading="lazy"` for images that have it. The render now counts
   how many of the listed images are lazy already (`alreadyLazy`), and the recommendation for them is
   the other half: add them to the page when they are shown, since a script hid them after they loaded.
+- `a11y-autocomplete` took every `type="tel"` box for a telephone number. The type is also used for
+  its number keys, on the one-digit boxes of a code sent by message and on card numbers, and the rule
+  asked for `autocomplete="tel"` there. A box is left out when its token says what else it takes
+  (`one-time-code`, `cc-number`, also a part of a number such as `tel-national`), when it holds one
+  digit, or when its name says code or card. On one live site 17 boxes on 3 pages are no longer
+  reported; 2 telephone boxes and 1 email box there still are.
 
 ### Security
 

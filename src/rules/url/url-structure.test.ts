@@ -156,7 +156,7 @@ describe('parametersRule', () => {
     const context = createContext('https://example.com/search?q=shoes&q=boots');
     const result = await parametersRule.run(context);
     expect(result.status).toBe('warn');
-    expect(result.message).toContain('repetitive');
+    expect(result.message).toContain('repeats a parameter (q)');
     expect(result.details?.repetitiveParameters).toEqual(['q']);
   });
 

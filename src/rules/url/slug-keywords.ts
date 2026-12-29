@@ -58,8 +58,12 @@ function isLocale(segment: string): boolean {
   return rest.length === 0 && /^[a-z]{2}$/i.test(second) && (isLanguage(first) || (isCountry(first) && isLanguage(second)));
 }
 
-/** The homepage of the site, of a language (`/de/`) or of a country and language (`/gb/en/`, `/en/us`) */
-function isHomePath(segments: string[]): boolean {
+/** `6.1`, `v2.0.3`: a version of the documentation. A bare number (`/en/42`) is as often an id */
+const VERSION = /^v?\d+(?:\.\d+)+$/i;
+
+/** The homepage of the site, of a language (`/de/`), of a country and language (`/gb/en/`, `/en/us`), or of one version of any of these (`/en/6.1/`) */
+function isHomePath(path: string[]): boolean {
+  const segments = VERSION.test(path.at(-1) ?? '') ? path.slice(0, -1) : path;
   if (segments.length === 0) return true;
   if (segments.length === 1) return isLocale(segments[0]);
   const [first, second] = segments;

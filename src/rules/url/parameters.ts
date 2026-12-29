@@ -40,23 +40,23 @@ export const parametersRule = defineRule({
       ];
 
       if (questionMarkCount > 1 || repetitiveNames.length > 0) {
-        const issues: string[] = [];
+        const problems: string[] = [];
         if (questionMarkCount > 1) {
-          issues.push(`query string contains ${questionMarkCount} '?' characters`);
+          problems.push(`URL query string is malformed: it contains ${questionMarkCount} '?' characters`);
         }
         if (repetitiveNames.length > 0) {
-          issues.push(`repetitive ${agree(repetitiveNames.length, 'parameter', 'parameters')}: ${repetitiveNames.join(', ')}`);
+          problems.push(`URL ${repeats(repetitiveNames)}; ${ONE_VALUE_READ}`);
         }
 
         return warn(
           'url-parameters',
-          `URL query string is malformed: ${issues.join('; ')}`,
+          problems.join('; '),
           {
             ...details,
             questionMarkCount,
             repetitiveParameters: repetitiveNames,
             uniqueParameterCount: uniqueNames.size,
-            fix: 'Fix the query string: join values of repeated parameters and ensure only one \'?\' separates the path from the query',
+            fix: queryFix(questionMarkCount > 1, repetitiveNames.length > 0),
           }
         );
       }
@@ -73,17 +73,28 @@ export const parametersRule = defineRule({
         // parameters and re-encodes a second '?', so the query string a page
         // was fetched under no longer shows these mistakes; its links do.
         const malformedLinks = writtenSiteUrls(context)
-          .linked.map((href) => ({ url: href, issues: malformedQuery(href) }))
+          .linked.map((href) => ({ url: href, ...queryMistakes(href) }))
           .filter((entry) => entry.issues.length > 0);
         if (malformedLinks.length > 0) {
+          // A second '?' is a mistake; a repeated parameter works, and is read in more than one way
+          const broken = malformedLinks.filter((entry) => entry.questionMarks > 1);
+          const repeating = malformedLinks.filter((entry) => entry.repeated.length > 0);
+          const problems = [
+            ...(broken.length > 0
+              ? [`${counted(broken.length, 'internal link')} ${agree(broken.length, 'has', 'have')} a malformed query string: it contains ${broken[0].questionMarks} '?' characters`]
+              : []),
+            ...(repeating.length > 0
+              ? [`${counted(repeating.length, 'internal link')} ${agree(repeating.length, 'repeats', 'repeat')} ${parameters(repeating[0].repeated)}; ${ONE_VALUE_READ}`]
+              : []),
+          ];
           return warn(
             'url-parameters',
-            `${counted(malformedLinks.length, 'internal link')} ${agree(malformedLinks.length, 'has', 'have')} a malformed query string: ${malformedLinks[0].issues.join('; ')}`,
+            problems.join('; '),
             {
               ...details,
               malformedLinkCount: malformedLinks.length,
-              malformedLinks: malformedLinks.slice(0, 10),
-              fix: 'Fix the links\' query strings: join values of repeated parameters and ensure only one \'?\' separates the path from the query',
+              malformedLinks: malformedLinks.slice(0, 10).map(({ url: href, issues }) => ({ url: href, issues })),
+              fix: queryFix(broken.length > 0, repeating.length > 0),
             }
           );
         }
@@ -127,11 +138,31 @@ export const parametersRule = defineRule({
   },
 });
 
+const ONE_VALUE_READ = 'a search engine may read only one of the values';
+
+const parameters = (names: string[]): string => `${agree(names.length, 'a parameter', 'parameters')} (${names.join(', ')})`;
+const repeats = (names: string[]): string => `repeats ${parameters(names)}`;
+
+function queryFix(broken: boolean, repeated: boolean): string {
+  return [
+    ...(broken ? ["Leave only one '?' in the URL, between the path and the query"] : []),
+    ...(repeated ? ['Send several values in one parameter (type=a,b), or leave such addresses out of the links search engines follow'] : []),
+  ].join('. ');
+}
+
+interface QueryMistakes {
+  /** Both, in words */
+  issues: string[];
+  questionMarks: number;
+  repeated: string[];
+}
+
 /**
- * What is wrong with a URL's query string, as written: the same parameter
- * name more than once, or more than one literal '?'. Empty when nothing is.
+ * What stands out in a URL's query string, as written: more than one literal
+ * '?', which is a mistake, or the same parameter name more than once, which
+ * some systems use for a list (`type[]=a&type[]=b`).
  */
-function malformedQuery(url: string): string[] {
+function queryMistakes(url: string): QueryMistakes {
   const issues: string[] = [];
   const questionMarks = (url.match(/\?/g) || []).length;
   if (questionMarks > 1) issues.push(`query string contains ${questionMarks} '?' characters`);
@@ -139,9 +170,9 @@ function malformedQuery(url: string): string[] {
   try {
     names = Array.from(new URL(url).searchParams.keys());
   } catch {
-    return issues;
+    return { issues, questionMarks, repeated: [] };
   }
   const repeated = [...new Set(names.filter((name) => names.indexOf(name) !== names.lastIndexOf(name)))];
-  if (repeated.length > 0) issues.push(`repetitive ${agree(repeated.length, 'parameter', 'parameters')}: ${repeated.join(', ')}`);
-  return issues;
+  if (repeated.length > 0) issues.push(repeats(repeated));
+  return { issues, questionMarks, repeated };
 }

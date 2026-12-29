@@ -1596,7 +1596,7 @@ These rules read the address as written, not its percent-encoding: `/t%C3%BCrk%C
 | `url-parameter-order` | One Order for Query Parameters | 3 (advisory) | warn | Warns when the page and its links write the same URL with its query parameters in more than one order |
 
 #### url-slug-keywords
-- **Language and country homepages pass:** `/de`, `/us` and `/pt-br` need no keyword. Two letters that name neither, such as `/qr`, are a page.
+- **Language and country homepages pass:** `/de`, `/us` and `/pt-br` need no keyword, nor does one version of such a homepage (`/en/6.1/`; the dot is required, `/en/42` is an id). Two letters that name neither, such as `/qr`, are a page.
 - **Two letters can be a word:** `/tr/qr` passes when the page's title or H1 uses "QR".
 - **Any script counts:** `/обувь` and `/東京` are words; `/ürün-12345` is an id, like `/product-12345`.
 - **Good:** `/blue-running-shoes`. **Bad:** `/product-12345`, `/?p=123`.
@@ -1623,18 +1623,19 @@ These rules read the address as written, not its percent-encoding: `/t%C3%BCrk%C
 - **Fix:** Replace spaces with hyphens in URLs. Never use `%20` in permanent URLs.
 
 #### url-non-ascii
-- **What it checks:** The decoded path. This is the one rule that reports letters outside ASCII; it names each and counts them.
-- **Fix:** Use ASCII-only characters in URLs. Transliterate non-ASCII characters.
+- **What it checks:** The decoded path. This is the one rule that reports letters outside ASCII; it names each and counts them. Percent-encoding that does not decode warns too.
+- **Fix:** Words in the page's language may stay: Google advises them. Write the address percent-encoded in links, canonicals and the sitemap, and do not change a published one. Leave symbols, emoji and invisible characters out of new addresses.
 
 #### url-length
 - **Thresholds:** The full URL, scheme and host included, passes at 75 characters or fewer, warns up to 200, and fails above 200. A letter outside ASCII counts as one character, though a request sends `ü` as six; `encodedLength` in the details has the encoded length where it differs.
 - **Fix:** Keep URLs short and descriptive.
 
 #### url-repetitive-path
+- **What it leaves out:** the month and day of a date after a year, `/2026/12/12/`.
 - **Fix:** Remove repeated segments like `/shoes/shoes/blue-shoes`.
 
 #### url-parameters
-- **What it checks:** Excessive query parameters (3-5 warn, more than 5 fail) in the address a search result shows: the canonical on the same site, else the page's own URL. A noindex page is not asked. `url-length` and `url-slug-keywords` read the same address. Plus malformed query strings: the same parameter name repeated, or more than one literal `?` in the URL (usually a concatenation mistake). When the page's own URL passes, the page's internal links are read as written, and a link with a malformed query string warns: a crawl sorts and re-encodes the URLs it requests, so only the href still shows the mistake.
+- **What it checks:** Excessive query parameters (3-5 warn, more than 5 fail) in the address a search result shows: the canonical on the same site, else the page's own URL. A noindex page is not asked. `url-length` and `url-slug-keywords` read the same address. Plus two things in the query string: more than one literal `?` in the URL, which is malformed (usually a concatenation mistake), and the same parameter name repeated (`type[]=a&type[]=b`), which works and of which a search engine may read only one value. When the page's own URL passes, the page's internal links are read as written, and a link with either warns: a crawl sorts and re-encodes the URLs it requests, so only the href still shows the mistake.
 - **Fix:** Minimize query parameters. Use clean URL paths instead. Join values of repeated parameters and ensure only one `?` separates the path from the query
 
 #### url-session-ids

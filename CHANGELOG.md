@@ -2474,6 +2474,17 @@ scoring model stays 11.
   join a sitemap they are in. What is wrong there is said once: `crawl-sitemap-domain` warns
   that the sitemap lists a host that redirects to the site's, which no rule said before. The
   other checks that hold the sitemap against the crawl read the two hosts as one as well.
+- `url-repetitive-path` failed `/2026/12/12/`, the twelfth of December, and told the site to
+  remove a segment. The month and day after a year are no repetition; `/blog/blog/` and
+  `/12/12/` fail as before.
+- `url-slug-keywords` asked one version of a language homepage (`/en/6.1/`) for keywords, 28
+  pages of one live site. It passes like the homepage it is; a number without a dot does not.
+- `url-non-ascii` advised to replace the letters of a published address with ASCII ones, against
+  Google's own advice to use words in the audience's language. It still warns, and now says to
+  keep the address and write it percent-encoded.
+- `url-parameters` called `type[]=a&type[]=b` malformed, which works. It says that the URL
+  repeats a parameter, of which a search engine may read only one value; "malformed" is kept for
+  a second `?`. The verdict is the same.
 
 ### Security
 

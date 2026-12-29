@@ -388,7 +388,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'url-underscores': 'Replace underscores with hyphens in URLs; search engines treat hyphens as word separators',
   'url-double-slash': 'Remove double slashes from URL paths; configure server to normalize or redirect',
   'url-spaces': 'Use hyphens instead of spaces (%20) in URL paths; keep spaces out of parameter values, or name an address without them as the canonical',
-  'url-non-ascii': 'Replace non-ASCII characters in URLs with ASCII equivalents or transliterate',
+  'url-non-ascii': 'Keep the words of the page\'s language, and write the address percent-encoded in links, canonicals and the sitemap; do not change a published address. Leave symbols and invisible characters out of new ones',
   'url-length': 'Keep URLs under 2048 characters; shorter URLs (under 75 chars) are easier to share and remember',
   'url-repetitive-path': 'Remove repetitive path segments (e.g., /blog/blog/post); simplify URL structure',
   'url-parameters': 'Minimize URL parameters; use clean URL paths instead of query strings for important pages',

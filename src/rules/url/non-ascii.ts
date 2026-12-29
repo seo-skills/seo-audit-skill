@@ -5,15 +5,18 @@ import { counted } from '../count.js';
 /**
  * Rule: Check for non-ASCII characters in URL path
  *
- * Non-ASCII characters in URLs require percent-encoding which makes URLs
- * harder to read, share, and type. While modern browsers handle them,
- * some tools and crawlers may not process them correctly.
+ * They are sent percent-encoded, so a copied address is long and hard to read,
+ * and a tool that does not encode them asks for another address. They are no
+ * mistake: Google advises words in the audience's own language in a URL, and
+ * asks that characters outside ASCII are percent-encoded where they are linked
+ * ("URL structure best practices for Google Search"). So the advice is about
+ * how the address is written, never to change one that is published.
  */
 export const nonAsciiRule = defineRule({
   id: 'url-non-ascii',
   name: 'Non-ASCII Characters in URL',
   description:
-    'Checks for non-ASCII characters in the URL path that may cause encoding issues',
+    'Checks for non-ASCII characters in the URL path, which have to be percent-encoded wherever the address is written',
   category: 'url',
   weight: 4,
   run: async (context: AuditContext) => {
@@ -58,7 +61,7 @@ export const nonAsciiRule = defineRule({
           decodedPath,
           nonAsciiCharacters: uniqueNonAscii,
           nonAsciiCount: nonAsciiChars.length,
-          fix: 'Replace non-ASCII characters with ASCII equivalents or transliterate',
+          fix: 'Letters of the page\'s own language may stay: write the address percent-encoded in links, the canonical and the sitemap, and do not change one that is already published. Remove symbols, emoji and invisible characters from new addresses',
         }
       );
     } catch {

@@ -13,7 +13,7 @@ import { lookupUnder, netFetch, readBodyCapped, readBytesPrefix, refusePrivateLi
 import { currentNetPolicy } from './policy.js';
 import { findPrivateAddressError } from './address.js';
 import { requestSignal } from './request-signal.js';
-import { getUserAgent } from '../crawler/user-agent.js';
+import { ACCEPT_LANGUAGE, getUserAgent } from '../crawler/user-agent.js';
 import { MAX_RATE_LIMIT_RETRIES } from '../crawler/crawl-limits.js';
 import { parseRetryAfter } from '../crawler/rate-limit.js';
 import { throwIfAborted, waitUnlessAborted } from '../shared/errors.js';
@@ -771,7 +771,7 @@ export class UrlService implements UrlRequester {
     const signals = [this.options.signal, signal].filter((s): s is AbortSignal => !!s);
     const timer = requestSignal(request.timeoutMs ?? this.timeoutMs, signals.length ? AbortSignal.any(signals) : undefined);
     const method = request.needBytes !== undefined ? 'GET' : (request.method ?? 'GET');
-    const headers: Record<string, string> = { 'User-Agent': getUserAgent(), ...request.headers };
+    const headers: Record<string, string> = { 'User-Agent': getUserAgent(), 'Accept-Language': ACCEPT_LANGUAGE, ...request.headers };
     // A status check stands for what a browser gets: an image service answers with the PNG when WebP is not asked for
     if (request.needBytes === undefined && !Object.keys(headers).some((name) => name.toLowerCase() === 'accept')) headers['Accept'] = BROWSER_ACCEPT;
     if (typeof request.needBytes === 'number') headers['Range'] = `bytes=0-${request.needBytes - 1}`;

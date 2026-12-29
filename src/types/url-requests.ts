@@ -9,6 +9,8 @@
  * Only `broken` is reported as broken. `blocked` (the server refused this
  * client) and `unknown` (no answer in time) are "could not verify": a bot
  * wall or a slow host says nothing about whether visitors can reach the page.
+ * A lasting 5xx is `broken`, but `checkExternalLinks` makes another owner's
+ * `blocked`: walls answer that too.
  */
 export type UrlVerdict = 'ok' | 'broken' | 'blocked' | 'unknown';
 
@@ -33,10 +35,10 @@ export interface UrlRequest {
   maxBytes?: number;
   /** This request's timeout in ms, instead of the service's; not part of the memo key */
   timeoutMs?: number;
-  /**
-   * Awaited before a status check's GET after its HEAD failed, so a caller
   /** Say how long the answer took (`responseMs`), on a request of its own; part of the memo key */
   timed?: boolean;
+  /**
+   * Awaited before a status check's GET after its HEAD failed, so a caller
    * that spaces its requests spaces that second one too; not part of the
    * memo key
    */
@@ -55,10 +57,10 @@ export interface UrlInfo {
   /** Full size: Content-Length, or the total of a Content-Range */
   contentLength: number | null;
   finalUrl: string;
-  location?: string;
-  bytes?: Uint8Array;
   /** With `timed`: from sending the request until the response headers, redirects included, in ms; the wait for a turn is not counted */
   responseMs?: number;
+  location?: string;
+  bytes?: Uint8Array;
   verdict: UrlVerdict;
   /** Still 429 or 503 after the retries: could not verify, never broken */
   rateLimited?: boolean;

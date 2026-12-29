@@ -29,6 +29,13 @@ export const MOBILE_USER_AGENT =
   'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) ' +
   `Chrome/120.0.0.0 Mobile Safari/537.36 ${DEFAULT_USER_AGENT}`;
 
+/**
+ * The language every request for a page or a link asks for. Left out, Node's
+ * fetch sends `*`, which no browser does and which some servers cannot parse:
+ * they answer 500 to it on pages every visitor gets.
+ */
+export const ACCEPT_LANGUAGE = 'en-US,en;q=0.5';
+
 let currentUserAgent = DEFAULT_USER_AGENT;
 
 /**

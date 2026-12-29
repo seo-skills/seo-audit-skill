@@ -2463,6 +2463,11 @@ scoring model stays 11.
   good time then, it is not measured and the message gives both numbers. When it does not, the
   second reading decides, and both are given. `cwv-lcp`, `cwv-fcp` and `perf-lcp-subparts` read
   it too, where only that wait made the paint slow.
+- `links-external-valid` called links broken that every visitor can open. The checks of links
+  asked for the language `*`, which no browser does and some servers answer with a 500, so
+  asking again did not help; they now ask for the language a page request does. A 5xx that
+  stays on somebody else's site is listed as could not verify. It is still broken on a host of
+  the audited domain, and 404, 410 and a domain that does not resolve are broken as before.
 
 ### Security
 

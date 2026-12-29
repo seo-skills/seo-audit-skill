@@ -20,8 +20,9 @@ const MAX_LISTED = 10;
  *
  * The run checks every external target once, before rules run (see
  * `site/external-links.ts`); this rule reads its page's answers. Only a
- * target that is gone (404, 410, 5xx, a domain that does not resolve) counts
- * as broken. A server that refused the check (401, 403, 429, 999) or did not
+ * target that is gone (404, 410, a domain that does not resolve, or a 5xx from
+ * another host of the audited domain) counts as broken. A server that refused
+ * the check (401, 403, 429, 999), kept answering another site's 5xx or did not
  * answer in time could not be verified, and never changes the status: a site
  * that links to LinkedIn in its footer would otherwise pass on no page, and fail
  * a CI gate on this rule. The message counts them.

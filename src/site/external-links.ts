@@ -7,6 +7,7 @@
  * broken targets with the pages that link to them.
  */
 import type { ExternalLinkCheck, ExternalLinksExtras, LinkInfo, UrlInfo, UrlRequester } from '../types.js';
+import { registrableDomain } from '../crawler/scope.js';
 import { PASSING_ERRORS, RequestAbandonedError } from '../net/url-service.js';
 
 export type { ExternalLinksExtras } from '../types.js';
@@ -42,13 +43,22 @@ export function externalTarget(href: string): string | null {
   }
 }
 
+/** The domain a URL's host belongs to, or the host itself where there is none (an IP address, `localhost`) */
+function domainOf(url: string): string {
+  const { hostname } = new URL(url);
+  return registrableDomain(hostname) ?? hostname;
+}
+
 /**
  * Check every external link on `pages`, each target once.
  *
  * Targets linked from the most pages go first, so a budget that runs out
  * leaves the least-linked ones unchecked. A target the budget did not reach
  * is listed as not checked; it never makes a page pass or warn. One that
- * answered 500, 502 or 504 is asked once more after the others.
+ * answered 500, 502 or 504 is asked once more after the others. A server error
+ * that is left is "could not verify" on another owner's site: walls against
+ * bots answer that too, and visitors may well get the page. On a host of the
+ * audited domain it is the site's own failure, and stays broken.
  */
 export async function checkExternalLinks(
   service: UrlRequester,
@@ -106,6 +116,10 @@ export async function checkExternalLinks(
   } finally {
     clearTimeout(timer);
   }
+  const own = new Set(pages.map((page) => domainOf(page.url)));
+  for (const [target, info] of results) {
+    if (info.verdict === 'broken' && info.status >= 500 && !own.has(domainOf(target))) results.set(target, { ...info, verdict: 'blocked' });
+  }
   return { enabled: true, results, notChecked, outOfTime, linkedFrom };
 }
 
@@ -114,6 +128,7 @@ export function unverifiedReason(info: Pick<UrlInfo, 'status' | 'failure' | 'rat
   // A 503 says the server is unavailable, not that it counted requests
   if (info.status === 503) return 'unavailable (HTTP 503)';
   if (info.rateLimited) return `rate-limited (HTTP ${info.status})`;
+  if (info.status >= 500 && info.status <= 599) return `server error (HTTP ${info.status})`;
   if (info.status) return `refused (HTTP ${info.status})`;
   if (info.failure === 'timeout') return 'timed out';
   if (info.failure === 'private-address') return 'private address';

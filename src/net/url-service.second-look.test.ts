@@ -1,6 +1,8 @@
 /** Answers a status check does not take at their first word: a HEAD sent to an error page, a server error */
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { checkExternalLinks, notCheckedReason, unverifiedReason } from '../site/external-links.js';
+import { checkExternalLinks, externalLinksExtras, notCheckedReason, unverifiedReason } from '../site/external-links.js';
 import { UrlService } from './url-service.js';
 
 type Answer = { status: number; url?: string };
@@ -48,16 +50,51 @@ describe('an external link that answers 500, 502 or 504', () => {
     expect(await urls.status(URL_)).toMatchObject({ status: 200 });
   });
 
-  it('stays broken when the error stays', async () => {
+  it('could not be verified when the error stays', async () => {
     const calls = stub({ HEAD: [{ status: 502 }], GET: [{ status: 502 }] });
-    expect((await check()).results.get(URL_)).toMatchObject({ status: 502, verdict: 'broken' });
+    const result = await check();
+    expect(result.results.get(URL_)).toMatchObject({ status: 502, verdict: 'blocked' });
     expect(calls).toHaveLength(4);
+    expect(externalLinksExtras(result)).toMatchObject({ broken: 0, couldNotVerify: 1, unverifiedTargets: [{ url: URL_, reason: 'server error (HTTP 502)' }] });
+  });
+
+  it('is broken when the error stays on a host of the audited domain, or the page is gone', async () => {
+    const own = 'https://app.shop.test/';
+    stub({ HEAD: [{ status: 500 }], GET: [{ status: 500 }] });
+    const urls = service();
+    const { results } = await checkExternalLinks(urls, links(own), { maxUrls: 10, budgetMs: 5_000 });
+    expect(results.get(own)).toMatchObject({ status: 500, verdict: 'broken' });
+    // What the run knows of its own pages and images is not changed
+    expect(await urls.status(`https://shop.test/page`)).toMatchObject({ status: 500, verdict: 'broken' });
+    for (const status of [404, 410]) {
+      stub({ HEAD: [{ status }], GET: [{ status }] });
+      expect((await check()).results.get(URL_)).toMatchObject({ status, verdict: 'broken' });
+    }
   });
 
   it('does not ask a 404 again', async () => {
     const calls = stub({ HEAD: [{ status: 404 }], GET: [{ status: 404 }] });
     await check();
     expect(calls).toHaveLength(2);
+  });
+});
+
+describe('a server that cannot parse the language `*`', () => {
+  it('is asked for the language a page is, and answers', async () => {
+    const languages: Array<string | undefined> = [];
+    const server = http.createServer((req, res) => {
+      languages.push(req.headers['accept-language']);
+      res.writeHead(req.headers['accept-language'] === '*' ? 500 : 200).end();
+    });
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    try {
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+      expect((await service().status(url)).status).toBe(200);
+      expect((await service().get(url, { method: 'GET' })).status).toBe(200);
+      expect(new Set(languages)).toEqual(new Set(['en-US,en;q=0.5']));
+    } finally {
+      server.close();
+    }
   });
 });
 

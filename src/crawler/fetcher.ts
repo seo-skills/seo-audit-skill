@@ -1,5 +1,5 @@
 import * as cheerio from 'cheerio';
-import { getUserAgent } from './user-agent.js';
+import { ACCEPT_LANGUAGE, getUserAgent } from './user-agent.js';
 import { AuditError, rethrowIfAborted, throwIfAborted } from '../shared/errors.js';
 import { parseSetCookieHeaders } from './cookies.js';
 import type { Cheerio, CheerioAPI } from 'cheerio';
@@ -167,7 +167,7 @@ function pageRequestHeaders(): Record<string, string> {
   return {
     'User-Agent': getUserAgent(),
     'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-    'Accept-Language': 'en-US,en;q=0.5',
+    'Accept-Language': ACCEPT_LANGUAGE,
   };
 }
 

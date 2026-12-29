@@ -81,6 +81,8 @@ describe('links-chrome-inbound', () => {
       })
     );
     expect(result.status).toBe('warn');
+    // A list of related pages in a nav is one of these links: "not from body copy" was no answer to it
+    expect(result.details?.recommendation).toContain('A list of related pages in a nav element counts as navigation');
   });
 
   it('passes when one inbound link is in the body', async () => {

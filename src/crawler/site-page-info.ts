@@ -189,9 +189,11 @@ export function buildSitePageInfo(
   if (bodyText.length >= 50) info.contentHash = createHash('md5').update(bodyText).digest('hex');
   const main = mainContent.replace(/\s+/g, ' ').trim();
   if (main.length >= 100) {
-    info.shingles = shingleText(main);
+    // The choices of a form (time zones, currencies) are nobody's text, and are the same in every language
+    const choices = $('option').length > 0 ? 'select, datalist' : '';
+    info.shingles = shingleText(choices ? mainContentWithout($, choices) : main);
     // A page that is hardly more than code is compared by its code alone
-    const prose = $('pre').length > 0 ? shingleText(mainContentWithout($, 'pre')) : undefined;
+    const prose = $('pre').length > 0 ? shingleText(mainContentWithout($, `pre${choices && `, ${choices}`}`)) : undefined;
     if (prose && prose.length >= MIN_SHINGLES) info.proseShingles = prose;
   }
   const mainHash = mainContentHash(main);

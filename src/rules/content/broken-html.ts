@@ -37,6 +37,30 @@ function repeatedAttributes(html: string): Map<string, number> {
   return found;
 }
 
+/** An address whose quote was never closed runs on to the next quote, over the end tags between them */
+const LINKING = new Set(['a', 'img', 'script', 'iframe', 'link', 'source', 'video', 'audio', 'form']);
+const ADDRESS = /[\s"'](href|src|action)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+
+/**
+ * The tags whose address lost its closing quote, as `a href`. The value then
+ * holds an end tag, on a line of its own or up to the `name=` of the attribute whose
+ * quote ended it. Code and mail in an address may hold markup of their own.
+ */
+function unclosedAddresses(html: string): string[] {
+  const found: string[] = [];
+  for (const { name, start, end, closing } of scanSource(html).tags) {
+    if (closing || !LINKING.has(name)) continue;
+    const tag = html.slice(start, end);
+    if (!tag.includes('</')) continue;
+    for (const [, attribute, double, single] of tag.matchAll(ADDRESS)) {
+      const value = double ?? single;
+      if (/^\s*(?:javascript|data|mailto|sms):/i.test(value)) continue;
+      if (/[\r\n]\s*<\/[a-z]/i.test(value) || /<\/[a-z][^>]*>[\s\S]*\s[a-z-]+\s*=\s*$/i.test(value)) found.push(`<${name} ${attribute.toLowerCase()}>`);
+    }
+  }
+  return found;
+}
+
 /**
  * Rule: Check for broken/malformed HTML structure
  *
@@ -45,6 +69,7 @@ function repeatedAttributes(html: string): Map<string, number> {
  * - Images without a source
  * - Deprecated elements
  * - An attribute written twice in one tag
+ * - An address whose closing quote is missing, which takes the markup after it with it
  *
  * Duplicate IDs, empty headings, unnamed buttons and unlabelled inputs have
  * rules of their own in the accessibility category, which score them; a link
@@ -124,9 +149,19 @@ export const brokenHtmlRule = defineRule({
       });
     }
 
+    // 5. Check for an address that never ends
+    const unclosed = unclosedAddresses(context.html);
+    if (unclosed.length > 0) {
+      issues.push({
+        type: 'unclosed-quote',
+        element: unclosed[0],
+        details: `Closing quote missing, so a browser reads the markup up to the next quote as part of the address, and shows none of it: ${[...new Set(unclosed)].join(', ')} (found ${unclosed.length})`,
+      });
+    }
+
     // Categorize issues
     const criticalCount = issues.filter(
-      (i) => i.type === 'invalid-nesting'
+      (i) => i.type === 'invalid-nesting' || i.type === 'unclosed-quote'
     ).length;
     const minorCount = issues.length - criticalCount;
 
@@ -140,6 +175,7 @@ export const brokenHtmlRule = defineRule({
         'missing-attribute': issues.filter((i) => i.type === 'missing-attribute').length,
         'deprecated-element': issues.filter((i) => i.type === 'deprecated-element').length,
         'duplicate-attribute': issues.filter((i) => i.type === 'duplicate-attribute').length,
+        'unclosed-quote': issues.filter((i) => i.type === 'unclosed-quote').length,
       },
     };
 

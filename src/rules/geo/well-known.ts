@@ -2,18 +2,22 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { looksLikeHtml, probeOnce } from './probe.js';
 import { siteOriginOf } from '../../crawler/robots.js';
+import { linkHeaderLinks } from '../../pages/indexability.js';
 
 const MANIFESTS = [
   '/.well-known/mcp.json',
   '/.well-known/agent-card.json',
   '/.well-known/agent.json',
 ];
+/** What a page's `Link` header calls such a manifest, wherever it is served */
+const MANIFEST_REL = /(?:^|\s)(?:agent-card|mcp-server-card)(?:\s|$)/i;
 const LEGACY = '/.well-known/ai-plugin.json';
 
 /**
  * Rule: Well-known agent manifests
  *
- * Probes once per origin for an MCP server card or an agent card. A leftover
+ * Probes once per origin for an MCP server card or an agent card, and reads the
+ * page's own `Link` header, which may name one under another path. A leftover
  * ChatGPT plugin file with no current manifest is called out on its own.
  */
 export const wellKnownAgentRule = defineRule({
@@ -38,6 +42,11 @@ export const wellKnownAgentRule = defineRule({
       return pass('geo-well-known', `Agent manifest found: ${found.join(', ')}`, { found });
     }
 
+    const declared = linkHeaderLinks(context.headers['link']).filter(({ params }) => MANIFEST_REL.test(params['rel'] ?? '')).map(({ target }) => target);
+    if (declared.length > 0) {
+      return pass('geo-well-known', `The page's Link header names an agent manifest: ${declared.join(', ')}`, { found: declared });
+    }
+
     const legacy = await probeOnce(context, `${origin}${LEGACY}`, {});
     if (legacy && legacy.status === 200 && !looksLikeHtml(legacy)) {
       return warn('geo-well-known', 'Only a legacy ai-plugin.json manifest was found', {
@@ -46,7 +55,7 @@ export const wellKnownAgentRule = defineRule({
       });
     }
 
-    return warn('geo-well-known', 'No MCP or agent-card manifest under .well-known', {
+    return warn('geo-well-known', `No MCP or agent-card manifest under ${origin}/.well-known`, {
       found: [],
       recommendation: 'Publish /.well-known/mcp.json or /.well-known/agent-card.json if agents should call this site.',
     });

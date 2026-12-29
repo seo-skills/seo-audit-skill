@@ -20,6 +20,8 @@ export interface CachedLinkResult {
    * whether that link redirects is not known.
    */
   finalUrl?: string;
+  /** What the URL itself answered when it redirected; absent when it did not, or on a row that does not say */
+  redirectStatus?: number;
   /** When the check was performed (ISO string) */
   checkedAt: string;
   /** Whether the result is still valid based on TTL */
@@ -32,12 +34,13 @@ interface LinkCacheRow {
   error: string | null;
   checked_at: string;
   final_url: string | null;
+  redirect_status: number | null;
 }
 
-const SELECT_ROW = 'SELECT url, status_code, error, checked_at, final_url FROM link_cache';
+const SELECT_ROW = 'SELECT url, status_code, error, checked_at, final_url, redirect_status FROM link_cache';
 const INSERT_ROW = `
-  INSERT OR REPLACE INTO link_cache (url, status_code, error, checked_at, final_url)
-  VALUES (?, ?, ?, ?, ?)
+  INSERT OR REPLACE INTO link_cache (url, status_code, error, checked_at, final_url, redirect_status)
+  VALUES (?, ?, ?, ?, ?, ?)
 `;
 
 /**
@@ -82,10 +85,12 @@ export class LinkCache {
         status_code INTEGER NOT NULL,
         error TEXT,
         checked_at TEXT NOT NULL,
-        final_url TEXT
+        final_url TEXT,
+        redirect_status INTEGER
       )
     `).run();
-    this.addFinalUrlColumn();
+    this.addColumn('final_url', 'TEXT');
+    this.addColumn('redirect_status', 'INTEGER');
 
     // Create index on checked_at for cleanup
     this.db.prepare(`
@@ -97,13 +102,13 @@ export class LinkCache {
    * Bring a file written before 9.0.0 up to date. Its rows stay as they are,
    * and an earlier version can go on using the file.
    */
-  private addFinalUrlColumn(): void {
-    const missing = () => !(this.db.pragma('table_info(link_cache)') as Array<{ name: string }>).some(({ name }) => name === 'final_url');
+  private addColumn(column: string, type: string): void {
+    const missing = () => !(this.db.pragma('table_info(link_cache)') as Array<{ name: string }>).some(({ name }) => name === column);
     if (!missing()) return;
     // Read again under the write lock: another run may be opening the same file
     this.db
       .transaction(() => {
-        if (missing()) this.db.exec('ALTER TABLE link_cache ADD COLUMN final_url TEXT');
+        if (missing()) this.db.exec(`ALTER TABLE link_cache ADD COLUMN ${column} ${type}`);
       })
       .immediate();
   }
@@ -114,6 +119,7 @@ export class LinkCache {
       statusCode: row.status_code,
       error: row.error ?? undefined,
       ...(row.final_url !== null && { finalUrl: row.final_url }),
+      ...(row.redirect_status !== null && { redirectStatus: row.redirect_status }),
       checkedAt: row.checked_at,
       isValid: Date.now() - new Date(row.checked_at).getTime() < this.ttlMs,
     };
@@ -152,21 +158,24 @@ export class LinkCache {
    * @param error - Error message if check failed
    * @param finalUrl - Where the check ended; a row stored without it does not
    *                   say whether the link redirects
+   * @param redirectStatus - What the URL itself answered, when it redirected
    */
-  set(url: string, statusCode: number, error?: string, finalUrl?: string): void {
-    this.setMany([{ url, statusCode, ...(error !== undefined && { error }), ...(finalUrl !== undefined && { finalUrl }) }]);
+  set(url: string, statusCode: number, error?: string, finalUrl?: string, redirectStatus?: number): void {
+    this.setMany([
+      { url, statusCode, ...(error !== undefined && { error }), ...(finalUrl !== undefined && { finalUrl }), ...(redirectStatus !== undefined && { redirectStatus }) },
+    ]);
   }
 
   /**
    * Store multiple link check results
    * @param results - Array of results to store
    */
-  setMany(results: Array<{ url: string; statusCode: number; error?: string; finalUrl?: string }>): void {
+  setMany(results: Array<{ url: string; statusCode: number; error?: string; finalUrl?: string; redirectStatus?: number }>): void {
     const stmt = this.db.prepare(INSERT_ROW);
     const now = new Date().toISOString();
     const insertMany = this.db.transaction((items: typeof results) => {
       for (const item of items) {
-        stmt.run(item.url, item.statusCode, item.error ?? null, now, item.finalUrl ?? null);
+        stmt.run(item.url, item.statusCode, item.error ?? null, now, item.finalUrl ?? null, item.redirectStatus ?? null);
       }
     });
 

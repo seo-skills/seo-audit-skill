@@ -4,6 +4,8 @@ import { CONTACT_LINK_TEXT, everyLanguage } from '../local-phrases.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { leadsToAnotherSite, linksNeedRender, namedWith, REPLIES } from './page-elements.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isDocumentationUrl } from '../content/page-kind.js';
 import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
 
 /**
@@ -129,7 +131,8 @@ export const contactPageRule = defineRule({
     // Phone
     if ($(CONTACT_METHODS.phone.selector).length > 0) {
       foundMethods.push('phone');
-    } else {
+    } else if (!isDocumentationUrl(finalUrlOf(context))) {
+      // In a developer's documentation a number shows how one is written
       const bodyText = visibleBodyText($);
       if (CONTACT_METHODS.phone.pattern.test(bodyText)) {
         foundMethods.push('phone (visible)');

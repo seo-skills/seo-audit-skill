@@ -47,10 +47,10 @@ export const SITE_FINDINGS = {
   'security-ssl-expiry': {},
   'security-ssl-protocol': {},
   'geo-agents-md': {},
-  'geo-well-known': {},
   'geo-markdown-response': {},
-  // A page may link to the file; whether the site has one is what is judged
+  // A page may link to the file, or name it in its Link header; whether the site has one is what is judged
   'geo-llms-txt': {},
+  'geo-well-known': {},
   // All pages of the crawl held against each other, with one answer for all of them
   'crawl-canonical-form-drift': {},
   'schema-entity-split': { names: ['splits'] },

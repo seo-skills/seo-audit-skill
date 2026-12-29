@@ -57,6 +57,8 @@ export interface UrlInfo {
   /** Full size: Content-Length, or the total of a Content-Range */
   contentLength: number | null;
   finalUrl: string;
+  /** What the URL itself answered, when a followed status check was redirected from it (301, 303) */
+  redirectStatus?: number;
   /** With `timed`: from sending the request until the response headers, redirects included, in ms; the wait for a turn is not counted */
   responseMs?: number;
   location?: string;

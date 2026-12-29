@@ -26,6 +26,21 @@ function markupBreadcrumb(syntax: BreadcrumbSyntax, itemCount: number): FoundBre
     : { syntax, itemCount };
 }
 
+/**
+ * How many levels a page lies below the front page of its language: `/tr/plan`
+ * is as close to `/tr` as `/plan` is to `/`. The first folder is a language or a
+ * country only where the page says it is in it: `/ai/tools` is no page of Anguilla.
+ */
+function levelsBelowHome($: CheerioAPI, url: URL): number {
+  const folders = url.pathname.split('/').filter(Boolean);
+  const said = ($('html').attr('lang') ?? '').trim().toLowerCase().split(/[-_]/);
+  const front = [2, 1].find((count) => {
+    const start = folders.slice(0, count);
+    return start.length === count && isHomepageUrl(`${url.origin}/${start.join('/')}`) && start.every((folder) => said.includes(folder.toLowerCase().split(/[-_]/)[0]));
+  });
+  return folders.length - (front ?? 0);
+}
+
 function findMarkupBreadcrumbs($: CheerioAPI): FoundBreadcrumb[] {
   const found: FoundBreadcrumb[] = [];
   $('[typeof~="BreadcrumbList"]').each((_, el) => {
@@ -85,8 +100,8 @@ export const structuredDataBreadcrumbRule = defineRule({
         );
       }
 
-      // A page right under the homepage has one step to show, which the URL gives
-      if (pathname.split('/').filter(Boolean).length < 2) {
+      // A page right under the homepage, or its language's, has one step to show, which the URL gives
+      if (levelsBelowHome($, parsedUrl) < 2) {
         return pass('schema-breadcrumb', 'Top-level page - breadcrumb not required', {
           isHomepage: false,
           breadcrumbsFound: 0,

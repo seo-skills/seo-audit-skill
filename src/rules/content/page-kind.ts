@@ -28,7 +28,8 @@ export function pageKindFrom(types: string[], url: string): PageKind {
   try {
     const path = new URL(url).pathname.toLowerCase();
     if (/\/docs\//.test(path)) return 'other';
-    if (/\/(blog|news|articles|posts)(\/|$)/.test(path)) return 'article';
+    // An entry of the section: `/blog` itself lists them, and is as long as its list
+    if (/\/(blog|news|articles|posts)\/[^/]/.test(path)) return 'article';
     if (/\/(product|products|shop)(\/|$)/.test(path)) return 'product';
   } catch {
     // A URL that does not parse stays "other".
@@ -58,6 +59,23 @@ export function isDocumentationUrl(url: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * The addresses of this page to read words in: its own, and the one its
+ * hreflang links give for English or for every other language. The words that
+ * name a section, a legal text or a customer story are looked for in English,
+ * and `/tr/musteri-hikayeleri/acme` is what `/customer-stories/acme` is. A page
+ * is no translation of a homepage, though templates name one on every page.
+ */
+export function addressesOf($: CheerioAPI, url: string): string[] {
+  const addresses = new Set([url]);
+  $('link[rel~="alternate" i][hreflang]').each((_, el) => {
+    if (!/^(?:en(?:-[a-z]+)?|x-default)$/i.test($(el).attr('hreflang')?.trim() ?? '')) return;
+    const href = $(el).attr('href')?.trim();
+    if (href && URL.canParse(href, url) && !isHomepageUrl(new URL(href, url).href)) addresses.add(new URL(href, url).href);
+  });
+  return [...addresses];
 }
 
 /** Words from which a WordPress page (not a post) may be an article */
@@ -268,24 +286,28 @@ function runningWords($: CheerioAPI): number {
  * address with one H1, several H2s and long running text. An article that
  * nowhere says it is one is the likeliest to name no author and no date.
  *
- * Legal texts, prices, tools, short page names (`/about`, `/alternatives`)
- * and the homepage are left out however much they say, and so is a page whose
- * own markup calls it a plain WebPage: length alone does not overrule it.
+ * Legal texts, prices, tools, short page names (`/about`, `/alternatives`),
+ * developer documentation and the homepage are left out however much they say,
+ * and so is a page whose own markup calls it a plain WebPage: length alone does
+ * not overrule it. A translation gets the answer of the page it translates.
  */
 export function readsAsArticle($: CheerioAPI, url: string): boolean {
   return isArticlePage($, url) || hasTheMakeOfAnArticle($, url);
 }
 
+const namesSection = (slug: string): boolean => slug.split(/[-_]+/).length < 3 && /^[\x00-\x7f]*$/.test(slug);
+
 /** The part of {@link readsAsArticle} that goes by text and address alone */
 function hasTheMakeOfAnArticle($: CheerioAPI, url: string): boolean {
   let segments: string[];
+  let translated: string[][];
   try {
-    segments = decodeURI(new URL(url).pathname).split('/').filter(Boolean);
+    [segments, ...translated] = addressesOf($, url).map((address) => decodeURI(new URL(address).pathname).split('/').filter(Boolean));
   } catch {
     return false;
   }
-  if (segments.length === 0 || isHomepageUrl(url) || $('h1').length !== 1) return false;
-  if (segments.some((segment) => LISTING_SEGMENT.test(segment) || NAMES_NO_ARTICLE.test(segment))) return false;
+  if (segments.length === 0 || isHomepageUrl(url) || isDocumentationUrl(url) || $('h1').length !== 1) return false;
+  if ([segments, ...translated].flat().some((segment) => LISTING_SEGMENT.test(segment) || NAMES_NO_ARTICLE.test(segment))) return false;
   if ($(TOOL_FIELDS).toArray().some((el) => $(el).closest(`${CHROME}, [id*="comment" i], [class*="comment" i]`).length === 0)) return false;
 
   const section = segments.findIndex((segment) => GUIDE_SECTION.test(segment));
@@ -293,8 +315,7 @@ function hasTheMakeOfAnArticle($: CheerioAPI, url: string): boolean {
 
   // A post's address says what it is about; one or two words name a section
   if (topTypes($).has('WebPage')) return false;
-  const slug = segments[segments.length - 1];
-  if (slug.split(/[-_]+/).length < 3 && /^[\x00-\x7f]*$/.test(slug)) return false;
+  if ([segments, ...translated].some((parts) => namesSection(parts[parts.length - 1] ?? ''))) return false;
   return $('h2').length >= 3 && $('details, [aria-expanded]').length < MANY_FOLDS && runningWords($) >= 700;
 }
 

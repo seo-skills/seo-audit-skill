@@ -2,7 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { countedUnder, defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isNoindex } from '../../pages/indexability.js';
-import { isArticlePage } from '../content/page-kind.js';
+import { addressesOf, isArticlePage, isDocumentationUrl } from '../content/page-kind.js';
 import { extractJsonLdScripts, extractTypedItems } from './utils.js';
 
 const ID = 'schema-article-missing';
@@ -31,13 +31,18 @@ function typeInBrokenScript($: AuditContext['$']): string | undefined {
 /** An entry of a customer story, case study or guide section is an article too, though it needs no byline */
 const STORY_PATH = /\/(?:[a-z]+-)?(?:stories|case-studies|guides)\/[^/]+\/?$/i;
 
+/** Whether the page is such an entry. The guides of an API are its documentation, and a translated story is a story */
+const isStory = ($: AuditContext['$'], url: string): boolean =>
+  addressesOf($, url).some((address) => STORY_PATH.test(new URL(address).pathname) && !isDocumentationUrl(address));
+
 /**
  * Rule: article without Article markup (advisory)
  *
  * Google reads the headline, the author and the dates of a post from Article
  * markup, and requires none of it. The page is taken for an article when its
  * URL is an entry of a blog, news, customer story or guide section, or when it states a publication
- * time in its Open Graph tags; schema-article checks the markup itself.
+ * time in its Open Graph tags. A page of developer documentation is none;
+ * schema-article checks the markup itself.
  */
 export const structuredDataArticleMissingRule = defineRule({
   id: ID,
@@ -49,7 +54,7 @@ export const structuredDataArticleMissingRule = defineRule({
   run: (context: AuditContext) => {
     const { $ } = context;
     const url = finalUrlOf(context);
-    if (!(isArticlePage($, url) || STORY_PATH.test(new URL(url).pathname)) || isNoindex(context)) {
+    if (!(isArticlePage($, url) || isStory($, url)) || isNoindex(context)) {
       return notMeasured(ID, 'Not an article that search engines may show', undefined, 'not-applicable');
     }
 

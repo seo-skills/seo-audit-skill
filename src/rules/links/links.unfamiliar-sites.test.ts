@@ -197,8 +197,8 @@ describe('links-nofollow-internal', () => {
 
 describe('links-external-redirect', () => {
   const PAGE = 'https://angular.dev/guide/forms';
-  const judge = (from: string, to: string, status = 200) => {
-    const answer: UrlInfo = { url: from, finalUrl: to, status, headers: {}, contentType: null, contentLength: null, verdict: 'ok' };
+  const judge = (from: string, to: string, redirectStatus?: number) => {
+    const answer: UrlInfo = { url: from, finalUrl: to, status: 200, ...(redirectStatus && { redirectStatus }), headers: {}, contentType: null, contentLength: null, verdict: 'ok' };
     const externalLinks = { enabled: true, results: new Map([[from, answer]]), notChecked: new Set<string>(), linkedFrom: new Map() };
     return run(externalRedirectRule, page(PAGE, `<a href="${from.replaceAll('&', '&amp;')}">x</a>`, { externalLinks }));
   };
@@ -215,6 +215,12 @@ describe('links-external-redirect', () => {
   it('does not offer the visitor\'s language as the new address, and lists where it led', async () => {
     const [from, to] = ['https://www.firefox.com/?utm_source=www.mozilla.org', 'https://www.firefox.com/en-US/?utm_source=www.mozilla.org'];
     expect(await judge(from, to)).toMatchObject({ status: 'pass', details: { redirectedToLanguage: 1, languageRedirects: [{ url: from, finalUrl: to }] } });
+  });
+
+  it('does not offer the page a 303 leads on to as the new address', async () => {
+    const [from, to] = ['https://app.test/templates/consent/use', 'https://app.test/templates/consent'];
+    expect(await judge(from, to, 303)).toMatchObject({ status: 'pass', message: expect.stringContaining('1 answered 303'), details: { answeredSeeOther: 1 } });
+    for (const status of [301, 302, 307, 308, undefined]) expect((await judge(from, to, status)).status).toBe('warn');
   });
 
   it.each([

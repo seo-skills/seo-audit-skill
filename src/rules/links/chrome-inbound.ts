@@ -69,7 +69,7 @@ export const chromeInboundRule = defineRule({
       context,
       warn('links-chrome-inbound', 'Every inbound internal link is in the nav, header, or footer', {
         inbound: edges.length,
-        recommendation: 'Link to this page from body copy on a relevant page, not only from sitewide chrome.',
+        recommendation: 'Link to this page from the text of a relevant page. A list of related pages in a nav element counts as navigation here.',
       })
     );
   },

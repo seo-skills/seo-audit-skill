@@ -32,8 +32,8 @@ export type { RequestPace, UrlFailure, UrlInfo } from '../types.js';
  * does not say whether the URL redirects, so it is asked again.
  */
 export interface StatusCache {
-  get(url: string): { statusCode: number; isValid: boolean; finalUrl?: string } | null;
-  set(url: string, statusCode: number, error?: string, finalUrl?: string): void;
+  get(url: string): { statusCode: number; isValid: boolean; finalUrl?: string; redirectStatus?: number } | null;
+  set(url: string, statusCode: number, error?: string, finalUrl?: string, redirectStatus?: number): void;
 }
 
 export interface UrlServiceOptions {
@@ -532,9 +532,9 @@ export class UrlService implements UrlRequester {
     }
   }
 
-  private writeCache(url: string, { status, finalUrl }: UrlInfo): void {
+  private writeCache(url: string, { status, finalUrl, redirectStatus }: UrlInfo): void {
     try {
-      this.options.cache!.set(url, status, undefined, finalUrl);
+      this.options.cache!.set(url, status, undefined, finalUrl, redirectStatus);
     } catch {
       // Not remembered; the answer itself stands
     }
@@ -559,7 +559,17 @@ export class UrlService implements UrlRequester {
         // and where this run may not ask, an earlier run's answer is not told:
         // the request below is refused, and says so
         if ((verdict === 'ok' || GONE_STATUSES.has(hit.statusCode)) && (await this.mayAsk(url)) && (await this.mayAsk(hit.finalUrl))) {
-          return { url, status: hit.statusCode, headers: {}, contentType: null, contentLength: null, finalUrl: hit.finalUrl, verdict, cached: true };
+          return {
+            url,
+            status: hit.statusCode,
+            headers: {},
+            contentType: null,
+            contentLength: null,
+            finalUrl: hit.finalUrl,
+            ...(hit.redirectStatus !== undefined && { redirectStatus: hit.redirectStatus }),
+            verdict,
+            cached: true,
+          };
         }
       }
     }
@@ -781,6 +791,7 @@ export class UrlService implements UrlRequester {
     const learn = follows && method === 'HEAD' && !request.headers ? this.firstHopsFrom(url) : undefined;
     /** The URL an answer is waited for: what the last redirect led to */
     let waitingFor: string | undefined = url;
+    let redirectStatus: number | undefined;
     const sent = performance.now();
     try {
       const response = await netFetch(
@@ -789,6 +800,7 @@ export class UrlService implements UrlRequester {
         (status, answered) => {
           learn?.(status, answered);
           const target = answered.get('location');
+          if (waitingFor === url && follows && REDIRECTS.has(status) && target !== null) redirectStatus ??= status;
           waitingFor = follows && REDIRECTS.has(status) && target !== null && URL.canParse(target, waitingFor) ? new URL(target, waitingFor).href : undefined;
         }
       );
@@ -805,6 +817,7 @@ export class UrlService implements UrlRequester {
         contentType: kept['content-type'] ?? null,
         contentLength: fullLength(kept),
         finalUrl: response.url || url,
+        ...(redirectStatus !== undefined && { redirectStatus }),
         ...(request.timed && { responseMs }),
         ...(kept['location'] && { location: new URL(kept['location'], url).href }),
         ...(bytes && { bytes }),

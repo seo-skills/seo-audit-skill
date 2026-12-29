@@ -105,6 +105,22 @@ function repeatedLabels($: CheerioAPI): Set<AnyNode> {
   return labels;
 }
 
+/**
+ * The hidden explanations a glossary writes beside every use of a term, all but
+ * the first: a reader opens one at a time. Any other text kept under `hidden` counts.
+ */
+function repeatedDescriptions($: CheerioAPI): Element[] {
+  const described = new Set($('[aria-describedby]').toArray().flatMap((el) => ($(el).attr('aria-describedby') ?? '').split(/\s+/)));
+  const seen = new Set<string>();
+  return ($('[hidden][id]').toArray() as Element[]).filter((el) => {
+    if (!described.has(el.attribs.id)) return false;
+    const text = wording($(el).text());
+    if (seen.has(text)) return true;
+    seen.add(text);
+    return false;
+  });
+}
+
 /** A block this long is text, a shorter one a label */
 const TEXT_BLOCK_WORDS = 15;
 
@@ -172,7 +188,7 @@ export const keywordStuffingRule = defineRule({
     const listing = listsOtherPages($, finalUrlOf(context), true);
     const cards = teaserCards($, finalUrlOf(context));
     const plain = (text: string): string => stripUrls(text).replace(DATE_LINE, ' ').replace(DURATION, ' ');
-    const besides = listing ? [] : [...repeatedLabels($), ...cards];
+    const besides = listing ? [] : [...repeatedLabels($), ...repeatedDescriptions($), ...cards];
     const allWords = tokenize(plain(listing ? textAboutTheList($, cards) : mainContentWithout($, NOT_WRITING, besides)));
 
     // The stopword list and the density thresholds are English: on another

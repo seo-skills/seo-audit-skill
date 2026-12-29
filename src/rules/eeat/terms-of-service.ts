@@ -238,6 +238,25 @@ function detectLocation($: CheerioAPI, el: Element): string {
 /** Words of the text of a button: "Sign Up", "Sign Up for free" */
 const BUTTON_WORDS = 5;
 
+/** This many links to parts of the page in one box are its table of contents */
+const CONTENTS_LINKS = 3;
+
+/**
+ * Whether a link is an entry of the page's table of contents: "Create Account"
+ * there is a step of the guide, not a button. It leads to a heading; where a
+ * script writes the text, the heading is not in the HTML, and the link stands
+ * among others whose `#check-inbox` is their own "Check Inbox".
+ */
+function isContentsEntry($: CheerioAPI, el: Element): boolean {
+  const fragmentOf = (link: Element): string => ($(link).attr('href') ?? '').replace(/^(?!#).*/, '').slice(1);
+  const id = fragmentOf(el);
+  if (id === '') return false;
+  const target = $('[id]').filter((_, part) => part.attribs.id === id);
+  if (target.length > 0) return target.closest('h1, h2, h3, h4, h5, h6').length > 0;
+  const spelled = (link: Element): boolean => fragmentOf(link) !== '' && fragmentOf(link) === $(link).text().trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-');
+  return spelled(el) && $(el).closest('ul, ol, nav, div').find('a[href^="#"]').toArray().filter(spelled).length >= CONTENTS_LINKS;
+}
+
 /** The classes a blog system gives a post by its categories and tags: `tag-peer-review` */
 const TERM_CLASS = /^(?:tag|category)-/i;
 
@@ -280,7 +299,7 @@ function detectSiteType($: CheerioAPI): string | null {
     has('login', 'signup', 'register') ||
     $(
       'form[action*="login"], form[action*="signup"], form[action*="register"], button:contains("Sign Up"), button:contains("Log In"), a:contains("Sign Up"), a:contains("Create Account")'
-    ).toArray().some((el) => el.type === 'tag' && !subscribes(el) && !isLongLink(el))
+    ).toArray().some((el) => el.type === 'tag' && !subscribes(el) && !isLongLink(el) && !isContentsEntry($, el))
   ) {
     return 'SaaS/membership';
   }

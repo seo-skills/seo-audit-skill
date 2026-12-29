@@ -187,8 +187,8 @@ describe('LinkCache', () => {
 
     it('keeps final URLs from then on, also for a second connection', () => {
       const second = new LinkCache({ dbPath: testDbPath });
-      cache.set('https://a.com', 200, undefined, 'https://a.com/new');
-      expect(second.get('https://a.com')).toMatchObject({ statusCode: 200, finalUrl: 'https://a.com/new' });
+      cache.set('https://a.com', 200, undefined, 'https://a.com/new', 303);
+      expect(second.get('https://a.com')).toMatchObject({ statusCode: 200, finalUrl: 'https://a.com/new', redirectStatus: 303 });
       second.close();
     });
 

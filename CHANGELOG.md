@@ -2486,6 +2486,9 @@ scoring model stays 11.
 - `images-oversized-delivery` no longer counts an image among those "served at about the size"
   when it has more pixels than the page needs and the server gave no `Content-Length`. The
   message says so, and with no other image to judge the rule is not measured.
+- `schema-required-fields`: an app with only its rating and review missing was reported as
+  missing a required field. The message now says that its required fields are there and that
+  it is not eligible for Google's rich result without a real rating or review.
 
 ### Security
 

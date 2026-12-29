@@ -2478,6 +2478,14 @@ scoring model stays 11.
 - `js-failed-requests` says what each kind of failure costs the page. The impact named a
   missing script and stylesheet whichever had failed, and said nothing of a refusal by the
   page's own policy.
+- `images-oversized-delivery` **says how many images it did not judge.** Lazy images the
+  render never scrolled to have not loaded, and a page with 7 of 24 images loaded passed as
+  if all had been checked. A single-page audit now reads the size of the first 20 such files
+  from the start of each, one request a file at most, and judges them; a crawl makes no
+  request and counts them. When no image had loaded the rule is not measured.
+- `images-oversized-delivery` no longer counts an image among those "served at about the size"
+  when it has more pixels than the page needs and the server gave no `Content-Length`. The
+  message says so, and with no other image to judge the rule is not measured.
 
 ### Security
 

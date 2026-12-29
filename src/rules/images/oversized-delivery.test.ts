@@ -2,7 +2,7 @@
  * Image delivery sizing: the rule's arithmetic on probe results, and the
  * probe itself in a real browser.
  */
-import { describe, it, expect, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { existsSync } from 'node:fs';
@@ -13,7 +13,8 @@ import { oversizedDeliveryRule } from './oversized-delivery.js';
 import { Auditor } from '../../audit/auditor.js';
 import { UrlService, type StatusCache } from '../../net/url-service.js';
 import { checkImages } from '../../site/image-checks.js';
-import type { AssetInfo } from '../../types.js';
+import type { AssetInfo, SiteContext } from '../../types.js';
+import { avif, jpeg, png } from '../social/image-fixtures.js';
 
 const asset = (url: string, bytes: number) => ({ url, resourceType: 'image', headers: { 'content-length': String(bytes) } }) as unknown as AssetInfo;
 
@@ -112,6 +113,98 @@ describe('images-oversized-delivery', () => {
     }
   });
 
+  describe('images the render had not loaded', () => {
+    const shown = { src: 'https://example.com/top.jpg', naturalWidth: 400, naturalHeight: 400, width: 200, height: 200 };
+    const box = { width: 112, height: 63 };
+    const at = (name: string) => `https://example.com/${name}`;
+
+    /** Runs the rule on a page with one loaded image, answering for the files of the others */
+    async function judge(notLoaded: Array<{ src?: string; width: number; height: number }>, files: Record<string, Uint8Array<ArrayBuffer>> = {}, { inCrawl = false, images = [shown], saysLength = true } = {}) {
+      const gets: string[] = [];
+      vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: RequestInit) => {
+        const file = files[new URL(String(input)).pathname.slice(1)];
+        if (init?.method === 'GET') gets.push(String(input));
+        if (!file) return new Response(null, { status: 404 });
+        const headers = { ...(saysLength && { 'content-length': String(150 * 1024) }), 'content-type': 'image/png' };
+        return new Response(init?.method === 'GET' ? file : null, { status: 200, headers });
+      }));
+      try {
+        const context = page([], [asset(shown.src, 80 * 1024)]);
+        context.probes = { imageSizing: { images, notLoaded, notLoadedCount: notLoaded.length } };
+        context.urls = new UrlService({ siteUrl: 'https://example.com/' });
+        if (inCrawl) context.site = {} as SiteContext;
+        return { result: await oversizedDeliveryRule.run(context), gets };
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    }
+
+    it('are judged on one page by the size in the header of their file, for one request each', async () => {
+      const lazy = { src: at('lazy.png'), ...box };
+      const { result, gets } = await judge([lazy, lazy, { src: at('photo.jpg'), ...box }], { 'lazy.png': png(1200, 675), 'photo.jpg': jpeg(224, 126) });
+      expect(result.status).toBe('warn');
+      expect(result.details).toMatchObject({ imagesChecked: 3, notLoadedCount: 3, notLoadedNotJudged: 0, oversizedCount: 1, oversized: [{ url: lazy.src, natural: '1200×675', displayed: '112×63' }] });
+      expect(result.message).not.toContain('not judged');
+      expect(gets.sort()).toEqual([lazy.src, at('photo.jpg')]);
+    });
+
+    it('are said not to be judged when their file, their box or their size is not known', async () => {
+      const { result, gets } = await judge([box, { src: at('unsized.png'), width: 0, height: 0 }, { src: at('new.avif'), ...box }, { src: at('gone.png'), ...box }], { 'new.avif': avif() });
+      expect(result.status).toBe('pass');
+      expect(result.message).toBe('1 image is served at about the size it is shown; 4 images had not loaded when the page was read and were not judged');
+      expect(result.details).toMatchObject({ imagesChecked: 1, notLoadedCount: 4, notLoadedNotJudged: 4 });
+      expect(gets.sort()).toEqual([at('gone.png'), at('new.avif')]);
+    });
+
+    it('are weighed by the file itself when the server gives no length', async () => {
+      const file = new Uint8Array(30 * 1024);
+      file.set(png(1200, 675));
+      const { result } = await judge([{ src: at('lazy.png'), ...box }], { 'lazy.png': file }, { saysLength: false });
+      expect(result.status).toBe('warn');
+      expect(result.details).toMatchObject({ oversizedCount: 1, oversized: [{ url: at('lazy.png'), bytes: 30 * 1024 }] });
+    });
+
+    it('cost a crawl no request, and are counted there', async () => {
+      const { result, gets } = await judge([{ src: at('lazy.png'), ...box }], { 'lazy.png': png(1200, 675) }, { inCrawl: true });
+      expect(result.message).toContain('1 image had not loaded when the page was read and was not judged');
+      expect(gets).toEqual([]);
+    });
+
+    it('are asked for up to 20 files a page', async () => {
+      const many = Array.from({ length: 25 }, (_, i) => ({ src: at(`${i}.png`), ...box }));
+      const { result, gets } = await judge(many, Object.fromEntries(many.map((_, i) => [`${i}.png`, png(1200, 675)])));
+      expect(gets).toHaveLength(20);
+      expect(result.details).toMatchObject({ oversizedCount: 20, notLoadedNotJudged: 5 });
+    });
+
+    it('get the pixels a side that follows the file needs', async () => {
+      // 112 px wide with height auto: a tall file is shown 112x224, sharp at 224x448
+      const { result } = await judge([{ src: at('tall.png'), ...box }], { 'tall.png': png(224, 448) });
+      expect(result.status).toBe('pass');
+      // A JPEG may be shown on its side, which its size does not say
+      const turned = await judge([{ src: at('turned.jpg'), width: 126, height: 224 }], { 'turned.jpg': jpeg(448, 252) });
+      expect(turned.result.status).toBe('pass');
+    });
+
+    it('make no pass of a page where nothing had loaded', async () => {
+      const { result } = await judge([box, box], {}, { images: [] });
+      expect(result).toMatchObject({ status: 'not-measured', reason: 'could-not-verify', message: 'None of the 2 images on this page had loaded when it was read' });
+    });
+  });
+
+  it('does not say that a larger image is about the right size when the server gives no length', async () => {
+    const big = { src: 'https://example.com/big.jpg', naturalWidth: 2000, naturalHeight: 2000, width: 200, height: 200 };
+    const fits = { src: 'https://example.com/fits.jpg', naturalWidth: 400, naturalHeight: 400, width: 200, height: 200 };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 200 })));
+    try {
+      const note = '1 image has more pixels than the page needs, but the server did not say how large the file is';
+      expect(await oversizedDeliveryRule.run(page([big, fits]))).toMatchObject({ status: 'pass', message: `1 image is served at about the size it is shown; ${note}`, details: { sizeUnknown: 1 } });
+      expect(await oversizedDeliveryRule.run(page([big]))).toMatchObject({ status: 'not-measured', reason: 'could-not-verify', message: `No image could be judged; ${note}` });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('is not measured when the probe did not run', async () => {
     const context = page([]);
     delete context.probes;
@@ -159,13 +252,27 @@ describe.skipIf(!hasChromium)('images-oversized-delivery in a real browser', () 
     if (req.url === '/big.png') return void res.writeHead(200, { 'content-type': 'image/png', 'content-length': big.length }).end(big);
     if (req.url === '/right.png') return void res.writeHead(200, { 'content-type': 'image/png', 'content-length': right.length }).end(right);
     res.writeHead(200, { 'content-type': 'text/html' });
+    if (req.url === '/lazy') {
+      const attributes = 'loading="lazy" width="200" height="100" alt="far"';
+      return void res.end(`<!doctype html><html lang="en"><head><title>Lazy</title></head><body><img src="/right.png" width="200" height="100" alt="right">
+        <div style="height:20000px"></div><img src="/big.png" style="max-width:100%;height:auto" ${attributes}><img src="/big.png" srcset="/big.png 2x" ${attributes}>
+        <div style="display:none"><img src="/big.png" ${attributes}></div></body></html>`);
+    }
     res.end(`<!doctype html><html lang="en"><head><title>Sizing</title></head><body>
       <img src="/big.png" width="200" height="100" alt="big"><img src="/right.png" width="200" height="100" alt="right"></body></html>`);
   });
   afterAll(() => server.close());
 
+  beforeAll(() => new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve)));
+
+  it('judges a lazy image the render never loaded, and counts one it cannot', async () => {
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const result = await new Auditor({ measureCwv: true, categories: ['images'] }).audit(`${base}/lazy`);
+    const finding = result.categoryResults[0].results.find((r) => r.ruleId === 'images-oversized-delivery')!;
+    expect(finding.details).toMatchObject({ notLoadedCount: 2, notLoadedNotJudged: 1, oversized: [{ url: `${base}/big.png`, natural: '2000×1000', displayed: '200×100' }] });
+  }, 60_000);
+
   it('flags the 2000 px image shown at 200 px and not the one sized for its box', async () => {
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     const result = await new Auditor({ measureCwv: true, categories: ['images'] }).audit(`${base}/`);
     const finding = result.categoryResults[0].results.find((r) => r.ruleId === 'images-oversized-delivery')!;

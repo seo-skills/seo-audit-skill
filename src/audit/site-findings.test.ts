@@ -34,7 +34,7 @@ const ABOUT_THE_PAGE: Record<string, readonly string[]> = {
     'links-inbound-all-nofollow', 'links-inbound-anchor-text', 'links-inbound-low-quality', 'links-inbound-mixed-follow', 'links-orphan-pages', 'links-redirect-chains', 'links-unreachable-pages', 'links-weak-inbound',
   ],
   'the images and scripts of the page': [
-    'crawl-blocked-images', 'images-broken', 'images-modern-format', 'images-responsive', 'images-size', 'js-blocked-resources', 'js-failed-requests', 'social-og-image-reachable',
+    'crawl-blocked-images', 'images-broken', 'images-modern-format', 'images-oversized-delivery', 'images-responsive', 'images-size', 'js-blocked-resources', 'js-failed-requests', 'social-og-image-reachable',
   ],
   "the page's directives against robots.txt": ['crawl-indexability-conflict'],
   'the address of the page: its own Markdown, AMP or mobile version, and its redirects': ['geo-markdown-page', 'mobile-separate-urls', 'redirect-broken', 'redirect-type', 'technical-amp-pairing'],

@@ -15,11 +15,14 @@ const NAVIGATION_PATTERNS = [
   'document.location',
 ];
 
+/** Loads the page the visitor is on again: there is no other address to link */
+const RELOADS = /(?:window\s*\.\s*|document\s*\.\s*)?location\s*\.\s*reload\s*\([^)]*\)/g;
+
 /**
  * Tests whether an onclick attribute value contains navigation logic.
  */
 function containsNavigation(onclick: string): boolean {
-  const lower = onclick.toLowerCase();
+  const lower = onclick.toLowerCase().replace(RELOADS, '');
   return NAVIGATION_PATTERNS.some((pattern) => lower.includes(pattern));
 }
 

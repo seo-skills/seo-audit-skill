@@ -5,7 +5,7 @@ import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isVisitorUrl } from '../visitor-url.js';
 import { asFarAsRead } from './partial-crawl.js';
 import { linkedByDesign, sendsOn } from './linked-by-design.js';
-import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
+import { getInboundEdges, linkingPages, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
 import { counted } from '../count.js';
 
 /**
@@ -13,7 +13,8 @@ import { counted } from '../count.js';
  *
  * A footer link on every page looks like many inbound links and carries
  * little of the signal of a link in the body. The rule warns when every
- * recorded inbound edge was in nav, header, or footer.
+ * recorded inbound edge was in nav, header, or footer. A link to an
+ * address that redirects to the page is enough to pass.
  */
 export const chromeInboundRule = defineRule({
   id: 'links-chrome-inbound',
@@ -63,6 +64,17 @@ export const chromeInboundRule = defineRule({
         editorial: editorial.length,
         inbound: edges.length,
       });
+    }
+
+    // A link to an address that redirects here leads a visitor here too. It is
+    // not among `inbound`, which counts what `seomator links` lists
+    const redirected = [...linkingPages(context.site!, context.url).values()].flat().filter((edge) => edge.chrome === false);
+    if (redirected.length > 0) {
+      return pass(
+        'links-chrome-inbound',
+        `${counted(redirected.length, 'link sits', 'links sit')} outside site chrome and ${redirected.length === 1 ? 'leads' : 'lead'} here through a redirect`,
+        { editorial: 0, editorialThroughRedirects: redirected.length, inbound: edges.length }
+      );
     }
 
     return asFarAsRead(

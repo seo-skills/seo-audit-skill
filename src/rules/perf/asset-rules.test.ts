@@ -82,6 +82,38 @@ describe('perf-asset-cache-policy', () => {
     }
   });
 
+  it('judges a file named by a content hash that is checked with the server on every use', async () => {
+    const hashed = 'https://example.com/assets/Brand-Bbl3T5xM.js';
+    for (const cacheControl of ['public, max-age=0, must-revalidate', 'no-cache']) {
+      const result = await assetCachePolicyRule.run(
+        createContext([
+          createAsset({ url: hashed, headers: { 'cache-control': cacheControl, etag: '"abc"' } }),
+          createAsset({ headers: { 'cache-control': cacheControl } }),
+        ])
+      );
+      expect(result.status, cacheControl).toBe('warn');
+      expect(result.details).toMatchObject({ uncachedCount: 1, optedOutCount: 1, hashedRevalidatedCount: 1, offenders: [hashed] });
+      expect(result.message).toContain('1 of 1 static asset ');
+      expect(result.message).toContain('1 of them has a content hash in the name');
+      expect(result.message).toContain('max-age=31536000, immutable');
+      expect(result.message).toContain('; 1 sent with no-cache');
+    }
+  });
+
+  it('leaves a hashed file alone when it is private, not stored, or already kept long', async () => {
+    const url = 'https://example.com/assets/Brand-Bbl3T5xM.js';
+    for (const [cacheControl, optedOutCount] of [
+      ['private, max-age=0, must-revalidate', 1],
+      ['no-store, no-cache, must-revalidate', 1],
+      ['public, max-age=31536000, must-revalidate', 0],
+    ] as const) {
+      const result = await assetCachePolicyRule.run(createContext([createAsset({ url, headers: { 'cache-control': cacheControl } })]));
+      expect(result.status, cacheControl).toBe('pass');
+      expect(result.details?.optedOutCount, cacheControl).toBe(optedOutCount);
+      expect(result.details).not.toHaveProperty('hashedRevalidatedCount');
+    }
+  });
+
   it('judges audio and video files too', async () => {
     const result = await assetCachePolicyRule.run(
       createContext([createAsset({ url: 'https://example.com/intro.mp4', resourceType: 'media', headers: {} })])

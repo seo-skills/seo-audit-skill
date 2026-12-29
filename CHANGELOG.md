@@ -2460,6 +2460,13 @@ scoring model stays 11.
   file missing on a few pages stay as they were. Of four live sites it changed one: 86 of 88
   pages went from a warning to a failure, JavaScript Rendering from 97 to 94, and the overall
   score, 96, did not move.
+- `perf-asset-cache-policy` **judges a file named by a hash of its content.** Sent with
+  `no-cache` or `must-revalidate`, such a file (`app-Bbl3T5xM.js`) was left out as a choice
+  made on purpose, although it can never change under its name. It is now listed when it
+  cannot be reused for 30 days, with a year and `immutable` as the advice. Files without a
+  hash, and files sent with `no-store` or `private`, are left alone as before. On the 28,661
+  file names found in the pages of fourteen live sites no word, date, version or size was
+  taken for a hash.
 
 ### Security
 

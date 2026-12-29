@@ -1,3 +1,4 @@
+import { hasContentHash } from './content-hash.js';
 import type { AssetInfo, ResourceFlag, ResourceLedger, ResourceTypeTotals, StoredFlaggedResource, StoredPageResources, StoredResources } from '../types.js';
 
 /**
@@ -173,10 +174,22 @@ export function cacheLifetimeSeconds(asset: AssetInfo, now: number = Date.now())
  * no-cache, must-revalidate, no-store)", and its code skips `private` too;
  * web.dev recommends `no-cache` for files that must be revalidated before
  * every use. Such a file is a choice, not a missing lifetime.
+ *
+ * Asking on every use is no choice for a file named by a hash of its content:
+ * the answer is always that nothing changed, because a changed file has
+ * another name. `no-cache` and `must-revalidate` do not take such a file out.
+ * `no-store` and `private` say who may keep it, which a name cannot answer.
  */
 export function optsOutOfLongCaching(asset: AssetInfo): boolean {
   const cacheControl = asset.headers['cache-control'] ?? '';
-  return ['no-cache', 'no-store', 'must-revalidate', 'private'].some((name) => hasDirective(cacheControl, name));
+  if (['no-store', 'private'].some((name) => hasDirective(cacheControl, name))) return true;
+  return revalidatesEveryUse(asset) && !hasContentHash(asset.url);
+}
+
+/** Whether the response says `no-cache` or `must-revalidate` */
+export function revalidatesEveryUse(asset: AssetInfo): boolean {
+  const cacheControl = asset.headers['cache-control'] ?? '';
+  return ['no-cache', 'must-revalidate'].some((name) => hasDirective(cacheControl, name));
 }
 
 /**

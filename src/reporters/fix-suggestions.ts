@@ -72,7 +72,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'perf-page-weight': 'Move inline scripts, styles and embedded data out of the HTML, or split a very long page',
   'perf-js-file-size': 'Move large inline scripts into files the browser can cache. Data a framework sends with the page (React Server Components, React Router loaders) cannot move: pass fewer fields to client components and return fewer from loaders',
   'perf-video-for-animations': 'Replace large animated GIFs with MP4/WebM video for 80-90% smaller file sizes',
-  'perf-asset-cache-policy': 'Set Cache-Control max-age (or an Expires date) of at least 30 days on static assets (CSS, JS, images, fonts, media), a year with immutable for content-hashed URLs; send no-cache for a file that must be checked on every visit',
+  'perf-asset-cache-policy': 'Set Cache-Control max-age (or an Expires date) of at least 30 days on static assets (CSS, JS, images, fonts, media), a year with immutable (max-age=31536000, immutable) for files with a content hash in the name, which need no no-cache or must-revalidate; send no-cache for a file that keeps its name and must be checked on every visit',
   'perf-asset-compression': 'Serve text assets over 2KB (CSS, JS, JSON, SVG) with gzip or Brotli compression',
   'perf-image-encoding': 'Replace BMP/TIFF images with WebP or AVIF; compress images transferred at over 100KB',
   'perf-legacy-javascript': 'Drop legacy polyfills and ES5 transpiler runtimes modern browsers do not need; ship modern syntax',

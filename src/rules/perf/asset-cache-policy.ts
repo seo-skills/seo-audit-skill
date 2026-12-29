@@ -7,6 +7,7 @@ import {
   hasShortCacheLifetime,
   MIN_CACHE_LIFETIME_SECONDS,
   optsOutOfLongCaching,
+  revalidatesEveryUse,
 } from '../../site/resources.js';
 import { agree, counted, every } from '../count.js';
 
@@ -22,6 +23,7 @@ const THRESHOLDS = {
 function lifetimeLabel(asset: AssetInfo, seconds: number): string {
   if (seconds < 0) return 'no cache lifetime';
   const cacheControl = asset.headers['cache-control'] ?? '';
+  if (/(?:^|,)\s*no-cache/i.test(cacheControl)) return 'no-cache';
   if (/max-age/i.test(cacheControl)) return `max-age=${seconds}s`;
   return `expires after ${seconds}s`;
 }
@@ -34,14 +36,16 @@ function lifetimeLabel(asset: AssetInfo, seconds: number): string {
  * browser's heuristic, which MDN describes as about a tenth of the time since
  * Last-Modified, so repeat visits may ask for it again. A file sent with
  * no-cache, no-store, must-revalidate or private has opted out on purpose and
- * is not judged. Only assets observed during a rendered page load can be
+ * is not judged, unless no-cache or must-revalidate is all it says and its name
+ * carries a content hash: that file never changes, so asking for it again
+ * gains nothing (`optsOutOfLongCaching`). Only assets observed during a rendered page load can be
  * checked, so the rule is not measured without render data.
  */
 export const assetCachePolicyRule = defineRule({
   id: 'perf-asset-cache-policy',
   name: 'Static Asset Cache Policy',
   description:
-    'Checks that static assets (CSS, JS, images, fonts, media) can be reused from cache for at least 30 days (Cache-Control max-age, or Expires); files that opt out with no-cache, no-store, must-revalidate or private are not judged',
+    'Checks that static assets (CSS, JS, images, fonts, media) can be reused from cache for at least 30 days (Cache-Control max-age, or Expires); files that opt out with no-cache, no-store, must-revalidate or private are not judged, except files named by a content hash that are only sent with no-cache or must-revalidate',
   category: 'perf',
   weight: 6,
   requiresRender: true,
@@ -68,15 +72,19 @@ export const assetCachePolicyRule = defineRule({
       .filter((a) => hasShortCacheLifetime(a, now))
       .map((a) => {
         const maxAge = cacheLifetimeSeconds(a, now);
-        return { url: a.url, maxAge, label: lifetimeLabel(a, maxAge) };
+        return { url: a.url, maxAge, label: lifetimeLabel(a, maxAge), hashed: revalidatesEveryUse(a) };
       })
       // Worst first: no lifetime at all, then the shortest
       .sort((a, b) => a.maxAge - b.maxAge);
+
+    // Only a file named by a content hash is judged although it revalidates
+    const hashed = offenders.filter((o) => o.hashed).length;
 
     const details: Record<string, unknown> = {
       staticAssetCount: staticAssets.length,
       uncachedCount: offenders.length,
       optedOutCount: optedOut.length,
+      ...(hashed > 0 && { hashedRevalidatedCount: hashed }),
       thresholds: THRESHOLDS,
     };
 
@@ -90,9 +98,13 @@ export const assetCachePolicyRule = defineRule({
     if (offenders.length > 0) {
       const listed = offenders.slice(0, THRESHOLDS.maxListed).map((o) => `${o.url} (${o.label})`);
       const suffix = offenders.length > THRESHOLDS.maxListed ? `, and ${offenders.length - THRESHOLDS.maxListed} more` : '';
+      const hashedNote =
+        hashed > 0
+          ? `; ${hashed} of them ${agree(hashed, 'has', 'have')} a content hash in the name and ${agree(hashed, 'is', 'are')} still checked with the server on every use: send max-age=31536000, immutable`
+          : '';
       return warn(
         'perf-asset-cache-policy',
-        `${offenders.length} of ${counted(judged, 'static asset')} can be reused from cache for less than ${THRESHOLDS.minMaxAgeSeconds / DAY_SECONDS} days: ${listed.join(', ')}${suffix}${optedOutNote}`,
+        `${offenders.length} of ${counted(judged, 'static asset')} can be reused from cache for less than ${THRESHOLDS.minMaxAgeSeconds / DAY_SECONDS} days: ${listed.join(', ')}${suffix}${hashedNote}${optedOutNote}`,
         { ...details, offenders: offenders.map((o) => o.url) }
       );
     }

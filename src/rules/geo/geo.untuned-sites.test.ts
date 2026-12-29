@@ -92,6 +92,14 @@ describe("files the page's Link header names", () => {
 });
 
 describe('geo-llms-txt', () => {
+  it('warns when the file a Link header names is not there', async () => {
+    answers.clear();
+    const named = page('<base href="https://example.com/else/"><p>Text</p>', { headers: { link: '<llms.txt>; rel="llms-txt"' }, url: 'https://example.com/docs/a' });
+    answers.set('https://example.com/docs/llms.txt', { status: 404, contentType: 'text/plain', body: '' });
+    expect(await llmsTxtRule.run(named)).toMatchObject({ status: 'warn', message: expect.stringContaining('https://example.com/docs/llms.txt, which answers 404') });
+    answers.set('https://example.com/docs/llms.txt', { status: 200, contentType: 'text/plain', body: '# Docs' });
+    expect((await llmsTxtRule.run(named)).status).toBe('pass');
+  });
   const link = page('<a href="/llms.txt">llms.txt</a>');
   it('warns when the file the page links to is the HTML of the app', async () => {
     answers.set('https://example.com/llms.txt', { status: 200, contentType: 'text/html', body: '<!doctype html>' });

@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { siteOriginOf } from '../../crawler/robots.js';
-import { baseUrlOf } from '../../crawler/url-filter.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 import { looksLikeHtml, probeOnce } from './probe.js';
 import { counted } from '../count.js';
 import { linkHeaderLinks } from '../../pages/indexability.js';
@@ -47,10 +47,10 @@ export const llmsTxtRule = defineRule({
     const references: string[] = [];
     /** Where the references lead */
     const targets: string[] = [];
-    const refer = (href: string, as: string): void => {
+    const refer = (href: string, as: string, base = baseUrlOf(context)): void => {
       references.push(as);
       try {
-        targets.push(new URL(href, baseUrlOf(context)).href);
+        targets.push(new URL(href, base).href);
       } catch {
         // An address that does not parse leads nowhere
       }
@@ -101,7 +101,8 @@ export const llmsTxtRule = defineRule({
     });
 
     const inHeader = linkHeaderLinks(context.headers['link']).filter(({ params }) => /(?:^|\s)llms(?:-full)?(?:-txt)?(?:\s|$)/i.test(params['rel'] ?? ''));
-    for (const { target, params } of inHeader) references.push(`Link: <${target}>; rel="${params['rel']}"`);
+    // A header is not part of the document: <base> does not move its addresses
+    for (const { target, params } of inHeader) refer(target, `Link: <${target}>; rel="${params['rel']}"`, finalUrlOf(context));
 
     const details: Record<string, unknown> = {
       references,
@@ -119,7 +120,7 @@ export const llmsTxtRule = defineRule({
         return warn(
           'geo-llms-txt',
           `The page references ${target}, which ${answer.status >= 400 ? `answers ${answer.status}` : 'answers with an HTML page instead of the file'}`,
-          { ...details, recommendation: 'Publish the file at the address the page links to, as text or Markdown, or remove the link' }
+          { ...details, recommendation: 'Publish the file at the address the page names, as text or Markdown, or remove the reference' }
         );
       }
       return pass(

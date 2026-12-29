@@ -2768,6 +2768,13 @@ scoring model stays 11.
   left out, also when only a cloak says so, and with a render a window closed there is not reported.
   One whose state starts open, or that the render shows open, is still reported. On one live site
   9 pages failed for 61 closed windows; none does now.
+- `content-hidden-text` reported text that the page shows: a list under `x-show`, `v-show` or
+  `ng-show` that a button brings up, and the boxes of which a script shows the one that fits the
+  visitor, such as a download for each system. The first is left out when another control names the
+  same state, the second when boxes of the same build stand side by side and one of about the same
+  length is in view. A condition nothing changes, a single hidden block and hidden text much longer
+  than the one in view are still reported. The advice no longer says to remove text that a script
+  shows. On 23 stored crawls 3 of 38 findings went, all three wrong.
 
 ### Security
 

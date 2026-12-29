@@ -2703,9 +2703,10 @@ scoring model stays 11.
 - `a11y-aria-required` leaves out widgets the markup keeps off the page, such as the empty result
   list of a closed search `<dialog>` (74 recorded pages without a render), and `a11y-button-name`
   accepts the name a `<label>` gives a `<button>` (17 pages).
-- `a11y-redundant-alt` also sees an alt that repeats the link beside the image in one list item (58
-  recorded pages, 55 of them with 37 images each). The `a11y-axe-*` rules said that the HTML checks
-  cover such a finding even where they had passed; they now say that they look for it too.
+- `a11y-redundant-alt` also sees an alt that repeats the link beside the image in one list item (55
+  recorded pages with 37 images each), and leaves out a link or button that its `aria-label` names.
+  The `a11y-axe-*` rules said that the HTML checks cover such a finding even where they had passed;
+  they now say that they look for it too.
 - `a11y-skip-link` counts every stop of the Tab key before the content, not links alone: 196 pages
   with some 30 menu buttons and links had passed as simple. For a skip link that is there and
   skips nothing, the advice is to correct it, not to add one.

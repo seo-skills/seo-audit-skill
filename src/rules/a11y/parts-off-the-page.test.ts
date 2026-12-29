@@ -68,6 +68,8 @@ describe('an alt beside the link that says the same', () => {
     ['in a list item', '<ul><li><span><img src="/i.png" alt="Graph Maker"></span><a href="/graph">Graph Maker</a></li></ul>', 'warn'],
     ['in a list item with more to say', '<ul><li><img src="/i.png" alt="Graph Maker"><a href="/graph">Graph Maker</a> draws a line</li></ul>', 'pass'],
     ['as the only name of a link of its own', '<ul><li><a href="/graph"><img src="/i.png" alt="Graph Maker"></a><a href="/graph">Graph Maker</a></li></ul>', 'pass'],
+    ['in a button with a label of its own', '<button aria-label="Country code: US"><img src="/us.svg" alt="US"><span>US</span></button>', 'pass'],
+    ['in a button without one', '<button><img src="/us.svg" alt="US"><span>US</span></button>', 'warn'],
     ['as the only name of a button', '<ul><li><button><img src="/i.png" alt="Graph Maker"></button> Graph Maker</li></ul>', 'pass'],
   ])('%s', async (_what, html, status) => {
     expect((await run(redundantAltRule, html)).status).toBe(status);

@@ -1416,7 +1416,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Remove global ARIA attributes and focusability from elements with `role="none"`/`"presentation"`.
 
 #### a11y-redundant-alt
-- **What it checks:** An alt that repeats the whole text of the link, button, `<figure>` or list item around the image. An image that is alone in a link or button names it, so its alt stays.
+- **What it checks:** An alt that repeats the whole text of the link, button, `<figure>` or list item around the image. An image that is alone in a link or button names it, so its alt stays. A link or button with an `aria-label` is read by that label alone and is left out.
 - **Fix:** Use `alt=""` when the image sits beside text that already says the same thing.
 
 #### a11y-svg-img-alt

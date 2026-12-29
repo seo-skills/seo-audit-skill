@@ -65,7 +65,8 @@ function analyse(site: SiteContext, sitemapUrls: string[]): OrphanAnalysis {
 /**
  * Rule: Sitemap Orphan URLs
  *
- * Detects sitemap URLs that are not linked from any crawled page.
+ * Detects sitemap URLs that no page reached by links links to. A page the crawl
+ * knows from the sitemap or an hreflang link alone may well link to one.
  * Orphan URLs in a sitemap may indicate pages that lack internal linking,
  * which reduces their discoverability and crawl priority.
  *
@@ -75,7 +76,7 @@ function analyse(site: SiteContext, sitemapUrls: string[]): OrphanAnalysis {
 export const sitemapOrphanUrlsRule = defineRule({
   id: 'crawl-sitemap-orphan-urls',
   name: 'Sitemap Orphan URLs',
-  description: 'Checks if sitemap contains URLs not linked from any crawled page',
+  description: 'Checks if sitemap contains URLs that no page reached by links from the start page links to',
   category: 'crawl',
   weight: 7,
   run: async (context: AuditContext) => {
@@ -134,7 +135,7 @@ export const sitemapOrphanUrlsRule = defineRule({
       const orphanPercent = ((orphanUrls.length / sitemapCount) * 100).toFixed(1);
       return warn(
         'crawl-sitemap-orphan-urls',
-        `${counted(orphanUrls.length, 'sitemap URL')} (${orphanPercent}%) ${orphanUrls.length === 1 ? 'is' : 'are'} not linked from any crawled page` +
+        `${counted(orphanUrls.length, 'sitemap URL')} (${orphanPercent}%) ${orphanUrls.length === 1 ? 'is' : 'are'} not linked from any page that links from the start page lead to` +
           (partial ? `; the sitemap was read in part (${partial}), so there may be more` : ''),
         {
           ...details,

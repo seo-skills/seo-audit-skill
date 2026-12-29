@@ -63,6 +63,26 @@ describe('a status check that follows redirects', () => {
     expect(asked.length).toBe(before);
   });
 
+  it.each([['/a', 301], ['/nohead', 307], ['/gone', 308], ['/end', undefined]])('says what %s itself answered, not what the hops after it did', async (path, redirectStatus) => {
+    const { origin, run } = await site();
+    const info = await run(() => new UrlService({ siteUrl: origin }).status(origin + path));
+    expect(info.redirectStatus).toBe(redirectStatus);
+  });
+
+  it('keeps that answer in the link cache, for the next run', async () => {
+    const { origin, asked, run } = await site();
+    const rows = new Map<string, { statusCode: number; isValid: boolean; finalUrl?: string; redirectStatus?: number }>();
+    const cache = {
+      get: (url: string) => rows.get(url) ?? null,
+      set: (url: string, statusCode: number, _error?: string, finalUrl?: string, redirectStatus?: number) => void rows.set(url, { statusCode, isValid: true, finalUrl, redirectStatus }),
+    };
+    const status = () => run(() => new UrlService({ siteUrl: 'https://example.com', cache }).status(`${origin}/a`));
+    await status();
+    const before = asked.length;
+    expect(await status()).toMatchObject({ cached: true, redirectStatus: 301 });
+    expect(asked.length).toBe(before);
+  });
+
   it('changes nothing in its own answer', async () => {
     const { origin, run } = await site();
     const info = await run(() => new UrlService({ siteUrl: origin }).status(`${origin}/a`));

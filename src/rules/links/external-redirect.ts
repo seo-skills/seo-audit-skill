@@ -44,6 +44,9 @@ function endsForThisVisit(from: string, to: string, pageUrl: string): boolean {
   if (asked.origin !== ended.origin || asked.pathname !== ended.pathname || asked.searchParams.size >= ended.searchParams.size) return false;
   return [...asked.searchParams].every(([name, value]) => ended.searchParams.getAll(name).includes(value));
 }
+/** "See Other" (RFC 9110, 15.4.4): the answer is at another address, which does not take the place of this one */
+const SEE_OTHER = 303;
+
 const LISTED = 10;
 /** What `links-external-valid` checks on a single page when no option says otherwise */
 const DEFAULT_MAX_URLS = 2000;
@@ -98,6 +101,7 @@ export const externalRedirectRule = defineRule({
     let checked = 0;
     let forThisVisit = 0;
     let shareAddresses = 0;
+    let seeOther = 0;
     const toErrorPage: Array<{ url: string; finalUrl: string }> = [];
     const toLanguage: Array<{ url: string; finalUrl: string }> = [];
     let notChecked = 0;
@@ -114,6 +118,7 @@ export const externalRedirectRule = defineRule({
         if (to !== from && isShareAddress(from)) shareAddresses++;
         else if (endsAtErrorPage(from, to)) toErrorPage.push({ url: from, finalUrl: to });
         else if (to !== from && endsForThisVisit(from, to, finalUrlOf(context))) forThisVisit++;
+        else if (to !== from && info.redirectStatus === SEE_OTHER) seeOther++;
         else if (to !== from && addsLanguage(from, to)) toLanguage.push({ url: from, finalUrl: to });
         else if (to !== from) redirecting.push({ url: from, finalUrl: to, status: info.status });
       } else notChecked++;
@@ -125,6 +130,7 @@ export const externalRedirectRule = defineRule({
       ...(notChecked > 0 && { noAnswer: notChecked }),
       ...(forThisVisit > 0 && { redirectedForThisVisit: forThisVisit }),
       ...(shareAddresses > 0 && { shareAddresses }),
+      ...(seeOther > 0 && { answeredSeeOther: seeOther }),
       ...(toErrorPage.length > 0 && { redirectedToErrorPage: toErrorPage.length, errorPageRedirects: toErrorPage.slice(0, LISTED) }),
       ...(toLanguage.length > 0 && { redirectedToLanguage: toLanguage.length, languageRedirects: toLanguage.slice(0, LISTED) }),
     };
@@ -155,11 +161,12 @@ export const externalRedirectRule = defineRule({
           : `Where the external links lead is not known: ${unknown}`;
       return notMeasured(ID, message, details, 'could-not-verify');
     }
-    if (forThisVisit + toLanguage.length + shareAddresses > 0) {
+    if (forThisVisit + toLanguage.length + shareAddresses + seeOther > 0) {
       const led = [
         ...(forThisVisit > 0 ? [`${forThisVisit} led to a sign-in, a share form or the same URL with parameters added`] : []),
         ...(toLanguage.length > 0 ? [`${toLanguage.length} led to the same page in a language`] : []),
         ...(shareAddresses > 0 ? [`${counted(shareAddresses, 'is a permanent share address', 'are permanent share addresses')} (youtu.be, wa.me, doi.org and the like)`] : []),
+        ...(seeOther > 0 ? [`${seeOther} answered 303, which sends a visitor on without replacing the address`] : []),
       ];
       return pass(ID, `None of the ${checked} external links checked moved to a new address; ${led.join(', ')}`, details);
     }

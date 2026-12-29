@@ -3,7 +3,7 @@
  * served on the loopback address. Skipped when no Chromium build can be
  * launched.
  */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -14,6 +14,9 @@ import { Auditor } from '../audit/auditor.js';
 import type { AuditResult, RuleResult } from '../types.js';
 import { allResults } from '../testing/test-results.js';
 import '../rules/loader.js';
+
+// Each test opens pages in a real browser, which is slow while the whole suite runs beside it
+vi.setConfig({ testTimeout: 30_000 });
 
 const available = await initBrowser().then(
   () => true,

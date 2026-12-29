@@ -36,6 +36,15 @@ const WIDTHS = new Map<string, number>(
 const FULL_WIDTH =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Extended_Pictographic}\u3000-\u303f\uff01-\uff60]/u;
 
+/**
+ * Arabic and Hebrew letters, by their average advance in Arial over running
+ * text. Joined Arabic letters are much narrower than Latin ones.
+ */
+const NARROW_SCRIPTS: Array<[RegExp, number]> = [
+  [/\p{Script=Arabic}/u, 361],
+  [/\p{Script=Hebrew}/u, 457],
+];
+
 /** A letter Arial draws at about the average lowercase width */
 const DEFAULT_WIDTH = 556;
 
@@ -46,6 +55,8 @@ function charWidth(char: string): number {
   // biome-ignore lint/suspicious/noMisleadingCharacterClass: one code point is tested, and a joiner is one of those meant
   if (/^[\p{Mn}\u200b-\u200d\ufe0f]$/u.test(char)) return 0;
   if (FULL_WIDTH.test(char)) return 1000;
+  const narrow = NARROW_SCRIPTS.find(([script]) => script.test(char));
+  if (narrow) return narrow[1];
   // Arial draws an accented letter as wide as its base letter
   const base = char.normalize('NFD')[0];
   return WIDTHS.get(base) ?? DEFAULT_WIDTH;

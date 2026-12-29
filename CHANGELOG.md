@@ -2461,6 +2461,10 @@ scoring model stays 11.
   fails 361 that such text had lifted over its limits; 348 of those are lists on one site
   whose closed filter window held 66 to 68 words. `a11y-form-labels` still counts these
   fields in its total and asks no label of them (19 failures are warnings).
+- `content-title-pixel-width` and `content-description-pixel-width` measure Arabic and Hebrew
+  by the width of their own letters, which are narrower than the average they were given.
+  On an Arabic site 34 titles and 18 descriptions were reported as too long, or as worse than
+  they are.
 
 ### Security
 

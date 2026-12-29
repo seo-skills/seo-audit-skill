@@ -519,7 +519,7 @@ Checks alt attributes, dimensions, lazy loading, optimization, and accessibility
 |---------|------|-------:|----------|-------------|
 | `images-alt-present` | Image Alt Attribute Present | 20 | fail | Checks all images have alt attribute |
 | `images-alt-quality` | Image Alt Text Quality | 15 | warn | Alt text that is a generic word, numbered or not, in English, Turkish or German ("image", "Görsel 1", "arrow right"), a file name, a bare number, punctuation only, or one word repeated |
-| `images-dimensions` | Image Dimensions | 15 | warn | Images have width and height attributes, or CSS on the page that holds their place; says which dimension is missing |
+| `images-dimensions` | Image Dimensions | 15 | warn | Images have width and height attributes, or CSS on the page that holds their place; says which dimension is missing. The fallback inside a `<video>`, `<audio>` or `<object>` is left out |
 | `images-lazy-loading` | Image Lazy Loading | 10 | warn | Images below the first screen use lazy loading, except one its author asked for early and the likely LCP image |
 | `images-modern-format` | Modern Image Formats | 10 | warn | Suggests WebP/AVIF for images, by the format browsers get: a `<picture>` source and an image service's conversion count. Not measured when only the service knows |
 | `images-size` | Image File Size | 10 | warn | Image files over 200 KB, by the size each image's server states. Judges the file common screens load: `src`, or one of the `srcset` or `<picture>`. Not measured when no server states a size, when the only files to weigh are gone, when a server states none for a file loaded in place of `src`, or when the request budget left images unread, and none read was over |
@@ -528,11 +528,11 @@ Checks alt attributes, dimensions, lazy loading, optimization, and accessibility
 | `images-oversized-delivery` | Images Sized For Display | 5 (advisory) | warn/fail | Needs `--cwv`. Each image against the largest box it is shown in, at a 2x pixel ratio (with `object-fit: cover`, against the size that fills the box): waste over 4 KiB warns, over 200 KiB in total fails |
 | `images-loaded-not-shown` | Images Downloaded but Not Shown | 3 (advisory) | warn | Loaded images that are hidden or have no box once the page settled (requires render; not measured without --render) |
 | `images-figure-captions` | Figure Captions | 5 | warn | Checks figure elements have figcaption |
-| `images-filename-quality` | Image Filename Quality | 5 | warn | Names that say nothing: `IMG_001.jpg`, `image_540.webp`, a screenshot's, a bare hash or id. The file behind an image service is judged, one on another domain is not: the message counts those and names up to three hosts. Not measured (`not-applicable`) when every image is on another domain |
+| `images-filename-quality` | Image Filename Quality | 5 | warn | Names that say nothing: `IMG_001.jpg`, `image_540.webp`, a screenshot's own name (`screenshot-editor.png` says more and passes), a bare hash or id. An address that ends without a file name is not judged. The file behind an image service is judged, one on another domain is not: the message counts those and names up to three hosts. Not measured (`not-applicable`) when every image is on another domain, or none has a file name |
 | `images-inline-svg-size` | Inline SVG Size | 5 | warn | Checks inline SVGs aren't too large (>5KB) |
 | `images-picture-element` | Picture Element Validation | 10 | fail | Validates picture elements have img fallback |
 | `images-alt-length` | Image Alt Text Length | 6 | warn/fail | Alt text over 125 characters warns; over 250 fails |
-| `images-background-seo` | Background Images SEO | 5 | warn/fail | Counts CSS background images (`background` or `background-image`) in inline styles: 2 to 5 warn, more than 5 fail |
+| `images-background-seo` | Background Images SEO | 5 | warn/fail | Counts the image files behind CSS backgrounds (`background` or `background-image`) in inline styles, each file once: 2 to 5 warn, more than 5 fail |
 
 #### images-alt-present / images-alt-quality
 - **Fix:** Add descriptive alt text to all images: `<img alt="Red running shoes on white background">`
@@ -1084,8 +1084,8 @@ Analyzes text quality, readability, headings, and duplicate content.
 | `content-reading-level` | Reading Level | 3 | warn | Analyzes readability using Flesch-Kincaid; reads sentences only, and is not measured on lists of pages, labels and tables |
 | `content-keyword-stuffing` | Keyword Stuffing | 5 | warn | Detects excessive keyword repetition |
 | `content-article-links` | Article Link Density | 4 | warn | Checks an article's link-to-content ratio; code and program output in a `<pre>` is not counted as text; other pages only record it |
-| `content-broken-html` | Broken HTML | 4 | warn/fail | Block elements inside inline ones, images with no source, and elements HTML removed |
-| `content-meta-in-body` | Meta Tags in Body | 8 | fail | `<meta>`, `<title>` and icon links written in `<body>`; share tags and canonicals are left to the rules that score them |
+| `content-broken-html` | Broken HTML | 4 | warn/fail | Block elements inside inline ones, images with no source (one a script binds, such as `:src` or `ng-src`, has one), and elements HTML removed |
+| `content-meta-in-body` | Meta Tags in Body | 8 | warn/fail | `<meta>`, `<title>` and icon links written in `<body>`; warns when every one repeats what `<head>` already has; share tags and canonicals are left to the rules that score them |
 | `content-mime-type` | MIME Type Validation | 5 | warn/fail | Validates Content-Type header |
 | `content-duplicate-description` | Duplicate Description | 5 | warn/fail | A meta description another crawled page also uses warns (requires --crawl); a missing description fails in any audit; length is not judged |
 | `content-heading-hierarchy` | Heading Hierarchy | 1 (advisory) | warn/fail | Checks H1-H6 hierarchy sequence |
@@ -1101,10 +1101,10 @@ Analyzes text quality, readability, headings, and duplicate content.
 | `content-duplicate-h1` | Duplicate H1 Across Pages | 5 | warn | Detects pages whose H1 text is identical to another crawled page (requires --crawl) |
 | `content-mojibake` | Mojibake In Visible Text | 8 | fail | Visible text contains UTF-8 decoded as Latin-1 or Windows-1252 |
 | `content-unrendered-markup` | Unrendered Markup | 6 | warn | Literal Markdown such as **bold** outside code and pre |
-| `content-placeholder-text` | Placeholder Text | 8 | warn/fail | Unrendered template syntax or TODO/FIXME notes in visible text |
+| `content-placeholder-text` | Placeholder Text | 8 | warn/fail | Unrendered template syntax or TODO/FIXME notes in visible text. A template under `v-cloak` or `ng-cloak` is read after rendering |
 | `content-stale-copyright` | Stale Copyright Year | 2 | warn | Footer copyright year is behind the current year |
 | `content-date-agreement` | Date Agreement | 5 | warn | datePublished, time datetime, and a year in the URL disagree |
-| `content-hidden-text` | Hidden Text | 6 | warn | Long text hidden with an inline style, excluding nav, dialogs, and sr-only |
+| `content-hidden-text` | Hidden Text | 6 | warn | Long text hidden with an inline style, excluding nav, dialogs, popovers, and sr-only |
 | `content-thin-vs-site` | Thin Versus Site Norm | 4 | warn | A page is not far shorter than the median page of the same kind (requires --crawl) |
 | `content-title-pattern` | Title Template | 3 | warn | The title keeps the suffix most of the site uses (requires --crawl) |
 
@@ -1223,7 +1223,7 @@ Compares the served HTML with the DOM after JavaScript runs, and checks the rend
 | `js-ajax-crawling-scheme` | AJAX Crawling Scheme | 5 (advisory) | fail | Internal `#!` links or `<meta name="fragment" content="!">`: Google stopped supporting the scheme in 2018 |
 | `js-console-errors` | JavaScript Console Errors | 8 | warn/fail | Uncaught exceptions (fail) and console errors (warn) captured while rendering; the empty `%c` message Cloudflare's Turnstile writes to detect developer tools is left out (requires render; not measured without --cwv) |
 | `js-failed-requests` | Failed Resource Requests | 8 | warn/fail | Subresources that failed to load while rendering; a failed script, stylesheet, document, fetch or XHR fails, except one to an analytics host, which warns. So does a font or a font host's stylesheet. A cancelled request (`net::ERR_ABORTED`) is counted apart and is no failure when it asked for data, when the same address loaded afterwards or when its frame was replaced; a script that never came fails. Also counted apart: `ping` requests, addresses that are not http(s), `/cdn-cgi/rum` and the checks a Cloudflare Turnstile challenge makes. The listed failures stop at 50; details give the render's full count (requires render; not measured without --cwv) |
-| `js-document-write` | No document.write() | 7 | warn | Inline scripts do not use `document.write()` |
+| `js-document-write` | No document.write() | 7 | warn | Inline scripts that run do not use `document.write()`; comments, JSON and templates are not read |
 
 #### js-rendered-title / js-rendered-description / js-rendered-h1 / js-rendered-canonical
 - **What it checks:** The title, meta description, H1 and canonical link in the DOM after JavaScript runs. Each rule fails when its element is missing or empty there, so an element injected by JavaScript passes. An element the served HTML did not have either is the finding of `core-title-present`, `core-description-present`, `core-h1-present` or `core-canonical-present`: the rule here is then not measured and names that one. A noindex page needs no canonical. Not measured without `--cwv`.
@@ -1263,12 +1263,12 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 | `a11y-aria-labels` | ARIA Labels | 10 | warn/fail | Links and custom widgets have accessible names; an icon's `alt` or `aria-label` counts, and content hidden from assistive technology is skipped. Buttons and fields have rules of their own |
 | `a11y-color-contrast` | Color Contrast | 8 | warn/fail | With `--cwv`, axe-core's measured contrast (serious violations fail). Without, a heuristic check of inline-style colours that warns; not measured when no element has an inline colour |
 | `a11y-focus-visible` | Focus Visible | 8 | warn/fail | Flags CSS that removes or hides the keyboard focus outline |
-| `a11y-form-labels` | Form Labels | 10 | warn/fail | Form inputs have associated labels |
+| `a11y-form-labels` | Form Labels | 10 | warn/fail | Form inputs have associated labels; a field nobody can meet (hidden, or in a template a script has not drawn) is asked for none |
 | `a11y-heading-order` | Heading Order | 8 | warn/fail | Heading levels don't skip |
 | `a11y-landmark-regions` | Landmark Regions | 6 | warn | Page has main, nav, header and footer landmarks; several `<main>` elements or unlabelled `<nav>`s also warn |
 | `a11y-link-text` | Link Text | 8 | warn/fail | Generic link text, URLs as link text, and links that hold only invisible characters |
 | `a11y-skip-link` | Skip Link | 6 | warn | One of the first links leads past the navigation to the main content, in any language |
-| `a11y-table-headers` | Table Headers | 6 | warn/fail | Data tables have `<th>` headers, with a `scope` where rows and columns both have them |
+| `a11y-table-headers` | Table Headers | 6 | warn/fail | Data tables have `<th>` headers, with a `scope` where rows and columns both have them. A table that lays out navigation links is no data table |
 | `a11y-touch-targets` | Touch Targets | 6 | warn/fail | With `--cwv --mobile` (single page), tap targets measured at a phone's width, as with `--cwv --phone-layout` in a crawl. With `--cwv` alone, axe-core's `target-size` on the laid-out page. Without, only a link or button that its own style, or a rule in the page's `<style>`, sizes under 24px warns; otherwise not measured |
 | `a11y-video-captions` | Video Captions | 8 | warn/fail | Videos with sound have captions or a transcript. A muted clip without controls, or one that plays by itself in a loop, passes; an audio player without a transcript warns; an embedded player is not measured |
 | `a11y-zoom-disabled` | Zoom Disabled | 10 | fail | Viewport doesn't disable user zoom |
@@ -1277,8 +1277,8 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 | `a11y-axe-keyboard` | Keyboard and Focus (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for keyboard and focus: scrollable regions and frames reachable by keyboard, nested interactive controls. Serious or critical fails |
 | `a11y-axe-tables` | Tables (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for tables: empty headers, invalid scope, duplicate captions. Serious or critical fails |
 | `a11y-axe-lists` | Lists (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for definition lists. Serious or critical fails |
-| `a11y-axe-media` | Media and Motion (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for autoplaying audio, blink, marquee. Serious or critical fails |
-| `a11y-axe-frames` | Frames (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for frames: unique titles, testable content. Serious or critical fails |
+| `a11y-axe-media` | Media and Motion (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for autoplaying audio, blink, marquee. Serious or critical fails; autoplaying audio warns |
+| `a11y-axe-frames` | Frames (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for frames: unique titles, testable content. Serious or critical fails; a title two frames share warns |
 | `a11y-axe-aria` | ARIA Validity (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for ARIA attributes and roles each element allows, required attributes, valid values. Serious or critical fails |
 | `a11y-axe-language` | Document Language (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for a valid lang value on html. Serious or critical fails |
 | `a11y-axe-other` | Other Accessibility (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for every other axe rule no SEOmator rule covers, such as link-in-text-block. Serious or critical fails |
@@ -1291,7 +1291,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 | `a11y-identical-links-purpose` | Identical Links Same Purpose | 4 | warn | Links sharing text point to the same destination |
 | `a11y-iframe-title` | Frame Titles | 5 | fail | `<iframe>` and `<frame>` elements have a title |
 | `a11y-input-image-alt` | Image Button Alt Text | 4 | fail | `<input type="image">` elements have alt text |
-| `a11y-label-name-mismatch` | Accessible Name Matches Visible Label | 3 | warn | aria-label contains the element visible text |
+| `a11y-label-name-mismatch` | Accessible Name Matches Visible Label | 3 | warn | aria-label contains the element visible text; a counter in an element of its own is not part of it |
 | `a11y-button-name` | Button Accessible Name | 6 | warn | Buttons and role=button controls have an accessible name; a submit, button or reset input is named by its `value`, and a submit or reset input without one by the browser's default label. With a render, a name a script gave the button counts |
 | `a11y-autocomplete` | Autocomplete Tokens | 3 | warn | Email and tel inputs set the matching autocomplete token, needed where they ask for the visitor's own data |
 | `a11y-xml-lang-mismatch` | lang and xml:lang Mismatch | 3 | warn | lang and xml:lang on html name the same language |
@@ -1302,13 +1302,13 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 | `a11y-object-alt` | Object Alternative Text | 3 | fail | `<object>` elements provide a text alternative |
 | `a11y-presentation-role-conflict` | Presentation Role Conflicts | 3 | warn | role="none"/"presentation" not negated by ARIA or focusability |
 | `a11y-redundant-alt` | Non-Redundant Alt Text | 3 | warn | Alt text does not duplicate adjacent link or caption text |
-| `a11y-svg-img-alt` | SVG Image Alt Text | 3 | fail | SVGs with an img role have an accessible name |
-| `a11y-table-caption` | Table Captions | 3 | warn | Data tables have a `<caption>`, or a name from `aria-label` or `aria-labelledby`, rather than a spanning cell |
+| `a11y-svg-img-alt` | SVG Image Alt Text | 3 | fail | SVGs with an img role have an accessible name, unless they or a box around them is `aria-hidden` |
+| `a11y-table-caption` | Table Captions | 3 | warn | Data tables have a `<caption>`, or a name from `aria-label` or `aria-labelledby`, rather than a spanning cell. A table that lays out navigation links needs none |
 | `a11y-tabindex-positive` | No Positive Tabindex | 3 | warn | No element uses a tabindex greater than 0 |
 | `a11y-valid-lang-element` | Valid Element Language Tags | 2 | warn | Element lang attributes are well-formed BCP 47 |
 
 #### a11y-axe-* (ten rules)
-- **What they check:** With `--cwv`, axe-core (the accessibility engine browsers' dev tools use) runs in the rendered page with every rule except experimental and deprecated ones, and reports violations only; its "needs review" results are left out. The axe rules are grouped by area, each finding naming the axe rule, its impact, its WCAG tags and example elements. Serious or critical violations fail, others warn; one that only WCAG Level AAA asks for warns whatever its impact. 49 axe rules are also answered by a SEOmator rule that reads the HTML (`image-alt` by `images-alt-present`, `button-name` by `a11y-button-name`, and so on). 21 of them belong to accessibility rules that take axe's verdict themselves on a rendered page (see "Accessibility rules that take axe's verdict" below); the other 28 keep their rule's own verdict, and their axe violations show in the group for their area (`details.staticRuleViolations`, with the static rule's id), because a problem a script added to the page never reaches the HTML check. Those raise a group to a warning at most: a group fails only on its own serious violations, so a `fail_ci` gate on it fails exactly where it would without them. Without a render they are not measured. Advisory
+- **What they check:** With `--cwv`, axe-core (the accessibility engine browsers' dev tools use) runs in the rendered page with every rule except experimental and deprecated ones, and reports violations only; its "needs review" results are left out, but for two rules that never report anything else (`frame-title-unique` and `no-autoplay-audio`): what they find for certain raises their group to a warning at most. The axe rules are grouped by area, each finding naming the axe rule, its impact, its WCAG tags and example elements. Serious or critical violations fail, others warn; one that only WCAG Level AAA asks for warns whatever its impact. 49 axe rules are also answered by a SEOmator rule that reads the HTML (`image-alt` by `images-alt-present`, `button-name` by `a11y-button-name`, and so on). 21 of them belong to accessibility rules that take axe's verdict themselves on a rendered page (see "Accessibility rules that take axe's verdict" below); the other 28 keep their rule's own verdict, and their axe violations show in the group for their area (`details.staticRuleViolations`, with the static rule's id), because a problem a script added to the page never reaches the HTML check. Those raise a group to a warning at most: a group fails only on its own serious violations, so a `fail_ci` gate on it fails exactly where it would without them. Without a render they are not measured. Advisory
 - **Configure:** leave known exceptions out with `[rule_options."a11y-axe-landmarks"] disable_axe_rules = ["region"]`
 
 #### Accessibility rules that take axe's verdict
@@ -1344,7 +1344,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Bad:** "click here", "Buraya tıklayın", "read more", a URL, or only a zero-width space. **Fix:** Use descriptive text that makes sense out of context.
 
 #### a11y-skip-link
-- **What it checks:** That one of the first 5 focusable elements is a link to an `#id` on the page (written `#id`, or with the page's address before it) whose element is the main content, holds it, or lies at its start: `<main>`, `role="main"`, or without one the element with most of the page's text. The words are not needed, so it reads any language. A link that says it skips ("Skip to content", "İçeriğe geç", "Zum Inhalt springen"), or leads to an id such as `content`, may come within the first 10, after a cookie notice. `#`, a missing id, the footer, a wrapper that starts with the navigation and a menu entry for a section do not count. A page without navigation needs none, unless more than 20 links come before the content; the links of an `<aside>` or `<nav>` inside `<main>`, before its `<h1>`, are counted.
+- **What it checks:** That one of the first 5 focusable elements is a link to an `#id` on the page (written `#id`, or with the page's address before it) whose element is the main content, holds it, or lies at its start: `<main>`, `role="main"`, or without one the element with most of the page's text. The words are not needed, so it reads any language. A link that says it skips ("Skip to content", "İçeriğe geç", "Zum Inhalt springen"), or leads to an id such as `content`, may come within the first 10, after a cookie notice. `#`, a missing id, the footer, a wrapper that starts with the navigation and a menu entry for a section do not count. A page without navigation needs none, unless more than 20 links come before the content; the links of an `<aside>` or `<nav>` inside `<main>`, before its `<h1>`, are counted. A link to an `<h1>` in the header counts when the navigation comes before it.
 - **Fix:** Add `<a href="#main" class="skip-link">Skip to content</a>` before navigation.
 
 #### a11y-table-headers
@@ -1795,7 +1795,7 @@ Checks language declarations and multi-language hreflang implementation.
 | `i18n-hreflang-to-broken` | Hreflang to Broken URLs | 10 | fail | Malformed hreflang URLs; in crawl mode also targets that returned 4xx/5xx |
 | `i18n-hreflang-to-redirect` | Hreflang to Redirect | 8 | warn | Hreflang target redirects (HTTP on HTTPS site, or a redirect the run saw) |
 | `i18n-hreflang-conflicting` | Conflicting Hreflang Annotations | 10 | fail | Conflicting hreflang declarations |
-| `i18n-hreflang-lang-mismatch` | Hreflang Lang Mismatch | 8 | warn | Warns when the primary language of `<html lang>` differs from the page's hreflang self-reference code |
+| `i18n-hreflang-lang-mismatch` | Hreflang Lang Mismatch | 8 | warn | Warns when the primary language of `<html lang>` differs from the page's hreflang self-reference code. `no` covers `nb` and `nn` |
 | `i18n-hreflang-multiple-methods` | Hreflang Multiple Methods | 6 | warn | Warns when hreflang is declared in both HTML link tags and the HTTP Link header |
 | `i18n-hreflang-relative-url` | Hreflang Relative URLs | 6 | fail | Hreflang annotations must use absolute URLs, not relative ones |
 | `i18n-hreflang-x-default` | Language Alternate Same as x-default | 1 (advisory) | pass only | Reports when a language annotation targets the same URL as x-default (insight) |
@@ -1873,7 +1873,7 @@ Validates HTML document structure, DOCTYPE, charset, and common markup issues.
 | `htmlval-multiple-titles` | Single Title Element | 12 | fail | Detects multiple `<title>` tags |
 | `htmlval-multiple-descriptions` | Single Meta Description | 10 | fail | Detects multiple meta description tags |
 | `htmlval-title-outside-head` | Title Element Inside Head | 12 | fail | Detects `<title>` elements placed outside of `<head>` |
-| `htmlval-base-url` | Valid Base URL | 6 | warn/fail | Checks the document has at most one `<base>` element with a valid href |
+| `htmlval-base-url` | Valid Base URL | 6 | warn/fail | Checks the document has at most one `<base>` element, with a valid href or a `target` alone |
 | `htmlval-body-structure` | Document Structure | 5 (advisory) | fail | Raw source: a second `<body>`, a `<body>` before `<html>`, or content between `<html>` and `<head>` |
 
 #### htmlval-missing-doctype

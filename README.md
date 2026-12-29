@@ -1137,7 +1137,7 @@ the launch checklist.
 | `htmlval-multiple-titles` | Single `<title>` tag only |
 | `htmlval-multiple-descriptions` | Single meta description only |
 | `htmlval-title-outside-head` | No `<title>` element outside of `<head>` |
-| `htmlval-base-url` | At most one `<base>` element with a valid href |
+| `htmlval-base-url` | At most one `<base>` element, with a valid href or a `target` alone |
 | `htmlval-body-structure` | One `<body>`, after `<html>`, nothing before `<head>` (advisory) |
 
 ### AI/GEO Readiness (13 rules) - 2% weight

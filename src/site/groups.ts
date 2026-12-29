@@ -10,7 +10,7 @@
  */
 
 import type { RuleOptionSpec, RuleOptionValues, SiteContext, SitePageInfo } from '../types.js';
-import { landingKey, redirectsTo } from './redirect-aliases.js';
+import { canonicalLanding, landingKey, redirectsTo } from './redirect-aliases.js';
 import { findNearDuplicates, MIN_SHINGLES, type NearDuplicateAnalysis } from './near-duplicates.js';
 
 /** Which pages a duplicate check compares */
@@ -68,7 +68,7 @@ export function noPageHere(site: SiteContext, url: string): string | undefined {
 export function canonicalElsewhere(site: SiteContext, url: string): string | undefined {
   const key = site.normalize(url);
   const canonical = site.pages?.get(key)?.canonical;
-  return canonical && landingKey(site, canonical) !== landingKey(site, key) ? canonical : undefined;
+  return canonical && canonicalLanding(site, canonical) !== landingKey(site, key) ? canonical : undefined;
 }
 
 /**

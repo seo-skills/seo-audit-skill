@@ -100,6 +100,13 @@ export interface SiteContext {
   /** Crawled URL to the URL its redirects ended at, both normalised; only for URLs that redirect */
   redirectTargetByUrl?: Map<string, string>;
   /**
+   * Where the canonicals that name another address lead, by the canonical's
+   * key: the key its redirects end at, or its own when it answered without
+   * one. Only for those the run learned the answer of (`askCanonicalTargets`);
+   * read it through `canonicalLanding` in `site/redirect-aliases.ts`.
+   */
+  canonicalEnds?: ReadonlyMap<string, string>;
+  /**
    * The origin the crawl stayed on: where the start URL landed when that was
    * the `www.` form of the same name or its https version, otherwise the
    * start URL's own. Internal links, robots.txt and the sitemap belong to it.

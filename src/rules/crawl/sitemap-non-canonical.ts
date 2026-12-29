@@ -3,7 +3,7 @@ import type { AuditContext, SiteContext, SitePageInfo, UrlObservation } from '..
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { sitemapUnread } from '../sitemap-text.js';
 import { canonicalFromLinkHeader } from '../../pages/indexability.js';
-import { landingKey } from '../../site/redirect-aliases.js';
+import { canonicalLanding, canonicalWasAsked, landingKey } from '../../site/redirect-aliases.js';
 import { crawledKeyOf, sitemapCheckOf } from '../../site/address-scheme.js';
 import { sitemapUrlRedirects } from './sitemap-non-200.js';
 import { counted } from '../count.js';
@@ -25,7 +25,7 @@ const crossReference = oncePerList((sitemapUrls: string[], site: SiteContext) =>
   let redirected = 0;
   // A canonical that redirects back to the URL is crawl-canonical-redirect's
   // finding: the sitemap names the right one of the two
-  const elsewhere = (canonical: string, url: string) => landingKey(site, canonical) !== landingKey(site, url);
+  const elsewhere = (canonical: string, url: string) => canonicalLanding(site, canonical) !== landingKey(site, url);
 
   for (const url of sitemapUrls) {
     // The scheme alone is crawl-sitemap-domain's finding, so the canonical is
@@ -58,7 +58,8 @@ const crossReference = oncePerList((sitemapUrls: string[], site: SiteContext) =>
       canonicalised.push({ url, canonical: info.canonical });
     }
   }
-  return { canonicalised, checked, notCrawled, headersOnly, redirected };
+  const notAsked = canonicalised.filter(({ canonical }) => !canonicalWasAsked(site, canonical)).length;
+  return { canonicalised, notAsked, checked, notCrawled, headersOnly, redirected };
 });
 
 /**
@@ -99,7 +100,7 @@ export const sitemapNonCanonicalRule = defineRule({
       );
     }
 
-    const { canonicalised, checked, notCrawled, headersOnly, redirected } = crossReference(sitemapUrls, site);
+    const { canonicalised, notAsked, checked, notCrawled, headersOnly, redirected } = crossReference(sitemapUrls, site);
 
     const details = {
       sitemapUrlCount: sitemapUrls.length,
@@ -109,6 +110,7 @@ export const sitemapNonCanonicalRule = defineRule({
       redirectedCount: redirected,
       canonicalisedCount: canonicalised.length,
       canonicalisedUrls: canonicalised.slice(0, MAX_LISTED),
+      ...(notAsked > 0 && { targetsNotAsked: notAsked }),
     };
 
     if (canonicalised.length > 0) {
@@ -119,8 +121,11 @@ export const sitemapNonCanonicalRule = defineRule({
           ...details,
           impact:
             'The sitemap asks crawlers to index URLs the pages themselves disown, so the entries are ignored and the intended targets may be missing from the sitemap.',
-          recommendation:
-            'List the canonical targets in the sitemap instead of URLs that canonicalise away.',
+          recommendation: `List the canonical targets in the sitemap instead of URLs that canonicalise away.${
+            notAsked === 0
+              ? ''
+              : ` What ${notAsked === canonicalised.length ? 'the targets answer' : `${notAsked} of the targets answer`} was not asked, so check that first: where a target redirects back to the listed URL, the sitemap is right and the canonical is what to change.`
+          }`,
         }
       );
     }

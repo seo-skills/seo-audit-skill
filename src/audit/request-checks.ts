@@ -1,9 +1,10 @@
 /**
  * The links and images a run asks before its rules read the answers.
  */
-import type { AuditContext, UrlInfo } from '../types.js';
+import type { AuditContext, SiteContext, UrlInfo } from '../types.js';
 import { finalUrlOf } from '../crawler/url-filter.js';
 import type { UrlService } from '../net/url-service.js';
+import { canonicalFromLinkHeader } from '../pages/indexability.js';
 import { internalLinkTargets } from '../rules/links/link-targets.js';
 import { getRuleById } from '../rules/registry.js';
 import { rethrowIfAborted } from '../shared/errors.js';
@@ -14,7 +15,8 @@ import {
   SINGLE_PAGE_BUDGET_MS,
   type ExternalLinksExtras,
 } from '../site/external-links.js';
-import { observedFinalStatus } from '../site/first-hops.js';
+import { observationFor, observedFinalStatus } from '../site/first-hops.js';
+import { landingKey } from '../site/redirect-aliases.js';
 import type { AuditRun } from './audit-run.js';
 import { CheckProgress } from './check-progress.js';
 import type { ResolvedAuditorOptions } from './auditor-options.js';
@@ -69,6 +71,7 @@ export async function askForCrawl(run: CheckRun, audited: AuditContext[], rules:
   const progress = new CheckProgress(run.urls, options.onLinkChecks);
   await whileChecking(run.urls, options, progress, () => Promise.all([
     run.phases.time('ownLinkChecks', () => askOwnLinks(run.urls, audited, rules, options.signal, progress)),
+    askCanonicalTargets(run.urls, audited, rules, options.signal),
     audited.some((context) => !context.externalLinks)
       ? run.phases.time('externalChecks', async () => {
           run.externalLinks = await askExternalLinks(run.urls, audited, true, rules, options, progress);
@@ -180,4 +183,63 @@ async function askOwnLinks(
       silentInRow = status === 0 ? silentInRow + 1 : 0;
     }
   );
+}
+
+/** Most requests made for one canonical, as `crawl-canonical-redirect` makes them */
+const CANONICAL_HOPS = 6;
+
+/**
+ * Learn where the canonicals that name another address lead, before any rule
+ * reads one: a canonical that redirects back to its page names that page. A
+ * crawl that stops at `max_pages` often leaves such an address unfetched.
+ *
+ * No request is added: `crawl-canonical-redirect` asks these very addresses on
+ * each page, and reads the answers from the run's memory after this. When that
+ * rule will not run, or the canonical came in a `Link` header, which it does not
+ * read, only what the run already knows is used.
+ */
+export async function askCanonicalTargets(
+  urls: UrlService | undefined,
+  contexts: AuditContext[],
+  rules: Pick<RuleSelection, 'willRun'>,
+  signal?: AbortSignal
+): Promise<void> {
+  if (!urls) return;
+  const willAsk = rules.willRun('crawl-canonical-redirect');
+  const targets = new Map<string, { site: SiteContext; url: string; ask: boolean }>();
+  const sites = new Set<SiteContext>();
+  for (const context of contexts) {
+    const { site } = context;
+    const canonical = site?.pages?.get(site.normalize(context.url))?.canonical;
+    if (!site || !canonical) continue;
+    sites.add(site);
+    const key = landingKey(site, canonical);
+    if (key === landingKey(site, context.url) || site.pages!.has(key)) continue;
+    const ask = willAsk && canonical !== canonicalFromLinkHeader(context.headers['link'], finalUrlOf(context));
+    if (ask || !targets.has(key)) targets.set(key, { site, url: canonical, ask });
+  }
+  const ends = new Map<string, string>();
+  const waiting = targets.entries();
+  const worker = async () => {
+    for (const [key, { site, url, ask }] of waiting) {
+      const end = await endOf(urls, site, url, ask).catch((error: unknown) => rethrowIfAborted(error, signal));
+      if (end) ends.set(key, site.normalize(end));
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(LINKS_IN_HAND, targets.size) }, worker));
+  for (const site of sites) site.canonicalEnds = ends;
+}
+
+/** The address a URL's redirects end at; undefined when a step gave no answer */
+async function endOf(urls: UrlService, site: SiteContext, url: string, ask: boolean): Promise<string | undefined> {
+  let current = url;
+  for (let hop = 0; hop < CANONICAL_HOPS; hop++) {
+    // The page itself, or another the crawl read
+    if (hop > 0 && site.pages!.has(site.normalize(current))) return current;
+    const answer = observationFor(site, current) ?? (ask ? await urls.get(current, { followRedirects: false }) : (await urls.known(current)).first);
+    if (!answer || answer.rateLimited || answer.status === 0) return undefined;
+    if (!(answer.status >= 300 && answer.status < 400 && answer.location)) return current;
+    current = answer.location;
+  }
+  return undefined;
 }

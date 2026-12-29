@@ -7,7 +7,8 @@ import { addressChanges } from './script-redirects.js';
  * Rule: JavaScript Redirect Detection
  *
  * Checks for JavaScript-based redirects in inline scripts: an address changed as
- * the page loads. One changed by a click or a form is navigation.
+ * the page loads, `<body onload="...">` included. One changed by a click or a form
+ * is navigation.
  * Search engines may not execute JavaScript, so JS redirects
  * can prevent proper crawling and indexing. Server-side 301
  * redirects are the recommended approach.
@@ -29,13 +30,16 @@ export const javascriptRedirectRule = defineRule({
       }
     });
 
-    if (inlineScripts.length === 0) {
+    // `<body onload="go()">` redirects when one of the scripts says that `go` does
+    const onload = ($('body').attr('onload') ?? '').trim();
+    if (inlineScripts.length === 0 && onload === '') {
       return pass('redirect-javascript', 'No inline scripts found');
     }
+    const code = onload === '' ? inlineScripts : [onload, ...inlineScripts.map((script) => `${script}\n;${onload}`)];
 
     const patterns = new Set<string>();
     let later = 0;
-    for (const script of inlineScripts) {
+    for (const script of code) {
       const changes = addressChanges(script);
       for (const change of changes.onLoad) patterns.add(change);
       later += changes.later;
@@ -56,6 +60,7 @@ export const javascriptRedirectRule = defineRule({
       {
         matchedPatterns: uniquePatterns,
         inlineScriptCount: inlineScripts.length,
+        ...(onload !== '' && { bodyOnload: onload.slice(0, 200) }),
       }
     );
   },

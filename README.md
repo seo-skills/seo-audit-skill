@@ -788,7 +788,7 @@ the launch checklist.
 | `security-x-frame-options` | X-Frame-Options header or CSP frame-ancestors (advisory) |
 | `security-x-content-type-options` | X-Content-Type-Options: nosniff (advisory) |
 | `security-external-links` | External target="_blank" links have noopener/noreferrer (advisory) |
-| `security-form-https` | Form actions use HTTPS |
+| `security-form-https` | Form and submit button actions use HTTPS |
 | `security-mixed-content` | No HTTP resources on HTTPS pages |
 | `security-permissions-policy` | Permissions-Policy header present |
 | `security-referrer-policy` | Referrer-Policy header present |
@@ -806,8 +806,8 @@ the launch checklist.
 | `security-paste-blocking` | Input fields should not prevent pasting |
 | `security-trusted-types` | CSP should require Trusted Types for DOM XSS sinks |
 | `security-sri` | Cross-origin scripts and stylesheets set an integrity hash |
-| `security-obfuscated-script` | No long high-entropy inline script calls eval, Function, or atob |
-| `security-brand-impersonation` | Brand sign-in links point at the brand or this host |
+| `security-obfuscated-script` | No long, high-entropy inline script hides its text or names and calls eval, Function, or atob |
+| `security-brand-impersonation` | Brand sign-in links point at the brand, this site or a known sign-in service |
 
 ### Technical SEO (19 rules) - 7% weight
 

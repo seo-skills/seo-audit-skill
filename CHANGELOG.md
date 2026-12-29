@@ -2518,6 +2518,30 @@ scoring model stays 11.
   pages of one site were warned of for the 7-11% the estimate was over. The limits are the same.
 - `perf-lazy-above-fold` named the placeholder of a lazy loader ("loading.gif"). It names the
   image that is shown.
+- `security-obfuscated-script` called readable loaders obfuscated, 68 of 68 pages of one live
+  shop: entropy does not tell hidden code from minified code. It now also asks for a sign: a
+  long base64 or hex string, whole or in pieces, letters written as `\x` escapes, `_0x` names, a
+  packed `eval` or a list of character codes, and names it. `Function("return this")` no longer
+  counts as an eval.
+- `security-x-content-type-options` failed `nosniff, nosniff`, a header sent twice. A browser
+  reads the first value, so it passes; `foo, nosniff` fails.
+- `security-csp-xss` said that a policy with `data:` in `script-src` restricts scripts. It fails
+  like `https:` and `*`: `<script src="data:...">` runs whatever is written in it. Not beside
+  `'strict-dynamic'`, which makes browsers ignore it.
+- `security-brand-impersonation` warned of a site's own sign-in host, of a known sign-in service
+  and of an article called "How to sign in with Google". It asks for the button itself, and
+  passes the site's registered domain and eight such services.
+- `security-form-https` read the `action` of a form and not the `formaction` of its button,
+  which replaces it. Both are checked, and `formmethod` with them.
+- `security-mixed-content` missed images in a `srcset` or `<picture>`, which browsers block, and
+  what a `<style>` imports or loads; and it failed pages whose Content-Security-Policy has the
+  browser load everything over HTTPS (`upgrade-insecure-requests`). Those pass, with the list.
+- An address with its scheme in capitals (`HTTP://`) went unseen in `security-mixed-content` and
+  `redirect-resource`, and `url-http-https-duplicate` compared it as another scheme.
+- `redirect-javascript` finds `<body onload="location='/new'">`, and a function that such an
+  `onload` calls.
+- `redirect-resource-loop` counted every step a browser took around a loop, 18 "page resources"
+  for one script. Requests that share an address are one loop.
 
 ### Security
 

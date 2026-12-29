@@ -1,3 +1,4 @@
+import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
@@ -13,13 +14,16 @@ interface InsecureForm {
   id: string;
   /** Form name attribute */
   name: string;
+  /** The submit button whose `formaction` this is; absent for the form's own action */
+  button?: string;
 }
 
 /**
  * Rule: Form HTTPS
  *
  * Flags forms that submit to an insecure http:// URL, where the data travels unencrypted.
- * POST forms with HTTP actions are critical security issues.
+ * POST forms with HTTP actions are critical security issues. A submit button's
+ * `formaction` is where the form goes when that button sends it.
  */
 export const formHttpsRule = defineRule({
   id: 'security-form-https',
@@ -39,32 +43,43 @@ export const formHttpsRule = defineRule({
     }
 
     const insecureForms: InsecureForm[] = [];
+    // A form is one finding, however many of its buttons go elsewhere
+    const formsFound = new Set<unknown>();
     let toItself = 0;
 
-    forms.each((_, el) => {
-      const $form = $(el);
-      const action = $form.attr('action') || '';
-      const method = ($form.attr('method') || 'get').toLowerCase();
-
-      // Empty action means submit to same page (safe if page is HTTPS)
-      if (!action || action.startsWith('#') || action.startsWith('/') || action.startsWith('.')) {
+    /** Lists where a form goes when it goes to an http:// URL written out in full; a relative one follows the page */
+    const check = (form: Element, action: string, method: string, button?: string): void => {
+      if (!/^http:\/\//i.test(action)) return;
+      // A development server that writes its own address in full
+      if (URL.canParse(action) && isAuditedLocalServer(new URL(action), context)) {
+        toItself++;
         return;
       }
+      formsFound.add(form);
+      insecureForms.push({
+        action,
+        method: method.toLowerCase(),
+        id: $(form).attr('id') || '',
+        name: $(form).attr('name') || '',
+        ...(button !== undefined && { button }),
+      });
+    };
 
-      // Check for explicit http:// actions
-      if (action.toLowerCase().startsWith('http://')) {
-        // A development server that writes its own address in full
-        if (URL.canParse(action) && isAuditedLocalServer(new URL(action), context)) {
-          toItself++;
-          return;
-        }
-        insecureForms.push({
-          action,
-          method,
-          id: $form.attr('id') || '',
-          name: $form.attr('name') || '',
-        });
-      }
+    forms.each((_, el) => {
+      check(el, ($(el).attr('action') ?? '').trim(), $(el).attr('method') || 'get');
+    });
+
+    // The address on a submit button takes the place of the form's own (HTML,
+    // "form submission algorithm"), and so does its method
+    $('button[formaction], input[formaction]').each((_, el) => {
+      const submitter = $(el);
+      const type = (submitter.attr('type') ?? (el.tagName === 'button' ? 'submit' : 'text')).toLowerCase();
+      if (type !== 'submit' && !(el.tagName === 'input' && type === 'image')) return;
+      const owner = submitter.attr('form');
+      const form = (owner === undefined ? submitter.closest('form').get(0) : forms.toArray().find((one) => one.attribs['id'] === owner)) as Element | undefined;
+      const method = submitter.attr('formmethod') || (form && $(form).attr('method')) || 'get';
+      if (!form || method.toLowerCase() === 'dialog') return;
+      check(form, submitter.attr('formaction')!.trim(), method, submitter.text().trim() || submitter.attr('value') || '');
     });
 
     const local = toItself > 0 && insecureForms.length === 0 ? notToldFromLoopback('security-form-https', context, 'it cannot show whether forms on the live site are sent over HTTPS') : null;
@@ -80,7 +95,7 @@ export const formHttpsRule = defineRule({
     // POST forms with insecure actions are more critical
     const hasInsecurePost = insecureForms.some(f => f.method === 'post');
 
-    const message = `${counted(insecureForms.length, 'form')} ${agree(insecureForms.length, 'submits', 'submit')} to insecure HTTP URLs`;
+    const message = `${counted(formsFound.size, 'form')} ${agree(formsFound.size, 'submits', 'submit')} to insecure HTTP URLs`;
     const details = {
       insecureForms,
       totalForms: forms.length,

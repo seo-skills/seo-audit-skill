@@ -75,7 +75,11 @@ export const cspXssRule = defineRule({
     // Browsers that know 'strict-dynamic' ignore every host and scheme beside
     // it; a strict policy lists them for the browsers that do not (web.dev,
     // "Mitigate XSS with a strict Content Security Policy")
-    const addresses = hasStrictDynamic ? [] : scriptSrc.filter((s) => !s.startsWith("'"));
+    const trusted = hasStrictDynamic ? [] : scriptSrc.filter((s) => !s.startsWith("'"));
+    // `<script src="data:text/javascript,...">` carries its code in the address,
+    // so whoever can add a tag can run anything
+    const addresses = trusted.filter((s) => s.toLowerCase() !== 'data:');
+    if (addresses.length < trusted.length) critical.push('script-src allows data: URLs');
     if (addresses.some((s) => ['*', 'http:', 'https:'].includes(s.toLowerCase()))) {
       critical.push('script-src allows any host');
     } else if (addresses.length > 0) {

@@ -624,7 +624,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 | `security-x-frame-options` | X-Frame-Options | 5 (advisory) | warn/fail | Checks X-Frame-Options or CSP `frame-ancestors`; a `frame-ancestors` that allows any site fails |
 | `security-x-content-type-options` | X-Content-Type-Options | 4 (advisory) | fail | Checks X-Content-Type-Options: nosniff |
 | `security-external-links` | External Link Security | 3 (advisory) | warn | Checks target="_blank" has noopener/noreferrer |
-| `security-form-https` | Form HTTPS | 5 | warn/fail | Flags forms that submit to an insecure http:// URL |
+| `security-form-https` | Form HTTPS | 5 | warn/fail | Flags forms that submit to an insecure http:// URL, by their `action` or a submit button's `formaction` |
 | `security-mixed-content` | Mixed Content | 8 | warn/fail | Flags http:// subresources loaded by an HTTPS page |
 | `security-permissions-policy` | Permissions-Policy | 2 | warn | Checks for Permissions-Policy header |
 | `security-referrer-policy` | Referrer-Policy | 2 | warn | Checks that a Referrer-Policy is set by header or meta tag |
@@ -642,8 +642,8 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 | `security-ssl-protocol` | TLS Protocol Configuration | 6 | fail | Reads the TLS version the host negotiates: TLS 1.2 and 1.3 pass, older fails |
 | `security-hsts-directives` | HSTS Directives | 2 (advisory) | warn | HSTS header has `includeSubDomains` and `preload` |
 | `security-sri` | Subresource Integrity | 3 | warn | Scripts and stylesheets served by a public CDN at an exact version have an integrity hash; other cross-origin files, and the files jsDelivr builds on request (`/combine/`, `/+esm`, a package's default file), are not judged |
-| `security-obfuscated-script` | Obfuscated Inline Script | 4 | warn | No long high-entropy inline script calls eval, Function, or atob |
-| `security-brand-impersonation` | Brand Sign-In Destination | 6 | warn | Brand sign-in links point at the brand or this host |
+| `security-obfuscated-script` | Obfuscated Inline Script | 4 | warn | No long, high-entropy inline script hides its text or names and calls eval, Function, or atob |
+| `security-brand-impersonation` | Brand Sign-In Destination | 6 | warn | Brand sign-in links point at the brand, this site or a known sign-in service |
 
 #### security-https / security-https-redirect
 - **On a development server:** an audit of a loopback address (`localhost`, `*.localhost`, 127.0.0.0/8, 0.0.0.0, ::1) cannot show how the live site is served. These rules are not measured there, reason `not-applicable`, and say so: `security-https`, `security-https-redirect`, `technical-www-redirect`; `security-ssl-expiry` and `security-ssl-protocol` over `http://` (over `https://` they read the certificate the server sends); `security-hsts` and `security-hsts-directives` when no header is sent; `security-password-http` on a page with a password field; `security-form-https` when the only `http://` action is the server itself; `core-canonical-http-mismatch` when the protocols differ; and `crawl-sitemap-domain` when the sitemap names one other host throughout, the live one. A private-network address (192.168.x) or a staging name is judged as any site is.
@@ -663,7 +663,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Add `X-Frame-Options: DENY` or `SAMEORIGIN` to prevent clickjacking.
 
 #### security-x-content-type-options
-- **What it checks:** The page's `X-Content-Type-Options` header is `nosniff`; missing or another value fails. Advisory: the harm needs files served with the wrong MIME type (often user uploads), which one page cannot show, and Lighthouse has no audit for it.
+- **What it checks:** The page's `X-Content-Type-Options` header is `nosniff`; missing or another value fails. Of several values (`nosniff, nosniff`, a header sent twice) a browser reads the first, and so does the rule. Advisory: the harm needs files served with the wrong MIME type (often user uploads), which one page cannot show, and Lighthouse has no audit for it.
 - **Fix:** Add `X-Content-Type-Options: nosniff` to prevent MIME sniffing.
 
 #### security-external-links
@@ -671,6 +671,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Add `rel="noopener noreferrer"` to all external `target="_blank"` links.
 
 #### security-mixed-content
+- **What it checks:** What an HTTPS page loads over `http://`: scripts, stylesheets, frames, objects, images, audio and video by their attributes, images in a `srcset` or `<picture>`, and in a `<style>` its `@import`, fonts and `url()` images. Browsers block scripts, stylesheets, frames, objects, fonts and `srcset` images, which fails; they upgrade the rest to HTTPS, which warns. With `upgrade-insecure-requests` in an enforced Content-Security-Policy, in the header or a meta tag, the browser asks for all of them over HTTPS: the rule passes and lists them. A Report-Only policy changes nothing.
 - **Fix:** Replace all HTTP resource URLs with HTTPS on HTTPS pages.
 
 #### security-permissions-policy
@@ -680,7 +681,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Send `Cross-Origin-Opener-Policy: same-origin`.
 
 #### security-csp-xss
-- **Note:** Not measured when the response has no Content-Security-Policy, or one with neither `script-src` nor `default-src` (`frame-ancestors` alone, say); `security-csp` reports the missing policy or directives. A list of hosts in `script-src` warns, with or without a nonce: most such lists can be bypassed (Lighthouse). Beside `'strict-dynamic'` hosts and `https:` are fallbacks that current browsers ignore, and are not judged.
+- **Note:** Not measured when the response has no Content-Security-Policy, or one with neither `script-src` nor `default-src` (`frame-ancestors` alone, say); `security-csp` reports the missing policy or directives. `'unsafe-inline'` without a nonce or hash, `*`, `http:`, `https:` and `data:` in `script-src` fail: `<script src="data:…">` carries its code in the address. A list of hosts in `script-src` warns, with or without a nonce: most such lists can be bypassed (Lighthouse). Beside `'strict-dynamic'` hosts and `https:` are fallbacks that current browsers ignore, and are not judged.
 - **Fix:** Drop `'unsafe-inline'`/`'unsafe-eval'` or pair them with a nonce or hash; set `object-src 'none'` and `base-uri 'none'`.
 
 #### security-info-disclosure
@@ -1686,6 +1687,7 @@ In a crawl, `redirect-broken`, `redirect-loop` and `redirect-type` are the only 
 - **Fix:** Replace `<meta http-equiv="refresh">` with server-side 301 redirects.
 
 #### redirect-javascript
+- **What it checks:** Inline scripts, and the `onload` of `<body>`, that change the address as the page loads. One changed by a click or a form is navigation and passes.
 - **Fix:** Replace `window.location` redirects with server-side 301 redirects. Crawlers may not execute JS.
 
 #### redirect-http-refresh
@@ -1705,7 +1707,7 @@ In a crawl, `redirect-broken`, `redirect-loop` and `redirect-type` are the only 
 - **Fix:** Update or remove redirects whose target URL returns 4xx or 5xx errors.
 
 #### redirect-resource
-- **What it checks:** On an HTTPS page, stylesheets, scripts and images whose URL starts with `http://`. No request is made: such URLs usually redirect to HTTPS. The rule lists them in its details and passes, because `security-mixed-content` scores the same resources; `details.scoredBy` names it. Pages served over HTTP pass
+- **What it checks:** On an HTTPS page, stylesheets, scripts and images whose URL starts with `http://`, in capitals too. No request is made: such URLs usually redirect to HTTPS. The rule lists them in its details and passes, because `security-mixed-content` scores the same resources; `details.scoredBy` names it. Pages served over HTTP pass
 - **Fix:** Change the resource URLs to `https://`.
 
 #### redirect-case-normalization
@@ -1717,7 +1719,7 @@ In a crawl, `redirect-broken`, `redirect-loop` and `redirect-type` are the only 
 - **Fix:** Update the resource URLs to point directly at a working destination
 
 #### redirect-resource-loop
-- **What it checks:** A page resource request that loops back to a URL already present in its own redirect chain. The browser aborts with ERR_TOO_MANY_REDIRECTS, so the page loads without that script, stylesheet, or image. Not measured without `--cwv`
+- **What it checks:** A page resource request that loops back to a URL already present in its own redirect chain. The browser aborts with ERR_TOO_MANY_REDIRECTS, so the page loads without that script, stylesheet, or image. Requests that share an address of their chains are counted as one loop. Not measured without `--cwv`
 - **Fix:** Fix the redirect target so the chain resolves to a final resource instead of looping
 
 #### redirect-resource-chain

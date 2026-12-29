@@ -20,6 +20,8 @@ import type { GuardRefusal } from '../net/render-guard.js';
 const MAX_PAGE_ERRORS = 25;
 const MAX_CONSOLE_MESSAGES = 50;
 const MAX_FAILED_REQUESTS = 50;
+/** An address longer than this in a console message is cut, so that what the browser says of it after it is kept */
+const LONG_ADDRESS = /((?:https?|wss?):\/\/[^\s'"]{200})[^\s'"]+/g;
 const MAX_BLOCKED_REQUESTS = 50;
 /**
  * Cap on recorded subresources, on the same reasoning as the diagnostic caps:
@@ -46,7 +48,14 @@ const KEPT_ASSET_HEADERS = new Set([
 ]);
 
 /** One request, as a failure names it */
-type RequestFacts = Pick<FailedRequestInfo, 'url' | 'resourceType' | 'method'>;
+type RequestFacts = Pick<FailedRequestInfo, 'url' | 'resourceType' | 'method' | 'frameOrigin'>;
+
+/** The origin of a document's address, for `FailedRequestInfo.frameOrigin`; undefined for one without, such as `about:srcdoc` */
+export function originOfFrame(documentUrl: string | undefined): string | undefined {
+  if (!documentUrl || !URL.canParse(documentUrl)) return undefined;
+  const { protocol, origin } = new URL(documentUrl);
+  return protocol === 'http:' || protocol === 'https:' ? origin : undefined;
+}
 
 /** Where and when a request was made, to tell one its own frame gave up from one that failed */
 export interface RequestOrigin {
@@ -136,7 +145,7 @@ export class DiagnosticsLog {
     if (this.diagnostics.consoleMessages.length >= MAX_CONSOLE_MESSAGES) return;
     this.diagnostics.consoleMessages.push({
       level: type,
-      text: said.slice(0, 500),
+      text: said.replace(LONG_ADDRESS, '$1…').slice(0, 500),
       ...(location.url && { sourceUrl: location.url }),
       ...(location.lineNumber !== undefined && { line: location.lineNumber }),
     });
@@ -175,7 +184,7 @@ export class DiagnosticsLog {
   }
 
   /** A network-level failure: DNS, connection refused, blocked by the client */
-  requestFailed({ url, resourceType, method, frame, order }: RequestFacts & RequestOrigin, failure: string | undefined): void {
+  requestFailed({ url, resourceType, method, frameOrigin, frame, order }: RequestFacts & RequestOrigin, failure: string | undefined): void {
     if (failure === ABORTED) {
       if (this.aborted.length < MAX_ASSETS) this.aborted.push({ url, frame, order });
       // The copy that had begun to load was called off too
@@ -184,7 +193,7 @@ export class DiagnosticsLog {
     const refusal = this.refusalOf(url);
     if (refusal?.kind === 'private-address') return this.blocked({ url, resourceType, method }, refusedRequestMessage(refusal));
     const reason = refusal && failure && NOT_CONNECTED.test(failure) ? refusal.error : failure;
-    this.record({ url, resourceType, method, failure: reason ?? 'Request failed' }, false);
+    this.record({ url, resourceType, method, failure: reason ?? 'Request failed', ...(frameOrigin && { frameOrigin }) }, false);
   }
 
   /**
@@ -193,13 +202,13 @@ export class DiagnosticsLog {
    * broken for the page. The main document's own status is reported
    * separately as statusCode.
    */
-  response({ url, resourceType, method, frame, order }: RequestFacts & RequestOrigin, statusCode: number): void {
+  response({ url, resourceType, method, frameOrigin, frame, order }: RequestFacts & RequestOrigin, statusCode: number): void {
     if (delivered(statusCode)) {
       this.markCancelled(url, 'loaded-later');
       if (resourceType === 'document' && frame !== undefined && order !== undefined) this.documents.set(frame, order);
     }
     if (statusCode < 400 || resourceType === 'document') return;
-    this.record({ url, resourceType, method, failure: `HTTP ${statusCode}`, statusCode }, true);
+    this.record({ url, resourceType, method, failure: `HTTP ${statusCode}`, statusCode, ...(frameOrigin && { frameOrigin }) }, true);
   }
 
   /** A frame was taken out of the page */
@@ -229,6 +238,11 @@ export class DiagnosticsLog {
 
   private record(info: FailedRequestInfo, authoritative: boolean): void {
     const existing = this.failuresByUrl.get(info.url);
+    // Asked for by the page as well as by a frame, it is the page's
+    if (existing && !(existing.frameOrigin && info.frameOrigin)) {
+      delete existing.frameOrigin;
+      delete info.frameOrigin;
+    }
     if (existing && !authoritative) return;
     if (!existing && this.failuresByUrl.size >= MAX_FAILED_REQUESTS) return;
     this.failuresByUrl.set(info.url, existing ? { ...existing, ...info } : info);

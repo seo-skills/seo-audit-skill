@@ -22,7 +22,7 @@ import {
   type ResponseReceived,
 } from '@core/crawler/network-ledger.js';
 import type { PlaywrightFetchResult } from '@core/crawler/playwright-fetcher.js';
-import { DiagnosticsLog, MAX_ASSETS, assetRow, type RefusalOf } from '@core/render/capture.js';
+import { DiagnosticsLog, MAX_ASSETS, assetRow, originOfFrame, type RefusalOf } from '@core/render/capture.js';
 import { cssUsage, jsUsage, type CodeCoverage } from '@core/render/coverage.js';
 import type { PendingRequest } from '@core/render/time-limit.js';
 import type { AssetInfo } from '@core/types.js';
@@ -97,6 +97,8 @@ interface TrackedRequest {
   from?: TrackedRequest;
   /** The browser's own icon request, which Playwright reports nothing of */
   favicon: boolean;
+  /** Origin of the embedded frame whose document asked for it */
+  frameOrigin?: string;
   /** The frame that asked, and its place among the requests: see `DiagnosticsLog.settle` */
   frame?: string;
   order: number;
@@ -132,6 +134,7 @@ export async function captureRender(devtools: CaptureDebugger, limitMs = START_L
   let requestCount = 0;
   const workers = new Set<string>();
   let ownContext: string | undefined;
+  let mainFrame: string | undefined;
   const scripts = new Map<string, Promise<string | undefined>>();
   const styles = new Map<string, { url: string; text: Promise<string | undefined> }>();
 
@@ -154,13 +157,16 @@ export async function captureRender(devtools: CaptureDebugger, limitMs = START_L
     ]);
   };
 
-  const onRequest = (event: RequestWillBeSent & { frameId?: string; initiator?: { type: string }; redirectResponse?: Answer; request: { url: string; method: string } }) => {
+  const onRequest = (event: RequestWillBeSent & { frameId?: string; initiator?: { type: string }; documentURL?: string; redirectResponse?: Answer; request: { url: string; method: string } }) => {
     // A failed preflight fails the request it guarded, which is reported
     if (event.request.url.startsWith('data:') || event.initiator?.type === 'preflight') return;
     const from = event.redirectResponse ? requests.get(event.requestId) : undefined;
     // A hop is a row too, as Playwright reports it: a loop never has a last
     // answer, so its hops are all there is to see of it
     if (from) onAnswer(from, event.redirectResponse!);
+    // A frame's own document is asked for by what is around it
+    const embedded = event.type !== 'Document' && mainFrame !== undefined && event.frameId !== undefined && event.frameId !== mainFrame;
+    const frameOrigin = embedded ? originOfFrame(event.documentURL) : undefined;
     requests.set(event.requestId, {
       url: event.request.url,
       resourceType: (event.type ?? 'Other').toLowerCase(),
@@ -169,6 +175,7 @@ export async function captureRender(devtools: CaptureDebugger, limitMs = START_L
       ...(from && { from }),
       favicon: event.request.url.endsWith('/favicon.ico') || from?.favicon === true,
       ...(event.frameId && { frame: event.frameId }),
+      ...(frameOrigin && { frameOrigin }),
       order: requestCount++,
     });
   };
@@ -282,7 +289,10 @@ export async function captureRender(devtools: CaptureDebugger, limitMs = START_L
     if (!devtools.isAttached()) devtools.attach('1.3');
     devtools.on('message', (_event, method, params, sessionId) => onMessage(method, params, sessionId));
     await listen();
-    ownContext = (await send<{ targetInfo: { browserContextId?: string } }>('Target.getTargetInfo')).targetInfo.browserContextId;
+    const { targetInfo } = await send<{ targetInfo: { targetId?: string; browserContextId?: string } }>('Target.getTargetInfo');
+    ownContext = targetInfo.browserContextId;
+    // A page's target is named after its main frame
+    mainFrame = targetInfo.targetId;
     await send('Target.setDiscoverTargets', { discover: true });
     return true;
   };

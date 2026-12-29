@@ -285,9 +285,9 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'js-rendered-links': 'Include navigation links in server-rendered HTML; JavaScript-only links may not be discovered by crawlers',
   'js-blocked-resources': 'Unblock JavaScript and CSS files in robots.txt so search engines can render your pages correctly',
   'js-ssr-check': 'Implement server-side rendering (SSR) or static generation for important content pages',
-  'js-console-errors': 'Fix uncaught JavaScript errors; a halted script never writes the content or tags it was responsible for',
+  'js-console-errors': 'Fix uncaught JavaScript errors; a halted script never writes the content or tags it was responsible for. For what the page\'s Content-Security-Policy stopped, allow the host in the directive named, or take its tag or embed off the page',
   'js-document-write': 'Replace document.write() with DOM manipulation methods; it blocks the HTML parser and harms rendering',
-  'js-failed-requests': 'Fix the requests listed, first a file of your own that answers 404 on most pages: upload it again, or correct its address in the template or stylesheet they share. A script, stylesheet or data request that never loads cannot render its content, and a font that does not load leaves the text in a fallback font',
+  'js-failed-requests': 'Fix the requests listed, first a file of your own that answers 404 on most pages: upload it again, or correct its address in the template or stylesheet they share. A script, stylesheet or data request that never loads cannot render its content, and a font that does not load leaves the text in a fallback font. When an address of your own answers 5xx, try the form or feature that uses it',
 
   // ============ Accessibility (31 rules) ============
   'a11y-aria-labels': 'Add aria-label or visible text to interactive elements for screen readers',

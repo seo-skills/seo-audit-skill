@@ -53,6 +53,9 @@ const PAGES: Record<string, () => string> = {
     doc(`<div style="display:none"><img src="/shown.svg" alt=""><img src="/hidden.svg" alt=""><img src="/hidden.svg" alt=""></div>
       <img src="/shown.svg" width="40" height="40" alt=""><img src="/crop.svg" style="width:80px;height:20px;object-fit:cover" alt="">
       <div style="height:9000px"></div><img src="/hidden.svg" loading="lazy" width="30" height="30" alt="">`),
+  // A frame of another site asks for a file that is not there, one without an address of its own asks for one too
+  '/embeds': () => doc(`<iframe src="${other.replace('127.0.0.1', 'localhost')}/embedded"></iframe><iframe srcdoc="<script src='/own-gone.js'></script>"></iframe>`),
+  '/embedded': () => doc('<script src="/frame-gone.js"></script><iframe src="/no-such-frame"></iframe>'),
   '/waits': () => doc('<script src="/never.js" async></script><script>fetch("/never.json")</script>'),
   '/dictionary': () =>
     doc('<script>setTimeout(() => { const s = document.createElement("script"); s.src = "/js/next.js"; document.body.append(s); }, 500); fetch("/frame?ms=1000")</script>', '<script src="/js/base.js"></script>'),
@@ -118,6 +121,13 @@ describe.skipIf(!available)("a render's requests", () => {
     expect((await consoleErrorsRule.run(contextOf(result))).status).toBe('pass');
     // Read from the computed style, which that stylesheet set
     expect((result.probes!['axe'] as AxeResult).violations.map((v) => v.id)).toContain('color-contrast');
+  }, 60_000);
+
+  it('tell what an embedded frame asked for from what the page did', async () => {
+    const result = await render('/embeds');
+    const failed = result.diagnostics!.failedRequests.map(({ url, frameOrigin }) => [new URL(url).pathname, frameOrigin]);
+    expect(failed).toHaveLength(2);
+    expect(failed).toEqual(expect.arrayContaining([['/frame-gone.js', other.replace('127.0.0.1', 'localhost')], ['/own-gone.js', undefined]]));
   }, 60_000);
 
   it.each([

@@ -15,7 +15,7 @@ function standIn(answers: Record<string, unknown> = {}, never: string[] = []) {
     sendCommand: vi.fn((method: string, params?: object, sessionId?: string) => {
       sent.push({ method, params, sessionId });
       if (never.includes(method)) return new Promise(() => {});
-      if (method === 'Target.getTargetInfo') return Promise.resolve({ targetInfo: { browserContextId: 'mine' } });
+      if (method === 'Target.getTargetInfo') return Promise.resolve({ targetInfo: { targetId: 'main', browserContextId: 'mine' } });
       return Promise.resolve(answers[method] ?? { result: [], ruleUsage: [] });
     }),
   };
@@ -127,6 +127,26 @@ describe('captureRender', () => {
     const { diagnostics, assets } = await capture.result(`${SITE}/`);
     expect(diagnostics!.failedRequests.map((f) => f.failure)).toEqual(['HTTP 404', 'net::ERR_CONNECTION_REFUSED']);
     expect(assets!.map((a) => a.url)).toEqual([`${SITE}/gone.js`]);
+  });
+
+  it('names the embedded frame that asked, and none for the page or for the frame itself', async () => {
+    const { devtools, emit } = standIn();
+    const capture = (await captureRender(devtools))!;
+    const fail = (id: string, type: string, frameId: string, documentURL: string) => {
+      emit('Network.requestWillBeSent', request(id, `/${id}`, type, { frameId, documentURL }));
+      emit('Network.loadingFailed', { requestId: id, errorText: 'net::ERR_FAILED' });
+    };
+    fail('own', 'Script', 'main', `${SITE}/`);
+    fail('embed', 'Document', 'f', 'https://calendar.test/embed');
+    fail('inside', 'Script', 'f', 'https://calendar.test/embed');
+    fail('srcdoc', 'Script', 'g', 'about:srcdoc');
+    const { failedRequests } = (await capture.result(`${SITE}/`)).diagnostics!;
+    expect(failedRequests.map(({ url, frameOrigin }) => [url.slice(SITE.length + 1), frameOrigin])).toEqual([
+      ['own', undefined],
+      ['embed', undefined],
+      ['inside', 'https://calendar.test'],
+      ['srcdoc', undefined],
+    ]);
   });
 
   it('marks a request its frame gave up, and leaves one that never came a failure', async () => {

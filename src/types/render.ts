@@ -178,6 +178,11 @@ export interface FailedRequestInfo {
    * removed or went on to another document.
    */
   cancelled?: 'loaded-later' | 'replaced';
+  /**
+   * Origin of the embedded frame whose document asked for it. Absent when the
+   * page itself asked, or when what asked is not known.
+   */
+  frameOrigin?: string;
 }
 
 /**

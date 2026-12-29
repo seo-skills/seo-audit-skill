@@ -2679,6 +2679,46 @@ scoring model stays 11.
 - `i18n-hreflang-lang-mismatch` takes `no` for the language of `nb` and `nn`.
 - `js-document-write` reads scripts that run, not JSON, templates or comments, and
   `js-description-modified` does not call a change of spaces a change.
+- `a11y-touch-targets`, `mobile-font-size` and `mobile-horizontal-scroll` measured a crawled page
+  (`--phone-layout`) two frames after it was made narrower, while a desktop menu was still sliding
+  away over the content. They now wait until the transitions that starts are over, one second at
+  most; a page without any takes no longer. On one live site 70 of 76 pages had failed for targets
+  that lay under such a menu.
+- `a11y-touch-targets` leaves out what a closed `<details>`, or an accordion item folded to no
+  height, holds: nobody can tap it (3 pages of one live site).
+- `mobile-horizontal-scroll` names an absolutely positioned element that escapes the box meant to
+  scroll it, and that box, and advises `position: relative`. It gave no element, and advised the
+  `overflow-x: auto` that was already there.
+- `js-failed-requests` tells whose request failed. A file that another site's embedded frame asked
+  for is reported as a warning with the frame's origin; it failed the page. When the site's own
+  address answers a script with a 5xx, the message says that a form or feature using it may not
+  work, before anything else (two contact forms on live sites were switched off this way).
+- `js-console-errors` says what the page's own Content-Security-Policy stopped, by host and kind,
+  each once and frames first, in place of "fix the JavaScript error". On 203 pages of a live site
+  all errors were such refusals, and a blocked video stood behind an analytics script. A long
+  address in a console message is shortened, so the reason after it is kept.
+- The accessibility rules no longer judge what a `<template>` holds, which is on the page only
+  once a script puts it there: lists, headings, names of buttons and links, ARIA roles and
+  duplicate labels (3 pages of one live site had up to 38 list problems that way).
+- `a11y-aria-required` leaves out widgets the markup keeps off the page, such as the empty result
+  list of a closed search `<dialog>` (74 recorded pages without a render), and `a11y-button-name`
+  accepts the name a `<label>` gives a `<button>` (17 pages).
+- `a11y-redundant-alt` also sees an alt that repeats the link beside the image in one list item (58
+  recorded pages, 55 of them with 37 images each). The `a11y-axe-*` rules said that the HTML checks
+  cover such a finding even where they had passed; they now say that they look for it too.
+- `a11y-skip-link` counts every stop of the Tab key before the content, not links alone: 196 pages
+  with some 30 menu buttons and links had passed as simple. For a skip link that is there and
+  skips nothing, the advice is to correct it, not to add one.
+- `images-responsive` leaves out an image whose file is known to be under 8 KB, the saving below
+  which Lighthouse says nothing of an image. A logo of 7 KB was the only finding on 124 and 81
+  pages of two live sites. Where the size is not known nothing changes.
+- Eight findings give advice that fits the page. `a11y-landmark-regions` leaves the content's own
+  `<header>` in place and names the bar that needs one. `a11y-identical-links-purpose` names the
+  address that leaves the page's language. `security-csp` asks to add to a policy that is sent, not
+  to send one. `perf-asset-cache-policy` says which files the CDN or another domain serves.
+  `perf-render-blocking` has a word on a small script that must run first, `perf-preconnect-unused`
+  speaks of one load, `htmlval-body-structure` tells a `<body>` named in a text from a second one,
+  and the general advice of these rules says the same.
 
 ### Security
 

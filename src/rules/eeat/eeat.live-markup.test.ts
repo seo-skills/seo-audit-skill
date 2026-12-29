@@ -69,11 +69,11 @@ const CASES: Case[] = [
 
   ...[aboutPageRule, contactPageRule, privacyPolicyRule].flatMap((rule): Case[] => [
     [rule, 'a shell a script fills', SHELL, 'not-measured', /was not rendered/],
-    [rule, 'a login page the server wrote', LOGIN, 'warn', /found/],
+    [rule, 'a login page the server wrote', LOGIN, 'warn', /found|links no contact page/],
   ]),
   [termsOfServiceRule, 'a login shell', '<div id="root" class="login"></div><script src="/app.js"></script>', 'not-measured', /was not rendered/],
 
-  [contactPageRule, "the contact page of an app's maker", '<a href="https://www.maker.net/contact">Contact</a>', 'warn', /No contact page/],
+  [contactPageRule, "the contact page of an app's maker", '<a href="https://www.maker.net/contact">Contact</a>', 'warn', /links no contact page/],
   [contactPageRule, 'the contact page on another host of the site', '<a href="https://support.example.com/contact">Contact</a>', 'pass', /Contact page found/],
   [contactPageRule, 'the contact page on a host the crawl covers', '<a href="https://example.net/contact">Contact</a>', 'pass', /Contact page found/, { isInternalHost: (host) => host === 'example.net' }],
   [contactPageRule, 'a contact link in Italian', '<a href="/it/scrivi">Contattaci</a>', 'pass', /Contact page found/],

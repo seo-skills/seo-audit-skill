@@ -213,7 +213,7 @@ export const contactPageRule = defineRule({
         details: {
           hasContactPage: false,
           contactMethods: foundMethods,
-          recommendation: 'Add a contact page with multiple ways to reach you: email, phone, form, and/or physical address',
+          recommendation: 'Link your contact page from this page; if the site has none, add one with multiple ways to reach you: email, phone, form, and/or physical address',
         },
       };
     }
@@ -222,11 +222,11 @@ export const contactPageRule = defineRule({
       ruleId: 'eeat-contact-page',
       status: 'warn',
       score: 50,
-      message: 'No contact page or contact methods found - important for trust',
+      message: 'This page links no contact page and shows no contact method - important for trust',
       details: {
         hasContactPage: false,
         contactMethods: [],
-        recommendation: 'Add a contact page with multiple ways to reach you: email, phone, contact form, and physical address',
+        recommendation: 'Link your contact page from this page; if the site has none, add one with multiple ways to reach you: email, phone, contact form, and physical address',
       },
     };
   },

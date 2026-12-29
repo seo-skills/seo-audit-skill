@@ -6,7 +6,7 @@
  * Add a language here, not in a rule.
  */
 
-export type LocalLanguage = 'de' | 'es' | 'fr' | 'it' | 'nl' | 'pt' | 'tr';
+export type LocalLanguage = 'de' | 'es' | 'fr' | 'it' | 'ku' | 'nl' | 'pt' | 'tr';
 
 type LinkText = Partial<Record<LocalLanguage, RegExp[]>>;
 
@@ -18,6 +18,8 @@ export const CONTACT_LINK_TEXT: LinkText = {
   it: [/^contatt(?:i|aci)$/i],
   tr: [/^(?:bize\s+ula(?:ş|s)(?:ı|i)n|(?:i|İ|ı)leti(?:ş|s)im)$/i],
   pt: [/^contato$/i],
+  // The whole text: "têkilî" is also the word for a relation
+  ku: [/^(?:peywend(?:î|i)|t(?:ê|e)kil(?:î|i))$/i],
 };
 
 /** Text of a link to the about page; matched as written */
@@ -29,6 +31,7 @@ export const ABOUT_LINK_TEXT: LinkText = {
   tr: [/^hakk(?:ı|i)(?:m(?:ı|i)z|m|n)da$/i],
   pt: [/^(?:quem\s+(?:somos|sou)|sobre\s+(?:n(?:ó|o)s|mim))$/i],
   nl: [/^over\s+(?:ons|mij)$/i],
+  ku: [/^derbar(?:ê|e)\s+me(?:\s+de)?$/i],
 };
 
 /** How a page says that its links or its content are paid for; matched as written */
@@ -58,6 +61,7 @@ export const PRIVACY_LINK_TEXT: LinkText = {
   // Also matches Portuguese "privacidade"
   es: [/politica\s*de\s*privacidad/i],
   it: [/informativa\s*privacy/i],
+  nl: [/privacy\s*(?:beleid|verklaring)/i],
   // KVKK is the law that requires the "aydınlatma metni", the notice a
   // Turkish site links for privacy
   tr: [
@@ -78,7 +82,7 @@ export const LEGAL_LINK_TEXT: LinkText = {
   es: [/^(?:aviso|informacion)\s+legal$/i],
   it: [/^(?:note|informazioni)\s+legali$/i],
   pt: [/^(?:aviso|informacao)\s+legal$/i, /^informacoes\s+legais$/i],
-  nl: [/^juridische?(?:\s+(?:informatie|kennisgeving))?$/i],
+  nl: [/^juridische?(?:\s+(?:informatie|kennisgeving|en\s+privacy))?$/i],
   tr: [/^yasal(?:\s+(?:uyar[ıi]|bilgi(?:ler|lendirme)?|metinler))?$/i],
 };
 
@@ -100,6 +104,7 @@ export const TERMS_LINK_TEXT: LinkText = {
   es: [/terminos\s*(y\s*condiciones|de\s*servicio)/i],
   it: [/termini\s*(di\s*servizio|e\s*condizioni)/i],
   pt: [/termos\s*(de\s*(servico|uso)|e\s*condicoes)/i],
+  nl: [/algemene\s*voorwaarden/i, /gebruiksvoorwaarden/i],
   tr: [
     /kullan[ıi]m\s*(kosullar[ıi]|sartlar[ıi]|sozlesmesi)/i,
     /hizmet\s*(kosullar[ıi]|sartlar[ıi]|sozlesmesi)/i,
@@ -123,7 +128,7 @@ export interface MissingPagePhrases {
  * A body phrase names the page ("sayfa bulunamadı") or says that something is
  * gone for good; "bulunamadı" alone is also what a search without results says.
  */
-export const MISSING_PAGE: Record<LocalLanguage, MissingPagePhrases> = {
+export const MISSING_PAGE: Record<Exclude<LocalLanguage, 'ku'>, MissingPagePhrases> = {
   de: {
     heading: [
       'nicht gefunden',

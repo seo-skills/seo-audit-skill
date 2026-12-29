@@ -1,6 +1,6 @@
 import type { AuditContext, SchemaNodeSummary } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
-import { fromSchemaNodes, loadSchemaNodes, NEEDS_ENTITY_CRAWL, NO_SCHEMA_NODES } from '../schema/entity-graph.js';
+import { fromSchemaNodes, loadSchemaNodes, NEEDS_ENTITY_CRAWL, NO_SCHEMA_NODES, phoneKey } from '../schema/entity-graph.js';
 
 function isIdentity(node: SchemaNodeSummary): boolean {
   return node.types.some(
@@ -8,17 +8,19 @@ function isIdentity(node: SchemaNodeSummary): boolean {
   );
 }
 
-function phoneKey(value: string): string {
-  const digits = value.replace(/\D/g, '');
-  return digits.length > 10 ? digits.slice(-10) : digits;
-}
-
-function addressKey(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-}
-
-function nameKey(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/**
+ * A name or an address in any script, without what differs from one spelling to
+ * the next: case, accents, punctuation. "İSTANBUL" is "Istanbul"; "Öz" is not "Üz".
+ */
+function textKey(value: string): string {
+  return value
+    .replace(/[İIı]/g, 'i')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    // A vowel of an Indic script is a mark, and part of the word
+    .replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ')
+    .trim();
 }
 
 /** Organization names with more than one phone number or address */
@@ -32,7 +34,7 @@ const disagreements = fromSchemaNodes((nodes) => {
 
   for (const node of nodes) {
     if (!isIdentity(node) || !node.name) continue;
-    const key = nameKey(node.name);
+    const key = textKey(node.name);
     if (!key) continue;
     labels.set(key, node.name);
     if (node.telephone) {
@@ -45,7 +47,7 @@ const disagreements = fromSchemaNodes((nodes) => {
       }
     }
     if (node.address) {
-      const address = addressKey(node.address);
+      const address = textKey(node.address);
       if (address) {
         const set = addresses.get(key) ?? new Set<string>();
         set.add(address);

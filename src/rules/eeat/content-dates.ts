@@ -6,6 +6,18 @@ import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 /** The day a person was born or an event is held is no publication date */
 const OTHER_DATE = /born|birth|death|died|event|due|expir|deadline|(?:start|end)[-_]?date|delivery/i;
 
+/** A date in figures, or with the month in words before or after the day, in any script */
+const VISIBLE_DATE = new RegExp(
+  [
+    /\d{1,4}[-/]\d{1,2}[-/]\d{1,4}/.source,
+    /\d{1,2}\.\s?\d{1,2}\.\s?\d{4}/.source,
+    /[\p{L}\p{N}_]+\.?\s+\d{1,2},?\s+\d{4}/u.source,
+    // "31 May 2022", "31. Mai 2022", "31 de mayo de 2022", "31 مايو - أيار 2022"
+    /\d{1,2}\.?\s+(?:de\s+)?\p{L}+\.?(?:\s*[-/]\s*\p{L}+)?\s+(?:de\s+)?\d{4}/u.source,
+  ].join('|'),
+  'iu'
+);
+
 const DAY = 86_400_000;
 
 /**
@@ -105,7 +117,7 @@ export const contentDatesRule = defineRule({
       if (element.length > 0) {
         const text = element.text().trim();
         // Basic date pattern check (avoid false positives)
-        if (text && text.length < 50 && /\d{1,4}[-/]\d{1,2}[-/]\d{1,4}|\w+\s+\d{1,2},?\s+\d{4}/i.test(text)) {
+        if (text && text.length < 50 && VISIBLE_DATE.test(text)) {
           signals.push({ type: `Visible date (${selector})`, value: text });
           break;
         }

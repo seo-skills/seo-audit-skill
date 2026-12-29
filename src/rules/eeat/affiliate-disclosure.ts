@@ -11,7 +11,8 @@ const AFFILIATE_PATTERNS = {
   // Common affiliate URL parameters
   urlParams: [
     /[?&](ref|affiliate|aff|partner|tracking|tag|aid|pid|clickid)=/i,
-    /[?&]utm_source=(affiliate|partner)/i,
+    // `utm_source=partnerships` is the campaign of a sponsor's banner
+    /[?&]utm_source=(?:affiliates?|partners?)(?![a-z])/i,
   ],
   // Known affiliate networks
   networks: [

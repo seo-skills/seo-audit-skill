@@ -235,6 +235,25 @@ function detectLocation($: CheerioAPI, el: Element): string {
   return 'body';
 }
 
+/** Words of the text of a button: "Sign Up", "Sign Up for free" */
+const BUTTON_WORDS = 5;
+
+/** The classes a blog system gives a post by its categories and tags: `tag-peer-review` */
+const TERM_CLASS = /^(?:tag|category)-/i;
+
+/**
+ * Whether an element with "comment" or "review" in its class is where visitors
+ * write or read them. Code on show, a drawn icon (`<i class="fa-comments">`) and a
+ * post whose classes name its subjects are not.
+ */
+function namesReplies($: CheerioAPI, el: Element, word: string): boolean {
+  if ($(el).closest('pre, code, svg').length > 0) return false;
+  if (/^(?:i|span)$/.test(el.name) && $(el).children().length === 0 && $(el).text().trim() === '') return false;
+  const names = ($(el).attr('class') ?? '').split(/\s+/);
+  if (names.includes('hentry') || names.includes('status-publish')) return false;
+  return names.some((name) => name.toLowerCase().includes(word) && !TERM_CLASS.test(name));
+}
+
 /**
  * Detect if the site likely needs a ToS based on content indicators
  */
@@ -243,7 +262,10 @@ function detectSiteType($: CheerioAPI): string | null {
   const subscribes = (el: Element): boolean =>
     /newsletter|subscri/i.test(`${$(el).attr('class') ?? ''} ${$(el).attr('id') ?? ''}`) ||
     $(el).closest('form, [class*="newsletter" i], [id*="newsletter" i]').toArray().some((box) => $(box).is('[class*="newsletter" i], [id*="newsletter" i]') || ($(box).find('input[type="email"]').length > 0 && $(box).find('input[type="password"]').length === 0));
-  const has = (...words: string[]): boolean => words.some((word) => namedWith($, word).some((el) => !subscribes(el)));
+  // Code on show names its own parts: a highlighter calls a comment in it "token comment"
+  const has = (...words: string[]): boolean => words.some((word) => namedWith($, word).some((el) => !subscribes(el) && $(el).closest('pre, code, svg').length === 0));
+  // "Do You Live in Springfield? Sign Up for Free Testing" is a headline, not a button
+  const isLongLink = (el: Element): boolean => el.name === 'a' && $(el).text().trim().split(/\s+/).length > BUTTON_WORDS;
 
   // E-commerce indicators
   if (
@@ -258,13 +280,14 @@ function detectSiteType($: CheerioAPI): string | null {
     has('login', 'signup', 'register') ||
     $(
       'form[action*="login"], form[action*="signup"], form[action*="register"], button:contains("Sign Up"), button:contains("Log In"), a:contains("Sign Up"), a:contains("Create Account")'
-    ).toArray().some((el) => el.type === 'tag' && !subscribes(el))
+    ).toArray().some((el) => el.type === 'tag' && !subscribes(el) && !isLongLink(el))
   ) {
     return 'SaaS/membership';
   }
 
   // User-generated content indicators
-  if (has('comment', 'review', 'user-content') || $('form[action*="comment"], textarea[name*="comment"]').length > 0) {
+  const holdsReplies = ['comment', 'review'].some((word) => namedWith($, word).some((el) => !subscribes(el) && namesReplies($, el, word)));
+  if (holdsReplies || has('user-content') || $('form[action*="comment"], textarea[name*="comment"]').length > 0) {
     return 'user-generated content';
   }
 

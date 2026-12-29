@@ -2,7 +2,7 @@ import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { sitemapUnread } from '../sitemap-text.js';
 import { pageOutcome } from '../../site/groups.js';
-import { crawledKeyOf, ignoringScheme } from '../../site/address-scheme.js';
+import { crawledKeyOf, homeOf, siteAddress } from '../../site/address-scheme.js';
 import { describeSitemapGaps } from '../../crawler/sitemap.js';
 import { counted } from '../count.js';
 import { MAX_UNREAD_SHARE, unreadPages } from './unread-pages.js';
@@ -38,14 +38,15 @@ function analyse(site: SiteContext, sitemapUrls: string[]): OrphanAnalysis {
   for (const [key, linkers] of site.inboundLinksByUrl) if (!unreached || [...linkers].some((from) => !unreached.has(from))) reached.add(key);
   for (const key of site.pages?.keys() ?? []) if (!unreached?.has(key)) reached.add(key);
 
-  // A link to https://… reaches the page a sitemap lists as http://…
-  const reachedAddresses = new Set([...reached].map(ignoringScheme));
+  // A link to https://www.… reaches the page a sitemap lists as http://… or without www.
+  const home = homeOf(site);
+  const reachedAddresses = new Set([...reached].map((url) => siteAddress(url, home)));
   /** Address → the URL as the sitemap has it */
   const listed = new Map<string, string>();
   for (const url of sitemapUrls) {
     try {
       const key = site.normalize(url);
-      const address = ignoringScheme(key);
+      const address = siteAddress(key, home);
       if (!listed.has(address)) listed.set(address, key);
     } catch {
       // A malformed sitemap URL is sitemap-valid's finding, not an orphan

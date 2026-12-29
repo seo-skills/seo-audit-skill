@@ -3,12 +3,12 @@ import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { sitemapUnread } from '../sitemap-text.js';
 import { pageEligibility } from '../../site/groups.js';
 import { landingKey } from '../../site/redirect-aliases.js';
-import { ignoringScheme } from '../../site/address-scheme.js';
+import { homeOf, siteAddress } from '../../site/address-scheme.js';
 import { describeSitemapGaps } from '../../crawler/sitemap.js';
 
 const ID = 'crawl-indexable-not-in-sitemap';
 
-/** The sitemap's URLs in the site's key form, http and https read as one, built once per crawl */
+/** The sitemap's URLs in the site's key form, http and https, and the site's host with and without www., read as one; built once per crawl */
 const listedCache = new WeakMap<SiteContext, { sitemapUrls: string[]; listed: Set<string> }>();
 
 function listed(site: SiteContext, sitemapUrls: string[]): Set<string> {
@@ -17,7 +17,7 @@ function listed(site: SiteContext, sitemapUrls: string[]): Set<string> {
   const set = new Set<string>();
   for (const url of sitemapUrls) {
     try {
-      set.add(ignoringScheme(site.normalize(url)));
+      set.add(siteAddress(site.normalize(url), homeOf(site)));
     } catch {
       // A malformed sitemap URL lists nothing
     }
@@ -63,9 +63,9 @@ export const indexableNotInSitemapRule = defineRule({
     }
 
     // Listed under the address that serves it, or the one asked for. A listing
-    // under http:// is crawl-sitemap-domain's finding
+    // under http://, or on the other form of the host, is crawl-sitemap-domain's finding
     const inSitemap = listed(site, sitemapUrls);
-    if ([site.normalize(context.url), landingKey(site, context.url)].some((key) => inSitemap.has(ignoringScheme(key)))) {
+    if ([site.normalize(context.url), landingKey(site, context.url)].some((key) => inSitemap.has(siteAddress(key, homeOf(site))))) {
       return pass(ID, 'The page is listed in the sitemap');
     }
     return warn(ID, 'An indexable page is missing from the sitemap', {

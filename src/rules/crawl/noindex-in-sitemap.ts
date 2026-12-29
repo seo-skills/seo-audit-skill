@@ -6,7 +6,7 @@ import { robotsTxtUrlOf } from '../../crawler/robots.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { googleHeaderDirectives } from '../../pages/indexability.js';
 import { checksCutShort } from '../../crawler/sitemap-checks.js';
-import { ignoringScheme } from '../../site/address-scheme.js';
+import { siteAddress } from '../../site/address-scheme.js';
 import { counted } from '../count.js';
 import { withUpperCaseEscapes } from '../url-text.js';
 
@@ -26,8 +26,10 @@ function getBaseUrl(url: string): string {
 
 /**
  * Normalize URL for comparison
+ *
+ * @param home - An address of the site: its host with and without www. is one
  */
-function normalizeUrl(url: string): string {
+function normalizeUrl(url: string, home: string): string {
   try {
     const urlObj = new URL(url);
     // Normalize: http read as https, lowercase host, remove trailing slash, remove query params for comparison
@@ -35,7 +37,7 @@ function normalizeUrl(url: string): string {
     if (path.length > 1 && path.endsWith('/')) {
       path = path.slice(0, -1);
     }
-    return ignoringScheme(withUpperCaseEscapes(`${urlObj.protocol}//${urlObj.host.toLowerCase()}${path}`));
+    return siteAddress(withUpperCaseEscapes(`${urlObj.protocol}//${urlObj.host.toLowerCase()}${path}`), home);
   } catch {
     return url.toLowerCase().replace(/\/$/, '');
   }
@@ -186,11 +188,11 @@ async function judgePage(context: AuditContext): Promise<RuleResult> {
   }
 
   // Normalize current URL for comparison
-  const normalizedCurrentUrl = normalizeUrl(url);
+  const normalizedCurrentUrl = normalizeUrl(url, url);
 
   // Check if current URL is in sitemap
   const isInSitemap = allSitemapUrls.some(
-    (sitemapEntry) => normalizeUrl(sitemapEntry) === normalizedCurrentUrl
+    (sitemapEntry) => normalizeUrl(sitemapEntry, url) === normalizedCurrentUrl
   );
 
   if (isInSitemap) {

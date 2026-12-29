@@ -2468,6 +2468,12 @@ scoring model stays 11.
   asking again did not help; they now ask for the language a page request does. A 5xx that
   stays on somebody else's site is listed as could not verify. It is still broken on a host of
   the audited domain, and 404, 410 and a domain that does not resolve are broken as before.
+- A sitemap that lists `example.com` for a site on `www.example.com`, or the other way round,
+  still lists its pages. `crawl-sitemap-orphan-urls` and `crawl-indexable-not-in-sitemap` called
+  every one of them missing: on one live site 108 "orphans" were 7, and 98 pages were told to
+  join a sitemap they are in. What is wrong there is said once: `crawl-sitemap-domain` warns
+  that the sitemap lists a host that redirects to the site's, which no rule said before. The
+  other checks that hold the sitemap against the crawl read the two hosts as one as well.
 
 ### Security
 

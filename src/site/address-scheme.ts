@@ -1,11 +1,13 @@
 /**
- * One address under http and under https.
+ * One address under http and under https, and on the site's host with and
+ * without `www.`.
  *
- * A sitemap that lists `http://` addresses of a site served on https still
- * lists its pages. The checks that hold the sitemap against the crawl compare
- * addresses through here, so the wrong scheme is one finding
- * (crawl-sitemap-domain) and not one for every page. The crawl asks for such
- * a URL under the scheme it reads the host on, as `atOrigin` writes it.
+ * A sitemap that lists `http://` addresses of a site served on https, or
+ * `example.com` for a site on `www.example.com`, still lists its pages. The
+ * checks that hold the sitemap against the crawl compare addresses through
+ * here, so the wrong form is one finding (crawl-sitemap-domain) and not one
+ * for every page. The crawl asks for an address in the other scheme under the
+ * scheme it reads the host on, as `atOrigin` writes it.
  */
 import type { SiteContext, UrlObservation } from '../types.js';
 
@@ -28,12 +30,37 @@ export function ignoringScheme(url: string): string {
   return /^http:/i.test(url) ? (otherScheme(url) ?? url) : url;
 }
 
-/** The key the crawl keeps a sitemap URL's page under, whichever of the two schemes the sitemap writes */
+/** An address up to the end of its host, when it names no port and no user */
+const PLAIN_HOST = /^(https?:\/\/)([^/?#:@]+)(?=[/?#]|$)/i;
+
+/** An address of the site: any of its pages, or its origin */
+export const homeOf = (site: SiteContext): string => site.origin ?? site.entryUrl;
+
+/**
+ * An address on the `www.` twin of the site's own host, written on that host;
+ * any other as it is. Only the site's host has a twin here: `www.blog.example.com`
+ * beside a site on `example.com` is another host.
+ *
+ * @param home - An address of the site
+ */
+export function onOwnHost(url: string, home: string): string {
+  const host = PLAIN_HOST.exec(url)?.[2].toLowerCase();
+  const own = PLAIN_HOST.exec(home)?.[2].toLowerCase();
+  if (host === undefined || own === undefined || (host !== `www.${own}` && own !== `www.${host}`)) return url;
+  return url.replace(PLAIN_HOST, (_, scheme: string) => scheme + own);
+}
+
+/** What the forms of one address of the site share: https, on the site's own host */
+export function siteAddress(url: string, home: string): string {
+  return ignoringScheme(onOwnHost(url, home));
+}
+
+/** The key the crawl keeps a sitemap URL's page under, whichever scheme and form of the site's host the sitemap writes */
 export function crawledKeyOf(site: SiteContext, url: string): string {
   const key = site.normalize(url);
   if (!site.pages || site.pages.has(key)) return key;
-  const other = otherScheme(key);
-  return other !== undefined && site.pages.has(other) ? other : key;
+  const own = onOwnHost(key, homeOf(site));
+  return [otherScheme(key), own, otherScheme(own)].find((form) => form !== undefined && site.pages!.has(form)) ?? key;
 }
 
 /** What the status check of a sitemap URL answered, and the address it was asked at: the crawl's scheme, whichever the sitemap writes */
@@ -52,8 +79,10 @@ export function atOrigin(url: string, origin: string | null | undefined): string
   return other !== undefined && new URL(other).origin === origin ? other : url;
 }
 
-/** Whether a sitemap lists a page under one of its addresses, in either scheme */
+/** Whether a sitemap lists a page under one of its addresses, in either scheme and form of its host */
 export function listsPage(sitemapUrls: string[], addresses: string[]): boolean {
-  const own = new Set(addresses.map(ignoringScheme));
-  return sitemapUrls.some((listed) => own.has(ignoringScheme(listed)));
+  return addresses.some((address) => {
+    const own = ignoringScheme(address);
+    return sitemapUrls.some((listed) => siteAddress(listed, address) === own);
+  });
 }

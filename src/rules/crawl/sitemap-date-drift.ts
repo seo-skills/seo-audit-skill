@@ -1,7 +1,8 @@
 import { oncePerList } from '../../site/groups.js';
 import type { AuditContext, SitemapEntry } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
-import { ignoringScheme } from '../../site/address-scheme.js';
+import { siteAddress } from '../../site/address-scheme.js';
+import { siteOriginOf } from '../../crawler/robots.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { extractJsonLdScripts, extractTypedItems } from '../schema/utils.js';
 
@@ -18,21 +19,21 @@ function utcDay(value: unknown): string | null {
   return Number.isNaN(time) ? null : new Date(time).toISOString().slice(0, 10);
 }
 
-/** One address however its scheme, last slash, query or fragment is written; what is no URL is only itself */
-function resourceKey(url: string): string {
+/** One address however its scheme, `www.`, last slash, query or fragment is written; what is no URL is only itself */
+function resourceKey(url: string, home: string): string {
   try {
     const { origin, pathname } = new URL(url);
-    return ignoringScheme(origin + (pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname));
+    return siteAddress(origin + (pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname), home);
   } catch {
     return `not a URL: ${url}`;
   }
 }
 
 /** The sitemap's first entry for each address, once for all the pages of a run */
-const entriesByResource = oncePerList((entries: SitemapEntry[], _: undefined) => {
+const entriesByResource = oncePerList((entries: SitemapEntry[], home: string) => {
   const byResource = new Map<string, SitemapEntry>();
   for (const entry of entries) {
-    const key = resourceKey(entry.loc);
+    const key = resourceKey(entry.loc, home);
     if (!byResource.has(key)) byResource.set(key, entry);
   }
   return byResource;
@@ -71,7 +72,8 @@ export const sitemapDateDriftRule = defineRule({
 
     // The markup is of the page that answered, which `/account` leading to
     // `/account/login/` is not
-    const entry = entriesByResource(context.sitemapEntries, undefined).get(resourceKey(finalUrlOf(context)));
+    const home = siteOriginOf(context);
+    const entry = entriesByResource(context.sitemapEntries, home).get(resourceKey(finalUrlOf(context), home));
     const lastmod = day(entry?.lastmod);
 
     if (!modified || !lastmod) {

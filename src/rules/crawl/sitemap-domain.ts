@@ -4,7 +4,10 @@ import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { readSitemap } from '../sitemap-text.js';
 import { readRobotsTxt, robotsTxtUrlOf, siteOriginOf } from '../../crawler/robots.js';
 import { notToldFromLoopback } from '../loopback.js';
-import { ignoringScheme } from '../../site/address-scheme.js';
+import { onOwnHost, siteAddress } from '../../site/address-scheme.js';
+import { observationFor } from '../../site/first-hops.js';
+import { urlServiceFor } from '../../net/url-service.js';
+import { rethrowIfAborted } from '../../shared/errors.js';
 import { counted } from '../count.js';
 
 /**
@@ -33,12 +36,40 @@ const hostsOf = oncePerList((sitemapUrls: string[], _: undefined) => {
   return hosts;
 });
 
+/** The addresses a sitemap lists on the other form of the site's host, with or without `www.`, once for all the pages of a run */
+const twinHostOf = oncePerList((sitemapUrls: string[], origin: string) => {
+  const found = { count: 0, first: [] as string[] };
+  for (const url of sitemapUrls) {
+    if (onOwnHost(url, origin) !== url && ++found.count <= MAX_LISTED) found.first.push(url);
+  }
+  return found;
+});
+
+/** Addresses asked before the other form of the host is taken for one that does not redirect: a listed page may be gone */
+const MAX_ASKED = 3;
+
+/** Whether addresses on the other form of the site's host lead to the site's own. The run's service asks each once */
+async function leadToOwnHost(context: AuditContext, urls: string[], origin: string): Promise<boolean> {
+  const { protocol, hostname } = new URL(origin);
+  for (const listed of urls.slice(0, MAX_ASKED)) {
+    // Under the site's scheme: `http://` may lead to `https://` on the same host first
+    const url = listed.replace(/^https?:/i, protocol);
+    try {
+      const { status, location } = observationFor(context.site, url) ?? (await urlServiceFor(context).firstHop(url, context.signal));
+      if (status >= 300 && status < 400 && location !== undefined && getHostname(location) === hostname) return true;
+    } catch (error) {
+      rethrowIfAborted(error, context.signal);
+    }
+  }
+  return false;
+}
+
 /** The http:// addresses of an https site that its sitemap lists, once for all the pages of a run */
 const plainHttpOf = oncePerList((sitemapUrls: string[], origin: string) => {
   const found = { count: 0, first: [] as string[] };
   if (!origin.startsWith('https:')) return found;
   for (const url of sitemapUrls) {
-    if (!/^http:/i.test(url) || !URL.canParse(url) || new URL(ignoringScheme(url)).origin !== origin) continue;
+    if (!/^http:/i.test(url) || !URL.canParse(url) || new URL(siteAddress(url, origin)).origin !== origin) continue;
     if (++found.count <= MAX_LISTED) found.first.push(url);
   }
   return found;
@@ -97,12 +128,15 @@ function isSitemapIndex(content: string): boolean {
  * Validates that all URLs in the sitemap belong to the expected domain.
  * Search engines will ignore URLs that don't match the sitemap's domain.
  * An https site whose sitemap lists its http:// addresses is warned here, once:
- * the checks that compare the sitemap with the crawl read the two as one.
+ * the checks that compare the sitemap with the crawl read the two as one. So is
+ * a site on `www.example.com` whose sitemap lists `example.com`, or the other
+ * way round, when the listed host redirects to the site's. Where both hosts
+ * serve the pages, technical-www-redirect reports it.
  */
 export const sitemapDomainRule = defineRule({
   id: 'crawl-sitemap-domain',
   name: 'Sitemap Domain Validation',
-  description: 'Flags sitemap entries whose host differs from the audited site, and http:// entries of an https site',
+  description: 'Flags sitemap entries whose host differs from the audited site, http:// entries of an https site, and entries on the www. or bare host that redirects to it',
   category: 'crawl',
   weight: 15,
   run: async (context: AuditContext) => {
@@ -198,8 +232,13 @@ export const sitemapDomainRule = defineRule({
     const invalidCount = foreign.reduce((sum, [, { count }]) => sum + count, 0);
 
     const plainHttp = plainHttpOf(sitemapUrls, baseUrl);
+    const twin = twinHostOf(sitemapUrls, baseUrl);
+    const twinRedirects = twin.count > 0 && (await leadToOwnHost(context, twin.first, baseUrl));
+    const twinHost = twinRedirects ? getHostname(twin.first[0]) : null;
+    const twinText = twinHost && `the sitemap lists ${counted(twin.count, 'address', 'addresses')} on ${twinHost}, which redirects to ${expectedHostname}`;
     const httpText = `the sitemap lists ${counted(plainHttp.count, 'http:// address', 'http:// addresses')}; the site is served on https`;
-    const httpAdvice = 'List the https:// address of each page in the sitemap';
+    const formText = [twinText, plainHttp.count > 0 && httpText].filter(Boolean).join('; ');
+    const formAdvice = `List the ${twinHost ? `${baseUrl}/` : 'https://'} address of each page in the sitemap`;
 
     const details = {
       sitemapUrl: fetchedSitemapUrl,
@@ -213,13 +252,14 @@ export const sitemapDomainRule = defineRule({
         .slice(0, MAX_LISTED)
         .map(({ url, hostname }) => ({ url, hostname })),
       ...(plainHttp.count > 0 && { httpCount: plainHttp.count, httpUrls: plainHttp.first }),
+      ...(twin.count > 0 && { otherHostFormCount: twin.count, otherHostFormRedirects: twinRedirects, otherHostFormUrls: twin.first }),
     };
 
-    if (invalidCount === 0 && plainHttp.count > 0) {
-      return warn('crawl-sitemap-domain', `T${httpText.slice(1)}`, {
+    if (invalidCount === 0 && formText) {
+      return warn('crawl-sitemap-domain', `T${formText.slice(1)}`, {
         ...details,
         impact: 'Search engines are asked to index addresses that are not the ones the site serves its pages under',
-        recommendation: `${httpAdvice}.`,
+        recommendation: `${formAdvice}.`,
       });
     }
 
@@ -239,28 +279,28 @@ export const sitemapDomainRule = defineRule({
       if (local) return { ...local, details: { ...details, ...local.details } };
     }
 
-    const alsoHttp = plainHttp.count > 0 ? `; ${httpText}` : '';
+    const alsoForm = formText ? `; ${formText}` : '';
     // Calculate severity based on percentage
     const invalidPercent = (invalidCount / sitemapUrls.length) * 100;
 
     if (invalidPercent > 10) {
       return fail(
         'crawl-sitemap-domain',
-        `${invalidCount} of ${sitemapUrls.length} sitemap URLs (${invalidPercent.toFixed(1)}%) have incorrect domain${alsoHttp}`,
+        `${invalidCount} of ${sitemapUrls.length} sitemap URLs (${invalidPercent.toFixed(1)}%) have incorrect domain${alsoForm}`,
         {
           ...details,
           impact: 'Search engines will ignore URLs that do not match the sitemap domain',
-          recommendation: `Remove cross-domain URLs from the sitemap or fix incorrect domain formatting${plainHttp.count > 0 ? `. ${httpAdvice}` : ''}`,
+          recommendation: `Remove cross-domain URLs from the sitemap or fix incorrect domain formatting${formText ? `. ${formAdvice}` : ''}`,
         }
       );
     }
 
     return warn(
       'crawl-sitemap-domain',
-      `${counted(invalidCount, 'sitemap URL has a', 'sitemap URLs have a')} different domain than expected${alsoHttp}`,
+      `${counted(invalidCount, 'sitemap URL has a', 'sitemap URLs have a')} different domain than expected${alsoForm}`,
       {
         ...details,
-        recommendation: `Review and remove cross-domain URLs from the sitemap${plainHttp.count > 0 ? `. ${httpAdvice}` : ''}`,
+        recommendation: `Review and remove cross-domain URLs from the sitemap${formText ? `. ${formAdvice}` : ''}`,
       }
     );
   },

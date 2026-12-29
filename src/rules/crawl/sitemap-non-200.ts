@@ -4,7 +4,7 @@ import { sitemapUnread } from '../sitemap-text.js';
 import { pageStatus } from '../../site/groups.js';
 import { landingKey } from '../../site/redirect-aliases.js';
 import { checksCutShort } from '../../crawler/sitemap-checks.js';
-import { crawledKeyOf, otherScheme, sitemapCheckOf } from '../../site/address-scheme.js';
+import { crawledKeyOf, homeOf, onOwnHost, otherScheme, sitemapCheckOf } from '../../site/address-scheme.js';
 import { counted, every } from '../count.js';
 
 const MAX_LISTED = 10;
@@ -39,8 +39,10 @@ interface Analysis {
   notVerified: string[];
   judged: number;
   notReached: number;
-  /** Read at the address the crawl asks for, which has the other scheme than the one listed */
-  otherScheme: number;
+  /** Read at the address the crawl asks for, which has another scheme or form of the host than the one listed */
+  otherForm: number;
+  /** The addresses of those that differ in the host: `www.` or none */
+  otherHost: number;
   /** Judged from a sitemap status check alone: the crawl never asked it */
   checkedOnly: number;
 }
@@ -58,8 +60,9 @@ function byStatus(status: number): Reading {
  * to the `/a/` the crawl audited reads as the redirect it is. Without one,
  * the crawled page under the same key stands in.
  *
- * A URL listed under the other scheme than the crawl's (`http://` on an https
- * site) that was not asked itself is read at the crawl's address.
+ * A URL listed under another scheme than the crawl's (`http://` on an https
+ * site), or on the other form of its host (`www.` or none), that was not asked
+ * itself is read at the crawl's address.
  */
 function readingOf(site: SiteContext, url: string): { reading: Reading; checkedOnly: boolean; underOther?: boolean } {
   const other = otherScheme(url);
@@ -108,7 +111,8 @@ function analyze(site: SiteContext, sitemapUrls: string[]): Analysis {
     notVerified: [],
     judged: 0,
     notReached: 0,
-    otherScheme: 0,
+    otherForm: 0,
+    otherHost: 0,
     checkedOnly: 0,
   };
   for (const url of new Set(sitemapUrls)) {
@@ -127,7 +131,10 @@ function analyze(site: SiteContext, sitemapUrls: string[]): Analysis {
     else if (reading.kind === 'redirect') analysis.redirects.push({ url, statusCode: reading.status });
     analysis.judged++;
     if (checkedOnly) analysis.checkedOnly++;
-    if (underOther) analysis.otherScheme++;
+    if (underOther) {
+      analysis.otherForm++;
+      if (onOwnHost(url, homeOf(site)) !== url) analysis.otherHost++;
+    }
   }
   analyses.set(site, { sitemapUrls, analysis });
   return analysis;
@@ -177,10 +184,11 @@ export const sitemapNon200Rule = defineRule({
 
     const a = analyze(site, sitemapUrls);
     const checks = site.sitemapChecks;
-    // What an address listed under the other scheme answers itself was not asked
+    // What an address listed in another form answers itself was not asked
     const [listedAs, readAt] = /^http:/i.test(site.origin ?? site.entryUrl) ? ['https://', 'http://'] : ['http://', 'https://'];
+    const [listedForm, readForm] = a.otherHost > 0 ? ['', `${new URL(homeOf(site)).origin}/`] : [`${listedAs} `, readAt];
     const schemeNote =
-      a.otherScheme > 0 ? `; ${counted(a.otherScheme, `listed ${listedAs} address was`, `listed ${listedAs} addresses were`)} read at ${a.otherScheme === 1 ? 'its' : 'their'} ${readAt} address` : '';
+      a.otherForm > 0 ? `; ${counted(a.otherForm, `listed ${listedForm}address was`, `listed ${listedForm}addresses were`)} read at ${a.otherForm === 1 ? 'its' : 'their'} ${readForm} address` : '';
     const details = {
       sitemapUrlCount: sitemapUrls.length,
       checkedCount: a.judged,
@@ -190,7 +198,7 @@ export const sitemapNon200Rule = defineRule({
       forbiddenCount: a.clientErrors.filter((e) => e.statusCode === 403).length,
       redirectCount: a.redirects.length,
       timedOutCount: a.timedOut.length,
-      ...(a.otherScheme > 0 && { readUnderCrawlScheme: a.otherScheme }),
+      ...(a.otherForm > 0 && { readUnderCrawlScheme: a.otherForm }),
       notVerifiedCount: a.notVerified.length,
       serverErrors: a.serverErrors.slice(0, MAX_LISTED),
       clientErrors: a.clientErrors.slice(0, MAX_LISTED),

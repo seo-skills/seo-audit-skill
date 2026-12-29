@@ -4,7 +4,7 @@ import { markSitemapDiscoverySources } from '../audit/coverage-counts.js';
 import { createTestSite, type TestPage } from '../testing/test-context.js';
 import '../rules/loader.js';
 import { getRuleById } from '../rules/registry.js';
-import { atOrigin, ignoringScheme, listsPage } from './address-scheme.js';
+import { atOrigin, crawledKeyOf, ignoringScheme, listsPage, siteAddress } from './address-scheme.js';
 
 /** An https site whose sitemap lists its pages under http:// */
 const html = (head = '') => `<html><head><title>t</title>${head}</head><body></body></html>`;
@@ -26,7 +26,8 @@ describe('an address under http and https', () => {
     expect(ignoringScheme('no address')).toBe('no address');
     expect(listsPage(['http://example.com/a'], ['https://example.com/a'])).toBe(true);
     expect(listsPage(['http://example.com:8080/a'], ['https://example.com/a'])).toBe(false);
-    expect(listsPage(['http://www.example.com/a'], ['https://example.com/a'])).toBe(false);
+    expect(listsPage(['http://www.example.com/a'], ['https://example.com/a'])).toBe(true);
+    expect(listsPage(['http://blog.example.com/a'], ['https://example.com/a'])).toBe(false);
   });
 });
 
@@ -86,6 +87,67 @@ describe('a sitemap of http:// addresses on an https site', () => {
       status: 'fail',
       message: '1 of 4 sitemap URLs (25.0%) have incorrect domain; the sitemap lists 3 http:// addresses; the site is served on https',
     });
+  });
+});
+
+describe('a sitemap on the other form of the host', () => {
+  const WWW = 'https://www.example.com';
+  const listed = ['/', '/a', '/lost'].map((path) => `https://example.com${path}`);
+  /** What the listed host answers: a redirect to `to`, or the page itself */
+  const answering = (contexts: Map<string, AuditContext>, to?: string) => {
+    const firstHop = async (url: string) => (to ? { url, status: 301, location: new URL(new URL(url).pathname, to).href } : { url, status: 200 });
+    for (const context of contexts.values()) Object.assign(context, { urls: { firstHop } });
+  };
+
+  it('is read as the site, and no other host is', () => {
+    expect(siteAddress('http://example.com/a?b=1', `${WWW}/`)).toBe(`${WWW}/a?b=1`);
+    expect(siteAddress('https://www.example.com', 'https://example.com')).toBe('https://example.com');
+    for (const url of ['https://www.blog.example.com/a', 'https://example.com:8080/a', 'https://example.com.evil.test/a', 'no address']) {
+      expect(siteAddress(url, WWW)).toBe(url);
+    }
+  });
+
+  it('is said once, by crawl-sitemap-domain, when that host redirects', async () => {
+    const { run, contexts } = await site(WWW, listed);
+    answering(contexts, WWW);
+    expect(await run('crawl-sitemap-domain', '/')).toMatchObject({
+      status: 'warn',
+      message: 'The sitemap lists 3 addresses on example.com, which redirects to www.example.com',
+      details: { invalidCount: 0, otherHostFormCount: 3, otherHostFormUrls: listed, recommendation: `List the ${WWW}/ address of each page in the sitemap.` },
+    });
+  });
+
+  it('is not blamed when that host serves the pages itself, which technical-www-redirect reports', async () => {
+    const { run, contexts } = await site(WWW, listed);
+    answering(contexts);
+    expect(await run('crawl-sitemap-domain', '/')).toMatchObject({ status: 'pass', details: { otherHostFormCount: 3, otherHostFormRedirects: false } });
+  });
+
+  it('still lists its pages: only the page and the address that are really missing are named', async () => {
+    const { run, site: graph } = await site(WWW, listed);
+    expect((await run('crawl-indexable-not-in-sitemap', '/a')).status).toBe('pass');
+    expect((await run('crawl-indexable-not-in-sitemap', '/b')).status).toBe('warn');
+    const orphans = await run('crawl-sitemap-orphan-urls', '/');
+    expect(orphans.message).toBe('1 sitemap URL (33.3%) is not linked from any crawled page');
+    expect(orphans.details?.orphanUrls).toEqual(['https://example.com/lost']);
+    expect(crawledKeyOf(graph, 'http://example.com/a')).toBe(`${WWW}/a`);
+    expect((await run('crawl-sitemap-non-200', '/')).message).toBe(
+      `All 2 sitemap URLs the crawl fetched or checked return a success status; 2 listed addresses were read at their ${WWW}/ address`
+    );
+  });
+
+  it('has its entry read for the page: noindex, dates and hreflang', async () => {
+    const noindex = { url: `${WWW}/d`, html: html('<meta name="robots" content="noindex"><script type="application/ld+json">{"@type":"Article","dateModified":"2026-01-02"}</script>') };
+    const { run, contexts } = await site(WWW, ['https://example.com/d'], [noindex]);
+    Object.assign(contexts.get(noindex.url)!, {
+      sitemapContent: '<urlset><url><loc>https://example.com/d</loc></url></urlset>',
+      sitemapContentUrl: `${WWW}/sitemap.xml`,
+      robotsTxt: { url: `${WWW}/robots.txt`, origin: WWW, status: 404, outcome: 'absent' },
+      sitemapEntries: [{ loc: 'https://example.com/d', lastmod: '2025-01-01', alternates: [{ hreflang: 'en', href: 'https://example.com/d' }] }],
+    });
+    expect((await run('crawl-noindex-in-sitemap', '/d')).status).toBe('fail');
+    expect((await run('crawl-sitemap-date-drift', '/d')).status).toBe('warn');
+    expect((await run('crawl-sitemap-hreflang', '/d')).status).toBe('pass');
   });
 });
 

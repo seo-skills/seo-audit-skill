@@ -1,7 +1,7 @@
 import type { AuditContext, SitemapEntry } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { hreflangRegionIssue, isHreflangCode } from '../i18n/language-tag.js';
-import { ignoringScheme } from '../../site/address-scheme.js';
+import { siteAddress } from '../../site/address-scheme.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { judgeRobotsTargets, siteOriginOf, TARGET_AGENT } from '../../crawler/robots.js';
 import { counted } from '../count.js';
@@ -34,11 +34,11 @@ function originOf(url: string): string | null {
   }
 }
 
-/** A sitemap URL's key, http and https read as one, or null when it is not an absolute URL */
-function keyOf(url: string, key: (url: string) => string): string | null {
+/** A sitemap URL's key, http and https, and the site's host with and without www., read as one; or null when it is not an absolute URL */
+function keyOf(url: string, key: (url: string) => string, home: string): string | null {
   try {
     new URL(url);
-    return ignoringScheme(key(url));
+    return siteAddress(key(url), home);
   } catch {
     return null;
   }
@@ -48,20 +48,20 @@ function keyOf(url: string, key: (url: string) => string): string | null {
  * Every run's pages share one entries array, so the lookup by URL is built
  * once per run and dropped with the run's entries.
  */
-const indexes = new WeakMap<SitemapEntry[], { key: (url: string) => string; byUrl: Map<string, SitemapEntry> }>();
+const indexes = new WeakMap<SitemapEntry[], { key: (url: string) => string; home: string; byUrl: Map<string, SitemapEntry> }>();
 
-function indexFor(entries: SitemapEntry[], key: (url: string) => string): Map<string, SitemapEntry> {
+function indexFor(entries: SitemapEntry[], key: (url: string) => string, home: string): Map<string, SitemapEntry> {
   const known = indexes.get(entries);
-  if (known && known.key === key) return known.byUrl;
+  if (known && known.key === key && known.home === home) return known.byUrl;
   const byUrl = new Map<string, SitemapEntry>();
   for (const entry of entries) {
-    const k = keyOf(entry.loc, key);
+    const k = keyOf(entry.loc, key, home);
     if (k === null) continue;
     // A URL listed twice (a plain sitemap and an hreflang one) keeps the entry with alternates
     const seen = byUrl.get(k);
     if (!seen || (!seen.alternates && entry.alternates)) byUrl.set(k, entry);
   }
-  indexes.set(entries, { key, byUrl });
+  indexes.set(entries, { key, home, byUrl });
   return byUrl;
 }
 
@@ -117,10 +117,11 @@ export const sitemapHreflangRule = defineRule({
       return notMeasured(ID, 'The sitemap was not read in this run', undefined, 'could-not-verify');
     }
     const key = context.site?.normalize ?? plainKey;
-    const byUrl = indexFor(entries, key);
+    const siteOrigin = siteOriginOf(context);
+    const byUrl = indexFor(entries, key, siteOrigin);
     // The served URL's entry first: a sitemap lists the address that answers
     const ownKeys = [finalUrlOf(context), context.url]
-      .map((url) => keyOf(url, key))
+      .map((url) => keyOf(url, key, siteOrigin))
       .filter((k): k is string => k !== null);
     const ownKey = ownKeys.find((k) => byUrl.has(k));
     const own = ownKey === undefined ? undefined : byUrl.get(ownKey);
@@ -133,12 +134,11 @@ export const sitemapHreflangRule = defineRule({
 
     // Read only in part, a missing entry may sit in a sitemap that was not read
     const complete = context.sitemapComplete !== false;
-    const siteOrigin = siteOriginOf(context);
     const robots = context.staging
       ? undefined
       : judgeRobotsTargets(
           context,
-          own.alternates.map((alternate) => alternate.href).filter((href) => keyOf(href, key) !== null),
+          own.alternates.map((alternate) => alternate.href).filter((href) => keyOf(href, key, siteOrigin) !== null),
           TARGET_AGENT
         );
     const disallowed = new Set(robots?.kind === 'judged' ? robots.blocked.map((entry) => entry.url) : []);
@@ -151,7 +151,7 @@ export const sitemapHreflangRule = defineRule({
       } else if (hreflangRegionIssue(hreflang.trim())) {
         findings.push({ hreflang, href, problem: 'region-not-a-country' });
       }
-      const targetKey = keyOf(href, key);
+      const targetKey = keyOf(href, key, siteOrigin);
       if (targetKey === null) {
         findings.push({ hreflang, href, problem: 'not-absolute' });
         continue;
@@ -166,7 +166,7 @@ export const sitemapHreflangRule = defineRule({
         else unknown++;
         continue;
       }
-      const linksBack = (target.alternates ?? []).some((back) => ownKeys.includes(keyOf(back.href, key) ?? ''));
+      const linksBack = (target.alternates ?? []).some((back) => ownKeys.includes(keyOf(back.href, key, siteOrigin) ?? ''));
       if (!linksBack) findings.push({ hreflang, href, problem: 'no-return-link' });
     }
 

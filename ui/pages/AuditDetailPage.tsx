@@ -38,7 +38,7 @@ import { SectionLinks } from '../components/SectionLinks.js';
 import { ScorePanel } from '../components/ScorePanel.js';
 import { FixQueue } from '../components/FixQueue.js';
 import { PointsStrip } from '../components/PointsStrip.js';
-import { MeasurementGaps, NumbersNote } from '../components/ReportNotes.js';
+import { DidNotRun, MeasurementGaps, NumbersNote } from '../components/ReportNotes.js';
 import { AuditBar } from '../components/site-views/AuditNav.js';
 import { IssueTrends, useIssueHistory } from '../components/site-views/IssueTrends.js';
 import { Menu } from '../components/Menu.js';
@@ -465,6 +465,8 @@ export function AuditDetailPage() {
         advisory={advisory}
         onShow={(what) => showChecks({ checks: what.state, reason: 'reason' in what ? what.reason : null })}
       />
+
+      <DidNotRun result={result} names={ruleMetadata} />
 
       <div className="pt-10 empty:hidden">
         <SiteSection result={result} auditId={crawl ? audit.auditId : undefined} />

@@ -8,6 +8,7 @@ import { agentLine } from '../fix-brief.js';
 import { brokenExternalSection } from '../external-links-section.js';
 import { customResults, customSearchRows } from '../custom-section.js';
 import { notMeasuredGroups } from '../not-measured.js';
+import { getRuleById } from '../../rules/registry.js';
 import type { AggregatedIssue } from './issues.js';
 import { AGENT_EMBLEM, SEOMATOR_FAVICON } from './brand.js';
 import { escapeHtml, hostnameOf, shortUrlsOf } from './format.js';
@@ -134,6 +135,19 @@ export function renderNotMeasured(result: AuditResult): string {
   return `<section class="category-progress-section" id="not-measured">
         <div class="category-progress-title">Not measured, by reason (no effect on the score)</div>
         <table class="issues-table"><thead><tr><th>Reason</th><th>Checks</th><th>What to do</th></tr></thead><tbody>${rows}</tbody></table>
+      </section>`;
+}
+
+/** The checks an interrupted crawl never got to; empty for a run that reached its end */
+export function renderDidNotRun({ interrupted }: AuditResult): string {
+  if (!interrupted || interrupted.skippedRules.length === 0) return '';
+  const rows = interrupted.skippedRules
+    .map((ruleId) => `<tr class="issue-row"><td>${escapeHtml(getRuleById(ruleId)?.name ?? ruleId)}</td><td><span class="rule-id">${escapeHtml(ruleId)}</span></td></tr>`)
+    .join('');
+  return `
+      <section class="category-progress-section" id="did-not-run">
+        <div class="category-progress-title">Did not run: the crawl was interrupted before these ${interrupted.skippedRules.length} checks</div>
+        <table class="issues-table"><thead><tr><th>Check</th><th>Id</th></tr></thead><tbody>${rows}</tbody></table>
       </section>`;
 }
 

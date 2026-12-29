@@ -66,7 +66,7 @@ A write that fails with `SQLITE_BUSY`, `SQLITE_BUSY_SNAPSHOT` or `SQLITE_LOCKED`
 
 ## Interrupted crawls and `--resume`
 
-A crawl that is cancelled, fails or is killed leaves an audit with `status = 'interrupted'`, holding every page written before it stopped, with the counts and scores of those pages. The rules that need the whole site have not run, so the score covers the others. `seomator report <id>` opens it and says so. History lists, `compare`, trends and the domain list leave it out; `report --list` shows it with its status.
+A crawl that is cancelled, fails or is killed leaves an audit with `status = 'interrupted'`, holding every page written before it stopped, with the counts and scores of those pages. The rules that need the whole site have not run, so the score covers the others. Every report of it, the dashboard's included, says beside the score that the crawl was interrupted and how many checks did not run, and lists them (`interrupted` in the JSON). History lists, `compare`, trends and the domain list leave it out; `report --list` shows it with its status.
 
 A killed process cannot mark its own audit. Each running audit carries its writer (`writer_pid`, `writer_host`) and a `heartbeat_at` renewed at least every 30 seconds, and opening the database marks as interrupted any run whose process is gone on this machine, or that has been silent for ten minutes (`src/storage/audits-db/runs.ts`).
 

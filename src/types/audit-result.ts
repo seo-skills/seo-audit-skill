@@ -222,6 +222,7 @@ export interface PageSnapshot {
  * left out. `coverage.sitemapPages`, `coverage.hosts`, `coverage.outOfScope`
  * and `coverage.outOfScopeHosts` say how many pages came from the sitemap
  * alone, which hosts were crawled and which linked ones were not.
+ * `interrupted` says what a stored crawl that was stopped did not run.
  */
 export const AUDIT_SCHEMA_VERSION = 10;
 
@@ -488,6 +489,16 @@ export interface ScoreCap {
   reason: string;
 }
 
+/** What a crawl that was stopped before its end did not do. The checks that need the whole site run last */
+export interface InterruptedCrawl {
+  /** Pages it had scored */
+  pages: number;
+  /** How many rules the run was asked for */
+  rulesAsked: number;
+  /** Those of them that never ran, sorted */
+  skippedRules: string[];
+}
+
 export interface AuditResult {
   /** See {@link AUDIT_SCHEMA_VERSION}. Absent on payloads from 3.5.0 and earlier. */
   schemaVersion?: number;
@@ -550,6 +561,8 @@ export interface AuditResult {
   page?: PageSnapshot;
   /** How the run ended; see {@link CompletionState} */
   completionState?: CompletionState;
+  /** Set on a stored crawl that was stopped before its end; the score is of what it had done by then */
+  interrupted?: InterruptedCrawl;
   /**
    * The CI verdict for this run: the score threshold, every `fail_ci` rule
    * that failed or could not be evaluated, and the exit code. Set by the

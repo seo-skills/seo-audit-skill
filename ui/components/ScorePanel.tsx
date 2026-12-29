@@ -19,6 +19,7 @@ import { ScoreMeter } from './ScoreMeter.js';
 import { Status } from './Status.js';
 import { FixText } from './FixText.js';
 import { JumpLink } from './JumpLink.js';
+import { PARTIAL_SCORE, checksNotRun } from '../../src/reporters/interrupted.js';
 import { capHeadline, nextGradeLine, type Fix } from '../lib/fixes.js';
 import { describeScoringModelChange } from '../../src/storage/audits-db/scoring-model.js';
 
@@ -59,7 +60,7 @@ function when(iso: string, reference: string): string {
 
 export function ScorePanel(props: ScorePanelProps) {
   const { result, auditId, missing, scored, notMeasured, advisory, comparison, completion, more, coverageBelow, hint, fixes, arriving, onReveal, onShowAdvisory } = props;
-  const cap = result.scoreCap;
+  const { interrupted, scoreCap: cap } = result;
   const binding = cap?.caps[0];
   // The bar shows the exact score; under a cap it shows the score that holds
   const exact = cap ? result.overallScore : 100 - missing;
@@ -76,7 +77,19 @@ export function ScorePanel(props: ScorePanelProps) {
             <span className="figure text-lg text-[var(--color-text-muted)]">/100</span>
           </span>
           <span className="text-xl leading-7 font-semibold">{getScoreLabel(result.overallScore)}</span>
+          {interrupted && <Status status="warn" word="Interrupted" />}
         </div>
+        {interrupted && (
+          <p className="mt-2 text-[13px] text-[var(--color-text-secondary)] max-w-[60ch]">
+            {interrupted.skippedRules.length > 0 ? (
+              <>
+                <JumpLink to="did-not-run" className="underline underline-offset-[3px]">{checksNotRun(interrupted)}</JumpLink>. {PARTIAL_SCORE}
+              </>
+            ) : (
+              PARTIAL_SCORE
+            )}
+          </p>
+        )}
         <div className="mt-5 max-w-[560px]">
           <ScoreMeter value={exact} score={result.overallScore} size="lg" animate={arriving} />
         </div>

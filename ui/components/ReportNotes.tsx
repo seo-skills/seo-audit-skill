@@ -78,6 +78,25 @@ export function MeasurementGaps({ result, advisory, onShow }: MeasurementGapsPro
   );
 }
 
+/** The checks an interrupted crawl never got to, by name; nothing for a run that reached its end */
+export function DidNotRun({ result, names }: { result: AuditResult; names: Record<string, { name: string }> }) {
+  const skipped = result.interrupted?.skippedRules ?? [];
+  if (skipped.length === 0) return null;
+  return (
+    <section id="did-not-run" aria-labelledby="did-not-run-title" className="pt-10 scroll-mt-4">
+      <h2 id="did-not-run-title" className="text-xl leading-7 font-semibold tracking-[-0.01em]">What did not run</h2>
+      <p className="mt-1 mb-3 text-[13px] text-[var(--color-text-secondary)] max-w-[72ch]">
+        The crawl was interrupted before {skipped.length === 1 ? 'this check, which needs' : `these ${skipped.length} checks, which need`} the whole site.
+      </p>
+      <ul className="sm:columns-2 lg:columns-3 gap-x-8 text-[13px]">
+        {skipped.map((ruleId) => (
+          <li key={ruleId} className="py-0.5 break-inside-avoid" title={ruleId}>{names[ruleId]?.name ?? ruleId}</li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function ShowChecks({ count, what, onClick }: { count: number; what: string; onClick: () => void }) {
   return (
     <button

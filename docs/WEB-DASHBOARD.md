@@ -42,7 +42,8 @@ This page has two parts: four tasks, then the [Reference](#reference) for every
 **Verification.** The **History** view lists your stored audits, newest first. **Site** keeps the
 audits of one site and draws its score over time. The count beside the title
 says how many of the stored audits are listed; **Show 50 older** adds more. A crawl that was stopped,
-failed or killed is listed as "Interrupted", with the pages it had; one that is
+failed or killed is listed as "Interrupted", with the pages it had, and its report
+says beside the score which checks did not run; one that is
 going on is listed as "Running", with a page count that keeps up. With no audits it says "No audits yet",
 with a button to run the first one and the command that does the same. A crawl
 stopped before its first page has a dash for a score; its report says that no

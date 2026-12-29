@@ -7,6 +7,7 @@ import { collectFindings, splitNote, type Finding } from './findings.js';
 import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
 import { collectIgnoredFindings } from '../rules/overrides.js';
 import { coverageLine } from './coverage-line.js';
+import { PARTIAL_SCORE, interruptedLine } from './interrupted.js';
 import { brokenExternalSection } from './external-links-section.js';
 import { customResults, customSearchRows } from './custom-section.js';
 import { notMeasuredGroups } from './not-measured.js';
@@ -144,11 +145,15 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
   }
   lines.push(`| Score | Rating |`);
   lines.push(`|-------|--------|`);
-  lines.push(`| **${result.overallScore}/100** ${getScoreEmoji(result.overallScore)} | ${scoreToVerdict(result.overallScore).label} |`);
+  const interrupted = interruptedLine(result);
+  lines.push(`| **${result.overallScore}/100** ${getScoreEmoji(result.overallScore)} | ${scoreToVerdict(result.overallScore).label}${interrupted ? ' (partial)' : ''} |`);
   lines.push('');
-  lines.push(result.overallScore >= 70
-    ? '> :white_check_mark: **Audit passed** (score >= 70)'
-    : '> :x: **Audit failed** (score < 70)');
+  // A crawl that did not reach its end neither passed nor failed
+  lines.push(interrupted
+    ? `> :warning: **${interrupted}.** ${PARTIAL_SCORE}`
+    : result.overallScore >= 70
+      ? '> :white_check_mark: **Audit passed** (score >= 70)'
+      : '> :x: **Audit failed** (score < 70)');
   lines.push('');
   if (result.scoreCap) {
     lines.push(`Capped from **${result.scoreCap.uncappedScore}**, the category average:`);
@@ -280,6 +285,12 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
       for (const { ruleId, message } of checks) lines.push(`- \`${ruleId}\`: ${escapeMarkdown(message)}`);
       lines.push('', '</details>', '');
     }
+  }
+
+  if (result.interrupted && result.interrupted.skippedRules.length > 0) {
+    lines.push('## Did not run', '', 'The crawl was interrupted before these checks, which need the whole site.', '');
+    for (const ruleId of result.interrupted.skippedRules) lines.push(`- ${codeSpan(ruleId)}`);
+    lines.push('');
   }
 
   // What `[rules.override]` hid, folded so it never vanishes silently

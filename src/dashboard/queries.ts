@@ -12,13 +12,14 @@ import { otherPasses, type DbAuditRule } from '../storage/audits-db/page-store.j
 import { resumablePages, resumeCommand } from '../storage/run-journal.js';
 import { scoringModelDiffers, scoringVersionOfStoredRun } from '../storage/audits-db/scoring-model.js';
 import { categories as categoryDefinitions } from '../categories/index.js';
+import { RuleSelection } from '../audit/rule-selection.js';
 import { getRuleById } from '../rules/registry.js';
 import { PASSED_MESSAGE } from '../scoring/rule-tally.js';
 import { REDIRECT_RULES } from '../pages/redirect-pages.js';
 import { rulePriority } from '../rules/priority.js';
 import { attachPoints } from '../rules/points.js';
 import { getFixSuggestion } from '../reporters/fix-suggestions.js';
-import type { AuditCoverage, AuditResult, CategoryResult, CompletionState, StoredAuditResult } from '../types.js';
+import type { AuditCoverage, AuditResult, CategoryResult, CompletionState, InterruptedCrawl, StoredAuditResult } from '../types.js';
 import {
   scoreOf,
   toAuditSummaryDto,
@@ -109,6 +110,16 @@ function unfinishedNotice(audit: HydratedAudit): string | null {
   }
   if (audit.status === 'running') return 'This audit is still running: it has no scores yet, and its counts are still growing.';
   return null;
+}
+
+/** What an interrupted crawl was asked for and did not get to; null for any other audit, and for one of no page */
+function interruptedCrawl(audit: HydratedAudit, stored: Array<{ ruleId: string }>): InterruptedCrawl | null {
+  if (audit.status !== 'interrupted' || audit.pagesAudited === 0) return null;
+  const { categories = [], enableRules = [], disableRules = [] } = audit.run ?? {};
+  const selection = new RuleSelection({ categories, enableRules, disableRules, ruleOptions: {} });
+  const asked = selection.categories.flatMap((category) => selection.enabledIn(category.id)).map((rule) => rule.id);
+  const ran = new Set(stored.map((rule) => rule.ruleId));
+  return { pages: audit.pagesAudited, rulesAsked: asked.length, skippedRules: asked.filter((id) => !ran.has(id)).sort() };
 }
 
 /** How an interrupted crawl can go on, when the pages it fetched are still here */
@@ -272,6 +283,7 @@ export function getAuditDetail(db: AuditsDatabase, auditId: string): AuditDetail
   }
 
   const notice = unfinishedNotice(audit);
+  const interrupted = interruptedCrawl(audit, summaries);
 
   const result: StoredAuditResult = {
     url: audit.startUrl,
@@ -281,6 +293,7 @@ export function getAuditDetail(db: AuditsDatabase, auditId: string): AuditDetail
     crawledPages: audit.pagesAudited,
     coverage: { pages, detail: 'aggregated', ...completion?.counts, ...coverageDetail },
     ...(completion && { completionState: completion.state }),
+    ...(interrupted && { interrupted }),
     ...(isCap(extras?.['scoreCap']) && { scoreCap: extras!['scoreCap'] as AuditResult['scoreCap'] }),
     ...(Array.isArray(extras?.['waivedCaps']) && { waivedCaps: extras!['waivedCaps'] as AuditResult['waivedCaps'] }),
     ...(extras && { extras }),
@@ -290,7 +303,7 @@ export function getAuditDetail(db: AuditsDatabase, auditId: string): AuditDetail
   return {
     audit: toMeta(audit),
     result,
-    ruleMetadata: buildRuleMetadata(summaries),
+    ruleMetadata: buildRuleMetadata([...summaries, ...(interrupted?.skippedRules ?? []).map((ruleId) => ({ ruleId, ruleName: ruleId }))]),
     categoryWeights: Object.fromEntries(categoryDefinitions.map((c) => [c.id, c.weight])),
     ...(audit.status === 'interrupted' && resumeOf(db, audit)),
   };

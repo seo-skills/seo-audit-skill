@@ -9,6 +9,7 @@ import { splitNote } from './findings.js';
 import { SITE_WIDE_LABEL, siteWideKind } from './site-wide.js';
 import { nextGradeLine, splitFix, formatPoints } from './fix-brief.js';
 import { coverageLine } from './coverage-line.js';
+import { PARTIAL_SCORE, interruptedLine } from './interrupted.js';
 import {
   renderNoPages,
   renderPageSnapshot,
@@ -16,6 +17,7 @@ import {
   renderBrokenExternal,
   renderLinkScores,
   renderCustomChecks,
+  renderDidNotRun,
   renderNotMeasured,
 } from './html-report/sections.js';
 import { notMeasuredReason } from './not-measured.js';
@@ -93,6 +95,8 @@ export function renderHtmlReport(result: StoredAuditResult): string {
   const uniqueUrls = coverage ? [...coverage.pages] : Array.from(allUrls).sort();
   // How much of the site the score covers, in the other reports' one sentence
   const coverageNote = coverageLine(result);
+  // A crawl that did not reach its end neither passed nor failed
+  const interrupted = interruptedLine(result);
 
   // Built once and shared by both emission sites below.
   const pageIndexOf = new Map(uniqueUrls.map((url, index) => [url, index]));
@@ -452,13 +456,16 @@ export function renderHtmlReport(result: StoredAuditResult): string {
         <div class="score-figure">
           <div class="fb-label">Score</div>
           <div><span class="score-value" style="color: ${scoreColor}">${result.overallScore}</span><span class="score-of">/100</span></div>
-          <div class="score-verdict">${scoreLabel}</div>
+          <div class="score-verdict">${scoreLabel}${interrupted ? ' · partial' : ''}</div>
           ${scoreMeter}
         </div>
         <div class="score-details">
-          <div class="score-status ${isPassing ? 'pass' : 'fail'}">
+          ${interrupted
+            ? `<div class="score-status warn">${escapeHtml(interrupted)}</div>
+          <p class="score-coverage">${PARTIAL_SCORE}${result.interrupted!.skippedRules.length > 0 ? ' <a href="#did-not-run">The checks that did not run</a>' : ''}</p>`
+            : `<div class="score-status ${isPassing ? 'pass' : 'fail'}">
             ${isPassing ? '✓ Audit Passed' : '✕ Audit Failed'} (threshold: 70)
-          </div>
+          </div>`}
           ${result.scoreCap ? `<div class="score-cap">
             Capped from ${result.scoreCap.uncappedScore}, the category average:
             <ul>${result.scoreCap.caps.map((cap) => `<li>${escapeHtml(cap.reason)}</li>`).join('')}</ul>
@@ -566,7 +573,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
       <!-- Category Sections -->
       ${categorySectionsHtml}
 
-      ${renderNotMeasured(result)}
+      ${renderNotMeasured(result)}${renderDidNotRun(result)}
       ${renderBrokenExternal(result)}
       ${renderLinkScores(result)}
       ${renderCustomChecks(result)}

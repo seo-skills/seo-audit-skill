@@ -1450,6 +1450,8 @@ ${REPORT_FONT_FACES}
     .score-meter-scale span { position: absolute; }
     .score-next { margin-top: 8px; font-size: 13px; line-height: 18px; color: var(--color-text-secondary); max-width: 32ch; }
     .score-status, .score-status.pass, .score-status.fail { background: none; padding: 0; border-radius: 0; color: var(--color-text-secondary); }
+    .score-status.warn { background: none; padding: 0; border-radius: 0; color: var(--color-warn); }
+    .score-coverage a { color: inherit; }
     .score-facts { display: grid; grid-template-columns: auto auto; gap: 6px 24px; margin-top: 16px; font-size: 13px; }
     .score-facts dt { color: var(--color-text-secondary); }
     .score-facts dd { margin: 0; text-align: right; font-family: var(--font-mono); }

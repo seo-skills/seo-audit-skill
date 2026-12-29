@@ -15,6 +15,7 @@ import { rulePriority } from '../rules/priority.js';
 import { collectIgnoredFindings, isIgnoredByConfig } from '../rules/overrides.js';
 import { coversSeveralHosts, pageLabel } from '../pages/page-label.js';
 import { coverageLine } from './coverage-line.js';
+import { PARTIAL_SCORE, interruptedLine } from './interrupted.js';
 import { brokenExternalSection } from './external-links-section.js';
 import { customResults, customSearchRows } from './custom-section.js';
 import { notMeasuredGroups, notMeasuredReason } from './not-measured.js';
@@ -369,6 +370,7 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
     return;
   }
   const severalHosts = coversSeveralHosts(result);
+  const interrupted = interruptedLine(result);
   console.log();
 
   // Report header
@@ -379,14 +381,18 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
   const domain = extractDomain(result.url);
   const pageInfo = result.crawledPages > 1 ? `${result.crawledPages} pages` : '1 page';
   console.log(
-    `${chalk.white(domain)} ${chalk.gray('•')} ${chalk.gray(pageInfo)} ${chalk.gray('•')} ${formatScoreWithGrade(result.overallScore)}`
+    `${chalk.white(domain)} ${chalk.gray('•')} ${chalk.gray(pageInfo)} ${chalk.gray('•')} ${formatScoreWithGrade(result.overallScore)}${interrupted ? chalk.yellow(' • interrupted') : ''}`
   );
   console.log(renderSeparator(50));
   console.log();
 
   // Health Score
   const { grade, color } = getLetterGrade(result.overallScore);
-  console.log(`${chalk.bold('Health Score:')} ${color(`${result.overallScore}/100 (${grade})`)}`);
+  console.log(`${chalk.bold('Health Score:')} ${color(`${result.overallScore}/100 (${grade})`)}${interrupted ? chalk.yellow(' partial') : ''}`);
+  if (interrupted) {
+    console.log(chalk.yellow(`  ${interrupted}`));
+    console.log(chalk.yellow(`  ${PARTIAL_SCORE}`));
+  }
   // A capped score above category bars in the 90s reads as a bug unless the
   // reason sits directly under the number it explains.
   if (result.scoreCap) {
@@ -600,6 +606,13 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
     console.log();
   }
 
+  if (result.interrupted && result.interrupted.skippedRules.length > 0) {
+    const { skippedRules } = result.interrupted;
+    console.log(chalk.bold(`DID NOT RUN (${skippedRules.length})`) + chalk.gray(' (the crawl was interrupted)'));
+    for (const ruleId of skippedRules) console.log(`  ${chalk.gray(ruleId)} ${displayNameFor(ruleId)}`);
+    console.log();
+  }
+
   // Summary footer. Carries the not-measured count too: without it the closing
   // line read "217 passed • 34 warnings • 24 failed" for a 332-rule audit, and
   // the 57 checks that never ran simply vanished from the last thing the user
@@ -611,7 +624,8 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
     `${chalk.red(`${totalFailures} failed`)}` +
     (totalNotMeasured > 0
       ? ` ${chalk.gray('•')} ${chalk.gray(`${totalNotMeasured} not measured`)}`
-      : '')
+      : '') +
+    (interrupted ? ` ${chalk.gray('•')} ${chalk.yellow(`interrupted, ${result.interrupted!.skippedRules.length} did not run`)}` : '')
   );
   console.log(renderSeparator(50));
   console.log();

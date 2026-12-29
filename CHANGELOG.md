@@ -3154,6 +3154,12 @@ scoring model stays 11.
   alone, and `cwv-lcp` says when it was read: an element drawn later is not seen.
 - `images-oversized-delivery` works out the size an image with `object-fit: cover` needs from
   the box it fills; it counted the part that is cut off as waste.
+- **The report of an interrupted crawl read like that of a finished one.** The HTML and Markdown
+  reports said "Audit passed" for a crawl of which 83 of 418 checks never ran, the agent report
+  said nothing of it, and the terminal said so in one line after a thousand others. All of them,
+  the dashboard and the desktop app now say it beside the score, "Interrupted after 90 pages: 83
+  of 418 checks did not run (broken links, sitemap, duplicates ...)", and list the checks. The
+  score is still shown, marked as partial. The JSON has it in `interrupted`.
 
 ### Measured on recorded sites, step by step
 

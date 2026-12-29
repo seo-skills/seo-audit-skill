@@ -25,6 +25,8 @@ export interface CoreWebVitals {
    * crawler happened to click, so it is indicative only — never field data.
    */
   inpSynthetic?: boolean;
+  /** Set when the crawler clicked and typed for an INP and the browser reported none */
+  inpNotReported?: true;
   /** Total Blocking Time in milliseconds (long-task time beyond 50ms, after FCP) */
   tbt?: number;
   /** CSS selector of the element that produced the Largest Contentful Paint */

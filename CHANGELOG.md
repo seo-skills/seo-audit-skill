@@ -2542,6 +2542,9 @@ scoring model stays 11.
   `onload` calls.
 - `redirect-resource-loop` counted every step a browser took around a loop, 18 "page resources"
   for one script. Requests that share an address are one loop.
+- `cwv-inp` asked for `--simulate-interaction` on a run that had it. A page that is never idle
+  gave no value, because the metric waits for a quiet moment: the slowest interaction is now read
+  directly, and when the browser reports none at all the message says so. INP is still not scored.
 
 ### Security
 

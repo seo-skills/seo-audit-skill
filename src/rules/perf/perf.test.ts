@@ -95,6 +95,13 @@ describe('Core Web Vitals rules with measurements', () => {
     expect(result.details?.synthetic).toBe(true);
   });
 
+  it('does not ask for a simulated interaction that was made', async () => {
+    const result = await inpRule.run(createContext({ inpNotReported: true }));
+    expect(result).toMatchObject({ status: 'not-measured', weight: 0 });
+    expect(result.message).toContain('the browser reported no response time');
+    expect((await inpRule.run(createContext({}))).message).toContain('or --simulate-interaction');
+  });
+
   it('scores a non-synthetic INP normally', async () => {
     const result = await inpRule.run(createContext({ inp: 8 }));
 

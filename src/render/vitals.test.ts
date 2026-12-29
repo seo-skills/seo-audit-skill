@@ -81,6 +81,12 @@ const PAGES: Record<string, string> = {
   ),
 };
 
+// Never idle, and slow to answer a click
+PAGES['/slow-click'] = page(
+  `<button onclick="const end = performance.now() + 150; while (performance.now() < end);">Buy</button>
+   <script>window.requestIdleCallback = () => 0;</script>`
+);
+
 let server: http.Server;
 let origin = '';
 let home = '';
@@ -175,6 +181,12 @@ describe.skipIf(!available)('the collector in a real browser', () => {
     expect(render.cwv.lcpResourceUrl).toContain('/hero.svg');
     // Served after 1.2s: the download is load time, not render delay
     expect(render.cwv.lcpParts?.loadTime).toBeGreaterThan(1000);
+  }, 60_000);
+
+  it('reads the slowest interaction where web-vitals reports none, on a page that is never idle', async () => {
+    const render = await fetchPageWithPlaywright(`${origin}/slow-click`, 30_000, { probes: [], coverage: false, simulateInteraction: true });
+    expect(render.cwv.inpSynthetic).toBe(true);
+    expect(render.cwv.inp).toBeGreaterThanOrEqual(144);
   }, 60_000);
 
   /**

@@ -78,7 +78,7 @@ function webVitalsBuild(): string {
  * that normally finalises LCP and CLS.
  */
 const INSTALL = `
-  const store = { metrics: {}, lcpCandidates: [], cls: null, longTasks: [], imageLoads: [], resources: new Map() };
+  const store = { metrics: {}, lcpCandidates: [], cls: null, longTasks: [], slowestInteraction: null, imageLoads: [], resources: new Map() };
   Object.defineProperty(window, '${STORE}', { value: store });
   const options = { reportAllChanges: true };
   ${DESCRIBE_ELEMENT}
@@ -121,6 +121,19 @@ const INSTALL = `
     } catch (e) {
       // A metric this browser does not support goes unreported
     }
+  }
+
+  // web-vitals waits for the page to be idle before it reports INP, and on a
+  // page that never is, or in some headless browsers, no value arrives. With
+  // the few interactions of a render, INP is the slowest of them
+  try {
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        if (entry.interactionId) store.slowestInteraction = Math.max(store.slowestInteraction || 0, entry.duration);
+      }
+    }).observe({ type: 'event', buffered: true, durationThreshold: 16 });
+  } catch (e) {
+    // No event timing; INP goes unreported
   }
 
   // Long tasks feed TBT, which web-vitals does not cover
@@ -231,7 +244,8 @@ export const VITALS_READ_SCRIPT = `(() => {
   }
   if (typeof m.fcp === 'number') out.fcp = round(m.fcp);
   if (typeof m.ttfb === 'number') out.ttfb = round(m.ttfb);
-  if (typeof m.inp === 'number') out.inp = round(m.inp);
+  const inp = typeof m.inp === 'number' ? m.inp : store.slowestInteraction;
+  if (typeof inp === 'number') out.inp = round(inp);
 
   if (typeof m.cls === 'number') {
     // A CLS of 0 is a real, good result, not a missing one

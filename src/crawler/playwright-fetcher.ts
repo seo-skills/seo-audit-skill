@@ -696,8 +696,9 @@ async function renderInTab(
   // Measure Core Web Vitals
   tab.step = 'reading Core Web Vitals';
   const cwv = await measureCoreWebVitals(page);
-  if (options.simulateInteraction && cwv.inp !== undefined) {
-    cwv.inpSynthetic = true;
+  if (options.simulateInteraction) {
+    if (cwv.inp === undefined) cwv.inpNotReported = true;
+    else cwv.inpSynthetic = true;
   }
 
   // Probes run last, so their work cannot show up in the metrics

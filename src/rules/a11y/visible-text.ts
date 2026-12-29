@@ -1,5 +1,6 @@
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
+import { inTemplate } from '../../crawler/image-source.js';
 import { topLevelRules } from '../mobile/markup.js';
 
 /**
@@ -24,6 +25,15 @@ export function isInvisibleOnly(text: string): boolean {
 
 /** Off the page by its own markup, whatever the stylesheet says */
 export const NOT_ON_PAGE = '[hidden], dialog:not([open]), [style*="display:none" i], [style*="display: none" i]';
+
+/**
+ * Whether an element is off the page by its markup: under `NOT_ON_PAGE`, or
+ * in a `<template>`, which no selector tells, since its content is a document
+ * of its own.
+ */
+export function isOffPage($: CheerioAPI, el: Element): boolean {
+  return $(el).closest(NOT_ON_PAGE).length > 0 || inTemplate(el);
+}
 
 /** Drawn for screen readers alone: the names Bootstrap, Tailwind CSS and WordPress give it */
 export const FOR_SCREEN_READERS = '.visually-hidden, .visuallyhidden, .sr-only, .screen-reader-text';
@@ -101,7 +111,7 @@ export function quoted(id: string): string {
 export function headingLevel($: CheerioAPI, el: Element): number | null {
   const role = ($(el).attr('role') ?? '').trim().toLowerCase();
   if (role !== '' && role !== 'heading') return null;
-  if ($(el).closest(`[aria-hidden="true"], ${NOT_ON_PAGE}`).length > 0) return null;
+  if ($(el).closest('[aria-hidden="true"]').length > 0 || isOffPage($, el)) return null;
   const stated = Number($(el).attr('aria-level'));
   if (Number.isInteger(stated) && stated > 0) return stated;
   const own = /^h([1-6])$/i.exec(el.name)?.[1];

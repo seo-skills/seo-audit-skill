@@ -2,6 +2,7 @@ import type { CheerioAPI } from 'cheerio';
 import type { AnyNode } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { isOffPage } from './visible-text.js';
 
 /** Explicit role → roles that must appear on an ancestor. */
 const REQUIRED_PARENT: Record<string, string[]> = {
@@ -50,7 +51,9 @@ function ancestorHasRole($: CheerioAPI, el: AnyNode, roles: string[]): boolean {
  * Only elements that set role= are checked, so a normal ul/li is left to
  * the list-structure rule. A tab outside a tablist, or a tablist with no
  * tab, is reported. An element's own role counts on the other side, so
- * `<ul role="list"><li>` is complete.
+ * `<ul role="list"><li>` is complete. What the markup keeps off the page is
+ * left out: the result list of a closed search `<dialog>` is filled once
+ * someone types.
  */
 export const ariaRequiredRule = defineRule({
   id: 'a11y-aria-required',
@@ -63,6 +66,7 @@ export const ariaRequiredRule = defineRule({
     const issues: string[] = [];
 
     $('[role]').each((_, el) => {
+      if (isOffPage($, el)) return;
       const role = roleOf($, el);
       const parents = REQUIRED_PARENT[role];
       if (parents && !ancestorHasRole($, el, parents)) {

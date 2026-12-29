@@ -108,6 +108,19 @@ function isSignedOutAnswer({ url, resourceType, statusCode }: FailedRequestInfo,
   return ASKS_WHO_VISITS.test(path);
 }
 
+/**
+ * Asked for by the document of another site's embedded frame, such as a
+ * booking calendar: that site's file, missing from its part of the page. The
+ * page's own text and code do not wait for it.
+ */
+const isInOthersFrame = ({ frameOrigin }: FailedRequestInfo, pageUrl: string): boolean => frameOrigin !== undefined && !sameSite(frameOrigin, pageUrl);
+
+/** The site's own address broke down (5xx) under a script that asked it for data */
+const isOwnServerError = ({ url, resourceType, statusCode }: FailedRequestInfo, pageUrl: string): boolean =>
+  (resourceType === 'fetch' || resourceType === 'xhr') && statusCode !== undefined && statusCode >= 500 && sameSite(url, pageUrl);
+
+const FEATURE_MAY_FAIL = "the site's own address answers a script with a server error, so a form or feature that uses it may not work for visitors";
+
 /** Hosts whose stylesheets only declare fonts: without one, the text shows in a fallback font */
 const FONT_CSS_HOST = /^(?:fonts\.googleapis\.com|fonts\.bunny\.net|use\.typekit\.net|p\.typekit\.net)$/i;
 
@@ -178,7 +191,7 @@ const REFUSED_BY_POLICY = "The page's own Content-Security-Policy refused a requ
 
 /** Compact one failure into a single reportable line */
 function describe(request: FailedRequestInfo): string {
-  return `${request.resourceType} ${request.failure}: ${request.url}`;
+  return `${request.resourceType} ${request.failure}: ${request.url}${request.frameOrigin ? ` (in the embedded frame of ${request.frameOrigin})` : ''}`;
 }
 
 /**
@@ -194,7 +207,8 @@ function describe(request: FailedRequestInfo): string {
  * A cancelled request, one that is not the site's own (`isNotTheSites`) and
  * the answer that no visitor is signed in (`isSignedOutAnswer`) are counted
  * apart. A request to an analytics host or for a font never fails
- * the page: neither changes what a crawler reads. The exception is a file of
+ * the page: neither changes what a crawler reads. Nor does one another site's
+ * embedded frame made. The exception is a file of
  * the site's own, a font included, that is missing on most pages of a crawl:
  * that is a fault of the whole site and fails. It is why the rule waits for
  * the crawl to end.
@@ -231,8 +245,11 @@ export const failedRequestsRule = defineRule({
     // the page's own files: counted beside the failures, never among them
     const notRequested = diagnostics.blockedRequests ?? [];
     const critical = failures.filter(
-      (request) => INDEXING_CRITICAL_TYPES.has(request.resourceType) && !isMeasurement(request) && !isRefusedMeasurement(request, context.url) && !isFontStylesheet(request)
+      (request) => INDEXING_CRITICAL_TYPES.has(request.resourceType) && !isMeasurement(request) && !isRefusedMeasurement(request, context.url) && !isFontStylesheet(request) && !isInOthersFrame(request, context.url)
     );
+    // What visitors lose is said first
+    critical.sort((a, b) => Number(isOwnServerError(b, context.url)) - Number(isOwnServerError(a, context.url)));
+    const inFrames = failures.filter((request) => isInOthersFrame(request, context.url));
 
     // The list is capped; the ledger counts every request
     const total = context.resourceLedger?.failedRequests;
@@ -241,6 +258,7 @@ export const failedRequestsRule = defineRule({
       failedCount: failures.length,
       ...(beyondList !== undefined && { totalFailedRequests: beyondList }),
       indexingCriticalCount: critical.length,
+      ...(inFrames.length > 0 && { inEmbeddedFramesCount: inFrames.length }),
       byResourceType: countByType(failures),
       failures: failures.slice(0, 10).map(describe),
       ...(cancelled.length > 0 && { cancelledCount: cancelled.length, cancelled: cancelled.slice(0, 10).map(describe) }),
@@ -270,7 +288,7 @@ export const failedRequestsRule = defineRule({
         'js-failed-requests',
         `${counted(siteWide.length, 'file')} of the site's own ${agree(siteWide.length, 'is', 'are')} missing on most of its pages, so broken for the whole site: ${listed.join(', ')}${siteWide.length > listed.length ? `, and ${siteWide.length - listed.length} more` : ''}` +
           (otherCritical.length > 0
-            ? `; also ${counted(otherCritical.length, criticalNoun(otherCritical))} failed on this page: ${describe(otherCritical[0])}`
+            ? `; also ${counted(otherCritical.length, criticalNoun(otherCritical))} failed on this page: ${describe(otherCritical[0])}${isOwnServerError(otherCritical[0], context.url) ? `; ${FEATURE_MAY_FAIL}` : ''}`
             : ''),
         {
           ...details,
@@ -283,10 +301,11 @@ export const failedRequestsRule = defineRule({
     if (critical.length > 0) {
       return fail(
         'js-failed-requests',
-        `${counted(critical.length, criticalNoun(critical))} failed while rendering: ${describe(critical[0])}`,
+        `${counted(critical.length, criticalNoun(critical))} failed while rendering: ${describe(critical[0])}${isOwnServerError(critical[0], context.url) ? `; ${FEATURE_MAY_FAIL}` : ''}`,
         {
           ...details,
           impact: impactOf(critical),
+          ...(isOwnServerError(critical[0], context.url) && { recommendation: 'Look up the error in the server log, and try the form or feature on this page yourself: it can be switched off without a sign.' }),
         }
       );
     }
@@ -294,7 +313,12 @@ export const failedRequestsRule = defineRule({
     return warn(
       'js-failed-requests',
       `${counted(beyondList ?? failures.length, 'non-critical resource request')} failed while rendering: ${describe(failures[0])}`,
-      failures.some(isRefusedByPolicy) ? { ...details, impact: REFUSED_BY_POLICY } : details
+      {
+        ...details,
+        ...(failures.some(isRefusedByPolicy)
+          ? { impact: REFUSED_BY_POLICY }
+          : inFrames.length === failures.length && { impact: "Only what another site's embedded frame asked for failed. That site has to mend it; look whether the frame still does its work on the page." }),
+      }
     );
   },
 });

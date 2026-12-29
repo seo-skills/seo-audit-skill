@@ -27,6 +27,8 @@ const ICONS = `<nav><a href="/a" style="${ICON}" aria-label="First"></a><a href=
 const page = (body: string, head = ''): string =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Phone fixture</title>${head}</head><body style="margin:0;font:16px/1.5 sans-serif">${body}</body></html>`;
 
+const SMALL_LINKS = '<div style="line-height:16px;font-size:12px"><a href="/x">Alpha</a> <a href="/y">Beta</a></div>';
+
 const PAGES: Record<string, string> = {
   // Small text, an element wider than a phone, and two tiny links side by side
   '/phone': page(
@@ -72,6 +74,36 @@ const PAGES: Record<string, string> = {
     `<p>${TEXT}</p><table id="wide" style="width:620px"><tr><td>wide table</td></tr></table>${ICONS}`,
     '<meta name="viewport" content="width=device-width">'
   ),
+  // Links in a closed <details>, and in an accordion item folded to no height
+  '/folded': page(`<details><summary style="padding:9px">Question</summary>${SMALL_LINKS}</details><div style="height:0;overflow:hidden">${SMALL_LINKS}</div><p>${TEXT}</p>`, DEVICE_WIDTH),
+  '/unfolded': page(`<details open><summary style="padding:9px">Question</summary>${SMALL_LINKS}</details><div style="overflow:hidden">${SMALL_LINKS}</div><p>${TEXT}</p>`, DEVICE_WIDTH),
+  // Text for screen readers positioned against the page, not against the box that scrolls the table
+  '/escapes': page(
+    `<div class="scroller" style="overflow-x:auto"><table style="width:900px"><tr><td>One</td><td style="text-align:right"><span class="unseen" style="position:absolute;width:1px;height:1px;overflow:hidden">Included</span></td></tr></table></div><p>${TEXT}</p>`,
+    DEVICE_WIDTH
+  ),
+  '/held': page(
+    `<div class="scroller" style="overflow-x:auto;position:relative"><table style="width:900px"><tr><td>One</td><td style="text-align:right"><span class="unseen" style="position:absolute;width:1px;height:1px;overflow:hidden">Included</span></td></tr></table></div><p>${TEXT}</p>`,
+    DEVICE_WIDTH
+  ),
+};
+
+/** A desktop menu that a phone's width slides out of sight, over links with room around them */
+const slidingMenu = (after: string): string =>
+  page(
+    `<div class="menu"><a href="/1">One</a><a href="/2">Two</a></div><p style="margin:0;padding:30px"><a class="icon" href="/3" aria-label="Three"></a></p><p>${TEXT}</p>`,
+    `${DEVICE_WIDTH}<style>
+      .menu{position:fixed;left:0;top:0;width:220px;height:100%} .menu a{display:block;height:12px;line-height:12px;font-size:9px}
+      .icon{display:inline-block;width:16px;height:16px}
+      @media (max-width:900px){${after}}
+    </style>`
+  );
+
+const MENUS: Record<string, string> = {
+  '/menu-slides': slidingMenu('.menu{transform:translateX(-100%);visibility:hidden;transition:transform .22s,visibility 0s linear .22s}'),
+  '/menu-stays': slidingMenu('.menu{opacity:.9;transition:opacity .22s}'),
+  // An animation without end, and a transition longer than the wait
+  '/menu-endless': slidingMenu('.menu{visibility:hidden} .icon{animation:turn 1s infinite;transition:margin 60s;margin-left:9px} @keyframes turn{to{opacity:.5}}'),
 };
 
 let server: http.Server;
@@ -82,7 +114,8 @@ beforeAll(async () => {
   home = mkdtempSync(join(tmpdir(), 'seomator-phone-'));
   process.env['SEOMATOR_HOME'] = home;
   server = http.createServer((req, res) => {
-    const html = PAGES[new URL(req.url ?? '/', 'http://127.0.0.1').pathname];
+    const { pathname } = new URL(req.url ?? '/', 'http://127.0.0.1');
+    const html = PAGES[pathname] ?? MENUS[pathname];
     res.writeHead(html ? 200 : 404, { 'content-type': html ? 'text/html; charset=utf-8' : 'text/plain' });
     res.end(html ?? 'not found');
   });
@@ -146,6 +179,20 @@ describe.skipIf(!available)('the phone-layout probes', () => {
     expect(checkbox.message).toContain('#c');
   });
 
+  it('leave out links a folded accordion item holds, and measure them once it is open', async () => {
+    expect(find(await phoneAudit('/folded'), 'a11y-touch-targets')).toMatchObject({ status: 'pass', details: { checked: 1 } });
+    expect(find(await phoneAudit('/unfolded'), 'a11y-touch-targets')).toMatchObject({ status: 'fail', details: { checked: 5, crowded: 4 } });
+  });
+
+  it('name what is positioned out of the box that scrolls, and that box', async () => {
+    const width = find(await phoneAudit('/escapes'), 'mobile-horizontal-scroll');
+    expect(width.status).toBe('fail');
+    expect(width.message).toContain('span.unseen');
+    expect(width.message).toContain('div.scroller');
+    expect(width.details?.['recommendation']).toContain('position: relative');
+    expect(find(await phoneAudit('/held'), 'mobile-horizontal-scroll').status).toBe('pass');
+  });
+
   it('measure a page without a device-width viewport as the phone shows it, zoomed out', async () => {
     const result = await phoneAudit('/no-viewport');
     const font = find(result, 'mobile-font-size');
@@ -205,6 +252,16 @@ describe.skipIf(!available)('the phone layout of a rendered crawl', () => {
       expect({ ruleId, status, message }).toEqual({ ruleId, status: find(single, ruleId).status, message: find(single, ruleId).message });
     }
     expect(inCrawl.run?.phoneLayout).toBe(true);
+  }, 120_000);
+
+  it('waits for a menu that slides away at the new width', async () => {
+    const gone = await crawl('/menu-slides', true);
+    expect(find(gone, 'a11y-touch-targets')).toMatchObject({ status: 'pass', details: { checked: 1 } });
+    expect(find(gone, 'mobile-font-size').status).toBe('pass');
+    // One that stays on the phone is measured
+    expect(find(await crawl('/menu-stays', true), 'a11y-touch-targets')).toMatchObject({ status: 'fail', details: { crowded: 2 } });
+    // What never ends is not waited for
+    expect(find(await crawl('/menu-endless', true), 'a11y-touch-targets')).toMatchObject({ status: 'pass', details: { checked: 1 } });
   }, 120_000);
 
   it('changes no other result, and is not read unless asked for', async () => {

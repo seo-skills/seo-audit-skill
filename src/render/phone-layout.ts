@@ -86,8 +86,12 @@ export interface ContentWidth {
   contentWidth: number;
   /** The root or body hides horizontal overflow, so the page cannot scroll sideways */
   clipped: boolean;
-  /** The outermost elements that reach past the viewport's right edge */
-  widest: Array<{ element: string; right: number }>;
+  /**
+   * The outermost elements that reach past the viewport's right edge.
+   * `escapes` names a scrolling or clipping box around the element that does
+   * not hold it: it is positioned against something outside that box.
+   */
+  widest: Array<{ element: string; right: number; escapes?: string }>;
   /** The phone's zoom when the page loaded; under 1 when it is shown zoomed out */
   zoom?: number;
 }
@@ -138,6 +142,56 @@ export interface TapTargets {
 /** The phone's zoom, as page JavaScript */
 const ZOOM = `const zoom = (window.visualViewport && window.visualViewport.scale) || 1;`;
 
+/**
+ * Page JavaScript defining `clipsOf(element)`: the elements around it whose
+ * overflow is not visible, nearest first, with whether each one holds it. An
+ * absolutely positioned element is held only from its containing block up,
+ * and a fixed one by none of them.
+ */
+const CLIPS_OF = `const clipsOf = (el) => {
+    const clips = [];
+    let position = getComputedStyle(el).position;
+    for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) {
+      const style = getComputedStyle(up);
+      const contains = style.position !== 'static' || style.transform !== 'none';
+      const holds = position === 'fixed' ? style.transform !== 'none' : position !== 'absolute' || contains;
+      const box = !/^(inline|contents)$/.test(style.display);
+      if (box && (style.overflowX !== 'visible' || style.overflowY !== 'visible')) clips.push({ node: up, style, holds });
+      if (holds) position = style.position;
+    }
+    return clips;
+  };`;
+
+/** How long a page made narrower gets for the transitions that starts, in ms */
+const TRANSITIONS_LIMIT_MS = 1000;
+
+/**
+ * Page JavaScript that resolves once the page is laid out and painted at a
+ * phone's width, and the transitions the change of width started are over. A
+ * desktop menu that slides away under a media query covers the content until
+ * then, as it never does on a phone that opens the page. A page with none
+ * running waits two frames. One that runs for longer than the limit, or
+ * without end, is not waited for.
+ */
+export const PHONE_WIDTH_SETTLED = `(async () => {
+  scrollTo(0, 0);
+  const end = performance.now() + ${TRANSITIONS_LIMIT_MS};
+  const frames = () => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(() => done())); setTimeout(done, 500); });
+  await frames();
+  // One transition can start another
+  for (let left = end - performance.now(); left > 0; left = end - performance.now()) {
+    const running = document.getAnimations().filter((one) => {
+      if (one.playState !== 'running' || one.timeline !== document.timeline || !(one.playbackRate > 0) || !one.effect) return false;
+      return (one.effect.getComputedTiming().endTime - (one.currentTime || 0)) / one.playbackRate <= left;
+    });
+    if (running.length === 0) return;
+    await Promise.race([Promise.all(running.map((one) => one.finished.catch(() => {}))), new Promise((done) => setTimeout(done, left))]);
+    // In a window that is not shown the clock of a transition can stand still
+    for (const one of running) if (one.playState === 'running') one.finish();
+    await frames();
+  }
+})()`;
+
 export const FONT_SIZE_PROBE: RenderProbe = {
   id: 'fontSizes',
   family: 'phoneLayout',
@@ -176,6 +230,7 @@ export const CONTENT_WIDTH_PROBE: RenderProbe = {
   script: `(() => {
   ${DESCRIBE_ELEMENT}
   ${ZOOM}
+  ${CLIPS_OF}
   const root = document.documentElement;
   const viewportWidth = root.clientWidth;
   const screenWidth = window.outerWidth || screen.width;
@@ -185,20 +240,22 @@ export const CONTENT_WIDTH_PROBE: RenderProbe = {
   const overflow = rootOverflow !== 'visible' || !document.body ? rootOverflow : getComputedStyle(document.body).overflowX;
   const clipped = overflow === 'hidden' || overflow === 'clip';
   const widest = [];
+  // What is fixed to the screen adds nothing to the page's width
+  const isFixed = (el) => {
+    for (let at = el; at && at !== document.body; at = at.parentElement) if (getComputedStyle(at).position === 'fixed') return true;
+    return false;
+  };
   if (contentWidth > viewportWidth && !clipped && document.body) {
-    const scrolls = (el) => {
-      for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) {
-        if (getComputedStyle(up).overflowX !== 'visible') return true;
-      }
-      return false;
-    };
     const all = document.body.getElementsByTagName('*');
     for (let i = 0; i < all.length && i < ${ELEMENT_LIMIT} && widest.length < 5; i++) {
       const el = all[i];
       const box = el.getBoundingClientRect();
       if (box.width < 1 || box.right <= viewportWidth + 1) continue;
-      if (widest.some((w) => w.node.contains(el)) || scrolls(el)) continue;
-      widest.push({ node: el, right: Math.round(box.right + window.scrollX) });
+      if (widest.some((w) => w.node.contains(el)) || isFixed(el)) continue;
+      const clips = clipsOf(el).filter((clip) => clip.style.overflowX !== 'visible');
+      if (clips.some((clip) => clip.holds)) continue;
+      if (typeof el.checkVisibility === 'function' && !el.checkVisibility()) continue;
+      widest.push({ node: el, right: Math.round(box.right + window.scrollX), escaped: getComputedStyle(el).position === 'absolute' && clips[0] ? clips[0].node : null });
     }
   }
   return {
@@ -206,7 +263,7 @@ export const CONTENT_WIDTH_PROBE: RenderProbe = {
     screenWidth,
     contentWidth,
     clipped,
-    widest: widest.map((w) => ({ element: describe(w.node), right: w.right })),
+    widest: widest.map((w) => ({ element: describe(w.node), right: w.right, ...(w.escaped && { escapes: describe(w.escaped) }) })),
     zoom: Math.round(zoom * 1000) / 1000,
   };
 })()`,
@@ -219,6 +276,7 @@ export const TAP_TARGET_PROBE: RenderProbe = {
   script: `(() => {
   ${DESCRIBE_ELEMENT}
   ${ZOOM}
+  ${CLIPS_OF}
   const MIN = ${MIN_TARGET_PX};
   const selector = 'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="menuitem"]';
   // The text a line of links runs in, outside its links and controls
@@ -264,6 +322,9 @@ export const TAP_TARGET_PROBE: RenderProbe = {
     if (style.display === 'none' || style.visibility !== 'visible' || style.pointerEvents === 'none') continue;
     const rect = el.getBoundingClientRect();
     if (rect.width < 1 || rect.height < 1) continue;
+    // In a closed <details>, or an accordion item folded to no height
+    if (typeof el.checkVisibility === 'function' && !el.checkVisibility()) continue;
+    if (clipsOf(el).some(({ node, style, holds }) => holds && ((style.overflowX !== 'visible' && node.clientWidth < 1) || (style.overflowY !== 'visible' && node.clientHeight < 1)))) continue;
     // Hidden from sight for screen readers, or until it has the focus (a skip
     // link, the radio behind a colour swatch): a finger cannot meet it
     const clips = style.overflowX !== 'visible' && style.overflowY !== 'visible';

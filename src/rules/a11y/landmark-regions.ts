@@ -25,6 +25,14 @@ function describe(element: ReturnType<AuditContext['$']>): string {
   return `<${element.prop('tagName')?.toLowerCase()}${role ? ` role="${role}"` : ''}>`;
 }
 
+/** The navigation before the content, which is the site's top bar where no `<header>` is around it */
+function topBar($: AuditContext['$']): string {
+  const nav = $('nav, [role="navigation"]').first();
+  if (nav.length === 0 || nav.closest('main, [role="main"], footer').length > 0) return '';
+  const name = nav.attr('id') ? `id="${nav.attr('id')}"` : nav.attr('class')?.trim() ? `class="${nav.attr('class')!.trim().split(/\s+/)[0]}"` : '';
+  return name ? ` (<${nav.prop('tagName')?.toLowerCase()} ${name}>)` : '';
+}
+
 /**
  * Rule: Landmark Regions
  *
@@ -96,6 +104,9 @@ export const landmarkRegionsRule = defineRule({
 
     // A <header> or <footer> inside one of these belongs to that part, not to the page
     const misplaced: string[] = [];
+    /** Which of the two are the page's own put in the wrong place, and whether a <header> found is the content's */
+    const toMove: string[] = [];
+    let contentHeader = false;
     for (const { type, tag, role, name } of PAGE_REGIONS) {
       const own = $(`${tag}:not([role]), [role="${role}"]`).filter((_, el) => $(el).attr('role') !== undefined || $(el).parents(SECTIONING).length === 0);
       if (own.length > 0) {
@@ -104,7 +115,12 @@ export const landmarkRegionsRule = defineRule({
       }
       missing.push(name);
       const inside = $(`${tag}:not([role])`).first().closest(SECTIONING);
-      if (inside.length > 0) misplaced.push(`the <${tag}> is inside ${describe(inside)}, so it is not the page's own`);
+      if (inside.length === 0) continue;
+      misplaced.push(`the <${tag}> is inside ${describe(inside)}, so it is not the page's own`);
+      // The heading of the text is where it belongs: it is the site's bar that lacks an element
+      const isContent = inside.is('article') || $(`${tag}:not([role])`).first().find('h1').length > 0;
+      if (!isContent) toMove.push(tag);
+      else if (tag === 'header') contentHeader = true;
     }
 
     // Check for complementary (aside) - optional
@@ -168,8 +184,9 @@ export const landmarkRegionsRule = defineRule({
         landmarks,
         warnings,
         recommendation: [
-          ...(missing.length > misplaced.length ? ['Add landmark regions for better screen reader navigation'] : []),
-          ...(misplaced.length > 0 ? ['Move the page header and footer out of the element they are in, beside <main>'] : []),
+          ...(missing.length > toMove.length + Number(contentHeader) ? ['Add landmark regions for better screen reader navigation'] : []),
+          ...(toMove.length > 0 ? [`Move the page's ${toMove.join(' and ')} out of the element ${toMove.length > 1 ? 'they are' : 'it is'} in, beside <main>`] : []),
+          ...(contentHeader ? [`Leave the content's own <header> where it is, and put the site's top bar${topBar($)} in a <header> beside <main>`] : []),
           ...(unlabelledNavs > 0 ? ['Give each <nav> its own aria-label, so a screen reader can tell them apart'] : []),
           ...(mainElements.length > 1 ? ['Keep one <main> element'] : []),
         ].join('. '),

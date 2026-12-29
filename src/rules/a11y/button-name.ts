@@ -2,7 +2,7 @@ import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
-import { NOT_ON_PAGE, readText, visibleText } from './visible-text.js';
+import { isOffPage, readText, visibleText } from './visible-text.js';
 import { agree, counted } from '../count.js';
 
 /** Input types whose `value` is the text drawn on the button, and so its name */
@@ -37,7 +37,20 @@ export function hasName($: CheerioAPI, el: Element): boolean {
   if (node.attr('aria-labelledby')?.trim()) return true;
   if (node.attr('title')?.trim()) return true;
   if (readText($, el)) return true;
-  return namedByChild($, el);
+  return namedByChild($, el) || namedByLabel($, el);
+}
+
+/**
+ * A `<button>` and an `<input>` are labelable elements, so a `<label>` with
+ * text names them as it names a text field: a switch drawn without words
+ * beside its label (https://html.spec.whatwg.org/multipage/forms.html#category-label).
+ */
+function namedByLabel($: CheerioAPI, el: Element): boolean {
+  if (el.name !== 'button' && el.name !== 'input') return false;
+  const id = $(el).attr('id');
+  const around = $(el).closest('label').filter((_, label) => $(label).attr('for') === undefined).toArray();
+  const pointing = id ? $('label[for]').toArray().filter((label) => $(label).attr('for') === id) : [];
+  return [...around, ...pointing].some((label) => readText($, label as Element) !== '');
 }
 
 /** An icon inside may carry the name: `<img alt>`, or `<svg role="img" aria-label>` */
@@ -55,7 +68,7 @@ function unnamedButtons($: CheerioAPI): { unnamed: string[]; total: number } {
   const unnamed: string[] = [];
   let total = 0;
   $('button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"]').each((_, el) => {
-    if (hasName($, el) || $(el).closest(`[aria-hidden="true"], ${NOT_ON_PAGE}`).length > 0) return;
+    if (hasName($, el) || $(el).closest('[aria-hidden="true"]').length > 0 || isOffPage($, el)) return;
     total++;
     if (unnamed.length >= LISTED) return;
     const node = $(el);

@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { imageFormat } from '../../crawler/image-proxy.js';
 import { inTemplate } from '../../crawler/image-source.js';
-import { MODERN_FORMATS, imageMarkup, listed } from './markup.js';
+import { MODERN_FORMATS, WORTH_CHANGING_BYTES, imageMarkup, listed } from './markup.js';
 import { imageTarget } from '../../site/image-checks.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { agree, counted } from '../count.js';
@@ -13,8 +13,6 @@ const LEGACY_FORMATS = ['jpg', 'jpeg', 'png', 'gif', 'bmp'];
 const UNKNOWN = 'unknown';
 /** Other image formats an address or a server can name, neither old nor modern here */
 const OTHER_FORMATS = ['ico', 'tif', 'tiff', 'heic', 'heif', 'jxl', 'jfif', 'apng'];
-/** Lighthouse's modern-image-formats leaves out an image that cannot save 8 KiB (`IGNORE_THRESHOLD_IN_BYTES`): a smaller file cannot */
-const WORTH_CONVERTING_BYTES = 8 * 1024;
 /** What an old format's file too small to matter is counted under */
 const SMALL = 'small';
 
@@ -83,7 +81,7 @@ export const modernFormatRule = defineRule({
       if (served && MODERN_FORMATS.includes(served)) return served;
       const format = LEGACY_FORMATS.includes(named) ? (CHOOSES_FORMAT.test(file) ? UNKNOWN : named) : (served ?? UNKNOWN);
       const size = answered ? answer.contentLength : null;
-      return LEGACY_FORMATS.includes(format) && size !== null && size > 0 && size < WORTH_CONVERTING_BYTES ? SMALL : format;
+      return LEGACY_FORMATS.includes(format) && size !== null && size > 0 && size < WORTH_CHANGING_BYTES ? SMALL : format;
     };
 
     const markup = imageMarkup(context);

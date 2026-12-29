@@ -42,6 +42,9 @@ function modernPicture(tag: Element): boolean {
 
 const says = (value: string | undefined, word: string): boolean => value?.trim().toLowerCase() === word;
 
+/** Lighthouse's image audits leave out a saving under 8 KiB (`IGNORE_THRESHOLD_IN_BYTES`): a smaller file cannot give one */
+export const WORTH_CHANGING_BYTES = 8 * 1024;
+
 /** What the `<img>` tags of one image URL say, where the image list says nothing */
 export interface ImageMarkup {
   /** The `<img>` elements that show it */

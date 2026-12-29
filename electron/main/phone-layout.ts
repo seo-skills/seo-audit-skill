@@ -6,7 +6,7 @@
  */
 
 import type { Debugger } from 'electron';
-import { PHONE_LAYOUT_PROBES } from '@core/render/phone-layout.js';
+import { PHONE_LAYOUT_PROBES, PHONE_WIDTH_SETTLED } from '@core/render/phone-layout.js';
 import { runProbes } from '@core/render/probes.js';
 
 /** The part of `webContents.debugger` this uses */
@@ -16,8 +16,7 @@ export type PhoneDebugger = Pick<Debugger, 'attach' | 'isAttached' | 'sendComman
 const PHONE = { width: 393, height: 852, deviceScaleFactor: 3, mobile: true } as const;
 
 /** Resolves once the page was laid out and painted again, or after half a second */
-const settled = (first = '') =>
-  `new Promise((done) => { ${first}requestAnimationFrame(() => requestAnimationFrame(() => done())); setTimeout(done, 500); })`;
+const PAINTED = 'new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(() => done())); setTimeout(done, 500); })';
 
 /** The scale the page's viewport names, or null: a tab made narrower zooms out where a phone would not */
 const INITIAL_SCALE = `(() => {
@@ -37,11 +36,11 @@ export async function readPhoneLayout(
   if (!devtools.isAttached()) devtools.attach('1.3');
   await devtools.sendCommand('Emulation.setDeviceMetricsOverride', { ...PHONE });
   await devtools.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: true });
-  await evaluate(settled('scrollTo(0, 0); '));
+  await evaluate(PHONE_WIDTH_SETTLED);
   const scale = await evaluate(INITIAL_SCALE);
   if (typeof scale === 'number' && scale >= 0.25 && scale <= 5) {
     await devtools.sendCommand('Emulation.setPageScaleFactor', { pageScaleFactor: scale });
-    await evaluate(settled());
+    await evaluate(PAINTED);
   }
   return runProbes(evaluate, PHONE_LAYOUT_PROBES);
 }

@@ -6,10 +6,10 @@ import type { AssetInfo, CoreWebVitals, RenderDiagnostics, ResourceLedger } from
 import { getUserAgent, MOBILE_USER_AGENT } from './user-agent.js';
 import { AuditAbortedError, rethrowIfAborted, throwIfAborted } from '../shared/errors.js';
 import { runProbes, MOBILE_RENDER_PROBES, RENDER_PROBES, type RenderProbe } from '../render/probes.js';
-import { PHONE_LAYOUT_PROBES } from '../render/phone-layout.js';
+import { PHONE_LAYOUT_PROBES, PHONE_WIDTH_SETTLED } from '../render/phone-layout.js';
 import { vitalsInitScript, VITALS_READ_SCRIPT } from '../render/vitals.js';
 import { cssUsage, jsUsage, type CodeCoverage } from '../render/coverage.js';
-import { assetRow, DiagnosticsLog, MAX_ASSETS, type RefusalOf } from '../render/capture.js';
+import { assetRow, DiagnosticsLog, MAX_ASSETS, originOfFrame, type RefusalOf } from '../render/capture.js';
 import { annotateAssets, attachNetworkLedger } from './network-ledger.js';
 import { browserProxy, proxySettings } from '../net/proxy.js';
 import { currentNetPolicy } from '../net/policy.js';
@@ -324,10 +324,22 @@ function collectDiagnostics(page: Page, refusalOf?: RefusalOf): { log: Diagnosti
       return undefined; // A service worker's request belongs to no frame
     }
   };
+  // The embedded frame whose document asked. A frame's own document is asked
+  // for by what is around it, and one without an address (srcdoc) belongs to it
+  const embeddedIn = (request: Request): string | undefined => {
+    let frame = frameOf(request) ?? null;
+    if (frame && request.resourceType() === 'document') frame = frame.parentFrame();
+    for (; frame && frame !== page.mainFrame(); frame = frame.parentFrame()) {
+      const origin = originOfFrame(frame.url());
+      if (origin) return origin;
+    }
+    return undefined;
+  };
   const facts = (request: Request) => ({
     url: request.url(),
     resourceType: request.resourceType(),
     method: request.method(),
+    frameOrigin: embeddedIn(request),
     frame: frameOf(request),
     order: orders.get(request),
   });
@@ -745,10 +757,8 @@ async function readPhoneLayout(page: Page): Promise<Record<string, unknown>> {
   const session = await page.context().newCDPSession(page);
   await session.send('Emulation.setDeviceMetricsOverride', { ...viewport, deviceScaleFactor, mobile: true });
   await session.send('Emulation.setTouchEmulationEnabled', { enabled: true });
-  // The top of the page, laid out and painted at its new width
-  await page.evaluate(
-    'new Promise((done) => { scrollTo(0, 0); requestAnimationFrame(() => requestAnimationFrame(() => done())); setTimeout(done, 500); })'
-  );
+  // The top of the page, laid out at its new width, its closing menus closed
+  await page.evaluate(PHONE_WIDTH_SETTLED);
   // A tab made narrower zooms out to fit what is wider than it. A phone that
   // opens the page does so only when its viewport names no initial scale.
   const scale = await page.evaluate<number | null>(

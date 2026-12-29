@@ -65,6 +65,25 @@ function destinationOf(href: string, base: string, site: AuditContext['site']): 
 }
 
 /**
+ * Of the places one link text leads to, the pair that is one page in two
+ * languages: on `/es/qr`, a link to `/plan` beside one to `/es/plan` left the
+ * reader's language. The page's own language is the first part of its address
+ * when its `lang` says the same.
+ */
+function leavesLanguage(destinations: string[], pageUrl: string, lang: string | undefined): { other: string; own: string } | null {
+  const prefix = /^\/([a-z]{2,3}(?:-[a-z0-9]{2,4})?)(?=\/|$)/i.exec(URL.canParse(pageUrl) ? new URL(pageUrl).pathname : '')?.[1];
+  if (!prefix || !lang || prefix.toLowerCase().split('-')[0] !== lang.trim().toLowerCase().split(/[-_]/)[0]) return null;
+  const urls = destinations.filter((one) => URL.canParse(one)).map((one) => new URL(one));
+  for (const own of urls) {
+    if (!own.pathname.startsWith(`/${prefix}/`)) continue;
+    const rest = own.pathname.slice(prefix.length + 1);
+    const other = urls.find((one) => one.host === own.host && one.pathname === rest && one.search === own.search);
+    if (other) return { other: other.href, own: own.href };
+  }
+  return null;
+}
+
+/**
  * Rule: Check that identical link text leads to the same place
  *
  * Screen reader users can list every link on a page out of context. Two links
@@ -109,14 +128,26 @@ export const identicalLinksPurposeRule = defineRule({
         count: to.size,
       }));
 
-    const details = { url, ambiguous };
+    const wrongLanguage = Array.from(byText.values()).flatMap(({ text, to }) => {
+      const pair = leavesLanguage([...to.values()], url, $('html').attr('lang'));
+      return pair ? [{ text, ...pair }] : [];
+    });
+    const [first] = wrongLanguage;
+    const details = {
+      url,
+      ambiguous,
+      ...(first && {
+        wrongLanguage,
+        recommendation: `Keep the text and correct the address: the link to ${first.other} should go to ${first.own}, the same page in this page's language`,
+      }),
+    };
 
     if (ambiguous.length > 0) {
       return warn(
         'a11y-identical-links-purpose',
         `${counted(ambiguous.length, 'link text')} ${agree(ambiguous.length, 'points', 'point')} to different destinations: ${ambiguous
           .map((a) => `"${a.text}" (${a.count} targets)`)
-          .join(', ')}`,
+          .join(', ')}${first ? `; "${first.text}" goes to ${first.other} as well as to ${first.own}, so one of the links leaves this page's language` : ''}`,
         details
       );
     }

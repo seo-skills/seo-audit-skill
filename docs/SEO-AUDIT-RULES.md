@@ -1324,6 +1324,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Follow the help link in each finding
 
 #### a11y-aria-labels
+- **What it checks:** The HTML as served, with the parts it streams in (`<div hidden id="S:0">`) where their script puts them.
 - **Fix:** Add `aria-label`, visible text content, or `title` to interactive elements (buttons, links, inputs).
 
 #### a11y-color-contrast
@@ -1382,7 +1383,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Make IDs unique, especially any that ARIA or a label targets.
 
 #### a11y-empty-heading
-- **What it checks:** What a screen reader reads of each heading: its text without `aria-hidden` parts and characters that draw nothing, the alt of an image inside, or an ARIA label.
+- **What it checks:** What a screen reader reads of each heading: its text without `aria-hidden` parts and characters that draw nothing, the alt of an image inside, or an ARIA label. A part the page streams in (`<div hidden id="S:0">`) is read where its script puts it.
 - **Fix:** Give the heading text, or remove it. An image inside a heading needs non-empty `alt`.
 
 #### a11y-form-multiple-labels

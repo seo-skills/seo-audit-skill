@@ -1,4 +1,5 @@
 import type { AuditContext } from '../../types.js';
+import { withStreamedParts } from '../../pages/streamed.js';
 import { countedUnder, defineRule, pass, fail } from '../define-rule.js';
 import { headingLevel, isLoading, readText, visibleText } from './visible-text.js';
 import { counted, every } from '../count.js';
@@ -17,7 +18,8 @@ export const emptyHeadingRule = defineRule({
   category: 'a11y',
   weight: 5,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { url } = context;
+    const $ = withStreamedParts(context.$);
 
     const empty: { tag: string; reason: string }[] = [];
     let total = 0;

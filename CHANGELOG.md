@@ -2791,6 +2791,12 @@ scoring model stays 11.
   and past that the message says how many links and controls were not looked at. The sizes it asks for
   are the same. In Chromium 2,800 targets take about 20 ms instead of 4. Pages with more than 400
   targets can now fail, and the counts of others rise.
+- `a11y-empty-heading` and `a11y-aria-labels` skipped the content a page streams in. React's server
+  rendering sends it last, in a `<div hidden id="S:0">` that an inline script moves into place, and
+  the rules took it for hidden. They now read it where the script puts it, instead of the loading
+  markup there; a part no script places stays hidden. On one live site 3 pages whose render had failed
+  have an empty heading that was missed, and 1 page has 11 links without a name. On the 15 other
+  pages with an empty heading the count is the one axe-core gave for the rendered page.
 
 ### Security
 

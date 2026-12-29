@@ -2,6 +2,7 @@ import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { CONSENT_SERVICES } from '../../pages/consent-code.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
 import { defineRule, notMeasured } from '../define-rule.js';
 import { COOKIE_SETTINGS_TEXT, everyLanguage } from '../local-phrases.js';
 import { foldAccents } from '../eeat/fold-accents.js';
@@ -99,18 +100,46 @@ function namesOf($: CheerioAPI, el: Element): string {
 
 /** Where the usual trackers are loaded from; an inline snippet names it too */
 const TRACKERS =
-  /googletagmanager\.com|google-analytics\.com|connect\.facebook\.net|static\.hotjar\.com|cdn\.mxpnl\.com|cdn\.segment\.com|clarity\.ms\/tag|mc\.yandex\.ru|bat\.bing\.com|analytics\.tiktok\.com|\bgtag\s*\(\s*['"]config['"]|['"]?gtm\.start\b/i;
+  /googletagmanager\.com|google-analytics\.com|connect\.facebook\.net|static\.hotjar\.com|cdn\.mxpnl\.com|cdn\.segment\.com|clarity\.ms\/tag|mc\.yandex\.ru|bat\.bing\.com|analytics\.tiktok\.com|\bgtag\s*\(\s*['"]config['"]|['"]?gtm\.start\b/gi;
 const TRACKER_SCRIPTS =
   'script[src*="googletagmanager"], script[src*="google-analytics"], script[src*="analytics"], script[src*="facebook"], script[src*="hotjar"], script[src*="mixpanel"]';
 
-/** Whether a page loads a tracker: with a script's address, an inline loader, or the frame for browsers without scripts */
-function loadsTracker($: CheerioAPI): boolean {
-  return (
-    $(TRACKER_SCRIPTS).length > 0 ||
-    $('script:not([src])').toArray().some((el) => !/json/i.test($(el).attr('type') ?? '') && TRACKERS.test($(el).html() ?? '')) ||
-    $('noscript').toArray().some((el) => /<(?:iframe|img)\b/i.test($(el).html() ?? '') && TRACKERS.test($(el).html() ?? ''))
-  );
+/** A script's address without its query, which can carry an account's id */
+function scriptName(src: string, base: string): string {
+  if (/^\s*(?:data|blob):/i.test(src)) return 'a script embedded in the page';
+  try {
+    const { host, pathname } = new URL(src, base);
+    return `${host}${pathname}`;
+  } catch {
+    return src.split(/[?#]/)[0]!;
+  }
 }
+
+/** What an inline snippet names: a host, or the call that starts Google's tag */
+function snippetNames(code: string): string[] {
+  return [...code.matchAll(TRACKERS)].map(([found]) => {
+    const name = found.toLowerCase();
+    return name.startsWith('gtag') ? "an inline gtag('config') call" : name.includes('gtm.start') ? 'an inline gtm.start snippet' : name.split('/')[0]!;
+  });
+}
+
+/** The trackers a page loads: by a script's address, an inline loader, or the frame for browsers without scripts */
+function trackersOf($: CheerioAPI, base: string): string[] {
+  return [
+    ...$(TRACKER_SCRIPTS).toArray().map((el) => scriptName($(el).attr('src') ?? '', base)),
+    ...$('script:not([src])').toArray().flatMap((el) => (/json/i.test($(el).attr('type') ?? '') ? [] : snippetNames($(el).html() ?? ''))),
+    ...$('noscript').toArray().flatMap((el) => (/<(?:iframe|img)\b/i.test($(el).html() ?? '') ? snippetNames($(el).html() ?? '') : [])),
+  ];
+}
+
+/** Each tracker once: not the host again beside the address of a script on it */
+function eachOnce(found: string[]): string[] {
+  const names = [...new Set(found)];
+  return names.filter((name) => !names.some((other) => other.startsWith(`${name}/`) || other.split('/')[0]!.endsWith(`.${name}`))).sort();
+}
+
+/** Trackers the message names; the details have them all */
+const NAMED_TRACKERS = 3;
 
 /** A container fills itself after the page has loaded: with trackers, and often with the consent banner */
 const TAG_MANAGERS = /googletagmanager\.com\/(?:gtm\.js|ns\.html)|cdn\.segment\.com/i;
@@ -128,7 +157,7 @@ function mayAddBanner($: CheerioAPI): boolean {
     const src = $(el).attr('src');
     const text = src ?? $(el).html() ?? '';
     if (TAG_MANAGERS.test(text)) return true;
-    if (el.name === 'noscript' || TRACKERS.test(text)) return false;
+    if (el.name === 'noscript' || text.search(TRACKERS) >= 0) return false;
     return src !== undefined || ADDS_TO_PAGE.test(text);
   });
 }
@@ -138,9 +167,9 @@ function mayAddBanner($: CheerioAPI): boolean {
  * page was not rendered and its scripts may add one, or the render was read
  * before a banner that one of its scripts names had appeared.
  */
-function unseenBanner(context: AuditContext, hasTracking: boolean): RuleResult | undefined {
+function unseenBanner(context: AuditContext, trackers: string[]): RuleResult | undefined {
   const { rendered$, coverage, renderProblem } = context;
-  const details = { hasConsent: false, hasTracking };
+  const details = { hasConsent: false, hasTracking: trackers.length > 0, ...(trackers.length > 0 && { trackers }) };
   if (!rendered$) {
     if (!mayAddBanner(context.$)) return undefined;
     const seen = "The HTML shows no consent banner, but the page's scripts may add one";
@@ -260,21 +289,25 @@ export const cookieConsentRule = defineRule({
     }
 
     // Check if the site likely needs consent (has tracking/analytics)
-    const hasTracking = pages.some(loadsTracker);
+    const base = baseUrlOf(context);
+    const trackers = eachOnce(pages.flatMap(($) => trackersOf($, base)));
 
-    const unseen = unseenBanner(context, hasTracking);
+    const unseen = unseenBanner(context, trackers);
     if (unseen) return unseen;
 
-    if (hasTracking) {
+    if (trackers.length > 0) {
+      const more = trackers.length - NAMED_TRACKERS;
+      const named = `${trackers.slice(0, NAMED_TRACKERS).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
       issues.push('Tracking scripts detected but no cookie consent mechanism found');
       return {
         ruleId: ID,
         status: 'warn',
         score: 50,
-        message: 'No cookie consent mechanism detected (tracking scripts present)',
+        message: `No cookie consent mechanism detected (tracking scripts: ${named}). Whether they set cookies was not checked: some analytics work without any`,
         details: {
           hasConsent: false,
           hasTracking: true,
+          trackers,
           issues,
         },
       };

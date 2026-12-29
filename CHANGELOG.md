@@ -2548,6 +2548,9 @@ scoring model stays 11.
 - `url-http-https-duplicate` and `core-canonical-http-mismatch` no longer advise changing an
   `https://` canonical to `http://` on a page still served over `http://`: they say to serve the
   page over HTTPS and redirect the `http://` address there
+- `legal-cookie-consent` names the tracking scripts it found, by host or address without the query
+  string, in its message and in `details.trackers`. It also says that it did not check whether they
+  set cookies, since some analytics work without any. When it warns is unchanged
 
 ### Security
 

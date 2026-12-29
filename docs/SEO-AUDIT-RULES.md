@@ -1986,9 +1986,9 @@ Privacy and legal compliance signals.
 #### legal-cookie-consent
 - **Detects:** Consent platforms by name (CookieYes, OneTrust, Cookiebot, Termly, Quantcast, TrustArc, CookiePro, CookieScript, iubenda, Osano, Civic), cookie or consent banner classes, IDs and component names (not the id of a heading), consent button text and "cookie settings" links in several languages, and consent platform scripts.
 - **Pass:** Cookie consent mechanism detected, or no tracking scripts present.
-- **Warn:** Tracking scripts detected but no cookie consent mechanism found, in the page or in the scripts it loaded.
+- **Warn:** Tracking scripts detected but no cookie consent mechanism found, in the page or in the scripts it loaded. The message names up to three of the tracking scripts, by address without the query string, and `details.trackers` lists them all. The rule does not read cookies: some analytics set none, so it does not say that any were set.
 - **Not measured:** The page was not rendered and one of its scripts may add a banner. Or it was rendered, about a second after the load no banner was there, and a script it loaded names one: such a banner can come later, or only for some visitors. The message gives the name and the script; open the page to see.
-- **Fix:** Add a cookie consent banner using CookieYes, OneTrust, or Cookiebot.
+- **Fix:** Check whether the named scripts set cookies. If they do, add a cookie consent banner, for example with CookieYes, OneTrust or Cookiebot.
 
 ---
 

@@ -470,7 +470,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'geo-pay-per-crawl': 'Add a Pay or Crawler-Price header, or a payment link, when the response is HTTP 402',
 
   // ============ Legal Compliance (1 rule) ============
-  'legal-cookie-consent': 'Add a cookie consent banner using CookieYes, OneTrust, or Cookiebot; allow users to accept/reject non-essential cookies',
+  'legal-cookie-consent': 'Check whether the tracking scripts the finding names set cookies; if they do, add a cookie consent banner (CookieYes, OneTrust or Cookiebot, for example) that lets visitors accept or reject non-essential cookies',
 };
 
 /**

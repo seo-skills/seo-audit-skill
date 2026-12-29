@@ -139,6 +139,37 @@ describe('cookieConsentRule', () => {
   });
 });
 
+describe('the trackers a page without a banner loads', () => {
+  const judge = (html: string) => cookieConsentRule.run(createContext(html));
+
+  it('are named by address, without the query string', async () => {
+    const result = await judge('<script async src="https://www.googletagmanager.com/gtag/js?id=G-SECRET1"></script><script>gtag("config", "G-SECRET1")</script>');
+    expect(result).toMatchObject({ status: 'warn', details: { hasTracking: true, trackers: ["an inline gtag('config') call", 'www.googletagmanager.com/gtag/js'] } });
+    expect(result.message).toContain("(tracking scripts: an inline gtag('config') call, www.googletagmanager.com/gtag/js)");
+    expect(JSON.stringify(result)).not.toContain('G-SECRET1');
+  });
+
+  it("are named from an inline loader and from the site's own script", async () => {
+    const result = await judge(`<script>(function(){ load("https://static.hotjar.com/c/hotjar-1.js?sv=6"); load("https://bat.bing.com/bat.js") })()</script><script src="/js/analytics.js?v=2"></script>`);
+    expect(result.details?.trackers).toEqual(['bat.bing.com', 'example.com/js/analytics.js', 'static.hotjar.com']);
+  });
+
+  it('are each named once, three in the message and all in the details', async () => {
+    const result = await judge(
+      ['www.google-analytics.com/analytics.js', 'connect.facebook.net/en_US/fbevents.js', 'static.hotjar.com/c/h.js', 'www.google-analytics.com/ga.js']
+        .map((src) => `<script src="https://${src}"></script>`)
+        .join('') + '<script>x("https://www.google-analytics.com/collect")</script>'
+    );
+    expect(result.details?.trackers).toHaveLength(4);
+    expect(result.message).toContain('(tracking scripts: connect.facebook.net/en_US/fbevents.js, static.hotjar.com/c/h.js, www.google-analytics.com/analytics.js and 1 more)');
+  });
+
+  it('are not said to have set cookies', async () => {
+    const result = await judge('<script src="https://www.google-analytics.com/analytics.js"></script>');
+    expect(result.message).toContain('Whether they set cookies was not checked');
+  });
+});
+
 describe('a banner the audit had no way to see', () => {
   const HTML = '<script async src="https://www.googletagmanager.com/gtag/js?id=G-X"></script><script src="/app.js"></script><main>Content</main>';
   const rendered = (source: string | null, dom = HTML) =>

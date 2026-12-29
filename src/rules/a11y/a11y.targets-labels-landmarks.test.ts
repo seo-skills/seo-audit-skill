@@ -82,3 +82,30 @@ describe('a11y-landmark-regions messages (ISSUE-015)', () => {
     expect(result.message).toBe('Missing essential landmark: <main>. Also missing: banner/header, contentinfo/footer');
   });
 });
+
+describe('a11y-landmark-regions, a header or footer that is not the page\'s', () => {
+  const page = (body: string) => landmarkRegionsRule.run(createTestContext(`<html><body>${body}</body></html>`));
+
+  it('does not take a <header> and <footer> inside <main> for the page\'s', async () => {
+    const result = await page('<nav></nav><main><header><h1>Title</h1></header><footer></footer></main>');
+    expect(result.status).toBe('warn');
+    expect(result.details?.missing).toEqual(['banner/header', 'contentinfo/footer']);
+    expect(result.message).toContain('the <footer> is inside <main>');
+  });
+
+  it.each(['<article>', '<section>', '<div role="main">'])('says it is inside %s', async (open) => {
+    const tag = /\w+/.exec(open)![0];
+    const result = await page(`<header></header><nav></nav><main></main>${open}<footer></footer></${tag}>`);
+    expect(result.details?.missing).toEqual(['contentinfo/footer']);
+    expect(result.message).toContain(`inside ${open}`);
+  });
+
+  it('takes them at any depth of plain elements, and by role anywhere', async () => {
+    expect((await page('<div><div><header></header></div><nav></nav><main></main><div><footer></footer></div></div>')).status).toBe('pass');
+    expect((await page('<div role="banner"></div><nav></nav><main><div role="contentinfo"></div></main>')).status).toBe('pass');
+  });
+
+  it('takes the page\'s own when an article has one too', async () => {
+    expect((await page('<header></header><nav></nav><main><article><header></header><footer></footer></article></main><footer></footer>')).status).toBe('pass');
+  });
+});

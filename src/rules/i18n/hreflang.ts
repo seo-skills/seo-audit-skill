@@ -4,6 +4,8 @@ import { isHreflangTag, withHeadBreakNote } from '../htmlval/head-source.js';
 import { isHreflangCode, isXDefault } from './language-tag.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { counted } from '../count.js';
+import { canonicalElsewhere, oncePerCrawl, pageOutcome } from '../../site/groups.js';
+import { redirectsTo } from '../../site/redirect-aliases.js';
 import { selfReference } from './self-reference.js';
 
 interface HreflangTag {
@@ -45,7 +47,8 @@ const LOCALE_SEGMENT = /^[a-z]{2}(?:-[a-z0-9]{2,4})?$/i;
  * Internal links to this page's path under another locale prefix, as in
  * /en-US/docs/Web/HTML -> /fr/docs/Web/HTML. Only when the page's own first
  * segment matches its <html lang>, so /api/users and /app/users never read as
- * translations of each other.
+ * translations of each other. A link to the path with no prefix at all, the
+ * default language of many sites, counts under `isUnprefixedVersion`.
  */
 function findTranslationLinks(context: AuditContext): string[] {
   let page: URL;
@@ -56,10 +59,11 @@ function findTranslationLinks(context: AuditContext): string[] {
   }
   const [locale, ...rest] = page.pathname.split('/').filter(Boolean);
   const lang = context.$('html').attr('lang')?.trim().toLowerCase();
-  if (!locale || !lang || locale.toLowerCase() !== lang || rest.length === 0) return [];
+  if (!locale || !lang || !LOCALE_SEGMENT.test(locale) || rest.length === 0) return [];
   const remainder = rest.join('/').replace(/\/$/, '');
 
   const found = new Set<string>();
+  const matchesLang = locale.toLowerCase() === lang;
   for (const link of context.links) {
     if (!link.isInternal) continue;
     let target: URL;
@@ -69,6 +73,11 @@ function findTranslationLinks(context: AuditContext): string[] {
       continue;
     }
     const [otherLocale, ...otherRest] = target.pathname.split('/').filter(Boolean);
+    if (target.pathname.replace(/\/$/, '') === `/${remainder}`) {
+      if (isUnprefixedVersion(context, target, locale, remainder, matchesLang)) found.add(`${target.origin}${target.pathname}`);
+      continue;
+    }
+    if (!matchesLang) continue;
     if (!otherLocale || otherLocale.toLowerCase() === locale.toLowerCase()) continue;
     if (!LOCALE_SEGMENT.test(otherLocale)) continue;
     if (otherRest.join('/').replace(/\/$/, '') !== remainder) continue;
@@ -76,6 +85,37 @@ function findTranslationLinks(context: AuditContext): string[] {
   }
   return [...found];
 }
+
+/**
+ * Whether /docs/a is the default-language version of this page, /de/docs/a.
+ *
+ * A folder can look like a language (/it/support for the IT department), so
+ * the crawl has to show it: the unprefixed page answered, and the prefix is a
+ * language, by this page's <html lang> or by a third version under another
+ * prefix (/en/docs/a). Without a crawl nothing is claimed.
+ */
+function isUnprefixedVersion(context: AuditContext, target: URL, locale: string, remainder: string, matchesLang: boolean): boolean {
+  const { site } = context;
+  if (!site?.pages || !isHreflangCode(locale)) return false;
+  const answered = (path: string) => {
+    const key = site.normalize(`${target.origin}${path}`);
+    const info = site.pages!.get(key);
+    // An address that redirects, or names another page as canonical, is not a version of its own
+    return info !== undefined && pageOutcome(info) === 'ok' && !info.notHtml && redirectsTo(site, key) === undefined && canonicalElsewhere(site, key) === undefined;
+  };
+  if (canonicalElsewhere(site, context.url) !== undefined || !answered(target.pathname)) return false;
+  return matchesLang || localePrefixes(site).some((other) => other !== locale.toLowerCase() && answered(`/${other}/${remainder}`));
+}
+
+/** First path segments of the crawl's pages that are language codes, lower-cased */
+const localePrefixes = oncePerCrawl((site) => {
+  const found = new Set<string>();
+  for (const url of site.pages?.keys() ?? []) {
+    const first = URL.canParse(url) ? new URL(url).pathname.split('/')[1] : undefined;
+    if (first && LOCALE_SEGMENT.test(first) && isHreflangCode(first)) found.add(first.toLowerCase());
+  }
+  return [...found];
+});
 
 const check = defineRule({
   id: 'i18n-hreflang',

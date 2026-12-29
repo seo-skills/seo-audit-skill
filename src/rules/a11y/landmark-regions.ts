@@ -10,6 +10,21 @@ interface LandmarkInfo {
   hasLabel?: boolean;
 }
 
+/** Where a <header> or <footer> stops being the page's (HTML Accessibility API Mappings) */
+const SECTIONING =
+  'main, article, aside, nav, section, [role="main"], [role="article"], [role="complementary"], [role="navigation"], [role="region"]';
+
+const PAGE_REGIONS = [
+  { type: 'banner', tag: 'header', role: 'banner', name: 'banner/header' },
+  { type: 'contentinfo', tag: 'footer', role: 'contentinfo', name: 'contentinfo/footer' },
+] as const;
+
+/** `<main>`, or `<div role="main">` */
+function describe(element: ReturnType<AuditContext['$']>): string {
+  const role = element.attr('role');
+  return `<${element.prop('tagName')?.toLowerCase()}${role ? ` role="${role}"` : ''}>`;
+}
+
 /**
  * Rule: Landmark Regions
  *
@@ -18,8 +33,8 @@ interface LandmarkInfo {
  * Essential landmarks:
  * - <main> or role="main" - Primary content
  * - <nav> or role="navigation" - Navigation
- * - <header> or role="banner" - Page header (when direct child of body)
- * - <footer> or role="contentinfo" - Page footer (when direct child of body)
+ * - <header> or role="banner" - Page header (outside main, article, aside, nav and section)
+ * - <footer> or role="contentinfo" - Page footer (outside main, article, aside, nav and section)
  *
  * Additional landmarks:
  * - <aside> or role="complementary" - Related content
@@ -79,31 +94,17 @@ export const landmarkRegionsRule = defineRule({
       }
     }
 
-    // Check for header/banner (only counts if direct child of body or not inside article/section)
-    const headerElements = $('body > header, [role="banner"]');
-    if (headerElements.length === 0) {
-      // Check for header not directly under body
-      const anyHeader = $('header').length;
-      if (anyHeader > 0) {
-        landmarks.banner = { type: 'banner', count: anyHeader };
-      } else {
-        missing.push('banner/header');
+    // A <header> or <footer> inside one of these belongs to that part, not to the page
+    const misplaced: string[] = [];
+    for (const { type, tag, role, name } of PAGE_REGIONS) {
+      const own = $(`${tag}:not([role]), [role="${role}"]`).filter((_, el) => $(el).attr('role') !== undefined || $(el).parents(SECTIONING).length === 0);
+      if (own.length > 0) {
+        landmarks[type] = { type, count: own.length };
+        continue;
       }
-    } else {
-      landmarks.banner = { type: 'banner', count: headerElements.length };
-    }
-
-    // Check for footer/contentinfo
-    const footerElements = $('body > footer, [role="contentinfo"]');
-    if (footerElements.length === 0) {
-      const anyFooter = $('footer').length;
-      if (anyFooter > 0) {
-        landmarks.contentinfo = { type: 'contentinfo', count: anyFooter };
-      } else {
-        missing.push('contentinfo/footer');
-      }
-    } else {
-      landmarks.contentinfo = { type: 'contentinfo', count: footerElements.length };
+      missing.push(name);
+      const inside = $(`${tag}:not([role])`).first().closest(SECTIONING);
+      if (inside.length > 0) misplaced.push(`the <${tag}> is inside ${describe(inside)}, so it is not the page's own`);
     }
 
     // Check for complementary (aside) - optional
@@ -156,6 +157,7 @@ export const landmarkRegionsRule = defineRule({
     // warn comes from the landmark warnings, which the message must name.
     const problems = [
       ...(missing.length > 0 ? [`missing: ${missing.join(', ')}`] : []),
+      ...misplaced,
       ...warnings,
     ];
     return warn(
@@ -166,7 +168,8 @@ export const landmarkRegionsRule = defineRule({
         landmarks,
         warnings,
         recommendation: [
-          ...(missing.length > 0 ? ['Add landmark regions for better screen reader navigation'] : []),
+          ...(missing.length > misplaced.length ? ['Add landmark regions for better screen reader navigation'] : []),
+          ...(misplaced.length > 0 ? ['Move the page header and footer out of the element they are in, beside <main>'] : []),
           ...(unlabelledNavs > 0 ? ['Give each <nav> its own aria-label, so a screen reader can tell them apart'] : []),
           ...(mainElements.length > 1 ? ['Keep one <main> element'] : []),
         ].join('. '),

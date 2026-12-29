@@ -245,6 +245,8 @@ section](#a-crawl-reads-the-sitemap-urls-no-link-led-to) below.
 | `content-title-pattern`, `content-thin-vs-site`, on a site with redirects | A page counted once for every URL that led to it | Counts once; the URL that redirects is not judged | None: they warn at most. A median can move, and a page near half of it with it |
 | `links-orphan-pages`, `links-weak-inbound`, on a site with redirects | A link to a URL that redirects did not count for the page; a linking page read under two URLs counted twice | Such a link counts, and a page counts once | `links-orphan-pages` **stops failing** a page linked through a redirect, and **can start failing** one linked only from its own old URL |
 | `links-orphan-pages`, on a page linked only under another form of its address (`/form?ref=menu`) whose canonical names it | Failed | Counts those links, as `throughCanonicals`. Links to a different page that names it as canonical do not count | **Stops failing** on such a page |
+| `a11y-landmark-regions`, on a page whose `<header>` or `<footer>` is inside `<main>`, `<article>`, `<aside>`, `<nav>` or `<section>` | Took it for the page's own and passed | Says the page has none, and where the element is | None: it warns at most |
+| `i18n-hreflang`, on a page such as `/de/docs/a` that links to `/docs/a` and declares no hreflang, in a crawl | Passed | Warns when both were crawled and the prefix is shown to be a language | None: it only warns there |
 | `links-weak-inbound`, `links-chrome-inbound`, `links-inbound-low-quality`, on a page whose canonical names another page | Asked for links to it | Not measured, reason `not-applicable` | None: they warn at most |
 | `links-nofollow-internal`, on a mail address Cloudflare hid | Counted it as a nofollowed internal link | Leaves it out | None: it warns at most |
 | `links-chrome-inbound`, the four `links-inbound-*` rules, on a site with redirects | Counted a link again for every URL that redirects to the linking page | Count it once, so their numbers are lower; so are those of `crawl-isolated-url` and `crawl-pagination-isolated`, whose verdicts stay | None: the five warn at most |
@@ -625,8 +627,8 @@ before.
 
 ## Behaviour that changed without breaking anything
 
-- **18 new rules**, all advisory: they are in every report and never move the score.
-  There are 416 rules in all. [The list](../CHANGELOG.md#new-rules). Those that
+- **20 new rules**, all advisory: they are in every report and never move the score.
+  There are 418 rules in all. [The list](../CHANGELOG.md#new-rules). Those that
   read a render are not measured without one, reason `needs-render`.
 - **The grouped axe rules** (`a11y-axe-*`, advisory) also show rendered violations
   of axe rules an HTML check covers, with the elements and the HTML check's id, as a

@@ -149,7 +149,9 @@ export function calculateCategoryScore(results: RuleResult[]): number {
  *     JSON-LD; external links that gave no answer are not measured, and
  *     neither are script files no render read (perf-source-maps). A category
  *     in which nothing could be measured is left out of the overall score; it
- *     was averaged in as 0. Otherwise
+ *     was averaged in as 0. A <header> or <footer> inside <main> is no
+ *     landmark of the page, and a crawl compares /de/a with /a for hreflang.
+ *     Otherwise
  *     single pages score as in 10.
  */
 export const SCORING_VERSION = 11;

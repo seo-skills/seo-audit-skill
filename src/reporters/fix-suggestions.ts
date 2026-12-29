@@ -109,6 +109,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'links-non-http-protocol': 'Replace non-HTTP links (ftp:, file:, intent:) with HTTP(S) URLs unless the protocol is intentional',
   'links-nofollow-internal': 'Remove rel=nofollow from links to your own pages so crawlers can follow the internal graph',
   'links-weak-inbound': 'Add a followed internal link to this page from a second relevant page; more links from the same page do not count',
+  'links-unreachable-pages': 'Link to this group of pages from a page visitors can reach, for example with a language menu made of ordinary links',
   'links-chrome-inbound': 'Link to this page from body copy, not only from the nav, header, or footer',
 
   // ============ Images (14 rules) ============
@@ -239,6 +240,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'schema-entity-dangling': 'Declare every publisher, author, and isPartOf @id on at least one crawled page',
   'schema-entity-type-drift': 'Keep the same @type for an @id on every page that declares that identifier',
   'schema-entity-split': 'Reuse one absolute @id for an organization or person name instead of minting a second one',
+  'schema-main-entity-page': 'Set mainEntityOfPage to the page\'s own canonical address, language folder included',
 
   // ============ Content (25 rules) ============
   'content-word-count': 'Expand thin content to at least 300 words for informational pages',
@@ -293,7 +295,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'a11y-focus-visible': 'Keep visible focus indicators; use :focus-visible for keyboard users',
   'a11y-form-labels': 'Add <label for="id"> or aria-label to all form inputs',
   'a11y-heading-order': 'Use proper heading hierarchy (H1→H2→H3); never skip levels',
-  'a11y-landmark-regions': 'Add the missing <main>, <nav>, <header> or <footer> landmark elements; where a page has several <nav> elements, give each its own aria-label',
+  'a11y-landmark-regions': 'Add the missing <main>, <nav>, <header> or <footer> landmark elements, with the page header and footer beside <main>, not inside it; where a page has several <nav> elements, give each its own aria-label',
   'a11y-link-text': 'Use descriptive link text instead of "click here" or "read more"',
   'a11y-skip-link': 'Add skip-to-content link at top of page for keyboard users',
   'a11y-table-headers': 'Add <th scope="col/row"> to data table headers, and scope="colgroup/rowgroup" to one that spans several',

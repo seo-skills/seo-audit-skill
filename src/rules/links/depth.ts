@@ -1,4 +1,4 @@
-import type { AuditContext } from '../../types.js';
+import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { noPageHere, oncePerCrawl } from '../../site/groups.js';
 import { isHomepageUrl } from '../content/page-kind.js';
@@ -28,7 +28,16 @@ function bareHost(url: string): string {
  * covers besides its start page's: a visitor of a help centre enters at its
  * home page, not at the shop's. Only links between pages of that host count.
  */
-const depthOnOwnHost = oncePerCrawl((site) => {
+const depthOnOwnHost = oncePerCrawl((site) => depthsFrom(site, isHomepageUrl));
+
+/** The same from one home page per host: `/`, or its language home pages when the crawl has no `/` there */
+export const depthFromHostRoot = oncePerCrawl((site) => {
+  const isRoot = (url: string) => URL.canParse(url) && new URL(url).pathname === '/';
+  const rooted = new Set([...(site.pages?.keys() ?? [])].filter((url) => isRoot(url) && noPageHere(site, url) === undefined).map(bareHost));
+  return depthsFrom(site, (url) => (rooted.has(bareHost(url)) ? isRoot(url) : isHomepageUrl(url)));
+});
+
+function depthsFrom(site: SiteContext, isEntry: (url: string) => boolean): Map<string, number> {
   const start = bareHost(site.entryUrl);
   const depths = new Map<string, number>();
   const outbound = new Map<string, string[]>();
@@ -53,14 +62,14 @@ const depthOnOwnHost = oncePerCrawl((site) => {
   };
   // A home page no link leads to from the start page is still where its host is entered
   for (const url of site.pages?.keys() ?? site.depthByUrl.keys()) {
-    if (bareHost(url) !== start && isHomepageUrl(url) && noPageHere(site, url) === undefined) reach(url, 0);
+    if (bareHost(url) !== start && isEntry(url) && noPageHere(site, url) === undefined) reach(url, 0);
   }
   // The list grows while it is read: pages come in order of their distance
   for (const from of reached) {
     for (const to of outbound.get(from) ?? []) if (bareHost(to) === bareHost(from)) reach(to, depths.get(from)! + 1);
   }
   return depths;
-});
+}
 
 /**
  * Rule: Page Depth

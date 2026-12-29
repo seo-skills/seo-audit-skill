@@ -26,12 +26,12 @@ const ABOUT_THE_PAGE: Record<string, readonly string[]> = {
   'where the canonical and the hreflang of the page lead, and who names it': [
     'core-canonical-loop', 'crawl-canonical-chain', 'crawl-canonical-loop', 'crawl-canonical-redirect', 'crawl-canonical-to-disallowed', 'crawl-canonical-to-noindex',
     'crawl-hreflang-disallowed-target', 'crawl-hreflang-incoming-conflict', 'crawl-hreflang-reciprocity', 'crawl-hreflang-target-canonicalized', 'crawl-hreflang-to-disallowed', 'crawl-hreflang-to-noindex',
-    'i18n-hreflang-incoming-invalid', 'i18n-hreflang-to-broken', 'i18n-hreflang-to-redirect',
+    'i18n-hreflang', 'i18n-hreflang-incoming-invalid', 'i18n-hreflang-to-broken', 'i18n-hreflang-to-redirect',
   ],
   "the page's own entry in the sitemap, or that it has none": ['crawl-indexable-not-in-sitemap', 'crawl-noindex-in-sitemap', 'crawl-sitemap-date-drift', 'crawl-sitemap-hreflang'],
   'the links on the page, or to it': [
     'a11y-identical-links-purpose', 'crawl-isolated-url', 'crawl-pagination-isolated', 'crawl-pdf-size', 'links-avoidable-redirect', 'links-broken-internal', 'links-chrome-inbound', 'links-depth', 'links-external-redirect', 'links-external-valid', 'links-nofollow-internal',
-    'links-inbound-all-nofollow', 'links-inbound-anchor-text', 'links-inbound-low-quality', 'links-inbound-mixed-follow', 'links-orphan-pages', 'links-redirect-chains', 'links-weak-inbound',
+    'links-inbound-all-nofollow', 'links-inbound-anchor-text', 'links-inbound-low-quality', 'links-inbound-mixed-follow', 'links-orphan-pages', 'links-redirect-chains', 'links-unreachable-pages', 'links-weak-inbound',
   ],
   'the images and scripts of the page': [
     'crawl-blocked-images', 'images-broken', 'images-modern-format', 'images-responsive', 'images-size', 'js-blocked-resources', 'social-og-image-reachable',

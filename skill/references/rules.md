@@ -2,7 +2,7 @@
 
 <!-- Updated: 2026-12-26 -->
 
-SEOmator ships **416 rules across 20 weighted categories**. Category weights
+SEOmator ships **418 rules across 20 weighted categories**. Category weights
 sum to exactly 100. Each rule returns `pass` (100), `warn` (50), or `fail` (0);
 the category score is the average of its rule results weighted by each rule's
 declared `weight`, and the overall score is the weighted average of category
@@ -19,12 +19,12 @@ never scored) is reported and marked, and counts toward no score either.
 |-------------|------|--------|-------|--------|
 | `core` | Core | 11% | 28 | Title, meta description, canonical, viewport, favicon, H1, robots directives |
 | `perf` | Performance | 10% | 36 | LCP, INP, CLS, TTFB, FCP, render-blocking resources, compression |
-| `links` | Links | 8% | 30 | Broken links, anchor text, internal linking, nofollow; click depth and inbound links need `--crawl` |
+| `links` | Links | 8% | 31 | Broken links, anchor text, internal linking, nofollow; click depth and inbound links need `--crawl` |
 | `images` | Images | 8% | 16 | Alt text, dimensions, lazy loading, WebP/AVIF, srcset, file size |
 | `security` | Security | 8% | 27 | HTTPS, HSTS, CSP, X-Frame-Options, mixed content, SSL, leaked secrets, cookie flags |
 | `technical` | Technical SEO | 7% | 19 | robots.txt, sitemap, URL hygiene, www redirect, custom 404, trailing slash |
 | `crawl` | Crawlability | 5% | 41 | noindex, robots directives, sitemap coverage, lastmod quality, canonical chains, pagination, hreflang targets |
-| `schema` | Structured Data | 5% | 20 | JSON-LD presence/validity, required fields, entity links between pages |
+| `schema` | Structured Data | 5% | 21 | JSON-LD presence/validity, required fields, entity links between pages |
 | `content` | Content | 5% | 27 | Word count, thin content, readability, duplicate content |
 | `js` | JavaScript Rendering | 5% | 17 | CSR vs SSR, rendered-DOM diff, JS-dependent content, console errors, failed requests |
 | `a11y` | Accessibility | 7% | 46 | ARIA, contrast, form labels, skip links, focus management, touch targets, duplicate IDs |

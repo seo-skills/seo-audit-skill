@@ -40,6 +40,7 @@ const HTML: Array<[string, string, string]> = [
   ['a www page', 'https://www.example.com/a', FULL],
   ['an http page', 'http://example.com/a', FULL],
   ['a noindex page', 'https://example.com/n', FULL.replace('index, follow', 'noindex')],
+  ['a page under a language folder', 'https://example.com/de/docs/a', '<html lang="de"><body><a href="/docs/a">English</a></body></html>'],
   ['a bare page', 'https://example.com/bare', '<html><body><p>Hello</p></body></html>'],
 ];
 

@@ -2,7 +2,7 @@
 
 > **Type:** Reference
 
-This is the catalog of every check SEOmator runs: **416 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
+This is the catalog of every check SEOmator runs: **418 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
 
 ## How to read this reference
 
@@ -391,7 +391,7 @@ Core Web Vitals measurements and static performance optimization hints.
 
 <a id="links"></a>
 
-### Links (30 rules)
+### Links (31 rules)
 
 Analyzes internal and external links, anchor text, broken links, and link quality.
 
@@ -427,6 +427,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 | `links-nofollow-internal` | Nofollow On Internal Links | 4 | warn | Same-host links must not carry rel=nofollow, except to an action, a visitor's own page, an address that only passes the visitor on (a temporary redirect) or one robots.txt disallows |
 | `links-weak-inbound` | Single Inbound Link | 3 | warn | A non-entry page is linked with a followed link from more than one distinct page (requires --crawl); a noindex page, or one whose canonical names another page, is not judged |
 | `links-chrome-inbound` | Chrome-Only Inbound Links | 4 | warn | At least one inbound link sits outside nav, header, and footer (requires --crawl) |
+| `links-unreachable-pages` | Pages No Click Path Reaches | 3 | warn | Pages that link to this one can be reached by clicking from the start page or the host's home page (requires --crawl). Advisory |
 
 #### links-broken-internal
 - **What it checks:** Each distinct internal link target on the page, with fragments stripped and links to the page itself skipped. Each target gets a HEAD request, confirmed with GET when HEAD fails. 404, 410 and 5xx fail, and so do a host name that does not resolve and a refused connection. When none is broken and a target gives no answer (timeout or another network error) or answers another 4xx, such as 401 or 403, the page is not measured (`could-not-verify`): the message says how many could not be verified, and `uncheckedLinks` and `refusedLinks` list them. A mail address Cloudflare hid (`/cdn-cgi/l/email-protection`) is left out while the script that restores it is on the page. In a crawl, a target the crawl already fetched or checked is judged by what that exact URL answered then, following its redirects, with no new request: a page linked as `/b` is judged by `/b`, even when the crawl audited the same page as `/b/`.
@@ -493,6 +494,10 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **What they check:** How many pages link to this one. A link to a URL that redirects here counts, since it leads here; `throughRedirects` in the details says how many of the pages (`links-orphan-pages`) or links (`links-weak-inbound`) that is, and the rest are the page list's `inlinks`. A URL that only redirects is not judged and is not another linking page: its record repeats the links of the page it leads to. `links-redirect-chains` reports the links that go through a redirect. Nor is a URL that answers 4xx or 5xx judged, by these or by the other inbound-link and depth rules: `links-broken-internal` names the links to it. Crawl mode only
 - **Canonicals:** `links-weak-inbound`, `links-chrome-inbound` and `links-inbound-low-quality` do not judge a page, and `links-orphan-pages` does not call one an orphan, when its canonical names another page: that is the page to link to. `links-orphan-pages` counts, for the page named, the links to its other forms (`/form?ref=menu` with the canonical `/form`); `throughCanonicals` says how many of the pages link only that way. A form has the page's content, or its path and title. A different page that names this one does not count, since its canonical may be a mistake; when the page is an orphan, `otherPagesNamingThisCanonical` counts them
 - **Fix:** Link to the page from relevant pages, by its final URL
+
+#### links-unreachable-pages
+- **What it checks:** Pages that have inbound links, all of them from pages nobody can click to from the start page: usually a language version that only hreflang or the sitemap names. On a host besides the start page's, its home page is a way in too. A page with no inbound links is `links-orphan-pages`' finding, and one linked only with nofollow is `links-inbound-all-nofollow`'s. Not judged: noindex pages, pages whose canonical names another, and every page when over 10% of the linked pages were not read. Links that a script adds are seen only with `--render`. Crawl mode only. Advisory
+- **Fix:** Link to the first page of the group from a page visitors can reach, for example with a language menu made of ordinary links
 
 #### links-inbound-low-quality
 - **What it checks:** Whether any inbound internal link passes link equity. A link passes equity only when it is followed and its source page is not canonicalized to another URL. Warns when no inbound link passes. Pages with no inbound links pass; links-orphan-pages covers them. Crawl mode only
@@ -983,7 +988,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 
 <a id="schema"></a>
 
-### Structured Data (20 rules)
+### Structured Data (21 rules)
 
 Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 
@@ -1009,6 +1014,7 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 | `schema-entity-dangling` | Dangling Schema References | 6 | warn | Absolute @id references (publisher, author, isPartOf, about, brand, and others) are declared somewhere in the crawl (requires --crawl) |
 | `schema-entity-type-drift` | Schema Type Drift | 5 | warn | One absolute @id keeps the same @type across the crawl (requires --crawl) |
 | `schema-entity-split` | Split Schema Identity | 6 | warn | One organization or person name is not published under two absolute @ids (requires --crawl) |
+| `schema-main-entity-page` | mainEntityOfPage Address | 3 | warn | mainEntityOfPage in JSON-LD names this page or its canonical. Advisory |
 
 #### Which markup these rules read
 - `schema-article`, `schema-faq`, `schema-local-business`, `schema-organization`, `schema-product`, `schema-review`, `schema-video`, `schema-website-search` and `schema-rating-scope` read a type from JSON-LD, or, when the page's JSON-LD has none of it, from its microdata and RDFa. `schema-breadcrumb` and `schema-present` read all three. `schema-valid`, `schema-type`, `schema-required-fields` and the `schema-entity-*` rules read JSON-LD only.
@@ -1059,6 +1065,10 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 
 #### schema-entity-split
 - **Warn:** The same organization or person name is published under two or more absolute `@id`s. Needs a crawl of at least two pages. Relative `@id`s are ignored. Names are compared by their letters and numbers, in any script, without regard to case.
+
+#### schema-main-entity-page
+- **What it checks:** The address in `mainEntityOfPage` (a URL, or a node with an `@id` or `url`) against this page's address and its canonical. Scheme, `www.`, a trailing slash, the query and the fragment are left out. Not judged: a page whose items name several pages, an item about another page that this page links to, and an address on another site. Advisory
+- **Fix:** Write the page's own canonical address, language folder included
 
 ---
 
@@ -1326,7 +1336,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Use proper heading sequence (H1 -> H2 -> H3). Don't skip levels.
 
 #### a11y-landmark-regions
-- **What it checks:** Warns when `<main>`, `<nav>`, `<header>` or `<footer>` (or the matching ARIA role) is missing, when the page has more than one `<main>`, or when it has several `<nav>` elements and not all are labelled.
+- **What it checks:** Warns when `<main>`, `<nav>`, `<header>` or `<footer>` (or the matching ARIA role) is missing, when the page has more than one `<main>`, or when it has several `<nav>` elements and not all are labelled. A `<header>` or `<footer>` inside `<main>`, `<article>`, `<aside>`, `<nav>` or `<section>` belongs to that part, so it does not count as the page's; the message says where it is.
 - **Fix:** Add the missing `<main>`, `<nav>`, `<header>` or `<footer>` element for screen reader navigation. Where there are several `<nav>` elements, give each its own `aria-label`.
 
 #### a11y-link-text
@@ -1778,7 +1788,7 @@ Checks language declarations and multi-language hreflang implementation.
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
 | `i18n-lang-attribute` | Lang Attribute | 10 | warn/fail | Checks `lang` on `<html>` element |
-| `i18n-hreflang` | Hreflang Tags | 10 | warn/fail | Validates hreflang link elements; a page without them warns only when it links to its own path under another locale prefix |
+| `i18n-hreflang` | Hreflang Tags | 10 | warn/fail | Validates hreflang link elements; a page without them warns only when it links to its own path under another locale prefix, or in a crawl without one |
 | `i18n-hreflang-return-links` | Hreflang Return Links | 12 | warn | Warns when the page's hreflang set has no entry pointing at this page (self-reference) |
 | `i18n-hreflang-to-noindex` | Hreflang to Noindex Conflict | 10 | fail | Fails when this page declares hreflang and also carries noindex (robots or googlebot meta tag, or X-Robots-Tag) |
 | `i18n-hreflang-to-non-canonical` | Hreflang to Non-Canonical URL | 10 | warn | Warns when the hreflang entry for this page points at a URL other than the page's canonical |
@@ -1797,7 +1807,7 @@ Checks language declarations and multi-language hreflang implementation.
 - **Fix:** Add `<html lang="en">` with a valid BCP 47 language code (e.g., "en", "en-US", "zh-Hans").
 
 #### i18n-hreflang
-- **What it checks:** Each `<link rel="alternate" hreflang>`. An empty value, a code that is not an ISO 639-1 language with an optional ISO 15924 script and ISO 3166-1 alpha-2 region (`en`, `en-GB`, `zh-Hant`, `zh-Hans-US`, in any case; numeric regions such as `es-419` are not hreflang codes), or a repeated code (`en-GB` and `en-gb` are one code) fails. A relative href or no self-reference warns; a page listed only as `x-default` is told to add the code of its own language. The optional `x-default` is `i18n-hreflang-x-default`'s subject. A page with no hreflang link elements passes when the HTTP `Link` header declares hreflang. Otherwise it warns only when the page links to its own path under another locale prefix (`/en/docs/x` to `/fr/docs/x`) and its first path segment matches `<html lang>`. Hreflang in the XML sitemap is not read here; the advisory `crawl-sitemap-hreflang` checks it.
+- **What it checks:** Each `<link rel="alternate" hreflang>`. An empty value, a code that is not an ISO 639-1 language with an optional ISO 15924 script and ISO 3166-1 alpha-2 region (`en`, `en-GB`, `zh-Hant`, `zh-Hans-US`, in any case; numeric regions such as `es-419` are not hreflang codes), or a repeated code (`en-GB` and `en-gb` are one code) fails. A relative href or no self-reference warns; a page listed only as `x-default` is told to add the code of its own language. The optional `x-default` is `i18n-hreflang-x-default`'s subject. A page with no hreflang link elements passes when the HTTP `Link` header declares hreflang. Otherwise it warns only when the page links to its own path under another locale prefix (`/en/docs/x` to `/fr/docs/x`) and its first path segment matches `<html lang>`. In a crawl, a link to the same path with no prefix (`/de/docs/x` to `/docs/x`) counts too when that page answered and is no redirect or canonical copy, and the prefix is a language: it matches `<html lang>`, or a third version (`/en/docs/x`) was crawled. Hreflang in the XML sitemap is not read here; the advisory `crawl-sitemap-hreflang` checks it.
 - **Fix:** Add `<link rel="alternate" hreflang="xx" href="...">` for each language version.
 
 #### i18n-hreflang-return-links

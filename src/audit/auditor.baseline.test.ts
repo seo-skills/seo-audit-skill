@@ -122,7 +122,7 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // links a stylesheet nobody read, so perf-font-loading no longer says the
   // page has none.
   perf: [94, 13, 2, 0, 19],
-  links: [97, 17, 1, 1, 8],
+  links: [97, 17, 1, 1, 9],
   // Not measured 0 -> 1: images-oversized-delivery needs a render. No score moves.
   // 1 -> 2: images-loaded-not-shown (advisory) needs a render too.
   // 59 -> 60, a warning to not measured: images-size reads real byte sizes, and
@@ -149,7 +149,7 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // Passes 13 -> 12: schema-entity-id became advisory.
   // Not measured 5 -> 6: schema-article-missing (advisory) asks nothing of a
   // page that is not an article.
-  schema: [98, 12, 1, 0, 6],
+  schema: [98, 12, 1, 0, 7],
   // Not measured 1 -> 11: the ten a11y-axe-* rules need a render. No score moves.
   // Pass to not measured: a11y-touch-targets needs a render. No score moves.
   a11y: [98, 33, 1, 0, 12],

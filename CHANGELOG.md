@@ -30,7 +30,7 @@ steps during development; only the last step ships.
   and audits the pages only the sitemap lists (on by default).
 - **Fewer false alarms.** Findings from crawls of fifteen live sites were checked
   against the pages themselves, and thresholds against public sources.
-- **18 new rules**, all advisory: 416 rules in all, none removed.
+- **20 new rules**, all advisory: 418 rules in all, none removed.
 - **A render measures more**: which element is the LCP and why it is slow, what
   the largest layout shift moved, what the page downloaded, and how a phone
   displays it.
@@ -503,6 +503,23 @@ All are advisory: reported in every format, never scored.
   are hidden or have no size on screen (closed tabs, later carousel slides),
   leaving out tracking pixels. The listed ones carry the bytes the render's
   network ledger counted for them; `data:` images are counted but not listed.
+
+- **`links-unreachable-pages`**: in a crawl, pages that link only to one another,
+  so that no click path leads to them from the start page. Each has inbound links,
+  so `links-orphan-pages` passes it. Usually it is a language version that only
+  hreflang names. On four sites it named 157 pages, and none of the 7,052 pages
+  that can be reached holds a link to one of them.
+- **`schema-main-entity-page`**: `mainEntityOfPage` that names another address
+  than the page and its canonical. On four sites 1,134 pages state one: it named
+  the 110 whose template leaves out the language folder, and no other.
+
+#### Findings that are everywhere
+
+- **Reports say when a finding is on every page checked, or is one finding for the
+  whole site, or one per host.** A missing header read as "1,202 pages" of work, where one server
+  setting is missing. The note stands beside the page count in the console, HTML,
+  Markdown and LLM reports (`everywhere="every-page"`, `"site"` or `"host"`) and in the fix
+  queue. Counts, scores and the JSON report are unchanged.
 
 #### JSON reports of any size
 
@@ -1277,6 +1294,11 @@ and so did the page snapshot and the duplicate checks.
   there is none.
 - **`a11y-identical-links-purpose`** keeps the signs of a name of code: `<title>` and
   "title" are two names, as are C, C++ and C#.
+- **A `<header>` or `<footer>` inside `<main>` is not the page's.**
+  `a11y-landmark-regions` took any on the page for its banner or footer region.
+  Inside `<main>`, `<article>`, `<aside>`, `<nav>` or `<section>` it is no such
+  region to a screen reader, so the page now warns and the message says where the
+  element is.
 
 #### Mobile
 
@@ -1459,6 +1481,10 @@ and so did the page snapshot and the duplicate checks.
 
 #### Crawl, technical, redirects and URLs
 
+- **`i18n-hreflang` sees a default language without a folder.** `/de/docs/a`
+  linking to `/docs/a` with no hreflang passed, because only two prefixed
+  addresses were compared. In a crawl it warns when both pages answered and the
+  prefix is shown to be a language, by `<html lang>` or by a third version.
 - **Messages count in words.** "1 sitemap URL(s) redirect (3xx) and 0 could not be
   fetched" is now "1 sitemap URL redirects (3xx)": what counts nothing is left out,
   and one is not written as many. Every message of the crawl rules, and the messages

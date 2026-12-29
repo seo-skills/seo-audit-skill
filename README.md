@@ -5,7 +5,7 @@
 [![node](https://img.shields.io/node/v/@seomator/seo-audit.svg)](https://www.npmjs.com/package/@seomator/seo-audit)
 [![license: MIT](https://img.shields.io/npm/l/@seomator/seo-audit.svg)](./LICENSE)
 
-**SEOmator is a comprehensive SEO audit tool that scans any website against 416 rules across 20 categories** — technical SEO, Core Web Vitals, structured data, accessibility, security headers, and AI/GEO search readiness — and returns a prioritized, actionable report. It ships as a **command-line tool**, an **Electron desktop app**, and a **Claude Code skill**, so you can run an SEO audit from a terminal, a visual dashboard, or directly inside an AI coding agent.
+**SEOmator is a comprehensive SEO audit tool that scans any website against 418 rules across 20 categories** — technical SEO, Core Web Vitals, structured data, accessibility, security headers, and AI/GEO search readiness — and returns a prioritized, actionable report. It ships as a **command-line tool**, an **Electron desktop app**, and a **Claude Code skill**, so you can run an SEO audit from a terminal, a visual dashboard, or directly inside an AI coding agent.
 
 ![seomator audit https://books.toscrape.com in a terminal: the categories fill in as they run, then the report opens with an 88/100 score, a bar per category and the first issues](docs/assets/cli-demo.gif)
 
@@ -51,7 +51,7 @@ and Search Console data is not part of the audit yet.
 - [Commands](#commands): audit, serve, compare, pages, diff, report and the rest
 - [Dashboard troubleshooting](#dashboard-troubleshooting)
 - [Exit Codes](#exit-codes)
-- [Categories & Rules](#categories--rules-416-total)
+- [Categories & Rules](#categories--rules-418-total)
 - [Configuration](#configuration)
 - [Output Formats](#output-formats)
 - [CI/CD Integration](#cicd-integration)
@@ -64,7 +64,7 @@ and Search Console data is not part of the audit yet.
 
 ## Features
 
-- **416 SEO Audit Rules** across 20 categories
+- **418 SEO Audit Rules** across 20 categories
 - **Desktop App** - Visual audit dashboard with real-time progress, interactive results, score history, and light/dark theme
 - **CLI Tool** - Single page & crawl mode with 5 output formats
 - **Core Web Vitals** - LCP, CLS, FCP, TTFB, INP measurement via Playwright
@@ -644,7 +644,7 @@ A staging site is blocked on purpose: audit it with `--staging`. That waives the
 noindex and robots.txt caps, crawls past robots.txt, and lists what it waived as
 the launch checklist.
 
-## Categories & Rules (416 total)
+## Categories & Rules (418 total)
 
 ### Core (28 rules) - 11% weight
 
@@ -720,7 +720,7 @@ the launch checklist.
 | `perf-source-maps` | No sourceMappingURL comment in the site's scripts, no SourceMap header |
 | `perf-image-encoding` | Images should be <100KB and not legacy BMP/TIFF (requires render) |
 
-### Links (30 rules) - 8% weight
+### Links (31 rules) - 8% weight
 
 | Rule | Description |
 |------|-------------|
@@ -754,6 +754,7 @@ the launch checklist.
 | `links-nofollow-internal` | Same-host links should not carry rel=nofollow |
 | `links-weak-inbound` | A non-entry page has more than one dofollow inbound link (requires `--crawl`) |
 | `links-chrome-inbound` | At least one inbound link sits outside the nav, header, and footer (requires `--crawl`) |
+| `links-unreachable-pages` | A page with inbound links can be reached by clicking from the start page (requires `--crawl`) |
 
 ### Images (16 rules) - 8% weight
 
@@ -878,7 +879,7 @@ the launch checklist.
 | `crawl-sitemap-date-drift` | Sitemap lastmod and schema dateModified fall on the same day |
 | `crawl-pdf-size` | Linked PDF files are at most 10 MB |
 
-### Structured Data (20 rules) - 5% weight
+### Structured Data (21 rules) - 5% weight
 
 | Rule | Description |
 |------|-------------|
@@ -902,6 +903,7 @@ the launch checklist.
 | `schema-entity-dangling` | publisher, author, and isPartOf @ids are declared in the crawl (requires `--crawl`) |
 | `schema-entity-type-drift` | One absolute @id keeps the same @type (requires `--crawl`) |
 | `schema-entity-split` | One organization or person name is not published under two absolute @ids (requires `--crawl`) |
+| `schema-main-entity-page` | mainEntityOfPage names this page or its canonical |
 
 ### JavaScript Rendering (17 rules) - 5% weight
 
@@ -1325,7 +1327,7 @@ This installs the skill that matches your CLI into `~/.claude/skills/seo-audit/`
 
 ### What is SEOmator?
 
-SEOmator is an SEO audit tool that checks a website against 416 rules across 20 categories — covering technical SEO, Core Web Vitals, structured data, accessibility, security headers, content quality, and AI/GEO search readiness — and returns a scored, prioritized report of what to fix first. It's available as an open-source CLI, an Electron desktop app, and a Claude Code skill.
+SEOmator is an SEO audit tool that checks a website against 418 rules across 20 categories — covering technical SEO, Core Web Vitals, structured data, accessibility, security headers, content quality, and AI/GEO search readiness — and returns a scored, prioritized report of what to fix first. It's available as an open-source CLI, an Electron desktop app, and a Claude Code skill.
 
 ### How is SEOmator different from Lighthouse or PageSpeed Insights?
 

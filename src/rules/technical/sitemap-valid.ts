@@ -8,6 +8,35 @@ import { urlServiceFor } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
 import { counted } from '../count.js';
 
+/** How much of a stray `&` a finding quotes */
+const QUOTED = 60;
+
+/** What an entry tag of a sitemap lacks, and characters XML does not allow, outside comments and CDATA */
+function xmlMistakes(content: string, entry: 'url' | 'sitemap'): string[] {
+  const issues: string[] = [];
+  const text = content.replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/g, (part) => (part.startsWith('<!--') ? '' : 'cdata'));
+
+  const strayAmpersands = [...text.matchAll(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);)/gi)];
+  if (strayAmpersands.length > 0) {
+    const at = strayAmpersands[0].index;
+    const line = text.slice(text.lastIndexOf('>', at) + 1, at + QUOTED).split(/[<\n]/)[0].trim();
+    issues.push(`${counted(strayAmpersands.length, '"&" is', '"&" are')} not escaped as &amp;, so the file is not valid XML: ${line}`);
+  }
+
+  // `<url/>` is an entry that opens and closes, with nothing in it
+  const opened = text.match(new RegExp(`<${entry}(?:\\s[^>]*)?>`, 'gi'))?.filter((tag) => !tag.endsWith('/>')).length ?? 0;
+  const closed = text.match(new RegExp(`</${entry}\\s*>`, 'gi'))?.length ?? 0;
+  if (opened !== closed) {
+    issues.push(`${opened} <${entry}> tags are opened and ${closed} closed`);
+    return issues;
+  }
+  const entries = text.match(new RegExp(`<${entry}(?:\\s[^>]*)?/>|<${entry}(?:\\s[^>]*)?>[\\s\\S]*?</${entry}\\s*>`, 'gi')) ?? [];
+  const withoutLoc = entries.filter((one) => !/<loc[\s>]/i.test(one)).length;
+  // One without any <loc> is reported as such
+  if (withoutLoc > 0 && withoutLoc < entries.length) issues.push(`${counted(withoutLoc, `<${entry}> entry has`, `<${entry}> entries have`)} no <loc>`);
+  return issues;
+}
+
 /**
  * Validates sitemap XML structure
  */
@@ -77,6 +106,8 @@ function validateSitemapXml(content: string): {
   if (hasSitemapindexTag && !/<\/sitemapindex>/i.test(content)) {
     issues.push('Missing closing </sitemapindex> tag');
   }
+
+  issues.push(...xmlMistakes(content, isSitemapIndex ? 'sitemap' : 'url'));
 
   // Check for sitemap namespace (recommended)
   const hasSitemapNamespace =

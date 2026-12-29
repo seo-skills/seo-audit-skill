@@ -2,20 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 import { counted } from '../count.js';
-
-/**
- * The language of a code: `en` of `en-GB`. One URL may carry several codes of
- * one language. Google, "Tell Google about localized versions of your page", on
- * the catch-all `en` page beside `en-IE`, `en-CA` and `en-AU`: "It can be one of
- * the specific pages, if you choose." It allows no such thing for two languages,
- * which one page cannot both be written in. `nb` is what `no` stands for.
- */
-function languageOf(code: string): string {
-  const language = code.split('-')[0]!;
-  return language === 'nb' ? 'no' : language;
-}
-
-const severalLanguages = (codes: Iterable<string>) => new Set([...codes].map(languageOf)).size > 1;
+import { severalLanguages } from './language-tag.js';
 
 export const hreflangConflictingRule = defineRule({
   id: 'i18n-hreflang-conflicting',

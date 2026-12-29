@@ -134,3 +134,18 @@ export function hreflangRegionIssue(value: string): HreflangRegionIssue | null {
   if (isPrivateUse(region)) return { region: written, privateUse: true };
   return { region: written };
 }
+
+/**
+ * The language of an hreflang code in lower case: `en` of `en-gb`. One URL may carry several codes of
+ * one language. Google, "Tell Google about localized versions of your page", on
+ * the catch-all `en` page beside `en-IE`, `en-CA` and `en-AU`: "It can be one of
+ * the specific pages, if you choose." It allows no such thing for two languages,
+ * which one page cannot both be written in. `nb` is what `no` stands for.
+ */
+function languageOf(code: string): string {
+  const language = code.split('-')[0]!;
+  return language === 'nb' ? 'no' : language;
+}
+
+/** Whether hreflang codes in lower case name more than one language */
+export const severalLanguages = (codes: Iterable<string>) => new Set([...codes].map(languageOf)).size > 1;

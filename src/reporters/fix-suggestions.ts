@@ -202,7 +202,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'crawl-canonical-to-disallowed': 'Point the canonical at a crawlable URL, or remove the robots.txt disallow for the target',
   'crawl-canonical-to-noindex': 'Point the canonical at an indexable URL, or remove noindex from the canonical target',
   'crawl-hreflang-disallowed-target': 'Remove the robots.txt disallow for this URL, or remove the hreflang annotations pointing at it',
-  'crawl-hreflang-incoming-conflict': 'Make every page in the hreflang cluster annotate each member URL with the same single language/region code',
+  'crawl-hreflang-incoming-conflict': 'Give each URL one language on every page of the hreflang cluster; several regions of that language are fine',
   'crawl-hreflang-reciprocity': 'Add reciprocal hreflang annotations on the target pages pointing back at this URL',
   'crawl-hreflang-to-disallowed': 'Remove the robots.txt disallow for the hreflang targets, or drop the annotations pointing at them',
   'crawl-hreflang-to-noindex': 'Remove noindex from hreflang targets, or drop the annotations pointing at them',

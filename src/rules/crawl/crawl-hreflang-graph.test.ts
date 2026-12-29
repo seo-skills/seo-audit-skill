@@ -69,6 +69,16 @@ describe('hreflangIncomingConflictRule', () => {
     expect(conflicts.map((c) => c.hreflang).sort()).toEqual(['en', 'fr']);
   });
 
+  it('lets one URL stand for several regions of a language, as i18n-hreflang-conflicting does', async () => {
+    const site = makeSite(HOME, {
+      [PAGE_A]: {},
+      [PAGE_B]: { hreflangOut: { de: PAGE_A, 'de-AT': PAGE_A } },
+      [PAGE_C]: { hreflangOut: { 'de-CH': PAGE_A } },
+    });
+    const result = await hreflangIncomingConflictRule.run(pageIn(PAGE_A, site));
+    expect(result).toMatchObject({ status: 'pass', details: { incomingCodes: ['de', 'de-at', 'de-ch'], sources: [PAGE_B, PAGE_C] } });
+  });
+
   it('passes when other pages agree on the code for this URL', async () => {
     const site = makeSite(HOME, {
       [PAGE_A]: {},

@@ -2490,6 +2490,11 @@ scoring model stays 11.
   `crawl-indexability-conflict` and `i18n-hreflang-to-noindex`. They missed `content="none"` and
   a second robots tag, and took `X-Robots-Tag: otherbot: noindex` for Google's. All of them, and
   `core-nosnippet`, now read the directives the way the crawl does.
+- `crawl-hreflang-incoming-conflict` failed a page the others call `de` and `de-AT`, which
+  Google allows and `i18n-hreflang-conflicting` passes. Both ask the same question now: only
+  codes of different languages are a conflict.
+- `technical-sitemap-valid` called a sitemap with an unescaped `&` valid XML, which no parser
+  reads. It warns of that, of a `<url>` that is not closed and of one without a `<loc>`.
 
 ### Security
 

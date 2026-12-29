@@ -2692,7 +2692,7 @@ scoring model stays 11.
 - `js-failed-requests` tells whose request failed. A file that another site's embedded frame asked
   for is reported as a warning with the frame's origin; it failed the page. When the site's own
   address answers a script with a 5xx, the message says that a form or feature using it may not
-  work, before anything else (two contact forms on live sites were switched off this way).
+  work, before anything else (on one live site two form pages were without their form this way).
 - `js-console-errors` says what the page's own Content-Security-Policy stopped, by host and kind,
   each once and frames first, in place of "fix the JavaScript error". On 203 pages of a live site
   all errors were such refusals, and a blocked video stood behind an analytics script. A long

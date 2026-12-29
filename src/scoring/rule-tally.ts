@@ -118,6 +118,21 @@ export function advisoryReadings(category: CategoryResult): number {
 }
 
 /**
+ * What advisory rules found, by page: in none of the warning and failure
+ * totals, but in every list of findings, so a report prints both.
+ */
+export function advisoryFindings(categories: ReadonlyArray<Pick<CategoryResult, 'rules' | 'results'>>): { failed: number; warned: number } {
+  const rules = categories.flatMap(ruleTallies).filter((rule) => rule.advisory);
+  return { failed: rules.reduce((n, rule) => n + rule.failed, 0), warned: rules.reduce((n, rule) => n + rule.warned, 0) };
+}
+
+/** `4 advisory, not scored`, or nothing: said beside a count of listed findings, which has them, or of scored ones, which does not */
+export function advisoryPart(listed: ReadonlyArray<{ advisory?: boolean }>): string {
+  const n = listed.filter((finding) => finding.advisory).length;
+  return n > 0 ? `${n} advisory, not scored` : '';
+}
+
+/**
  * The pages one result speaks for: its own, or, for a stored audit's row, all
  * the rule's pages with that outcome, of which a handful are named.
  */

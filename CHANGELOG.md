@@ -3163,6 +3163,11 @@ scoring model stays 11.
   the dashboard and the desktop app now say it beside the score, "Interrupted after 90 pages: 83
   of 418 checks did not run (broken links, sitemap, duplicates ...)", and list the checks. The
   score is still shown, marked as partial. The JSON has it in `interrupted`.
+- The Markdown report said "Found 4 failing checks" above a summary with "Failures: 0", because the
+  list has findings of advisory rules and the totals do not. Both numbers stay, and every report says
+  how many of the listed findings are advisory: Markdown, the terminal's total and last line, the HTML
+  report's tabs and cards, and the LLM report (`advisoryWarnings` and `advisoryFailures` on `<summary>`,
+  `advisory` on `<issues>`)
 
 ### Measured on recorded sites, step by step
 

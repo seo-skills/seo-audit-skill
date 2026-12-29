@@ -42,6 +42,7 @@ import {
 import { getIcon, SEOMATOR_FAVICON, SEOMATOR_TOOL_URL, SEOMATOR_WORDMARK } from './html-report/brand.js';
 import { generateStyles } from './html-report/styles.js';
 import { generateScript } from './html-report/script.js';
+import { advisoryPart } from '../scoring/rule-tally.js';
 import { hasCategoryScore } from '../scoring/category-score.js';
 
 /** That a failure or warning is one problem for the whole site, or on every page checked */
@@ -88,6 +89,11 @@ export function renderHtmlReport(result: StoredAuditResult): string {
   // The cards above are one per rule and status, advisory rules included. These
   // are the audit's own counts: one per rule, at its worst, scored rules only.
   const ruleCounts = scoredRuleCounts(result);
+  // Said on the tabs, whose counts would else not agree with those numbers
+  const advisoryNote = (issues: AggregatedIssue[]): string => {
+    const part = advisoryPart(issues);
+    return part && ` <span class="filter-tab-advisory">(${part})</span>`;
+  };
   // Prefer the audit's own page list. Scraping URLs back out of rule details
   // only ever recovers pages that some rule happened to name, so a page with no
   // attributable finding disappeared: an eight-page crawl listed seven.
@@ -323,8 +329,10 @@ export function renderHtmlReport(result: StoredAuditResult): string {
           </details>`
         : '';
 
+      const advisory = issue.advisory && (issue.status === 'fail' || issue.status === 'warn');
+
       return `
-        <div class="rule-card" data-status="${issue.status}" data-rule-id="${escapeHtml(issue.ruleId)}" data-pages="${pageBits}">
+        <div class="rule-card" data-status="${issue.status}" data-rule-id="${escapeHtml(issue.ruleId)}" data-pages="${pageBits}"${advisory ? ' data-advisory="true"' : ''}>
           <div class="rule-header">
             <div class="rule-status-icon ${issue.status}">${statusIcon}</div>
             <div class="rule-content">
@@ -333,6 +341,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
                 <span class="rule-id">${escapeHtml(issue.ruleId)}</span>
               </div>
               ${issue.status === 'notmeasured' ? `<div class="rule-notmeasured-tag">Not measured${issue.reasons ? `: ${escapeHtml([...new Set([...issue.reasons].map((r) => notMeasuredReason(r).label))].join(', '))}` : ''}</div>` : ''}
+              ${advisory ? '<div class="rule-notmeasured-tag">Advisory: reported, not scored</div>' : ''}
               <div class="rule-message">${escapeHtml(issue.message)}${issue.ofFirstPage ? ' (first page; others may differ)' : ''}</div>
               ${everywhereNote(issue) ? `<div class="rule-description">${everywhereNote(issue)}</div>` : ''}
               ${fixHtml ? '' : descriptionHtml}
@@ -524,10 +533,10 @@ export function renderHtmlReport(result: StoredAuditResult): string {
             All <span class="filter-tab-count">${totalChecks}</span>
           </button>
           <button class="filter-tab" data-filter="fail">
-            Failures <span class="filter-tab-count">${failures.length}</span>
+            Failures <span class="filter-tab-count">${failures.length}</span>${advisoryNote(failures)}
           </button>
           <button class="filter-tab" data-filter="warn">
-            Warnings <span class="filter-tab-count">${warnings.length}</span>
+            Warnings <span class="filter-tab-count">${warnings.length}</span>${advisoryNote(warnings)}
           </button>
           <button class="filter-tab" data-filter="pass">
             Passed <span class="filter-tab-count">${passes.length}</span>

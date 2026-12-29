@@ -18,7 +18,7 @@
 import { randomBytes } from 'node:crypto';
 import { scoreToVerdict } from '../scoring/verdict.js';
 import { siteWideKind } from './site-wide.js';
-import { ruleTallies } from '../scoring/rule-tally.js';
+import { advisoryFindings, ruleTallies } from '../scoring/rule-tally.js';
 import { collectFindings, type Finding } from './findings.js';
 import { collectIgnoredFindings } from '../rules/overrides.js';
 import { coverageLine } from './coverage-line.js';
@@ -242,8 +242,11 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
     (sum, cat) => sum + (cat.notMeasuredCount ?? 0),
     0
   );
+  // The issues list has what advisory rules found; the counts beside it do not
+  const advisory = advisoryFindings(result.categoryResults);
+  const advisoryCounts = advisory.failed + advisory.warned > 0 ? ` advisoryWarnings="${advisory.warned}" advisoryFailures="${advisory.failed}"` : '';
   lines.push(
-    `${t1}<summary passed="${totalPassed}" warnings="${totalWarnings}" failures="${totalFailures}" notMeasured="${totalNotMeasured}"/>${nl}`
+    `${t1}<summary passed="${totalPassed}" warnings="${totalWarnings}" failures="${totalFailures}" notMeasured="${totalNotMeasured}"${advisoryCounts}/>${nl}`
   );
 
   // A model reading score="20" beside categories in the 90s would go looking
@@ -320,8 +323,10 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
   // are wrapped in nonce-stamped delimiters; fix suggestions are tool-authored
   // and rendered as plain XML.
   if (issues.length > 0) {
+    const advisoryIssues = issues.filter((issue) => issue.advisory).length;
     lines.push(
       `${t1}<issues count="${issues.length}" total="${ranked.length}"` +
+        (advisoryIssues > 0 ? ` advisory="${advisoryIssues}"` : '') +
         (omitted > 0 ? ` omitted="${omitted}" note="ranked by impact; lowest-impact omitted"` : '') +
         `>${nl}`
     );

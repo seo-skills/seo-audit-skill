@@ -22,10 +22,11 @@ import { notMeasuredGroups, notMeasuredReason } from './not-measured.js';
 import type { OverridePriority } from '../types.js';
 import { normalizeMessage, type Finding } from './findings.js';
 import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
-import { measuredPages, pagesOfResult, ruleTallies } from '../scoring/rule-tally.js';
+import { advisoryFindings, measuredPages, pagesOfResult, ruleTallies } from '../scoring/rule-tally.js';
 import { SITE_WIDE_LABEL, siteWideKind } from './site-wide.js';
 import type { RuleSummary } from '../dashboard/contract.js';
 import { getRuleById } from '../rules/registry.js';
+import { counted } from '../rules/count.js';
 import { hasCategoryScore } from '../scoring/category-score.js';
 
 /**
@@ -461,9 +462,14 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
   );
 
   const totalSkipStr = totalNotMeasured > 0 ? `, ${totalNotMeasured} not measured` : '';
+  // The issues below list what advisory rules found; the totals do not count it
+  const advisory = advisoryFindings(result.categoryResults);
+  const advisoryStr = (failed: string): string =>
+    [advisory.failed > 0 && `${advisory.failed} ${failed}`, advisory.warned > 0 && counted(advisory.warned, 'warning')].filter(Boolean).join(', ');
+  const totalAdvisoryStr = advisoryStr(advisory.failed === 1 ? 'error' : 'errors');
   console.log(
     chalk.gray(
-      `Total: ${totalPassed} passed, ${totalWarnings} warnings, ${totalFailures} errors${totalSkipStr}`
+      `Total: ${totalPassed} passed, ${totalWarnings} warnings, ${totalFailures} errors${totalSkipStr}${totalAdvisoryStr && `; advisory, not scored: ${totalAdvisoryStr}`}`
     )
   );
   console.log();
@@ -625,6 +631,7 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
     (totalNotMeasured > 0
       ? ` ${chalk.gray('•')} ${chalk.gray(`${totalNotMeasured} not measured`)}`
       : '') +
+    (totalAdvisoryStr ? ` ${chalk.gray('•')} ${chalk.gray(`advisory, not scored: ${advisoryStr('failed')}`)}` : '') +
     (interrupted ? ` ${chalk.gray('•')} ${chalk.yellow(`interrupted, ${result.interrupted!.skippedRules.length} did not run`)}` : '')
   );
   console.log(renderSeparator(50));

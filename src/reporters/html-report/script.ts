@@ -104,11 +104,13 @@ export function generateScript(pages: string[]): string {
           pass: 0,
           notmeasured: 0
         };
+        const advisory = { fail: 0, warn: 0 };
 
         ruleCards.forEach(card => {
           const status = card.dataset.status;
           if (matchesPage(card)) {
             visible.all++;
+            if (card.dataset.advisory && status in advisory) advisory[status]++;
             if (status === 'fail') visible.fail++;
             if (status === 'warn') visible.warn++;
             if (status === 'pass') visible.pass++;
@@ -122,6 +124,8 @@ export function generateScript(pages: string[]): string {
           if (countEl && visible[filter] !== undefined) {
             countEl.textContent = visible[filter];
           }
+          const advisoryEl = tab.querySelector('.filter-tab-advisory');
+          if (advisoryEl) advisoryEl.textContent = advisory[filter] ? '(' + advisory[filter] + ' advisory, not scored)' : '';
         });
       }
 

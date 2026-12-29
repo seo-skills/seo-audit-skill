@@ -2,7 +2,7 @@ import type { AuditResult, CategoryResult, LinkScoreSummary, StoredAuditResult }
 import { printedDetails } from './details.js';
 import { hasScore } from '../types.js';
 import { SITE_WIDE_LABEL, siteWideKind } from './site-wide.js';
-import { advisoryReadings } from '../scoring/rule-tally.js';
+import { advisoryPart, advisoryReadings } from '../scoring/rule-tally.js';
 import { collectFindings, splitNote, type Finding } from './findings.js';
 import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
 import { collectIgnoredFindings } from '../rules/overrides.js';
@@ -212,11 +212,13 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
   const failures = findings.filter((f) => f.status === 'fail');
   const warnings = findings.filter((f) => f.status === 'warn');
 
+  const inBrackets = (text: string): string => (text ? ` (${text})` : '');
+
   // Failures Section
   if (failures.length > 0) {
     lines.push('## :x: Failures');
     lines.push('');
-    lines.push(`Found ${failures.length} failing ${failures.length === 1 ? 'check' : 'checks'}, most important first:`);
+    lines.push(`Found ${failures.length} failing ${failures.length === 1 ? 'check' : 'checks'}${inBrackets(advisoryPart(failures))}, most important first:`);
     lines.push('');
 
     for (const f of failures) {
@@ -247,7 +249,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
   if (warnings.length > 0) {
     lines.push('## :warning: Warnings');
     lines.push('');
-    lines.push(`Found ${warnings.length} ${warnings.length === 1 ? 'warning' : 'warnings'}, most important first:`);
+    lines.push(`Found ${warnings.length} ${warnings.length === 1 ? 'warning' : 'warnings'}${inBrackets(advisoryPart(warnings))}, most important first:`);
     lines.push('');
 
     for (const f of warnings) {

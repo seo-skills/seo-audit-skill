@@ -1,6 +1,7 @@
 import type { AuditResult, CategoryResult, LinkScoreSummary, StoredAuditResult } from '../types.js';
 import { printedDetails } from './details.js';
 import { hasScore } from '../types.js';
+import { SITE_WIDE_LABEL, siteWideKind } from './site-wide.js';
 import { advisoryReadings } from '../scoring/rule-tally.js';
 import { collectFindings, splitNote, type Finding } from './findings.js';
 import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
@@ -104,7 +105,8 @@ function pageAttribution(finding: Finding): string {
   const scope = finding.measuredPages > 0
     ? `${finding.pageCount} of ${finding.measuredPages} pages`
     : `${finding.pageCount} pages`;
-  return `- **Affects:** ${scope}${splitNote(finding.split)} — ${where}`;
+  const everywhere = finding.status === 'not-measured' ? null : siteWideKind({ ruleId: finding.ruleId, affectedPages: finding.pageCount, measuredPages: finding.measuredPages });
+  return `- **Affects:** ${scope}${splitNote(finding.split)}${everywhere ? ` (${SITE_WIDE_LABEL[everywhere]})` : ''} — ${where}`;
 }
 
 /** The images an image rule's finding names, and how to fix it; nothing for another rule */

@@ -14,6 +14,7 @@
  * the first line, the fix under them.
  */
 
+import { SITE_WIDE_HINT, siteWideKind } from '../../src/reporters/site-wide.js';
 import { UrlWords } from './UrlText.js';
 import { Fragment, useEffect, useState } from 'react';
 import type { AuditResult } from '../../src/types.js';
@@ -189,6 +190,12 @@ export function FixQueue({ fixes, totalMissing, result, crawl, auditId, capped, 
                         <td data-cell="pages" className="num figure">
                           {fix.affectedPages.toLocaleString()} / {fix.measuredPages.toLocaleString()}
                           <span className="queue-unit"> {fix.measuredPages === 1 ? 'page' : 'pages'}</span>
+                          {siteWideKind(fix) && (
+                            <span className="min-[900px]:block text-xs text-[var(--color-text-muted)]" title={SITE_WIDE_HINT[siteWideKind(fix)!]}>
+                              <span className="queue-unit"> · </span>
+                              {{ site: 'whole site', host: 'per host', 'every-page': 'every page' }[siteWideKind(fix)!]}
+                            </span>
+                          )}
                           {/* The status is the worst one; it need not be on every page */}
                           {fix.split && (
                             <span className="min-[900px]:block text-xs text-[var(--color-text-muted)]">

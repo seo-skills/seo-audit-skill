@@ -17,6 +17,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { scoreToVerdict } from '../scoring/verdict.js';
+import { siteWideKind } from './site-wide.js';
 import { ruleTallies } from '../scoring/rule-tally.js';
 import { collectFindings, type Finding } from './findings.js';
 import { collectIgnoredFindings } from '../rules/overrides.js';
@@ -324,8 +325,9 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
         issue.pageCount > 0 && issue.measuredPages > 1
           ? ` pages="${issue.pageCount}" of="${issue.measuredPages}"${issue.split ? ` failed="${issue.split.failed}" warned="${issue.split.warned}"` : ''}`
           : '';
+      const everywhere = siteWideKind({ ruleId: issue.rule, affectedPages: issue.pageCount, measuredPages: issue.measuredPages });
       lines.push(
-        `${t2}<issue severity="${issue.severity}" rule="${issue.rule}" cat="${issue.cat}"${scope}${issue.advisory ? ' advisory="true"' : ''}>${nl}`
+        `${t2}<issue severity="${issue.severity}" rule="${issue.rule}" cat="${issue.cat}"${scope}${everywhere ? ` everywhere="${everywhere}"` : ''}${issue.advisory ? ' advisory="true"' : ''}>${nl}`
       );
       if (issue.pages.length > 0) {
         // URLs are the audit's own, not site-authored text, so they are plain.

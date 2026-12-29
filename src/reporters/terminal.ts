@@ -21,7 +21,8 @@ import { notMeasuredGroups, notMeasuredReason } from './not-measured.js';
 import type { OverridePriority } from '../types.js';
 import { normalizeMessage, type Finding } from './findings.js';
 import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
-import { pagesOfResult } from '../scoring/rule-tally.js';
+import { measuredPages, pagesOfResult, ruleTallies } from '../scoring/rule-tally.js';
+import { SITE_WIDE_LABEL, siteWideKind } from './site-wide.js';
 import type { RuleSummary } from '../dashboard/contract.js';
 import { getRuleById } from '../rules/registry.js';
 import { hasCategoryScore } from '../scoring/category-score.js';
@@ -54,6 +55,8 @@ interface GroupedIssue {
   priority: number;
   /** Pages the rule could be measured on, for the priority share */
   measuredPages: number;
+  /** Pages of the audit the rule took a reading on, passes included */
+  checkedPages: number;
   /** `[rules.override]` priority, when the config set one */
   override?: OverridePriority;
 }
@@ -127,6 +130,7 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
   for (const categoryResult of result.categoryResults) {
     const category = getCategoryById(categoryResult.categoryId);
     const categoryName = category?.name ?? categoryResult.categoryId;
+    const checkedByRule = new Map(ruleTallies(categoryResult).map((rule) => [rule.ruleId, measuredPages(rule)]));
 
     for (const ruleResult of categoryResult.results) {
       if (ruleResult.status === 'pass') continue;
@@ -178,6 +182,7 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
           advice: imageAdvice(ruleResult),
           priority: 0,
           measuredPages: 0,
+          checkedPages: (ruleResult as Partial<RuleSummary>).measuredPages ?? checkedByRule.get(ruleResult.ruleId) ?? 0,
           ...(ruleResult.overridden?.priority && { override: ruleResult.overridden.priority }),
         };
         categoryIssues.issues.push(existingIssue);
@@ -503,7 +508,8 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
           : isNotMeasured(issue)
             ? chalk.gray('–')
             : chalk.yellow('⚠');
-        const pageCount = issue.pageCount > 1 ? ` (${issue.pageCount} pages${issue.split ? `: ${issue.split.failed} failed, ${issue.split.warned} with a warning` : ''})` : '';
+        const everywhere = isNotMeasured(issue) ? null : siteWideKind({ ruleId: issue.ruleId, affectedPages: issue.pageCount, measuredPages: issue.checkedPages });
+        const pageCount = issue.pageCount > 1 ? ` (${issue.pageCount} pages${issue.split ? `: ${issue.split.failed} failed, ${issue.split.warned} with a warning` : ''})${everywhere ? `, ${SITE_WIDE_LABEL[everywhere]}` : ''}` : '';
         console.log(`    ${icon} ${issue.ruleId}: ${issue.message}${chalk.gray(pageCount)}`);
 
         // Show affected pages

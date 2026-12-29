@@ -6,6 +6,7 @@ import { getFixSuggestion } from './fix-suggestions.js';
 import { NAMED_IMAGES } from './image-names.js';
 import { pointsByRule } from '../rules/points.js';
 import { splitNote } from './findings.js';
+import { SITE_WIDE_LABEL, siteWideKind } from './site-wide.js';
 import { nextGradeLine, splitFix, formatPoints } from './fix-brief.js';
 import { coverageLine } from './coverage-line.js';
 import {
@@ -40,6 +41,13 @@ import { getIcon, SEOMATOR_FAVICON, SEOMATOR_TOOL_URL, SEOMATOR_WORDMARK } from 
 import { generateStyles } from './html-report/styles.js';
 import { generateScript } from './html-report/script.js';
 import { hasCategoryScore } from '../scoring/category-score.js';
+
+/** That a failure or warning is one problem for the whole site, or on every page checked */
+function everywhereNote(issue: AggregatedIssue, before = ''): string {
+  if (issue.status !== 'fail' && issue.status !== 'warn') return '';
+  const kind = siteWideKind({ ruleId: issue.ruleId, affectedPages: issue.pageCount, measuredPages: issue.measuredPages ?? 0 });
+  return kind ? `${before}${SITE_WIDE_LABEL[kind]}` : '';
+}
 
 export function renderHtmlReport(result: StoredAuditResult): string {
   if (!hasScore(result)) return renderNoPages(result);
@@ -139,7 +147,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
         ? '-'
         : issue.pageCount === 1
           ? `<span class="issue-row-url" title="${escapeHtml(issue.pages[0].url)}">${escapeHtml(getShortUrl(issue.pages[0].url))}</span>`
-          : `<span class="issue-row-url">${issue.pageCount} pages</span>`;
+          : `<span class="issue-row-url">${issue.pageCount} pages${everywhereNote(issue, ', ')}</span>`;
 
       return `
       <tr class="issue-row" data-rule-id="${escapeHtml(issue.ruleId)}" data-status="${issue.status}" data-pages="${pageBits}">
@@ -322,6 +330,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
               </div>
               ${issue.status === 'notmeasured' ? `<div class="rule-notmeasured-tag">Not measured${issue.reasons ? `: ${escapeHtml([...new Set([...issue.reasons].map((r) => notMeasuredReason(r).label))].join(', '))}` : ''}</div>` : ''}
               <div class="rule-message">${escapeHtml(issue.message)}${issue.ofFirstPage ? ' (first page; others may differ)' : ''}</div>
+              ${everywhereNote(issue) ? `<div class="rule-description">${everywhereNote(issue)}</div>` : ''}
               ${fixHtml ? '' : descriptionHtml}
               ${imagesHtml}
               ${pagesHtml}

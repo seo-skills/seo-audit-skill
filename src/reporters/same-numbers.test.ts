@@ -98,7 +98,7 @@ function fromTerminal(result: AuditResult): Numbers {
   const text = lines.join('\n').replace(ANSI, '');
   const affected: Record<string, number> = {};
   for (const [, ruleId, message] of text.matchAll(/^ {2}([\w-]+) .*\((?:error|warning)\).*\n(.*)$/gm)) {
-    affected[ruleId!] = (affected[ruleId!] ?? 0) + num(/\((\d+) pages(?:: \d+ failed, \d+ with a warning)?\)$/.exec(message!)?.[1] ?? '1');
+    affected[ruleId!] = (affected[ruleId!] ?? 0) + num(/\((\d+) pages(?:: \d+ failed, \d+ with a warning)?\)(?:, (?:on every page checked|one finding (?:for the whole site|per host)))?$/.exec(message!)?.[1] ?? '1');
   }
   const counts = /^(.{20}) \S+ (\d+)%\n {2}Passed: (\d+)(?: \| Warnings: (\d+))?(?: \| Failed: (\d+))?(?: \| Not measured: (\d+))?$/gm;
   // The heading over a category's issues repeats the breakdown's counts

@@ -34,6 +34,8 @@ export interface AggregatedIssue {
   ruleDescription: string;
   pages: Array<{ url: string; details: Record<string, unknown> }>;
   pageCount: number;
+  /** Pages the rule could be measured on */
+  measuredPages?: number;
   /** Other pages may say something else than `message`, which is the first one's */
   ofFirstPage?: boolean;
   /** Pages of a stored row that failed and that warned, when it holds both */
@@ -150,6 +152,8 @@ export function aggregateIssuesByRule(
       // against the full page counts. Prefer that over anything derived here.
       const stored = (r as Partial<RuleSummary>).priority;
       if (typeof stored === 'number') group.priority = stored;
+      const measured = (r as Partial<RuleSummary>).measuredPages;
+      if (typeof measured === 'number') group.measuredPages = measured;
     }
 
     // Passing pages are counted, not listed: their group comes from the
@@ -187,8 +191,9 @@ export function aggregateIssuesByRule(
       measuredByRule.set(g.ruleId, (measuredByRule.get(g.ruleId) ?? 0) + g.pageCount);
     }
     for (const g of groups) {
+      g.measuredPages ??= measuredByRule.get(g.ruleId) ?? 0;
       if (g.priority) continue;
-      const measuredPages = measuredByRule.get(g.ruleId) ?? 0;
+      const { measuredPages } = g;
       g.priority = rulePriority({
         ruleId: g.ruleId,
         categoryId: cat.categoryId,

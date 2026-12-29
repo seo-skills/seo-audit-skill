@@ -39,6 +39,8 @@ export interface ImageSizingResult {
    * shape, a bare array of displayed images.
    */
   loadedNotShown?: number;
+  /** Of those, files that every hidden image asks for with `loading="lazy"`; absent in older results */
+  loadedNotShownLazy?: number;
   /**
    * Whole URLs of the first ten of those images, so each matches its row in
    * the network ledger. `data:` images are counted but not listed: their URL
@@ -86,6 +88,7 @@ export const IMAGE_SIZING_PROBE: RenderProbe = {
   script: `(() => {
     const images = [];
     const hidden = new Set();
+    const hiddenEager = new Set();
     const shown = new Set();
     const copies = new Map();
     const notLoaded = [];
@@ -108,6 +111,7 @@ export const IMAGE_SIZING_PROBE: RenderProbe = {
       if (box.width < 1 || box.height < 1 || style.display === 'none' || style.visibility === 'hidden') {
         if (img.naturalWidth > 2 && img.naturalHeight > 2 && (img.naturalWidth > ${TRACKING_PX} || img.naturalHeight > ${TRACKING_PX})) {
           hidden.add(src);
+          if (img.loading !== 'lazy') hiddenEager.add(src);
         }
         continue;
       }
@@ -127,6 +131,6 @@ export const IMAGE_SIZING_PROBE: RenderProbe = {
     }
     const notShown = [...hidden].filter((src) => !shown.has(src));
     const sample = notShown.filter((src) => !/^data:/i.test(src)).slice(0, 10);
-    return { images, loadedNotShown: notShown.length, loadedNotShownSample: sample, notLoaded, notLoadedCount, screenHeight: window.innerHeight };
+    return { images, loadedNotShown: notShown.length, loadedNotShownLazy: notShown.filter((src) => !hiddenEager.has(src)).length, loadedNotShownSample: sample, notLoaded, notLoadedCount, screenHeight: window.innerHeight };
   })()`,
 };

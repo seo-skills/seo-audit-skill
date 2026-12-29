@@ -605,7 +605,7 @@ Each finding names up to ten images in the JSON report and up to five in the con
 
 #### images-loaded-not-shown
 - **What it checks:** From the render's image-sizing probe, once the page settled: `<img>` elements that finished downloading but have no box on screen, `display: none` or `visibility: hidden`, such as closed tabs, later carousel slides and collapsed menus. Images of 2 px or less on a side (tracking pixels, spacers) are not counted, and images not loaded yet are neither shown nor counted. A file is counted once, and not at all when another `<img>` that loads with the page shows it; a copy with `loading="lazy"` more than 1250 px below the screen would not have loaded, so it does not excuse the hidden one. Any such image warns, and the message names the first. The details list up to ten of them (a `data:` image is counted but not listed, and a URL over 300 characters is shortened), with what they weighed (`sampleTransferBytes`, the bytes received) when the render's network ledger sized them. Not measured without a render, or when no image had loaded. Advisory
-- **Fix:** Give images that start hidden `loading="lazy"`, or add them when they are shown
+- **Fix:** Add images that start hidden when they are shown, or give those without it `loading="lazy"`. Where the listed ones have it already (`alreadyLazy`), the recommendation says so: a script hid them after they had loaded
 
 ---
 

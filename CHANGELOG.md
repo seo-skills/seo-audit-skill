@@ -2775,6 +2775,9 @@ scoring model stays 11.
   length is in view. A condition nothing changes, a single hidden block and hidden text much longer
   than the one in view are still reported. The advice no longer says to remove text that a script
   shows. On 23 stored crawls 3 of 38 findings went, all three wrong.
+- `images-loaded-not-shown` advised `loading="lazy"` for images that have it. The render now counts
+  how many of the listed images are lazy already (`alreadyLazy`), and the recommendation for them is
+  the other half: add them to the page when they are shown, since a script hid them after they loaded.
 
 ### Security
 

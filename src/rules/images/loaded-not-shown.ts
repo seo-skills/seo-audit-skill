@@ -7,6 +7,16 @@ const ID = 'images-loaded-not-shown';
 /** Longest image URL a report repeats */
 const SHOWN_URL_CHARS = 300;
 
+/** An image that is lazy already loaded because it had a place near the screen before a script hid it: the attribute is no advice for it */
+function adviceFor(hidden: number, lazy: number): string {
+  const add = 'Add images that start hidden (tabs, carousel slides, menus) to the page when they are shown';
+  if (lazy === 0) return 'Give images that start hidden (tabs, carousel slides, menus) loading="lazy", or add them when they are shown.';
+  const why = 'so they probably had a place near the screen before a script hid them';
+  return lazy >= hidden
+    ? `${add}. All of these already have loading="lazy", ${why}.`
+    : `${add}, or give those without it loading="lazy". ${lazy} of these ${hidden} already ${lazy === 1 ? 'has' : 'have'} it, ${why}.`;
+}
+
 /**
  * Rule: images the page downloads are images it shows
  *
@@ -55,13 +65,15 @@ export const loadedNotShownRule = defineRule({
       .filter((bytes): bytes is number => bytes !== undefined);
     // Matched above in full; a signed CDN address is shortened only for the report
     const listed = sample.map((src) => src.slice(0, SHOWN_URL_CHARS));
+    const lazy = sizing.loadedNotShownLazy ?? 0;
     const first = listed[0] ? `; first, ${listed[0]}` : '';
     return warn(ID, `${counted(hidden, 'image')} ${agree(hidden, 'was', 'were')} downloaded but ${agree(hidden, 'is', 'are')} not shown${first}`, {
       shown: sizing.images.length,
       loadedNotShown: hidden,
+      ...(lazy > 0 && { alreadyLazy: lazy }),
       ...(listed.length > 0 && { sample: listed }),
       ...(sized.length > 0 && { sampleSized: sized.length, sampleTransferBytes: sized.reduce((sum, bytes) => sum + bytes, 0) }),
-      recommendation: 'Give images that start hidden (tabs, carousel slides, menus) loading="lazy", or add them when they are shown.',
+      recommendation: adviceFor(hidden, lazy),
     });
   },
 });

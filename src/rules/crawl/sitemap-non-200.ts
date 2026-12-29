@@ -97,12 +97,26 @@ export function sitemapUrlRedirects(site: SiteContext, url: string): boolean {
 }
 
 /** One analysis per crawl: every page of it reads the same sitemap */
-const analyses = new WeakMap<SiteContext, { sitemapUrls: string[]; analysis: Analysis }>();
+const analyses = new WeakMap<SiteContext, { sitemapUrls: string[]; analysis: Promise<Analysis> }>();
 
-function analyze(site: SiteContext, sitemapUrls: string[]): Analysis {
+function analyze(site: SiteContext, sitemapUrls: string[], urls: AuditContext['urls']): Promise<Analysis> {
   const cached = analyses.get(site);
   if (cached && cached.sitemapUrls === sitemapUrls) return cached.analysis;
+  const analysis = readAll(site, sitemapUrls, urls);
+  analyses.set(site, { sitemapUrls, analysis });
+  return analysis;
+}
 
+/**
+ * What the run's link checks learned about a listed URL the crawl neither
+ * fetched nor picked for a status check. Asks nothing.
+ */
+async function learnedElsewhere(urls: AuditContext['urls'], url: string): Promise<Reading | undefined> {
+  const first = (await urls?.known(url))?.first;
+  return first && first.status > 0 && !first.rateLimited ? byStatus(first.status) : undefined;
+}
+
+async function readAll(site: SiteContext, sitemapUrls: string[], urls: AuditContext['urls']): Promise<Analysis> {
   const analysis: Analysis = {
     serverErrors: [],
     clientErrors: [],
@@ -116,7 +130,8 @@ function analyze(site: SiteContext, sitemapUrls: string[]): Analysis {
     checkedOnly: 0,
   };
   for (const url of new Set(sitemapUrls)) {
-    const { reading, checkedOnly, underOther } = readingOf(site, url);
+    const { reading: own, checkedOnly, underOther } = readingOf(site, url);
+    const reading = own.kind === 'not-reached' ? ((await learnedElsewhere(urls, url)) ?? own) : own;
     if (reading.kind === 'not-reached') {
       analysis.notReached++;
       continue;
@@ -136,15 +151,14 @@ function analyze(site: SiteContext, sitemapUrls: string[]): Analysis {
       if (onOwnHost(url, homeOf(site)) !== url) analysis.otherHost++;
     }
   }
-  analyses.set(site, { sitemapUrls, analysis });
   return analysis;
 }
 
 /**
  * Each listed URL is read from what the run learned about that exact URL:
  * the crawl's own fetch, or the status check a crawl makes of sitemap URLs it
- * did not reach (`check_sitemap_urls`, up to 500 or `max_pages`). A URL that
- * was neither carries no reading; one whose check got no answer could not be
+ * did not reach (`check_sitemap_urls`, up to 500 or `max_pages`), or the check
+ * of a link to it that another rule made. A URL that was none of them carries no reading; one whose check got no answer could not be
  * verified, and is never called broken.
  *
  * 4xx and 5xx fail outright. Redirects (3xx) warn: the target may still be
@@ -162,7 +176,7 @@ export const sitemapNon200Rule = defineRule({
     'Reads the status of sitemap URLs the crawl fetched or checked; fails on 4xx/5xx, warns on 3xx URLs',
   category: 'crawl',
   weight: 10,
-  run: (context: AuditContext) => {
+  run: async (context: AuditContext) => {
     const site = context.site;
     const sitemapUrls = context.sitemapUrls;
 
@@ -182,7 +196,7 @@ export const sitemapNon200Rule = defineRule({
       );
     }
 
-    const a = analyze(site, sitemapUrls);
+    const a = await analyze(site, sitemapUrls, context.urls);
     const checks = site.sitemapChecks;
     // What an address listed in another form answers itself was not asked
     const [listedAs, readAt] = /^http:/i.test(site.origin ?? site.entryUrl) ? ['https://', 'http://'] : ['http://', 'https://'];

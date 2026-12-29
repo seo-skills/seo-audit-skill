@@ -162,7 +162,9 @@ function judgeMeasured(context: AuditContext): RuleResult | null {
     );
   }
   if (overflows && !width.clipped) {
-    const widest = width.widest[0] ? `; it reaches past the edge at ${width.widest[0].element}` : '';
+    const first = width.widest[0];
+    const box = first?.escapes;
+    const widest = first ? `; it reaches past the edge at ${first.element}${box ? `, which is positioned outside ${box}, the box meant to hold it` : ''}` : '';
     // Without initial-scale=1 the phone zooms out to fit the content instead
     const zoomed =
       typeof width.zoom === 'number' && width.zoom < 1
@@ -171,7 +173,7 @@ function judgeMeasured(context: AuditContext): RuleResult | null {
     return fail(
       'mobile-horizontal-scroll',
       `The page is ${width.contentWidth}px wide on a ${width.viewportWidth}px phone screen${zoomed}${widest}`,
-      details
+      box ? { ...details, recommendation: `Give ${box} position: relative, so that its overflow holds the absolutely positioned elements inside it too.` } : details
     );
   }
   return pass(

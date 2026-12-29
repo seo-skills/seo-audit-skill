@@ -413,7 +413,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
 
   // ============ Mobile (12 rules) ============
   'mobile-font-size': 'Use minimum 16px for body text, 12px absolute minimum; prefer relative units (rem, em)',
-  'mobile-horizontal-scroll': 'Use max-width: 100% on images, overflow-x: auto on tables, responsive iframes',
+  'mobile-horizontal-scroll': 'Use max-width: 100% on images, overflow-x: auto on tables, responsive iframes; add position: relative to a scrolling box that absolutely positioned elements inside it escape',
   'mobile-interstitials': 'Remove popups that cover main content on mobile; use compact banners instead of full-screen overlays',
   'mobile-viewport-width': 'Remove fixed width values from viewport meta tag; use width=device-width for responsive design',
   'mobile-multiple-viewports': 'Remove duplicate viewport meta tags; keep only one with width=device-width, initial-scale=1',

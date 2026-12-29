@@ -9,6 +9,9 @@ const GLOBAL_ARIA = [
   'aria-keyshortcuts', 'aria-owns', 'aria-relevant', 'aria-roledescription',
 ];
 
+/** Takes focus with no tabindex; a disabled control and an `<a>` without `href` do not */
+const NATIVELY_FOCUSABLE = 'a[href], button:not([disabled]), input:not([type="hidden" i]):not([disabled]), select:not([disabled]), textarea:not([disabled])';
+
 /**
  * Rule: Check role="none"/"presentation" is not contradicted
  *
@@ -39,6 +42,8 @@ export const presentationRoleConflictRule = defineRule({
       const tabindex = $el.attr('tabindex');
       if (tabindex !== undefined && Number(tabindex) >= 0) {
         conflicts.push({ tag, reason: `focusable via tabindex="${tabindex}"` });
+      } else if ($el.is(NATIVELY_FOCUSABLE)) {
+        conflicts.push({ tag, reason: `<${tag}> takes focus by itself` });
       }
     });
 

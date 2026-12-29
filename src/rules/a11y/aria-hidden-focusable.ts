@@ -51,7 +51,7 @@ export const ariaHiddenFocusableRule = defineRule({
     // Nothing inside an inert, hidden or closed element, and no disabled control, takes focus.
     // A negative tabindex on the hidden element itself is the correct fix
     // A window with its own close control is opened by a script, and closed while it is aria-hidden
-    const hasDismiss = (el: Element): boolean => $(el).find('[data-bs-dismiss], [data-dismiss]').length > 0;
+    const hasDismiss = (el: Element): boolean => $(el).find('[data-bs-dismiss], [data-dismiss], [data-a11y-dialog-hide], [data-micromodal-close]').length > 0;
     const takesFocus = (el: Element): boolean => {
       const tabindex = $(el).attr('tabindex');
       if ($(el).attr('disabled') !== undefined || $(el).closest(`[inert], ${NOT_ON_PAGE}`).length > 0) return false;

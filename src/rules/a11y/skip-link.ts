@@ -38,7 +38,8 @@ const NEAR = 300;
 const FOCUSABLE = 'a[href], button, input, select, textarea, summary, iframe, [tabindex]';
 const HIDDEN = '[hidden], [inert], [aria-hidden="true"], template, noscript';
 const NAVIGATION = 'nav, [role="navigation"]';
-const CHROME = `${NAVIGATION}, header, footer, aside, [role="contentinfo"], [role="banner"]`;
+const CHROME_BUT_HEADER = `${NAVIGATION}, footer, aside, [role="contentinfo"]`;
+const CHROME = `${CHROME_BUT_HEADER}, header, [role="banner"]`;
 const NO_TEXT = new Set(['script', 'style', 'noscript', 'template']);
 
 interface Span {
@@ -109,10 +110,12 @@ function leadsToContent($: CheerioAPI, link: Element, target: Element, named: bo
   const to = spans.get(target);
   // A target around the link, such as `<body id="top">`, or before it skips nothing
   if (!from || !to || to.order <= from.order || $(target).find(link).length > 0) return false;
-  if ($(target).closest(CHROME).filter((_, el) => $(el).closest('main, [role="main"], article').length === 0).length > 0) return false;
-
   const navs = $(NAVIGATION).toArray().flatMap((el) => spans.get(el) ?? []);
   const passedOne = navs.some((nav) => nav.order > from.order && nav.order < to.order);
+  // The page's title can stand in the site's header, below the menu: past that menu it starts the content
+  const isTitlePastMenu = target.name === 'h1' && passedOne;
+  const chrome = isTitlePastMenu ? CHROME_BUT_HEADER : CHROME;
+  if ($(target).closest(chrome).filter((_, el) => $(el).closest('main, [role="main"], article').length === 0).length > 0) return false;
 
   const mains = $('main, [role="main"]').toArray().map((el) => ({ el, span: spans.get(el) }));
   if (mains.some(({ span }) => span)) {

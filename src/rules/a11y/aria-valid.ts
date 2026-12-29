@@ -3,7 +3,8 @@ import { defineRule, pass, fail } from '../define-rule.js';
 import { agree } from '../count.js';
 
 /**
- * ARIA roles defined by WAI-ARIA 1.2. An unrecognised role is ignored entirely
+ * ARIA roles defined by WAI-ARIA 1.2, and the three of the WAI-ARIA 1.3 draft
+ * that axe-core accepts too: comment, mark and suggestion. An unrecognised role is ignored entirely
  * by assistive technology, so the element falls back to its native semantics.
  */
 const VALID_ROLES = new Set([
@@ -17,7 +18,7 @@ const VALID_ROLES = new Set([
   'radiogroup', 'region', 'row', 'rowgroup', 'rowheader', 'scrollbar', 'search',
   'searchbox', 'separator', 'slider', 'spinbutton', 'status', 'strong', 'subscript',
   'superscript', 'switch', 'tab', 'table', 'tablist', 'tabpanel', 'term', 'textbox',
-  'time', 'timer', 'toolbar', 'tooltip', 'tree', 'treegrid', 'treeitem',
+  'comment', 'mark', 'suggestion', 'time', 'timer', 'toolbar', 'tooltip', 'tree', 'treegrid', 'treeitem',
 ]);
 
 /**

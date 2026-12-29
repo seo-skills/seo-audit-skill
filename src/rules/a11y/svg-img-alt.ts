@@ -28,7 +28,8 @@ export const svgImgAltRule = defineRule({
         // Nothing announces a drawing the page keeps off the screen, such as one a script copies from
         if ($el.closest(NOT_ON_PAGE).length > 0) return;
         total++;
-        if ($el.attr('aria-hidden') === 'true') return;
+        // On the drawing or around it: an icon in a hidden <span> is hidden too
+        if ($el.closest('[aria-hidden="true"]').length > 0) return;
         if ($el.attr('aria-label')?.trim() || $el.attr('aria-labelledby')?.trim()) return;
         // <title> as the first child is the SVG-native way to name a graphic.
         if ($el.find('title').first().text().trim()) return;

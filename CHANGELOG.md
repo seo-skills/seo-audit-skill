@@ -2475,6 +2475,14 @@ scoring model stays 11.
   `mobile-horizontal-scroll` leaves out an element the page does not draw on a phone (2
   recorded pages), and `images-dimensions` the fallback image inside a `<video>`, `<audio>` or
   `<object>`.
+- Seven accessibility rules read more of what the page says. `a11y-aria-hidden-focusable`
+  leaves a window that a dialog script opens (`data-a11y-dialog-hide`, `data-micromodal-close`)
+  to a render (68 false failures). `a11y-skip-link` accepts a link to an `<h1>` in the header,
+  past the menu (9 pages). `a11y-label-name-mismatch` does not take a counter in its own element
+  for part of the label (100 pages). `a11y-color-contrast` knows WordPress's background classes
+  (23 pages). `a11y-aria-valid` knows the roles `comment`, `mark` and `suggestion` (3 pages).
+  `a11y-svg-img-alt` asks no name of a drawing inside an `aria-hidden` box, and
+  `a11y-presentation-role-conflict` now sees elements that take focus without a `tabindex`.
 
 ### Security
 

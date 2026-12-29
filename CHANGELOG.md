@@ -2467,6 +2467,9 @@ scoring model stays 11.
   they are.
 - `a11y-table-headers` and `a11y-table-caption` leave out a table that lays out navigation
   (previous, up, next). It was asked for headers and a caption on 22 recorded pages.
+- `a11y-axe-frames` and `a11y-axe-media` report two frames with one title, and audio that
+  plays by itself with no way to stop it. axe-core files both under "needs review", which was
+  never read, so the two groups passed such pages. They warn, and never fail for it.
 
 ### Security
 

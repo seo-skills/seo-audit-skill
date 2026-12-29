@@ -2784,6 +2784,8 @@ scoring model stays 11.
   (`one-time-code`, `cc-number`, also a part of a number such as `tel-national`), when it holds one
   digit, or when its name says code or card. On one live site 17 boxes on 3 pages are no longer
   reported; 2 telephone boxes and 1 email box there still are.
+- The advice of `a11y-axe-lists` spoke of `dl`, `dt` and `dd` alone, while the rule also reports what
+  stands directly inside a `ul` or `ol`, such as a list in a list. It now covers both.
 
 ### Security
 

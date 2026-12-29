@@ -351,7 +351,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'a11y-axe-landmarks': 'Put page content inside landmarks (header, nav, main, footer), one main and one banner per page',
   'a11y-axe-keyboard': 'Make scrollable regions and frames reachable by keyboard, and do not nest interactive controls',
   'a11y-axe-tables': 'Give every table header text, valid scope values and distinct captions',
-  'a11y-axe-lists': 'Use dl, dt and dd only in their allowed structure',
+  'a11y-axe-lists': 'Put only li elements directly inside ul and ol, a nested list inside an li, and only dt, dd or a div around them inside dl; leave out roles that make a list or its items something else',
   'a11y-axe-media': 'Do not autoplay audio, and remove blink and marquee',
   'a11y-axe-frames': 'Give each frame a unique title and make its content testable',
   'a11y-axe-aria': 'Use only the ARIA roles, attributes and values each element allows',

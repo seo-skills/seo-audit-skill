@@ -2762,6 +2762,12 @@ scoring model stays 11.
   "simplify"; it now says to leave a page that is meant to be easy. `links-chrome-inbound` says
   that a list of related pages in a `<nav>` counts as navigation. `crawl-sitemap-orphan-urls` says
   that no page the start page leads to links to the address; it said no page did.
+- `mobile-interstitials` reported windows that are closed when the page opens. It read a window from
+  the served HTML and did not see that `x-show`, `v-show` or `ng-show` keeps it closed until its state
+  changes, nor that the rendered page had it at `display: none`. A window whose state starts closed is
+  left out, also when only a cloak says so, and with a render a window closed there is not reported.
+  One whose state starts open, or that the render shows open, is still reported. On one live site
+  9 pages failed for 61 closed windows; none does now.
 
 ### Security
 

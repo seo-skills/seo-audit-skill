@@ -1773,7 +1773,7 @@ Mobile-friendliness checks for font size, viewport, and responsive layout.
 - **Fix:** Add `max-width: 100%` to images, `overflow-x: auto` to tables, use responsive iframes. Give a scrolling box `position: relative` when absolutely positioned elements inside it, such as text for screen readers, escape it.
 
 #### mobile-interstitials
-- **What it checks:** An element that its inline style, or utility classes such as `fixed inset-0`, fix over the screen fails. A popup fixed on the page, a `<dialog open>`, a modal in its open state, or an inline script that opens a dialog as the page loads warns. With `--render` the page after its scripts ran is read too.
+- **What it checks:** An element that its inline style, or utility classes such as `fixed inset-0`, fix over the screen fails. A popup fixed on the page, a `<dialog open>`, a modal in its open state, or an inline script that opens a dialog as the page loads warns. A window whose `x-show`, `v-show` or `ng-show` state starts closed is not open; where the HTML does not say how it starts, a cloak (`x-cloak`) on it decides. With `--render` the page after its scripts ran is read too, and a window that is closed there is not reported.
 - **Skips:** Cookie consent, GDPR, age verification, login dialogs.
 - **Fix:** Remove popups covering main content. Use compact banners instead of full-screen overlays.
 

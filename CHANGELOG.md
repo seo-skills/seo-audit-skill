@@ -2680,6 +2680,48 @@ scoring model stays 11.
 - `js-document-write` reads scripts that run, not JSON, templates or comments, and
   `js-description-modified` does not call a change of spaces a change.
 
+- **What counts as an article is the same for a page and its translation, and documentation is
+  none.** API guides under `/docs/` were asked for a byline, a date and Article markup, and a
+  category page in Turkish for all three while its English version was not. `eeat-author-byline`,
+  `eeat-content-dates` and `schema-article-missing` now also read the English address a page
+  names in `hreflang`, and leave out documentation. On 3,268 recorded pages 17 false warnings go
+  and 13 customer stories in Turkish get the `schema-article-missing` warning their English
+  versions had. `content-thin-vs-site` no longer compares a blog's list of posts with its posts.
+- `schema-breadcrumb` does not count the language folder as a level when the page declares that
+  language: `/es/plan` stands right under the front page like `/plan` (95 false warnings).
+- `eeat-citations` says what it checked: none of the links leads to a site on its list of
+  authorities. It said "none to authoritative sources" of links to a product's own documentation;
+  whether that is an authority it now leaves open, as it does for `.org` sites (73 warnings are
+  no longer measured). It also reads `citation` in JSON-LD, does not count the author's own
+  profiles (`rel="me"`), and takes no "Resources" heading of a footer for a list of sources.
+- `eeat-author-expertise` does not take a list of posts in a box named after the author for an
+  author (2 false warnings and 5 passes that rested on it).
+- `eeat-contact-page` does not count an example phone number in documentation as a way to reach
+  the site; a `tel:` link there still counts (3 pages said they had one).
+- `eeat-terms-of-service` does not take "Create Account" in a table of contents for a sign-up.
+- `eeat-editorial-policy` knows the link in German, French, Spanish, Italian, Dutch, Portuguese
+  and Turkish (74 false warnings on one recorded site).
+- `core-preview-directives` says nothing of `max-image-preview:none` on a `noindex` page, which
+  has no result to show an image in, unless `indexifembedded` is there too (198 pages).
+- `content-duplicate-near` and the other rules that compare the text of pages leave out the
+  choices of a form. A list of all authors or time zones made different pages 90% alike (14 false
+  findings go; one page that a longer such list had set apart is now a failure).
+- `content-keyword-stuffing` counts a hidden explanation that a glossary repeats beside each use
+  of a term once. Other hidden text still counts.
+- `content-broken-html` reports an address whose closing quote is missing: a browser takes the
+  markup up to the next quote for part of it. One recorded page lost its footer that way and
+  passed.
+- `links-external-redirect` does not offer the target of a `303` as the new address: that answer
+  says "see this other page", not "moved". The link cache keeps the first status for it; a
+  redirect cached before this release is still listed until it is checked again.
+- `geo-llms-txt` and `geo-well-known` accept a file that the page's own `Link` header names
+  (`rel="llms-txt"`, `rel="agent-card"`), wherever it is. The file itself is not fetched, and no
+  other address is tried. `geo-well-known` says that it looked at the root of the site.
+- Three rules gave advice that did not fit. `content-reading-level` answered "too simplistic" with
+  "simplify"; it now says to leave a page that is meant to be easy. `links-chrome-inbound` says
+  that a list of related pages in a `<nav>` counts as navigation. `crawl-sitemap-orphan-urls` says
+  that no page the start page leads to links to the address; it said no page did.
+
 ### Security
 
 - **A browser render can be held to the private-address check, and over MCP it
@@ -3299,6 +3341,9 @@ scoring model stays 11.
   how many of the listed findings are advisory: Markdown, the terminal's total and last line, the HTML
   report's tabs and cards, and the LLM report (`advisoryWarnings` and `advisoryFailures` on `<summary>`,
   `advisory` on `<issues>`).
+
+- `max-image-preview: none`, written with a space, was read as `none`, which is `noindex`. Every
+  rule that asks whether a page may be indexed took such a page for a hidden one.
 
 ### Measured on recorded sites, step by step
 

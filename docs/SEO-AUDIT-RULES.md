@@ -233,7 +233,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Fix:** Point the canonical at a URL without `#`
 
 #### core-preview-directives
-- **What it checks:** The robots directives Google reads for the page (the `robots` and `googlebot` meta tags, and X-Robots-Tag lines that are unprefixed or for `googlebot`) and the elements marked `data-nosnippet`. It lists `max-image-preview`, `max-video-preview`, `notranslate`, `indexifembedded` and `data-nosnippet` in the details and passes, except that `max-image-preview:none` warns: Google then shows no image preview, and Discover asks for large images. Pages with no robots directives for Google and no `data-nosnippet` are not measured. Advisory
+- **What it checks:** The robots directives Google reads for the page (the `robots` and `googlebot` meta tags, and X-Robots-Tag lines that are unprefixed or for `googlebot`) and the elements marked `data-nosnippet`. It lists `max-image-preview`, `max-video-preview`, `notranslate`, `indexifembedded` and `data-nosnippet` in the details and passes, except that `max-image-preview:none` warns: Google then shows no image preview, and Discover asks for large images. On a noindex page that directive changes nothing, and it is not measured. Pages with no robots directives for Google and no `data-nosnippet` are not measured. Advisory
 - **Fix:** Use `max-image-preview:large` unless the images must stay out of previews
 
 ---
@@ -439,7 +439,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Fix or remove dead external links.
 
 #### links-external-redirect
-- **What it checks:** The same run-wide check of each external target that `links-external-valid` reads, so it sends no request of its own. A target whose answer came from a different URL than the one linked (the request followed one or more redirects) warns, and the details list each link with the URL it ends at and that URL's status; the message names the first. A redirect that only answers this visit does not count: to a sign-in or share form, to the same URL with parameters added, or to the same path with a language in front (`/plus` to `/en-US/plus`, listed in `languageRedirects`). Nor does a permanent share address (`youtu.be`, `wa.me`, `m.me`, `doi.org`, `hdl.handle.net`, `join.slack.com`, `discord.gg`, `maps.app.goo.gl`), counted in `shareAddresses`. A link that led the check to an error page or a bot check is never told to point there: it is listed in `errorPageRedirects`, and leaves a page without another finding not measured. An answer from the link cache says where the link ends too, and counts like a fresh one; `audit --refresh` checks again. When no link redirects, a page passes only if every external link on it was answered. Otherwise it is not measured, and `noAnswer` counts the links that gave no answer or were past the budget. No external links, or checking turned off: not measured. Credentials in a link are left out of the report. Advisory
+- **What it checks:** The same run-wide check of each external target that `links-external-valid` reads, so it sends no request of its own. A target whose answer came from a different URL than the one linked (the request followed one or more redirects) warns, and the details list each link with the URL it ends at and that URL's status; the message names the first. A redirect that only answers this visit does not count: to a sign-in or share form, to the same URL with parameters added, or to the same path with a language in front (`/plus` to `/en-US/plus`, listed in `languageRedirects`). Neither does a link that answers 303 (See Other), which sends the visitor on without replacing the address; `answeredSeeOther` counts them. Nor does a permanent share address (`youtu.be`, `wa.me`, `m.me`, `doi.org`, `hdl.handle.net`, `join.slack.com`, `discord.gg`, `maps.app.goo.gl`), counted in `shareAddresses`. A link that led the check to an error page or a bot check is never told to point there: it is listed in `errorPageRedirects`, and leaves a page without another finding not measured. An answer from the link cache says where the link ends too, and counts like a fresh one; `audit --refresh` checks again. When no link redirects, a page passes only if every external link on it was answered. Otherwise it is not measured, and `noAnswer` counts the links that gave no answer or were past the budget. No external links, or checking turned off: not measured. Credentials in a link are left out of the report. Advisory
 - **Fix:** Point each link at the URL it ends at, after checking that page is still the one you meant
 
 #### links-anchor-text
@@ -837,7 +837,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 | `crawl-sitemap-url-limit` | Sitemap URL Limit | 6 | warn/fail | A sitemap file lists over 40,000 URLs (warn) or 50,000 (fail); each file behind an index is judged on its own |
 | `crawl-sitemap-size-limit` | Sitemap Size Limit | 5 | warn/fail | A sitemap file is over 40 MB (warn) or 50 MB (fail) uncompressed; each file behind an index is judged on its own |
 | `crawl-sitemap-duplicate-urls` | Sitemap Duplicate URLs | 6 | warn | A page URL appears more than once across the fetched sitemap files |
-| `crawl-sitemap-orphan-urls` | Sitemap Orphan URLs | 7 | warn | Sitemap URLs not linked from any crawled page (requires --crawl). Reported without a score when the crawl left more than a tenth of the linked pages unread: the link may be on one of them |
+| `crawl-sitemap-orphan-urls` | Sitemap Orphan URLs | 7 | warn | Sitemap URLs that no page reached by links from the start page links to (requires --crawl). Reported without a score when the crawl left more than a tenth of the linked pages unread: the link may be on one of them |
 | `crawl-indexable-not-in-sitemap` | Indexable Page In Sitemap | 5 (advisory) | warn | Crawl: a 200, indexable, self-canonical page missing from the sitemap. Not measured when the sitemap was read only in part |
 | `crawl-blocked-resources` | Blocked Resources | 7 | warn | CSS/JS blocked by robots.txt: a rule for the file type; a rule for a directory that usually holds them is advisory |
 | `crawl-blocked-images` | Blocked Images | 7 | fail | Image URLs disallowed by robots.txt cannot be crawled for image indexing |
@@ -1001,7 +1001,7 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 | `schema-type` | Structured Data Type Present | 25 | warn/fail | Each JSON-LD script declares @type: some missing warns, none fails. Not measured without JSON-LD |
 | `schema-required-fields` | Structured Data Required Fields | 25 | warn/fail | Required properties of Recipe, Event, Course, JobPosting, HowTo, Person, SoftwareApplication, WebApplication and MobileApplication; other types have rules of their own or no requirement. Not measured when the page has none of them |
 | `schema-article` | Article Schema | 12 | warn | Article markup has a headline, an author, dates and an image; Google recommends them and requires none |
-| `schema-article-missing` | Article Without Article Schema | 4 (advisory) | warn | A blog post, news article, customer story or guide carries Article markup; not measured on other pages |
+| `schema-article-missing` | Article Without Article Schema | 4 (advisory) | warn | A blog post, news article, customer story or guide carries Article markup, in any language its English address names; not measured on other pages, developer documentation among them |
 | `schema-breadcrumb` | Breadcrumb Schema | 8 | warn | Pages other than the homepage have a BreadcrumbList in JSON-LD, RDFa, or microdata with at least 2 items |
 | `schema-faq` | FAQ Schema | 8 | fail | Validates FAQPage structure |
 | `schema-local-business` | LocalBusiness Schema | 10 | warn/fail | Validates LocalBusiness for local SEO |
@@ -1037,7 +1037,7 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 - **Whose articles:** The page's own. An entry of a list, a translation (`workTranslation`, `translationOfWork`) or a bare `@id` that names an article of another page is not judged.
 
 #### schema-breadcrumb
-- **What it checks:** Pages two or more levels below the homepage (or a language's front page, such as `/de` or `/gb/en/`).
+- **What it checks:** Pages two or more levels below the homepage, or below a language's front page such as `/de` or `/gb/en/` when the page's `lang` names that language: `/de/preise` is as close to it as `/pricing` is to `/`.
 - **Fix:** Add BreadcrumbList with at least 2 itemListElement items.
 
 #### schema-faq
@@ -1101,7 +1101,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 | `content-title-pixel-width` | Title Pixel Width | 7 | warn/fail | Checks title fits SERP pixel limit |
 | `content-description-pixel-width` | Description Pixel Width | 6 | warn/fail | Checks description fits SERP pixel limit |
 | `content-duplicate-exact` | Exact Duplicate Content | 8 | fail | Detects pages with identical visible text (requires --crawl) |
-| `content-duplicate-near` | Near-Duplicate Content | 7 | warn/fail | Detects pages with very similar main content (requires --crawl) |
+| `content-duplicate-near` | Near-Duplicate Content | 7 | warn/fail | Detects pages with very similar main content; the options of a select are not compared (requires --crawl) |
 | `content-title-same-as-description` | Title Same as Meta Description | 4 | warn | Detects identical title tag and meta description text |
 | `content-duplicate-h1` | Duplicate H1 Across Pages | 5 | warn | Detects pages whose H1 text is identical to another crawled page (requires --crawl) |
 | `content-mojibake` | Mojibake In Visible Text | 8 | fail | Visible text contains UTF-8 decoded as Latin-1 or Windows-1252 |
@@ -1121,11 +1121,11 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Optimal:** 60-70 Flesch-Kincaid (8th grade level, accessible to general audience).
 - **What it reads:** the main content. Where text runs on for more than 35 words between full stops (menus, tables, card grids), or on a page of under 150 words, only paragraphs written as sentences are read; with fewer than 100 such words, or when they are less than half of a page that runs on, it is not measured.
 - **English only:** the formula and its syllable counter are English. A page that declares another language, or whose words are not nearly all ASCII, is reported as not measured, and the message says which of the two it was.
-- **Fix:** Use shorter sentences, simpler vocabulary, bullet points.
+- **Fix:** Under 50, use shorter sentences, simpler vocabulary, bullet points. Over 80, check that the page says enough; a page that is meant to be easy to read is fine.
 
 #### content-keyword-stuffing
 - **Fix:** Write for the reader and vary the wording rather than repeating one keyword.
-- **Not counted:** tables, dates, and the length printed under a video or post ("52 min"). A word in a list of links to other pages does not count as repeated.
+- **Not counted:** tables, dates, and the length printed under a video or post ("52 min"). A word in a list of links to other pages does not count as repeated, and neither do the copies of one hidden explanation that a glossary writes beside each use of a term.
 - **English only:** the stopword list and thresholds are English, so other languages are reported as not measured, the same way as `content-reading-level`.
 
 #### content-heading-hierarchy
@@ -1154,7 +1154,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Consolidate duplicate pages with canonical tags or 301 redirects. Rewrite near-duplicate content.
 
 #### content-broken-html
-- **What it checks:** A block element directly inside `<span>`, `<em>`, `<strong>`, `<b>`, `<i>` or `<label>`; an `<img>` with no source of any kind; `<center>`, `<font>` and other removed elements; one attribute written twice in a tag, of which a browser drops the second. Duplicate ids, empty headings and nameless buttons are the accessibility rules' findings.
+- **What it checks:** A block element directly inside `<span>`, `<em>`, `<strong>`, `<b>`, `<i>` or `<label>`; an `<img>` with no source of any kind; `<center>`, `<font>` and other removed elements; one attribute written twice in a tag, of which a browser drops the second; an address whose closing quote is missing, so that the markup after it is read as part of it. Duplicate ids, empty headings and nameless buttons are the accessibility rules' findings.
 - **Fix:** Use an HTML validator, and start with the nesting errors.
 
 #### content-meta-in-body
@@ -1535,11 +1535,11 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 - **Fix:** Add visible author name with link to bio page. Include credentials, professional background, and social links.
 
 #### eeat-citations
-- **What it checks:** External links in the content to recognised authoritative hosts: government (.gov, .mil), education (.edu, .ac.*), health and standards organisations, the European Union (europa.eu), research (PubMed, arXiv, DOI, medical journals and others) and major news sites. Links in nav, header, footer and aside, links to the publisher's own domain, and buttons that share the page or send it to a chat assistant, do not count. On a page with one `<main>`, a link to no recognised authority counts only inside it. An article whose only candidates are other .org sites is not measured: anyone can register a .org. Warns when an article links out but to none of these; a page with no external links passes.
-- **Fix:** Link to authoritative sources (.gov, .edu, research papers, industry publications).
+- **What it checks:** External links in the content to recognised authoritative hosts: government (.gov, .mil), education (.edu, .ac.*), health and standards organisations, the European Union (europa.eu), research (PubMed, arXiv, DOI, medical journals and others) and major news sites. Links in nav, header, footer and aside, links to the publisher's own domain, and buttons that share the page or send it to a chat assistant, do not count. On a page with one `<main>`, a link to no recognised authority counts only inside it. An article whose only candidates are other .org sites or a product's documentation (`docs.`, `developer.`, `/docs/`) is not measured: anyone can register a .org, and documentation is the first source on its own product only. The author's own profiles (`rel="me"`) do not count. Warns when an article links out but to none of these; a page with no external links passes.
+- **Fix:** Link each claim to the source it rests on: the maker's documentation, a standard, a study, official statistics.
 
 #### eeat-contact-page
-- **What it checks:** A link to a contact page of this site or of another host of its domain, or contact methods on the page itself. An e-mail address Cloudflare hid in the served HTML counts as one. A phone number in the text counts when it is written as one: in groups, with a country code, or after a word such as "phone". A form that is only a text box (a chat, a prompt) is no contact form.
+- **What it checks:** A link to a contact page of this site or of another host of its domain, or contact methods on the page itself. An e-mail address Cloudflare hid in the served HTML counts as one. A phone number in the text counts when it is written as one: in groups, with a country code, or after a word such as "phone"; in developer documentation it is an example, and does not. A form that is only a text box (a chat, a prompt) is no contact form.
 - **Fix:** Link your contact page. If the site has none, add one with email, phone, contact form, and/or physical address.
 
 #### eeat-content-dates
@@ -1552,7 +1552,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 - **Fix:** If the page gives medical, financial or legal advice, add the matching disclaimer.
 
 #### eeat-editorial-policy
-- **What it checks:** A link to an editorial or content policy, writing guidelines, a fact-checking, review, ethics or corrections page, or signs of them in the text. A "last updated" date is no such sign.
+- **What it checks:** A link to an editorial or content policy, writing guidelines, a fact-checking, review, ethics or corrections page, or signs of them in the text. The name of the policy's link is read in eight languages. A "last updated" date is no such sign.
 - **Fix:** Add an editorial policy page documenting content standards, fact-checking process.
 - **Asked of:** Articles. Pages under integration, help, support, documentation, feature, product and solution folders are not asked, even with Article markup.
 
@@ -1941,7 +1941,7 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 | `geo-content-signals` | Content-Signal Policy | 6 | warn | robots.txt Content-Signal syntax and contradictions with training-crawler blocks |
 | `geo-noai-signals` | AI Opt-Out Directives | 1 (advisory) | pass only | Reports noai and noimageai without scoring them down |
 | `geo-agents-md` | AGENTS.md | 2 | warn | An AGENTS.md file exists and is not an HTML fallback |
-| `geo-well-known` | Well-Known Agent Manifest | 1 | warn | An MCP or agent-card file exists under .well-known |
+| `geo-well-known` | Well-Known Agent Manifest | 1 | warn | An MCP or agent-card file exists under .well-known, or the page's `Link` header names one (`rel="agent-card"`, `rel="mcp-server-card"`) |
 | `geo-rsl-license` | Robots License Target | 4 | warn | A robots.txt License URL resolves to a license document |
 | `geo-markdown-response` | Markdown Response | 2 | warn | The origin serves Markdown for / |
 | `geo-markdown-page` | Markdown For This URL | 1 | warn | A non-root URL has a Markdown representation |
@@ -1958,7 +1958,7 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 - **Fix:** Allow the answer-engine crawlers (OAI-SearchBot, PerplexityBot, Claude-SearchBot, Google-Extended) in robots.txt. Training crawlers such as GPTBot and ClaudeBot can stay blocked if that is your policy.
 
 #### geo-llms-txt
-- **What it checks:** The page HTML for a reference to llms.txt: `<link rel="llms">`, `<meta name="llms">`, or an `<a>` or `<link>` whose href ends in `/llms.txt` or `/.well-known/llms.txt`. Without a reference the rule asks for `/llms.txt` once per origin and passes when it is served; an HTML page in its place does not count, and no answer is not measured.
+- **What it checks:** The page HTML for a reference to llms.txt: `<link rel="llms">`, `<meta name="llms">`, or an `<a>` or `<link>` whose href ends in `/llms.txt` or `/.well-known/llms.txt`. A `Link` response header with `rel="llms-txt"` counts too, and what it names is not asked for. Without a reference the rule asks for `/llms.txt` once per origin and passes when it is served; an HTML page in its place does not count, and no answer is not measured.
 - **Fix:** Add a `/llms.txt` file describing your site for AI systems (see llmstxt.org).
 
 #### geo-schema-drift

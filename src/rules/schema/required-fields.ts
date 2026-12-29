@@ -241,13 +241,17 @@ export const structuredDataRequiredFieldsRule = defineRule({
         const oneOf = v.missingOneOf.length > 0 ? `one of ${v.missingOneOf.join(' or ')}` : '';
         return `${v.type}: missing ${[v.missingRequired.join(', '), oneOf].filter(Boolean).join(', and ')}`;
       });
+      const isRatingOnly = totalMissingRequired === 0;
       const wantsRating = incomplete.some((v) => v.missingOneOf.length > 0);
       // An app nobody has rated yet has nothing to add, so that gap alone is no failure
-      const report = totalMissingRequired > 0 ? fail : warn;
+      const types = [...new Set(incomplete.map((v) => v.type))];
+      const report = isRatingOnly ? warn : fail;
 
       return report(
         'schema-required-fields',
-        `${counted(incomplete.length, 'type')} missing required fields: ${issues.join('; ')}`,
+        isRatingOnly
+          ? `${types.join(', ')} ${agree(types.length, 'has its', 'have their')} required fields, but ${agree(types.length, 'is', 'are')} not eligible for Google's rich result without a real rating or review (${[...new Set(incomplete.flatMap((v) => v.missingOneOf))].join(' or ')})`
+          : `${counted(incomplete.length, 'type')} missing required fields: ${issues.join('; ')}`,
         {
           typesChecked,
           totalMissingRequired,

@@ -3,7 +3,8 @@
  */
 import { onlyRedirects } from '../pages/redirect-pages.js';
 import { withUpperCaseEscapes } from '../rules/url-text.js';
-import type { UrlObservation, DiscoverySource, SitePageInfo, SiteContext, InboundEdge } from '../types.js';
+import type { AuditContext, UrlObservation, DiscoverySource, SitePageInfo, SiteContext, InboundEdge } from '../types.js';
+import { findMissingFiles } from '../site/missing-files.js';
 import type { CrawledPage } from './crawl-types.js';
 import type { CrawlLanding } from './landing.js';
 import type { CrawlScope } from './scope.js';
@@ -141,7 +142,14 @@ export function buildSiteGraph(crawl: CrawledSite): SiteContext {
     ...(unreached.size > 0 && { unreached }),
   };
   // A page counts once, whatever URLs of the crawl lead to it
-  for (const page of crawl.results) if (!page.error && !page.offHost && onlyRedirects({ url: page.url, site })) site.pageCount--;
+  const read: AuditContext[] = [];
+  for (const page of crawl.results) {
+    if (page.error || page.offHost) continue;
+    if (onlyRedirects({ url: page.url, site })) site.pageCount--;
+    else if (!page.notHtml) read.push(page.context);
+  }
+  const missingFiles = findMissingFiles(read);
+  if (missingFiles.size > 0) site.missingFiles = missingFiles;
   return site;
 }
 

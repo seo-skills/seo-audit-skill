@@ -151,6 +151,9 @@ export function calculateCategoryScore(results: RuleResult[]): number {
  *     in which nothing could be measured is left out of the overall score; it
  *     was averaged in as 0. A <header> or <footer> inside <main> is no
  *     landmark of the page, and a crawl compares /de/a with /a for hreflang.
+ *     With a render, a crawl fails a file of the site's own that is missing
+ *     on most of its pages, and perf-asset-cache-policy judges files named by
+ *     a content hash although they are sent with no-cache or must-revalidate.
  *     Otherwise
  *     single pages score as in 10.
  */

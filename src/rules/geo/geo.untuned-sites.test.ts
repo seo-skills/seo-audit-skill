@@ -85,6 +85,12 @@ describe('geo-llms-txt', () => {
     answers.set('https://example.com/llms.txt', { status: 404, contentType: 'text/plain', body: '' });
     expect((await llmsTxtRule.run(link)).message).toContain('answers 404');
   });
+  it('names the one address it asked, not the whole site', async () => {
+    answers.set('https://example.com/llms.txt', { status: 404, contentType: 'text/html', body: '' });
+    const missing = (await llmsTxtRule.run(page('<p>Text</p>'))).message;
+    expect(missing).toContain('No llms.txt at https://example.com/llms.txt (HTTP 404), and the page does not reference one');
+    expect(missing).not.toContain('on the site');
+  });
   it('advises the file, not a link that would lead nowhere', async () => {
     answers.set('https://example.com/llms.txt', { status: 404, contentType: 'text/html', body: '' });
     const { status, details } = await llmsTxtRule.run(page('<p>Text</p>'));

@@ -17,6 +17,15 @@ export interface ImageSizingEntry {
   fit?: 'cover';
 }
 
+/** An image with a place on the page whose file had not come when the page was read: lazy and too far down, mostly */
+export interface NotLoadedImage {
+  /** The file it will load; absent when a srcset or `<picture>` leaves the choice to the browser */
+  src?: string;
+  /** The box held for it, CSS pixels; 0 when nothing says how large it will be */
+  width: number;
+  height: number;
+}
+
 /** What the image-sizing probe reports */
 export interface ImageSizingResult {
   /** Loaded images that are displayed, at most 500 */
@@ -36,6 +45,10 @@ export interface ImageSizingResult {
    * is the image itself.
    */
   loadedNotShownSample?: string[];
+  /** Images on the page that had not loaded, at most 500; absent in older results */
+  notLoaded?: NotLoadedImage[];
+  /** How many there were */
+  notLoadedCount?: number;
   /** Height of the screen the page was laid out on, CSS pixels; absent in older results */
   screenHeight?: number;
 }
@@ -63,7 +76,8 @@ const LAZY_DISTANCE_PX = 1250;
  * Reads every loaded <img>. A displayed one is measured against its box; one
  * that downloaded but has no box, or is hidden, is counted as not shown,
  * unless another <img> shows the same file and would have loaded it by itself.
- * Images not loaded yet (naturalWidth 0) are neither: nothing was spent.
+ * An image still to load is neither: nothing was spent. It is listed apart
+ * with the box held for it, when it has a place on the page.
  */
 export const IMAGE_SIZING_PROBE: RenderProbe = {
   id: 'imageSizing',
@@ -74,12 +88,22 @@ export const IMAGE_SIZING_PROBE: RenderProbe = {
     const hidden = new Set();
     const shown = new Set();
     const copies = new Map();
+    const notLoaded = [];
+    let notLoadedCount = 0;
     for (const img of Array.from(document.images)) {
       const copy = copies.get(img.src) || 0;
       copies.set(img.src, copy + 1);
-      if (!img.naturalWidth || !img.naturalHeight) continue;
+      if (img.complete && (!img.naturalWidth || !img.naturalHeight)) continue;
       const box = img.getBoundingClientRect();
       const style = getComputedStyle(img);
+      if (!img.naturalWidth || !img.naturalHeight) {
+        if (img.getClientRects().length === 0 || style.visibility === 'hidden') continue;
+        notLoadedCount++;
+        if (notLoaded.length >= 500) continue;
+        const chosen = img.srcset || (img.parentElement && img.parentElement.localName === 'picture');
+        notLoaded.push({ ...(!chosen && img.src && { src: img.src }), width: Math.round(box.width), height: Math.round(box.height) });
+        continue;
+      }
       const src = img.currentSrc || img.src;
       if (box.width < 1 || box.height < 1 || style.display === 'none' || style.visibility === 'hidden') {
         if (img.naturalWidth > 2 && img.naturalHeight > 2 && (img.naturalWidth > ${TRACKING_PX} || img.naturalHeight > ${TRACKING_PX})) {
@@ -103,6 +127,6 @@ export const IMAGE_SIZING_PROBE: RenderProbe = {
     }
     const notShown = [...hidden].filter((src) => !shown.has(src));
     const sample = notShown.filter((src) => !/^data:/i.test(src)).slice(0, 10);
-    return { images, loadedNotShown: notShown.length, loadedNotShownSample: sample, screenHeight: window.innerHeight };
+    return { images, loadedNotShown: notShown.length, loadedNotShownSample: sample, notLoaded, notLoadedCount, screenHeight: window.innerHeight };
   })()`,
 };

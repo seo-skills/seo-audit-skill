@@ -275,7 +275,7 @@ audited, with a warning.
 | `perf-http2` | Warned when the page had no `alt-svc` header | Warns only when one origin serves 6 or more of the site's own static files over HTTP/1.1 | None: it warns at most. Most render runs pass it |
 | `perf-minify-css`, `perf-minify-js` | Flagged external files over 2 KB without `.min.` in the URL | Judge external files from their own text: removable comments and whitespace over 10% (scripts) or 5% (stylesheets) of the file, and over 2 KiB of the bytes it took to download | None: the warning moves to the files that are really unminified |
 | `perf-asset-compression` | Not measured for files sent without `content-length` (most files over HTTP/2) | Sizes files by what the browser decoded | None: files that were left unjudged are judged |
-| `perf-asset-cache-policy` | Passed files cacheable for an hour; read `max-age` only | Asks for 30 days; also reads `Expires` (minus `Date`) when there is no `max-age`, and counts an `Expires` that is not an HTTP-date as already expired. Files sent with `no-cache`, `no-store`, `must-revalidate` or `private` are not judged; audio and video files are | None: it warns at most |
+| `perf-asset-cache-policy` | Passed files cacheable for an hour; read `max-age` only | Asks for 30 days; also reads `Expires` (minus `Date`) when there is no `max-age`, and counts an `Expires` that is not an HTTP-date as already expired. Files sent with `no-cache`, `no-store`, `must-revalidate` or `private` are not judged, except files with a content hash in the name sent with `no-cache` or `must-revalidate`; audio and video files are | None: it warns at most |
 
 A crawl renders each page once, at the desktop width, so the phone checks keep
 reading the source there (touch targets: axe's `target-size`), unless you add
@@ -546,7 +546,8 @@ carry the measured LCP element with `measured: true`; the three phone checks car
 their readings with `measured: "phone-width render"`; the `a11y-axe-*` groups carry
 `staticRuleViolations`; the accessibility rules that took axe-core's verdict carry
 `staticCheck` and `staticAgrees`; and `perf-asset-cache-policy` carries
-`optedOutCount`.
+`optedOutCount`, and `hashedRevalidatedCount` when it lists a file with a content hash
+in its name that is checked with the server on every use.
 
 ### Reports too large to parse
 

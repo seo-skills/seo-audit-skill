@@ -72,7 +72,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'perf-page-weight': 'Move inline scripts, styles and embedded data out of the HTML, or split a very long page',
   'perf-js-file-size': 'Move large inline scripts into files the browser can cache. Data a framework sends with the page (React Server Components, React Router loaders) cannot move: pass fewer fields to client components and return fewer from loaders',
   'perf-video-for-animations': 'Replace large animated GIFs with MP4/WebM video for 80-90% smaller file sizes',
-  'perf-asset-cache-policy': 'Set Cache-Control max-age (or an Expires date) of at least 30 days on static assets (CSS, JS, images, fonts, media), a year with immutable for content-hashed URLs; send no-cache for a file that must be checked on every visit',
+  'perf-asset-cache-policy': 'Set Cache-Control max-age (or an Expires date) of at least 30 days on static assets (CSS, JS, images, fonts, media), a year with immutable (max-age=31536000, immutable) for files with a content hash in the name, which need no no-cache or must-revalidate; send no-cache for a file that keeps its name and must be checked on every visit',
   'perf-asset-compression': 'Serve text assets over 2KB (CSS, JS, JSON, SVG) with gzip or Brotli compression',
   'perf-image-encoding': 'Replace BMP/TIFF images with WebP or AVIF; compress images transferred at over 100KB',
   'perf-legacy-javascript': 'Drop legacy polyfills and ES5 transpiler runtimes modern browsers do not need; ship modern syntax',
@@ -287,7 +287,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'js-ssr-check': 'Implement server-side rendering (SSR) or static generation for important content pages',
   'js-console-errors': 'Fix uncaught JavaScript errors; a halted script never writes the content or tags it was responsible for',
   'js-document-write': 'Replace document.write() with DOM manipulation methods; it blocks the HTML parser and harms rendering',
-  'js-failed-requests': 'Fix the requests listed: a script, stylesheet or data request that never loads cannot render its content, and a font that does not load leaves the text in a fallback font',
+  'js-failed-requests': 'Fix the requests listed, first a file of your own that answers 404 on most pages: upload it again, or correct its address in the template or stylesheet they share. A script, stylesheet or data request that never loads cannot render its content, and a font that does not load leaves the text in a fallback font',
 
   // ============ Accessibility (31 rules) ============
   'a11y-aria-labels': 'Add aria-label or visible text to interactive elements for screen readers',

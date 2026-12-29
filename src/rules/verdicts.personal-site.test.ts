@@ -48,6 +48,35 @@ describe('js-failed-requests', () => {
     expect((await refused('https://example.com/g/collect?list=G-ABC123')).status).toBe('fail');
   });
 
+  it('does not take the answer that nobody is signed in for a failure, and lists it apart', async () => {
+    const status = (url: string, code: number, type = 'fetch') => ({ ...failed(url, type, `HTTP ${code}`), statusCode: code });
+    const asks = ['https://example.com/api/app/me', 'https://api.example.com/v1/session', 'https://example.com/api/currentUser', 'https://example.com/auth/user/?fields=name'];
+    const result = await judge(asks.map((url) => status(url, 401)), asks.length);
+    expect(result).toMatchObject({ status: 'pass', details: { failedCount: 0, signedOutCount: 4 } });
+    expect(result.message).toContain('4 requests asked whether a visitor is signed in and were told no (HTTP 401)');
+    for (const real of [
+      status('https://example.com/api/products', 401), // content behind a sign-in
+      status('https://example.com/api/users/12', 401),
+      status('https://example.com/api/readme', 401),
+      status('https://example.com/api/app/me', 403), // refused whoever asks
+      status('https://example.com/api/app/me', 500),
+      status('https://accounts.other.net/me', 401), // not the site's own
+      status('https://example.com/me', 401, 'script'),
+    ]) {
+      expect((await judge([status(asks[0]!, 401), real])).status, real.url).toBe('fail');
+    }
+  });
+
+  it("warns about another site's measuring script the page's own policy refused, and fails any other", async () => {
+    const tag = 'https://cdn.siteanalytics.net/replay.js';
+    const refused = await judge([failed(tag, 'script', 'csp')]);
+    expect(refused).toMatchObject({ status: 'warn', details: { failures: [`script csp: ${tag}`], indexingCriticalCount: 0 } });
+    expect(String(refused.details?.impact)).toContain('Content-Security-Policy');
+    expect((await judge([failed('https://cdn.other.net/library.js', 'script', 'csp')])).status).toBe('fail');
+    expect((await judge([failed('https://analytics.example.com/charts.js', 'script', 'csp')])).status).toBe('fail');
+    expect((await judge([failed(tag, 'script', 'net::ERR_NAME_NOT_RESOLVED')])).status).toBe('fail');
+  });
+
   it('does not hold the site to requests that are not its own, and lists them apart', async () => {
     const status = (url: string, type: string, statusCode: number) => ({ ...failed(url, type, `HTTP ${statusCode}`), statusCode });
     const others = [

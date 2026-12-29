@@ -132,6 +132,19 @@ export interface SiteContext {
    * must not take its place in `pages`, or a link from one of these, for a yes.
    */
   unreached?: ReadonlySet<string>;
+  /**
+   * The site's own static files that do not exist and that most rendered pages
+   * ask for, by the host of the pages. Absent when there are none.
+   */
+  missingFiles?: ReadonlyMap<string, MissingFiles>;
+}
+
+/** Files missing on most of one host's rendered pages */
+export interface MissingFiles {
+  /** Pages of the host the crawl rendered */
+  renderedPages: number;
+  /** Each file's URL, with how many of those pages asked for it */
+  pagesByUrl: ReadonlyMap<string, number>;
 }
 
 /**

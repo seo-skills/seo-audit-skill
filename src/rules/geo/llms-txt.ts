@@ -20,7 +20,8 @@ import { counted } from '../count.js';
  * - Any anchor link pointing to /llms.txt or /.well-known/llms.txt
  *
  * Without a reference it asks for /llms.txt, the path the convention names,
- * once per origin: a file that is there needs no link to be found.
+ * once per origin: a file that is there needs no link to be found. No other
+ * address is tried, and the message names the one that was.
  *
  * Note: This is informational. llms.txt is an emerging standard and is
  * not yet required for good GEO.
@@ -132,7 +133,10 @@ export const llmsTxtRule = defineRule({
 
     return warn(
       'geo-llms-txt',
-      'No llms.txt on the site or referenced by the page - consider adding one for AI discoverability',
+      // Only what was asked: a file under another address is not known of
+      file
+        ? `No llms.txt at ${origin}/llms.txt (${file.status === 200 ? 'an HTML page answers' : `HTTP ${file.status}`}), and the page does not reference one - consider adding one for AI discoverability`
+        : 'The page does not reference an llms.txt - consider adding one for AI discoverability',
       {
         ...details,
         recommendation:

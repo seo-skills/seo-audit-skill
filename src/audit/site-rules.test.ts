@@ -56,6 +56,12 @@ function contextOf(url: string, html: string): AuditContext {
   });
   context.renderedHtml = html;
   context.rendered$ = indexSelections(cheerio.load(html));
+  context.renderDiagnostics = {
+    pageErrors: [],
+    consoleMessages: [],
+    failedRequests: [{ url: new URL('/brand.woff2', url).href, resourceType: 'font', method: 'GET', failure: 'HTTP 404', statusCode: 404 }],
+  };
+  context.probes = { imageSizing: { images: [], notLoaded: [{ src: new URL('/lazy.png', url).href, width: 100, height: 100 }], notLoadedCount: 1 } };
   context.robotsTxt = { url: 'https://example.com/robots.txt', origin: new URL(url).origin, status: 200, outcome: 'ok', content: 'User-agent: *\nDisallow: /private\n' } as AuditContext['robotsTxt'];
   context.robotsTxtStatus = 'ok';
   context.robotsTxtContent = 'User-agent: *\nDisallow: /private\n';

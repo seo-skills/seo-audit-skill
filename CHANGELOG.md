@@ -2551,6 +2551,45 @@ scoring model stays 11.
 - `legal-cookie-consent` names the tracking scripts it found, by host or address without the query
   string, in its message and in `details.trackers`. It also says that it did not check whether they
   set cookies, since some analytics work without any. When it warns is unchanged.
+- `js-failed-requests`: **a file of the site's own that is missing on most of its pages is a
+  fault of the whole site.** A crawl called a font that answered 404 on every page a
+  "non-critical" warning. A stylesheet, script, image or font of the site that answers 404 or
+  410 on more than half of the pages a crawl rendered (five at least) now fails, and the
+  message names the file and counts the pages. Other sites' files, cancelled requests and a
+  file missing on a few pages stay as they were. Of four live sites it changed one: 86 of 88
+  pages went from a warning to a failure, JavaScript Rendering from 97 to 94, and the overall
+  score, 96, did not move.
+- `perf-asset-cache-policy` **judges a file named by a hash of its content.** Sent with
+  `no-cache` or `must-revalidate`, such a file (`app-Bbl3T5xM.js`) was left out as a choice
+  made on purpose, although it can never change under its name. It is now listed when it
+  cannot be reused for 30 days, with a year and `immutable` as the advice. Files without a
+  hash, and files sent with `no-store` or `private`, are left alone as before. On the 28,661
+  file names found in the pages of fourteen live sites no word, date, version or size was
+  taken for a hash.
+- `js-failed-requests`: **"nobody is signed in" is an answer, not a failure.** A script that
+  asks its own site who is visiting (`/api/me`, `/auth/session`) is told 401 in every audit,
+  and the page failed for it. Such an answer is now counted apart. A 403, and a 401 for any
+  other address, still fail: content behind a sign-in is missing for a crawler too.
+- `js-failed-requests`: a measuring tag of another site that the page's own
+  Content-Security-Policy refused is a warning, no longer an indexing-critical failure. It
+  takes both, the refusal and a host named for analytics, metrics or telemetry; any other
+  script the policy refuses still fails.
+- `js-failed-requests` says what each kind of failure costs the page. The impact named a
+  missing script and stylesheet whichever had failed, and said nothing of a refusal by the
+  page's own policy.
+- `images-oversized-delivery` **says how many images it did not judge.** Lazy images the
+  render never scrolled to have not loaded, and a page with 7 of 24 images loaded passed as
+  if all had been checked. A single-page audit now reads the size of the first 20 such files
+  from the start of each, one request a file at most, and judges them; a crawl makes no
+  request and counts them. When no image had loaded the rule is not measured.
+- `images-oversized-delivery` no longer counts an image among those "served at about the size"
+  when it has more pixels than the page needs and the server gave no `Content-Length`. The
+  message says so, and with no other image to judge the rule is not measured.
+- `schema-required-fields`: an app with only its rating and review missing was reported as
+  missing a required field. The message now says that its required fields are there and that
+  it is not eligible for Google's rich result without a real rating or review.
+- `geo-llms-txt` names the one address it asked for, `/llms.txt` at the root, and what that
+  answered, where it said that the site has no llms.txt.
 
 ### Security
 

@@ -633,7 +633,8 @@ before.
 - **The default User-Agent is `SEOmatorBot/9.0 (+…)`**, with the major and minor of
   the release; it was `SEOmatorBot/3.0`. robots.txt groups match as before. Update a
   firewall rule that allows the whole old string.
-- **20 new rules**, all advisory: they are in every report and never move the score.
+- **20 new rules**, all advisory but `social-og-image-reachable`: the advisory ones are
+  in every report and never move the score.
   There are 418 rules in all. [The list](../CHANGELOG.md#new-rules). Those that
   read a render are not measured without one, reason `needs-render`.
 - **The grouped axe rules** (`a11y-axe-*`, advisory) also show rendered violations

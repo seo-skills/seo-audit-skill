@@ -402,7 +402,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
-| `links-broken-internal` | No Broken Internal Links | 1 | fail | Fails on internal links that return 404, 410 or 5xx; not measured when none is broken and some got no answer or refused the check (401, 403) |
+| `links-broken-internal` | No Broken Internal Links | 15 | fail | Fails on internal links that return 404, 410 or 5xx; not measured when none is broken and some got no answer or refused the check (401, 403) |
 | `links-external-valid` | External Links Valid | 1 | warn | Checks external links are accessible |
 | `links-external-redirect` | External Links That Redirect | 2 (advisory) | warn | External links whose address redirects, listed with the URL each ends at |
 | `links-internal-present` | Internal Links Present | 1 | warn | Checks page has internal links |
@@ -1453,7 +1453,7 @@ Validates Open Graph, Twitter Cards, and social sharing metadata.
 | `social-og-description` | Open Graph Description | 1 | warn/fail | `og:description` tag in `<head>` with content. Missing warns (optional on ogp.me), empty fails; declared with `name=` instead of `property=` warns. Not measured on a page with no Open Graph tags |
 | `social-og-image` | Open Graph Image | 1 | warn/fail | `og:image` tag in `<head>` with an absolute http(s) URL. Missing or empty fails; any other URL, or a `name=` declaration, warns. Not measured on a page with no Open Graph tags |
 | `social-og-image-size` | Open Graph Image Size | 1 | warn | Declared `og:image:width` and `og:image:height` match the real size of the fetched image; a mismatch warns |
-| `social-og-image-reachable` | Share Image Loads | 5 (advisory) | warn/fail | Fetches `og:image` and `twitter:image`: unreachable, not an image, over 5 MB or under 600x315 fails; under 1200x630 or off 1.91:1 warns |
+| `social-og-image-reachable` | Share Image Loads | 5 | warn/fail | Fetches `og:image` and `twitter:image`: unreachable, not an image, over 5 MB or under 600x315 fails; under 1200x630 or off 1.91:1 warns |
 | `social-meta-multiple` | Social Meta Declared Once | 2 (advisory) | warn | The same `og:*` or `twitter:*` property declared twice with different values (arrays such as `og:image` excepted) |
 | `social-twitter-attribute` | Twitter Card Markup | 1 (advisory) | warn | `twitter:*` declared with `property=` instead of `name=`, or a `twitter:image` that is not a full http(s) URL |
 | `social-duplicate-og` | Unique Share Title and Description | 3 (advisory) | warn | Crawl: `og:title`, `og:description`, `twitter:title` or `twitter:description` shared with other indexable pages |
@@ -1473,7 +1473,7 @@ Validates Open Graph, Twitter Cards, and social sharing metadata.
 - **Fix:** Set the declared size to the image's real size.
 
 #### social-og-image-reachable
-- **What it checks:** Fetches the first 64 KB of `og:image`, and of `twitter:image` when it names a different image, once per run however many pages share it. Fails when the image does not load (same host: not 200 or 206; another host: gone), is not an image, is an empty file, or is over 5 MB (size from `Content-Length`, or the `Content-Range` total of a 206). Reads the pixel size of PNG, JPEG, GIF and WebP: under 600x315 fails (Facebook then shows a small picture instead of the large card, and takes none under 200x200), under 1200x630 or more than 5% off 1.91:1 warns. A `summary` Twitter card is judged as a square, 144x144 at least. AVIF and SVG sizes are not read; their other checks still apply. When a server answers the range with 206 and something that is not an image, the whole file is asked for once: some send their "not found" page that way, and the finding then says HTTP 404. A server that refuses the request, or no answer, is not measured. Advisory
+- **What it checks:** Fetches the first 64 KB of `og:image`, and of `twitter:image` when it names a different image, once per run however many pages share it. Fails when the image does not load (same host: not 200 or 206; another host: gone), is not an image, is an empty file, or is over 5 MB (size from `Content-Length`, or the `Content-Range` total of a 206). Reads the pixel size of PNG, JPEG, GIF and WebP: under 600x315 fails (Facebook then shows a small picture instead of the large card, and takes none under 200x200), under 1200x630 or more than 5% off 1.91:1 warns. A `summary` Twitter card is judged as a square, 144x144 at least. AVIF and SVG sizes are not read; their other checks still apply. When a server answers the range with 206 and something that is not an image, the whole file is asked for once: some send their "not found" page that way, and the finding then says HTTP 404. A server that refuses the request, or no answer, is not measured
 - **Fix:** Serve a JPEG or PNG of at least 1200x630 and under 5 MB.
 
 #### social-meta-multiple / social-twitter-attribute / social-duplicate-og

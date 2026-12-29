@@ -154,6 +154,8 @@ export function calculateCategoryScore(results: RuleResult[]): number {
  *     With a render, a crawl fails a file of the site's own that is missing
  *     on most of its pages, and perf-asset-cache-policy judges files named by
  *     a content hash although they are sent with no-cache or must-revalidate.
+ *     A share image that does not load is scored, and a broken internal link
+ *     weighs 15, as a broken image does, instead of 1.
  *     Otherwise
  *     single pages score as in 10.
  */

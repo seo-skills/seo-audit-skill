@@ -5,7 +5,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { HostPacing, type PacingOptions } from './host-pacing.js';
 import { CrawlScope } from './scope.js';
-import { HOST_FAILURE_LIMIT, MAX_ADAPTIVE_DELAY_MS } from './crawl-limits.js';
+import { ANSWERS_TO_EASE, HOST_FAILURE_LIMIT, MAX_ADAPTIVE_DELAY_MS } from './crawl-limits.js';
 
 const URL_A = 'https://example.com/a';
 const HOST = 'example.com';
@@ -68,6 +68,46 @@ describe('backing off', () => {
     expect(made.state(HOST).extraDelayMs).toBe(0);
     made.backOff('https://example.com/b', 503, '0', 1);
     expect(made.state(HOST).extraDelayMs).toBe(1_000);
+  });
+});
+
+describe('a 429 to a link check', () => {
+  const pause = (made: HostPacing, status = 429, url = URL_A): void => made.pace.pause(url, Date.now(), status);
+
+  it('leaves a gap between the checks after it, twice as long at each further one', () => {
+    const made = pacing({ backoffBaseMs: 8_000 });
+    expect(made.pace.gapMs(URL_A)).toBe(0);
+    pause(made);
+    expect(made.pace.gapMs(URL_A)).toBe(1_000);
+    pause(made);
+    expect(made.pace.gapMs(URL_A)).toBe(2_000);
+  });
+
+  it('counts refusals of checks under way together once', () => {
+    const made = pacing({ backoffBaseMs: 8_000 });
+    made.pace.pause(URL_A, Date.now() + 5_000, 429);
+    made.pace.pause('https://example.com/b', Date.now() + 5_000, 429);
+    expect(made.pace.gapMs(URL_A)).toBe(1_000);
+  });
+
+  it('is over once enough checks are answered, and later the next time', () => {
+    const made = pacing({ backoffBaseMs: 8_000 });
+    pause(made);
+    for (let n = 1; n < ANSWERS_TO_EASE; n++) made.pace.answered(URL_A);
+    expect(made.pace.gapMs(URL_A)).toBe(1_000);
+    made.pace.answered(URL_A);
+    expect(made.pace.gapMs(URL_A)).toBe(0);
+    pause(made);
+    for (let n = 1; n <= ANSWERS_TO_EASE; n++) made.pace.answered(URL_A);
+    expect(made.pace.gapMs(URL_A)).toBe(1_000);
+  });
+
+  it('is not a 503, which may be about one page, nor a host the crawl does not cover', () => {
+    const made = pacing({ backoffBaseMs: 8_000 });
+    pause(made, 503);
+    pause(made, 429, 'https://elsewhere.test/x');
+    expect(made.pace.gapMs(URL_A)).toBe(0);
+    expect(made.pace.gapMs('https://elsewhere.test/x')).toBe(0);
   });
 });
 

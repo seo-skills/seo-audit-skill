@@ -122,7 +122,9 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // links a stylesheet nobody read, so perf-font-loading no longer says the
   // page has none.
   perf: [94, 13, 2, 0, 19],
-  links: [97, 17, 1, 1, 9],
+  // 97 -> 78: links-broken-internal weighs 15 instead of 1, as a broken image
+  // does, and the fixture has a broken link.
+  links: [78, 17, 1, 1, 9],
   // Not measured 0 -> 1: images-oversized-delivery needs a render. No score moves.
   // 1 -> 2: images-loaded-not-shown (advisory) needs a render too.
   // 59 -> 60, a warning to not measured: images-size reads real byte sizes, and
@@ -164,7 +166,9 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // 63 -> 71: social-og-url-canonical is not applicable without an og:url
   // (social-og-url fails that once), so fails 2 -> 1 and not measured 2 -> 3.
   // 71 -> 75, a warning to not measured: only an article needs share buttons.
-  social: [75, 4, 1, 1, 4],
+  // 75 -> 41, fails 1 -> 2: social-og-image-reachable is scored, and the
+  // fixture's share image does not load.
+  social: [41, 4, 1, 2, 4],
   // 90 -> 100, two warnings to not measured: the fixture is not an article, so
   // eeat-author-byline and eeat-content-dates ask nothing of it.
   // Passes 12 -> 10: eeat-trust-signals and eeat-ymyl-detection became advisory
@@ -188,7 +192,8 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // Passes 8 -> 7: geo-noai-signals became advisory.
   geo: [81, 7, 5, 0, 0],
 };
-const EXPECTED_OVERALL = 93;
+// 93 -> 90 with the two weights above
+const EXPECTED_OVERALL = 90;
 
 describe('scoring baseline', () => {
   beforeEach(() => {

@@ -34,7 +34,8 @@ export const brokenInternalRule = defineRule({
   name: 'No Broken Internal Links',
   description: 'Checks that all internal links return HTTP 200 status codes',
   category: 'links',
-  weight: 1,
+  // As much as a broken image: either way a visitor asks for something that is not there
+  weight: 15,
   run: async (context: AuditContext) => {
     const { links } = context;
     const internalLinks = links.filter((link) => link.isInternal);

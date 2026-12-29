@@ -98,8 +98,13 @@ export interface RequestPace {
   ready(url: string, stop?: AbortSignal): Promise<void>;
   /** Wait for a turn; false when the run's time limit comes first */
   turn(url: string, stop?: AbortSignal): Promise<boolean>;
-  /** The host said to stay away until then (epoch ms) */
-  pause(url: string, until: number): void;
+  /**
+   * The host said to stay away until then (epoch ms). After a 429, `status`,
+   * a crawled host's requests also keep a gap once the pause is over.
+   */
+  pause(url: string, until: number, status?: number): void;
+  /** The host answered; enough answers in a row take that gap off again */
+  answered(url: string): void;
 }
 
 /** What one handshake showed */

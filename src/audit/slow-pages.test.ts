@@ -76,7 +76,7 @@ describe('the second timing', () => {
     const { base } = await serve((_, __, res) => ok(res));
     const urls = new UrlService({ siteUrl: base });
     const turns: string[] = [];
-    urls.pace = { gapMs: () => 0, ready: async () => {}, pause: () => {}, turn: async (url) => (turns.push(url), true) };
+    urls.pace = { gapMs: () => 0, ready: async () => {}, pause: () => {}, answered: () => {}, turn: async (url) => (turns.push(url), true) };
     await timeSlowPagesAgain({ urls }, [slowPage(`${base}/a`), slowPage(`${base}/b`)], every, options);
     expect(turns).toEqual([`${base}/a`, `${base}/b`]);
   });

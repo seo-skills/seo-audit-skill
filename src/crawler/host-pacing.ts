@@ -208,7 +208,12 @@ export class HostPacing {
     state.consecutiveFailures = 0;
     state.consecutiveBackoffs = 0;
     state.unavailableUrls.clear();
-    if (!asked || state.extraDelayMs === 0 || ++state.answersInRow < state.answersToEase) return;
+    if (asked) this.ease(state);
+  }
+
+  /** Count an answer toward taking the added delay off again */
+  private ease(state: HostState): void {
+    if (state.extraDelayMs === 0 || ++state.answersInRow < state.answersToEase) return;
     const base = this.options.backoffBaseMs ?? 5_000;
     // 5 s goes to 2.5, 1.25 and 0.6 s, then to none
     state.extraDelayMs = state.extraDelayMs / 2 < base / 8 ? 0 : state.extraDelayMs / 2;
@@ -271,9 +276,24 @@ export class HostPacing {
    */
   readonly pace: RequestPace = {
     gapMs: (url) => this.restGapMs(this.paceHost(url)),
-    pause: (url, until) => {
-      const state = this.state(this.paceHost(url));
+    pause: (url, until, status) => {
+      const host = this.paceHost(url);
+      const state = this.state(host);
+      const isNewPause = state.pausedUntil <= Date.now();
       state.pausedUntil = Math.max(state.pausedUntil, until);
+      // Checks are short and many: without a gap after the pause they meet the
+      // same limit at once. The gap starts at the last step `ease` leaves
+      if (status !== 429 || !isNewPause || !this.isPaced(host)) return;
+      if (state.eased) state.answersToEase *= 2;
+      const base = this.options.backoffBaseMs ?? 5_000;
+      state.extraDelayMs = Math.min(MAX_ADAPTIVE_DELAY_MS, Math.max(base / 8, state.extraDelayMs * 2));
+      state.answersInRow = 0;
+      state.eased = false;
+    },
+    answered: (url) => {
+      const host = this.paceHost(url);
+      const state = this.hosts.get(host);
+      if (state && this.isPaced(host)) this.ease(state);
     },
     ready: async (url, stop) => {
       const { deadline } = this.options;
@@ -313,6 +333,11 @@ export class HostPacing {
   /** Whose queue a URL waits in: the site's own for its `www.` form, bare name and other scheme */
   private paceHost(url: string): string {
     return this.settledHost !== null && this.scope.isSameSite(url) ? this.settledHost : hostOf(url);
+  }
+
+  /** A host the crawl requested pages of; the others are left alone by `HostPatience` */
+  private isPaced(host: string): boolean {
+    return host === this.settledHost || this.isCrawled(host);
   }
 
   /** The host's Crawl-delay, what its rate limits added, and `per_host_delay_ms` when it was raised */

@@ -82,7 +82,6 @@ export const ogImageReachableRule = defineRule({
   description: 'Fetches og:image and twitter:image and checks they load, are images, are under 5 MB and are large enough',
   category: 'social',
   weight: 5,
-  advisory: true,
   run: async (context: AuditContext) => {
     const images = shareImages(context);
     if (images.length === 0) {

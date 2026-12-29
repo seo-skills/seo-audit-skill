@@ -650,7 +650,10 @@ export class UrlService implements UrlRequester {
       const by = new URL(info.finalUrl).host;
       const refused = info.status === 429 || info.status === 503;
       if (info.status !== 0 && !(refused && by === host)) this.patience.answered(host);
-      if (!refused) return info;
+      if (!refused) {
+        if (info.status !== 0) this.pace?.answered(info.finalUrl);
+        return info;
+      }
 
       const now = Date.now();
       const pausedUntil = this.pausedUntil.get(by) ?? 0;
@@ -666,7 +669,7 @@ export class UrlService implements UrlRequester {
       const until = Math.max(pausedUntil, now + wait);
       this.pausedUntil.set(by, until);
       this.refusals.set(by, info.status);
-      this.pace?.pause(info.finalUrl, until);
+      this.pace?.pause(info.finalUrl, until, info.status);
       this.onRefused?.({ host: by, waitMs: wait, status: info.status });
       if (by !== host) {
         await this.whileAsking(info.finalUrl, () => waitUnlessAborted(until - now, this.options.signal, signal));

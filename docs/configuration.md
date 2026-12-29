@@ -148,6 +148,9 @@ fetch instead of scoring it.
   5 s to none in four steps; the configured delays and `Crawl-delay` always
   stay. A 429 after that raises it again at once, and from then on each step
   down takes twice as many answers.
+  The link, image and rule checks that follow the pages keep a gap too once the
+  crawled host answers one of them 429: 0.6 s, doubled at each further 429, and
+  taken off again in the same way.
 - **A page that never clears** is recorded as rate-limited. It is not scored
   and no rule reports it as broken or missing; it counts against coverage
   instead. If it is the start page, the run stops with error code

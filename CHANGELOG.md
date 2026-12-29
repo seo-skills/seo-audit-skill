@@ -30,7 +30,7 @@ steps during development; only the last step ships.
   and audits the pages only the sitemap lists (on by default).
 - **Fewer false alarms.** Findings from crawls of fifteen live sites were checked
   against the pages themselves, and thresholds against public sources.
-- **20 new rules**, all advisory: 418 rules in all, none removed.
+- **20 new rules**, all but one advisory: 418 rules in all, none removed.
 - **A render measures more**: which element is the LCP and why it is slow, what
   the largest layout shift moved, what the page downloaded, and how a phone
   displays it.
@@ -426,7 +426,8 @@ steps during development; only the last step ships.
 
 #### New rules
 
-All are advisory: reported in every format, never scored.
+All but `social-og-image-reachable` are advisory: reported in every format, never
+scored.
 
 - **`schema-article-missing`**: a blog post, news article, customer story or
   guide without Article, NewsArticle or BlogPosting markup.
@@ -896,6 +897,12 @@ comment cites the page it follows); the verdicts below were wrong and changed.
 `seomator explain`, the dashboard and the desktop app say of notes that will
 never be scored that they are "never counted in the score", instead of "not
 counted yet", which is the wording of a new check waiting to be promoted.
+
+**Two defects count for more.** A page whose share image does not load, or is too
+small, is charged for it: `social-og-image-reachable` is scored, at weight 5. It
+moves the overall score by about one point when every page has the fault. A broken
+internal link weighs as much as a broken image: `links-broken-internal` goes from
+weight 1 to 15.
 
 **One defect costs once.** The rule that scores a defect carries the finding; the
 other is not measured and says "counted under" it:

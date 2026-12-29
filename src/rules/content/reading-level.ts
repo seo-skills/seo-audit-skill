@@ -215,7 +215,7 @@ export const readingLevelRule = defineRule({
         impact:
           'Overly simple content may appear thin or lack substance for competitive topics',
         recommendation:
-          'Consider adding more depth and detail. Use varied sentence structures and include relevant technical terms where appropriate.',
+          'If the page is meant to be this easy to read (instructions, help, a story), leave it. Otherwise check that it covers its subject in enough depth, and join some of the very short sentences.',
       }
     );
   },

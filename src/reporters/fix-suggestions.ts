@@ -110,7 +110,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'links-nofollow-internal': 'Remove rel=nofollow from links to your own pages so crawlers can follow the internal graph',
   'links-weak-inbound': 'Add a followed internal link to this page from a second relevant page; more links from the same page do not count',
   'links-unreachable-pages': 'Link to this group of pages from a page visitors can reach, for example with a language menu made of ordinary links',
-  'links-chrome-inbound': 'Link to this page from body copy, not only from the nav, header, or footer',
+  'links-chrome-inbound': 'Link to this page from the text of a relevant page, not only from a nav, header, or footer',
 
   // ============ Images (14 rules) ============
   'images-alt-present': 'Add descriptive alt text to all images for accessibility and SEO',
@@ -244,7 +244,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
 
   // ============ Content (25 rules) ============
   'content-word-count': 'Expand thin content to at least 300 words for informational pages',
-  'content-reading-level': 'Simplify text for broader audience; aim for 8th grade reading level',
+  'content-reading-level': 'Aim for a score of 60 to 70. Under 50, shorten sentences and use common words; over 80, check that the page says enough, and leave a page that is meant to be easy',
   'content-keyword-stuffing': 'Write naturally; avoid repeating keywords excessively',
   'content-article-links': 'Add relevant internal and external links where an article has too few for its length; where it has too many, remove the least relevant ones',
   'content-broken-html': 'Fix HTML validation errors using W3C validator',
@@ -368,7 +368,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'eeat-affiliate-disclosure': 'Add FTC-compliant disclosure near affiliate content and links',
   'eeat-author-byline': 'Add author attribution with name, bio, and link to author page',
   'eeat-author-expertise': 'Add author credentials, professional social links, and relevant experience',
-  'eeat-citations': 'Link to authoritative sources (.gov, .edu, research papers) to support claims',
+  'eeat-citations': 'Link each claim to the source it rests on: the maker\'s own documentation, a standard, a study, official statistics',
   'eeat-contact-page': 'Link your contact page from this page; if the site has none, add one with email, phone, form, and/or physical address',
   'eeat-content-dates': 'Add datePublished and dateModified to Article schema or use <time> elements',
   'eeat-disclaimers': 'If the page gives medical, financial or legal advice, add the matching disclaimer',

@@ -1,5 +1,6 @@
 import type { Element, Text } from 'domhandler';
 import type { AuditContext } from '../../types.js';
+import { imageSource } from '../../crawler/image-source.js';
 
 /** Text a visitor reads before an image, from the H1 or the top, while it still shares the screen */
 const NEAR_CHARS = 300;
@@ -46,7 +47,11 @@ function isLarge({ attribs }: Element): boolean {
   return width >= MIN_WIDTH && (Number.isNaN(height) || height >= MIN_HEIGHT);
 }
 
+/** The file an image shows, where a lazy loader keeps a placeholder in `src` */
+const fileOf = ($: AuditContext['$'], img: Element): string => imageSource($, img)?.url || (img.attribs['src'] ?? '');
+
 export interface LazyHero {
+  /** The file the image shows, not the placeholder of a lazy loader */
   src: string;
   /** Why the image is on the first screen, to read after "The image" */
   where: string;
@@ -72,13 +77,13 @@ export function lazyHeroInHtml({ $ }: AuditContext): LazyHero | null {
     const hidden = [first, ...($(first).parents().toArray() as Element[])].some(isHidden);
     const tall = isLarge(first) || ($(first).parents().toArray().slice(0, 3) as Element[]).some(isTall);
     if (tall && !hidden && textBefore(body, first).length <= NEAR_CHARS) {
-      return { src: first.attribs['src'] ?? '', where: 'spans the full width at the top of the page' };
+      return { src: fileOf($, first), where: 'spans the full width at the top of the page' };
     }
   }
 
   const large = firstLargeAfterH1($);
   if (large && heroHoldsOtherImages($, large)) return null;
-  return large && isLazy(large) ? { src: large.attribs['src'] ?? '', where: 'is the first large image after the H1' } : null;
+  return large && isLazy(large) ? { src: fileOf($, large), where: 'is the first large image after the H1' } : null;
 }
 
 /**

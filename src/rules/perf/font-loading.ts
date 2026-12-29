@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
-import { agree, counted } from '../count.js';
+import { agree, counted, every } from '../count.js';
 
 /**
  * Font loading thresholds
@@ -52,6 +52,8 @@ interface FontAnalysis {
   googleFontsLinks: GoogleFontsLink[];
   fontFacesWithDisplay: number;
   fontFacesWithoutDisplay: number;
+  /** Faces held in the CSS itself: no file is waited for, so they have no display to set */
+  embeddedFontFaces: number;
   /** Fonts declared: a font split by unicode-range is one, however many files hold it */
   totalFontLinks: number;
   /** The files that hold them */
@@ -69,6 +71,12 @@ function slicedFont(fontFace: string): string | null {
   return [value('font-family'), named[weight] ?? weight, value('font-style') ?? 'normal'].join('|');
 }
 
+/** Whether every address in a face's `src` is a `data:` URI: the font arrives with the CSS that declares it */
+function isEmbedded(fontFace: string): boolean {
+  const urls = [...fontFace.matchAll(/url\s*\(\s*['"]?\s*([^\s'")]+)/gi)].map((match) => match[1]);
+  return urls.length > 0 && urls.every((url) => /^data:/i.test(url));
+}
+
 /**
  * Analyze font loading on the page
  */
@@ -77,6 +85,7 @@ function analyzeFontLoading($: AuditContext['$']): FontAnalysis {
   const googleFontsLinks: GoogleFontsLink[] = [];
   let fontFacesWithDisplay = 0;
   let fontFacesWithoutDisplay = 0;
+  let embeddedFontFaces = 0;
 
   // Check for preloaded fonts
   $('link[rel="preload"][as="font"]').each((_, el) => {
@@ -101,7 +110,9 @@ function analyzeFontLoading($: AuditContext['$']): FontAnalysis {
     // Count @font-face declarations
     const fontFaceMatches = content.match(/@font-face\s*\{[^}]*\}/g) || [];
     for (const fontFace of fontFaceMatches) {
-      if (/font-display\s*:\s*(swap|optional|fallback|block)/i.test(fontFace)) {
+      if (isEmbedded(fontFace)) {
+        embeddedFontFaces++;
+      } else if (/font-display\s*:\s*(swap|optional|fallback|block)/i.test(fontFace)) {
         fontFacesWithDisplay++;
       } else {
         fontFacesWithoutDisplay++;
@@ -155,6 +166,7 @@ function analyzeFontLoading($: AuditContext['$']): FontAnalysis {
     googleFontsLinks,
     fontFacesWithDisplay,
     fontFacesWithoutDisplay,
+    embeddedFontFaces,
     totalFontLinks,
     fontFileCount,
     hasAnyOptimization,
@@ -172,7 +184,8 @@ function analyzeFontLoading($: AuditContext['$']): FontAnalysis {
  * - Add &display=swap to Google Fonts URLs (icon fonts excepted)
  *
  * More than 6 fonts warn. The slices of one font, split by `unicode-range`,
- * count as one.
+ * count as one. A font embedded as a `data:` URI is not waited for, so its face
+ * is asked for no `font-display`; what it weighs is `perf-page-weight`'s.
  *
  * Fonts declared in an external stylesheet are not in the HTML. A render lists
  * the files the page loaded, a Google Fonts stylesheet another one imports
@@ -204,7 +217,14 @@ export const fontLoadingRule = defineRule({
       analysis.preloadedFonts.length === 0 &&
       analysis.totalFontLinks === 0
     ) {
-      const none = { preloadedFonts: [], googleFontsLinks: [], fontFacesWithDisplay: 0, fontFacesWithoutDisplay: 0 };
+      const embedded = analysis.embeddedFontFaces;
+      const none = {
+        preloadedFonts: [],
+        googleFontsLinks: [],
+        fontFacesWithDisplay: 0,
+        fontFacesWithoutDisplay: 0,
+        ...(embedded > 0 && { embeddedFontFaces: embedded }),
+      };
       if (imported.length > 0) {
         return warn('perf-font-loading', `Font loading could be improved: ${importedIssue}`, { ...none, importedWithoutDisplay: imported.slice(0, 5) });
       }
@@ -220,10 +240,13 @@ export const fontLoadingRule = defineRule({
       if (!loaded && stylesheets > 0) {
         return notMeasured(
           'perf-font-loading',
-          `The HTML declares no fonts; whether its ${counted(stylesheets, 'external stylesheet')} ${agree(stylesheets, 'loads', 'load')} any takes a browser render to see`,
+          `${embedded > 0 ? `The HTML declares no font file, only ${counted(embedded, 'font')} embedded in its CSS` : 'The HTML declares no fonts'}; whether its ${counted(stylesheets, 'external stylesheet')} ${agree(stylesheets, 'loads', 'load')} any takes a browser render to see`,
           { ...none, externalStylesheets: stylesheets },
           'needs-render'
         );
+      }
+      if (embedded > 0) {
+        return pass('perf-font-loading', `${every(embedded, 'font')} declared ${agree(embedded, 'is', 'are')} embedded in the CSS, so no text waits for a font file`, none);
       }
       return pass('perf-font-loading', 'No custom fonts detected', none);
     }
@@ -272,6 +295,7 @@ export const fontLoadingRule = defineRule({
       googleFontsLinks: analysis.googleFontsLinks.slice(0, 5),
       fontFacesWithDisplay: analysis.fontFacesWithDisplay,
       fontFacesWithoutDisplay: analysis.fontFacesWithoutDisplay,
+      ...(analysis.embeddedFontFaces > 0 && { embeddedFontFaces: analysis.embeddedFontFaces }),
       totalFontLinks: analysis.totalFontLinks,
       fontFileCount: analysis.fontFileCount,
     };

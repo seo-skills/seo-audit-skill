@@ -5,7 +5,7 @@
 import * as cheerio from 'cheerio';
 import { describe, expect, it } from 'vitest';
 import type { AuditContext, InboundEdge, RuleResult } from '../../types.js';
-import type { UrlInfo } from '../../crawler/url-service.js';
+import type { UrlInfo } from '../../net/url-service.js';
 import { createAuditContext } from '../../crawler/fetcher.js';
 import { createTestSite } from '../../testing/test-context.js';
 import { externalCountRule } from './external-count.js';

@@ -2510,6 +2510,14 @@ scoring model stays 11.
 - `links-nofollow-appropriate` knew paid links by English labels alone. It reads "Sponsorlu
   bağlantı", "Reklam:", "Anzeige:", "Gesponsert", "Sponsorisé", "Patrocinado" and "Sponsorizzato"
   as well.
+- `perf-font-loading` asked for `font-display` on a font embedded in the CSS as a `data:` URI,
+  which no text waits for: 68 of 68 pages of one live shop. It counts such fonts apart; a face
+  that names a file too, or a real font beside it, is judged as before.
+- `perf-page-weight` estimated the compressed size of a page whose response said it. It takes
+  the `Content-Length` of a compressed response first, and says that it is no estimate; 21 of 68
+  pages of one site were warned of for the 7-11% the estimate was over. The limits are the same.
+- `perf-lazy-above-fold` named the placeholder of a lazy loader ("loading.gif"). It names the
+  image that is shown.
 
 ### Security
 

@@ -22,18 +22,28 @@ function formatBytes(bytes: number): string {
 }
 
 /**
- * The Brotli level of the estimate. Servers that compress each answer as it is
- * sent use a low one; on live pages this came within 1% of what was sent.
+ * The Brotli level of the estimate, for a response that does not say its size.
+ * Servers that compress each answer as it is sent use a low one. What was sent
+ * is often within 1% of this, and up to 11% smaller where a CDN compresses harder.
  */
 const BROTLI_LEVEL = 3;
 
-type Method = 'measured' | 'brotli' | 'gzip';
+type Method = 'measured' | 'content-length' | 'brotli' | 'gzip';
 
-/** How the size was come by, to read in the message */
-const ESTIMATED_BY: Record<Exclude<Method, 'measured'>, string> = {
+/** How an estimated size was come by, to read in the message; a size the server or the render gave has none */
+const ESTIMATED_BY: Partial<Record<Method, string>> = {
   brotli: 'with Brotli here, as the server does',
   gzip: 'gzipped here',
 };
+
+/** The size a compressed response gave in `Content-Length`; undefined without one, or for one no compression explains */
+function sentLength({ headers, html }: AuditContext): number | undefined {
+  const codings = (headers['content-encoding'] ?? '').toLowerCase().split(',').map((coding) => coding.trim());
+  if (!codings.some((coding) => /^(?:x-)?gzip$|^(?:br|zstd|deflate)$/.test(coding))) return undefined;
+  const written = (headers['content-length'] ?? '').trim();
+  const length = /^\d+$/.test(written) ? Number(written) : 0;
+  return length > 0 && length < Buffer.byteLength(html, 'utf8') ? length : undefined;
+}
 
 /** Whether the response came compressed with Brotli */
 const sentAsBrotli = ({ headers }: AuditContext): boolean =>
@@ -42,13 +52,15 @@ const sentAsBrotli = ({ headers }: AuditContext): boolean =>
 /**
  * What the HTML weighs compressed, which is what a visitor downloads: the
  * render's own reading when it received the document compressed, else the
- * HTML compressed here, with Brotli when the server answered with it and with
+ * `Content-Length` of a compressed response, else the HTML compressed here, with Brotli when the server answered with it and with
  * gzip otherwise. A server that sends it uncompressed is
  * `perf-text-compression`'s finding and is not charged here again.
  */
 function transferSize(context: AuditContext): { bytes: number; method: Method } {
   const { transferBytes, decodedBytes } = context.resourceLedger?.document ?? {};
   if (transferBytes && decodedBytes && transferBytes < decodedBytes) return { bytes: transferBytes, method: 'measured' };
+  const sent = sentLength(context);
+  if (sent !== undefined) return { bytes: sent, method: 'content-length' };
   if (sentAsBrotli(context)) {
     const params = { [constants.BROTLI_PARAM_QUALITY]: BROTLI_LEVEL };
     return { bytes: brotliCompressSync(context.html, { params }).length, method: 'brotli' };
@@ -76,6 +88,7 @@ export const pageWeightRule = defineRule({
     const { $, html } = context;
     const htmlBytes = Buffer.byteLength(html, 'utf8');
     const transfer = transferSize(context);
+    const estimatedBy = ESTIMATED_BY[transfer.method];
 
     // Count external resource references for informational purposes
     const externalScripts = $('script[src]').length;
@@ -87,7 +100,7 @@ export const pageWeightRule = defineRule({
       htmlSize: formatBytes(htmlBytes),
       transferBytes: transfer.bytes,
       transferSize: formatBytes(transfer.bytes),
-      transferMeasured: transfer.method === 'measured',
+      transferMeasured: estimatedBy === undefined,
       transferMethod: transfer.method,
       externalScripts,
       externalStylesheets,
@@ -97,9 +110,9 @@ export const pageWeightRule = defineRule({
         warning: formatBytes(THRESHOLDS.warning),
       },
     };
-    const size = transfer.method === 'measured'
+    const size = estimatedBy === undefined
       ? `HTML document is ${formatBytes(transfer.bytes)} compressed, ${formatBytes(htmlBytes)} uncompressed`
-      : `HTML document is an estimated ${formatBytes(transfer.bytes)} compressed (${ESTIMATED_BY[transfer.method]}, not measured on the network), ${formatBytes(htmlBytes)} uncompressed`;
+      : `HTML document is an estimated ${formatBytes(transfer.bytes)} compressed (${estimatedBy}, not measured on the network), ${formatBytes(htmlBytes)} uncompressed`;
 
     if (transfer.bytes > THRESHOLDS.warning) {
       return fail(

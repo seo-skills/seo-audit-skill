@@ -314,7 +314,7 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Bundle stylesheets, and move large inline scripts and styles into external files that browsers can cache. For page data, pass fewer fields to client components and return fewer from loaders
 
 #### perf-font-loading
-- **What it checks:** `@font-face` rules without `font-display`, Google Fonts stylesheets without a `display` value, font files with no preload, and more than 6 fonts. A font split into files by `unicode-range` counts once for each family, weight and style, because a browser fetches only the files whose characters the page uses; `fontFileCount` in the details counts the files. A `preconnect` to the Google Fonts hosts loads no font and is not judged.
+- **What it checks:** `@font-face` rules without `font-display`, Google Fonts stylesheets without a `display` value, font files with no preload, and more than 6 fonts. A font split into files by `unicode-range` counts once for each family, weight and style, because a browser fetches only the files whose characters the page uses; `fontFileCount` in the details counts the files. A `preconnect` to the Google Fonts hosts loads no font and is not judged, and neither is a font embedded in the CSS as a `data:` URI (`embeddedFontFaces`): no text waits for it.
 - **Fix:** Add `font-display: swap`, preload critical fonts, add `&display=swap` to Google Fonts
 
 #### perf-render-blocking
@@ -381,7 +381,7 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Enable HTTP/2 or HTTP/3 on the server or CDN that serves the origins named
 
 #### perf-page-weight
-- **Thresholds:** the HTML document alone, compressed: over 100KB warns, over 300KB fails. The size is what the render received, or the HTML compressed by the audit when there was no render: with Brotli when the response came as `br`, else with gzip. The message says which, and `transferMethod` in the details. The uncompressed size is reported and not judged: `htmlval-size-limit` holds it to what Googlebot reads, and `perf-dom-size` judges how much there is to parse. A server that sends the HTML uncompressed is `perf-text-compression`'s finding. Images, scripts and stylesheets are counted in the details but not weighed.
+- **Thresholds:** the HTML document alone, compressed: over 100KB warns, over 300KB fails. The size is what the render received; without a render, the `Content-Length` of a compressed response; and for a response that gives none, the HTML compressed by the audit: with Brotli when the response came as `br`, else with gzip. The message says which, and `transferMethod` in the details. The uncompressed size is reported and not judged: `htmlval-size-limit` holds it to what Googlebot reads, and `perf-dom-size` judges how much there is to parse. A server that sends the HTML uncompressed is `perf-text-compression`'s finding. Images, scripts and stylesheets are counted in the details but not weighed.
 - **Fix:** Move inline scripts, styles and embedded data out of the HTML, or split very long pages
 
 #### perf-video-for-animations

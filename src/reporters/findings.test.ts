@@ -144,7 +144,7 @@ describe('llm report', () => {
   });
 });
 
-describe('what the score counts comes first', () => {
+describe('failures come first, and in each status what the score counts', () => {
   const advisory = (r: RuleResult): RuleResult => ({ ...r, advisory: true });
   // perf-render-blocking weighs far more than perf-font-loading
   const result = crawl([
@@ -154,16 +154,16 @@ describe('what the score counts comes first', () => {
     res('perf-asset-size', PAGES[0]),
     { ...res('perf-lcp-hints', PAGES[0], 'not-measured'), weight: 0 },
   ]);
-  const ORDER = ['perf-asset-size', 'perf-font-loading', 'perf-render-blocking', 'perf-dom-size'];
+  const ORDER = ['perf-asset-size', 'perf-render-blocking', 'perf-font-loading', 'perf-dom-size'];
 
-  it('puts an advisory failure below a scored warning, and a check that took no reading last', () => {
+  it('puts an advisory failure between the scored failures and the scored warnings, and a check that took no reading last', () => {
     expect(collectFindings(result).map((f) => f.ruleId)).toEqual([...ORDER, 'perf-lcp-hints']);
   });
 
-  it('in the agent report and within each section of the markdown report', () => {
+  it('in the agent report and in the markdown report', () => {
     expect([...renderLlmReport(result).matchAll(/<issue [^>]*rule="([^"]+)"/g)].map((m) => m[1])).toEqual(ORDER);
     const headings = [...renderMarkdownReport(result).matchAll(/^### (.+)$/gm)].map((m) => m[1].replace(/\\/g, ''));
-    expect(headings).toEqual(['perf-asset-size', 'perf-render-blocking', 'perf-font-loading', 'perf-dom-size']);
+    expect(headings).toEqual(ORDER);
   });
 });
 

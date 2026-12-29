@@ -4,7 +4,7 @@
  * Produces token-efficient XML output designed for AI agent consumption.
  * Features:
  * - 40-70% smaller than JSON output
- * - Issues sorted by severity (critical first), what the score counts before advisory findings
+ * - Issues sorted by severity (critical first), and in each what the score counts before advisory findings
  * - Actionable fix suggestions included
  * - One element per line, so grep, sed and a line-limited file reader work on it
  * - Clean stdout for piping to Claude/LLMs

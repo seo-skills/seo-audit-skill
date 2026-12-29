@@ -132,11 +132,12 @@ describe('a deeply nested result', () => {
     expect(() => capture(report('schema', [finding]))).not.toThrow();
   });
 
-  it('puts an advisory failure below a scored warning', () => {
+  it('puts an advisory failure between the scored failures and the scored warnings', () => {
+    const advisory = (result: RuleResult): RuleResult => ({ ...result, advisory: true });
     const out = capture(
-      report('perf', [{ ...rule('perf-render-blocking', 'fail', 20), advisory: true }, rule('perf-font-display', 'warn')])
+      report('perf', [advisory(rule('perf-lcp-hints', 'warn')), rule('perf-dom-size', 'warn'), advisory(rule('perf-render-blocking', 'fail')), rule('perf-font-display', 'fail')])
     );
-    expect(out.indexOf('perf-font-display')).toBeLessThan(out.indexOf('perf-render-blocking'));
+    expect([...out.matchAll(/^ {2}(perf-\S+) /gm)].map((m) => m[1])).toEqual(['perf-font-display', 'perf-render-blocking', 'perf-dom-size', 'perf-lcp-hints']);
   });
 
   const on = (page: string, result: RuleResult): RuleResult => ({ ...result, details: { pageUrl: `https://example.com/${page}` } });

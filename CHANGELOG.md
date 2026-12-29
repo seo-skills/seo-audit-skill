@@ -3301,10 +3301,9 @@ scoring model stays 11.
   `advisory` on `<issues>`).
 - **"Most important first" opened with findings that are worth no points.** The Markdown and agent
   reports and the terminal ranked by failure or warning, then by impact, and never asked whether the
-  rule is advisory, so an advisory failure stood above every scored warning: up to five of the first
-  ten entries on nine recorded crawls. What the score counts now comes first, failures before
-  warnings, and what advisory rules found comes after it, in the same order. Scores, severities and
-  counts are as they were. The HTML report and the dashboard already ranked by score points.
+  rule is advisory: up to five of the first ten entries on nine recorded crawls were. A failure still
+  comes before a warning, and among failures, and again among warnings, what the score counts now
+  comes before what advisory rules found. Scores, severities and counts are as they were. The HTML report and the dashboard already ranked by score points.
 - **One problem was many entries when each page named something else**: an address, an ID, a
   selector, a title. One crawl of 358 pages had 553 failures and warnings in its Markdown report,
   236 of them one cache setting, and the agent report's 150 places went to repeats while 403 were

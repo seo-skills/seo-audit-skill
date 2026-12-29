@@ -148,16 +148,16 @@ export function wordingNote(pageCount: number, others: Wording[] | undefined): s
 /**
  * Where a finding stands before its impact is asked.
  *
- * What the score counts comes first, and what an advisory rule reports after
- * all of it: "most important first" cannot open with something worth no points.
- * A failure outranks a warning within each of the two, whatever its weight, and
- * not across them: an advisory failure is below a scored warning. A check that
- * took no reading is last.
+ * A failure outranks a warning, whatever its weight and whether or not the score
+ * counts it. Among failures, and again among warnings, what the score counts
+ * comes first: "most important first" does not open with something worth no
+ * points, and a share image that is gone, which is advisory, is not below every
+ * scored warning. A check that took no reading is last.
  */
 export function reportRank({ status, advisory }: Pick<Finding, 'status' | 'advisory'>): number {
   if (status === 'not-measured') return 4;
   if (status === 'pass') return 5;
-  return (advisory ? 2 : 0) + (status === 'fail' ? 0 : 1);
+  return (status === 'fail' ? 0 : 2) + (advisory ? 1 : 0);
 }
 
 /** " (18 failed, 21 with a warning)" when a finding's pages did not all end the same way; else nothing */

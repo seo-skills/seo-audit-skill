@@ -14,6 +14,8 @@ function parseDirectives(header: string): Map<string, string[]> {
   return directives;
 }
 
+const REPORT_ONLY = 'The Content-Security-Policy is report-only, so it stops no script';
+
 /** Addresses of script-src a message names */
 const MAX_NAMED = 3;
 
@@ -23,6 +25,10 @@ const MAX_NAMED = 3;
  * Separate from `security-csp`, which only asks whether a policy exists. A CSP
  * carrying 'unsafe-inline' without a nonce, or a wildcard script source, blocks
  * nothing in practice — presence alone is not protection.
+ *
+ * A policy sent as Content-Security-Policy-Report-Only alone blocks nothing
+ * whatever it says (MDN). It is graded as what it would do once enforced, and
+ * every message says so; that it is not enforced is security-csp's finding.
  */
 export const cspXssRule = defineRule({
   id: 'security-csp-xss',
@@ -98,9 +104,10 @@ export const cspXssRule = defineRule({
       advisory.push("no base-uri directive (a <base> injection can redirect relative scripts)");
     }
 
+    const reportOnly = !headers['content-security-policy'];
     const details = {
       url,
-      reportOnly: !headers['content-security-policy'],
+      reportOnly,
       scriptSrc,
       critical,
       advisory,
@@ -109,7 +116,7 @@ export const cspXssRule = defineRule({
     if (critical.length > 0) {
       return fail(
         'security-csp-xss',
-        `Content-Security-Policy does not effectively restrict scripts: ${critical.join('; ')}`,
+        `${reportOnly ? `${REPORT_ONLY}, and enforced as it is it would not effectively restrict them` : 'Content-Security-Policy does not effectively restrict scripts'}: ${critical.join('; ')}`,
         details
       );
     }
@@ -117,14 +124,14 @@ export const cspXssRule = defineRule({
     if (advisory.length > 0) {
       return warn(
         'security-csp-xss',
-        `Content-Security-Policy restricts scripts but could be tightened: ${advisory.join('; ')}`,
+        `${reportOnly ? `${REPORT_ONLY}; tighten it before you enforce it` : 'Content-Security-Policy restricts scripts but could be tightened'}: ${advisory.join('; ')}`,
         details
       );
     }
 
     return pass(
       'security-csp-xss',
-      'Content-Security-Policy meaningfully restricts script execution',
+      reportOnly ? `${REPORT_ONLY}; enforced as it is, it would meaningfully restrict them` : 'Content-Security-Policy meaningfully restricts script execution',
       details
     );
   },

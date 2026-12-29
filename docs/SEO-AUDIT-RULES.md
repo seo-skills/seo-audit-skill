@@ -685,7 +685,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Send `Cross-Origin-Opener-Policy: same-origin`.
 
 #### security-csp-xss
-- **Note:** Not measured when the response has no Content-Security-Policy, or one with neither `script-src` nor `default-src` (`frame-ancestors` alone, say); `security-csp` reports the missing policy or directives. `'unsafe-inline'` without a nonce or hash, `*`, `http:`, `https:` and `data:` in `script-src` fail: `<script src="data:…">` carries its code in the address. A list of hosts in `script-src` warns, with or without a nonce: most such lists can be bypassed (Lighthouse). Beside `'strict-dynamic'` hosts and `https:` are fallbacks that current browsers ignore, and are not judged.
+- **Note:** Not measured when the response has no Content-Security-Policy, or one with neither `script-src` nor `default-src` (`frame-ancestors` alone, say); `security-csp` reports the missing policy or directives. `'unsafe-inline'` without a nonce or hash, `*`, `http:`, `https:` and `data:` in `script-src` fail: `<script src="data:…">` carries its code in the address. A list of hosts in `script-src` warns, with or without a nonce: most such lists can be bypassed (Lighthouse). Beside `'strict-dynamic'` hosts and `https:` are fallbacks that current browsers ignore, and are not judged. A policy sent only as `Content-Security-Policy-Report-Only` stops no script: it is graded as what it would do once enforced, and the message says so (`reportOnly`).
 - **Fix:** Drop `'unsafe-inline'`/`'unsafe-eval'` or pair them with a nonce or hash; set `object-src 'none'` and `base-uri 'none'`.
 
 #### security-info-disclosure

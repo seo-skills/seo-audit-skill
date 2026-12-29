@@ -2781,6 +2781,8 @@ scoring model stays 11.
 - `js-failed-requests` knows `/customer/profile`, and the same for a user, an account or a member,
   as a question whether the visitor is signed in, and does not fail a page for its 401 (50 pages of
   one recorded site).
+- `security-csp-xss` says that a report-only policy stops no script. It said such a policy
+  "restricts scripts" (58 pages of one recorded site). The grade is unchanged.
 
 ### Security
 

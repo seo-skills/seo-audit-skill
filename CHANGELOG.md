@@ -2491,6 +2491,11 @@ scoring model stays 11.
 - `content-broken-html` does not say an image has no source when a script binds one (`:src`,
   `v-bind:src`, `[src]`, `ng-src`). On 100 recorded pages one wrong item leaves the list.
 - `content-article-links` advises adding links or removing them, whichever the page needs.
+- `images-background-seo` counts files: one loading picture behind thirty products is one
+  background image (`elementCount` has the number of elements).
+- `images-filename-quality` accepts a screenshot whose name says what it shows
+  (`screenshot-editor.png`) and does not judge an address that ends without a file name (11
+  recorded pages). The names a phone or a Mac gives a screenshot are still reported.
 
 ### Security
 

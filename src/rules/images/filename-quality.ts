@@ -17,7 +17,8 @@ const BAD_FILENAME_PATTERNS = [
   /^DCIM[_-]?\d+/i, // DCIM folder naming
   /^image\d*\.(jpg|png|gif|webp|avif)/i, // image.jpg, image1.jpg
   /^photo\d*\.(jpg|png|gif|webp|avif)/i, // photo.jpg
-  /^screenshot[_-]?\d*/i, // screenshot, screenshot_1
+  /^screenshot[_-]?\d*(?:\.\w+)?$/i, // screenshot, screenshot_1, not screenshot-editor.png
+  /^screenshot[\s_-]+\d{4}-?\d\d-?\d\d[\s_-]+(?:at[\s_-]+)?\d/i, // the date and time macOS and Android write, whatever follows them
   /^untitled/i, // untitled
   /^unnamed/i, // unnamed
   NUMBER_NAME,
@@ -34,7 +35,7 @@ const GENERIC_WORDS = new Set([
 /** Layer names a design tool numbers by itself; without the number one can be a real name (a photo frame) */
 const LAYER_WORDS = new Set(['frame', 'group', 'rectangle', 'vector', 'layer', 'artboard']);
 /** Words that add nothing beside one of those: "Screenshot 2025-05-29 at 16.19.png", "Adsız tasarım (3)" */
-const EMPTY_WORDS = new Set(['at', 'um', 'copy', 'kopya', 'kopyası', 'kopie', 'screen', 'shot', 'ekran', 'tasarım', 'tasarim', 'design', 'png', 'jpg', 'jpeg', 'webp']);
+const EMPTY_WORDS = new Set(['at', 'am', 'pm', 'from', 'um', 'copy', 'kopya', 'kopyası', 'kopie', 'screen', 'shot', 'ekran', 'tasarım', 'tasarim', 'design', 'png', 'jpg', 'jpeg', 'webp']);
 
 const FILE_TYPE = /\.(?:jpe?g|png|gif|webp|avif|svg|bmp|tiff?|heic)$/i;
 /** An id a CMS puts before the uploaded name: "65ea489808fe9df99e9c2511_image 42.avif" */
@@ -75,10 +76,6 @@ function describesAfterNumber(filename: string): boolean {
 function hasDescriptiveFilename(
   filename: string
 ): { isGood: boolean; issue?: string } {
-  if (!filename) {
-    return { isGood: false, issue: 'Empty filename' };
-  }
-
   for (const pattern of BAD_FILENAME_PATTERNS) {
     if (pattern.test(filename) && !describesAfterNumber(filename)) {
       return { isGood: false, issue: 'Non-descriptive filename pattern' };
@@ -172,9 +169,11 @@ export const filenameQualityRule = defineRule({
         elsewhere.add(file);
         continue;
       }
+      const filename = imageFileName(img.src);
+      // An address that ends in "/" has no file name to judge
+      if (!filename) continue;
       const src = files.get(file) ?? img.src;
       files.set(file, src);
-      const filename = imageFileName(img.src);
       const { isGood, issue } = hasDescriptiveFilename(filename);
 
       if (!isGood && issue) {
@@ -186,6 +185,9 @@ export const filenameQualityRule = defineRule({
     const hosts = hostsOf(elsewhere);
     const leftOut = elsewhere.size > 0 ? `; ${notJudged(elsewhere, hosts)}` : '';
     const others = { ...(elsewhere.size > 0 && { otherDomainFiles: elsewhere.size, otherDomainHosts: hosts.slice(0, LISTED) }) };
+    if (files.size === 0 && elsewhere.size === 0) {
+      return notMeasured('images-filename-quality', 'No image address on the page ends in a file name', { totalImages: images.length, totalFiles: 0 }, 'not-applicable');
+    }
     if (files.size === 0) {
       return notMeasured(
         'images-filename-quality',

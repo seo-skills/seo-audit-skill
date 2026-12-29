@@ -2,6 +2,7 @@ import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { laidOutWiderThanScreen, type ContentWidth } from '../../render/phone-layout.js';
 import { agree, counted } from '../count.js';
+import { isDrawn } from '../images/css-box.js';
 import { hasNoBox, isClippedAway } from './markup.js';
 
 interface ScrollIssue {
@@ -34,7 +35,8 @@ const property = (style: string, name: string): string | undefined =>
  * Without a render the rule can only read what the HTML itself fixes: an
  * inline `width` in pixels wider than a phone, or a wide `width` attribute on
  * a table, with no `max-width` and no inline scrolling or clipping around it.
- * An element with no box on a phone (`hidden xl:grid`) is left out, and so is
+ * An element with no box on a phone (`hidden xl:grid`, or a rule of the page's
+ * own `<style>`) is left out, and so is
  * one an inline `clip-path` cuts away entirely.
  * It warns at most, because a stylesheet it cannot read may still hold the
  * element in. An image, video or iframe is judged only on a page with no
@@ -94,6 +96,9 @@ export const horizontalScrollRule = defineRule({
       const takesWidth = isMedia || tag === 'table' || tag === 'td' || tag === 'th';
       const width = inline ? parseFloat(inline[1]) : takesWidth && attribute ? parseInt(attribute[1], 10) : 0;
       if (width <= PHONE_WIDTH || hasNoBox($, el)) return;
+
+      // The page's own <style> takes it off a phone: the wide drawing of a pair, say
+      if ([el, ...$el.parents().toArray()].some((node) => isDrawn($, node, 'phone') !== true)) return;
 
       // Something around it scrolls or clips, or it was counted already
       const held = $el.parents().toArray().some((parent) => {

@@ -2631,6 +2631,54 @@ scoring model stays 11.
 - `social-og-url-canonical` resolves a relative `og:url` as it does a relative canonical; two equal
   addresses were called different.
 - `geo-pay-per-crawl` accepts the `Payment-Required` header of an x402 answer as payment terms.
+- **The page's own text leaves out what is closed when the page opens**: a closed `<dialog>`,
+  a `popover`, a hidden window, banner or form, a cookie notice, a template under `v-cloak`
+  that no script has drawn, and the menu before the title of a page without `<main>`. They
+  were counted as content, and their headings as the page's. On 14 recorded sites 91 pages
+  are no longer told their headings repeat, 62 that a heading level is skipped, 97 that a
+  template shows and 97 that text is hidden. `content-word-count` now warns on 31 pages and
+  fails 361 that such text had lifted over its limits; 348 of those are lists on one site
+  whose closed filter window held 66 to 68 words. `a11y-form-labels` still counts these
+  fields in its total and asks no label of them (19 failures are warnings).
+- `content-title-pixel-width` and `content-description-pixel-width` measure Arabic and Hebrew
+  by the width of their own letters, which are narrower than the average they were given.
+  On an Arabic site 34 titles and 18 descriptions were reported as too long, or as worse than
+  they are.
+- `a11y-table-headers` and `a11y-table-caption` leave out a table that lays out navigation
+  (previous, up, next). It was asked for headers and a caption on 22 recorded pages.
+- `a11y-axe-frames` and `a11y-axe-media` report two frames with one title, and audio that
+  plays by itself with no way to stop it. axe-core files both under "needs review", which was
+  never read, so the two groups passed such pages. They warn, and never fail for it.
+- `<style media="screen,print">` and an `@media` list are read as the screen's rules. They were
+  taken for a condition that may not hold, so sizes and `display: none` in them were not seen.
+  `mobile-horizontal-scroll` leaves out an element the page does not draw on a phone (2
+  recorded pages), and `images-dimensions` the fallback image inside a `<video>`, `<audio>` or
+  `<object>`.
+- Seven accessibility rules read more of what the page says. `a11y-aria-hidden-focusable`
+  leaves a window that a dialog script opens (`data-a11y-dialog-hide`, `data-micromodal-close`)
+  to a render (68 false failures). `a11y-skip-link` accepts a link to an `<h1>` in the header,
+  past the menu (9 pages). `a11y-label-name-mismatch` does not take a counter in its own element
+  for part of the label (100 pages). `a11y-color-contrast` knows WordPress's background classes
+  (23 pages). `a11y-aria-valid` knows the roles `comment`, `mark` and `suggestion` (3 pages).
+  `a11y-svg-img-alt` asks no name of a drawing inside an `aria-hidden` box, and
+  `a11y-presentation-role-conflict` now sees elements that take focus without a `tabindex`.
+- `content-meta-in-body` warns, and says to delete the copies, when every tag it finds in
+  `<body>` repeats one `<head>` has. It failed and asked to move them there (102 pages of one
+  recorded site). A tag only `<body>` has still fails.
+- `content-mojibake` finds broken text in more languages: `Ä°letiÅŸim`, `Ã–ffnungszeiten`, and
+  Cyrillic. It knew the small letters of Western Europe only.
+- `content-broken-html` does not say an image has no source when a script binds one (`:src`,
+  `v-bind:src`, `[src]`, `ng-src`). On 100 recorded pages one wrong item leaves the list.
+- `content-article-links` advises adding links or removing them, whichever the page needs.
+- `images-background-seo` counts files: one loading picture behind thirty products is one
+  background image (`elementCount` has the number of elements).
+- `images-filename-quality` accepts a screenshot whose name says what it shows
+  (`screenshot-editor.png`) and does not judge an address that ends without a file name (11
+  recorded pages). The names a phone or a Mac gives a screenshot are still reported.
+- `htmlval-base-url` accepts a `<base>` that sets only a `target`, as HTML does.
+- `i18n-hreflang-lang-mismatch` takes `no` for the language of `nb` and `nn`.
+- `js-document-write` reads scripts that run, not JSON, templates or comments, and
+  `js-description-modified` does not call a change of spaces a change.
 
 ### Security
 

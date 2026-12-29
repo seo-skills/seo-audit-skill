@@ -4,6 +4,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { oncePerDocument } from '../../pages/page-document.js';
 import { agree, counted } from '../count.js';
+import { PANEL } from './utils/text-extractor.js';
 
 /**
  * Inline styles that remove text from view. Stylesheets are not fetched.
@@ -20,9 +21,6 @@ const styleOf = (el: AnyNode): string => ('attribs' in el && el.attribs['style']
 /** Screen-reader utilities and UI that is hidden on purpose. */
 const EXEMPT =
   /(?:^|\s)(?:sr-only|visually-hidden|screen-reader-text|screen-reader-only|visuallyhidden)(?:\s|$)|cookie|consent|gdpr|banner|modal|dialog|popup|drawer|offcanvas|submenu/i;
-
-/** The panels of a tab set or an accordion: a click shows them */
-const PANEL = '[role="tabpanel"], [class*="tab-pane"], [class*="tabpanel"], [class*="tab-content"], [class*="tab-group"], [class*="accordion"], [class*="collapse"], details';
 
 /** Ignore short labels. Cloaking that matters is a block of text. */
 const MIN_CHARS = 80;
@@ -117,13 +115,15 @@ const openedIds = oncePerDocument(($: CheerioAPI): { byControl: ReadonlyMap<stri
 });
 
 /**
- * Whether the page itself shows this text to a visitor who asks for it: a
+ * Whether the page itself shows this text to a visitor who asks for it: it is
+ * a `popover`, which a browser opens on request alone; a
  * control names the element's id or, written just before it, acts on what
  * comes next; or an inline script finds the element by its id and shows it or
  * writes into it. A script that only mentions the id is not enough: a
  * framework's page data repeats the whole markup.
  */
 function isShownOnDemand($: CheerioAPI, el: Element): boolean {
+  if (el.attribs['popover'] !== undefined) return true;
   let before = el.prev;
   while (before && !isTag(before)) before = before.prev;
   if (before && NEXT_ELEMENT.test(handlersOf(before))) return true;

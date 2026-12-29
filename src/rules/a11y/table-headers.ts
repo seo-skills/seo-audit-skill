@@ -3,6 +3,7 @@ import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { counted } from '../count.js';
+import { isPagerTable } from './pager-table.js';
 
 const SCOPES = new Set(['col', 'row', 'colgroup', 'rowgroup']);
 
@@ -69,7 +70,7 @@ export const tableHeadersRule = defineRule({
       // Check if marked as layout table
       const role = $table.attr('role');
       const isLayoutTable =
-        role === 'presentation' || role === 'none' || $table.hasClass('layout');
+        role === 'presentation' || role === 'none' || $table.hasClass('layout') || isPagerTable($table);
 
       // Get table dimensions
       const rows = own($, $table, 'tr').length;

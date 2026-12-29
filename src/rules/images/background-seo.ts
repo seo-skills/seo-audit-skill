@@ -13,6 +13,8 @@ interface BackgroundImageItem {
   tag: string;
   /** The background-image URL extracted from the style */
   url: string;
+  /** The file behind it, as an absolute address */
+  file: string;
   /** Whether the element is in a semantically important container */
   isImportant: boolean;
 }
@@ -69,6 +71,9 @@ function losesNothing($: CheerioAPI, el: Element, url: string, shown: ReadonlySe
  * product photos, article illustrations) should use <img> tags with alt text
  * to be discoverable by search engines and accessible to screen readers.
  *
+ * A file counts once, however many elements show it: a "loading" picture behind
+ * each of thirty products is one picture.
+ *
  * This rule checks inline style attributes for `background-image` and `background`.
  * Note: External CSS background images cannot be detected through static HTML analysis.
  */
@@ -104,7 +109,7 @@ export const backgroundSeoRule = defineRule({
         IMPORTANT_CONTAINERS.has(tag) ||
         $el.closest('header, main, article, section, [role="banner"], [role="main"]').length > 0;
 
-      found.push({ tag, url: bgUrl, isImportant });
+      found.push({ tag, url: bgUrl, file, isImportant });
     });
 
     if (found.length === 0) {
@@ -118,10 +123,12 @@ export const backgroundSeoRule = defineRule({
     }
 
     // Count important vs general background images
-    const importantCount = found.filter((item) => item.isImportant).length;
+    const files = new Set(found.map((item) => item.file)).size;
+    const importantCount = new Set(found.filter((item) => item.isImportant).map((item) => item.file)).size;
 
     const details = {
-      totalCount: found.length,
+      totalCount: files,
+      elementCount: found.length,
       ...(leftOut > 0 && { leftOutCount: leftOut }),
       importantCount,
       examples: listed(
@@ -134,33 +141,33 @@ export const backgroundSeoRule = defineRule({
       recommendation: 'Use <img> tags with descriptive alt text for important visual content instead of CSS background-image',
     };
 
-    if (found.length <= 1) {
+    if (files <= 1) {
       return pass(
         'images-background-seo',
-        `Found ${found.length} inline CSS background image (minimal usage)`,
+        `Found ${files} inline CSS background image (minimal usage)`,
         details
       );
     }
 
-    if (found.length > FAIL_THRESHOLD) {
+    if (files > FAIL_THRESHOLD) {
       return fail(
         'images-background-seo',
-        `Found ${found.length} inline CSS background images; significant visual content may be invisible to search engine crawlers`,
+        `Found ${files} inline CSS background images; significant visual content may be invisible to search engine crawlers`,
         details
       );
     }
 
-    if (found.length >= WARN_THRESHOLD) {
+    if (files >= WARN_THRESHOLD) {
       return warn(
         'images-background-seo',
-        `Found ${found.length} inline CSS background images; these are not indexable by search engines`,
+        `Found ${files} inline CSS background images; these are not indexable by search engines`,
         details
       );
     }
 
     return pass(
       'images-background-seo',
-      `Found ${counted(found.length, 'inline CSS background image')} (minimal usage)`,
+      `Found ${counted(files, 'inline CSS background image')} (minimal usage)`,
       details
     );
   },

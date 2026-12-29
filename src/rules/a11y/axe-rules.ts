@@ -98,7 +98,7 @@ const SERIOUS = new Set(['serious', 'critical']);
  * through `axeVerdict` themselves.
  *
  * Every axe id listed here must be one axe can report as a violation, since
- * the probe keeps violations only. `form-field-multiple-labels` and
+ * the probe keeps violations, and of the "needs review" results two others only. `form-field-multiple-labels` and
  * `identical-links-same-purpose` are not: axe-core reports two visible
  * labels, and same-text links to different pages, as "needs review" and
  * never as violations, so taking axe's verdict would pass every page.
@@ -239,6 +239,26 @@ function withStaticViolations(result: RuleResult, area: string, violations: AxeV
   return { ...result, message: `${result.message}; also, covered by HTML checks: ${named}`, details };
 }
 
+/** What a check found that a person has to confirm, in words for each */
+const REVIEW: Record<string, string> = {
+  'frame-title-unique': 'frames with the same title: give each its own where what they show differs',
+  'no-autoplay-audio': 'media that plays by itself for over 3 seconds with no controls: check whether it has sound',
+};
+
+/** Add what axe leaves to a person's judgement. It raises a group to a warning at most */
+function withReview(result: RuleResult, reviews: AxeViolation[]): RuleResult {
+  if (reviews.length === 0) return result;
+  const named = reviews
+    .map((v) => `${v.id} (${v.nodes} element${v.nodes === 1 ? '' : 's'}${v.targets[0] ? `, first ${v.targets[0]}` : ''}), ${REVIEW[v.id] ?? v.help}`)
+    .join('; ');
+  const details = {
+    ...result.details,
+    needsReview: reviews.map((v) => ({ axeRule: v.id, impact: v.impact, wcag: v.tags, help: v.help, helpUrl: v.helpUrl, elements: v.nodes, examples: v.targets })),
+  };
+  if (result.status === 'pass') return warn(result.ruleId, `axe asks for a look at the rendered page: ${named}`, details);
+  return { ...result, message: `${result.message}; also, for a look: ${named}`, details };
+}
+
 /**
  * axe's answer for a static rule, when a render ran axe; null otherwise, so
  * the rule falls back to its own heuristic. The heuristic reads the source
@@ -341,7 +361,8 @@ function groupRule(group: (typeof GROUPS)[number]): AuditRule {
           !AXE_VERDICT_IDS.has(v.id) &&
           staticGroupOf(v.id) === group.key
       );
-      return withStaticViolations(fromViolations(id, axe.version, group.area, mine), group.area, alsoStatic);
+      const toReview = (axe.needsReview ?? []).filter((v) => group.ids.includes(v.id) && !disabled.has(v.id));
+      return withReview(withStaticViolations(fromViolations(id, axe.version, group.area, mine), group.area, alsoStatic), toReview);
     },
   });
   return rule;

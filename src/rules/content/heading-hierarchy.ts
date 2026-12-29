@@ -2,7 +2,7 @@ import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import { counted } from '../count.js';
-import { FOR_SCREEN_READERS, readText } from '../a11y/visible-text.js';
+import { FOR_SCREEN_READERS, headingLevel, readText } from '../a11y/visible-text.js';
 import { inMainContent } from './utils/text-extractor.js';
 import { forwardsTo } from './utils/unread-page.js';
 
@@ -36,8 +36,11 @@ export const hierarchyRule = defineRule({
     // of a table of contents: not drawn, and not read out either
     const isMetByNobody = (el: Element): boolean => $(el).is(FOR_SCREEN_READERS) && readText($, el) === '';
 
-    // Collect all headings in document order
-    $('h1, h2, h3, h4, h5, h6').each((index, el) => {
+    // Collect all headings in document order. One its markup keeps from everyone
+    // (in a closed popover or dialog, `hidden`) has no place in it, as in a11y-heading-order
+    const all = $('h1, h2, h3, h4, h5, h6');
+    const met = all.filter((_, el) => $(el).closest('[popover]').length === 0 && headingLevel($, el) !== null);
+    (met.length > 0 ? met : all).each((index, el) => {
       const tagName = el.tagName?.toLowerCase() || '';
       const level = parseInt(tagName.replace('h', ''), 10);
       const text = $(el).text().trim();

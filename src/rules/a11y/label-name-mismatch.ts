@@ -84,6 +84,11 @@ export const labelNameMismatchRule = defineRule({
       // Whether two parts are one word (`<b>S</b>ave`) or two is the stylesheet's to say.
       if (holds(accessibleWords, visibleWords) || holds(accessibleWords, words(visible))) return;
 
+      // A counter in an element of its own ("0" beside "Cart") is no part of the
+      // label, when the rest is the name to the word
+      $seen.find('*').filter((__, part) => /^\s*\d+\+?\s*$/.test($(part).text())).remove();
+      if (words(spacedText($seen)) === accessibleWords) return;
+
       mismatched.push({
         tag: ((el as { tagName?: string }).tagName ?? '?').toLowerCase(),
         visible: visible.slice(0, 60),

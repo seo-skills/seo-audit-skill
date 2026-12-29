@@ -1,6 +1,32 @@
+import type { CheerioAPI } from 'cheerio';
+import type { Element } from 'domhandler';
+import { baseUrlOf } from '../../crawler/url-filter.js';
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, fail } from '../define-rule.js';
+import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { agree, counted } from '../count.js';
 import { movedFromHeadNote, outsideHead } from '../htmlval/head-source.js';
+
+/**
+ * What an element says, for finding its twin: the kind and name in any case,
+ * the content as written but for the spaces around its separators.
+ */
+function said({ name, attribs }: Element, base: string): string {
+  if (name === 'link') {
+    const href = (attribs['href'] ?? '').trim();
+    return `icon ${href && URL.canParse(href, base) ? new URL(href, base).href : href}`;
+  }
+  const kind = ['name', 'http-equiv', 'charset'].find((attribute) => attribs[attribute] !== undefined) ?? '';
+  const content = (attribs['content'] ?? '').replace(/\s+/g, ' ').replace(/ ?([,;=]) ?/g, '$1').trim();
+  return `${kind} ${(attribs[kind] ?? '').trim().toLowerCase()} ${content}`;
+}
+
+const isIcon = ({ attribs }: Element): boolean => /^(?:shortcut )?icon$/.test((attribs['rel'] ?? '').trim().toLowerCase());
+
+/** What the head's own meta and icon elements say */
+function saidInHead($: CheerioAPI, base: string): Set<string> {
+  const own = ($('head meta, head link[rel]').toArray() as Element[]).filter((el) => el.name === 'meta' || isIcon(el));
+  return new Set(own.map((el) => said(el, base)));
+}
 
 /**
  * Rule: Detect meta tags incorrectly placed in document body
@@ -16,7 +42,9 @@ import { movedFromHeadNote, outsideHead } from '../htmlval/head-source.js';
  * is htmlval-title-outside-head's, and an
  * og:* or twitter:* tag in <body> is missing for the share-preview rules.
  *
- * Critical issue - returns fail status.
+ * Critical issue - returns fail status. Where every one of them is a copy of an
+ * element in <head> with the same content, as when a widget's whole document is
+ * pasted into the page, nothing is lost: that warns, and asks to delete the copies.
  */
 export const metaInBodyRule = defineRule({
   id: 'content-meta-in-body',
@@ -29,6 +57,9 @@ export const metaInBodyRule = defineRule({
     const issues: { tag: string; content?: string }[] = [];
     const metas = outsideHead(context, 'meta');
     const links = outsideHead(context, 'link');
+    const base = baseUrlOf(context);
+    const inHead = saidInHead($, base);
+    let copies = 0;
 
     // <meta> written in <body>
     for (const el of metas.writtenInBody) {
@@ -48,6 +79,7 @@ export const metaInBodyRule = defineRule({
       const attribute = ['name', 'http-equiv', 'charset'].find(
         (attr) => $el.attr(attr) !== undefined
       );
+      if (inHead.has(said(el, base))) copies++;
       const content = $el.attr('content')?.substring(0, 50);
       issues.push({
         tag: attribute ? `<meta ${attribute}="${$el.attr(attribute)}">` : '<meta>',
@@ -57,8 +89,8 @@ export const metaInBodyRule = defineRule({
 
     // Icons written in <body>
     for (const el of links.writtenInBody) {
-      const rel = ($(el).attr('rel') ?? '').trim().toLowerCase();
-      if (rel !== 'icon' && rel !== 'shortcut icon') continue;
+      if (!isIcon(el)) continue;
+      if (inHead.has(said(el, base))) copies++;
       issues.push({
         tag: `<link rel="${$(el).attr('rel')}">`,
         content: $(el).attr('href')?.substring(0, 50),
@@ -67,6 +99,19 @@ export const metaInBodyRule = defineRule({
 
     const moved = metas.movedFromHead.length + links.movedFromHead.length;
     const note = moved > 0 ? { afterHeadBreak: movedFromHeadNote(context, moved, moved === 1 ? 'element' : 'elements') } : {};
+
+    if (issues.length > 0 && copies === issues.length) {
+      return warn(
+        'content-meta-in-body',
+        `${counted(copies, 'meta element')} in the document body ${agree(copies, 'repeats one', 'repeat ones')} <head> already has`,
+        {
+          issues,
+          ...note,
+          impact: 'Nothing is lost, because the ones in <head> count; the copies in <body> have no effect',
+          recommendation: 'Delete the copies in <body>. They often come with a widget or a template pasted in as a whole document.',
+        }
+      );
+    }
 
     if (issues.length > 0) {
       return fail(

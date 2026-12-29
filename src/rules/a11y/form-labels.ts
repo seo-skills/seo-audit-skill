@@ -3,6 +3,7 @@ import { defineRule, pass, warn, fail } from '../define-rule.js';
 import type { Cheerio, CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { quoted } from './visible-text.js';
+import { undrawnTemplates } from '../content/utils/text-extractor.js';
 
 interface UnlabeledInput {
   /** Input type */
@@ -15,9 +16,14 @@ interface UnlabeledInput {
   placeholder?: string;
 }
 
-/** A field nobody is shown, such as a trap for spam bots, needs no name */
-const isHiddenField = ($el: ReturnType<AuditContext['$']>): boolean =>
-  $el.closest('[hidden], [inert], [aria-hidden="true"]').length > 0;
+/**
+ * A field nobody is shown, such as a trap for spam bots, or one a script has
+ * not drawn yet needs no name. One in a closed `<dialog>` does: it is met when
+ * the dialog opens.
+ */
+const isHiddenField = ($: CheerioAPI, $el: Cheerio<Element>): boolean =>
+  $el.closest('[hidden], [inert], [aria-hidden="true"], [style*="display:none" i], [style*="display: none" i]').length > 0 ||
+  undrawnTemplates($).some((box) => $(box).find($el).length > 0);
 
 /**
  * Rule: Form Labels
@@ -50,7 +56,7 @@ export const formLabelsRule = defineRule({
       const $el = $(el);
       labeledCount.total++;
 
-      if (!isHiddenField($el) && !hasLabel($, $el)) {
+      if (!hasLabel($, $el) && !isHiddenField($, $el)) {
         unlabeledInputs.push({
           type: $el.attr('type') || 'text',
           name: $el.attr('name'),
@@ -65,7 +71,7 @@ export const formLabelsRule = defineRule({
       const $el = $(el);
       labeledCount.total++;
 
-      if (!isHiddenField($el) && !hasLabel($, $el)) {
+      if (!hasLabel($, $el) && !isHiddenField($, $el)) {
         unlabeledInputs.push({
           type: 'select',
           name: $el.attr('name'),
@@ -79,7 +85,7 @@ export const formLabelsRule = defineRule({
       const $el = $(el);
       labeledCount.total++;
 
-      if (!isHiddenField($el) && !hasLabel($, $el)) {
+      if (!hasLabel($, $el) && !isHiddenField($, $el)) {
         unlabeledInputs.push({
           type: 'textarea',
           name: $el.attr('name'),

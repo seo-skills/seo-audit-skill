@@ -5,6 +5,9 @@ import { counted } from '../count.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 
+/** The class WordPress gives a block with a background colour: `has-dark-background-color`. `has-background` alone names none */
+const WP_BACKGROUND = /(?:^|\s)has-[\w-]+-background-color(?:\s|$)/;
+
 interface ContrastIssue {
   /** Element selector/description */
   element: string;
@@ -112,7 +115,7 @@ export const colorContrastRule = defineRule({
       const image = /background-image\s*:([^;]*(?:\([^)]*\)[^;]*)*)/i.exec(style)?.[1] ?? '';
       const drawn = image.trim().toLowerCase() === 'none' || (/gradient\(/i.test(image) && !/(?:url|image-set|var|element|cross-fade|paint)\(/i.test(image));
 
-      if (text.length > 0 && !drawn && !style.includes('background-color')) {
+      if (text.length > 0 && !drawn && !style.includes('background-color') && !WP_BACKGROUND.test($el.attr('class') ?? '')) {
         const tag = el.tagName?.toLowerCase() || 'element';
         issues.push({
           element: tag,

@@ -8,6 +8,17 @@ import { counted } from '../count.js';
  * every plain `document.write` call.
  */
 const DOCUMENT_WRITE_PATTERN = /document\s*\.\s*write(?:ln)?\s*\(/g;
+const DOCUMENT_WRITE = new RegExp(DOCUMENT_WRITE_PATTERN.source);
+
+/** The types a browser runs: none, `module`, or a JavaScript one. Any other is data, or for a script to read */
+const RUNS = /^\s*(?:module|(?:text|application)\/(?:x-)?(?:java|ecma|j|live)script[\d.]*)?\s*(?:;.*)?$/i;
+
+/**
+ * Strings, which stay whole, and comments. A `//` counts at the start of a
+ * line alone: further in, it can be part of an address or a pattern.
+ */
+const STRING_OR_COMMENT = /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`|\/\*[\s\S]*?\*\/|^[ \t]*\/\/.*/gm;
+const withoutComments = (code: string): string => code.replace(STRING_OR_COMMENT, (part) => (/^\s*\//.test(part) ? ' ' : part));
 
 /**
  * Rule: Detect document.write() in inline scripts
@@ -29,8 +40,8 @@ export const documentWriteRule = defineRule({
     const occurrences: { snippet: string; count: number }[] = [];
 
     $('script:not([src])').each((_, el) => {
-      const source = $(el).text();
-      if (!source) return;
+      if (!RUNS.test($(el).attr('type') ?? '') || !DOCUMENT_WRITE.test($(el).text())) return;
+      const source = withoutComments($(el).text());
 
       const matches = source.match(DOCUMENT_WRITE_PATTERN);
       if (!matches) return;

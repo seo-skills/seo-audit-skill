@@ -22,12 +22,29 @@ const namesSidebar = (name: string): boolean => /(?:^|[-_])side-?bar(?:$|[-_])/.
 function namesMenuOrFooter(name: string): boolean {
   if (SPEAKS_OF_IT.test(name)) return false;
   if (/^(?:(?:site|main|global|top)-?)?header$|^masthead$/.test(name)) return true;
+  if (/^cookie[-_]?law(?:$|[-_])/.test(name)) return true;
   if (/^(?:push|mobile|mega|side|hamburger)[-_]?menu(?:$|[-_])|^off-?canvas(?:$|[-_])/.test(name)) return true;
   return (/^footer(?:$|[-_])|[-_]footer$/.test(name)) && !OWN_FOOTER.test(name);
 }
 
 /** The banner that asks about cookies, which a script adds to the rendered page */
 const COOKIE_BANNER = /(?:cookie|consent)s?[-_]?(?:banner|bar|popup|pop-up|notice|modal|dialog|consent)|^onetrust|^cookiebot/;
+
+/**
+ * Windows and forms that are off the page until a click or a script asks for
+ * them. `hidden` alone decides nothing: a documentation page keeps each closed
+ * example under it, and a streamed page the text its script is about to place.
+ */
+const CLOSED = '[popover], dialog:not([open]), [role="dialog"][hidden], [role="alertdialog"][hidden], form[hidden], [hidden] form';
+/** What a `hidden` box is called that shows over the page or beside it, not in its text */
+const WINDOW = /(?:^|[-_])(?:banner|modal|dialog|pop-?up|popover|drawer|toast|cookies?|consent|gdpr)(?:$|[-_])/;
+
+/** The panels of a tab set or an accordion: closed or not, they hold the page's own text */
+export const PANEL =
+  '[role="tabpanel"], [class*="tab-pane"], [class*="tabpanel"], [class*="tab-content"], [class*="tab-group"], [class*="accordion"], [class*="collapse"], details';
+
+/** What Vue, Angular and Alpine keep off the screen until their script has drawn it */
+export const CLOAK = '[v-cloak], [x-cloak], [ng-cloak], [data-ng-cloak], .ng-cloak';
 
 /** Running text of this length is the page's own, whatever its box is called */
 const RUNNING_WORDS = 100;
@@ -43,6 +60,22 @@ function runningWords($: CheerioAPI, el: Element): number {
   });
   return total;
 }
+
+/** Whether a box holds the page's title or its main content, or a text of its own */
+const holdsContent = ($: CheerioAPI, el: Element): boolean =>
+  $(el).find('main, [role="main"], h1').length > 0 || runningWords($, el) >= RUNNING_WORDS;
+
+/**
+ * The boxes a script has not drawn yet: cloaked, with `{{ }}` where the words
+ * will be. A cloak alone says nothing, for Alpine puts it on ready text too,
+ * and one around half the page or its title is around the page itself.
+ */
+export const undrawnTemplates = oncePerDocument(($: CheerioAPI): readonly Element[] => {
+  const boxes = ($(CLOAK).get() as Element[]).filter((el) => $(el).text().includes('{{') && !holdsContent($, el));
+  if (boxes.length === 0) return boxes;
+  const words = wordsIn(bodyTextWithout($, NON_CONTENT_SELECTOR));
+  return boxes.filter((el) => wordsIn(textOf([el], new Set())) < words / 2);
+});
 
 /** Whether nearly all an element says is links: a menu, on a page that names none */
 export function isLinkList($: CheerioAPI, el: Element): boolean {
@@ -63,7 +96,7 @@ function isOwnHeader($: CheerioAPI, el: Element): boolean {
 const INDEX_LINKS = 15;
 
 /**
- * The menus inside `main` that stand before the box of the title: documentation
+ * The menus inside `main`, or the body of a page without one, that stand before the box of the title: documentation
  * themes put the list of all pages there, in a plain `<div>`. Only what comes
  * before the H1's box is read, and only where that box holds a text: the list
  * an index page is about follows its title.
@@ -82,8 +115,8 @@ function menusBeforeTitle($: CheerioAPI, main: AnyNode, dropped: ReadonlySet<Any
 
 /**
  * The elements that are not the page's own content: what
- * {@link NON_CONTENT_SELECTOR} matches, boxes whose class or id says menu,
- * sidebar or footer, and the link lists that stand beside the page's one
+ * {@link NON_CONTENT_SELECTOR} matches, boxes that are closed or not drawn yet,
+ * those whose class or id says menu, sidebar or footer, and the link lists that stand beside the page's one
  * `<main>` or, inside it, before the box of its title. Many sites build their chrome from plain `<div>`s: on a Turkish news
  * site it was 420 words of every page, enough for an empty one to pass.
  *
@@ -98,6 +131,12 @@ export const nonContentElements = oncePerDocument(($: CheerioAPI): ReadonlySet<A
     for (let at = el.parent; at; at = at.parent) if (dropped.has(at)) return true;
     return false;
   };
+
+  const windows = ($('[hidden][class], [hidden][id]').get() as Element[]).filter(({ attribs }) =>
+    `${attribs.class ?? ''} ${attribs.id ?? ''}`.toLowerCase().split(/\s+/).some((name) => WINDOW.test(name))
+  );
+  const closed = [...($(CLOSED).get() as Element[]), ...windows].filter((box) => !holdsContent($, box) && $(box).closest(PANEL).length === 0);
+  for (const el of [...closed, ...undrawnTemplates($)]) dropped.add(el);
 
   let words: number | undefined;
   for (const el of $('body [class], body [id]').get() as Element[]) {
@@ -124,8 +163,9 @@ export const nonContentElements = oncePerDocument(($: CheerioAPI): ReadonlySet<A
         if (beside !== at && beside.type === 'tag' && !dropped.has(beside) && isLinkList($, beside)) dropped.add(beside);
       }
     }
-    for (const menu of menusBeforeTitle($, mains[0], dropped)) dropped.add(menu);
   }
+  const content = mains.length === 0 ? $('body').get(0) : mains.length === 1 ? mains[0] : undefined;
+  if (content) for (const menu of menusBeforeTitle($, content, dropped)) dropped.add(menu);
   return dropped;
 });
 

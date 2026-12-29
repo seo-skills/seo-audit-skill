@@ -91,8 +91,12 @@ function isRefusedMeasurement({ url, failure }: FailedRequestInfo, pageUrl: stri
 /** The browser did not ask for it, because the page's Content-Security-Policy does not allow the address */
 const isRefusedByPolicy = ({ failure }: Pick<FailedRequestInfo, 'failure'>): boolean => failure === 'csp';
 
-/** The last part of an address that asks who is visiting, and no one's data by name or number */
-const ASKS_WHO_VISITS = /\/(?:me|whoami|user|session|get-?session|current-?user|user-?info)\/?$/;
+/**
+ * The end of an address that asks who is visiting, and no one's data by name or
+ * number. `profile` counts after what it is the profile of: alone it can be a
+ * page's content.
+ */
+const ASKS_WHO_VISITS = /\/(?:me|whoami|user|session|get-?session|current-?user|user-?info|(?:user|customer|account|member)\/profile)\/?$/;
 
 /**
  * A script's question to its own site whether the visitor is signed in,

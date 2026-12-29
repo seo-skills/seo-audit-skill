@@ -2774,6 +2774,13 @@ scoring model stays 11.
   screen. A 24-pixel logo in a footer made its host critical.
 - `perf-video-for-animations` counts a GIF once and says in how many places the page names it. One
   file was "22 GIF images" (44 recorded pages).
+- `js-document-write` does not say that a library's fallback copy blocks the parser. A call such as
+  `window.jQuery || document.write(...)` after the script it stands in for runs only when that
+  script did not arrive (58 false warnings on one recorded site). It is counted apart, and still
+  warns when the render saw the script fail, or when no script before it holds the same library.
+- `js-failed-requests` knows `/customer/profile`, and the same for a user, an account or a member,
+  as a question whether the visitor is signed in, and does not fail a page for its 401 (50 pages of
+  one recorded site).
 
 ### Security
 

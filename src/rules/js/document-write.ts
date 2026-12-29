@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
 import { defineRule, pass, warn } from '../define-rule.js';
-import { counted } from '../count.js';
+import { agree, counted } from '../count.js';
 
 /**
  * `document.write(` / `document.writeln(`, allowing whitespace around the dot.
@@ -21,12 +22,39 @@ const STRING_OR_COMMENT = /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\[\s\S]|
 const withoutComments = (code: string): string => code.replace(STRING_OR_COMMENT, (part) => (/^\s*\//.test(part) ? ' ' : part));
 
 /**
+ * What stands before a call that runs only when a global is missing:
+ * `window.jQuery ||`, `if (!window.jQuery)`, `typeof jQuery == 'undefined' &&`.
+ */
+const ONLY_WITHOUT_GLOBAL = (() => {
+  const global = String.raw`(?:window|self)\.[\w$.]+`;
+  const missing = String.raw`(?:!\s*${global}|typeof\s+[\w$.]+\s*={2,3}\s*["']undefined["'])`;
+  return new RegExp(String.raw`(?:^|[;{}(,\n])\s*(?:${global}\s*\|\||${missing}\s*&&|if\s*\(\s*${missing}\s*\)\s*\{?)\s*$`);
+})();
+
+/** The file of a `<script src>` the call writes, its markup plain or escaped */
+const WRITES_SCRIPT = /^\s*(?:unescape\s*\(\s*)?["'`]\s*(?:<|%3C|\\x3C)script\b[^>]*?\ssrc\s*=\s*\\?["']?([^"'\\\s>]+)/i;
+
+/** The library a script file holds, without its version: `jquery` for `/libs/jquery-1.8.2.min.js` */
+const libraryOf = (src: string): string =>
+  (src.split(/[?#]/)[0].split('/').pop() ?? '').toLowerCase().replace(/(?:[.-]min)?\.js$/, '').replace(/[-._@]v?\d+(?:\.\d+)*$/, '').replace(/[.-]min$/, '');
+
+/** Whether the parser waits for the script, so that the next inline one finds what it defines */
+const isWaitedFor = (script: { attribs: Record<string, string> }): boolean =>
+  !('async' in script.attribs) && !('defer' in script.attribs) && script.attribs['type']?.trim().toLowerCase() !== 'module';
+
+/**
  * Rule: Detect document.write() in inline scripts
  *
  * `document.write` executed during parsing forces the browser to stop, run the
  * injected content, and resume — which is why it delays first paint badly on
  * slow connections. Chrome already intervenes and refuses to honour it for
  * cross-origin scripts on 2G.
+ *
+ * One known use does not run: the local copy of a library, written only when
+ * the one from a CDN, the script just before, did not define its global. Such
+ * a call is counted apart, unless the render saw the first copy fail. A guard
+ * alone does not do: `window.twttr || document.write(…)` with no script before
+ * it that could have set `twttr` runs on every load.
  */
 export const documentWriteRule = defineRule({
   id: 'js-document-write',
@@ -38,33 +66,54 @@ export const documentWriteRule = defineRule({
     const { $, url } = context;
 
     const occurrences: { snippet: string; count: number }[] = [];
+    const fallbacks: string[] = [];
+    /** The libraries that scripts further up load, and that arrived as far as is known */
+    const loaded = new Set<string>();
+    const failed = new Set(context.renderDiagnostics?.failedRequests.map((request) => request.url));
+    const base = baseUrlOf(context);
 
-    $('script:not([src])').each((_, el) => {
+    $('script').each((_, el) => {
+      const src = $(el).attr('src')?.trim();
+      if (src !== undefined) {
+        if (isWaitedFor(el) && !(URL.canParse(src, base) && failed.has(new URL(src, base).href))) loaded.add(libraryOf(src));
+        return;
+      }
       if (!RUNS.test($(el).attr('type') ?? '') || !DOCUMENT_WRITE.test($(el).text())) return;
       const source = withoutComments($(el).text());
 
-      const matches = source.match(DOCUMENT_WRITE_PATTERN);
-      if (!matches) return;
+      const running = [...source.matchAll(DOCUMENT_WRITE_PATTERN)].filter((call) => {
+        const file = source.slice(call.index + call[0].length).match(WRITES_SCRIPT)?.[1];
+        const library = file && libraryOf(file);
+        if (!library || !loaded.has(library) || !ONLY_WITHOUT_GLOBAL.test(source.slice(Math.max(0, call.index - 300), call.index))) return true;
+        fallbacks.push(file);
+        return false;
+      });
+      if (running.length === 0) return;
 
       // Show the call in context so the location is findable in the source.
-      const index = source.search(DOCUMENT_WRITE_PATTERN);
+      const { index } = running[0];
       occurrences.push({
         snippet: source.slice(Math.max(0, index - 20), index + 60).replace(/\s+/g, ' ').trim(),
-        count: matches.length,
+        count: running.length,
       });
     });
 
     const total = occurrences.reduce((sum, o) => sum + o.count, 0);
-    const details = { url, occurrences, total };
+    const details = { url, occurrences, total, ...(fallbacks.length > 0 && { fallbacks }) };
+    const fallbackNote = `${counted(fallbacks.length, 'document.write() call')} ${agree(fallbacks.length, 'loads', 'load')} a second copy of a library, only when the first does not arrive`;
 
     if (total > 0) {
       return warn(
         'js-document-write',
-        `${counted(total, 'document.write() call')} found in ${counted(occurrences.length, 'inline script')}. This blocks the parser and delays first paint.`,
+        `${counted(total, 'document.write() call')} found in ${counted(occurrences.length, 'inline script')}. This blocks the parser and delays first paint.${fallbacks.length > 0 ? ` Not counted: ${fallbackNote}.` : ''}`,
         details
       );
     }
 
-    return pass('js-document-write', 'No document.write() calls in inline scripts', details);
+    return pass(
+      'js-document-write',
+      fallbacks.length > 0 ? `No document.write() call runs as the page loads: ${fallbackNote}` : 'No document.write() calls in inline scripts',
+      details
+    );
   },
 });

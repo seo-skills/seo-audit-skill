@@ -37,7 +37,7 @@ describe('URL rules judge the address a search result shows', () => {
     }
     const broken = await parametersRule.run(page(FILTERED, { robots: 'noindex', links: [`${SHOP}/a?x=1&x=2`] }));
     expect(broken.status).toBe('warn');
-    expect(broken.message).toContain('repeats a parameter (x)');
+    expect(broken.message).toContain('repeats the parameter (x)');
   });
 
   it('still reports the same address without a canonical, with its own, or with one on another site', async () => {

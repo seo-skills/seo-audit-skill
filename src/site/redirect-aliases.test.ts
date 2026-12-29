@@ -115,7 +115,7 @@ describe('other comparisons with the rest of the site', () => {
     });
     const conflict = await verdicts([tagged('/en', 'en-US'), tagged('/de', 'en'), tagged('/old-en', 'en-US', '/en')], 'crawl-hreflang-incoming-conflict');
     expect(conflict['/en']!.status).toBe('pass');
-    const real = await verdicts([tagged('/en', 'en'), tagged('/de', 'en'), tagged('/fr', 'en-GB'), tagged('/old-fr', 'en-GB', '/fr')], 'crawl-hreflang-incoming-conflict');
+    const real = await verdicts([tagged('/en', 'en'), tagged('/de', 'en'), tagged('/fr', 'fr'), tagged('/old-fr', 'fr', '/fr')], 'crawl-hreflang-incoming-conflict');
     expect(real['/en']).toMatchObject({ status: 'fail', details: { conflicts: [{ sources: [`${HOST}/de`] }, { sources: [`${HOST}/fr`] }] } });
 
     const invalid = await verdicts([tagged('/en', 'english'), tagged('/old-en', 'english', '/en')], 'i18n-hreflang-incoming-invalid');

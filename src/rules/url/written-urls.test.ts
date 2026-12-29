@@ -49,7 +49,7 @@ describe('url-parameters', () => {
     const result = await parametersRule.run(page('https://example.com/', ['/list?tag=a&tag=b', '/search?q=x?y', '/ok?a=1']));
     expect(result.status).toBe('warn');
     expect(result.message).toBe(
-      "1 internal link has a malformed query string: it contains 2 '?' characters; 1 internal link repeats a parameter (tag); a search engine may read only one of the values"
+      "1 internal link has a malformed query string: it contains 2 '?' characters; 1 internal link repeats the parameter (tag); a search engine may read only one of the values"
     );
     expect(result.details?.['malformedLinkCount']).toBe(2);
   });
@@ -57,12 +57,12 @@ describe('url-parameters', () => {
   it('does not call a working filter malformed', async () => {
     const result = await parametersRule.run(page('https://example.com/', ['/list?type[]=a&type[]=b']));
     expect(result.status).toBe('warn');
-    expect(result.message).toBe('1 internal link repeats a parameter (type[]); a search engine may read only one of the values');
+    expect(result.message).toBe('1 internal link repeats the parameter (type[]); a search engine may read only one of the values');
   });
 
   it('keeps its verdict on the page URL when that is already wrong', async () => {
     const result = await parametersRule.run(createTestContext('<html></html>', { url: 'https://example.com/?a=1&a=2' }));
-    expect(result.message).toBe('URL repeats a parameter (a); a search engine may read only one of the values');
+    expect(result.message).toBe('URL repeats the parameter (a); a search engine may read only one of the values');
   });
 });
 

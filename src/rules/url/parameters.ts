@@ -140,7 +140,7 @@ export const parametersRule = defineRule({
 
 const ONE_VALUE_READ = 'a search engine may read only one of the values';
 
-const parameters = (names: string[]): string => `${agree(names.length, 'a parameter', 'parameters')} (${names.join(', ')})`;
+const parameters = (names: string[]): string => `the ${agree(names.length, 'parameter', 'parameters')} (${names.join(', ')})`;
 const repeats = (names: string[]): string => `repeats ${parameters(names)}`;
 
 function queryFix(broken: boolean, repeated: boolean): string {

@@ -57,10 +57,20 @@ function declarationsOf(text: string): Declaration[] {
 
 /** At-rules around rules that apply on every screen */
 const UNCONDITIONAL = /^@(?:layer\b|media\s+(?:all|screen)\s*$)/i;
-const CONDITIONAL = /^@(?:media|supports|container)\b(?!\s+print\b)/i;
+const CONDITIONAL = /^@(?:media|supports|container)\b/i;
 
-/** The screens a media query names by their width; `maybe` where it asks for anything else */
-function screensOf(query: string): When {
+/**
+ * The screens a list of media queries names, or null for paper alone. A list
+ * applies where one of its queries does: `screen, print` is every screen.
+ */
+function screensOf(list: string): When | null {
+  const each = list.split(',').filter((query) => !/^\s*(?:only\s+)?print\b/i.test(query)).map(screensOfQuery);
+  if (each.length <= 1) return each[0] ?? null;
+  return each.includes(ALWAYS) ? ALWAYS : { ...ALWAYS, maybe: true };
+}
+
+/** The screens one media query names by their width; `maybe` where it asks for anything else */
+function screensOfQuery(query: string): When {
   let when = ALWAYS;
   for (const part of query.trim().toLowerCase().split(/\s+and\s+/)) {
     if (/^(?:only\s+)?(?:screen|all)$/.test(part)) continue;
@@ -73,7 +83,7 @@ function screensOf(query: string): When {
   return when;
 }
 
-const conditionOf = (prelude: string): When => {
+const conditionOf = (prelude: string): When | null => {
   const media = /^@media\b(.*)$/is.exec(prelude);
   return media ? screensOf(media[1]!) : { ...ALWAYS, maybe: true };
 };
@@ -106,8 +116,10 @@ function readRules(css: string, within: When, add: (selector: string, declaratio
         // A rule nested in another one is left out: its selector needs its parent's
         open.push({ ...inherited, selector: prelude, skipped: inherited.skipped || inherited.selector !== null });
       } else if (UNCONDITIONAL.test(prelude)) open.push(inherited);
-      else if (CONDITIONAL.test(prelude)) open.push({ ...inherited, when: both(inherited.when, conditionOf(prelude)) });
-      else open.push({ ...inherited, skipped: true });
+      else {
+        const when = CONDITIONAL.test(prelude) ? conditionOf(prelude) : null;
+        open.push(when ? { ...inherited, when: both(inherited.when, when) } : { ...inherited, skipped: true });
+      }
     } else if (token === '}') {
       own += text.slice(from, match.index);
       from = match.index + 1;
@@ -162,8 +174,9 @@ function sizeRules($: CheerioAPI): SizeRules {
   let order = 0;
   $('style').each((_, el) => {
     const media = (el.attribs['media'] ?? '').trim().toLowerCase();
-    if (media.startsWith('print') || $(el).closest('noscript, template').length > 0) return;
-    readRules($(el).text(), media === '' ? ALWAYS : screensOf(media), (prelude, declarations, when) => {
+    const screens = media === '' ? ALWAYS : screensOf(media);
+    if (!screens || $(el).closest('noscript, template').length > 0) return;
+    readRules($(el).text(), screens, (prelude, declarations, when) => {
       order++;
       for (const written of selectorsOf(prelude)) {
         const selector = written.trim();
@@ -446,9 +459,12 @@ export interface Place {
  * What holds the image's place on every screen that shows it: `css` for its
  * attributes, its `style` and the page's own `<style>`; `class` when class
  * names of a framework, or a box named for its aspect ratio, have to say so; null when nothing the page shows does.
- * `never shown` when no screen draws it, which moves nothing either.
+ * `never shown` when no screen draws it, which moves nothing either: so is
+ * what a `<video>`, an `<audio>` or an `<object>` holds for a browser that
+ * cannot play it.
  */
 export function placeOf($: CheerioAPI, el: Element, style: string | undefined, attribute: Attribute = (name) => el.attribs[name]): Place {
+  if ($(el).closest('video, audio, object').length > 0) return { held: 'never shown', missing: NONE };
   // The style of a lazy image's <noscript> copy counts as its own
   if (style !== undefined && style !== el.attribs['style']) {
     applied.delete(el);

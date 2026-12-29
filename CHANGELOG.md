@@ -2470,6 +2470,11 @@ scoring model stays 11.
 - `a11y-axe-frames` and `a11y-axe-media` report two frames with one title, and audio that
   plays by itself with no way to stop it. axe-core files both under "needs review", which was
   never read, so the two groups passed such pages. They warn, and never fail for it.
+- `<style media="screen,print">` and an `@media` list are read as the screen's rules. They were
+  taken for a condition that may not hold, so sizes and `display: none` in them were not seen.
+  `mobile-horizontal-scroll` leaves out an element the page does not draw on a phone (2
+  recorded pages), and `images-dimensions` the fallback image inside a `<video>`, `<audio>` or
+  `<object>`.
 
 ### Security
 

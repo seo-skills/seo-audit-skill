@@ -13,6 +13,8 @@ function hasPaymentTerms(headers: Record<string, string>): boolean {
   if (readHeader(headers, 'pay')) return true;
   if (readHeader(headers, 'crawler-price')) return true;
   if (readHeader(headers, 'x-crawler-price')) return true;
+  // x402: the scheme, the price and the account to pay
+  if (readHeader(headers, 'payment-required')) return true;
   return /payment/i.test(readHeader(headers, 'link'));
 }
 
@@ -46,7 +48,7 @@ export const payPerCrawlRule = defineRule({
       statusCode: 402,
       terms: false,
       recommendation:
-        'Add a Pay or Crawler-Price header, or a Link with rel=payment, to the 402 response.',
+        'Add a Pay, Crawler-Price or Payment-Required header, or a Link with rel=payment, to the 402 response.',
     });
   },
 });

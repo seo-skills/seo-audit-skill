@@ -1155,7 +1155,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Keep title under ~580px and description under ~920px to avoid SERP truncation.
 
 #### content-duplicate-exact / content-duplicate-near
-- **What they check:** Each page a search engine would index against every other. A URL that only redirects is not compared (`Not compared: redirects to …`), so a page is not a duplicate because an old address leads to it. When the crawl met a page only through URLs that redirect to it, one of them stands for the page. Where a page holds code samples (`<pre>`), near-duplicates have to be alike without them too. Pages linked with hreflang are compared as well: the same text in both means one was not translated. Near-duplicates are compared by the first 500 words of the main content; on a longer page the message says so (`comparedWords`).
+- **What they check:** Each page a search engine would index against every other. A URL that only redirects is not compared (`Not compared: redirects to …`), so a page is not a duplicate because an old address leads to it. When the crawl met a page only through URLs that redirect to it, one of them stands for the page. A page whose HTML holds no text but its menu and footer is not compared with pages of other titles (`Not compared: …`). Where a page holds code samples (`<pre>`), near-duplicates have to be alike without them too. Pages linked with hreflang are compared as well: the same text in both means one was not translated. Near-duplicates are compared by the first 500 words of the main content; on a longer page the message says so (`comparedWords`).
 - **Fix:** Consolidate duplicate pages with canonical tags or 301 redirects. Rewrite near-duplicate content.
 
 #### content-broken-html

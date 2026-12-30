@@ -18,6 +18,7 @@ import type {
   RedirectChainEntry,
 } from '../types.js';
 import { netFetch, readBodyCapped, MAX_PAGE_BYTES } from '../net/fetch.js';
+import { isInSiteFrame, pageAnchors } from './page-anchors.js';
 import { imageAttribute, imageSource, inTemplate, pageImgs, srcsetUrls } from './image-source.js';
 import { loadedFiles } from './image-candidates.js';
 import { stripUserinfo } from './url-filter.js';
@@ -429,6 +430,13 @@ export function imageAltOf($: CheerioAPI, $el: Cheerio<Element>): string {
     .slice(0, 200);
 }
 
+/** Whether a `#` link is a line of a table of contents ("Overview"): the only one of its list to lead to the top, among links to sections of the page */
+function opensContents($: CheerioAPI, element: Element): boolean {
+  const list = $(element).closest('ul, ol, nav');
+  const hrefs = list.find('a[href]').toArray().map((el) => $(el).attr('href')!.trim());
+  return hrefs.length > 2 && hrefs.every((href) => href.startsWith('#')) && hrefs.filter((href) => href === '#').length === 1;
+}
+
 /**
  * Extract links from parsed HTML
  * @param $ - Cheerio instance
@@ -440,7 +448,9 @@ function extractLinks($: CheerioAPI, baseUrl: string, internalHosts: { has(host:
   const links: LinkInfo[] = [];
   const invalidLinks: InvalidLinkInfo[] = [];
 
-  $('a[href]').each((_, element) => {
+  const siteFrames = new Map<Element, boolean>();
+
+  for (const element of pageAnchors($)) {
     const $el = $(element);
     const href = $el.attr('href');
     const ownText = shownText($el);
@@ -456,8 +466,9 @@ function extractLinks($: CheerioAPI, baseUrl: string, internalHosts: { has(host:
         reason: 'empty',
         text,
         ...isButton,
+        ...(href === '#' && opensContents($, element) && { opensContents: true as const }),
       });
-      return;
+      continue;
     }
 
     // Check for javascript: URLs
@@ -468,12 +479,12 @@ function extractLinks($: CheerioAPI, baseUrl: string, internalHosts: { has(host:
         text,
         ...isButton,
       });
-      return;
+      continue;
     }
 
     // Skip mailto:, tel:, and data: URLs (handled separately)
-    if (/^(mailto:|tel:|data:)/i.test(href)) {
-      return;
+    if (/^\s*(?:mailto:|tel:|data:)/i.test(href)) {
+      continue;
     }
 
     try {
@@ -484,7 +495,7 @@ function extractLinks($: CheerioAPI, baseUrl: string, internalHosts: { has(host:
       // A browser cannot open it either, whatever host it names
       if (mistypedHttpScheme(normalizedHref) !== null) {
         invalidLinks.push({ href, reason: 'malformed', text });
-        return;
+        continue;
       }
 
       // Determine if internal: against the site, not wherever <base> points
@@ -495,9 +506,6 @@ function extractLinks($: CheerioAPI, baseUrl: string, internalHosts: { has(host:
       const isNoFollow = rel.includes('nofollow');
       const isImage = !ownText && $el.find('img, svg').length > 0;
 
-      const inChrome =
-        $el.closest('nav, header, footer, [role="navigation"], [role="banner"], [role="contentinfo"]').length > 0;
-
       links.push({
         href: normalizedHref,
         text,
@@ -507,7 +515,7 @@ function extractLinks($: CheerioAPI, baseUrl: string, internalHosts: { has(host:
         ...(/\bsponsored\b/.test(rel) && { isSponsored: true as const }),
         ...(/\bugc\b/.test(rel) && { isUgc: true as const }),
         ...(isImage && { isImage: true as const }),
-        inChrome,
+        inChrome: isInSiteFrame($, element, siteFrames),
       });
     } catch {
       // Malformed URL
@@ -517,9 +525,18 @@ function extractLinks($: CheerioAPI, baseUrl: string, internalHosts: { has(host:
         text,
       });
     }
-  });
+  }
 
   return { links, invalidLinks };
+}
+
+/** A `tel:` or `mailto:` value with its `%20` and `%40` read as what they stand for */
+function readEscapes(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }
 
 /**
@@ -528,6 +545,9 @@ function extractLinks($: CheerioAPI, baseUrl: string, internalHosts: { has(host:
 function isValidEmail(email: string): { isValid: boolean; issue?: string } {
   if (!email) {
     return { isValid: false, issue: 'Empty email address' };
+  }
+  if (email.startsWith('//')) {
+    return { isValid: false, issue: 'Written as mailto://, which opens no address; write mailto: without slashes' };
   }
   // Basic email regex - checks for format: something@something.something
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -538,16 +558,18 @@ function isValidEmail(email: string): { isValid: boolean; issue?: string } {
 }
 
 /**
- * Validate phone number format (E.164-ish: digits, spaces, dashes, parens, plus)
+ * Validate phone number format (E.164-ish: digits, spaces, dashes, parens, plus).
+ * Three to six digits alone are a short number, such as a city's 153 or an emergency line.
  */
 function isValidPhone(phone: string): { isValid: boolean; issue?: string } {
   if (!phone) {
     return { isValid: false, issue: 'Empty phone number' };
   }
+  if (/^\d{3,6}$/.test(phone)) return { isValid: true };
   // Remove allowed characters and check if remaining are digits
   const cleaned = phone.replace(/[\s\-\(\)\+\.]/g, '');
   if (!/^\d{7,15}$/.test(cleaned)) {
-    return { isValid: false, issue: 'Invalid phone format (should be 7-15 digits)' };
+    return { isValid: false, issue: 'Invalid phone format (should be 7-15 digits, or a short number of 3-6)' };
   }
   return { isValid: true };
 }
@@ -560,17 +582,18 @@ function isValidPhone(phone: string): { isValid: boolean; issue?: string } {
 function extractSpecialLinks($: CheerioAPI): SpecialLinkInfo[] {
   const specialLinks: SpecialLinkInfo[] = [];
 
-  $('a[href]').each((_, element) => {
+  for (const element of pageAnchors($)) {
     const $el = $(element);
-    const href = $el.attr('href');
-    if (!href) return;
+    // Whitespace around an address is dropped before it is read (URL Standard)
+    const href = $el.attr('href')?.trim();
+    if (!href) continue;
 
     const text = (shownText($el) || $el.attr('title') || '').slice(0, 200);
 
     // Check for tel: links
     if (/^tel:/i.test(href)) {
       const value = href.replace(/^tel:/i, '');
-      const validation = isValidPhone(value);
+      const validation = isValidPhone(readEscapes(value));
       specialLinks.push({
         type: 'tel',
         href,
@@ -579,7 +602,7 @@ function extractSpecialLinks($: CheerioAPI): SpecialLinkInfo[] {
         isValid: validation.isValid,
         ...(validation.issue && { issue: validation.issue }),
       });
-      return;
+      continue;
     }
 
     // Check for mailto: links
@@ -589,7 +612,11 @@ function extractSpecialLinks($: CheerioAPI): SpecialLinkInfo[] {
       // A share link names a message and leaves the address to the visitor:
       // `to` is optional (RFC 6068, section 2)
       const composes = !value && /(?:^|&)(?:to|cc|bcc|subject|body)=[^&]/i.test(query);
-      const validation = composes ? { isValid: true } : isValidEmail(value);
+      const validation = composes
+        ? { isValid: true }
+        : !value && query
+          ? { isValid: false, issue: 'Names no address, subject or body, so it opens an empty message' }
+          : isValidEmail(readEscapes(value));
       specialLinks.push({
         type: 'mailto',
         href,
@@ -599,7 +626,7 @@ function extractSpecialLinks($: CheerioAPI): SpecialLinkInfo[] {
         ...(validation.issue && { issue: validation.issue }),
       });
     }
-  });
+  }
 
   return specialLinks;
 }

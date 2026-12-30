@@ -13,7 +13,8 @@ const plainText = (text: string): string => text.replace(/[¶#\s]+/g, ' ').trim(
  * parsed, among them `ttps://`: http(s) misspelt. `href="#"` is a valid address, the top of the page; a link that has it
  * leads to no other page, so it is reported in those words. A `#` link whose
  * text is the page's own H1 says "you are here", as the last step of a
- * breadcrumb or the first line of a table of contents does, and is right.
+ * breadcrumb or the first line of a table of contents does, and is right. So
+ * is the one `#` in a list of links to sections of the page ("Overview").
  */
 export const invalidLinksRule = defineRule({
   id: 'links-invalid',
@@ -26,7 +27,7 @@ export const invalidLinksRule = defineRule({
     // included, is told that it leads somewhere
     const named = context.invalidLinks.filter((link) => !(link.isButton && link.reason !== 'malformed'));
     const h1s = new Set(context.$('h1').toArray().map((el) => plainText(context.$(el).text())).filter(Boolean));
-    const invalidLinks = named.filter((link) => !(link.href === '#' && h1s.has(plainText(link.text))));
+    const invalidLinks = named.filter((link) => !(link.href === '#' && (link.opensContents || h1s.has(plainText(link.text)))));
     const toItself = named.length > invalidLinks.length && { linksToThisPage: named.length - invalidLinks.length };
 
     if (invalidLinks.length === 0) {

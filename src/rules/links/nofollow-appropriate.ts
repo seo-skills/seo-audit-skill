@@ -26,9 +26,18 @@ function relTokensByHref(context: AuditContext): Map<string, Set<string>> {
 
 /**
  * The words a page uses to label a paid link. "Partner", "paid plan" or
- * "advertising" in a link's text name its topic.
+ * "advertising" in a link's text names its topic.
  */
-const PAID_LABEL = /\b(?:sponsored(?: (?:post|link|by|content))?|affiliate link|paid (?:link|placement|partnership)|advertorial)\b/;
+const PAID_LABEL = /\b(?:affiliate link|paid (?:link|placement)|advertorial)\b|(?:^|[([])\s*paid partnership\s*(?:$|[)\]:]|with\b)/;
+
+/**
+ * "Sponsored" is a label at the start of the text, or after it in brackets or
+ * behind a colon or a dash. Within a sentence it says who paid for something
+ * else ("state-sponsored", "sponsored by the bank" in lower case), and before
+ * a word such as "projects" it is the name of an office or of research.
+ */
+const SPONSORED_LABEL =
+  /^[\s([]*(?:(?:Sponsored|SPONSORED)\b(?!\s+(?:[Pp]rojects?|[Pp]rogram(?:me)?s?|[Ss]tud(?:y|ies)|[Rr]esearch|[Aa]ctivities)\b)|sponsored(?:\s+(?:post|link|content))?[\s)\]]*(?:$|:))|[([]\s*[Ss]ponsored(?:\s+\w+)?\s*[)\]]\s*$|(?:[:|·]|\s[-–—])\s*[Ss]ponsored\s*$/;
 
 /**
  * The same in the other languages the link texts are read in. "Reklam" (advertising)
@@ -66,7 +75,7 @@ export const nofollowAppropriateRule = defineRule({
       if (!link.isInternal && !qualified) {
         // Check if link text contains suspicious patterns (ads, sponsored)
         const text = link.text.toLowerCase();
-        if (PAID_LABEL.test(text) || PAID_LABEL_ELSEWHERE.test(text)) {
+        if (PAID_LABEL.test(text) || SPONSORED_LABEL.test(link.text) || PAID_LABEL_ELSEWHERE.test(text)) {
           issues.push({
             href: link.href,
             text: link.text,

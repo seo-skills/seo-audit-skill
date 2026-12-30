@@ -16,6 +16,8 @@ import { externalRedirectRule } from './external-redirect.js';
 import { inboundAllNofollowRule } from './inbound-all-nofollow.js';
 import { inboundLowQualityRule } from './inbound-low-quality.js';
 import { internalPresentRule } from './internal-present.js';
+import { nofollowAppropriateRule } from './nofollow-appropriate.js';
+import { nofollowInternalRule } from './nofollow-internal.js';
 import { orphanPagesRule } from './orphan-pages.js';
 import { redirectChainsRule } from './redirect-chains.js';
 
@@ -210,5 +212,25 @@ describe('links into a page', () => {
     expect(lonely.status).toBe('fail');
     expect(lonely.details).not.toHaveProperty('linkedTwin');
     expect(lonely.advisory).toBeUndefined();
+  });
+});
+
+describe('links-nofollow-appropriate: "sponsored" as a label', () => {
+  const judge = async (text: string) => (await run(nofollowAppropriateRule, page(`<a href="https://other.example/">${text}</a>`))).status;
+
+  it.each(['Office of Sponsored Projects', 'Sponsored Programs', 'state-sponsored attackers', 'still sponsored by them', 'non-sponsored video', '#sponsored', 'paid partnership features', 'less engagement with sponsored content than others'])('%s is none', async (text) => {
+    expect(await judge(text)).toBe('pass');
+  });
+
+  it.each(['Sponsored', 'sponsored', 'Sponsored: a new shoe', 'Sponsored by Acme', 'Sponsored offer', 'sponsored post', 'A new shoe (sponsored)', 'A new shoe | Sponsored', 'my affiliate link', 'Paid partnership with Acme'])('%s is one', async (text) => {
+    expect(await judge(text)).toBe('warn');
+  });
+});
+
+describe('links-nofollow-internal: where nofollow is right', () => {
+  it('leaves out share buttons, paid links and empty hidden ones', async () => {
+    const html = '<a rel="nofollow" href="/list?share=mastodon">Share</a><a rel="nofollow sponsored" href="/click">Offer</a><a rel="nofollow" href="/trap" hidden></a>';
+    expect(await run(nofollowInternalRule, page(html))).toMatchObject({ status: 'pass', details: { notForCrawlers: 3 } });
+    expect((await run(nofollowInternalRule, page('<a rel="nofollow" href="/a?share=1">A</a>'))).status).toBe('warn');
   });
 });

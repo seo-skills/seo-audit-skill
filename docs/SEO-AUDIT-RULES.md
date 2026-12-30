@@ -258,7 +258,7 @@ Core Web Vitals measurements and static performance optimization hints.
 | `perf-render-blocking` | Render-Blocking Resources | 20 | warn/fail | Checks scripts in head without async/defer |
 | `perf-lazy-above-fold` | Lazy Loading Above Fold | 15 | warn/fail | Detects lazy loading on above-fold images. With a render, a lazy LCP element fails wherever it sits, and a lazy first image that is not the LCP element warns. Without one, the first large image after the H1 warns when it is lazy |
 | `perf-lcp-hints` | LCP Optimization Hints | 10 | warn/fail | Checks that the LCP image is in the initial HTML, not lazy-loaded, and fetched with `fetchpriority="high"`. With a render it judges the element the browser reported; without one it fails only an image that is preloaded at high priority and also lazy, and is otherwise not measured |
-| `perf-text-compression` | Text Compression | 8 | warn | Checks the page response is compressed (gzip, br, deflate or zstd) |
+| `perf-text-compression` | Text Compression | 8 | warn | Checks the page response is compressed (gzip, br, deflate or zstd); one of 2 KB or less has next to nothing to save and passes |
 | `perf-brotli` | Brotli Compression | 5 | warn | Checks for Brotli over gzip for better ratios |
 | `perf-cache-policy` | Cache Policy | 7 | warn | Checks the page response for caching headers (Cache-Control, ETag, Last-Modified, Expires); none at all warns |
 | `perf-minify-css` | Minify Inline CSS | 5 | warn | Checks inline CSS is minified, and external stylesheets: from their own text when the render collected coverage (comments and whitespace over 5% of the file and over 2 KiB of its download warn), else by size and a missing `.min.` URL marker; without a render, details say external files were not measured |

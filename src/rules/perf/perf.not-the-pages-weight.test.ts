@@ -5,7 +5,9 @@ import { createTestContext } from '../../testing/test-context.js';
 import { cssFileSizeRule } from './css-file-size.js';
 import { jsFileSizeRule } from './js-file-size.js';
 import { legacyJavascriptRule } from './legacy-javascript.js';
+import { minifyCssRule } from './minify-css.js';
 import { minifyJsRule } from './minify-js.js';
+import { textCompressionRule } from './text-compression.js';
 
 const PAGE = 'https://shop.test/';
 const run = (rule: { run: (context: AuditContext) => unknown }, html: string, extra: Partial<AuditContext> = {}) =>
@@ -58,5 +60,33 @@ describe('perf-minify-js and perf-js-file-size, in a framework\'s page data', ()
   it('still finds comments in code', () => {
     expect(run(minifyJsRule, `<script>function a(){}${COMMENTS}</script>`).status).toBe('warn');
     expect(run(jsFileSizeRule, `<script>function a(){}${COMMENTS}</script>`).details).toMatchObject({ pageDataScriptCount: 0 });
+  });
+});
+
+describe('perf-minify-js and perf-minify-css, for external files', () => {
+  const file = (url: string) => ({ url, totalBytes: 40_000, unusedBytes: 0, minifiableBytes: 20_000 });
+  const judge = (rule: typeof minifyCssRule, kind: 'js' | 'css', ...urls: string[]) =>
+    run(rule, '', { assets: [], coverage: { js: [], css: [], [kind]: urls.map(file) } as unknown as AuditContext['coverage'] });
+
+  it('takes a source with no web address for no file', () => {
+    expect(judge(minifyJsRule, 'js', 'playground:output').status).toBe('pass');
+    expect(judge(minifyJsRule, 'js', 'https://shop.test/a.js').status).toBe('warn');
+  });
+
+  it('says when a file is another domain\'s', () => {
+    const theirs = judge(minifyCssRule, 'css', 'https://widget.test/w.css');
+    expect(theirs).toMatchObject({ status: 'warn', details: { otherDomainCount: 1 } });
+    expect(theirs.message).toContain('comes from another domain');
+    expect(theirs.details!['recommendation']).toContain('not on your own domain');
+    const both = judge(minifyCssRule, 'css', 'https://widget.test/w.css', 'https://cdn.shop.test/a.css');
+    expect(both.message).toContain('1 of them comes from another domain');
+    expect(both.details!['recommendation']).toBeUndefined();
+  });
+});
+
+describe('perf-text-compression', () => {
+  it('asks nothing of a response with next to nothing to save', () => {
+    expect(run(textCompressionRule, 'google-site-verification: google1.html', { headers: {} }).status).toBe('pass');
+    expect(run(textCompressionRule, `<p>${'Text. '.repeat(1000)}</p>`, { headers: {} }).status).toBe('warn');
   });
 });

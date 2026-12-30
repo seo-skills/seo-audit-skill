@@ -14,13 +14,22 @@ import { parseHtml } from '../pages/parse-html.js';
 const LAZY_SRC = ['data-src', 'data-lazy-src', 'data-original', 'data-original-src', 'data-lazy', 'data-ll-src'];
 export const LAZY_SRCSET = ['data-srcset', 'data-lazy-srcset', 'data-original-set', 'data-ll-srcset'];
 
-/** A file whose name says it only holds the place, "/img/blank.gif" */
-const PLACEHOLDER_FILE = /(?:^|\/)(?:blank|spacer|placeholder|transparent|pixel|1x1|lazy(?:[-_]?load(?:er|ing)?)?|loading|loader)(?:[-_.][\w-]*)?\.(?:gif|png|svg|jpe?g|webp)(?:[?#]|$)/i;
+/** A file whose name says it only holds the place, "/img/blank.gif", "/w-lazy-load-951.jpg" */
+const PLACEHOLDER_FILE = /(?:^|\/)(?:blank|spacer|placeholder|transparent|pixel|1x1|(?:[a-z]{1,2}-)?lazy(?:[-_]?load(?:er|ing)?)?|loading|loader|load(?=\.))(?:[-_.][\w-]*)?\.(?:gif|png|svg|jpe?g|webp)(?:[?#]|$)/i;
+
+/**
+ * An address that asks for a copy too small or too blurred to be the picture:
+ * Shopify's `photo_1x1.jpg`, an image service's `blur=200` or `filters:blur(9)`.
+ */
+const TINY_COPY = /_1x1\.(?:gif|png|jpe?g|webp)(?:[?#]|$)|[?&]blur=[1-9]|[/:,](?:e_)?blur(?:[=:(_]|%28)[1-9]/i;
+
+/** Whether an address gives what a page shows only until the real file is there */
+export const isTinyCopy = (url: string): boolean => TINY_COPY.test(url);
 
 /**
  * Every URL in a srcset, without its width or density descriptor. Parsed as
  * WHATWG HTML's "parse a srcset attribute" does: a URL runs to the next
- * whitespace and keeps any comma inside it (image CDNs write
+ * whitespace of ASCII (a file name may hold a no-break space) and keeps any comma inside it (image CDNs write
  * `w_800,c_fill`); a comma ends a candidate only at the end of a URL or
  * after its descriptor.
  */
@@ -35,9 +44,9 @@ export function srcsetCandidates(srcset: string | undefined): Array<{ url: strin
   let at = 0;
   while (at < srcset.length) {
     // Separators before the candidate
-    while (at < srcset.length && /[\s,]/.test(srcset[at])) at++;
+    while (at < srcset.length && /[ \t\n\f\r,]/.test(srcset[at])) at++;
     const start = at;
-    const end = srcset.slice(start).search(/\s/);
+    const end = srcset.slice(start).search(/[ \t\n\f\r]/);
     at = end === -1 ? srcset.length : start + end;
     let url = srcset.slice(start, at);
     let descriptor = '';
@@ -169,7 +178,7 @@ export function imageAttribute(el: Element, { tag }: ImageSource, name: string):
 /** The file an `<img>` shows, or null when it is drawn inline or names none */
 export function imageSource($: CheerioAPI, el: Element): ImageSource | null {
   const src = written(el.attribs['src']);
-  if (src && !PLACEHOLDER_FILE.test(src)) return { url: src, lazy: false, tag: el };
+  if (src && !PLACEHOLDER_FILE.test(src) && !TINY_COPY.test(src)) return { url: src, lazy: false, tag: el };
 
   const own = lazySource(el);
   if (own) return { url: own, lazy: true, tag: el };

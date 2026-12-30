@@ -5,7 +5,7 @@ import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 import { linkHeaderLinks } from '../../pages/indexability.js';
 import { isUnrenderedScriptShell } from '../../pages/script-shell.js';
 import { lazyHeroInHtml } from './lazy-hero.js';
-import { srcsetUrls } from '../../crawler/image-source.js';
+import { imageSource, srcsetUrls } from '../../crawler/image-source.js';
 
 /** A URL as an absolute address without its fragment, or null when it does not parse */
 function absolute(url: string, base: string): string | null {
@@ -26,7 +26,7 @@ function absolute(url: string, base: string): string | null {
  * (web.dev, "Optimize LCP": the LCP resource should be discoverable from the
  * HTML source.)
  */
-function findInHtml(context: AuditContext, resourceUrl: string): { inMarkup: boolean; preloadHigh: boolean | null } {
+function findInHtml(context: AuditContext, resourceUrl: string): { inMarkup: boolean; inCss: boolean; standsFor?: string; preloadHigh: boolean | null } {
   const { $ } = context;
   // The URL that served the page, with its <base href>: after a redirect
   // (apex to www., /blog to /blog/) the requested URL resolves the HTML's
@@ -44,14 +44,23 @@ function findInHtml(context: AuditContext, resourceUrl: string): { inMarkup: boo
     });
 
   let inMarkup = false;
+  // The file a script puts in this one's place, when it is a lazy loader's placeholder
+  let standsFor: string | undefined;
   $('img, picture source, video[poster], input[type="image"]').each((_, el) => {
     const $el = $(el);
     if (matches([$el.attr('src'), $el.attr('poster'), ...srcsetUrls($el.attr('srcset'))])) {
       inMarkup = true;
+      const source = el.name === 'img' ? imageSource($, el as Element) : null;
+      if (source?.lazy) standsFor = source.url;
       return false;
     }
     return undefined;
   });
+
+  // A browser's preload scanner reads no CSS: such an image is found late all the same
+  const inCss = !inMarkup && [...$('style').toArray().map((el) => $(el).text()), ...$('[style*="url(" i]').toArray().map((el) => (el as Element).attribs['style'] ?? '')].some((css) =>
+    matches([...css.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^'")\s]+))\s*\)/gi)].map((match) => match[1] ?? match[2] ?? match[3]))
+  );
 
   // null: no preload for it; otherwise whether a preload asks for high priority
   let preloadHigh: boolean | null = null;
@@ -71,7 +80,7 @@ function findInHtml(context: AuditContext, resourceUrl: string): { inMarkup: boo
       preloaded(link.params['fetchpriority']);
     }
   }
-  return { inMarkup, preloadHigh };
+  return { inMarkup, inCss, ...(standsFor !== undefined && { standsFor }), preloadHigh };
 }
 
 /**
@@ -115,11 +124,13 @@ function judgeMeasured(context: AuditContext): RuleResult | null {
   }
 
   const found = findInHtml(context, resourceUrl);
-  const details = { ...measured, inInitialHtml: found.inMarkup, preloaded: found.preloadHigh !== null };
+  const details = { ...measured, inInitialHtml: found.inMarkup, ...(found.inCss && { inInitialCss: true }), ...(found.standsFor && { placeholderFor: found.standsFor }), preloaded: found.preloadHigh !== null };
   if (!found.inMarkup && found.preloadHigh === null) {
     return warn(
       'perf-lcp-hints',
-      `The LCP image ${resourceUrl} (${label}) is not in the initial HTML, so the browser finds it only after a script or stylesheet runs`,
+      found.inCss
+        ? `The LCP image ${resourceUrl} (${label}) is in the initial HTML only as a CSS background, which the browser finds late; preload it`
+        : `The LCP image ${resourceUrl} (${label}) is not in the initial HTML, so the browser finds it only after a script or stylesheet runs`,
       details
     );
   }
@@ -132,6 +143,13 @@ function judgeMeasured(context: AuditContext): RuleResult | null {
     return warn(
       'perf-lcp-hints',
       `The LCP image ${resourceUrl} (${label}) ${found.preloadHigh === null ? 'is not preloaded' : 'is preloaded without high priority'}; this element takes no fetchpriority, so use <link rel="preload" as="image" fetchpriority="high">`,
+      details
+    );
+  }
+  if (!high && found.standsFor) {
+    return warn(
+      'perf-lcp-hints',
+      `The LCP image ${resourceUrl} (${label}) is a placeholder: a script loads the file itself, ${found.standsFor}, only later. Put that file in src or srcset, with fetchpriority="high"`,
       details
     );
   }

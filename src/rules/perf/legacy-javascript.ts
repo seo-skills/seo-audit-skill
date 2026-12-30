@@ -14,8 +14,13 @@ const LEGACY_SOURCE_PATTERNS: { pattern: RegExp; label: string }[] = [
   { pattern: /\bes5-shim\b/i, label: 'es5-shim' },
   { pattern: /\bes6-shim\b/i, label: 'es6-shim' },
   { pattern: /\bwhatwg-fetch\b/i, label: 'whatwg-fetch' },
-  { pattern: /\bpolyfills?[-.]/i, label: 'polyfill bundle' },
 ];
+
+/** A bundle known by nothing but its name */
+const POLYFILL_BUNDLE = { pattern: /\bpolyfills?[-.]/i, label: 'polyfill bundle' };
+
+/** Angular's own `polyfills-….js` holds zone.js, which the application needs in every browser */
+const ANGULAR = '[ng-version], script#ng-state, app-root';
 
 /** Transpiler runtime markers that only appear in ES5 output */
 const LEGACY_INLINE_PATTERNS: { pattern: RegExp; label: string }[] = [
@@ -43,6 +48,7 @@ export const legacyJavascriptRule = defineRule({
     const { $, url } = context;
 
     const found = new Map<string, string>();
+    const isAngular = $(ANGULAR).length > 0;
 
     $('script[src]:not([nomodule])').each((_, el) => {
       const src = $(el).attr('src');
@@ -50,6 +56,9 @@ export const legacyJavascriptRule = defineRule({
       for (const { pattern, label } of LEGACY_SOURCE_PATTERNS) {
         if (pattern.test(src) && !found.has(label)) found.set(label, src);
       }
+      // No browser old enough to need polyfills loads a module, so there the name says nothing
+      const named = !isAngular && ($(el).attr('type') ?? '').trim().toLowerCase() !== 'module';
+      if (named && POLYFILL_BUNDLE.pattern.test(src) && !found.has(POLYFILL_BUNDLE.label)) found.set(POLYFILL_BUNDLE.label, src);
     });
 
     $('script:not([src]):not([nomodule])').each((_, el) => {

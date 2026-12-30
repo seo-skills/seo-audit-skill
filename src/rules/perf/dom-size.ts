@@ -21,7 +21,7 @@ export interface DomStats {
   maxChildren: number;
   deepestSelector: string;
   widestSelector: string;
-  /** Most children the browser lays out, given when the widest element is a closed list: a drop-down or a datalist */
+  /** Most children the browser lays out, given when the widest element is a closed list (a drop-down, a datalist) or hidden in its own markup */
   widestLaidOut?: { children: number; selector: string };
 }
 
@@ -37,6 +37,9 @@ function isClosedList(el: Element): boolean {
   const select = name === 'optgroup' ? (writtenParent(el) as Element | null) : el;
   return select?.name?.toLowerCase() === 'select' && !('multiple' in select.attribs) && !(parseInt(select.attribs['size'] ?? '', 10) > 1);
 }
+
+/** Hidden by its own markup: nothing in it is laid out until a script shows it */
+const isHidden = ({ attribs }: Element): boolean => 'hidden' in attribs || /(?:^|;)\s*display\s*:\s*none/i.test(attribs['style'] ?? '');
 
 /**
  * Calculate DOM statistics
@@ -59,11 +62,13 @@ export function calculateDomStats($: AuditContext['$']): DomStats {
   // A parent comes before its children, so its depth is known by then. An
   // element whose parent is not in the map is a child of <body>: depth 1
   const depths = new Map<unknown, number>();
+  const hidden = new Set<unknown>();
   $('body *').each((_, el) => {
     totalNodes++;
 
     const depth = (depths.get(writtenParent(el)) ?? 0) + 1;
     depths.set(el, depth);
+    if (hidden.has(writtenParent(el)) || isHidden(el)) hidden.add(el);
     if (depth > maxDepth) {
       maxDepth = depth;
       deepestSelector = describe(el);
@@ -74,7 +79,7 @@ export function calculateDomStats($: AuditContext['$']): DomStats {
       maxChildren = childCount;
       widestSelector = describe(el);
     }
-    if (childCount > laidOut && !isClosedList(el)) {
+    if (childCount > laidOut && !hidden.has(el) && !isClosedList(el)) {
       laidOut = childCount;
       laidOutSelector = describe(el);
     }
@@ -97,7 +102,7 @@ export function calculateDomStats($: AuditContext['$']): DomStats {
  * and cause expensive reflows. Recommended limits:
  * - Total nodes: <800 (good), <1500 (acceptable)
  * - Max depth: <32 levels
- * - Max children per element: <60, the options of a drop-down left out
+ * - Max children per element: <60, the options of a drop-down and what the markup hides left out
  *
  * With a render, the DOM the browser ended with is measured, scripts' elements
  * included, as Lighthouse does; without one, the HTML's own. The numbers

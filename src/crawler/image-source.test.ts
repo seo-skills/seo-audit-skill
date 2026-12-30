@@ -74,6 +74,11 @@ describe('the file a lazy image shows', () => {
     expect(sources('<x-card><template shadowrootmode="open"><img src="/s.jpg"></template></x-card>')).toEqual(['/s.jpg']);
   });
 
+  // A browser splits a srcset at ASCII whitespace alone (WHATWG HTML)
+  it('keeps a no-break space inside a file name', () => {
+    expect(srcsetUrls('/a\u202fb\u00a0c.jpg 1080w,\n/d.jpg 300w')).toEqual(['/a\u202fb\u00a0c.jpg', '/d.jpg']);
+  });
+
   it('keeps a comma inside the parentheses of a srcset descriptor', () => {
     expect(srcsetUrls('/a.jpg (x, y) 1x, /b.jpg 2x')).toEqual(['/a.jpg', '/b.jpg']);
   });

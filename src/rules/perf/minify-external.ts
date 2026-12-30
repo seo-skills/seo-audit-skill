@@ -1,6 +1,8 @@
 import type { AssetInfo, ResourceTypeTotals, RuleResult } from '../../types.js';
 import type { ResourceCoverage } from '../../render/coverage.js';
 import { notMeasured, warn } from '../define-rule.js';
+import { sameSite } from '../../site/resources.js';
+import { agree } from '../count.js';
 
 /**
  * Judging external scripts and stylesheets from their own text.
@@ -48,7 +50,8 @@ function transferSavings(file: ResourceCoverage, transferBytes: number | undefin
  * @param kind - Which share threshold applies
  * @param noun - 'script' or 'stylesheet', for messages
  * @param inline - The inline half's result
- * @param files - The render's coverage for this kind of file
+ * @param covered - The render's coverage for this kind of file
+ * @param pageUrl - The page, to tell its own files from another domain's
  * @param rows - The render's asset rows, for each file's transfer size
  * @param typeTotals - The ledger's totals for this kind of file, when a file has no counted row
  */
@@ -57,10 +60,13 @@ export function judgeExternalFromText(
   kind: 'js' | 'css',
   noun: string,
   inline: RuleResult,
-  files: ResourceCoverage[],
+  covered: ResourceCoverage[],
+  pageUrl: string,
   rows: AssetInfo[] = [],
   typeTotals?: ResourceTypeTotals
 ): RuleResult {
+  // Code a script evaluated under a name of its own ("playground:output") is no file
+  const files = covered.filter((file) => /^https?:/i.test(file.url));
   const transferByUrl = new Map<string, number>();
   for (const row of rows) {
     if (row.transferBytes !== undefined) transferByUrl.set(row.url, Math.max(transferByUrl.get(row.url) ?? 0, row.transferBytes));
@@ -85,11 +91,18 @@ export function judgeExternalFromText(
     const text = unminified.reduce((sum, f) => sum + f.minifiableBytes!, 0);
     const listed = unminified.slice(0, MAX_LISTED).map((f) => `${f.url} (~${f.transferSavingsBytes} bytes)`);
     const more = unminified.length > MAX_LISTED ? `, and ${unminified.length - MAX_LISTED} more` : '';
+    const others = unminified.filter((f) => !sameSite(f.url, pageUrl)).length;
+    const ownersNote =
+      others > 0 ? `; ${others === unminified.length ? '' : `${others} of them `}${agree(others, 'comes', 'come')} from another domain, where ${agree(others, 'it is', 'they are')} minified` : '';
     const message =
       `${unminified.length} external ${noun}(s) are not minified; removing comments and whitespace ` +
-      `would save ~${savings} bytes of download (~${text} bytes of text): ${listed.join(', ')}${more}`;
+      `would save ~${savings} bytes of download (~${text} bytes of text): ${listed.join(', ')}${more}${ownersNote}`;
     const withDetails = {
       ...details,
+      ...(others > 0 && { otherDomainCount: others }),
+      ...(others === unminified.length && inline.status === 'pass' && {
+        recommendation: 'The file is not on your own domain. If you run that domain, minify the file there; if not, only its owner can: tell them, or do without the file.',
+      }),
       externalUnminified: unminified.map((f) => ({
         url: f.url,
         totalBytes: f.totalBytes,

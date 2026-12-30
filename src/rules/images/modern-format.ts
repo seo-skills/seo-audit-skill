@@ -17,11 +17,13 @@ const OTHER_FORMATS = ['ico', 'tif', 'tiff', 'heic', 'heif', 'jxl', 'jfif', 'apn
 const SMALL = 'small';
 
 /**
- * HubSpot's image service, on a HubSpot site's own domain: it resizes the file
- * and may convert it for browsers that take WebP, and the address keeps the
- * name of the upload (`/hs-fs/hubfs/logo.png?width=150`).
+ * Image services that may convert a file for browsers that take WebP or AVIF
+ * and keep the name of the upload in the address: HubSpot's
+ * (`/hs-fs/hubfs/logo.png?width=150`) and Shopify's (`/cdn/shop/files/a.jpg`,
+ * `cdn.shopify.com/s/files/…`), which "automatically detects which image
+ * formats are supported by the client" (Shopify, "image_url").
  */
-const CHOOSES_FORMAT = /\/hs-fs\/hubfs\//i;
+const CHOOSES_FORMAT = /\/hs-fs\/hubfs\/|\/cdn\/shop\/|\/\/cdn\.shopify\.com\/s\/files\//i;
 
 /** The format a server's answer gives, "webp" of "image/webp; charset=…", or null */
 const servedFormat = (contentType: string | null | undefined): string | null => /^\s*image\/(?:x-)?([a-z0-9]+)/i.exec(contentType ?? '')?.[1]?.toLowerCase() ?? null;
@@ -39,7 +41,8 @@ const servedFormat = (contentType: string | null | undefined): string | null => 
  * sent under another name counts as one, an address without an extension has
  * the format the server states, and a file under 8 KB is not worth converting. A service that may convert for
  * the browser leaves an old format in the address open: such an image is counted
- * as not known, and a page with nothing worse is not measured.
+ * as not known, unless its server answered with an old format, and a page with
+ * nothing worse is not measured.
  */
 export const modernFormatRule = defineRule({
   id: 'images-modern-format',
@@ -79,7 +82,7 @@ export const modernFormatRule = defineRule({
       const answered = answer?.verdict === 'ok';
       const served = answered ? servedFormat(answer.contentType) : null;
       if (served && MODERN_FORMATS.includes(served)) return served;
-      const format = LEGACY_FORMATS.includes(named) ? (CHOOSES_FORMAT.test(file) ? UNKNOWN : named) : (served ?? UNKNOWN);
+      const format = LEGACY_FORMATS.includes(named) ? (CHOOSES_FORMAT.test(file) ? (served ?? UNKNOWN) : named) : (served ?? UNKNOWN);
       const size = answered ? answer.contentLength : null;
       return LEGACY_FORMATS.includes(format) && size !== null && size > 0 && size < WORTH_CHANGING_BYTES ? SMALL : format;
     };
@@ -159,8 +162,8 @@ export const modernFormatRule = defineRule({
         'images-modern-format',
         `The format of ${unknown.length} of ${counted(images.length, 'image')} is not known from the address: ${
           unknown.every((src) => CHOOSES_FORMAT.test(src))
-            ? `${agree(unknown.length, 'its', 'their')} service (HubSpot) may convert it for the browser`
-            : `it has no extension, and no server's answer says`
+            ? `${agree(unknown.length, 'its', 'their')} image service may convert ${agree(unknown.length, 'it', 'them')} for the browser, and no server's answer says`
+            : `${agree(unknown.length, 'it has', 'they have')} no extension${unknown.some((src) => CHOOSES_FORMAT.test(src)) ? ', or an image service that may convert them for the browser' : ''}, and no server's answer says`
         }`,
         { ...tallied, modernImageCount: modernImages.length, totalImages: images.length, pictureElements, formatBreakdown: formatStats, images: listed(unknown.map((src) => ({ src }))) },
         'could-not-verify'

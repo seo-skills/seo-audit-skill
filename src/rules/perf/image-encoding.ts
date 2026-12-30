@@ -1,7 +1,8 @@
 import type { AssetInfo, AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured, renderRecordMissing } from '../define-rule.js';
 import { assetContentLength, unsizedReason } from './asset-size.js';
-import { fromNetwork } from '../../site/resources.js';
+import { fromNetwork, sameSite } from '../../site/resources.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 import { agree, counted, every } from '../count.js';
 
 const THRESHOLDS = {
@@ -27,6 +28,11 @@ function isLegacyFormat(asset: AssetInfo): boolean {
 function encodedSize(asset: AssetInfo): number | null {
   return assetContentLength(asset) ?? (asset.transferBytes || null);
 }
+
+/** Hosts that serve nothing but the pictures of adverts: who runs the site neither picks nor can change them */
+const AD_SERVERS = /(?:^|\.)(?:googlesyndication\.com|doubleclick\.net|2mdn\.net|adnxs\.com|criteo\.net)$/i;
+const hostOf = (url: string): string => (URL.canParse(url) ? new URL(url).hostname : '');
+const isAdvert = ({ url }: AssetInfo): boolean => AD_SERVERS.test(hostOf(url));
 
 /** One row per file: a page can ask for the same image twice */
 function oncePerUrl(assets: AssetInfo[]): AssetInfo[] {
@@ -59,9 +65,11 @@ export const imageEncodingRule = defineRule({
       );
     }
 
-    const images = oncePerUrl(
+    const received = oncePerUrl(
       assets.filter((a) => a.resourceType === 'image' && fromNetwork(a) && a.statusCode >= 200 && a.statusCode < 300)
     );
+    const images = received.filter((a) => !isAdvert(a));
+    const adverts = received.length - images.length;
 
     const legacy = images.filter(isLegacyFormat);
     const sizedImages = images.filter((a) => encodedSize(a) !== null);
@@ -75,11 +83,12 @@ export const imageEncodingRule = defineRule({
       legacyCount: legacy.length,
       oversizedCount: oversized.length,
       unsizedCount: unsizedImages.length,
+      ...(adverts > 0 && { advertImages: adverts }),
       thresholds: THRESHOLDS,
     };
 
     if (images.length === 0) {
-      return pass('perf-image-encoding', 'No images observed during render', details);
+      return pass('perf-image-encoding', adverts > 0 ? 'The only images the render received are adverts, which their server encodes' : 'No images observed during render', details);
     }
 
     const listUrls = (list: AssetInfo[], withSize: boolean) => {
@@ -87,7 +96,13 @@ export const imageEncodingRule = defineRule({
         .slice(0, THRESHOLDS.maxListed)
         .map((a) => (withSize ? `${a.url} (${Math.round((encodedSize(a) ?? 0) / 1024)}KB)` : a.url));
       const suffix = list.length > THRESHOLDS.maxListed ? `, and ${list.length - THRESHOLDS.maxListed} more` : '';
-      return listed.join(', ') + suffix;
+      const elsewhere = list.filter((a) => !sameSite(a.url, finalUrlOf(context)));
+      const hosts = [...new Set(elsewhere.map((a) => hostOf(a.url)))];
+      const hostNote =
+        elsewhere.length > 0
+          ? `; ${elsewhere.length === list.length ? '' : `${elsewhere.length} of them `}${agree(elsewhere.length, 'comes', 'come')} from another domain (${hosts.slice(0, 3).join(', ')}${hosts.length > 3 ? ', …' : ''}), where ${agree(elsewhere.length, 'it is', 'they are')} encoded`
+          : '';
+      return listed.join(', ') + suffix + hostNote;
     };
 
     if (legacy.length > 0) {

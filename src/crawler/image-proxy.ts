@@ -39,7 +39,8 @@ function inner(url: URL): string | null {
   // "/image/https%3A%2F%2Fhost%2Fa.png" (Notion), "/cdn-cgi/image/width=80/https://host/a.png" (Cloudflare)
   const embedded = /\/(https?:\/\/?[^/].*)$/i.exec(decoded(url.pathname));
   if (embedded) return embedded[1]!;
-  return /\/cdn-cgi\/image\/[^/]*=[^/]*(\/.+)$/.exec(url.pathname)?.[1] ?? null;
+  // "…/image/width=80//images/a.png": a second slash before a folder; only a name with a dot is a host
+  return /\/cdn-cgi\/image\/[^/]*=[^/]*(\/.+)$/.exec(url.pathname)?.[1]?.replace(/^\/{2,}(?![^/]*\.[^/]*\/)/, '/') ?? null;
 }
 
 /** The address of the file a service resizes or converts; the address itself when no service is in between */
@@ -81,10 +82,10 @@ export function imageFormat(address: string): string {
   const url = parse(address);
   if (!url) return '';
   const asked =
-    /(?:^|[/,;])(?:format[:=,_]|f_)(auto|avif|webp|png|jpe?g|gif)(?=$|[/,;])/i.exec(url.pathname)?.[1] ??
-    ['format', 'fm', 'f', 'output'].map((name) => url.searchParams.get(name)).find((value) => value && /^(?:auto|avif|webp|png|jpe?g|gif)$/i.test(value)) ??
+    /(?:^|[/,;])(?:format[:=,_]|f_)(auto|avif|webp|png|(?:baseline-)?jpe?g|gif)(?=$|[/,;])/i.exec(url.pathname)?.[1] ??
+    ['format', 'fm', 'f', 'output'].map((name) => url.searchParams.get(name)).find((value) => value && /^(?:auto|avif|webp|png|(?:baseline-)?jpe?g|gif|mp4|webm)$/i.test(value)) ??
     (/(?:^|,)format(?:,|$)/.test(url.searchParams.get('auto') ?? '') ? 'auto' : undefined);
-  if (asked) return asked.toLowerCase();
+  if (asked) return asked.toLowerCase().replace('baseline-', '');
   const own = /\.([a-z0-9]{2,5})$/i.exec(imageFileName(address))?.[1]?.toLowerCase() ?? '';
   // They convert photos and leave vector files alone
   return NEGOTIATES.test(url.pathname) && own !== 'svg' ? 'auto' : own;

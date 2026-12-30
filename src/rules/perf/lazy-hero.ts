@@ -9,6 +9,29 @@ const MIN_HEIGHT = 200;
 
 /** Parts of the page that draw nothing beside the headline */
 const SKIPPED = new Set(['script', 'style', 'noscript', 'template', 'svg', 'nav', 'header', 'footer', 'dialog']);
+
+/** A window that opens over the page: closed when the page loads */
+const isDialog = ({ name, attribs }: Element): boolean =>
+  /^(?:alert)?dialog$/i.test(attribs['role']?.trim() ?? '') || attribs['aria-modal'] === 'true' || /-(?:modal|dialog)$/i.test(name);
+
+/** The box of a person's picture, small whatever the file's own width is: named so, or `h-12 w-12` by Tailwind's names */
+function isPortrait({ attribs }: Element): boolean {
+  const names = (attribs['class'] ?? '').split(/\s+/);
+  if (names.some((name) => /(?:^|[-_])avatar(?:$|[-_])/i.test(name))) return true;
+  if (names.some((name) => /:(?:size|w|h)-/.test(name))) return false;
+  const px = (side: string): number => {
+    for (const name of names) {
+      const [, , steps, exact] = /^(size|w|h)-(?:(\d+)|\[(\d+)px\])$/.exec(name) ?? [];
+      if ((name.startsWith(`${side}-`) || name.startsWith('size-')) && (steps ?? exact)) return steps ? Number(steps) * 4 : Number(exact);
+    }
+    return NaN;
+  };
+  return px('w') < MIN_WIDTH && px('h') < MIN_HEIGHT;
+}
+/** A menu drawn with no `<nav>`: its pictures wait behind a button, and no hero of the page is in it */
+const isMenu = ({ attribs }: Element): boolean =>
+  `${attribs['class'] ?? ''} ${attribs['id'] ?? ''}`.split(/\s+/).some((name) => /(?:^|[-_])(?:nav|navbar|navigation|menu|menus|megamenu)(?:$|[-_])/i.test(name));
+
 /** Something other than an image that fills the first screen */
 const OTHER_HERO = new Set(['video', 'iframe', 'canvas']);
 
@@ -42,7 +65,7 @@ function isLarge({ attribs }: Element): boolean {
   const width = parseInt(attribs['width'] ?? '', 10);
   // An article's cover shown small in a list says so in its class
   if (Number.isNaN(width) && /(?:^|[^a-z])thumbs?(?:$|[^a-z])/i.test(attribs['class'] ?? '')) return false;
-  if (Number.isNaN(width)) return /(?:^|[^a-z])(?:hero|cover|banner)(?:$|[^a-z])/i.test(`${src} ${alt}`);
+  if (Number.isNaN(width)) return /(?:^|[^a-z])(?:hero|cover|banner)(?:$|[^a-z])/i.test(src);
   const height = parseInt(attribs['height'] ?? '', 10);
   return width >= MIN_WIDTH && (Number.isNaN(height) || height >= MIN_HEIGHT);
 }
@@ -82,8 +105,13 @@ export function lazyHeroInHtml({ $ }: AuditContext): LazyHero | null {
   }
 
   const large = firstLargeAfterH1($);
-  if (large && heroHoldsOtherImages($, large)) return null;
-  return large && isLazy(large) ? { src: fileOf($, large), where: 'is the first large image after the H1' } : null;
+  const hero = firstLarge($, 'after');
+  const lazy = [large, hero].find((img) => img && isLazy(img) && !heroHoldsOtherImages($, img));
+  if (!lazy) return null;
+  // One above the H1 fills the screen before it: the page is right to load the next one late
+  const above = firstLarge($, 'above');
+  if (above) return isLazy(above) ? { src: fileOf($, above), where: 'is the first large image, above the H1' } : null;
+  return lazy === hero ? { src: fileOf($, hero), where: 'is the first large image after the H1' } : null;
 }
 
 /**
@@ -105,7 +133,10 @@ function heroHoldsOtherImages($: AuditContext['$'], large: Element): boolean {
 }
 
 /** The first large content image right after the H1, while text and images still share the screen, or null */
-export function firstLargeAfterH1($: AuditContext['$']): Element | null {
+export const firstLargeAfterH1 = ($: AuditContext['$']): Element | null => firstLarge($, 'after', false);
+
+/** The same, or the first large one above the H1; an avatar's box is passed over unless told not to */
+function firstLarge($: AuditContext['$'], side: 'above' | 'after', skipPortraits = true): Element | null {
   const body = $('body').get(0);
   if (!body) return null;
   let seenH1 = false;
@@ -122,13 +153,18 @@ export function firstLargeAfterH1($: AuditContext['$']): Element | null {
       if (node.type !== 'tag') continue;
       const child = node as Element;
       const name = child.name.toLowerCase();
-      if (isHidden(child)) continue;
+      if (isHidden(child) || isDialog(child) || (skipPortraits && isPortrait(child)) || (side === 'above' && isMenu(child))) continue;
       if (SKIPPED.has(name) && (seenH1 || $(child).find('h1').length === 0)) continue;
       if (name === 'h1') {
+        if (side === 'above') return false;
         seenH1 = true;
         continue;
       }
       if (seenH1 && OTHER_HERO.has(name)) return false;
+      if (side === 'above' && name === 'img' && isLarge(child)) {
+        found = child;
+        return false;
+      }
       if (seenH1 && name === 'img' && isLarge(child)) {
         found = child;
         return false;

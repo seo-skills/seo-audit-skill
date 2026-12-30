@@ -26,3 +26,24 @@ describe('schema-faq', () => {
     expect((await run('schema-faq', doc({ '@type': 'FAQPage', mainEntity: [{ '@id': '#gone' }] }))).message).toContain('found "missing"');
   });
 });
+
+describe('schema-product', () => {
+  const product = (more: object) => doc({ '@type': 'Product', name: 'Phone', ...more });
+
+  it('does not judge the subscription an article is part of', async () => {
+    const article = { '@type': 'NewsArticle', headline: 'News', isPartOf: { '@type': ['Product'], name: 'News+', productID: 'plus' } };
+    expect((await run('schema-product', doc(article))).status).toBe('pass');
+  });
+
+  it('knows every ItemAvailability of schema.org, and no other word', async () => {
+    const offer = (availability: string) => product({ image: '/a.png', offers: { '@type': 'Offer', price: 5, priceCurrency: 'EUR', availability } });
+    for (const value of ['https://schema.org/Discontinued', 'http://schema.org/SoldOut', 'PreSale']) expect((await run('schema-product', offer(value))).status).toBe('pass');
+    expect((await run('schema-product', offer('yes'))).status).toBe('warn');
+  });
+
+  it('asks an image for an offer, which a merchant listing shows, and not for a range of prices', async () => {
+    expect((await run('schema-product', product({ offers: { '@type': 'AggregateOffer', lowPrice: 5, priceCurrency: 'EUR' } }))).status).toBe('pass');
+    expect((await run('schema-product', product({ offers: { '@type': 'Offer', price: 5, priceCurrency: 'EUR' } }))).message).toContain('no image');
+    expect((await run('schema-product', product({}))).status).toBe('fail');
+  });
+});

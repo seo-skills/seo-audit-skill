@@ -1,6 +1,7 @@
 /** Parts of an address that are a name, a date or a value, and are no mistake */
 import { describe, expect, it } from 'vitest';
 import { createTestContext } from '../../testing/test-context.js';
+import { internalSearchRule } from './internal-search.js';
 import { lengthRule } from './length.js';
 import { parametersRule } from './parameters.js';
 import { slugKeywordsRule } from './slug-keywords.js';
@@ -36,6 +37,19 @@ describe('url-slug-keywords', () => {
     ['/04/12/881/', 'December 2004'],
   ])('still reports %s under "%s"', async (path, title) => {
     expect((await slugKeywordsRule.run(at(path, { title }))).status).not.toBe('pass');
+  });
+});
+
+describe('url-internal-search', () => {
+  it('takes one letter for an entry of an index', async () => {
+    for (const path of ['/authors?keyword=R', '/authors?keyword=%C3%87']) expect((await internalSearchRule.run(at(path))).status).toBe('pass');
+    for (const path of ['/authors?keyword=Rabia', '/search?q=R']) expect((await internalSearchRule.run(at(path))).status).toBe('warn');
+  });
+
+  it('calls a canonical that is the search page no clean page', async () => {
+    const fix = async (canonical: string) => (await internalSearchRule.run(at('/search?tags=a', { head: `<link rel="canonical" href="${SITE}${canonical}">` }))).details?.fix;
+    expect(await fix('/search')).toContain('Add noindex');
+    expect(await fix('/topics/a')).toContain('add no noindex');
   });
 });
 

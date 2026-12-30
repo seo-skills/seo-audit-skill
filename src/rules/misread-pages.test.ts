@@ -312,11 +312,17 @@ describe('a page of a help section', () => {
 
 describe('the words a page is about', () => {
   const text = (often: string[], times: number) => `<p>${words(260)} ${often.map((word) => `${word} `.repeat(times)).join(' ')}</p>`;
-  const run = (h1: string, times = 16) => status(keywordStuffingRule, `<html lang="en"><body><main><h1>${h1}</h1><p>This is the text that you read when you want to know about it.</p>${text(['error', 'correction', 'code', 'level'], times)}</main></body></html>`);
+  const run = (h1: string, times = 16, head = '') => status(keywordStuffingRule, `<html lang="en"><head>${head}</head><body><main><h1>${h1}</h1><p>This is the text that you read when you want to know about it.</p>${text(['error', 'correction', 'code', 'level'], times)}</main></body></html>`);
   it('may be said as often as its first word, and no more', async () => {
     expect(await run('Error correction code level')).toBe('pass');
     expect(await run('A guide')).toBe('warn');
     expect(await run('Error correction code level', 60)).toBe('warn');
+  });
+  it('may stand there in the plural', async () => {
+    expect(await run('Errors corrections codes levels')).toBe('pass');
+  });
+  it('are not weighed on a page kept out of search', async () => {
+    expect(await run('A guide', 16, '<meta name="robots" content="noindex">')).toBe('not-measured');
   });
 });
 
@@ -480,5 +486,21 @@ describe('an entry of a table of contents', () => {
     const anchors = async (html: string) => (await anchorTextRule.run(createAuditContext('https://example.com/', { html, $: load(html), headers: {}, statusCode: 200, responseTime: 1 }))).status;
     expect(await anchors('<a href="#more">Read more</a><h2 id="more">Read more</h2>')).toBe('pass');
     expect(await anchors('<a href="#more">Read more</a><h2 id="more">Prices</h2>')).not.toBe('pass');
+  });
+});
+
+describe('a button whose two names hold an apostrophe', () => {
+  it('is named by its script in any language', async () => {
+    expect((await judge(buttonNameRule, `<button data-collapse="Menü'yü daralt" data-expand="Menü'yü genişlet"></button>`)).status).toBe('not-measured');
+    expect((await judge(buttonNameRule, '<button data-collapse="#menu .a" data-expand="#menu .b"></button>')).message).toContain('no accessible name');
+  });
+});
+
+describe("the accounts on an author's page without a main element", () => {
+  it("are the author's, and those in the footer the site's", async () => {
+    const page = '<div><a href="https://x.com/jane">X</a> <a href="https://www.linkedin.com/in/jane">LinkedIn</a></div>';
+    const at = { url: 'https://example.com/author/jane' };
+    expect((await judge(socialProfilesRule, page, at)).details?.hasProfiles).toBe(false);
+    expect((await judge(socialProfilesRule, `${page}<footer><a href="https://x.com/shop">X</a></footer>`, at)).details?.profileCount).toBe(1);
   });
 });

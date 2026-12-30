@@ -3349,14 +3349,21 @@ the reports finding by finding:
 
 - A page that asks to stay out of search (`noindex`) is no longer judged by
   `content-description-pixel-width`, `content-word-count`,
-  `content-thin-vs-site`, `schema-present`, `schema-breadcrumb` and
+  `content-thin-vs-site`, `schema-present`, `schema-breadcrumb`,
+  `core-description-length`, `content-keyword-stuffing` and
   `links-chrome-inbound`. With `--staging` it still is.
 - Sign-in, account and basket pages are not asked for an about or contact page,
   nor for semantic elements. `content-word-count` does not judge contact and
   demo pages.
 - `perf-page-weight` measures the compressed size a page was sent in instead of
   estimating it.
-- `perf-response-time` asks a page slower than 800 ms again before it says so.
+- `perf-response-time` asks a page slower than 800 ms again before it says so,
+  twice when it is still slow, since the first request may have waited for the
+  connection.
+- `links-external-valid` checks the other hosts of the audited domain first and
+  then one link of each page in turn, so that a long directory of links no
+  longer uses up the time. A link that did not answer in time is asked once
+  more, and the report says when the time limit left links out.
 - `crawl-isolated-url` follows a link through an address that redirects to the
   page. It and the other rules on links to a page say when a page that gave no
   answer may hold the missing link.

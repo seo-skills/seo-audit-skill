@@ -1,4 +1,5 @@
 import type { AuditContext, RuleOptionValues } from '../../types.js';
+import { staysOutOfSearch } from '../../pages/indexability.js';
 import { defineRule, pass, warn, notMeasured, readRuleOptions } from '../define-rule.js';
 
 const ID = 'core-description-length';
@@ -56,6 +57,10 @@ export const descriptionLengthRule = defineRule({
         { found: descriptionElement.length > 0 },
         'not-applicable'
       );
+    }
+
+    if (staysOutOfSearch(context)) {
+      return notMeasured(ID, 'Not judged: the page is noindex, so no search result shows its description', { length: content.length }, 'not-applicable');
     }
 
     const length = content.length;

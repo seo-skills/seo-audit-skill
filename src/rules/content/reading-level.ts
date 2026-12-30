@@ -209,11 +209,11 @@ export const readingLevelRule = defineRule({
     // Too simple (score > 80)
     return warn(
       'content-reading-level',
-      `Content may be too simplistic: ${details.score} (${levelDescription})`,
+      `Content reads very easily: ${details.score} (${levelDescription})`,
       {
         ...details,
         impact:
-          'Overly simple content may appear thin or lack substance for competitive topics',
+          'Easy to read is good for most readers; on a subject that needs depth, very short sentences can leave it out',
         recommendation:
           'If the page is meant to be this easy to read (instructions, help, a story), leave it. Otherwise check that it covers its subject in enough depth, and join some of the very short sentences.',
       }

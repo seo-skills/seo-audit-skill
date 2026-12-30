@@ -879,7 +879,7 @@ function memoKey(url: string, request: UrlRequest): string {
         .map(([k, v]) => [k.toLowerCase(), v])
         .sort(([a], [b]) => a.localeCompare(b))
     : [];
-  return JSON.stringify([url, request.method ?? 'STATUS', request.followRedirects !== false, headers, request.needBytes ?? null, request.maxBytes ?? null, ...(request.timed ? ['timed'] : [])]);
+  return JSON.stringify([url, request.method ?? 'STATUS', request.followRedirects !== false, headers, request.needBytes ?? null, request.maxBytes ?? null, ...(request.timed ? [`timed ${Number(request.timed)}`] : [])]);
 }
 
 /**

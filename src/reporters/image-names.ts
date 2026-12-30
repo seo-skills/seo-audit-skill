@@ -34,7 +34,7 @@ export function imageNames({ ruleId, details }: Pick<RuleResult, 'ruleId' | 'det
         typeof status === 'number' && status > 0 ? `HTTP ${status}` : '',
         typeof loadedFor === 'string' ? `loaded for ${shortened(originalImage(loadedFor))}` : '',
         typeof missing === 'string' ? `no ${missing}` : '',
-        typeof drawn === 'string' ? `${drawn} px` : '',
+        typeof drawn === 'string' ? `${drawn} px in the markup` : '',
         typeof count === 'number' ? `${count} times` : '',
       ].filter(Boolean);
       return [read.length > 0 ? `${name} (${read.join(', ')})` : name];

@@ -56,7 +56,7 @@ describe('findings of advisory rules beside the totals that leave them out', () 
   it('are told apart in Markdown', () => {
     const text = renderMarkdownReport(result);
     expect(text).toContain('Found 2 failing checks (2 advisory, not scored), most important first:');
-    expect(text).toContain('Found 2 warnings (1 advisory, not scored), most important first:');
+    expect(text).toContain('Found 2 checks with a warning (1 advisory, not scored), most important first:');
     expect(text).toContain('Failures | 0 |');
     expect(text).toContain('Warnings | 1 |');
   });

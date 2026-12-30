@@ -35,8 +35,8 @@ export interface UrlRequest {
   maxBytes?: number;
   /** This request's timeout in ms, instead of the service's; not part of the memo key */
   timeoutMs?: number;
-  /** Say how long the answer took (`responseMs`), on a request of its own; part of the memo key */
-  timed?: boolean;
+  /** Say how long the answer took (`responseMs`), on a request of its own: 2 asks a second time. Part of the memo key */
+  timed?: boolean | number;
   /**
    * Awaited before a status check's GET after its HEAD failed, so a caller
    * that spaces its requests spaces that second one too; not part of the

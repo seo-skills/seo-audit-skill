@@ -20,7 +20,7 @@ export function brokenExternalSection(result: AuditResult, maxTargets = 10, maxP
   if (!ext || ext.broken === 0) return null;
   const aside = [
     ext.couldNotVerify > 0 ? `${ext.couldNotVerify} could not be verified` : '',
-    ext.notChecked > 0 ? `${ext.notChecked} not checked` : '',
+    ext.notChecked > 0 ? `${ext.notChecked} not checked${ext.outOfTime ? ` (${ext.outOfTime === ext.notChecked ? '' : `${ext.outOfTime} of them: `}the time limit, max_seconds, came first)` : ''}` : '',
   ]
     .filter(Boolean)
     .join(' · ');

@@ -107,7 +107,8 @@ function pageAttribution(finding: Finding): string {
     ? `${finding.pageCount} of ${finding.measuredPages} pages`
     : `${finding.pageCount} pages`;
   const everywhere = finding.status === 'not-measured' ? null : siteWideKind({ ruleId: finding.ruleId, affectedPages: finding.pageCount, measuredPages: finding.measuredPages });
-  const copies = copiesNote(finding.copies);
+  // One finding for the whole site is not one per page, so which pages are copies says nothing
+  const copies = everywhere && everywhere !== 'every-page' ? '' : copiesNote(finding.copies);
   return `- **Affects:** ${scope}${splitNote(finding.split)}${everywhere ? ` (${SITE_WIDE_LABEL[everywhere]})` : ''} — ${where}${copies ? `; ${copies}` : ''}`;
 }
 
@@ -286,7 +287,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
   if (warnings.length > 0) {
     lines.push('## :warning: Warnings');
     lines.push('');
-    lines.push(`Found ${warnings.length} ${warnings.length === 1 ? 'warning' : 'warnings'}${inBrackets(advisoryPart(warnings))}, most important first:`);
+    lines.push(`Found ${checksIn(warnings).length} ${checksIn(warnings).length === 1 ? 'check' : 'checks'} with a warning${inBrackets(advisoryPart(checksIn(warnings)))}, most important first:`);
     lines.push('');
 
     for (const f of warnings) {

@@ -52,6 +52,14 @@ describe('the second timing', () => {
     expect(pages[0]!.responseTime).toBe(4287);
   });
 
+  it('keeps the faster of two when the first is slow as well: the connection was still to be opened', async () => {
+    const { base, asked } = await serve((_, nth, res) => void setTimeout(() => ok(res), nth === 1 ? 1000 : 0));
+    const page = slowPage(`${base}/a`, 1200);
+    await run(base, [page]);
+    expect(asked).toEqual(['/a', '/a']);
+    expect(page.responseTimeAgain).toBeLessThan(800);
+  });
+
   it('stops at a host that refuses', async () => {
     const { base, asked } = await serve((_, __, res) => res.writeHead(403).end());
     const pages = [slowPage(`${base}/a`), slowPage(`${base}/b`)];
@@ -63,8 +71,9 @@ describe('the second timing', () => {
   it('leaves a site alone that is slow each time', async () => {
     const { base, asked } = await serve((_, __, res) => void setTimeout(() => ok(res), 1850));
     await run(base, Array.from({ length: 8 }, (_, i) => slowPage(`${base}/${i}`)));
-    expect(asked).toHaveLength(5);
-  }, 20_000);
+    expect(new Set(asked).size).toBe(5);
+    expect(asked).toHaveLength(10);
+  }, 30_000);
 
   it('asks for at most 100 pages', async () => {
     const { base, asked } = await serve((_, __, res) => ok(res));

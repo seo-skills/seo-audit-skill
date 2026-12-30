@@ -52,10 +52,12 @@ function domainOf(url: string): string {
 /**
  * Check every external link on `pages`, each target once.
  *
- * Targets linked from the most pages go first, so a budget that runs out
- * leaves the least-linked ones unchecked. A target the budget did not reach
+ * Other hosts of the audited domain go first, then the targets linked from the
+ * most pages, and of equals one from each page in turn: a budget that runs out
+ * leaves the least-linked ones unchecked, and one long directory of links does
+ * not use it up. A target the budget did not reach
  * is listed as not checked; it never makes a page pass or warn. One that
- * answered 500, 502 or 504 is asked once more after the others. A server error
+ * answered 500, 502 or 504, or did not answer in time, is asked once more after the others. A server error
  * that is left is "could not verify" on another owner's site: walls against
  * bots answer that too, and visitors may well get the page. On a host of the
  * audited domain it is the site's own failure, and stays broken.
@@ -79,8 +81,23 @@ export async function checkExternalLinks(
     }
   }
 
+  const own = new Set(pages.map((page) => domainOf(page.url)));
+  /** Each target's place among those first linked from the same page */
+  const place = new Map<string, number>();
+  const seenOn = new Map<string, number>();
+  for (const target of [...linkedFrom.keys()].sort((a, b) => a.localeCompare(b))) {
+    if (own.has(domainOf(target))) continue;
+    const page = linkedFrom.get(target)![0]!;
+    place.set(target, seenOn.get(page) ?? 0);
+    seenOn.set(page, place.get(target)! + 1);
+  }
+  const isOwn = new Map([...linkedFrom.keys()].map((target) => [target, own.has(domainOf(target))]));
   const targets = [...linkedFrom.keys()].sort(
-    (a, b) => linkedFrom.get(b)!.length - linkedFrom.get(a)!.length || a.localeCompare(b)
+    (a, b) =>
+      Number(isOwn.get(b)) - Number(isOwn.get(a)) ||
+      linkedFrom.get(b)!.length - linkedFrom.get(a)!.length ||
+      (place.get(a) ?? 0) - (place.get(b) ?? 0) ||
+      a.localeCompare(b)
   );
   const toCheck = targets.slice(0, budget.maxUrls);
   const notChecked = new Set(targets.slice(budget.maxUrls));
@@ -102,7 +119,7 @@ export async function checkExternalLinks(
         }
       })
     );
-    const failing = [...results].filter(([, info]) => PASSING_ERRORS.has(info.status)).map(([target]) => target);
+    const failing = [...results].filter(([, info]) => PASSING_ERRORS.has(info.status) || info.failure === 'timeout').map(([target]) => target);
     await Promise.all(
       failing.map(async (target) => {
         try {
@@ -116,7 +133,6 @@ export async function checkExternalLinks(
   } finally {
     clearTimeout(timer);
   }
-  const own = new Set(pages.map((page) => domainOf(page.url)));
   for (const [target, info] of results) {
     if (info.verdict === 'broken' && info.status >= 500 && !own.has(domainOf(target))) results.set(target, { ...info, verdict: 'blocked' });
   }
@@ -180,6 +196,7 @@ export function externalLinksExtras(check: ExternalLinkCheck): ExternalLinksExtr
     broken: broken.length,
     couldNotVerify: unverified.length,
     notChecked: check.notChecked.size,
+    ...(check.outOfTime && check.outOfTime.size > 0 && { outOfTime: check.outOfTime.size }),
     fromCache,
     brokenTargets: broken.slice(0, MAX_LISTED_TARGETS),
     unverifiedTargets: unverified.slice(0, MAX_LISTED_TARGETS),

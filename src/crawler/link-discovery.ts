@@ -193,7 +193,8 @@ export class LinkDiscovery {
         if (this.scope.covers(canonicalUrl) && !isNonHtmlResource(canonicalUrl)) {
           const form = this.urlFilter.requestForm(canonicalUrl);
           const normalizedCanonical = this.urlFilter.normalizeUrl(form);
-          this.recordSource(normalizedCanonical, 'canonical');
+          // A page that names itself was found some other way
+          if (normalizedCanonical !== this.urlFilter.normalizeUrl(context.url)) this.recordSource(normalizedCanonical, 'canonical');
 
           if (this.mayFetch(form, normalizedCanonical)) {
             // A canonical declares page equivalence, so the target sits at the
@@ -253,7 +254,7 @@ export class LinkDiscovery {
       if (!this.scope.covers(url) || isNonHtmlResource(url)) return;
       const form = this.urlFilter.requestForm(url);
       const key = this.urlFilter.normalizeUrl(form);
-      this.recordSource(key, source);
+      if (key !== this.urlFilter.normalizeUrl(context.url)) this.recordSource(key, source);
       if (this.queue.isKnown(key)) return;
       if (!this.mayFetch(form, key)) return;
       // From a page no link leads to: by now every link's page has had its turn

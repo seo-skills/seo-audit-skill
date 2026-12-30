@@ -37,7 +37,7 @@ it('still counts repeated text that only says hidden, and text that shows', asyn
 it('does not answer "too simple" with "simplify", nor with harder words', async () => {
   const easy = `<p>${'The cat sat on the mat. The dog ran to the man. '.repeat(20)}</p>`;
   const result = await readingLevelRule.run(createTestContext(`<html lang="en"><body><main><h1>Cat</h1>${easy}</main></body></html>`));
-  expect(result).toMatchObject({ status: 'warn', message: expect.stringContaining('too simplistic') });
+  expect(result).toMatchObject({ status: 'warn', message: expect.stringContaining('reads very easily') });
   expect(result.details?.recommendation).toMatch(/meant to be this easy to read .* leave it/);
   expect(getFixSuggestion('content-reading-level')).toMatch(/Under 50.*over 80/);
 });

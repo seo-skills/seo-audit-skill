@@ -152,7 +152,7 @@ export const socialProfilesRule = defineRule({
     }
     // The content of an author's page is about that person, but for an account named after the site
     const isAuthors = (link: Cheerio<Element>): boolean =>
-      isAuthorLink($, link) || (onAuthorPage && link.closest('main, article').length > 0 && !isOwnAccount($, link, site));
+      isAuthorLink($, link) || (onAuthorPage && link.closest('header, footer, nav').filter((_, frame) => $(frame).closest('main, article').length === 0).length === 0 && !isOwnAccount($, link, site));
 
     // Check links in header/footer (common locations for social links)
     const socialLinkContainers = [

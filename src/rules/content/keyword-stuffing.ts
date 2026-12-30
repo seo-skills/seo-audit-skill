@@ -1,6 +1,7 @@
 import type { CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
+import { staysOutOfSearch } from '../../pages/indexability.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import {
   inMainContent,
@@ -251,6 +252,8 @@ export const keywordStuffingRule = defineRule({
 
     // So are the other words of its title and headline: a page on "error correction codes" has three
     const subject = new Set([topicTerm, ...contentWordsOf(tokenize(`${$('title').first().text()} ${$('h1').first().text()}`))]);
+    // "forms" in the title is the "form" of the text
+    const isSubject = (word: string): boolean => subject.has(word) || subject.has(`${word}s`) || (word.endsWith('s') && subject.has(word.slice(0, -1)));
 
     const overusedWords: OverusedWord[] = [];
     const severelyOverusedWords: OverusedWord[] = [];
@@ -261,7 +264,7 @@ export const keywordStuffingRule = defineRule({
 
       const density = parseFloat(((count / contentWords.length) * 100).toFixed(2));
       const threshold =
-        subject.has(word) ? TOPIC_DENSITY_ALLOWANCE : WARN_DENSITY;
+        isSubject(word) ? TOPIC_DENSITY_ALLOWANCE : WARN_DENSITY;
 
       if (density >= SEVERE_DENSITY) {
         severelyOverusedWords.push({ word, count, density });
@@ -272,6 +275,10 @@ export const keywordStuffingRule = defineRule({
 
     overusedWords.sort((a, b) => b.density - a.density);
     severelyOverusedWords.sort((a, b) => b.density - a.density);
+
+    if (overusedWords.length + severelyOverusedWords.length > 0 && staysOutOfSearch(context)) {
+      return notMeasured('content-keyword-stuffing', 'Not judged: the page is noindex, so repeated words are not weighed in search', { contentWords: contentWords.length }, 'not-applicable');
+    }
 
     const details = {
       totalWords: allWords.length,

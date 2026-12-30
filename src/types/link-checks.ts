@@ -23,6 +23,8 @@ export interface ExternalLinksExtras {
   broken: number;
   couldNotVerify: number;
   notChecked: number;
+  /** Those of `notChecked` the time limit left out; absent when none */
+  outOfTime?: number;
   /** Answered from the persisted link cache */
   fromCache: number;
   brokenTargets: Array<{ url: string; status: number; reason: string; linkedFrom: string[]; linkedFromCount: number }>;

@@ -75,7 +75,7 @@ const STATE_PAIRS = [['collapse', 'expand'], ['open', 'close'], ['show', 'hide']
 function holdsStateNames({ attribs }: Element): boolean {
   const states = new Set(
     Object.entries(attribs)
-      .filter(([name, value]) => name.startsWith('data-') && /^\p{L}+(?:\s+\p{L}+)+$/u.test(value.trim()))
+      .filter(([name, value]) => name.startsWith('data-') && /^\p{L}[\p{L}\p{M}'’-]*(?:\s+\p{L}[\p{L}\p{M}'’-]*)+$/u.test(value.trim()))
       .map(([name]) => name.split('-').at(-1))
   );
   return STATE_PAIRS.some((pair) => pair.every((state) => states.has(state)));

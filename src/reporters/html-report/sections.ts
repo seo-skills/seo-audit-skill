@@ -5,7 +5,7 @@
  */
 import type { AuditResult, LinkScoreSummary, PageSnapshot, StoredAuditResult } from '../../types.js';
 import { agentLine } from '../fix-brief.js';
-import { brokenExternalSection } from '../external-links-section.js';
+import { brokenExternalSection, unverifiedExternalSection } from '../external-links-section.js';
 import { customResults, customSearchRows } from '../custom-section.js';
 import { notMeasuredGroups } from '../not-measured.js';
 import { getRuleById } from '../../rules/registry.js';
@@ -194,7 +194,7 @@ export function renderLinkScores(result: AuditResult): string {
 /** Broken external links, one row per dead target with the pages that link to it */
 export function renderBrokenExternal(result: AuditResult): string {
   const section = brokenExternalSection(result, 100, 5);
-  if (!section) return '';
+  if (!section) return renderUnverifiedExternal(result);
   const getShortUrl = shortUrlsOf(result);
   const rows = section.targets
     .map(
@@ -213,6 +213,23 @@ export function renderBrokenExternal(result: AuditResult): string {
         </table>
         ${section.moreTargets > 0 ? `<p>+${section.moreTargets} more in the JSON report.</p>` : ''}
         ${section.aside ? `<p>Also: ${escapeHtml(section.aside)}.</p>` : ''}
+      </section>${renderUnverifiedExternal(result)}`;
+}
+
+/** The external links that a reader has to open to know */
+function renderUnverifiedExternal(result: AuditResult): string {
+  const section = unverifiedExternalSection(result, 100);
+  if (!section) return '';
+  const rows = section.targets
+    .map((t) => `<tr class="issue-row"><td><span class="issue-row-url" title="${escapeHtml(t.url)}">${escapeHtml(t.url)}</span></td><td>${escapeHtml(t.reason)}</td><td>${t.linkedFromCount}</td></tr>`)
+    .join('');
+  return `<section class="category-progress-section" id="unverified-external-links">
+        <div class="category-progress-title">External links that could not be verified (${section.count})</div>
+        <table class="issues-table">
+          <thead><tr><th>Target</th><th>Reason</th><th>Pages</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+        ${section.moreTargets > 0 ? `<p>+${section.moreTargets} more in the JSON report.</p>` : ''}
       </section>`;
 }
 

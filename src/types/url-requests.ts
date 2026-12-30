@@ -20,7 +20,7 @@ export type UrlVerdict = 'ok' | 'broken' | 'blocked' | 'unknown';
  * `host-refused` and `host-silent`: not asked, because the host had kept
  * refusing or not answering (`net/host-patience.ts`).
  */
-export type UrlFailure = 'timeout' | 'dns' | 'refused' | 'network' | 'private-address' | 'too-large' | 'replay-miss' | 'time-limit' | 'host-refused' | 'host-silent';
+export type UrlFailure = 'timeout' | 'dns' | 'refused' | 'network' | 'redirect-loop' | 'private-address' | 'too-large' | 'replay-miss' | 'time-limit' | 'host-refused' | 'host-silent';
 
 export interface UrlRequest {
   /** Omit for a status check: HEAD, confirmed with GET when HEAD fails */

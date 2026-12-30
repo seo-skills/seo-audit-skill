@@ -8,7 +8,7 @@ import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
 import { collectIgnoredFindings } from '../rules/overrides.js';
 import { coverageLine } from './coverage-line.js';
 import { PARTIAL_SCORE, interruptedLine } from './interrupted.js';
-import { brokenExternalSection } from './external-links-section.js';
+import { brokenExternalSection, unverifiedExternalSection } from './external-links-section.js';
 import { customResults, customSearchRows } from './custom-section.js';
 import { notMeasuredGroups } from './not-measured.js';
 import { scoreToVerdict } from '../scoring/verdict.js';
@@ -358,6 +358,15 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
     if (brokenExternal.moreTargets > 0) lines.push(`+${brokenExternal.moreTargets} more broken targets in the JSON report.`);
     if (brokenExternal.aside) lines.push(`Also: ${brokenExternal.aside}.`);
     lines.push('');
+  }
+
+  const unverified = unverifiedExternalSection(result);
+  if (unverified) {
+    lines.push('## External links that could not be verified', '', 'Neither working nor broken as far as this check can tell. Open them to see.', '');
+    lines.push('| Target | Reason | Pages |', '|--------|--------|-------|');
+    for (const target of unverified.targets) lines.push(`| ${escapeMarkdown(target.url)} | ${escapeMarkdown(target.reason)} | ${target.linkedFromCount} |`);
+    lines.push('');
+    if (unverified.moreTargets > 0) lines.push(`+${unverified.moreTargets} more in the JSON report.`, '');
   }
 
   const custom = customResults(result);

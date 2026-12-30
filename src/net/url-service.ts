@@ -114,6 +114,8 @@ export function failureOf(error: unknown, timedOut: boolean): UrlFailure {
   if (code === 'ENOTFOUND') return 'dns';
   if (code === 'ECONNREFUSED') return 'refused';
   if ((error as Error)?.name === 'BodyTooLargeError') return 'too-large';
+  // It answered, each time with another redirect. A browser that keeps cookies may get through
+  if ((error as { cause?: { message?: string } })?.cause?.message === 'redirect count exceeded') return 'redirect-loop';
   return 'network';
 }
 

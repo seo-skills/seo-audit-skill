@@ -35,3 +35,18 @@ export function brokenExternalSection(result: AuditResult, maxTargets = 10, maxP
     aside,
   };
 }
+
+export interface UnverifiedExternalSection {
+  count: number;
+  targets: ExternalLinksExtras['unverifiedTargets'];
+  /** Unverified targets past the ones listed */
+  moreTargets: number;
+}
+
+/** The external links whose check said neither that they work nor that they are gone, or null: a reader can open them */
+export function unverifiedExternalSection(result: AuditResult, maxTargets = 50): UnverifiedExternalSection | null {
+  const ext = result.extras?.externalLinks as ExternalLinksExtras | undefined;
+  const listed = ext?.unverifiedTargets?.slice(0, maxTargets) ?? [];
+  if (!ext || listed.length === 0) return null;
+  return { count: ext.couldNotVerify, targets: listed, moreTargets: Math.max(0, ext.couldNotVerify - listed.length) };
+}

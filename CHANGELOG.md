@@ -32,6 +32,9 @@ same site may move, mostly up.
 - `eeat-disclaimers` is advisory: it is still reported and no longer moves a
   score. Whether a page gives advice or only names a subject is for a person to
   judge.
+- `links-external-redirect` is not measured for a link that only lost its last
+  slash before the site refused the check. One such profile link in a footer hid
+  the links that had moved.
 - `crawl-sitemap-url-limit` passes a file with 50,000 URLs when the series it
   belongs to goes on in a file with room left.
 - The pages of more bot protection services are known, and one sent with status
@@ -464,6 +467,10 @@ same site may move, mostly up.
 
 ### Fixed
 
+- **The Markdown and HTML reports name the external links that could not be
+  verified**, with the reason and how many pages link to each. Before, they only
+  counted them. A link that redirects to itself says "redirects without end" and
+  no longer "no response".
 - **A leaked key is masked everywhere in a report.** `security-leaked-secrets`
   masked the key itself and showed it whole in the text around it. Audits stored
   before this still hold that text.

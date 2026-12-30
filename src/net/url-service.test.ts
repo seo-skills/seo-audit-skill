@@ -70,6 +70,7 @@ describe('verdicts', () => {
     expect(verdictFor(410)).toBe('broken');
     expect(verdictFor(500)).toBe('broken');
     expect(verdictFor(0, 'dns')).toBe('broken');
+    expect(verdictFor(0, 'redirect-loop')).toBe('unknown');
   });
 
   it('calls a refusal or silence "could not verify", never broken', () => {

@@ -131,6 +131,7 @@ export function unverifiedReason(info: Pick<UrlInfo, 'status' | 'failure' | 'rat
   if (info.status >= 500 && info.status <= 599) return `server error (HTTP ${info.status})`;
   if (info.status) return `refused (HTTP ${info.status})`;
   if (info.failure === 'timeout') return 'timed out';
+  if (info.failure === 'redirect-loop') return 'redirects without end';
   if (info.failure === 'private-address') return 'private address';
   if (info.failure === 'replay-miss') return 'not recorded (replay-miss)';
   if (info.failure === 'time-limit') return 'not asked: the time limit came first';

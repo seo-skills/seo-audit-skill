@@ -63,6 +63,15 @@ function endsForThisVisit(from: string, to: string, pageUrl: string): boolean {
   if (asked.origin !== ended.origin || asked.pathname !== ended.pathname || asked.searchParams.size >= ended.searchParams.size) return false;
   return [...asked.searchParams].every(([name, value]) => ended.searchParams.getAll(name).includes(value));
 }
+/**
+ * Whether the site turned this check away at the link's own address, written
+ * with or without its last slash: what a visitor gets there is not known.
+ */
+function refusedInPlace(from: string, to: string, verdict: string): boolean {
+  const bare = (url: string): string => url.replace(/\/(?=$|[?#])/, '');
+  return verdict === 'blocked' && from !== to && bare(from) === bare(to);
+}
+
 /** "See Other" (RFC 9110, 15.4.4): the answer is at another address, which does not take the place of this one */
 const SEE_OTHER = 303;
 
@@ -135,7 +144,7 @@ export const externalRedirectRule = defineRule({
         const from = stripUserinfo(target);
         const to = stripUserinfo(info.finalUrl);
         if (to !== from && isShareAddress(from)) shareAddresses++;
-        else if (endsAtErrorPage(from, to)) toErrorPage.push({ url: from, finalUrl: to });
+        else if (endsAtErrorPage(from, to) || refusedInPlace(from, to, info.verdict)) toErrorPage.push({ url: from, finalUrl: to });
         else if (to !== from && endsForThisVisit(from, to, finalUrlOf(context))) forThisVisit++;
         else if (to !== from && info.redirectStatus === SEE_OTHER) seeOther++;
         else if (to !== from && addsLanguage(from, to)) toLanguage.push({ url: from, finalUrl: to });

@@ -6,6 +6,7 @@ import { lengthRule } from './length.js';
 import { parametersRule } from './parameters.js';
 import { slugKeywordsRule } from './slug-keywords.js';
 import { stopWordsRule } from './stop-words.js';
+import { uppercaseRule } from './uppercase.js';
 
 const SITE = 'https://example.com';
 const at = (path: string, { title = '', head = '', to }: { title?: string; head?: string; to?: string } = {}) =>
@@ -87,5 +88,19 @@ describe('url-stop-words', () => {
     }
     expect((await stopWordsRule.run(at('/what-to-expect-and-to-see'))).details?.stopWordsFound).toContain('to');
     expect((await stopWordsRule.run(at('/into-documents-and-to-the-end'))).details?.stopWordsFound).toContain('to');
+  });
+});
+
+describe('url-uppercase', () => {
+  const fix = async (path: string, to?: string) => (await uppercaseRule.run(at(path, { to }))).details?.fix;
+
+  it('sends the links to a lowercase address that is there already', async () => {
+    expect(await fix('/From-AI', '/from-ai')).toContain(`already redirects to the lowercase address ${SITE}/from-ai`);
+    expect(await fix('/From-AI', '/From-AI/')).toBe('Change URL to lowercase: /from-ai');
+  });
+
+  it('offers no lowercase form of an identifier', async () => {
+    expect(await fix('/news/TzM5U7mAX3VN')).toContain('TzM5U7mAX3VN looks like an identifier');
+    expect(await fix('/About/Our-Team')).toBe('Change URL to lowercase: /about/our-team');
   });
 });

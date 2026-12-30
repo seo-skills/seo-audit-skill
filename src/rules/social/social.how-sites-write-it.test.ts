@@ -6,6 +6,7 @@ import { png } from './image-fixtures.js';
 import { socialMetaMultipleRule } from './meta-multiple.js';
 import { ogImageSizeRule } from './og-image-size.js';
 import { ogTitleRule } from './og-title.js';
+import { shareButtonsRule } from './share-buttons.js';
 import { socialProfilesRule } from './social-profiles.js';
 import { tagsInBodyRule } from './tags-in-body.js';
 import { twitterAttributeRule } from './twitter-attribute.js';
@@ -76,5 +77,21 @@ describe('social-profiles', () => {
 
   it('still takes a post for no profile', async () => {
     for (const href of ['https://www.linkedin.com/posts/acme_news-1', 'https://www.linkedin.com/company/acme/jobs/1', 'https://bsky.app/profile/did:plc:oxl6/post/3k']) expect([href, await found(href)]).toEqual([href, 0]);
+  });
+});
+
+describe('social-share-buttons', () => {
+  const status = async (body: string) => (await shareButtonsRule.run(page('', body))).status;
+
+  it('finds the buttons a script finds by an attribute', async () => {
+    expect(await status('<a href="#" class="blog-x" data-selector="custom-share-link" data-type="x">X</a>')).toBe('pass');
+    expect(await status('<button data-social-sharing-x>X</button>')).toBe('pass');
+    expect(await status('<div data-behavior="socialSharing"><button>X</button></div>')).toBe('pass');
+  });
+
+  it('still reports a post without any', async () => {
+    for (const body of ['<div data-selector="shareholder-list"><a href="/a">A</a></div>', '<button data-enable-share="0">Menu</button>', '<div data-share-count="3"><a href="/a">A</a></div>', '<a href="https://www.facebook.com/share/19vRfPzFEt/">Me</a>']) {
+      expect([body, await status(body)]).toEqual([body, 'warn']);
+    }
   });
 });

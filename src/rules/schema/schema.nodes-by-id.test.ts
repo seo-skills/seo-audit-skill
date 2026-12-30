@@ -1,6 +1,6 @@
 /** Markup that names a thing in one place and describes it in another, or writes a value in another form */
 import { describe, expect, it } from 'vitest';
-import { createTestContext } from '../../testing/test-context.js';
+import { createTestContext, createTestSite } from '../../testing/test-context.js';
 import '../loader.js';
 import { getRuleById } from '../registry.js';
 
@@ -162,5 +162,28 @@ describe('schema-main-entity-page', () => {
     const result = await run('schema-main-entity-page', article(profile, profile), 'https://example.com/en/profile/ada/');
     expect(result.status).toBe('warn');
     expect(result.details?.recommendation).toContain('The page has no canonical');
+  });
+});
+
+describe('schema-entity-dangling', () => {
+  const dangling = async (node: object, head = '') => {
+    const { contexts } = await createTestSite([{ url: 'https://example.com/a', html: `<head>${head}</head>${doc(node)}` }, { url: 'https://example.com/b', html: '<p>b</p>' }]);
+    return getRuleById('schema-entity-dangling')!.run(contexts.get('https://example.com/a')!);
+  };
+
+  it('takes mainEntityOfPage for the address of a page', async () => {
+    expect((await dangling({ '@type': 'WebSite', mainEntityOfPage: 'https://letters.example.org' })).status).toBe('pass');
+    expect((await dangling({ '@type': 'Article', mainEntityOfPage: 'https://example.com/a-1/' }, '<link rel="canonical" href="https://example.com/a-1">')).status).toBe('pass');
+  });
+
+  it('still reports a publisher nobody declares, an @id with a fragment, and a page the site does not have', async () => {
+    for (const node of [
+      { publisher: { '@id': 'https://example.org/org' } },
+      { mainEntityOfPage: 'https://example.org/post', publisher: { '@id': 'https://example.org/post' } },
+      { mainEntityOfPage: { '@id': 'https://example.com/a#page' } },
+      { mainEntityOfPage: 'https://example.com/SLUG' },
+    ]) {
+      expect([node, (await dangling({ '@type': 'Article', ...node })).status]).toEqual([node, 'warn']);
+    }
   });
 });

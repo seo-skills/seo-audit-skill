@@ -1030,6 +1030,7 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 - `schema-article`, `schema-faq`, `schema-local-business`, `schema-organization`, `schema-product`, `schema-review`, `schema-video`, `schema-website-search` and `schema-rating-scope` read a type from JSON-LD, or, when the page's JSON-LD has none of it, from its microdata and RDFa. `schema-breadcrumb` and `schema-present` read all three. `schema-valid`, `schema-type`, `schema-required-fields` and the `schema-entity-*` rules read JSON-LD only.
 
 #### schema-present
+- **Other vocabularies:** RDFa such as `typeof="foaf:Image"`, which a content management system may write on every image, is not schema.org. A page with nothing else warns, and the message names the types.
 - **Fix:** Add `<script type="application/ld+json">` with appropriate schema for the page type.
 
 #### schema-valid
@@ -1042,14 +1043,17 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 
 #### schema-article
 - **Required (missing fails):** headline. **Recommended (missing warns):** author, datePublished, dateModified, image, the properties Google lists. An `author` given as a plain string instead of a Person or Organization warns.
-- **Whose articles:** The page's own. An entry of a list, a translation (`workTranslation`, `translationOfWork`) or a bare `@id` that names an article of another page is not judged.
+- **Whose articles:** The page's own. An entry of a list, a translation (`workTranslation`, `translationOfWork`) or a bare `@id` that names an article of another page is not judged, and neither is a section of the article (`hasPart` with an address that has a fragment).
+
+#### schema-article-missing
+- **Recipes:** A page with Recipe markup of its own is not measured: that markup has the author, the date and the image, and a rich result of its own.
 
 #### schema-breadcrumb
 - **What it checks:** Pages two or more levels below the homepage, or below a language's front page such as `/de` or `/gb/en/` when the page's `lang` names that language: `/de/preise` is as close to it as `/pricing` is to `/`.
 - **Fix:** Add BreadcrumbList with at least 2 itemListElement items.
 
 #### schema-faq
-- **What it accepts:** A list in `mainEntity`, or one Question without a list.
+- **What it accepts:** A list in `mainEntity`, or one Question without a list. A Question or an Answer given by `@id` is read where the page's JSON-LD declares it.
 - **Fix:** Each Question in mainEntity needs `name` and `acceptedAnswer` with `text`.
 
 #### schema-local-business
@@ -1057,11 +1061,12 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 - **Fix:** Include name, address (as PostalAddress), telephone, openingHoursSpecification, geo coordinates.
 
 #### schema-organization
+- **What it checks:** Nodes with the same `@id` are one organization, and are judged by the fields they have together.
 - **Warn:** The message names the property that holds the Organization without a name ("Organization in parentOrganization missing: name") where it stands inside another node.
 - **Fix:** Give each Organization a `name` (or `legalName`), and the homepage's a `url` and an absolute `logo` URL.
 
 #### schema-product
-- **What it checks:** A name and one of offers, review and aggregateRating (Google, "Product snippet"); an offer without an image warns, since a merchant listing needs one. A ProductGroup needs a name, and its variants the rest. A product that is only named (itemReviewed, isRelatedTo) is not judged.
+- **What it checks:** A name and one of offers, review and aggregateRating (Google, "Product snippet"); an offer without an image warns, since a merchant listing needs one; an `AggregateOffer` does not, since merchant listings take none. A ProductGroup needs a name, and its variants the rest. A product that is only named (itemReviewed, isRelatedTo, isPartOf) is not judged.
 - **Fix:** Include name, image and offers with price and priceCurrency (`lowPrice` and priceCurrency on an AggregateOffer). Missing sku, gtin, brand or reviews are listed in the details and do not warn.
 
 #### schema-review
@@ -1073,14 +1078,23 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 - **Fix:** Include name, thumbnailUrl, uploadDate. Use ISO 8601 for duration (PT1M30S).
 
 #### schema-website-search
-- **What it checks:** The homepage only, where Google reads the site name shown in results. A SearchAction is not asked for: Google retired the sitelinks search box in November 2024.
+- **What it checks:** The homepage only, where Google reads the site name shown in results. An address with a query that is noindex (`/?selection=…`) is not the homepage. A SearchAction is not asked for: Google retired the sitelinks search box in November 2024.
 - **Fix:** Add WebSite schema with `name` and `url` to the homepage.
 
+#### schema-rating-scope
+- **What it checks:** `ratingValue` in the text of the page as it is written, without closing zeros (`4.80` as 4.8) or rounded to one decimal, with a point or a comma. A whole number counts as "3 out of 5" or in an element whose class names a rating.
+
+#### schema-entity-dangling
+- **What it leaves out:** A page address in `mainEntityOfPage` that is the page's own or one of another site. It names a page, not an `@id`.
+
+#### schema-entity-id
+- **Warn:** The message names the property that holds the node ("Organization in parentOrganization missing @id") where it stands inside another one; the details give its name.
+
 #### schema-entity-split
-- **Warn:** The same organization or person name is published under two or more absolute `@id`s. Needs a crawl of at least two pages. Relative `@id`s are ignored. Names are compared by their letters and numbers, in any script, without regard to case.
+- **Warn:** The same organization or person name is published under two or more absolute `@id`s. Needs a crawl of at least two pages. Relative `@id`s are ignored. Names are compared by their letters and numbers, in any script, without regard to case. Reported on the pages that publish the name. A page whose canonical is on another host describes that site, and is left out.
 
 #### schema-main-entity-page
-- **What it checks:** The address in `mainEntityOfPage` (a URL, or a node with an `@id` or `url`) against this page's address and its canonical. Scheme, `www.`, a trailing slash, the query and the fragment are left out. Not judged: a page whose items name several pages, an item about another page that this page links to, and an address on another site. Advisory
+- **What it checks:** The address in `mainEntityOfPage` (a URL, or a node with an `@id` or `url`) against this page's address and its canonical. A page reached by a query (`/?profile=ada`) without a canonical passes when its `og:url` names the same address (`/profile/ada/`). Scheme, `www.`, a trailing slash, the query and the fragment are left out. Not judged: a page whose items name several pages, an item about another page that this page links to, and an address on another site. Advisory
 - **Fix:** Write the page's own canonical address, language folder included
 
 ---
@@ -1469,19 +1483,19 @@ Validates Open Graph, Twitter Cards, and social sharing metadata.
 | `social-tags-in-body` | Share Tags Written in Body | 1 (advisory) | warn | `og:*` and `twitter:*` tags written in `<body>`, where share previews do not read them |
 
 #### social-og-title / social-og-description / social-og-image
-- **What it checks:** Each tag must exist in `<head>` with non-empty content; a missing or empty tag fails, except that a missing `og:description` warns, since The Open Graph protocol lists it as optional. A page with no `og:*` tag in `<head>` at all fails `social-og-title` once ("No Open Graph tags"), and `social-og-description`, `social-og-image` and `social-og-url` are not measured (`not-applicable`): leaving out the block is one decision, not four findings. Only tags written in the head source count, including any written between `</head>` and `<body>`, which the parser still puts in `<head>`: share previews do not read `<body>`, so a tag there is missing (the message says so, and `social-tags-in-body` names it). A tag written in `<head>` after something closed it early still counts, with `details.afterHeadBreak`; `htmlval-invalid-head` reports the break. A tag declared with `name=` (for example `<meta name="og:title">`) instead of `property=` is still found, and warns. `og:image` must be an absolute http(s) URL; any other value warns, `https:card.png` without its slashes too.
+- **What it checks:** Each tag must exist in `<head>` with non-empty content; a missing or empty tag fails, except that a missing `og:description` warns, since The Open Graph protocol lists it as optional. A page with no `og:*` tag in `<head>` at all fails `social-og-title` once ("No Open Graph tags"), and `social-og-description`, `social-og-image` and `social-og-url` are not measured (`not-applicable`): leaving out the block is one decision, not four findings. Only tags written in the head source count, including any written between `</head>` and `<body>`, which the parser still puts in `<head>`: share previews do not read `<body>`, so a tag there is missing (the message says so, and `social-tags-in-body` names it). On a page streamed by Next.js such a tag is not measured (`could-not-verify`): the framework writes metadata into `<body>` for browsers and into `<head>` for the preview readers it knows. A tag written in `<head>` after something closed it early still counts, with `details.afterHeadBreak`; `htmlval-invalid-head` reports the break. A tag declared with `name=` (for example `<meta name="og:title">`) instead of `property=` is still found, and warns. `og:image` must be an absolute http(s) URL; any other value warns, `https:card.png` without its slashes too.
 - **Fix:** Add `<meta property="og:title">`, `og:description`, and `og:image` (1200x630px) for social sharing.
 
 #### social-og-image-size
 - **What it checks:** When the page declares `og:image:width` or `og:image:height`, the declared size against the real pixel size read from the image. A mismatch warns; values that are not whole pixel counts warn. Not measured when nothing is declared or the image cannot be read; whether the image is large enough is `social-og-image-reachable`'s check
-- **Fix:** Set the declared size to the image's real size.
+- **Fix:** Set the declared size to the image's real size. An image under 200x200 needs replacing first: no declared size makes it a share card.
 
 #### social-og-image-reachable
 - **What it checks:** Fetches the first 64 KB of `og:image`, and of `twitter:image` when it names a different image, once per run however many pages share it. Fails when the image does not load (same host: not 200 or 206; another host: gone), is not an image, is an empty file, or is over 5 MB (size from `Content-Length`, or the `Content-Range` total of a 206). Reads the pixel size of PNG, JPEG, GIF and WebP: under 600x315 fails (Facebook then shows a small picture instead of the large card, and takes none under 200x200), under 1200x630 or more than 5% off 1.91:1 warns. A `summary` Twitter card is judged as a square, 144x144 at least. AVIF and SVG sizes are not read; their other checks still apply. When a server answers the range with 206 and something that is not an image, the whole file is asked for once: some send their "not found" page that way, and the finding then says HTTP 404. A server that refuses the request, or no answer, is not measured
-- **Fix:** Serve a JPEG or PNG of at least 1200x630 and under 5 MB.
+- **Fix:** Serve a JPEG or PNG of at least 1200x630, about 1.91:1, and under 5 MB.
 
 #### social-meta-multiple / social-twitter-attribute / social-duplicate-og
-- **What they check:** A property declared more than once with different values (platforms pick differently; `og:image` and its structured properties, `og:video*`, `og:audio*`, `og:locale:alternate`, `article:tag` and `article:author` are arrays and allowed). `twitter:*` written with `property=`, which X reads but the card markup does not specify, and a `twitter:image` that is a relative path or not http(s), which only a reader that resolves it against the page can fetch. In a crawl, `og:title`, `og:description`, `twitter:title` or `twitter:description` shared with other pages a search engine would index; each tag is compared only on pages that declare it, and the details list the other pages per tag. A `twitter:*` tag with the same text as the page's shared `og:*` tag is the same duplicate, listed only when it names a page the `og:*` list does not. All advisory
+- **What they check:** A property declared more than once with different values (platforms pick differently; `og:image` and its structured properties, `og:video*`, `og:audio*`, `og:locale:alternate`, `og:see_also`, `article:tag` and `article:author` are arrays and allowed). `twitter:*` written with `property=` alone, which X reads but the card markup does not specify, and a `twitter:image` that is a relative path or not http(s), which only a reader that resolves it against the page can fetch. In a crawl, `og:title`, `og:description`, `twitter:title` or `twitter:description` shared with other pages a search engine would index; each tag is compared only on pages that declare it, and the details list the other pages per tag. Versions of the page for other languages and regions are left out: pages that name each other in hreflang, or whose `lang` differs and one names the other. So is the same address with a slash written twice. A `twitter:*` tag with the same text as the page's shared `og:*` tag is the same duplicate, listed only when it names a page the `og:*` list does not. All advisory
 - **Fix:** One tag per property, `name=` for Twitter tags with a full `https://` URL in `twitter:image`, and share text written for each page.
 
 #### social-og-url / social-og-url-canonical
@@ -1489,15 +1503,15 @@ Validates Open Graph, Twitter Cards, and social sharing metadata.
 - **Fix:** Set `og:url` to match the canonical URL exactly.
 
 #### social-twitter-card
-- **What it checks:** `twitter:card` in `<head>`, read the same way as the Open Graph tags: a tag in `<body>` does not count.
+- **What it checks:** `twitter:card` in `<head>`, read the same way as the Open Graph tags: a tag in `<body>` does not count, and on a page streamed by Next.js is not measured.
 - **Fix:** Add `<meta name="twitter:card" content="summary_large_image">`.
 
 #### social-tags-in-body
-- **What it checks:** `og:*` and `twitter:*` meta tags written in `<body>`. Share previews read only the head, so these tags are not seen. A tag written in `<head>` after something closed it early is not listed: the share-tag rules still count it, and `htmlval-invalid-head` reports the break. Not measured on a page with no share tags. Advisory
+- **What it checks:** `og:*` and `twitter:*` meta tags written in `<body>`. Share previews read only the head, so these tags are not seen. A tag written in `<head>` after something closed it early is not listed: the share-tag rules still count it, and `htmlval-invalid-head` reports the break. On a page streamed by Next.js the message says that preview readers may get the tags in `<head>`. Not measured on a page with no share tags. Advisory
 - **Fix:** Move the `og:*` and `twitter:*` tags from `<body>` into `<head>`.
 
 #### social-share-buttons
-- **What it checks:** Links to share a page and share widgets. A page without any warns when it is an article; a homepage is not one, whatever its JSON-LD says.
+- **What it checks:** Links to share a page and share widgets, those a script finds by a `data-` attribute among them. `facebook.com/share/…` with a code is the short address of a profile or a post, and does not count. A page without any warns when it is an article; a homepage is not one, whatever its JSON-LD says.
 - **Fix:** Add share buttons for Facebook, Twitter/X, LinkedIn. 2+ platforms recommended.
 
 #### social-profiles
@@ -1617,18 +1631,21 @@ These rules read the address as written, not its percent-encoding: `/t%C3%BCrk%C
 
 #### url-slug-keywords
 - **Language and country homepages pass:** `/de`, `/us` and `/pt-br` need no keyword, nor does one version of such a homepage (`/en/6.1/`; the dot is required, `/en/42` is an id). Two letters that name neither, such as `/qr`, are a page.
-- **Two letters can be a word:** `/tr/qr` passes when the page's title or H1 uses "QR".
+- **A name the page uses:** `/tr/qr`, `/es2019` and `/iso27001` pass when the page's title or H1 writes "QR", "ES2019" or "ISO 27001". A plain number, a UUID and `/product-12345` never do.
+- **Archives of a month or a day:** `/2004/12/` and `/04/12/` pass when the title or H1 names the year.
 - **Any script counts:** `/обувь` and `/東京` are words; `/ürün-12345` is an id, like `/product-12345`.
 - **Good:** `/blue-running-shoes`. **Bad:** `/product-12345`, `/?p=123`.
 - **Fix:** Use descriptive keywords in URL slugs. Avoid numeric IDs and query parameters.
 
 #### url-stop-words
+- **Names stay:** `to-do` and `a-to-z` are no filler.
 - **Short paths pass:** a path of one or two words (`/about`, `/our-data`) keeps them.
 - **Suggested address:** left out when the slug has a negation (`not`, `without`, `dont`) or begins as a question (`how`, `can`), or when fewer than two words would stay: without its stop words it would say something else.
-- **Fix:** Remove unnecessary stop words. Prefer `/best-running-shoes` over `/the-best-running-shoes-for-you`.
+- **Fix:** Leave unnecessary stop words out of new addresses; do not change a published one for them. Prefer `/best-running-shoes` over `/the-best-running-shoes-for-you`.
 
 #### url-uppercase
 - **What it checks:** The letters of the path, in any script: `/Ürün` has one uppercase letter, `/ürün` none. The hex digits of an escape (`%C3%BC`) are not letters of the address, and a folder that names a language and region in its usual case (`/en-US/`, `/zh-Hant/`) is a code.
+- **Advice:** An address that already redirects to a lowercase one needs its links and canonical updated. For an identifier such as `TzM5U7mAX3VN` no lowercase form is suggested.
 - **Fix:** Use lowercase URLs. Set up redirects from uppercase to lowercase versions.
 
 #### url-underscores
@@ -1651,11 +1668,11 @@ These rules read the address as written, not its percent-encoding: `/t%C3%BCrk%C
 - **Fix:** Keep URLs short and descriptive.
 
 #### url-repetitive-path
-- **What it leaves out:** the month and day of a date after a year, `/2026/12/12/`.
-- **Fix:** Remove repeated segments like `/shoes/shoes/blue-shoes`.
+- **What it leaves out:** equal numbers, such as the month and day of a date (`/2026/12/12/`) or an id and a page (`/list/60/0/0`).
+- **Fix:** Remove repeated segments like `/shoes/shoes/blue-shoes` when they are there by mistake. Two things of one name (`/addons/acme/acme`) may stay.
 
 #### url-parameters
-- **What it checks:** Excessive query parameters (3-5 warn, more than 5 fail) in the address a search result shows: the canonical on the same site, else the page's own URL. A noindex page is not asked. `url-length` and `url-slug-keywords` read the same address. Plus two things in the query string: more than one literal `?` in the URL, which is malformed (usually a concatenation mistake), and the same parameter name repeated (`type[]=a&type[]=b`), which works and of which a search engine may read only one value. When the page's own URL passes, the page's internal links are read as written, and a link with either warns: a crawl sorts and re-encodes the URLs it requests, so only the href still shows the mistake.
+- **What it checks:** Excessive query parameters (3-5 warn, more than 5 fail) in the address a search result shows: the canonical on the same site, else the URL that served the page, after redirects. A noindex page is not asked. `url-length` and `url-slug-keywords` read the same address. Plus two things in the query string: more than one literal `?` in the URL, which is malformed (usually a concatenation mistake) unless it belongs to an address carried as a value (`return_to=/news?page=2`), and the same parameter name repeated (`type[]=a&type[]=b`), which works and of which a search engine may read only one value. When the page's own URL passes, the page's internal links are read as written, and a link with either warns: a crawl sorts and re-encodes the URLs it requests, so only the href still shows the mistake.
 - **Fix:** Minimize query parameters. Use clean URL paths instead. Join values of repeated parameters and ensure only one `?` separates the path from the query
 
 #### url-session-ids
@@ -1666,7 +1683,7 @@ These rules read the address as written, not its percent-encoding: `/t%C3%BCrk%C
 - **Fix:** Strip UTM and tracking parameters from canonical URLs and from links between your own pages. Handle via server-side analytics.
 
 #### url-internal-search
-- **What it checks:** The URL: a query parameter that search forms use (`q`, `s`, `query`, `search`, `keyword` and similar), or a path ending in `/search`, `/results`, `/search-results` or `/site-search` with a query string. A noindex page passes. A page whose canonical names a page that is not a search result still warns, with the advice to keep that canonical and link to it.
+- **What it checks:** The URL: a query parameter that search forms use (`q`, `s`, `query`, `search`, `keyword` and similar), or a path ending in `/search`, `/results`, `/search-results` or `/site-search` with a query string. A noindex page passes. One letter outside such a path (`/authors?keyword=R`) is an entry of an index and passes. A page whose canonical names a page that is not a search result still warns, with the advice to keep that canonical and link to it; a canonical that is the search page itself is not one.
 - **Fix:** Block internal search result pages from indexing with noindex or robots.txt, unless their canonical already names the plain page.
 
 #### url-http-https-duplicate

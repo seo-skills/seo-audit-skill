@@ -55,7 +55,7 @@ describe('schema-entity-id', () => {
 
   it('still asks one of an article\'s author and of a Person node, and names each type once', async () => {
     const result = await run('schema-entity-id', doc({ '@type': 'Article', author: [{ '@type': 'Person', name: 'Ada' }, { '@type': 'Person', name: 'Bo' }] }));
-    expect(result).toMatchObject({ status: 'warn', message: 'Person missing @id', details: { missing: ['Person', 'Person'] } });
+    expect(result).toMatchObject({ status: 'warn', message: 'Person in author missing @id', details: { missing: ['Person', 'Person'] } });
     expect((await run('schema-entity-id', doc({ '@graph': [{ '@type': 'Person', name: 'Ada' }] }))).status).toBe('warn');
     expect((await run('schema-entity-id', doc({ ...STORE, employee: [{ '@type': 'Person', name: 'Ada' }] }))).status).toBe('warn');
   });

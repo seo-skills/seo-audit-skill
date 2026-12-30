@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
-import { NOT_SHOWN, searchAddress } from './search-address.js';
+import { NOT_SHOWN, shownAddress } from './search-address.js';
 import { writtenSiteUrls } from './written-urls.js';
 import { agree, counted } from '../count.js';
 
@@ -30,7 +30,7 @@ export const parametersRule = defineRule({
         parameters: paramNames,
       };
 
-      const questionMarkCount = (url.match(/\?/g) || []).length;
+      const questionMarkCount = questionMarksIn(url);
 
       const uniqueNames = new Set(paramNames);
       const repetitiveNames = [
@@ -62,11 +62,11 @@ export const parametersRule = defineRule({
       }
 
       // How many are too many is asked of the address a search result shows
-      const address = searchAddress(context);
+      const { address, subject = 'URL' } = shownAddress(context) ?? {};
       const judgedNames = address === undefined ? [] : Array.from(new URL(address).searchParams.keys());
       const judged = judgedNames.length;
-      const subject = address !== undefined && address !== url ? 'Canonical URL' : 'URL';
       if (subject === 'Canonical URL') Object.assign(details, { canonicalUrl: address, canonicalParameterCount: judged });
+      if (subject === 'Final URL') Object.assign(details, { finalUrl: address, finalParameterCount: judged });
 
       if (judged <= PARAMS_GOOD) {
         // The site's own links, as written. A crawl sorts every URL's
@@ -150,6 +150,23 @@ function queryFix(broken: boolean, repeated: boolean): string {
   ].join('. ');
 }
 
+/**
+ * How many '?' a URL has, but for those of an address it carries as a value:
+ * `/sign_in?return_to=/news?page=2`. A query may hold a '?' (RFC 3986, section
+ * 3.4), and without this one the visitor would return to another page. In
+ * `?a=1?b=2` two queries were joined.
+ */
+function questionMarksIn(url: string): number {
+  const [address] = url.split('#');
+  const at = address.indexOf('?');
+  if (at === -1) return 0;
+  return address
+    .slice(at + 1)
+    .split('&')
+    .filter((pair) => !/^[^=?]*=(?:\/|%2F|https?(?::|%3A))/i.test(pair))
+    .reduce((count, pair) => count + (pair.match(/\?/g)?.length ?? 0), 1);
+}
+
 interface QueryMistakes {
   /** Both, in words */
   issues: string[];
@@ -158,13 +175,13 @@ interface QueryMistakes {
 }
 
 /**
- * What stands out in a URL's query string, as written: more than one literal
- * '?', which is a mistake, or the same parameter name more than once, which
+ * What stands out in a URL's query string, as written: a '?' where a
+ * '&' belongs, which is a mistake, or the same parameter name more than once, which
  * some systems use for a list (`type[]=a&type[]=b`).
  */
 function queryMistakes(url: string): QueryMistakes {
   const issues: string[] = [];
-  const questionMarks = (url.match(/\?/g) || []).length;
+  const questionMarks = questionMarksIn(url);
   if (questionMarks > 1) issues.push(`query string contains ${questionMarks} '?' characters`);
   let names: string[];
   try {

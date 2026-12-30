@@ -11,16 +11,17 @@ import { slugKeywordsRule } from './slug-keywords.js';
 const at = (path: string) => createTestContext('<title>t</title>', { url: `https://example.com${path}` });
 
 describe('url-repetitive-path', () => {
-  it('reads the month and day of a date, not a segment written twice', async () => {
-    for (const path of ['/2026/12/12/', '/2026/01/01/a-post/', '/blog/2019/05/05/']) {
+  it('reads two equal numbers as two numbers, not a segment written twice', async () => {
+    for (const path of ['/2026/12/12/', '/2026/01/01/a-post/', '/blog/2019/05/05/', '/05/05/', '/about/history/2/0/0']) {
       expect([path, (await repetitivePathRule.run(at(path))).status]).toEqual([path, 'pass']);
     }
   });
 
-  it('still fails a repeated segment, and numbers that are no date', async () => {
-    for (const path of ['/blog/blog/', '/12/12/', '/2026/13/13/', '/2026/12/12/12/', '/2026/2026/', '/3026/12/12/']) {
+  it('still fails a repeated word, and leaves alone two things of one name', async () => {
+    for (const path of ['/blog/blog/', '/products/products/', '/jobs/jobs/60/0/0', '/v2/v2/']) {
       expect([path, (await repetitivePathRule.run(at(path))).status]).toEqual([path, 'fail']);
     }
+    expect((await repetitivePathRule.run(at('/addons/acme/acme'))).details?.fix).toContain('leave the address as it is');
   });
 });
 

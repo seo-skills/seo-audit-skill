@@ -108,6 +108,33 @@ const nodesById = oncePerDocument(($: CheerioAPI): ReadonlyMap<string, Record<st
 });
 
 /**
+ * All the page says of the node with an item's `@id`. JSON-LD may describe one
+ * thing in several places: a plugin names the organization, a second script
+ * adds its `sameAs` under the same `@id`. What the item says itself goes first.
+ */
+export function wholeNode($: CheerioAPI, item: TypedItem): TypedItem {
+  const id = item.data['@id'];
+  const rest = typeof id === 'string' ? mergedById($).get(id) : undefined;
+  if (!rest) return item;
+  const data = { ...item.data };
+  for (const [key, value] of Object.entries(rest)) if (!hasField(item, key)) data[key] = value;
+  return { ...item, data, fields: Object.keys(data).filter((key) => !key.startsWith('@')) };
+}
+
+/** The fields given under each `@id`, wherever on the page; the first value of each that is not empty */
+const mergedById = oncePerDocument(($: CheerioAPI): ReadonlyMap<string, Record<string, unknown>> => {
+  const nodes = new Map<string, Record<string, unknown>>();
+  for (const item of extractJsonLdScripts($).flatMap((script) => extractTypedItems(script))) {
+    const id = item.data['@id'];
+    if (typeof id !== 'string') continue;
+    const known = nodes.get(id) ?? {};
+    for (const key of Object.keys(item.data)) if (!(key in known) && hasField(item, key)) known[key] = item.data[key];
+    nodes.set(id, known);
+  }
+  return nodes;
+});
+
+/**
  * What the page says of the thing a JSON-LD value stands for. `"author":
  * {"@id": "#ada"}` only points at the node that names Ada, elsewhere in the
  * page's JSON-LD; fields written beside the `@id` go before that node's.
@@ -193,7 +220,8 @@ export function getMissingFields(item: TypedItem, required: string[]): string[] 
   return required.filter((field) => !hasField(item, field));
 }
 
-const REF_KEYS = ['publisher', 'author', 'isPartOf', 'mainEntityOfPage', 'about', 'brand', 'provider'];
+/** Properties whose value stands for a node or a page described elsewhere */
+export const REF_KEYS = ['publisher', 'author', 'isPartOf', 'mainEntityOfPage', 'about', 'brand', 'provider'];
 const NODE_CAP = 40;
 
 function textValue(value: unknown): string | undefined {

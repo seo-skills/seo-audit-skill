@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { headTags$, isShareTag, sharedInBody, withHeadBreakNote } from '../htmlval/head-source.js';
+import { STREAMED_METADATA, isStreamedTag } from './open-graph.js';
 
 /**
  * Valid Twitter card types
@@ -30,6 +31,9 @@ const check = defineRule({
     const twitterCardElement = named.length > 0 ? named : $('meta[property="twitter:card" i]');
 
     if (twitterCardElement.length === 0) {
+      if (isStreamedTag(context, 'twitter:card')) {
+        return notMeasured('social-twitter-card', `twitter:card is written in <body> here. ${STREAMED_METADATA}`, { found: false, inBody: true }, 'could-not-verify');
+      }
       return fail(
         'social-twitter-card',
         `No <meta name="twitter:card"> tag found in <head>${sharedInBody(context, 'twitter:card') ? '; one is written in <body>, where share previews do not read it' : ''}`,

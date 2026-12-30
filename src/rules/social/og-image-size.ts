@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { findOgTag } from './open-graph.js';
 import { headTags$ } from '../htmlval/head-source.js';
+import { FACEBOOK_MIN } from './og-image-reachable.js';
 import { fetchShareImage, shareImages } from './share-image.js';
 
 const ID = 'social-og-image-size';
@@ -66,7 +67,14 @@ export const ogImageSizeRule = defineRule({
       return warn(
         ID,
         `og:image declares ${declaredWidth ?? '?'}×${declaredHeight ?? '?'} but the image is ${real.width}×${real.height}`,
-        { ...details, recommendation: `Set og:image:width to ${real.width} and og:image:height to ${real.height}.` }
+        {
+          ...details,
+          // The right numbers do not help an image that no platform takes
+          recommendation:
+            real.width < FACEBOOK_MIN || real.height < FACEBOOK_MIN
+              ? 'The image is too small for a share card: use one of 1200×630 pixels, and declare that size.'
+              : `Set og:image:width to ${real.width} and og:image:height to ${real.height}.`,
+        }
       );
     }
     return pass(ID, `og:image:width and og:image:height match the image (${real.width}×${real.height})`, details);

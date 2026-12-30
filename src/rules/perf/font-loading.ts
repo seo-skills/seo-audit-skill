@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { agree, counted, every } from '../count.js';
+import { linkHeaderLinks } from '../../pages/indexability.js';
 
 /**
  * Font loading thresholds
@@ -51,7 +52,10 @@ interface FontAnalysis {
   preloadedFonts: string[];
   googleFontsLinks: GoogleFontsLink[];
   fontFacesWithDisplay: number;
+  /** Those that wait with the text hidden: no font-display, or `auto`, which does the same */
   fontFacesWithoutDisplay: number;
+  /** Of those, the ones that say `font-display: auto` */
+  fontFacesWithAutoDisplay: number;
   /** Faces held in the CSS itself: no file is waited for, so they have no display to set */
   embeddedFontFaces: number;
   /** Fonts declared: a font split by unicode-range is one, however many files hold it */
@@ -71,6 +75,17 @@ function slicedFont(fontFace: string): string | null {
   return [value('font-family'), named[weight] ?? weight, value('font-style') ?? 'normal'].join('|');
 }
 
+/** Whether a face names a file at all: a `local()` fallback with adjusted metrics, or one with no `src`, downloads nothing */
+const hasAddress = (fontFace: string): boolean => /url\s*\(/i.test(fontFace);
+
+/** Fonts the server names in a `Link: <…>; rel=preload; as=font` header, which the browser reads before the HTML */
+const preloadedByHeader = (headers: AuditContext['headers']): string[] =>
+  linkHeaderLinks(headers['link'])
+    .filter(({ params }) => (params['rel'] ?? '').toLowerCase().split(/\s+/).includes('preload') && params['as']?.toLowerCase() === 'font')
+    .map(({ target }) => target);
+
+const fileName = (url: string): string => url.replace(/[?#].*$/, '').replace(/^.*\//, '');
+
 /** Whether every address in a face's `src` is a `data:` URI: the font arrives with the CSS that declares it */
 function isEmbedded(fontFace: string): boolean {
   const urls = [...fontFace.matchAll(/url\s*\(\s*['"]?\s*([^\s'")]+)/gi)].map((match) => match[1]);
@@ -80,17 +95,19 @@ function isEmbedded(fontFace: string): boolean {
 /**
  * Analyze font loading on the page
  */
-function analyzeFontLoading($: AuditContext['$']): FontAnalysis {
-  const preloadedFonts: string[] = [];
+function analyzeFontLoading({ $, headers }: AuditContext): FontAnalysis {
+  const inHeader = preloadedByHeader(headers);
+  const preloadedFonts: string[] = [...inHeader];
   const googleFontsLinks: GoogleFontsLink[] = [];
   let fontFacesWithDisplay = 0;
   let fontFacesWithoutDisplay = 0;
+  let fontFacesWithAutoDisplay = 0;
   let embeddedFontFaces = 0;
 
   // Check for preloaded fonts
   $('link[rel="preload"][as="font"]').each((_, el) => {
     const href = $(el).attr('href');
-    if (href) {
+    if (href && !preloadedFonts.includes(href)) {
       preloadedFonts.push(href);
     }
   });
@@ -110,12 +127,14 @@ function analyzeFontLoading($: AuditContext['$']): FontAnalysis {
     // Count @font-face declarations
     const fontFaceMatches = content.match(/@font-face\s*\{[^}]*\}/g) || [];
     for (const fontFace of fontFaceMatches) {
+      if (!hasAddress(fontFace)) continue;
       if (isEmbedded(fontFace)) {
         embeddedFontFaces++;
       } else if (/font-display\s*:\s*(swap|optional|fallback|block)/i.test(fontFace)) {
         fontFacesWithDisplay++;
       } else {
         fontFacesWithoutDisplay++;
+        if (/font-display\s*:\s*auto/i.test(fontFace)) fontFacesWithAutoDisplay++;
       }
     }
   });
@@ -146,6 +165,8 @@ function analyzeFontLoading($: AuditContext['$']): FontAnalysis {
     const href = $(el).attr('href')?.trim();
     if (href && !inFaces.has(href)) linked.add(href);
   });
+  const named = new Set([...inFaces, ...linked].map(fileName));
+  for (const href of inHeader) if (!named.has(fileName(href))) linked.add(href);
   // The weights of a variable font share its files, and those count once
   const seen = new Set(whole);
   let slicedFonts = 0;
@@ -166,6 +187,7 @@ function analyzeFontLoading($: AuditContext['$']): FontAnalysis {
     googleFontsLinks,
     fontFacesWithDisplay,
     fontFacesWithoutDisplay,
+    fontFacesWithAutoDisplay,
     embeddedFontFaces,
     totalFontLinks,
     fontFileCount,
@@ -187,7 +209,8 @@ function analyzeFontLoading($: AuditContext['$']): FontAnalysis {
  * count as one. When that is all there is to say, the advice is about the
  * number, and names how many the render downloaded: a face the page does not
  * use costs its CSS and no download. A font embedded as a `data:` URI is not waited for, so its face
- * is asked for no `font-display`; what it weighs is `perf-page-weight`'s.
+ * is asked for no `font-display`; what it weighs is `perf-page-weight`'s. Nor
+ * is a face with no address, a `local()` fallback that keeps the layout still.
  *
  * Fonts declared in an external stylesheet are not in the HTML. A render lists
  * the files the page loaded, a Google Fonts stylesheet another one imports
@@ -202,7 +225,7 @@ export const fontLoadingRule = defineRule({
   weight: 15,
   run: (context: AuditContext) => {
     const { $ } = context;
-    const analysis = analyzeFontLoading($);
+    const analysis = analyzeFontLoading(context);
 
     const issues: string[] = [];
     let severity: 'pass' | 'warn' | 'fail' = 'pass';
@@ -267,7 +290,10 @@ export const fontLoadingRule = defineRule({
 
     // Check @font-face without font-display
     if (analysis.fontFacesWithoutDisplay > 0) {
-      issues.push(`${counted(analysis.fontFacesWithoutDisplay, '@font-face rule')} missing font-display`);
+      const auto = analysis.fontFacesWithAutoDisplay;
+      const missing = analysis.fontFacesWithoutDisplay - auto;
+      if (missing > 0) issues.push(`${counted(missing, '@font-face rule')} missing font-display`);
+      if (auto > 0) issues.push(`${counted(auto, '@font-face rule')} set to font-display: auto, which hides the text until the font is there`);
       severity = 'warn';
     }
 
@@ -299,6 +325,7 @@ export const fontLoadingRule = defineRule({
       googleFontsLinks: analysis.googleFontsLinks.slice(0, 5),
       fontFacesWithDisplay: analysis.fontFacesWithDisplay,
       fontFacesWithoutDisplay: analysis.fontFacesWithoutDisplay,
+      ...(analysis.fontFacesWithAutoDisplay > 0 && { fontFacesWithAutoDisplay: analysis.fontFacesWithAutoDisplay }),
       ...(analysis.embeddedFontFaces > 0 && { embeddedFontFaces: analysis.embeddedFontFaces }),
       totalFontLinks: analysis.totalFontLinks,
       fontFileCount: analysis.fontFileCount,

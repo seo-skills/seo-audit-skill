@@ -28,7 +28,8 @@ function adviceFor(hidden: number, lazy: number): string {
  * loaded (natural size known) with no box, `display: none` or
  * `visibility: hidden`. A file counts once, and not at all when another
  * `<img>` shows it, unless that one is lazy and too far down to have loaded
- * the file by itself. Images of 8 px or less, tracking pixels and spacers,
+ * the file by itself, and not when it is the image the browser painted as the
+ * LCP element. An image written in the page (`data:`) is no download. Images of 8 px or less, tracking pixels and spacers,
  * are not counted.
  *
  * What the listed images cost comes from the render's network ledger (the
@@ -51,8 +52,12 @@ export const loadedNotShownRule = defineRule({
     if (sizing?.loadedNotShown === undefined) {
       return notMeasured(ID, 'The render did not report which images are shown', undefined, 'probe-failed');
     }
-    const hidden = sizing.loadedNotShown;
-    const sample = sizing.loadedNotShownSample ?? [];
+    // The largest image the browser painted was on the screen, whatever a script did with it since
+    const painted = context.cwv.lcpResourceUrl ?? context.cwv.lcpNode?.currentSrc;
+    const isPainted = (src: string): boolean => painted !== undefined && (painted.endsWith('…') ? src.startsWith(painted.slice(0, -1)) : src === painted);
+    const reported = sizing.loadedNotShownSample ?? [];
+    const sample = reported.filter((src) => !isPainted(src));
+    const hidden = sizing.loadedNotShown - (reported.length - sample.length);
     if (sizing.images.length + hidden === 0) {
       return notMeasured(ID, 'No images had loaded when the page settled', undefined, 'not-applicable');
     }

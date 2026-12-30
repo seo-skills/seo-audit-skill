@@ -50,7 +50,7 @@ const PAGES: Record<string, () => string> = {
     doc('<script>addEventListener("load", () => { const s = document.createElement("script"); s.src = "/never.js"; document.body.append(s); setTimeout(() => stop(), 100); })</script>'),
   // One file in a closed dialog and on the page, one twice in the dialog and far below as a lazy image, and a cropped one
   '/images': () =>
-    doc(`<div style="display:none"><img src="/shown.svg" alt=""><img src="/hidden.svg" alt=""><img src="/hidden.svg" alt=""></div>
+    doc(`<div style="display:none"><img src="/shown.svg" alt=""><img src="/hidden.svg" alt=""><img src="/hidden.svg" alt=""><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30'/%3E" alt=""></div>
       <img src="/shown.svg" width="40" height="40" alt=""><img src="/crop.svg" style="width:80px;height:20px;object-fit:cover" alt="">
       <div style="height:9000px"></div><img src="/hidden.svg" loading="lazy" width="30" height="30" alt="">`),
   // A frame of another site asks for a file that is not there, one without an address of its own asks for one too
@@ -153,7 +153,7 @@ describe.skipIf(!available)("a render's requests", () => {
     });
   }, 60_000);
 
-  it('an image file hidden in one place and shown in another is shown, and each hidden one counts once', async () => {
+  it('an image file hidden in one place and shown in another is shown, each hidden one counts once, and one written in the page is no download', async () => {
     const sizing = readImageSizing((await render('/images')).probes!['imageSizing'])!;
     expect(sizing).toMatchObject({ loadedNotShown: 1, loadedNotShownSample: [`${origin}/hidden.svg`] });
     expect(sizing.images.map(({ src, fit }) => [src, fit])).toEqual([[`${origin}/shown.svg`, undefined], [`${origin}/crop.svg`, 'cover'], [`${origin}/hidden.svg`, undefined]]);

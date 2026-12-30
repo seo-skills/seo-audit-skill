@@ -44,8 +44,9 @@ export async function probeOnce(
   };
   if (info.status === 206 && looksLikeHtml(result)) {
     const whole = await urls.get(url, { method: 'GET', headers: { Accept: '*/*', ...headers } });
-    // Without an answer this time, the first one stands
-    if (whole.status !== 0) result.status = whole.status;
+    // Without an answer this time, whether the file is there is not known
+    if (whole.status === 0) return null;
+    result.status = whole.status;
   }
   return result;
 }

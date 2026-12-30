@@ -68,6 +68,18 @@ describe('the second timing', () => {
     expect(pages[0]!.responseTimeAgain).toBeUndefined();
   });
 
+  it('marks what it did not reach when the line was slow, and not when the server was', async () => {
+    const { base, asked } = await serve((path, _, res) => (path === '/cut' ? res.destroy() : path === '/no' ? void res.writeHead(403).end() : ok(res)));
+    const mixed = [slowPage(`${base}/cut`), slowPage(`${base}/a`), slowPage(`${base}/no`), slowPage(`${base}/b`)];
+    await run(base, mixed);
+    expect(asked).toContain('/a');
+    expect(asked).not.toContain('/b');
+    expect(mixed.map((page) => page.responseTimeUnconfirmed)).toEqual([true, undefined, true, true]);
+    const refused = [slowPage(`${base}/no`), slowPage(`${base}/b`)];
+    await run(base, refused);
+    expect(refused.map((page) => page.responseTimeUnconfirmed)).toEqual([undefined, undefined]);
+  });
+
   it('leaves a site alone that is slow each time', async () => {
     const { base, asked } = await serve((_, __, res) => void setTimeout(() => ok(res), 1850));
     await run(base, Array.from({ length: 8 }, (_, i) => slowPage(`${base}/${i}`)));
@@ -116,6 +128,14 @@ describe('what the rules say of the two readings', () => {
     expect((await judge('perf-response-time', 4287, undefined)).status).toBe('fail');
     expect((await judge('cwv-ttfb', 4287, undefined, { ttfb: 4230 })).status).toBe('fail');
     expect((await judge('technical-timeout', 4287, undefined)).status).toBe('warn');
+  });
+
+  it('does not judge one reading that the others put in doubt', async () => {
+    await loadAllRules();
+    for (const id of ['perf-response-time', 'technical-timeout']) {
+      const result = await getRuleById(id)!.run(createTestContext('<p>x</p>', { responseTime: 4287, responseTimeUnconfirmed: true }));
+      expect(result, id).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
+    }
   });
 
   it('warns when the second is better and still not good', async () => {

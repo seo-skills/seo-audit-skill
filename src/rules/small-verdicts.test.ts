@@ -106,6 +106,7 @@ describe('links', () => {
       externalLinks: {
         enabled: true,
         results: new Map(Object.entries(answers).map(([url, answer]) => [url, { ...answer, finalUrl: url }])),
+        notChecked: new Set(),
       } as unknown as AuditContext['externalLinks'],
     },
   });

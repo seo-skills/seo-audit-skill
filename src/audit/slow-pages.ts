@@ -35,7 +35,9 @@ function cameOutSlow({ statusCode, responseTime, cwv }: AuditContext): boolean {
  * Request each page that came out slow once more, one at a time, and leave the
  * reading on its context as `responseTimeAgain`. The requests take the crawl's
  * turns, so they keep its delay; a host that refuses one, or gives an error,
- * is asked no more. A page not reached keeps its one reading.
+ * is asked no more. A page not reached keeps its one reading, marked as
+ * unconfirmed when another page was fast the second time or got no answer: then
+ * the line was slow, and one reading says nothing about the server.
  */
 export async function timeSlowPagesAgain(
   { urls }: Pick<AuditRun, 'urls'>,
@@ -46,12 +48,14 @@ export async function timeSlowPagesAgain(
   // A replayed run has each page's recorded time, and no second one
   if (!urls || currentReplay() || !READERS.some((id) => rules.willRun(id))) return;
   // The poorest first, for what the limits leave no time to ask
-  const slow = pages.filter(cameOutSlow).sort((a, b) => Number(b.responseTime > TTFB_POOR_MS) - Number(a.responseTime > TTFB_POOR_MS)).slice(0, MAX_PAGES);
+  const all = pages.filter(cameOutSlow);
+  const slow = [...all].sort((a, b) => Number(b.responseTime > TTFB_POOR_MS) - Number(a.responseTime > TTFB_POOR_MS)).slice(0, MAX_PAGES);
   if (slow.length === 0) return;
   const budget = new AbortController();
   const timer = setTimeout(() => budget.abort(), BUDGET_MS);
   const left = new Set<string>();
   let slowInARow = 0;
+  let lineWasSlow = false;
   try {
     for (const context of slow) {
       const { host } = new URL(context.url);
@@ -69,12 +73,14 @@ export async function timeSlowPagesAgain(
         if (next.status >= 200 && next.status <= 299 && (next.responseMs ?? Infinity) < (answer.responseMs ?? Infinity)) answer = next;
       }
       if (answer.status < 200 || answer.status > 299 || answer.responseMs === undefined) {
-        // No answer in time is slow again; anything else says to stay away
-        if (answer.failure !== 'timeout') left.add(host);
+        // No answer is slow again, or the line; a refusal says to stay away
+        if (answer.status === 0) lineWasSlow = true;
+        else left.add(host);
       } else {
         context.responseTimeAgain = answer.responseMs;
       }
       const fast = isFast(context.responseTimeAgain);
+      lineWasSlow ||= fast;
       slowInARow = fast ? 0 : slowInARow + 1;
       if (slowInARow >= SLOW_IN_A_ROW) return;
     }
@@ -82,5 +88,6 @@ export async function timeSlowPagesAgain(
     if (error instanceof AuditAbortedError || !budget.signal.aborted) throw error;
   } finally {
     clearTimeout(timer);
+    if (lineWasSlow) for (const context of all) if (context.responseTimeAgain === undefined) context.responseTimeUnconfirmed = true;
   }
 }

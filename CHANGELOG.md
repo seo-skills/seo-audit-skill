@@ -3359,7 +3359,10 @@ the reports finding by finding:
   estimating it.
 - `perf-response-time` asks a page slower than 800 ms again before it says so,
   twice when it is still slow, since the first request may have waited for the
-  connection.
+  connection. It and `technical-timeout` do not judge a slow page that could not
+  be asked again when the other pages show that the audit's own network was slow.
+- `geo-agents-md` does not judge a site that gave no answer, or whose cached
+  "not found" page could not be told from a file.
 - `links-external-valid` checks the other hosts of the audited domain first and
   then one link of each page in turn, so that a long directory of links no
   longer uses up the time. A link that did not answer in time is asked once
@@ -3370,8 +3373,8 @@ the reports finding by finding:
 - `links-weak-inbound` leaves out later pages of a list, and
   `links-chrome-inbound` legal pages; the second now also gives the number of
   linking pages.
-- `content-title-pattern` accepts a section, such as a blog, whose titles
-  mostly leave the site's name out.
+- `content-title-pattern` accepts a section, such as a blog, where no more than
+  half of the titles end in the site's name.
 - `links-anchor-text` accepts an entry of a table of contents that repeats its
   heading, and the name of a field in a reference.
 - `a11y-button-name` is not measured where a script writes the button's name.
@@ -3383,8 +3386,9 @@ the reports finding by finding:
 - `content-title-pixel-width` and `content-description-pixel-width` reckon with
   kerning.
 - `images-broken` asks an image that timed out once more, and does not pass a
-  page while an image got no answer. `images-size` and `links-redirect-chains`
-  say how many images or links could not be checked.
+  page while an image got no answer. Neither do `images-size` and
+  `links-redirect-chains`, and `links-external-valid` names the links it did not
+  check.
 - `content-article-links` counts links to other hosts of the page's own domain
   apart from links to other sites, and does not count share buttons as links of
   an article.

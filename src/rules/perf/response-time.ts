@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
-import { askedAgain, describeReadings, readingsDisagree } from './two-readings.js';
+import { UNCONFIRMED, askedAgain, describeReadings, readingsDisagree } from './two-readings.js';
 import { TTFB_GOOD_MS, TTFB_POOR_MS } from './ttfb-thresholds.js';
 
 const ID = 'perf-response-time';
@@ -60,6 +60,10 @@ export const responseTimeRule = defineRule({
       return Math.min(responseTime, again) <= THRESHOLDS.poor
         ? warn(ID, `${both}: needs improvement, over ${THRESHOLDS.good}ms`, readings)
         : fail(ID, `${both}: poor, over ${THRESHOLDS.poor}ms`, readings);
+    }
+
+    if (responseTime > THRESHOLDS.good && context.responseTimeUnconfirmed) {
+      return notMeasured(ID, `Not judged: a time to first byte of ${responseTime}ms ${UNCONFIRMED}`, details, 'could-not-verify');
     }
 
     if (responseTime > THRESHOLDS.poor) {

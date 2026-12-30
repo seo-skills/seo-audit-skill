@@ -190,8 +190,8 @@ export const titlePatternRule = defineRule({
     // A blog that leaves the name out of its titles has a template too: this one
     const here = sectionOf(landingKey(site, key));
     const around = sections?.get(here);
-    if (here !== '' && around && around.titles >= MIN_TITLES && (around.titles - around.follow) / around.titles >= DOMINANT_SHARE) {
-      return pass('content-title-pattern', `Most titles under /${here}/ do not end in "${dominant}", and this one follows them`, { dominant, section: here, sectionTitles: around.titles, sectionFollow: around.follow });
+    if (here !== '' && around && around.titles >= MIN_TITLES && around.follow * 2 <= around.titles) {
+      return pass('content-title-pattern', `Titles under /${here}/ do not share the suffix "${dominant}": ${around.follow} of ${around.titles} end in it`, { dominant, section: here, sectionTitles: around.titles, sectionFollow: around.follow });
     }
 
     return warn(

@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { looksLikeHtml, probeOnce } from './probe.js';
 import { siteOriginOf } from '../../crawler/robots.js';
 
@@ -45,6 +45,11 @@ export const agentsMdRule = defineRule({
         path: html.path,
         recommendation: 'Serve AGENTS.md as text or Markdown, not the site HTML fallback.',
       });
+    }
+
+    const silent = checks.filter(({ result }) => result === null).map(({ path }) => path);
+    if (silent.length > 0) {
+      return notMeasured('geo-agents-md', `No answer for ${silent.join(', ')}, and no AGENTS.md at the other usual paths`, { paths: PATHS, unanswered: silent }, 'could-not-verify');
     }
 
     return warn('geo-agents-md', 'No AGENTS.md at the usual paths', {

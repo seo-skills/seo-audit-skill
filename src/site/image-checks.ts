@@ -602,6 +602,8 @@ export interface PageImages {
   unverified: number;
   /** Of those, the ones no server answered for: whether they load is not known */
   unanswered: number;
+  /** Plain images whose size is not known, for no server answered for them */
+  sizeUnanswered: number;
   /** One answer for each image that does not load: its `src`, or else the file screens load in its place */
   broken: UrlInfo[];
   /** The bytes the server states for each image's `src` */
@@ -646,7 +648,7 @@ const isUnread = (info: UrlInfo | undefined): boolean => !info || info.failure =
 export function pageImages(check: ImageCheck, images: ReadonlyArray<ImageRef>): PageImages {
   const shown = shownFiles(images);
   const page: PageImages = {
-    total: shown.size, checked: 0, notChecked: 0, unverified: 0, unanswered: 0, broken: [],
+    total: shown.size, checked: 0, notChecked: 0, unverified: 0, unanswered: 0, sizeUnanswered: 0, broken: [],
     stated: new Map(), sizes: new Map(), imageOf: new Map(), sizeNotChecked: 0, narrowerNotChecked: 0, loadedNotChecked: 0, sizeNotStated: 0, loadedGone: 0, unsized: 0, sizeNotAsked: 0,
   };
   const broken = new Set<string>();
@@ -700,7 +702,8 @@ export function pageImages(check: ImageCheck, images: ReadonlyArray<ImageRef>): 
     if (heaviest) {
       page.sizes.set(heaviest.file, heaviest.bytes);
       if (!shown.has(heaviest.file)) page.imageOf.set(heaviest.file, target);
-    } else if (bytes !== null) page.loadedGone++;
+    } else if (own?.status === 0 && !isBrokenImage(own)) page.sizeUnanswered++;
+    else if (bytes !== null) page.loadedGone++;
     else if (own?.verdict === 'ok') {
       page.unsized++;
       if (check.sizeNotAsked?.has(target)) page.sizeNotAsked++;

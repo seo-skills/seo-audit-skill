@@ -1,6 +1,6 @@
 import { observationFor, observedRedirectEnd } from '../../site/first-hops.js';
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { redirectChain, urlServiceFor } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
 import { endsBroken, internalLinkTargets } from './link-targets.js';
@@ -64,7 +64,8 @@ async function endsForThisVisit(context: AuditContext, from: string, to: string)
  * user navigation, and dilute PageRank. Direct links are preferred.
  *
  * Every link is judged: from the answer the crawl recorded for that exact URL,
- * or from the status check that links-broken-internal makes of it.
+ * or from the status check that links-broken-internal makes of it. A page does
+ * not pass while one of its links gave no answer.
  */
 export const redirectChainsRule = defineRule({
   id: 'links-redirect-chains',
@@ -142,6 +143,9 @@ export const redirectChainsRule = defineRule({
 
         if (result.loop) {
           loopingLinks.push({ url, chain: result.chain });
+        } else if (result.statusCode === 0 && result.redirectCount === 0) {
+          sampleSize--;
+          unanswered++;
         } else if (result.redirectCount > 0 && !endsBroken(result.statusCode)) {
           found.push({
             url,
@@ -152,7 +156,8 @@ export const redirectChainsRule = defineRule({
         }
       } catch (error) {
         rethrowIfAborted(error, context.signal);
-        // Skip errors
+        sampleSize--;
+        unanswered++;
       }
     }
 
@@ -179,12 +184,21 @@ export const redirectChainsRule = defineRule({
       );
     }
 
+    if (redirectingLinks.length === 0 && unanswered > 0) {
+      return notMeasured(
+        'links-redirect-chains',
+        `${unanswered} of ${counted(uniqueUrls.length, 'internal link')} could not be checked${sampleSize > 0 ? `; no other goes to an address that moved` : ''}`,
+        { ...visit, totalChecked: sampleSize, totalInternalLinks: uniqueUrls.length },
+        'could-not-verify'
+      );
+    }
+
     if (redirectingLinks.length === 0) {
       return pass(
         'links-redirect-chains',
         forThisVisit > 0
-          ? `No internal link of the ${sampleSize} checked goes to an address that moved; ${forThisVisit} led to a sign-in, a share form, a page of the visitor's own or the visitor's language${unread}`
-          : `${every(sampleSize, 'internal link')} checked ${sampleSize === 1 ? 'resolves' : 'resolve'} directly${unread}`,
+          ? `No internal link of the ${sampleSize} checked goes to an address that moved; ${forThisVisit} led to a sign-in, a share form, a page of the visitor's own or the visitor's language`
+          : `${every(sampleSize, 'internal link')} checked ${sampleSize === 1 ? 'resolves' : 'resolve'} directly`,
         {
           ...visit,
           totalChecked: sampleSize,

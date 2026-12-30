@@ -7,7 +7,7 @@ import {
   brokenReason,
   checkExternalLinks,
   externalTarget,
-  unverifiedReason,
+  notCheckedReason, unverifiedReason,
 } from '../../site/external-links.js';
 import { agree, counted, every } from '../count.js';
 
@@ -80,22 +80,23 @@ export const externalValidRule = defineRule({
     const broken: Array<{ href: string; statusCode: number; reason: string }> = [];
     const unverified: Array<{ href: string; reason: string }> = [];
     let reachable = 0;
-    let notChecked = 0;
+    const unasked: Array<{ href: string; reason: string }> = [];
     for (const target of targets) {
       const info = check.results.get(target);
-      if (!info) notChecked++;
+      if (!info) unasked.push({ href: target, reason: notCheckedReason(check, target) });
       else if (info.verdict === 'ok') reachable++;
       else if (info.verdict === 'broken') broken.push({ href: target, statusCode: info.status, reason: brokenReason(info) });
       else unverified.push({ href: target, reason: unverifiedReason(info) });
     }
 
+    const notChecked = unasked.length;
     const verified = reachable + broken.length;
     const details = {
       totalExternal: targets.length,
       totalChecked: verified,
       ...(broken.length > 0 && { brokenCount: broken.length, brokenLinks: broken.slice(0, MAX_LISTED) }),
       ...(unverified.length > 0 && { couldNotVerifyCount: unverified.length, couldNotVerify: unverified.slice(0, MAX_LISTED) }),
-      ...(notChecked > 0 && { notChecked }),
+      ...(notChecked > 0 && { notChecked, notCheckedLinks: unasked.slice(0, MAX_LISTED) }),
     };
     const aside = [
       unverified.length > 0 ? `${unverified.length} could not be verified` : '',

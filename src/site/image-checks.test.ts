@@ -531,7 +531,7 @@ describe('what an image answer means', () => {
       return pageImages(await checkImages(service(), [{ images }], budget), images);
     };
     expect(await look('fine', 'late')).toMatchObject({ checked: 2, unanswered: 0, broken: [{ status: 404 }] });
-    expect(await look('fine', 'silent')).toMatchObject({ checked: 1, unverified: 1, unanswered: 1, broken: [] });
+    expect(await look('fine', 'silent')).toMatchObject({ checked: 1, unverified: 1, unanswered: 1, sizeUnanswered: 1, broken: [] });
   });
 
   it('asks with GET for a weight no file of the width asked for can have, and only for that', async () => {

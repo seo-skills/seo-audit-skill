@@ -144,3 +144,12 @@ describe('links-redirect-chains sample (ISSUE-024)', () => {
     expect(new Set(calls.map((call) => call.split(' ')[1]))).toEqual(new Set([`${PAGE}/a`, `${PAGE}/c`]));
   });
 });
+
+describe('links-redirect-chains and a link without an answer', () => {
+  it('does not pass', async () => {
+    stubServer({ 'https://example.com/silent': { HEAD: 'network-error', GET: 'network-error' } });
+    const run = (...paths: string[]) => redirectChainsRule.run(createTestContext('<html></html>', { url: PAGE, links: paths.map((path) => link(`https://example.com${path}`)) }));
+    expect((await run('/fine')).status).toBe('pass');
+    expect(await run('/fine', '/silent')).toMatchObject({ status: 'not-measured', message: expect.stringContaining('1 of 2 internal links could not be checked') });
+  });
+});

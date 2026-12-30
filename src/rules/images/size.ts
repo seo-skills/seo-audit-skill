@@ -56,7 +56,7 @@ export const sizeRule = defineRule({
     const aside =
       (page.loadedNotChecked > 0 ? `; for ${page.loadedNotChecked} only src was weighed, not the file screens load (request budget)` : '') +
       (page.narrowerNotChecked > 0 ? `; for ${page.narrowerNotChecked} the narrower files small screens load were not asked for` : '');
-    const noSize = page.sizeNotStated + page.unsized;
+    const noSize = page.sizeNotStated + page.unsized + page.sizeUnanswered;
     const sizeless = noSize > 0 ? `; no size is known for ${noSize} more` : '';
     const oversized = known.filter((image) => image.bytes > HEAVY_BYTES).sort((a, b) => b.bytes - a.bytes || a.src.localeCompare(b.src));
     if (oversized.length > 0) {
@@ -78,6 +78,14 @@ export const sizeRule = defineRule({
       return notMeasured(
         'images-size',
         `${notChecked} of ${counted(page.total, 'image')} ${agree(notChecked, 'was', 'were')} not checked (request budget); the ${known.length} with a stated size ${agree(known.length, 'is', 'are')} at most 200 KB`,
+        details,
+        'could-not-verify'
+      );
+    }
+    if (page.sizeUnanswered > 0) {
+      return notMeasured(
+        'images-size',
+        `No server answered for ${page.sizeUnanswered} of ${counted(page.total, 'image')}${known.length > 0 ? `; the ${known.length} with a stated size ${agree(known.length, 'is', 'are')} at most 200 KB` : ''}`,
         details,
         'could-not-verify'
       );

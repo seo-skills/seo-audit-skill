@@ -56,6 +56,8 @@ export interface AuditContext {
    * not every one of those (`audit/slow-pages.ts`).
    */
   responseTimeAgain?: number;
+  /** The page came out slow and was not timed again, while others that were show that the audit's own network was slow */
+  responseTimeUnconfirmed?: true;
   /** Core Web Vitals metrics (if available) */
   cwv: CoreWebVitals;
   /** Links found on the page */

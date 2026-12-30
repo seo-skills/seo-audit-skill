@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
-import { findItemsByType, hasField } from './utils.js';
+import { findItemsByType, hasField, resolveNode } from './utils.js';
 import { counted } from '../count.js';
 
 /**
@@ -14,6 +14,8 @@ import { counted } from '../count.js';
  *   - acceptedAnswer property with:
  *     - @type === 'Answer'
  *     - text property
+ * A Question or an Answer may stand elsewhere in the page's JSON-LD, named here
+ * by its `@id`: then the node with that `@id` is judged.
  */
 export const structuredDataFaqRule = defineRule({
   id: 'schema-faq',
@@ -47,7 +49,7 @@ export const structuredDataFaqRule = defineRule({
 
       // Validate each Question
       for (let i = 0; i < mainEntity.length; i++) {
-        const question = (mainEntity[i] ?? {}) as Record<string, unknown>;
+        const question = resolveNode(context.$, mainEntity[i]) ?? {};
         const questionIndex = i + 1;
 
         // Check @type is Question
@@ -73,7 +75,7 @@ export const structuredDataFaqRule = defineRule({
           continue;
         }
 
-        const answer = ([question.acceptedAnswer].flat()[0] ?? {}) as Record<string, unknown>;
+        const answer = resolveNode(context.$, [question.acceptedAnswer].flat()[0]) ?? {};
 
         // Check acceptedAnswer @type is Answer
         if (answer['@type'] !== 'Answer') {

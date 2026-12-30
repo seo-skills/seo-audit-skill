@@ -143,7 +143,7 @@ export const titlePatternRule = defineRule({
     }
 
     // A homepage usually leads with the brand instead of ending with it
-    if (isHomepageUrl(finalUrlOf(context))) {
+    if (isHomepageUrl(finalUrlOf(context), context.$)) {
       return pass('content-title-pattern', 'The homepage title is not held to the suffix', { dominant });
     }
 

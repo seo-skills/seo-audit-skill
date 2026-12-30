@@ -134,7 +134,7 @@ export const articleLinksRule = defineRule({
     // Every page's density is recorded; only an article's is judged
     // An SEO plugin marks a homepage and an index of guides Article too
     const pageUrl = finalUrlOf(context);
-    if (!isArticlePage($, pageUrl) || isHomepageUrl(pageUrl) || isLinkIndex($)) {
+    if (!isArticlePage($, pageUrl) || isHomepageUrl(pageUrl, $) || isLinkIndex($)) {
       return pass('content-article-links', 'Nothing marks this page as an article, so its link density is not judged', { ...details, isArticle: false });
     }
 

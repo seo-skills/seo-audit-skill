@@ -29,6 +29,10 @@ describe('content-thin-vs-site', () => {
     expect((await run([page('/about', 150), ...written, ...lists])).details).toMatchObject({ median: 201 });
   });
 
+  it('compares a page about AI, whose address is also the code of a country', async () => {
+    expect((await run([page('/ai', 60), ...written])).status).toBe('warn');
+  });
+
   it('names no number of words to write', async () => {
     const result = await run([page('/about', 60), ...written]);
     expect(result.status).toBe('warn');

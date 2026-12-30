@@ -239,7 +239,7 @@ export const thinVsSiteRule = defineRule({
     }
 
     // A homepage is not held to the length of the pages it leads to
-    if (isHomepageUrl(finalUrlOf(context))) {
+    if (isHomepageUrl(finalUrlOf(context), context.$)) {
       return pass('content-thin-vs-site', 'The homepage is not compared with the other pages', { kind, words });
     }
 

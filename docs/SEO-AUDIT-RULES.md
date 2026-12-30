@@ -1823,7 +1823,7 @@ Checks language declarations and multi-language hreflang implementation.
 
 #### i18n-lang-attribute
 - **What it checks:** The `lang` attribute on `<html>`. A missing or empty one fails. A value that is not a well-formed BCP 47 tag warns. Tags are read in any case and may carry a script, a region of two letters or three digits, and variants (`en-US`, `EN-US`, `zh-Hant-TW`, `es-419`, `de-CH-1996`); a two-letter language must exist, so `es419`, `en_US`, `english` and `GB` warn.
-- **Fix:** Add `<html lang="en">` with a valid BCP 47 language code (e.g., "en", "en-US", "zh-Hans").
+- **Fix:** Add the language the page is written in, as a valid BCP 47 language code (e.g., `<html lang="en">`, "tr", "zh-Hans"). The advice names the language when `og:locale`, the page's own hreflang code or the first folder of its address states one and they agree.
 
 #### i18n-hreflang
 - **What it checks:** Each `<link rel="alternate" hreflang>`. An empty value, a code that is not an ISO 639-1 language with an optional ISO 15924 script and ISO 3166-1 alpha-2 region (`en`, `en-GB`, `zh-Hant`, `zh-Hans-US`, in any case; numeric regions such as `es-419` are not hreflang codes), or a repeated code (`en-GB` and `en-gb` are one code) fails. A relative href or no self-reference warns; a page listed only as `x-default` is told to add the code of its own language. The optional `x-default` is `i18n-hreflang-x-default`'s subject. A page with no hreflang link elements passes when the HTTP `Link` header declares hreflang. Otherwise it warns only when the page links to its own path under another locale prefix (`/en/docs/x` to `/fr/docs/x`) and its first path segment matches `<html lang>`. In a crawl, a link to the same path with no prefix (`/de/docs/x` to `/docs/x`) counts too when that page answered and is no redirect or canonical copy, and the prefix is a language: it matches `<html lang>`, or a third version (`/en/docs/x`) was crawled. Hreflang in the XML sitemap is not read here; the advisory `crawl-sitemap-hreflang` checks it.
@@ -1841,7 +1841,7 @@ Checks language declarations and multi-language hreflang implementation.
 - **Fix:** Point hreflang to canonical URLs only. Don't reference non-canonical URL variants.
 
 #### i18n-hreflang-to-broken / i18n-hreflang-to-redirect
-- **What it checks:** Statically: empty, fragment-only, `javascript:`, unparsable or non-HTTP(S) hreflang hrefs (broken), and hreflang using HTTP on an HTTPS page (redirect heuristic). In crawl mode (`--crawl`) both rules add a live check against the crawled targets' status codes: 4xx/5xx fail as broken and the message names the statuses; targets the crawl could not load, or that refused it (401, 403, 429, a bot check), are not measured, and 3xx responses warn as redirects. `i18n-hreflang-to-redirect` also reads what the run's link checks saw (`targetsAnswered`). Targets nobody asked are skipped; `i18n-hreflang-to-broken` gives `targetsCrawled`, how many of the page's targets were crawled
+- **What it checks:** Statically: empty, fragment-only, `javascript:`, unparsable or non-HTTP(S) hreflang hrefs (broken), and hreflang using HTTP on an HTTPS page (redirect heuristic). In crawl mode (`--crawl`) both rules add a live check against the crawled targets' status codes: 4xx/5xx fail as broken and the message names the statuses; targets the crawl could not load, or that refused it (401, 403, 429, a bot check), are not measured, and 3xx responses warn as redirects. `i18n-hreflang-to-redirect` also reads what the run's link checks saw (`targetsAnswered`). The message counts redirects among the targets that answered. Where a redirect ends at another version of the set, or at an address robots.txt disallows, the advice is to stop the redirect and not to write its final address. Targets nobody asked are skipped; `i18n-hreflang-to-broken` gives `targetsCrawled`, how many of the page's targets were crawled
 - **Fix:** Update hreflang targets to valid, non-redirecting URLs. All hreflang targets should return 200.
 
 #### i18n-hreflang-conflicting
@@ -1849,7 +1849,7 @@ Checks language declarations and multi-language hreflang implementation.
 - **Fix:** Resolve conflicting hreflang declarations. Each language/region pair should map to exactly one URL, and each URL, the page itself included, to one language.
 
 #### i18n-hreflang-lang-mismatch
-- **What it checks:** The primary language subtag of `<html lang>` against that of the hreflang entry pointing at this page, so `en-US` matches `en`. The page text is not analysed. Without a lang attribute or a self-reference, the rule passes.
+- **What it checks:** The primary language subtag of `<html lang>` against that of the hreflang entry pointing at this page, so `en-US` matches `en`, and `pt_BR` matches `pt-BR`. An entry points at this page when it has the same path and parameters (tracking ones aside), or, when none does, the path alone. The page text is not analysed. Without a lang attribute or a self-reference, the rule passes.
 - **Fix:** Make `<html lang>` and the page's own hreflang code name the same language.
 
 #### i18n-hreflang-multiple-methods
@@ -1869,7 +1869,7 @@ Checks language declarations and multi-language hreflang implementation.
 - **Fix:** Fix the annotations on the source pages to use valid ISO 639-1 language codes with an optional ISO 15924 script and ISO 3166-1 Alpha-2 region (e.g. "en", "en-GB", "zh-Hant")
 
 #### i18n-hreflang-region
-- **What it checks:** The region part of each hreflang code on the page, in any case, against the 249 assigned ISO 3166-1 alpha-2 country codes plus `XK` (Kosovo). `en-UK`, `en-uk`, `en-EU` and `en-AA` warn; `en-GB`, `en-gb`, `sq-XK`, `zh-Hant`, `zh-Hans-US` and `x-default` pass. The message names the code meant for a known mix-up (`UK` is `GB`, `EL` is `GR`) and says to drop the region for a group of countries (`EU`). Codes that are not hreflang codes at all are left to `i18n-hreflang`, whose verdicts this rule does not change. Pages without hreflang are not measured. Advisory
+- **What it checks:** The region part of each hreflang code on the page, in any case, against the 249 assigned ISO 3166-1 alpha-2 country codes plus `XK` (Kosovo). `en-UK`, `en-uk`, `en-EU` and `en-AA` warn; `en-GB`, `en-gb`, `sq-XK`, `zh-Hant`, `zh-Hans-US` and `x-default` pass. The message names the code meant for a known mix-up (`UK` is `GB`, `EL` is `GR`) and says to drop the region for a group of countries (`EU`). A code written country first (`ba-el`, with the address under `/ba/el/`) is told to turn round (`el-BA`). Codes that are not hreflang codes at all are left to `i18n-hreflang`, whose verdicts this rule does not change. Pages without hreflang are not measured. Advisory
 - **Fix:** Write a country code after the language (`en-GB`), or the language alone when the page serves a group of countries
 
 ---

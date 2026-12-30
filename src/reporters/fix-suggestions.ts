@@ -426,20 +426,20 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'mobile-viewport-content': 'Use <meta name="viewport" content="width=device-width, initial-scale=1">',
 
   // ============ Internationalization (13 rules) ============
-  'i18n-lang-attribute': 'Add lang attribute to <html> tag: <html lang="en">',
+  'i18n-lang-attribute': 'Add the language the page is written in to the <html> tag, such as lang="en", lang="tr" or lang="de"',
   'i18n-hreflang': 'Add <link rel="alternate" hreflang="xx"> for each language version, this page included; x-default does not stand for the page\'s own language',
   'i18n-hreflang-return-links': 'Add this page to its own hreflang set: a <link rel="alternate" hreflang="xx"> with its own address, or with its canonical address when that is another one',
   'i18n-hreflang-to-noindex': 'Remove noindex from hreflang target pages or remove them from hreflang annotations',
   'i18n-hreflang-to-non-canonical': 'Point hreflang annotations to canonical URLs only; avoid linking to non-canonical versions',
   'i18n-hreflang-to-broken': 'Fix hreflang targets that answer 4xx or 5xx, or remove their annotations; every hreflang target should answer 200',
-  'i18n-hreflang-to-redirect': 'Update hreflang annotations to point to final URLs, not redirecting URLs',
+  'i18n-hreflang-to-redirect': 'Point hreflang annotations at URLs that answer without a redirect; where a redirect sends visitors to another language version by their country or language, stop that redirect instead',
   'i18n-hreflang-conflicting': 'Resolve conflicting hreflang annotations where multiple pages target the same language-region',
   'i18n-hreflang-lang-mismatch': 'Ensure the hreflang language code matches the actual content language of the target page',
   'i18n-hreflang-multiple-methods': 'Use a single hreflang implementation method (HTML tags, HTTP headers, or sitemap); avoid mixing methods',
   'i18n-hreflang-incoming-invalid': 'Fix source pages to use valid hreflang codes (ISO 639-1 language, optional ISO 3166-1 region, e.g. "en-GB")',
   'i18n-hreflang-relative-url': 'Use absolute URLs in hreflang annotations; relative URLs are not valid',
   'i18n-hreflang-x-default': 'Confirm the overlap is intentional; x-default is a fallback, not a language claim',
-  'i18n-hreflang-region': 'Put a real country code after the language (en-GB, not en-UK), or write the language alone when the region is a group such as EU',
+  'i18n-hreflang-region': 'Put a real country code after the language (en-GB, not en-UK), or write the language alone when the region is a group such as EU; the language stands first (el-BA, not ba-el)',
 
   // ============ HTML Validation (11 rules) ============
   'htmlval-missing-doctype': 'Add <!DOCTYPE html> as the first line of HTML documents for standards mode rendering',

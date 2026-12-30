@@ -25,10 +25,6 @@ export const nosnippetRule = defineRule({
   category: 'core',
   weight: 7,
   run: async (context: AuditContext) => {
-    if (isNoindex(context)) {
-      return notMeasured('core-nosnippet', 'The page is noindex, so it has no search result to show a snippet in', { noindex: true }, 'not-applicable');
-    }
-
     const issues: string[] = [];
     const directives: string[] = [];
 
@@ -43,6 +39,10 @@ export const nosnippetRule = defineRule({
       // max-snippet:0 blocks snippets; -1 means no limit
       const zero = zeroSnippet(content);
       if (zero !== null) issues.push(`${place} contains "max-snippet:${zero}" (blocks snippets)`);
+    }
+
+    if (issues.length > 0 && isNoindex(context)) {
+      return notMeasured('core-nosnippet', 'The page is noindex, so it has no search result to show a snippet in', { issues, directives }, 'not-applicable');
     }
 
     if (issues.length > 0) {

@@ -51,7 +51,7 @@ describe('an answer of bot protection', () => {
   });
 
   it('that comes with 202 is not judged as a page of content', async () => {
-    loadAllRules();
+    await loadAllRules();
     const options = { measureCwv: false, onCategoryStart() {}, onCategoryComplete() {}, onRuleComplete() {} };
     const category = categories.find(({ id }) => id === 'core')!;
     const runner = new RuleRunner({ categories: [category], enabledIn: getRulesByCategory, optionsFor: () => undefined } as unknown as RuleSelection, options);

@@ -18,7 +18,7 @@ function pagePath(url: string): string {
 }
 
 /** The language of a `lang` value without its region: `pt` of `pt-BR` */
-const language = (info: SitePageInfo | undefined) => info?.lang?.trim().split(/[-_]/)[0]!.toLowerCase() || undefined;
+const language = (info: SitePageInfo | undefined) => /^[a-z]+/.exec(info?.lang?.trim().toLowerCase() ?? '')?.[0];
 
 /** What to do about pages that share a title: other languages and second addresses of one page need no other title */
 function advice(site: SiteContext, url: string, others: string[]): string {

@@ -7,6 +7,7 @@ import { replayScope } from '../net/replay.js';
 import { isBotProtection } from '../pages/bot-protection.js';
 import { ERROR_PAGE_RULES, isErrorPage } from '../pages/error-pages.js';
 import { instantRefreshTarget, NOT_ASKED_OF_REFRESH } from '../pages/refresh-pages.js';
+import { isVerificationFile } from '../pages/verification-file.js';
 import { isBareShell, NOT_KNOWN_OF_SHELL } from '../pages/script-shell.js';
 import { notMeasured, RENDER_NOT_REQUESTED } from '../rules/define-rule.js';
 import { getRulesByCategory } from '../rules/registry.js';
@@ -155,6 +156,19 @@ export class RuleRunner {
         ...notMeasured(
           rule.id,
           redactUserinfo(`This page only redirects, by an instant refresh to ${goesTo}; redirect-meta-refresh reports it`),
+          { pageUrl: stripUserinfo(context.url) },
+          'not-applicable'
+        ),
+        ...(rule.advisory && { advisory: true }),
+      };
+      this.options.onRuleComplete(rule.id, rule.name, result);
+      return result;
+    }
+    if (NOT_ASKED_OF_REFRESH.has(rule.id) && isVerificationFile(context)) {
+      const result: RuleResult = {
+        ...notMeasured(
+          rule.id,
+          'This is the file that proves to Google who owns the site, not a page for readers',
           { pageUrl: stripUserinfo(context.url) },
           'not-applicable'
         ),

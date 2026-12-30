@@ -43,7 +43,22 @@ function targetsByAnchor(site: SiteContext): Map<string, number> {
   return counts;
 }
 
-function isGenericAnchor(anchor: string): boolean {
+/** Whether a link of an A to Z index names its page: "K" to `/index/K` or `?letter=K` */
+function namesLetterPage(anchor: string, url: string): boolean {
+  const letter = anchor.trim().toLowerCase();
+  if (!/^\p{L}$/u.test(letter) || !URL.canParse(url)) return false;
+  const { pathname, searchParams } = new URL(url);
+  let last = pathname.split('/').filter(Boolean).at(-1) ?? '';
+  try {
+    last = decodeURIComponent(last);
+  } catch {
+    // A stray `%`: the part as it is written
+  }
+  return [last, ...searchParams.values()].some((value) => value.toLowerCase() === letter);
+}
+
+function isGenericAnchor(anchor: string, url: string): boolean {
+  if (namesLetterPage(anchor, url)) return false;
   const text = anchor.trim().toLowerCase();
 
   if (!text || text.length < 2) return true;
@@ -103,8 +118,8 @@ export const inboundAnchorTextRule = defineRule({
 
     /** How many pages the linking page gives this text to, this one included */
     const pagesWith = (edge: (typeof followed)[number]) => targetsByAnchor(context.site!).get(anchorKey(edge.from, edge.anchor)) ?? 0;
-    const isShared = (edge: (typeof followed)[number]) => !isGenericAnchor(edge.anchor) && pagesWith(edge) >= MIN_SHARED;
-    const generic = followed.filter((edge) => isGenericAnchor(edge.anchor) || isShared(edge));
+    const isShared = (edge: (typeof followed)[number]) => !isGenericAnchor(edge.anchor, context.url) && pagesWith(edge) >= MIN_SHARED;
+    const generic = followed.filter((edge) => isGenericAnchor(edge.anchor, context.url) || isShared(edge));
     const shared = generic.filter(isShared);
     const own = pageAt(context.site!, context.url);
     const details = {

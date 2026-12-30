@@ -112,6 +112,28 @@ const LOOKUP = /(?:getElementById\(\s*["'`]|(?:querySelector|\$|jQuery)\(\s*["'`
 const handlersOf = (control: Element): string =>
   Object.entries(control.attribs).filter(([name]) => name.startsWith('on')).map(([, code]) => code).join(';');
 
+/** Sets an element in view, or in and out of it, by its style */
+const SETS_IN_VIEW = /\.style\.(?:display|visibility)\s*=\s*["'`](?!none|hidden)|\.(?:slideToggle|slideDown|fadeToggle|fadeIn|toggle|show)\(/;
+
+/** The inline scripts that show what comes after the element clicked */
+const openersOfNext = oncePerDocument(($: CheerioAPI): readonly string[] =>
+  $('script:not([src])').toArray().map((el) => $(el).text()).filter((code) => NEXT_ELEMENT.test(code) && SETS_IN_VIEW.test(code))
+);
+
+/** Whether an inline script names a class of this element, and near it shows the element that follows */
+function opensNext($: CheerioAPI, el: Element): boolean {
+  const classes = (el.attribs['class'] ?? '').split(/\s+/).filter(Boolean);
+  if (classes.length === 0) return false;
+  return openersOfNext($).some((code) =>
+    [...code.matchAll(/["'`]\.?([\w-]+)["'`]/g)].some((found) => {
+      if (!classes.includes(found[1]!)) return false;
+      const rest = code.slice(found.index, found.index + NEAR);
+      const next = rest.search(NEXT_ELEMENT);
+      return next !== -1 && SETS_IN_VIEW.test(rest.slice(next));
+    })
+  );
+}
+
 /** The ids the page's controls name, each with those controls, and the ids its inline scripts show or write into */
 const openedIds = oncePerDocument(($: CheerioAPI): { byControl: ReadonlyMap<string, Element[]>; byScript: ReadonlySet<string> } => {
   const byControl = new Map<string, Element[]>();
@@ -157,7 +179,7 @@ function isShownOnDemand($: CheerioAPI, el: Element): boolean {
   if (el.attribs['popover'] !== undefined) return true;
   let before = el.prev;
   while (before && !isTag(before)) before = before.prev;
-  if (before && NEXT_ELEMENT.test(handlersOf(before))) return true;
+  if (before && (NEXT_ELEMENT.test(handlersOf(before)) || opensNext($, before))) return true;
   const id = el.attribs['id']?.trim();
   if (!id) return false;
   const { byControl, byScript } = openedIds($);

@@ -3,6 +3,8 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import { countWords } from '../content/utils/text-extractor.js';
 import { isBotProtection } from '../../pages/bot-protection.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isVisitorUrl } from '../visitor-url.js';
 import { forwardsTo, textIsInScript } from '../content/utils/unread-page.js';
 
 /** An article with this many words of running text is content, not the card of a product or a post */
@@ -49,6 +51,9 @@ export const contentStructureRule = defineRule({
     const target = forwardsTo(context);
     if (target !== null) {
       return notMeasured('geo-content-structure', `Not judged: the page forwards to ${target} at once`, undefined, 'not-applicable');
+    }
+    if (isVisitorUrl(finalUrlOf(context))) {
+      return notMeasured('geo-content-structure', "Not judged: a visitor's own page, such as a basket, a sign-in or a list of favourites", undefined, 'not-applicable');
     }
     if (textIsInScript(context.$) && !context.rendered$) {
       return notMeasured('geo-content-structure', "Not judged: a script writes this page's content; audit it with rendering to read its structure", undefined, 'needs-render');

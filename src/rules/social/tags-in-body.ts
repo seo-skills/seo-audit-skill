@@ -45,6 +45,8 @@ export const tagsInBodyRule = defineRule({
     }
 
     const keys = [...new Set(inBody.map((tag) => shareKey(tag)!))];
+    const headKeys = new Set(layout.tags.map(shareKey));
+    const copies = keys.filter((key) => headKeys.has(key));
     const streamed = isNextStream(context);
     const written = `${counted(inBody.length, 'Open Graph or Twitter tag')} ${agree(inBody.length, 'is', 'are')} written in <body>`;
     return warn(
@@ -59,7 +61,11 @@ export const tagsInBodyRule = defineRule({
         })),
         recommendation: streamed
           ? 'Test the page with a preview debugger. If a reader you need does not get the tags, add it to htmlLimitedBots in the Next.js configuration.'
-          : 'Move these <meta> tags into <head>, next to the page title.',
+          : copies.length === 0
+            ? 'Move these <meta> tags into <head>, next to the page title.'
+            : copies.length === keys.length
+              ? 'Delete these <meta> tags: <head> already has each of them, and moving them would write it twice.'
+              : `Delete those that <head> already has (${copies.join(', ')}), and move the others into <head>, next to the page title.`,
       }
     );
   },

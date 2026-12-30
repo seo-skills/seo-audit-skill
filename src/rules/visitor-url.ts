@@ -38,12 +38,20 @@ function segmentsOf(url: string): string[] {
   }
 }
 
+/** Where a sign-in form sends the visitor back to: `/users/auth/?next=/users/orders/` */
+const RETURN_PARAM = /^(?:next|return|return_?(?:to|url)|redirect(?:_?(?:to|url|uri))?|continue)$/i;
+
+/** Whether an address ends on `/auth` and names the page it stands in front of */
+function isAuthWithReturn(url: string, segments: readonly string[]): boolean {
+  return /^auth$/i.test(segments.at(-1) ?? '') && [...new URL(url).searchParams].some(([name, value]) => RETURN_PARAM.test(name) && value !== '');
+}
+
 /** Whether a URL is a sign-in form: `/account/login/`, `accounts.google.com/v3/signin/identifier` */
 export function isSignInUrl(url: string): boolean {
   const segments = segmentsOf(url);
   // The page where OAuth asks who the visitor is, with a token for this visit in its address
   if (segments.some((segment, i) => /^oauth2?$/i.test(segment) && /^authorize$/i.test(segments[i + 1] ?? ''))) return true;
-  return segments.some((segment) => SIGN_IN.test(segment));
+  return segments.some((segment) => SIGN_IN.test(segment)) || isAuthWithReturn(url, segments);
 }
 
 /** Whether a URL ends on a page of the visitor's own, the sign-in form included. An article below one (`/account/how-to-close`) is none */

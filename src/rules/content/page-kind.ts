@@ -119,6 +119,14 @@ function isShortWordPressPage($: CheerioAPI): boolean {
   return /(?:^|\s)page-id-\d+(?:\s|$)/.test($('body').attr('class') ?? '') && runningWords($) < PAGE_ARTICLE_WORDS;
 }
 
+/**
+ * A page of a Shopify shop (`/pages/stores`), not a post of its blog, which is
+ * under `/blogs/`. SEO apps mark both Article.
+ */
+function isShortShopifyPage($: CheerioAPI, url: string): boolean {
+  return URL.canParse(url) && /^(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/pages\/[^/]+\/?$/i.test(new URL(url).pathname) && $('[src*="/cdn/shop/"], [href*="/cdn/shop/"], [src*="cdn.shopify.com"], [href*="cdn.shopify.com"]').length > 0 && runningWords($) < PAGE_ARTICLE_WORDS;
+}
+
 /** What WordPress ("page") and Drupal ("basic page", a person's profile) write on the `<body>` of what is no post */
 const CMS_PAGE = /(?:^|\s)(?:page-id-\d+|(?:page-)?node-type-(?:page|profile))(?:\s|$)/;
 
@@ -182,7 +190,8 @@ function showsOneArticle($: CheerioAPI, url: string): boolean {
  * homepage, a pricing page or the blog's index has no author to name.
  */
 export function isArticlePage($: CheerioAPI, url: string): boolean {
-  if (isHomepageUrl(url, $)) return false;
+  // A government marks the start page of a service Article too; it is where a visitor applies or looks something up
+  if (isHomepageUrl(url, $) || topTypes($).has('GovernmentService')) return false;
   for (const script of extractJsonLdScripts($)) {
     const top = Array.isArray(script) ? script : [script];
     const nodes = top.flatMap((node) => {
@@ -191,7 +200,7 @@ export function isArticlePage($: CheerioAPI, url: string): boolean {
     });
     for (const node of nodes) {
       const type = (node as Record<string, unknown> | null)?.['@type'];
-      if (statesArticle(Array.isArray(type) ? type : [type]) && !isShortWordPressPage($)) return true;
+      if (statesArticle(Array.isArray(type) ? type : [type]) && !isShortWordPressPage($) && !isShortShopifyPage($, url)) return true;
     }
   }
   // WordPress SEO plugins write og:type "article" on every page, a landing page
@@ -258,6 +267,28 @@ function topTypes($: CheerioAPI): Set<string> {
     }
   }
   return types;
+}
+
+/**
+ * Whether the page's `ItemList` is the page itself: it has this address, and
+ * most of its entries are other pages of the site. A "ten best" article lists
+ * parts of itself or other sites.
+ */
+function statesOwnList($: CheerioAPI, url: string): boolean {
+  if (!URL.canParse(url)) return false;
+  const page = new URL(url);
+  const at = (value: unknown): URL | null => (typeof value === 'string' && URL.canParse(value, url) ? new URL(value, url) : null);
+  const isHere = (target: URL | null): boolean => target !== null && target.host === page.host && target.pathname === page.pathname;
+  return extractJsonLdScripts($).flatMap((script) => [script].flat()).some((node) => {
+    const list = node as Record<string, unknown> | null;
+    if (list?.['@type'] !== 'ItemList' || !isHere(at(list['url']))) return false;
+    const entries = [list['itemListElement'] ?? []].flat() as Array<Record<string, unknown> | null>;
+    const others = entries.filter((entry) => {
+      const target = at(entry?.['url'] ?? (entry?.['item'] as Record<string, unknown> | undefined)?.['url']);
+      return target !== null && target.host === page.host && !isHere(target);
+    });
+    return entries.length > 0 && others.length > entries.length / 2;
+  });
 }
 
 const LIST_TYPES = ['ItemList', 'CollectionPage', 'SearchResultsPage'];
@@ -397,7 +428,7 @@ function hasTheMakeOfAnArticle($: CheerioAPI, url: string): boolean {
   if (section !== -1 && section < segments.length - 1) return runningWords($) >= 150 && $(EDIT_LINK).length === 0;
 
   // A post's address says what it is about; one or two words name a section
-  if (topTypes($).has('WebPage')) return false;
+  if (topTypes($).has('WebPage') || statesOwnList($, url)) return false;
   if ([segments, ...translated].some((parts) => namesSection(parts[parts.length - 1] ?? ''))) return false;
   return $('h2').length >= 3 && $('details, [aria-expanded]').length < MANY_FOLDS && runningWords($) >= 700;
 }

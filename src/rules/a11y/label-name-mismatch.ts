@@ -79,6 +79,9 @@ function spacedText(node: Cheerio<AnyNode>): string {
   return parts.join('').replace(/\s+/g, ' ').trim();
 }
 
+/** What a button drawn as an "X" is named: the letter is a picture of a cross (WCAG 2.5.3, "symbolic text characters") */
+const CLOSES = /(?<!\p{L})(?:close|dismiss|remove|delete|clear|kapat|kaldır|sil|temizle|schlie(?:ß|ss)en|entfernen|fermer|supprimer|cerrar|eliminar|chiudi|rimuovi|fechar|remover|sluiten|verwijderen)(?!\p{L})/iu;
+
 const SCREENS: readonly View[] = ['laptop', 'phone'];
 
 /** The visible text of a control when the name leaves it out, or null */
@@ -89,6 +92,7 @@ function labelLeftOut($seen: Cheerio<Element>, name: string): string | null {
   const written = withoutShortcut($seen.text().replace(/\s+/g, ' ').trim());
   const visible = withoutShortcut(spacedText($seen));
   if (!visible || !words(written)) return null;
+  if (words(written) === 'x' && CLOSES.test(name)) return null;
 
   // The name may add context ("Search products" for "Search"), so it only
   // has to contain the visible text, not equal it.

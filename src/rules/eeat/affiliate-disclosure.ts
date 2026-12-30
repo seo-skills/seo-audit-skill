@@ -88,6 +88,13 @@ const DISCLOSURE_PATTERNS = {
 
 const SPONSORED_LABEL = /^[^\p{L}]*(?:sponsored(?:\s+(?:content|post|article))?|paid\s+(?:content|post|article))[^\p{L}]*$/iu;
 
+/** The badge on the link itself: "sponsor", "Sponsored", "Ad" */
+const SPONSOR_BADGE = /^[^\p{L}]*(?:sponsor(?:ed)?|ad|advertisement|reklam|anzeige)[^\p{L}]*$/iu;
+
+/** Whether a link marked as paid says so to the reader, in an element of its own inside it */
+const wearsSponsorBadge = ($: CheerioAPI, el: Element): boolean =>
+  $(el).is(SPONSORED_LINK) && $(el).find('*').toArray().some((part) => $(part).children().length === 0 && SPONSOR_BADGE.test($(part).text()));
+
 /** The heading over a list of sponsors: "Sponsors", "Our sponsors", "Gold sponsors", "Sponsored by" */
 const SPONSORS_HEADING = /^[^\p{L}]*(?:(?:thanks|thank\s+you)\s+to\s+)?(?:(?:our|the|all)\s+)?(?:\p{L}+\s+)?(?:sponsors|sponsored\s+by)[^\p{L}]*$/iu;
 
@@ -164,7 +171,7 @@ export const affiliateDisclosureRule = defineRule({
 
     $('a[href]').each((_, el) => {
       const href = $(el).attr('href') || '';
-      if (isOwnPage(href)) return;
+      if (isOwnPage(href) || wearsSponsorBadge($, el)) return;
       const sponsored = $(el).is(SPONSORED_LINK);
       const address = !sponsored && creditsPicture($, el) ? href.replace(/([?&])ref=[^&#]*/gi, '$1') : href;
       const type = affiliateMark(context, address) ?? ($(el).is(AFFILIATE_LINK) ? 'selector' : sponsored && !isUnderSponsorsHeading($, el) ? 'sponsored' : null);

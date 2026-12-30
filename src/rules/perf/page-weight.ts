@@ -14,6 +14,19 @@ const THRESHOLDS = {
 const LONG_PAGE_SHARE = 0.2;
 const SPLIT = 'little of it is inline scripts and styles, so its length is what weighs: split the page, or load the rest of a long list when it is asked for';
 
+/** What takes most of the HTML when it is neither text nor code; it picks the advice and nothing else */
+function heavyPart($: AuditContext['$'], htmlBytes: number): string | null {
+  const bytes = (values: readonly (string | undefined)[]): number => values.reduce((sum, value) => sum + Buffer.byteLength(value ?? '', 'utf8'), 0);
+  const fields = bytes($('input[type="hidden" i]').toArray().map((el) => el.attribs['value']));
+  const embedded = bytes($('img, source, image').toArray().flatMap((el) => Object.values(el.attribs).filter((value) => value.trimStart().startsWith('data:'))));
+  if (fields + embedded < htmlBytes / 2) return null;
+  const parts = [
+    { size: fields, text: `hidden form fields (${formatBytes(fields)}, such as the state a server keeps in the page): keep it on the server` },
+    { size: embedded, text: `images embedded as data: addresses (${formatBytes(embedded)}): link them as files` },
+  ].filter(({ size }) => size >= htmlBytes / 10).sort((a, b) => b.size - a.size);
+  return `most of it is ${parts.map(({ text }) => text).join(', and ')}`;
+}
+
 /**
  * Format bytes as a human-readable string
  */
@@ -101,6 +114,7 @@ export const pageWeightRule = defineRule({
 
     // What moving code out of the HTML could take off it; page data and JSON count, for they are written there too
     const inlineBytes = $('script:not([src]), style').toArray().reduce((sum, el) => sum + Buffer.byteLength($(el).text(), 'utf8'), 0);
+    const heavy = transfer.bytes > THRESHOLDS.good ? heavyPart($, htmlBytes) : null;
     const isLongPage = inlineBytes < htmlBytes * LONG_PAGE_SHARE;
 
     const details: Record<string, unknown> = {
@@ -125,7 +139,7 @@ export const pageWeightRule = defineRule({
     if (transfer.bytes > THRESHOLDS.warning) {
       return fail(
         'perf-page-weight',
-        `${size} (recommended: at most ${formatBytes(THRESHOLDS.good)} compressed) — ${isLongPage ? SPLIT : 'consider reducing inline content, splitting pages, or lazy loading'}`,
+        `${size} (recommended: at most ${formatBytes(THRESHOLDS.good)} compressed) — ${heavy ?? (isLongPage ? SPLIT : 'consider reducing inline content, splitting pages, or lazy loading')}`,
         { ...details, inlineBytes }
       );
     }
@@ -133,7 +147,7 @@ export const pageWeightRule = defineRule({
     if (transfer.bytes > THRESHOLDS.good) {
       return warn(
         'perf-page-weight',
-        `${size} (recommended: at most ${formatBytes(THRESHOLDS.good)} compressed) — ${isLongPage ? SPLIT : 'consider externalizing inline resources'}`,
+        `${size} (recommended: at most ${formatBytes(THRESHOLDS.good)} compressed) — ${heavy ?? (isLongPage ? SPLIT : 'consider externalizing inline resources')}`,
         { ...details, inlineBytes }
       );
     }

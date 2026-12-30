@@ -25,6 +25,18 @@ function getHostname(url: string): string | null {
 
 const MAX_LISTED = 10;
 
+/**
+ * Whether an address lost the slash after the site's own host:
+ * `https://www.example.comstore-list`. No top-level domain in Latin letters
+ * holds a hyphen or a digit, so `example.community` is not taken for one, nor
+ * `example.com-shop.test`, which has a domain of its own.
+ */
+function lacksSlash(hostname: string, own: string): boolean {
+  const host = bareHost(hostname);
+  const home = bareHost(own);
+  return host.startsWith(home) && /^[a-z0-9]*[-\d][a-z0-9-]*$/.test(host.slice(home.length));
+}
+
 type NamedHosts = Map<string, { count: number; first: Array<{ url: string; at: number }> }>;
 
 /** The hosts already read for a list of addresses, by the site's own host */
@@ -330,6 +342,16 @@ export const sitemapDomainRule = defineRule({
     if (invalidCount === sitemapUrls.length && named.size === 1) {
       const local = notToldFromLoopback('crawl-sitemap-domain', context, `the sitemap's own host, ${foreign[0][0]}, cannot be held against it`);
       if (local) return { ...local, details: { ...details, ...local.details } };
+    }
+
+    const glued = foreign.filter(([hostname]) => lacksSlash(hostname, expectedHostname)).reduce((sum, [, { count }]) => sum + count, 0);
+    if (glued === invalidCount) {
+      const share = (invalidCount / sitemapUrls.length) * 100;
+      return (share > 10 ? fail : warn)(
+        'crawl-sitemap-domain',
+        `${counted(glued, 'sitemap URL lacks', 'sitemap URLs lack')} the slash after the domain, so ${glued === 1 ? 'it names' : 'they name'} a host that does not exist${formText ? `; ${formText}` : ''}`,
+        { ...details, missingSlashCount: glued, recommendation: `Write the slash between ${expectedHostname} and the path${formText ? `. ${formAdvice}` : ''}` }
+      );
     }
 
     const alsoForm = formText ? `; ${formText}` : '';

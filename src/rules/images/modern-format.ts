@@ -74,6 +74,15 @@ export const modernFormatRule = defineRule({
     const unknown: string[] = [];
     let smallLegacy = 0;
     const answers = context.imageCheck?.results;
+    /** Hosts whose every answer to an address with an old format's name was a modern one: the rest, not asked, is not known */
+    const converts = new Map<string, boolean>();
+    for (const [target, answer] of answers ?? []) {
+      const served = answer.verdict === 'ok' ? servedFormat(answer.contentType) : null;
+      if (!served || !URL.canParse(target) || !LEGACY_FORMATS.includes(imageFormat(target))) continue;
+      const { host } = new URL(target);
+      converts.set(host, (converts.get(host) ?? true) && MODERN_FORMATS.includes(served));
+    }
+    const mayConvert = (file: string): boolean => CHOOSES_FORMAT.test(file) || (URL.canParse(file) && converts.get(new URL(file).host) === true);
     const formatOf = (file: string): string => {
       const named = imageFormat(file);
       if (MODERN_FORMATS.includes(named) || OTHER_FORMATS.includes(named)) return named;
@@ -82,7 +91,7 @@ export const modernFormatRule = defineRule({
       const answered = answer?.verdict === 'ok';
       const served = answered ? servedFormat(answer.contentType) : null;
       if (served && MODERN_FORMATS.includes(served)) return served;
-      const format = LEGACY_FORMATS.includes(named) ? (CHOOSES_FORMAT.test(file) ? (served ?? UNKNOWN) : named) : (served ?? UNKNOWN);
+      const format = LEGACY_FORMATS.includes(named) ? (mayConvert(file) ? (served ?? UNKNOWN) : named) : (served ?? UNKNOWN);
       const size = answered ? answer.contentLength : null;
       return LEGACY_FORMATS.includes(format) && size !== null && size > 0 && size < WORTH_CHANGING_BYTES ? SMALL : format;
     };
@@ -161,9 +170,9 @@ export const modernFormatRule = defineRule({
       return notMeasured(
         'images-modern-format',
         `The format of ${unknown.length} of ${counted(images.length, 'image')} is not known from the address: ${
-          unknown.every((src) => CHOOSES_FORMAT.test(src))
+          unknown.every(mayConvert)
             ? `${agree(unknown.length, 'its', 'their')} image service may convert ${agree(unknown.length, 'it', 'them')} for the browser, and no server's answer says`
-            : `${agree(unknown.length, 'it has', 'they have')} no extension${unknown.some((src) => CHOOSES_FORMAT.test(src)) ? ', or an image service that may convert them for the browser' : ''}, and no server's answer says`
+            : `${agree(unknown.length, 'it has', 'they have')} no extension${unknown.some(mayConvert) ? ', or an image service that may convert them for the browser' : ''}, and no server's answer says`
         }`,
         { ...tallied, modernImageCount: modernImages.length, totalImages: images.length, pictureElements, formatBreakdown: formatStats, images: listed(unknown.map((src) => ({ src }))) },
         'could-not-verify'

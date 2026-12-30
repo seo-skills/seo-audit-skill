@@ -359,7 +359,8 @@ export const authorExpertiseRule = defineRule({
     }
 
     // Check if there's an author at all (from author-byline rule context)
-    const hasAnyAuthor = authorElements.length > 0 || metaAuthor !== '';
+    // A template's empty line for the author names nobody
+    const hasAnyAuthor = metaAuthor !== '' || authorElements.some((el) => $(el).text().trim() !== '' || Boolean(el.attribs['content'] ?? el.attribs['href']) || $(el).find('img, svg, [content], a[href]').length > 0);
 
     // A reference page signed "Angular Team", a shop's list of products: nobody
     // asks what their author has studied

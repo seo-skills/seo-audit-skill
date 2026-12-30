@@ -142,6 +142,12 @@ export const nonContentElements = oncePerDocument(($: CheerioAPI): ReadonlySet<A
   for (const el of [...closed, ...undrawnTemplates($)]) dropped.add(el);
 
   let words: number | undefined;
+  /** Boxes named for a sidebar that hold half the page: what is in them is the content, whatever it is called */
+  const kept = new Set<AnyNode>();
+  const inKept = (el: AnyNode): boolean => {
+    for (let at = el.parent; at; at = at.parent) if (kept.has(at)) return true;
+    return false;
+  };
   for (const el of $('body [class], body [id]').get() as Element[]) {
     // The id of a heading or a link is made from its words: "footer-card"
     if (/^(?:h[1-6]|p|a|main)$/.test(el.name)) continue;
@@ -150,11 +156,17 @@ export const nonContentElements = oncePerDocument(($: CheerioAPI): ReadonlySet<A
     const furniture = banner || names.some(namesMenuOrFooter);
     if (!furniture && !names.some(namesSidebar)) continue;
     if (dropped.has(el) || inDropped(el) || $(el).find('main, [role="main"], h1').length > 0) continue;
-    if (!banner && runningWords($, el) >= RUNNING_WORDS) continue;
+    const hasText = !banner && runningWords($, el) >= RUNNING_WORDS;
+    if (hasText && furniture) continue;
     if (!furniture) {
       // `product-list__side-bar` is the list beside a sidebar: what holds half the page is not its side
       words ??= wordsIn(bodyTextWithout($, NON_CONTENT_SELECTOR));
-      if (wordsIn(textOf([el], dropped)) >= words / 2) continue;
+      if (inKept(el)) continue;
+      if (wordsIn(textOf([el], dropped)) >= words / 2) {
+        kept.add(el);
+        continue;
+      }
+      if (hasText) continue;
     }
     dropped.add(el);
   }

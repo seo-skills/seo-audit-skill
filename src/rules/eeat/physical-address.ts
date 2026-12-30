@@ -41,6 +41,8 @@ const ADDRESS_PATTERNS = {
   generic: /\d{1,6}[- ]?\d{0,6} [\w ]{3,30}\b(?:street|st|avenue|ave|road|rd|drive|dr|lane|ln|way|plaza|square|park|parkway|pkwy|broadway|highway|hwy|freeway|fwy|expressway|expy|gateway)\.?[ ,]{1,3}[\w ]+/i,
   // Turkish: İpek Sokak No.5, 34433 Beyoğlu. The street word needs a house number or a postal code behind it
   tr: /(?<!\p{L})(?:cad(?:desi|\.)|cd\.|sok(?:a[kğ][ıi]?|\.)|sk\.|bulvar[ıi]|blv\.|mah(?:allesi|\.)).{0,60}?(?:(?<!\p{L})no ?[:.]? ?\d{1,4}(?!\d)|(?<!\d)\d{5}(?!\d) ?\p{L})/iu,
+  // Turkish without a street word: Örnek Yolu 8. Km. 34000 Merkez/Örnek. The postal code stands before "district/province"
+  trPlace: /(?<!\d)\d{5} \p{L}[\p{L} ]{1,40} ?\/ ?\p{L}{3}/iu,
   // German and Dutch: Karl-Beispiel-Allee 10, 30625 Hannover; Voorbeeldstraat 200, 1013 CP Amsterdam
   deNl: /(?:stra(?:ß|ss)e|str\.|allee|weg|platz|gasse|damm|ufer|straat|laan|plein|gracht|kade|singel) \d{1,4} ?[a-z]?(?: ?[-–/] ?\d{1,4})?[ ,|·•-]{1,4}(?:[a-z]{1,2}-)?(?:\d{5}|\d{4}(?: ?[a-z]{2})?) \p{L}{2}/iu,
   // PO Box
@@ -156,7 +158,9 @@ export const physicalAddressRule = defineRule({
                   addr.addressCountry,
                 ].filter(Boolean);
 
-                if (parts.length >= 2) {
+                // The whole address may stand in the street line, its number and town with it
+                const isWhole = typeof addr.streetAddress === 'string' && /\d/.test(addr.streetAddress) && addr.streetAddress.trim().split(/\s+/).length >= 4;
+                if (parts.length >= 2 || isWhole) {
                   foundAddresses.push({
                     source: 'Schema.org',
                     value: parts.join(', ').slice(0, 100),

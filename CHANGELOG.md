@@ -32,6 +32,29 @@ same site may move, mostly up.
 - `eeat-disclaimers` is advisory: it is still reported and no longer moves a
   score. Whether a page gives advice or only names a subject is for a person to
   judge.
+- `eeat-physical-address` finds a Turkish address without a street word ("34000
+  Merkez/Örnek") and one written whole in `streetAddress`.
+- `eeat-affiliate-disclosure` accepts a paid link that wears its own "Sponsor"
+  badge. `eeat-author-expertise` no longer judges an author line without a name.
+- The rules for articles leave out the start page of a government service, a
+  short page of a Shopify shop that an app marks Article, and a category whose
+  `ItemList` is the page itself.
+- `redirect-type` and `links-redirect-chains` know `/auth/?next=…` as a sign-in
+  form. `geo-content-structure` does not judge a sign-in form or a basket.
+- `content-word-count` and the other rules that read the main text count the
+  content of a page that keeps all of it in a box named for a sidebar.
+- `content-hidden-text` leaves out sections that an inline script opens on a
+  click on the heading before them.
+- `a11y-label-name-mismatch` accepts "X" on a button named "Close".
+  `a11y-color-contrast` knows Bootstrap's background classes as a fallback.
+- `links-inbound-anchor-text` accepts the letter of an A to Z index.
+- `images-responsive` knows the widths lazysizes chooses from (`data-widths`).
+  `images-modern-format` no longer counts an image nobody asked for as an old
+  format where its host sent WebP or AVIF for every one that was asked.
+- Better advice: `crawl-sitemap-domain` names an address that lacks the slash
+  after the domain, `perf-page-weight` the form fields or embedded images that
+  make a page heavy, `social-tags-in-body` the tags to delete because the head
+  has them, and `links-redirect-chains` a section that moved to its own host.
 - `links-external-redirect` is not measured for a link that only lost its last
   slash before the site refused the check. One such profile link in a footer hid
   the links that had moved.

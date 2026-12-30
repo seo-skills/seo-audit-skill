@@ -12,9 +12,16 @@ import { addsLanguage } from '../language-redirect.js';
 
 const UPDATE = 'Update links to point directly to final destination URLs';
 
+/** Whether a section moved to a host of its own name: `/explore/` to `explore.example.com` */
+function movedToOwnHost(url: string, finalUrl: string): boolean {
+  const from = new URL(url);
+  const to = new URL(finalUrl);
+  return from.host !== to.host && from.pathname.toLowerCase().split('/').includes(to.hostname.split('.')[0]!);
+}
+
 /** What to do about the links, those apart that lost their page: an inner address sent to the home page */
 function recommend(links: ReadonlyArray<{ url: string; finalUrl: string }>): string {
-  const lost = links.filter(({ url, finalUrl }) => isHomepageUrl(finalUrl) && !isHomepageUrl(url)).length;
+  const lost = links.filter(({ url, finalUrl }) => isHomepageUrl(finalUrl) && !isHomepageUrl(url) && !movedToOwnHost(url, finalUrl)).length;
   if (lost === 0) return UPDATE;
   const find = 'find the page the link means, or remove the link: an address that redirects to the home page has often lost its page or is mistyped';
   return lost === links.length ? find[0].toUpperCase() + find.slice(1) : `${UPDATE}. Where that is the home page, ${find}`;

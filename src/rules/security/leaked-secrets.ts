@@ -110,14 +110,16 @@ const SECRET_PATTERNS: Array<{ name: string; pattern: RegExp; isReal?: (value: s
  */
 const BROWSER_KEYS: Array<{ name: string; pattern: RegExp; check: string }> = [
   { name: 'Google API Key', pattern: whole('AIza[0-9A-Za-z_-]{35}'), check: 'limit it to this website and to the APIs it needs' },
-  { name: 'Firebase URL', pattern: /[a-z0-9-]+\.firebaseio\.com/gi, check: 'check that its security rules refuse strangers' },
+  // From the start of a host name, which is 63 characters at most: tried from every
+  // letter of an embedded image, the search takes minutes
+  { name: 'Firebase URL', pattern: /(?<![a-z0-9-])[a-z0-9-]{1,63}\.firebaseio\.com/gi, check: 'check that its security rules refuse strangers' },
 ];
 
 /** A key to a payment account's test data: it moves no money, and many a page shows one in a code sample */
 const TEST_KEY = /[sr]k_test_[0-9a-zA-Z]{24,}/g;
 
 /** An OAuth client ID: Google's sign-in button is set up by writing it in the page */
-const PUBLIC_IDENTIFIER = /[0-9]+-[0-9A-Za-z_]{32}\.apps\.googleusercontent\.com/g;
+const PUBLIC_IDENTIFIER = /(?<![0-9])[0-9]+-[0-9A-Za-z_]{32}\.apps\.googleusercontent\.com/g;
 
 /**
  * Mask a secret value for safe display.

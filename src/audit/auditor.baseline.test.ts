@@ -121,7 +121,9 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // 95 -> 94, a pass to not measured: the fixture's HTML declares no font but
   // links a stylesheet nobody read, so perf-font-loading no longer says the
   // page has none.
-  perf: [94, 13, 2, 0, 19],
+  // 94 -> 97, a warning to a pass: the fixture is under 2 KB, so sending it
+  // compressed would save next to nothing.
+  perf: [97, 14, 1, 0, 19],
   // 97 -> 78: links-broken-internal weighs 15 instead of 1, as a broken image
   // does, and the fixture has a broken link.
   links: [78, 17, 1, 1, 9],
@@ -192,8 +194,8 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // Passes 8 -> 7: geo-noai-signals became advisory.
   geo: [81, 7, 5, 0, 0],
 };
-// 93 -> 90 with the two weights above
-const EXPECTED_OVERALL = 90;
+// 93 -> 90 with the two weights above; 90 -> 91 with the perf warning gone
+const EXPECTED_OVERALL = 91;
 
 describe('scoring baseline', () => {
   beforeEach(() => {

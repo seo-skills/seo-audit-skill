@@ -2,7 +2,7 @@ import type { CheerioAPI } from 'cheerio';
 import { isArticlePage, readsAsArticle } from '../content/page-kind.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import type { Element } from 'domhandler';
-import { canNameAuthor, showsCustomerReviews } from './page-elements.js';
+import { canNameAuthor, LINE_MAX, showsCustomerReviews, underTitle } from './page-elements.js';
 import { resolveNode } from '../schema/utils.js';
 import { bodyText } from '../content/utils/visible-text.js';
 import type { AuditContext } from '../../types.js';
@@ -13,7 +13,6 @@ const GROUP_BYLINE = /\b[Bb]y\s+(?:the\s+)?(?:\p{Lu}[\p{L}\p{N}.&'\u2019-]*\s+){
 
 /** The line a news page prints under its title: "Posted on 2026-11-19 by the Example Group" */
 const POSTED_BY = /^(?:posted|published|written)\s+(?:on\s+\S.{2,40}?\s+)?by\s+\S/i;
-const POSTED_BY_MAX = 150;
 /** How many elements after the H1 that line is looked for in */
 const NEAR_H1 = 3;
 
@@ -21,27 +20,12 @@ const NEAR_H1 = 3;
 const NAME = /\p{Lu}[\p{L}'\u2019.-]*(?:\s+(?:v[ao]n|de[rnl]?|da|di|la|le|el|bin|al)){0,2}(?:\s+\p{Lu}[\p{L}'\u2019.-]+){1,3}/u;
 /** A name with its account right after it: "Jane Doe · @janedoe" */
 const NAME_AND_HANDLE = new RegExp(`^${NAME.source}\\s*[·•|,–—-]?\\s*@\\s?[\\w.-]+`, 'u');
-/** A paragraph of this many words is the article's text, and the byline is over */
-const PROSE_WORDS = 30;
 /** The label of a list of facts beside an article */
 const AUTHOR_LABEL = /^(?:authors?|written\s+by|yazar(?:lar)?|autor(?:en|es)?|auteurs?|autori?)\s*:?$/i;
 
 const plain = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-/** What stands between an H1 and the text of the article, or its next heading */
-function underTitle($: CheerioAPI): Element[] {
-  const found: Element[] = [];
-  let under = false;
-  for (const el of $('body *').toArray()) {
-    if (el.type !== 'tag') continue;
-    if (el.name === 'h1') under = true;
-    else if (/^h[2-6]$/.test(el.name) || (el.name === 'p' && plain($(el).text()).split(' ').length >= PROSE_WORDS)) under = false;
-    else if (under && $(el).closest('h1').length === 0) found.push(el);
-  }
-  return found.filter((el) => canNameAuthor($, el) && $(el).closest('nav, [role="navigation"], dialog, [role="dialog"]').length === 0);
-}
 
 /**
  * The writer a page shows under its H1 without calling it a byline: a link to
@@ -53,15 +37,15 @@ function namedBesideTitle($: CheerioAPI): string | null {
   const line = (el: Element): string => {
     for (let box = $(el).parent(), up = 0; up < NEAR_H1; box = box.parent(), up++) {
       const text = plain(box.text());
-      if (text.length >= POSTED_BY_MAX) return '';
+      if (text.length >= LINE_MAX) return '';
       if (text !== plain($(el).text())) return text;
     }
     return '';
   };
 
-  for (const el of underTitle($)) {
+  for (const el of underTitle($).filter((el) => canNameAuthor($, el))) {
     const text = plain($(el).text());
-    if (el.name === 'a' && /\/authors?\/./i.test($(el).attr('href') ?? '') && text && text.length < POSTED_BY_MAX) return text;
+    if (el.name === 'a' && /\/authors?\/./i.test($(el).attr('href') ?? '') && text && text.length < LINE_MAX) return text;
     if (el.name === 'a' && /^@\s?[\w.-]+$/.test(text)) {
       // The name and the account may stand in boxes of their own
       const spaced = plain($(el).parent().text()) === text ? plain($(el).parent().parent().text()) : line(el);
@@ -187,7 +171,7 @@ export const authorBylineRule = defineRule({
       const element = named.filter((_, el) => isArticle || $(el).closest(LISTED).length === 0).first();
       if (element.length > 0) {
         const text = plain(element.text());
-        if (text && text.length < POSTED_BY_MAX) {
+        if (text && text.length < LINE_MAX) {
           // Avoid grabbing large blocks
           signals.push(`Byline element (${selector}): "${text.substring(0, 50)}${text.length > 50 ? '...' : ''}"`);
           break; // Only report first byline found
@@ -207,7 +191,7 @@ export const authorBylineRule = defineRule({
       .toArray()
       .filter((el) => canNameAuthor($, el))
       .map((el) => $(el).text().replace(/\s+/g, ' ').trim())
-      .find((text) => text.length < POSTED_BY_MAX && POSTED_BY.test(text));
+      .find((text) => text.length < LINE_MAX && POSTED_BY.test(text));
     if (postedBy) signals.push(`Line under the title: "${postedBy}"`);
 
     // 7. The name beside the title, on an article only: elsewhere it is somebody the page is about

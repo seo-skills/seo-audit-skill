@@ -116,3 +116,27 @@ export function canNameAuthor($: CheerioAPI, el: Element): boolean {
   const footer = $(el).closest('footer, [role="contentinfo"]');
   return footer.length === 0 || footer.closest('article').length > 0;
 }
+
+/** The line a page prints with its title (who, when, where) is shorter than this many characters */
+export const LINE_MAX = 150;
+/** A paragraph of this many words is the article's text, and what goes with the title is over */
+const PROSE_WORDS = 30;
+
+/**
+ * The elements between an H1 and the text of the article, or its next heading.
+ *
+ * @param pastSubtitle - Whether a second heading may stand between them, as
+ *   where the H1 names the section ("News") and the title is an H2
+ */
+export function underTitle($: CheerioAPI, pastSubtitle = false): Element[] {
+  const found: Element[] = [];
+  let headingsLeft = -1;
+  for (const el of $('body *').toArray()) {
+    if (el.type !== 'tag') continue;
+    if (el.name === 'h1') headingsLeft = pastSubtitle ? 1 : 0;
+    else if (/^h[2-6]$/.test(el.name)) headingsLeft--;
+    else if (el.name === 'p' && $(el).text().trim().split(/\s+/).length >= PROSE_WORDS) headingsLeft = -1;
+    else if (headingsLeft >= 0 && $(el).closest('h1').length === 0) found.push(el);
+  }
+  return found.filter((el) => $(el).closest('nav, [role="navigation"], dialog, [role="dialog"]').length === 0);
+}

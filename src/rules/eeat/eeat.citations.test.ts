@@ -37,3 +37,23 @@ describe('eeat-citations (ISSUE-018)', () => {
     expect(result.details?.citationCount).toBe(3);
   });
 });
+
+describe('eeat-citations: links that are not the text\'s', () => {
+  const run = (html: string) => citationsRule.run(createTestContext(`<html><body>${html}</body></html>`, { url: 'https://example.com/blog/post' }));
+
+  it.each([
+    ['a button of a reading app', '<main><p>Text.</p><a href="https://share.flipboard.com/bookmarklet/popout?v=2&url=x">Flipboard</a></main>'],
+    ['the company\'s own line', '<main><p>Text.</p></main><div><a href="https://wa.me/905551112233?text=Hello">Write to us</a></div>'],
+    ['a line beside two mains', '<main><p>Text.</p></main><main><p>More.</p></main><div><a href="https://sample.test/">Partner</a></div>'],
+  ])('leaves out %s', async (_, html) => {
+    expect((await run(html)).status).toBe('pass');
+  });
+
+  it('reads the whole page where only the header and footer hold a main', async () => {
+    expect((await run('<header><main>Menu</main></header><article><p>See <a href="https://sample.test/">this</a>.</p></article><footer><main>Us</main></footer>')).status).toBe('warn');
+  });
+
+  it('still asks an article that links ordinary sites only', async () => {
+    expect((await run('<main><p>See <a href="https://sample.test/">this</a>.</p></main><main></main>')).status).toBe('warn');
+  });
+});

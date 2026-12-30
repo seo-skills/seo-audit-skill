@@ -71,3 +71,18 @@ describe('schema-rating-scope', () => {
     expect((await rated(value, body)).message).toContain('not in the visible text');
   });
 });
+
+describe('schema-article', () => {
+  const whole = { headline: 'Guide', author: { '@type': 'Person', name: 'Ada' }, datePublished: '2026-01-01', dateModified: '2026-01-02', image: '/a.png' };
+
+  it('asks no date of the sections of an article', async () => {
+    const hasPart = [{ '@type': 'Article', url: 'https://example.com/page/#colours', headline: 'Colours' }];
+    expect((await run('schema-article', doc({ '@type': 'Article', ...whole, hasPart }))).status).toBe('pass');
+    expect((await run('schema-article', doc({ '@type': 'Article', headline: 'Guide', hasPart }))).message.match(/missing recommended/g)).toHaveLength(1);
+  });
+
+  it('still judges a part that is an article by itself', async () => {
+    const hasPart = [{ '@type': 'Article', headline: 'Colours' }];
+    expect((await run('schema-article', doc({ '@type': 'Article', ...whole, hasPart }))).status).toBe('warn');
+  });
+});

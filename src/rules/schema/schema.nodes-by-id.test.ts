@@ -47,3 +47,27 @@ describe('schema-product', () => {
     expect((await run('schema-product', product({}))).status).toBe('fail');
   });
 });
+
+describe('schema-rating-scope', () => {
+  const rated = (ratingValue: unknown, body: string) => run('schema-rating-scope', `<body>${doc({ '@type': 'AggregateRating', ratingValue, reviewCount: 9 })}${body}</body>`);
+
+  it.each([
+    ['4.80', '<span>Reviews</span><span>4.8</span><span>376 reviews</span>'],
+    ['4.23', '<p>4,2 · 115 Bewertungen</p>'],
+    ['4.35', '<p>4.3 of 115</p>'],
+    [4.96, '<p>Rated 5.0</p>'],
+    ['3.0', '<div class="rating-exact"> 3 </div>'],
+    ['5.0', '<p>5 out of 5 stars</p>'],
+  ])('finds %s in %s', async (value, body) => {
+    expect((await rated(value, body)).status).toBe('pass');
+  });
+
+  it.each([
+    ['4.26', '<p>Delivery in 2-5 days from 3.95, Bluetooth 5.4</p>'],
+    ['4.26', '<p>Version 14.3 and 4.31</p>'],
+    ['3.0', '<p>In stock: 3 pieces</p>'],
+    ['4.80', '<script>var score = 4.8</script>'],
+  ])('still reports %s beside %s', async (value, body) => {
+    expect((await rated(value, body)).message).toContain('not in the visible text');
+  });
+});

@@ -448,6 +448,16 @@ function inRatioBox(el: Element): boolean {
   return false;
 }
 
+/** The padding that makes the box, in its own style: `padding-bottom: 66.67%`; under a tenth of the width it is space around something */
+const RATIO_PADDING = /(?:^|;)\s*padding-(?:bottom|top)\s*:\s*(\d+(?:\.\d+)?)%/i;
+
+/** A box with nothing in it but the image, as high as a share of its width: the place is there before the file */
+const isPaddedBox = ($: CheerioAPI) => (at: Element): boolean =>
+  Number(RATIO_PADDING.exec(at.attribs['style'] ?? '')?.[1]) >= 10 && $(at).find('img').length === 1 && $(at).text().trim() === '';
+
+/** Whether an element is what a `<video>`, an `<audio>` or an `<object>` holds for a browser that cannot play it: no other draws it */
+export const isFallback = ($: CheerioAPI, el: Element): boolean => $(el).closest('video, audio, object').length > 0;
+
 export type Held = 'css' | 'class' | 'never shown' | null;
 
 export interface Place {
@@ -465,7 +475,7 @@ export interface Place {
  * cannot play it.
  */
 export function placeOf($: CheerioAPI, el: Element, style: string | undefined, attribute: Attribute = (name) => el.attribs[name]): Place {
-  if ($(el).closest('video, audio, object').length > 0) return { held: 'never shown', missing: NONE };
+  if (isFallback($, el)) return { held: 'never shown', missing: NONE };
   // The style of a lazy image's <noscript> copy counts as its own
   if (style !== undefined && style !== el.attribs['style']) {
     applied.delete(el);

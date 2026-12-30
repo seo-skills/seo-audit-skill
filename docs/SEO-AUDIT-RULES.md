@@ -522,9 +522,9 @@ Checks alt attributes, dimensions, lazy loading, optimization, and accessibility
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
-| `images-alt-present` | Image Alt Attribute Present | 20 | fail | Checks all images have alt attribute |
-| `images-alt-quality` | Image Alt Text Quality | 15 | warn | Alt text that is a generic word, numbered or not, in English, Turkish or German ("image", "Görsel 1", "arrow right"), a file name, a bare number, punctuation only, or one word repeated |
-| `images-dimensions` | Image Dimensions | 15 | warn | Images have width and height attributes, or CSS on the page that holds their place; says which dimension is missing. The fallback inside a `<video>`, `<audio>` or `<object>` is left out |
+| `images-alt-present` | Image Alt Attribute Present | 20 | fail | Checks all images have alt attribute. One no browser draws (the fallback inside a `<video>`, a slider's hidden record of a file) is counted apart |
+| `images-alt-quality` | Image Alt Text Quality | 15 | warn | Alt text that is a generic word, numbered or not, in English, Turkish or German ("image", "Görsel 1", "arrow right"), "product image", a file name, a bare number, punctuation only, or one word repeated (articles and prepositions do not count, nor does a title the page writes too). The site's own name is never generic |
+| `images-dimensions` | Image Dimensions | 15 | warn | Images have width and height attributes, or CSS on the page that holds their place, a parent's padding in percent included; says which dimension is missing. The fallback inside a `<video>`, `<audio>` or `<object>` is left out |
 | `images-lazy-loading` | Image Lazy Loading | 10 | warn | Images below the first screen use lazy loading, except one its author asked for early and the likely LCP image |
 | `images-modern-format` | Modern Image Formats | 10 | warn | Suggests WebP/AVIF for images, by the format browsers get: a `<picture>` source and an image service's conversion count. Not measured when only the service knows |
 | `images-size` | Image File Size | 10 | warn | Image files over 200 KB, by the size each image's server states. Judges the file common screens load: `src`, or one of the `srcset` or `<picture>`. Not measured when no server states a size, when the only files to weigh are gone, when a server states none for a file loaded in place of `src`, or when the request budget left images unread, and none read was over |

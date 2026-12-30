@@ -1,12 +1,17 @@
 import type { AuditContext, RuleResult } from '../../types.js';
-import { defineRule, notMeasured } from '../define-rule.js';
-import { CONTACT_LINK_TEXT, everyLanguage } from '../local-phrases.js';
+import { defineRule, notMeasured, pass } from '../define-rule.js';
+import { CONTACT_LINK_TEXT, everyLanguage, readsAs } from '../local-phrases.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { leadsToAnotherSite, linksNeedRender, namedWith, REPLIES } from './page-elements.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isDocumentationUrl } from '../content/page-kind.js';
+import { linkName } from '../a11y/visible-text.js';
+import { foldHref } from './fold-accents.js';
 import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
+
+/** What a contact page is called, and nothing else on a site */
+const CONTACT_NAMES = [/^contact(?:\s*us)?$/i, ...everyLanguage(CONTACT_LINK_TEXT)];
 
 /**
  * Contact page detection patterns
@@ -14,21 +19,23 @@ import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
 const CONTACT_PATTERNS = {
   // Link text patterns (case insensitive)
   linkText: [
-    /^contact\s*us$/i,
-    /^contact$/i,
+    ...CONTACT_NAMES,
+    /^contact\s+(?:sales|support|the\s+(?:team|eu))$/i,
     /^get\s+in\s+touch$/i,
     /^reach\s+(out|us)$/i,
     /^support$/i,
     /^help$/i,
-    ...everyLanguage(CONTACT_LINK_TEXT),
   ],
   // URL path patterns
   urlPaths: [
-    /\/contact[-_]?us\/?$/i,
-    /\/contact\/?$/i,
+    // A section of contact pages (`/contact/sales`) and a page per language
+    // (`/contact-en`) too, but no `/contact-lenses`
+    /\/contact(?:[-_]?us|[-_](?:form|info|page|sales|support|team|eu|[a-z]{2})(?:[-_][a-z]{2})?)?\/?$/i,
+    /^(?:https?:\/\/[^/]+)?(?:\/[a-z]{2}(?:[-_][a-z]{2,4})?)?\/contact(?:[-_]us)?\/[^/]+\/?$/i,
     /\/get[-_]?in[-_]?touch\/?$/i,
     /\/reach[-_]?us\/?$/i,
-    /\/(?:iletisim|bize-ulasin|kontakt|contactez-nous|contacto|contato|contatti)\/?$/i,
+    /\/iletisim(?:-(?:formu|bilgileri|bilgilerimiz|sayfasi|\d+))?\/?$/i,
+    /\/(?:bize-ulasin|kontakt|contatto|contactez-nous|contacto|contato|contatti)\/?$/i,
     /\/support\/?$/i,
     /\/help\/?$/i,
   ],
@@ -42,6 +49,11 @@ const CONTACT_METHODS = {
     pattern: /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/,
     // Cloudflare rewrites an address in the served HTML, and its script turns it back for a reader
     selector: 'a[href^="mailto:"], a[href*="/cdn-cgi/l/email-protection"], .__cf_email__, [data-cfemail]',
+  },
+  // The number of the site; `wa.me/?text=` shares the page with a friend
+  whatsapp: {
+    selector: 'a[href]',
+    pattern: /^(?:https?:)?\/\/(?:wa\.me\/\+?\d{6,}|(?:api|web)\.whatsapp\.com\/send\/?\?(?:[^#]*&)?phone=(?:\+|%2B)?\d{6,})/i,
   },
   phone: {
     // Written as a number to call: in groups, with a `+`, or after a word that
@@ -72,6 +84,26 @@ const CONTACT_METHODS = {
   },
 };
 
+/** A payment form has a name and an address too, and a card's number */
+const PAYMENT_FIELD =
+  'input[autocomplete^="cc-" i], input[name*="cardnumber" i], input[name*="card_number" i], input[name*="card-number" i], input[id*="cardnumber" i], input[name*="cvv" i], input[name*="cvc" i]';
+
+/** An example address in a developer's code reaches no one */
+const IN_CODE = 'pre, code, samp, kbd';
+
+/** Whether a link's text names the contact page: alone, or beside another page ("About/Contact", "Hilfe & Kontakt") */
+function namesContact(text: string, names: readonly RegExp[] = CONTACT_PATTERNS.linkText): boolean {
+  if (readsAs(text, names)) return true;
+  const parts = text.split(/\s*[/&|+,]\s*/);
+  return parts.length === 2 && parts.some((part) => readsAs(part, CONTACT_NAMES));
+}
+
+/** Whether an address is the contact page's, by its path */
+const isContactAddress = (href: string): boolean => {
+  const path = foldHref(href).replace(/[?#].*$/, '');
+  return CONTACT_PATTERNS.urlPaths.some((pattern) => pattern.test(path));
+};
+
 /**
  * Looks for a contact page that offers more than one way to get in touch
  *
@@ -93,39 +125,31 @@ export const contactPageRule = defineRule({
     // Check for contact page links
     $('a[href]').each((_, el) => {
       const href = $(el).attr('href') || '';
-      const text = $(el).text().trim();
+      // An icon says what it leads to in its alt text or its label
+      const text = linkName($, el).replace(/\s+/g, ' ').trim();
 
       // The contact page of a partner or an app's maker does not reach the owner of this site
       if (leadsToAnotherSite(context, href)) return;
 
-      // Check link text
-      for (const pattern of CONTACT_PATTERNS.linkText) {
-        if (pattern.test(text)) {
-          const location = detectLocation($, el);
-          foundLinks.push({ href, text: text.slice(0, 50), location });
-          return;
-        }
-      }
-
-      // Check URL path
-      for (const pattern of CONTACT_PATTERNS.urlPaths) {
-        if (pattern.test(href)) {
-          const location = detectLocation($, el);
-          foundLinks.push({ href, text: text.slice(0, 50) || 'Contact', location });
-          return;
-        }
+      if (namesContact(text) || namesContact($(el).text().replace(/\s+/g, ' ').trim()) || isContactAddress(href)) {
+        foundLinks.push({ href, text: text.slice(0, 50) || 'Contact', location: detectLocation($, el) });
       }
     });
 
     // Check for contact methods on current page
     // Email
-    if ($(CONTACT_METHODS.email.selector).length > 0) {
+    if ($(CONTACT_METHODS.email.selector).toArray().some((el) => $(el).closest(IN_CODE).length === 0)) {
       foundMethods.push('email');
     } else {
-      const bodyText = visibleBodyText($);
-      if (CONTACT_METHODS.email.pattern.test(bodyText)) {
+      const inCode = $(IN_CODE).text();
+      const addresses = visibleBodyText($).match(new RegExp(CONTACT_METHODS.email.pattern, 'g')) ?? [];
+      if (addresses.some((address) => !inCode.includes(address))) {
         foundMethods.push('email (visible)');
       }
+    }
+
+    if ($(CONTACT_METHODS.whatsapp.selector).toArray().some((el) => CONTACT_METHODS.whatsapp.pattern.test($(el).attr('href')?.trim() ?? ''))) {
+      foundMethods.push('WhatsApp');
     }
 
     // Phone
@@ -141,7 +165,7 @@ export const contactPageRule = defineRule({
 
     // Form
     // A comment or a review is written in a form with a text box too
-    if ($(CONTACT_METHODS.form.selector).not(REPLIES).toArray().some((form) => $(form).closest(REPLIES).length === 0)) {
+    if ($(CONTACT_METHODS.form.selector).not(REPLIES).toArray().some((form) => $(form).closest(REPLIES).length === 0 && $(form).find(PAYMENT_FIELD).length === 0)) {
       foundMethods.push('contact form');
     }
 
@@ -205,6 +229,39 @@ export const contactPageRule = defineRule({
         { hasContactPage: false },
         'needs-render'
       );
+    }
+
+    // On the contact page itself there is no such link to add
+    if (isContactAddress(finalUrlOf(context))) {
+      if (methodCount === 1) return pass('eeat-contact-page', `This is the contact page, with 1 contact method (${foundMethods[0]})`, { hasContactPage: true, contactMethods: foundMethods, links: [] });
+      return {
+        ruleId: 'eeat-contact-page',
+        status: 'warn',
+        score: 50,
+        message: 'This looks like the contact page, and its HTML shows no contact method',
+        details: {
+          hasContactPage: true,
+          contactMethods: [],
+          recommendation: 'Write the ways to reach you on this page as text or links: email, phone, a form, a physical address',
+        },
+      };
+    }
+
+    // "Support" on a button opens a menu as often. A script's button may lead there for a visitor; nobody else can follow it
+    const button = $('[role="link"], button, a:not([href])').toArray().find((el) => namesContact($(el).text().replace(/\s+/g, ' ').trim(), CONTACT_NAMES));
+    if (button) {
+      return {
+        ruleId: 'eeat-contact-page',
+        status: 'warn',
+        score: 50,
+        message: 'The contact entry on this page is no link: it has no address a crawler or a new tab can follow',
+        details: {
+          hasContactPage: false,
+          contactMethods: foundMethods,
+          entry: $(button).text().replace(/\s+/g, ' ').trim().slice(0, 50),
+          recommendation: 'Make the contact entry a link (<a href>) to your contact page',
+        },
+      };
     }
 
     if (methodCount === 1) {

@@ -228,3 +228,26 @@ describe('crawlIsolatedUrlRule', () => {
     expect(result.weight).toBe(0);
   });
 });
+
+describe('crawlIsolatedUrlRule: what the finding may claim', () => {
+  const run = (page: Partial<SitePageInfo>, over: Partial<SiteContext> = {}) =>
+    crawlIsolatedUrlRule.run(pageIn(PAGE_A, { ...makeSite(HOME, { [HOME]: ['entry'], [PAGE_A]: ['sitemap'] }, { [HOME]: {}, [PAGE_A]: page, [PAGE_B]: {} }), ...over }));
+
+  it('asks for no links to a page kept out of search, or one that names another as canonical', async () => {
+    expect(await run({ noindex: true })).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
+    expect(await run({ canonical: PAGE_B })).toMatchObject({ status: 'not-measured', reason: 'not-applicable', message: expect.stringContaining(PAGE_B) });
+  });
+
+  it('fails a page in the sitemap no link leads to, without calling the sitemap the only way there', async () => {
+    const result = await run({});
+    expect(result.status).toBe('fail');
+    expect(result.advisory).toBeUndefined();
+    expect(result.message).toBe('URL is isolated: no internal link leads to it; the crawl found it via the XML sitemap');
+  });
+
+  it('says how much was not read when the crawl stopped early', async () => {
+    const linked = Array.from({ length: 10 }, (_, i) => `https://example.com/more/${i}`);
+    const result = await run({}, { inboundLinksByUrl: new Map(linked.map((url) => [url, new Set([HOME])])) });
+    expect(result).toMatchObject({ status: 'fail', advisory: true, details: { unreadPages: 10 } });
+  });
+});

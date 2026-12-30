@@ -5,6 +5,7 @@ import { internalSearchRule } from './internal-search.js';
 import { lengthRule } from './length.js';
 import { parametersRule } from './parameters.js';
 import { slugKeywordsRule } from './slug-keywords.js';
+import { stopWordsRule } from './stop-words.js';
 
 const SITE = 'https://example.com';
 const at = (path: string, { title = '', head = '', to }: { title?: string; head?: string; to?: string } = {}) =>
@@ -75,5 +76,16 @@ describe('url-parameters', () => {
     for (const query of ['a=1?b=2', 'a=1&b=2?c=3', '?a=1', 'to=/news?a=1&x=1&x=2']) {
       expect([query, (await parametersRule.run(linking(`${SITE}/go?${query}`))).status]).toEqual([query, 'warn']);
     }
+  });
+});
+
+describe('url-stop-words', () => {
+  it('keeps "to-do" and "a-to-z"', async () => {
+    for (const path of ['/all-products-a-to-z', '/things-to-do-in-town', '/the-to-dos-way']) {
+      const { details } = await stopWordsRule.run(at(path));
+      expect(details?.stopWordsFound).not.toContain('to');
+    }
+    expect((await stopWordsRule.run(at('/what-to-expect-and-to-see'))).details?.stopWordsFound).toContain('to');
+    expect((await stopWordsRule.run(at('/into-documents-and-to-the-end'))).details?.stopWordsFound).toContain('to');
   });
 });

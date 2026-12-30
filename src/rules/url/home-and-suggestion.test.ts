@@ -24,12 +24,12 @@ describe('url-stop-words suggests an address in the same folder', () => {
   it('keeps the folders and shortens the slug', async () => {
     const result = await stopWordsRule.run(at('/gb/en/ideas/awkward-and-more-that-space-under-the-stairs-pub1b3e69f1/'));
     expect(result.status).toBe('warn');
-    expect(result.details?.suggestions).toEqual(['Consider: /gb/en/ideas/awkward-space-stairs-pub1b3e69f1']);
+    expect(result.details?.suggestions).toEqual(['For a new address: /gb/en/ideas/awkward-space-stairs-pub1b3e69f1. Leave a published one as it is']);
   });
 
   it('keeps a folder made of stop words, and the file extension', async () => {
     const result = await stopWordsRule.run(at('/about/all-of-the-tools-in-the-box.html'));
-    expect(result.details?.suggestions).toEqual(['Consider: /about/tools-box.html']);
+    expect(result.details?.suggestions).toEqual(['For a new address: /about/tools-box.html. Leave a published one as it is']);
   });
 });
 
@@ -49,7 +49,7 @@ describe('url-stop-words suggests no address that says something else', () => {
   });
 
   it('still shortens a slug that keeps its meaning', async () => {
-    expect((await stopWordsRule.run(at('/our-commitment-to-transparency'))).details?.suggestions).toEqual(['Consider: /commitment-transparency']);
+    expect((await stopWordsRule.run(at('/our-commitment-to-transparency'))).details?.suggestions).toEqual(['For a new address: /commitment-transparency. Leave a published one as it is']);
   });
 });
 
@@ -83,7 +83,7 @@ describe('url-stop-words tells a name from filler', () => {
     expect(academy.details?.stopWordsFound).toEqual([]);
     const invest = await on('https://www.who.int/about/funding/invest-in-who');
     expect(invest.status).toBe('pass');
-    expect(invest.details?.suggestions).toEqual(['Consider: /about/funding/invest-who']);
+    expect(invest.details?.suggestions).toEqual(['For a new address: /about/funding/invest-who. Leave a published one as it is']);
     expect((await on('https://www.who.co.uk/news/who-we-help')).details?.stopWordsFound).toEqual(['we']);
   });
 
@@ -95,7 +95,7 @@ describe('url-stop-words tells a name from filler', () => {
       expect(result.details?.stopWordsFound).toEqual([]);
     }
     expect((await on('https://example.com/about/this-is-all-about-you')).status).toBe('warn');
-    expect((await on('https://example.com/who-we-are/the-people-who-do-it-with-care')).details?.suggestions).toEqual(['Consider: /who-we-are/people-care']);
+    expect((await on('https://example.com/who-we-are/the-people-who-do-it-with-care')).details?.suggestions).toEqual(['For a new address: /who-we-are/people-care. Leave a published one as it is']);
   });
 
   it('still reports the same words on another site, and filler on a site named by a stop word', async () => {

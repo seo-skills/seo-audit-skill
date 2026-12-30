@@ -569,7 +569,7 @@ Each finding names up to ten images in the JSON report and up to five in the con
 
 #### images-modern-format
 - **What it checks:** The files browsers load. A JPEG or PNG is not counted as old when it is the fallback of a `<picture>` with a WebP or AVIF source for every screen, or when an image service converts it: `/_next/image`, Vercel, Netlify, `format:webp`, `f_auto`, `auto=format` and similar. An image the run's image check was sent as WebP or AVIF counts as that, whatever its name.
-- **Not known:** A HubSpot address (`/hs-fs/hubfs/logo.png?width=150`) keeps the name of the upload, while HubSpot may convert the file for the browser. Such an image is counted in `unknownFormatCount`. A page with no other old format is not measured (`could-not-verify`).
+- **Not known:** A HubSpot address (`/hs-fs/hubfs/logo.png?width=150`) and a Shopify one (`/cdn/shop/files/photo.jpg`, `cdn.shopify.com/s/files/…`) keep the name of the upload, while the service may convert the file for the browser. Such an image is counted in `unknownFormatCount`, unless its server was asked and sent an old format, which then counts. A page with no other old format is not measured (`could-not-verify`).
 - **Fix:** Convert to WebP or AVIF (30-50% smaller than JPEG/PNG).
 
 #### images-size

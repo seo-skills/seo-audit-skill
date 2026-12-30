@@ -117,7 +117,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'images-alt-quality': 'Say what each image shows; give arrows, icons and other decoration an empty alt (alt="")',
   'images-dimensions': 'Add width and height attributes, or a fixed size or aspect-ratio in CSS, to prevent layout shifts',
   'images-lazy-loading': 'Add loading="lazy" to below-fold images, never to the main image of the first screen',
-  'images-modern-format': 'Convert images to WebP or AVIF for better compression',
+  'images-modern-format': 'Convert images to WebP or AVIF, or let an image service send them, for better compression',
   'images-size': 'Compress images to reduce file size while maintaining quality',
   'images-responsive': 'Use srcset and sizes for responsive images on different devices',
   'images-broken': 'Fix or remove broken image references (404 errors)',

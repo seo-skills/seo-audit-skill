@@ -588,7 +588,7 @@ Each finding names up to ten images in the JSON report and up to five in the con
 - **Fix:** Fix or remove image references that do not load.
 
 #### images-figure-captions
-- **What it checks:** Each `<figure>` that holds an image has a `<figcaption>`, a name of its own or alt text on its images. An image the author hides from screen readers, with `aria-hidden="true"` on it or around it, needs none.
+- **What it checks:** Each `<figure>` that holds an image has a `<figcaption>`, a name of its own or alt text on its images. An image the author hides from screen readers, with `aria-hidden="true"` on it or around it, needs none; nor does a loading icon with an empty alt, or the picture of a link or button that has words of its own. A hidden copy of a figure the page also shows counts once.
 - **Fix:** Add `<figcaption>` inside `<figure>` elements to describe the content.
 
 #### images-filename-quality

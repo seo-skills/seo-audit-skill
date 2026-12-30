@@ -40,3 +40,23 @@ describe('images-alt-quality', () => {
     expect(await status('images-alt-quality', body, head)).toBe(expected);
   });
 });
+
+describe('images-figure-captions: what describes a figure', () => {
+  const SPINNER = '<img src="/loading.png" alt="">';
+  it.each([
+    ['a loading icon beside a described photo', `<figure><img src="/a.jpg" alt="A boat">${SPINNER}</figure>`, 'pass'],
+    ['a loading icon alone', `<figure><img src="/a.jpg" alt="">${SPINNER}</figure>`, 'warn'],
+    ['an empty alt alone', '<figure><img src="/a.jpg" alt=""></figure>', 'warn'],
+    ['no alt beside a described photo', '<figure><img src="/a.jpg" alt="A boat"><img src="/b.jpg"></figure>', 'warn'],
+    ['the picture of a card whose link has a title', '<a href="/x"><figure><img src="/a.jpg" alt=""></figure><h3>How we sail</h3></a>', 'pass'],
+    ['a link with nothing but the figure', '<a href="/x"><figure><img src="/a.jpg" alt=""></figure></a>', 'warn'],
+  ])('%s', async (_, body, expected) => {
+    expect(await status('images-figure-captions', body)).toBe(expected);
+  });
+
+  it('counts a figure once when a hidden copy of it follows', async () => {
+    const figure = '<figure><img src="/a.jpg" alt=""></figure>';
+    expect((await result('images-figure-captions', `${figure}<div style="display:none">${figure}</div>`)).details?.withoutCaptions).toBe(1);
+    expect((await result('images-figure-captions', `<div style="display:none">${figure}</div>`)).details?.withoutCaptions).toBe(1);
+  });
+});

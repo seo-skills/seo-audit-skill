@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { AssetInfo, AuditContext } from '../../types.js';
 import { createTestContext } from '../../testing/test-context.js';
 import { document } from '../images/test-page.js';
+import { clsUnsizedImageRule } from './cls-unsized-image.js';
 import { domSizeRule } from './dom-size.js';
 import { duplicateJsRule } from './duplicate-js.js';
 import { imageEncodingRule } from './image-encoding.js';
@@ -95,5 +96,18 @@ describe('perf-unused-css', () => {
     const { status, message } = run(unusedCssRule, '', { coverage: { js: [], css } as unknown as AuditContext['coverage'] });
     expect(status).toBe('warn');
     expect(message).toBe('72 KiB unused during load in 1 CSS file, 48% of it (uncompressed)');
+  });
+});
+
+describe('perf-cls-unsized-image', () => {
+  const judge = (height: number) =>
+    run(clsUnsizedImageRule, '', {
+      cwv: { cls: 0.4, clsShift: { time: 600, value: 0.387, sources: ['main'], precedingImages: [{ element: 'img', src: '/a.png', sized: false, height, loadedAt: 590 }] } } as unknown as AuditContext['cwv'],
+      probes: { imageSizing: { images: [], screenHeight: 720 } } as unknown as AuditContext['probes'],
+    }).status;
+
+  it('blames no image too low to move things that far', () => {
+    expect(judge(35)).toBe('pass');
+    expect(judge(400)).toBe('warn');
   });
 });

@@ -1960,6 +1960,7 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 - **Fix:** Use semantic elements (`<article>`, `<section>`, `<aside>`, `<nav>`, `<main>`) instead of generic `<div>` wrappers.
 
 #### geo-content-structure
+- **Tables:** A `<table>` counts as structured data when it has a `<th>` or a `<caption>`; without them, or with `role="presentation"`, it is taken for layout.
 - **Fix:** Organize content with clear headings, lists, tables, and paragraphs. Use definition lists for Q&A content.
 
 #### geo-ai-bot-access
@@ -1976,7 +1977,7 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 - **Fix:** Ensure structured data (schema.org) accurately reflects the visible page content. Don't include schema for content that doesn't exist on the page.
 
 #### geo-content-signals
-- **Pass:** No `Content-Signal` line, or a valid one that does not contradict robots.txt. **Warn:** A bad key or value, or `ai-train=yes` while GPTBot, CCBot, Google-Extended, ClaudeBot, or Bytespider is `Disallow: /`.
+- **Pass:** No `Content-Signal` line, or a valid one that does not contradict robots.txt. The keys are `search`, `ai-input` and `ai-train` (`yes` or `no`) and `use` (`immediate`, `reference` or `full`), which Cloudflare has on trial. **Warn:** A bad key or value, or `ai-train=yes` while GPTBot, CCBot, Google-Extended, ClaudeBot, or Bytespider is `Disallow: /`.
 - **No robots.txt:** Passes, as a robots.txt without the line does. **Not measured:** robots.txt could not be read (a 5xx or no answer).
 
 #### geo-noai-signals

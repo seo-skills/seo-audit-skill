@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import { counted } from '../count.js';
+import { isBotProtection } from '../../pages/bot-protection.js';
 import { forwardsTo } from '../content/utils/unread-page.js';
 
 /**
@@ -51,6 +52,9 @@ export const semanticHtmlRule = defineRule({
   weight: 25,
   run: (context: AuditContext) => {
     const { $ } = context;
+    if (isBotProtection(context)) {
+      return notMeasured('geo-semantic-html', 'Not judged: a bot protection page answered in place of this page', undefined, 'could-not-verify');
+    }
     const target = forwardsTo(context);
     if (target !== null) {
       return notMeasured('geo-semantic-html', `Not judged: the page forwards to ${target} at once`, undefined, 'not-applicable');

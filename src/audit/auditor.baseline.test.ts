@@ -175,7 +175,8 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // eeat-author-byline and eeat-content-dates ask nothing of it.
   // Passes 12 -> 10: eeat-trust-signals and eeat-ymyl-detection became advisory
   // (neither can warn).
-  eeat: [100, 10, 0, 0, 4],
+  // Passes 10 -> 9: eeat-disclaimers became advisory
+  eeat: [100, 9, 0, 0, 4],
   // Passes 14 -> 13: url-http-https-duplicate became advisory (it repeats
   // security-https-redirect). No score moves.
   url: [100, 13, 0, 0, 0],

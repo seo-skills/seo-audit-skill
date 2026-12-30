@@ -1188,7 +1188,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Render the field to HTML before publishing.
 
 #### content-placeholder-text
-- **Fail:** `{{ }}`, `{% %}`, `<% %>`, or `[object Object]` in visible text. **Warn:** `TODO:` or `FIXME:`. Syntax a page shows on purpose passes and is listed in `examples`: its paragraph names merge tags, variables or placeholders, or has "e.g." or "for example" before it, in English, Turkish, German, French, Spanish or Italian. On a documentation page (`docs.` hosts, `/docs/`, `/reference/`) so does a tag inside a full address, `https://example.com/{{app_id}}`.
+- **Fail:** `{{ }}`, `{% %}`, `<% %>`, or `[object Object]` in visible text. **Warn:** `TODO:` or `FIXME:`. Syntax a page shows on purpose passes and is listed in `examples`: its paragraph names merge tags, variables or placeholders, or has "e.g." or "for example" before it, in English, Turkish, German, French, Spanish or Italian; or the words before its list or quotation do; or it stands in a box named for code. Text under a condition of Vue, Alpine or Angular, or hidden inline, is not in view. On a documentation page (`docs.` hosts, `/docs/`, `/reference/`) so does a tag inside a full address, `https://example.com/{{app_id}}`.
 - **Fix:** Render the template and remove author notes. Lorem ipsum stays on `htmlval-lorem-ipsum`.
 
 #### content-stale-copyright

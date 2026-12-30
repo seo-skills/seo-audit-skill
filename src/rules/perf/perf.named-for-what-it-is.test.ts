@@ -7,6 +7,7 @@ import { clsUnsizedImageRule } from './cls-unsized-image.js';
 import { domSizeRule } from './dom-size.js';
 import { duplicateJsRule } from './duplicate-js.js';
 import { imageEncodingRule } from './image-encoding.js';
+import { lcpHintsRule } from './lcp-hints.js';
 import { pageWeightRule } from './page-weight.js';
 import { privateStaticCacheRule } from './private-static-cache.js';
 import { unusedCssRule } from './unused-code.js';
@@ -109,5 +110,24 @@ describe('perf-cls-unsized-image', () => {
   it('blames no image too low to move things that far', () => {
     expect(judge(35)).toBe('pass');
     expect(judge(400)).toBe('warn');
+  });
+});
+
+describe('perf-lcp-hints', () => {
+  const judge = (html: string, url: string, tag = 'div') =>
+    run(lcpHintsRule, html, { cwv: { lcp: 2000, lcpResourceUrl: url, lcpNode: { tag } } as unknown as AuditContext['cwv'] });
+
+  it('says that the image is there as a CSS background, and still warns', () => {
+    const inline = judge('<div style="background-image: url(/bg.jpg)"></div>', 'https://shop.test/bg.jpg');
+    expect(inline).toMatchObject({ status: 'warn', details: { inInitialHtml: false, inInitialCss: true } });
+    expect(inline.message).toContain('only as a CSS background');
+    expect(judge('<style>.a{background:url("/bg.jpg")}</style>', 'https://shop.test/bg.jpg').message).toContain('only as a CSS background');
+    expect(judge('<div></div>', 'https://shop.test/bg.jpg').message).toContain('is not in the initial HTML');
+  });
+
+  it('points past a placeholder to the file a script loads', () => {
+    const { status, message } = judge('<img src="/w-lazy-load-951.jpg" data-srcset="/shoe.jpg 900w">', 'https://shop.test/w-lazy-load-951.jpg', 'img');
+    expect(status).toBe('warn');
+    expect(message).toContain('is a placeholder: a script loads the file itself, /shoe.jpg');
   });
 });

@@ -6,7 +6,7 @@ import { oncePerDocument } from '../../../pages/page-document.js';
 export const NON_CONTENT_SELECTOR =
   'script, style, noscript, nav, footer, header, aside, ' +
   '[role="navigation"], [role="banner"], [role="contentinfo"], ' +
-  '[aria-hidden="true"], .nav, .navigation, .footer, .header, .sidebar, ' +
+  '[aria-hidden="true"], .nav, .navigation, .footer, .header, ' +
   '[role="complementary"], .widget-area, #respond, .comment-respond, .comment-form';
 
 /** What a card, a table or an article calls its own last row, which is content */
@@ -45,6 +45,9 @@ export const PANEL =
 
 /** What Vue, Angular and Alpine keep off the screen until their script has drawn it */
 export const CLOAK = '[v-cloak], [x-cloak], [ng-cloak], [data-ng-cloak], .ng-cloak';
+
+/** Boxes whose `{{ }}` a visitor does not see as it is served: cloaked, hidden inline, or under a condition of Vue, Alpine or Angular */
+export const UNDRAWN = `${CLOAK}, [style*="display:none" i], [style*="display: none" i], [v-if], [v-else-if], [v-else], [v-show], [x-if], [x-show], [ng-if], [ng-show], [data-ng-if], [data-ng-show]`;
 
 /** Running text of this length is the page's own, whatever its box is called */
 const RUNNING_WORDS = 100;
@@ -211,6 +214,11 @@ function textOf(roots: readonly AnyNode[], dropped: ReadonlySet<AnyNode>): strin
   };
   walk(roots);
   return parts.join('');
+}
+
+/** One element's text without code, style sheets and templates, which `.text()` returns too */
+export function writtenText($: CheerioAPI, el: AnyNode): string {
+  return textOf([el], new Set<AnyNode>($(el).find('script, style, noscript').get()));
 }
 
 /** The page's own content, without what `selector` matches and the elements of `besides` */

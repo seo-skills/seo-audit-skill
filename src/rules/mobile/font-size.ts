@@ -35,11 +35,26 @@ function isTight(style: string | undefined): boolean {
   return match !== null && parseFloat(match[1]) > 0 && parseFloat(match[1]) < MIN_LINE_HEIGHT;
 }
 
+/** The `font-size` that declarations write in figures, or null */
+function sizeWritten(style: string | undefined): { value: number; unit: string } | null {
+  const match = /(?:^|;)\s*font-size\s*:\s*(\d*\.?\d+)(px|em|rem|pt|%)/i.exec(style ?? '');
+  return match ? { value: parseFloat(match[1]), unit: match[2].toLowerCase() } : null;
+}
+
+/** Whether declarations give a size of their own, not one under the legible size too: a share is one of the body's */
+function setsLegibleSize(style: string, base: number): boolean {
+  if (!/(?:^|[;\s])font(?:-size)?\s*:\s*(?!inherit|unset)/i.test(style)) return false;
+  const written = sizeWritten(style);
+  if (!written) return true;
+  const isShare = written.unit === 'em' || written.unit === '%';
+  return convertToPixels(written.value, written.unit) * (isShare ? base / 16 : 1) >= LEGIBLE_FONT_PX;
+}
+
 /** Whether most of the page's text sits in elements that the page's own CSS or a style attribute gives a size, so that the body's does not reach it */
-function textHasOwnSizes($: CheerioAPI, css: ReturnType<typeof topLevelRules>): boolean {
+function textHasOwnSizes($: CheerioAPI, css: ReturnType<typeof topLevelRules>, base: number): boolean {
   const sized = new Set<AnyNode>();
   for (const { selectors, body } of css) {
-    if (!/(?:^|[;\s])font(?:-size)?\s*:\s*(?!inherit|unset)/i.test(body)) continue;
+    if (!setsLegibleSize(body, base)) continue;
     for (const selector of selectors) {
       if (/^(?:html|:root|\*|(?:html\s+)?body)$/i.test(selector)) continue;
       try {
@@ -49,7 +64,7 @@ function textHasOwnSizes($: CheerioAPI, css: ReturnType<typeof topLevelRules>): 
       }
     }
   }
-  for (const el of $('body [style*="font" i]').toArray()) if (/(?:^|[;\s])font(?:-size)?\s*:/i.test($(el).attr('style')!)) sized.add(el);
+  for (const el of $('body [style*="font" i]').toArray()) if (setsLegibleSize($(el).attr('style')!, base)) sized.add(el);
   let own = 0;
   let all = 0;
   const walk = (node: AnyNode, inSized: boolean): void => {
@@ -96,10 +111,6 @@ export const fontSizeRule = defineRule({
 
     const { $ } = context;
 
-    const sizeWritten = (style: string | undefined) => {
-      const match = /(?:^|;)\s*font-size\s*:\s*(\d*\.?\d+)(px|em|rem|pt|%)/i.exec(style ?? '');
-      return match ? { value: parseFloat(match[1]), unit: match[2].toLowerCase() } : null;
-    };
     // One small size in a stylesheet says nothing about how much text uses it,
     // so without a layout only sizes written on the text itself are judged
     const inlineSize = (style: string | undefined): number | null => {
@@ -149,7 +160,7 @@ export const fontSizeRule = defineRule({
     const totalChars = bodyTextWithout($, 'script, style, noscript, template').replace(/\s+/g, ' ').trim().length;
 
     // A site builder sets a tiny size on <body> and the real one on each text
-    if (base !== null && base < LEGIBLE_FONT_PX && !textHasOwnSizes($, css)) {
+    if (base !== null && base < LEGIBLE_FONT_PX && !textHasOwnSizes($, css, base)) {
       return fail('mobile-font-size', `The page's base font size is ${base}px, too small to read on a phone`, {
         baseFontPx: base,
         recommendation: `Use 16px for body text and nothing under ${LEGIBLE_FONT_PX}px.`,

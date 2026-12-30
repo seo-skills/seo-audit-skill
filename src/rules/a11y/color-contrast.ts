@@ -219,8 +219,9 @@ function isLightGray(color: string): boolean {
 
 const OPAQUE_NAMES: Record<string, [number, number, number]> = { black: [0, 0, 0], white: [255, 255, 255] };
 
-/** A colour as numbers, `white` and `black` among them */
-const colorOf = (value: string): [number, number, number] | null => OPAQUE_NAMES[value.trim().toLowerCase()] ?? parseColor(value);
+/** A colour as numbers, `white`, `black` and an `rgba()` with a full alpha among them */
+const colorOf = (value: string): [number, number, number] | null =>
+  OPAQUE_NAMES[value.trim().toLowerCase()] ?? parseColor(value.replace(/^\s*rgba\((.*?)[,/]\s*1(?:\.0+)?\s*\)/i, 'rgb($1)'));
 
 /** Colour values that let what is behind an element show through */
 const SEE_THROUGH = /^(?:none|transparent|initial|unset|rgba\([^)]*,\s*0?\.?0+\s*\))$/i;
@@ -279,14 +280,14 @@ const HAS_COLOUR = /#[0-9a-f]{3,8}\b|\b(?:rgb|hsl|oklch|lab)a?\(|^[a-z]+$/i;
 const hasOwnFallback = ($: CheerioAPI, el: Element): boolean =>
   ownBackgrounds($, el).some((value) => !SEE_THROUGH.test(value) && HAS_COLOUR.test(value.replace(/url\([^)]*\)/gi, '')));
 
-/** An opaque `#rgb`, `#rrggbb` or `rgb()` colour, `rgba()` with a full alpha among them, or null */
+/** An opaque `#rgb`, `#rrggbb` or `rgb()` colour, or null */
 function parseColor(value: string): [number, number, number] | null {
   const hex = value.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)?.[1];
   if (hex) {
     const full = hex.length === 3 ? [...hex].map((digit) => digit + digit).join('') : hex;
     return [0, 2, 4].map((at) => parseInt(full.slice(at, at + 2), 16)) as [number, number, number];
   }
-  const rgb = value.trim().match(/^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)\s*(?:[,/]\s*1(?:\.0+)?\s*)?\)$/i);
+  const rgb = value.trim().match(/^rgb\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)\s*\)$/i);
   return rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])] : null;
 }
 

@@ -61,6 +61,7 @@ describe('font sizes written on the page', () => {
     ['a share of a stated size', fontSizeRule, `${css}<p>${text.repeat(9)}</p><div style="font-size:14px"><span style="font-size:.7em">${text}</span></div>`, 'warn', /9\.8px/],
     ['text only a wide screen shows', fontSizeRule, `<p>${text.repeat(9)}</p><p class="max-md:hidden" style="font-size:10px">${text}</p>`, 'not-measured'],
     ['a small body whose texts have sizes', fontSizeRule, `<style>body{font-size:10px}.font_8{font:var(--font_8)}</style><p class="font_8">${text}</p>`, 'not-measured'],
+    ['a small body and cells as small', fontSizeRule, `<style>body,td{font-size:9px}</style><table><tr><td>${text}</td></tr></table>`, 'fail', /base font size is 9px/],
     ['a small body that reaches the text', fontSizeRule, `<style>body{font-size:10px}.font_8{font:var(--font_8)}</style><p>${text}</p>`, 'fail', /base font size is 10px/],
   ]);
 });

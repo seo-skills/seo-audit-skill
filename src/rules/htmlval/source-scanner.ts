@@ -75,14 +75,22 @@ function scan(html: string): ScannedSource {
     }
     const name = nameMatch[0].toLowerCase();
     // Walk the attributes, blanking quoted values so a ">" or "<body" in one
-    // neither ends the tag nor reads as a tag
+    // neither ends the tag nor reads as a tag. As in a browser, a quote opens a
+    // value only after "=": in `content='Joe's'` the last one is part of a name
     let j = i + (closing ? 2 : 1) + nameMatch[0].length;
+    let valueNext = false;
     while (j < html.length && html[j] !== '>') {
-      if (html[j] === '"' || html[j] === "'") {
-        const close = html.indexOf(html[j], j + 1);
-        const end = close === -1 ? html.length : close;
-        blank(chars, j + 1, end);
-        j = end + 1;
+      if (html[j] === '=') valueNext = true;
+      else if (valueNext && /\S/.test(html[j])) {
+        valueNext = false;
+        if (html[j] === '"' || html[j] === "'") {
+          const close = html.indexOf(html[j], j + 1);
+          const end = close === -1 ? html.length : close;
+          blank(chars, j + 1, end);
+          j = end + 1;
+        } else {
+          while (j < html.length && !/[\s>]/.test(html[j])) j++;
+        }
         continue;
       }
       j++;

@@ -77,7 +77,7 @@ export function isOffScreen($: CheerioAPI, el: AnyNode): boolean {
 /** Whether a selector names the element as it is when the page opens, not under a pointer or a focus */
 function matchesAtRest($: CheerioAPI, el: Element, selector: string): boolean {
   try {
-    return !/:(?!not|is|where|first|last|nth|only)/.test(selector) && $(el).is(selector);
+    return !/:(?!not|is|where|first|last|nth|only|root)/.test(selector) && $(el).is(selector);
   } catch {
     // A selector this parser does not know
     return false;
@@ -86,12 +86,14 @@ function matchesAtRest($: CheerioAPI, el: Element, selector: string): boolean {
 
 const ownRules = oncePerDocument(($: CheerioAPI) => topLevelRules($('style').toArray().map((el) => $(el).text()).join('\n')));
 
+/** The declarations of the plain rules in the page's own `<style>` that apply to an element at rest, in their order; a rule under `@media` is not read */
+export function ownDeclarations($: CheerioAPI, el: Element, about: RegExp): string[] {
+  return ownRules($).filter(({ selectors, body }) => about.test(body) && selectors.some((selector) => matchesAtRest($, el, selector))).map(({ body }) => body);
+}
+
 /** Whether a plain rule of the page's own `<style>` whose declarations pass `test` applies to an element; a rule under `@media` is not read */
 export function hasOwnRule($: CheerioAPI, el: Element, test: RegExp): boolean {
-  return ownRules($).some(({ selectors, body }) => {
-    if (!test.test(body)) return false;
-    return selectors.some((selector) => matchesAtRest($, el, selector));
-  });
+  return ownDeclarations($, el, test).length > 0;
 }
 
 /**
@@ -100,8 +102,8 @@ export function hasOwnRule($: CheerioAPI, el: Element, test: RegExp): boolean {
  * other rule that brings it back.
  */
 export function isMovedAwayByOwnRule($: CheerioAPI, el: Element): boolean {
-  const moves = ownRules($).filter(({ selectors, body }) => /(?:^|;)\s*transform\s*:/i.test(body) && selectors.some((selector) => matchesAtRest($, el, selector)));
-  return moves.length > 0 && moves.every(({ body }) => MOVED_BY_STYLE.test(styleValue(body, 'transform')));
+  const moves = ownDeclarations($, el, /(?:^|;)\s*transform\s*:/i);
+  return moves.length > 0 && moves.every((body) => MOVED_BY_STYLE.test(styleValue(body, 'transform')));
 }
 
 /** The plain rules of a stylesheet: comments and every @-block (media, keyframes, layers) left out */

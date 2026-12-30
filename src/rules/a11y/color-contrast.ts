@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, warn, notMeasured } from '../define-rule.js';
 import { axeVerdict } from './axe-rules.js';
 import { counted } from '../count.js';
+import { ownDeclarations } from '../mobile/markup.js';
 import { FOR_SCREEN_READERS, NOT_ON_PAGE, hiddenByClass, isInvisible, isOffPage, shownText, visibleText } from './visible-text.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
@@ -56,6 +57,8 @@ export const colorContrastRule = defineRule({
       );
     }
 
+    const external = $('link[rel~="stylesheet" i]').length > 0;
+
     // Check for text elements with inline styles that may have low contrast
     $('[style*="color"]').each((_, el) => {
       const $el = $(el);
@@ -99,7 +102,7 @@ export const colorContrastRule = defineRule({
           if (text.length > 0 && text.length < 100) {
             issues.push({
               element: `Text: "${text.slice(0, 30)}..."`,
-              issue: `Light gray text (${color}) may have insufficient contrast`,
+              issue: `Light gray text (${color}) may have insufficient contrast${behind ? '' : "; the page's HTML does not say what colour is behind it"}`,
             });
           }
         }
@@ -116,11 +119,14 @@ export const colorContrastRule = defineRule({
       const image = /background-image\s*:([^;]*(?:\([^)]*\)[^;]*)*)/i.exec(style)?.[1] ?? '';
       const drawn = /^(?:none|initial|unset|revert|revert-layer)?$/i.test(image.replace(/!\s*important/i, '').trim()) || (/gradient\(/i.test(image) && !/(?:url|image-set|var|element|cross-fade|paint)\(/i.test(image));
 
-      if (text.length > 0 && !drawn && !style.includes('background-color') && !WP_BACKGROUND.test($el.attr('class') ?? '')) {
+      if (text.length > 0 && !drawn && !style.includes('background-color') && !hasOwnFallback($, el as Element) && !WP_BACKGROUND.test($el.attr('class') ?? '')) {
         const tag = el.tagName?.toLowerCase() || 'element';
         issues.push({
           element: tag,
-          issue: 'Text on background image without fallback background-color',
+          issue:
+            external && $el.attr('class')?.trim()
+              ? "Text on background image, and the page's HTML gives it no fallback background-color; its stylesheets, not read here, may"
+              : 'Text on background image without fallback background-color',
         });
       }
     });
@@ -221,10 +227,10 @@ const SEE_THROUGH = /^(?:none|transparent|initial|unset|rgba\([^)]*,\s*0?\.?0+\s
 
 /**
  * The background an element's text stands on, when the markup says it: the
- * nearest inline colour, or a table's `bgcolor`. Null when nothing says it,
- * and when a class on the way could set another one. The classes a highlighter
- * puts on the lines and words of a `<pre>` do not count: what it draws behind
- * the code is on the `<pre>` itself.
+ * nearest inline colour, one the page's own `<style>` gives, or a table's
+ * `bgcolor`. Null when nothing says it, and when a class on the way could set
+ * another one. The classes a highlighter puts on the lines and words of a
+ * `<pre>` do not count: what it draws behind the code is on the `<pre>` itself.
  */
 function inlineBackground($: CheerioAPI, el: Element): [number, number, number] | null {
   for (const node of [el, ...$(el).parents().toArray()] as Element[]) {
@@ -233,20 +239,54 @@ function inlineBackground($: CheerioAPI, el: Element): [number, number, number] 
     if (/background-image/i.test(node.attribs['style'] ?? '')) return null;
     if (value && !SEE_THROUGH.test(value)) return colorOf(value);
     if (value) continue;
-    if (node.attribs['class']?.trim() && !((node.name === 'span' || node.name === 'code') && $(node).closest('pre').length > 0)) return null;
+    const own = ownBackground($, node);
+    if (own && !SEE_THROUGH.test(own)) return colorOf(own);
+    if (!own && node.attribs['class']?.trim() && $(node).parents('pre').length === 0) return null;
     if (node.attribs['bgcolor']) return parseColor(node.attribs['bgcolor']);
   }
   return null;
 }
 
-/** An opaque `#rgb`, `#rrggbb` or `rgb()` colour, or null */
+const BACKGROUND = /(?:^|;)\s*background(?:-color)?\s*:\s*([^;]+)/gi;
+
+/** The backgrounds the page's own `<style>` gives an element, one for each rule that does */
+const ownBackgrounds = ($: CheerioAPI, el: Element): string[] =>
+  ownDeclarations($, el, /(?:^|;)\s*background(?:-color)?\s*:/i).flatMap((body) => [...body.matchAll(BACKGROUND)].slice(-1).map(([, value]) => plainValue($, el, value!)));
+
+/** The one they agree on, or null: which rule wins where they differ is not worked out here */
+function ownBackground($: CheerioAPI, el: Element): string | null {
+  const stated = new Set(ownBackgrounds($, el));
+  return stated.size === 1 ? [...stated][0]! : null;
+}
+
+/** A value without `!important`, and a `var(--name)` as the page's own CSS or a style attribute around the element sets it */
+function plainValue($: CheerioAPI, el: Element, value: string): string {
+  const written = value.replace(/!\s*important/i, '').trim();
+  const name = /^var\(\s*(--[\w-]+)\s*\)$/.exec(written)?.[1];
+  if (!name) return written;
+  const sets = new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`);
+  for (const node of [el, ...$(el).parents().toArray()] as Element[]) {
+    const found = [node.attribs['style'] ?? '', ...ownDeclarations($, node, sets).reverse()].map((body) => sets.exec(body)?.[1]).find(Boolean);
+    if (found) return found.trim();
+  }
+  return written;
+}
+
+/** A colour in a `background`, whatever else it holds */
+const HAS_COLOUR = /#[0-9a-f]{3,8}\b|\b(?:rgb|hsl|oklch|lab)a?\(|^[a-z]+$/i;
+
+/** Whether the page's own `<style>` gives the colour that shows until a background image has loaded */
+const hasOwnFallback = ($: CheerioAPI, el: Element): boolean =>
+  ownBackgrounds($, el).some((value) => !SEE_THROUGH.test(value) && HAS_COLOUR.test(value.replace(/url\([^)]*\)/gi, '')));
+
+/** An opaque `#rgb`, `#rrggbb` or `rgb()` colour, `rgba()` with a full alpha among them, or null */
 function parseColor(value: string): [number, number, number] | null {
   const hex = value.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)?.[1];
   if (hex) {
     const full = hex.length === 3 ? [...hex].map((digit) => digit + digit).join('') : hex;
     return [0, 2, 4].map((at) => parseInt(full.slice(at, at + 2), 16)) as [number, number, number];
   }
-  const rgb = value.trim().match(/^rgb\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)\s*\)$/i);
+  const rgb = value.trim().match(/^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)\s*(?:[,/]\s*1(?:\.0+)?\s*)?\)$/i);
   return rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])] : null;
 }
 

@@ -124,3 +124,14 @@ describe('schema-present', () => {
     }
   });
 });
+
+describe('schema-website-search', () => {
+  const noindex = '<meta name="robots" content="noindex,follow">';
+
+  it('takes a noindex list under the path of the homepage for no homepage', async () => {
+    expect((await run('schema-website-search', noindex, 'https://example.com/?selection=shoes')).status).toBe('pass');
+    for (const [html, url] of [['', 'https://example.com/'], [noindex, 'https://example.com/'], ['', 'https://example.com/?ref=mail']]) {
+      expect((await run('schema-website-search', html, url)).status).toBe('warn');
+    }
+  });
+});

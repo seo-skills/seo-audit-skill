@@ -10,6 +10,7 @@ import type { AuditContext, AuditRule, InboundEdge, RuleResult, SiteContext, Url
 import { brokenInternalRule } from './broken-internal.js';
 import { invalidLinksRule } from './invalid-links.js';
 import { avoidableRedirectRule } from './avoidable-redirect.js';
+import { brokenFragmentRule } from './broken-fragment.js';
 import { deadEndPagesRule } from './dead-end-pages.js';
 import { externalRedirectRule } from './external-redirect.js';
 import { inboundAllNofollowRule } from './inbound-all-nofollow.js';
@@ -80,6 +81,23 @@ describe('links-broken-internal: a server error', () => {
       message: 'Found 2 broken internal links out of 2',
       details: { brokenLinks: [{ href: A, statusCode: 404 }, { href: B, statusCode: 404, finalUrl: 'https://old.test/x' }] },
     });
+  });
+});
+
+describe('links-broken-fragment: links a script answers', () => {
+  it.each([
+    ['a route', '<a href="#/portal/signup">Join</a>'],
+    ['a filter', '<a data-filter="a" href="#a">a</a>'],
+    ['a video', '<a href="#film" data-media-url="/film.mp4" data-media>Film</a>'],
+    ['a link the script picks', `<a href="#chat/">Chat</a><script>document.querySelectorAll('a[href="#chat"], a[href="#chat/"]').forEach(open)</script>`],
+    ['a section marked by name', '<a href="#contact">Contact</a><div data-name="contact"></div>'],
+  ])('%s', async (_, html) => {
+    expect((await run(brokenFragmentRule, page(html))).status).toBe('not-measured');
+  });
+
+  it('still names one that nothing answers', async () => {
+    const html = `<a href="#intro">Intro</a><a href="#/x">X</a><script>document.querySelector('a[href="#chat"]')</script>`;
+    expect(await run(brokenFragmentRule, page(html))).toMatchObject({ status: 'warn', details: { brokenFragments: ['intro'], leftToScript: 1 } });
   });
 });
 

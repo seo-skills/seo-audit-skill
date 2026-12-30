@@ -472,7 +472,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Remove development links (localhost, 127.0.0.1, file://) before deploying to production.
 
 #### links-broken-fragment
-- **What a script answers:** not measured when an inline script reads the fragment (`location.hash`), or another element is marked as its anchor (`<div data-anchor="puzzle-300">`); fragments neither covers are still reported.
+- **What a script answers:** not measured when an inline script reads the fragment (`location.hash`), or another element is marked as its anchor (`<div data-anchor="puzzle-300">`, `<section data-name="contact">`). Nor when an inline script picks the link by its address (`a[href="#chat"]`), the link carries an attribute a script acts on (`data-filter`, `data-media`, `data-toggle` and the like), or the fragment is an address of a script's own pages (`#/portal/signup`); fragments neither covers are still reported.
 - **Fix:** Ensure `#anchor` links have a matching `id` attribute on the target element.
 
 #### links-onclick

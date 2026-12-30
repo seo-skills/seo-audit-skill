@@ -1715,9 +1715,11 @@ In a crawl, `redirect-broken`, `redirect-loop` and `redirect-type` are the only 
 #### redirect-type
 - **301 (permanent):** For pages that have moved permanently. Passes link equity.
 - **302 (temporary):** For temporary moves only, for the sign-in form in front of a page, and for a language chosen for the visitor (`/privacy/` to `/en-US/privacy/`): those pass. **Fix:** Use 301 for permanent redirects.
+- **Two kinds where 301 is no cure:** one version for a country or language sent to another (`/en-jp/shop` to `/en-eu/shop`), and an inner address sent to the home page. Both warn with advice of their own.
 - **In a crawl:** a hop from one linked form of the page to another form of the same page (`/a` to `/a/`, or one that only drops a tracking parameter) is skipped, as in `redirect-broken`: which form the crawl fetched first is its own choice. The redirect is reported on the pages that link `/a`, by `links-redirect-chains`. A hop that changes letter case is still judged, and so is the start URL's own hop: that form is the one you asked for.
 
 #### redirect-broken
+- **Not measured** when bot protection answered at the end of the redirects.
 - **What it checks:** The final status of a redirect chain with at least one redirect hop. A 4xx or 5xx at its end fails. A page reached without a redirect passes whatever its status, since an error page there is not a broken redirect. In a crawl, a hop from one linked form of the page to another form of the same page (`/a` to `/a/`) does not count as a redirect, except at the start URL. A single-page audit of an error page stops with exit code 2 (`http-error`) before rules run. Not measured when no redirect chain was recorded
 - **Fix:** Update or remove redirects whose target URL returns 4xx or 5xx errors.
 
@@ -1726,6 +1728,7 @@ In a crawl, `redirect-broken`, `redirect-loop` and `redirect-type` are the only 
 - **Fix:** Change the resource URLs to `https://`.
 
 #### redirect-case-normalization
+- **When the canonical's own spelling redirects here:** the canonical tag is wrong, not the redirect, and the message says so.
 - **What it checks:** The URL the server finally served, after redirects, against the page's canonical URL. A difference only in letter case warns. A requested case variant that 301s to the canonical form passes
 - **Fix:** Redirect every other casing of the URL to the canonical form with a 301.
 

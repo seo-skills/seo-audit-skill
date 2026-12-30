@@ -135,3 +135,17 @@ describe('schema-website-search', () => {
     }
   });
 });
+
+describe('schema-entity-id', () => {
+  it('says which node lacks the @id', async () => {
+    const own = { '@type': 'Organization', '@id': 'https://example.com/#organization', name: 'Acme', parentOrganization: { '@type': 'Organization', name: 'Acme Group' } };
+    const result = await run('schema-entity-id', doc(own));
+    expect(result.message).toBe('Organization in parentOrganization missing @id');
+    expect(result.details).toMatchObject({ missingNodes: [{ type: 'Organization', property: 'parentOrganization', name: 'Acme Group' }] });
+  });
+
+  it('gives advice for the types it found', async () => {
+    const result = await run('schema-entity-id', doc({ '@type': 'BreadcrumbList', '@id': '#breadcrumb' }));
+    expect(result.details?.recommendation).toContain('Give each BreadcrumbList one absolute @id');
+  });
+});

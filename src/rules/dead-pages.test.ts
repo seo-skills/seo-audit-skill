@@ -52,7 +52,7 @@ const CASES: Array<[string, Array<Partial<InboundEdge>>, string?]> = [
   ['crawl-isolated-url', []],
   ['crawl-pagination-isolated', []],
   ['content-title-pattern', [{}]],
-  ['content-thin-vs-site', [{}]],
+  ['content-thin-vs-site', [{}], DEAD_GUIDE],
 ];
 
 describe('rules that ask to improve a page', () => {
@@ -70,7 +70,7 @@ describe('rules that ask to improve a page', () => {
   });
 
   it('leave error pages out of what the site usually does', async () => {
-    const page = crawl(200, [{}]);
+    const page = crawl(200, [{}], {}, DEAD_GUIDE);
     const site = page.site!;
     // Six short 404s would halve the median, and make the short page look usual
     for (let n = 0; n < 6; n++) {

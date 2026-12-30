@@ -1,10 +1,10 @@
-import type { AuditContext, SiteContext } from '../../types.js';
+import type { AuditContext, SiteContext, SitePageInfo } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
-import { lowerCaseAddress, pathText } from '../url-text.js';
-import { noPageHere } from '../../site/groups.js';
+import { foldersOf } from './utils/sections.js';
+import { canonicalElsewhere, noPageHere } from '../../site/groups.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isVisitorUrl } from '../visitor-url.js';
-import { landingKey, redirectsTo } from '../../site/redirect-aliases.js';
+import { canonicalLanding, landingKey, redirectsTo } from '../../site/redirect-aliases.js';
 import { countWords, extractMainContent } from './utils/text-extractor.js';
 import { forwardsTo, textIsInScript } from './utils/unread-page.js';
 import { isHomepageUrl, isListingUrl, listsOtherPages, pageKindFrom, type PageKind } from './page-kind.js';
@@ -21,22 +21,12 @@ const MIN_CHILDREN = 3;
 /** This many links to pages under its own address say the same before the crawl reads them */
 const MIN_LISTED = 5;
 
-/** Contact, demo, sign-in and legal pages are as long as their form or their law needs */
+/** Contact, demo, sign-in and legal pages are as long as their form or their law needs, and an error page as its apology */
 const FORM_OR_LEGAL =
-  /^(?:contact(?:-us)?|contacto|contato|contatti|kontakt|iletisim|bize-ulasin|log-?in|sign-?(?:in|up)|register|(?:lost|forgot|reset)-?password|resend-?activation|terms|privacy|legal|cookies?|gdpr|imprint|impressum)(?:-|$)|(?:^|-)(?:demo|policy)(?:-|$)/i;
+  /^(?:contact(?:-us)?|contacto|contato|contatti|kontakt|iletisim|bize-ulasin|log-?in|sign-?(?:in|up)|register|(?:lost|forgot|reset)-?password|404|resend-?activation|terms|privacy|legal|cookies?|gdpr|imprint|impressum)(?:-|$)|(?:^|-)(?:demo|policy)(?:-|$)/i;
 
 /** `/auth/` is a sign-in form; `/docs/auth/` and `/auth-explained` may be texts about one */
 const SIGN_IN_FOLDER = /^auth$/;
-
-/** The folders of a URL, without a leading language code */
-function foldersOf(url: string): string[] {
-  try {
-    const folders = lowerCaseAddress(pathText(new URL(url))).split('/').filter(Boolean);
-    return /^[a-z]{2}(?:[-_][a-z]{2,4})?$/.test(folders[0] ?? '') ? folders.slice(1) : folders;
-  } catch {
-    return [];
-  }
-}
 
 /** The first folder a page sits in, or null for a page at the top level */
 function sectionOf(url: string): string | null {
@@ -50,10 +40,14 @@ const hostOf = (url: string): string => (URL.canParse(url) ? new URL(url).host :
 interface SiteLengths {
   /** Word counts by kind, by host and kind, and by host, kind and section */
   samples: Map<string, number[]>;
-  /** The median of each of those, worked out when a page first asks */
+  /** The same with the lists among them */
+  withLists: Map<string, number[]>;
+  /** The usual length of each group, worked out when a page first asks */
   medians: Map<string, number>;
   /** Crawled pages directly under each address */
   children: Map<string, number>;
+  /** Addresses with a later page of their own, `?page=2` or `/page/2`: lists, but for an article in parts */
+  series: Set<string>;
   /** Every host with a page that was counted */
   hosts: Set<string>;
 }
@@ -63,7 +57,25 @@ const lengthsCache = new WeakMap<NonNullable<SiteContext['pages']>, SiteLengths>
 
 /** A URL without its query and closing slash */
 const folderOf = (url: string): string => url.replace(/[?#].*$/, '').replace(/\/+$/, '');
+/** The address a later page of a series continues: `/blog/tools?page=2` and `/blog/tools/page/2` are `/blog/tools` */
+const seriesOf = (url: string): string => folderOf(url).replace(/\/page\/\d+$/i, '');
 const parentOf = (url: string): string => folderOf(url).replace(/\/[^/]*$/, '');
+
+/** What a search or a filter puts in the address */
+const SEARCH_PARAM = /^(?:q|s|query|search|searchtext|keywords?|filters?|sort|orderby|ara|arama|filtre(?:ler)?|suche)$/i;
+
+/**
+ * Whether an address is one more view of a list: the results of a search, a
+ * later page, a filter over a page the crawl has read without it. Hundreds of
+ * them would set the norm for the pages somebody wrote.
+ */
+function isListView(site: SiteContext, pages: NonNullable<SiteContext['pages']>, url: string): boolean {
+  if (isListingUrl(url) || pages.get(url)?.isPaginated) return true;
+  if (!URL.canParse(url)) return false;
+  const { search, searchParams } = new URL(url);
+  if (search === '') return false;
+  return [...searchParams.keys()].some((name) => SEARCH_PARAM.test(name)) || pages.has(site.normalize(url.replace(/[?#].*$/, '')));
+}
 
 /** Whether a page's own content, not its menus, links to several pages under its address */
 function listsItsChildren(context: AuditContext, url: string): boolean {
@@ -72,24 +84,50 @@ function listsItsChildren(context: AuditContext, url: string): boolean {
   return new Set(listed).size >= MIN_LISTED;
 }
 
+const withoutWww = (url: string): string => url.replace(/^https?:\/\/(?:www\.)?/i, '').replace(/\/$/, '');
+
+/**
+ * The other page a canonical names. One that differs in `www.` or `https:` alone
+ * and was not crawled is this page: its words are counted nowhere else.
+ */
+function copyOf(site: SiteContext, url: string): string | undefined {
+  const canonical = canonicalElsewhere(site, url);
+  if (canonical === undefined) return undefined;
+  const isSamePage = withoutWww(canonical) === withoutWww(url) && !site.pages?.has(canonicalLanding(site, canonical));
+  return isSamePage ? undefined : canonical;
+}
+
+/** Whether later pages of the series continue this address, and it is no article in parts */
+function isSeries({ series }: SiteLengths, info: SitePageInfo | undefined, url: string): boolean {
+  return series.has(folderOf(url)) && !info?.schemaNodes?.some(({ types }) => pageKindFrom(types, '') === 'article');
+}
+
 function lengthsOf(site: SiteContext, pages: NonNullable<SiteContext['pages']>): SiteLengths {
   const cached = lengthsCache.get(pages);
   if (cached) return cached;
-  const lengths: SiteLengths = { samples: new Map(), medians: new Map(), children: new Map(), hosts: new Set() };
+  const lengths: SiteLengths = { samples: new Map(), withLists: new Map(), medians: new Map(), children: new Map(), series: new Set(), hosts: new Set() };
   for (const [url, info] of pages) {
     const parent = parentOf(url);
     lengths.children.set(parent, (lengths.children.get(parent) ?? 0) + 1);
+    if (info.isPaginated) lengths.series.add(seriesOf(url));
+  }
+  for (const [url, info] of pages) {
     // The words of the page it leads to, counted there; an error page's are no page's length
     if (typeof info.wordCount !== 'number' || redirectsTo(site, url) !== undefined || noPageHere(site, url) !== undefined) continue;
+    // A copy that names another page is that page's words again
+    if (copyOf(site, url) !== undefined) continue;
     const kind = info.pageKind ?? 'other';
     const landed = landingKey(site, url);
     const section = sectionOf(landed);
     const host = hostOf(landed);
     lengths.hosts.add(host);
+    const isList = isListView(site, pages, url) || (lengths.children.get(folderOf(url)) ?? 0) >= MIN_CHILDREN || isSeries(lengths, info, url);
     for (const key of [kind, `${host} ${kind}`, ...(section === null ? [] : [`${host} ${kind} ${section}`])]) {
-      const sample = lengths.samples.get(key);
-      if (sample) sample.push(info.wordCount);
-      else lengths.samples.set(key, [info.wordCount]);
+      for (const group of isList ? [lengths.withLists] : [lengths.withLists, lengths.samples]) {
+        const sample = group.get(key);
+        if (sample) sample.push(info.wordCount);
+        else group.set(key, [info.wordCount]);
+      }
     }
   }
   lengthsCache.set(pages, lengths);
@@ -120,7 +158,9 @@ function median(values: number[]): number {
  * words is the outlier. A page is held to its own section where the crawl read
  * enough of it: a help article is not a short blog post, and a customer story
  * is not a guide. In a crawl of several hosts it is held to its own host.
- * Indexes, contact and demo pages and legal texts are not compared. The absolute word-count rule still applies on its own.
+ * Indexes, search results, contact and demo pages and legal texts are not
+ * compared, nor do long lists raise the median. The absolute word-count rule still
+ * applies on its own.
  */
 export const thinVsSiteRule = defineRule({
   id: 'content-thin-vs-site',
@@ -146,6 +186,11 @@ export const thinVsSiteRule = defineRule({
       return notMeasured('content-thin-vs-site', `Not compared: redirects to ${page}`, undefined, 'not-compared');
     }
 
+    const canonical = copyOf(site, context.url);
+    if (canonical !== undefined) {
+      return notMeasured('content-thin-vs-site', `Not compared: its canonical names ${canonical}`, undefined, 'not-compared');
+    }
+
     const target = forwardsTo(context);
     if (target !== null) {
       return notMeasured('content-thin-vs-site', `Not compared: forwards to ${target} at once`, undefined, 'not-compared');
@@ -159,17 +204,24 @@ export const thinVsSiteRule = defineRule({
     const kind: PageKind = own?.pageKind ?? pageKindFrom([], context.url);
     const words = own?.wordCount ?? countWords(extractMainContent(context.$));
 
-    const { samples, medians, children, hosts } = lengthsOf(site, pages);
+    const lengths = lengthsOf(site, pages);
+    const { samples, withLists, medians, children, hosts } = lengths;
     const medianOf = (group: string): number => {
       let middle = medians.get(group);
-      if (middle === undefined) medians.set(group, (middle = median(samples.get(group) ?? [])));
+      if (middle === undefined) {
+        // Long lists do not raise what is asked of a page, and leaving out short ones does not either
+        const written = samples.get(group) ?? [];
+        middle = median(withLists.get(group) ?? []);
+        if (written.length >= MIN_SAMPLE) middle = Math.min(middle, median(written));
+        medians.set(group, middle);
+      }
       return middle;
     };
     const landed = landingKey(site, key);
     const section = sectionOf(landed);
     const host = hostOf(landed);
     const wide = `${host} ${kind}`;
-    const inSection = section === null ? [] : (samples.get(`${wide} ${section}`) ?? []);
+    const inSection = section === null ? [] : (withLists.get(`${wide} ${section}`) ?? []);
     const ofKind = samples.get(wide) ?? [];
     // Held to its section only where that asks less than its host or the whole site does
     const bySection = inSection.length >= MIN_SAMPLE && medianOf(`${wide} ${section}`) < Math.max(medianOf(wide), medianOf(kind));
@@ -192,7 +244,7 @@ export const thinVsSiteRule = defineRule({
     }
 
     const finalUrl = finalUrlOf(context);
-    if (isListingUrl(finalUrl) || listsOtherPages(context.$, finalUrl) || (children.get(folderOf(key)) ?? 0) >= MIN_CHILDREN || listsItsChildren(context, finalUrl)) {
+    if (isListView(site, pages, key) || isListingUrl(finalUrl) || isSeries(lengths, own, key) || listsOtherPages(context.$, finalUrl) || (children.get(folderOf(key)) ?? 0) >= MIN_CHILDREN || listsItsChildren(context, finalUrl)) {
       return pass('content-thin-vs-site', 'A page that lists other pages is not compared with them', { kind, words });
     }
     const folders = foldersOf(finalUrl);
@@ -230,7 +282,8 @@ export const thinVsSiteRule = defineRule({
         ...(bySection && { section }),
         words,
         median: typical,
-        recommendation: `Bring this page toward the length of the other ${group}, about ${Math.round(typical)} words.`,
+        recommendation:
+          'Read the page as a visitor would: does it say what they came for? Add what is missing, or join it with a page that covers the subject. Length is no aim in itself: a page that answers in fewer words is fine.',
       }
     );
   },

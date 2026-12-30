@@ -432,6 +432,8 @@ export function imageAltOf($: CheerioAPI, $el: Cheerio<Element>): string {
 
 /** Whether a `#` link is a line of a table of contents ("Overview"): the only one of its list to lead to the top, among links to sections of the page */
 function opensContents($: CheerioAPI, element: Element): boolean {
+  // An item with a list of its own opens a menu
+  if ($(element).closest('li').find('ul, ol').length > 0) return false;
   const list = $(element).closest('ul, ol, nav');
   const hrefs = list.find('a[href]').toArray().map((el) => $(el).attr('href')!.trim());
   return hrefs.length > 2 && hrefs.every((href) => href.startsWith('#')) && hrefs.filter((href) => href === '#').length === 1;

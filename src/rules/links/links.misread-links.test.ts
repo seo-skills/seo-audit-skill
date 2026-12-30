@@ -52,6 +52,7 @@ describe('links-invalid: the first line of a table of contents', () => {
 
   it.each([
     ['a menu that a script opens', '<ul><li><a href="#">Shop</a></li><li><a href="/a">A</a></li><li><a href="/b">B</a></li></ul>'],
+    ['a menu of sections', '<ul><li><a href="#">Topics</a><ul><li><a href="#a">A</a></li><li><a href="#b">B</a></li></ul></li></ul>'],
     ['more than one', '<ul><li><a href="#">A</a></li><li><a href="#">B</a></li><li><a href="#b">C</a></li></ul>'],
   ])('still names %s', async (_, html) => {
     expect((await run(invalidLinksRule, page(html))).status).toBe('warn');

@@ -3418,7 +3418,9 @@ the reports finding by finding:
 - `links-external-valid` no longer counts a link as reachable when it ends at an
   error page that answers 200: such a link could not be verified, and one whose
   last address says "not found" is broken. `links-external-redirect` says when a
-  link that ends at a home page has probably lost its page.
+  link that ends at a home page, or at the section above it, may have lost its
+  page. It leaves a redirect that ends at a 404 to `links-external-valid`,
+  instead of advising to link to the address that is gone.
 - A link or image is no longer called broken because the DNS server of the
   machine running the audit failed. "Does not resolve" is said only when a DNS
   server answers that the name has no address; otherwise the link could not be
@@ -3427,8 +3429,9 @@ the reports finding by finding:
   the pages of the crawl, and name the page of the folder when no link leads to
   that one either.
 - `technical-404-page` asks once more when the first request got no answer.
-- `a11y-landmark-regions` asks a sign-in page for `<main>` only. A help page
-  such as `/help/account` is no longer taken for the visitor's own account.
+- `a11y-landmark-regions` asks a sign-in, registration or lost-password page for
+  `<main>` only. A help page such as `/help/account` is no longer taken for the
+  visitor's own account.
 - `a11y-skip-link` knows more German wordings, `social-profiles` leaves an
   author's `rel="me"` links to the author, and long alt texts are listed with
   their length.

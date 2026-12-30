@@ -3,7 +3,7 @@ import { inTemplate } from '../../crawler/image-source.js';
 import { withStreamedParts } from '../../pages/streamed.js';
 import { isInvisible, isOffPage } from './visible-text.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
-import { isSignInUrl } from '../visitor-url.js';
+import { isAccountFormUrl, isSignInUrl } from '../visitor-url.js';
 import { countedUnder, defineRule, pass, warn } from '../define-rule.js';
 
 interface LandmarkInfo {
@@ -65,8 +65,9 @@ export const landmarkRegionsRule = defineRule({
 
     const landmarks: Record<string, LandmarkInfo> = {};
     const missing: string[] = [];
-    // A sign-in page is often its form alone, without the site's menu, header and footer
-    const formAlone = isSignInUrl(finalUrlOf(context));
+    // A sign-in, registration or lost-password page is often its form alone, without the site's menu, header and footer
+    const url = finalUrlOf(context);
+    const formAlone = isSignInUrl(url) || (isAccountFormUrl(url) && $('form').length > 0);
     const warnings: string[] = [];
     let unlabelledNavs = 0;
 
@@ -151,7 +152,7 @@ export const landmarkRegionsRule = defineRule({
 
     // Determine result
     if (missing.length === 0 && warnings.length === 0) {
-      return pass('a11y-landmark-regions', formAlone && !(landmarks.navigation && landmarks.banner && landmarks.contentinfo) ? 'The sign-in page has <main>; a menu, a header and a footer are not asked of it' : 'All essential landmark regions present', {
+      return pass('a11y-landmark-regions', formAlone && !(landmarks.navigation && landmarks.banner && landmarks.contentinfo) ? 'The sign-in or account form page has <main>; a menu, a header and a footer are not asked of it' : 'All essential landmark regions present', {
         landmarks,
         recommendation: 'Consider adding role="search" to search forms',
       });

@@ -1,12 +1,12 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { countedUnder, defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { urlServiceFor } from '../../net/url-service.js';
 import { SINGLE_PAGE_BUDGET_MS, checkExternalLinks, externalTarget } from '../../site/external-links.js';
 import { finalUrlOf, stripUserinfo } from '../../crawler/url-filter.js';
 import { endsAtErrorPage } from '../../net/error-destination.js';
 import { agree, counted } from '../count.js';
 import { isSignInUrl } from '../visitor-url.js';
-import { endsAtHome } from './lost-page.js';
+import { endsAtHome, endsAtSection } from './lost-page.js';
 import { addsLanguage } from '../language-redirect.js';
 
 const ID = 'links-external-redirect';
@@ -133,6 +133,7 @@ export const externalRedirectRule = defineRule({
     let seeOther = 0;
     const toErrorPage: Array<{ url: string; finalUrl: string }> = [];
     const toLanguage: Array<{ url: string; finalUrl: string }> = [];
+    const toGonePage: Array<{ url: string; finalUrl: string; status: number }> = [];
     let notChecked = 0;
     for (const target of targets) {
       const info = check.results.get(target);
@@ -149,6 +150,8 @@ export const externalRedirectRule = defineRule({
         else if (to !== from && endsForThisVisit(from, to, finalUrlOf(context))) forThisVisit++;
         else if (to !== from && info.redirectStatus === SEE_OTHER) seeOther++;
         else if (to !== from && addsLanguage(from, to)) toLanguage.push({ url: from, finalUrl: to });
+        // The address it ends at is no better: `links-external-valid` lists the link as broken
+        else if (to !== from && info.verdict === 'broken') toGonePage.push({ url: from, finalUrl: to, status: info.status });
         else if (to !== from) redirecting.push({ url: from, finalUrl: to, status: info.status });
       } else notChecked++;
     }
@@ -162,6 +165,7 @@ export const externalRedirectRule = defineRule({
       ...(seeOther > 0 && { answeredSeeOther: seeOther }),
       ...(toErrorPage.length > 0 && { redirectedToErrorPage: toErrorPage.length, errorPageRedirects: toErrorPage.slice(0, LISTED) }),
       ...(toLanguage.length > 0 && { redirectedToLanguage: toLanguage.length, languageRedirects: toLanguage.slice(0, LISTED) }),
+      ...(toGonePage.length > 0 && { redirectedToGonePage: toGonePage.length, gonePageRedirects: toGonePage.slice(0, LISTED) }),
     };
 
     if (redirecting.length > 0) {
@@ -172,13 +176,23 @@ export const externalRedirectRule = defineRule({
         own === redirecting.length
           ? `${counted(own, 'link')} to this site under its other name (with or without www.)`
           : `${counted(redirecting.length, 'external link')}${own > 0 ? `, ${own} of them to this site under its other name,` : ''}`;
+      const atHome = redirecting.some(endsAtHome);
+      const atSection = redirecting.some(endsAtSection);
+      const advice = [
+        ...(atHome ? ['Where a link ends at a home page, the page it named is probably gone: find its new address or another source, or remove the link.'] : []),
+        ...(atSection ? ['Where a link ends at the section above it, the page it named may be gone: see whether the section still says what you link to.'] : []),
+        `Point each ${atHome || atSection ? 'other ' : ''}link at the URL it ends at, after checking that page is still the one you meant. Leave a partner or campaign link as it is: its address is what counts the visit.`,
+      ];
       return warn(ID, `${what} ${agree(redirecting.length, 'redirects', 'redirect')}; first, ${first.url} goes to ${first.finalUrl}`, {
         ...details,
         redirectCount: redirecting.length,
         ...(own > 0 && { toOwnOtherName: own }),
         redirects: redirecting.slice(0, LISTED),
-        recommendation: `${redirecting.some(endsAtHome) ? 'Where a link ends at a home page, the page it named is probably gone: find its new address or another source, or remove the link. ' : ''}Point each ${redirecting.some(endsAtHome) ? 'other ' : ''}link at the URL it ends at, after checking that page is still the one you meant. Leave a partner or campaign link as it is: its address is what counts the visit.`,
+        recommendation: advice.join(' '),
       });
+    }
+    if (toGonePage.length > 0) {
+      return countedUnder(ID, 'links-external-valid', `${counted(toGonePage.length, 'external link')} ${agree(toGonePage.length, 'redirects', 'redirect')} to a page that is gone; first, ${toGonePage[0].url}`, details);
     }
     if (checked === 0) {
       return notMeasured(ID, 'No external link was checked this run', details, 'could-not-verify');

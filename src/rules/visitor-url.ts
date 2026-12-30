@@ -64,6 +64,14 @@ export function isVisitorUrl(url: string): boolean {
   return last !== undefined && (SIGN_IN.test(last) || (OWN_PAGE.test(last) && !segments.slice(0, -1).some((segment) => HELP.test(segment))));
 }
 
+/** One path segment that names a form about an account, which stands alone as a sign-in form does */
+const ACCOUNT_FORM = /^(?:register|sign-?up|(?:lost|forgot|reset)-?password|resend-?activation)(?:\.\w{2,5})?$/i;
+
+/** Whether a URL ends on the form that opens an account or gets back into one: `/register`, `/lost-password` */
+export function isAccountFormUrl(url: string): boolean {
+  return isVisitorUrl(url) && ACCOUNT_FORM.test(segmentsOf(url).at(-1) ?? '');
+}
+
 /** Whether opening a URL does something instead of showing a page: `?add-to-cart=740`, `?share=mastodon` */
 export function isActionUrl(url: string): boolean {
   try {

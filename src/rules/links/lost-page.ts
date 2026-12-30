@@ -13,3 +13,11 @@ function movedToOwnHost(url: string, finalUrl: string): boolean {
 export function endsAtHome({ url, finalUrl }: { url: string; finalUrl: string }): boolean {
   return isHomepageUrl(finalUrl) && !isHomepageUrl(url) && !movedToOwnHost(url, finalUrl);
 }
+
+/** Whether an address redirects to a section above it on the same site: `/blog/some-article` to `/blog` */
+export function endsAtSection({ url, finalUrl }: { url: string; finalUrl: string }): boolean {
+  const [from, to] = [new URL(url), new URL(finalUrl)];
+  const host = ({ hostname }: URL) => hostname.replace(/^www\./, '');
+  const section = `${to.pathname.replace(/\/+$/, '')}/`;
+  return section !== '/' && host(from) === host(to) && from.pathname.replace(/\/+$/, '').startsWith(section);
+}

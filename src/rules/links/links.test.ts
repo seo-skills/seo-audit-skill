@@ -777,19 +777,21 @@ describe('links-external-redirect (advisory)', () => {
 
   it('lists redirecting links with their final URLs and names the first', async () => {
     const result = await run(
-      [external('https://old.test/a'), external('https://same.test/'), external('https://moved.test/b')],
+      [external('https://old.test/a'), external('https://same.test/'), external('https://moved.test/b'), external('https://gone.test/c')],
       checked(
         answer('https://old.test/a', 'https://new.test/a'),
         answer('https://same.test/'),
-        answer('https://moved.test/b', 'https://moved.test/b/', { status: 404, verdict: 'broken' })
+        answer('https://moved.test/b', 'https://moved.test/c/'),
+        answer('https://gone.test/c', 'https://gone.test/d', { status: 404, verdict: 'broken' })
       )
     );
     expect(result.status).toBe('warn');
     expect(result.message).toBe('2 external links redirect; first, https://old.test/a goes to https://new.test/a');
     expect(result.details?.redirects).toEqual([
       { url: 'https://old.test/a', finalUrl: 'https://new.test/a', status: 200 },
-      { url: 'https://moved.test/b', finalUrl: 'https://moved.test/b/', status: 404 },
+      { url: 'https://moved.test/b', finalUrl: 'https://moved.test/c/', status: 200 },
     ]);
+    expect(result.details?.gonePageRedirects).toEqual([{ url: 'https://gone.test/c', finalUrl: 'https://gone.test/d', status: 404 }]);
   });
 
   it('judges an answer from the link cache like a live one', async () => {

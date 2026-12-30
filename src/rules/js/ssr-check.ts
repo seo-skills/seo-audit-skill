@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { ENOUGH_TEXT, shellSigns, THIN_TEXT } from '../../pages/script-shell.js';
-import { refreshTarget, renderedAnotherPage } from './utils/refresh-page.js';
+import { protectionAnswered, refreshTarget, renderedAnotherPage } from './utils/refresh-page.js';
 import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
 
 /**
@@ -26,7 +26,13 @@ export const ssrCheckRule = defineRule({
   run: async (context: AuditContext) => {
     const { $ } = context;
 
-    const { bodyTextLength, emptyRoot: rootSelector, noscriptMessage, runsScripts } = shellSigns($);
+    const blocked = protectionAnswered('js-ssr-check', context);
+    if (blocked) return blocked;
+
+    const { bodyTextLength, emptyRoot, noscriptMessage, runsScripts } = shellSigns($);
+    // A short page has a main with a line of text and links to go on; a shell has neither
+    const isShortPage = emptyRoot !== null && $(emptyRoot).find('main').text().trim() !== '' && $(emptyRoot).find('a[href]').length > 0;
+    const rootSelector = isShortPage ? null : emptyRoot;
     const hasEmptyRoot = rootSelector !== null;
     const hasJsRequiredNoscript = noscriptMessage !== null;
 
@@ -45,7 +51,9 @@ export const ssrCheckRule = defineRule({
     if (bodyTextLength < 200 && hasEmptyRoot) {
       return fail(
         'js-ssr-check',
-        'Page appears to be client-side rendered only: empty root element with minimal HTML content',
+        $('[data-server-rendered]').length > 0 && $('h1').text().trim() !== ''
+          ? "The server sends the page's frame and heading, but not its content: a script loads that in the browser"
+          : 'Page appears to be client-side rendered only: empty root element with minimal HTML content',
         {
           ...details,
           ...(noscriptMessage ? { noscriptMessage } : {}),

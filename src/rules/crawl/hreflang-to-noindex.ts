@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { lookupPage, resolveHreflangOut } from './site-page-utils.js';
 import { counted } from '../count.js';
+import { pageOutcome } from '../../site/groups.js';
 
 export const hreflangToNoindexRule = defineRule({
   id: 'crawl-hreflang-to-noindex',
@@ -34,7 +35,8 @@ export const hreflangToNoindexRule = defineRule({
         continue;
       }
       const target = lookupPage(site, targetUrl);
-      if (!target) {
+      // The noindex of an error page, or of the page bot protection sends, is not the target's own
+      if (!target || pageOutcome(target) !== 'ok') {
         unknown++;
         continue;
       }
@@ -71,7 +73,7 @@ export const hreflangToNoindexRule = defineRule({
     if (unknown + self === annotations.length) {
       return notMeasured(
         'crawl-hreflang-to-noindex',
-        'None of the other hreflang targets were crawled, so their robots state is unknown',
+        'None of the other hreflang targets were read (not crawled, or no page came back), so whether they are noindex is unknown',
         { hreflangCount: annotations.length, targetsCrawled: self }
       );
     }

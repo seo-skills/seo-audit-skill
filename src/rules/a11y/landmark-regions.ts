@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { countedUnder, defineRule, pass, warn } from '../define-rule.js';
 
 interface LandmarkInfo {
   /** Landmark type */
@@ -10,6 +10,29 @@ interface LandmarkInfo {
   hasLabel?: boolean;
 }
 
+/** Where a <header> or <footer> stops being the page's (HTML Accessibility API Mappings) */
+const SECTIONING =
+  'main, article, aside, nav, section, [role="main"], [role="article"], [role="complementary"], [role="navigation"], [role="region"]';
+
+const PAGE_REGIONS = [
+  { type: 'banner', tag: 'header', role: 'banner', name: 'banner/header' },
+  { type: 'contentinfo', tag: 'footer', role: 'contentinfo', name: 'contentinfo/footer' },
+] as const;
+
+/** `<main>`, or `<div role="main">` */
+function describe(element: ReturnType<AuditContext['$']>): string {
+  const role = element.attr('role');
+  return `<${element.prop('tagName')?.toLowerCase()}${role ? ` role="${role}"` : ''}>`;
+}
+
+/** The navigation before the content, which is the site's top bar where no `<header>` is around it */
+function topBar($: AuditContext['$']): string {
+  const nav = $('nav, [role="navigation"]').first();
+  if (nav.length === 0 || nav.closest('main, [role="main"], footer').length > 0) return '';
+  const name = nav.attr('id') ? `id="${nav.attr('id')}"` : nav.attr('class')?.trim() ? `class="${nav.attr('class')!.trim().split(/\s+/)[0]}"` : '';
+  return name ? ` (<${nav.prop('tagName')?.toLowerCase()} ${name}>)` : '';
+}
+
 /**
  * Rule: Landmark Regions
  *
@@ -18,8 +41,8 @@ interface LandmarkInfo {
  * Essential landmarks:
  * - <main> or role="main" - Primary content
  * - <nav> or role="navigation" - Navigation
- * - <header> or role="banner" - Page header (when direct child of body)
- * - <footer> or role="contentinfo" - Page footer (when direct child of body)
+ * - <header> or role="banner" - Page header (outside main, article, aside, nav and section)
+ * - <footer> or role="contentinfo" - Page footer (outside main, article, aside, nav and section)
  *
  * Additional landmarks:
  * - <aside> or role="complementary" - Related content
@@ -38,6 +61,7 @@ export const landmarkRegionsRule = defineRule({
     const landmarks: Record<string, LandmarkInfo> = {};
     const missing: string[] = [];
     const warnings: string[] = [];
+    let unlabelledNavs = 0;
 
     // Check for main landmark
     const mainElements = $('main, [role="main"]');
@@ -69,39 +93,34 @@ export const landmarkRegionsRule = defineRule({
             labelled++;
           }
         });
-        if (labelled < navElements.length) {
+        unlabelledNavs = navElements.length - labelled;
+        if (unlabelledNavs > 0) {
           warnings.push(
-            `${navElements.length} nav landmarks found; ${navElements.length - labelled} lack labels`
+            `${navElements.length} nav landmarks found; ${unlabelledNavs} lack labels`
           );
         }
       }
     }
 
-    // Check for header/banner (only counts if direct child of body or not inside article/section)
-    const headerElements = $('body > header, [role="banner"]');
-    if (headerElements.length === 0) {
-      // Check for header not directly under body
-      const anyHeader = $('header').length;
-      if (anyHeader > 0) {
-        landmarks.banner = { type: 'banner', count: anyHeader };
-      } else {
-        missing.push('banner/header');
+    // A <header> or <footer> inside one of these belongs to that part, not to the page
+    const misplaced: string[] = [];
+    /** Which of the two are the page's own put in the wrong place, and whether a <header> found is the content's */
+    const toMove: string[] = [];
+    let contentHeader = false;
+    for (const { type, tag, role, name } of PAGE_REGIONS) {
+      const own = $(`${tag}:not([role]), [role="${role}"]`).filter((_, el) => $(el).attr('role') !== undefined || $(el).parents(SECTIONING).length === 0);
+      if (own.length > 0) {
+        landmarks[type] = { type, count: own.length };
+        continue;
       }
-    } else {
-      landmarks.banner = { type: 'banner', count: headerElements.length };
-    }
-
-    // Check for footer/contentinfo
-    const footerElements = $('body > footer, [role="contentinfo"]');
-    if (footerElements.length === 0) {
-      const anyFooter = $('footer').length;
-      if (anyFooter > 0) {
-        landmarks.contentinfo = { type: 'contentinfo', count: anyFooter };
-      } else {
-        missing.push('contentinfo/footer');
-      }
-    } else {
-      landmarks.contentinfo = { type: 'contentinfo', count: footerElements.length };
+      missing.push(name);
+      const inside = $(`${tag}:not([role])`).first().closest(SECTIONING);
+      if (inside.length === 0) continue;
+      misplaced.push(`the <${tag}> is inside ${describe(inside)}, so it is not the page's own`);
+      // The heading of the text is where it belongs: it is the site's bar that lacks an element
+      const isContent = inside.is('article') || $(`${tag}:not([role])`).first().find('h1').length > 0;
+      if (!isContent) toMove.push(tag);
+      else if (tag === 'header') contentHeader = true;
     }
 
     // Check for complementary (aside) - optional
@@ -117,13 +136,22 @@ export const landmarkRegionsRule = defineRule({
     }
 
     // Determine result
-    const landmarkCount = Object.keys(landmarks).length;
-
     if (missing.length === 0 && warnings.length === 0) {
       return pass('a11y-landmark-regions', 'All essential landmark regions present', {
         landmarks,
         recommendation: 'Consider adding role="search" to search forms',
       });
+    }
+
+    // The number of <main> elements is a11y-main-landmark's; it alone costs nothing here
+    const mainOnly = [...missing, ...warnings].every((problem) => /^(?:main$|Multiple <main>)/.test(problem));
+    if (mainOnly) {
+      return countedUnder(
+        'a11y-landmark-regions',
+        'a11y-main-landmark',
+        missing.length > 0 ? 'Missing essential landmark: <main>' : 'More than one <main> landmark',
+        { missing, landmarks, warnings }
+      );
     }
 
     if (missing.includes('main')) {
@@ -145,6 +173,7 @@ export const landmarkRegionsRule = defineRule({
     // warn comes from the landmark warnings, which the message must name.
     const problems = [
       ...(missing.length > 0 ? [`missing: ${missing.join(', ')}`] : []),
+      ...misplaced,
       ...warnings,
     ];
     return warn(
@@ -154,7 +183,13 @@ export const landmarkRegionsRule = defineRule({
         missing,
         landmarks,
         warnings,
-        recommendation: 'Add landmark regions for better screen reader navigation',
+        recommendation: [
+          ...(missing.length > toMove.length + Number(contentHeader) ? ['Add landmark regions for better screen reader navigation'] : []),
+          ...(toMove.length > 0 ? [`Move the page's ${toMove.join(' and ')} out of the element ${toMove.length > 1 ? 'they are' : 'it is'} in, beside <main>`] : []),
+          ...(contentHeader ? [`Leave the content's own <header> where it is, and put the site's top bar${topBar($)} in a <header> beside <main>`] : []),
+          ...(unlabelledNavs > 0 ? ['Give each <nav> its own aria-label, so a screen reader can tell them apart'] : []),
+          ...(mainElements.length > 1 ? ['Keep one <main> element'] : []),
+        ].join('. '),
       }
     );
   },

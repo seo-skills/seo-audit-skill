@@ -1,122 +1,147 @@
-import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import type { AuditContext, RuleOptionValues } from '../../types.js';
+import { countedUnder, defineRule, pass, warn, fail, readRuleOptions } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { certificateName, dateOf, daysOrHours, outsideItsDates } from '../../net/tls.js';
+import { certificateFor } from './tls-reading.js';
+import { notToldFromLoopback } from '../loopback.js';
 
-// Threshold constants (in seconds)
-const ONE_DAY = 86400;
-const ONE_YEAR = 31536000;
+const DAY = 86_400_000;
 
 /**
- * Parse the max-age value from an HSTS header string.
+ * When a certificate counts as about to expire: the time left is under a share
+ * of its own lifetime, and under a number of days.
+ *
+ * A certificate that renews itself must never be flagged while its renewal is
+ * on schedule, and one renewed by hand needs days, not hours, of notice. A
+ * fixed number of days cannot do both, because lifetimes run from 6 days to
+ * 398:
+ *
+ * | Lifetime                         | Renews with | Warns under | Fails under |
+ * |----------------------------------|-------------|-------------|-------------|
+ * | 398 days (bought, often by hand) | -           | 14 days     | 2 days      |
+ * | 90 days (Let's Encrypt)          | 30 days     | 14 days     | 2 days      |
+ * | 45 days                          | 15 days     | 7.5 days    | 1.5 days    |
+ * | 30 days (some CDNs)              | 7 days      | 5 days      | 1 day       |
+ * | 14 days (some CDNs)              | 3 days      | 2.3 days    | 11 hours    |
+ * | 6 days (short-lived)             | 3 days      | 1 day       | 5 hours     |
+ *
+ * Let's Encrypt asks for renewal with a third of the lifetime left, and half
+ * under 10 days (https://letsencrypt.org/docs/integration-guide/). The latest
+ * published schedule we found is Cloudflare's 3 of 14 days, about a fifth
+ * (https://developers.cloudflare.com/ssl/reference/certificate-validity-periods/).
+ * Under a sixth, then, a renewal was missed. Under a thirtieth, little time is
+ * left for a retry or for a person to notice.
  */
-function parseHstsMaxAge(hstsHeader: string): number | null {
-  const match = hstsHeader.match(/max-age=(\d+)/i);
-  if (match) {
-    const parsed = parseInt(match[1], 10);
-    return isNaN(parsed) ? null : parsed;
-  }
-  return null;
-}
+const WARN_SHARE = 1 / 6;
+const FAIL_SHARE = 1 / 30;
+const WARN_DAYS = 14;
+const FAIL_DAYS = 2;
+
+/** Alternative names kept in the details; a CDN's certificate can list hundreds */
+const MAX_NAMES = 10;
+
+const oneDecimal = (value: number) => Math.round(value * 10) / 10;
 
 /**
- * Rule: SSL Certificate Expiry Proxy Check
+ * Rule: the certificate of the host that served the page is valid, and is not
+ * about to expire.
  *
- * Evaluates SSL/TLS health through proxy indicators since direct certificate
- * inspection is not available from HTTP response data alone. Uses HSTS max-age
- * as a proxy signal: a short HSTS max-age may indicate a site not confident in
- * its certificate longevity, while a properly configured HSTS with a long max-age
- * suggests a well-maintained SSL setup.
- *
- * HTTPS without HSTS means browsers can be downgraded to HTTP via MITM attacks.
+ * It reads the certificate itself (`context.tls`, one handshake per host). A
+ * browser shows a full-page warning in place of the site from the minute the
+ * certificate expires, and crawlers stop fetching it.
  */
 export const sslExpiryRule = defineRule({
   id: 'security-ssl-expiry',
   name: 'SSL Certificate Health',
-  description: 'Checks SSL health indicators via HSTS max-age as a proxy for certificate maintenance',
+  description: "Checks that the site's TLS certificate is valid, trusted and not about to expire",
   category: 'security',
   weight: 8,
-  run: (context: AuditContext) => {
-    const { headers, url } = context;
-
-    // Check if the page is served over HTTPS
-    if (!url.startsWith('https://')) {
-      return fail(
-        'security-ssl-expiry',
-        'Page is served over HTTP; no SSL certificate in use',
-        {
-          isHttps: false,
-          recommendation: 'Install an SSL certificate and serve the site over HTTPS',
-        }
-      );
+  options: {
+    warn_days: {
+      type: 'number',
+      default: WARN_DAYS,
+      min: 0,
+      max: 398,
+      description: 'Warn when fewer days than this are left, or a sixth of the certificate lifetime if that is less',
+    },
+    fail_days: {
+      type: 'number',
+      default: FAIL_DAYS,
+      min: 0,
+      max: 398,
+      description: 'Fail when fewer days than this are left, or a thirtieth of the certificate lifetime if that is less',
+    },
+  },
+  run: (context: AuditContext, options?: RuleOptionValues) => {
+    const id = 'security-ssl-expiry';
+    // The certificate is the one of the host that served the page
+    if (!finalUrlOf(context).startsWith('https://')) {
+      const local = notToldFromLoopback(id, context, 'it cannot show the certificate of the live site');
+      if (local) return local;
+      // One fault, one charge: security-https fails this page
+      return countedUnder(id, 'security-https', 'Page is served without HTTPS, so there is no certificate to check', {
+        isHttps: false,
+        recommendation: 'Serve the page over HTTPS; security-https reports it',
+      });
     }
 
-    // Check for HSTS header
-    const hstsHeader = headers['strict-transport-security'] || '';
+    const certificate = certificateFor(id, context);
+    if ('ruleId' in certificate) return certificate;
 
-    if (!hstsHeader) {
-      return warn(
-        'security-ssl-expiry',
-        'HTTPS is enabled but no Strict-Transport-Security header found; browsers can be downgraded to HTTP',
-        {
-          isHttps: true,
-          hasHsts: false,
-          recommendation: 'Add Strict-Transport-Security header with max-age of at least 1 year (31536000 seconds)',
-        }
-      );
+    const opts = readRuleOptions(sslExpiryRule, options);
+    const { host, checkedAt, validFrom, validTo, altNames, untrusted } = certificate;
+    const lifetime = validTo - validFrom;
+    const left = validTo - checkedAt;
+    const warnUnder = Math.min(lifetime * WARN_SHARE, (opts.warn_days as number) * DAY);
+    const failUnder = Math.min(lifetime * FAIL_SHARE, (opts.fail_days as number) * DAY);
+
+    const { organization, name } = certificate.issuer;
+    const details = {
+      isHttps: true,
+      host,
+      daysLeft: oneDecimal(left / DAY),
+      expires: new Date(validTo).toISOString(),
+      validFrom: new Date(validFrom).toISOString(),
+      lifetimeDays: oneDecimal(lifetime / DAY),
+      issuer: [organization, name].filter(Boolean).join(', ') || null,
+      subject: certificate.subject,
+      altNames: altNames.slice(0, MAX_NAMES),
+      altNameCount: altNames.length,
+      warnUnderDays: oneDecimal(warnUnder / DAY),
+      failUnderDays: oneDecimal(failUnder / DAY),
+      ...(untrusted && { untrusted }),
+    };
+    const which = certificateName(certificate);
+
+    const outside = outsideItsDates(certificate);
+    if (outside) {
+      return fail(id, `${outside.message}; browsers refuse the site`, {
+        ...details,
+        recommendation:
+          outside.kind === 'expired'
+            ? 'Renew the certificate now and load the new one on every server that answers for this host'
+            : 'Serve a certificate that is already valid, or check the clock of the server that issued it',
+      });
+    }
+    // Only a run that was told not to verify, or a stored crawl, gets here
+    // with a page: any other fetch would have been refused
+    if (untrusted) {
+      return fail(id, `${which} is not trusted for this host (${untrusted}); browsers refuse the site`, {
+        ...details,
+        recommendation: 'Serve a certificate from a public authority that names this host, with its intermediate certificates',
+      });
     }
 
-    const maxAge = parseHstsMaxAge(hstsHeader);
-
-    if (maxAge === null) {
-      return warn(
-        'security-ssl-expiry',
-        'HSTS header present but max-age is missing or invalid',
-        {
-          isHttps: true,
-          hasHsts: true,
-          hstsHeader,
-          recommendation: 'Set a valid max-age directive in the Strict-Transport-Security header',
-        }
-      );
+    const remaining = `expires in ${daysOrHours(left)}, on ${dateOf(validTo)}`;
+    if (left < failUnder) {
+      return fail(id, `${which} ${remaining}`, { ...details, recommendation: 'Renew the certificate now' });
     }
-
-    if (maxAge < ONE_DAY) {
-      return warn(
-        'security-ssl-expiry',
-        `HSTS max-age is very short (${maxAge} seconds / ${(maxAge / 3600).toFixed(1)} hours); this provides minimal protection`,
-        {
-          isHttps: true,
-          hasHsts: true,
-          maxAge,
-          maxAgeHours: Math.round(maxAge / 3600),
-          recommendation: 'Increase HSTS max-age to at least 1 year (31536000 seconds) for proper browser enforcement',
-        }
-      );
+    if (left < warnUnder) {
+      return warn(id, `${which} ${remaining}`, {
+        ...details,
+        recommendation: 'Renew the certificate; if it renews automatically, find out why the last renewal did not happen',
+      });
     }
-
-    if (maxAge >= ONE_YEAR) {
-      return pass(
-        'security-ssl-expiry',
-        `SSL health indicators are good: HSTS max-age is ${(maxAge / 86400).toFixed(0)} days`,
-        {
-          isHttps: true,
-          hasHsts: true,
-          maxAge,
-          maxAgeDays: Math.round(maxAge / 86400),
-        }
-      );
-    }
-
-    // Between 1 day and 1 year
-    return warn(
-      'security-ssl-expiry',
-      `HSTS max-age is ${(maxAge / 86400).toFixed(0)} days; recommended minimum is 1 year (365 days)`,
-      {
-        isHttps: true,
-        hasHsts: true,
-        maxAge,
-        maxAgeDays: Math.round(maxAge / 86400),
-        recommendation: 'Increase HSTS max-age to at least 31536000 seconds (1 year)',
-      }
-    );
+    return pass(id, `${which} ${remaining}`, details);
   },
 });

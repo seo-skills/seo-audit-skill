@@ -214,7 +214,7 @@ describe('refresh and the serial high-water mark', () => {
 describe('the background refresh', () => {
   function fakeSpawn() {
     const calls: string[][] = [];
-    const spawnFn = ((cmd: string, args: string[]) => {
+    const spawnFn = ((_cmd: string, args: string[]) => {
       calls.push(args);
       const child = new EventEmitter() as EventEmitter & { unref(): void };
       child.unref = () => {};
@@ -241,7 +241,7 @@ describe('the background refresh', () => {
 
   it('never runs under CI or an opt-out', () => {
     const { calls, spawnFn } = fakeSpawn();
-    for (const extra of [{ CI: 'true' }, { SEOMATOR_NO_UPDATE_CHECK: '1' }, { NO_UPDATE_NOTIFIER: 'yes' }, { DO_NOT_TRACK: '1' }]) {
+    for (const extra of [{ CI: 'true' }, { SEOMATOR_NO_UPDATE_CHECK: '1' }, { NO_UPDATE_NOTIFIER: 'yes' }, { DO_NOT_TRACK: '1' }, { SEOMATOR_REPLAY: 'playback' }]) {
       expect(startBackgroundRefresh(runEnv(extra), Date.now(), spawnFn, '/x/cli.js')).toBe(false);
     }
     expect(calls).toHaveLength(0);
@@ -315,11 +315,11 @@ describe('the notice', () => {
     expect(lines).toEqual([DISCLOSURE]);
 
     const live = openChannel(runEnv());
-    writeCache(live.namespace, { ...readCache(live.namespace), latest: { version: '9.0.0', released: '2026-11-20', withdrawn: [] } });
+    writeCache(live.namespace, { ...readCache(live.namespace), latest: { version: '99.0.0', released: '2026-11-20', withdrawn: [] } });
     emitNotice('audit', runEnv(), now, write, where());
     emitNotice('audit', runEnv(), new Date(now.getTime() + 60_000), write, where());
     expect(lines).toHaveLength(2);
-    expect(lines[1]).toMatch(/^SEOmator 9.0.0 is out/);
+    expect(lines[1]).toMatch(/^SEOmator 99\.0\.0 is out/);
 
     emitNotice('audit', runEnv(), new Date(now.getTime() + 25 * 3600_000), write, where());
     expect(lines).toHaveLength(3);

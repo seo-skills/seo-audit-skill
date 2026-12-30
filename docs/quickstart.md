@@ -4,7 +4,7 @@
 
 In this tutorial you install SEOmator, audit one web page, read the report, and
 then compare two audits of the same site. SEOmator checks a page against
-**398 rules** across **20 categories** and gives it a score out of 100.
+**418 rules** across **20 categories** and gives it a score out of 100.
 
 You will audit https://example.com, a public page reserved for documentation
 examples. When you are done, swap in the URL of your own site.
@@ -13,7 +13,10 @@ It takes about five minutes.
 
 ## What you'll need
 
-- Node.js 20.18.1 or later. Check with `node --version`.
+- Node.js 20.18.1 or later. Check with `node --version`. On Node.js 20 npm
+  compiles the SQLite module, which needs Python and a C++ compiler; from
+  Node.js 22 it downloads a ready-made build. Without the module audits run and
+  print their report, and are not stored.
 - npm, which comes with Node.js.
 - An internet connection.
 - Google Chrome, Chromium or Microsoft Edge, if you want Core Web Vitals
@@ -39,7 +42,7 @@ seomator --version
 ```
 
 ```
-8.1.1
+9.0.0
 ```
 
 Then check your setup:
@@ -57,7 +60,7 @@ Checking system setup...
   ✓ Chrome/Chromium: Browser found (Google Chrome 158.0.8127.36)
   ...
 
-All 7 checks passed. Ready to audit!
+All 10 checks passed. Ready to audit!
 ```
 
 Your versions will differ. If the `Chrome/Chromium` line is a warning, carry
@@ -78,7 +81,7 @@ audit: those checks are then reported as not measured, and the report says
 how many of them a render would add.
 
 SEOmator prints a banner, then one line per category as each finishes. The
-audit takes five to ten seconds. You will see output like this (trimmed):
+audit takes about five to ten seconds. You will see output like this (trimmed):
 
 ```
  ███████╗███████╗ ██████╗ ███╗   ███╗ █████╗ ████████╗ ██████╗ ██████╗
@@ -88,31 +91,31 @@ audit takes five to ten seconds. You will see output like this (trimmed):
  ███████║███████╗╚██████╔╝██║ ╚═╝ ██║██║  ██║   ██║   ╚██████╔╝██║  ██║
  ╚══════╝╚══════╝ ╚═════╝ ╚═╝     ╚═╝╚═╝  ╚═╝   ╚═╝    ╚═════╝ ╚═╝  ╚═╝
 
-  v8.1.1  •  https://seomator.com
+  v9.0.0  •  https://seomator.com
 ──────────────────────────────────────────────────
 Config: (none, using defaults)
 Auditing: example.com
 
 
-  ✗ Core                  75 16 passed, 3 warnings, 4 failed, 4 not measured
-  ✗ Technical SEO         93 12 passed, 2 warnings, 4 failed, 1 not measured
-  ⚠ Performance           99 25 passed, 1 warnings, 3 not measured
-  ⚠ Links                 98 17 passed, 2 warnings, 8 not measured
+  ✗ Core                  74 13 passed, 3 failed, 9 not measured
+  ✗ Technical SEO         94 12 passed, 1 warnings, 4 failed, 2 not measured
+  ⚠ Performance           99 24 passed, 1 warnings, 3 not measured
+  ⚠ Links                 98 17 passed, 2 warnings, 11 not measured
   ...
-  ✗ AI/GEO Readiness      45 5 passed, 4 warnings, 2 failed, 2 not measured
+  ✗ AI/GEO Readiness      45 4 passed, 4 warnings, 2 failed, 2 not measured
 
-✓ Audited 1 page in 5.2s
-  Saved as 2026-11-18-140ca2 — compare with: seomator compare example.com
+✓ Audited 1 page in 3.9s
+  Saved as 2026-12-25-05a700 — compare with: seomator compare example.com
 
 ──────────────────────────────────────────────────
 SEOMATOR REPORT
-example.com • 1 page • 84/100 (B)
+example.com • 1 page • 88/100 (B)
 ──────────────────────────────────────────────────
 
-Health Score: 84/100 (B)
+Health Score: 88/100 (B)
 ```
 
-That is your first result: example.com scores 84 out of 100, a B. Your numbers
+That is your first result: example.com scores 88 out of 100, a B. Your numbers
 may differ, because some checks time the page on every run and the page itself
 can change.
 
@@ -144,17 +147,17 @@ exits with `2`.
 ```
 Category Breakdown:
 --------------------------------------------------
-Social               ██░░░░░░░░ 19%
-  Passed: 0 | Warnings: 3 | Failed: 5 | Not measured: 5
+Social               ██░░░░░░░░ 17%
+  Passed: 0 | Warnings: 1 | Failed: 2 | Not measured: 11
 AI/GEO Readiness     █████░░░░░ 45%
-  Passed: 5 | Warnings: 4 | Failed: 2 | Not measured: 2
-Security             ███████░░░ 71%
-  Passed: 14 | Warnings: 5 | Failed: 5 | Not measured: 2
+  Passed: 4 | Warnings: 4 | Failed: 2 | Not measured: 2
+Core                 ███████░░░ 74%
+  Passed: 13 | Failed: 3 | Not measured: 9
 ...
 HTML Validation      ██████████ 100%
   Passed: 11
 
-Total: 261 passed, 30 warnings, 28 errors, 67 not measured
+Total: 249 passed, 20 warnings, 19 errors, 92 not measured
 ```
 
 Social scores lowest because example.com has no Open Graph or Twitter Card
@@ -167,19 +170,24 @@ grouped by category. The categories with the most failures come first
 ```
 ISSUES
 
-Security (5 errors, 5 warnings, 2 not measured)
-  security-https-redirect HTTP to HTTPS Redirect (error)
-    ✗ security-https-redirect: HTTP version is accessible without redirecting to HTTPS
-      → /
-...
-Core (4 errors, 3 warnings, 4 not measured)
+Core (3 errors, 1 advisory, 9 not measured)
   core-description-present Meta Description Present (error)
     ✗ core-description-present: No <meta name="description"> tag found in the document
+      → /
+...
+  core-title-length Title Tag Length (warning) [advisory: not scored]
+    ⚠ core-title-length: Title has 2 words ("Example Domain"): a one- or two-word title rarely says what this page is about
       → /
 ...
   core-title-unique Title Uniqueness (not measured)
     – core-title-unique: Title uniqueness needs other pages to compare against - run with --crawl
       → /
+...
+Security (2 errors, 4 warnings, 2 advisory, 3 not measured)
+  security-https-redirect HTTP to HTTPS Redirect (error)
+    ✗ security-https-redirect: HTTP version is accessible without redirecting to HTTPS
+      → /
+...
 ```
 
 Each issue shows the rule ID (`security-https-redirect`), the rule name, and
@@ -187,9 +195,10 @@ its result: `error` for a failed check, `warning` for one that needs attention,
 or `not measured`. The next line says what was found, and the `→` line names
 the page.
 
-Some issues come from advisory rules: new checks that are reported but not
-counted in the score yet. `seomator explain <rule-id>` says whether a rule is
-one.
+Some issues come from advisory rules, marked `[advisory: not scored]`: new
+checks that are reported but not counted in the score yet, and a few notes that
+are never counted.
+`seomator explain <rule-id>` says whether a rule is one, and which kind.
 
 **Checks marked "not measured".** Lines that start with `–` are checks that
 took no reading on this run. They do not count toward the score. The message
@@ -212,10 +221,10 @@ seomator compare example.com
 
 ```
 Comparing example.com
-  previous  2026-11-18-140ca2  2026-11-18 10:26  score 87
-  current   2026-11-18-c56324  2026-11-18 10:28  score 87
+  previous  2026-12-25-05a700  2026-12-25 10:26  score 88
+  current   2026-12-25-5fd169  2026-12-25 10:28  score 88
 
-  Overall  87 → 87  = 0
+  Overall  88 → 88  = 0
 
   No category scores changed.
 
@@ -224,7 +233,7 @@ Comparing example.com
 
 Nothing changed between these two runs. Yours may show a small change even
 though the page is the same, because some checks time the page on every run.
-`cwv-ttfb` times the server's first response: if it was under 800 ms on the
+`cwv-ttfb` times the server's first response: if it was 800 ms or less on the
 first run and between 800 and 1800 ms on the second, the rule is listed under
 `Regressed` as `pass → warn`.
 

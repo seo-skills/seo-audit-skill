@@ -3,7 +3,7 @@
  * alternate URL patterns.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { createTestContext, createTestSite, type TestPage } from './test-context.js';
+import { createTestContext, createTestSite, type TestPage } from '../testing/test-context.js';
 import { scanSource } from './htmlval/source-scanner.js';
 import { bodyStructureRule } from './htmlval/body-structure.js';
 import { indexableNotInSitemapRule } from './crawl/indexable-not-in-sitemap.js';

@@ -1,64 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
-
-/**
- * Parse Disallow paths from robots.txt content.
- * Returns an array of disallowed path prefixes.
- */
-function parseDisallowPaths(robotsTxtContent: string): string[] {
-  const paths: string[] = [];
-  const lines = robotsTxtContent.split('\n');
-  let inUserAgentAll = false;
-
-  for (const line of lines) {
-    const trimmed = line.trim();
-
-    // Track User-agent sections
-    if (/^user-agent:\s*\*/i.test(trimmed)) {
-      inUserAgentAll = true;
-      continue;
-    }
-    if (/^user-agent:/i.test(trimmed)) {
-      inUserAgentAll = false;
-      continue;
-    }
-
-    // Collect Disallow paths from the wildcard user-agent section
-    if (inUserAgentAll && /^disallow:\s*/i.test(trimmed)) {
-      const path = trimmed.replace(/^disallow:\s*/i, '').trim();
-      if (path) {
-        paths.push(path);
-      }
-    }
-  }
-
-  return paths;
-}
-
-/**
- * Check if a URL path matches a robots.txt Disallow pattern.
- * Supports prefix matching and simple wildcard (*) patterns.
- */
-function isPathBlocked(urlPath: string, disallowPatterns: string[]): boolean {
-  for (const pattern of disallowPatterns) {
-    if (pattern.includes('*')) {
-      // Convert simple wildcard pattern to regex
-      const regexStr = pattern
-        .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
-        .replace(/\*/g, '.*');
-      try {
-        const regex = new RegExp(`^${regexStr}`);
-        if (regex.test(urlPath)) return true;
-      } catch {
-        // Invalid regex, skip
-      }
-    } else {
-      // Simple prefix match
-      if (urlPath.startsWith(pattern)) return true;
-    }
-  }
-  return false;
-}
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { counted } from '../count.js';
+import { judgeAgainstRobots, parseRobotsTxt, robotsSnapshotOf, TARGET_AGENT } from '../../crawler/robots.js';
 
 /**
  * Rule: Blocked JS Resources
@@ -66,6 +10,10 @@ function isPathBlocked(urlPath: string, disallowPatterns: string[]): boolean {
  * Checks if the page loads JavaScript from paths that might be blocked
  * by robots.txt. When search engines cannot fetch JS resources, they
  * cannot properly render the page, leading to incomplete indexing.
+ *
+ * Read as Googlebot reads robots.txt: its own group before `*`, and the
+ * longest matching pattern, so an Allow can open a file under a Disallow.
+ * A file loaded by several tags is one file.
  */
 export const blockedResourcesRule = defineRule({
   id: 'js-blocked-resources',
@@ -74,7 +22,7 @@ export const blockedResourcesRule = defineRule({
   category: 'js',
   weight: 7,
   run: async (context: AuditContext) => {
-    const robotsTxtContent = (context as any).robotsTxtContent as string | undefined;
+    const robotsTxtContent = context.robotsTxtContent;
 
     if (!robotsTxtContent) {
       return pass(
@@ -83,9 +31,10 @@ export const blockedResourcesRule = defineRule({
       );
     }
 
-    const disallowPaths = parseDisallowPaths(robotsTxtContent);
+    const snapshot = robotsSnapshotOf(context);
+    const disallowCount = parseRobotsTxt(robotsTxtContent).flatMap((group) => group.rules).filter((rule) => !rule.allow).length;
 
-    if (disallowPaths.length === 0) {
+    if (!snapshot || disallowCount === 0) {
       return pass(
         'js-blocked-resources',
         'No Disallow rules found in robots.txt',
@@ -111,31 +60,30 @@ export const blockedResourcesRule = defineRule({
     }
 
     // Check each script source against robots.txt Disallow patterns
-    const blockedScripts: string[] = [];
-    const pageUrl = new URL(context.url);
+    const blockedScripts = new Set<string>();
+    const pageUrl = new URL(finalUrlOf(context));
 
     for (const src of scriptSources) {
       try {
         // Resolve relative URLs against the page URL
-        const scriptUrl = new URL(src, context.url);
+        const scriptUrl = new URL(src, baseUrlOf(context));
 
         // Only check scripts on the same domain
         if (scriptUrl.hostname !== pageUrl.hostname) continue;
 
-        if (isPathBlocked(scriptUrl.pathname, disallowPaths)) {
-          blockedScripts.push(src);
-        }
+        scriptUrl.hash = '';
+        if (!judgeAgainstRobots(snapshot, scriptUrl.href, TARGET_AGENT).allowed) blockedScripts.add(scriptUrl.href);
       } catch {
         // Invalid URL, skip
       }
     }
 
-    if (blockedScripts.length > 0) {
+    if (blockedScripts.size > 0) {
       return warn(
         'js-blocked-resources',
-        `${blockedScripts.length} JavaScript resource(s) may be blocked by robots.txt`,
+        `${counted(blockedScripts.size, 'JavaScript resource')} may be blocked by robots.txt`,
         {
-          blockedScripts,
+          blockedScripts: [...blockedScripts],
           totalScripts: scriptSources.length,
           impact: 'Search engines cannot render the page properly if JS resources are blocked',
           recommendation: 'Allow search engine access to JavaScript files in robots.txt',
@@ -148,7 +96,7 @@ export const blockedResourcesRule = defineRule({
       'No JavaScript resources are blocked by robots.txt',
       {
         totalScripts: scriptSources.length,
-        disallowPatterns: disallowPaths.length,
+        disallowPatterns: disallowCount,
       }
     );
   },

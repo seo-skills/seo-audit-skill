@@ -1,30 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
-
-/**
- * Check if the page has a noindex directive from meta tags or X-Robots-Tag header.
- */
-function hasNoindexDirective($: AuditContext['$'], headers: Record<string, string>): boolean {
-  // Check meta robots
-  const robotsContent = $('meta[name="robots"]').attr('content') || '';
-  if (/noindex/i.test(robotsContent)) {
-    return true;
-  }
-
-  // Check meta googlebot
-  const googlebotContent = $('meta[name="googlebot"]').attr('content') || '';
-  if (/noindex/i.test(googlebotContent)) {
-    return true;
-  }
-
-  // Check X-Robots-Tag header
-  const xRobotsTag = headers['x-robots-tag'] || headers['X-Robots-Tag'] || '';
-  if (/noindex/i.test(xRobotsTag)) {
-    return true;
-  }
-
-  return false;
-}
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { isNoindex } from '../../pages/indexability.js';
 
 /**
  * Normalize a URL for comparison.
@@ -56,7 +33,11 @@ export const canonicalToNoindexRule = defineRule({
   category: 'core',
   weight: 7,
   run: async (context: AuditContext) => {
-    const { $, url, headers } = context;
+    const { $ } = context;
+    // Resolve against the document's base; compare with the URL that served
+    // the page, which is what a self-reference names after a redirect
+    const url = finalUrlOf(context);
+    const base = baseUrlOf(context);
 
     const canonicalHref = $('link[rel="canonical"]').first().attr('href')?.trim();
 
@@ -72,7 +53,7 @@ export const canonicalToNoindexRule = defineRule({
     // Resolve canonical to absolute URL
     let canonicalUrl: URL;
     try {
-      canonicalUrl = new URL(canonicalHref, url);
+      canonicalUrl = new URL(canonicalHref, base);
     } catch {
       return pass(
         'core-canonical-to-noindex',
@@ -87,7 +68,7 @@ export const canonicalToNoindexRule = defineRule({
     const isSelfReferencing = normalizedPage === normalizedCanonical;
 
     // Check for noindex directive
-    const pageHasNoindex = hasNoindexDirective($, headers);
+    const pageHasNoindex = isNoindex(context);
 
     if (!pageHasNoindex) {
       return pass(

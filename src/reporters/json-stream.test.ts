@@ -28,7 +28,7 @@ const EDGE_CASES = {
   fn: () => 1,
   sym: Symbol('s'),
   holes: [undefined, () => 1, Symbol('s'), 1],
-  // eslint-disable-next-line no-sparse-arrays
+  // biome-ignore lint/suspicious/noSparseArray: the hole is what is tested
   sparse: [1, , 3],
   empty: { object: {}, array: [], nested: { inner: [] } },
   onlyOmitted: { a: undefined, b: () => 1 },

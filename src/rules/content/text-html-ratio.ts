@@ -21,6 +21,9 @@ export const textHtmlRatioRule = defineRule({
   description: 'Checks the ratio of visible text content to total HTML size',
   category: 'content',
   weight: 7,
+  // Google does not rank by this ratio, and perf-page-weight scores the bytes:
+  // a page of inlined framework data fails it whatever it says
+  advisory: true,
   run: async (context: AuditContext) => {
     const { $, html } = context;
 
@@ -52,7 +55,7 @@ export const textHtmlRatioRule = defineRule({
     if (ratio < LOW_RATIO) {
       return fail(
         'content-text-html-ratio',
-        `Very low text-to-HTML ratio: ${roundedRatio}% (${textLength} text bytes / ${htmlLength} HTML bytes)`,
+        `Very low text-to-HTML ratio: ${roundedRatio}% (${textLength} characters of text / ${htmlLength} of HTML)`,
         {
           ...details,
           impact:
@@ -66,7 +69,7 @@ export const textHtmlRatioRule = defineRule({
     if (ratio < GOOD_RATIO) {
       return warn(
         'content-text-html-ratio',
-        `Low text-to-HTML ratio: ${roundedRatio}% (${textLength} text bytes / ${htmlLength} HTML bytes)`,
+        `Low text-to-HTML ratio: ${roundedRatio}% (${textLength} characters of text / ${htmlLength} of HTML)`,
         {
           ...details,
           impact:
@@ -79,7 +82,7 @@ export const textHtmlRatioRule = defineRule({
 
     return pass(
       'content-text-html-ratio',
-      `Good text-to-HTML ratio: ${roundedRatio}% (${textLength} text bytes / ${htmlLength} HTML bytes)`,
+      `Good text-to-HTML ratio: ${roundedRatio}% (${textLength} characters of text / ${htmlLength} of HTML)`,
       details
     );
   },

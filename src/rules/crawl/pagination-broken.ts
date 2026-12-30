@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Validate a pagination URL by attempting to parse it
@@ -30,7 +31,7 @@ export const paginationBrokenRule = defineRule({
   category: 'crawl',
   weight: 6,
   run: async (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
 
     const nextHref = $('link[rel="next"]').attr('href');
     const prevHref = $('link[rel="prev"]').attr('href');
@@ -48,7 +49,7 @@ export const paginationBrokenRule = defineRule({
     const validLinks: { rel: string; href: string; resolved: string }[] = [];
 
     if (nextHref) {
-      const result = validatePaginationUrl(nextHref, url);
+      const result = validatePaginationUrl(nextHref, baseUrlOf(context));
       if (result.valid) {
         validLinks.push({ rel: 'next', href: nextHref, resolved: result.resolved! });
       } else {
@@ -57,7 +58,7 @@ export const paginationBrokenRule = defineRule({
     }
 
     if (prevHref) {
-      const result = validatePaginationUrl(prevHref, url);
+      const result = validatePaginationUrl(prevHref, baseUrlOf(context));
       if (result.valid) {
         validLinks.push({ rel: 'prev', href: prevHref, resolved: result.resolved! });
       } else {
@@ -76,7 +77,7 @@ export const paginationBrokenRule = defineRule({
       const brokenRels = issues.map((i) => `rel="${i.rel}"`).join(' and ');
       return fail(
         'crawl-pagination-broken',
-        `Pagination ${brokenRels} link(s) have invalid URLs`,
+        `Pagination ${brokenRels} ${issues.length === 1 ? 'link has an invalid URL' : 'links have invalid URLs'}`,
         {
           ...details,
           impact: 'Search engines cannot follow broken pagination links',
@@ -88,7 +89,7 @@ export const paginationBrokenRule = defineRule({
     const validRels = validLinks.map((l) => `rel="${l.rel}"`).join(' and ');
     return pass(
       'crawl-pagination-broken',
-      `Pagination ${validRels} link(s) have valid URLs`,
+      `Pagination ${validRels} ${validLinks.length === 1 ? 'link has a valid URL' : 'links have valid URLs'}`,
       details
     );
   },

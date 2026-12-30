@@ -1,20 +1,30 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { formsNaming } from '../../site/canonical-forms.js';
+import { canonicalElsewhere, noPageHere } from '../../site/groups.js';
+import { addressesOf, landingKey, linkingPageCount, redirectsTo } from '../../site/redirect-aliases.js';
+import { counted } from '../count.js';
 
 /**
  * Rule: Inbound Internal Links
  *
  * Measures how many pages link to this one. Inbound internal links carry
- * ranking signal and are how crawlers reach a page, so a page hanging off a
- * single link is one edit away from being unreachable.
+ * ranking signal and are how crawlers reach a page. A page with none fails
+ * here; a page hanging off a single followed link is `links-weak-inbound`'s
+ * warning, so it is not counted twice.
  *
- * A note on true orphans: a crawl can only reach a page by following a link to
- * it, so every page it finds necessarily has at least one inbound link. A page
- * with genuinely zero inbound links is never discovered and so cannot appear
- * here. Detecting those requires a URL inventory from outside the link graph,
- * which is what `crawl-sitemap-orphan-urls` does by diffing the sitemap against
- * what the crawl reached. The zero case below is kept for correctness if the
- * graph is ever seeded from such an inventory.
+ * A page followed from a link always has one inbound link, so the pages with
+ * none are those a crawl read from the sitemap (`crawler.crawl_sitemap_urls`,
+ * on by default). `crawl-sitemap-orphan-urls` names every unlinked sitemap URL
+ * once for the site, whether the crawl read it or not.
+ *
+ * A link to a URL that redirects here counts, and a URL that redirects is not
+ * judged: it is an address of the page it leads to, not a page.
+ *
+ * So does a link to another form of the page (`/form?ref=menu`) whose canonical
+ * names it: a search engine takes such a link for one to this page. A
+ * different page that names this one as canonical, as when a template puts the
+ * home page there on every page, does not count: its links lead to that page.
  *
  * Requires the site-wide link graph, so it runs in crawl mode only.
  */
@@ -22,7 +32,7 @@ export const orphanPagesRule = defineRule({
   id: 'links-orphan-pages',
   name: 'Inbound Internal Links',
   description:
-    'Measures how many internal pages link to this one; true zero-inbound orphans are covered by crawl-sitemap-orphan-urls',
+    'Measures how many internal pages link to this one; crawl-sitemap-orphan-urls lists the sitemap URLs no page links to',
   category: 'links',
   weight: 6,
   run: (context: AuditContext) => {
@@ -35,16 +45,42 @@ export const orphanPagesRule = defineRule({
       );
     }
 
+    const missing = noPageHere(site, context.url);
+    if (missing !== undefined) return notMeasured('links-orphan-pages', `Not judged: ${missing}`, undefined, 'not-compared');
+
     const url = site.normalize(context.url);
-    const inbound = site.inboundLinksByUrl.get(url);
-    const inboundCount = inbound?.size ?? 0;
+    const own = landingKey(site, url);
+    const inbound = new Set(
+      addressesOf(site, url).flatMap((address) => [...(site.inboundLinksByUrl.get(address) ?? [])].map((from) => landingKey(site, from)))
+    );
+    inbound.delete(own);
+    // The rest are the page's `inlinks`: pages that name this address itself
+    const throughRedirects = inbound.size - linkingPageCount(site, url);
+
+    const { forms, others } = formsNaming(site, own);
+    const same = new Set([own, ...forms.map((form) => landingKey(site, form))]);
+    const linkedFormFrom = new Set<string>();
+    for (const form of forms) {
+      for (const address of addressesOf(site, form)) {
+        for (const linker of site.inboundLinksByUrl.get(address) ?? []) {
+          const from = landingKey(site, linker);
+          // One form of the page linking to another is the page linking to itself
+          if (!same.has(from) && !inbound.has(from)) linkedFormFrom.add(from);
+        }
+      }
+    }
+    const throughCanonicals = linkedFormFrom.size;
+    for (const from of linkedFormFrom) inbound.add(from);
+    const inboundCount = inbound.size;
     const outboundCount = site.outboundLinksByUrl.get(url)?.size ?? 0;
 
     const details = {
       inboundLinkCount: inboundCount,
+      ...(throughRedirects > 0 && { throughRedirects }),
+      ...(throughCanonicals > 0 && { throughCanonicals }),
       outboundInternalLinkCount: outboundCount,
       pagesCrawled: site.pageCount,
-      linkedFrom: inbound ? Array.from(inbound).slice(0, 5) : [],
+      linkedFrom: Array.from(inbound).slice(0, 5),
     };
 
     // The entry URL is where the crawl began; nothing inside the crawl is
@@ -66,12 +102,24 @@ export const orphanPagesRule = defineRule({
       );
     }
 
+    const page = redirectsTo(site, url);
+    if (page !== undefined) {
+      return notMeasured('links-orphan-pages', `Not judged: redirects to ${page}, where links to this URL count`, details, 'not-compared');
+    }
+
     if (inboundCount === 0) {
+      const canonical = canonicalElsewhere(site, url);
+      if (canonical !== undefined) {
+        return notMeasured('links-orphan-pages', `Not judged: the page names ${canonical} as its canonical, so that is the page to link to`, details, 'not-applicable');
+      }
       return fail(
         'links-orphan-pages',
-        `No internal links point to this page across ${site.pageCount} crawled pages`,
+        `No internal links point to this page across ${site.pageCount} crawled pages${
+          others.length > 0 ? `; ${counted(others.length, 'different page names', 'different pages name')} it as canonical, and links to those do not count` : ''
+        }`,
         {
           ...details,
+          ...(others.length > 0 && { otherPagesNamingThisCanonical: others.length, examplePagesNamingThisCanonical: others.slice(0, 5) }),
           impact:
             'Crawlers find pages by following links. An orphan is discoverable only via the sitemap or an external link, receives no internal link equity, and is easily missed during site changes.',
         }
@@ -79,16 +127,20 @@ export const orphanPagesRule = defineRule({
     }
 
     if (inboundCount === 1) {
-      return warn(
+      return pass(
         'links-orphan-pages',
-        'Only one internal link points to this page, so it is one edit away from being orphaned',
+        throughCanonicals === 1
+          ? 'One internal page links here, through an address whose canonical names this page'
+          : 'One internal page links here; a single followed link is judged by links-weak-inbound',
         details
       );
     }
 
     return pass(
       'links-orphan-pages',
-      `${inboundCount} internal link(s) point to this page`,
+      `${inboundCount} internal pages link here${throughRedirects > 0 ? `, ${throughRedirects} of them only through a URL that redirects here` : ''}${
+        throughCanonicals > 0 ? `, ${throughCanonicals === inboundCount ? 'all' : throughCanonicals} of them only through an address whose canonical names this page` : ''
+      }`,
       details
     );
   },

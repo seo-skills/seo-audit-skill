@@ -1,4 +1,6 @@
 import type { AuditContext, DiscoverySource } from '../../types.js';
+import { noPageHere, oncePerCrawl } from '../../site/groups.js';
+import { linkingPageCount, linksInFrom } from '../../site/redirect-aliases.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 
 const SOURCE_LABELS: Record<DiscoverySource, string> = {
@@ -7,9 +9,42 @@ const SOURCE_LABELS: Record<DiscoverySource, string> = {
   redirect: 'a redirect',
   sitemap: 'the XML sitemap',
   entry: 'the crawl entry point',
+  hreflang: 'an hreflang annotation',
+  pagination: 'a rel=next/prev link',
 };
 
-const REPORTABLE_SOURCES: DiscoverySource[] = ['canonical', 'redirect', 'sitemap'];
+const REPORTABLE_SOURCES: DiscoverySource[] = ['canonical', 'redirect', 'sitemap', 'hreflang', 'pagination'];
+
+/** URLs no link leads to, and those only such URLs link to */
+const isolatedUrls = oncePerCrawl((site): ReadonlySet<string> => {
+  const discovery = site.discoverySourceByUrl ?? new Map<string, Set<DiscoverySource>>();
+  const isolatedBase = new Set<string>();
+  for (const [u, s] of discovery) {
+    if (!s.has('link') && !s.has('entry')) {
+      isolatedBase.add(u);
+    }
+  }
+
+  const isolatedPropagated = new Set<string>(isolatedBase);
+  for (const [u, s] of discovery) {
+    if (isolatedBase.has(u) || !s.has('link') || s.has('entry')) continue;
+    const linkers = site.inboundLinksByUrl.get(u);
+    if (!linkers || linkers.size === 0) continue;
+    let allIsolated = true;
+    for (const from of linkers) {
+      if (!isolatedBase.has(from)) {
+        allIsolated = false;
+        break;
+      }
+    }
+    if (allIsolated) {
+      isolatedPropagated.add(u);
+    }
+  }
+  // However long the chain from a sitemap page nothing links to
+  for (const u of site.unreached ?? []) isolatedPropagated.add(u);
+  return isolatedPropagated;
+});
 
 export const crawlIsolatedUrlRule = defineRule({
   id: 'crawl-isolated-url',
@@ -27,6 +62,9 @@ export const crawlIsolatedUrlRule = defineRule({
       );
     }
 
+    const missing = noPageHere(site, context.url);
+    if (missing !== undefined) return notMeasured('crawl-isolated-url', `Not judged: ${missing}`, undefined, 'not-compared');
+
     const url = site.normalize(context.url);
     const sources = discovery.get(url);
     if (!sources) {
@@ -37,29 +75,7 @@ export const crawlIsolatedUrlRule = defineRule({
       );
     }
 
-    const isolatedBase = new Set<string>();
-    for (const [u, s] of discovery) {
-      if (!s.has('link') && !s.has('entry')) {
-        isolatedBase.add(u);
-      }
-    }
-
-    const isolatedPropagated = new Set<string>(isolatedBase);
-    for (const [u, s] of discovery) {
-      if (isolatedBase.has(u) || !s.has('link') || s.has('entry')) continue;
-      const linkers = site.inboundLinksByUrl.get(u);
-      if (!linkers || linkers.size === 0) continue;
-      let allIsolated = true;
-      for (const from of linkers) {
-        if (!isolatedBase.has(from)) {
-          allIsolated = false;
-          break;
-        }
-      }
-      if (allIsolated) {
-        isolatedPropagated.add(u);
-      }
-    }
+    const isolatedPropagated = isolatedUrls(site);
 
     if (sources.has('entry') || url === site.entryUrl) {
       return pass('crawl-isolated-url', 'Crawl entry point', {
@@ -88,12 +104,28 @@ export const crawlIsolatedUrlRule = defineRule({
 
     const linkers = site.inboundLinksByUrl.get(url);
     if (!linkers || linkers.size === 0) {
+      // The link graph leaves out a page's links to itself; how the crawl found the URL counts them
+      if (context.links.some((link) => link.isInternal && site.normalize(link.href) === url)) {
+        const foundVia = REPORTABLE_SOURCES.filter((s) => sources.has(s)).map((s) => SOURCE_LABELS[s]);
+        return fail('crawl-isolated-url', 'URL is isolated: the only page that links to it is the page itself', {
+          isolationKind: 'no-inbound-links',
+          selfLinkOnly: true,
+          discoverySources: [...sources],
+          foundVia,
+          impact: 'Without internal anchor links from other pages, search engines may never discover this page, and it receives no internal link equity.',
+          recommendation: 'Link to this page from ordinary anchors on other relevant, indexable pages.',
+        });
+      }
       return notMeasured(
         'crawl-isolated-url',
         'Discovery records show an inbound link but the link graph has none - the records disagree',
         { discoverySources: [...sources] }
       );
     }
+
+    // Named without the URLs that repeat a page's links, unless there is nothing else
+    const counted = [...linkers].filter(linksInFrom(site, url));
+    const named = counted.length > 0 ? counted : [...linkers];
 
     if (site.pages) {
       const linkerInfos = [...linkers].map((from) => site.pages!.get(from));
@@ -103,11 +135,11 @@ export const crawlIsolatedUrlRule = defineRule({
       ) {
         return fail(
           'crawl-isolated-url',
-          `URL is only reachable through noindex,follow page(s): ${[...linkers].slice(0, 3).join(', ')}`,
+          `URL is only reachable through ${named.length === 1 ? 'a noindex,follow page' : 'noindex,follow pages'}: ${named.slice(0, 3).join(', ')}`,
           {
             isolationKind: 'noindex-follow-only',
             discoverySources: [...sources],
-            inboundLinkers: [...linkers],
+            inboundLinkers: named,
             impact:
               'Once the noindex linking pages drop out of the index, search engines lose the only path to this URL.',
             recommendation:
@@ -127,11 +159,11 @@ export const crawlIsolatedUrlRule = defineRule({
     if (allLinkersIsolated) {
       return fail(
         'crawl-isolated-url',
-        `URL is only linked from other isolated URLs: ${[...linkers].slice(0, 3).join(', ')}`,
+        `URL is only linked from other isolated URLs: ${named.slice(0, 3).join(', ')}`,
         {
           isolationKind: 'isolated-linkers-only',
           discoverySources: [...sources],
-          inboundLinkers: [...linkers],
+          inboundLinkers: named,
           impact:
             'The only links to this page come from pages that are themselves unreachable by links, so the whole chain is invisible to link-based discovery.',
           recommendation:
@@ -142,7 +174,7 @@ export const crawlIsolatedUrlRule = defineRule({
 
     return pass('crawl-isolated-url', 'URL is reachable through internal links', {
       discoverySources: [...sources],
-      inboundLinkerCount: linkers.size,
+      inboundLinkerCount: linkingPageCount(site, url),
     });
   },
 });

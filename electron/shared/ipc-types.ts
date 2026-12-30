@@ -10,18 +10,80 @@
  * - db:*     — database queries (invoke/handle pattern)
  */
 
-import type { AuditQueryOptions } from '../../src/storage/types.js';
+import type { PageDocument } from '../../src/diff/index.js';
+import type { AuditQueryOptions, AuditStatus } from '../../src/storage/types.js';
 
 export type {
   AuditSummaryDto,
   AuditMetaDto,
   AuditDetail,
+  ComparisonNotice,
+  CrawlChanges,
   DomainSummary,
   RuleMetadata,
   RuleSummary,
   ScoreTrendPointDto,
   StoredComparison,
+  UpdateStatusDto,
 } from '../../src/dashboard/contract.js';
+
+export type { AuditHtmlDto, PageHtmlDto, PageLinesDto, PageLinesQuery } from '../../src/dashboard/html-api.js';
+export type {
+  BlockKind,
+  ChangeSide,
+  DiffAspect,
+  DiffCell,
+  DiffChange,
+  DiffHunk,
+  DiffPart,
+  DiffRow,
+  DiffSpan,
+  DiffView,
+  NoiseKind,
+  PageDiff,
+  PageDocument,
+  PageVersion,
+  StoredPageDiff,
+  StoredPageDiffOptions,
+  TextBlock,
+} from '../../src/diff/index.js';
+export type {
+  ChangeKind,
+  PageChange,
+  PageChangeQuery,
+  PageComparison,
+} from '../../src/storage/audits-db/crawl-diff-model.js';
+
+export type { PageContentsDto, PageImage, StructuredItem } from '../../src/dashboard/page-contents.js';
+export type { AuditPagesDto, PageDetailDto, PageHistoryRow, PageNumber, PagePlaceDto, PagesOverviewDto } from '../../src/dashboard/pages.js';
+export type { PageQuery, PageRow, PageValue } from '../../src/storage/audits-db/page-explorer-model.js';
+export type { AuditLinksDto, BrokenLinksDto } from '../../src/dashboard/links.js';
+export type {
+  LinkCheck,
+  LinkCounts,
+  LinkQuery,
+  LinkRow,
+  LinkTargetQuery,
+  LinkTargetRow,
+  LinkType,
+} from '../../src/storage/audits-db/links-model.js';
+export type { ProjectSettingsDto } from '../../src/dashboard/project-settings.js';
+export type { CsvDelimiterName } from '../../src/shared/csv.js';
+
+export type { AuditDuplicatesDto, AuditFoldersDto, HistoryAudit, RuleHistoryDto } from '../../src/dashboard/site-views.js';
+export type {
+  DuplicateGroup,
+  DuplicateKind,
+  DuplicateKindSummary,
+  DuplicateMember,
+  DuplicateQuery,
+  DuplicateState,
+  FolderQuery,
+  FolderRow,
+  FolderRule,
+  RuleHistoryQuery,
+  RuleHistoryRow,
+} from '../../src/storage/audits-db/site-views-model.js';
 
 export type { RuleChange, RuleDiff } from '../../src/storage/audits-db/rule-diff.js';
 
@@ -35,6 +97,7 @@ export type {
   RunStatus,
 } from '../../src/dashboard/audit-session.js';
 
+import type { RuleHistoryQuery } from '../../src/storage/audits-db/site-views-model.js';
 import type { AuditResult } from '../../src/types.js';
 import type { RuleMetadata } from '../../src/dashboard/contract.js';
 import type { Capabilities, RunError } from '../../src/dashboard/audit-session.js';
@@ -53,7 +116,23 @@ export interface AuditCompletePayload {
 
 // ─── Database Query Types ───────────────────────────────────────────────────
 
-export type DbListAuditsArgs = Pick<AuditQueryOptions, 'domain' | 'limit' | 'offset'>;
+export type DbListAuditsArgs = Pick<AuditQueryOptions, 'domain' | 'limit' | 'offset'> & {
+  /** Completed audits unless said otherwise; `all` adds the interrupted and the running */
+  status?: AuditStatus | 'all';
+};
+
+/** One page of an audit, for its HTML */
+export interface DbPageHtmlArgs {
+  auditId: string;
+  url: string;
+  document?: PageDocument;
+}
+
+/** A history of checks: up to an audit, or up to the latest one of a domain */
+export type DbRuleHistoryArgs = RuleHistoryQuery & ({ auditId: string; domain?: undefined } | { domain: string; auditId?: undefined });
+
+/** What of an audit's history is exported; `search` is text in the name or id of a check */
+export type HistoryExportQuery = RuleHistoryQuery & { search?: string };
 
 export interface DbScoreTrendArgs {
   domain: string;
@@ -93,13 +172,28 @@ export interface AuditStartResult {
   error?: RunError;
 }
 
+/** What `audit:save` answers with: the stored audit, or why there is none */
+export interface AuditSaveResult {
+  auditId: string | null;
+  error?: string;
+}
+
+/** What a report can be exported as; `json` of a stored audit is a summary, `json-full` holds every finding */
+export type ReportFormat = 'html' | 'markdown' | 'json' | 'json-full' | 'llm';
+
 // ─── Channel Map ────────────────────────────────────────────────────────────
 
 export const IPC_CHANNELS = {
   // Renderer <-> Main (invoke/handle)
   AUDIT_RUN: 'audit:run',
+  /** Continue an interrupted crawl */
+  AUDIT_RESUME: 'audit:resume',
   AUDIT_CANCEL: 'audit:cancel',
   AUDIT_GET_STATE: 'audit:get-state',
+  /** Store the finished run that is not stored yet */
+  AUDIT_SAVE: 'audit:save',
+  /** Write the finished run to a file, stored or not */
+  AUDIT_EXPORT: 'audit:export',
 
   // Main -> Renderer (streaming events)
   /** The whole run state on every change; replaces the per-event channels */
@@ -114,7 +208,49 @@ export const IPC_CHANNELS = {
   DB_GET_AUDIT_DETAIL: 'db:get-audit-detail',
   DB_LIST_DOMAINS: 'db:list-domains',
   DB_COMPARE: 'db:compare',
+  DB_COMPARE_CHANGES: 'db:compare-changes',
+  DB_COMPARE_PAGES: 'db:compare-pages',
+  DB_COMPARE_PAGE: 'db:compare-page',
   DB_DELETE_AUDIT: 'db:delete-audit',
   DB_EXPORT_AUDIT: 'db:export-audit',
+  DB_LIST_PAGES: 'db:list-pages',
+  DB_PAGES_OVERVIEW: 'db:pages-overview',
+  DB_PAGE_DETAIL: 'db:page-detail',
+  /** Where a page is in a filtered list, and the pages beside it */
+  DB_PAGE_PLACE: 'db:page-place',
+  /** The images and structured data in a page's stored HTML */
+  DB_PAGE_CONTENTS: 'db:page-contents',
+  /** A page's links as CSV, through a save dialog */
+  DB_EXPORT_LINKS: 'db:export-links',
+  DB_EXPORT_PAGES: 'db:export-pages',
+  DB_LIST_LINKS: 'db:list-links',
+  DB_BROKEN_LINKS: 'db:broken-links',
+  DB_EXPORT_FOLDERS: 'db:export-folders',
+  DB_EXPORT_DUPLICATES: 'db:export-duplicates',
+  DB_EXPORT_HISTORY: 'db:export-history',
+  DB_HTML_STATUS: 'db:html-status',
+  DB_PAGE_HTML: 'db:page-html',
+  DB_PAGE_LINES: 'db:page-lines',
+  DB_PAGE_DIFF: 'db:page-diff',
+  DB_FOLDERS: 'db:folders',
+  DB_RULE_HISTORY: 'db:rule-history',
+  DB_DUPLICATES: 'db:duplicates',
   APP_GET_INFO: 'app:get-info',
+  /** The configuration the next run reads */
+  PROJECT_SETTINGS: 'project:settings',
+  /** Ask for a seomator.toml and remember it */
+  PROJECT_CHOOSE: 'project:choose',
+  PROJECT_CLEAR: 'project:clear',
+
+  /** How many audits are stored, for a list that shows a slice of them */
+  DB_COUNT_AUDITS: 'db:count-audits',
+  /** A comparison's issues or pages as CSV, through a save dialog */
+  DB_EXPORT_COMPARISON: 'db:export-comparison',
+  /** Main -> Renderer: a menu item the window carries out */
+  MENU_COMMAND: 'menu:command',
 } as const;
+
+/** What the application menu asks of the window */
+export type MenuCommand = 'new-audit' | 'history' | 'back' | 'forward' | 'find' | 'find-next' | 'find-previous';
+
+export type { ComparisonCsvKind } from '../../src/dashboard/comparison-csv.js';

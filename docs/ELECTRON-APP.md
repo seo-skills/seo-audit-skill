@@ -22,7 +22,8 @@ https://downloads.seomator.com/desktop/SEOmator-mac.dmg (always the newest).
   npm install
   ```
 
-- Node.js 20.18.1 or later.
+- Node.js 22.22.2 or later, 24.15 or later, or 26. The CLI alone runs on 20.18.1;
+  Electron's build tools do not.
 - On macOS, `codesign` from the Xcode command line tools. The rebuild scripts
   use it to re-sign the native module.
 
@@ -38,7 +39,7 @@ https://downloads.seomator.com/desktop/SEOmator-mac.dmg (always the newest).
 
    ```
    resign-native: re-signed node_modules/better-sqlite3/build/Release/better_sqlite3.node
-   resign-native: 1 module(s) signed.
+   resign-native: 1 module signed.
    ```
 
 2. Start the app:
@@ -75,6 +76,24 @@ load it under Electron's own Node.js. No output means it loaded:
 ```bash
 ELECTRON_RUN_AS_NODE=1 npx electron -e "new (require('better-sqlite3'))(':memory:')"
 ```
+
+## Use the menu
+
+| Menu item | Shortcut (macOS) | What it does |
+|---|---|---|
+| File, New Audit | ⌘N | Opens the run form, or the run in progress |
+| Edit, Find… | ⌘F | Finds a text on the screen; ⌘G and ⇧⌘G move through the matches |
+| Edit, Substitutions and Speech | | macOS only: smart quotes, dashes and text replacement in a field, and reading a selection aloud |
+| Go, Back and Forward | ⌘[ and ⌘] | The same as the arrows in the toolbar |
+| Go, History | ⇧⌘H | The list of audits |
+| Help | | SEOmator's documentation, the list of checks, what is new, and where to report a problem |
+
+On Windows and Linux ⌘ is Ctrl, and Back and Forward are Alt+Left and Alt+Right.
+A link to an audited page opens in your browser.
+
+A page of an audit opens in the same [panel](WEB-DASHBOARD.md#browse-the-pages-of-an-audit)
+as in the dashboard. Its **Copy URL** copies the page's own address, since a view of
+the app has none to share, and Find looks in the panel while it is open.
 
 ## Switch the native module between Electron and the CLI
 
@@ -190,10 +209,6 @@ node scripts/gen-icons.mjs --check # compare without writing
 # gen-icons: icon.png is in sync with 1024px render of the brand mark.
 ```
 
-Do not run `npm run electron:icon`. It runs an older generator,
-`scripts/generate-icon.mjs`, which overwrites `icon.png` with a placeholder
-design.
-
 ## Troubleshooting
 
 ### `npm run electron:dev` opens no window and prints no error (Apple Silicon)
@@ -209,6 +224,17 @@ Termination: CODESIGNING, code 2, "Invalid Page"
 Run `npm run rebuild:electron`, which re-signs the module, then start again.
 It can happen whenever the module was rebuilt for Electron without the re-sign
 step: `electron-rebuild` on its own, or one of the packaging scripts.
+
+### `Library not loaded: @rpath/Electron Framework.framework`, or `Electron failed to install correctly`
+
+Electron was only partly unpacked: `node_modules/electron/path.txt` is missing.
+Electron 42 has no install script: it downloads itself the first time it is
+started, so a download that was cut short shows here and not in `npm ci`. To
+repair only Electron:
+
+```bash
+rm -rf node_modules/electron/dist && node node_modules/electron/install.js
+```
 
 ### `was compiled against a different Node.js version using NODE_MODULE_VERSION`
 
@@ -229,20 +255,17 @@ need the signature; Electron does.
 ### Mobile parity and Simulate interaction never appear
 
 Expected. The desktop app renders pages in a hidden Electron window, which
-cannot emulate a mobile viewport or drive an interaction. With Core Web
-Vitals ticked, the form says so in one line instead of offering them. Use `seomator audit <url> --cwv --mobile --simulate-interaction` or the
-web dashboard.
+renders a page once, at desktop size, and does not drive an interaction. **Phone
+layout on every page** is offered for a crawl, under **Core Web Vitals and the
+rendered page** in **More settings**. For the other two, use
+`seomator audit <url> --cwv --mobile --simulate-interaction` or the web dashboard.
 
-### "Retry save is not available in the desktop app yet."
+### An audit finished but was not saved
 
-The desktop app cannot retry a failed save or export an unsaved audit. Run the
-audit again. Audits run from the web dashboard have both actions.
-
-### Compare with previous stays on "Comparing…"
-
-For the first audit of a site there is nothing to compare with. The web
-dashboard says "Nothing to compare yet"; the desktop app gets an empty answer
-and keeps waiting. Audit the site again, then compare.
+The form says so, with **Retry save** (**Save to history** when saving was turned
+off for that run). The result is held for 15 minutes, or until the next run. **Export
+HTML** next to it writes the report from that held result, so an audit does not
+have to be saved to be exported. The web dashboard does the same.
 
 ---
 
@@ -278,7 +301,7 @@ per category per page, so a 50-page crawl rendered a thousand rows.
                  src/dashboard/audit-session.ts   one run at a time
                  src/dashboard/queries.ts         stored-audit reads
                                  │
-                 src/auditor.ts, rules, scoring → ~/.seomator/audits.db
+                 src/audit/auditor.ts, rules, scoring → ~/.seomator/audits.db
 ```
 
 - **Electron code stays in `electron/`.** It reaches the engine through the
@@ -317,18 +340,36 @@ store.setRunState ◄── 'audit:state' (the whole RunState) ◄─ session.su
                   ◄── 'audit:error' { code, message, hint? }
 ```
 
-- **Runs.** `audit:run`, `audit:cancel` and `audit:get-state` use
+- **Runs.** `audit:run`, `audit:cancel`, `audit:save`, `audit:export` and `audit:get-state` use
   invoke/handle, so the renderer learns whether the run started. Progress
   arrives on one channel, `audit:state`, carrying the whole run state. The
   store in `ui/stores/audit-store.ts` mirrors that state instead of rebuilding
   it from events. Four progress channels used to do that job, and reassembling
   them is how a crawl ended up with one category row per page.
 - **Reads.** `db:list-audits`, `db:get-score-trend`, `db:get-audited-domains`,
-  `db:list-domains`, `db:get-audit-detail`, `db:compare`, `db:delete-audit`,
+  `db:list-domains`, `db:get-audit-detail`, `db:compare`, `db:compare-changes`,
+  `db:compare-pages`, `db:compare-page`, `db:delete-audit`,
   `db:export-audit` and `app:get-info` call the same functions in
   `src/dashboard/queries.ts` that the web API calls. `db:export-audit` is the
   one place the hosts differ on purpose: the browser downloads a file, the
   desktop app opens a save dialog.
+- **Pages.** `db:list-pages`, `db:pages-overview` and `db:page-detail`
+  (`electron/main/pages-bridge.ts`) answer with the same objects as the web API's
+  `/api/audits/:id/pages` routes. `db:export-pages` asks where to save, then
+  writes the same CSV the browser downloads.
+- **Links.** `db:list-links` and `db:broken-links` (`listLinks` and
+  `listBrokenLinks` in the preload) answer with the same objects as the web API's
+  `/api/audits/:id/links` routes.
+- **Folders, history, duplicates.** `db:folders`, `db:rule-history` and
+  `db:duplicates` (`electron/main/site-views-bridge.ts`; `listFolders`,
+  `getRuleHistory` and `listDuplicates` in the preload) answer with the same
+  objects as `/api/audits/:id/folders`, `/history` and `/duplicates`.
+  `db:export-folders`, `db:export-history` and `db:export-duplicates` ask where to
+  save, then write the CSV of `folders.csv`, `history.csv` and `duplicates.csv`.
+- **Page HTML.** `db:html-status`, `db:page-html`, `db:page-lines` and
+  `db:page-diff` (`electron/main/html-bridge.ts`; `getHtmlStatus`, `getPageHtml`,
+  `getPageLines` and `diffPage` in the preload) answer with the same objects as the web API's
+  `/api/audits/:id/html` routes.
 - **A window opened mid-run** asks for the current state on mount
   (`audit:get-state`), so it shows the run rather than an empty form.
 
@@ -338,11 +379,9 @@ The full channel list, with payload types, is `IPC_CHANNELS` in
 **Isolation.** The app window runs with `contextIsolation: true` and
 `nodeIntegration: false`, and the renderer sees only the typed `electronAPI`
 the preload exposes. With `nodeIntegration` on, any script injection in the
-renderer would get Node.js. The window also sets `sandbox: false`. Its code
-comment credits `better-sqlite3`, but only the main process loads that module.
-The constraint the build output shows is the preload itself: it is emitted as an
-ES module (`index.mjs`), and Electron runs ES module preloads only outside the
-sandbox. The hidden windows that load the pages being audited do run sandboxed,
+renderer would get Node.js. The window also sets `sandbox: false`, because the
+preload is emitted as an ES module (`index.mjs`), and Electron runs ES module
+preloads only outside the sandbox. The hidden windows that load the pages being audited do run sandboxed,
 each in its own session.
 
 ### Rendering pages without Playwright
@@ -351,20 +390,77 @@ The CLI renders pages with Playwright. The desktop app renders them in a hidden
 `BrowserWindow` instead (`electron/main/electron-fetcher.ts`), because a
 Playwright Chromium binary inside the `.app` bundle is blocked by macOS
 Gatekeeper. The hidden window returns the rendered HTML, the status code,
-Core Web Vitals read from the page's performance APIs, and the render probes
-(axe-core and image sizing, run through `webContents.executeJavaScript`), in
-the same shape Playwright's fetcher returns, so the auditor cannot tell them
-apart.
+Core Web Vitals, and the render probes (axe-core and image sizing, run through
+`webContents.executeJavaScript`), in the same shape Playwright's fetcher
+returns, so the auditor cannot tell them apart.
 
-The trade-off is reach. A `BrowserWindow` cannot emulate a mobile viewport or
-drive a synthetic interaction, so the desktop build reports `mobileParity` and
+It also records what Playwright's events give the CLI: uncaught errors and
+console messages, failed requests, every file the page loads with its headers,
+sizes, protocol and redirects, and script and stylesheet coverage.
+`electron/main/render-capture.ts` reads them over the DevTools protocol, and
+`src/render/capture.ts`, `src/render/coverage.ts` and
+`src/crawler/network-ledger.ts` decide what is kept, for both engines, so a page
+gets the same verdicts in the app and from `seomator audit --render`. One gap is
+left: a frame of another site is listened to as soon as it exists, not before,
+because Electron never loads a frame that is made to wait. A request such a frame
+starts in that moment can be missed. If the recording cannot start within 5
+seconds, the rules that read it report not measured and say that the data is not
+available in the desktop app's renderer.
+
+Core Web Vitals come from the same collector the CLI uses
+(`src/render/vitals.ts`). It has to be in the page before the page's own
+scripts run, so the window attaches `webContents.debugger` and installs it
+with the DevTools protocol's `Page.addScriptToEvaluateOnNewDocument`, the hook
+Playwright's `addInitScript` uses. It describes the LCP element as the page
+reported it, splits LCP into its four sub-parts and records the largest layout
+shift's cause, which `perf-lcp-hints`, `perf-lazy-above-fold`,
+`perf-lcp-subparts` and `perf-cls-unsized-image` read. If the collector cannot
+be installed (a DevTools call fails or takes longer than 5 seconds, or the
+`web-vitals` build is missing from the package), the window falls back to
+reading the page's performance entries after load: LCP, CLS, FCP and TTFB
+values only, so those four rules keep their no-render behaviour or report not
+measured.
+
+The hidden window loads `about:blank` before it sets its 1280x720 viewport and
+installs the collector. A new window has no renderer until its first
+navigation, and on a window without one Electron 40 crashes the main process
+when emulation is set, and never answers the collector's `Page.enable`.
+
+Each render has the CLI's time limit over all of its steps (60 seconds, or the
+page timeout plus 10 seconds when that is longer) and the page timeout on
+loading. A page that goes over either, or whose process crashes, is scored from
+its HTML, its render checks report not measured with the reason, and a crawl
+goes on. Stop closes the render windows at once. The window sends the crawler's
+User-Agent, and dialogs, popups, downloads and permission requests from the
+page are refused, so an audited page shows the user nothing. The code is
+`electron/main/bounded-render.ts` and `electron/main/electron-fetcher.ts`; the
+limit and its wording come from `src/render/time-limit.ts`.
+
+The collector path was checked on 2026-12-09 in a packaged app signed with the
+Developer ID Application certificate (not notarized). On two local test sites,
+an 11-page crawl and a 3-page crawl with Core Web Vitals on, the LCP element,
+the LCP sub-parts and the layout-shift cause it stored matched a CLI render of
+the same pages, and so did the verdicts and messages of `cwv-lcp`, `cwv-cls`,
+`perf-lcp-subparts` and `perf-cls-unsized-image`.
+
+The trade-off is reach. The app does not render a page a second time as a phone,
+nor drive a synthetic interaction, so the desktop build reports `mobileParity` and
 `simulateInteraction` as unavailable and the form hides both, rather than
-offering settings that would do nothing. It does not collect script and
-stylesheet coverage yet (`codeCoverage: false`), so `perf-unused-js` and
-`perf-unused-css` are not measured in the desktop app.
+offering settings that would do nothing.
 
-One more difference from the CLI: a run started in the app does not read
-`seomator.toml`, because the shared session never loads it. Core Web Vitals
+With **Phone layout on every page** ticked, a crawl gives the render window a
+phone's screen once the desktop checks of a page are done, through the DevTools
+protocol, and measures `mobile-font-size`, `mobile-horizontal-scroll` and
+`a11y-touch-targets` there, as the CLI's `--phone-layout` does
+(`electron/main/phone-layout.ts`). Without it those rules keep their source checks
+(touch targets use axe's `target-size` on the desktop render).
+
+An app has no folder it was started in, so its project's settings are a file you
+choose: **Choose a seomator.toml…**, under **⋯** in the toolbar. The app
+remembers the path in its own data directory and reads the file at the start of
+every run, as [`seomator serve --config`](WEB-DASHBOARD.md#use-a-projects-settings)
+does; **Stop using it** goes back to the global settings. A file that was moved
+or has a mistake in it refuses the run and says so there. Core Web Vitals
 start off in both the run form and `seomator audit`. A desktop audit with them
 on and a CLI audit without them, or the other way round, are measured
 differently, and `seomator compare` says so. See
@@ -374,7 +470,7 @@ differently, and `seomator compare` says so. See
 
 `better-sqlite3` is a compiled C++ addon. A compiled addon works only with the
 Node.js ABI it was built against, identified by `NODE_MODULE_VERSION`. Your
-Node.js and the Node.js inside Electron 40 have different ABIs, and the
+Node.js and the Node.js inside Electron 42 have different ABIs, and the
 checkout holds a single `better_sqlite3.node`:
 
 ```
@@ -411,9 +507,9 @@ without failing the rebuild, since only Electron needs the signature.
 
 | Choice | Gain | Cost |
 |---|---|---|
-| Shared `AuditSession` and queries | One run model and one history for every surface | One audit at a time; the desktop app has no retry save or unsaved export yet |
+| Shared `AuditSession` and queries | One run model and one history for every surface | One audit at a time |
 | `ui/` shared with the web dashboard | One UI to build and fix | Every UI change has to be checked in two hosts |
-| Hidden `BrowserWindow` instead of Playwright | No Chromium binary for Gatekeeper to block | No mobile parity, no simulated interaction, no unused-code coverage yet |
+| Hidden `BrowserWindow` instead of Playwright | No Chromium binary for Gatekeeper to block | No mobile parity, no simulated interaction |
 | One `better-sqlite3` build in the checkout | A plain `npm install` works for the CLI | A rebuild on every switch between the CLI and the app |
 | Re-sign after every rebuild | No guessing which artifact is bad | A macOS-only step, and a dependency on `codesign` |
 | Preload emitted as an ES module, following the package's `"type": "module"` | No separate CommonJS build for one file | The app window runs with `sandbox: false` |

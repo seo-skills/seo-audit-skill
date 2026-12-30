@@ -1,5 +1,7 @@
 import type { AuditContext, RuleResult } from '../../types.js';
-import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { defineRule, pass, warn, fail, notMeasured, notRecorded } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { agree, counted } from '../count.js';
 
 /** One resource wasting this much warns (the Lighthouse convention) */
 const WARN_RESOURCE_BYTES = 20 * 1024;
@@ -23,7 +25,7 @@ function isFirstParty(resource: string, page: string): boolean {
 function judge(id: string, kind: 'js' | 'css', context: AuditContext): RuleResult {
   const label = kind === 'js' ? 'JavaScript' : 'CSS';
   if (!context.coverage) {
-    return notMeasured(id, 'This renderer does not collect code coverage (the desktop app cannot yet)', undefined, 'unsupported');
+    return notMeasured(id, notRecorded('code coverage'), undefined, 'unsupported');
   }
   const resources = context.coverage[kind];
   if (resources.length === 0) {
@@ -38,7 +40,7 @@ function judge(id: string, kind: 'js' | 'css', context: AuditContext): RuleResul
     unusedBytes: total,
     top: ranked.slice(0, LISTED).map((r) => ({
       url: r.url,
-      party: isFirstParty(r.url, context.url) ? 'first-party' : 'third-party',
+      party: isFirstParty(r.url, finalUrlOf(context)) ? 'first-party' : 'third-party',
       totalBytes: r.totalBytes,
       unusedBytes: r.unusedBytes,
       unusedPercent: r.totalBytes ? Math.round((r.unusedBytes / r.totalBytes) * 100) : 0,
@@ -49,11 +51,12 @@ function judge(id: string, kind: 'js' | 'css', context: AuditContext): RuleResul
       ? 'Split bundles by route and load code when it is needed; drop libraries the page does not use.'
       : 'Remove unused selectors, split CSS by page, and inline only what the first screen needs.';
 
+  // Coverage counts characters of the decoded file, which is more than the page downloads
   if (total >= FAIL_TOTAL_BYTES) {
-    return fail(id, `${kib(total)} of ${label} loaded but never run during page load`, { ...details, recommendation: fix });
+    return fail(id, kind === 'js' ? `${kib(total)} of JavaScript (uncompressed) loaded but never run during page load` : `${kib(total)} of CSS (uncompressed) loaded that no element used during page load`, { ...details, recommendation: fix });
   }
   if (wasteful.length > 0) {
-    return warn(id, `${wasteful.length} ${label} file(s) are mostly unused during load (${kib(total)} in total)`, { ...details, recommendation: fix });
+    return warn(id, `${counted(wasteful.length, `${label} file`)} ${agree(wasteful.length, 'is', 'are')} mostly unused during load (${kib(total)} uncompressed in total)`, { ...details, recommendation: fix });
   }
   return pass(id, `${label} loaded is mostly used (${kib(total)} unused)`, details);
 }

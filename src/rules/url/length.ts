@@ -1,5 +1,7 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { fullAddressText } from '../url-text.js';
+import { NOT_SHOWN, searchAddress } from './search-address.js';
 
 /**
  * Threshold for acceptable URL length
@@ -17,6 +19,12 @@ const URL_LENGTH_WARN = 200;
  * Long URLs are harder to share, may be truncated in search results, and
  * can dilute keyword relevance. Keeping URLs concise improves usability
  * and SEO signal clarity.
+ *
+ * Counted as the address reads: `ü` is one character, though a request sends
+ * it as six (`%C3%BC`). A Cyrillic address of 60 letters is not a long one.
+ *
+ * Judged is the address a search result shows, the canonical; `length` stays
+ * the length of the URL itself.
  */
 export const lengthRule = defineRule({
   id: 'url-length',
@@ -27,19 +35,26 @@ export const lengthRule = defineRule({
   weight: 5,
   run: async (context: AuditContext) => {
     const { url } = context;
-    const length = url.length;
+    const ownLength = [...fullAddressText(url)].length;
+    const address = searchAddress(context);
+    const length = address === undefined ? ownLength : [...fullAddressText(address)].length;
+    const subject = address !== undefined && address !== url ? 'Canonical URL' : 'URL';
 
     const details = {
       url,
-      length,
+      length: ownLength,
+      ...(subject === 'Canonical URL' && { canonicalUrl: address, canonicalLength: length }),
+      ...(ownLength !== url.length && { encodedLength: url.length }),
       maxRecommended: URL_LENGTH_GOOD,
       maxAcceptable: URL_LENGTH_WARN,
     };
 
+    if (address === undefined) return notMeasured('url-length', NOT_SHOWN, details, 'not-applicable');
+
     if (length <= URL_LENGTH_GOOD) {
       return pass(
         'url-length',
-        `URL length is ${length} characters (good, <= ${URL_LENGTH_GOOD})`,
+        `${subject} length is ${length} characters (good, <= ${URL_LENGTH_GOOD})`,
         details
       );
     }
@@ -47,14 +62,14 @@ export const lengthRule = defineRule({
     if (length <= URL_LENGTH_WARN) {
       return warn(
         'url-length',
-        `URL length is ${length} characters (recommended: <= ${URL_LENGTH_GOOD})`,
+        `${subject} length is ${length} characters (recommended: <= ${URL_LENGTH_GOOD})`,
         details
       );
     }
 
     return fail(
       'url-length',
-      `URL length is ${length} characters (exceeds ${URL_LENGTH_WARN} limit)`,
+      `${subject} length is ${length} characters (exceeds ${URL_LENGTH_WARN} limit)`,
       details
     );
   },

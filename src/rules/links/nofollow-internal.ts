@@ -1,25 +1,62 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { agree, counted } from '../count.js';
+import { judgeRobotsTargets, TARGET_AGENT } from '../../crawler/robots.js';
+import { urlServiceFor } from '../../net/url-service.js';
+import { observationFor } from '../../site/first-hops.js';
+import { rethrowIfAborted } from '../../shared/errors.js';
+import { isHiddenMailUrl } from '../../site/hidden-mail.js';
+import { isActionUrl, isVisitorUrl } from '../visitor-url.js';
 
 const SAMPLE_LIMIT = 8;
 
 /**
- * Whether an href points at the same host as the page.
- * Relative URLs are internal. Fragments, mailto, tel, and javascript are not links.
+ * The URL an href leads to when it is another page of the site.
+ * Relative URLs are internal. Fragments, mailto, tel, and javascript are not links,
+ * nor is a mail address Cloudflare hid.
  */
-function isInternalHref(href: string, pageUrl: string): boolean {
+function internalTarget(href: string, context: AuditContext): string | undefined {
   const trimmed = href.trim();
-  if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('?')) return false;
-  if (/^(?:mailto|tel|javascript|data):/i.test(trimmed)) return false;
+  if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('?')) return undefined;
+  if (/^(?:mailto|tel|javascript|data):/i.test(trimmed)) return undefined;
 
   try {
-    const page = new URL(pageUrl);
-    const target = new URL(trimmed, page);
-    if (target.protocol !== 'http:' && target.protocol !== 'https:') return false;
-    return target.hostname === page.hostname;
+    const page = new URL(finalUrlOf(context));
+    const target = new URL(trimmed, baseUrlOf(context));
+    if (target.protocol !== 'http:' && target.protocol !== 'https:') return undefined;
+    if (target.host !== page.host && context.isInternalHost?.(target.host) !== true) return undefined;
+    target.hash = '';
+    page.hash = '';
+    if (isHiddenMailUrl(target.href)) return undefined;
+    // "Cancel reply" leads to #respond on this page, written with its full address
+    return target.href === page.href ? undefined : target.href;
   } catch {
-    return false;
+    return undefined;
   }
+}
+
+/**
+ * Whether an address only passes a visitor on, as an advert's click counter
+ * does (`?route=ad/redirect&ad_id=1469`): it answers with a temporary redirect,
+ * so there is no page a followed link would help. A page that moved for good
+ * answers 301 or 308, and a nofollow on a link to it is still reported.
+ *
+ * `links-broken-internal` asks for every link's status; only one that ended
+ * elsewhere is asked for its first answer, which `links-redirect-chains` shares.
+ */
+async function onlyPassesOn(context: AuditContext, url: string): Promise<boolean> {
+  let first: { status: number } | undefined = observationFor(context.site, url);
+  if (!first && context.urls) {
+    try {
+      const info = await context.urls.status(url);
+      if (info.status === 0 || info.finalUrl === url) return false;
+      first = await urlServiceFor(context).firstHop(url);
+    } catch (error) {
+      rethrowIfAborted(error, context.signal);
+    }
+  }
+  return first !== undefined && [302, 303, 307].includes(first.status);
 }
 
 /**
@@ -27,6 +64,11 @@ function isInternalHref(href: string, pageUrl: string): boolean {
  *
  * rel=nofollow on a link to your own host tells crawlers to ignore that
  * edge. External and sponsored links are covered by links-nofollow-appropriate.
+ *
+ * Where the target is nothing to crawl, nofollow is right or changes nothing:
+ * an address that acts ("add to basket"), a sign-in, account or basket page,
+ * one that only passes the visitor on, and one the site's robots.txt keeps
+ * Googlebot from. Those are counted apart.
  */
 export const nofollowInternalRule = defineRule({
   id: 'links-nofollow-internal',
@@ -34,30 +76,41 @@ export const nofollowInternalRule = defineRule({
   description: 'Checks that same-host links do not carry rel=nofollow',
   category: 'links',
   weight: 4,
-  run: (context: AuditContext) => {
-    const found: Array<{ href: string; text: string }> = [];
+  run: async (context: AuditContext) => {
+    const nofollowed: Array<{ href: string; text: string; target: string }> = [];
 
     context.$('a[href]').each((_, el) => {
       const node = context.$(el);
       const rel = (node.attr('rel') || '').toLowerCase().split(/\s+/);
       if (!rel.includes('nofollow')) return;
       const href = node.attr('href') || '';
-      if (!isInternalHref(href, context.url)) return;
-      if (found.length >= SAMPLE_LIMIT) return;
-      found.push({ href, text: node.text().replace(/\s+/g, ' ').trim().slice(0, 80) });
+      const target = internalTarget(href, context);
+      if (target === undefined) return;
+      nofollowed.push({ target, href, text: node.text().replace(/\s+/g, ' ').trim().slice(0, 80) });
     });
 
+    const robots = nofollowed.length > 0 ? judgeRobotsTargets(context, nofollowed.map(({ target }) => target), TARGET_AGENT) : undefined;
+    const disallowed = new Set(robots?.kind === 'judged' ? robots.blocked.map(({ url }) => url) : []);
+    const toPages = nofollowed.filter(({ target }) => !isActionUrl(target) && !isVisitorUrl(target) && !disallowed.has(target));
+    const passedOn = await Promise.all(toPages.map(({ target }) => onlyPassesOn(context, target)));
+    const found = toPages.filter((_, i) => !passedOn[i]);
+    const notForCrawlers = nofollowed.length - found.length;
+
     if (found.length === 0) {
-      return pass('links-nofollow-internal', 'No internal links carry rel=nofollow', {
-        links: [],
-      });
+      const message =
+        notForCrawlers === 0
+          ? 'No internal links carry rel=nofollow'
+          : `No internal link to a page for search carries rel=nofollow; ${counted(notForCrawlers, 'that does leads', 'that do lead')} to an action, a visitor's own page, a click counter or an address robots.txt disallows`;
+      return pass('links-nofollow-internal', message, { links: [], ...(notForCrawlers > 0 && { notForCrawlers }) });
     }
 
     return warn(
       'links-nofollow-internal',
-      `${found.length} internal link(s) carry rel=nofollow`,
+      `${counted(found.length, 'internal link')} ${agree(found.length, 'carries', 'carry')} rel=nofollow`,
       {
-        links: found,
+        linkCount: found.length,
+        links: found.slice(0, SAMPLE_LIMIT).map(({ href, text }) => ({ href, text })),
+        ...(notForCrawlers > 0 && { notForCrawlers }),
         recommendation:
           'Remove nofollow from links to your own pages. Keep it for untrusted, sponsored, or user-generated external links.',
       }

@@ -1,6 +1,10 @@
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { isArticlePage, isListingUrl } from '../content/page-kind.js';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule } from '../define-rule.js';
+import { EDITORIAL_LINK_TEXT, everyLanguage } from '../local-phrases.js';
 import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
+import { leadsToOwnSite } from './page-elements.js';
 
 /**
  * Editorial policy page detection patterns
@@ -10,17 +14,20 @@ const EDITORIAL_PATTERNS = {
   linkText: [
     /^editorial\s*(policy|guidelines|standards)$/i,
     /^content\s*(policy|guidelines|standards)$/i,
+    /^(?:our\s+)?writing\s+(guidelines|standards)$/i,
     /^fact[-\s]?check(ing)?\s*(policy|process)?$/i,
     /^how\s+we\s+(write|review|research)/i,
     /^our\s+(editorial|content)\s+(process|standards)/i,
     /^review\s+(process|guidelines)$/i,
     /^ethics\s*(policy)?$/i,
     /^corrections?\s*(policy)?$/i,
+    ...everyLanguage(EDITORIAL_LINK_TEXT),
   ],
   // URL path patterns
   urlPaths: [
     /\/editorial[-_]?(policy|guidelines|standards)/i,
     /\/content[-_]?(policy|guidelines)/i,
+    /\/writing[-_]?(guidelines|standards)/i,
     /\/fact[-_]?check/i,
     /\/how[-_]?we[-_]?(write|review|work)/i,
     /\/review[-_]?(process|guidelines)/i,
@@ -28,6 +35,12 @@ const EDITORIAL_PATTERNS = {
     /\/corrections/i,
     /\/about\/editorial/i,
   ],
+};
+
+/** Names a policy has on the site's own pages; on another site's they are that company's rules for its users */
+const OWN_POLICY = {
+  text: /^(?:our\s+)?(?:(?:publishing|publication)\s+(?:policy|guidelines|standards|principles)|editorial\s+(?:process|principles))$/i,
+  path: /\/(?:(?:publishing|publication)[-_]?(?:policy|guidelines|standards|principles)|editorial[-_]?(?:process|principles))(?:[/?#.]|$)/i,
 };
 
 /**
@@ -42,8 +55,9 @@ const EDITORIAL_SIGNALS = {
     /expert\s+reviewed/i,
   ],
   corrections: [
-    /correction\s*:/i,
-    /update\s*:/i,
+    // "Error correction: high" is a setting of a QR code. "Last update:" is a
+    // date, which `eeat-content-dates` reads
+    /(?<!\berror[\s-])correction\s*:/i,
     /editor'?s?\s+note/i,
     /this\s+(article|post)\s+(has\s+been\s+)?(updated|corrected)/i,
   ],
@@ -54,6 +68,27 @@ const EDITORIAL_SIGNALS = {
     /our\s+research\s+(process|methodology)/i,
   ],
 };
+
+/** Sections of a site that explain its product. Their pages may be marked up as articles; no reader asks who edits them */
+const PRODUCT_SECTION = /^(?:integrations?|help(?:-cent(?:er|re))?|support|docs|documentation|features?|products?|solutions)$/i;
+
+const absolute = (href: string, base: string): string => {
+  try {
+    return new URL(href, base).href;
+  } catch {
+    return href;
+  }
+};
+
+/** Whether the first folder of a URL, after any language code, is a product section */
+function isInProductSection(url: string): boolean {
+  try {
+    const [first = '', second = ''] = new URL(url).pathname.split('/').filter(Boolean);
+    return PRODUCT_SECTION.test(/^[a-z]{2}(?:[-_][a-z]{2,4})?$/i.test(first) ? second : first);
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Looks for a published editorial policy or content guidelines page
@@ -72,12 +107,22 @@ export const editorialPolicyRule = defineRule({
   run(context: AuditContext): RuleResult {
     const { $ } = context;
     const foundLinks: Array<{ href: string; text: string }> = [];
+    // Only an article has editorial standards to point to; a class name with
+    // "blog" or "article" in it is on most marketing pages
+    const url = finalUrlOf(context);
+    const isContentSite = isArticlePage($, url) && !isInProductSection(url);
     const foundSignals: string[] = [];
 
     // Check for editorial policy links
     $('a[href]').each((_, el) => {
       const href = $(el).attr('href') || '';
       const text = $(el).text().trim();
+
+      // `/category/ethics` and `/tag/fact-check` are topics the site writes about
+      if (isListingUrl(absolute(href, baseUrlOf(context)))) return;
+
+      // "Ethics" is an editor's code beside an article, elsewhere a department
+      if (!isContentSite && /^ethics$/i.test(text)) return;
 
       // Check link text
       for (const pattern of EDITORIAL_PATTERNS.linkText) {
@@ -93,6 +138,10 @@ export const editorialPolicyRule = defineRule({
           foundLinks.push({ href, text: text.slice(0, 50) || 'Editorial Policy' });
           return;
         }
+      }
+
+      if ((OWN_POLICY.text.test(text) || OWN_POLICY.path.test(href)) && leadsToOwnSite(context, href) === true) {
+        foundLinks.push({ href, text: text.slice(0, 50) || 'Editorial Policy' });
       }
     });
 
@@ -140,11 +189,6 @@ export const editorialPolicyRule = defineRule({
     if (hasSchemaEditorial) {
       foundSignals.push('schema.org editorial markup');
     }
-
-    // Determine if this is a content-heavy site that should have editorial policy
-    const isContentSite = $(
-      'article, .post, .blog-post, [class*="article"], [class*="blog"], [class*="news"]'
-    ).length > 0;
 
     if (foundLinks.length > 0) {
       return {
@@ -194,12 +238,12 @@ export const editorialPolicyRule = defineRule({
         ruleId: 'eeat-editorial-policy',
         status: 'warn',
         score: 50,
-        message: 'No editorial policy found - recommended for content-focused sites',
+        message: 'No editorial policy linked from this page - recommended for content-focused sites',
         details: {
           hasEditorialPolicy: false,
           signals: [],
           isContentSite: true,
-          recommendation: 'Add an editorial policy page explaining your content creation, review, and correction processes',
+          recommendation: 'Link your editorial policy from every article; if the site has none yet, publish one that explains how content is written, reviewed and corrected',
         },
       };
     }

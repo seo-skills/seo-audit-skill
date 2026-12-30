@@ -1,21 +1,28 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { rethrowIfAborted } from '../../errors.js';
+import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
+import { rethrowIfAborted } from '../../shared/errors.js';
 import { urlServiceFor } from '../../net/url-service.js';
+import { notToldFromLoopback } from '../loopback.js';
+import { noAnswer } from '../no-answer.js';
 
 /**
- * Ask for `url` without following redirects: the status and the raw Location
+ * What `url` answers first: the status and the Location. The run's first-hop
+ * check, so an http URL the crawl already asked is not asked again.
  */
 async function checkRedirect(
   context: AuditContext,
   url: string
 ): Promise<{ statusCode: number; location: string | null }> {
-  const info = await urlServiceFor(context).get(url, { method: 'HEAD', followRedirects: false });
-  return { statusCode: info.status, location: info.headers['location'] ?? null };
+  const info = await urlServiceFor(context).firstHop(url);
+  return { statusCode: info.status, location: info.headers['location'] ?? info.location ?? null };
 }
 
 /**
  * Rule: Check that HTTP redirects to HTTPS
+ *
+ * The redirect belongs to the origin, not to a page, so a crawl asks it once,
+ * at the audited URL's path (`UrlService.originUrl`), and every page reads
+ * that answer.
  */
 export const httpsRedirectRule = defineRule({
   id: 'security-https-redirect',
@@ -25,9 +32,11 @@ export const httpsRedirectRule = defineRule({
   weight: 8,
   run: async (context: AuditContext) => {
     const { url } = context;
+    const local = notToldFromLoopback('security-https-redirect', context, 'it cannot show whether the live site sends http:// to https://');
+    if (local) return local;
 
     try {
-      const urlObj = new URL(url);
+      const urlObj = new URL(urlServiceFor(context).originUrl(url));
 
       // If current URL is already HTTP, that's a separate issue
       // This rule focuses on whether HTTP would redirect to HTTPS
@@ -44,12 +53,16 @@ export const httpsRedirectRule = defineRule({
       };
 
       if (statusCode === 0) {
-        return warn(
+        // A closed port 80 serves nothing unencrypted, and a slow network looks the same
+        return notMeasured(
           'security-https-redirect',
-          'Could not connect to HTTP version (timeout or network error)',
-          details
+          'The http:// address gave no answer, so there is no redirect to check',
+          details,
+          'could-not-verify'
         );
       }
+
+      if (statusCode === 429) return noAnswer('security-https-redirect', httpUrl, 'HTTP 429, too many requests', details);
 
       // Check if it's a redirect status
       if (statusCode >= 300 && statusCode < 400) {
@@ -102,12 +115,7 @@ export const httpsRedirectRule = defineRule({
       );
     } catch (error) {
       rethrowIfAborted(error, context.signal);
-      const message = error instanceof Error ? error.message : String(error);
-      return fail(
-        'security-https-redirect',
-        `Failed to check HTTP redirect: ${message}`,
-        { url, error: message }
-      );
+      return noAnswer('security-https-redirect', url.replace(/^https:/, 'http:'), error);
     }
   },
 });

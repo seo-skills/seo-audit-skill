@@ -1,10 +1,9 @@
-import { describe, it, expect } from 'vitest';
-import { cookieConsentRule } from './cookie-consent.js';
-import { privacyPolicyRule } from './privacy-policy.js';
-import { termsOfServiceRule } from './terms-of-service.js';
-import type { AuditContext } from '../../types.js';
 import * as cheerio from 'cheerio';
-import { createTestContext } from '../test-context.js';
+import { describe, it, expect } from 'vitest';
+import { jsUsage } from '../../render/coverage.js';
+import { cookieConsentRule } from './cookie-consent.js';
+import type { AuditContext } from '../../types.js';
+import { createTestContext } from '../../testing/test-context.js';
 
 // Helper to create AuditContext
 function createContext(html: string, url = 'https://example.com/'): AuditContext {
@@ -140,237 +139,77 @@ describe('cookieConsentRule', () => {
   });
 });
 
-describe('privacyPolicyRule', () => {
-  it('should pass when privacy policy link in footer', async () => {
-    const html = `
-      <html>
-        <body>
-          <main>Content</main>
-          <footer>
-            <a href="/privacy-policy">Privacy Policy</a>
-          </footer>
-        </body>
-      </html>
-    `;
-    const context = createContext(html);
-    const result = await privacyPolicyRule.run(context);
-    expect(result.status).toBe('pass');
-    expect(result.details?.inFooter).toBe(true);
+describe('the trackers a page without a banner loads', () => {
+  const judge = (html: string) => cookieConsentRule.run(createContext(html));
+
+  it('are named by address, without the query string', async () => {
+    const result = await judge('<script async src="https://www.googletagmanager.com/gtag/js?id=G-SECRET1"></script><script>gtag("config", "G-SECRET1")</script>');
+    expect(result).toMatchObject({ status: 'warn', details: { hasTracking: true, trackers: ["an inline gtag('config') call", 'www.googletagmanager.com/gtag/js'] } });
+    expect(result.message).toContain("(tracking scripts: an inline gtag('config') call, www.googletagmanager.com/gtag/js)");
+    expect(JSON.stringify(result)).not.toContain('G-SECRET1');
   });
 
-  it('should detect privacy policy by link text', async () => {
-    const html = `
-      <html>
-        <body>
-          <main>Content</main>
-          <a href="/legal/privacy">Privacy Notice</a>
-        </body>
-      </html>
-    `;
-    const context = createContext(html);
-    const result = await privacyPolicyRule.run(context);
-    expect(result.status).toBe('pass');
-    expect(result.details?.hasPrivacyPolicy).toBe(true);
+  it("are named from an inline loader and from the site's own script", async () => {
+    const result = await judge(`<script>(function(){ load("https://static.hotjar.com/c/hotjar-1.js?sv=6"); load("https://bat.bing.com/bat.js") })()</script><script src="/js/analytics.js?v=2"></script>`);
+    expect(result.details?.trackers).toEqual(['bat.bing.com', 'example.com/js/analytics.js', 'static.hotjar.com']);
   });
 
-  it('should detect privacy policy by URL path', async () => {
-    const html = `
-      <html>
-        <body>
-          <main>Content</main>
-          <a href="https://example.com/privacy">Legal stuff</a>
-        </body>
-      </html>
-    `;
-    const context = createContext(html);
-    const result = await privacyPolicyRule.run(context);
-    expect(result.status).toBe('pass');
-    expect(result.details?.hasPrivacyPolicy).toBe(true);
+  it('are each named once, three in the message and all in the details', async () => {
+    const result = await judge(
+      ['www.google-analytics.com/analytics.js', 'connect.facebook.net/en_US/fbevents.js', 'static.hotjar.com/c/h.js', 'www.google-analytics.com/ga.js']
+        .map((src) => `<script src="https://${src}"></script>`)
+        .join('') + '<script>x("https://www.google-analytics.com/collect")</script>'
+    );
+    expect(result.details?.trackers).toHaveLength(4);
+    expect(result.message).toContain('(tracking scripts: connect.facebook.net/en_US/fbevents.js, static.hotjar.com/c/h.js, www.google-analytics.com/analytics.js and 1 more)');
   });
 
-  it('should detect German privacy policy (Datenschutz)', async () => {
-    const html = `
-      <html>
-        <body>
-          <main>Content</main>
-          <footer>
-            <a href="/datenschutz">Datenschutz</a>
-          </footer>
-        </body>
-      </html>
-    `;
-    const context = createContext(html);
-    const result = await privacyPolicyRule.run(context);
-    expect(result.status).toBe('pass');
-    expect(result.details?.hasPrivacyPolicy).toBe(true);
-  });
-
-  it('should warn when no privacy policy link found', async () => {
-    const html = `
-      <html>
-        <body>
-          <main>Content</main>
-          <footer>
-            <a href="/about">About</a>
-            <a href="/contact">Contact</a>
-          </footer>
-        </body>
-      </html>
-    `;
-    const context = createContext(html);
-    const result = await privacyPolicyRule.run(context);
-    expect(result.status).toBe('warn');
-    expect(result.details?.hasPrivacyPolicy).toBe(false);
-  });
-
-  it('should detect privacy policy by aria-label', async () => {
-    const html = `
-      <html>
-        <body>
-          <main>Content</main>
-          <a href="/legal" aria-label="Privacy Policy">Legal</a>
-        </body>
-      </html>
-    `;
-    const context = createContext(html);
-    const result = await privacyPolicyRule.run(context);
-    expect(result.status).toBe('pass');
-    expect(result.details?.hasPrivacyPolicy).toBe(true);
+  it('are not said to have set cookies', async () => {
+    const result = await judge('<script src="https://www.google-analytics.com/analytics.js"></script>');
+    expect(result.message).toContain('Whether they set cookies was not checked');
   });
 });
 
-describe('termsOfServiceRule', () => {
-  it('should pass when terms of service link in footer', async () => {
-    const html = `
-      <html>
-        <body>
-          <main>Content</main>
-          <footer>
-            <a href="/terms-of-service">Terms of Service</a>
-          </footer>
-        </body>
-      </html>
-    `;
-    const context = createContext(html);
-    const result = await termsOfServiceRule.run(context);
-    expect(result.status).toBe('pass');
-    expect(result.details?.inFooter).toBe(true);
+describe('a banner the audit had no way to see', () => {
+  const HTML = '<script async src="https://www.googletagmanager.com/gtag/js?id=G-X"></script><script src="/app.js"></script><main>Content</main>';
+  const rendered = (source: string | null, dom = HTML) =>
+    Object.assign(createContext(HTML), {
+      renderedHtml: dom,
+      rendered$: cheerio.load(dom),
+      ...(source !== null && { coverage: { js: jsUsage('https://example.com/app.js', source, [], 'https://example.com/'), css: [] } }),
+    });
+
+  it('is not denied when a script of the page names one that comes later', async () => {
+    const late = `setTimeout(()=>{show({panel:"cookie-consent-module__x1__panel"})},1e4)`;
+    const result = await cookieConsentRule.run(rendered(late));
+    expect(result).toMatchObject({ status: 'not-measured', reason: 'could-not-verify', details: { hasTracking: true, script: 'https://example.com/app.js' } });
+    expect(result.message).toContain('cookie-consent-module__x1__panel');
+    const container = await cookieConsentRule.run(rendered(`load("https://consent.cookiebot.com/uc.js")`));
+    expect(container.details).toMatchObject({ names: 'cookiebot.com' });
   });
 
-  it('should detect terms by link text variations', async () => {
-    const html = `
-      <html>
-        <body>
-          <main>Content</main>
-          <a href="/legal">Terms & Conditions</a>
-        </body>
-      </html>
-    `;
-    const context = createContext(html);
-    const result = await termsOfServiceRule.run(context);
-    expect(result.status).toBe('pass');
-    expect(result.details?.hasTermsOfService).toBe(true);
+  it('is reported missing when the scripts were read and none names one', async () => {
+    const plain = `track("page");menu("open");note("We write about cookie consent here", "/blog/cookie-consent-guide");params.x="gdpr_consent";tcf.gdprConsent=1;link("https:\\/\\/cookieconsent.example.com\\/")`;
+    expect((await cookieConsentRule.run(rendered(plain))).status).toBe('warn');
   });
 
-  it('should detect terms by URL path (/tos)', async () => {
-    const html = `
-      <html>
-        <body>
-          <main>Content</main>
-          <a href="/tos">Legal</a>
-        </body>
-      </html>
-    `;
-    const context = createContext(html);
-    const result = await termsOfServiceRule.run(context);
-    expect(result.status).toBe('pass');
-    expect(result.details?.hasTermsOfService).toBe(true);
+  it('passes once the render has it', async () => {
+    const dom = `${HTML}<div role="dialog" class="cookie-consent-module__x1__panel"><button>Accept</button></div>`;
+    expect((await cookieConsentRule.run(rendered('', dom))).status).toBe('pass');
   });
 
-  it('should detect user agreement link', async () => {
-    const html = `
-      <html>
-        <body>
-          <main>Content</main>
-          <a href="/user-agreement">User Agreement</a>
-        </body>
-      </html>
-    `;
-    const context = createContext(html);
-    const result = await termsOfServiceRule.run(context);
-    expect(result.status).toBe('pass');
-    expect(result.details?.hasTermsOfService).toBe(true);
+  it('is left open when the scripts of the render were not read', async () => {
+    expect(await cookieConsentRule.run(rendered(null))).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
   });
 
-  it('should warn for e-commerce site without ToS', async () => {
-    const html = `
-      <html>
-        <body>
-          <main>
-            <button class="add-to-cart">Add to Cart</button>
-            <div class="product-price">$99.99</div>
-          </main>
-        </body>
-      </html>
-    `;
-    const context = createContext(html);
-    const result = await termsOfServiceRule.run(context);
-    expect(result.status).toBe('warn');
-    expect(result.details?.siteType).toBe('e-commerce');
-  });
-
-  it('should warn for SaaS site without ToS', async () => {
-    const html = `
-      <html>
-        <body>
-          <main>
-            <form action="/signup">
-              <input type="email" placeholder="Email">
-              <button>Sign Up</button>
-            </form>
-          </main>
-        </body>
-      </html>
-    `;
-    const context = createContext(html);
-    const result = await termsOfServiceRule.run(context);
-    expect(result.status).toBe('warn');
-    expect(result.details?.siteType).toBe('SaaS/membership');
-  });
-
-  it('should pass for simple blog without ToS (not required)', async () => {
-    const html = `
-      <html>
-        <body>
-          <main>
-            <article>
-              <h1>Blog Post</h1>
-              <p>Some content here...</p>
-            </article>
-          </main>
-        </body>
-      </html>
-    `;
-    const context = createContext(html);
-    const result = await termsOfServiceRule.run(context);
-    expect(result.status).toBe('pass');
-    expect(result.details?.hasTermsOfService).toBe(false);
-  });
-
-  it('should detect German terms (Nutzungsbedingungen)', async () => {
-    const html = `
-      <html>
-        <body>
-          <main>Content</main>
-          <footer>
-            <a href="/nutzungsbedingungen">Nutzungsbedingungen</a>
-          </footer>
-        </body>
-      </html>
-    `;
-    const context = createContext(html);
-    const result = await termsOfServiceRule.run(context);
-    expect(result.status).toBe('pass');
-    expect(result.details?.hasTermsOfService).toBe(true);
+  it('is left open without a render, with trackers in the HTML or not', async () => {
+    expect(await cookieConsentRule.run(createContext(HTML))).toMatchObject({ status: 'not-measured', reason: 'needs-render' });
+    expect(await cookieConsentRule.run(createContext('<script src="/app.js"></script>'))).toMatchObject({ status: 'not-measured', reason: 'needs-render' });
+    const stopped = Object.assign(createContext(HTML), { renderProblem: { kind: 'load-timeout' as const, message: 'The page never finished loading' } });
+    expect(await cookieConsentRule.run(stopped)).toMatchObject({
+      status: 'not-measured',
+      reason: 'could-not-verify',
+      message: expect.stringContaining('The page never finished loading'),
+    });
   });
 });

@@ -1,16 +1,9 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { looksLikeHtml, probeOnce } from './probe.js';
+import { siteOriginOf } from '../../crawler/robots.js';
 
 const PATHS = ['/AGENTS.md', '/.well-known/AGENTS.md', '/docs/AGENTS.md'];
-
-function originOf(url: string): string | null {
-  try {
-    return new URL(url).origin;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Rule: AGENTS.md
@@ -25,7 +18,7 @@ export const agentsMdRule = defineRule({
   category: 'geo',
   weight: 2,
   run: async (context: AuditContext) => {
-    const origin = originOf(context.url);
+    const origin = siteOriginOf(context);
     if (!origin) {
       return pass('geo-agents-md', 'Page URL has no origin to probe', { found: false });
     }

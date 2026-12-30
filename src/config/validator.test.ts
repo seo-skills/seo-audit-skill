@@ -273,6 +273,13 @@ describe('validateConfig', () => {
     });
   });
 
+  it('takes fail or ignore for ci.unmeasured', () => {
+    for (const unmeasured of ['fail', 'ignore'] as const) expect(validateConfig({ ci: { unmeasured } }).errors).toEqual([]);
+    expect(validateConfig({ ci: { unmeasured: 'pass' as never } }).errors).toEqual([
+      { path: 'ci.unmeasured', message: 'ci.unmeasured must be one of: fail, ignore', value: 'pass' },
+    ]);
+  });
+
   describe('project.domains validation', () => {
     it('should pass for valid domains', () => {
       const result = validateConfig({
@@ -282,7 +289,10 @@ describe('validateConfig', () => {
       });
 
       expect(result.valid).toBe(true);
-      expect(result.warnings).toHaveLength(0);
+      // A valid list, and still nothing reads it
+      expect(result.warnings).toEqual([
+        expect.objectContaining({ path: 'project.domains', message: expect.stringContaining('has no effect') }),
+      ]);
     });
 
     it('should warn for suspicious domain format', () => {
@@ -373,5 +383,13 @@ describe('formatValidationResult', () => {
     const formatted = formatValidationResult(result);
     expect(formatted).toContain('Errors (1)');
     expect(formatted).toContain('Warnings (1)');
+  });
+});
+
+describe('crawler.hosts and crawler.exclude_hosts', () => {
+  it('take hostnames and *. names, and refuse what would match nothing', () => {
+    expect(validateConfig({ crawler: { hosts: ['docs.example.com'], exclude_hosts: ['*.dev.example.com'], max_pages_per_host: 0 } } as never).errors).toEqual([]);
+    const { errors } = validateConfig({ crawler: { hosts: ['https://docs.example.com/'], exclude_hosts: ['a.*.com'], max_pages_per_host: -1 } } as never);
+    expect(errors.map(({ path }) => path).sort()).toEqual(['crawler.exclude_hosts[0]', 'crawler.hosts[0]', 'crawler.max_pages_per_host']);
   });
 });

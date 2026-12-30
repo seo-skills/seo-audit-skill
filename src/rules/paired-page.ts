@@ -3,10 +3,12 @@
  * fetched once per run and read for the canonical and robots directives that
  * tie the pair together.
  */
-import * as cheerio from 'cheerio';
 import type { AuditContext } from '../types.js';
+import { decodeHtml } from '../net/decode.js';
 import { urlServiceFor } from '../net/url-service.js';
-import { isNoindex, readCanonical } from '../indexability.js';
+import { isNoindex, readCanonical } from '../pages/indexability.js';
+import { finalUrlOf } from '../crawler/url-filter.js';
+import { parseHtml } from '../pages/parse-html.js';
 
 export type PairedPage =
   | { outcome: 'unverified'; reason: 'disabled' | 'could-not-verify'; why: string }
@@ -14,7 +16,7 @@ export type PairedPage =
   | { outcome: 'ok'; url: string; canonical: string | null | undefined; noindex: boolean };
 
 export async function fetchPairedPage(context: AuditContext, url: string): Promise<PairedPage> {
-  const sameOrigin = new URL(url).origin === new URL(context.url).origin;
+  const sameOrigin = new URL(url).origin === new URL(finalUrlOf(context)).origin;
   if (!sameOrigin && context.externalLinks?.enabled === false) {
     return { outcome: 'unverified', reason: 'disabled', why: 'external requests are off ([external_links] enabled = false)' };
   }
@@ -25,7 +27,7 @@ export async function fetchPairedPage(context: AuditContext, url: string): Promi
   if (sameOrigin ? info.status !== 200 : info.verdict === 'broken') return { outcome: 'broken', status: info.status };
   if (info.verdict !== 'ok') return { outcome: 'unverified', reason: 'could-not-verify', why: `refused (HTTP ${info.status})` };
 
-  const $ = cheerio.load(new TextDecoder('utf-8').decode(info.bytes ?? new Uint8Array(0)));
+  const $ = parseHtml(decodeHtml(info.bytes ?? new Uint8Array(0), info.contentType).text);
   const finalUrl = info.finalUrl || url;
   return {
     outcome: 'ok',

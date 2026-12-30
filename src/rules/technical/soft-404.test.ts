@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { soft404Rule, errorShapedHeading, errorShapedBody, titleSegments } from './soft-404.js';
-import { createTestContext } from '../test-context.js';
+import { soft404Rule, errorShapedHeading, errorShapedBody, localErrorHeading, titleSegments } from './soft-404.js';
+import { createTestContext } from '../../testing/test-context.js';
 
 function page(title: string, words: number, extra = '', h1 = '') {
   const text = Array.from({ length: words }, (_, i) => `word${i}`).join(' ');
@@ -75,12 +75,75 @@ describe('technical-soft-404', () => {
   });
 });
 
+describe('technical-soft-404 in other languages', () => {
+  const LANGUAGES: Array<[string, string, string, string[]]> = [
+    ['Turkish', 'Sayfa bulunamadı', 'Aradığınız sayfa artık mevcut değil.', ['404 hatası nedir ve nasıl düzeltilir?', 'Sayfa bulunamadı: hatanın 7 nedeni', '404 Hatası: Nedenleri ve çözümü', '404 sayfası tasarımı örnekleri']],
+    ['German', 'Seite nicht gefunden', 'Diese Seite existiert nicht mehr.', ['Fehler 404: Was tun?', '„Seite nicht gefunden“ beheben', 'Gute 404-Seiten gestalten']],
+    ['French', 'Page introuvable', "Cette page n'existe plus.", ['Erreur 404 : que faire ?', 'Page introuvable : comment corriger', 'Créer une page 404']],
+    ['Spanish', 'Página no encontrada', 'Esta página ya no está disponible.', ['Cómo corregir el error 404', 'Página no encontrada: causas y soluciones']],
+    ['Italian', 'Pagina non trovata', 'La pagina non esiste più.', ['Errore 404: cosa significa', 'Come creare una pagina 404']],
+    ['Portuguese', 'Página não encontrada', 'Esta página não está mais disponível.', ['Erro 404: o que é', 'Como corrigir a página não encontrada']],
+    ['Dutch', 'Pagina niet gevonden', 'Deze pagina bestaat niet meer.', ['Fout 404: wat nu?', 'Een goede 404-pagina maken']],
+  ];
+
+  describe.each(LANGUAGES)('%s', (_, heading, body, articles) => {
+    it('fails a thin page with that title, H1 or text', async () => {
+      expect(await status(page(`${heading} | Shop`, 200))).toBe('fail');
+      expect(await status(page(`404 - ${heading}`, 200))).toBe('fail');
+      expect(await status(page('Shop', 200, '', `404 ${heading}!`))).toBe('fail');
+      expect(await status(page('Shop', 20, body))).toBe('fail');
+    });
+
+    it('passes a long page, a real 404 and a page that says so in passing', async () => {
+      expect(await status(page(heading, 1800))).toBe('pass');
+      expect(await status(page(heading, 10), 404)).toBe('pass');
+      expect(await status(page('Shop', 400, `${heading}. ${body}`))).toBe('pass');
+    });
+
+    it.each(articles.map((title) => [title]))('passes a short article titled %s', async (title) => {
+      expect(await status(page(title, 300, `${heading}. ${body}`, title))).toBe('pass');
+    });
+
+    it('passes a short post about the message that says it is one', async () => {
+      const post = '<script type="application/ld+json">{"@type":"BlogPosting","headline":"x"}</script>';
+      expect(await status(page(heading, 300, post))).toBe('pass');
+    });
+  });
+
+  it('reads Turkish capitals, dotted and dotless', async () => {
+    for (const title of ['SAYFA BULUNAMADI', 'Sayfa Bulunamadı', 'SAYFA BULUNAMADİ', 'sayfa bulunamadi']) {
+      expect(await status(page(title, 200)), title).toBe('fail');
+    }
+    expect(localErrorHeading('SAYFA BULUNAMADI')).toEqual({ phrase: 'sayfa bulunamadı', certain: true });
+  });
+
+  it('names the page the phrase was found on as the page spells its language', async () => {
+    const context = createTestContext(page('Bulunamadı', 3, '404 sayfa bulunamadı', 'Bulunamadı'));
+    const result = await soft404Rule.run(context);
+    expect(result.message).toContain('title reads "bulunamadı"; H1 reads "bulunamadı"; the text says "sayfa bulunamadı"');
+  });
+
+  it('counts an error number alone only on a nearly empty page', async () => {
+    expect(await status(page('Hata 404', 40))).toBe('fail');
+    expect(await status(page('Hata 404', 300))).toBe('pass');
+  });
+
+  it('passes a search without results', async () => {
+    expect(await status(page('Arama', 30, 'Sonuç bulunamadı.'))).toBe('pass');
+  });
+});
+
 describe('soft-404 on hostile input', () => {
   it('normalises a long run of punctuation in linear time', () => {
     const hostile = '!'.repeat(200_000) + 'x';
     const started = performance.now();
     errorShapedHeading(hostile);
     errorShapedBody(hostile);
-    expect(performance.now() - started).toBeLessThan(500);
+    localErrorHeading(hostile);
+    localErrorHeading(' '.repeat(200_000) + 'x');
+    localErrorHeading('('.repeat(200_000) + 'x');
+    // About 300 ms on an idle machine and a second on a busy one; reading all
+    // of it with a backtracking pattern takes far longer than this limit
+    expect(performance.now() - started).toBeLessThan(5000);
   });
 });

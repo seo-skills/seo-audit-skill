@@ -1,0 +1,123 @@
+#!/bin/sh
+# Lint, types, the test suite and the docs, before anything leaves this machine.
+# `npm run build` in a clone turns it on (scripts/install-hooks.mjs); `git push --no-verify` goes past it.
+# It checks the files on disk, and says so when those are not what is pushed.
+
+say() { echo "pre-push: $*" >&2; }
+
+# git gives one line per ref: local ref, local id, remote ref, remote id. A deletion has an id of zeros.
+pushed=''
+while read -r _ id _; do
+  case "$id" in *[!0]*) pushed="$pushed $id" ;; esac
+done
+[ -n "$pushed" ] || exit 0
+
+# git exports GIT_DIR and others to its hooks; a test that runs git in a folder of its own would work on this repository
+unset $(git rev-parse --local-env-vars)
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+if ! command -v node >/dev/null 2>&1; then
+  say 'node is not on the PATH, so nothing could be checked.'
+  exit 1
+fi
+if [ ! -x node_modules/.bin/vitest ] || [ ! -x node_modules/.bin/biome ]; then
+  say 'packages are missing. Run: npm install'
+  exit 1
+fi
+# Built for Electron, it would fail some 150 tests; an unsigned build is killed as it loads
+if ! node -e "new (require('better-sqlite3'))(':memory:').close()" >/dev/null 2>&1; then
+  say 'better-sqlite3 does not load in this Node.js; it is probably built for Electron. Run: npm run rebuild:cli'
+  exit 1
+fi
+
+head=$(git rev-parse HEAD)
+for id in $pushed; do
+  [ "$(git rev-parse "$id^{commit}" 2>/dev/null)" = "$head" ] || other=1
+done
+[ -z "$(git status --porcelain)" ] || other=1
+[ -z "$other" ] || say 'note: the files on disk are checked, and they differ from the commit being pushed.'
+
+logs=$(mktemp -d "${TMPDIR:-/tmp}/seomator-pre-push.XXXXXX") || exit 1
+export SEOMATOR_HOME="$logs/home"
+mkdir "$SEOMATOR_HOME"
+running=''
+stop() {
+  trap - INT TERM HUP
+  kill $running 2>/dev/null
+  rm -rf "$logs"
+  exit 130
+}
+trap stop INT TERM HUP
+
+start() { # name, command...
+  name=$1
+  shift
+  "$@" >"$logs/$name.log" 2>&1 &
+  running="$running $!"
+  eval "pid_$name=$!"
+}
+finish() { # names...: waits for all of them; `failed` names those that failed
+  failed=''
+  for name in "$@"; do
+    eval "wait \$pid_$name" || failed="$failed $name"
+  done
+  running=''
+}
+passed_or_stop() { # says what is in `failed` and stops the push
+  [ -n "$failed" ] || return 0
+  for name in $failed; do
+    say "$name failed ($logs/$name.log)"
+    case $name in
+      tests*) grep -E '^ *(FAIL|Error:|[A-Za-z]*Error:)' "$logs/$name.log" | sort -u | head -15 >&2 ;;
+      *) tail -15 "$logs/$name.log" >&2 ;;
+    esac
+  done
+  rm -rf "$SEOMATOR_HOME"
+  say 'nothing was pushed.'
+  exit 1
+}
+
+# The docs are checked against dist/: its rule counts and its --help. An old build would answer for old code.
+docs() {
+  if [ ! -f dist/index.js ] || [ ! -f dist/cli.js ] || [ -n "$(find src package.json tsup.config.ts -newer dist/index.js | head -1)" ]; then
+    npm run -s build:cli || return 1
+  fi
+  npm run -s check:docs
+}
+
+say 'lint, types and docs'
+start lint npm run -s lint
+start types npm run -s typecheck
+start docs docs
+start tokens npm run -s check:tokens
+finish lint types docs tokens
+passed_or_stop
+
+say 'tests, about 90 seconds'
+# The shards share the processors: three that each take all of them make the timing tests fail
+workers=$(node -p "Math.max(1, Math.floor(require('os').availableParallelism() / 3))")
+for n in 1 2 3; do start "tests$n" node_modules/.bin/vitest run --shard="$n/3" --maxWorkers="$workers"; done
+finish tests1 tests2 tests3
+
+# A few tests measure time, and fail when the machine is busy: up to 5 files that failed get one run on their
+# own. A shard that failed in another way (a crash, an error outside a test) is not tried again.
+again=''
+for name in $failed; do
+  files=$(sed -n 's/^ *FAIL  *\([^ ]*\).*/\1/p' "$logs/$name.log" | sort -u)
+  if [ -z "$files" ] || grep -q 'Unhandled Error' "$logs/$name.log"; then
+    again=''
+    break
+  fi
+  again="$again $files"
+done
+if [ -n "$again" ] && [ "$(echo $again | wc -w)" -le 5 ]; then
+  say "failed, trying once more alone:" $again
+  first=$failed
+  start tests_alone node_modules/.bin/vitest run $again
+  finish tests_alone
+  [ -n "$failed" ] || say "passed alone; the first run failed in$first"
+fi
+passed_or_stop
+
+rm -rf "$logs"
+say 'all checks passed'

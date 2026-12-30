@@ -7,6 +7,9 @@ import { hreflangXDefaultRule } from './hreflang-x-default.js';
 import { hreflangToBrokenRule } from './hreflang-to-broken.js';
 import { hreflangToRedirectRule } from './hreflang-to-redirect.js';
 import { hreflangIncomingInvalidRule } from './hreflang-incoming-invalid.js';
+import { hreflangRegionRule } from './hreflang-region.js';
+import { hreflangRule } from './hreflang.js';
+import { hreflangRegionIssue, isHreflangCode } from './language-tag.js';
 
 /**
  * Helper to create an audit context from HTML
@@ -160,11 +163,11 @@ describe('i18n Rules', () => {
       expect(result.details?.conflictCount).toBe(1);
     });
 
-    it('should fail when the same URL is targeted by multiple different language codes', async () => {
+    it('should fail when the same URL is given for two languages', async () => {
       const context = createContext(`
         <html><head>
           <link rel="alternate" hreflang="en" href="https://example.com/en/">
-          <link rel="alternate" hreflang="en-us" href="https://example.com/en/">
+          <link rel="alternate" hreflang="de" href="https://example.com/en/">
           <link rel="alternate" hreflang="fr" href="https://example.com/fr/">
         </head></html>
       `);
@@ -176,15 +179,46 @@ describe('i18n Rules', () => {
       }>;
       expect(urlConflicts).toHaveLength(1);
       expect(urlConflicts[0].url).toBe('https://example.com/en/');
-      expect(urlConflicts[0].hreflangs).toEqual(['en', 'en-us']);
+      expect(urlConflicts[0].hreflangs).toEqual(['en', 'de']);
     });
 
-    it('should fail when the page self-references under multiple different language codes', async () => {
+    it('allows one URL for several regions of a language, also for the page itself (Google\'s catch-all page)', async () => {
+      const context = createContext(`
+        <html><head>
+          <link rel="alternate" hreflang="en" href="https://example.com/en/">
+          <link rel="alternate" hreflang="en-IE" href="https://example.com/en/">
+          <link rel="alternate" hreflang="en-AU" href="https://example.com/au/">
+          <link rel="alternate" hreflang="no" href="https://example.com/no/">
+          <link rel="alternate" hreflang="nb-NO" href="https://example.com/no/">
+        </head></html>
+      `);
+      const result = await hreflangConflictingRule.run(context);
+      expect(result.status).toBe('pass');
+      expect(result.details?.sharedUrls).toEqual([
+        { url: 'https://example.com/en/', hreflangs: ['en', 'en-ie'] },
+        { url: 'https://example.com/no/', hreflangs: ['no', 'nb-no'] },
+      ]);
+    });
+
+    it('still fails when a regional code of a shared URL points at a second one', async () => {
+      const context = createContext(`
+        <html><head>
+          <link rel="alternate" hreflang="en" href="https://example.com/en/">
+          <link rel="alternate" hreflang="en-IE" href="https://example.com/en/">
+          <link rel="alternate" hreflang="en-ie" href="https://example.com/ie/">
+        </head></html>
+      `);
+      const result = await hreflangConflictingRule.run(context);
+      expect(result.status).toBe('fail');
+      expect(result.details?.conflictCount).toBe(1);
+    });
+
+    it('should fail when the page references itself for two languages', async () => {
       const context = createContext(
         `
         <html><head>
           <link rel="alternate" hreflang="en" href="https://example.com/en/">
-          <link rel="alternate" hreflang="en-gb" href="https://example.com/en/">
+          <link rel="alternate" hreflang="de" href="https://example.com/en/">
           <link rel="alternate" hreflang="fr" href="https://example.com/fr/">
         </head></html>
       `,
@@ -192,7 +226,7 @@ describe('i18n Rules', () => {
       );
       const result = await hreflangConflictingRule.run(context);
       expect(result.status).toBe('fail');
-      expect(result.details?.selfReferencingLangs).toEqual(['en', 'en-gb']);
+      expect(result.details?.selfReferencingLangs).toEqual(['en', 'de']);
     });
 
     it('should not fail when a language annotation shares its target with x-default', async () => {
@@ -326,7 +360,7 @@ describe('i18n Rules', () => {
       expect(result.details?.errorCount).toBe(1);
     });
 
-    it('should warn when a crawled hreflang target timed out (statusCode 0)', async () => {
+    it('does not judge a crawled hreflang target that timed out (statusCode 0)', async () => {
       const site = makeSiteWithPages({
         'https://example.com/fr/': { statusCode: 0 },
       });
@@ -341,9 +375,7 @@ describe('i18n Rules', () => {
         site
       );
       const result = await hreflangToBrokenRule.run(context);
-      expect(result.status).toBe('warn');
-      expect(result.weight).not.toBe(0);
-      expect(result.details?.timeoutCount).toBe(1);
+      expect(result).toMatchObject({ status: 'not-measured', reason: 'could-not-verify', details: { timeoutCount: 1 } });
     });
 
     it('should pass when every crawled hreflang target returned 200', async () => {
@@ -598,5 +630,91 @@ describe('i18n Rules', () => {
       expect(result.status).toBe('pass');
       expect(result.details?.incomingCount).toBe(0);
     });
+  });
+});
+
+describe('i18n-hreflang-region (advisory)', () => {
+  /** A page with one alternate under test, a self-reference and x-default */
+  const page = (code: string) =>
+    createContext(
+      '<html lang="en"><head>' +
+        `<link rel="alternate" hreflang="${code}" href="https://example.com/other/">` +
+        '<link rel="alternate" hreflang="en" href="https://example.com/en/">' +
+        '<link rel="alternate" hreflang="x-default" href="https://example.com/en/">' +
+        '</head></html>'
+    );
+
+  it.each(['en-UK', 'en-uk', 'en-EU', 'en-AA', 'en-QZ', 'en-XA', 'en-ZZ', 'en-JJ'])('flags the region of %s', (code) => {
+    expect(hreflangRegionIssue(code)).not.toBeNull();
+  });
+
+  it.each(['en-GB', 'en-gb', 'sq-XK', 'zh-Hant', 'zh-Hans-US', 'x-default', 'en', 'de-CH'])('accepts %s', (code) => {
+    expect(hreflangRegionIssue(code)).toBeNull();
+  });
+
+  it('leaves codes that are not hreflang codes to i18n-hreflang', () => {
+    expect(hreflangRegionIssue('es-419')).toBeNull();
+    expect(hreflangRegionIssue('english')).toBeNull();
+  });
+
+  it('names GB for UK, in either case', async () => {
+    for (const code of ['en-UK', 'en-uk']) {
+      const result = await hreflangRegionRule.run(page(code));
+      expect(result.status).toBe('warn');
+      expect(result.message).toContain('en-GB');
+    }
+  });
+
+  it('says to drop the region for EU', async () => {
+    const result = await hreflangRegionRule.run(page('en-EU'));
+    expect(result.status).toBe('warn');
+    expect(result.message).toMatch(/drop the region and write en$/);
+  });
+
+  it('calls a private-use region what it is', async () => {
+    const result = await hreflangRegionRule.run(page('en-AA'));
+    expect(result.message).toContain('private use');
+  });
+
+  it('passes a page whose regions are all countries, and counts every code', async () => {
+    const result = await hreflangRegionRule.run(page('sq-XK'));
+    expect(result.status).toBe('pass');
+    expect(result.details?.checked).toBe(3);
+  });
+
+  it('is not measured on a page without hreflang', async () => {
+    const result = await hreflangRegionRule.run(createContext('<html><head></head></html>'));
+    expect(result.status).toBe('not-measured');
+    expect(result.reason).toBe('not-applicable');
+  });
+
+  it('never fails, and lists each wrong code with its fix', async () => {
+    const context = createContext(
+      '<html><head>' +
+        '<link rel="alternate" hreflang="en-UK" href="https://example.com/uk/">' +
+        '<link rel="alternate" hreflang="en-EU" href="https://example.com/eu/">' +
+        '</head></html>'
+    );
+    const result = await hreflangRegionRule.run(context);
+    expect(result.status).toBe('warn');
+    expect(result.message).toMatch(/^2 hreflang codes/);
+    expect((result.details?.codes as unknown[]).length).toBe(2);
+    expect(hreflangRegionRule.advisory).toBe(true);
+  });
+
+  it('leaves the scored hreflang checks as they were for en-UK', async () => {
+    expect(isHreflangCode('en-UK')).toBe(true);
+    const outgoing = await hreflangRule.run(page('en-UK'));
+    expect(outgoing.status).toBe('pass');
+
+    const site = makeSiteWithPages({
+      'https://example.com/en/': { statusCode: 200 },
+      'https://example.com/uk/': { statusCode: 200, hreflangOut: { 'en-UK': 'https://example.com/en/' } },
+    });
+    const incoming = await hreflangIncomingInvalidRule.run(
+      createContext('<html><head></head></html>', 'https://example.com/en/', {}, site)
+    );
+    expect(incoming.status).toBe('pass');
+    expect(incoming.details?.incomingCount).toBe(1);
   });
 });

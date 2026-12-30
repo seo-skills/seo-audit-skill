@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { lookupPage, resolveHreflangOut } from './site-page-utils.js';
+import { counted } from '../count.js';
 
 export const hreflangToNoindexRule = defineRule({
   id: 'crawl-hreflang-to-noindex',
@@ -24,7 +25,14 @@ export const hreflangToNoindexRule = defineRule({
 
     const flagged: Array<{ code: string; url: string }> = [];
     let unknown = 0;
+    let self = 0;
+    const own = site.normalize(context.url);
     for (const [code, targetUrl] of annotations) {
+      // This page's own noindex is i18n-hreflang-to-noindex's finding
+      if (site.normalize(targetUrl) === own) {
+        self++;
+        continue;
+      }
       const target = lookupPage(site, targetUrl);
       if (!target) {
         unknown++;
@@ -38,10 +46,11 @@ export const hreflangToNoindexRule = defineRule({
     if (flagged.length > 0) {
       return fail(
         'crawl-hreflang-to-noindex',
-        `${flagged.length} hreflang annotation(s) point to noindex URL(s)`,
+        `${counted(flagged.length, 'hreflang annotation points to a noindex URL', 'hreflang annotations point to noindex URLs')}`,
         {
           flagged: flagged.slice(0, 10),
           hreflangCount: annotations.length,
+          targetsCrawled: annotations.length - unknown,
           impact:
             'Hreflang asks search engines to serve a URL that asks not to be indexed, so the localized cluster can break down.',
           recommendation:
@@ -50,16 +59,26 @@ export const hreflangToNoindexRule = defineRule({
       );
     }
 
-    if (unknown === annotations.length) {
+    if (self === annotations.length) {
       return notMeasured(
         'crawl-hreflang-to-noindex',
-        'None of the hreflang targets were crawled, so their robots state is unknown',
-        { hreflangCount: annotations.length }
+        'Every hreflang annotation points to this page itself, so there is no other target to check',
+        { hreflangCount: annotations.length, targetsCrawled: self },
+        'not-applicable'
+      );
+    }
+
+    if (unknown + self === annotations.length) {
+      return notMeasured(
+        'crawl-hreflang-to-noindex',
+        'None of the other hreflang targets were crawled, so their robots state is unknown',
+        { hreflangCount: annotations.length, targetsCrawled: self }
       );
     }
 
     return pass('crawl-hreflang-to-noindex', 'No hreflang annotation points to a noindex URL', {
       hreflangCount: annotations.length,
+      targetsCrawled: annotations.length - unknown,
       uncheckedTargets: unknown,
     });
   },

@@ -1,5 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { notToldFromLoopback } from '../loopback.js';
 
 /**
  * Rule: Check that the URL uses HTTPS
@@ -11,7 +13,11 @@ export const httpsRule = defineRule({
   category: 'security',
   weight: 10,
   run: (context: AuditContext) => {
-    const { url } = context;
+    // The protocol the page was served over, after redirects; whether an
+    // http:// request is redirected is security-https-redirect's question
+    const url = finalUrlOf(context);
+    const local = notToldFromLoopback('security-https', context, 'it cannot show whether the live site is served over HTTPS');
+    if (local) return local;
 
     try {
       const urlObj = new URL(url);

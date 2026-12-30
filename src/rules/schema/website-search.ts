@@ -1,106 +1,54 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { findItemsByType, hasField } from './utils.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
- * Rule: WebSite Search Schema
+ * Rule: WebSite Schema
  *
- * Checks for WebSite schema with sitelinks searchbox eligibility.
- * Most relevant on homepage where SearchAction enables site search in Google.
+ * Checks that the homepage carries WebSite markup with a name and a URL,
+ * where Google reads the site name shown in results (Google Search Central,
+ * "Provide a site name to Google Search"). It once asked for a SearchAction
+ * too; Google retired the sitelinks search box that used it in November 2024.
  */
 export const structuredDataWebsiteSearchRule = defineRule({
   id: 'schema-website-search',
-  name: 'WebSite Search Schema',
-  description: 'Checks for WebSite schema with sitelinks searchbox eligibility',
+  name: 'WebSite Schema',
+  description: 'Checks that the homepage has WebSite schema with the name and URL Google uses for the site name',
   category: 'schema',
   weight: 8,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    // Check if this is the homepage: the URL that served the page
+    const isHomepage = new URL(finalUrlOf(context)).pathname === '/';
 
-    // Check if this is the homepage
-    const urlObj = new URL(url);
-    const isHomepage = urlObj.pathname === '/' || urlObj.pathname === '';
+    const websites = findItemsByType(context, 'WebSite');
 
-    const websites = findItemsByType($, 'WebSite');
+    if (!isHomepage) {
+      // Elsewhere a WebSite is usually a reference ("isPartOf"), which needs no name
+      return pass('schema-website-search', 'Not the homepage, where Google reads the site name', { isHomepage: false });
+    }
 
     if (websites.length === 0) {
-      if (isHomepage) {
-        return warn('schema-website-search', 'Homepage missing WebSite schema', {
-          isHomepage: true,
-          suggestion: 'Add WebSite schema to enable sitelinks searchbox',
-        });
-      }
-      return pass('schema-website-search', 'Non-homepage - WebSite schema not required here', {
-        isHomepage: false,
+      return warn('schema-website-search', 'Homepage missing WebSite schema', {
+        isHomepage: true,
+        suggestion: 'Add WebSite schema with name and url, which Google reads for the site name in results',
       });
     }
 
+    // Google shows the site's name from WebSite markup on the homepage, and
+    // needs its name and url for that
     const issues: string[] = [];
-    let hasSearchAction = false;
-
     for (const site of websites) {
-      if (!hasField(site, 'name')) {
-        issues.push('WebSite missing name');
-      }
-      if (!hasField(site, 'url')) {
-        issues.push('WebSite missing url');
-      }
-
-      // Check for SearchAction
-      if (hasField(site, 'potentialAction')) {
-        const actions = site.data.potentialAction;
-        const actionList = Array.isArray(actions) ? actions : [actions];
-
-        for (const action of actionList) {
-          if (typeof action !== 'object' || action === null) continue;
-          const a = action as Record<string, unknown>;
-
-          if (a['@type'] === 'SearchAction') {
-            hasSearchAction = true;
-
-            if (!a.target) {
-              issues.push('SearchAction missing target');
-            } else {
-              // Target can be string or EntryPoint
-              const target = a.target;
-              if (typeof target === 'string' && !target.includes('{search_term_string}')) {
-                issues.push('SearchAction target should include {search_term_string}');
-              } else if (typeof target === 'object' && target !== null) {
-                const t = target as Record<string, unknown>;
-                const urlTemplate = t.urlTemplate as string;
-                if (urlTemplate && !urlTemplate.includes('{search_term_string}')) {
-                  issues.push('SearchAction urlTemplate should include {search_term_string}');
-                }
-              }
-            }
-
-            if (!a['query-input'] && !a.query) {
-              issues.push('SearchAction missing query-input');
-            }
-          }
-        }
-      }
+      if (!hasField(site, 'name')) issues.push('WebSite missing name');
+      if (!hasField(site, 'url')) issues.push('WebSite missing url');
     }
 
     if (issues.length > 0) {
-      return warn('schema-website-search', issues.join('; '), {
-        websiteCount: websites.length,
-        hasSearchAction,
-        issues,
-      });
+      return warn('schema-website-search', issues.join('; '), { websiteCount: websites.length, issues });
     }
 
-    if (!hasSearchAction) {
-      return warn('schema-website-search', 'WebSite found but no SearchAction for sitelinks searchbox', {
-        websiteCount: websites.length,
-        hasSearchAction: false,
-        suggestion: 'Add potentialAction with SearchAction for sitelinks searchbox eligibility',
-      });
-    }
-
-    return pass('schema-website-search', 'WebSite schema with SearchAction properly configured', {
+    return pass('schema-website-search', 'WebSite schema gives the site name and URL', {
       websiteCount: websites.length,
-      hasSearchAction: true,
     });
   },
 });

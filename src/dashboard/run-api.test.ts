@@ -46,7 +46,7 @@ describe('parseRunArgs', () => {
   it('rejects out-of-range numbers rather than clamping them', () => {
     for (const [option, value] of [
       ['maxPages', 0],
-      ['maxPages', 5000],
+      ['maxPages', 10_001],
       ['concurrency', 0],
       ['concurrency', 100],
       ['timeout', 10],
@@ -74,9 +74,31 @@ describe('parseRunArgs', () => {
     expect(reject({ url: 'https://example.com', categories: 'core' }).details).toMatchObject({ option: 'categories' });
     expect(reject({ url: 'https://example.com', categories: [1, 2] }).details).toMatchObject({ option: 'categories' });
     expect(parseRunArgs({ url: 'https://example.com', categories: ['core'] }).categories).toEqual(['core']);
+    const refused = reject({ url: 'https://example.com', categories: ['core', 'coer'] });
+    expect(refused.message).toMatch(/^Unknown category: "coer"\. Valid: core, /);
+    expect(refused.details).toMatchObject({ option: 'categories', allowed: expect.arrayContaining(['core', 'perf']), received: ['core', 'coer'] });
   });
 
   it('accepts save: false, which skips persistence for that run', () => {
     expect(parseRunArgs({ url: 'https://example.com', save: false }).save).toBe(false);
+  });
+});
+
+describe('parseRunArgs: checkSitemapUrls', () => {
+  it('takes a boolean, and nothing else', () => {
+    expect(parseRunArgs({ url: 'https://example.com', crawl: true, checkSitemapUrls: false }).checkSitemapUrls).toBe(false);
+    expect(reject({ url: 'https://example.com', checkSitemapUrls: 'no' }).details).toMatchObject({ option: 'checkSitemapUrls' });
+  });
+});
+
+describe('parseRunArgs: what a crawl covers', () => {
+  it('takes hosts as names, and refuses a URL among them', () => {
+    const body = { url: 'https://example.com', crawl: true, includeSubdomains: true, hosts: ['*.docs.test'], excludeHosts: ['old.example.com'], maxPagesPerHost: 5, phoneLayout: true };
+    expect(parseRunArgs(body)).toEqual(body);
+    expect(reject({ url: 'https://example.com', hosts: ['https://docs.test/'] }).details).toMatchObject({ option: 'hosts' });
+    // The form shows the message alone, so it names the entry and what is wrong with it
+    expect(reject({ url: 'https://example.com', hosts: ['a.test', 'b.test/x'] }).message).toMatch(/^hosts: "b\.test\/x" must be a hostname/);
+    expect(reject({ url: 'https://example.com', excludeHosts: 'old.example.com' }).details).toMatchObject({ option: 'excludeHosts' });
+    expect(reject({ url: 'https://example.com', maxPagesPerHost: -1 }).details).toMatchObject({ option: 'maxPagesPerHost' });
   });
 });

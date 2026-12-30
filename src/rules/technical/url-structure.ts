@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { pathText } from '../url-text.js';
 
 /**
  * Maximum recommended URL path length
@@ -12,11 +13,28 @@ const MAX_URL_PATH_LENGTH = 100;
 const MAX_URL_TOTAL_LENGTH = 2048;
 
 /**
- * Analyzes URL structure for SEO best practices
+ * The characters of a decoded path that a clean URL does without. Characters
+ * outside ASCII are left to `url-non-ascii`, which counts and names them.
+ */
+function specialCharacters(path: string): string[] {
+  const found = path.match(/%[c-f][0-9a-f](?:%[89ab][0-9a-f])+|%[0-9a-f]{2}|[^a-zA-Z0-9\-_./\u0080-\u{10FFFF}]/giu) ?? [];
+  return [...new Set(found.map(nameOf))];
+}
+
+/** What a reader calls a character that stayed percent-encoded */
+function nameOf(character: string): string {
+  if (character === '%20') return 'space';
+  const code = /^%([2-7][0-9a-f])$/i.exec(character)?.[1];
+  // An encoded slash is part of a name; "/" alone would read as a separator
+  return code && code.toLowerCase() !== '2f' && code.toLowerCase() !== '7f' ? String.fromCharCode(Number.parseInt(code, 16)) : character;
+}
+
+/**
+ * Analyzes URL structure for SEO best practices. Uppercase letters are left to
+ * `url-uppercase`: one letter cost a page twice when both judged it.
  */
 function analyzeUrlStructure(url: string): {
   hasUnderscores: boolean;
-  hasUppercase: boolean;
   pathLength: number;
   totalLength: number;
   issues: string[];
@@ -26,20 +44,15 @@ function analyzeUrlStructure(url: string): {
 
   try {
     const urlObj = new URL(url);
-    const path = urlObj.pathname;
-    const pathLength = path.length;
+    const path = pathText(urlObj);
+    const pathLength = [...path].length;
+    // What a server or a browser limits is the encoded URL it is sent
     const totalLength = url.length;
 
     // Check for underscores in path
     const hasUnderscores = path.includes('_');
     if (hasUnderscores) {
       issues.push('URL contains underscores (use hyphens instead)');
-    }
-
-    // Check for uppercase letters in path
-    const hasUppercase = path !== path.toLowerCase();
-    if (hasUppercase) {
-      issues.push('URL contains uppercase letters (should be lowercase)');
     }
 
     // Check path length
@@ -62,10 +75,9 @@ function analyzeUrlStructure(url: string): {
     }
 
     // Check for special characters (excluding common allowed ones)
-    const specialChars = path.match(/[^a-zA-Z0-9\-_./]/g);
-    if (specialChars && specialChars.length > 0) {
-      const uniqueChars = [...new Set(specialChars)].join(', ');
-      issues.push(`URL contains special characters: ${uniqueChars}`);
+    const specialChars = specialCharacters(path);
+    if (specialChars.length > 0) {
+      issues.push(`URL contains special characters: ${specialChars.join(', ')}`);
     }
 
     // Check for file extensions that might indicate non-friendly URLs
@@ -83,7 +95,6 @@ function analyzeUrlStructure(url: string): {
 
     return {
       hasUnderscores,
-      hasUppercase,
       pathLength,
       totalLength,
       issues,
@@ -92,7 +103,6 @@ function analyzeUrlStructure(url: string): {
   } catch {
     return {
       hasUnderscores: false,
-      hasUppercase: false,
       pathLength: 0,
       totalLength: url.length,
       issues: ['Could not parse URL'],
@@ -108,7 +118,7 @@ export const urlStructureRule = defineRule({
   id: 'technical-url-structure',
   name: 'URL Structure',
   description:
-    'Checks that URL uses hyphens (not underscores), is lowercase, and has reasonable length',
+    'Checks that URL uses hyphens (not underscores), has no special characters, and has reasonable length',
   category: 'technical',
   weight: 1,
   run: async (context: AuditContext) => {
@@ -128,10 +138,8 @@ export const urlStructureRule = defineRule({
       );
     }
 
-    // Critical issues that can hurt SEO
-    const hasCriticalIssues = analysis.hasUnderscores || analysis.hasUppercase;
-
-    if (hasCriticalIssues) {
+    // Google reads a hyphen as a space between words, and an underscore as none
+    if (analysis.hasUnderscores) {
       return fail(
         'technical-url-structure',
         `URL has structural issues: ${analysis.issues.join('; ')}`,

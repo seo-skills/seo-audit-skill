@@ -1,5 +1,14 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, fail } from '../define-rule.js';
+import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import type { Cheerio, CheerioAPI } from 'cheerio';
+import type { Element } from 'domhandler';
+import { isLoading, visibleText } from '../a11y/visible-text.js';
+
+/** What a heading says: its text, else the alt of its images (a logo), else its ARIA label. '' when nobody can see any of it */
+function headingText($: CheerioAPI, h1: Cheerio<Element>): string {
+  const alts = h1.find('img[alt], input[type="image"][alt]').toArray().map((img) => visibleText($(img).attr('alt')));
+  return visibleText(h1.text()) || alts.filter(Boolean).join(' ') || visibleText(h1.attr('aria-label'));
+}
 
 /**
  * Rule: Check that at least one <h1> tag exists in the document
@@ -27,7 +36,16 @@ export const h1PresentRule = defineRule({
       );
     }
 
-    const h1Text = h1Elements.first().text().trim();
+    const h1Text = headingText($, h1Elements.first());
+
+    if (!h1Text && isLoading($, h1Elements.get(0)!)) {
+      return notMeasured(
+        'core-h1-present',
+        'The H1 is a loading placeholder (aria-busy): a script writes its text, which js-rendered-h1 checks in a browser',
+        { found: true, loading: true, count: h1Elements.length },
+        context.rendered$ ? 'not-applicable' : 'needs-render'
+      );
+    }
 
     if (!h1Text) {
       return fail(

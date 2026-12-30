@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { agree, counted, every } from '../count.js';
 
 /**
  * Rule: Check that frames carry a title
@@ -42,11 +43,11 @@ export const iframeTitleRule = defineRule({
     if (untitled.length > 0) {
       return fail(
         'a11y-iframe-title',
-        `${untitled.length} of ${total} frame(s) have no title`,
+        `${untitled.length} of ${counted(total, 'frame')} ${agree(untitled.length, 'has', 'have')} no title`,
         details
       );
     }
 
-    return pass('a11y-iframe-title', `All ${total} frame(s) have a title`, details);
+    return pass('a11y-iframe-title', `${every(total, 'frame')} ${agree(total, 'has', 'have')} a title`, details);
   },
 });

@@ -12,6 +12,8 @@ import type {
 } from '../types.js';
 import { hashUrl } from '../utils/hash.js';
 import { parseSqliteUtc } from '../sqlite-time.js';
+import { PASS_SAMPLES } from '../../scoring/rule-tally.js';
+import { hasRuleCounts, otherPasses, readTallies, type DbAuditRule } from './page-store.js';
 
 /**
  * Hydrate a category result record
@@ -41,11 +43,11 @@ function hydrateResult(row: DbAuditResult): HydratedAuditResult {
     ruleId: row.rule_id,
     ruleName: row.rule_name,
     pageUrl: row.page_url,
-    pageUrlHash: row.page_url_hash,
+    pageUrlHash: row.page_url_hash || hashUrl(row.page_url),
     status: row.status as RuleResultStatus,
     score: row.score,
     message: row.message,
-    details: row.details_json ? JSON.parse(row.details_json) : null,
+    details: row.page_url_hash === '' ? detailsWithPage(row.details_json, row.page_url) : row.details_json ? JSON.parse(row.details_json) : null,
     executedAt: parseSqliteUtc(row.executed_at),
     weight: row.weight ?? null,
   };
@@ -273,7 +275,23 @@ export function insertResults(
 }
 
 /**
- * Get rule results with filtering
+ * An audit's findings as `audit_results` rows, in page order then rule order.
+ * Passes are not among them: they are counted in `audit_rules`.
+ */
+const FINDING_ROWS_SQL = `
+  SELECT f.id, r.audit_id, r.category_id, r.rule_id, r.rule_name, p.url AS page_url, '' AS page_url_hash,
+    f.status, f.score, f.message, f.details_json, a.started_at AS executed_at,
+    CASE WHEN f.status = 'not-measured' THEN 0 ELSE r.weight END AS weight,
+    f.position AS rank, r.position AS rule_rank
+  FROM audit_rules r
+  JOIN audits a ON a.id = r.audit_id
+  JOIN audit_findings f ON f.rule_ref = r.id
+  JOIN audit_pages p ON p.id = f.page_id
+  WHERE r.audit_id = ?`;
+
+/**
+ * Get rule results with filtering. An audit stored since schema 10 lists what
+ * did not pass; an older one lists every result.
  *
  * @param db - Database instance
  * @param auditId - Database audit ID
@@ -285,8 +303,9 @@ export function getResults(
   auditId: number,
   options: RuleResultQueryOptions = {}
 ): HydratedAuditResult[] {
-  const conditions: string[] = ['audit_id = ?'];
-  const params: unknown[] = [auditId];
+  const conditions: string[] = [];
+  const params: unknown[] = [];
+  const stored = hasRuleCounts(db, auditId);
 
   if (options.categoryId) {
     conditions.push('category_id = ?');
@@ -304,39 +323,33 @@ export function getResults(
   }
 
   if (options.pageUrl) {
-    conditions.push('page_url_hash = ?');
-    params.push(hashUrl(options.pageUrl));
+    conditions.push(stored ? 'page_url = ?' : 'page_url_hash = ?');
+    params.push(stored ? options.pageUrl : hashUrl(options.pageUrl));
   }
-
-  const limit = options.limit ?? 1000;
-  const offset = options.offset ?? 0;
 
   const rows = db
     .prepare(
       `
-    SELECT * FROM audit_results
-    WHERE ${conditions.join(' AND ')}
-    ORDER BY id
+    SELECT * FROM (${stored ? FINDING_ROWS_SQL : 'SELECT *, id AS rank FROM audit_results WHERE audit_id = ?'})
+    ${conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''}
+    ORDER BY ${stored ? 'rank, rule_rank' : 'rank'}
     LIMIT ? OFFSET ?
   `
     )
-    .all(...params, limit, offset) as DbAuditResult[];
+    .all(auditId, ...params, options.limit ?? 1000, options.offset ?? 0) as DbAuditResult[];
 
   return rows.map(hydrateResult);
 }
 
 /**
- * Every result row of an audit, in insertion order, with no page cap.
+ * Every stored result row of an audit, with no page cap: fail, warn and
+ * not-measured, plus the passes of an audit stored before schema 10.
  *
- * A 1,000-page crawl stores ~332,000 rows; `getResults()` stops at 1,000 by
- * default, which silently truncated exports and comparisons. Use this for
- * export, compare and reconstruction, and `getRuleSummaries()` for display.
+ * `getResults()` stops at 1,000 by default. Use this for export, and
+ * `getRuleSummaries()` for display and for comparing two audits.
  */
 export function getAllResults(db: Database.Database, auditId: number): HydratedAuditResult[] {
-  const rows = db
-    .prepare('SELECT * FROM audit_results WHERE audit_id = ? ORDER BY id')
-    .all(auditId) as DbAuditResult[];
-  return rows.map(hydrateResult);
+  return getResults(db, auditId, { limit: -1 });
 }
 
 /**
@@ -360,7 +373,7 @@ const SEVERITY_SQL = `CASE
 END`;
 
 /** Sample pages kept per rule in a summary */
-export const RULE_SUMMARY_SAMPLE_PAGES = 5;
+export const RULE_SUMMARY_SAMPLE_PAGES = PASS_SAMPLES;
 
 /**
  * Aggregate an audit's results per rule, in SQL.
@@ -377,6 +390,75 @@ export const RULE_SUMMARY_SAMPLE_PAGES = 5;
  * @returns One summary per rule, in first-seen order
  */
 export function getRuleSummaries(db: Database.Database, auditId: number): StoredRuleSummary[] {
+  return hasRuleCounts(db, auditId) ? summariesFromCounts(db, auditId) : summariesFromRows(db, auditId);
+}
+
+/** The counts are stored; the sample pages come off an index, a few per rule */
+function summariesFromCounts(db: Database.Database, auditId: number): StoredRuleSummary[] {
+  const rules = db.prepare('SELECT * FROM audit_rules WHERE audit_id = ? ORDER BY position, id').all(auditId) as DbAuditRule[];
+  const firstPages = db.prepare(`
+    SELECT p.url, f.message, f.score, f.details_json
+    FROM audit_findings f JOIN audit_pages p ON p.id = f.page_id
+    WHERE f.rule_ref = ? AND f.status = ?
+    ORDER BY f.position LIMIT ?
+  `);
+  const largestReason = db.prepare("SELECT MAX(reason) AS reason FROM audit_findings WHERE rule_ref = ? AND status = 'not-measured'");
+
+  return rules.map((rule) => {
+    type Sample = { url: string; message: string; score: number; details_json: string | null; status: RuleResultStatus };
+    const samples: Sample[] = [];
+    const add = (status: RuleResultStatus, pages: number) => {
+      const room = RULE_SUMMARY_SAMPLE_PAGES - samples.length;
+      if (pages === 0 || room <= 0) return;
+      for (const row of firstPages.all(rule.id, status, room) as Array<Omit<Sample, 'status'>>) samples.push({ ...row, status });
+    };
+    // Worst first
+    add('fail', rule.fail_pages);
+    add('warn', rule.warn_pages);
+    if (rule.pass_message !== null && samples.length < RULE_SUMMARY_SAMPLE_PAGES) {
+      samples.push({
+        url: rule.pass_page_url ?? '',
+        message: rule.pass_message,
+        score: 100,
+        details_json: rule.pass_details_json,
+        status: 'pass',
+      });
+      for (const { pageUrl, message } of otherPasses(rule).slice(0, RULE_SUMMARY_SAMPLE_PAGES - samples.length)) {
+        samples.push({ url: pageUrl, message, score: 100, details_json: null, status: 'pass' });
+      }
+    }
+    add('not-measured', rule.not_measured_pages);
+
+    const worst = samples[0];
+    const measuredPages = rule.pass_pages + rule.warn_pages + rule.fail_pages;
+    const notMeasured = measuredPages === 0;
+    return {
+      categoryId: rule.category_id,
+      ruleId: rule.rule_id,
+      ruleName: rule.rule_name,
+      status: notMeasured ? 'warn' : (worst?.status ?? 'pass'),
+      score: notMeasured ? 50 : (worst?.score ?? 100),
+      message: worst?.message ?? '',
+      details: worst ? detailsWithPage(worst.details_json, worst.url) : null,
+      totalPages: measuredPages + rule.not_measured_pages,
+      measuredPages,
+      affectedPages: rule.warn_pages + rule.fail_pages,
+      failedPages: rule.fail_pages,
+      notMeasured,
+      advisory: rule.advisory === 1,
+      reason: rule.not_measured_pages > 0 ? (largestReason.get(rule.id) as { reason: string | null }).reason : null,
+      samplePages: samples.map((sample) => ({ pageUrl: sample.url, status: sample.status, message: sample.message })),
+    };
+  });
+}
+
+/** A finding's details with the page it is about, as the rule returned them */
+function detailsWithPage(json: string | null, pageUrl: string): Record<string, unknown> {
+  return { pageUrl, ...(json ? (JSON.parse(json) as Record<string, unknown>) : {}) };
+}
+
+/** Audits from before schema 10: counted from their row per rule per page */
+function summariesFromRows(db: Database.Database, auditId: number): StoredRuleSummary[] {
   const counts = db
     .prepare(
       `
@@ -477,7 +559,7 @@ export function getResultsByRule(
   auditId: number,
   ruleId: string
 ): HydratedAuditResult[] {
-  return getResults(db, auditId, { ruleId });
+  return getResults(db, auditId, { ruleId, limit: -1 });
 }
 
 /**
@@ -533,6 +615,17 @@ export function getResultCounts(
   db: Database.Database,
   auditId: number
 ): { pass: number; warn: number; fail: number; notMeasured: number; total: number } {
+  if (hasRuleCounts(db, auditId)) {
+    const counts = { pass: 0, warn: 0, fail: 0, notMeasured: 0, total: 0 };
+    for (const rule of [...readTallies(db, auditId).values()].flat()) {
+      counts.pass += rule.passed;
+      counts.warn += rule.warned;
+      counts.fail += rule.failed;
+      counts.notMeasured += rule.notMeasured;
+      counts.total += rule.passed + rule.warned + rule.failed + rule.notMeasured;
+    }
+    return counts;
+  }
   // Four buckets, and they sum. Bucketing by status alone left unmeasured rows
   // counted as warnings under the old encoding and unaccounted for under the
   // new one, so `pass + warn + fail` quietly fell short of `total`.
@@ -561,6 +654,14 @@ export function getFailedRules(
   db: Database.Database,
   auditId: number
 ): Array<{ ruleId: string; ruleName: string; failCount: number }> {
+  if (hasRuleCounts(db, auditId)) {
+    return db
+      .prepare(
+        `SELECT rule_id AS ruleId, rule_name AS ruleName, fail_pages AS failCount FROM audit_rules
+         WHERE audit_id = ? AND fail_pages > 0 ORDER BY fail_pages DESC, position`
+      )
+      .all(auditId) as Array<{ ruleId: string; ruleName: string; failCount: number }>;
+  }
   const rows = db
     .prepare(
       `
@@ -590,6 +691,13 @@ export function getFailedRules(
  * offered seven in its filter.
  */
 export function getAuditPages(db: Database.Database, auditId: number): string[] {
+  if (hasRuleCounts(db, auditId)) {
+    // A page that could not be fetched has no results; `audit_pages` says so
+    return db
+      .prepare("SELECT url FROM audit_pages WHERE audit_id = ? AND state IN ('audited', 'redirect', 'redirect-loop') ORDER BY position")
+      .pluck()
+      .all(auditId) as string[];
+  }
   const rows = db
     .prepare(
       `SELECT page_url, MIN(id) AS first_seen

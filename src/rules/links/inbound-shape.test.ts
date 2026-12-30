@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InboundEdge, SiteContext } from '../../types.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { chromeInboundRule } from './chrome-inbound.js';
 import { weakInboundRule } from './weak-inbound.js';
 
@@ -34,6 +34,33 @@ describe('links-weak-inbound', () => {
     expect(result.status).toBe('warn');
   });
 
+  it('counts linking pages, not links: two links from one page still warn', async () => {
+    const result = await weakInboundRule.run(
+      createTestContext('<html></html>', {
+        url: PAGE,
+        site: site([
+          { from: ENTRY, nofollow: false, anchor: 'Pricing', chrome: true },
+          { from: ENTRY, nofollow: false, anchor: 'See our prices', chrome: false },
+        ]),
+      })
+    );
+    expect(result.status).toBe('warn');
+    expect(result.details?.followed).toBe(2);
+  });
+
+  it('passes when two different pages link here', async () => {
+    const result = await weakInboundRule.run(
+      createTestContext('<html></html>', {
+        url: PAGE,
+        site: site([
+          { from: ENTRY, nofollow: false, anchor: 'Pricing', chrome: true },
+          { from: 'https://example.com/blog', nofollow: false, anchor: 'See pricing', chrome: false },
+        ]),
+      })
+    );
+    expect(result.status).toBe('pass');
+  });
+
   it('passes the crawl entry URL', async () => {
     const result = await weakInboundRule.run(
       createTestContext('<html></html>', {
@@ -54,6 +81,8 @@ describe('links-chrome-inbound', () => {
       })
     );
     expect(result.status).toBe('warn');
+    // A list of related pages in a nav is one of these links: "not from body copy" was no answer to it
+    expect(result.details?.recommendation).toContain('A list of related pages in a nav element counts as navigation');
   });
 
   it('passes when one inbound link is in the body', async () => {

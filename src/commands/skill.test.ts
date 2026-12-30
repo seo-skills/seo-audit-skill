@@ -81,6 +81,16 @@ describe('skill install', () => {
     channel.routes.clear();
     await runSkillInstall({ json: true }, where());
     expect(json()).toMatchObject({ code: 'skill-not-published' });
+    expect(json().message).toContain('Nothing was installed');
+    expect(fs.existsSync(userDir())).toBe(false);
+  });
+
+  it('says the installed copy keeps working when there is one', async () => {
+    await runSkillInstall({ json: true }, where());
+    out.length = 0;
+    channel.routes.clear();
+    await runSkillInstall({ json: true }, where());
+    expect(json()).toMatchObject({ code: 'skill-not-published' });
     expect(json().message).toContain('Your installed skill keeps working');
   });
 

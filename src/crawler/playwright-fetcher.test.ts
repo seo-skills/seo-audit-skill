@@ -163,6 +163,21 @@ describe('collectAssets', () => {
     ]);
   });
 
+  it('counts each response it leaves out past the cap', () => {
+    const { page, emitResponse } = mockPage();
+    let dropped = 0;
+    const assets = collectAssets(page, () => dropped++);
+
+    for (let i = 0; i < 503; i++) {
+      emitResponse(mockResponse(mockRequest({ url: `https://example.com/${i}.png`, resourceType: 'image' }), 200, {}));
+    }
+    // A frame's document past the cap is not a row either way
+    emitResponse(mockResponse(mockRequest({ url: 'https://example.com/frame', resourceType: 'document' }), 200, {}));
+
+    expect(assets).toHaveLength(500);
+    expect(dropped).toBe(3);
+  });
+
   it('records error-status assets; the failure diagnosis stays in failedRequests', () => {
     const { page, emitResponse } = mockPage();
     const assets = collectAssets(page);

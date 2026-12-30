@@ -1,5 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { addressText, lowerCaseAddress } from '../url-text.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Rule: URL Case Normalization
@@ -20,7 +22,7 @@ export const caseNormalizationRule = defineRule({
     // Judge the URL the server actually served. A requested case variant that
     // 301s to the canonical is the normalization this rule asks for, not a
     // reason to ask for it.
-    const url = redirectChain?.at(-1)?.url ?? context.url;
+    const url = redirectChain?.at(-1)?.url ?? finalUrlOf(context);
 
     const canonicalElement = $('link[rel="canonical"]');
 
@@ -40,13 +42,18 @@ export const caseNormalizationRule = defineRule({
 
     try {
       normalizedUrl = new URL(url).href;
-      normalizedCanonical = new URL(canonicalHref, url).href;
+      normalizedCanonical = new URL(canonicalHref, baseUrlOf(context)).href;
     } catch {
       return pass('redirect-case-normalization', 'Could not parse URLs for comparison');
     }
 
+    // `%c3` and `%C3` are one escape, and `%C3%9C` (Ü) is the upper case of
+    // `%C3%BC` (ü): the letters are compared, not their encoding
+    const urlText = addressText(normalizedUrl);
+    const canonicalText = addressText(normalizedCanonical);
+
     // Exact match - no issue
-    if (normalizedUrl === normalizedCanonical) {
+    if (urlText === canonicalText) {
       return pass('redirect-case-normalization', 'Current URL matches canonical URL', {
         url: normalizedUrl,
         canonical: normalizedCanonical,
@@ -54,7 +61,7 @@ export const caseNormalizationRule = defineRule({
     }
 
     // Case-insensitive match but case-sensitive difference
-    if (normalizedUrl.toLowerCase() === normalizedCanonical.toLowerCase()) {
+    if (lowerCaseAddress(urlText) === lowerCaseAddress(canonicalText)) {
       return warn(
         'redirect-case-normalization',
         'Canonical URL differs from current URL only by letter casing; add a case-normalization redirect',

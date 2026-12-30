@@ -1,5 +1,34 @@
+import { readsAsArticle } from '../content/page-kind.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+
+/** The day a person was born or an event is held is no publication date */
+const OTHER_DATE = /born|birth|death|died|event|due|expir|deadline|(?:start|end)[-_]?date|delivery/i;
+
+/** A date in figures, or with the month in words before or after the day, in any script */
+const VISIBLE_DATE = new RegExp(
+  [
+    /\d{1,4}[-/]\d{1,2}[-/]\d{1,4}/.source,
+    /\d{1,2}\.\s?\d{1,2}\.\s?\d{4}/.source,
+    /[\p{L}\p{N}_]+\.?\s+\d{1,2},?\s+\d{4}/u.source,
+    // "31 May 2022", "31. Mai 2022", "31 de mayo de 2022", "31 مايو - أيار 2022"
+    /\d{1,2}\.?\s+(?:de\s+)?\p{L}+\.?(?:\s*[-/]\s*\p{L}+)?\s+(?:de\s+)?\d{4}/u.source,
+  ].join('|'),
+  'iu'
+);
+
+const DAY = 86_400_000;
+
+/**
+ * Whether a Last-Modified header is only the time the page was put together: a
+ * site that builds or caches its pages on request answers with the last hour.
+ */
+function isTimeOfAnswer(lastModified: string, answered: string | undefined, now: number): boolean {
+  const modified = Date.parse(lastModified);
+  const at = Date.parse(answered ?? '');
+  return Number.isNaN(modified) || (Number.isNaN(at) ? now : at) - modified < DAY;
+}
 
 /**
  * Rule: Check for content date signals (E-E-A-T)
@@ -8,7 +37,7 @@ import { defineRule, pass, warn } from '../define-rule.js';
  * - Schema.org datePublished/dateModified in JSON-LD
  * - <time> element with datetime attribute
  * - article:published_time / article:modified_time meta tags
- * - Last-Modified HTTP header
+ * - Last-Modified HTTP header, where it is more than a day older than the answer
  */
 export const contentDatesRule = defineRule({
   id: 'eeat-content-dates',
@@ -48,7 +77,7 @@ export const contentDatesRule = defineRule({
             }
           };
 
-          checkDates(data);
+          for (const item of [data].flat()) checkDates(item);
         }
       } catch {
         // Invalid JSON, skip
@@ -65,30 +94,30 @@ export const contentDatesRule = defineRule({
     });
 
     // 3. Check for Open Graph article dates
-    const ogPublished = $('meta[property="article:published_time"]').attr('content');
+    const ogPublished = $('meta[property="article:published_time" i]').attr('content');
     if (ogPublished) {
       signals.push({ type: 'article:published_time', value: ogPublished });
     }
 
-    const ogModified = $('meta[property="article:modified_time"]').attr('content');
+    const ogModified = $('meta[property="article:modified_time" i]').attr('content');
     if (ogModified) {
       signals.push({ type: 'article:modified_time', value: ogModified });
     }
 
     // 4. Check for Last-Modified header
     const lastModified = headers['last-modified'] || headers['Last-Modified'];
-    if (lastModified) {
+    if (lastModified && !isTimeOfAnswer(lastModified, headers['date'] || headers['Date'], context.now ?? Date.now())) {
       signals.push({ type: 'Last-Modified header', value: lastModified });
     }
 
     // 5. Check for common date patterns in page content
     const dateClasses = ['.published', '.date', '.post-date', '.entry-date', '[class*="date"]'];
     for (const selector of dateClasses) {
-      const element = $(selector).first();
+      const element = $(selector).filter((_, el) => !OTHER_DATE.test($(el).attr('class') ?? '')).first();
       if (element.length > 0) {
         const text = element.text().trim();
         // Basic date pattern check (avoid false positives)
-        if (text && text.length < 50 && /\d{1,4}[-/]\d{1,2}[-/]\d{1,4}|\w+\s+\d{1,2},?\s+\d{4}/i.test(text)) {
+        if (text && text.length < 50 && VISIBLE_DATE.test(text)) {
           signals.push({ type: `Visible date (${selector})`, value: text });
           break;
         }
@@ -109,6 +138,10 @@ export const contentDatesRule = defineRule({
           recommendation: 'Update dateModified when making significant content changes',
         }
       );
+    }
+
+    if (!readsAsArticle($, finalUrlOf(context))) {
+      return notMeasured('eeat-content-dates', 'Not an article, so it needs no publication date', undefined, 'not-applicable');
     }
 
     return warn('eeat-content-dates', 'No content date signals found', {

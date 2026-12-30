@@ -14,16 +14,19 @@ describe('audit results queries', () => {
     return t.db;
   }
 
-  it('getAllResults returns every row where getResults stops at 1,000', () => {
+  it('getAllResults returns every row where getResults stops at 1,000; passes are counted, not rows', () => {
     const db = open();
-    const pages: PageOutcome[] = Array.from({ length: 1200 }, (_, i) => ({
+    const pages: PageOutcome[] = Array.from({ length: 1800 }, (_, i) => ({
       pageUrl: `https://big.test/p${i}`,
-      status: i % 7 === 0 ? 'fail' : 'pass',
+      status: i % 3 === 0 ? 'pass' : 'fail',
     }));
     const saved = saveAuditToDatabase(makeAuditResult('https://big.test/', { core: { 'core-title': pages } }), { db });
 
     expect(db.getResults(saved.id)).toHaveLength(1000);
-    expect(db.getAllResults(saved.id)).toHaveLength(1200);
+    const rows = db.getAllResults(saved.id);
+    expect(rows).toHaveLength(1200);
+    expect(rows[0]).toMatchObject({ pageUrl: 'https://big.test/p1', status: 'fail', weight: 1, details: { pageUrl: 'https://big.test/p1' } });
+    expect(db.getResultCounts(saved.id)).toEqual({ pass: 600, warn: 0, fail: 1200, notMeasured: 0, total: 1800 });
   });
 
   it('getRuleSummaries aggregates each rule across pages, worst page first', () => {

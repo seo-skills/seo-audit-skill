@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { agree, counted } from '../count.js';
 
 /**
  * Rule: Check that element IDs are unique
@@ -69,7 +70,7 @@ export const duplicateIdRule = defineRule({
     if (breaking.length > 0) {
       return fail(
         'a11y-duplicate-id',
-        `${breaking.length} duplicated ID(s) are targeted by ARIA or label references: ${breaking
+        `${counted(breaking.length, 'duplicated ID')} ${agree(breaking.length, 'is', 'are')} targeted by ARIA or label references: ${breaking
           .map((d) => d.id)
           .join(', ')}`,
         details
@@ -79,7 +80,7 @@ export const duplicateIdRule = defineRule({
     if (documentLevel.length > 0) {
       return warn(
         'a11y-duplicate-id',
-        `${documentLevel.length} duplicated ID(s) found: ${documentLevel.map((d) => d.id).join(', ')}`,
+        `${counted(documentLevel.length, 'duplicated ID')} found: ${documentLevel.map((d) => d.id).join(', ')}`,
         details
       );
     }

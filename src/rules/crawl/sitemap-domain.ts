@@ -1,19 +1,14 @@
+import { oncePerList } from '../../site/groups.js';
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { getText } from '../../net/url-service.js';
-import { MAX_SITEMAP_BYTES } from '../../net/fetch.js';
-
-/**
- * Extracts the base URL (origin) from a full URL
- */
-function getBaseUrl(url: string): string {
-  try {
-    const urlObj = new URL(url);
-    return urlObj.origin;
-  } catch {
-    return url;
-  }
-}
+import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { readSitemap } from '../sitemap-text.js';
+import { readRobotsTxt, robotsTxtUrlOf, siteOriginOf } from '../../crawler/robots.js';
+import { notToldFromLoopback } from '../loopback.js';
+import { onOwnHost, siteAddress } from '../../site/address-scheme.js';
+import { observationFor } from '../../site/first-hops.js';
+import { urlServiceFor } from '../../net/url-service.js';
+import { rethrowIfAborted } from '../../shared/errors.js';
+import { counted } from '../count.js';
 
 /**
  * Get hostname from URL
@@ -25,6 +20,60 @@ function getHostname(url: string): string | null {
     return null;
   }
 }
+
+const MAX_LISTED = 10;
+
+/** The hosts a sitemap names, each with how many URLs and the first of them, once for all the pages of a run */
+const hostsOf = oncePerList((sitemapUrls: string[], _: undefined) => {
+  const hosts = new Map<string, { count: number; first: Array<{ url: string; at: number }> }>();
+  sitemapUrls.forEach((url, at) => {
+    const hostname = getHostname(url);
+    if (!hostname) return;
+    let host = hosts.get(hostname);
+    if (!host) hosts.set(hostname, (host = { count: 0, first: [] }));
+    if (++host.count <= MAX_LISTED) host.first.push({ url, at });
+  });
+  return hosts;
+});
+
+/** The addresses a sitemap lists on the other form of the site's host, with or without `www.`, once for all the pages of a run */
+const twinHostOf = oncePerList((sitemapUrls: string[], origin: string) => {
+  const found = { count: 0, first: [] as string[] };
+  for (const url of sitemapUrls) {
+    if (onOwnHost(url, origin) !== url && ++found.count <= MAX_LISTED) found.first.push(url);
+  }
+  return found;
+});
+
+/** Addresses asked before the other form of the host is taken for one that does not redirect: a listed page may be gone */
+const MAX_ASKED = 3;
+
+/** Whether addresses on the other form of the site's host lead to the site's own. The run's service asks each once */
+async function leadToOwnHost(context: AuditContext, urls: string[], origin: string): Promise<boolean> {
+  const { protocol, hostname } = new URL(origin);
+  for (const listed of urls.slice(0, MAX_ASKED)) {
+    // Under the site's scheme: `http://` may lead to `https://` on the same host first
+    const url = listed.replace(/^https?:/i, protocol);
+    try {
+      const { status, location } = observationFor(context.site, url) ?? (await urlServiceFor(context).firstHop(url, context.signal));
+      if (status >= 300 && status < 400 && location !== undefined && getHostname(location) === hostname) return true;
+    } catch (error) {
+      rethrowIfAborted(error, context.signal);
+    }
+  }
+  return false;
+}
+
+/** The http:// addresses of an https site that its sitemap lists, once for all the pages of a run */
+const plainHttpOf = oncePerList((sitemapUrls: string[], origin: string) => {
+  const found = { count: 0, first: [] as string[] };
+  if (!origin.startsWith('https:')) return found;
+  for (const url of sitemapUrls) {
+    if (!/^http:/i.test(url) || !URL.canParse(url) || new URL(siteAddress(url, origin)).origin !== origin) continue;
+    if (++found.count <= MAX_LISTED) found.first.push(url);
+  }
+  return found;
+});
 
 /**
  * Extracts sitemap URLs from robots.txt content
@@ -78,15 +127,20 @@ function isSitemapIndex(content: string): boolean {
  *
  * Validates that all URLs in the sitemap belong to the expected domain.
  * Search engines will ignore URLs that don't match the sitemap's domain.
+ * An https site whose sitemap lists its http:// addresses is warned here, once:
+ * the checks that compare the sitemap with the crawl read the two as one. So is
+ * a site on `www.example.com` whose sitemap lists `example.com`, or the other
+ * way round, when the listed host redirects to the site's. Where both hosts
+ * serve the pages, technical-www-redirect reports it.
  */
 export const sitemapDomainRule = defineRule({
   id: 'crawl-sitemap-domain',
   name: 'Sitemap Domain Validation',
-  description: 'Flags sitemap entries whose host differs from the audited site',
+  description: 'Flags sitemap entries whose host differs from the audited site, http:// entries of an https site, and entries on the www. or bare host that redirects to it',
   category: 'crawl',
   weight: 15,
   run: async (context: AuditContext) => {
-    const baseUrl = getBaseUrl(context.url);
+    const baseUrl = siteOriginOf(context);
     const expectedHostname = getHostname(baseUrl);
 
     if (!expectedHostname) {
@@ -107,7 +161,7 @@ export const sitemapDomainRule = defineRule({
     }
 
     const sitemapUrl = `${baseUrl}/sitemap.xml`;
-    const robotsTxtUrl = `${baseUrl}/robots.txt`;
+    const robotsTxtUrl = robotsTxtUrlOf(context);
 
     let sitemapUrls: string[];
     let isIndex: boolean;
@@ -123,12 +177,12 @@ export const sitemapDomainRule = defineRule({
     } else {
       // Try to fetch sitemap
       let sitemapContent: string | null = null;
+      let broken = false;
 
       try {
-        const result = await getText(context, sitemapUrl, { maxBytes: MAX_SITEMAP_BYTES });
-        if (result.statusCode === 200) {
-          sitemapContent = result.html;
-        }
+        const reading = await readSitemap(context, sitemapUrl);
+        sitemapContent = reading.xml;
+        broken = reading.xml === null && reading.problem === 'broken-gzip';
       } catch {
         // Try from robots.txt
       }
@@ -136,15 +190,14 @@ export const sitemapDomainRule = defineRule({
       // If not found, try from robots.txt
       if (!sitemapContent) {
         try {
-          const robotsResult = await getText(context, robotsTxtUrl);
+          const robotsResult = await readRobotsTxt(context);
           if (robotsResult.statusCode === 200) {
             const sitemapsInRobots = extractSitemapUrlsFromRobotsTxt(robotsResult.html);
             if (sitemapsInRobots.length > 0) {
               fetchedSitemapUrl = sitemapsInRobots[0];
-              const result = await getText(context, fetchedSitemapUrl, { maxBytes: MAX_SITEMAP_BYTES });
-              if (result.statusCode === 200) {
-                sitemapContent = result.html;
-              }
+              const reading = await readSitemap(context, fetchedSitemapUrl);
+              sitemapContent = reading.xml;
+              broken ||= reading.xml === null && reading.problem === 'broken-gzip';
             }
           }
         } catch {
@@ -153,11 +206,10 @@ export const sitemapDomainRule = defineRule({
       }
 
       if (!sitemapContent) {
-        return warn(
-          'crawl-sitemap-domain',
-          'Could not find sitemap to validate',
-          { checkedUrls: [sitemapUrl, robotsTxtUrl] }
-        );
+        const checked = { checkedUrls: [sitemapUrl, robotsTxtUrl] };
+        // No sitemap names no foreign host; that there is none is one finding, not two
+        if (!broken) return notMeasured('crawl-sitemap-domain', 'No sitemap was found (technical-sitemap-exists reports it)', checked, 'not-applicable');
+        return warn('crawl-sitemap-domain', 'The sitemap is a gzip file that cannot be unpacked, so its URLs were not checked', checked);
       }
 
       // Extract URLs from sitemap
@@ -174,25 +226,44 @@ export const sitemapDomainRule = defineRule({
     }
 
     // Check each URL's domain
-    const invalidDomainUrls: { url: string; hostname: string }[] = [];
+    const foreign = [...hostsOf(sitemapUrls, undefined)].filter(
+      ([hostname]) => !acceptableHostnames.has(hostname) && !context.isInternalHost?.(hostname)
+    );
+    const invalidCount = foreign.reduce((sum, [, { count }]) => sum + count, 0);
 
-    for (const url of sitemapUrls) {
-      const hostname = getHostname(url);
-      if (hostname && !acceptableHostnames.has(hostname)) {
-        invalidDomainUrls.push({ url, hostname });
-      }
-    }
+    const plainHttp = plainHttpOf(sitemapUrls, baseUrl);
+    const twin = twinHostOf(sitemapUrls, baseUrl);
+    const twinRedirects = twin.count > 0 && (await leadToOwnHost(context, twin.first, baseUrl));
+    const twinHost = twinRedirects ? getHostname(twin.first[0]) : null;
+    const twinText = twinHost && `the sitemap lists ${counted(twin.count, 'address', 'addresses')} on ${twinHost}, which redirects to ${expectedHostname}`;
+    const httpText = `the sitemap lists ${counted(plainHttp.count, 'http:// address', 'http:// addresses')}; the site is served on https`;
+    const formText = [twinText, plainHttp.count > 0 && httpText].filter(Boolean).join('; ');
+    const formAdvice = `List the ${twinHost ? `${baseUrl}/` : 'https://'} address of each page in the sitemap`;
 
     const details = {
       sitemapUrl: fetchedSitemapUrl,
       isSitemapIndex: isIndex,
       totalUrls: sitemapUrls.length,
       expectedHostnames: Array.from(acceptableHostnames),
-      invalidCount: invalidDomainUrls.length,
-      invalidDomainUrls: invalidDomainUrls.slice(0, 10), // Limit to first 10
+      invalidCount,
+      invalidDomainUrls: foreign
+        .flatMap(([hostname, { first }]) => first.map(({ url, at }) => ({ url, hostname, at })))
+        .sort((a, b) => a.at - b.at)
+        .slice(0, MAX_LISTED)
+        .map(({ url, hostname }) => ({ url, hostname })),
+      ...(plainHttp.count > 0 && { httpCount: plainHttp.count, httpUrls: plainHttp.first }),
+      ...(twin.count > 0 && { otherHostFormCount: twin.count, otherHostFormRedirects: twinRedirects, otherHostFormUrls: twin.first }),
     };
 
-    if (invalidDomainUrls.length === 0) {
+    if (invalidCount === 0 && formText) {
+      return warn('crawl-sitemap-domain', `T${formText.slice(1)}`, {
+        ...details,
+        impact: 'Search engines are asked to index addresses that are not the ones the site serves its pages under',
+        recommendation: `${formAdvice}.`,
+      });
+    }
+
+    if (invalidCount === 0) {
       return pass(
         'crawl-sitemap-domain',
         `All ${sitemapUrls.length} sitemap URLs belong to the expected domain`,
@@ -200,27 +271,36 @@ export const sitemapDomainRule = defineRule({
       );
     }
 
+    // A development server's sitemap that names one host throughout names the
+    // live one; two hosts, or some of its own, are a mix the live site has too
+    const named = new Set(foreign.map(([hostname]) => hostname.replace(/^www\./, '')));
+    if (invalidCount === sitemapUrls.length && named.size === 1) {
+      const local = notToldFromLoopback('crawl-sitemap-domain', context, `the sitemap's own host, ${foreign[0][0]}, cannot be held against it`);
+      if (local) return { ...local, details: { ...details, ...local.details } };
+    }
+
+    const alsoForm = formText ? `; ${formText}` : '';
     // Calculate severity based on percentage
-    const invalidPercent = (invalidDomainUrls.length / sitemapUrls.length) * 100;
+    const invalidPercent = (invalidCount / sitemapUrls.length) * 100;
 
     if (invalidPercent > 10) {
       return fail(
         'crawl-sitemap-domain',
-        `${invalidDomainUrls.length} of ${sitemapUrls.length} sitemap URLs (${invalidPercent.toFixed(1)}%) have incorrect domain`,
+        `${invalidCount} of ${sitemapUrls.length} sitemap URLs (${invalidPercent.toFixed(1)}%) have incorrect domain${alsoForm}`,
         {
           ...details,
           impact: 'Search engines will ignore URLs that do not match the sitemap domain',
-          recommendation: 'Remove cross-domain URLs from the sitemap or fix incorrect domain formatting',
+          recommendation: `Remove cross-domain URLs from the sitemap or fix incorrect domain formatting${formText ? `. ${formAdvice}` : ''}`,
         }
       );
     }
 
     return warn(
       'crawl-sitemap-domain',
-      `${invalidDomainUrls.length} sitemap URL(s) have different domain than expected`,
+      `${counted(invalidCount, 'sitemap URL has a', 'sitemap URLs have a')} different domain than expected${alsoForm}`,
       {
         ...details,
-        recommendation: 'Review and remove cross-domain URLs from the sitemap',
+        recommendation: `Review and remove cross-domain URLs from the sitemap${formText ? `. ${formAdvice}` : ''}`,
       }
     );
   },

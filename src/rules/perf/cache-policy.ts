@@ -71,6 +71,15 @@ export const cachePolicyRule = defineRule({
         );
       }
 
+      // A CDN keeps the page for s-maxage while browsers ask it each time
+      const sharedMaxAge = Number(cacheControl.match(/s-maxage\s*=\s*(\d+)/)?.[1] ?? 0);
+      if (maxAge === -1 && sharedMaxAge > 0) {
+        return pass('perf-cache-policy', `Shared caches keep the page for s-maxage=${sharedMaxAge}s`, {
+          ...details,
+          sharedMaxAgeSeconds: sharedMaxAge,
+        });
+      }
+
       // max-age=0 effectively means no caching — still intentional
       if (maxAge === 0) {
         return pass(

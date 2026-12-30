@@ -1,5 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { addressText } from '../url-text.js';
+import { bodyTextWithout } from '../content/utils/text-extractor.js';
 import { findItemsByType } from './utils.js';
 
 /** Pages a star rating does not belong on. */
@@ -20,7 +22,7 @@ export const ratingScopeRule = defineRule({
   category: 'schema',
   weight: 8,
   run: (context: AuditContext) => {
-    const ratings = findItemsByType(context.$, 'AggregateRating');
+    const ratings = findItemsByType(context, 'AggregateRating');
     if (ratings.length === 0) {
       return pass('schema-rating-scope', 'No AggregateRating schema', { ratings: 0 });
     }
@@ -34,17 +36,15 @@ export const ratingScopeRule = defineRule({
 
     const issues: string[] = [];
     if (OFF_TOPIC.test(path)) {
-      issues.push(`AggregateRating on ${path}`);
+      issues.push(`AggregateRating on ${addressText(path)}`);
     }
 
-    const body = context.$('body').clone();
-    body.find('script, style, noscript').remove();
-    const pageText = body.text();
+    const pageText = bodyTextWithout(context.$, 'script, style, noscript');
     const invisible = ratings
       .map((rating) => rating.data.ratingValue)
       .filter((value) => value !== undefined && value !== null)
       .map((value) => String(value).trim())
-      .filter((value) => value.length > 0 && !pageText.includes(value));
+      .filter((value) => value.length > 0 && !pageText.includes(value) && !pageText.includes(value.replace('.', ',')));
 
     if (invisible.length > 0) {
       issues.push(`ratingValue ${invisible.join(', ')} is not in the visible text`);

@@ -14,6 +14,10 @@ const PROBE_BYTES = 16 * 1024;
  * Fetch a URL once per audit. Later pages of the same crawl reuse the answer,
  * through the run's URL service.
  *
+ * Only the start of the file is asked for. A cache can answer that range with a
+ * 206 out of a stored "not found" page, so a 206 that is HTML is asked again
+ * without the range, and that status is the one returned.
+ *
  * @param context - The page being audited; its run owns the request
  * @param url - Absolute URL
  * @param headers - Extra request headers; they are part of the memo key
@@ -24,20 +28,28 @@ export async function probeOnce(
   url: string,
   headers: Record<string, string> = {}
 ): Promise<ProbeResult | null> {
-  const info = await urlServiceFor(context).get(url, {
+  const urls = urlServiceFor(context);
+  const info = await urls.get(url, {
     method: 'GET',
     ...(Object.keys(headers).length > 0 && { headers }),
     needBytes: PROBE_BYTES,
   });
   if (info.status === 0) return null;
-  return {
+  const result: ProbeResult = {
     // A server that honours the range answers 206 for a file that exists:
     // the same answer as a 200 to the question these rules ask
     status: info.status === 206 ? 200 : info.status,
     contentType: info.contentType ?? '',
     body: new TextDecoder('utf-8').decode(info.bytes ?? new Uint8Array(0)).slice(0, 4000),
   };
+  if (info.status === 206 && looksLikeHtml(result)) {
+    const whole = await urls.get(url, { method: 'GET', headers: { Accept: '*/*', ...headers } });
+    // Without an answer this time, the first one stands
+    if (whole.status !== 0) result.status = whole.status;
+  }
+  return result;
 }
+
 /** True when a 200 body is an HTML document rather than the file we asked for. */
 export function looksLikeHtml(result: ProbeResult): boolean {
   return /text\/html/i.test(result.contentType) || /^\s*<!doctype html/i.test(result.body) || /^\s*<html[\s>]/i.test(result.body);

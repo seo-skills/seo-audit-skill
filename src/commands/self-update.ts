@@ -69,12 +69,24 @@ async function findLatest(json: boolean): Promise<{ latest: Latest | null; chann
   } catch (error) {
     channelError = toCachedError(error, new Date());
   }
-  if (!json) console.error(chalk.dim("Couldn't reach downloads.seomator.com; asking npm for the latest version."));
+  if (!json) console.error(chalk.dim(channelNote(channelError)));
   const fromNpm = npmOutput(['view', PACKAGE_NAME, 'version']);
   if (fromNpm && isValidVersion(fromNpm)) {
     return { latest: { version: fromNpm, source: 'npm', withdrawn: [] }, ...(channelError && { channelError }) };
   }
   return { latest: null, ...(channelError && { channelError }) };
+}
+
+/**
+ * Why npm is asked instead. An answer that failed its signature is not an
+ * unreachable server, and someone looking into it must not be told so.
+ */
+export function channelNote(error: CachedError | undefined): string {
+  const unreachable = !error || ['offline', 'timeout', 'http'].includes(error.code);
+  const what = unreachable
+    ? "Couldn't reach downloads.seomator.com"
+    : `Ignored what downloads.seomator.com answered (${error.detail})`;
+  return `${what}; asking npm for the latest version.`;
 }
 
 /** The project folder an install sits in: everything before node_modules */

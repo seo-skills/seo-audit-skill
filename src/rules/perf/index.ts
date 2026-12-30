@@ -21,6 +21,11 @@ import { clsRule } from './cls.js';
 import { inpRule } from './inp.js';
 import { ttfbRule } from './ttfb.js';
 import { fcpRule } from './fcp.js';
+import { lcpSubpartsRule } from './lcp-subparts.js';
+import { clsUnsizedImageRule } from './cls-unsized-image.js';
+import { downloadWeightRule } from './download-weight.js';
+import { privateStaticCacheRule } from './private-static-cache.js';
+import { preconnectUnusedRule } from './preconnect-unused.js';
 
 // Performance hints
 import { domSizeRule } from './dom-size.js';
@@ -51,6 +56,7 @@ import { http2Rule } from './http2.js';
 // Page weight
 import { pageWeightRule } from './page-weight.js';
 import { jsFileSizeRule } from './js-file-size.js';
+import { inlineCssSizeRule } from './inline-css-size.js';
 
 // Media
 import { legacyJavascriptRule } from './legacy-javascript.js';
@@ -68,6 +74,12 @@ export {
   inpRule,
   ttfbRule,
   fcpRule,
+  lcpSubpartsRule,
+  clsUnsizedImageRule,
+  // Network facts from the render's resource ledger
+  downloadWeightRule,
+  privateStaticCacheRule,
+  preconnectUnusedRule,
   // Performance hints
   domSizeRule,
   cssFileSizeRule,
@@ -92,6 +104,7 @@ export {
   // Page weight
   pageWeightRule,
   jsFileSizeRule,
+  inlineCssSizeRule,
   // Media
   videoForAnimationsRule,
   legacyJavascriptRule,
@@ -106,6 +119,11 @@ registerRule(clsRule);
 registerRule(inpRule);
 registerRule(ttfbRule);
 registerRule(fcpRule);
+registerRule(lcpSubpartsRule);
+registerRule(clsUnsizedImageRule);
+registerRule(downloadWeightRule);
+registerRule(privateStaticCacheRule);
+registerRule(preconnectUnusedRule);
 registerRule(domSizeRule);
 registerRule(cssFileSizeRule);
 registerRule(fontLoadingRule);
@@ -124,6 +142,7 @@ registerRule(responseTimeRule);
 registerRule(http2Rule);
 registerRule(pageWeightRule);
 registerRule(jsFileSizeRule);
+registerRule(inlineCssSizeRule);
 registerRule(videoForAnimationsRule);
 registerRule(legacyJavascriptRule);
 registerRule(imageEncodingRule);

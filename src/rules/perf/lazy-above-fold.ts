@@ -1,5 +1,10 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { preloadedLazyImage } from './lcp-hints.js';
+import { isUnrenderedScriptShell } from '../../pages/script-shell.js';
+import { lazyHeroInHtml } from './lazy-hero.js';
+import { agree, counted } from '../count.js';
+import { readImageSizing } from '../../render/image-sizing.js';
 
 /**
  * Number of images considered "above the fold"
@@ -7,61 +12,46 @@ import { defineRule, pass, warn, fail } from '../define-rule.js';
  */
 const ABOVE_FOLD_COUNT = 3;
 
-interface LazyAboveFoldAnalysis {
-  aboveFoldImages: Array<{
-    src: string;
-    isLazy: boolean;
-    hasFetchPriority: boolean;
-    fetchPriority: string | null;
-  }>;
-  firstImageLazy: boolean;
-  lazyAboveFoldCount: number;
-}
-
 /**
- * Analyze above-fold images for lazy loading anti-pattern
+ * The lazy images a render drew on the first screen, or undefined when it
+ * measured no positions. One it did not list had not loaded or is hidden: the
+ * browser itself judged it far from the screen. An image in a closed menu can
+ * share its file with one the page shows, so each is matched to its own copy.
  */
-function analyzeLazyAboveFold($: AuditContext['$']): LazyAboveFoldAnalysis {
-  const aboveFoldImages: LazyAboveFoldAnalysis['aboveFoldImages'] = [];
-  let firstImageLazy = false;
-  let lazyAboveFoldCount = 0;
-
-  // Get first N images (considered above fold)
-  $('img').slice(0, ABOVE_FOLD_COUNT).each((index, el) => {
-    const src = $(el).attr('src') || $(el).attr('data-src') || '';
-    const loading = $(el).attr('loading');
-    const fetchPriority = $(el).attr('fetchpriority');
-    const isLazy = loading === 'lazy';
-
-    aboveFoldImages.push({
-      src,
-      isLazy,
-      hasFetchPriority: !!fetchPriority,
-      fetchPriority: fetchPriority || null,
-    });
-
-    if (isLazy) {
-      lazyAboveFoldCount++;
-      if (index === 0) {
-        firstImageLazy = true;
-      }
-    }
+function onFirstScreen(context: AuditContext, lazy: AuditContext['images']): AuditContext['images'] | undefined {
+  const sizing = readImageSizing(context.probes?.['imageSizing']);
+  const screen = sizing?.screenHeight;
+  if (!sizing || !screen) return undefined;
+  const key = (file: string, copy: number): string => `${copy} ${file}`;
+  const above = new Set(
+    sizing.images.filter(({ top }) => top !== undefined && top < screen).map(({ src, copy }) => key(src, copy ?? 0))
+  );
+  return lazy.filter((img) => {
+    const copy = context.images.slice(0, context.images.indexOf(img)).filter(({ src }) => src === img.src).length;
+    return [img.src, ...(img.loaded ?? [])].some((file) => above.has(key(file, copy)));
   });
-
-  return {
-    aboveFoldImages,
-    firstImageLazy,
-    lazyAboveFoldCount,
-  };
 }
 
 /**
  * Rule: Detect lazy loading on above-fold images
  *
- * Lazy loading above-fold images delays their loading and hurts LCP.
+ * Lazy loading above-fold images delays their loading and hurts LCP
+ * (web.dev, "Optimize LCP": never lazy-load the LCP image).
  * The first 3 images (assumed above-fold) should:
  * - NOT have loading="lazy"
  * - Optionally have fetchpriority="high" for the hero image
+ *
+ * With a render, the hero is the LCP element the browser reported: it fails
+ * when lazy wherever it is in the source, and a lazy first image that is not
+ * the LCP element warns instead of failing, unless the render measured where
+ * it is drawn and that is below the first screen (a page whose only images
+ * are in its footer). Without one, an image that is both
+ * lazy and fetchpriority="high" fails, and a lazy image the HTML itself places
+ * on the first screen (the first large one after the H1, or a full-width one
+ * at the very top) warns; other lazy images among the first three are not
+ * measured, because the source does not say where they are drawn.
+ *
+ * perf-lcp-hints leaves a lazy LCP image to this rule, so it is charged once.
  */
 export const lazyAboveFoldRule = defineRule({
   id: 'perf-lazy-above-fold',
@@ -72,12 +62,22 @@ export const lazyAboveFoldRule = defineRule({
   run: (context: AuditContext) => {
     const { images } = context;
 
-    // No images on page
-    if (images.length === 0) {
-      return pass('perf-lazy-above-fold', 'No images found on page', {
-        aboveFoldImages: [],
-        totalImages: 0,
-      });
+    // The LCP element the render reported, as it was in the page
+    const lcpNode = context.cwv.lcp !== undefined ? context.cwv.lcpNode : undefined;
+
+    // No images on page (with a render, a script may still have inserted a
+    // lazy LCP image, so the measured check below runs)
+    if (images.length === 0 && !lcpNode) {
+      const none = { aboveFoldImages: [], totalImages: 0 };
+      if (isUnrenderedScriptShell(context)) {
+        return notMeasured(
+          'perf-lazy-above-fold',
+          'The HTML shows next to nothing before its scripts run; whether they add images takes a browser render to see',
+          none,
+          'needs-render'
+        );
+      }
+      return pass('perf-lazy-above-fold', 'No images found on page', none);
     }
 
     // Use context.images with isLazyLoaded property
@@ -96,28 +96,79 @@ export const lazyAboveFoldRule = defineRule({
       aboveFoldThreshold: ABOVE_FOLD_COUNT,
     };
 
-    // First/hero image is lazy loaded - fail
-    if (firstImageLazy) {
+    // With a render, the hero is the LCP element the browser reported, not
+    // the first image in the source: a lazy LCP image fails wherever it sits,
+    // and a lazy first image that is not the LCP only warns
+    if (lcpNode) {
+      const lcpLabel = context.cwv.lcpElement ?? `<${lcpNode.tag}>`;
+      const measured = { ...details, lcpElement: lcpLabel, lcpLoading: lcpNode.loading ?? null, measured: true };
+      if ((lcpNode.loading ?? '').toLowerCase() === 'lazy') {
+        return fail(
+          'perf-lazy-above-fold',
+          `The LCP element (${lcpLabel}) has loading="lazy" - this delays LCP`,
+          measured
+        );
+      }
+      const drawnAbove = onFirstScreen(context, lazyAboveFold);
+      if (lazyAboveFold.length > 0 && drawnAbove?.length === 0) {
+        return pass(
+          'perf-lazy-above-fold',
+          `The LCP element (${lcpLabel}) loads without lazy loading, and the lazy images among the first ${ABOVE_FOLD_COUNT} are not on the first screen`,
+          { ...measured, lazyOnFirstScreen: 0 }
+        );
+      }
+      if (lazyAboveFold.length > 0) {
+        // Where the render measured positions, only the images it drew there count
+        const lazy = drawnAbove ?? lazyAboveFold;
+        return warn(
+          'perf-lazy-above-fold',
+          `${lazy.length} of the first ${ABOVE_FOLD_COUNT} images ${agree(lazy.length, 'has', 'have')} loading="lazy"${drawnAbove ? ` and ${agree(lazy.length, 'is', 'are')} drawn on the first screen` : ''} (the LCP element, ${lcpLabel}, does not)`,
+          drawnAbove
+            ? { ...measured, lazyAboveFoldCount: lazy.length, lazyOnFirstScreen: lazy.length, lazyImages: lazy.map((img) => img.src) }
+            : measured
+        );
+      }
+      return pass('perf-lazy-above-fold', `The LCP element (${lcpLabel}) and the first images load without lazy loading`, measured);
+    }
+
+    // The page contradicts itself: the image it calls most important waits for layout
+    const contradiction = context
+      .$('img[loading="lazy" i][fetchpriority="high" i]')
+      .toArray()
+      .map((el) => el.attribs['src'] ?? '');
+    if (contradiction.length > 0) {
       return fail(
         'perf-lazy-above-fold',
-        `Hero image has loading="lazy" - this delays LCP`,
-        details
+        `${counted(contradiction.length, 'image')} ${agree(contradiction.length, 'has', 'have')} both fetchpriority="high" and loading="lazy"; the lazy loading delays an image the page marks as important`,
+        { ...details, contradiction: contradiction.slice(0, 5) }
       );
     }
 
-    // Some above-fold images are lazy loaded - warn
-    if (lazyAboveFold.length > 0) {
+    // An image preloaded and lazy at once is perf-lcp-hints' finding
+    const hero = preloadedLazyImage(context) === null ? lazyHeroInHtml(context) : null;
+    if (hero) {
       return warn(
         'perf-lazy-above-fold',
-        `${lazyAboveFold.length} above-fold image(s) have loading="lazy"`,
-        details
+        `The image ${hero.src} ${hero.where} and has loading="lazy", so the browser waits for layout before fetching it`,
+        { ...details, lazyHero: hero.src }
+      );
+    }
+
+    // Early in the source is not the same as on the first screen: a lazy
+    // image there can be a closed menu's icon or a logo further down
+    if (lazyAboveFold.length > 0) {
+      return notMeasured(
+        'perf-lazy-above-fold',
+        `${lazyAboveFold.length} of the first ${ABOVE_FOLD_COUNT} images have loading="lazy"; only a browser render can say whether they are on the first screen`,
+        details,
+        context.cwv.lcp === undefined ? 'needs-render' : 'probe-failed'
       );
     }
 
     // All good
     const message =
       aboveFoldImages.length < ABOVE_FOLD_COUNT
-        ? `${aboveFoldImages.length} image(s) correctly without lazy loading`
+        ? `${counted(aboveFoldImages.length, 'image')} correctly without lazy loading`
         : `First ${ABOVE_FOLD_COUNT} images correctly without lazy loading`;
 
     return pass('perf-lazy-above-fold', message, details);

@@ -1,7 +1,9 @@
+import { isHomepageUrl } from '../content/page-kind.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import type { CheerioAPI } from 'cheerio';
-import { findItemsByType, hasField } from './utils.js';
+import { findJsonLdItemsByType, hasField } from './utils.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 type BreadcrumbSyntax = 'JSON-LD' | 'RDFa' | 'microdata';
 
@@ -22,6 +24,21 @@ function markupBreadcrumb(syntax: BreadcrumbSyntax, itemCount: number): FoundBre
   return itemCount === 0
     ? { syntax, itemCount, problem: `BreadcrumbList (${syntax}) missing itemListElement` }
     : { syntax, itemCount };
+}
+
+/**
+ * How many levels a page lies below the front page of its language: `/tr/plan`
+ * is as close to `/tr` as `/plan` is to `/`. The first folder is a language or a
+ * country only where the page says it is in it: `/ai/tools` is no page of Anguilla.
+ */
+function levelsBelowHome($: CheerioAPI, url: URL): number {
+  const folders = url.pathname.split('/').filter(Boolean);
+  const said = ($('html').attr('lang') ?? '').trim().toLowerCase().split(/[-_]/);
+  const front = [2, 1].find((count) => {
+    const start = folders.slice(0, count);
+    return start.length === count && isHomepageUrl(`${url.origin}/${start.join('/')}`) && start.every((folder) => said.includes(folder.toLowerCase().split(/[-_]/)[0]));
+  });
+  return folders.length - (front ?? 0);
 }
 
 function findMarkupBreadcrumbs($: CheerioAPI): FoundBreadcrumb[] {
@@ -51,16 +68,17 @@ export const structuredDataBreadcrumbRule = defineRule({
   category: 'schema',
   weight: 8,
   run: async (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
 
-    // Check if current URL is homepage
-    const parsedUrl = new URL(url);
+    // Check if current URL is homepage: the URL that served the page
+    const parsedUrl = new URL(finalUrlOf(context));
     const pathname = parsedUrl.pathname;
-    const isHomepage = pathname === '/' || pathname === '';
+    // The front page of a language (/de) has no parent either
+    const isHomepage = isHomepageUrl(parsedUrl.href);
 
     // Find BreadcrumbList schemas, in every syntax a search engine reads
     const breadcrumbs: FoundBreadcrumb[] = [
-      ...findItemsByType($, 'BreadcrumbList').map((item): FoundBreadcrumb => {
+      ...findJsonLdItemsByType($, 'BreadcrumbList').map((item): FoundBreadcrumb => {
         if (!hasField(item, 'itemListElement')) {
           return { syntax: 'JSON-LD', itemCount: 0, problem: 'BreadcrumbList missing itemListElement' };
         }
@@ -80,6 +98,14 @@ export const structuredDataBreadcrumbRule = defineRule({
           'Homepage - breadcrumb not required',
           { isHomepage: true, breadcrumbsFound: 0 }
         );
+      }
+
+      // A page right under the homepage, or its language's, has one step to show, which the URL gives
+      if (levelsBelowHome($, parsedUrl) < 2) {
+        return pass('schema-breadcrumb', 'Top-level page - breadcrumb not required', {
+          isHomepage: false,
+          breadcrumbsFound: 0,
+        });
       }
 
       return warn(

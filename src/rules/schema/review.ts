@@ -1,6 +1,40 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { findItemsByType, hasField } from './utils.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
+import { markupItems } from './markup-items.js';
+import { extractJsonLdScripts, extractTypedItems, hasField, type TypedItem } from './utils.js';
+
+/** The Review objects that are the `review` of another typed item */
+function nestedReviews(items: TypedItem[]): Set<unknown> {
+  const nested = new Set<unknown>();
+  for (const item of items) {
+    for (const key of ['review', 'reviews']) {
+      const value = item.data[key];
+      for (const review of Array.isArray(value) ? value : [value]) if (review) nested.add(review);
+    }
+  }
+  return nested;
+}
+
+const PLAIN_NUMBER = /^-?\d+(?:\.\d+)?$/;
+const numberIn = (value: unknown): number | null => (PLAIN_NUMBER.test(String(value).trim()) ? Number(value) : null);
+
+/**
+ * What is wrong with a rating's value on its own scale, which is 1 to 5 where
+ * the markup names no other. "60%" and "6/10" carry their scale with them, and
+ * of a value that is no number nothing can be said.
+ */
+function ratingProblem(rating: Record<string, unknown>): string | null {
+  const { ratingValue, worstRating, bestRating } = rating;
+  if (typeof ratingValue === 'string' && /^\d+,\d+$/.test(ratingValue.trim())) {
+    return `ratingValue "${ratingValue.trim()}" needs a point for its decimals, not a comma`;
+  }
+  const value = numberIn(ratingValue);
+  const worst = numberIn(worstRating ?? 1);
+  const best = numberIn(bestRating ?? 5);
+  if (value === null || worst === null || best === null || (value >= worst && value <= best)) return null;
+  return `ratingValue ${value} is outside its scale of ${worst} to ${best}${bestRating === undefined && value > best ? ' (add bestRating if the scale is another)' : ''}`;
+}
 
 /**
  * Rule: Review Schema
@@ -15,8 +49,12 @@ export const structuredDataReviewRule = defineRule({
   weight: 10,
   run: (context: AuditContext) => {
     const { $ } = context;
-    const reviews = findItemsByType($, 'Review');
-    const aggregateRatings = findItemsByType($, 'AggregateRating');
+    const inJsonLd = extractJsonLdScripts($).flatMap((script) => extractTypedItems(script));
+    const isRated = (item: TypedItem) => item.type === 'Review' || item.type === 'AggregateRating';
+    // JSON-LD speaks first, as in `findItemsByType`
+    const items = inJsonLd.some(isRated) ? inJsonLd : markupItems($, baseUrlOf(context));
+    const reviews = items.filter((item) => item.type === 'Review');
+    const aggregateRatings = items.filter((item) => item.type === 'AggregateRating');
 
     if (reviews.length === 0 && aggregateRatings.length === 0) {
       return pass('schema-review', 'No Review/AggregateRating schema found (not required)', {
@@ -26,10 +64,18 @@ export const structuredDataReviewRule = defineRule({
 
     const issues: string[] = [];
     const warnings: string[] = [];
+    const scaleProblems = new Set<string>();
+    const judgeScale = (rating: Record<string, unknown>): void => {
+      const problem = ratingProblem(rating);
+      if (problem) scaleProblems.add(problem);
+    };
+    // A review written inside the thing it reviews needs no itemReviewed: the
+    // parent is the item (Google Search Central, "Review snippet")
+    const nested = nestedReviews(items);
 
     // Validate Reviews
     for (const review of reviews) {
-      if (!hasField(review, 'itemReviewed')) {
+      if (!hasField(review, 'itemReviewed') && !nested.has(review.data)) {
         issues.push('Review missing itemReviewed');
       }
       if (!hasField(review, 'author')) {
@@ -39,8 +85,9 @@ export const structuredDataReviewRule = defineRule({
         warnings.push('Review should include reviewRating');
       } else {
         const rating = review.data.reviewRating as Record<string, unknown>;
-        if (typeof rating === 'object' && rating !== null && !rating.ratingValue) {
-          issues.push('reviewRating missing ratingValue');
+        if (typeof rating === 'object' && rating !== null) {
+          if (!rating.ratingValue && rating.ratingValue !== 0) issues.push('reviewRating missing ratingValue');
+          else judgeScale(rating);
         }
       }
     }
@@ -49,14 +96,15 @@ export const structuredDataReviewRule = defineRule({
     for (const agg of aggregateRatings) {
       if (!hasField(agg, 'ratingValue')) {
         issues.push('AggregateRating missing ratingValue');
+      } else {
+        judgeScale(agg.data);
       }
       if (!hasField(agg, 'reviewCount') && !hasField(agg, 'ratingCount')) {
         issues.push('AggregateRating should have reviewCount or ratingCount');
       }
-      if (!hasField(agg, 'bestRating')) {
-        warnings.push('AggregateRating should specify bestRating (default 5)');
-      }
     }
+
+    warnings.push(...scaleProblems);
 
     if (issues.length > 0) {
       return fail('schema-review', issues.slice(0, 3).join('; '), {
@@ -68,7 +116,7 @@ export const structuredDataReviewRule = defineRule({
     }
 
     if (warnings.length > 0) {
-      return warn('schema-review', 'Review schema valid with suggestions', {
+      return warn('schema-review', scaleProblems.size > 0 ? [...scaleProblems].slice(0, 3).join('; ') : 'Review schema valid with suggestions', {
         reviewCount: reviews.length,
         aggregateRatingCount: aggregateRatings.length,
         warnings,

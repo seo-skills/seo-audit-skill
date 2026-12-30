@@ -5,9 +5,9 @@
 [![node](https://img.shields.io/node/v/@seomator/seo-audit.svg)](https://www.npmjs.com/package/@seomator/seo-audit)
 [![license: MIT](https://img.shields.io/npm/l/@seomator/seo-audit.svg)](./LICENSE)
 
-**SEOmator is a comprehensive SEO audit tool that scans any website against 398 rules across 20 categories** — technical SEO, Core Web Vitals, structured data, accessibility, security headers, and AI/GEO search readiness — and returns a prioritized, actionable report. It ships as a **command-line tool**, an **Electron desktop app**, and a **Claude Code skill**, so you can run an SEO audit from a terminal, a visual dashboard, or directly inside an AI coding agent.
+**SEOmator is a comprehensive SEO audit tool that scans any website against 418 rules across 20 categories** — technical SEO, Core Web Vitals, structured data, accessibility, security headers, and AI/GEO search readiness — and returns a prioritized, actionable report. It ships as a **command-line tool**, an **Electron desktop app**, and a **Claude Code skill**, so you can run an SEO audit from a terminal, a visual dashboard, or directly inside an AI coding agent.
 
-![seomator audit https://books.toscrape.com in a terminal: the categories fill in as they run, then the report opens with an 85/100 score, a bar per category and the first issues](docs/assets/cli-demo.gif)
+![seomator audit https://books.toscrape.com in a terminal: the categories fill in as they run, then the report opens with an 88/100 score, a bar per category and the first issues](docs/assets/cli-demo.gif)
 
 > **Prefer a web interface?** Try our [Free SEO Audit Tool](https://seomator.com/free-seo-audit-tool) for a visual, browser-based SEO analysis.
 
@@ -29,13 +29,16 @@ SEOmator is an SEO audit you can automate and trust the answer of.
 - **Local and open source.** It runs on your machine, keeps audit history in a
   local SQLite database, and comes with a web dashboard and a desktop app over
   the same engine. Auditing a public site never lets that site point it at
-  your private network. Browser renders (`--render`, and "Render in a browser"
-  in the dashboard and desktop app) are the exception for now: the browser
-  loads a page's own resources without that check.
+  your private network. A browser render is under the same check over MCP,
+  and everywhere else when you set `SEOMATOR_RENDER_GUARD=1`. Without it a
+  render (`--render`, and "Render in a browser" in the dashboard and desktop
+  app) is the exception: the browser loads a page's own resources without
+  that check, because [the check costs
+  HTTP/3](docs/configuration.md#browser-renders-and-private-addresses).
 
 What it is not: a tool for exploring every URL of a very large site in a
 spreadsheet view, or a source of search-traffic data. A crawl here is sized
-for an audit (10 pages by default, up to 1,000 per run on the command line),
+for an audit (10 pages by default, up to 10,000 per run on the command line),
 and Search Console data is not part of the audit yet.
 
 ## Contents
@@ -45,20 +48,23 @@ and Search Console data is not part of the audit yet.
 - [Installation](#installation)
 - [Desktop App](#desktop-app)
 - [Quick Start (CLI)](#quick-start-cli)
-- [Commands](#commands)
-- [Categories & Rules](#categories--rules-398-total)
+- [Commands](#commands): audit, serve, compare, pages, diff, report and the rest
+- [Dashboard troubleshooting](#dashboard-troubleshooting)
+- [Exit Codes](#exit-codes)
+- [Categories & Rules](#categories--rules-418-total)
 - [Configuration](#configuration)
 - [Output Formats](#output-formats)
 - [CI/CD Integration](#cicd-integration)
 - [Programmatic Usage](#programmatic-usage)
 - [Claude Code Skill](#claude-code-skill)
-- [FAQ](#faq) and [upgrading to 8.0](./docs/upgrading-to-8.md)
+- [FAQ](#faq)
+- [Upgrading from 8.1 to 9.0](./docs/upgrading-to-9.md): report layouts, CI gates, scores and defaults that changed
 - [Requirements](#requirements)
 - [Full documentation](./docs/README.md): guides, references and every config key
 
 ## Features
 
-- **398 SEO Audit Rules** across 20 categories
+- **418 SEO Audit Rules** across 20 categories
 - **Desktop App** - Visual audit dashboard with real-time progress, interactive results, score history, and light/dark theme
 - **CLI Tool** - Single page & crawl mode with 5 output formats
 - **Core Web Vitals** - LCP, CLS, FCP, TTFB, INP measurement via Playwright
@@ -72,6 +78,13 @@ and Search Console data is not part of the audit yet.
 - **Cross-Page Analysis** - Sitemap URLs cross-checked against status/canonical/robots.txt, canonical chains & loops, hreflang target validation and reciprocity, duplicate content & H1s, orphan & isolated pages, inbound link quality
 - **Concurrent Crawling** - Fast multi-page audits with configurable concurrency
 - **SQLite Storage** - Persistent crawl data with compression and audit history
+- **Compare Audits** - What changed between any two runs, rule by rule and page by page, in the CLI, the dashboard and the desktop app
+- **Page Lists and CSV** - Filter, sort and export every page of an audit with its status, title, canonical, word count and measured numbers
+- **Issues by Folder** - Which part of the site the problems are in, folder by folder
+- **Duplicate and Similar Pages** - Pages grouped by the same or nearly the same content, title, meta description or H1
+- **Link Lists and CSV** - Every link of a crawl: where it is, where it points, its anchor text and what the target answered
+- **Page HTML History** - Each audit keeps the HTML it saw (compressed, on your machine, [easy to turn off](./docs/configuration.md#storage)), so `seomator diff` can show what changed on a page
+- **Resumable Crawls** - `--resume` continues a crawl that was stopped, without fetching its pages again
 - **CI/CD Ready** - Exit codes, JSON output, GitHub Actions & GitLab CI examples
 - **TOML Configuration** - Project-level settings with presets and inheritance
 
@@ -100,7 +113,7 @@ A global npm install is updated in place. Installed another way (npx, pnpm, yarn
 
 ### Update check and privacy
 
-Once a day, in the background, the CLI asks `https://downloads.seomator.com/latest.json` whether a newer version exists, and prints one line on the terminal when one does. The request carries the CLI version, the operating system and how SEOmator was installed (`seomator-cli/8.1.1 (darwin; installed)`), plus the IP address every request reveals. Nothing about your audits is sent. It never runs in CI, and a command never waits for it.
+Once a day, in the background, the CLI asks `https://downloads.seomator.com/latest.json` whether a newer version exists, and prints one line on the terminal when one does. The request carries the CLI version, the operating system and how SEOmator was installed (`seomator-cli/9.0.0 (darwin; installed)`), plus the IP address every request reveals. Nothing about your audits is sent. It never runs in CI, and a command never waits for it.
 
 Turn it off with either:
 
@@ -129,7 +142,7 @@ seomator audit https://example.com
 
 The desktop app provides a visual audit dashboard with real-time progress streaming, interactive results, score history, and light/dark theme support.
 
-![The SEOmator desktop app: audit history, a crawl's report opening on its score and a fix queue ranked by score points, the points strip filtering the queue to one category, and a new audit started from the run form](docs/assets/desktop-app.gif)
+![The SEOmator desktop app: audit history, a crawl's report opening on its score and a fix queue ranked by score points, the points strip filtering the queue to one category, the lists of pages, folders and duplicates, and a new audit started from the run form](docs/assets/desktop-app.gif)
 
 `seomator serve` shows the same screens in your browser.
 
@@ -165,6 +178,8 @@ npm run electron:pack     # Build + package distributable
 - **Interactive results** - Expandable rule cards with rule descriptions, affected items, page URL badges, and inline fix suggestions
 - **Filter & navigate** - Filter by status (All/Failed/Warnings/Passed/Not measured), click a fix to open its evidence
 - **Score history** - Track audit scores over time per domain with trend charts
+- **Compare two audits** - Every page that changed, with the old and new title, text or HTML side by side
+- **Pages, folders and duplicates** - Filter and export the page list, see which folder the issues are in, and open groups of similar pages
 - **Light/dark theme** - Follows your system preference or toggle manually
 
 ## Quick Start (CLI)
@@ -191,6 +206,9 @@ seomator audit https://example.com --format llm | claude "rank these issues by i
 # Crawl multiple pages
 seomator audit https://example.com --crawl --max-pages 20
 
+# Crawl the whole domain: support., docs., ... each at its own pace
+seomator audit https://example.com --crawl -m 500 --include-subdomains
+
 # Full options
 seomator audit https://example.com --crawl -m 50 --concurrency 5 --timeout 60000 --format json -o results.json
 ```
@@ -203,7 +221,7 @@ Run SEO audit on a URL.
 
 | Option | Alias | Description | Default |
 |--------|-------|-------------|---------|
-| `--format <type>` | `-f` | Output format: console, json, html, markdown, llm | console |
+| `--format <type>` | `-f` | Output format: console, json, html, markdown, llm, ndjson | console |
 | `--output <path>` | `-o` | Output file path | - |
 | `--categories <list>` | `-c` | Comma-separated categories to audit | All |
 | `--json` | `-j` | Output as JSON (deprecated, use --format json) | false |
@@ -217,18 +235,36 @@ Run SEO audit on a URL.
 | `--staging` | - | Audit a staging site: waive the noindex and robots.txt caps, and crawl past robots.txt | false |
 | `--fail-under <n>` | - | Exit 1 when the score is below n (overrides `[ci] fail_under`) | 70 |
 | `--min-coverage <pct>` | - | With `--crawl`: exit 1 when fewer than pct% of the attempted pages were measured | 0 |
-| `--max-duration <s>` | - | With `--crawl`: stop requesting pages after s seconds and score what was fetched | no limit |
+| `--max-duration <s>` | - | With `--crawl`: stop requesting pages after s seconds and score what was fetched. Link checks and scoring come after it and are not limited | no limit |
+| `--resume` | - | With `--crawl`: continue the last interrupted crawl of this URL, with its settings and without fetching its pages again | off |
+| `--compact` | - | With `--format llm`: the whole report on one line instead of one line per element | off |
+| `--json-compact` | - | With `--format json`: no indentation, about a third smaller | off |
+| `--include-passed` | - | List every passing check page by page in the JSON report (about 170 KB a page) | off |
 | `--ignore-crawl-delay` | - | With `--crawl`: do not honour the site's robots.txt `Crawl-delay` | false |
+| `--no-check-sitemap-urls` | - | With `--crawl`: do not check the status of sitemap URLs the crawl did not reach (up to 500 or `--max-pages`). Also leaves them out of the audit | checks on |
+| `--no-crawl-sitemap-urls` | - | With `--crawl`: only check the status of sitemap URLs no link led to, instead of auditing them with the page slots left over | audited |
+| `--include-subdomains` | - | With `--crawl`: crawl every host under the URL's domain, each with its own robots.txt and pace | start host only |
+| `--hosts <list>` | - | With `--crawl`: also crawl these hosts, comma-separated (`*.example.com` is every host under it) | - |
+| `--exclude-hosts <list>` | - | Leave these hosts out of a crawl of several | - |
+| `--max-pages-per-host <n>` | - | Most pages one host may take of `--max-pages` in a crawl of several | no limit |
+| `--phone-layout` | - | With `--crawl --render`: also lay each page out at a phone's width, for font size, horizontal scroll and tap targets | off |
 | `--refresh` | `-r` | Check every external link again instead of using the link cache | false |
 | `--verbose` | `-v` | Show progress | false |
 | `--config <path>` | - | Config file path | - |
 | `--no-save` | - | Do not store this audit in your history | - |
+| `--no-save-html` | - | Store the audit without its pages' HTML | - |
 | `--json-report` | - | Also write the legacy JSON report to .seomator/reports/ | false |
 
 Audits are stored in `~/.seomator/audits.db` by default, which is what
 `seomator report`, `seomator compare` and the desktop app read. Set
 `SEOMATOR_HOME` to keep that data elsewhere, or `[output] save = false` in
 `seomator.toml` to opt a project out.
+
+Each audited page's HTML is stored too, compressed, in `html.db` in the same
+folder: for the last 5 crawls of a site and up to 1 GB in all. Past either
+limit the oldest HTML goes and its audit stays. `seomator diff` compares it and
+`seomator db html` prints it; `--no-save-html` or `[storage] save_html = false`
+turns it off. See [`[storage]`](docs/configuration.md#storage).
 
 ### `seomator serve`
 
@@ -270,6 +306,8 @@ Crawl website without running analysis. Saves data for later analysis with `seom
 
 ```bash
 seomator crawl https://example.com -m 20
+seomator crawl https://example.com --ignore-crawl-delay   # Skip the site's robots.txt Crawl-delay
+seomator crawl https://example.com --resume   # Go on with a crawl that was stopped
 ```
 
 ### `seomator analyze [crawl-id]`
@@ -280,6 +318,7 @@ Run rules on stored crawl data.
 seomator analyze                           # Analyze latest crawl
 seomator analyze --latest                  # Stored in your history by default
 seomator analyze 2026-01-23-abc123         # Specific crawl
+seomator analyze --min-coverage 90         # Exit 1 when the crawl measured under 90% of its pages
 ```
 
 ### `seomator report [query]`
@@ -290,27 +329,49 @@ JSON reports under `.seomator/reports/`.
 ```bash
 seomator report --list                     # List stored audits
 seomator report --project mysite           # Filter by project
+seomator report --list --since 2026-09-01  # Stored on or after a date
 seomator report 2026-09-02-a1b2c3          # Show one audit
+seomator report 2026-09-02-a1b2c3 --format json                 # Summary: one entry per check
+seomator report 2026-09-02-a1b2c3 --format json --all-findings  # Every finding on every page
 ```
 
 ### `seomator compare [domain]`
 
-Compare the latest audit of a site against a previous one, so you can see what
-a deploy changed. Requires at least two stored audits of the same domain.
+What changed between two audits of a site: the latest and the one before it, or
+any two you name. Requires at least two stored audits of the same domain.
 
 ```bash
 seomator audit https://example.com           # run before the deploy
 seomator audit https://example.com           # run after
 
 seomator compare example.com                 # diff the two most recent runs
-seomator compare example.com --trend         # score history for the domain
+seomator compare example.com --trend         # score history; marks each scoring model change
+seomator compare example.com --trend --issues   # on how many pages each issue was, audit by audit
+seomator compare example.com --trend --rule core-title-present   # one issue's history
 seomator compare example.com --against 2026-08-31-a1b2c3
 seomator compare example.com --json          # machine-readable diff
+seomator compare --from 2026-08-31-a1b2c3 --to 2026-09-14-d4e5f6   # any two
+seomator compare example.com --changed title,indexability          # only pages with these changes
+seomator compare example.com --rule core-title-present             # only pages with this issue
+seomator compare example.com --page https://example.com/pricing    # everything on one page
 seomator compare example.com --fail-on-regression   # exit 1 if worse (for CI)
+seomator compare example.com --fail-on-new-issues   # exit 1 if an issue appeared on any page
 ```
 
 Rules are diffed by ID, so a rule that broke and a different one that got fixed
 are reported separately rather than cancelling out in a count.
+
+For crawls it also goes page by page: title, description, H1, canonical,
+indexability, status code, redirect target, word count and measured numbers
+before and after, pages that are new, gone or not crawled this time, the lines
+that changed in robots.txt and the URLs the sitemaps gained and lost. Issues are
+counted per page: *resolved* means the page was crawled again and now passes. A
+finding about the site, such as a redirecting URL in the sitemap, is on every page;
+it is listed once under *Site findings* and makes no page "changed". A
+page that is gone, was not crawled or was not measured this time is never
+counted as fixed. An interrupted audit is refused unless you pass
+`--allow-partial`. Audits stored by 8.1 or earlier have no page data, so only
+their issues are compared, and the output says so.
 
 ### `seomator mcp`
 
@@ -324,7 +385,8 @@ claude mcp add seomator-audit -- npx -y @seomator/seo-audit mcp --allow-private 
 
 Destinations that resolve to loopback, private or link-local addresses are
 refused unless the server runs with `--allow-private` (or `--allow-host
-<host:port>`). See [AI agent integration](docs/ai-agent-integration.md#use-seomator-as-an-mcp-server).
+<host:port>`), for the audit's own requests and for every request a browser
+render makes. See [AI agent integration](docs/ai-agent-integration.md#use-seomator-as-an-mcp-server).
 
 ### `seomator explain [rule-id]`
 
@@ -346,10 +408,154 @@ View or modify configuration.
 
 ```bash
 seomator config --list                     # Show all config
-seomator config crawler.max_pages 50       # Set value
+seomator config crawler.max_pages 50       # Set value (a key that does not exist is refused)
 seomator config validate                   # Validate config (exit 2 on an error)
 seomator config validate --config ci.toml --json
 ```
+
+### `seomator diff <url> [before] [after]`
+
+Show what changed on one page between two stored audits. With no audit ids it
+takes the last two that have the page's HTML.
+
+```bash
+seomator diff https://example.com/pricing                 # what a visitor reads
+seomator diff https://example.com/pricing --html          # the HTML source
+seomator diff https://example.com/pricing 2026-08-31-a1b2c3 2026-09-07-d4e5f6
+seomator diff https://example.com/pricing --html --raw    # also hashes, nonces, build ids
+seomator diff https://example.com/pricing --context 10    # more unchanged lines around each change (default 3)
+seomator diff https://example.com/pricing --rich          # headings, lists and link targets marked
+seomator diff https://example.com/pricing --json          # side by side, as JSON
+```
+
+What a new build or request changes by itself (hashed file names, nonces, build
+ids, tokens, timestamps, generated class names) is left out, and the last lines
+say how many such differences there were. A link that points elsewhere, or a
+heading of another level, under the same words is counted in the last lines and
+shown with `--rich`, as are the alternative texts of images. `--rendered` compares the
+browser-rendered DOM of audits run with `--render`.
+
+### `seomator pages [target]`
+
+List the pages of a stored audit, filtered and sorted, or export them as CSV.
+`target` is an audit id, or a site for its latest audit.
+
+```bash
+seomator pages example.com                                  # the latest audit's pages
+seomator pages example.com --view non-indexable             # a ready-made filter
+seomator pages example.com --filter "word_count<300" --filter status=200 --sort=-inlinks
+seomator pages example.com --filter issue=core-title-present   # pages a check fails or warns on
+seomator pages example.com --search pricing --limit 50 --offset 50   # text in the URL or title, second fifty
+seomator pages example.com --columns url,status,title,lcp_ms --format csv -o pages.csv
+seomator pages example.com --format csv --delimiter semicolon -o sayfalar.csv   # Excel in Turkish
+seomator pages --list-fields                                # every column, filter and view
+```
+
+A filter is a field, a comparison (`=`, `!=`, `<`, `<=`, `>`, `>=`, `~` for
+"contains", `!~`, `:empty`, `:set`) and a value; several values are separated by
+commas. Quote filters with `<` or `>`, which the shell reads otherwise. All
+filters must match. The table shows 50 pages unless `--limit` says more; CSV and
+JSON have them all. The dashboard's page list runs the same query and gives the
+same file.
+
+The CSV is UTF-8 with a byte order mark, so Excel reads it as it is. A text that
+a spreadsheet would run as a formula (it starts with `=`, `+`, `-` or `@`) gets a
+`'` in front.
+
+An audit stored by 8.1.0 or earlier has no list of pages: the command says so
+and exits 2. With `--format json` it exits 0 with `"stored": false` and the reason
+in `notice`.
+
+### `seomator links [target]`
+
+Which pages link to a page, what a page links to, and which pages carry a broken
+link, from a stored audit.
+
+```bash
+seomator links https://example.com/pricing                  # links to it: page, status, anchor text, rel
+seomator links https://example.com/pricing --out            # links on it, and what each URL answered
+seomator links https://example.com/pricing --out --broken   # only its broken ones
+seomator links example.com --broken                         # every broken URL of the site, with the pages that link to it
+seomator links https://example.com/pricing --in --rel nofollow --search demo
+seomator links example.com --broken --format csv -o broken.csv   # one record per link; tsv and json too
+seomator links https://example.com/pricing --audit 2026-12-26-a1b2c3   # another audit than the latest
+seomator links https://partner.com/offer                    # links to another site: from the latest audit that has one
+seomator links https://partner.com/offer --audit example.com   # from the latest audit of that site
+```
+
+Each row is one link, also a second one to the same page, with its place
+(`content`, or `navigation` for nav, header and footer) and its type: `link`,
+`image` (an image is the link; its alt text is the anchor), `canonical` or
+`redirect`. The line above the table counts them:
+
+- **links** are the `<a>` links on other pages to this address, and **pages** the
+  pages that carry them, each once. `seomator pages` shows that second number as
+  `inlinks`.
+- **Canonicals** and **redirects** that name the address are listed and counted
+  apart: they are not links.
+- **Links to a URL that redirects here** are counted apart; `--via-redirects` lists
+  them.
+- **Links read again** on a URL that only redirects to the page carrying them are
+  left out; `--repeated` lists them.
+- **The page's links to itself** are left out; `--self` lists them.
+
+`--type`, `--rel`, `--scope`, `--check`, `--placement` and `--status`
+narrow the list, `--sort`, `--limit` and `--offset` order and page it. The table
+shows 50 rows; CSV, TSV and JSON have them all.
+
+A linked URL is `ok`, `broken`, `unverified` or `not-checked`. On your site any
+4xx or 5xx is broken. On another site 404, 410, a 5xx other than 503, a domain
+that does not resolve and a refused connection are; a 403, 429 or timeout there
+is `unverified`, because it is often a bot wall. Listing asks no URL again: one
+the audit did not request is `not-checked`, and so is a mail address Cloudflare
+hid, which a script on the page restores.
+
+An audit stored by an older version has no list of links. The command says so,
+JSON has `"stored": false` with the reason in `notice`, and both exit 0. CSV and
+TSV have no place to say it, so they write nothing and exit 2.
+
+### `seomator folders [target]`
+
+Where the issues of a stored audit are: for each host and URL folder its pages,
+the pages with an issue, fails, warnings, and the checks on the most pages.
+`target` is an audit id, or a site for its latest audit.
+
+```bash
+seomator folders example.com                                # hosts and their first folders
+seomator folders example.com --folder example.com/blog      # what is in one folder
+seomator folders example.com --rule core-title-present --affected   # where one check has issues
+seomator folders example.com --category images --sort=-share
+seomator folders example.com --depth 5 --format csv -o folders.csv
+seomator pages example.com --filter folder=/blog            # the pages of a folder
+```
+
+A path is a folder when the audit has a URL below it: `/blog/post` makes `/blog`
+one. A folder's own address counts as a page in it, and a slash at the end or a
+query makes no other folder. Percentages are of the pages the checks ran on.
+There is no score per folder: an audit does not store a score per page.
+
+### `seomator duplicates [target]`
+
+Pages of a stored crawl that are duplicates of each other, as groups: the same
+content, similar content (with how similar), the same title, meta description or
+H1.
+
+```bash
+seomator duplicates example.com                             # every kind, open groups first
+seomator duplicates example.com --kind title --state open
+seomator duplicates example.com --page https://example.com/pricing
+seomator duplicates example.com --group <id>                # one group with all its pages
+seomator duplicates example.com --format csv -o duplicates.csv      # a row per page
+```
+
+A group is `open` when two or more of its pages can be indexed, `canonicalised`
+when its pages all name one canonical, and `not-competing` when at most one can
+be indexed otherwise, such as with `noindex`. A URL that redirects counts as the
+page it leads to, so the groups can hold fewer pages than the check reports; the
+table says how many were left out.
+
+For an audit stored by 8.1.0 or earlier the groups come from what its checks
+reported, their state is `unknown`, and a kind it did not store says so.
 
 ### `seomator db`
 
@@ -358,9 +564,17 @@ Database management.
 ```bash
 seomator db migrate              # Migrate JSON to SQLite
 seomator db migrate --dry-run    # Preview migration
-seomator db stats -v             # Database statistics
+seomator db stats -v             # Database statistics, and the disk space page HTML takes
+seomator db html <audit>         # List the pages whose HTML an audit has
+seomator db html <audit> <url>   # Print one page's stored HTML (-o writes a file)
+seomator db prune --older-than 90d --keep-latest 5 --dry-run   # What a clean-up would delete
 seomator db restore              # Rollback migration
 ```
+
+Audits are kept until you delete them. `db prune` deletes those older than
+`--older-than` (`90d`, `12w`, `48h`), except the newest `--keep-latest` of each
+domain; give one or both. It lists the audits first and asks, or needs `--yes` where
+it cannot ask. It never deletes an audit that is running or can be resumed.
 
 ### `seomator self doctor`
 
@@ -395,8 +609,8 @@ The dashboard UI ships in the package as `dist/web`. In an installed package, re
 | Code | Meaning |
 |------|---------|
 | 0 | Audit passed: the score reached `--fail-under` (default 70) and no `fail_ci` rule failed |
-| 1 | A gate failed: the score is below `--fail-under`, a `fail_ci` rule failed, a `fail_ci` rule could not be measured, or a crawl measured less than `--min-coverage`. The last line on stderr says which |
-| 2 | The command could not do its job: bad flag, invalid config, unreachable URL, a start page that stays rate-limited |
+| 1 | A gate failed: the score is below `--fail-under`, a `fail_ci` rule failed, a `fail_ci` rule could not be measured (unless `[ci] unmeasured = "ignore"`), or a crawl measured less than `--min-coverage`. The last line on stderr says which |
+| 2 | The command could not do its job: bad flag, invalid config, unreachable URL, an expired certificate, a start page that stays rate-limited, a missing database module |
 | 130 | The run was cancelled (Ctrl-C or SIGTERM) |
 
 `seomator self update --check` uses `1` for "an update is available".
@@ -415,7 +629,7 @@ fail_under = 80
 ```
 
 Overrides change ranking and CI exit codes, never the score. JSON output carries
-the verdict in `gate`: `{ failUnder, score, failedCiRules, unevaluated, exitCode }`.
+the verdict in `gate`: `{ failUnder, score, failedCiRules, unevaluated, skipped, exitCode }`.
 Every gate, what a failing one prints, and a complete CI job:
 [docs/ci-gates.md](docs/ci-gates.md).
 
@@ -430,81 +644,89 @@ A staging site is blocked on purpose: audit it with `--staging`. That waives the
 noindex and robots.txt caps, crawls past robots.txt, and lists what it waived as
 the launch checklist.
 
-## Categories & Rules (398 total)
+## Categories & Rules (418 total)
 
-### Core (27 rules) - 11% weight
+### Core (28 rules) - 11% weight
 
 | Rule | Description |
 |------|-------------|
 | `core-title-present` | `<title>` tag exists |
-| `core-title-length` | Title should be 30-60 characters |
+| `core-title-length` | Title should be more than two words (advisory) |
 | `core-description-present` | Meta description exists |
-| `core-description-length` | Description should be 120-160 characters |
+| `core-description-length` | Description over 160 characters may be cut (advisory) |
 | `core-canonical-present` | Canonical URL exists |
 | `core-canonical-valid` | Canonical URL is valid absolute URL |
 | `core-viewport-present` | Viewport meta tag exists |
 | `core-favicon-present` | Favicon link exists |
 | `core-h1-present` | At least one H1 exists |
 | `core-h1-single` | Only one H1 exists |
-| `core-canonical-header` | HTML canonical and Link header match |
+| `core-canonical-header` | HTML canonical and Link header match; the mismatch is scored by `core-canonical-conflicting` (advisory) |
 | `core-nosnippet` | Detects nosnippet/max-snippet:0 directives |
 | `core-robots-meta` | Checks noindex/nofollow directives |
 | `core-title-unique` | Titles should be unique site-wide |
 | `core-canonical-conflicting` | HTML and header canonicals should not conflict |
 | `core-canonical-to-homepage` | Canonical should not always point to homepage |
 | `core-canonical-http-mismatch` | Canonical protocol should match page protocol |
-| `core-canonical-loop` | Detects circular canonical chains |
+| `core-canonical-loop` | Page is canonicalized to another URL (advisory) |
 | `core-canonical-to-noindex` | A noindexed page should not also canonicalize to a different URL |
 | `core-canonical-outside-head` | No canonical element outside the `<head>` |
-| `core-canonical-attributes` | Canonical elements carry only rel and href attributes |
+| `core-canonical-attributes` | Canonical elements carry only rel and href attributes, data-* aside |
 | `core-canonical-multiple` | Multiple canonical elements should agree |
-| `core-canonical-external` | Canonical pointing to a different host (worth verifying) |
+| `core-canonical-external` | Canonical left on a local or platform host; any other host is reported |
 | `core-robots-directive-mismatch` | Robots directives in meta tags and X-Robots-Tag header should be consistent |
 | `core-unavailable-after` | A past `unavailable_after` date removes the page from search (advisory) |
 | `core-obsolete-robots-directives` | `noodp` and `noydir` do nothing any more (advisory) |
 | `core-canonical-fragment` | The canonical URL should not contain `#` (advisory) |
+| `core-preview-directives` | Lists the robots directives that limit search previews; warns on `max-image-preview:none` (advisory) |
 
-### Performance (30 rules) - 10% weight
+### Performance (36 rules) - 10% weight
 
 | Rule | Description |
 |------|-------------|
 | `cwv-lcp` | Largest Contentful Paint (<2.5s pass, >4s fail) |
 | `cwv-cls` | Cumulative Layout Shift (<0.1 pass, >0.25 fail) |
 | `cwv-inp` | Interaction to Next Paint (<200ms pass, >500ms fail) |
-| `cwv-ttfb` | Time to First Byte (<800ms pass, >1800ms fail) |
+| `cwv-ttfb` | Time to First Byte (≤800ms pass, >1800ms fail) |
 | `cwv-fcp` | First Contentful Paint (<1.8s pass, >3s fail) |
 | `perf-dom-size` | DOM under 800 nodes passes; over 1500 nodes fails |
-| `perf-css-file-size` | CSS files should be reasonably sized |
+| `perf-css-file-size` | No more than 3 external stylesheets |
 | `perf-font-loading` | Font-display: swap should be used |
 | `perf-preconnect` | Preconnect hints for third-party origins |
 | `perf-render-blocking` | Scripts should use async/defer |
 | `perf-lazy-above-fold` | Above-fold images should not be lazy-loaded |
-| `perf-lcp-hints` | LCP element should be preloaded |
+| `perf-lcp-hints` | LCP image should be in the HTML, not lazy, with `fetchpriority="high"` (with a render: the element the browser reported) |
 | `perf-text-compression` | Responses should use gzip/Brotli compression |
 | `perf-brotli` | Prefer Brotli over gzip for better compression |
 | `perf-cache-policy` | Static assets should have cache headers |
-| `perf-minify-css` | CSS should be minified |
-| `perf-minify-js` | JavaScript should be minified |
+| `perf-minify-css` | CSS should be minified (with a render: judged from each file's text) |
+| `perf-minify-js` | JavaScript should be minified (with a render: judged from each file's text) |
 | `perf-unused-js` | JavaScript loaded but not run, needs `--cwv` (advisory) |
 | `perf-unused-css` | CSS loaded but unused, needs `--cwv` (advisory) |
-| `perf-response-time` | Response time under 500ms passes; over 1000ms warns |
-| `perf-http2` | Site should serve over HTTP/2 |
-| `perf-page-weight` | HTML document under 100KB passes; over 300KB warns |
-| `perf-js-file-size` | Total inline JavaScript under 50KB passes; over 150KB warns |
+| `perf-lcp-subparts` | When LCP is slow, which of its four sub-parts takes the longest, needs `--cwv` (advisory) |
+| `perf-cls-unsized-image` | When CLS is high, whether an image without dimensions caused the largest shift, needs `--cwv` (advisory) |
+| `perf-response-time` | Time to first byte without a render: 800ms or less passes; over 1800ms fails |
+| `perf-http2` | Site should serve its own static files over HTTP/2 or HTTP/3 (with a render: the protocol each file arrived over) |
+| `perf-page-weight` | HTML document under 100KB compressed passes; over 300KB fails |
+| `perf-js-file-size` | Total inline JavaScript under 50KB passes; over 150KB fails (advisory) |
+| `perf-inline-css-size` | Total inline CSS under 50KB passes; over 100KB fails (advisory) |
 | `perf-video-for-animations` | Use `<video>` instead of animated GIFs |
 | `perf-asset-compression` | Text assets >2KB should be gzip/Brotli compressed (requires render) |
-| `perf-asset-cache-policy` | Static assets should have cache max-age of at least 1 hour (requires render) |
+| `perf-asset-cache-policy` | Static assets should be cacheable for at least 30 days, by max-age or Expires; files sent `no-cache`, `no-store`, `must-revalidate` or `private` are not judged, except files with a content hash in the name sent `no-cache` or `must-revalidate` (requires render) |
+| `perf-download-weight` | Total download under 4,000 KiB, and no HTML, script or stylesheet over the 2 MB Googlebot reads (requires render, advisory) |
+| `perf-private-static-cache` | The site's own static files should not be marked `Cache-Control: private` (requires render, advisory) |
+| `perf-preconnect-unused` | Every preconnected origin should be used by the page (requires render, advisory) |
 | `perf-legacy-javascript` | No polyfills modern browsers do not need |
 | `perf-duplicate-js` | A known library is not loaded from more than one script URL |
-| `perf-source-maps` | No sourceMappingURL comment or SourceMap header |
+| `perf-source-maps` | No sourceMappingURL comment in the site's scripts, no SourceMap header |
 | `perf-image-encoding` | Images should be <100KB and not legacy BMP/TIFF (requires render) |
 
-### Links (27 rules) - 8% weight
+### Links (31 rules) - 8% weight
 
 | Rule | Description |
 |------|-------------|
 | `links-broken-internal` | Internal links should return 200 |
 | `links-external-valid` | External links should be reachable |
+| `links-external-redirect` | External links that redirect, with the URL each ends at (advisory) |
 | `links-internal-present` | Page should have internal links |
 | `links-nofollow-appropriate` | nofollow used appropriately |
 | `links-anchor-text` | Anchor text should be descriptive |
@@ -513,13 +735,15 @@ the launch checklist.
 | `links-https-downgrade` | HTTPS pages should not link to HTTP |
 | `links-external-count` | Warn if >100 external links |
 | `links-invalid` | No empty, javascript:, or malformed hrefs |
+| `links-malformed-href` | Hrefs that parse but are mistyped: `www.` without a scheme, `https:/`, backslashes in the path (advisory) |
 | `links-tel-mailto` | Valid tel: and mailto: link formats |
 | `links-redirect-chains` | Links should not go through redirects |
+| `links-avoidable-redirect` | Internal links that redirect only for a trailing slash, letter case or http to https (advisory) |
 | `links-orphan-pages` | Pages have enough inbound internal links (requires `--crawl`) |
 | `links-localhost` | No localhost/127.0.0.1 URLs in production |
 | `links-local-file` | No file:// protocol links |
 | `links-broken-fragment` | Fragment links should match element IDs |
-| `links-excessive` | Limit internal links per page |
+| `links-excessive` | Fewer than 1,000 links per page |
 | `links-onclick` | No onclick-based navigation instead of `<a>` tags |
 | `links-whitespace-href` | No whitespace in href attributes |
 | `links-non-http-protocol` | No anchor links with non-HTTP protocols (ftp:, intent:) |
@@ -530,8 +754,9 @@ the launch checklist.
 | `links-nofollow-internal` | Same-host links should not carry rel=nofollow |
 | `links-weak-inbound` | A non-entry page has more than one dofollow inbound link (requires `--crawl`) |
 | `links-chrome-inbound` | At least one inbound link sits outside the nav, header, and footer (requires `--crawl`) |
+| `links-unreachable-pages` | A page with inbound links can be reached by clicking from the start page (requires `--crawl`) |
 
-### Images (15 rules) - 8% weight
+### Images (16 rules) - 8% weight
 
 | Rule | Description |
 |------|-------------|
@@ -540,10 +765,11 @@ the launch checklist.
 | `images-dimensions` | Images should have width/height |
 | `images-lazy-loading` | Below-fold images should use lazy loading |
 | `images-modern-format` | Use WebP/AVIF formats |
-| `images-size` | Images should be <200KB |
+| `images-size` | Image files should be under 200KB |
 | `images-responsive` | Use srcset for responsive images |
 | `images-broken` | Images should not return 404 |
 | `images-oversized-delivery` | Images not served much larger than shown, needs `--cwv` (advisory) |
+| `images-loaded-not-shown` | Images downloaded but hidden or without a box on screen, needs `--cwv` (advisory) |
 | `images-figure-captions` | Figure elements should have figcaption |
 | `images-filename-quality` | Use descriptive filenames |
 | `images-inline-svg-size` | Inline SVGs should be <5KB |
@@ -551,7 +777,7 @@ the launch checklist.
 | `images-alt-length` | Alt text should be under 125 characters |
 | `images-background-seo` | Content images should use `<img>`, not CSS background |
 
-### Security (26 rules) - 8% weight
+### Security (27 rules) - 8% weight
 
 | Rule | Description |
 |------|-------------|
@@ -559,18 +785,19 @@ the launch checklist.
 | `security-https-redirect` | HTTP should redirect to HTTPS |
 | `security-hsts` | Strict-Transport-Security header |
 | `security-csp` | Content-Security-Policy header |
-| `security-x-frame-options` | X-Frame-Options header |
-| `security-x-content-type-options` | X-Content-Type-Options: nosniff |
-| `security-external-links` | External target="_blank" links have noopener/noreferrer |
-| `security-form-https` | Form actions use HTTPS |
+| `security-x-frame-options` | X-Frame-Options header or CSP frame-ancestors (advisory) |
+| `security-x-content-type-options` | X-Content-Type-Options: nosniff (advisory) |
+| `security-external-links` | External target="_blank" links have noopener/noreferrer (advisory) |
+| `security-form-https` | Form and submit button actions use HTTPS |
 | `security-mixed-content` | No HTTP resources on HTTPS pages |
 | `security-permissions-policy` | Permissions-Policy header present |
 | `security-referrer-policy` | Referrer-Policy header present |
 | `security-leaked-secrets` | No exposed API keys or credentials |
 | `security-password-http` | Login forms served over HTTPS only |
 | `security-protocol-relative` | No protocol-relative URLs (//example.com) |
-| `security-ssl-expiry` | SSL certificate not near expiration |
-| `security-ssl-protocol` | TLS 1.2+ required; no TLS 1.0/1.1 |
+| `security-ssl-expiry` | SSL certificate is valid, trusted and not about to expire |
+| `security-ssl-protocol` | Served over TLS 1.2 or later |
+| `security-hsts-directives` | HSTS has includeSubDomains and preload (advisory) |
 | `security-cookie-flags` | Session cookies set Secure, HttpOnly and SameSite |
 | `security-cookie-lifetime` | Cookies stay within the 400-day browser cap |
 | `security-coop` | Cross-Origin-Opener-Policy header isolates the page |
@@ -579,8 +806,8 @@ the launch checklist.
 | `security-paste-blocking` | Input fields should not prevent pasting |
 | `security-trusted-types` | CSP should require Trusted Types for DOM XSS sinks |
 | `security-sri` | Cross-origin scripts and stylesheets set an integrity hash |
-| `security-obfuscated-script` | No long high-entropy inline script calls eval, Function, or atob |
-| `security-brand-impersonation` | Brand sign-in links point at the brand or this host |
+| `security-obfuscated-script` | No long, high-entropy inline script hides its text or names and calls eval, Function, or atob |
+| `security-brand-impersonation` | Brand sign-in links point at the brand, this site or a known sign-in service |
 
 ### Technical SEO (19 rules) - 7% weight
 
@@ -590,7 +817,7 @@ the launch checklist.
 | `technical-robots-txt-valid` | robots.txt should have valid syntax |
 | `technical-sitemap-exists` | sitemap.xml should exist |
 | `technical-sitemap-valid` | Sitemap should have valid XML structure |
-| `technical-url-structure` | URL should use hyphens, lowercase |
+| `technical-url-structure` | URL should use hyphens and have a reasonable length |
 | `technical-trailing-slash` | Consistent trailing slash usage |
 | `technical-www-redirect` | www/non-www should redirect to one version |
 | `technical-404-page` | Custom 404 page should exist |
@@ -601,12 +828,12 @@ the launch checklist.
 | `technical-timeout` | Pages should respond within timeout |
 | `technical-bad-content-type` | Content-Type header matches actual content |
 | `technical-empty-html` | Page should return meaningful, non-empty HTML |
-| `technical-form-get-method` | Forms should not submit with the GET method |
+| `technical-form-get-method` | Forms should not send personal data with GET |
 | `technical-duplicate-gtm` | No multiple Google Tag Manager containers |
 | `technical-duplicate-ga` | No multiple Google Analytics property IDs |
 | `technical-consent-mode` | A Google tag is paired with a consent update |
 
-### Crawlability (39 rules) - 5% weight
+### Crawlability (41 rules) - 5% weight
 
 | Rule | Description |
 |------|-------------|
@@ -630,6 +857,7 @@ the launch checklist.
 | `crawl-pagination-noindex` | Paginated pages should not be noindexed |
 | `crawl-pagination-orphaned` | Paginated pages should be linked from content |
 | `crawl-sitemap-lastmod` | Sitemap lastmod values are valid, not future-dated, and not bulk-identical |
+| `crawl-sitemap-hreflang` | Hreflang alternates in this page's sitemap entry: valid codes, full URLs, listed and linking back (advisory) |
 | `crawl-blocked-images` | Image URLs should not be disallowed by robots.txt |
 | `crawl-pagination-isolated` | Paginated URLs should have incoming internal links (requires `--crawl`) |
 | `crawl-sitemap-non-200` | Sitemap URLs should return 200 when crawled (requires `--crawl`) |
@@ -645,20 +873,22 @@ the launch checklist.
 | `crawl-hreflang-disallowed-target` | Disallowed pages should not receive hreflang annotations (requires `--crawl`) |
 | `crawl-hreflang-incoming-conflict` | Incoming hreflang annotations should not conflict (requires `--crawl`) |
 | `crawl-hreflang-reciprocity` | Hreflang targets should annotate this page in return (requires `--crawl`) |
+| `crawl-hreflang-target-canonicalized` | Hreflang targets should be canonical pages, not point elsewhere (requires `--crawl`, advisory) |
 | `crawl-isolated-url` | Page should be reachable via ordinary internal links (requires `--crawl`) |
-| `crawl-canonical-form-drift` | Canonicals agree on www, scheme, and trailing slash (requires `--crawl`) |
+| `crawl-canonical-form-drift` | Canonicals agree on www and scheme, and on the trailing slash of one address (requires `--crawl`) |
 | `crawl-sitemap-date-drift` | Sitemap lastmod and schema dateModified fall on the same day |
 | `crawl-pdf-size` | Linked PDF files are at most 10 MB |
 
-### Structured Data (19 rules) - 5% weight
+### Structured Data (21 rules) - 5% weight
 
 | Rule | Description |
 |------|-------------|
 | `schema-present` | JSON-LD or microdata should exist |
 | `schema-valid` | JSON-LD should be valid JSON |
 | `schema-type` | @type field should be present |
-| `schema-required-fields` | Required fields for schema type |
+| `schema-required-fields` | Required fields of Recipe, Event, JobPosting, software and course markup |
 | `schema-article` | Validates Article schema properties |
+| `schema-article-missing` | A post, news article or guide has Article markup (advisory) |
 | `schema-breadcrumb` | Checks BreadcrumbList on non-homepage |
 | `schema-faq` | Validates FAQPage schema structure |
 | `schema-local-business` | Validates LocalBusiness for local SEO |
@@ -666,13 +896,14 @@ the launch checklist.
 | `schema-product` | Checks Product markup for shopping rich results |
 | `schema-review` | Validates Review/AggregateRating schema |
 | `schema-video` | Validates VideoObject schema |
-| `schema-website-search` | Checks WebSite sitelinks searchbox |
-| `schema-entity-id` | Organization, WebSite, Person, and Business entities use an absolute @id |
+| `schema-website-search` | Homepage WebSite markup names the site |
+| `schema-entity-id` | Organization, WebSite, Person, and Business entities use an absolute @id (advisory) |
 | `schema-rating-scope` | AggregateRating stays on the page it describes, and ratingValue is visible |
 | `schema-entity-conflict` | One absolute @id does not carry two logos or two phone numbers (requires `--crawl`) |
 | `schema-entity-dangling` | publisher, author, and isPartOf @ids are declared in the crawl (requires `--crawl`) |
 | `schema-entity-type-drift` | One absolute @id keeps the same @type (requires `--crawl`) |
 | `schema-entity-split` | One organization or person name is not published under two absolute @ids (requires `--crawl`) |
+| `schema-main-entity-page` | mainEntityOfPage names this page or its canonical |
 
 ### JavaScript Rendering (17 rules) - 5% weight
 
@@ -709,7 +940,7 @@ the launch checklist.
 | `a11y-link-text` | Descriptive link text (no "click here") |
 | `a11y-skip-link` | Skip-to-content link for keyboard navigation |
 | `a11y-table-headers` | Data tables have proper headers |
-| `a11y-touch-targets` | Minimum 44x44px touch target sizing |
+| `a11y-touch-targets` | Tap targets of at least 24x24px |
 | `a11y-video-captions` | Videos have captions or transcripts |
 | `a11y-zoom-disabled` | Viewport doesn't disable user zoom |
 | `a11y-axe-names` | Accessible Names problems found by axe-core, needs `--cwv` (advisory) |
@@ -759,11 +990,11 @@ the launch checklist.
 | `content-meta-in-body` | Meta tags should be in head |
 | `content-mime-type` | Validates Content-Type header |
 | `content-duplicate-description` | Descriptions should be unique site-wide |
-| `content-heading-hierarchy` | Proper heading hierarchy (H1>H2>H3) |
-| `content-heading-length` | Headings should be 10-70 characters |
+| `content-heading-hierarchy` | Proper heading hierarchy (H1>H2>H3) (advisory) |
+| `content-heading-length` | Headings should be 70 characters or fewer |
 | `content-heading-unique` | Headings should be unique |
-| `content-text-html-ratio` | Text-to-HTML ratio should be >10% |
-| `content-title-same-as-h1` | Title and H1 should differ |
+| `content-text-html-ratio` | Text-to-HTML ratio (advisory) |
+| `content-title-same-as-h1` | Title and H1 should differ (advisory) |
 | `content-title-same-as-description` | Title and meta description should differ |
 | `content-title-pixel-width` | Title pixel width for SERP display (<580px) |
 | `content-description-pixel-width` | Description pixel width for SERP (<920px) |
@@ -779,7 +1010,7 @@ the launch checklist.
 | `content-thin-vs-site` | A page is not far shorter than the median page of the same kind (requires `--crawl`) |
 | `content-title-pattern` | The title keeps the suffix most of the site uses (requires `--crawl`) |
 
-### Social (13 rules) - 3% weight
+### Social (14 rules) - 3% weight
 
 | Rule | Description |
 |------|-------------|
@@ -787,10 +1018,11 @@ the launch checklist.
 | `social-og-description` | og:description meta tag |
 | `social-og-image` | og:image with valid URL |
 | `social-og-image-size` | Declared og:image dimensions match the real image |
-| `social-og-image-reachable` | og:image loads, is an image, under 5 MB, at least 1200x630 (advisory) |
+| `social-og-image-reachable` | og:image loads, is an image, under 5 MB, at least 1200x630 |
 | `social-meta-multiple` | Each og:*/twitter:* property declared once (advisory) |
-| `social-twitter-attribute` | twitter:* uses name=, not property= (advisory) |
-| `social-duplicate-og` | og:title and og:description unique across the crawl (advisory) |
+| `social-twitter-attribute` | twitter:* uses name=, not property=, and twitter:image is a full URL (advisory) |
+| `social-duplicate-og` | og:title, og:description, twitter:title and twitter:description unique across the crawl (advisory) |
+| `social-tags-in-body` | Share tags are written in `<head>`, not `<body>` (advisory) |
 | `social-twitter-card` | twitter:card meta tag |
 | `social-og-url` | og:url meta tag |
 | `social-og-url-canonical` | og:url matches canonical |
@@ -813,12 +1045,12 @@ the launch checklist.
 | `eeat-physical-address` | Business address present |
 | `eeat-privacy-policy` | Privacy policy link present |
 | `eeat-terms-of-service` | Terms of service link present |
-| `eeat-trust-signals` | Trust badges, reviews, certifications |
-| `eeat-ymyl-detection` | YMYL content detection |
+| `eeat-trust-signals` | Trust badges, reviews, certifications (advisory) |
+| `eeat-ymyl-detection` | YMYL content detection (advisory) |
 | `eeat-geo-meta` | Pages with local-business schema also set a geo meta tag |
 | `eeat-nap-consistency` | One organization name keeps a single phone and address (requires `--crawl`) |
 
-### URL Structure (14 rules) - 3% weight
+### URL Structure (15 rules) - 3% weight
 
 | Rule | Description |
 |------|-------------|
@@ -832,10 +1064,11 @@ the launch checklist.
 | `url-length` | URL should be under 2048 characters |
 | `url-repetitive-path` | No repetitive path segments |
 | `url-parameters` | Excessive query parameters |
+| `url-parameter-order` | One order for the same query parameters (advisory) |
 | `url-session-ids` | No session IDs in URL |
 | `url-tracking-params` | Tracking parameters should use canonical |
 | `url-internal-search` | Internal search URLs should be noindexed |
-| `url-http-https-duplicate` | HTTP/HTTPS versions should canonicalize |
+| `url-http-https-duplicate` | HTTP/HTTPS versions should canonicalize (advisory) |
 
 ### Redirects (11 rules) - 3% weight
 
@@ -847,7 +1080,7 @@ the launch checklist.
 | `redirect-loop` | No circular redirect chains |
 | `redirect-type` | Prefer 301 over 302 for permanent moves |
 | `redirect-broken` | Redirects should not lead to errors |
-| `redirect-resource` | No redirects on CSS/JS/image resources |
+| `redirect-resource` | CSS, JS and images an HTTPS page loads over HTTP, scored by `security-mixed-content` (advisory) |
 | `redirect-case-normalization` | Redirect uppercase URLs to lowercase |
 | `redirect-resource-broken` | Redirected resources should not resolve to 4xx/5xx (requires render) |
 | `redirect-resource-loop` | Resources should not be caught in redirect loops (requires render) |
@@ -857,7 +1090,7 @@ the launch checklist.
 
 | Rule | Description |
 |------|-------------|
-| `mobile-font-size` | Minimum 16px body text |
+| `mobile-font-size` | Text readable on a phone: 12px or more |
 | `mobile-horizontal-scroll` | No horizontal scrolling |
 | `mobile-interstitials` | No intrusive interstitials |
 | `mobile-viewport-width` | No fixed viewport width |
@@ -871,13 +1104,14 @@ the launch checklist.
 | `mobile-parity-structured-data` | JSON-LD present on mobile as on desktop (`--cwv --mobile`) |
 | `mobile-parity-links` | Comparable internal link count mobile vs desktop (`--cwv --mobile`) |
 
-### Internationalization (13 rules) - 2% weight
+### Internationalization (14 rules) - 2% weight
 
 | Rule | Description |
 |------|-------------|
 | `i18n-lang-attribute` | HTML lang attribute present |
 | `i18n-hreflang` | Hreflang tags for multilingual sites |
-| `i18n-hreflang-return-links` | Hreflang targets link back to source |
+| `i18n-hreflang-region` | The region in an hreflang code is a country code: `en-GB`, not `en-UK` (advisory) |
+| `i18n-hreflang-return-links` | Hreflang set lists the page itself |
 | `i18n-hreflang-to-noindex` | Hreflang should not point to noindexed pages |
 | `i18n-hreflang-to-non-canonical` | Hreflang should point to canonical URLs |
 | `i18n-hreflang-to-broken` | Hreflang should not point to broken URLs |
@@ -886,7 +1120,7 @@ the launch checklist.
 | `i18n-hreflang-lang-mismatch` | Page language matches hreflang code |
 | `i18n-hreflang-multiple-methods` | Use single hreflang method |
 | `i18n-hreflang-relative-url` | Hreflang annotations should use absolute URLs |
-| `i18n-hreflang-x-default` | Language annotation targets same URL as x-default (insight) |
+| `i18n-hreflang-x-default` | Language annotation targets same URL as x-default (advisory) |
 | `i18n-hreflang-incoming-invalid` | Incoming hreflang annotations use valid language codes (requires `--crawl`) |
 
 ### HTML Validation (12 rules) - 2% weight
@@ -898,12 +1132,12 @@ the launch checklist.
 | `htmlval-invalid-head` | Only metadata elements in `<head>` |
 | `htmlval-noscript-in-head` | `<noscript>` in `<head>` contains only link, style, and meta |
 | `htmlval-multiple-heads` | Single `<head>` element only |
-| `htmlval-size-limit` | HTML under 250KB passes; over 500KB fails |
+| `htmlval-size-limit` | HTML over 1.5MB warns; over 2MB fails, where Googlebot stops reading |
 | `htmlval-lorem-ipsum` | No placeholder lorem ipsum text |
 | `htmlval-multiple-titles` | Single `<title>` tag only |
 | `htmlval-multiple-descriptions` | Single meta description only |
 | `htmlval-title-outside-head` | No `<title>` element outside of `<head>` |
-| `htmlval-base-url` | At most one `<base>` element with a valid href |
+| `htmlval-base-url` | At most one `<base>` element, with a valid href or a `target` alone |
 | `htmlval-body-structure` | One `<body>`, after `<html>`, nothing before `<head>` (advisory) |
 
 ### AI/GEO Readiness (13 rules) - 2% weight
@@ -916,7 +1150,7 @@ the launch checklist.
 | `geo-llms-txt` | /llms.txt file for AI discovery |
 | `geo-schema-drift` | JSON-LD matches visible content |
 | `geo-content-signals` | Content-Signal in robots.txt is valid and consistent |
-| `geo-noai-signals` | Reports noai and noimageai without penalising them |
+| `geo-noai-signals` | Reports noai and noimageai without penalising them (advisory) |
 | `geo-agents-md` | AGENTS.md exists and is not an HTML fallback |
 | `geo-well-known` | An MCP or agent-card manifest exists under .well-known |
 | `geo-rsl-license` | A robots.txt License URL resolves to a license document |
@@ -937,7 +1171,6 @@ Create a `seomator.toml` config file with `seomator init`:
 ```toml
 [project]
 name = "marketing-site"
-domains = ["example.com", "www.example.com"]
 
 [crawler]
 max_pages = 100
@@ -964,6 +1197,10 @@ Config priority (highest to lowest):
 4. Global settings, `~/.seomator/settings.json`
 5. Built-in defaults
 
+Behind a corporate proxy, set `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`: page
+requests, link checks, certificate readings and browser renders follow them.
+[What does not, and what the proxy changes](docs/configuration.md#proxy).
+
 Every key, which command reads it, and the CI, override, rule-option and
 custom-check sections: [docs/configuration.md](docs/configuration.md).
 Step-by-step guides: [gating CI](docs/ci-gates.md) and
@@ -980,6 +1217,7 @@ A crawl (`audit --crawl`) also computes an internal **Link Score** for each page
 |--------|------|----------|
 | Console | `--format console` | Human terminal output (default) |
 | JSON | `--format json` | CI/CD, programmatic processing |
+| NDJSON | `--format ndjson` | Large crawls: the JSON report, one record a line |
 | HTML | `--format html` | Standalone reports, sharing |
 | Markdown | `--format markdown` | Documentation, GitHub |
 | LLM | `--format llm` | AI agents, piping to Claude |
@@ -992,7 +1230,7 @@ A crawl (`audit --crawl`) also computes an internal **Link Score** for each page
 ╚══════════════════════════════════════════════════════════════╝
 
 URL:       https://example.com
-Score:     88/100  [A]
+Score:     88/100  [B]
 
 ┌──────────────────────────┬───────┬────────┬──────────┬────────┐
 │ Category                 │ Score │ Passed │ Warnings │ Failed │
@@ -1017,6 +1255,7 @@ Score:     88/100  [A]
       "passCount": 18,
       "warnCount": 1,
       "failCount": 0,
+      "rules": [...],
       "results": [...]
     }
   ],
@@ -1024,6 +1263,11 @@ Score:     88/100  [A]
   "crawledPages": 1
 }
 ```
+
+`results` lists what failed, warned or could not be measured. A check that passed
+is counted in `rules`; `--include-passed` lists it too. Every field:
+[JSON output](docs/ai-agent-integration.md#json-output-schema-10). A report too large
+to parse as one document: [NDJSON output](docs/ai-agent-integration.md#ndjson-output).
 
 ## CI/CD Integration
 
@@ -1083,7 +1327,7 @@ This installs the skill that matches your CLI into `~/.claude/skills/seo-audit/`
 
 ### What is SEOmator?
 
-SEOmator is an SEO audit tool that checks a website against 398 rules across 20 categories — covering technical SEO, Core Web Vitals, structured data, accessibility, security headers, content quality, and AI/GEO search readiness — and returns a scored, prioritized report of what to fix first. It's available as an open-source CLI, an Electron desktop app, and a Claude Code skill.
+SEOmator is an SEO audit tool that checks a website against 418 rules across 20 categories — covering technical SEO, Core Web Vitals, structured data, accessibility, security headers, content quality, and AI/GEO search readiness — and returns a scored, prioritized report of what to fix first. It's available as an open-source CLI, an Electron desktop app, and a Claude Code skill.
 
 ### How is SEOmator different from Lighthouse or PageSpeed Insights?
 
@@ -1091,7 +1335,7 @@ Lighthouse and PageSpeed Insights focus on performance and Core Web Vitals for a
 
 ### Does SEOmator check AI search / GEO readiness?
 
-Yes. The AI/GEO Readiness category checks whether AI crawlers like GPTBot and ClaudeBot are allowed in robots.txt, whether an `/llms.txt` file exists, whether heading structure and semantic HTML are AI-extractable, and whether JSON-LD schema matches the page's visible content.
+Yes. The AI/GEO Readiness category checks whether AI answer engines such as OAI-SearchBot, Claude-SearchBot and PerplexityBot are allowed in robots.txt, whether an `/llms.txt` file exists, whether heading structure and semantic HTML are AI-extractable, and whether JSON-LD schema matches the page's visible content.
 
 ### Is SEOmator free to use?
 
@@ -1107,10 +1351,8 @@ Yes. The `--format llm` flag outputs token-efficient, injection-hardened XML des
 
 ## Requirements
 
-- **Node.js 20.18.1+** (required by better-sqlite3, `AbortSignal.any()` and the undici 7 HTTP client)
-- **Playwright** (for Core Web Vitals and JS rendering analysis)
-
-After installing, run `npx playwright install chromium` to install the browser for CWV measurement.
+- **Node.js 20.18.1+** (required by `AbortSignal.any()` and the undici 7 HTTP client). Node.js 22 or later is easier: better-sqlite3 has ready-made builds for 22 to 26, and on Node.js 20 npm compiles it, which needs Python and a C++ compiler. Without the module audits still run; they are not stored
+- **A browser**, only for `--render`: an installed Chrome, Chromium or Edge is used first. Without one, run `npx playwright install chromium`
 
 For the desktop app, `better-sqlite3` must be compiled for Electron's Node version:
 ```bash

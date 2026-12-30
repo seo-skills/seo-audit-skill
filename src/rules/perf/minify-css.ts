@@ -1,12 +1,19 @@
 import type { AssetInfo, AuditContext, RuleResult } from '../../types.js';
-import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { defineRule, pass, warn, notMeasured, notRecorded } from '../define-rule.js';
 import { assetContentLength, partitionBySizeKnown, unsizedReason } from './asset-size.js';
+import { judgeExternalFromText, MIN_SAVINGS_BYTES } from './minify-external.js';
+import { agree, counted } from '../count.js';
 
 const THRESHOLDS = {
   minBytesToCheck: 500,
   whitespaceRatio: 0.15,
 };
 
+/**
+ * Thresholds for the external-stylesheet heuristic, used when the render
+ * collected no coverage: without the file's text, minification is inferred
+ * from size and the absence of a `.min.` marker in the URL.
+ */
 const EXTERNAL_THRESHOLDS = {
   minBytesToCheck: 2048,
   maxListed: 5,
@@ -60,7 +67,7 @@ function checkInlineCss(context: AuditContext): RuleResult {
       'perf-minify-css',
       styleTagCount === 0
         ? 'No inline CSS found'
-        : `Inline CSS is minimal (${totalBytes} bytes across ${styleTagCount} <style> tag(s))`,
+        : `Inline CSS is minimal (${totalBytes} bytes across ${counted(styleTagCount, '<style> tag')})`,
       details
     );
   }
@@ -71,6 +78,14 @@ function checkInlineCss(context: AuditContext): RuleResult {
 
   if (whitespaceRatio > THRESHOLDS.whitespaceRatio) {
     const estimatedSavings = Math.round(totalBytes * whitespaceRatio);
+    // The limit an external file's saving has to pass
+    if (estimatedSavings <= MIN_SAVINGS_BYTES) {
+      return pass(
+        'perf-minify-css',
+        `Inline CSS is not minified, but that would save only ~${estimatedSavings} of its ${totalBytes} bytes`,
+        { ...details, estimatedSavingsBytes: estimatedSavings }
+      );
+    }
     return warn(
       'perf-minify-css',
       `Inline CSS appears unminified (${totalBytes} bytes, ~${Math.round(whitespaceRatio * 100)}% whitespace) — minification could save ~${estimatedSavings} bytes`,
@@ -85,18 +100,53 @@ function checkInlineCss(context: AuditContext): RuleResult {
   );
 }
 
+/**
+ * Inline CSS is checked directly (whitespace ratio). External stylesheets
+ * are judged from their own text when the render collected coverage (see
+ * `minify-external.ts`). A render without coverage leaves only the
+ * heuristic: large external stylesheets served from URLs without a `.min.`
+ * marker are flagged as suspects.
+ */
 export const minifyCssRule = defineRule({
   id: 'perf-minify-css',
   name: 'Minify Inline CSS',
   description:
-    'Checks if inline CSS in <style> tags appears to be minified, and heuristically flags large external stylesheets without a .min. URL marker',
+    'Checks if inline CSS in <style> tags appears to be minified, and whether external stylesheets are (from their text when the render read it)',
   category: 'perf',
   weight: 5,
   run: (context: AuditContext) => {
     const inlineResult = checkInlineCss(context);
 
     const { assets } = context;
-    if (!assets) return inlineResult;
+    // External files are read from the render's asset list; without one the
+    // verdict is the inline one alone, and says why: no render, or a
+    // renderer that reports no files (the desktop app's)
+    if (!assets) {
+      return {
+        ...inlineResult,
+        details: {
+          ...inlineResult.details,
+          externalNotMeasured:
+            context.renderedHtml === undefined
+              ? 'External stylesheets were not measured: they are read from a browser render, and this page was not rendered'
+              : `External stylesheets were not measured. ${notRecorded('the files the page loads')}`,
+        },
+      };
+    }
+
+    // The files' own text, judged while the page was in memory; the URL
+    // heuristic below is for a render that collected no coverage
+    if (context.coverage) {
+      return judgeExternalFromText(
+        'perf-minify-css',
+        'css',
+        'stylesheet',
+        inlineResult,
+        context.coverage.css,
+        assets,
+        context.resourceLedger?.byType['stylesheet']
+      );
+    }
 
     const { sized, unsized } = partitionBySizeKnown(findCandidateStylesheets(assets));
     const suspects = sized.filter(
@@ -120,7 +170,7 @@ export const minifyCssRule = defineRule({
         ? `, and ${suspects.length - EXTERNAL_THRESHOLDS.maxListed} more`
         : '';
     const suspectMessage =
-      `${suspects.length} external stylesheet(s) appear unminified ` +
+      `${counted(suspects.length, 'external stylesheet')} ${agree(suspects.length, 'appears', 'appear')} unminified ` +
       `(heuristic: >${EXTERNAL_THRESHOLDS.minBytesToCheck} bytes and URL lacks ".min." — asset bodies are not inspected): ` +
       `${listed.join(', ')}${suffix}` +
       (unsized.length > 0 ? `; additionally, ${unsizedReason(unsized.length, 'stylesheet')}` : '');

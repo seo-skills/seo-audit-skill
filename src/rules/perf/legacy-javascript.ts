@@ -29,7 +29,8 @@ const LEGACY_INLINE_PATTERNS: { pattern: RegExp; label: string }[] = [
  *
  * Polyfills and ES5 transpilation are dead weight for the browsers that
  * actually visit most sites — they cost download, parse and execution time to
- * serve engines that already support the features natively.
+ * serve engines that already support the features natively. A script marked
+ * `nomodule` is the fix, not the problem: modern browsers do not download it.
  */
 export const legacyJavascriptRule = defineRule({
   id: 'perf-legacy-javascript',
@@ -43,7 +44,7 @@ export const legacyJavascriptRule = defineRule({
 
     const found = new Map<string, string>();
 
-    $('script[src]').each((_, el) => {
+    $('script[src]:not([nomodule])').each((_, el) => {
       const src = $(el).attr('src');
       if (!src) return;
       for (const { pattern, label } of LEGACY_SOURCE_PATTERNS) {
@@ -51,7 +52,7 @@ export const legacyJavascriptRule = defineRule({
       }
     });
 
-    $('script:not([src])').each((_, el) => {
+    $('script:not([src]):not([nomodule])').each((_, el) => {
       const source = $(el).text();
       if (!source) return;
       for (const { pattern, label } of LEGACY_INLINE_PATTERNS) {

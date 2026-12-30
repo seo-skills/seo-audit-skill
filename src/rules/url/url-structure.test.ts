@@ -3,7 +3,7 @@ import { slugKeywordsRule } from './slug-keywords.js';
 import { stopWordsRule } from './stop-words.js';
 import { parametersRule } from './parameters.js';
 import type { AuditContext } from '../../types.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 
 // Helper to create minimal AuditContext
 function createContext(url: string): AuditContext {
@@ -156,7 +156,7 @@ describe('parametersRule', () => {
     const context = createContext('https://example.com/search?q=shoes&q=boots');
     const result = await parametersRule.run(context);
     expect(result.status).toBe('warn');
-    expect(result.message).toContain('repetitive');
+    expect(result.message).toContain('repeats the parameter (q)');
     expect(result.details?.repetitiveParameters).toEqual(['q']);
   });
 

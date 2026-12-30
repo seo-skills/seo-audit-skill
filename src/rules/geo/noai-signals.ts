@@ -15,8 +15,7 @@ function directivesFrom(value: string | undefined): string[] {
  * Rule: noai and noimageai
  *
  * Reports the AI opt-out directives a page declares. Declaring them is a
- * policy choice, so the rule always passes. Weight stays at 1 so the report
- * can show the finding without moving the category score much.
+ * policy choice, so the rule always passes and is not scored.
  */
 export const noaiSignalsRule = defineRule({
   id: 'geo-noai-signals',
@@ -24,6 +23,9 @@ export const noaiSignalsRule = defineRule({
   description: 'Reports noai and noimageai in robots meta tags and the X-Robots-Tag header',
   category: 'geo',
   weight: 1,
+  // It never warns: scored, it would only add points
+  advisory: true,
+  informational: true,
   run: (context: AuditContext) => {
     const found = new Set<string>();
 

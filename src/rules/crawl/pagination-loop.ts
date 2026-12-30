@@ -1,22 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
-
-/**
- * Normalize URL for comparison
- * Lowercases host, removes trailing slash, preserves query string
- */
-function normalizeUrl(url: string): string {
-  try {
-    const urlObj = new URL(url);
-    let path = urlObj.pathname;
-    if (path.length > 1 && path.endsWith('/')) {
-      path = path.slice(0, -1);
-    }
-    return `${urlObj.protocol}//${urlObj.host.toLowerCase()}${path}${urlObj.search}`;
-  } catch {
-    return url.toLowerCase().replace(/\/$/, '');
-  }
-}
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { comparableUrl } from './comparable-url.js';
 
 /**
  * Rule: Pagination Loop Detection
@@ -33,7 +18,10 @@ export const paginationLoopRule = defineRule({
   category: 'crawl',
   weight: 6,
   run: async (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
+    // Compared with the URL that served the page; hrefs resolve against its base
+    const url = finalUrlOf(context);
+    const base = baseUrlOf(context);
 
     const nextHref = $('link[rel="next"]').attr('href');
     const prevHref = $('link[rel="prev"]').attr('href');
@@ -47,13 +35,13 @@ export const paginationLoopRule = defineRule({
       );
     }
 
-    const normalizedCurrentUrl = normalizeUrl(url);
+    const normalizedCurrentUrl = comparableUrl(url);
     const loops: { rel: string; href: string }[] = [];
 
     if (nextHref) {
       try {
-        const resolvedNext = new URL(nextHref, url).href;
-        if (normalizeUrl(resolvedNext) === normalizedCurrentUrl) {
+        const resolvedNext = new URL(nextHref, base).href;
+        if (comparableUrl(resolvedNext) === normalizedCurrentUrl) {
           loops.push({ rel: 'next', href: nextHref });
         }
       } catch {
@@ -63,8 +51,8 @@ export const paginationLoopRule = defineRule({
 
     if (prevHref) {
       try {
-        const resolvedPrev = new URL(prevHref, url).href;
-        if (normalizeUrl(resolvedPrev) === normalizedCurrentUrl) {
+        const resolvedPrev = new URL(prevHref, base).href;
+        if (comparableUrl(resolvedPrev) === normalizedCurrentUrl) {
           loops.push({ rel: 'prev', href: prevHref });
         }
       } catch {

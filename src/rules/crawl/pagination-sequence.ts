@@ -1,22 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
-
-/**
- * Normalize URL for comparison
- * Lowercases host, removes trailing slash, preserves query string
- */
-function normalizeUrl(url: string): string {
-  try {
-    const urlObj = new URL(url);
-    let path = urlObj.pathname;
-    if (path.length > 1 && path.endsWith('/')) {
-      path = path.slice(0, -1);
-    }
-    return `${urlObj.protocol}//${urlObj.host.toLowerCase()}${path}${urlObj.search}`;
-  } catch {
-    return url.toLowerCase().replace(/\/$/, '');
-  }
-}
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { comparableUrl } from './comparable-url.js';
 
 /**
  * Rule: Pagination Sequence Validation
@@ -33,7 +18,10 @@ export const paginationSequenceRule = defineRule({
   category: 'crawl',
   weight: 5,
   run: async (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
+    // Compared with the URL that served the page; hrefs resolve against its base
+    const url = finalUrlOf(context);
+    const base = baseUrlOf(context);
 
     const nextHref = $('link[rel="next"]').attr('href');
     const prevHref = $('link[rel="prev"]').attr('href');
@@ -57,7 +45,7 @@ export const paginationSequenceRule = defineRule({
     let resolvedPrev: string;
 
     try {
-      resolvedNext = new URL(nextHref, url).href;
+      resolvedNext = new URL(nextHref, base).href;
     } catch {
       // Invalid URL handled by pagination-broken rule
       return pass(
@@ -68,7 +56,7 @@ export const paginationSequenceRule = defineRule({
     }
 
     try {
-      resolvedPrev = new URL(prevHref, url).href;
+      resolvedPrev = new URL(prevHref, base).href;
     } catch {
       // Invalid URL handled by pagination-broken rule
       return pass(
@@ -78,8 +66,8 @@ export const paginationSequenceRule = defineRule({
       );
     }
 
-    const normalizedNext = normalizeUrl(resolvedNext);
-    const normalizedPrev = normalizeUrl(resolvedPrev);
+    const normalizedNext = comparableUrl(resolvedNext);
+    const normalizedPrev = comparableUrl(resolvedPrev);
 
     const details = {
       currentUrl: url,

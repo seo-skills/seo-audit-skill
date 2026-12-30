@@ -5,29 +5,57 @@
  * inline "How to Fix" (for warn/fail), and expandable affected-items details.
  */
 
-import { useState } from 'react';
+import { UrlWords } from './UrlText.js';
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import type { RuleResult } from '../../src/types.js';
 import type { RuleMetadata } from '../../electron/shared/ipc-types.js';
-import { formatRuleIdAsName, safeHref } from '../lib/format.js';
+import { pageLabel } from '../../src/pages/page-label.js';
+import { formatRuleIdAsName } from '../lib/format.js';
 import { StatusShape } from './Status.js';
+import { useEntryState } from '../lib/useEntryState.js';
+import { LivePage } from './LivePage.js';
+import { IssueTrend, issueLinks, useIssueTrends } from './site-views/IssueTrends.js';
 
 const STATUS_WORDS = { pass: 'Passes', warn: 'Warning', fail: 'Fails', 'not-measured': 'Not measured' } as const;
 import { getFixSuggestion } from '../lib/fix-suggestions.js';
-import { ADVISORY_CHIP, NOT_MEASURED_REASONS, reasonOf } from '../lib/audit-state.js';
+import { ADVISORY_CHIP, INFORMATIONAL_CHIP, reasonInfo, reasonOf } from '../lib/audit-state.js';
 
 interface RuleCardProps {
   rule: RuleResult;
   metadata?: RuleMetadata;
   /** Show the page badge: only on a multi-page audit, where it says which page */
   showPage?: boolean;
+  /** The badge names the host too: the audit covered several */
+  withHost?: boolean;
+  /** The page list, filtered to the pages this check has an issue on */
+  pagesHref?: string;
+  /** What this audit stored about a page; the badge leads there, with the live page beside it */
+  pageHref?: (url: string) => string;
+  /** Starts as what the check said; how to fix it and its details open on a press */
+  collapsed?: boolean;
+  /** Of a collapsed one: open from the start, and brought into view, because the reader came for it */
+  open?: boolean;
 }
 
 /** Keys to skip when rendering details (already shown elsewhere or internal) */
 const SKIP_KEYS = new Set(['pageUrl', 'suggestion', 'recommendation', 'note']);
 
-function formatItemForDisplay(item: unknown): string | null {
+/** One value as a reader reads it: a dash where there is none, never "null" or "[object Object]" */
+export function valueText(value: unknown): string {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (Array.isArray(value)) return value.length === 0 ? '—' : value.map(valueText).join(', ');
+  if (typeof value === 'object') {
+    const pairs = Object.entries(value).filter(([, v]) => v != null && v !== '');
+    return pairs.length === 0 ? '—' : pairs.map(([k, v]) => `${k}: ${valueText(v)}`).join(', ');
+  }
+  return String(value);
+}
+
+export function formatItemForDisplay(item: unknown): string | null {
   if (typeof item === 'string') return item;
-  if (typeof item !== 'object' || item === null) return String(item);
+  if (typeof item !== 'object' || item === null || Array.isArray(item)) return valueText(item);
 
   const obj = item as Record<string, unknown>;
   const label = obj.src ?? obj.href ?? obj.url ?? obj.match ?? obj.text ?? obj.type;
@@ -48,19 +76,9 @@ function formatItemForDisplay(item: unknown): string | null {
 
   const pairs = Object.entries(obj)
     .filter(([, v]) => v != null && v !== '')
-    .map(([k, v]) => `${k}: ${v}`)
+    .map(([k, v]) => `${k}: ${valueText(v)}`)
     .slice(0, 3);
   return pairs.join(', ') || null;
-}
-
-/** Get short URL path for display (matches HTML report's getShortUrl) */
-function getShortUrl(url: string): string {
-  try {
-    const parsed = new URL(url);
-    return parsed.pathname === '/' ? '/' : parsed.pathname;
-  } catch {
-    return url;
-  }
 }
 
 /** Convert camelCase key to readable label */
@@ -71,8 +89,17 @@ function formatKey(key: string): string {
     .trim();
 }
 
-export function RuleCard({ rule, metadata, showPage = false }: RuleCardProps) {
-  const [showDetails, setShowDetails] = useState(false);
+export function RuleCard({ rule, metadata, showPage = false, withHost = false, pagesHref, pageHref, collapsed = false, open: wanted = false }: RuleCardProps) {
+  const [open, setOpen] = useState(!collapsed || wanted);
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!wanted) return;
+    setOpen(true);
+    card.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }, [wanted]);
+  const trends = useIssueTrends();
+
+  const [showDetails, setShowDetails] = useEntryState(`details ${rule.ruleId}`, false);
   // A fix only makes sense for a finding; a check that took no reading gets
   // its reason and the one thing to do about it instead
   const fixText =
@@ -114,6 +141,7 @@ export function RuleCard({ rule, metadata, showPage = false }: RuleCardProps) {
 
   return (
     <div
+      ref={card}
       // A row inside its category's surface, not a box of its own: the same
       // white and the same hairlines as every other table on the report.
       className="px-4 py-3 border-t border-[var(--color-border)] first:border-t-0 hover:bg-[var(--color-bg-hover)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]"
@@ -131,7 +159,7 @@ export function RuleCard({ rule, metadata, showPage = false }: RuleCardProps) {
           <span className="sr-only">{STATUS_WORDS[rule.status]}</span>
         </span>
 
-        <div className="flex-1 min-w-0">
+        <div className="flex-1 min-w-0 [overflow-wrap:anywhere]">
           {/* Title row: Rule name + Rule ID */}
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>
@@ -151,13 +179,13 @@ export function RuleCard({ rule, metadata, showPage = false }: RuleCardProps) {
                 className="text-[11px] px-1.5 py-0.5 rounded border"
                 style={{ color: 'var(--color-text-secondary)', borderColor: 'var(--color-border)' }}
               >
-                {ADVISORY_CHIP}
+                {metadata?.informational ? INFORMATIONAL_CHIP : ADVISORY_CHIP}
               </span>
             )}
           </div>
 
           {/* Rule description (what this rule checks) */}
-          {showDescription && (
+          {open && showDescription && (
             <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
               {ruleDescription}
             </p>
@@ -170,38 +198,44 @@ export function RuleCard({ rule, metadata, showPage = false }: RuleCardProps) {
 
           {rule.status === 'not-measured' && (
             <p className="text-xs mt-1" style={{ color: 'var(--color-text-muted)' }}>
-              Not measured: {NOT_MEASURED_REASONS[reasonOf(rule)].label}
-              {NOT_MEASURED_REASONS[reasonOf(rule)].action && ` · ${NOT_MEASURED_REASONS[reasonOf(rule)].action}`}
+              Not measured: {reasonInfo(reasonOf(rule)).label}
+              {reasonInfo(reasonOf(rule)).action && ` · ${reasonInfo(reasonOf(rule)).action}`}
             </p>
           )}
 
           {/* Page URL badge */}
           {pageUrl && showPage && (
-            <div className="mt-1.5">
-              <a
-                href={safeHref(pageUrl)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-block text-xs font-mono px-2 py-0.5 rounded hover:opacity-80 transition-opacity"
-                style={{
-                  color: 'var(--color-accent)',
-                  backgroundColor: 'var(--color-accent-light)',
-                }}
-              >
-                {getShortUrl(pageUrl)}
-              </a>
+            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+              {pageHref ? (
+                <Link to={pageHref(pageUrl)} className="font-mono px-2 py-0.5 rounded bg-[var(--color-accent-light)] hover:underline underline-offset-[3px]">
+                  <UrlWords url={pageLabel(pageUrl, withHost)} />
+                </Link>
+              ) : (
+                <span className="font-mono px-2 py-0.5 rounded bg-[var(--color-accent-light)]"><UrlWords url={pageLabel(pageUrl, withHost)} /></span>
+              )}
+              <LivePage url={pageUrl} />
             </div>
           )}
 
+          {open && pagesHref && (rule.status === 'warn' || rule.status === 'fail') && (
+            <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+              {[{ to: pagesHref, label: 'Every page with this issue' }, ...issueLinks(trends, rule.ruleId)].map(({ to, label }) => (
+                <Link key={to} to={to} className="underline underline-offset-[3px]">
+                  {label}
+                </Link>
+              ))}
+            </p>
+          )}
+
           {/* Suggestion from details */}
-          {suggestion && (
+          {open && suggestion && (
             <p className="text-xs mt-1.5" style={{ color: 'var(--color-text-muted)' }}>
               {suggestion}
             </p>
           )}
 
           {/* How to fix, for a warning or a failure: a label, not a coloured stripe */}
-          {fixText && (
+          {open && fixText && (
             <div className="mt-2.5">
               <div className="label">How to fix</div>
               <p className="text-[13px] mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>
@@ -211,7 +245,7 @@ export function RuleCard({ rule, metadata, showPage = false }: RuleCardProps) {
           )}
 
           {/* Expandable details for affected items */}
-          {hasExtraDetails && (
+          {open && hasExtraDetails && (
             <div className="mt-2">
               {/* A real control, so it reads as one: it opens what the check found */}
               <button
@@ -238,7 +272,7 @@ export function RuleCard({ rule, metadata, showPage = false }: RuleCardProps) {
                         if (typeof value === 'object' && value !== null) {
                           return Object.entries(value as Record<string, unknown>).map(([k, v]) => (
                             <span key={`${key}-${k}`} className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-                              <span className="font-medium" style={{ color: 'var(--color-text-secondary)' }}>{k}:</span> {String(v)}
+                              <span className="font-medium" style={{ color: 'var(--color-text-secondary)' }}>{k}:</span> {valueText(v)}
                             </span>
                           ));
                         }
@@ -247,7 +281,7 @@ export function RuleCard({ rule, metadata, showPage = false }: RuleCardProps) {
                             <span className="font-medium" style={{ color: 'var(--color-text-secondary)' }}>
                               {formatKey(key)}:
                             </span>{' '}
-                            {typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value)}
+                            {valueText(value)}
                           </span>
                         );
                       })}
@@ -286,6 +320,12 @@ export function RuleCard({ rule, metadata, showPage = false }: RuleCardProps) {
             </div>
           )}
         </div>
+        <IssueTrend ruleId={rule.ruleId} name={ruleName} width={96} />
+        {collapsed && (
+          <button type="button" className="btn btn-ghost h-7 px-2 -my-1" aria-expanded={open} aria-label={`${open ? 'Less' : 'More'} about ${ruleName}`} onClick={() => setOpen(!open)}>
+            {open ? 'Less' : 'More'}
+          </button>
+        )}
       </div>
     </div>
   );

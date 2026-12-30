@@ -1,20 +1,54 @@
+import type { CheerioAPI } from 'cheerio';
+import type { Element } from 'domhandler';
 import type { AuditContext, RuleResult } from '../../types.js';
-import { defineRule } from '../define-rule.js';
+import { defineRule, notMeasured } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { CONTACT_LINK_TEXT, everyLanguage } from '../local-phrases.js';
+import { foldAccents, foldHref } from './fold-accents.js';
+import { pathOf } from './legal-link.js';
+import { leadsToOwnSite, namedWith, shopParts } from './page-elements.js';
+import { ORG_TYPES } from '../schema/organization.js';
+import { LOCAL_TYPES } from '../schema/local-business.js';
 
 /**
  * Address pattern detection
  * Matches common address formats across different countries
+ *
+ * The patterns run on text whose whitespace is collapsed to single spaces
+ * (`searchableText`), so they match a literal space. Each part is bounded and
+ * no two neighbouring parts can take the same characters in many ways: with
+ * open `[\w\s]+` and `\s*` parts side by side, a long run of words or spaces
+ * was split every possible way at every number in the text, and a long footer
+ * took minutes. Free-text parts stop at 80 characters, longer than any street
+ * or town name. A street word must start a word, so the "st" inside
+ * "Pinterest" or "Forest" is not read as a street, and it may end in a period
+ * ("St.", "Blvd."). Street words that end in "way" are listed whole
+ * (Parkway, Broadway, Highway, Gateway), so "away" and "always" are not
+ * streets. A US address may have no name before its street word ("1585
+ * Broadway") and one more comma-separated part before the town ("Highway 55,",
+ * "Gateway Center,", "Suite 400,"); the comma ends that part, so it cannot
+ * overlap the town. "Trail" counts only with a state and ZIP code behind it:
+ * "30 day audit trail, ..." is no street.
  */
 const ADDRESS_PATTERNS = {
   // US-style: 123 Main St, City, ST 12345
-  us: /\d+\s+[\w\s]+(?:street|st|avenue|ave|road|rd|drive|dr|lane|ln|boulevard|blvd|way|court|ct|place|pl)[\s,]+[\w\s]+,?\s*[A-Z]{2}\s*\d{5}(-\d{4})?/gi,
-  // UK-style: 123 High Street, London, SW1A 1AA
-  uk: /\d+\s+[\w\s]+,?\s*[\w\s]+,?\s*[A-Z]{1,2}\d{1,2}[A-Z]?\s*\d[A-Z]{2}/gi,
+  us: /\d{1,6} [\w ]{0,80}\b(?:street|st|avenue|ave|road|rd|drive|dr|lane|ln|boulevard|blvd|way|court|ct|place|pl|parkway|pkwy|broadway|highway|hwy|freeway|fwy|expressway|expy|gateway|trail)\.?[ ,]{1,3}(?:[\w ]{1,80}, ?)?[\w ]{1,80},? ?[A-Z]{2} ?\d{5}(-\d{4})?/i,
+  // UK-style: 123 High Street, London, SW1A 1AA (the street and town either
+  // run together or are split by one comma, then an optional comma)
+  uk: /\d{1,6} (?:[\w ]{2,160}|[\w ]{1,80},[\w ]{1,80}),? ?[A-Z]{1,2}\d{1,2}[A-Z]? ?\d[A-Z]{2}/i,
   // Generic: number + street name + city/region pattern
-  generic: /\d+[-\s]?\d*\s+[\w\s]{3,30}(?:street|st|avenue|ave|road|rd|drive|dr|lane|ln|way|plaza|square|park)[\s,]+[\w\s]+/gi,
+  generic: /\d{1,6}[- ]?\d{0,6} [\w ]{3,30}\b(?:street|st|avenue|ave|road|rd|drive|dr|lane|ln|way|plaza|square|park|parkway|pkwy|broadway|highway|hwy|freeway|fwy|expressway|expy|gateway)\.?[ ,]{1,3}[\w ]+/i,
   // PO Box
-  poBox: /p\.?o\.?\s*box\s*\d+/gi,
+  poBox: /p\.?o\.? ?box ?\d{1,10}/i,
 };
+
+/** More footer text than any real footer holds; a backstop, not a sample */
+const MAX_SEARCH_CHARS = 100_000;
+
+/** Text the address patterns can search: whitespace collapsed, length capped */
+function searchableText(text: string): string {
+  return text.replace(/\s+/g, ' ').trim().slice(0, MAX_SEARCH_CHARS);
+}
 
 /**
  * Schema.org address selectors and patterns
@@ -25,6 +59,31 @@ const SCHEMA_ADDRESS_TYPES = [
   'LocalBusiness',
   'Organization',
 ];
+/** The kinds of business whose name does not say so: a `Corporation`, a `Restaurant` */
+const BUSINESS_TYPES = new Set([...ORG_TYPES, ...LOCAL_TYPES]);
+const statesAddress = (type: string): boolean =>
+  SCHEMA_ADDRESS_TYPES.some((t) => type.includes(t)) || BUSINESS_TYPES.has(type.replace(/^.*[/:]/, ''));
+
+const NAMED_FOOTER = '[class*="footer" i], [id*="footer" i]';
+/** The foot of a card, a post or a dialog, not of the page */
+const PART_FOOTER = /(?:card|entry|post|article|modal|dialog|comment|table|widget)[-_]*footer/i;
+
+/** The site's footer where only a class or an id says so: `<div id="section-footer" class="site-footer">` */
+function namedFooters($: CheerioAPI): Element[] {
+  return $(NAMED_FOOTER)
+    .toArray()
+    .filter((el): el is Element => el.type === 'tag' && el.name !== 'html' && el.name !== 'body')
+    .filter((el) => {
+      const box = $(el);
+      if (PART_FOOTER.test(`${box.attr('class') ?? ''} ${box.attr('id') ?? ''}`)) return false;
+      // `<div class="has-sticky-footer">` around the whole page is no footer; some
+      // shop themes put the site's footer inside <main>
+      return box.closest('article').length === 0 && box.find('main, h1').length === 0;
+    });
+}
+
+/** Where a node names the business behind the page */
+const HOLDS_THE_BUSINESS = ['@graph', 'publisher', 'seller', 'provider', 'mainEntity', 'parentOrganization', 'isPartOf'];
 
 /**
  * Address-related selectors in HTML
@@ -65,16 +124,16 @@ export const physicalAddressRule = defineRule({
         if (content) {
           const data = JSON.parse(content);
 
-          const checkAddress = (obj: unknown, path: string = ''): void => {
+          const checkAddress = (obj: unknown): void => {
             if (!obj || typeof obj !== 'object') return;
             const record = obj as Record<string, unknown>;
 
             // Check @type for address-related types
-            const type = record['@type'];
-            if (typeof type === 'string' && SCHEMA_ADDRESS_TYPES.some((t) => type.includes(t))) {
+            const types = [record['@type']].flat().filter((type): type is string => typeof type === 'string');
+            if (types.some(statesAddress)) {
               // Look for address property
               if (record.address) {
-                const addr = record.address as Record<string, unknown>;
+                const addr = [record.address].flat()[0] as Record<string, unknown>;
                 const parts = [
                   addr.streetAddress,
                   addr.addressLocality,
@@ -92,15 +151,12 @@ export const physicalAddressRule = defineRule({
               }
             }
 
-            // Check @graph array
-            if (Array.isArray(record['@graph'])) {
-              for (const item of record['@graph']) {
-                checkAddress(item, '@graph');
-              }
-            }
+            // A publisher stands inside its article, a shop in an array or @graph.
+            // The place of an event or a job is not the business's address
+            for (const key of HOLDS_THE_BUSINESS) for (const item of [record[key]].flat()) checkAddress(item);
           };
 
-          checkAddress(data);
+          for (const item of [data].flat()) checkAddress(item);
         }
       } catch {
         // Invalid JSON, skip
@@ -113,8 +169,9 @@ export const physicalAddressRule = defineRule({
         const text = $(el).text().trim();
         if (text.length > 10 && text.length < 200) {
           // Check if it looks like an address
-          for (const [type, pattern] of Object.entries(ADDRESS_PATTERNS)) {
-            const match = text.match(pattern);
+          const searchable = searchableText(text);
+          for (const pattern of Object.values(ADDRESS_PATTERNS)) {
+            const match = searchable.match(pattern);
             if (match) {
               foundAddresses.push({
                 source: `HTML (${selector})`,
@@ -128,9 +185,10 @@ export const physicalAddressRule = defineRule({
     }
 
     // 3. Check footer specifically for addresses
-    const footerText = $('footer, [role="contentinfo"], .footer').text();
-    if (footerText && foundAddresses.length === 0) {
-      for (const [type, pattern] of Object.entries(ADDRESS_PATTERNS)) {
+    for (const footer of foundAddresses.length === 0 ? [$('footer, [role="contentinfo"], .footer'), $(namedFooters($))] : []) {
+      const footerText = searchableText(footer.text());
+      if (foundAddresses.length > 0) break;
+      for (const pattern of Object.values(ADDRESS_PATTERNS)) {
         const match = footerText.match(pattern);
         if (match) {
           foundAddresses.push({
@@ -162,13 +220,12 @@ export const physicalAddressRule = defineRule({
     }
 
     // Determine if site likely needs an address
-    const isBusinessSite = $(
-      '[class*="cart"], [class*="shop"], [class*="store"], [class*="product"], form[action*="checkout"], [class*="booking"], [class*="appointment"]'
-    ).length > 0;
+    const isBusinessSite = sellsSomething($);
 
     const isLocalBusiness = $('script[type="application/ld+json"]').filter((_, el) => {
       const content = $(el).html() || '';
-      return /LocalBusiness|Store|Restaurant|Hotel|MedicalBusiness/i.test(content);
+      // The type of a node, not a word in its text: a news article may be about an app store
+      return /"@type"\s*:\s*(?:\[[^\]]*)?"[^"]*(?:LocalBusiness|Store|Restaurant|Hotel|MedicalBusiness)"/.test(content);
     }).length > 0;
 
     // Deduplicate addresses
@@ -195,6 +252,15 @@ export const physicalAddressRule = defineRule({
 
     // No address found
     if (isLocalBusiness || isBusinessSite) {
+      const where = addressPage(context);
+      if (where) {
+        return notMeasured(
+          'eeat-physical-address',
+          `No address on this page; it links "${where.text}", the page where a site gives its address and where this is judged`,
+          { hasAddress: false, isBusinessSite: true, addressPage: where.href },
+          'could-not-verify'
+        );
+      }
       return {
         ruleId: 'eeat-physical-address',
         status: 'warn',
@@ -221,3 +287,56 @@ export const physicalAddressRule = defineRule({
     };
   },
 });
+
+/** The legal notice some countries require, which has to give the address */
+const IMPRINT = { text: /\b(?:impressum|imprint)\b|^(?:mentions\s+legales|aviso\s+legal|note\s+legali)$/i, path: /\/(?:impressum|imprint|mentions-legales|aviso-legal|note-legali)(?:\.\w+)?$/i };
+const CONTACT = { text: /^contact(?:\s+(?:us|details|information))?$/i, path: /\/(?:contact(?:-?us)?|iletisim|bize-ulasin|kontakt|contactez-nous|contacto|contato|contatti)(?:\.\w+)?$/i };
+
+/**
+ * The page of this site that would give the address: its imprint, else its
+ * contact page. A site gives its address once, so it is judged there and not
+ * again on every page that links it. The imprint itself defers to no page, the
+ * contact page only to the imprint.
+ */
+function addressPage(context: AuditContext): { href: string; text: string } | null {
+  const { $ } = context;
+  const page = finalUrlOf(context);
+  const here = pathOf(page, page) ?? '';
+  if (IMPRINT.path.test(foldHref(here))) return null;
+  const kinds = CONTACT.path.test(foldHref(here)) ? [IMPRINT] : [IMPRINT, CONTACT];
+  for (const kind of kinds) {
+    for (const el of $('a[href]').toArray()) {
+      const href = $(el).attr('href') ?? '';
+      const text = $(el).text().replace(/\s+/g, ' ').trim();
+      const path = pathOf(href, page);
+      if (href.startsWith('#') || path === null || path === here || leadsToOwnSite(context, href) !== true) continue;
+      const named = kind.text.test(foldAccents(text)) || (kind === CONTACT && everyLanguage(CONTACT_LINK_TEXT).some((pattern) => pattern.test(text)));
+      if (named || kind.path.test(foldHref(path))) return { href, text: text.slice(0, 50) || path };
+    }
+  }
+  return null;
+}
+
+/**
+ * Whether an element is a menu entry that only borrows the word for its class:
+ * `<li class="shop-meta"><a href="/community/">Community</a>`. It holds one link,
+ * and neither the link, its text nor a class of its own (`shop`) names a shop.
+ */
+function isOtherMenuEntry($: AuditContext['$'], el: Element, word: string): boolean {
+  if (el.name !== 'li' || ($(el).attr('class') ?? '').toLowerCase().split(/\s+/).includes(word)) return false;
+  const links = $(el).find('a[href]');
+  return links.length === 1 && $(el).find('form, button, input').length === 0 && !new RegExp(word, 'i').test(`${links.attr('href')} ${$(el).text()}`);
+}
+
+/**
+ * Whether the page is a business's that sells or takes bookings. "product" alone
+ * does not say so: a magazine names its review cards that.
+ */
+function sellsSomething($: AuditContext['$']): boolean {
+  if ($('form[action*="checkout"]').length > 0) return true;
+  if (['cart', 'shop', 'booking', 'appointment'].some((word) => shopParts($, word).some((el) => !isOtherMenuEntry($, el, word)))) return true;
+  // A theme of the shop platform names every section so; an app button of the same name is on other pages too
+  if (namedWith($, 'shopify-section').length > 0) return true;
+  if (shopParts($, 'store').some((el) => !/(?:app|play|web|google)[-_]?store/i.test($(el).attr('class') ?? ''))) return true;
+  return namedWith($, 'product').length > 0 && (namedWith($, 'price').length > 0 || $('[itemprop="price"]').length > 0);
+}

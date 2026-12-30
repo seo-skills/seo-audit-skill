@@ -7,10 +7,25 @@ import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
-import { unusedFromBlockCoverage, unusedFromCssRanges } from './coverage.js';
+import { jsUsage, unusedFromBlockCoverage, unusedFromCssRanges } from './coverage.js';
 import { fetchPageWithPlaywright, closeBrowser } from '../crawler/playwright-fetcher.js';
-import { createTestContext } from '../rules/test-context.js';
+import { createTestContext } from '../testing/test-context.js';
 import { unusedJsRule, unusedCssRule } from '../rules/perf/unused-code.js';
+
+describe('the source map a script names', () => {
+  const mapOf = (source: string) => jsUsage('https://example.com/a.js', source, [], 'https://example.com/')[0]!.sourceMap;
+  it.each([
+    ['go();\n//# sourceMappingURL=a.js.map', 'a.js.map'],
+    ['go();//# sourceMappingURL=a.js.map\n', 'a.js.map'],
+    ['go();\n//@ sourceMappingURL=old.map\n', 'old.map'],
+    // Not in one piece: vitest would take it for this file's own map
+    [`go();\n//# ${'sourceMapping'}URL=data:application/json;base64,${'A'.repeat(50_000)}\n`, 'data:'],
+    ['go();', undefined],
+    // A bundler's own code, which writes the comment for others
+    ['css += "\\n/*# sourceMappingURL=" + map + " */";', undefined],
+    ['out.push("//# sourceMappingURL=" + url);\ngo();', undefined],
+  ])('%.60s', (source, map) => expect(mapOf(source)).toBe(map));
+});
 
 describe('coverage arithmetic', () => {
   it('counts a byte by the innermost range around it', () => {

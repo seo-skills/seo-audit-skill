@@ -49,6 +49,7 @@ import { robotsDirectiveMismatchRule } from './robots-directive-mismatch.js';
 import { unavailableAfterRule } from './unavailable-after.js';
 import { obsoleteRobotsDirectivesRule } from './obsolete-robots-directives.js';
 import { canonicalFragmentRule } from './canonical-fragment.js';
+import { previewDirectivesRule } from './preview-directives.js';
 
 // Export all rules
 export {
@@ -112,3 +113,4 @@ registerRule(robotsDirectiveMismatchRule);
 registerRule(unavailableAfterRule);
 registerRule(obsoleteRobotsDirectivesRule);
 registerRule(canonicalFragmentRule);
+registerRule(previewDirectivesRule);

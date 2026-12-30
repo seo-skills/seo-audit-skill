@@ -6,19 +6,11 @@
  * verdicts from the result instead of fetching, and the run's report lists
  * broken targets with the pages that link to them.
  */
-import type { LinkInfo } from '../types.js';
-import { RequestAbandonedError, type UrlInfo, type UrlService } from '../net/url-service.js';
+import type { ExternalLinkCheck, ExternalLinksExtras, LinkInfo, UrlInfo, UrlRequester } from '../types.js';
+import { registrableDomain } from '../crawler/scope.js';
+import { PASSING_ERRORS, RequestAbandonedError } from '../net/url-service.js';
 
-export interface ExternalLinkCheck {
-  /** `false` when `[external_links] enabled = false`: nothing was requested */
-  enabled: boolean;
-  /** Target URL (no fragment) to its answer */
-  results: Map<string, UrlInfo>;
-  /** Targets the budget did not reach: never counted either way */
-  notChecked: Set<string>;
-  /** Target URL to the pages that link to it, in page order */
-  linkedFrom: Map<string, string[]>;
-}
+export type { ExternalLinksExtras } from '../types.js';
 
 export interface ExternalLinkBudget {
   maxUrls: number;
@@ -51,18 +43,28 @@ export function externalTarget(href: string): string | null {
   }
 }
 
+/** The domain a URL's host belongs to, or the host itself where there is none (an IP address, `localhost`) */
+function domainOf(url: string): string {
+  const { hostname } = new URL(url);
+  return registrableDomain(hostname) ?? hostname;
+}
+
 /**
  * Check every external link on `pages`, each target once.
  *
  * Targets linked from the most pages go first, so a budget that runs out
  * leaves the least-linked ones unchecked. A target the budget did not reach
- * is listed as not checked; it never makes a page pass or warn.
+ * is listed as not checked; it never makes a page pass or warn. One that
+ * answered 500, 502 or 504 is asked once more after the others. A server error
+ * that is left is "could not verify" on another owner's site: walls against
+ * bots answer that too, and visitors may well get the page. On a host of the
+ * audited domain it is the site's own failure, and stays broken.
  */
 export async function checkExternalLinks(
-  service: UrlService,
+  service: UrlRequester,
   pages: Array<{ url: string; links: LinkInfo[] }>,
   budget: ExternalLinkBudget,
-  onStart?: (targets: number) => void
+  onStart?: (targets: number, checked: () => number) => void
 ): Promise<ExternalLinkCheck> {
   const linkedFrom = new Map<string, string[]>();
   for (const page of pages) {
@@ -81,9 +83,10 @@ export async function checkExternalLinks(
     (a, b) => linkedFrom.get(b)!.length - linkedFrom.get(a)!.length || a.localeCompare(b)
   );
   const toCheck = targets.slice(0, budget.maxUrls);
-  if (toCheck.length > 0) onStart?.(toCheck.length);
   const notChecked = new Set(targets.slice(budget.maxUrls));
+  const outOfTime = new Set<string>();
   const results = new Map<string, UrlInfo>();
+  if (toCheck.length > 0) onStart?.(toCheck.length, () => results.size);
 
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), budget.budgetMs);
@@ -95,41 +98,61 @@ export async function checkExternalLinks(
         } catch (error) {
           if (!(error instanceof RequestAbandonedError)) throw error;
           notChecked.add(target);
+          outOfTime.add(target);
+        }
+      })
+    );
+    const failing = [...results].filter(([, info]) => PASSING_ERRORS.has(info.status)).map(([target]) => target);
+    await Promise.all(
+      failing.map(async (target) => {
+        try {
+          results.set(target, await service.statusAgain(target, stop.signal));
+        } catch (error) {
+          // Out of time: its first answer stands
+          if (!(error instanceof RequestAbandonedError)) throw error;
         }
       })
     );
   } finally {
     clearTimeout(timer);
   }
-  return { enabled: true, results, notChecked, linkedFrom };
+  const own = new Set(pages.map((page) => domainOf(page.url)));
+  for (const [target, info] of results) {
+    if (info.verdict === 'broken' && info.status >= 500 && !own.has(domainOf(target))) results.set(target, { ...info, verdict: 'blocked' });
+  }
+  return { enabled: true, results, notChecked, outOfTime, linkedFrom };
 }
 
 /** Why a target could not be verified, in words a report can show */
-export function unverifiedReason(info: UrlInfo): string {
+export function unverifiedReason(info: Pick<UrlInfo, 'status' | 'failure' | 'rateLimited'>): string {
+  // A 503 says the server is unavailable, not that it counted requests
+  if (info.status === 503) return 'unavailable (HTTP 503)';
   if (info.rateLimited) return `rate-limited (HTTP ${info.status})`;
+  if (info.status >= 500 && info.status <= 599) return `server error (HTTP ${info.status})`;
   if (info.status) return `refused (HTTP ${info.status})`;
   if (info.failure === 'timeout') return 'timed out';
   if (info.failure === 'private-address') return 'private address';
+  if (info.failure === 'replay-miss') return 'not recorded (replay-miss)';
+  if (info.failure === 'time-limit') return 'not asked: the time limit came first';
+  if (info.failure === 'host-refused') return 'not asked: its host kept refusing requests';
+  if (info.failure === 'host-silent') return 'not asked: its host stopped answering';
   return 'no response';
+}
+
+/** Why a target of an external link was left out, in words a report can show */
+export function notCheckedReason(check: ExternalLinkCheck, target: string): string {
+  if (!check.enabled) return 'not asked: external link checks are turned off';
+  if (check.outOfTime?.has(target)) return 'not asked: the time limit of the external link checks came first (max_seconds)';
+  if (check.notChecked.has(target)) return 'not asked: more external links than one run checks (max_urls)';
+  return 'not asked in this run';
 }
 
 /** What a broken target answered */
-export function brokenReason(info: UrlInfo): string {
-  if (info.status) return `HTTP ${info.status}`;
+export function brokenReason(info: Pick<UrlInfo, 'status' | 'failure'>): string {
+  if (info.status) return info.status >= 500 ? `HTTP ${info.status} (server error)` : `HTTP ${info.status}`;
   if (info.failure === 'dns') return 'domain does not resolve';
   if (info.failure === 'refused') return 'connection refused';
   return 'no response';
-}
-
-export interface ExternalLinksExtras {
-  checked: number;
-  broken: number;
-  couldNotVerify: number;
-  notChecked: number;
-  /** Answered from the persisted link cache */
-  fromCache: number;
-  brokenTargets: Array<{ url: string; status: number; reason: string; linkedFrom: string[]; linkedFromCount: number }>;
-  unverifiedTargets: Array<{ url: string; status: number; reason: string; linkedFromCount: number }>;
 }
 
 /** The run-level list a report shows: broken targets and who links to them */

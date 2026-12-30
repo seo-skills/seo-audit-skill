@@ -1,33 +1,39 @@
 import chalk from 'chalk';
-import * as cheerio from 'cheerio';
-import { Auditor } from '../auditor.js';
+import { Auditor } from '../audit/auditor.js';
 import { loadConfig } from '../config/index.js';
 import * as fs from 'fs';
 import {
-  loadCrawl,
-  getLatestCrawl,
+  openCrawl,
+  openLatestCrawl,
+  isCrawlFile,
   getCrawlsDir,
   saveReport,
   createReport,
   saveAuditToDatabase,
   getAuditsDbPath,
+  type OpenedCrawl,
   type StoredCrawl,
   type StoredPage,
 } from '../storage/index.js';
 import { resolvePersistence, SAVE_DEPRECATION_NOTICE } from './persistence.js';
 import { ProgressReporter, renderTerminalReport, outputJsonReport } from '../reporters/index.js';
-import { buildAuditResult } from '../scoring.js';
+import { buildAuditResult } from '../scoring/scoring.js';
 import { loadAllRules } from '../rules/loader.js';
-import { createAuditContext } from '../crawler/index.js';
+import { createAuditContext, startPageProblem, type CrawledPage } from '../crawler/index.js';
 import type { AuditContext } from '../types.js';
+import { crawlWarnings } from './audit.js';
 import { emitCommandError } from './machine-error.js';
-import { SCORING_VERSION } from '../scoring.js';
-import { applyScoreCaps, readPageFacts, siteCaps } from '../score-caps.js';
-import { assertRunnableConfig, externalLinksOptions } from './run-config.js';
+import { SCORING_VERSION } from '../scoring/scoring.js';
+import { applyScoreCaps, readPageFacts, siteCaps } from '../scoring/score-caps.js';
+import { parkPage } from '../crawler/park.js';
+import { isHtmlAnswer } from '../crawler/html-answer.js';
+import { NOT_HTML_SAMPLE, notHtmlAnswers } from '../crawler/crawler.js';
+import { assertRunnableConfig, configFileWarnings, externalLinksOptions } from './run-config.js';
 import { applyRuleOverrides } from '../rules/overrides.js';
-import { evaluateGate } from '../gate.js';
-import { classifyError } from '../errors.js';
+import { describeSkippedGates, evaluateGate } from '../scoring/gate.js';
+import { classifyError } from '../shared/classify-error.js';
 import type { SeomatorConfig } from '../config/schema.js';
+import { parseHtml } from '../pages/parse-html.js';
 
 export interface AnalyzeOptions {
   categories?: string[];
@@ -38,6 +44,8 @@ export interface AnalyzeOptions {
   saveExplicit?: boolean;
   /** Also write the legacy JSON report under .seomator/reports/ */
   jsonReport?: boolean;
+  /** List passing checks page by page in the JSON report; otherwise `output.include_passed` */
+  includePassed?: boolean;
   json: boolean;
   verbose: boolean;
   /** Analyze a staging crawl: waive the noindex cap */
@@ -46,6 +54,8 @@ export interface AnalyzeOptions {
   config?: string;
   /** Exit 1 below this score; overrides `[ci] fail_under` */
   failUnder?: number;
+  /** Exit 1 when the crawl measured less than this percent; overrides `[ci] min_coverage` */
+  minCoverage?: number;
 }
 
 /**
@@ -57,7 +67,7 @@ export interface AnalyzeOptions {
  * dereference without guarding.
  */
 function createContextFromStoredPage(page: StoredPage): AuditContext {
-  const $ = cheerio.load(page.html);
+  const $ = parseHtml(page.html);
 
   return createAuditContext(
     page.url,
@@ -73,8 +83,22 @@ function createContextFromStoredPage(page: StoredPage): AuditContext {
 }
 
 /**
- * Run analysis on stored crawl data
+ * How much of the site the stored crawl measured, counted as `audit --crawl`
+ * counts it. A crawl stored before 9.0 knows how many pages failed, and not
+ * how many it never fetched.
  */
+function crawlCounts(stats: StoredCrawl['stats'], judged: CrawledPage[]) {
+  const { errorCount = 0, rateLimited = 0, notFetched = 0 } = stats;
+  const measured = judged.filter((page) => !page.error).length;
+  return {
+    attempted: judged.length + errorCount + notFetched,
+    measured,
+    rateLimited,
+    failed: errorCount - rateLimited + judged.length - measured,
+    notFetched,
+  };
+}
+
 /**
  * Explain the one cause of "crawl not found" that the user cannot guess.
  *
@@ -88,7 +112,7 @@ function reportArchivedCrawls(baseDir: string): void {
   const archived = `${getCrawlsDir(baseDir)}.bak`;
   if (!fs.existsSync(archived)) return;
 
-  const count = fs.readdirSync(archived).filter((f) => f.endsWith('.json')).length;
+  const count = fs.readdirSync(archived).filter(isCrawlFile).length;
   if (count === 0) return;
 
   console.error();
@@ -113,7 +137,7 @@ function reportArchivedCrawls(baseDir: string): void {
  * Writing status to stderr removes the guard instead of adding a fourth one
  * next to the three that were already there and still missed these.
  */
-export function announceAnalysis(crawl: Pick<StoredCrawl, 'id' | 'url' | 'pages'>): void {
+export function announceAnalysis(crawl: Pick<StoredCrawl, 'id' | 'url'> & { pages: { length: number } }): void {
   console.error(chalk.blue('Analyzing crawl...'));
   console.error(`  Crawl ID: ${crawl.id}`);
   console.error(`  URL: ${crawl.url}`);
@@ -131,7 +155,10 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
   try {
     await loadAllRules();
     const loaded = loadConfig(baseDir, {}, options.config);
-    configWarnings = assertRunnableConfig(loaded.config, loaded.configPath, { categories: options.categories ?? [] });
+    configWarnings = [
+      ...assertRunnableConfig(loaded.config, loaded.configPath, { categories: options.categories ?? [] }),
+      ...configFileWarnings(loaded),
+    ];
     config = loaded.config;
   } catch (error) {
     const audited = classifyError(error);
@@ -140,11 +167,13 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
       code: audited.code,
       message: audited.message,
       ...(audited.hint && { hint: audited.hint }),
+      ...(audited.details && { details: audited.details }),
       exitCode: 2,
     });
     return;
   }
   const failUnder = options.failUnder ?? config.ci.fail_under;
+  const minCoverage = options.minCoverage ?? config.ci.min_coverage;
   for (const warning of configWarnings) {
     console.error(chalk.yellow(`Config warning: ${warning}`));
   }
@@ -155,15 +184,19 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
     jsonReport: options.jsonReport ?? false,
     configSave: config.output.save,
   });
-  if (persistence.deprecatedSaveFlag && !options.json) {
+  if (persistence.deprecatedSaveFlag) {
     console.error(chalk.yellow(`  ${SAVE_DEPRECATION_NOTICE}`));
   }
 
-  // Load crawl data
-  let crawl: StoredCrawl | null = null;
+  // Open the crawl. Its pages are read one at a time further down
+  let crawl: OpenedCrawl | null = null;
 
   if (options.latest || !crawlId) {
-    crawl = getLatestCrawl(baseDir);
+    // A stored crawl that cannot be read is passed over, and said on
+    // stderr, beside the id of the crawl analysed instead
+    crawl = openLatestCrawl(baseDir, ({ reason }) => {
+      console.error(chalk.yellow(`Skipped a stored crawl that cannot be read: ${reason}`));
+    });
     if (!crawl) {
       emitCommandError({
         json: options.json === true,
@@ -176,7 +209,7 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
       return;
     }
   } else {
-    crawl = loadCrawl(baseDir, crawlId);
+    crawl = openCrawl(baseDir, crawlId);
     if (!crawl) {
       emitCommandError({
         json: options.json === true,
@@ -190,7 +223,7 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
     }
   }
 
-  announceAnalysis(crawl);
+  announceAnalysis({ id: crawl.id, url: crawl.url, pages: { length: crawl.pageCount } });
 
   const progress = new ProgressReporter({
     json: options.json,
@@ -208,7 +241,9 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
     ruleOptions: config.rule_options,
     externalLinks: externalLinksOptions(config),
     custom: config.custom,
+    includePassed: options.includePassed || config.output.include_passed === true,
     measureCwv: false, // CWV already measured during crawl
+    keepLinks: persistence.database,
     onCategoryStart: (id, name) => progress.onCategoryStart(id, name),
     onCategoryComplete: (id, name, result) => progress.onCategoryComplete(id, name, result),
     onRuleComplete: (id, name, result) => progress.onRuleComplete(id, name, result),
@@ -217,9 +252,9 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
   });
 
   try {
-    progress.start(crawl.url);
+    progress.start();
 
-    if (crawl.pages.length === 0) {
+    if (crawl.pageCount === 0) {
       emitCommandError({
         json: options.json === true,
         code: 'empty-crawl',
@@ -232,26 +267,42 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
 
     // analyze runs in crawl mode, so per-category lines are suppressed. Without
     // this the command sat silent through a multi-page analysis.
-    progress.startCrawlProgress(crawl.pages.length);
+    progress.startAnalysisProgress(crawl.pageCount);
 
-    const pages = crawl.pages.map((page) => {
+    // Read page by page, each kept gzipped until scoring reads it, so a large
+    // crawl holds neither every page's HTML nor its parsed document at once
+    const crawledAt = Date.parse(crawl.timestamp);
+    const pages: CrawledPage[] = [];
+    for (const page of crawl.pages()) {
       try {
         // Dates are judged against the time of the crawl, not of the replay
         const context = createContextFromStoredPage(page);
-        const crawledAt = Date.parse(crawl.timestamp);
         if (Number.isFinite(crawledAt)) context.now = crawledAt;
-        return { url: page.url, context };
+        const { statusCode } = context;
+        const isFile = pages.length > 0 && statusCode >= 200 && statusCode < 300 && !isHtmlAnswer(context.headers['content-type'], context.html);
+        parkPage(context);
+        pages.push({ url: page.url, context, ...(isFile && { notHtml: true }) });
       } catch (error) {
-        return {
+        pages.push({
           url: page.url,
           context: null as unknown as AuditContext,
           error: error instanceof Error ? error.message : 'Failed to rebuild page context',
-        };
+        });
       }
-    });
+    }
+
+    // A crawl an earlier version stored may start at an error page: it is
+    // refused as `audit` refuses one, never scored
+    const first = pages[0];
+    const problem = first && !first.error ? startPageProblem(first.url, first.context) : null;
+    if (problem) throw problem;
 
     // Score every stored page, not just the first
     const categoryResults = await auditor.auditPages(pages);
+
+    // A file the crawl stored is listed, and is no page of the audit
+    const files = pages.filter((page) => page.notHtml);
+    const judged = pages.filter((page) => !page.notHtml);
 
     // Build final result
     const timestamp = new Date().toISOString();
@@ -260,11 +311,17 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
       categoryResults,
       auditor.getCategoriesToAudit(),
       timestamp,
-      crawl.pages.length,
+      judged.length,
       undefined,
       undefined,
-      { pages: pages.map((p) => p.url), detail: 'per-page' }
+      {
+        pages: judged.map((p) => p.url),
+        detail: 'per-page',
+        ...crawlCounts(crawl.stats, judged),
+        ...(files.length > 0 && { notHtml: files.length, notHtmlSample: notHtmlAnswers(files.slice(0, NOT_HTML_SAMPLE)) }),
+      }
     );
+    built.pageMetrics = auditor.getPageMetrics();
     const externalLinks = auditor.getExternalLinksReport();
     if (externalLinks) built.extras = { ...built.extras, externalLinks };
     const custom = auditor.getCustomResults();
@@ -274,7 +331,8 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
     // page. That is the first stored page: the crawler records the entry
     // before it queues a single link, and `crawl` stores depth 0 for every
     // page, so depth cannot say. robots.txt is not stored with a crawl, so a
-    // replay caps on noindex only.
+    // replay caps on noindex only. Reading it parses the parked start page
+    // once more.
     const start = pages[0];
     const result =
       start && !start.error
@@ -284,7 +342,11 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
     progress.stop();
 
     applyRuleOverrides(result, config.rules.override);
-    result.gate = evaluateGate(result, { failUnder, overrides: config.rules.override });
+    result.gate = evaluateGate(result, { failUnder, overrides: config.rules.override, minCoverage, unmeasured: config.ci.unmeasured });
+
+    const gaps = crawlWarnings(result, minCoverage);
+    for (const warning of gaps) console.error(chalk.yellow(warning));
+    if (configWarnings.length + gaps.length > 0) result.warnings = [...(result.warnings ?? []), ...configWarnings, ...gaps];
 
     if (persistence.legacyJson) {
       const report = createReport(
@@ -302,12 +364,14 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
     if (persistence.database) {
       try {
         const saved = saveAuditToDatabase(result, {
+          pages: auditor.getPageRecords(),
+          links: auditor.getPageLinks(),
           projectName: crawl.project || config.project.name || 'default',
           config,
           source: 'cli',
           run: {
             crawl: true,
-            maxPages: crawl.pages.length,
+            maxPages: pages.length,
             concurrency: config.crawler.concurrency,
             measureCwv: false,
             mobile: false,
@@ -344,11 +408,18 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
     // Set the code rather than exiting, so a large --json payload on stdout is
     // not truncated at the pipe buffer. See the note in commands/audit.ts.
     process.exitCode = result.gate.exitCode;
+    // A gated rule this run did not ask to read passes, but is named
+    for (const line of describeSkippedGates(result.gate)) console.error(chalk.yellow(line));
     if (result.gate.reason) {
       console.error(chalk.red(`Exit 1: ${result.gate.reason}`));
     }
   } catch (error) {
     progress.stop();
+    if (options.json) {
+      const { code, message, hint } = classifyError(error);
+      emitCommandError({ json: true, code, message, ...(hint && { hint }), exitCode: 2 });
+      return;
+    }
     console.error(chalk.red('Analysis failed:'), error instanceof Error ? error.message : 'Unknown error');
     process.exitCode = 2;
   }

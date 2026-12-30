@@ -1,6 +1,10 @@
+import { readPagination } from '../../pages/indexability.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
-import { looksPaginated } from './site-page-utils.js';
+import { noPageHere } from '../../site/groups.js';
+import { linkingPageCount } from '../../site/redirect-aliases.js';
+import { annotationTargets } from './site-page-utils.js';
+import { counted } from '../count.js';
 
 export const paginationIsolatedRule = defineRule({
   id: 'crawl-pagination-isolated',
@@ -17,9 +21,15 @@ export const paginationIsolatedRule = defineRule({
       );
     }
 
+    const missing = noPageHere(site, context.url);
+    if (missing !== undefined) return notMeasured('crawl-pagination-isolated', `Not judged: ${missing}`, undefined, 'not-compared');
+
     const url = site.normalize(context.url);
-    const { paginated, label } = looksPaginated(context);
-    if (!paginated) {
+    const label = readPagination(context)?.label;
+    // rel=next/prev targets the crawl found, and how many it fetched within max_pages
+    const targets = annotationTargets(site, 'pagination');
+    const paginationTargets = targets && { paginationTargets: targets };
+    if (!label) {
       return pass('crawl-pagination-isolated', 'Page does not appear to be paginated', {
         isPaginated: false,
       });
@@ -29,11 +39,11 @@ export const paginationIsolatedRule = defineRule({
       return pass('crawl-pagination-isolated', 'Crawl entry point', {
         isPaginated: true,
         matchedPattern: label,
+        ...paginationTargets,
       });
     }
 
-    const inboundCount = site.inboundLinksByUrl.get(url)?.size ?? 0;
-    if (inboundCount === 0) {
+    if (!site.inboundLinksByUrl.get(url)?.size) {
       return fail(
         'crawl-pagination-isolated',
         `Paginated URL (${label}) has no incoming internal links`,
@@ -41,6 +51,7 @@ export const paginationIsolatedRule = defineRule({
           isPaginated: true,
           matchedPattern: label,
           inboundLinkCount: 0,
+          ...paginationTargets,
           impact:
             'Without anchor links, crawlers may never reach this page and it receives no internal link equity.',
           recommendation:
@@ -49,10 +60,12 @@ export const paginationIsolatedRule = defineRule({
       );
     }
 
+    // Each page once, whatever URLs redirect to it
+    const inboundCount = linkingPageCount(site, url);
     return pass(
       'crawl-pagination-isolated',
-      `Paginated URL has ${inboundCount} incoming internal link(s)`,
-      { isPaginated: true, matchedPattern: label, inboundLinkCount: inboundCount }
+      inboundCount > 0 ? `${counted(inboundCount, 'internal page links', 'internal pages link')} to this paginated URL` : 'Paginated URL is linked under a URL that redirects to it',
+      { isPaginated: true, matchedPattern: label, inboundLinkCount: inboundCount, ...paginationTargets }
     );
   },
 });

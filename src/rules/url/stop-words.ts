@@ -1,5 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { lowerCaseAddress, pathText } from '../url-text.js';
+import { counted } from '../count.js';
+import { siteName } from '../../shared/site-name.js';
 
 /**
  * Common English stop words that don't add SEO value to URLs
@@ -125,6 +128,28 @@ const KEEP_WORDS = new Set([
  */
 const STOP_WORD_RATIO_THRESHOLD = 0.4; // 40%
 
+/** Words that turn a sentence round: "do not sell" without them says "sell" */
+const NEGATIONS = new Set(
+  'not no never none nor neither without cannot dont doesnt didnt isnt arent wasnt werent wont wouldnt cant couldnt shouldnt hasnt havent hadnt mustnt'.split(' ')
+);
+
+/** Words a question begins with: "how much does a chatbot cost" is one only with them */
+const QUESTION_WORDS = new Set(
+  'how what when where which who whom whose why is are was were do does did can could will would should has have am may must'.split(' ')
+);
+
+/** Whether a slug still says the same without its stop words */
+const canLoseWords = (words: string[]): boolean =>
+  !QUESTION_WORDS.has(words[0]!) &&
+  // `don-t` is split at its apostrophe
+  !words.some((word, at) => NEGATIONS.has(word) || (word === 't' && NEGATIONS.has(`${words[at - 1]}t`)));
+
+/** Shorter slugs lose their meaning, not their length, when a word goes */
+const MIN_WORDS = 3;
+
+/** Between the words of a camelCase name. An acronym is one word: `HTMLGuide` is "HTML" and "Guide" */
+const CAMEL_CASE = /(?<=[\p{Ll}\p{N}])(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/u;
+
 /**
  * Analyze URL for stop words
  */
@@ -137,23 +162,33 @@ function analyzeStopWords(url: string): {
 } {
   try {
     const urlObj = new URL(url);
-    const path = urlObj.pathname;
+    const path = pathText(urlObj);
 
     // Extract words from path segments
     const segments = path.split('/').filter((s) => s.length > 0);
 
+    // In a path of mixed case, IT and WHO are names and not "it" and "who"
+    const mixedCase = /\p{Ll}/u.test(path);
+
     // Split segments by hyphens/underscores to get individual words
     const words: string[] = [];
+    // In the site's own paths its name is that name: on who.int, "who" is the organisation
+    const names = new Set<string>([siteName(urlObj.hostname) ?? '']);
+    const wordsOf: string[][] = [];
     for (const segment of segments) {
       // Remove file extension
       const cleanSegment = segment.replace(/\.[^.]+$/, '');
       // Split by hyphens, underscores, or camelCase
       const segmentWords = cleanSegment
         .split(/[-_]/)
-        .flatMap((w) => w.split(/(?=[A-Z])/))
-        .map((w) => w.toLowerCase())
+        .flatMap((w) => w.split(CAMEL_CASE))
         .filter((w) => w.length > 0);
-      words.push(...segmentWords);
+      wordsOf.push(segmentWords.map(lowerCaseAddress));
+      for (const written of segmentWords) {
+        const word = lowerCaseAddress(written);
+        words.push(word);
+        if (mixedCase && /^\p{Lu}{2,}$/u.test(written)) names.add(word);
+      }
     }
 
     if (words.length === 0) {
@@ -167,7 +202,11 @@ function analyzeStopWords(url: string): {
     }
 
     // Find stop words (excluding important compound words)
-    const stopWords = words.filter((word) => {
+    const isStopWord = (word: string) => STOP_WORDS.has(word) && !names.has(word);
+    // `/about`, `/who-we-are` and `/what-we-do` are names: without its stop
+    // words such a short segment says nothing
+    const isPhrase = (segment: string[]) => segment.length <= MIN_WORDS && segment.filter((word) => !isStopWord(word)).length < 2;
+    const stopWords = wordsOf.filter((segment) => !isPhrase(segment)).flat().filter((word) => {
       // Check if it's part of a compound word we should keep
       for (const keep of KEEP_WORDS) {
         if (path.toLowerCase().includes(keep)) {
@@ -177,19 +216,28 @@ function analyzeStopWords(url: string): {
           }
         }
       }
-      return STOP_WORDS.has(word);
+      return isStopWord(word);
     });
 
     const stopWordRatio = words.length > 0 ? stopWords.length / words.length : 0;
 
     // Generate suggestions
     const suggestions: string[] = [];
+    let sameMeaning = true;
     if (stopWords.length > 0) {
-      // Suggest URL without stop words
-      const nonStopWords = words.filter((w) => !STOP_WORDS.has(w));
-      if (nonStopWords.length > 0) {
-        suggestions.push(`Consider: /${nonStopWords.join('-')}`);
-      }
+      // The same address without its stop words: the folders stay, and a
+      // segment that is a name (/about, /who-we-are) or nothing else keeps it
+      const shorter = segments.map((segment, at) => {
+        if (isPhrase(wordsOf[at]!)) return lowerCaseAddress(segment);
+        const [, name, extension] = /^(.*?)(\.[^.]+)?$/.exec(segment)!;
+        const kept = name.split(/[-_]/).filter((word) => word.length > 0 && !isStopWord(lowerCaseAddress(word)));
+        if (kept.length === 0) return segment;
+        // No address is better than one that says something else, or nothing
+        if (wordsOf[at]!.some(isStopWord) && (kept.length < 2 || !canLoseWords(wordsOf[at]!))) sameMeaning = false;
+        return lowerCaseAddress(kept.join('-')) + (extension ?? '');
+      });
+      const suggestion = `/${shorter.join('/')}`;
+      if (sameMeaning && suggestion !== lowerCaseAddress(path).replace(/\/$/, '')) suggestions.push(`Consider: ${suggestion}`);
     }
 
     return {
@@ -238,7 +286,7 @@ export const stopWordsRule = defineRule({
     if (analysis.stopWords.length === 0) {
       return pass(
         'url-stop-words',
-        'URL contains no stop words',
+        analysis.words.some((word) => STOP_WORDS.has(word)) ? 'URL has no stop words to leave out: those in it are part of a name' : 'URL contains no stop words',
         details
       );
     }
@@ -247,9 +295,14 @@ export const stopWordsRule = defineRule({
     if (analysis.stopWordRatio <= STOP_WORD_RATIO_THRESHOLD) {
       return pass(
         'url-stop-words',
-        `URL contains ${analysis.stopWords.length} stop word(s) but ratio is acceptable (${Math.round(analysis.stopWordRatio * 100)}%)`,
+        `URL contains ${counted(analysis.stopWords.length, 'stop word')} but ratio is acceptable (${Math.round(analysis.stopWordRatio * 100)}%)`,
         details
       );
+    }
+
+    // Without its stop words "/about" has no name left and "/our-data" one word
+    if (analysis.words.length < MIN_WORDS) {
+      return pass('url-stop-words', 'URL is too short for its stop words to matter', details);
     }
 
     // High ratio of stop words

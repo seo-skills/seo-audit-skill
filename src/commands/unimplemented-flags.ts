@@ -7,17 +7,13 @@ import chalk from 'chalk';
  * statuses, which only `audit` checks, so a crawl has nothing to bypass: every
  * crawl already fetches every page fresh. On `audit` the flag is real.
  *
- * `--resume` continues an interrupted crawl from the `frontier` table, which
- * `schema.ts` creates — with two indexes — and no code ever writes a row to.
- *
- * Both stay parseable so a script that passes one keeps running; it was
- * already getting a full fresh crawl, and still will. They are out of `--help`,
+ * It stays parseable on `crawl` so a script that passes it keeps running; it was
+ * already getting a full fresh crawl, and still will. It is out of `--help`,
  * because advertising a flag for a feature that does not exist is the defect.
- * Anyone who passes one is told. Both features are scoped in TODOS.md.
+ * Anyone who passes it is told.
  */
 export const UNIMPLEMENTED_FLAGS: Array<{ key: string; flags: string; on: Array<'audit' | 'crawl'> }> = [
   { key: 'refresh', flags: '-r, --refresh', on: ['crawl'] },
-  { key: 'resume', flags: '--resume', on: ['audit', 'crawl'] },
 ];
 
 /**

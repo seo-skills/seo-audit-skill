@@ -8,11 +8,12 @@
  */
 
 import type { SeomatorConfig } from '../config/schema.js';
-import type { ExternalLinksOptions } from '../auditor.js';
+import type { LoadedConfig } from '../config/loader.js';
+import type { ExternalLinksOptions } from '../audit/auditor.js';
 import { validateConfig } from '../config/validator.js';
-import { findFilteredGates } from '../gate.js';
+import { findFilteredGates } from '../scoring/gate.js';
 import { getAllRules } from '../rules/registry.js';
-import { AuditError } from '../errors.js';
+import { AuditError } from '../shared/errors.js';
 
 export interface RunFilters {
   /** `--categories`; empty means every category */
@@ -49,9 +50,14 @@ export function checkRunConfig(config: SeomatorConfig, filters: RunFilters): Run
     // Only warnings that change what this run does; the general ones
     // (a rule filter is in force) are said elsewhere.
     warnings: validation.warnings
-      .filter((warning) => warning.path.startsWith('rule_options'))
+      .filter((warning) => /^(rule_options|crawler\.(in|ex)clude\[)/.test(warning.path))
       .map((warning) => `${warning.path}: ${warning.message}`),
   };
+}
+
+/** The keys the config files set that nothing reads, one line each */
+export function configFileWarnings(loaded: Pick<LoadedConfig, 'warnings'>): string[] {
+  return loaded.warnings.map((warning) => `${warning.path}: ${warning.message}`);
 }
 
 /**

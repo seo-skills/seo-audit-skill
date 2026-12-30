@@ -5,6 +5,7 @@ import { assetCompressionRule } from './asset-compression.js';
 import { imageEncodingRule } from './image-encoding.js';
 import { minifyJsRule } from './minify-js.js';
 import { minifyCssRule } from './minify-css.js';
+import { http2Rule } from './http2.js';
 import type { AssetInfo, AuditContext } from '../../types.js';
 
 const HTML = '<html><body><p>Fixture</p></body></html>';
@@ -48,18 +49,77 @@ describe('perf-asset-cache-policy', () => {
     expect(result.status).toBe('not-measured');
   });
 
-  it('passes when static assets carry a max-age of at least 1 hour', async () => {
+  it('passes when static assets carry a max-age of at least 30 days', async () => {
     const result = await assetCachePolicyRule.run(
       createContext([
         createAsset({ headers: { 'cache-control': 'public, max-age=31536000' } }),
         createAsset({
           url: 'https://example.com/logo.png',
           resourceType: 'image',
-          headers: { 'cache-control': 'public, max-age=86400, immutable' },
+          headers: { 'cache-control': 'public, max-age=2592000, immutable' },
         }),
       ])
     );
     expect(result.status).toBe('pass');
+  });
+
+  it('warns on a lifetime of a day, which the old 1-hour bar passed', async () => {
+    const result = await assetCachePolicyRule.run(
+      createContext([createAsset({ headers: { 'cache-control': 'public, max-age=86400' } })])
+    );
+    expect(result.status).toBe('warn');
+    expect(result.message).toContain('less than 30 days');
+    expect(result.message).toContain('max-age=86400s');
+  });
+
+  it('does not judge files that opt out of long caching', async () => {
+    for (const cacheControl of ['no-cache', 'no-store', 'max-age=0, must-revalidate', 'private, max-age=60']) {
+      const result = await assetCachePolicyRule.run(
+        createContext([createAsset({ headers: { 'cache-control': cacheControl } })])
+      );
+      expect(result.status, cacheControl).toBe('pass');
+      expect(result.details?.optedOutCount).toBe(1);
+    }
+  });
+
+  it('judges a file named by a content hash that is checked with the server on every use', async () => {
+    const hashed = 'https://example.com/assets/Brand-Bbl3T5xM.js';
+    for (const cacheControl of ['public, max-age=0, must-revalidate', 'no-cache']) {
+      const result = await assetCachePolicyRule.run(
+        createContext([
+          createAsset({ url: hashed, headers: { 'cache-control': cacheControl, etag: '"abc"' } }),
+          createAsset({ headers: { 'cache-control': cacheControl } }),
+        ])
+      );
+      expect(result.status, cacheControl).toBe('warn');
+      expect(result.details).toMatchObject({ uncachedCount: 1, optedOutCount: 1, hashedRevalidatedCount: 1, offenders: [hashed] });
+      expect(result.message).toContain('1 of 1 static asset ');
+      expect(result.message).toContain('1 of them has a content hash in the name');
+      expect(result.message).toContain('max-age=31536000, immutable');
+      expect(result.message).toContain('; 1 sent with no-cache');
+    }
+  });
+
+  it('leaves a hashed file alone when it is private, not stored, or already kept long', async () => {
+    const url = 'https://example.com/assets/Brand-Bbl3T5xM.js';
+    for (const [cacheControl, optedOutCount] of [
+      ['private, max-age=0, must-revalidate', 1],
+      ['no-store, no-cache, must-revalidate', 1],
+      ['public, max-age=31536000, must-revalidate', 0],
+    ] as const) {
+      const result = await assetCachePolicyRule.run(createContext([createAsset({ url, headers: { 'cache-control': cacheControl } })]));
+      expect(result.status, cacheControl).toBe('pass');
+      expect(result.details?.optedOutCount, cacheControl).toBe(optedOutCount);
+      expect(result.details).not.toHaveProperty('hashedRevalidatedCount');
+    }
+  });
+
+  it('judges audio and video files too', async () => {
+    const result = await assetCachePolicyRule.run(
+      createContext([createAsset({ url: 'https://example.com/intro.mp4', resourceType: 'media', headers: {} })])
+    );
+    expect(result.status).toBe('warn');
+    expect(result.message).toContain('intro.mp4');
   });
 
   it('warns when a static asset has no cache-control header', async () => {
@@ -67,11 +127,11 @@ describe('perf-asset-cache-policy', () => {
       createContext([createAsset({ headers: {} })])
     );
     expect(result.status).toBe('warn');
-    expect(result.message).toContain('no cache-control');
+    expect(result.message).toContain('no cache lifetime');
     expect(result.details?.uncachedCount).toBe(1);
   });
 
-  it('warns when max-age is under 1 hour', async () => {
+  it('warns when max-age is a few minutes', async () => {
     const result = await assetCachePolicyRule.run(
       createContext([createAsset({ headers: { 'cache-control': 'public, max-age=300' } })])
     );
@@ -294,5 +354,38 @@ describe('perf-minify-css external asset extension', () => {
       ])
     );
     expect(result.status).toBe('pass');
+  });
+});
+
+describe('without a render', () => {
+  it('perf-http2 takes no reading: the run did not ask for one', async () => {
+    const result = await http2Rule.run(createContext());
+    expect(result).toMatchObject({ status: 'not-measured', reason: 'not-requested', message: 'This run did not render; add --render' });
+    expect(http2Rule.renderOptional).toBe(true);
+  });
+
+  it('perf-http2 reads alt-svc as before when the page was rendered', async () => {
+    const context = { ...createContext(), renderedHtml: HTML };
+    expect((await http2Rule.run(context)).status).toBe('warn');
+    expect((await http2Rule.run({ ...context, headers: { 'alt-svc': 'h3=":443"' } })).status).toBe('pass');
+  });
+
+  it.each([
+    ['perf-minify-css', minifyCssRule],
+    ['perf-minify-js', minifyJsRule],
+  ])('%s keeps its inline verdict and says external files were not measured', async (_id, rule) => {
+    const result = await rule.run(createContext());
+    expect(result.status).toBe('pass');
+    // Neutral on why: the run may not have asked for a render, or the render failed
+    expect(result.details?.externalNotMeasured).toMatch(/not measured: they are read from a browser render, and this page was not rendered$/);
+  });
+
+  it.each([
+    ['perf-minify-css', minifyCssRule],
+    ['perf-minify-js', minifyJsRule],
+  ])('%s does not ask a render that reports no files (the desktop app) to render', async (_id, rule) => {
+    const result = await rule.run({ ...createContext(), renderedHtml: HTML });
+    expect(result.status).toBe('pass');
+    expect(result.details?.externalNotMeasured).toMatch(/did not record the files the page loads: not available in the desktop app's renderer$/);
   });
 });

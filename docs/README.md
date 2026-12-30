@@ -1,6 +1,6 @@
 # SEOmator Documentation
 
-SEOmator audits web pages against 398 rules across 20 categories, from the
+SEOmator audits web pages against 418 rules across 20 categories, from the
 command line, a local dashboard, a desktop app, or an AI agent.
 
 These docs follow [Diataxis](https://diataxis.fr/). Every page states its type
@@ -10,8 +10,8 @@ lists facts or explains a design:
 | Type | Use it when you want to | Pages |
 |------|-------------------------|-------|
 | **Tutorial** | learn by doing, from nothing to a working result | [Quickstart](./quickstart.md) |
-| **How-to** | get a specific job done | [Gate CI on an audit](./ci-gates.md) · [Add your own checks](./custom-checks.md) · [Use SEOmator from an AI agent](./ai-agent-integration.md) · [Use the local dashboard](./WEB-DASHBOARD.md) · [Run and package the desktop app](./ELECTRON-APP.md) · [Upgrade to 8.0](./upgrading-to-8.md) |
-| **Reference** | look up an exact fact: a rule, a flag, a key, a column | [SEO audit rules](./SEO-AUDIT-RULES.md) · [Configuration](./configuration.md) · [Storage](./STORAGE-ARCHITECTURE.md) |
+| **How-to** | get a specific job done | [Gate CI on an audit](./ci-gates.md) · [Add your own checks](./custom-checks.md) · [Use SEOmator from an AI agent](./ai-agent-integration.md) · [Use the local dashboard](./WEB-DASHBOARD.md) · [Run and package the desktop app](./ELECTRON-APP.md) · [Upgrade from 8.1 to 9.0](./upgrading-to-9.md) · [Upgrade to 8.0](./upgrading-to-8.md) |
+| **Reference** | look up an exact fact: a rule, a flag, a key, a column | [SEO audit rules](./SEO-AUDIT-RULES.md) · [Configuration](./configuration.md) · [Error codes](./errors.md) · [Storage](./STORAGE-ARCHITECTURE.md) |
 | **Explanation** | understand why it works the way it does | [Introduction](./introduction.md) · [Technical architecture](./technical-architecture.md) |
 
 ## Start here
@@ -31,9 +31,11 @@ to run your first audit and compare two of them.
 | Run only some rules, or write a JSON report in CI | [Configuration: how-to](./configuration.md) |
 | Fail a CI job on the score, on rules that must pass, or on crawl coverage | [Gate CI on an audit](./ci-gates.md) |
 | Check every page for my own text, pattern or element, or pull a value from every page | [Add your own checks](./custom-checks.md) |
+| Act on a failure in a script | [Error codes](./errors.md) |
 | Find out what a rule checks and how to fix it | [SEO audit rules](./SEO-AUDIT-RULES.md) |
 | Work on the desktop app | [Run and package the desktop app](./ELECTRON-APP.md) |
 | Understand where audits are stored and how `compare` reads them | [Storage](./STORAGE-ARCHITECTURE.md) |
+| Upgrade from 8.x, and see which scripts, CI gates and scores change | [Upgrading from 8.1 to 9.0](./upgrading-to-9.md) |
 | Upgrade from 7.x, and see what can break a script or CI job | [Upgrading to 8.0](./upgrading-to-8.md) |
 
 Some pages hold two types in clearly separated parts: the dashboard guide ends
@@ -51,9 +53,11 @@ configuration reference with a short how-to section.
 | [Use SEOmator from an AI agent](./ai-agent-integration.md) | The agent skill, `--format llm`, failed runs, deploy diffs, and the MCP server. |
 | [Use the local dashboard](./WEB-DASHBOARD.md) | `seomator serve`: browse, run and compare audits in a browser, and its HTTP API. |
 | [Run and package the desktop app](./ELECTRON-APP.md) | The Electron app from a source checkout: running, rebuilding the native module, packaging. |
+| [Upgrading from 8.1 to 9.0](./upgrading-to-9.md) | Everything in 9.0 that can surprise you: report layouts, CI gates, scores, new defaults and their disk use, the library, stored audits, and going back to 8.1. |
 | [Upgrading to 8.0](./upgrading-to-8.md) | What 8.0 changed that can break a script or CI job, and why scores move. |
 | [SEO audit rules](./SEO-AUDIT-RULES.md) | Every rule: its ID, weight, result and what it checks. |
 | [Configuration](./configuration.md) | Every `seomator.toml` key, the `init` and `config` commands, and the flags that override keys. |
+| [Error codes](./errors.md) | Every `code` a command, the dashboard or the MCP server can fail with, and what to do. |
 | [Storage](./STORAGE-ARCHITECTURE.md) | Where audits, crawls and the link cache are stored, with every table and column. |
 | [Technical architecture](./technical-architecture.md) | How the engine turns a URL into findings and a score, and the trade-offs behind it. |
 
@@ -66,6 +70,10 @@ seomator audit https://example.com             # audit one page
 seomator audit https://example.com --format llm            # compact output for AI agents
 seomator audit https://example.com --crawl -m 20           # crawl up to 20 pages
 seomator compare example.com                   # diff the two latest stored audits
+seomator pages example.com --view non-indexable            # list, filter or export the pages of an audit
+seomator links example.com --broken                        # broken links, and the pages that carry them
+seomator folders example.com                   # which folders the issues are in
+seomator duplicates example.com                # groups of duplicate pages
 seomator serve                                 # local dashboard on 127.0.0.1:7360
 seomator init -y                               # write a seomator.toml with defaults
 ```

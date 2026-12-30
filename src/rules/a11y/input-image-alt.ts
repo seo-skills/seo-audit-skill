@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { agree, counted, every } from '../count.js';
 
 /**
  * Rule: Check that image buttons have alt text
@@ -42,11 +43,11 @@ export const inputImageAltRule = defineRule({
     if (missing.length > 0) {
       return fail(
         'a11y-input-image-alt',
-        `${missing.length} of ${total} image button(s) have no alt text`,
+        `${missing.length} of ${counted(total, 'image button')} ${agree(missing.length, 'has', 'have')} no alt text`,
         details
       );
     }
 
-    return pass('a11y-input-image-alt', `All ${total} image button(s) have alt text`, details);
+    return pass('a11y-input-image-alt', `${every(total, 'image button')} ${agree(total, 'has', 'have')} alt text`, details);
   },
 });

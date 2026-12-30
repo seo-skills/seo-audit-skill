@@ -2,9 +2,19 @@ import ora, { type Ora } from 'ora';
 import cliProgress from 'cli-progress';
 import chalk from 'chalk';
 import type { CategoryResult, RuleResult, RuleStatus } from '../types.js';
-import type { CrawlProgress } from '../crawler/crawler.js';
+import type { RunStep } from '../audit/auditor-options.js';
+import type { LinkCheckProgress } from '../audit/check-progress.js';
+import { checkCounts, givenUpWords, waitReason } from '../audit/check-words.js';
+import type { CrawlProgress, StatusCheckProgress } from '../crawler/crawler.js';
 import { getCategoryById } from '../categories/index.js';
 import { getRuleCount } from '../rules/registry.js';
+import { hasCategoryScore } from '../scoring/category-score.js';
+
+/** Whether a bar or a spinner draws on stderr: in a pipe or a log neither shows anything */
+const isTerminal = (): boolean => process.stderr.isTTY === true && process.stderr.columns !== 0;
+
+/** Where nothing redraws, how often a line says how far the link checks are */
+const CHECK_LINE_EVERY_MS = 60_000;
 
 /**
  * Progress reporter using ora spinners and cli-progress bars
@@ -16,6 +26,9 @@ export class ProgressReporter {
   /** The crawl phase's own bar, replaced by `progressBar` once scoring starts */
   private crawlBar: cliProgress.SingleBar | null = null;
   private categoryResults: Map<string, CategoryResult> = new Map();
+  /** What the link checks wrote a line about: each host waited for, and each given up */
+  private readonly checksSaid = new Set<string>();
+  private checkLineAt = 0;
   private isJsonMode: boolean;
   private isCrawlMode: boolean;
   private isVerbose: boolean;
@@ -54,7 +67,7 @@ export class ProgressReporter {
    * Start the audit progress display
    * Note: Banner is now rendered separately before this is called
    */
-  start(url: string): void {
+  start(): void {
     if (!this.shouldShowProgress()) {
       return;
     }
@@ -65,7 +78,7 @@ export class ProgressReporter {
   /**
    * Called when a category audit starts
    */
-  onCategoryStart(categoryId: string, categoryName: string): void {
+  onCategoryStart(_categoryId: string, categoryName: string): void {
     if (!this.shouldShowProgress()) {
       return;
     }
@@ -82,8 +95,13 @@ export class ProgressReporter {
       return;
     }
 
-    this.spinner = ora({
-      text: chalk.yellow(`Auditing ${categoryName}...`),
+    this.spinner?.stop();
+    this.spinner = this.makeSpinner(`Auditing ${categoryName}...`);
+  }
+
+  private makeSpinner(text: string): Ora {
+    return ora({
+      text: chalk.yellow(text),
       spinner: 'dots',
       // ora counts the lines to erase as text width / terminal width. A terminal
       // that reports 0 columns (some embedded and IDE terminals) made that
@@ -93,9 +111,45 @@ export class ProgressReporter {
   }
 
   /**
+   * A part of the run starts (see `RunStep`). In a terminal the live bar or a
+   * spinner names it; elsewhere it is one line on stderr, so that a run in a
+   * log or one that writes its report to a file does not look stuck. The
+   * caller leaves it out where stderr is to stay quiet.
+   */
+  onStep({ step, pages }: RunStep): void {
+    const ofPages = this.isCrawlMode ? ` of ${pages} page${pages === 1 ? '' : 's'}` : '';
+    const message = {
+      fetch: 'fetching the page',
+      render: 'loading the page in a browser',
+      'site-files': 'reading robots.txt and the sitemap',
+      crawl: `crawling up to ${pages} page${pages === 1 ? '' : 's'}`,
+      checks: `checking the links and images${ofPages}`,
+      rules: `running the rules${ofPages && ofPages.replace(' of', ' on')}`,
+    }[step];
+    const bar = this.progressBar ?? this.crawlBar;
+    if (bar) bar.update({ url: message });
+    // The console says both itself: the crawl's heading, a line for each category
+    const isSaid = !this.isJsonMode && (step === 'crawl' || (step === 'rules' && !this.isCrawlMode));
+    if (isSaid || (bar && isTerminal())) return;
+    // `-v` writes lines of its own while it goes
+    if (!isTerminal() || (this.isJsonMode && this.isVerbose)) {
+      process.stderr.write(`${chalk.dim(`  ${message}`)}\n`);
+      return;
+    }
+    if (this.spinner) this.spinner.text = chalk.yellow(message);
+    else this.spinner = this.makeSpinner(message);
+  }
+
+  /** A line of its own on stderr, above a live spinner */
+  note(line: string): void {
+    this.spinner?.clear();
+    console.error(line);
+  }
+
+  /**
    * Called when a rule completes
    */
-  onRuleComplete(ruleId: string, ruleName: string, result: RuleResult): void {
+  onRuleComplete(_ruleId: string, ruleName: string, result: RuleResult): void {
     if (!this.shouldShowProgress()) {
       return;
     }
@@ -141,19 +195,19 @@ export class ProgressReporter {
     }
 
     // Print category result line
-    this.printCategoryResult(categoryId, categoryName, result);
+    this.printCategoryResult(categoryName, result);
   }
 
   /**
    * Print a single category result with pass/fail indicators
    */
   private printCategoryResult(
-    categoryId: string,
     categoryName: string,
     result: CategoryResult
   ): void {
-    const scoreColor = this.getScoreColor(result.score);
-    const scoreStr = `${result.score}`.padStart(3);
+    const scored = hasCategoryScore(result);
+    const scoreColor = scored ? this.getScoreColor(result.score) : chalk.gray;
+    const scoreStr = (scored ? `${result.score}` : '–').padStart(3);
 
     const passStr = chalk.green(`${result.passCount} passed`);
     const warnStr = result.warnCount > 0 ? chalk.yellow(`, ${result.warnCount} warnings`) : '';
@@ -208,6 +262,20 @@ export class ProgressReporter {
   }
 
   /**
+   * Start the bar of `analyze`: the pages are in a stored crawl, so none is
+   * fetched and their number is known.
+   */
+  startAnalysisProgress(pages: number): void {
+    if (!this.shouldShowProgress()) return;
+    this.log('');
+    this.log(chalk.bold(`Analyzing ${pages} stored ${pages === 1 ? 'page' : 'pages'}...`));
+    this.log('');
+    if (this.isJsonMode) return;
+    this.progressBar = this.makeBar('Auditing ');
+    this.progressBar.start(Math.max(pages, 1), 0, { url: 'Starting...' });
+  }
+
+  /**
    * Start crawl progress bar
    */
   startCrawlProgress(totalPages: number): void {
@@ -246,13 +314,72 @@ export class ProgressReporter {
     const bar = this.progressBar ?? this.crawlBar;
     if (bar) {
       bar.update({ url: message });
-      return;
+      if (isTerminal()) return;
     }
     if (this.spinner) {
       this.spinner.text = chalk.yellow(message);
       return;
     }
     process.stderr.write(`${chalk.dim(`  ${message}`)}\n`);
+  }
+
+  /**
+   * The status checks after the page crawl are running: other forms pages
+   * linked an audited page in, then sitemap URLs the crawl did not reach.
+   *
+   * Under a Crawl-delay they can take minutes while no page moves, so the
+   * live bar says what it is waiting on, as for external links. With nothing
+   * live, a line when they start and one when they end.
+   */
+  onStatusChecks(progress: StatusCheckProgress): void {
+    const what = progress.kind === 'sitemap-urls' ? 'sitemap URLs' : 'link forms';
+    const message = `${progress.done ? 'checked' : 'checking'} ${what}: ${progress.checked} of ${progress.total}`;
+    const bar = this.progressBar ?? this.crawlBar;
+    if (bar) {
+      bar.update({ url: message });
+      if (isTerminal()) return;
+    }
+    if (this.spinner) {
+      this.spinner.text = chalk.yellow(message);
+      return;
+    }
+    if (progress.checked === 0 || progress.done) process.stderr.write(`${chalk.dim(`  ${message}`)}\n`);
+  }
+
+  /**
+   * The links and images are being checked: how far they are, and the host
+   * most requests wait for. The live bar or the spinner is redrawn each time.
+   * Elsewhere a line says when a host is first waited for and when one is
+   * given up, and once a minute how far the checks are.
+   */
+  onLinkChecks(progress: LinkCheckProgress): void {
+    const now = Date.now();
+    const counts = checkCounts(progress);
+    const [wait, ...others] = progress.waits;
+    const left = wait?.until ? `, ${Math.max(0, Math.ceil((wait.until - now) / 1000))} s left` : '';
+    const waiting = wait && `${waitReason(wait)}${left}${others.length > 0 ? ` (and ${others.length} more)` : ''}`;
+    const bar = this.progressBar ?? this.crawlBar;
+    // The wait first: the end of a long line is cut at the terminal's width
+    if (bar) bar.update({ url: waiting ? `${waiting} | ${counts}` : `checking ${counts}` });
+    else if (this.spinner) this.spinner.text = chalk.yellow(waiting ? `${waiting} | ${counts}` : `checking ${counts}`);
+    if ((bar || this.spinner) && isTerminal()) return;
+
+    const lines: string[] = [];
+    const sayOnce = (key: string, line: string) => {
+      if (!this.checksSaid.has(key)) lines.push(line);
+      this.checksSaid.add(key);
+    };
+    for (const each of progress.waits) {
+      const seconds = each.until ? `, ${Math.max(0, Math.ceil((each.until - now) / 1000))} s` : '';
+      sayOnce(`${each.host} ${each.reason}`, `waiting: ${waitReason(each)}${seconds}`);
+    }
+    for (const host of progress.givenUp) sayOnce(`${host.host} given up`, givenUpWords(host));
+    this.checkLineAt ||= now;
+    if (now - this.checkLineAt >= CHECK_LINE_EVERY_MS && !progress.done) {
+      this.checkLineAt = now;
+      lines.push(`checking ${counts}${waiting ? `; ${waiting}` : ''}`);
+    }
+    for (const line of lines) process.stderr.write(`${chalk.dim(`  ${line}`)}\n`);
   }
 
   /** Build a page bar with the shared format */
@@ -277,6 +404,7 @@ export class ProgressReporter {
    */
   onCrawlProgress(progress: CrawlProgress): void {
     if (!this.shouldShowProgress()) {
+      if (this.spinner && !progress.done) this.spinner.text = chalk.yellow(`crawling: ${progress.crawled} of ${progress.total} pages`);
       return;
     }
 
@@ -315,6 +443,7 @@ export class ProgressReporter {
    */
   onPageComplete(url: string, pageNumber: number, totalPages: number): void {
     if (!this.shouldShowProgress()) {
+      if (this.spinner) this.spinner.text = chalk.yellow(`running the rules: ${pageNumber} of ${totalPages} pages`);
       return;
     }
 
@@ -354,9 +483,10 @@ export class ProgressReporter {
       if (!category) continue;
 
       const icon = this.getCategoryIcon(result);
-      const scoreColor = this.getScoreColor(result.score);
+      const scored = hasCategoryScore(result);
+      const scoreColor = scored ? this.getScoreColor(result.score) : chalk.gray;
 
-      this.log(`${icon} ${chalk.bold(category.name)} - ${scoreColor(`${result.score}/100`)}`);
+      this.log(`${icon} ${chalk.bold(category.name)} - ${scoreColor(scored ? `${result.score}/100` : 'not measured')}`);
 
       // Show individual rule results
       for (const ruleResult of result.results) {

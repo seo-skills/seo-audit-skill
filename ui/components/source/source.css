@@ -1,0 +1,152 @@
+/*
+ * The source viewer (DESIGN.md, "Diff colours"). Colours only from tokens.
+ * Unlayered: these classes stand on elements that take no utility classes.
+ */
+.src {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  /* In a parent without a height of its own it still scrolls inside */
+  max-height: 100dvh;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+.src button:focus-visible,
+.src a:focus-visible,
+.src-scroll:focus-visible,
+.src-strip:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.src-scroll:focus-visible,
+.src-strip:focus-visible { outline-offset: -2px; }
+/* The date row stays above the scroll area's ring, so it draws its own part of it */
+.src-scroll:focus-visible .src-head { box-shadow: inset 2px 0 var(--color-accent), inset -2px 0 var(--color-accent), inset 0 2px var(--color-accent); }
+.src-muted { color: var(--color-text-muted); }
+
+/* ── Controls ── */
+.src-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; }
+.src-absent { margin-left: 6px; font-weight: 400; font-size: 12px; opacity: 0.75; }
+.src-compare { display: flex; }
+.src-compare[data-on] > :first-child .btn, .src-compare[data-on] > .btn:first-child { border-radius: 4px 0 0 4px; }
+.src-compare[data-on] > .btn-icon { margin-left: -1px; border-radius: 0 4px 4px 0; }
+.src-compare .btn:hover, .src-joined .btn:hover { position: relative; z-index: 1; }
+.src-search { display: flex; align-items: center; gap: 4px; }
+.src-search .field { width: 170px; height: 32px; padding: 0 10px; font-size: 13px; }
+.src-count { font-size: 12px; color: var(--color-text-secondary); white-space: nowrap; }
+.src-search .src-count:empty { display: none; }
+.src-search .src-count { padding: 0 4px; }
+.src-steps { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.src-joined { display: flex; }
+.src-joined .btn:first-child { border-radius: 4px 0 0 4px; }
+.src-joined .btn:last-child { margin-left: -1px; border-radius: 0 4px 4px 0; }
+.src-about { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 0 16px 10px; color: var(--color-text-secondary); }
+.src-about p + p { margin-top: 2px; }
+.src-reason b { font-weight: 600; color: var(--color-text); }
+/* A link in a sentence, 24px tall to a finger without pushing the lines apart */
+.src-action { position: relative; color: var(--color-text); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.src-action::after { content: ''; position: absolute; inset: -3px 0; }
+
+/* ── The page ── */
+.src-pane { flex: 1 1 auto; min-height: 0; display: flex; border-top: 1px solid var(--color-border); background: var(--color-bg-elevated); }
+.src-pane[data-waiting] { opacity: 0.6; transition: opacity 120ms ease 200ms; }
+.src-word-pane { flex: 1; padding: 24px 16px; overflow: auto; color: var(--color-text-secondary); }
+.src-scroll { flex: 1; min-width: 0; overflow-x: hidden; overflow-y: scroll; overflow-anchor: none; position: relative; color: var(--color-text); }
+/* The app's reduced-motion rule gives every element a 0.01ms transition, which
+   holds a new height back until the next frame. Rows are measured in this one. */
+.src-scroll, .src-scroll * { transition-property: none; }
+
+.src-head { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-bottom: 1px solid var(--color-border); background: var(--color-bg-elevated); }
+.src-head > div { padding: 8px 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.src-head > div + div { border-left: 1px solid var(--color-border); }
+.src-head b { font-weight: 600; }
+.src-head .figure { font-size: 12px; }
+.src-head[data-narrow] > div { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; padding-block: 5px; line-height: 21px; }
+.src-head[data-narrow] b { grid-column: 1 / -1; grid-row: 2; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+.src-head-sign { display: inline-block; width: 18px; margin-right: 6px; border-radius: 2px; text-align: center; font-family: var(--font-mono); font-weight: 500; }
+.src-head-sign.is-before { background: var(--color-diff-removed); }
+.src-head-sign.is-after { background: var(--color-diff-added); }
+
+.src-row { display: grid; grid-template-columns: minmax(0, 1fr); }
+.src-row.is-beside { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.src-row.is-beside > .src-cell + .src-cell { border-left: 1px solid var(--color-border); }
+.src-cell { position: relative; display: grid; grid-template-columns: var(--src-place, 40px) 20px minmax(0, 1fr); padding: 3px 12px 3px 0; min-width: 0; }
+.src-place { overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 11px; color: var(--color-text-muted); user-select: none; }
+.src-sign { text-align: center; font-family: var(--font-mono); font-weight: 500; user-select: none; }
+.src-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.is-one .src-text { max-width: 860px; }
+[data-as='html'] .is-one .src-text { max-width: none; }
+
+.src-cell.is-before { background: var(--color-diff-removed); }
+.src-cell.is-after { background: var(--color-diff-added); }
+.src-cell:is(.is-before, .is-after) :is(.src-place, .src-muted, .src-kind, .src-bullet, .src-noise, .src-comment) { color: var(--color-text-secondary); }
+.src-cell.is-none { background: repeating-linear-gradient(135deg, var(--color-diff-hatch) 0 2px, transparent 2px 8px); }
+/* The change the reader is at: the shared line of globals.css, a little wider */
+.src-row.is-now > .src-cell { --accent-line: 3px; }
+.src-word { border-radius: 2px; text-decoration: none; }
+del.src-word { background: var(--color-diff-removed-word); box-shadow: inset 0 -1px var(--color-diff-removed-mark); }
+ins.src-word { background: var(--color-diff-added-word); box-shadow: inset 0 -1px var(--color-diff-added-mark); }
+.src-word :is(.src-tag, .src-attribute, .src-value, .src-comment, .src-noise) { color: inherit; }
+.src-hit { border-radius: 2px; background: var(--color-match); color: var(--color-text); }
+.src-hit :is(.src-tag, .src-attribute, .src-value, .src-comment, .src-noise) { color: inherit; }
+.src-hit.is-current { background: var(--color-match-current); color: var(--color-on-match-current); }
+.src-target { font-family: var(--font-mono); font-size: 12px; font-weight: 400; }
+.src-notes { grid-column: 1 / -1; padding: 1px 12px 3px 60px; border-bottom: 1px solid var(--color-border-subtle); font-family: var(--font-mono); font-size: 11px; color: var(--color-text-secondary); }
+.src-more { margin-left: 6px; padding: 2px 6px; min-height: 24px; border: 1px solid var(--color-border-strong); border-radius: 4px; background: var(--color-bg-elevated); font: 500 12px/18px var(--font-sans); color: var(--color-text); }
+
+.src-fold { border-block: 1px solid var(--color-border); background: var(--color-bg); }
+.src-fold button { width: 100%; height: 33px; font-size: 13px; color: var(--color-text-secondary); }
+.src-fold button:focus-visible { outline-offset: -2px; }
+
+/* ── As text: the page as a reader meets it ── */
+[data-as='text'] .src-cell { font-size: 14px; }
+[data-as='text'] .src-place { line-height: 20px; }
+.src-link { padding-block: 3px; text-decoration: underline; text-decoration-color: var(--color-border-control); text-underline-offset: 3px; }
+.src-cell.is-heading { padding-top: 12px; padding-bottom: 4px; }
+.src-cell.is-heading .src-text { font-weight: 600; }
+.src-cell.is-h1 { padding-bottom: 8px; }
+.src-cell.is-h1 .src-text { font-size: 22px; line-height: 30px; letter-spacing: -0.01em; }
+.src-cell.is-h1 :is(.src-place, .src-sign) { line-height: 30px; }
+.src-cell.is-h2 .src-text { font-size: 16px; line-height: 24px; }
+.src-cell.is-h2 :is(.src-place, .src-sign) { line-height: 24px; }
+.src-bullet { display: inline-block; min-width: 9px; margin-right: 7px; color: var(--color-text-muted); }
+.src-deep-2 .src-text { padding-left: 16px; }
+.src-deep-3 .src-text { padding-left: 32px; }
+.src-deep-4 .src-text { padding-left: 48px; }
+.src-deep-5 .src-text { padding-left: 64px; }
+.src-deep-6 .src-text { padding-left: 80px; }
+.src-kind { margin-right: 8px; font-family: var(--font-mono); font-size: 11px; color: var(--color-text-muted); }
+.src-cell.is-quote .src-text { font-style: italic; }
+.src-cell.is-code .src-text { font-family: var(--font-mono); font-size: 12px; }
+.src-cell.is-row-start { border-top: 1px solid var(--color-border); }
+.src-cell.is-header .src-text { font-weight: 600; }
+
+/* ── As HTML ── */
+[data-as='html'] .src-cell { padding-block: 2px; font-family: var(--font-mono); font-size: 12px; line-height: 19px; }
+[data-as='html'] .src-place { line-height: 19px; }
+.src-tag { color: var(--color-code-tag); }
+.src-attribute { color: var(--color-code-attribute); }
+.src-value { color: var(--color-code-value); }
+.src-comment, .src-noise { color: var(--color-text-muted); }
+
+/* ── The strip ── */
+.src-strip { position: relative; flex: none; width: 24px; border: 0 solid var(--color-border); border-left-width: 1px; background: var(--color-bg); cursor: pointer; touch-action: none; }
+.src-strip-view { position: absolute; inset-inline: 0; min-height: 10px; border: 1px solid var(--color-text-muted); background: var(--color-accent-light); }
+.src-strip-mark { position: absolute; inset-inline: 2px; min-height: 4px; display: flex; pointer-events: none; }
+.src-strip-mark > span { position: absolute; inset-block: 0; width: 9px; }
+.src-strip-mark > .is-before { left: 0; background: var(--color-diff-removed-mark); }
+.src-strip-mark > .is-after { right: 0; background: var(--color-diff-added-mark); }
+.src-strip-match { position: absolute; left: 7px; width: 9px; height: 2px; margin-top: -1px; background: var(--color-match-mark); pointer-events: none; }
+
+@media (max-width: 479px) {
+  .src-tools { padding: 10px 12px; }
+  .src-about { flex-wrap: wrap; padding-inline: 12px; gap: 4px 16px; }
+  .src-search { flex: 1 1 130px; }
+  .src-search .field { flex: 1; width: 0; min-width: 90px; }
+  .src-wide { display: none; }
+  .src-head > div { padding-inline: 8px; }
+}
+@media (forced-colors: active) {
+  del.src-word { text-decoration: line-through; }
+  ins.src-word { text-decoration: underline; }
+  .src-strip-mark > span, .src-strip-match { background: CanvasText; }
+}

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Rule: Hreflang to Non-Canonical URL
@@ -21,7 +22,11 @@ export const hreflangToNonCanonicalRule = defineRule({
   category: 'i18n',
   weight: 10,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
+    // Resolve against the document's base; compare with the URL that served
+    // the page, which is what a self-reference names after a redirect
+    const url = finalUrlOf(context);
+    const base = baseUrlOf(context);
 
     const hreflangElements = $('link[rel="alternate"][hreflang]');
     if (hreflangElements.length === 0) {
@@ -40,7 +45,7 @@ export const hreflangToNonCanonicalRule = defineRule({
 
     let canonicalUrl: URL;
     try {
-      canonicalUrl = new URL(canonicalHref, url);
+      canonicalUrl = new URL(canonicalHref, base);
     } catch {
       return pass('i18n-hreflang-to-non-canonical', 'Cannot parse canonical URL for comparison', {
         hasHreflang: true,
@@ -68,7 +73,7 @@ export const hreflangToNonCanonicalRule = defineRule({
       if (!href) return;
 
       try {
-        const hrefUrl = new URL(href, url);
+        const hrefUrl = new URL(href, base);
 
         // Check if this hreflang entry points to the current page
         if (

@@ -10,22 +10,25 @@ import { ipcMain } from 'electron';
 import { AuditsDatabase } from '@core/storage/audits-db/index.js';
 import { getAuditsDbPath } from '@core/storage/paths.js';
 import {
+  compareChangedPages,
+  compareChanges,
+  comparePage,
   compareStored,
+  pairOf,
+} from '@core/dashboard/comparison.js';
+import { comparisonCsv, comparisonFileName, type ComparisonCsvKind } from '@core/dashboard/comparison-csv.js';
+import { CSV_DELIMITERS, type CsvDelimiterName } from '@core/shared/csv.js';
+import {
+  countAudits,
   getAuditDetail,
   getTrend,
   listAudits,
   listDomains,
 } from '@core/dashboard/queries.js';
-import {
-  renderHtmlReport,
-  renderMarkdownReport,
-  renderLlmReport,
-} from '@core/reporters/index.js';
-import { dialog } from 'electron';
-import * as fs from 'fs';
 import type {
   AuditDetail,
   AuditSummaryDto,
+  CrawlChanges,
   DomainSummary,
   ScoreTrendPointDto,
   StoredComparison,
@@ -35,7 +38,14 @@ import {
   type DbListAuditsArgs,
   type DbScoreTrendArgs,
   type AppInfoIpc,
+  type PageChange,
+  type PageChangeQuery,
+  type PageComparison,
+  type ReportFormat,
 } from '../shared/ipc-types.js';
+import { saveCsv } from './csv-file.js';
+import { fullJson, summaryDocument } from '@core/dashboard/audit-json.js';
+import { saveReport } from './report-file.js';
 import { getRuleCount } from '@core/rules/registry.js';
 import { categories } from '@core/categories/index.js';
 import { getVersion } from '@core/version.js';
@@ -61,6 +71,7 @@ export function registerDbHandlers(): void {
     (_event, args?: DbListAuditsArgs): AuditSummaryDto[] =>
       listAudits(AuditsDatabase.getInstance(), {
         ...(args?.domain && { domain: args.domain }),
+        ...(args?.status && { status: args.status }),
         limit: args?.limit ?? 50,
         offset: args?.offset ?? 0,
       })
@@ -92,6 +103,35 @@ export function registerDbHandlers(): void {
       compareStored(AuditsDatabase.getInstance(), auditId, against)
   );
 
+  ipcMain.handle(
+    IPC_CHANNELS.DB_COMPARE_CHANGES,
+    (_event, auditId: string, against?: string, sitemapUrls?: number): CrawlChanges | null =>
+      compareChanges(AuditsDatabase.getInstance(), auditId, against, { sitemapUrls })
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.DB_COMPARE_PAGES,
+    (_event, auditId: string, against?: string, query?: PageChangeQuery): { total: number; pages: PageChange[] } | null =>
+      compareChangedPages(AuditsDatabase.getInstance(), auditId, against, query)
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.DB_COMPARE_PAGE,
+    (_event, auditId: string, against: string | undefined, url: string): PageComparison | null =>
+      comparePage(AuditsDatabase.getInstance(), auditId, against, url)
+  );
+
+  ipcMain.handle(IPC_CHANNELS.DB_COUNT_AUDITS, (_event, domain?: string): number => countAudits(AuditsDatabase.getInstance(), domain));
+
+  ipcMain.handle(
+    IPC_CHANNELS.DB_EXPORT_COMPARISON,
+    async (_event, auditId: string, against: string, rows: ComparisonCsvKind, query: PageChangeQuery, delimiter: CsvDelimiterName): Promise<string | null> => {
+      const db = AuditsDatabase.getInstance();
+      const pair = pairOf(db, auditId, against);
+      return pair && saveCsv(comparisonFileName(pair, rows, delimiter), comparisonCsv(db, pair, rows, query, CSV_DELIMITERS[delimiter]));
+    }
+  );
+
   ipcMain.handle(IPC_CHANNELS.DB_DELETE_AUDIT, (_event, auditId: string): boolean =>
     AuditsDatabase.getInstance().deleteAudit(auditId)
   );
@@ -100,27 +140,13 @@ export function registerDbHandlers(): void {
   // export through a URL, while the desktop app has to ask where to put it.
   ipcMain.handle(
     IPC_CHANNELS.DB_EXPORT_AUDIT,
-    async (_event, auditId: string, format: 'html' | 'markdown' | 'json' | 'llm'): Promise<string | null> => {
+    async (_event, auditId: string, format: ReportFormat): Promise<string | null> => {
       const detail = getAuditDetail(AuditsDatabase.getInstance(), auditId);
       if (!detail) return null;
 
-      const extension = format === 'markdown' ? 'md' : format === 'llm' ? 'txt' : format;
-      const { canceled, filePath } = await dialog.showSaveDialog({
-        defaultPath: `seo-report-${auditId}.${extension}`,
-      });
-      if (canceled || !filePath) return null;
-
-      const body =
-        format === 'html'
-          ? renderHtmlReport(detail.result)
-          : format === 'markdown'
-            ? renderMarkdownReport(detail.result)
-            : format === 'llm'
-              ? renderLlmReport(detail.result)
-              : JSON.stringify(detail, null, 2);
-
-      fs.writeFileSync(filePath, body, 'utf8');
-      return filePath;
+      return saveReport(auditId, format, detail.result, () =>
+        format === 'json-full' ? fullJson(AuditsDatabase.getInstance(), detail) : [JSON.stringify(summaryDocument(detail), null, 2)]
+      );
     }
   );
 }

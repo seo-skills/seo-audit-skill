@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { crawlIsolatedUrlRule } from './isolated-url.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import type { AuditContext, DiscoverySource, SiteContext, SitePageInfo } from '../../types.js';
 
 /**
@@ -53,7 +53,6 @@ const HOME = 'https://example.com/';
 const PAGE_A = 'https://example.com/a';
 const PAGE_B = 'https://example.com/b';
 const PAGE_C = 'https://example.com/c';
-const PAGE_D = 'https://example.com/d';
 
 function pageIn(url: string, site: SiteContext): AuditContext {
   return createTestContext('<html><body></body></html>', { url, site });
@@ -208,6 +207,19 @@ describe('crawlIsolatedUrlRule', () => {
     );
     const result = await crawlIsolatedUrlRule.run(pageIn(PAGE_A, site));
     expect(result.status).toBe('pass');
+  });
+
+  it('fails when the only page that links to the URL is the page itself', async () => {
+    const site = makeSite(HOME, { [HOME]: ['entry'], [PAGE_A]: ['link', 'sitemap'] });
+    const context = createTestContext('<html></html>', {
+      url: PAGE_A,
+      site,
+      links: [{ href: PAGE_A, text: '2', isInternal: true, isNoFollow: false }] as AuditContext['links'],
+    });
+    expect(await crawlIsolatedUrlRule.run(context)).toMatchObject({
+      status: 'fail',
+      details: { isolationKind: 'no-inbound-links', selfLinkOnly: true, foundVia: ['the XML sitemap'] },
+    });
   });
 
   it('reports unmeasured when discovery shows a link but the graph has no inbound edge', async () => {

@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
 /**
  * Rule: Check that only one <h1> tag exists in the document
@@ -16,10 +16,12 @@ export const h1SingleRule = defineRule({
     const count = h1Elements.length;
 
     if (count === 0) {
-      return fail(
+      // The missing H1 is core-h1-present's finding
+      return notMeasured(
         'core-h1-single',
-        'No <h1> tag found in the document',
-        { count: 0 }
+        'No <h1> to count; core-h1-present reports the missing one',
+        { count: 0 },
+        'not-applicable'
       );
     }
 

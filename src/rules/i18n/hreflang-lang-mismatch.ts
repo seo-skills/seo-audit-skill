@@ -1,5 +1,11 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+
+/** Bokmål (`nb`) and Nynorsk (`nn`) are both Norwegian (`no`), and not each other */
+const NORWEGIAN = new Set(['nb', 'nn']);
+const sameLanguage = (a: string, b: string): boolean =>
+  a === b || (a === 'no' && NORWEGIAN.has(b)) || (b === 'no' && NORWEGIAN.has(a));
 
 /**
  * Rule: Hreflang Lang Mismatch
@@ -21,7 +27,11 @@ export const hreflangLangMismatchRule = defineRule({
   category: 'i18n',
   weight: 8,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
+    // Resolve against the document's base; compare with the URL that served
+    // the page, which is what a self-reference names after a redirect
+    const url = finalUrlOf(context);
+    const base = baseUrlOf(context);
 
     const htmlLang = ($('html').attr('lang') || '').trim().toLowerCase();
     const hreflangElements = $('link[rel="alternate"][hreflang]');
@@ -67,7 +77,7 @@ export const hreflangLangMismatchRule = defineRule({
       if (!href || !hreflang || hreflang === 'x-default') continue;
 
       try {
-        const hrefUrl = new URL(href, url);
+        const hrefUrl = new URL(href, base);
         if (
           hrefUrl.host === currentUrl.host &&
           hrefUrl.pathname === currentUrl.pathname
@@ -96,7 +106,7 @@ export const hreflangLangMismatchRule = defineRule({
     const langPrimary = htmlLang.split('-')[0];
     const hreflangPrimary = selfReferenceHreflang.split('-')[0];
 
-    if (langPrimary === hreflangPrimary) {
+    if (sameLanguage(langPrimary, hreflangPrimary)) {
       return pass(
         'i18n-hreflang-lang-mismatch',
         `HTML lang "${htmlLang}" matches hreflang self-reference "${selfReferenceHreflang}"`,

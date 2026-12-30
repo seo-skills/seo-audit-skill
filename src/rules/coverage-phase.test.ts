@@ -1,5 +1,5 @@
 import { describe, expect, it, afterEach, vi } from 'vitest';
-import { createTestContext } from './test-context.js';
+import { createTestContext } from '../testing/test-context.js';
 import { autocompleteRule } from './a11y/autocomplete.js';
 import { ariaHiddenBodyRule } from './a11y/aria-hidden-body.js';
 import { buttonNameRule } from './a11y/button-name.js';
@@ -95,9 +95,8 @@ describe('phase 3 page rules', () => {
   });
 
   it('warns on a long eval script and passes a short one', async () => {
-    let code = 'eval(';
-    for (let i = 0; i < 1800; i++) code += String.fromCharCode(33 + ((i * 17) % 90));
-    code += ')';
+    const hidden = Buffer.from(Array.from({ length: 200 }, (_, n) => `track(${n * 7919});`).join('')).toString('base64');
+    const code = `eval(atob("${hidden}"))`;
     const bad = await obfuscatedScriptRule.run(
       createTestContext(`<html><body><script>${code}</script></body></html>`)
     );

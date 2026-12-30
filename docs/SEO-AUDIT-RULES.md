@@ -2,7 +2,7 @@
 
 > **Type:** Reference
 
-This is the catalog of every check SEOmator runs: **398 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
+This is the catalog of every check SEOmator runs: **418 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
 
 ## How to read this reference
 
@@ -19,10 +19,10 @@ Every rule returns one result for each audited page.
 
 A rule reports `not-measured` when its input is missing: the audit skipped the browser render (it runs only with `--cwv`), the check compares pages and the audit was not a crawl, or the page has nothing for the rule to grade. In JSON output such a result still carries `"score": 50`, next to `"weight": 0`, and the weight keeps it out of the score. A rule that throws an error is recorded as `not-measured`, with reason `rule-error`.
 
-To read individual results, filter the JSON report by rule ID:
+To read individual results, filter the JSON report by rule ID. Without `--include-passed` the report lists only what did not pass, and counts passes per rule in `categoryResults[].rules`:
 
 ```bash
-seomator audit https://example.com --no-save --format json \
+seomator audit https://example.com --no-save --format json --include-passed \
   | jq '.categoryResults[].results[]
         | select(.ruleId == "core-title-present" or .ruleId == "core-title-unique")
         | {ruleId, status, score, weight, message}'
@@ -60,6 +60,10 @@ Page-level score caps can hold the overall score lower still. See [Score Calcula
 - **Severity**: the result the rule gives when its check finds a problem: `warn`, `fail`, or `warn/fail` when it depends on how far the page is off. `pass only` marks a rule that reports a finding without ever lowering the score. `not measured` marks a rule that never scores in an audit.
 - **Description**: what the rule checks. A suffix marks a rule that reports `not-measured` unless the audit runs a certain way: `(requires --crawl)`; `(requires render; not measured without --cwv)` for rules that read the browser render, which runs only with `--cwv`; `(requires --cwv --mobile)` for the mobile parity rules, which need that render and a second one at a mobile viewport.
 
+### Rule options
+
+Some rules read thresholds and lists from `seomator.toml`: `warn_threshold` and `fail_threshold` (how alike two pages must be) on `content-duplicate-near`, `include_paginated` and `include_non_indexable` on the duplicate checks, and others. `seomator explain <rule-id>` lists a rule's options with their defaults and prints a block to paste under [`[rule_options]`](./configuration.md#rule_options).
+
 ## Categories and weights
 
 | Category | ID | Weight | Covers |
@@ -91,53 +95,56 @@ The ID is the value `-c` takes and the prefix of every rule ID in the category. 
 
 <a id="core"></a>
 
-### Core (27 rules)
+### Core (28 rules)
 
 Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing directives.
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
 | `core-title-present` | Title Tag Present | 25 | fail | Checks for a non-empty `<title>`; a `<title>` inside inline SVG does not count |
-| `core-title-length` | Title Tag Length | 1 | warn/fail | Validates title length (30-60 characters) |
+| `core-title-length` | Title Tag Length | 1 (advisory) | warn | Warns on a title of two words or fewer; a missing title is `core-title-present`'s finding, and truncation `content-title-pixel-width`'s |
 | `core-description-present` | Meta Description Present | 15 | fail | Checks for `<meta name="description">` |
-| `core-description-length` | Meta Description Length | 1 | warn | Validates description length (120-160 characters) |
+| `core-description-length` | Meta Description Length | 1 (advisory) | warn | Warns on a description over 160 characters, or under a `min_length` you set; a missing one is `core-description-present`'s finding |
 | `core-canonical-present` | Canonical URL Present | 10 | fail | Checks for `<link rel="canonical">` |
 | `core-canonical-valid` | Canonical URL Valid | 1 | warn/fail | Checks the canonical href is an absolute http(s) URL; a page without a canonical warns |
 | `core-viewport-present` | Viewport Meta Tag Present | 20 | fail | Checks for viewport meta tag |
 | `core-favicon-present` | Favicon Present | 1 | fail | Checks for favicon link tags |
 | `core-h1-present` | H1 Tag Present | 15 | fail | Checks for at least one `<h1>` tag |
 | `core-h1-single` | Single H1 Tag | 1 | warn/fail | Validates only one `<h1>` per page |
-| `core-canonical-header` | Canonical Header Validation | 7 | warn | Detects mismatch between HTML canonical and HTTP Link header |
-| `core-nosnippet` | Nosnippet Directive | 7 | warn | Detects pages blocking search engine snippets |
-| `core-robots-meta` | Robots Meta | 5 | warn | Checks for noindex, nofollow, noarchive directives |
+| `core-canonical-header` | Canonical Header Validation | 7 (advisory, a note) | warn | Notes a mismatch between the HTML canonical and the HTTP Link header; the mismatch is scored by `core-canonical-conflicting` |
+| `core-nosnippet` | Nosnippet Directive | 7 | warn | Detects `nosnippet` or `max-snippet:0`; `max-snippet:-1` (no limit) passes |
+| `core-robots-meta` | Robots Meta | 5 | warn | Checks for noindex, nofollow, nosnippet and similar directives |
 | `core-title-unique` | Title Uniqueness | 5 | warn/fail | Checks titles are unique across crawled pages; a page without a title fails (requires --crawl) |
 | `core-canonical-conflicting` | Conflicting Canonical URLs | 8 | fail | Fails when the HTML canonical and the Link header canonical point to different URLs |
 | `core-canonical-to-homepage` | Canonical Pointing to Homepage | 6 | fail | Flags deep pages canonicalizing to homepage |
 | `core-canonical-http-mismatch` | Canonical Protocol Mismatch | 7 | fail | Detects protocol mismatch between page and canonical |
-| `core-canonical-loop` | Canonical Loop Detection | 7 | warn | Warns when the canonical points to another URL, which could point back; the target is not fetched |
+| `core-canonical-loop` | Canonicalized Page | 7 (advisory, a note) | warn | Notes that the canonical names another URL, so search engines index that URL instead; real loops are `crawl-canonical-loop` |
 | `core-canonical-to-noindex` | Canonical and Noindex Conflict | 7 | warn | Warns when a noindex page has a canonical pointing to a different URL |
-| `core-canonical-outside-head` | Canonical Outside Head | 8 | fail | Detects `<link rel="canonical">` elements placed outside the `<head>` |
-| `core-canonical-attributes` | Canonical Attributes | 7 | warn/fail | Checks canonical elements carry only `rel` and `href` attributes |
+| `core-canonical-outside-head` | Canonical Outside Head | 8 | fail | Detects `<link rel="canonical">` elements written in the `<body>`; one written in `<head>` after a head break is `htmlval-invalid-head`'s finding |
+| `core-canonical-attributes` | Canonical Attributes | 7 | warn/fail | Checks canonical elements carry only `rel` and `href` attributes, `data-*` aside |
 | `core-canonical-multiple` | Canonical Declared More Than Once | 6 | warn/fail | Detects multiple canonical elements in the HTML and whether they agree |
 | `core-robots-directive-mismatch` | Robots Directive Mismatch | 5 | warn/fail | Checks robots directives in meta tags and the X-Robots-Tag header are consistent |
-| `core-canonical-external` | Canonical on Another Host | 1 | pass only | Reports when the canonical URL points to a different host (insight; legitimate for syndication) |
+| `core-canonical-external` | Canonical on Another Host | 1 | warn/fail | A canonical left on a host no search engine reaches fails, one on the hosting platform's own address warns; any other host is reported (legitimate for syndication) |
 | `core-unavailable-after` | Unavailable-After Date | 10 (advisory) | warn/fail | Checks robots `unavailable_after` dates: a past date removes the page from search results |
 | `core-obsolete-robots-directives` | Obsolete Robots Directives | 2 (advisory) | warn | Flags robots directives no search engine reads any more (`noodp`, `noydir`) |
 | `core-canonical-fragment` | Canonical Without Fragment | 5 (advisory) | warn | Checks that the canonical URL has no `#fragment`, which search engines ignore |
+| `core-preview-directives` | Search Preview Directives | 2 (advisory) | warn | Lists `max-image-preview`, `max-video-preview`, `notranslate`, `indexifembedded` and `data-nosnippet`; warns only on `max-image-preview:none` |
 
 #### core-title-present
-- **What it checks:** A non-empty `<title>` element exists. A `<title>` inside inline SVG does not count. A missing or empty title fails.
+- **What it checks:** A non-empty `<title>` element exists. A `<title>` inside inline SVG does not count. A missing or empty title fails, and so does one that holds only zero-width characters.
 - **Fix:** Add `<title>Page Title</title>` in `<head>`
 
 #### core-title-length
-- **Optimal:** 30-60 characters. Too short is vague; too long gets truncated in SERPs.
+- **What it checks:** The title's words, in any script (Japanese, Chinese and Thai titles are split into words without spaces), counted approximately: symbols are not words (`C++` counts as `C`), a hyphen splits a word (`e-commerce` is two), and a one-character Japanese particle such as `の` is not counted, though a longer one such as `から` is. One or two words warns: MDN's `<title>` guidance says to avoid one- or two-word titles, and Google's title-link guidance names vague titles such as "Home". There is no character range. Google sets no limit on a title's length and cuts the title link to fit the device's width, which `content-title-pixel-width` estimates, so a long title passes here. A missing or empty title is not measured (`not-applicable`): `core-title-present` fails it. Advisory
+- **Fix:** Name the page's topic, not only the site or a section
 
 #### core-description-present
 - **What it checks:** `<meta name="description" content="...">` exists
 - **Fix:** Add a compelling meta description summarizing the page
 
 #### core-description-length
-- **Optimal:** 120-160 characters. Shorter is incomplete; longer gets truncated.
+- **What it checks:** The meta description's length in characters. Over 160 warns, since search results may cut it; Google sets no limit and cuts by the device's width, which `content-description-pixel-width` estimates. There is no minimum by default: Google's own good examples include 80- and 108-character descriptions. Set `[rule_options."core-description-length"]` `min_length` and `max_length` for a house range; they decide the verdict. A missing or empty description is not measured (`not-applicable`): `core-description-present` fails it. Advisory
+- **Fix:** Summarize the page in a sentence or two and put what matters first
 
 #### core-canonical-present
 - **What it checks:** `<link rel="canonical" href="...">` exists
@@ -154,26 +161,27 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Recommended formats:** .ico (legacy), .svg (modern); add apple-touch-icon for iOS alongside them.
 
 #### core-h1-present / core-h1-single
+- **Empty H1:** an H1 whose text is only zero-width characters, as a loading placeholder writes it, is empty.
 - **Fix:** Add exactly one descriptive `<h1>` per page representing the main topic. Convert extra H1s to H2.
 
 #### core-canonical-header
-- **What it checks:** Compares HTML `<link rel="canonical">` with HTTP Link header
+- **What it checks:** Compares HTML `<link rel="canonical">` with the HTTP Link header. Advisory: the mismatch is scored once, by `core-canonical-conflicting`; this rule only notes it.
 - **Fix:** Use HTML canonical only; reserve Link header for non-HTML resources (PDFs)
 
 #### core-nosnippet
-- **Detects:** `nosnippet`, `max-snippet:0` in robots meta tags and X-Robots-Tag header
+- **Detects:** `nosnippet`, `max-snippet:0` in robots and googlebot meta tags and the X-Robots-Tag header. `max-snippet:-1` means no limit and passes. A directive the header addresses to another crawler (`otherbot: nosnippet`) is not Google's and is left alone.
 - **Fix:** Remove nosnippet unless needed for sensitive content
 
 #### core-robots-meta
-- **Detects:** noindex, nofollow, noarchive, noimageindex, none in meta tags and X-Robots-Tag
+- **Detects:** noindex, nofollow, nosnippet, noimageindex, none in meta tags and X-Robots-Tag. `noarchive` passes: it only hides a cached copy
 - **Fix:** Remove restrictive directives unless intentionally blocking search engines
 
 #### core-title-unique
-- **What it checks:** Duplicate titles across crawled pages, compared without case or extra whitespace. The first page with a title passes; each later page with the same title warns. A page with no title fails. A single-page audit reports it not measured.
+- **What it checks:** Duplicate titles across crawled pages, compared without case or extra whitespace. Every page of a group warns. A page with no title is `core-title-present`'s finding. A URL that only redirects is not compared: it is an address of the page it leads to, and that page is compared once. The same holds for the duplicate content, description, H1 and share-text checks. Two pages of which one names the other in hreflang are one page in two languages or regions, and may share a title; `content-duplicate-description` reads descriptions the same way. A single-page audit reports it not measured.
 - **Fix:** Create unique titles using pattern "Page Topic | Brand Name"
 
 #### core-canonical-conflicting
-- **What it checks:** The HTML `<link rel="canonical">` and the canonical in the HTTP `Link` header point to different URLs (compared lowercase, without a trailing slash). The sitemap is not consulted. Only one source present passes.
+- **What it checks:** The HTML `<link rel="canonical">` and the canonical in the HTTP `Link` header point to different URLs (each resolved against the page URL, then compared lowercase, without a trailing slash, so a relative tag and an absolute header for the same URL agree). The sitemap is not consulted. Only one source present passes. This rule carries the score for the mismatch; `core-canonical-header` notes it without scoring.
 - **Fix:** Ensure all canonical signals agree on the same URL
 
 #### core-canonical-to-homepage
@@ -182,22 +190,22 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 
 #### core-canonical-http-mismatch
 - **What it checks:** HTTPS page with HTTP canonical URL (or vice versa)
-- **Fix:** Match the canonical protocol to the page protocol (prefer HTTPS)
+- **Fix:** Serve the page over HTTPS, redirect its `http://` address there, and name the `https://` address as the canonical. An `https://` canonical on a page still served over `http://` is right: move the page, not the canonical
 
 #### core-canonical-loop
-- **What it checks:** Whether the canonical points to a URL other than this page (compared lowercase, without a trailing slash). Any such canonical warns, because the target might point back. The target is not fetched; `crawl-canonical-loop` follows real loops in a crawl.
-- **Fix:** Use a self-referencing canonical, or confirm the target does not canonicalize back to this page
+- **What it checks:** Whether the canonical points to a URL other than this page (compared lowercase, without a trailing slash). Such a page is canonicalized: search engines index the named URL instead. That is right for a duplicate and wrong for a page that should rank, so the rule is an advisory note and never moves the score. When the canonical is known to redirect, the message says where: back to this page, or to another URL. `crawl-canonical-loop` follows real loops in a crawl. The id is kept so existing config still applies.
+- **Fix:** If this page should be indexed, point its canonical at itself; if it is a duplicate, nothing to do
 
 #### core-canonical-to-noindex
 - **What it checks:** This page carries `noindex` (robots or googlebot meta tag, or X-Robots-Tag) and its canonical points to a different URL, so the two signals conflict. A self-referencing canonical passes. The target page is not fetched; `crawl-canonical-to-noindex` checks targets in a crawl.
 - **Fix:** Remove the noindex so the canonical can take effect, or remove the canonical and keep noindex if the page should stay out of the index
 
 #### core-canonical-outside-head
-- **What it checks:** `<link rel="canonical">` elements placed outside the `<head>` (e.g. in the `<body>`), which search engines ignore entirely
+- **What it checks:** `<link rel="canonical">` elements written in the `<body>`, which search engines ignore entirely. Position is read from the source: a canonical written in `<head>` after an element that closes it early is parsed into `<body>` too, but `htmlval-invalid-head` fails for that break, so this rule passes with `details.afterHeadBreak` instead of charging it again
 - **Fix:** Move the canonical element into the `<head>`
 
 #### core-canonical-attributes
-- **What it checks:** Canonical elements carrying attributes other than `rel` and `href`. `hreflang`, `lang`, `media`, or `type` change the element's semantics and cause search engines to ignore it (fail); any other extra attribute is superfluous (warn)
+- **What it checks:** Canonical elements carrying attributes other than `rel` and `href`. `hreflang`, `lang`, `media`, or `type` change the element's semantics and cause search engines to ignore it (fail); any other extra attribute is superfluous (warn). `data-*` attributes, which frameworks write on every head tag, are not counted
 - **Fix:** Simplify the canonical element to only `rel` and `href`; use alternate annotations (e.g. hreflang links) where appropriate
 
 #### core-canonical-multiple
@@ -209,8 +217,8 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Fix:** Declare robots directives in one location only and make them agree
 
 #### core-canonical-external
-- **What it checks:** Insight-level: the canonical URL points to a different host. Cross-domain canonicals are the legitimate mechanism for content syndication and consolidating duplicates across owned domains, but the page cedes its ranking signals to the other host. Always passes; the finding travels in the message so the intent can be confirmed
-- **Fix:** No action required; verify the external canonical target is deliberate
+- **What it checks:** A canonical URL on another host. One that no search engine can reach (`localhost`, a private address, a `.local`, `.test` or similar name) fails. The hosting platform's own address of a site served from its domain (`*.myshopify.com`, `*.webflow.io`, `*.vercel.app` and the like) warns. Any other host passes and is named in the message: cross-domain canonicals are the legitimate mechanism for syndication and for consolidating duplicates across owned domains, but the page cedes its ranking signals to the other host. No canonical: not measured
+- **Fix:** Point the canonical at the public address; for another host, verify that it is deliberate
 
 #### core-unavailable-after
 - **What it checks:** `unavailable_after` in a `robots` or `googlebot` meta tag, or in an X-Robots-Tag header that applies to Google. Dates in RFC 822, RFC 850 and ISO 8601 form are read. A date that has passed fails: Google no longer shows the page, the same outcome as noindex. A date within 30 days warns, a date it cannot read warns, a later date passes with the date in the details. Pages without the directive are not measured. Advisory: reported, not scored yet
@@ -224,46 +232,56 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **What it checks:** A canonical URL, in the element or the HTTP `Link` header, containing `#`. Search engines drop the fragment, so `/page#section` and a hash-bang `/#!/page` both point at the bare URL. Pages without a canonical are not measured. Advisory
 - **Fix:** Point the canonical at a URL without `#`
 
+#### core-preview-directives
+- **What it checks:** The robots directives Google reads for the page (the `robots` and `googlebot` meta tags, and X-Robots-Tag lines that are unprefixed or for `googlebot`) and the elements marked `data-nosnippet`. It lists `max-image-preview`, `max-video-preview`, `notranslate`, `indexifembedded` and `data-nosnippet` in the details and passes, except that `max-image-preview:none` warns: Google then shows no image preview, and Discover asks for large images. On a noindex page that directive changes nothing, and it is not measured. Pages with no robots directives for Google and no `data-nosnippet` are not measured. Advisory
+- **Fix:** Use `max-image-preview:large` unless the images must stay out of previews
+
 ---
 
 <a id="perf"></a>
 
-### Performance (30 rules)
+### Performance (36 rules)
 
 Core Web Vitals measurements and static performance optimization hints.
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
-| `cwv-lcp` | Largest Contentful Paint (LCP) | 25 | warn/fail | Largest Contentful Paint: under 2.5s passes, over 4.0s fails (requires render; not measured without --cwv) |
-| `cwv-cls` | Cumulative Layout Shift (CLS) | 25 | warn/fail | Cumulative Layout Shift: under 0.1 passes, over 0.25 fails (requires render; not measured without --cwv) |
+| `cwv-lcp` | Largest Contentful Paint (LCP) | 25 | warn/fail | Largest Contentful Paint: under 2.5s passes, over 4.0s fails. Details name the LCP element, its resource and the four sub-parts (requires render; not measured without --cwv) |
+| `cwv-cls` | Cumulative Layout Shift (CLS) | 25 | warn/fail | Cumulative Layout Shift: under 0.1 passes, over 0.25 fails. Details name the element the largest shift moved (requires render; not measured without --cwv) |
 | `cwv-inp` | Interaction to Next Paint (INP) | 20 | not measured | Interaction to Next Paint. Not scored: an audit has no real user input, and `--cwv --simulate-interaction` gives an indicative value only |
-| `cwv-ttfb` | Time to First Byte (TTFB) | 15 | warn/fail | Time to First Byte: under 800ms passes, over 1800ms fails (requires render; not measured without --cwv) |
+| `cwv-ttfb` | Time to First Byte (TTFB) | 7 | warn/fail | Time to First Byte: 800ms or less passes, over 1800ms fails (requires render; not measured without --cwv) |
 | `cwv-fcp` | First Contentful Paint (FCP) | 15 | warn/fail | First Contentful Paint: under 1.8s passes, over 3.0s fails (requires render; not measured without --cwv) |
 | `perf-dom-size` | DOM Size | 15 | warn/fail | Checks DOM node count, depth, and children |
-| `perf-css-file-size` | CSS File Size | 10 | warn/fail | Checks external CSS count and inline CSS size |
+| `perf-css-file-size` | External Stylesheet Count | 10 | warn/fail | External stylesheets the page loads: more than 3 warns, more than 6 fails |
 | `perf-font-loading` | Font Loading | 15 | warn/fail | Checks font-display, preload, display=swap |
 | `perf-preconnect` | Preconnect Hints | 15 | warn | Checks preconnect to critical third-party origins |
 | `perf-render-blocking` | Render-Blocking Resources | 20 | warn/fail | Checks scripts in head without async/defer |
-| `perf-lazy-above-fold` | Lazy Loading Above Fold | 15 | warn/fail | Detects lazy loading on above-fold images |
-| `perf-lcp-hints` | LCP Optimization Hints | 10 | warn/fail | Checks LCP candidate for preload and fetchpriority |
+| `perf-lazy-above-fold` | Lazy Loading Above Fold | 15 | warn/fail | Detects lazy loading on above-fold images. With a render, a lazy LCP element fails wherever it sits, and a lazy first image that is not the LCP element warns. Without one, the first large image after the H1 warns when it is lazy |
+| `perf-lcp-hints` | LCP Optimization Hints | 10 | warn/fail | Checks that the LCP image is in the initial HTML, not lazy-loaded, and fetched with `fetchpriority="high"`. With a render it judges the element the browser reported; without one it fails only an image that is preloaded at high priority and also lazy, and is otherwise not measured |
 | `perf-text-compression` | Text Compression | 8 | warn | Checks the page response is compressed (gzip, br, deflate or zstd) |
 | `perf-brotli` | Brotli Compression | 5 | warn | Checks for Brotli over gzip for better ratios |
 | `perf-cache-policy` | Cache Policy | 7 | warn | Checks the page response for caching headers (Cache-Control, ETag, Last-Modified, Expires); none at all warns |
-| `perf-minify-css` | Minify Inline CSS | 5 | warn | Checks inline CSS is minified; with render data, also flags large external stylesheets lacking a `.min.` URL marker (heuristic) |
-| `perf-minify-js` | Minify Inline JS | 5 | warn | Checks inline JavaScript is minified; with render data, also flags large external scripts lacking a `.min.` URL marker (heuristic) |
-| `perf-unused-js` | Unused JavaScript | 5 (advisory) | warn/fail | Needs `--cwv` (CLI and web; not the desktop app). JavaScript each file loads but does not run during load: a file wasting 20 KiB warns, 250 KiB in total fails; top ten listed, first- or third-party |
+| `perf-minify-css` | Minify Inline CSS | 5 | warn | Checks inline CSS is minified, and external stylesheets: from their own text when the render collected coverage (comments and whitespace over 5% of the file and over 2 KiB of its download warn), else by size and a missing `.min.` URL marker; without a render, details say external files were not measured |
+| `perf-minify-js` | Minify Inline JS | 5 | warn | Checks inline JavaScript is minified, and external scripts: from their own text when the render collected coverage (comments and whitespace over 10% of the file and over 2 KiB of its download warn), else by size and a missing `.min.` URL marker; without a render, details say external files were not measured |
+| `perf-unused-js` | Unused JavaScript | 5 (advisory) | warn/fail | Needs `--cwv`. JavaScript each file loads but does not run during load: a file wasting 20 KiB warns, 250 KiB in total fails; top ten listed, first- or third-party |
 | `perf-unused-css` | Unused CSS | 5 (advisory) | warn/fail | Needs `--cwv`. CSS no element on the page uses, by stylesheet, with the same thresholds |
-| `perf-asset-cache-policy` | Static Asset Cache Policy | 6 | warn | Per-asset check: static CSS/JS/image/font responses carry a cache-control max-age of at least 1 hour (requires render; not measured without --cwv) |
-| `perf-asset-compression` | Text Asset Compression | 6 | warn | Per-asset check: text-based assets over 2KB are served with gzip/Brotli (requires render; not measured without --cwv) |
+| `perf-lcp-subparts` | Slowest Part of LCP | 3 (advisory) | warn | Needs `--cwv`. When LCP is 2.5s or more and one sub-part (time to first byte, load delay, load time, render delay) is over 500ms, names the largest |
+| `perf-cls-unsized-image` | Layout Shift From an Unsized Image | 3 (advisory) | warn | Needs `--cwv`. When CLS is 0.1 or more, warns if an image without width and height, placed before the elements the largest shift moved, finished loading just before it |
+| `perf-download-weight` | Download Size | 3 (advisory) | warn | Needs `--cwv`. Warns when the page downloads over 4,000 KiB in all, or when the page or one of its scripts or stylesheets is over 2 MB decoded (Googlebot reads the first 2 MB of each file); files loaded by a web worker or in a frame from another site are not counted, and a counted file whose decoded size was not reported leaves it not measured |
+| `perf-private-static-cache` | Shared Caching of Static Files | 3 (advisory) | warn | Needs `--cwv`. Warns when the site's own stylesheets, scripts, images or fonts are sent with `Cache-Control: private`, which no CDN or proxy may store; other sites' files and responses also sent `no-store` are left out |
+| `perf-preconnect-unused` | Unused Preconnect Hints | 3 (advisory) | warn | Needs `--cwv`. Warns when a `rel=preconnect` hint names an origin the render never requested |
+| `perf-asset-cache-policy` | Static Asset Cache Policy | 6 | warn | Per-asset check: static CSS/JS/image/font/media responses can be reused from cache for at least 30 days, by `Cache-Control` max-age or else `Expires` minus `Date`; files sent with `no-cache`, `no-store`, `must-revalidate` or `private` are not judged, except files with a content hash in the name sent with `no-cache` or `must-revalidate` (requires render; not measured without --cwv) |
+| `perf-asset-compression` | Text Asset Compression | 6 | warn | Per-asset check: text-based assets over 2KB (decoded size from the render, else content-length) are served with gzip/Brotli (requires render; not measured without --cwv) |
 | `perf-image-encoding` | Efficient Image Encoding | 6 | warn/fail | Per-asset check: images transferred over 100KB (warn) or served in legacy BMP/TIFF formats (fail) (requires render; not measured without --cwv) |
-| `perf-response-time` | Response Time | 7 | warn/fail | Measures server response time for the page |
-| `perf-http2` | HTTP/2+ Support | 5 | warn | Warns when the response has no `alt-svc` header; the negotiated protocol is not checked |
-| `perf-page-weight` | Page Weight | 8 | warn/fail | Size of the HTML document: over 100KB warns, over 300KB fails |
-| `perf-js-file-size` | Inline JS Size | 5 | warn/fail | Total inline JavaScript in `<script>` tags without `src`: over 50KB warns, over 150KB fails |
+| `perf-response-time` | Response Time | 7 | warn/fail | Time to first byte of the page without a render: 800ms or less passes, over 1800ms fails; not measured when a render measured it (`cwv-ttfb` scores it then) |
+| `perf-http2` | HTTP/2+ Support | 5 | warn | With `--render`, warns when an origin of the site serves 6 or more of the page's own static files over HTTP/1.1 (a render that reports no protocol reads the `alt-svc` header instead). Not measured without a render (reason `not-requested`) |
+| `perf-page-weight` | Page Weight | 8 | warn/fail | Size of the HTML document compressed, as it is downloaded: over 100KB warns, over 300KB fails |
+| `perf-js-file-size` | Inline JS Size | 5 (advisory) | warn/fail | Total inline JavaScript in `<script>` tags without `src`: over 50KB warns, over 150KB fails |
+| `perf-inline-css-size` | Inline CSS Size | 5 (advisory) | warn/fail | Total CSS in `<style>` elements, in bytes: over 50KB warns, over 100KB fails |
 | `perf-video-for-animations` | Video for Animations | 4 | warn | Warns on any GIF image and suggests `<video>`; it cannot tell whether the GIF is animated |
 | `perf-legacy-javascript` | Legacy JavaScript | 5 | warn | Detects polyfills and transpiler runtimes modern browsers do not need |
 | `perf-duplicate-js` | Duplicate JavaScript Libraries | 4 | warn | A known library is not loaded from more than one script URL |
-| `perf-source-maps` | Exposed Source Maps | 2 | warn | No sourceMappingURL comment or SourceMap header |
+| `perf-source-maps` | Exposed Source Maps | 2 | warn | No sourceMappingURL comment in the site's scripts, no SourceMap header; script files are read with `--render` and not measured without it |
 
 #### Core Web Vitals Thresholds
 
@@ -272,12 +290,14 @@ Core Web Vitals measurements and static performance optimization hints.
 | LCP | < 2.5s | 2.5-4.0s | > 4.0s |
 | CLS | < 0.1 | 0.1-0.25 | > 0.25 |
 | INP (not scored) | < 200ms | 200-500ms | > 500ms |
-| TTFB | < 800ms | 800-1800ms | > 1800ms |
+| TTFB | ≤ 800ms | 800-1800ms | > 1800ms |
 | FCP | < 1.8s | 1.8-3.0s | > 3.0s |
 
 #### cwv-lcp / cwv-cls / cwv-inp / cwv-ttfb / cwv-fcp
 - **Measured in a headless Chromium-based browser** through Playwright. Without `--cwv` all five report not measured, and so does any metric the render did not capture.
-- **INP is not scored.** An automated audit has no real user input, so `cwv-inp` reports not measured. With `--cwv`, `--simulate-interaction` clicks and scrolls to get an indicative value, which is shown but still not scored. Use field data (CrUX or RUM) for INP.
+- **What the render saw.** A collector installed before the page loads describes the LCP element while it is in the page and splits LCP into the four sub-parts web.dev's "Optimize LCP" uses: time to first byte, load delay (until the LCP resource is requested), load time and render delay. A text element has no resource, so its middle two are 0. `cwv-lcp` details carry the element, the resource URL and the parts; `cwv-cls` details name the element the largest shift moved, its score and its time. A warning or failure names the element in the message too.
+- **One sample.** Each value is one reading from the network the audit ran on. LCP is read about a second after the page loaded, so an element drawn later is not seen. When the render's first byte was over 1800ms and the audit's own plain request of the page got its answer in 800ms or less, `cwv-ttfb` is not measured and gives both numbers: they cannot both describe the server. A page slow in both is requested once more when the crawl is over, as described under `perf-response-time`. `cwv-fcp`, `cwv-lcp` and `perf-lcp-subparts` are not measured either when the value would be good without that extra wait. A page slow in both measurements, or slow without the wait, keeps its finding.
+- **INP is not scored.** An automated audit has no real user input, so `cwv-inp` reports not measured. With `--cwv`, `--simulate-interaction` clicks and scrolls to get an indicative value, which is shown but still not scored; when the browser reports no value for them, the message says that instead of asking for the flag again. Use field data (CrUX or RUM) for INP.
 - **Fix LCP:** Optimize largest image, use CDN, preload LCP element
 - **Fix CLS:** Set image dimensions, avoid inserting content above existing
 - **Fix INP:** Optimize JavaScript, break up long tasks
@@ -285,202 +305,297 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix FCP:** Reduce render-blocking resources, inline critical CSS
 
 #### perf-dom-size
-- **Thresholds:** more than 800 nodes warns, more than 1,500 fails; nesting deeper than 32 warns, deeper than 48 fails; an element with more than 60 children warns
+- **Thresholds:** more than 800 nodes warns, more than 1,500 fails; nesting deeper than 32 warns, deeper than 48 fails; an element with more than 60 children warns. Without a render, HTML that is only a shell scripts fill (as `js-ssr-check` reads it, and with no image) is not measured, reason `needs-render`, unless it is over a limit as it is
 - **Fix:** Remove unused elements, use virtualization for long lists
 
-#### perf-css-file-size / perf-js-file-size
-- **Thresholds:** CSS: more than 3 external stylesheets warns, more than 6 fails; inline CSS over 50KB warns, over 100KB fails. JS: inline JavaScript (scripts without `src`) over 50KB in total warns, over 150KB fails. External script files are not measured.
-- **Fix:** Bundle stylesheets, and move large inline scripts and styles into external files that browsers can cache
+#### perf-css-file-size / perf-inline-css-size / perf-js-file-size
+- **Thresholds:** `perf-css-file-size`: more than 3 external stylesheets warns, more than 6 fails. `perf-inline-css-size`: CSS in `<style>` elements over 50KB in total warns, over 100KB fails, counted in UTF-8 bytes. `perf-js-file-size`: inline JavaScript (scripts without `src`) over 50KB in total warns, over 150KB fails. Data a framework sends with the page in scripts (React Server Components, React Router and Remix loaders) is in the total, and is also named apart in the message and as `pageDataBytes`: it cannot move to a file. External script files are not measured.
+- **Advisory:** the two inline checks. No public source gives a limit for inline code; web.dev's critical-CSS guidance (under 14 KB compressed, inline sparingly) is about the first view, and the search harm of a heavy HTML file, past the 2 MB Googlebot reads, is `htmlval-size-limit`'s.
+- **Fix:** Bundle stylesheets, and move large inline scripts and styles into external files that browsers can cache. For page data, pass fewer fields to client components and return fewer from loaders
 
 #### perf-font-loading
-- **Fix:** Add `font-display: swap`, preload critical fonts, add `&display=swap` to Google Fonts
+- **What it checks:** `@font-face` rules without `font-display`, Google Fonts stylesheets without a `display` value, font files with no preload, and more than 6 fonts. A font split into files by `unicode-range` counts once for each family, weight and style, because a browser fetches only the files whose characters the page uses; `fontFileCount` in the details counts the files. A `preconnect` to the Google Fonts hosts loads no font and is not judged, and neither is a font embedded in the CSS as a `data:` URI (`embeddedFontFaces`): no text waits for it. A browser downloads only the fonts a page uses; when too many are declared, `downloadedFontFiles` gives how many a render downloaded.
+- **Fix:** Add `font-display: swap`, preload critical fonts, add `&display=swap` to Google Fonts. When only the number of fonts is reported, remove the `@font-face` rules the site does not use
+
+#### perf-preconnect
+- **What it checks:** Font, analytics and CDN hosts the page loads from with neither a `preconnect` nor a `dns-prefetch` hint. A host counts when it serves something the first view waits for: a stylesheet, a frame, a script without `async`, `defer` or `type="module"`, or an image larger than an icon that is likely on the first screen. An icon in the footer does not make its host critical.
+- **Fix:** Add `<link rel="preconnect" href="...">` for the hosts named
 
 #### perf-render-blocking
-- **Fix:** Add `async` for independent scripts, `defer` for scripts needing DOM
+- **Fix:** Add `async` for independent scripts, `defer` for scripts needing DOM. A script of a few KB that has to run first, such as one that catches loading errors, goes inline or stays where it is
 
 #### perf-lazy-above-fold
+- **What it checks:** Without a render, only what the HTML places on the first screen: the first large image within 300 characters after the H1 (400px wide or more, or named cover or hero) warns when it is lazy, and so does a first image that spans the full width at the top of the page, when it is named cover, hero or banner or a block right around it has a height of 200px or more (or 25vh) in its style. A full-width background whose height only a stylesheet knows, such as an announcement bar, is not measured. Logos, vector images, icons, images after a video, and images of no written width whose class calls them a `thumb` do not count. An image with both `loading="lazy"` and `fetchpriority="high"` fails. Other lazy images among the first three are not measured, and neither is a page with no image whose HTML is only a shell scripts fill. With a render, the hero is the LCP element the browser reported, so a lazy LCP image fails even when a script inserted it or it sits further down the source, and a lazy first image that is not the LCP element warns.
 - **Fix:** Remove `loading="lazy"` from above-fold images; add `fetchpriority="high"` to hero image
 
 #### perf-lcp-hints
-- **Fix:** Add `<link rel="preload" as="image">` and `fetchpriority="high"` to LCP image
+- **What it checks:** With a render, the LCP element as the browser reported it (tag, `loading`, `fetchpriority`, the image it loaded): a lazy LCP image is left to `perf-lazy-above-fold`, so it is charged once; an LCP image that the initial HTML neither shows nor preloads warns, because the browser finds it only after a script or stylesheet runs; one without `fetchpriority="high"` (on the `<img>` or its preload; for a CSS background, a video poster or an SVG image only the preload can carry it) warns. A preload counts in the HTML (`<link rel="preload" as="image">`, `href` or `imagesrcset`) or in the HTTP `Link` header. The HTML's URLs resolve against the URL that served the page and its `<base href>`, a header's against the URL that served the page. A text LCP element or an inline `data:` image passes. Without a render the LCP element is unknown, so the rule fails only a page that contradicts itself (an image preloaded with `fetchpriority="high"` whose every `<img>` is lazy), passes a page with no image unless its HTML is only a shell scripts fill, and is otherwise not measured. An image that is both lazy and `fetchpriority="high"` is `perf-lazy-above-fold`'s finding.
+- **Fix:** Put the LCP image in the HTML as an `<img>` (or preload it), never lazy-load it, and give it `fetchpriority="high"`
+
+#### perf-lcp-subparts
+- **What it checks:** When LCP is 2.5s or more (not good, as `cwv-lcp` draws the line), the largest of its four sub-parts, if it is over 500ms (a fifth of the 2.5s budget). Passes a good LCP and a slow one spread evenly; not measured without a render, or when the render did not report the parts (the desktop app when its collector could not be installed, or a page whose LCP image the browser gave no timing for). Advisory: `cwv-lcp` scores the total.
+- **Fix:** Time to first byte: it covers the connection as well as the server, so a CDN, caching or a faster server. Load delay: put the LCP image in the HTML or preload it. Load time: a smaller image, better compression, a CDN. Render delay: less render-blocking CSS and JavaScript.
+
+#### perf-cls-unsized-image
+- **What it checks:** Only when CLS is 0.1 or more. The Layout Instability API names the nodes a shift moved, not the image that grew, so the rule looks at the images placed before the first moved node (moved text counts, named by the element that holds it): it warns when one of them has no `width` and `height` (or CSS `aspect-ratio`, or a CSS `height` in length units) and finished loading within 500ms before (or 250ms after) the largest shift. A banner inserted above the content does not make it fire. Not measured without a render, or when the moved elements are no longer in the page. Advisory: `cwv-cls` scores the total.
+- **Fix:** Add `width` and `height` attributes, or a CSS `aspect-ratio`, to the image named
+
+#### perf-download-weight
+- **What it checks:** The requests the render made, counted by the browser's network layer before any cap on stored rows: warns when the transfer total is over 4,000 KiB (the median Lighthouse's `total-byte-weight` scores against), or when the page's HTML or one of its scripts or stylesheets is over 2 MB once decoded, since Googlebot stops reading a file there (Google Search Central, "Googlebot"; images and video have their own crawlers and limits). Details break the totals out by scripts, stylesheets, fonts and images. Only delivered files (2xx) are judged, so a redirect hop is not. Requests made inside a frame from another site, or by a web worker, run in a separate browser target the render's network count does not see: they are not in the totals, and their scripts and stylesheets are left out of the 2 MB check and counted in `details.uncountedFiles`. A script or stylesheet the count saw but did not size (still arriving when the page was read) cannot be cleared, so the rule is then not measured (`could-not-verify`). Advisory: warns at most.
+- **Fix:** Compress and resize images, split or drop unused JavaScript, and keep the HTML and each script or stylesheet under 2 MB decoded
+
+#### perf-private-static-cache
+- **What it checks:** The site's own stylesheets, scripts, images and fonts sent with `Cache-Control: private`, which lets only the visitor's browser store them (RFC 9111 §5.2.2.7): a CDN or proxy must fetch them from the origin on every first visit. Other responses (an API answer, the HTML) are left alone, and so are other sites' files (a tracking pixel or an embed is often private on purpose, and its headers are not the site's to change), a response that also says `no-store` (no cache may keep it at all, a choice made on purpose that perf-asset-cache-policy does not judge either), and the qualified form `private="Set-Cookie"`, which keeps only the named field out of shared caches. Advisory: warns at most.
+- **Fix:** Send files that are the same for every visitor with `Cache-Control: public, max-age=…`
+
+#### perf-preconnect-unused
+- **What it checks:** Each `rel=preconnect` hint in the rendered page, against every origin the render started a request to and the origins of the files it received, which include those a web worker or a frame from another site loaded. A hint to an origin the page never requests opens a connection the browser closes unused. If the page reached more origins than the render records (200), the unmatched hints are not measured. It speaks of one load: a late request can be missed on a single page, so look whether the pages that share the template show the same. Advisory: warns at most.
+- **Fix:** Remove the hint, or point it at an origin the page loads from early; check its `crossorigin` attribute matches how the files are fetched
 
 #### perf-text-compression / perf-brotli
 - **Fix:** Enable gzip or Brotli compression on the server for text resources (HTML, CSS, JS)
 
 #### perf-cache-policy
-- **What it checks:** Caching headers on the page's own response. A `Cache-Control` with `max-age`, `no-cache` or `no-store` passes, as does an `ETag`, `Last-Modified` or `Expires` header. It warns when there is no caching header, or when `Cache-Control` has none of those directives and no other caching header is sent. Static assets are checked by perf-asset-cache-policy.
+- **What it checks:** Caching headers on the page's own response. A `Cache-Control` with `max-age`, `s-maxage`, `no-cache` or `no-store` passes, as does an `ETag`, `Last-Modified` or `Expires` header. It warns when there is no caching header, or when `Cache-Control` has none of those directives and no other caching header is sent. Static assets are checked by perf-asset-cache-policy.
 - **Fix:** Send a `Cache-Control` header with the HTML, or at least `ETag` or `Last-Modified` so browsers can revalidate
 
 #### perf-minify-css / perf-minify-js
-- **What it checks:** Inline CSS and JavaScript directly, once there is more than 500 bytes of it: more than 15% whitespace, or a block comment in JavaScript, warns. With render data, external stylesheets and scripts over 2KB (by content-length) whose URL has no `.min.` marker are also flagged. That part is a heuristic, because asset bodies are not captured, so it never goes beyond a warn. When some external files could not be sized and the inline check passes, the rule reports not measured.
+- **What it checks:** Inline CSS and JavaScript directly, once there is more than 500 bytes of it: more than 15% whitespace, or block comments over 2% of the JavaScript (counted in each script by itself), warns. With a render that collected coverage (the CLI and the web dashboard), each external stylesheet and script is judged from its own text while the page is in memory: the characters that dropping comments and unneeded whitespace would remove, kept as a count, never the text. A file warns when that is over 10% of a script, or 5% of a stylesheet, and the same share of the bytes the file took to download is over 2 KiB (the floors of Lighthouse's `unminified-javascript` and `unminified-css`, which also scale the saving by the transfer size). A file with no counted transfer size is estimated from the page's ratio of transferred to decoded bytes for its kind. The estimate leaves out renaming, so it errs low. A file over 8 million characters is not read, and with the inline check passing the rule then reports not measured. A render that reported its files but collected no coverage falls back to the heuristic: external files over 2KB by content-length whose URL has no `.min.` marker are flagged, and files that could not be sized leave the rule not measured. Without a render the inline verdict stands and `details.externalNotMeasured` says external files were not measured and why.
 - **Fix:** Use build tools (esbuild, terser, cssnano) to minify CSS and JavaScript
 
 #### perf-asset-cache-policy
-- **What it checks:** Static assets (stylesheets, scripts, images, fonts) seen during the rendered page load whose `cache-control` max-age is missing or below 1 hour. The Expires header is not read. Not measured without `--cwv`, because per-asset headers come from the Playwright render
-- **Fix:** Serve static assets with `Cache-Control: max-age=3600` or longer (a year for content-hashed URLs)
+- **What it checks:** Static assets (stylesheets, scripts, images, fonts, audio and video) seen during the rendered page load that cannot be reused from cache for 30 days, the bar in Chrome's "Use efficient cache lifetimes" guidance. The lifetime follows RFC 9111 §4.2.1: `Cache-Control` max-age when present (it overrides `Expires`), else `Expires` minus the response's `Date`; an `Expires` that is not an HTTP-date (`0`, `-1`, or a number of seconds such as `3600`) counts as already expired, and a file that states no lifetime is listed as "no cache lifetime" (the browser then guesses one from `Last-Modified`). A file sent with `no-cache`, `no-store`, `must-revalidate` or `private` has opted out on purpose and is not judged; details count them in `optedOutCount` (`perf-private-static-cache` names the site's own `private` ones). The exception is a file whose name ends in a hash of its content, as build tools write it (`app-Bbl3T5xM.js`, `main.3f9c1a7e.css`), sent with `no-cache` or `must-revalidate` and neither `no-store` nor `private`: a changed file gets another name, so asking for this one again gains nothing. It is judged by its lifetime like any other file and counted in `hashedRevalidatedCount`. A hash the check does not recognise, one of letters that read like a word for example, leaves the file unjudged. The message says how each listed file stated its lifetime, and how many were added by the CDN (Cloudflare's `/cdn-cgi/` scripts and beacon) or come from another domain, whose headers the site does not set. Not measured without `--cwv`, because per-asset headers come from the render
+- **Fix:** Serve static assets with `Cache-Control: max-age=2592000` (30 days) or longer, a year with `immutable` for content-hashed URLs; send `no-cache` for files that must be checked on every visit
 
 #### perf-asset-compression
-- **What it checks:** Text-based assets (CSS, JS, JSON, XML, SVG) over 2KB observed during render with no gzip/Brotli/deflate/zstd content-encoding. Size is read from the content-length header; chunked responses without one are not judged. Not measured without `--cwv`
-- **Fix:** Enable gzip or Brotli compression for text resources
+- **What it checks:** Text-based assets (CSS, JS, JSON, XML, SVG) over 2KB observed during render with no gzip/Brotli/deflate/zstd content-encoding, nor one with a shared dictionary (`dcb`, `dcz`). The size is the decoded size the browser counted (CLI and web dashboard), else the content-length header; a file with neither is not judged, and if no other file is flagged the rule reports not measured. A file that took fewer bytes to receive than it holds came compressed, whatever its headers say; for one answered from the browser's cache, which receives no body, the headers alone decide. An address the page asks for more than once counts once. Files of another domain are in the count, and the message says how many they are (`otherDomainCount`). Parts of the browser itself (`chrome-extension://`, its PDF viewer) are left out. Not measured without `--cwv`
+- **Fix:** Enable gzip or Brotli compression for text resources; for a file of another domain only whoever runs it can
 
 #### perf-image-encoding
 - **What it checks:** Images observed during render: a transferred size over 100KB (content-length header) warns; legacy BMP/TIFF formats fail, since modern equivalents are smaller by an order of magnitude. Not measured without `--cwv`
 - **Fix:** Compress oversized images; re-encode BMP/TIFF as WebP or AVIF
 
 #### perf-response-time
+- **What it checks:** How long the page's fetch took to get the response headers back, redirects, DNS, connection and TLS included: the quantity web.dev calls time to first byte. Its bands are web.dev's and PageSpeed Insights', the same as `cwv-ttfb`: 800ms or less passes, over 800ms warns, over 1800ms fails. It is one sample from the network the audit ran on, not the field p75 the bands describe, so it can differ between runs. When a render measured TTFB, `cwv-ttfb` scores it and this rule is not measured (`not-applicable`), so a slow server costs points once; a `fail_ci` gate on this rule then passes, so gate `cwv-ttfb` on render runs.
+- **Slow pages are timed twice:** A page over 1800ms is requested once more when the crawl is over, one page at a time with nothing else under way and at the crawl's own pace. Answered in 800ms or less then, it is not measured (`could-not-verify`) and the message gives both numbers; otherwise the second reading decides, and both are given. At most 100 pages and two minutes a run; it ends early after five pages in a row that are slow again, and at a host that refuses. A page not reached is judged by its one reading.
 - **Fix:** Optimize server processing, enable caching, use CDN
 
 #### perf-http2
-- **What it checks:** Only the `alt-svc` response header. With it the rule passes; without it the rule warns, even when the server already speaks HTTP/2. The negotiated protocol is not read.
-- **Fix:** Enable HTTP/2 or HTTP/3 on your server or CDN, and advertise HTTP/3 with an `alt-svc` header
+- **What it checks:** On a run with `--render`, the protocol each of the page's own static files (stylesheets, scripts, images, fonts from the same site) arrived over. An origin serving 6 or more of them over HTTP/1.1 warns, as Chrome DevTools' "Modern HTTP" insight counts it; localhost and other sites' files are left out. Details give the page's own protocol and the files by protocol. Without a render the rule is not measured with reason `not-requested` ("This run did not render; add --render"): a `fail_ci` gate on it passes and lists the rule in `gate.skipped`. A render that was asked for and failed is `could-not-verify`, and a gate on it exits 1; so is a render that reported no protocol for the page or any of its own static files.
+- **Fix:** Enable HTTP/2 or HTTP/3 on the server or CDN that serves the origins named
 
 #### perf-page-weight
-- **Thresholds:** the HTML document alone: over 100KB warns, over 300KB fails. Images, scripts and stylesheets are counted in the details but not weighed.
+- **Thresholds:** the HTML document alone, compressed: over 100KB warns, over 300KB fails. The size is what the render received; without a render, the `Content-Length` of a compressed response; and for a response that gives none, the HTML compressed by the audit: with Brotli when the response came as `br`, else with gzip. The message says which, and `transferMethod` in the details. The uncompressed size is reported and not judged: `htmlval-size-limit` holds it to what Googlebot reads, and `perf-dom-size` judges how much there is to parse. A server that sends the HTML uncompressed is `perf-text-compression`'s finding. Images, scripts and stylesheets are counted in the details but not weighed.
 - **Fix:** Move inline scripts, styles and embedded data out of the HTML, or split very long pages
 
 #### perf-video-for-animations
-- **What it checks:** GIF images referenced by `<img>`, `<source type="image/gif">` or an inline `style`. Any GIF warns; the rule cannot tell whether it is animated.
+- **What it checks:** GIF images referenced by `<img>`, `<source type="image/gif">` or an inline `style`. A GIF behind an image service (`/_next/image?url=…`) counts too; such a service may convert a still one, so the message calls it likely animated, not certainly. Any GIF warns; the rule cannot tell whether it is animated. A file named in several places of the page counts once, and `gifPlaces` gives the places.
 - **Fix:** Convert animated GIFs to `<video>` elements (up to 90% smaller)
 
 ---
 
 <a id="links"></a>
 
-### Links (27 rules)
+### Links (31 rules)
 
 Analyzes internal and external links, anchor text, broken links, and link quality.
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
-| `links-broken-internal` | No Broken Internal Links | 1 | warn/fail | Fails on internal links that return 404, 410 or 5xx; warns when some links got no answer and could not be checked |
+| `links-broken-internal` | No Broken Internal Links | 15 | fail | Fails on internal links that return 404, 410 or 5xx; not measured when none is broken and some got no answer or refused the check (401, 403) |
 | `links-external-valid` | External Links Valid | 1 | warn | Checks external links are accessible |
+| `links-external-redirect` | External Links That Redirect | 2 (advisory) | warn | External links whose address redirects, listed with the URL each ends at |
 | `links-internal-present` | Internal Links Present | 1 | warn | Checks page has internal links |
-| `links-nofollow-appropriate` | Nofollow Used Appropriately | 1 | warn | Validates nofollow is used appropriately |
-| `links-anchor-text` | Descriptive Anchor Text | 1 | warn | Checks for descriptive anchor text |
+| `links-nofollow-appropriate` | Nofollow Used Appropriately | 1 | warn | Paid and user-content links carry `sponsored`, `ugc` or `nofollow` |
+| `links-anchor-text` | Descriptive Anchor Text | 1 | warn | Checks for descriptive anchor text; an image link's alt text is its text |
 | `links-depth` | Page Depth | 4 | warn/fail | True click distance from the crawl entry point (requires --crawl) |
 | `links-dead-end-pages` | No Dead-End Pages | 1 | warn | Checks page has outgoing internal links |
 | `links-https-downgrade` | No HTTPS Downgrade Links | 1 | warn | Checks HTTPS pages don't link to HTTP |
-| `links-external-count` | External Links Count | 1 | warn | Warns if >100 external links |
-| `links-invalid` | No Invalid Links | 1 | warn | Detects empty, javascript:, or malformed hrefs |
+| `links-external-count` | External Links Count | 1 | warn | Warns if >100 external links; links to other hosts of the site's own domain are not counted |
+| `links-invalid` | No Invalid Links | 1 | warn | Detects links that lead to no page: empty, `#` (the top of the page), javascript: or malformed hrefs, a misspelt `ttps://` among them; a `#` link with the text of the page's H1 ("you are here") is left out |
+| `links-malformed-href` | Malformed Link Addresses | 3 (advisory) | warn | Hrefs the URL parser accepts but that are mistyped: `www.` with no scheme, `http//`, `https:/`, backslashes in the path |
 | `links-tel-mailto` | Valid Tel & Mailto Links | 1 | warn | Validates tel: and mailto: link formats |
 | `links-redirect-chains` | No Redirect Chains | 1 | warn/fail | Samples up to 20 internal link targets: 1-2 redirect hops warn, 3 or more fail |
-| `links-orphan-pages` | Inbound Internal Links | 6 | warn/fail | Inbound internal link count (requires --crawl); true orphans via crawl-sitemap-orphan-urls |
-| `links-localhost` | No Localhost Links | 8 | fail | Detects links to localhost, 127.0.0.1, 0.0.0.0 or a common dev-server port (:3000, :8080, :5173 and others) |
-| `links-local-file` | No Local File References | 8 | fail | Detects `file://` URLs and `href` or `src` values that start with `/Users/`, `/home/`, `C:\` or `D:\` |
-| `links-broken-fragment` | No Broken Fragment Links | 6 | warn | Detects #anchor links with no matching ID |
-| `links-excessive` | Reasonable Link Count | 5 | warn/fail | Warns above 100 links on the page and fails above 300 |
-| `links-onclick` | No Onclick Navigation | 5 | fail | Detects onclick-based navigation instead of hrefs |
-| `links-whitespace-href` | No Whitespace in Hrefs | 4 | warn | Detects href values with leading/trailing whitespace |
+| `links-avoidable-redirect` | Internal Links Redirected for URL Form | 2 (advisory) | warn | Internal links whose redirect only changes a trailing slash, letter case or http to https (in a crawl also the query's parameter order); read from the crawl's own checks, else from the status check of every link |
+| `links-orphan-pages` | Inbound Internal Links | 6 | fail | No internal page links here (requires --crawl), nor to another form of the page whose canonical names it; one linking page passes, judged by `links-weak-inbound`. The pages that fail are those a crawl read from the sitemap; `crawl-sitemap-orphan-urls` lists every unlinked sitemap URL |
+| `links-localhost` | No Localhost Links | 8 | fail | Detects links whose host is localhost, `*.localhost`, 127.0.0.0/8, 0.0.0.0 or ::1, or that use a common dev-server port (:3000, :8080, :5173 and others) on a private host or the site's own domain; the words in a path do not count |
+| `links-local-file` | No Local File References | 8 | fail | Detects `file:` URLs, Windows drive paths (`C:\`) and Windows network paths (`\\host\share`) in `href` or `src`; site routes such as `/home/` pass |
+| `links-broken-fragment` | No Broken Fragment Links | 6 | warn | Detects #anchor links with no matching ID; not measured where a script of the page answers them |
+| `links-excessive` | Reasonable Link Count | 5 | warn/fail | Warns above 1,000 links on the page and fails above 3,000 |
+| `links-onclick` | No Onclick Navigation | 5 | fail | Detects onclick-based navigation with no crawlable href: an `<a>` whose href a crawler can follow passes, and so does a handler whose address another link of the page names |
+| `links-whitespace-href` | No Whitespace in Hrefs | 4 | warn | Detects href values of nothing but whitespace; whitespace around an address is advisory |
 | `links-non-http-protocol` | No Non-HTTP Protocol Links | 4 | warn | Detects anchor links using protocols other than HTTP(S), tel: or mailto: (e.g. ftp:, file:, intent:) |
 | `links-inbound-all-nofollow` | Inbound Links All Nofollow | 2 | warn | Every inbound internal link is nofollow, so no link equity reaches the page (requires --crawl) |
 | `links-inbound-mixed-follow` | Mixed Follow/Nofollow Inbound Links | 2 | warn | Page receives both followed and nofollowed internal links, suggesting inconsistent nofollow usage (requires --crawl) |
 | `links-inbound-low-quality` | Inbound Links Passing No Link Equity | 3 | warn | Every inbound internal link is nofollow or comes from a page canonicalized elsewhere (requires --crawl) |
 | `links-inbound-anchor-text` | Descriptive Inbound Anchor Text | 2 | warn | All followed inbound internal links use generic anchor text like "click here" (requires --crawl) |
-| `links-nofollow-internal` | Nofollow On Internal Links | 4 | warn | Same-host links must not carry rel=nofollow |
-| `links-weak-inbound` | Single Inbound Link | 3 | warn | A non-entry page has more than one dofollow inbound link (requires --crawl) |
+| `links-nofollow-internal` | Nofollow On Internal Links | 4 | warn | Same-host links must not carry rel=nofollow, except to an action, a visitor's own page, an address that only passes the visitor on (a temporary redirect) or one robots.txt disallows |
+| `links-weak-inbound` | Single Inbound Link | 3 | warn | A non-entry page is linked with a followed link from more than one distinct page (requires --crawl); a noindex page, or one whose canonical names another page, is not judged |
 | `links-chrome-inbound` | Chrome-Only Inbound Links | 4 | warn | At least one inbound link sits outside nav, header, and footer (requires --crawl) |
+| `links-unreachable-pages` | Pages No Click Path Reaches | 3 | warn | Pages that link to this one can be reached by clicking from the start page or the host's home page (requires --crawl). Advisory |
 
 #### links-broken-internal
-- **What it checks:** Each distinct internal link target on the page, with fragments stripped and links to the page itself skipped. Each target gets a HEAD request, confirmed with GET when HEAD fails. 404, 410 and 5xx fail. A target that gives no answer (timeout or network error) is reported as unchecked and warns. Other 4xx statuses pass.
+- **What it checks:** Each distinct internal link target on the page, with fragments stripped and links to the page itself skipped. Each target gets a HEAD request, confirmed with GET when HEAD fails. 404, 410 and 5xx fail, and so do a host name that does not resolve and a refused connection. When none is broken and a target gives no answer (timeout or another network error) or answers another 4xx, such as 401 or 403, the page is not measured (`could-not-verify`): the message says how many could not be verified, and `uncheckedLinks` and `refusedLinks` list them. A mail address Cloudflare hid (`/cdn-cgi/l/email-protection`) is left out while the script that restores it is on the page. In a crawl, a target the crawl already fetched or checked is judged by what that exact URL answered then, following its redirects, with no new request: a page linked as `/b` is judged by `/b`, even when the crawl audited the same page as `/b/`.
 - **Fix:** Update or remove links returning 404. Point to correct destination URLs.
 
 #### links-external-valid
-- **What it checks:** Every external link on the page. The run checks each target once (HEAD, then GET when HEAD fails) before rules run, so a link on many pages is one request. A target that is gone (404, 410, another 5xx, a domain that does not resolve) warns. A refusal (401, 403, 429, 999) or no answer is listed as could not verify and never changes the status. Settled answers are cached for `[external_links] cache_ttl_days`; `audit --refresh` checks again. Options: `max_urls` (2000) and `max_seconds` (300) bound a crawl's checks; a single page gets 30 seconds.
+- **What it checks:** Every external link on the page. The run checks each target once (HEAD, then GET when HEAD fails) before rules run, so a link on many pages is one request. A target that is gone (404, 410, a domain that does not resolve) warns. A 500, 502 or 504 is asked once more after the other links, and the second answer counts. A server error that stays warns on another host of the audited domain. On anybody else's site it is listed as could not verify, since walls against bots answer that way too. A refusal (401, 403, 429, 999) or no answer is also listed as could not verify, never as broken. When no link is broken, a page passes only if every external link on it was answered; otherwise it is not measured (`could-not-verify`). Settled answers are cached for `[external_links] cache_ttl_days`; `audit --refresh` checks again. Options: `max_urls` (2000) and `max_seconds` (300) bound a crawl's checks; a single page gets 30 seconds.
 - **Fix:** Fix or remove dead external links.
 
+#### links-external-redirect
+- **What it checks:** The same run-wide check of each external target that `links-external-valid` reads, so it sends no request of its own. A target whose answer came from a different URL than the one linked (the request followed one or more redirects) warns, and the details list each link with the URL it ends at and that URL's status; the message names the first. A redirect that only answers this visit does not count: to a sign-in or share form, to the same URL with parameters added, or to the same path with a language in front (`/plus` to `/en-US/plus`, listed in `languageRedirects`). Neither does a link that answers 303 (See Other), which sends the visitor on without replacing the address; `answeredSeeOther` counts them. Nor does a permanent share address (`youtu.be`, `wa.me`, `m.me`, `doi.org`, `hdl.handle.net`, `join.slack.com`, `discord.gg`, `maps.app.goo.gl`), counted in `shareAddresses`. A link that led the check to an error page or a bot check is never told to point there: it is listed in `errorPageRedirects`, and leaves a page without another finding not measured. An answer from the link cache says where the link ends too, and counts like a fresh one; `audit --refresh` checks again. When no link redirects, a page passes only if every external link on it was answered. Otherwise it is not measured, and `noAnswer` counts the links that gave no answer or were past the budget. No external links, or checking turned off: not measured. Credentials in a link are left out of the report. Advisory
+- **Fix:** Point each link at the URL it ends at, after checking that page is still the one you meant
+
 #### links-anchor-text
-- **Bad:** "click here", "read more", "link". **Good:** Descriptive text explaining the destination.
+- **Bad:** "click here", "read more", "link" and the same in Turkish, German, French, Spanish, Italian and Portuguese (the list of `a11y-link-text`), or a linked image with no alt. **Good:** Descriptive text explaining the destination. An image link's text is the image's `alt`, so a linked image with alt text is not empty. A word that can be a name ("Page", "Link", "Website") passes when it is the target's: the last step of its path (`/components/page`), or the heading a link within the page leads to. A link that holds only an invisible character, such as a zero-width space, has no text. When every such link is already charged to `a11y-aria-labels` (no name) or `a11y-link-text` ("click here"), this rule is not measured and says so.
 
 #### links-depth
+- **What it counts:** the fewest followed `<a>` links from the start page. A link to a URL that redirects reaches the page it leads to with the same click. A page that only an hreflang, a rel=next, a canonical or the sitemap names has no depth, and is not measured.
 - **Fix:** Restructure navigation so all important pages are within 3 clicks of the homepage.
+- **In a crawl of several hosts:** a page on another host than the start page's is judged from its own host's home page when that is nearer, or when no link leads to it from the start page. `depth` stays the distance from the start page; `depthOnHost` is the one judged.
 
-#### links-dead-end-pages
+#### links-dead-end-pages / links-internal-present
+- **Not measured (`needs-render`)** without a render when the HTML has no internal link and is a shell a script fills, by the signs `js-ssr-check` reads: an empty framework root or a "JavaScript is required" note with little text, or next to no text and scripts that may add some.
 - **Fix:** Add navigation links, related content, or breadcrumbs.
 
 #### links-redirect-chains
+- **What it leaves out:** a link that ends at the sign-in form, a temporary redirect from the site's own sign-in to another host's ("Sign in with …") or to a page of the visitor's own (an empty basket in front of the checkout), and one that a temporary redirect sends to the same path with a language in front (`/privacy/` to `/en-US/privacy/`): the link names the right address. `redirectedForThisVisit` counts them.
 - **Warn:** 1-2 hops. **Fail:** 3+ hops. **Fix:** Update links to point to final destination URL.
 
+#### links-avoidable-redirect
+- **What it checks:** Where each internal link's redirects end. In a crawl, every link the crawl fetched or status-checked in that exact form is read from what it answered then, with no request of its own; of the rest, and in a single-page audit, the first 20 are followed hop by hop with `links-redirect-chains` (one check per hop, shared by both rules), and the others are read from the status check `links-broken-internal` makes of every link. A link whose redirects end at a URL that differs only in scheme (http to https), the letter case of the path, or a trailing slash warns; the message names the first link and what changed. In a crawl, a query that differs only in what the crawl's page key ignores (parameter order, dropped parameters) counts too: the redirect rules leave such a hop out of the page it reaches (`redirect-type`, `redirect-broken`), so this is where the link is named. A redirect to another host, path or query is a real move and is left to `links-redirect-chains`, and so is a loop. Pages without internal links are not measured, and so is a page where no link checked answered. Advisory
+- **Fix:** Write each link the way the server serves the page
+
 #### links-localhost / links-local-file
+- **On a development server:** a page audited at a loopback address (`localhost`, `*.localhost`, 127.0.0.0/8, 0.0.0.0, ::1) links to itself with every link, so `links-localhost` is not measured there. The names of this computer count as one host. A link from it to another port of this computer (`http://localhost:5173/app.js` on a page at port 3000) still fails.
+- **What they check:** `links-localhost` parses each link and matches its host (localhost, `*.localhost`, 127.0.0.0/8, 0.0.0.0, ::1) and the common development ports; a port counts on a private address, a name no public DNS answers for (`web`, `nas.local`) or the page's own domain at a port the page is not on, since another public host may serve anything on 8080. Relative links stay on the page's own host and are skipped, and a word such as "localhost" in a path does not count. `links-local-file` flags only references that name a file on someone's own machine or network: `file:` URLs in any case, Windows drive paths (`C:\`, `D:/`) and Windows network paths (`\\host\share`, read from the raw attribute). Site routes such as `/home/` or `/Users/` pass.
 - **Fix:** Remove development links (localhost, 127.0.0.1, file://) before deploying to production.
 
 #### links-broken-fragment
+- **What a script answers:** not measured when an inline script reads the fragment (`location.hash`), or another element is marked as its anchor (`<div data-anchor="puzzle-300">`); fragments neither covers are still reported.
 - **Fix:** Ensure `#anchor` links have a matching `id` attribute on the target element.
 
 #### links-onclick
+- **What it checks:** Elements whose `onclick` navigates (`window.location`, `location.href`, `location.assign`, `location.replace`, `document.location`). An `<a>` fails only when its `href` is missing, empty, a bare `#fragment` or not an http(s) URL once resolved against the page: Google crawls `<a>` elements with an `href` and lists `<a href="/shoes" onclick="...">` as a link it can parse. A `span`, `div` or `button` that navigates this way fails. Neither fails when the page links the same address elsewhere, as a card with a linked title does: the handler's whole address has to stand in quotes for that; one put together with a variable fails. `location.reload()` names no address and does not count.
 - **Fix:** Use proper `<a href="...">` links instead of `onclick` handlers for navigation.
 
 #### links-whitespace-href
+- **What it checks:** An href of nothing but whitespace, which leads back to the page itself, warns. Whitespace around an address is stripped by every browser before it is read, so it is listed as advisory.
 - **Fix:** Trim whitespace from href attribute values.
 
+#### links-malformed-href
+- **What it checks:** Every `<a href>` for mistakes a browser parses without complaint: `www.` with no `https://` and `http//` with no colon (both resolve as a path on the current site), anything but two slashes after `http:` or `https:` (on an https page `https:/example.com` becomes the path `/example.com`), and backslashes in an http(s) or relative href before its query or fragment (a browser reads those as slashes, and keeps one in the query or fragment as typed). The message names the first and the URL it really leads to. Hrefs with another scheme (`mailto:`, `tel:`) are not read. Pages without links are not measured. Advisory
+- **Fix:** Write each link as a full URL or a path, with forward slashes
+
 #### links-non-http-protocol
-- **What it checks:** Anchor hrefs whose scheme is not `http:`, `https:`, `tel:`, `mailto:` or `javascript:`, such as `ftp:`, `file:`, `intent:`, `chrome:` or `data:`. Browsers hand these to external handlers. links-tel-mailto validates `tel:` and `mailto:` links, and links-invalid covers `javascript:`
+- **What it checks:** Anchor hrefs whose scheme is not `http:`, `https:`, `tel:`, `mailto:` or `javascript:`, such as `ftp:`, `file:`, `intent:`, `chrome:` or `data:`. Browsers hand these to external handlers. links-tel-mailto validates `tel:` and `mailto:` links, and links-invalid covers `javascript:` and misspelt `http(s)` schemes (`ttps://`, `httpshttps://`)
 - **Fix:** Prefer HTTP(S) URLs unless the non-HTTP protocol is intentional
 
 #### links-inbound-all-nofollow / links-inbound-mixed-follow
-- **What it checks:** The nofollow state of each internal link pointing at this page, from the crawl's inbound link graph. links-inbound-all-nofollow warns when every inbound link is nofollow, so the page receives no link equity; it never fails. links-inbound-mixed-follow warns when the page receives both followed and nofollowed links. Pages with no inbound links pass; links-orphan-pages covers them. Crawl mode only; not measured in a single-page audit
+- **What it checks:** The nofollow state of each internal link pointing at this page, from the crawl's inbound link graph. These two, `links-inbound-low-quality`, `links-inbound-anchor-text` and `links-chrome-inbound` count the links `seomator links` lists: `<a>` links on other pages that name this address, each once whatever URLs redirect to the linking page. Links to a URL that redirects here are not among them, but one outside the navigation is enough for `links-chrome-inbound` to pass (`editorialThroughRedirects`). links-inbound-all-nofollow warns when every inbound link is nofollow, so the page receives no link equity; it never fails. links-inbound-mixed-follow warns when the page receives both followed and nofollowed links. Pages with no inbound links pass; links-orphan-pages covers them. Crawl mode only; not measured in a single-page audit
 - **Fix:** Decide whether internal links to this page should be nofollowed and apply it consistently
+
+#### links-orphan-pages / links-weak-inbound
+- **What they check:** How many pages link to this one. A link to a URL that redirects here counts, since it leads here; `throughRedirects` in the details says how many of the pages (`links-orphan-pages`) or links (`links-weak-inbound`) that is, and the rest are the page list's `inlinks`. A URL that only redirects is not judged and is not another linking page: its record repeats the links of the page it leads to. `links-redirect-chains` reports the links that go through a redirect. Nor is a URL that answers 4xx or 5xx judged, by these or by the other inbound-link and depth rules: `links-broken-internal` names the links to it. Crawl mode only
+- **Canonicals:** `links-weak-inbound`, `links-chrome-inbound` and `links-inbound-low-quality` do not judge a page, and `links-orphan-pages` does not call one an orphan, when its canonical names another page: that is the page to link to. `links-orphan-pages` counts, for the page named, the links to its other forms (`/form?ref=menu` with the canonical `/form`); `throughCanonicals` says how many of the pages link only that way. A form has the page's content, or its path and title. A different page that names this one does not count, since its canonical may be a mistake; when the page is an orphan, `otherPagesNamingThisCanonical` counts them
+- **Fix:** Link to the page from relevant pages, by its final URL
+
+#### links-unreachable-pages
+- **What it checks:** Pages that have inbound links, all of them from pages nobody can click to from the start page: usually a language version that only hreflang or the sitemap names. On a host besides the start page's, its home page is a way in too. A page with no inbound links is `links-orphan-pages`' finding, and one linked only with nofollow is `links-inbound-all-nofollow`'s. Not judged: noindex pages, pages whose canonical names another, and every page when over 10% of the linked pages were not read. Links that a script adds are seen only with `--render`. Crawl mode only. Advisory
+- **Fix:** Link to the first page of the group from a page visitors can reach, for example with a language menu made of ordinary links
 
 #### links-inbound-low-quality
 - **What it checks:** Whether any inbound internal link passes link equity. A link passes equity only when it is followed and its source page is not canonicalized to another URL. Warns when no inbound link passes. Pages with no inbound links pass; links-orphan-pages covers them. Crawl mode only
 - **Fix:** Earn followed links from indexable, self-canonical pages so the URL receives internal link equity
 
 #### links-inbound-anchor-text
-- **What it checks:** Anchor text of followed inbound internal links. An anchor is generic when it is empty (image-only links), shorter than 2 characters, or exactly a phrase from the list links-anchor-text uses ("click here", "read more", …). Warns only when every followed inbound link is generic. Crawl mode only
+- **What it checks:** Anchor text of followed inbound internal links. An anchor is generic when it is empty (a linked image without `alt`; with one, the alt is the anchor), a generic image name ("arrow", "logo"), the anchor the same page gives to three or more addresses, shorter than 2 characters, or exactly a phrase from the list links-anchor-text uses ("click here", "Devamını oku", "Weiterlesen", …). Warns only when every followed inbound link is generic. For a text that leads to several pages the message says so, and the details name some of the others. A page of a series passes, `/blog/2` too when the page confirms the series; a noindex page, or one whose canonical names another page, is not judged. Crawl mode only
 - **Fix:** Use descriptive anchor text on internal links pointing to this page
 
 ---
 
 <a id="images"></a>
 
-### Images (15 rules)
+### Images (16 rules)
 
 Checks alt attributes, dimensions, lazy loading, optimization, and accessibility.
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
 | `images-alt-present` | Image Alt Attribute Present | 20 | fail | Checks all images have alt attribute |
-| `images-alt-quality` | Image Alt Text Quality | 15 | warn | Validates alt text is descriptive |
-| `images-dimensions` | Image Dimensions | 15 | warn | Checks width/height attributes present |
-| `images-lazy-loading` | Image Lazy Loading | 10 | warn | Checks below-fold images use lazy loading |
-| `images-modern-format` | Modern Image Formats | 10 | warn | Suggests WebP/AVIF for images |
-| `images-size` | Image File Size | 10 | warn | Flags images that look oversized from filename hints or declared dimensions; file sizes are not fetched |
-| `images-responsive` | Responsive Images | 10 | warn | Checks srcset for responsive images |
-| `images-broken` | No Broken Images | 15 | fail | Checks images don't return 404 |
-| `images-oversized-delivery` | Images Sized For Display | 5 (advisory) | warn/fail | Needs `--cwv`. Each image against the largest box it is shown in, at a 2x pixel ratio: waste over 4 KiB warns, over 200 KiB in total fails |
+| `images-alt-quality` | Image Alt Text Quality | 15 | warn | Alt text that is a generic word, numbered or not, in English, Turkish or German ("image", "Görsel 1", "arrow right"), a file name, a bare number, punctuation only, or one word repeated |
+| `images-dimensions` | Image Dimensions | 15 | warn | Images have width and height attributes, or CSS on the page that holds their place; says which dimension is missing. The fallback inside a `<video>`, `<audio>` or `<object>` is left out |
+| `images-lazy-loading` | Image Lazy Loading | 10 | warn | Images below the first screen use lazy loading, except one its author asked for early and the likely LCP image |
+| `images-modern-format` | Modern Image Formats | 10 | warn | Suggests WebP/AVIF for images, by the format browsers get: a `<picture>` source and an image service's conversion count. Not measured when only the service knows |
+| `images-size` | Image File Size | 10 | warn | Image files over 200 KB, by the size each image's server states. Judges the file common screens load: `src`, or one of the `srcset` or `<picture>`. Not measured when no server states a size, when the only files to weigh are gone, when a server states none for a file loaded in place of `src`, or when the request budget left images unread, and none read was over |
+| `images-responsive` | Responsive Images | 10 | warn | A large image, not a vector one, has a `srcset` or a `<picture>`: 300px or more in either written dimension, or 100 KB or more when it writes none |
+| `images-broken` | No Broken Images | 15 | fail | Every image loads, and so does the `srcset` or `<picture>` file screens load in its place: no 404, 410, 400, 5xx or dead domain. Not measured when the request budget left images unread and none read was broken |
+| `images-oversized-delivery` | Images Sized For Display | 5 (advisory) | warn/fail | Needs `--cwv`. Each image against the largest box it is shown in, at a 2x pixel ratio (with `object-fit: cover`, against the size that fills the box): waste over 4 KiB warns, over 200 KiB in total fails. Lazy images the render never scrolled to had not loaded: a single-page audit reads the size of the first 20 of them from the start of each file, a crawl does not, and the message counts those not judged |
+| `images-loaded-not-shown` | Images Downloaded but Not Shown | 3 (advisory) | warn | Loaded images that are hidden or have no box once the page settled (requires render; not measured without --render) |
 | `images-figure-captions` | Figure Captions | 5 | warn | Checks figure elements have figcaption |
-| `images-filename-quality` | Image Filename Quality | 5 | warn | Checks for descriptive image filenames |
+| `images-filename-quality` | Image Filename Quality | 5 | warn | Names that say nothing: `IMG_001.jpg`, `image_540.webp`, a screenshot's own name (`screenshot-editor.png` says more and passes), a bare hash or id. An address that ends without a file name is not judged. The file behind an image service is judged, one on another domain is not: the message counts those and names up to three hosts. Not measured (`not-applicable`) when every image is on another domain, or none has a file name |
 | `images-inline-svg-size` | Inline SVG Size | 5 | warn | Checks inline SVGs aren't too large (>5KB) |
 | `images-picture-element` | Picture Element Validation | 10 | fail | Validates picture elements have img fallback |
 | `images-alt-length` | Image Alt Text Length | 6 | warn/fail | Alt text over 125 characters warns; over 250 fails |
-| `images-background-seo` | Background Images SEO | 5 | warn/fail | Counts inline-style CSS background images: 2 to 5 warn, more than 5 fail |
+| `images-background-seo` | Background Images SEO | 5 | warn/fail | Counts the image files behind CSS backgrounds (`background` or `background-image`) in inline styles, each file once: 2 to 5 warn, more than 5 fail |
 
 #### images-alt-present / images-alt-quality
 - **Fix:** Add descriptive alt text to all images: `<img alt="Red running shoes on white background">`
 - **Bad:** "image", "photo", filename. **Good:** Descriptive explanation of image content.
+- **What counts as generic:** An alt made only of words that name a kind of picture, with or without a number: "image", "thumbnail", "media", "logo", "icon" and the like, the Turkish "görsel", "resim", "fotoğraf", "ikon", "önizleme" and the German "Bild", "Medien", "Vorschaubild", "Symbol". An arrow with its direction ("arrow right", "Pfeil rechts", "sağ ok") counts too. Beside any other word they are fine: "Görsel arama sonuçları", "Facebook icon".
+- **Decoration:** For an arrow, a chevron or an icon the finding advises `alt=""`, or, when it is all a link or button holds, saying what that does. An empty alt passes both rules.
 
 #### images-alt-length
 - **Thresholds:** alt text over 125 characters warns, over 250 fails. There is no minimum length; images without alt text are left to images-alt-present.
+- **Fix:** Shorten it, and put a longer description in the page's text or a `<figcaption>`. HTML has dropped `longdesc`.
+
+#### What a finding lists
+Each finding names up to ten images in the JSON report and up to five in the console, `images-figure-captions` and `images-picture-element` included. An image the page repeats takes one place, with a `count`. The console shows the file behind an image service: `arrow.svg`, not `/_next/image?url=…`. The console, Markdown, HTML and LLM reports print how to fix it under the finding; in the JSON report the advice is `details.suggestion` or `details.recommendation`, where the rule gives one.
+
+#### Lazy-loaded images
+- **What the image rules read:** When `src` is missing or a placeholder (a `data:` image, or a file such as `blank.gif` beside a lazy attribute), the address in `data-src`, `data-lazy-src`, `data-original`, `data-srcset` and similar attributes, a `<picture>` source, or the `<noscript>` copy next to it, or right after up to three elements that hold nothing but the placeholder. An image found through that copy is described by it: its `srcset`, `sizes`, alt, width and height, with the placeholder's used for what the copy leaves out. The two tags are one image. An inline `data:` image with no other address is left out, and so is an `<img>` inside a `<template>`, which the page does not show; a declarative shadow root (`shadowrootmode`) is part of the page.
 
 #### images-dimensions
-- **Fix:** Add `width` and `height` attributes to all images.
+- **What it checks:** Whether anything the HTML holds keeps the image's place while it loads: both attributes, or, in its `style` or the page's `<style>` blocks, a width and a height, one of them with an `aspect-ratio`, `position: absolute` or `fixed`, or a full height in a parent whose own height is set. Rules are read in the order a browser applies them, at widths from 360 to 2000 px: a size only some screens get holds nothing. `width="100%"` or `height="auto"` as attributes hold nothing either. An image that no width displays because two media queries exclude each other (hidden from 1024 px, in a box shown from 1280 px) moves nothing and is left out (`neverShown`). One hidden at every width is still judged, for a script may show it: a tab, a menu.
+- **External stylesheets are not read.** When the page has one and is recognised as built with Tailwind CSS or Bootstrap, by the stylesheet's address or by class names only that framework writes (`md:flex`, `size-4`; `col-md-6`, `img-fluid`), its class names are taken as that framework defines them: `h-6 w-6`, `aspect-video w-full`, `absolute inset-0`, or `h-full w-full` in a box of a set height. `w-100 h-100` in Bootstrap is all of the box, which holds nothing when nothing sizes the box. The message says how many images pass by class name alone and by which framework (`heldByClassNames`, `classNamesOf`). An image sized by any other class of an external stylesheet still warns, although it may not move: put the two attributes on it, which is right either way.
+- **What the message says:** Which dimension is missing: a width, a height, or either. An image with a height and no width pushes aside what stands next to it in a row; nothing below it moves.
+- **Fix:** Add `width` and `height` attributes to all images, or give them a fixed size or an `aspect-ratio` in CSS.
 
 #### images-lazy-loading
+- **What it checks:** Images after the first three, outside the header and menu and below the first screen, without `loading="lazy"` or a lazy loader's attributes. With `--render` the first screen is the measured one (`details.positions` is `measured`). Without it, it is estimated from the HTML for a laptop and a phone: text fills it by its length, a wide image by its height, three content images fill it, and icons, logos and thumbnails fill nothing. An image the estimate puts on the first screen is counted in `likelyOnFirstScreenCount`, not named; on a page with little text a small icon further down can be among them.
+- **Order:** The largest images come first. Those at most 64 px large come last, and the message counts them: there is little to gain from them.
+- **Left out:** an image with `loading="eager"` or `fetchpriority="high"`, one the page preloads with high priority, the LCP image a render measured, and without a render the first large image right after the H1.
 - **Fix:** Add `loading="lazy"` to images below the initial viewport. Never on above-fold images.
 
 #### images-modern-format
+- **What it checks:** The files browsers load. A JPEG or PNG is not counted as old when it is the fallback of a `<picture>` with a WebP or AVIF source for every screen, or when an image service converts it: `/_next/image`, Vercel, Netlify, `format:webp`, `f_auto`, `auto=format` and similar. An image the run's image check was sent as WebP or AVIF counts as that, whatever its name.
+- **Not known:** A HubSpot address (`/hs-fs/hubfs/logo.png?width=150`) keeps the name of the upload, while HubSpot may convert the file for the browser. Such an image is counted in `unknownFormatCount`. A page with no other old format is not measured (`could-not-verify`).
 - **Fix:** Convert to WebP or AVIF (30-50% smaller than JPEG/PNG).
 
+#### images-size
+- **What it checks:** The heaviest file that six common screens load for each image: a 430 px phone at 3x, an 820 px tablet at 2x, a 1536 px laptop at 1.25x, a 1440 px laptop at 1x and 2x, and a 1920 px monitor. That is `src`, or what `srcset`, `sizes` (`calc()`, `min()`, `max()` and `clamp()` included) or a `<picture>` gives them. The widest such file costs one request a crawl when it is not `src`, and none in a run without `images-size` and `images-broken`; narrower ones are asked for `images-size` only, when `src` is over 200 KB, no screen loads it and the widest is not over. Another width of the same picture is another file: a narrower one can be the heavier one, so its size is never guessed. An address also used without `srcset` is judged as it is.
+- **A size HEAD does not state:** A server need not state one to HEAD. Such a file is asked for once more with GET, whose body is not read. These requests come after every other image check, the files on most pages first, spaced per host and within the time `images-broken` gives them (`max_seconds`). Where that time ends first, or the server refuses, the message says for how many images (`sizeNotAskedCount`).
+- **What it does not know:** A plain image whose server states no size to GET either is left out, and the message says how many there are. When the server states none for a file loaded in place of `src`, the rule is not measured. When that file is gone, `src` is not weighed in its place, and the message says for how many images. That file is asked within the budget of `images-broken`: for a page's first 20 images in its place among the other images by the pages that show it, past them after every image itself. Outside the budget it is asked only for one of the first 20 whose `src` is over 200 KB and loaded by no screen. Where the budget ends first, `src` is judged and the message says for how many; it also says for how many images narrower files were not asked for.
+- **Fix:** Compress or resize the image, or serve WebP or AVIF.
+
 #### images-responsive
+- **What it checks:** Images with neither `srcset` nor a `<picture>`. An address used twice, once without either, still warns: every screen loads the one file there. One of 300px or more in either written dimension warns. One that writes no size, outside the header and menu, is judged by the file size its server states: 100 KB or more warns. When that size is not known, the rule is not measured and never calls the image fine. A file whose server states less than 8 KB, such as a logo, is left out whatever size it writes: that is the saving under which Lighthouse says nothing of an image.
 - **Fix:** Add `srcset` and `sizes` attributes for different screen sizes.
 
 #### images-broken
-- **Fix:** Fix or remove image references returning 404 errors.
+- **What it checks:** Every image on the page. The run asks each image URL once, before rules run (HEAD, then GET when HEAD fails, or when it states no size), so a logo on every page is one request; `images-size` and `images-responsive` read the same answers. An image that is gone (404, 410, 5xx, a domain that does not resolve) or whose address its server rejects (400) fails. So does an image whose `src` loads but whose `srcset` or `<picture>` makes screens load a file that does not; the finding names that file and the image it is loaded for. A refusal (401, 403, 429) or no answer in time is counted as could not verify and changes nothing. In a crawl, images on another host are asked while the pages are fetched, the site's own after them. The first 20 images of a page are always asked. The rest, most shown first and then those that complete a page soonest, take about a third of a host's turns between those and go on after them at the crawl's own pace for each host (`per_host_delay_ms` and Crawl-delay), and stop when `max_seconds` has passed, the crawl's time limit ends or a host keeps rate-limiting. A page with images left unread is not measured unless one that was read is broken, and the result says how many were not checked.
+- **Configure:** `[rule_options."images-broken"]` `max_per_page` (200 images of one page), `max_urls` (5000 unique images past the first 20 of each page, per crawl) and `max_seconds` (10, how long a crawl goes on asking for those once the first 20 of every page are done; raise it to check every image of a large site). A single page gives them 30 seconds.
+- **Fix:** Fix or remove image references that do not load.
 
 #### images-figure-captions
+- **What it checks:** Each `<figure>` that holds an image has a `<figcaption>`, a name of its own or alt text on its images. An image the author hides from screen readers, with `aria-hidden="true"` on it or around it, needs none.
 - **Fix:** Add `<figcaption>` inside `<figure>` elements to describe the content.
 
 #### images-filename-quality
-- **Bad:** `IMG_001.jpg`, `DSC1234.png`. **Good:** `red-running-shoes.jpg`, `team-photo.webp`
+- **What it checks:** The name of the file, read through an image service (`/_next/image?url=…`, Cloudflare, Notion and others). It says nothing when it holds only words like "image", "screenshot", "untitled", "görsel" or "Bildschirmfoto" and numbers, a layer name with its number (`Frame-427319542.png`), a number alone after a CMS id, or a hash, UUID or id. A source file counts once (`poorFilenameCount`, of `totalFiles`), at every width a service gives it; the list's `count` says in how many places the page shows it. An id before a real name, or a size after it, changes nothing: `659415b4…_Linkedin.svg` passes and `65ea4898…_image 42.avif` does not. When one file is the finding, the message names it.
+- **Other domains:** A file on another registrable domain than the page (Gravatar, Medium, Sanity) is not judged, because the service that serves it usually names it. The message says how many there are (`otherDomainFiles`). A site's own CDN on a second domain is among them; one on a subdomain is judged.
+- **Fix:** Descriptive names, for images meant to be found in image search; icons and decoration do not need them. Where the CMS wrote the name, set it there or upload the file again.
+- **Bad:** `IMG_001.jpg`, `DSC1234.png`, `image_540.webp`. **Good:** `red-running-shoes.jpg`, `team-photo.webp`
 
 #### images-inline-svg-size
 - **Threshold:** >5KB should be external files. **Fix:** Move large SVGs to external files for caching.
@@ -489,14 +604,18 @@ Checks alt attributes, dimensions, lazy loading, optimization, and accessibility
 - **Fix:** Every `<picture>` must contain an `<img>` element as fallback.
 
 #### images-background-seo
-- **What it checks:** Elements whose inline `style` sets `background-image: url(...)`, excluding data URLs and gradients. One passes, 2 to 5 warn, more than 5 fail. Backgrounds set in stylesheets are not seen.
+- **What it checks:** Elements whose inline `style` sets an image with `background-image` or the `background` shorthand, excluding data URLs, gradients and the marks some editors put on a page's anchors (an empty `<a>` with an id and no `href`). Left out, and counted in `leftOutCount`, are pictures search does not lose: on an element hidden from screen readers (`aria-hidden="true"` on it or around it), on a `<video>`, or of a file the page also shows as an `<img>`. One passes, 2 to 5 warn, more than 5 fail. Backgrounds set in stylesheets are not seen.
 - **Fix:** Use `<img>` tags instead of CSS `background-image` for content-relevant images so search engines can index them.
+
+#### images-loaded-not-shown
+- **What it checks:** From the render's image-sizing probe, once the page settled: `<img>` elements that finished downloading but have no box on screen, `display: none` or `visibility: hidden`, such as closed tabs, later carousel slides and collapsed menus. Images of 2 px or less on a side (tracking pixels, spacers) are not counted, and images not loaded yet are neither shown nor counted. A file is counted once, and not at all when another `<img>` that loads with the page shows it; a copy with `loading="lazy"` more than 1250 px below the screen would not have loaded, so it does not excuse the hidden one. Any such image warns, and the message names the first. The details list up to ten of them (a `data:` image is counted but not listed, and a URL over 300 characters is shortened), with what they weighed (`sampleTransferBytes`, the bytes received) when the render's network ledger sized them. Not measured without a render, or when no image had loaded. Advisory
+- **Fix:** Add images that start hidden when they are shown, or give those without it `loading="lazy"`. Where the listed ones have it already (`alreadyLazy`), the recommendation says so: a script hid them after they had loaded
 
 ---
 
 <a id="security"></a>
 
-### Security (26 rules)
+### Security (27 rules)
 
 Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 
@@ -504,12 +623,12 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 |---------|------|-------:|----------|-------------|
 | `security-https` | HTTPS | 10 | fail | Checks site uses HTTPS |
 | `security-https-redirect` | HTTP to HTTPS Redirect | 8 | warn/fail | Checks HTTP redirects to HTTPS |
-| `security-hsts` | HSTS Header | 6 | warn/fail | Checks Strict-Transport-Security header |
+| `security-hsts` | HSTS Header | 6 | warn/fail | Checks Strict-Transport-Security on HTTPS pages: missing fails, max-age under a year warns; not measured on HTTP pages (`security-https` reports them) |
 | `security-csp` | Content-Security-Policy | 4 | warn | Checks Content-Security-Policy header |
-| `security-x-frame-options` | X-Frame-Options | 5 | warn/fail | Checks X-Frame-Options header |
-| `security-x-content-type-options` | X-Content-Type-Options | 4 | fail | Checks X-Content-Type-Options: nosniff |
-| `security-external-links` | External Link Security | 3 | warn | Checks target="_blank" has noopener/noreferrer |
-| `security-form-https` | Form HTTPS | 5 | warn/fail | Flags forms that submit to an insecure http:// URL |
+| `security-x-frame-options` | X-Frame-Options | 5 (advisory) | warn/fail | Checks X-Frame-Options or CSP `frame-ancestors`; a `frame-ancestors` that allows any site fails |
+| `security-x-content-type-options` | X-Content-Type-Options | 4 (advisory) | fail | Checks X-Content-Type-Options: nosniff |
+| `security-external-links` | External Link Security | 3 (advisory) | warn | Checks target="_blank" has noopener/noreferrer |
+| `security-form-https` | Form HTTPS | 5 | warn/fail | Flags forms that submit to an insecure http:// URL, by their `action` or a submit button's `formaction` |
 | `security-mixed-content` | Mixed Content | 8 | warn/fail | Flags http:// subresources loaded by an HTTPS page |
 | `security-permissions-policy` | Permissions-Policy | 2 | warn | Checks for Permissions-Policy header |
 | `security-referrer-policy` | Referrer-Policy | 2 | warn | Checks that a Referrer-Policy is set by header or meta tag |
@@ -518,21 +637,25 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 | `security-info-disclosure` | Software Version Disclosure | 3 | warn | Headers do not advertise server software and version |
 | `security-paste-blocking` | Inputs Allow Pasting | 2 | fail | Input fields do not prevent pasting |
 | `security-trusted-types` | Trusted Types | 2 | warn | CSP requires Trusted Types for DOM XSS sinks |
-| `security-leaked-secrets` | Leaked Secrets | 10 | fail | Scans HTML and inline scripts for API keys, tokens and passwords left in public view |
+| `security-leaked-secrets` | Leaked Secrets | 10 | warn/fail | Scans HTML and inline scripts for API keys, tokens and passwords left in public view |
 | `security-password-http` | Password Input on HTTP | 10 | fail | Detects password fields on non-HTTPS pages |
 | `security-protocol-relative` | Protocol-Relative URLs | 6 | warn | Detects `//example.com` URLs |
 | `security-cookie-flags` | Cookie Security Flags | 10 | warn/fail | Checks Set-Cookie for Secure, HttpOnly and SameSite |
 | `security-cookie-lifetime` | Cookie Lifetime | 4 | warn | Flags cookies beyond the 400-day browser cap |
-| `security-ssl-expiry` | SSL Certificate Health | 8 | warn/fail | Does not read the certificate: an HTTP page fails; HTTPS without HSTS, or an HSTS max-age under one year, warns |
-| `security-ssl-protocol` | TLS Protocol Configuration | 6 | warn/fail | Does not test the TLS version: an HTTP page or a missing HSTS header fails; HSTS without includeSubDomains and preload warns |
-| `security-sri` | Subresource Integrity | 3 | warn | Cross-origin scripts and stylesheets have an integrity hash |
-| `security-obfuscated-script` | Obfuscated Inline Script | 4 | warn | No long high-entropy inline script calls eval, Function, or atob |
-| `security-brand-impersonation` | Brand Sign-In Destination | 6 | warn | Brand sign-in links point at the brand or this host |
+| `security-ssl-expiry` | SSL Certificate Health | 8 | warn/fail | Reads the certificate of the host that served the page: expired, not yet valid or untrusted fails, about to expire warns, then fails; an HTTP page counts under `security-https` |
+| `security-ssl-protocol` | TLS Protocol Configuration | 6 | fail | Reads the TLS version the host negotiates: TLS 1.2 and 1.3 pass, older fails |
+| `security-hsts-directives` | HSTS Directives | 2 (advisory) | warn | HSTS header has `includeSubDomains` and `preload` |
+| `security-sri` | Subresource Integrity | 3 | warn | Scripts and stylesheets served by a public CDN at an exact version have an integrity hash; other cross-origin files, and the files jsDelivr builds on request (`/combine/`, `/+esm`, a package's default file), are not judged |
+| `security-obfuscated-script` | Obfuscated Inline Script | 4 | warn | No long, high-entropy inline script hides its text or names and calls eval, Function, or atob |
+| `security-brand-impersonation` | Brand Sign-In Destination | 6 | warn | Brand sign-in links point at the brand, this site or a known sign-in service |
 
 #### security-https / security-https-redirect
+- **On a development server:** an audit of a loopback address (`localhost`, `*.localhost`, 127.0.0.0/8, 0.0.0.0, ::1) cannot show how the live site is served. These rules are not measured there, reason `not-applicable`, and say so: `security-https`, `security-https-redirect`, `technical-www-redirect`; `security-ssl-expiry` and `security-ssl-protocol` over `http://` (over `https://` they read the certificate the server sends); `security-hsts` and `security-hsts-directives` when no header is sent; `security-password-http` on a page with a password field; `security-form-https` when the only `http://` action is the server itself; `core-canonical-http-mismatch` when the protocols differ; and `crawl-sitemap-domain` when the sitemap names one other host throughout, the live one. A private-network address (192.168.x) or a staging name is judged as any site is.
+- **What `security-https-redirect` checks:** The first response of the audited URL's path over `http://`, without following it. In a crawl the origin is asked once, at the start URL, and every page reads that answer. Not measured (`could-not-verify`) when the `http://` address gives no answer: a closed port 80 serves nothing unencrypted. The same holds for `technical-404-page`, `technical-www-redirect` and the robots.txt and sitemap rules when their own request times out or the run's time ends first.
 - **Fix:** Install SSL certificate, set up 301 redirect from HTTP to HTTPS.
 
 #### security-hsts
+- **What it checks:** The `Strict-Transport-Security` header of the response that served the page. A missing header or one without a valid `max-age` fails, and so does `max-age=0`, which switches HSTS off; a `max-age` under a year (31536000 seconds, as Lighthouse's `has-hsts` audit asks) warns, since a staged rollout starts low. A page served over HTTP is not measured (`not-applicable`): browsers ignore the header over HTTP, and `security-https` reports the page.
 - **Fix:** Add `Strict-Transport-Security: max-age=31536000; includeSubDomains`
 
 #### security-csp
@@ -540,15 +663,19 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Add `Content-Security-Policy` header restricting resource sources.
 
 #### security-x-frame-options
+- **What it checks:** Whether the page may be framed by other sites: `X-Frame-Options: DENY` or `SAMEORIGIN`, or a CSP `frame-ancestors` directive. Neither fails, `ALLOW-FROM` warns (obsolete), another value fails. A `frame-ancestors` of `*`, a wildcard host (`https://*`, `http://*:443`) or a bare scheme (`https:`) allows any site and fails, even with `X-Frame-Options`, which browsers ignore when `frame-ancestors` is set; for the same reason a `frame-ancestors` that restricts framing passes whatever `X-Frame-Options` says. Advisory: clickjacking harms pages with actions a framed click could trigger, which one page does not show, and Lighthouse's clickjacking audit has weight 0.
 - **Fix:** Add `X-Frame-Options: DENY` or `SAMEORIGIN` to prevent clickjacking.
 
 #### security-x-content-type-options
+- **What it checks:** The page's `X-Content-Type-Options` header is `nosniff`; missing or another value fails. Of several values (`nosniff, nosniff`, a header sent twice) a browser reads the first, and so does the rule. Advisory: the harm needs files served with the wrong MIME type (often user uploads), which one page cannot show, and Lighthouse has no audit for it.
 - **Fix:** Add `X-Content-Type-Options: nosniff` to prevent MIME sniffing.
 
 #### security-external-links
+- **What it checks:** External links with `target="_blank"` and neither `noopener` nor `noreferrer` in `rel` warn. Advisory: current browsers treat `target="_blank"` as `noopener` on their own (WHATWG HTML; Chrome 88, Firefox 79, Safari 12.1), so the rel matters only for older browsers. Details name each link by its text, or by the alt text of its images.
 - **Fix:** Add `rel="noopener noreferrer"` to all external `target="_blank"` links.
 
 #### security-mixed-content
+- **What it checks:** What an HTTPS page loads over `http://`: scripts, stylesheets, frames, objects, images, audio and video by their attributes, images in a `srcset` or `<picture>`, and in a `<style>` its `@import`, fonts and `url()` images. Browsers block scripts, stylesheets, frames, objects, fonts and `srcset` images, which fails; they upgrade the rest to HTTPS, which warns. With `upgrade-insecure-requests` in an enforced Content-Security-Policy, in the header or a meta tag, the browser asks for all of them over HTTPS: the rule passes and lists them. A Report-Only policy changes nothing.
 - **Fix:** Replace all HTTP resource URLs with HTTPS on HTTPS pages.
 
 #### security-permissions-policy
@@ -558,7 +685,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Send `Cross-Origin-Opener-Policy: same-origin`.
 
 #### security-csp-xss
-- **Note:** Not measured when the response has no Content-Security-Policy; `security-csp` reports the missing policy.
+- **Note:** Not measured when the response has no Content-Security-Policy, or one with neither `script-src` nor `default-src` (`frame-ancestors` alone, say); `security-csp` reports the missing policy or directives. `'unsafe-inline'` without a nonce or hash, `*`, `http:`, `https:` and `data:` in `script-src` fail: `<script src="data:…">` carries its code in the address. A list of hosts in `script-src` warns, with or without a nonce: most such lists can be bypassed (Lighthouse). Beside `'strict-dynamic'` hosts and `https:` are fallbacks that current browsers ignore, and are not judged. A policy sent only as `Content-Security-Policy-Report-Only` stops no script: it is graded as what it would do once enforced, and the message says so (`reportOnly`).
 - **Fix:** Drop `'unsafe-inline'`/`'unsafe-eval'` or pair them with a nonce or hash; set `object-src 'none'` and `base-uri 'none'`.
 
 #### security-info-disclosure
@@ -575,22 +702,45 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Add `Referrer-Policy: strict-origin-when-cross-origin`
 
 #### security-leaked-secrets
-- **Detects:** AWS keys, API tokens, private keys, database URLs in page source.
+- **Detects:** AWS keys, API tokens, OAuth client secrets, private keys, database URLs in page source. An email, phone or SMS link with `https://` put before it (`https://mailto:ann@example.com`) is not read as a login. A Google API key or a Firebase address is meant for the browser, so it warns: limit the key to the website and to the APIs it needs. A Google OAuth client ID is public and only listed in the details.
 - **Fix:** Remove secrets immediately and rotate compromised credentials.
 
 #### security-password-http
 - **Fix:** Never serve login forms over HTTP. Ensure all password fields are on HTTPS pages.
 
 #### security-protocol-relative
+- **What it checks:** Files the page loads from a `//` address. A `dns-prefetch` or `preconnect` hint loads nothing and is not counted.
 - **Fix:** Replace `//example.com/file.js` with `https://example.com/file.js`.
 
 #### security-ssl-expiry
-- **What it checks:** HSTS as a proxy for certificate upkeep. The certificate and its expiry date are not read. An HTTP page fails. On HTTPS, a missing `Strict-Transport-Security` header, a missing or invalid `max-age`, or a `max-age` under one year (31536000 seconds) warns.
-- **Fix:** Serve the site over HTTPS and send `Strict-Transport-Security` with a `max-age` of 31536000 or more.
+- **What it checks:** The certificate itself. The run opens one TLS connection to each host that served a page, reads what the host presents, and shares the reading with every page of that host; it sends no HTTP request. The message gives the time left, the expiry date and the issuer; the details add the lifetime, the names it covers and the two limits below. `cert_days_left` keeps the number for [comparisons](./STORAGE-ARCHITECTURE.md#page-metrics).
+- **Fails:** an expired certificate, one that is not valid yet, one that is not trusted for the host, less than 2 days left (or a thirtieth of the certificate's lifetime, if that is less).
+- **Warns:** less than 14 days left, or a sixth of the lifetime if that is less.
+
+  | Certificate lifetime | Renews automatically with | Warns under | Fails under |
+  |---|---|---|---|
+  | 398 days | (often renewed by hand) | 14 days | 2 days |
+  | 90 days | 30 days left | 14 days | 2 days |
+  | 45 days | 15 days left | 7.5 days | 1.5 days |
+  | 30 days | 7 days left | 5 days | 1 day |
+  | 14 days | 3 days left | 2.3 days | 11 hours |
+  | 6 days | 3 days left | 1 day | 5 hours |
+
+  The share of the lifetime keeps a certificate that renews on schedule from ever warning: Let's Encrypt [asks for renewal](https://letsencrypt.org/docs/integration-guide/) with a third of the lifetime left (half, under 10 days), and Cloudflare's shorter certificates [renew](https://developers.cloudflare.com/ssl/reference/certificate-validity-periods/) with about a fifth. Under a sixth, a renewal was missed.
+- **Not measured:** a page served over HTTP has no certificate (`not-applicable`; counted under `security-https`, which fails it). The certificate could not be read (`could-not-verify`): no answer in time, a refused connection, or an address the network guard refuses. The score does not move.
+- **Note:** A site whose certificate has already expired, or is not trusted, normally cannot be audited: the page request is refused and the run ends with the `tls` error, which names the expiry date and the issuer of an expired certificate. The rule reports it when Node was told not to verify (`NODE_TLS_REJECT_UNAUTHORIZED=0`) and when `analyze` reads a stored crawl of the site.
+- **Configure:** `[rule_options."security-ssl-expiry"]` `warn_days` (14) and `fail_days` (2). They replace the number of days; the share of the lifetime still applies, so `warn_days = 30` warns a month ahead on a yearly certificate and 15 days ahead on a 90-day one.
+- **Fix:** Renew the certificate and load the new one on every server or CDN that answers for the host. If it renews automatically, find out why the last renewal did not happen.
+- **HSTS:** up to 8.1 this rule judged the `Strict-Transport-Security` header. `security-hsts` reports a missing header, a missing or invalid `max-age` and one under a year.
 
 #### security-ssl-protocol
-- **What it checks:** HSTS directives. The negotiated TLS version is not tested. An HTTP page fails, an HTTPS page without `Strict-Transport-Security` fails, and HSTS without both `includeSubDomains` and `preload` warns.
-- **Fix:** Send `Strict-Transport-Security: max-age=31536000; includeSubDomains; preload`.
+- **What it checks:** The TLS version negotiated on the connection `security-ssl-expiry` reads, which is the newest both sides know. TLS 1.2 and 1.3 pass; TLS 1.0 and 1.1 fail. It does not test whether a server that offers TLS 1.3 also still accepts an old version. Node refuses to connect below TLS 1.2 unless started with `--tls-min-v1.0`, so a site that offers nothing newer usually ends the run with an error instead.
+- **Not measured:** a page served over HTTP (`not-applicable`; `security-https` reports it), and a host whose certificate could not be read.
+- **Fix:** Turn on TLS 1.2 and 1.3 on the server or CDN, and turn off 1.0 and 1.1.
+
+#### security-hsts-directives
+- **What it checks:** Whether the `Strict-Transport-Security` header has `includeSubDomains` and `preload`; either one missing warns. `preload` is asked of a registered domain only (`example.com`): the preload list takes no subdomain, `www.` included. Advisory: both are a choice, and `preload` is hard to undo. `security-ssl-protocol` gave this advice up to 8.1. Not measured without the header, which `security-hsts` fails, or on a page served over HTTP, which `security-https` fails.
+- **Fix:** Once every subdomain works over HTTPS, send `Strict-Transport-Security: max-age=31536000; includeSubDomains; preload`.
 
 ---
 
@@ -606,7 +756,7 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 | `technical-robots-txt-valid` | Robots.txt Valid Syntax | 1 | warn/fail | Validates robots.txt syntax |
 | `technical-sitemap-exists` | Sitemap Exists | 1 | warn/fail | Checks for XML sitemap |
 | `technical-sitemap-valid` | Sitemap Valid Structure | 1 | warn/fail | Validates sitemap format and entries |
-| `technical-url-structure` | URL Structure | 1 | warn/fail | Checks URL format (lowercase, hyphens) |
+| `technical-url-structure` | URL Structure | 1 | warn/fail | Checks URL format (hyphens, length, special characters) |
 | `technical-trailing-slash` | Trailing Slash Consistency | 1 | warn | Warns when one internal path is linked both with and without a trailing slash |
 | `technical-www-redirect` | WWW Redirect | 1 | warn/fail | Validates www/non-www consistency |
 | `technical-404-page` | Custom 404 Page | 1 | warn/fail | Checks for custom 404 page |
@@ -617,35 +767,42 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 | `technical-timeout` | Response Timeout Check | 8 | warn/fail | Grades the page's response time: 3 seconds or more warns, over 10 seconds fails |
 | `technical-bad-content-type` | Content-Type Header Check | 8 | warn/fail | Checks pages serve correct Content-Type header |
 | `technical-empty-html` | Empty HTML | 10 | fail | Detects 200 responses with missing or empty HTML content |
-| `technical-form-get-method` | Form GET Method | 4 | warn | Detects forms that submit with the GET method, exposing query-string URLs |
+| `technical-form-get-method` | Form GET Method | 4 | warn | A form that sends an email address, a phone number or a password with GET puts it in the URL |
 | `technical-duplicate-gtm` | Multiple Google Tag Manager Containers | 1 | warn | Detects more than one distinct Google Tag Manager container on the page |
 | `technical-duplicate-ga` | Multiple Google Analytics Properties | 1 | warn | Detects more than one distinct Google Analytics property ID (UA- or G-) on the page |
 | `technical-consent-mode` | Google Consent Mode | 3 | warn | A Google tag is paired with a consent update |
 
 #### technical-robots-txt-exists / technical-robots-txt-valid
+- **What it checks:** A web page served at `/robots.txt` with status 200 (a single-page app's shell) is no robots.txt: `technical-robots-txt-exists` fails, and the syntax is not measured. `Content-Signal`, `Content-Usage` and `License` are known directives. An empty file, or one with only comments, is valid (RFC 9309) and passes: it disallows nothing, and the message says that it is empty.
 - **Fix:** Create robots.txt with proper User-agent, Allow, Disallow, and Sitemap directives.
 
 #### technical-sitemap-exists / technical-sitemap-valid
+- **What it checks:** The sitemaps robots.txt names, and `/sitemap.xml` only when it names none or none of them is there. So an ordinary page at `/sitemap.xml` is not judged as the sitemap of a site that names another. technical-sitemap-valid judges one file: the first named sitemap the audit read, on whatever host. When robots.txt gives no answer (or a 429 or 5xx), technical-sitemap-valid judges `/sitemap.xml` only if it is a sitemap, and technical-sitemap-exists does not call a sitemap missing: both are not measured instead, since robots.txt may name another. A gzip file (`sitemap.xml.gz`) is judged by the XML in it, as the crawl reads it. technical-sitemap-valid fails a file without a `<urlset>` or `<sitemapindex>`, one without entries, and a gzip file that cannot be unpacked; it warns when a sitemap with entries has other mistakes, such as a `&` that is not escaped (the file is then no XML), a `<url>` that is not closed or one without a `<loc>`, or when the sitemap robots.txt names answers 200 and cannot be read. Without any sitemap it is not measured; technical-sitemap-exists reports that. A web page that answers 200 at the sitemap's address (an app's shell, a sign-in page) is no sitemap: technical-sitemap-exists fails when no other sitemap is found, and the rules that read the sitemap treat the site as one without a sitemap. When robots.txt names a web page and there is another sitemap, technical-sitemap-valid fails the named one.
 - **Fix:** Create sitemap.xml with all canonical URLs. Validate format and lastmod dates.
 
 #### technical-url-structure
-- **Good:** Lowercase, hyphens, descriptive. **Bad:** Uppercase, underscores, special characters.
+- **What it checks:** The path as it reads, with its letters decoded: `/t%C3%BCrk%C3%A7e` is `/türkçe`, 7 characters, and passes. Underscores fail. Uppercase letters are `url-uppercase`'s finding. A path over 100 characters, two hyphens in a row, special characters (a space, `%`, `+`, an encoded slash) and a server-side file extension warn. Characters outside ASCII are reported once, by `url-non-ascii`. The limit of 2,048 characters is for the encoded URL, as it is sent.
+- **Good:** Hyphens, descriptive. **Bad:** Underscores, special characters.
 
 #### technical-trailing-slash
 - **What it checks:** The distinct internal paths the page links to. Warns when the same path is linked both with and without a trailing slash. Different paths in different forms pass. The root path, file paths and links to the page itself are skipped.
 - **Fix:** Link each page in the form the server serves, and redirect the other form to it.
 
 #### technical-www-redirect
+- **What it checks:** Where the `www.` form and the bare name of the host lead, at the audited URL's path, and which one the page's canonical names. In a crawl both names are asked once, at the start URL. A page without a canonical passes when both lead to one host, and fails when each serves the site itself. An error at the `www.` form of a subdomain (`www.blog.example.com`) passes.
 - **Fix:** Set up 301 redirect so www and non-www resolve to one canonical form.
 
 #### technical-404-page
-- **Fix:** Create a helpful custom 404 page with navigation links to main content.
+- **What it checks:** What an address that cannot exist answers. 200 fails, whether the address answers itself or redirects to a page that does (a sign-in page, say); the message then names that page.
+- **Fix:** Answer 404 for addresses that do not exist, with a helpful custom page that has navigation links to main content.
 
 #### technical-soft-404
+- **What it checks:** A page that answers 200 and says that it does not exist, in English, German, Spanish, French, Italian, Dutch, Portuguese or Turkish. The title or the first H1 has to be such a phrase as a whole, beside a site name ("Page not found | Shop", "404 - Sayfa bulunamadı"), on a page under 500 words; or the text says so on a page under 100 words. In the languages other than English, an error number alone ("Fehler 404"), a phrase that goes on after a colon ("Page introuvable : que faire ?") and a page marked up as an article need a page under 100 words too, since articles about the error start that way.
+- **Options:** `min_words`, `min_words_body`, `extra_title_phrases` and `extra_body_phrases` (for another language, or your CMS).
 - **Fix:** Return proper 404 status codes for pages that don't exist. Don't serve error content with 200.
 
 #### technical-server-error / technical-4xx-non-404 / technical-timeout
-- **What it checks:** The audited page's status and response time. technical-server-error fails on 5xx. technical-4xx-non-404 fails on 401, 403 and other 4xx codes, and warns on 410 and 429. technical-timeout warns at a response time of 3 seconds or more and fails above 10 seconds. A single-page audit of a page that returns 4xx or 5xx stops with exit code 2 (`http-error`), so the two status rules report findings in crawls.
+- **What it checks:** The audited page's status and response time. technical-server-error fails on 5xx. technical-4xx-non-404 fails on 401, 403 and other 4xx codes, and warns on 410 and 429. A 403, 429 or 503 that carries the page or header of a bot protection service is not measured (`could-not-verify`): it is what the service gave this audit, not what the site gives visitors. technical-timeout warns at a response time of 3 seconds or more and fails above 10 seconds; a page that slow is timed once more after the crawl (see `perf-response-time`), and is not measured when it answers in under 3 seconds then. A single-page audit of a page that returns 4xx or 5xx stops with exit code 2 (`http-error`), so the two status rules report findings in crawls.
 - **Fix:** Investigate and fix server errors (5xx), access issues (403), gone pages (410), and timeout issues.
 
 #### technical-bad-content-type
@@ -656,49 +813,50 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 - **Fix:** Investigate why the server returns no HTML; restore the content or serve a 404/410 if the page should not exist
 
 #### technical-form-get-method
-- **What it checks:** Forms submitted with GET (the HTML default when `method` is omitted) append their input data to the action URL as a query string. Those URLs can be crawled, cached and indexed, and unrestricted inputs can generate an unbounded number of unique URLs
-- **Fix:** Switch the form method to POST, or block the form action URL from crawlers via robots.txt if GET URLs are intentional
+- **What it checks:** Forms with a written `method` or `action` that submit by GET (the default) and hold an email, telephone, password or card field. The value ends up in the URL, in server logs and in referrers. A search or filter form belongs in the URL and passes; a form with neither attribute is submitted by a script and passes
+- **Fix:** Set `method="post"` on the form
 
 #### technical-duplicate-gtm / technical-duplicate-ga
-- **What it checks:** More than one distinct Google Tag Manager container ID (`GTM-`), or more than one distinct Google Analytics property ID (`UA-` or `G-`), in the page HTML. This is usually a configuration error, such as a plugin adding a second snippet
+- **What it checks:** More than one distinct Google Tag Manager container ID (`GTM-`), or more than one distinct Google Analytics property ID (`UA-` or `G-`), in the page HTML and, with `--render`, in the tags the page's scripts added. This is usually a configuration error, such as a plugin adding a second snippet
 - **Fix:** Verify all containers/properties are intentional; consolidate into a single one where possible
 
 ---
 
 <a id="crawl"></a>
 
-### Crawlability (39 rules)
+### Crawlability (41 rules)
 
 Validates indexability signals, sitemap conflicts, canonical chains, and pagination.
 
-The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, `crawl-sitemap-non-200`, `crawl-sitemap-non-canonical`, `crawl-sitemap-disallowed`, `crawl-sitemap-cross-duplicates`, `crawl-canonical-to-noindex`, `crawl-canonical-to-disallowed`, `crawl-canonical-chain`, `crawl-canonical-loop`, `crawl-hreflang-to-noindex`, `crawl-hreflang-to-disallowed`, `crawl-hreflang-disallowed-target`, `crawl-hreflang-incoming-conflict`, `crawl-hreflang-reciprocity`, `crawl-isolated-url`, `crawl-canonical-form-drift`) read data that only a multi-page crawl records, so they measure only with `--crawl`. In a single-page audit they report as not measured (weight 0, excluded from the score). `crawl-canonical-form-drift` also needs at least two crawled pages.
+The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, `crawl-sitemap-non-200`, `crawl-sitemap-non-canonical`, `crawl-sitemap-disallowed`, `crawl-sitemap-cross-duplicates`, `crawl-canonical-to-noindex`, `crawl-canonical-to-disallowed`, `crawl-canonical-chain`, `crawl-canonical-loop`, `crawl-hreflang-to-noindex`, `crawl-hreflang-to-disallowed`, `crawl-hreflang-disallowed-target`, `crawl-hreflang-incoming-conflict`, `crawl-hreflang-reciprocity`, `crawl-hreflang-target-canonicalized`, `crawl-isolated-url`, `crawl-canonical-form-drift`) read data that only a multi-page crawl records, so they measure only with `--crawl`. In a single-page audit they report as not measured (weight 0, excluded from the score). `crawl-canonical-form-drift` also needs at least two crawled pages.
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
 | `crawl-schema-noindex-conflict` | Schema + Noindex Conflict | 15 | fail | Rich result schema on noindexed pages |
 | `crawl-pagination-canonical` | Pagination Canonical | 10 | warn/fail | Paginated pages have self-referencing canonicals |
-| `crawl-sitemap-domain` | Sitemap Domain Validation | 15 | warn/fail | Sitemap page URLs, read through any index, sit on the audited host; over 10% elsewhere fails, and a missing sitemap warns |
-| `crawl-noindex-in-sitemap` | Noindex in Sitemap | 15 | warn/fail | A noindex page is listed in the sitemap; warns when no sitemap could be fetched to check |
+| `crawl-sitemap-domain` | Sitemap Domain Validation | 15 | warn/fail | Sitemap page URLs, read through any index, sit on the audited host; over 10% elsewhere fails; `http://` addresses of an https site warn, and so do addresses on the `www.` or bare form of the host when it redirects to the site's; not measured without a sitemap |
+| `crawl-noindex-in-sitemap` | Noindex in Sitemap | 15 | warn/fail | A noindex page is listed in the sitemap; not measured when the site has no sitemap or it could not be read. In a crawl, a sitemap URL the crawl only checked that answered 2xx with a noindex `X-Robots-Tag` fails every page |
 | `crawl-indexability-conflict` | Indexability Conflict | 15 | warn | Googlebot's robots.txt group disallows the page, whether or not the page also carries noindex |
-| `crawl-canonical-redirect` | Canonical Redirect Chain | 15 | warn/fail | Canonical URL redirects (1-2 hops warn, 3 or more fail) or returns 4xx/5xx; a page without a canonical warns |
+| `crawl-canonical-redirect` | Canonical Redirect Chain | 15 | warn/fail | Canonical URL redirects (1-2 hops warn, 3 or more fail) or returns 4xx/5xx; each hop is asked with HEAD, then GET when HEAD is refused. Not measured without a canonical |
 | `crawl-sitemap-url-limit` | Sitemap URL Limit | 6 | warn/fail | A sitemap file lists over 40,000 URLs (warn) or 50,000 (fail); each file behind an index is judged on its own |
 | `crawl-sitemap-size-limit` | Sitemap Size Limit | 5 | warn/fail | A sitemap file is over 40 MB (warn) or 50 MB (fail) uncompressed; each file behind an index is judged on its own |
 | `crawl-sitemap-duplicate-urls` | Sitemap Duplicate URLs | 6 | warn | A page URL appears more than once across the fetched sitemap files |
-| `crawl-sitemap-orphan-urls` | Sitemap Orphan URLs | 7 | warn | Sitemap URLs not linked from any crawled page (requires --crawl) |
+| `crawl-sitemap-orphan-urls` | Sitemap Orphan URLs | 7 | warn | Sitemap URLs that no page reached by links from the start page links to (requires --crawl). Reported without a score when the crawl left more than a tenth of the linked pages unread: the link may be on one of them |
 | `crawl-indexable-not-in-sitemap` | Indexable Page In Sitemap | 5 (advisory) | warn | Crawl: a 200, indexable, self-canonical page missing from the sitemap. Not measured when the sitemap was read only in part |
-| `crawl-blocked-resources` | Blocked Resources | 7 | warn | CSS/JS blocked by robots.txt |
+| `crawl-blocked-resources` | Blocked Resources | 7 | warn | CSS/JS blocked by robots.txt: a rule for the file type; a rule for a directory that usually holds them is advisory |
 | `crawl-blocked-images` | Blocked Images | 7 | fail | Image URLs disallowed by robots.txt cannot be crawled for image indexing |
 | `crawl-crawl-delay` | Crawl Delay | 5 | warn | Crawl-delay above 10 seconds for `*`, Googlebot or Bingbot in robots.txt |
 | `crawl-sitemap-in-robotstxt` | Sitemap in robots.txt | 6 | warn | Sitemap not referenced in robots.txt |
 | `crawl-sitemap-lastmod` | Sitemap lastmod Quality | 5 | warn | No sitemap entry has a lastmod, or values are invalid, future-dated, or 90% on one day |
+| `crawl-sitemap-hreflang` | Sitemap Hreflang Alternates | 4 (advisory) | warn | The `xhtml:link` hreflang alternates in this page's sitemap entry: valid codes, full URLs, each listed in the sitemap and linking back, none disallowed by robots.txt |
 | `crawl-pagination-broken` | Pagination Broken Links | 6 | fail | A `rel="next"` or `rel="prev"` href does not parse as a URL; the targets are not fetched |
 | `crawl-pagination-loop` | Pagination Loop Detection | 6 | fail | `rel="next"` or `rel="prev"` points back to the page itself |
 | `crawl-pagination-sequence` | Pagination Sequence Validation | 5 | fail | `rel="next"` and `rel="prev"` point to the same URL |
 | `crawl-pagination-noindex` | Pagination Noindex Check | 6 | warn | Paginated pages have noindex |
 | `crawl-pagination-orphaned` | Pagination Orphaned | 5 | warn | A URL shaped like a paginated page (such as `?page=N` or `/page/N`) has no `rel="next"` or `rel="prev"` tag |
 | `crawl-pagination-isolated` | Pagination URL Without Incoming Links | 5 | fail | Paginated URL has no incoming internal anchor links (requires --crawl) |
-| `crawl-sitemap-non-200` | Non-200 URLs in Sitemap | 10 | warn/fail | Sitemap URLs cross-referenced against crawled status codes; 4xx/5xx fail, 3xx and timeouts warn (requires --crawl) |
-| `crawl-sitemap-non-canonical` | Canonicalised URLs in Sitemap | 7 | fail | Sitemap URLs whose canonical resolves to a different URL (requires --crawl) |
+| `crawl-sitemap-non-200` | Non-200 URLs in Sitemap | 10 | warn/fail | Sitemap URLs the crawl fetched or status-checked; 4xx/5xx fail, 3xx warns; timeouts alone are not measured (requires --crawl) |
+| `crawl-sitemap-non-canonical` | Canonicalised URLs in Sitemap | 7 | fail | Sitemap URLs whose canonical (element, or `Link` header on a checked URL) resolves to a different URL (requires --crawl) |
 | `crawl-sitemap-disallowed` | Disallowed URLs in Sitemap | 7 | fail | Sitemap URLs disallowed by robots.txt (requires --crawl) |
 | `crawl-sitemap-cross-duplicates` | URLs in Multiple Sitemaps | 2 | warn | URLs declared by more than one sitemap document (requires --crawl) |
 | `crawl-canonical-to-noindex` | Canonical Points To Noindex URL | 8 | fail | Canonical target is itself noindex (requires --crawl) |
@@ -708,25 +866,27 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 | `crawl-hreflang-to-noindex` | Hreflang To Noindex URLs | 8 | fail | Outgoing hreflang annotations point to noindex URLs (requires --crawl) |
 | `crawl-hreflang-to-disallowed` | Hreflang To Disallowed URLs | 7 | fail | Outgoing hreflang annotations point to robots.txt-disallowed URLs (requires --crawl) |
 | `crawl-hreflang-disallowed-target` | Hreflang Points at a Robots-Blocked Page | 7 | fail | Other pages point hreflang at this robots.txt-disallowed page (requires --crawl) |
-| `crawl-hreflang-incoming-conflict` | Conflicting Incoming Hreflang Annotations | 7 | fail | Other crawled pages annotate this URL with different hreflang codes (requires --crawl) |
+| `crawl-hreflang-incoming-conflict` | Conflicting Incoming Hreflang Annotations | 7 | fail | Other crawled pages annotate this URL with hreflang codes of different languages; several regions of one language pass (requires --crawl) |
 | `crawl-hreflang-reciprocity` | Hreflang Reciprocity | 6 | warn | Crawled hreflang targets do not annotate this page in return (requires --crawl) |
-| `crawl-isolated-url` | Isolated URL | 8 | fail | URL reachable only via canonicals, redirects, the sitemap, noindex,follow paths, or other isolated URLs (requires --crawl) |
-| `crawl-canonical-form-drift` | Canonical Form Drift | 6 | warn | Canonicals agree on www, scheme, and trailing slash (requires --crawl) |
-| `crawl-sitemap-date-drift` | Sitemap Date Drift | 4 | warn | Sitemap lastmod and schema dateModified fall on the same day |
+| `crawl-hreflang-target-canonicalized` | Hreflang Targets Are Canonical | 5 (advisory) | warn | A crawled hreflang target names a different URL as its canonical (requires --crawl) |
+| `crawl-isolated-url` | Isolated URL | 8 | fail | URL reachable only via canonicals, redirects, hreflang or rel=next/prev annotations, the sitemap, noindex,follow paths, or other isolated URLs (requires --crawl) |
+| `crawl-canonical-form-drift` | Canonical Form Drift | 6 | warn | Canonicals agree on www and scheme, and on the trailing slash of one address (requires --crawl) |
+| `crawl-sitemap-date-drift` | Sitemap Date Drift | 4 | warn | Sitemap lastmod and schema dateModified fall on the same day, local or UTC |
 | `crawl-pdf-size` | Linked PDF Size | 3 | warn | Linked PDF files are at most 10 MB; a missing Content-Length is skipped |
 
 #### crawl-schema-noindex-conflict
 - **Fix:** Remove noindex to allow rich results, or remove schema if the page should stay hidden.
 
 #### crawl-pagination-canonical
+- **What it checks:** Page 2 and later of a series. Fails when the canonical names the first page (`/blog/page/3` to `/blog`), warns when it names another page of the series, or when the page is one of a filtered list and the canonical names the list without the filter (`/shop?color=red&page=2` to `/shop`, `details.droppedParameters`). A page is paginated when one of these holds, and every rule that asks reads the same definition: the URL says so (`?page=N`, `?p=N`, `?pg=N`, `?offset=N`, `?start=N`, `?paged=N`, or `/page/N` and its translations, such as `/sayfa/N`, `/seite/N` and `/pagina/N`); the page has a `rel="next"` or `rel="prev"` tag; or the URL ends in a bare number and the page confirms that it counts pages, because its canonical is the same path without the number (`/blog/3` to `/blog`) or a next/prev tag names that path or the same path with another number. A bare number alone proves nothing: `/product/6` and `/blog/2024` are not paginated. Nor is `/t/topic/107/2` with the canonical `/t/topic/107`: when the path before the number ends in a number too, only a next/prev tag or a page parameter makes it a page of a series
 - **Fix:** Each paginated page should have its own self-referencing canonical. Never canonicalize all to page 1.
 
 #### crawl-sitemap-domain
-- **What it checks:** The page URLs the sitemap lists, read through any sitemap index, against the audited host; the www and non-www forms both count. More than 10% on another host fails, fewer warns. A sitemap that cannot be found or lists no URLs also warns
-- **Fix:** Remove cross-domain URLs from the sitemap. Every URL must be on the audited host, with or without `www.`.
+- **What it checks:** The page URLs the sitemap lists, read through any sitemap index, against the audited host; the www and non-www forms both count. More than 10% on another host fails, fewer warns. A sitemap that lists no URLs also warns. A sitemap that lists `http://` addresses of a site served on https warns here, once (`details.httpCount`, `httpUrls`): the checks that compare the sitemap with the crawled pages read `http://` and `https://` of one host as one address, on the default ports only. The crawl asks for such a page once, at the `https://` address. A sitemap that lists the other form of the site's host (`example.com` for a site on `www.example.com`, or the other way round) warns here once too, when a listed address redirects to the site's host (`details.otherHostFormCount`, `otherHostFormUrls`), and those checks read the two hosts as one. When both hosts serve the pages, `technical-www-redirect` reports it
+- **Fix:** Remove cross-domain URLs from the sitemap. Every URL must be on the host the site is served on, not on the `www.` or bare form that redirects to it, and under the scheme the site is served on.
 
 #### crawl-noindex-in-sitemap
-- **What it checks:** Applies only to a page with noindex (the `robots` or `googlebot` meta tag, or X-Robots-Tag). It fetches `/sitemap.xml`, falling back to the first `Sitemap:` line in robots.txt, and reads at most the first 3 sitemaps of an index. Fails when the page is listed; warns when no sitemap could be fetched
+- **What it checks:** Applies only to a page with noindex, read as Google reads it: any `robots` or `googlebot` meta tag, or an X-Robots-Tag that names no crawler or `googlebot`; `none` counts. `core-canonical-to-noindex`, `crawl-pagination-noindex`, `crawl-schema-noindex-conflict`, `crawl-indexability-conflict` and `i18n-hreflang-to-noindex` read it the same way. It reads the sitemap robots.txt names, or `/sitemap.xml` when it names none or that one is not there, and at most the first 3 sitemaps of an index. Fails when the page is listed; not measured when there is no sitemap, or none of its files could be read. In a crawl it also reads the sitemap URLs the crawl did not reach but checked (`check_sitemap_urls`): their page was never downloaded, so only the first response's `X-Robots-Tag` counts, when the answer was a 2xx and the header says `noindex` or `none` for every crawler or for `googlebot`. Such a URL has no page of its own, so it fails the rule on every page of the crawl, with the URLs in `details.sitemapOnly`. When the time limit, or a host the crawl gave up on, stopped those checks short and nothing failed, the rule is not measured (`could-not-verify`); with the checks off, each page is judged alone
 - **Fix:** Either remove the page from the sitemap or remove the noindex directive.
 
 #### crawl-indexability-conflict
@@ -734,45 +894,53 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** To keep a page out of the index, let crawlers fetch it and serve noindex; a robots.txt Disallow by itself still warns.
 
 #### crawl-canonical-redirect
+- **What it checks:** Follows the canonical URL hop by hop, up to six. Each hop is asked with HEAD, and again with GET when HEAD gets an error or no answer, so a server that refuses HEAD is not failed for it. A page without a canonical is not measured here (`core-canonical-present` reports it).
 - **Fix:** Update canonical to point directly to the final destination URL. Avoid redirect chains.
 
 #### crawl-sitemap-url-limit / crawl-sitemap-size-limit
-- **What it checks:** Each sitemap file on its own. Behind a sitemap index, every listed sitemap that was fetched is judged (at most 10 are fetched) and the index file itself is not. Each rule judges the largest file: `crawl-sitemap-url-limit` warns above 40,000 URLs and fails above 50,000; `crawl-sitemap-size-limit` warns above 40 MB and fails above 50 MB, measured uncompressed. Both report not measured when the sitemap is an index and none of its sitemaps could be fetched
+- **What it checks:** Each sitemap file on its own. Behind a sitemap index, every listed sitemap that was fetched is judged (at most 10 are fetched) and the index file itself is not. Each rule judges the largest file: `crawl-sitemap-url-limit` warns above 40,000 URLs and fails above 50,000; `crawl-sitemap-size-limit` warns above 40 MB and fails above 50 MB, measured uncompressed. Both report not measured when the sitemap is an index and none of its sitemaps could be fetched, or when the file is no sitemap
 - **Fix:** Split large sitemaps into a sitemap index with multiple smaller sitemaps.
 
 #### crawl-sitemap-duplicate-urls
+- **What it checks:** Entries that differ only in a trailing slash or in the case of their escapes (`%c3`, `%C3`) are duplicates too. `duplicates` names them as the file has them, and `otherForms` the earlier spelling.
 - **Fix:** Remove duplicate entries from sitemap. Each URL should appear once.
 
 #### crawl-sitemap-orphan-urls
+- **What it checks:** Every sitemap URL against the links of the crawled pages. When more than a tenth of the pages the crawl found were left unread (a page limit, a time limit), it lists the URLs no page read so far links to as an advisory warning, which does not count against the score; links to files and to pages robots.txt blocks do not count as unread.
 - **Fix:** Add internal links to sitemap-only URLs, or remove them from the sitemap.
 
 #### crawl-blocked-resources
+- **What it checks:** The Disallow rules Googlebot and Bingbot obey, one answer for the site. A rule for the file type (`/*.css$`) warns; one for files by name (`/assets/chat*.js`) is not such a rule. A rule for a directory that usually holds CSS or JS (`/wp-includes/`) is advisory, since the rule does not look whether a page loads a file from there; `js-blocked-resources` names the scripts a page does load.
 - **Fix:** Unblock CSS and JS in robots.txt so search engines can render pages correctly.
 
 #### crawl-blocked-images
-- **What it checks:** Same-origin image URLs matched against robots.txt with the RFC 9309 matcher; a disallowed image cannot be crawled, so it will not appear in image search. Not measured when robots.txt was not fetched.
+- **What it checks:** Same-origin image URLs matched against robots.txt with the RFC 9309 matcher, as `Googlebot-Image` reads it: its own group, else Googlebot's, else `*`; a disallowed image cannot be crawled, so it will not appear in image search. Each URL is counted once, however often the page shows it. Not measured when robots.txt was not fetched.
 - **Fix:** Remove the disallow covering the image paths, or move images to an allowed path.
 
 #### crawl-sitemap-in-robotstxt
 - **Fix:** Add `Sitemap: https://example.com/sitemap.xml` to robots.txt.
 
+#### crawl-sitemap-hreflang
+- **What it checks:** The `<xhtml:link rel="alternate" hreflang>` children of the audited page's own `<url>` entry (the entry of the URL that served the page, else of the one asked for), the sitemap form of hreflang. Each alternate warns when its code is not an hreflang code or its region is not a country code (as `i18n-hreflang-region` reads it), when its href is not a full URL, when it has no `<url>` entry of its own in the sitemap, when that entry does not list this page back, or when robots.txt disallows it as Googlebot reads the run's reading (not judged on a staging audit). A sitemap read only in part leaves missing entries uncounted rather than flagged, and so does an alternate on another origin, which that site's own sitemap lists (`otherOriginNotListed`). Not measured when the sitemap was not read, the page is not in it, or its entry has no alternates. Only this rule reads sitemap alternates; the scored hreflang rules read the HTML. Advisory
+- **Fix:** Give every alternate its own `<url>` entry listing the same set, itself included, with full URLs and valid codes
+
 #### crawl-pagination-broken / crawl-pagination-loop / crawl-pagination-sequence
 - **Fix:** Ensure pagination links are valid, non-circular, and sequential.
 
 #### crawl-pagination-noindex / crawl-pagination-orphaned
-- **What it checks:** `crawl-pagination-noindex` warns when a page with a `rel="next"` or `rel="prev"` tag carries noindex. `crawl-pagination-orphaned` warns when the URL matches a pagination pattern (`?page=N`, `?p=N`, `?pg=N`, `?offset=N`, `?start=N`, `?paged=N`, `/page/N`) but the page has neither tag
+- **What it checks:** `crawl-pagination-noindex` warns when a page with a `rel="next"` or `rel="prev"` tag carries noindex. `crawl-pagination-orphaned` warns when a paginated page, as `crawl-pagination-canonical` defines it, has neither tag
 - **Fix:** Allow paginated pages to be indexed, and declare the series with `<link rel="next">` and `<link rel="prev">`.
 
 #### crawl-pagination-isolated
-- **What it checks:** A paginated URL (pattern like `?page=N` or `/page/N`, or self-declared rel="next"/"prev") that no internal anchor link points to. Crawl mode only; pages the crawler reached by following anchors necessarily have an inbound link, so this fires for paginated URLs discovered another way
+- **What it checks:** A paginated page, as `crawl-pagination-canonical` defines it (`?page=N`, `/page/N`, or self-declared rel="next"/"prev"), that no internal anchor link points to. Crawl mode only. The crawl follows same-host rel="next"/"prev" targets within `max_pages` (after the pages found by links at the same depth), so a series reachable only through those tags is crawled and reported here; details give `paginationTargets`, how many such targets the crawl found and how many it fetched
 - **Fix:** Link to the pagination series from ordinary anchors (e.g. a pager in the body), not only rel="next"/"prev" tags
 
 #### crawl-sitemap-non-200
-- **What it checks:** Every sitemap URL cross-referenced against the status code recorded during the crawl. 4xx and 5xx fail outright; 3xx and timed-out URLs warn. Sitemap URLs the crawl never reached carry no reading (crawl-sitemap-orphan-urls covers that gap)
+- **What it checks:** Every sitemap URL, read from the first response of that exact URL: the crawl's own fetch, or the status check a crawl makes of sitemap URLs it did not reach (`check_sitemap_urls`, on by default: up to 500 or `max_pages`, on the crawl's origin, allowed by its URL patterns and robots.txt, one URL from each child sitemap in turn), or what a check of a link to it learned in the same run. A URL listed with `http://` on a site crawled over https is read at its `https://` address, and the message says so (`readUnderCrawlScheme`); what the `http://` address itself answers is not asked. The same goes for an address on the `www.` or bare form of the site's host. 4xx and 5xx fail outright; 3xx and timed-out URLs warn. A check that got no answer is counted as not verified, never as broken. A URL neither crawled nor checked carries no reading (crawl-sitemap-orphan-urls still reports it as an orphan). When the time limit, or a host the crawl gave up on after repeated failures, stopped the checks short of the cap and none found an error, the rule is not measured (`could-not-verify`), and the message says which; with the checks off and no listed URL crawled, it is not measured (`not-requested`); when no listed URL is one the crawl would request (another origin, or kept out by its URL patterns or robots.txt), it is not measured (`not-applicable`). Details break the checks down per child sitemap and name sitemaps that could not be read
 - **Fix:** Remove dead URLs from the sitemap, and list final destination URLs instead of redirecting ones
 
 #### crawl-sitemap-non-canonical
-- **What it checks:** Sitemap URLs whose canonical link element resolves to a different URL. The sitemap says "index this", the canonical says "index that", and the canonical wins. Sitemap URLs the crawl did not visit are skipped
+- **What it checks:** Sitemap URLs whose canonical link element resolves to a different URL. The sitemap says "index this", the canonical says "index that", and the canonical wins. A sitemap URL the crawl only status-checked is reported when its 2xx answer names another URL as canonical in the HTTP `Link` header; its HTML is not read, so it is otherwise skipped, like URLs the crawl did not visit. A sitemap URL that redirects is `crawl-sitemap-non-200`'s finding and is only counted here (`redirectedCount`); a canonical that redirects back to the listed URL is `crawl-canonical-redirect`'s. A canonical whose address the crawl did not fetch is read from what `crawl-canonical-redirect` asks for; where nothing was asked (that rule is off, or the canonical is in a `Link` header), the finding says to check what the target answers first (`targetsNotAsked`). Not measured when the canonical of no listed URL was read
 - **Fix:** List only canonical (self-referencing) URLs in the sitemap
 
 #### crawl-sitemap-disallowed
@@ -788,15 +956,15 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** Point the canonical at an indexable, crawlable URL, or remove the noindex/Disallow from the target
 
 #### crawl-canonical-chain
-- **What it checks:** The canonical target is itself canonicalized to a different URL (A → B → C). Each hop weakens the signal and the final destination may not be the intended one. Loops are reported by crawl-canonical-loop instead
+- **What it checks:** The canonical target is itself canonicalized to a different URL (A → B → C). Each hop weakens the signal and the final destination may not be the intended one. Loops are reported by crawl-canonical-loop instead. A target that redirects is read at the page it leads to
 - **Fix:** Point the canonical directly at the final destination URL
 
 #### crawl-canonical-loop
-- **What it checks:** Following canonical targets leads back to an already-visited URL (A ↔ B), leaving search engines no final destination
+- **What it checks:** Following canonical targets leads back to an already-visited URL (A ↔ B), leaving search engines no final destination. A redirect is not a canonical: a URL stands for the page it redirects to, so a page whose canonical redirects back to it is no loop (`crawl-canonical-redirect` reports that canonical), while A ↔ B still fails when one of them is named under an old URL that redirects to it
 - **Fix:** Make every page in the loop canonicalize to a single final URL
 
 #### crawl-hreflang-to-noindex / crawl-hreflang-to-disallowed
-- **What it checks:** Outgoing hreflang annotations whose crawled targets are noindex or disallowed by robots.txt. The annotation asks for the target to be served while the target cannot be indexed or fetched, so the localized cluster can break down. Targets the crawl never visited are skipped; when none were crawled the rule is not measured
+- **What it checks:** Outgoing hreflang annotations whose crawled targets are noindex or disallowed by robots.txt. The annotation asks for the target to be served while the target cannot be indexed or fetched, so the localized cluster can break down. The crawl follows same-host hreflang targets within `max_pages`, after the pages found by links at the same depth. Targets the crawl never visited are skipped (`crawl-hreflang-to-noindex` gives `targetsCrawled` of `hreflangCount`); when none were crawled the rule is not measured
 - **Fix:** Remove noindex/Disallow from the hreflang targets, or drop the annotations pointing at them
 
 #### crawl-hreflang-disallowed-target
@@ -804,15 +972,19 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** Remove the robots.txt Disallow for this URL, or remove the hreflang annotations pointing at it
 
 #### crawl-hreflang-incoming-conflict
-- **What it checks:** The incoming side of hreflang conflicts: annotations from OTHER crawled pages that target this URL must agree on a single language/region code. The page's own annotations are excluded (i18n-hreflang-conflicting's job). x-default never conflicts, because it is a fallback, not a language claim
+- **What it checks:** The incoming side of hreflang conflicts: annotations from OTHER crawled pages that target this URL must agree on a single language/region code. The page's own annotations are excluded (i18n-hreflang-conflicting's job), also when the crawl read them again under a URL that redirects to the page. x-default never conflicts, because it is a fallback, not a language claim
 - **Fix:** Make every page in the hreflang cluster annotate each member URL with the same single language/region code
 
 #### crawl-hreflang-reciprocity
-- **What it checks:** Every crawled hreflang target of this page annotates this page in return (return tags), because annotations are only honoured when mutual. Warns rather than fails, since missing return tags are usually a template gap. Targets the crawl never visited are skipped; when none were crawled the rule is not measured
-- **Fix:** Add reciprocal hreflang annotations on the target pages pointing back at this URL
+- **What it checks:** Every crawled hreflang target of this page annotates this page in return (return tags), because annotations are only honoured when mutual. Warns rather than fails, since missing return tags are usually a template gap. Targets the crawl never visited are skipped, and details give `targetsCrawled` of `hreflangCount`; when none were crawled the rule is not measured. When the target and this page both name one other address for this page's language, the message and `namesInstead` give it: the set has the wrong address, not a missing tag. A page whose canonical names another address (`/a?ref=1` with the canonical `/a`) is not compared (`not-compared`) when the targets annotate that canonical; targets that annotate neither still warn
+- **Fix:** Add reciprocal hreflang annotations on the target pages pointing back at this URL, or use the address this page is served at in the whole set
+
+#### crawl-hreflang-target-canonicalized
+- **What it checks:** Each hreflang target of this page, other than the page itself (under the URL it was asked for or the one that served it), against the canonical the crawl recorded for the target. A target whose page names a different URL as canonical warns, since the annotation then points at a URL Google folds into another one; the message names the first. Targets with no canonical, or a self-canonical, pass. A target the crawl saw redirect to another page is left to `i18n-hreflang-to-redirect` (`redirecting` in the details), and one that answered 4xx or 5xx or redirected in a loop to `i18n-hreflang-to-broken` and `i18n-hreflang-to-redirect` (`failed`). Targets the crawl could not read are counted by why, from the run's robots.txt reading as `crawl-hreflang-to-disallowed` judges them: `robotsBlocked`, `otherOrigin` (another site's), or `notCrawled` (not fetched, or no answer). When none could be read the rule is not measured: not applicable when every target redirects, failed or is disallowed, since other rules report those, otherwise could not verify. The page's own self-annotation is left to `i18n-hreflang-to-non-canonical`. Advisory, crawl mode only
+- **Fix:** Point each annotation at the URL its page names as canonical
 
 #### crawl-isolated-url
-- **What it checks:** How the crawl discovered this URL (internal link, canonical tag, redirect, XML sitemap, or the crawl entry point). Fails when no anchor link points to it (found only via a canonical, a redirect or the sitemap), when every linking page is noindex,follow, or when every linker is itself isolated (one propagation pass). The crawl entry point always passes. Crawl mode only
+- **What it checks:** How the crawl discovered this URL (internal link, canonical tag, redirect, hreflang annotation, rel=next/prev link, XML sitemap, or the crawl entry point). Fails when no anchor link points to it (found only via a canonical, a redirect, an hreflang annotation, a rel=next/prev link or the sitemap), when the only page that links to it is the page itself, when every linking page is noindex,follow, or when every linker is itself isolated (one propagation pass). The crawl entry point always passes. Crawl mode only
 - **Fix:** Link to the page from ordinary anchors on relevant, indexable pages; do not rely on canonicals, redirects or the sitemap for discovery
 
 #### crawl-pdf-size
@@ -822,7 +994,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 
 <a id="schema"></a>
 
-### Structured Data (19 rules)
+### Structured Data (21 rules)
 
 Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 
@@ -831,22 +1003,27 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 | `schema-present` | Structured Data Present | 25 | warn/fail | Fails with no JSON-LD, microdata, or RDFa (`typeof`); warns with microdata or RDFa only. Open Graph `property=` tags do not count |
 | `schema-valid` | Structured Data Valid JSON | 25 | warn/fail | Each JSON-LD script parses as JSON: some invalid warns, all invalid fails. Not measured without JSON-LD |
 | `schema-type` | Structured Data Type Present | 25 | warn/fail | Each JSON-LD script declares @type: some missing warns, none fails. Not measured without JSON-LD |
-| `schema-required-fields` | Structured Data Required Fields | 25 | warn/fail | Required and recommended properties for common @types: a missing required one fails, a missing recommended one warns. Not measured without JSON-LD |
-| `schema-article` | Article Schema | 12 | warn/fail | Validates Article/BlogPosting |
+| `schema-required-fields` | Structured Data Required Fields | 25 | warn/fail | Required properties of Recipe, Event, Course, JobPosting, HowTo, Person, SoftwareApplication, WebApplication and MobileApplication; other types have rules of their own or no requirement. Not measured when the page has none of them |
+| `schema-article` | Article Schema | 12 | warn | Article markup has a headline, an author, dates and an image; Google recommends them and requires none |
+| `schema-article-missing` | Article Without Article Schema | 4 (advisory) | warn | A blog post, news article, customer story or guide carries Article markup, in any language its English address names; not measured on other pages, developer documentation among them |
 | `schema-breadcrumb` | Breadcrumb Schema | 8 | warn | Pages other than the homepage have a BreadcrumbList in JSON-LD, RDFa, or microdata with at least 2 items |
 | `schema-faq` | FAQ Schema | 8 | fail | Validates FAQPage structure |
 | `schema-local-business` | LocalBusiness Schema | 10 | warn/fail | Validates LocalBusiness for local SEO |
-| `schema-organization` | Organization Schema | 8 | warn | Validates Organization schema |
+| `schema-organization` | Organization Schema | 8 | warn | Every Organization is named; the homepage's also has a URL and a logo |
 | `schema-product` | Product Schema | 12 | warn/fail | Validates Product for e-commerce |
 | `schema-review` | Review Schema | 10 | warn/fail | Validates Review/AggregateRating |
 | `schema-video` | Video Schema | 10 | warn/fail | Validates VideoObject |
-| `schema-website-search` | WebSite Search Schema | 8 | warn | Checks sitelinks searchbox eligibility |
-| `schema-entity-id` | Schema Entity @id | 8 | warn | Organization, WebSite, Person, and Business entities use an absolute @id |
+| `schema-website-search` | WebSite Schema | 8 | warn | The homepage has WebSite markup with the name and URL Google uses for the site name |
+| `schema-entity-id` | Schema Entity @id | 8 (advisory) | warn | Organization, WebSite, Person, and Business entities use an absolute @id; a review's author or a company's founder needs none |
 | `schema-rating-scope` | AggregateRating Scope | 8 | warn | AggregateRating is not on a legal or account URL, and ratingValue is visible |
-| `schema-entity-conflict` | Schema Entity Conflicts | 6 | warn | One absolute @id does not carry two logos or two phone numbers (requires --crawl) |
+| `schema-entity-conflict` | Schema Entity Conflicts | 6 | warn | One absolute @id does not carry two logos on pages of one language, or two phone numbers (requires --crawl) |
 | `schema-entity-dangling` | Dangling Schema References | 6 | warn | Absolute @id references (publisher, author, isPartOf, about, brand, and others) are declared somewhere in the crawl (requires --crawl) |
 | `schema-entity-type-drift` | Schema Type Drift | 5 | warn | One absolute @id keeps the same @type across the crawl (requires --crawl) |
 | `schema-entity-split` | Split Schema Identity | 6 | warn | One organization or person name is not published under two absolute @ids (requires --crawl) |
+| `schema-main-entity-page` | mainEntityOfPage Address | 3 | warn | mainEntityOfPage in JSON-LD names this page or its canonical. Advisory |
+
+#### Which markup these rules read
+- `schema-article`, `schema-faq`, `schema-local-business`, `schema-organization`, `schema-product`, `schema-review`, `schema-video`, `schema-website-search` and `schema-rating-scope` read a type from JSON-LD, or, when the page's JSON-LD has none of it, from its microdata and RDFa. `schema-breadcrumb` and `schema-present` read all three. `schema-valid`, `schema-type`, `schema-required-fields` and the `schema-entity-*` rules read JSON-LD only.
 
 #### schema-present
 - **Fix:** Add `<script type="application/ld+json">` with appropriate schema for the page type.
@@ -856,36 +1033,51 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 
 #### schema-type / schema-required-fields
 - **Fix:** Include `@type` and all required properties for the chosen schema type.
+- **Apps:** SoftwareApplication, WebApplication and MobileApplication need `name`, `offers`, and one of `aggregateRating` or `review` ([Google's software app page](https://developers.google.com/search/docs/appearance/structured-data/software-app)). A missing `name` or `offers` fails; only the rating or review missing warns, and the message says that the app is not eligible for the rich result without one. Mark up a rating only when it is real and visitors can see it on the page. An app nobody has rated yet should leave it out, and gets no rich result until then. The price inside `offers` is not checked.
+- **Nested nodes:** A node inside another (`mainEntity`) is held to its type when it describes its thing. What a page is `about` is held to it only when it has the page's own name: a guide to connecting with an app has no price or rating of that app to give. One with only a name, a URL and an image points at something described elsewhere, and the subject of a review is not checked. JSON-LD that does not parse is `schema-valid`'s finding alone.
 
 #### schema-article
-- **Required (missing fails):** headline, author, datePublished. **Recommended (missing warns):** image, publisher, dateModified, description, mainEntityOfPage. An `author` given as a plain string instead of a Person or Organization warns.
+- **Required (missing fails):** headline. **Recommended (missing warns):** author, datePublished, dateModified, image, the properties Google lists. An `author` given as a plain string instead of a Person or Organization warns.
+- **Whose articles:** The page's own. An entry of a list, a translation (`workTranslation`, `translationOfWork`) or a bare `@id` that names an article of another page is not judged.
 
 #### schema-breadcrumb
-- **Fix:** Add BreadcrumbList with at least 2 itemListElement items on non-homepage pages.
+- **What it checks:** Pages two or more levels below the homepage, or below a language's front page such as `/de` or `/gb/en/` when the page's `lang` names that language: `/de/preise` is as close to it as `/pricing` is to `/`.
+- **Fix:** Add BreadcrumbList with at least 2 itemListElement items.
 
 #### schema-faq
+- **What it accepts:** A list in `mainEntity`, or one Question without a list.
 - **Fix:** Each Question in mainEntity needs `name` and `acceptedAnswer` with `text`.
 
 #### schema-local-business
-- **Fix:** Include name, address (as PostalAddress), telephone, geo coordinates.
+- **What it checks:** LocalBusiness and all its schema.org subtypes (Restaurant, Hotel, FurnitureStore). A business that is only named, such as an offer's seller, is not judged.
+- **Fix:** Include name, address (as PostalAddress), telephone, openingHoursSpecification, geo coordinates.
 
 #### schema-organization
-- **Fix:** Include name, logo URL, sameAs array with social media profile URLs.
+- **Warn:** The message names the property that holds the Organization without a name ("Organization in parentOrganization missing: name") where it stands inside another node.
+- **Fix:** Give each Organization a `name` (or `legalName`), and the homepage's a `url` and an absolute `logo` URL.
 
 #### schema-product
-- **Fix:** Include offers with price, priceCurrency, and availability.
+- **What it checks:** A name and one of offers, review and aggregateRating (Google, "Product snippet"); an offer without an image warns, since a merchant listing needs one. A ProductGroup needs a name, and its variants the rest. A product that is only named (itemReviewed, isRelatedTo) is not judged.
+- **Fix:** Include name, image and offers with price and priceCurrency (`lowPrice` and priceCurrency on an AggregateOffer). Missing sku, gtin, brand or reviews are listed in the details and do not warn.
 
 #### schema-review
-- **Fix:** Include itemReviewed, author, and reviewRating with ratingValue.
+- **Warn:** A `ratingValue` outside `worstRating` to `bestRating` (1 to 5 where the markup gives none), or written with a decimal comma. "60%" and "6/10" carry their own scale.
+- **Fix:** Include author, and reviewRating with ratingValue. A review that stands alone also needs itemReviewed; one inside the thing it reviews does not.
 
 #### schema-video
+- **What it checks:** Besides the required fields, `contentUrl` or `embedUrl`; a `contentUrl` that is the page's own address warns, and so does an `embedUrl` that is a YouTube watch page (`youtu.be/…`, `youtube.com/watch`) and not its player (`youtube.com/embed/…`).
 - **Fix:** Include name, thumbnailUrl, uploadDate. Use ISO 8601 for duration (PT1M30S).
 
 #### schema-website-search
-- **Fix:** Add WebSite schema with SearchAction and target containing `{search_term_string}`.
+- **What it checks:** The homepage only, where Google reads the site name shown in results. A SearchAction is not asked for: Google retired the sitelinks search box in November 2024.
+- **Fix:** Add WebSite schema with `name` and `url` to the homepage.
 
 #### schema-entity-split
-- **Warn:** The same organization or person name is published under two or more absolute `@id`s. Needs a crawl of at least two pages. Relative `@id`s are ignored.
+- **Warn:** The same organization or person name is published under two or more absolute `@id`s. Needs a crawl of at least two pages. Relative `@id`s are ignored. Names are compared by their letters and numbers, in any script, without regard to case.
+
+#### schema-main-entity-page
+- **What it checks:** The address in `mainEntityOfPage` (a URL, or a node with an `@id` or `url`) against this page's address and its canonical. Scheme, `www.`, a trailing slash, the query and the fragment are left out. Not judged: a page whose items name several pages, an item about another page that this page links to, and an address on another site. Advisory
+- **Fix:** Write the page's own canonical address, language folder included
 
 ---
 
@@ -898,54 +1090,57 @@ Analyzes text quality, readability, headings, and duplicate content.
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
 | `content-word-count` | Word Count | 4 | warn/fail | Checks content length for thin content |
-| `content-reading-level` | Reading Level | 3 | warn | Analyzes readability using Flesch-Kincaid |
+| `content-reading-level` | Reading Level | 3 | warn | Analyzes readability using Flesch-Kincaid; reads sentences only, and is not measured on lists of pages, labels and tables |
 | `content-keyword-stuffing` | Keyword Stuffing | 5 | warn | Detects excessive keyword repetition |
-| `content-article-links` | Article Link Density | 4 | warn | Checks link-to-content ratio |
-| `content-broken-html` | Broken HTML | 4 | warn/fail | Detects malformed HTML structure |
-| `content-meta-in-body` | Meta Tags in Body | 8 | fail | Meta tags incorrectly placed in body |
+| `content-article-links` | Article Link Density | 4 | warn | Checks an article's link-to-content ratio; code and program output in a `<pre>` is not counted as text; other pages only record it |
+| `content-broken-html` | Broken HTML | 4 | warn/fail | Block elements inside inline ones, images with no source (one a script binds, such as `:src` or `ng-src`, has one), and elements HTML removed |
+| `content-meta-in-body` | Meta Tags in Body | 8 | warn/fail | `<meta>`, `<title>` and icon links written in `<body>`; warns when every one repeats what `<head>` already has; share tags and canonicals are left to the rules that score them |
 | `content-mime-type` | MIME Type Validation | 5 | warn/fail | Validates Content-Type header |
-| `content-duplicate-description` | Duplicate Description | 5 | warn/fail | Duplicate or under-50-character meta descriptions warn (requires --crawl); a missing description fails in any audit |
-| `content-heading-hierarchy` | Heading Hierarchy | 1 | warn/fail | Checks H1-H6 hierarchy sequence |
-| `content-heading-length` | Heading Content Length | 1 | warn | Validates heading text length |
+| `content-duplicate-description` | Duplicate Description | 5 | warn/fail | A meta description another crawled page also uses warns (requires --crawl); a missing description fails in any audit; length is not judged |
+| `content-heading-hierarchy` | Heading Hierarchy | 1 (advisory) | warn/fail | Checks H1-H6 hierarchy sequence |
+| `content-heading-length` | Heading Content Length | 1 | warn | Headings over 70 characters |
 | `content-heading-unique` | Unique Heading Content | 1 | warn | Checks for duplicate heading text on page |
-| `content-text-html-ratio` | Text to HTML Ratio | 7 | warn/fail | Checks text to HTML code ratio |
-| `content-title-same-as-h1` | Title Same as H1 | 6 | warn | Detects identical title and H1 |
+| `content-text-html-ratio` | Text to HTML Ratio | 7 (advisory) | warn/fail | Checks text to HTML code ratio |
+| `content-title-same-as-h1` | Title Same as H1 | 6 (advisory) | warn | Detects identical title and H1 |
 | `content-title-pixel-width` | Title Pixel Width | 7 | warn/fail | Checks title fits SERP pixel limit |
 | `content-description-pixel-width` | Description Pixel Width | 6 | warn/fail | Checks description fits SERP pixel limit |
 | `content-duplicate-exact` | Exact Duplicate Content | 8 | fail | Detects pages with identical visible text (requires --crawl) |
-| `content-duplicate-near` | Near-Duplicate Content | 7 | warn/fail | Detects pages with very similar main content (requires --crawl) |
+| `content-duplicate-near` | Near-Duplicate Content | 7 | warn/fail | Detects pages with very similar main content; the options of a select are not compared (requires --crawl) |
 | `content-title-same-as-description` | Title Same as Meta Description | 4 | warn | Detects identical title tag and meta description text |
 | `content-duplicate-h1` | Duplicate H1 Across Pages | 5 | warn | Detects pages whose H1 text is identical to another crawled page (requires --crawl) |
 | `content-mojibake` | Mojibake In Visible Text | 8 | fail | Visible text contains UTF-8 decoded as Latin-1 or Windows-1252 |
 | `content-unrendered-markup` | Unrendered Markup | 6 | warn | Literal Markdown such as **bold** outside code and pre |
-| `content-placeholder-text` | Placeholder Text | 8 | warn/fail | Unrendered template syntax or TODO/FIXME notes in visible text |
+| `content-placeholder-text` | Placeholder Text | 8 | warn/fail | Unrendered template syntax or TODO/FIXME notes in visible text. A template under `v-cloak` or `ng-cloak` is read after rendering |
 | `content-stale-copyright` | Stale Copyright Year | 2 | warn | Footer copyright year is behind the current year |
 | `content-date-agreement` | Date Agreement | 5 | warn | datePublished, time datetime, and a year in the URL disagree |
-| `content-hidden-text` | Hidden Text | 6 | warn | Long text hidden with an inline style, excluding nav, dialogs, and sr-only |
+| `content-hidden-text` | Hidden Text | 6 | warn | Long text hidden with an inline style, excluding nav, dialogs, popovers, and sr-only |
 | `content-thin-vs-site` | Thin Versus Site Norm | 4 | warn | A page is not far shorter than the median page of the same kind (requires --crawl) |
 | `content-title-pattern` | Title Template | 3 | warn | The title keeps the suffix most of the site uses (requires --crawl) |
 
 #### content-word-count
-- **Pass:** >= 300 words. **Warn:** 100-299 (thin). **Fail:** < 100 (extremely thin).
+- **Pass:** >= 300 words. **Warn:** 100-299 (thin). **Fail:** < 100 (extremely thin). A visitor's own page (basket, sign-in, lost password, favourites) with less than 300 is not measured, and neither is the empty shell of an application that was not rendered. A menu of all pages inside `<main>`, before the title, and the content of a `<template>` are not counted. Words of scripts without spaces, such as Chinese, are found by the segmenter of the runtime.
 - **Fix:** Expand content to 300+ words; 500+ for standard pages, 1000+ for articles.
 
 #### content-reading-level
 - **Optimal:** 60-70 Flesch-Kincaid (8th grade level, accessible to general audience).
-- **English only:** the formula and its syllable counter are English. A page that declares another language, or whose words are mostly not ASCII, is reported as not measured.
-- **Fix:** Use shorter sentences, simpler vocabulary, bullet points.
+- **What it reads:** the main content. Where text runs on for more than 35 words between full stops (menus, tables, card grids), or on a page of under 150 words, only paragraphs written as sentences are read; with fewer than 100 such words, or when they are less than half of a page that runs on, it is not measured.
+- **English only:** the formula and its syllable counter are English. A page that declares another language, or whose words are not nearly all ASCII, is reported as not measured, and the message says which of the two it was.
+- **Fix:** Under 50, use shorter sentences, simpler vocabulary, bullet points. Over 80, check that the page says enough; a page that is meant to be easy to read is fine.
 
 #### content-keyword-stuffing
 - **Fix:** Write for the reader and vary the wording rather than repeating one keyword.
+- **Not counted:** tables, dates, and the length printed under a video or post ("52 min"). A word in a list of links to other pages does not count as repeated, and neither do the copies of one hidden explanation that a glossary writes beside each use of a term.
 - **English only:** the stopword list and thresholds are English, so other languages are reported as not measured, the same way as `content-reading-level`.
 
 #### content-heading-hierarchy
-- **Valid:** H1 -> H2 -> H3. **Invalid:** H1 -> H3 (skips H2).
+- **Valid:** H1 -> H2 -> H3. **Invalid:** H1 -> H3 (skips H2). A menu's headings before the H1, and one that is neither drawn nor read out, do not start the page.
 - **Fix:** Use proper heading sequence without skipping levels.
 
 #### content-heading-length
-- **Too short:** under 10 characters. **Too long:** over 70 characters. Either warns; empty headings are not counted. Keep headings meaningful and concise.
+- **Too long:** over 70 characters warns. Parts marked `aria-hidden`, such as the "#" of an anchor link, and the line breaks of the source are not counted. There is no minimum: "FAQ" is a complete heading.
 
 #### content-heading-unique
+- **Not counted twice:** a block written once for narrow screens and once for wide ones, by class names (`hidden md:block`) or by media queries in the page's own `<style>`; a heading hidden from the screen (`sr-only`) whose whole text is `aria-hidden`.
 - **Fix:** Write unique headings for each section. Duplicate headings confuse content structure.
 
 #### content-text-html-ratio
@@ -955,30 +1150,33 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Differentiate the title tag and H1. Title for SERPs, H1 for on-page context.
 
 #### content-title-pixel-width / content-description-pixel-width
+- **Thresholds:** a description over 920px of 14px Arial warns and over 990px fails. Google publishes no limit.
 - **Fix:** Keep title under ~580px and description under ~920px to avoid SERP truncation.
 
 #### content-duplicate-exact / content-duplicate-near
+- **What they check:** Each page a search engine would index against every other. A URL that only redirects is not compared (`Not compared: redirects to …`), so a page is not a duplicate because an old address leads to it. When the crawl met a page only through URLs that redirect to it, one of them stands for the page. Where a page holds code samples (`<pre>`), near-duplicates have to be alike without them too. Pages linked with hreflang are compared as well: the same text in both means one was not translated. Near-duplicates are compared by the first 500 words of the main content; on a longer page the message says so (`comparedWords`).
 - **Fix:** Consolidate duplicate pages with canonical tags or 301 redirects. Rewrite near-duplicate content.
 
 #### content-broken-html
-- **Fix:** Use an HTML validator. Fix duplicate IDs, invalid nesting, empty elements.
+- **What it checks:** A block element directly inside `<span>`, `<em>`, `<strong>`, `<b>`, `<i>` or `<label>`; an `<img>` with no source of any kind; `<center>`, `<font>` and other removed elements; one attribute written twice in a tag, of which a browser drops the second; an address whose closing quote is missing, so that the markup after it is read as part of it. Duplicate ids, empty headings and nameless buttons are the accessibility rules' findings.
+- **Fix:** Use an HTML validator, and start with the nesting errors.
 
 #### content-meta-in-body
-- **What it checks:** `<meta>`, `<title>`, `<link rel="canonical">`, and icon links inside `<body>`. Microdata `<meta itemprop>` and RDFa `<meta property>` inside a `typeof` or `vocab` element are structured data and pass.
-- **Fix:** Move document `<meta>`, `<title>`, and `<link rel="canonical">` tags to `<head>`.
+- **What it checks:** `<meta>` and icon links written in `<body>`; a `<title>` there is `htmlval-title-outside-head`'s finding. Microdata `<meta itemprop>` and RDFa `<meta property>` inside a `typeof` or `vocab` element are structured data and pass. Position is read from the source: tags written in `<head>` after an element that closes it early are noted in `details.afterHeadBreak` and left to `htmlval-invalid-head`. A canonical in `<body>` is `core-canonical-outside-head`'s finding, and an `og:*` or `twitter:*` tag in `<body>` is missing for the share-preview rules (`social-tags-in-body` names it), so neither is counted here.
+- **Fix:** Move document `<meta>` and `<title>` tags to `<head>`.
 
 #### content-mime-type
-- **Fix:** Configure server to send `Content-Type: text/html; charset=utf-8`.
+- **Fix:** Configure server to send `Content-Type: text/html; charset=utf-8`. With no charset in the header or the HTML, `htmlval-missing-charset` scores it alone. A charset name no browser knows warns, and the page is read as UTF-8.
 
 #### content-duplicate-description
-- **Fix:** Write unique, compelling descriptions (120-160 chars) for each page.
+- **Fix:** Write a description for each page that summarizes it and differs from the other pages. No length is required: `core-description-length` notes one over 160 characters as a hint.
 
 #### content-title-same-as-description
 - **What it checks:** The title tag and meta description contain identical text. Title and description serve different purposes in search results; identical text wastes the SERP snippet
 - **Fix:** Write a distinct meta description that expands on the title and encourages clicks from search results
 
 #### content-duplicate-h1
-- **What it checks:** This page's H1 is the exact same text as the H1 of at least one other crawled page. Identical H1s suggest templated or duplicated content. Requires `--crawl`. A missing or empty H1 reports not measured, because the heading rules cover that case
+- **What it checks:** This page's H1 is the exact same text as the H1 of at least one other crawled page. Identical H1s suggest templated or duplicated content. Requires `--crawl`. A missing or empty H1 reports not measured, because the heading rules cover that case. An H1 of invisible characters is an empty one. Pages that name each other in hreflang may share an H1, and two pages in different languages one that is only the site's name
 - **Fix:** Give each page a distinct H1 that describes its specific content
 
 #### content-mojibake
@@ -986,27 +1184,27 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Re-save the source as UTF-8 and serve `charset=utf-8`.
 
 #### content-unrendered-markup
-- **Warn:** Literal Markdown (`**bold**`, `[label](url)`) outside `code` and `pre`.
+- **Warn:** Literal Markdown (`**bold**`, `[label](url)`) outside `code` and `pre`. Blanks to fill in (`___`) and masked names (`A***`) are not Markdown. On a page that names Markdown, marks after "for example" or the like are an example.
 - **Fix:** Render the field to HTML before publishing.
 
 #### content-placeholder-text
-- **Fail:** `{{ }}`, `{% %}`, `<% %>`, or `[object Object]` in visible text. **Warn:** `TODO:` or `FIXME:`.
+- **Fail:** `{{ }}`, `{% %}`, `<% %>`, or `[object Object]` in visible text. **Warn:** `TODO:` or `FIXME:`. Syntax a page shows on purpose passes and is listed in `examples`: its paragraph names merge tags, variables or placeholders, or has "e.g." or "for example" before it, in English, Turkish, German, French, Spanish or Italian. On a documentation page (`docs.` hosts, `/docs/`, `/reference/`) so does a tag inside a full address, `https://example.com/{{app_id}}`.
 - **Fix:** Render the template and remove author notes. Lorem ipsum stays on `htmlval-lorem-ipsum`.
 
 #### content-stale-copyright
-- **Warn:** A copyright year in `footer` or `role=contentinfo` is behind the current year. A range uses its end year. No footer copyright passes.
+- **Warn:** A copyright year in the footer (`<footer>`, `role=contentinfo` or a box named footer) is behind the current year. A range uses its end year. No footer copyright passes.
 
 #### content-date-agreement
-- **Warn:** `datePublished`, a `<time datetime>`, and a `/20xx/` path disagree on the year. `dateModified` is not compared. One source passes.
+- **Warn:** `datePublished`, a `<time datetime>`, and a `/20xx/` path disagree on the year. `dateModified` and a `<time>` marked as an update ("Updated May 25, 2022") are not compared, nor is a `<time>` that goes with a lower heading than the H1, such as the date of a related post. One source passes.
 
 #### content-hidden-text
-- **Warn:** 80 or more characters hidden by an inline style (`display:none`, `visibility:hidden`, `font-size:0`, a large negative `text-indent`, `opacity:0`). Navigation, dialogs, and `sr-only` classes are ignored. Stylesheet-only hiding is not visible to this rule.
+- **Warn:** 80 or more characters hidden by an inline style (`display:none`, `visibility:hidden`, `font-size:0`, a large negative `text-indent`). Text inside a `font-size:0` box that sets a size of its own is in view, and `opacity:0` alone is not counted: it is how a fade-in starts. Navigation, dialogs, tab and accordion panels, text a control on the page opens or an inline script shows or fills by its `id`, text under an `x-show`, `v-show` or `ng-show` whose state another control names, boxes of one kind of which one is in view (a download for each system), the choices of a filter or a form, and `sr-only` classes are ignored. Stylesheet-only hiding is not visible to this rule.
 
 #### content-thin-vs-site
-- **Warn:** The page has fewer than half the median word count of the crawled pages of the same kind (article, product, or other), this page included. With fewer than four pages of that kind it passes. A single-page audit, or a crawl of fewer than four pages, is not measured.
+- **Warn:** The page has fewer than half the median word count of the crawled pages of the same kind (article, product, or other) on its host, this page included, each page counted once whatever URLs redirect to it. When the first folder of its address (`/help/`) has four or more pages of that kind there and a median under that of its host or of the whole crawl, that median is used. The homepage, pages that list other pages, contact, demo, sign-in (`/auth/` too), account, basket, lost-password and legal pages pass. An address under `/docs/` says nothing of a page's kind. Pages of kind other with no such section of their own are unlike each other: one is reported at a quarter of the median or less, and not measured between a quarter and half. With fewer than four pages of that kind on its host, or a median under 100 words, it passes. A single-page audit, or a crawl of fewer than four pages, is not measured.
 
 #### content-title-pattern
-- **Warn:** The title does not end with the suffix used on at least 60% of crawled titles. A title that is exactly the brand passes. Needs at least four pages.
+- **Warn:** The title does not end with the suffix used on at least 60% of crawled titles, each page counted once whatever URLs redirect to it. A title that is exactly the brand passes. Needs at least four pages.
 
 ---
 
@@ -1032,13 +1230,13 @@ Compares the served HTML with the DOM after JavaScript runs, and checks the rend
 | `js-blocked-resources` | Blocked JavaScript Resources | 7 | warn | Same-host scripts disallowed for `User-agent: *` in robots.txt; stylesheets are not checked |
 | `js-ssr-check` | Server-Side Rendering Check | 10 | warn/fail | Checks if server-side rendering is implemented |
 | `js-ajax-crawling-scheme` | AJAX Crawling Scheme | 5 (advisory) | fail | Internal `#!` links or `<meta name="fragment" content="!">`: Google stopped supporting the scheme in 2018 |
-| `js-console-errors` | JavaScript Console Errors | 8 | warn/fail | Uncaught exceptions (fail) and console errors (warn) captured while rendering (requires render; not measured without --cwv) |
-| `js-failed-requests` | Failed Resource Requests | 8 | warn/fail | Subresources that failed to load while rendering; a failed script, stylesheet, document, fetch or XHR fails (requires render; not measured without --cwv) |
-| `js-document-write` | No document.write() | 7 | warn | Inline scripts do not use `document.write()` |
+| `js-console-errors` | JavaScript Console Errors | 8 | warn/fail | Uncaught exceptions (fail) and console errors (warn) captured while rendering; the empty `%c` message Cloudflare's Turnstile writes to detect developer tools is left out. What the page's own Content-Security-Policy stopped is named by host, each once, frames and media first, apart from errors of the page's code (requires render; not measured without --cwv) |
+| `js-failed-requests` | Failed Resource Requests | 8 | warn/fail | Subresources that failed to load while rendering; a failed script, stylesheet, document, fetch or XHR fails, except one to an analytics host, which warns. So does a font, a font host's stylesheet, and a tag of another site's measuring host (a name such as `analytics.example.com`) that the page's own Content-Security-Policy refused, and a file another site's embedded frame asked for, which the message names with the frame's origin. When the site's own address answers a script with a 5xx, the message says that a form or feature may not work. A cancelled request (`net::ERR_ABORTED`) is counted apart and is no failure when it asked for data, when the same address loaded afterwards or when its frame was replaced; a script that never came fails. Also counted apart: `ping` requests, addresses that are not http(s), `/cdn-cgi/rum` and the checks a Cloudflare Turnstile challenge makes, and a script's question to its own site whether the visitor is signed in (`/api/me`, `/auth/session`, `/customer/profile`) that answers 401; a 403, or a 401 for any other address, still fails. In a crawl, a stylesheet, script, image or font of the site's own that answers 404 or 410 on more than half of the rendered pages (five at least) fails on each page that asks for it, as a fault of the whole site; `missingAcrossSite` in the details names it. The listed failures stop at 50; details give the render's full count (requires render; not measured without --cwv) |
+| `js-document-write` | No document.write() | 7 | warn | Inline scripts that run do not use `document.write()`; comments, JSON and templates are not read. A call that loads a second copy of a library only when the script before it did not arrive (`window.jQuery \|\| document.write(…)`) is counted apart in `fallbacks`, unless the render saw that script fail |
 
 #### js-rendered-title / js-rendered-description / js-rendered-h1 / js-rendered-canonical
-- **What it checks:** The title, meta description, H1 and canonical link in the DOM after JavaScript runs. Each rule fails when its element is missing or empty there, so an element injected by JavaScript passes. Not measured without `--cwv`.
-- **Fix:** Output these elements in the server HTML (SSR or static generation) so they are present before and after JavaScript runs.
+- **What it checks:** The title, meta description, H1 and canonical link in the DOM after JavaScript runs. Each rule fails when its element is missing or empty there, so an element injected by JavaScript passes. An element the served HTML did not have either is the finding of `core-title-present`, `core-description-present`, `core-h1-present` or `core-canonical-present`: the rule here is then not measured and names that one. A noindex page needs no canonical. Not measured without `--cwv`.
+- **Fix:** Output these elements in the server HTML (SSR or static generation) so they are present before and after JavaScript runs, and keep scripts from removing them.
 
 #### js-canonical-mismatch / js-noindex-mismatch
 - **What it checks:** The canonical URL, and `noindex` or `nofollow` in `<meta name="robots">`, compared between the served HTML and the rendered DOM. The X-Robots-Tag header is not compared. Not measured without `--cwv`.
@@ -1071,30 +1269,30 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
-| `a11y-aria-labels` | ARIA Labels | 10 | warn/fail | Interactive elements have accessible names |
+| `a11y-aria-labels` | ARIA Labels | 10 | warn/fail | Links and custom widgets have accessible names; an icon's `alt` or `aria-label` counts, and content hidden from assistive technology is skipped. Buttons and fields have rules of their own |
 | `a11y-color-contrast` | Color Contrast | 8 | warn/fail | With `--cwv`, axe-core's measured contrast (serious violations fail). Without, a heuristic check of inline-style colours that warns; not measured when no element has an inline colour |
 | `a11y-focus-visible` | Focus Visible | 8 | warn/fail | Flags CSS that removes or hides the keyboard focus outline |
-| `a11y-form-labels` | Form Labels | 10 | warn/fail | Form inputs have associated labels |
+| `a11y-form-labels` | Form Labels | 10 | warn/fail | Form inputs have associated labels; a field nobody can meet (hidden, or in a template a script has not drawn) is asked for none |
 | `a11y-heading-order` | Heading Order | 8 | warn/fail | Heading levels don't skip |
 | `a11y-landmark-regions` | Landmark Regions | 6 | warn | Page has main, nav, header and footer landmarks; several `<main>` elements or unlabelled `<nav>`s also warn |
-| `a11y-link-text` | Link Text | 8 | warn/fail | Descriptive link text |
-| `a11y-skip-link` | Skip Link | 6 | warn | Skip-to-content link present |
-| `a11y-table-headers` | Table Headers | 6 | warn/fail | Data tables have proper headers |
-| `a11y-touch-targets` | Touch Targets | 6 | warn/fail | With `--cwv`, axe-core's `target-size` on the laid-out page. Without, minimum 44x44px sizing hints in the source |
-| `a11y-video-captions` | Video Captions | 8 | warn/fail | Videos have captions or transcripts |
+| `a11y-link-text` | Link Text | 8 | warn/fail | Generic link text, URLs as link text, and links that hold only invisible characters |
+| `a11y-skip-link` | Skip Link | 6 | warn | One of the first links leads past the navigation to the main content, in any language |
+| `a11y-table-headers` | Table Headers | 6 | warn/fail | Data tables have `<th>` headers, with a `scope` where rows and columns both have them. A table that lays out navigation links is no data table |
+| `a11y-touch-targets` | Touch Targets | 6 | warn/fail | With `--cwv --mobile` (single page), tap targets measured at a phone's width, as with `--cwv --phone-layout` in a crawl. With `--cwv` alone, axe-core's `target-size` on the laid-out page. Without, only a link or button that its own style, or a rule in the page's `<style>`, sizes under 24px warns; otherwise not measured |
+| `a11y-video-captions` | Video Captions | 8 | warn/fail | Videos with sound have captions or a transcript. A muted clip without controls, or one that plays by itself in a loop, passes; an audio player without a transcript warns; an embedded player is not measured |
 | `a11y-zoom-disabled` | Zoom Disabled | 10 | fail | Viewport doesn't disable user zoom |
 | `a11y-axe-names` | Accessible Names (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for names and labels: area alt, role="img", summary, dialog, meter, progressbar, tooltip, treeitem and tab names. Serious or critical fails |
 | `a11y-axe-landmarks` | Landmarks (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for landmarks: content outside landmarks, banner/contentinfo/main nesting and duplicates. Serious or critical fails |
 | `a11y-axe-keyboard` | Keyboard and Focus (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for keyboard and focus: scrollable regions and frames reachable by keyboard, nested interactive controls. Serious or critical fails |
 | `a11y-axe-tables` | Tables (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for tables: empty headers, invalid scope, duplicate captions. Serious or critical fails |
-| `a11y-axe-lists` | Lists (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for definition lists. Serious or critical fails |
-| `a11y-axe-media` | Media and Motion (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for autoplaying audio, blink, marquee. Serious or critical fails |
-| `a11y-axe-frames` | Frames (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for frames: unique titles, testable content. Serious or critical fails |
+| `a11y-axe-lists` | Lists (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for definition lists, and for what stands directly inside a `ul` or `ol`. Serious or critical fails |
+| `a11y-axe-media` | Media and Motion (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for autoplaying audio, blink, marquee. Serious or critical fails; autoplaying audio warns |
+| `a11y-axe-frames` | Frames (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for frames: unique titles, testable content. Serious or critical fails; a title two frames share warns |
 | `a11y-axe-aria` | ARIA Validity (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for ARIA attributes and roles each element allows, required attributes, valid values. Serious or critical fails |
 | `a11y-axe-language` | Document Language (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for a valid lang value on html. Serious or critical fails |
 | `a11y-axe-other` | Other Accessibility (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for every other axe rule no SEOmator rule covers, such as link-in-text-block. Serious or critical fails |
 | `a11y-aria-hidden-focusable` | aria-hidden Not Over Focusable Content | 4 | fail | aria-hidden not on body or wrapping focusable elements |
-| `a11y-aria-valid` | Valid ARIA Roles and Attributes | 5 | fail | ARIA roles exist and aria-* attributes are spelled correctly |
+| `a11y-aria-valid` | Valid ARIA Roles and Attributes | 5 | fail | ARIA roles exist (WAI-ARIA, the DPUB-ARIA `doc-*` roles and the Graphics ARIA `graphics-*` roles) and aria-* attributes are spelled correctly |
 | `a11y-accesskey-unique` | Unique Access Keys | 2 | warn | No accesskey assigned to more than one element |
 | `a11y-duplicate-id` | Unique Element IDs | 4 | warn/fail | No ID reused where ARIA or labels reference it |
 | `a11y-empty-heading` | Headings Contain Content | 5 | fail | No heading element is empty or inaccessible |
@@ -1102,9 +1300,9 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 | `a11y-identical-links-purpose` | Identical Links Same Purpose | 4 | warn | Links sharing text point to the same destination |
 | `a11y-iframe-title` | Frame Titles | 5 | fail | `<iframe>` and `<frame>` elements have a title |
 | `a11y-input-image-alt` | Image Button Alt Text | 4 | fail | `<input type="image">` elements have alt text |
-| `a11y-label-name-mismatch` | Accessible Name Matches Visible Label | 3 | warn | aria-label contains the element visible text |
-| `a11y-button-name` | Button Accessible Name | 6 | warn | Buttons and role=button controls have an accessible name |
-| `a11y-autocomplete` | Autocomplete Tokens | 3 | warn | Email and tel inputs set the matching autocomplete token |
+| `a11y-label-name-mismatch` | Accessible Name Matches Visible Label | 3 | warn | aria-label contains the element visible text; a counter in an element of its own is not part of it |
+| `a11y-button-name` | Button Accessible Name | 6 | warn | Buttons and role=button controls have an accessible name; a submit, button or reset input is named by its `value`, and a submit or reset input without one by the browser's default label. A `<label>` with text names a `<button>` too. With a render, a name a script gave the button counts |
+| `a11y-autocomplete` | Autocomplete Tokens | 3 | warn | Email and tel inputs set the matching autocomplete token, needed where they ask for the visitor's own data. A tel box for a code or a card number is left out: by its token (`one-time-code`, `cc-number`), its name, or room for one digit |
 | `a11y-xml-lang-mismatch` | lang and xml:lang Mismatch | 3 | warn | lang and xml:lang on html name the same language |
 | `a11y-aria-hidden-body` | aria-hidden on Document | 8 | fail | html and body are not aria-hidden |
 | `a11y-aria-required` | Required ARIA Structure | 4 | warn | Explicit ARIA widget roles have their required parent and child roles |
@@ -1113,24 +1311,32 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 | `a11y-object-alt` | Object Alternative Text | 3 | fail | `<object>` elements provide a text alternative |
 | `a11y-presentation-role-conflict` | Presentation Role Conflicts | 3 | warn | role="none"/"presentation" not negated by ARIA or focusability |
 | `a11y-redundant-alt` | Non-Redundant Alt Text | 3 | warn | Alt text does not duplicate adjacent link or caption text |
-| `a11y-svg-img-alt` | SVG Image Alt Text | 3 | fail | SVGs with an img role have an accessible name |
-| `a11y-table-caption` | Table Captions | 3 | warn | Data tables use `<caption>` rather than a spanning cell |
+| `a11y-svg-img-alt` | SVG Image Alt Text | 3 | fail | SVGs with an img role have an accessible name, unless they or a box around them is `aria-hidden` |
+| `a11y-table-caption` | Table Captions | 3 | warn | Data tables have a `<caption>`, or a name from `aria-label` or `aria-labelledby`, rather than a spanning cell. A table that lays out navigation links needs none |
 | `a11y-tabindex-positive` | No Positive Tabindex | 3 | warn | No element uses a tabindex greater than 0 |
 | `a11y-valid-lang-element` | Valid Element Language Tags | 2 | warn | Element lang attributes are well-formed BCP 47 |
 
 #### a11y-axe-* (ten rules)
-- **What they check:** With `--cwv`, axe-core (the accessibility engine browsers' dev tools use) runs in the rendered page with every rule except experimental and deprecated ones, and reports violations only; its "needs review" results are left out. An axe rule that an existing SEOmator rule already answers is reported there (`image-alt` under `images-alt-present`, `color-contrast` under `a11y-color-contrast`, and so on); the rest are grouped by area, each finding naming the axe rule, its impact, its WCAG tags and example elements. Serious or critical violations fail, others warn. Without a render they are not measured. Advisory
+- **What they check:** With `--cwv`, axe-core (the accessibility engine browsers' dev tools use) runs in the rendered page with every rule except experimental and deprecated ones, and reports violations only; its "needs review" results are left out, but for two rules that never report anything else (`frame-title-unique` and `no-autoplay-audio`): what they find for certain raises their group to a warning at most. The axe rules are grouped by area, each finding naming the axe rule, its impact, its WCAG tags and example elements. Serious or critical violations fail, others warn; one that only WCAG Level AAA asks for warns whatever its impact. 49 axe rules are also answered by a SEOmator rule that reads the HTML (`image-alt` by `images-alt-present`, `button-name` by `a11y-button-name`, and so on). 21 of them belong to accessibility rules that take axe's verdict themselves on a rendered page (see "Accessibility rules that take axe's verdict" below); the other 28 keep their rule's own verdict, and their axe violations show in the group for their area (`details.staticRuleViolations`, with the static rule's id), because a problem a script added to the page never reaches the HTML check. Those raise a group to a warning at most: a group fails only on its own serious violations, so a `fail_ci` gate on it fails exactly where it would without them. Without a render they are not measured. Advisory
 - **Configure:** leave known exceptions out with `[rule_options."a11y-axe-landmarks"] disable_axe_rules = ["region"]`
+
+#### Accessibility rules that take axe's verdict
+- **What changes with a render:** when axe-core ran in the render, these rules score axe's result for the axe rules they own instead of their HTML check: no violation passes, a serious or critical one fails, any other warns. Their HTML check tests the same thing, so on a rendered page axe's reading of the page users get (computed names, visibility, focus) replaces a guess from the source. The HTML check's verdict stays in `details.staticCheck`, and `details.staticAgrees` says whether the two agreed. Without a render, or when axe did not run, they answer from the HTML as before.
+- **The rules and their axe rules:** `a11y-accesskey-unique` (`accesskeys`), `a11y-aria-hidden-focusable` (`aria-hidden-focus`), `a11y-aria-required` (`aria-required-children`, `aria-required-parent`), `a11y-aria-valid` (`aria-roles`, `aria-valid-attr`), `a11y-empty-heading` (`empty-heading`), `a11y-heading-order` (`heading-order`), `a11y-iframe-title` (`frame-title`), `a11y-input-image-alt` (`input-image-alt`), `a11y-label-name-mismatch` (`label-content-name-mismatch`), `a11y-object-alt` (`object-alt`), `a11y-presentation-role-conflict` (`presentation-role-conflict`), `a11y-svg-img-alt` (`svg-img-alt`), `a11y-valid-lang-element` (`valid-lang`), `a11y-xml-lang-mismatch` (`html-xml-lang-mismatch`), `a11y-zoom-disabled` (`meta-viewport`, `meta-viewport-large`) and `a11y-tabindex-positive` (`tabindex`), as well as `a11y-color-contrast` and `a11y-touch-targets`.
+- **Configure:** leave a known exception out of axe's verdict on the rule itself, for example `[rule_options."a11y-heading-order"] disable_axe_rules = ["heading-order"]`. With every axe rule it owns left out, the rule answers from its HTML check. A group's `disable_axe_rules` does not reach these axe rules, since no group shows them.
+- **Rules that keep their own verdict:** those whose HTML check covers more than their axe rules (`a11y-aria-hidden-body` also checks `<html>`, `a11y-aria-labels` and `a11y-button-name` cover controls other axe rules own, `a11y-form-labels` does not accept a placeholder as a label, `a11y-duplicate-id` checks every id, `a11y-main-landmark` and `a11y-list-structure` check duplicates and `dt`/`dd`, `a11y-redundant-alt` reads captions, `a11y-skip-link` asks for a skip link where axe accepts any way to bypass, `a11y-autocomplete` and `a11y-table-headers` test other conditions, `a11y-video-captions` accepts a transcript), those whose axe rule only ever asks for a manual review and never reports a violation (`a11y-form-multiple-labels`, `a11y-identical-links-purpose`), and the rules outside accessibility that own an axe rule (`images-alt-present`, `core-title-present`, `core-h1-present`, `i18n-lang-attribute`, `redirect-meta-refresh`), whose finding is a search one.
 - **Fix:** Follow the help link in each finding
 
 #### a11y-aria-labels
+- **What it checks:** The HTML as served, with the parts it streams in (`<div hidden id="S:0">`) where their script puts them.
 - **Fix:** Add `aria-label`, visible text content, or `title` to interactive elements (buttons, links, inputs).
 
 #### a11y-color-contrast
-- **What it checks:** With `--cwv`, axe-core's `color-contrast` result on the rendered page, from computed colours: no violation passes, a serious or critical one fails, any other warns. Without a render, inline `style` colours only, by heuristic: text and background colour names from a known low-contrast list (such as yellow on white), light grey text, and text over a `background-image` with no `background-color`. The heuristic computes no contrast ratio, and is not measured when no element has an inline colour or background image.
+- **What it checks:** With `--cwv`, axe-core's `color-contrast` result on the rendered page, from computed colours: no violation passes, a serious or critical one fails, any other warns. Without a render, inline `style` colours only, by heuristic: a text and background colour set together with a ratio under 3:1 (or two names from a known low-contrast list), light grey text, and text over a `background-image` with no `background-color`. Light grey text is left alone on an inline background it has a ratio of 4.5:1 with, unless a class on the way could set another background, and a gradient is not an image. White text alone is not reported: its background is set elsewhere. The heuristic is not measured when no element has an inline colour or background image.
 - **Fix:** Ensure minimum 4.5:1 contrast ratio for normal text, 3:1 for large text.
 
 #### a11y-focus-visible
+- **What it checks:** Inline styles and `<style>` elements. It warns when a `:focus` rule removes the outline and no `:focus` or `:focus-visible` rule for the same selector draws a ring, border, shadow or background, and when `*`, `a`, `button` or a form control loses its outline without a focus style. A class that removes the outline from a link, button or field on the page warns once, however many controls it covers, unless a rule in the page draws a focus style on them. More than three such rules fail. A control a `:focus` rule is reported for is not counted again for its class. Linked stylesheets are not read.
 - **Fix:** Keep visible focus indicators. Use `:focus-visible` for keyboard-only focus styles.
 
 #### a11y-form-labels
@@ -1140,24 +1346,28 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Use proper heading sequence (H1 -> H2 -> H3). Don't skip levels.
 
 #### a11y-landmark-regions
-- **What it checks:** Warns when `<main>`, `<nav>`, `<header>` or `<footer>` (or the matching ARIA role) is missing, when the page has more than one `<main>`, or when it has several `<nav>` elements and not all are labelled.
-- **Fix:** Add `<main>`, `<nav>`, `<header>`, `<footer>` elements for screen reader navigation.
+- **What it checks:** Warns when `<main>`, `<nav>`, `<header>` or `<footer>` (or the matching ARIA role) is missing, when the page has more than one `<main>`, or when it has several `<nav>` elements and not all are labelled. A `<header>` or `<footer>` inside `<main>`, `<article>`, `<aside>`, `<nav>` or `<section>` belongs to that part, so it does not count as the page's; the message says where it is. The advice tells the site's bar, which moves out, from the content's own `<header>` with the `<h1>` or in an `<article>`, which stays.
+- **Fix:** Add the missing `<main>`, `<nav>`, `<header>` or `<footer>` element for screen reader navigation. Where there are several `<nav>` elements, give each its own `aria-label`.
 
 #### a11y-link-text
-- **Bad:** "click here", "read more". **Fix:** Use descriptive text that makes sense out of context.
+- **What it checks:** The whole text of each link against a list of generic ones in English, Turkish, German, French, Spanish, Italian and Portuguese, whatever the page's language and in any case. "Weiterlesen" is generic; "Weiterlesen: Rosen im Winter schneiden" is not. `links-anchor-text` and `links-inbound-anchor-text` read the same list; "Download", "PDF" and "Information" count here only, "Website", "Site" and "Page" there only. A generic word that is right for its link is left alone, here and in `links-anchor-text`: the name of the page it leads to ("Link" on `/components/link`; never "more" or "here"), and a link to another page of the same list ("Weiter" on `?page=2`).
+- **Bad:** "click here", "Buraya tıklayın", "read more", a URL, or only a zero-width space. **Fix:** Use descriptive text that makes sense out of context.
 
 #### a11y-skip-link
-- **Fix:** Add `<a href="#main" class="skip-link">Skip to content</a>` before navigation.
+- **What it checks:** That one of the first 5 focusable elements is a link to an `#id` on the page (written `#id`, or with the page's address before it) whose element is the main content, holds it, or lies at its start: `<main>`, `role="main"`, or without one the element with most of the page's text. The words are not needed, so it reads any language. A link that says it skips ("Skip to content", "İçeriğe geç", "Zum Inhalt springen"), or leads to an id such as `content`, may come within the first 10, after a cookie notice. `#`, a missing id, the footer, a wrapper that starts with the navigation and a menu entry for a section do not count. A page without navigation needs none, unless the Tab key stops more than 20 times before the content, at links, buttons and other controls; those of an `<aside>` or `<nav>` inside `<main>`, before its `<h1>`, are counted. A link to an `<h1>` in the header counts when the navigation comes before it.
+- **Fix:** Add `<a href="#main" class="skip-link">Skip to content</a>` before navigation. Where a skip link is there and leads nowhere useful, correct its target instead of adding a second one.
 
 #### a11y-table-headers
+- **What it checks:** Tables of two or more rows and columns. No `<th>` at all fails. Headers without `scope` warn only when both the first row and later rows have them (W3C H63: a table with headers in one place needs none), and merged cells warn unless every header has a `scope` and no column header comes again below the data, or cells name their headers with `headers` (WAI table tutorials).
 - **Fix:** Use `<th scope="col">` for column headers, `<th scope="row">` for row headers.
 
 #### a11y-touch-targets
-- **What it checks:** With `--cwv`, axe-core's `target-size` result on the laid-out page, judged as for `a11y-color-contrast`. Without a render, a heuristic, not a rendered measurement: inline `width` or `height` on links, buttons and other focusable controls; `<style>` rules that size `a`, `button`, `.btn` or `role=button` under 44px; images inside links or buttons with `width` or `height` under 44; and icon-only controls with inline padding under 10px.
+- **What it checks:** With `--cwv --mobile` on a single page, the mobile render measures the visible links, buttons and controls (the first 5,000; the message counts what was left) as the phone displays them: one smaller than 24x24 CSS pixels whose 24-pixel circle touches another target fails (WCAG 2.2 SC 2.5.8, Level AA; a link inside a sentence is exempt, also when the sentence is split over several inline elements). A checkbox or radio button is measured with its label, which can be tapped too. What a closed `<details>` or an accordion item folded to no height holds is left out. In a crawl (`--phone-layout`) the open page is made narrower, and the transitions that starts, such as a desktop menu sliding away, get up to a second to end first. A page the phone shows zoomed out (no device-width viewport, or content wider than the screen on a viewport without `initial-scale=1`) has its targets measured at the size they appear, and the message says which cause. With `--cwv` alone (and in a crawl, which renders each page once), axe-core's `target-size` result on the laid-out page, judged as for `a11y-color-contrast`. Without a render, only what the page's own CSS proves: a link or button that its inline style, or a `<style>` rule for `a`, `button`, `.btn` or `role=button`, sizes under 24px with no padding warns. Otherwise not measured: an 18px icon usually sits in a larger padded link.
 - **Fix:** Ensure interactive elements are at least 44x44 CSS pixels (WCAG 2.5.5 Target Size, Level AAA). The Level AA minimum in WCAG 2.5.8 is 24x24.
 
 #### a11y-video-captions
-- **Fix:** Add `<track kind="captions">` to video elements or provide a transcript link nearby.
+- **What it checks:** Each `<video>` for a caption track or a transcript beside it. A muted one without controls, or muted, looping and playing by itself, has no sound to caption. An `<audio controls>` without a transcript warns: a recording of the page's own text needs none (WCAG 1.2.1), and the HTML does not say whether it is one. An `<audio>` without controls, such as a notification sound, is left out. Whether an embedded player has captions is not measured.
+- **Fix:** Add `<track kind="captions">` to video elements or provide a transcript link nearby. Give a recording a transcript unless it repeats the page's text.
 
 #### a11y-zoom-disabled
 - **Fix:** Let users zoom: take `user-scalable=no` and `maximum-scale=1` out of the viewport meta tag.
@@ -1166,7 +1376,8 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Add `tabindex="-1"` to focusable descendants, or use `display:none`/`hidden` instead.
 
 #### a11y-aria-valid
-- **Fix:** Correct the spelling (`aria-lable` -> `aria-label`) and use a role from the WAI-ARIA specification.
+- **What it checks:** Each `role` against WAI-ARIA 1.2 and the digital publishing roles of DPUB-ARIA 1.1 (`doc-chapter`, `doc-footnote`, `doc-toc` and the rest); the deprecated `doc-biblioentry` and `doc-endnote` are flagged. Each `aria-*` attribute name is checked for spelling.
+- **Fix:** Correct the spelling (`aria-lable` -> `aria-label`) and use a role from the WAI-ARIA or DPUB-ARIA specification.
 
 #### a11y-accesskey-unique
 - **Fix:** Give each `accesskey` a distinct value, or remove them. Browser shortcut conflicts make them unreliable.
@@ -1176,13 +1387,15 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Make IDs unique, especially any that ARIA or a label targets.
 
 #### a11y-empty-heading
+- **What it checks:** What a screen reader reads of each heading: its text without `aria-hidden` parts and characters that draw nothing, the alt of an image inside, or an ARIA label. A part the page streams in (`<div hidden id="S:0">`) is read where its script puts it.
 - **Fix:** Give the heading text, or remove it. An image inside a heading needs non-empty `alt`.
 
 #### a11y-form-multiple-labels
 - **Fix:** Keep one `<label for>` per control; move supplementary text to `aria-describedby`.
 
 #### a11y-identical-links-purpose
-- **Fix:** Make the link text or `aria-label` unique per destination.
+- **What it checks:** Links with one name and different destinations. Letter case and punctuation do not make another name, the signs of a name of code do: `<title>` is not "title", and C++ is not C. The name is the `aria-label`, the text, or the alt of the image inside, in any script; what a `<noscript>` holds is not part of it. Two addresses are one destination when they differ in tracking parameters (`utm_source`, `ref`), in `http` and `https`, or in how a telephone number is spaced. Where the two are one page in two languages (`/plan` and `/es/plan` on a page under `/es/`), the message names the address that leaves the page's language.
+- **Fix:** Make the link text or `aria-label` unique per destination, or correct the address when one of them is wrong.
 
 #### a11y-iframe-title
 - **Fix:** Add `title="..."` describing the frame's contents.
@@ -1191,9 +1404,11 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Add `alt="..."` describing what submitting the form does.
 
 #### a11y-label-name-mismatch
+- **What it checks:** That the `aria-label` of a link or button holds the text it shows. A keyboard shortcut beside the label (`⌘K`, `<kbd>`) is not part of it, and a control the markup keeps off the page is skipped.
 - **Fix:** Make the accessible name contain the visible text.
 
 #### a11y-list-structure
+- **What it checks:** Lists on the page. What a `<template>` holds is no part of it, here and in the other accessibility rules that read names, headings and roles.
 - **Fix:** Put only `<li>` (plus `<script>`/`<template>`) directly inside `<ul>`/`<ol>`, and keep `<dt>`/`<dd>` within a `<dl>`.
 
 #### a11y-main-landmark
@@ -1206,13 +1421,14 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Remove global ARIA attributes and focusability from elements with `role="none"`/`"presentation"`.
 
 #### a11y-redundant-alt
+- **What it checks:** An alt that repeats the whole text of the link, button, `<figure>` or list item around the image. An image that is alone in a link or button names it, so its alt stays. A link or button with an `aria-label` is read by that label alone and is left out.
 - **Fix:** Use `alt=""` when the image sits beside text that already says the same thing.
 
 #### a11y-svg-img-alt
 - **Fix:** Add `<title>` as the SVG's first child, or an `aria-label`.
 
 #### a11y-table-caption
-- **Fix:** Use `<caption>` rather than a first row whose single cell spans the table.
+- **Fix:** Use `<caption>`, or an `aria-label`, rather than a first row whose single cell spans the table.
 
 #### a11y-tabindex-positive
 - **Fix:** Use `tabindex="0"` and rely on DOM order; a positive value overrides the whole page's tab sequence.
@@ -1221,34 +1437,35 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Use a BCP 47 tag (`en`, `pt-BR`) so screen readers switch pronunciation correctly.
 
 #### a11y-aria-required
-- **Warn:** An element with an explicit `role` is missing its required parent (`tab` inside `tablist`, `option` inside `listbox`, and the same for menu, list, and tree) or a widget role has none of its required children. A normal `ul`/`li` is not flagged.
+- **Warn:** An element with an explicit `role` is missing its required parent (`tab` inside `tablist`, `option` inside `listbox`, and the same for menu, list, and tree) or a widget role has none of its required children. A normal `ul`/`li` is not flagged, nor is what the markup keeps off the page, such as the empty result list of a closed search `<dialog>`.
 
 ---
 
 <a id="social"></a>
 
-### Social (13 rules)
+### Social (14 rules)
 
 Validates Open Graph, Twitter Cards, and social sharing metadata.
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
-| `social-og-title` | Open Graph Title | 1 | warn/fail | `og:title` tag with content. Missing or empty fails; declared with `name=` instead of `property=` warns |
-| `social-og-description` | Open Graph Description | 1 | warn/fail | `og:description` tag with content. Missing or empty fails; declared with `name=` instead of `property=` warns |
-| `social-og-image` | Open Graph Image | 1 | warn/fail | `og:image` tag with an absolute http(s) URL. Missing or empty fails; any other URL, or a `name=` declaration, warns |
+| `social-og-title` | Open Graph Title | 1 | warn/fail | `og:title` tag in `<head>` with content. Missing or empty fails, and a page with no Open Graph tags fails here once; declared with `name=` instead of `property=` warns |
+| `social-og-description` | Open Graph Description | 1 | warn/fail | `og:description` tag in `<head>` with content. Missing warns (optional on ogp.me), empty fails; declared with `name=` instead of `property=` warns. Not measured on a page with no Open Graph tags |
+| `social-og-image` | Open Graph Image | 1 | warn/fail | `og:image` tag in `<head>` with an absolute http(s) URL. Missing or empty fails; any other URL, or a `name=` declaration, warns. Not measured on a page with no Open Graph tags |
 | `social-og-image-size` | Open Graph Image Size | 1 | warn | Declared `og:image:width` and `og:image:height` match the real size of the fetched image; a mismatch warns |
-| `social-og-image-reachable` | Share Image Loads | 5 (advisory) | warn/fail | Fetches `og:image` and `twitter:image`: unreachable, not an image, over 5 MB or under 600x315 fails; under 1200x630 or off 1.91:1 warns |
+| `social-og-image-reachable` | Share Image Loads | 5 | warn/fail | Fetches `og:image` and `twitter:image`: unreachable, not an image, over 5 MB or under 600x315 fails; under 1200x630 or off 1.91:1 warns |
 | `social-meta-multiple` | Social Meta Declared Once | 2 (advisory) | warn | The same `og:*` or `twitter:*` property declared twice with different values (arrays such as `og:image` excepted) |
-| `social-twitter-attribute` | Twitter Card Attribute | 1 (advisory) | warn | `twitter:*` declared with `property=` instead of `name=` |
-| `social-duplicate-og` | Unique Share Title and Description | 3 (advisory) | warn | Crawl: `og:title` or `og:description` shared with other indexable pages |
-| `social-og-url` | Open Graph URL | 1 | warn/fail | `og:url` tag with an absolute http(s) URL. Missing or empty fails; any other URL, or a `name=` declaration, warns |
-| `social-og-url-canonical` | Open Graph URL Matches Canonical | 1 | warn/fail | `og:url` matches the canonical URL. A mismatch, or a canonical with no `og:url`, fails; `og:url` alone, or neither, warns |
-| `social-twitter-card` | Twitter Card | 1 | warn/fail | `twitter:card` tag with a known type (summary, summary_large_image, app, player). Missing or empty fails; an unknown type warns |
+| `social-twitter-attribute` | Twitter Card Markup | 1 (advisory) | warn | `twitter:*` declared with `property=` instead of `name=`, or a `twitter:image` that is not a full http(s) URL |
+| `social-duplicate-og` | Unique Share Title and Description | 3 (advisory) | warn | Crawl: `og:title`, `og:description`, `twitter:title` or `twitter:description` shared with other indexable pages |
+| `social-og-url` | Open Graph URL | 1 | warn/fail | `og:url` tag in `<head>` with an absolute http(s) URL. Missing or empty fails; any other URL, or a `name=` declaration, warns. Not measured on a page with no Open Graph tags |
+| `social-og-url-canonical` | Open Graph URL Matches Canonical | 1 | fail | `og:url` in `<head>` matches the canonical URL, resolved against the page; a mismatch fails. Not measured when either is missing |
+| `social-twitter-card` | Twitter Card | 1 | warn/fail | `twitter:card` tag in `<head>` with a known type (summary, summary_large_image, app, player). Missing or empty fails; an unknown type warns |
 | `social-share-buttons` | Social Share Buttons | 1 | warn | Checks for social sharing buttons |
 | `social-profiles` | Social Profile Links | 1 | warn | Checks for links to social media profiles |
+| `social-tags-in-body` | Share Tags Written in Body | 1 (advisory) | warn | `og:*` and `twitter:*` tags written in `<body>`, where share previews do not read them |
 
 #### social-og-title / social-og-description / social-og-image
-- **What it checks:** Each tag must exist with non-empty content; a missing or empty tag fails. A tag declared with `name=` (for example `<meta name="og:title">`) instead of `property=` is still found, and warns. `og:image` must be an absolute http(s) URL; any other value warns.
+- **What it checks:** Each tag must exist in `<head>` with non-empty content; a missing or empty tag fails, except that a missing `og:description` warns, since The Open Graph protocol lists it as optional. A page with no `og:*` tag in `<head>` at all fails `social-og-title` once ("No Open Graph tags"), and `social-og-description`, `social-og-image` and `social-og-url` are not measured (`not-applicable`): leaving out the block is one decision, not four findings. Only tags written in the head source count, including any written between `</head>` and `<body>`, which the parser still puts in `<head>`: share previews do not read `<body>`, so a tag there is missing (the message says so, and `social-tags-in-body` names it). A tag written in `<head>` after something closed it early still counts, with `details.afterHeadBreak`; `htmlval-invalid-head` reports the break. A tag declared with `name=` (for example `<meta name="og:title">`) instead of `property=` is still found, and warns. `og:image` must be an absolute http(s) URL; any other value warns, `https:card.png` without its slashes too.
 - **Fix:** Add `<meta property="og:title">`, `og:description`, and `og:image` (1200x630px) for social sharing.
 
 #### social-og-image-size
@@ -1256,24 +1473,31 @@ Validates Open Graph, Twitter Cards, and social sharing metadata.
 - **Fix:** Set the declared size to the image's real size.
 
 #### social-og-image-reachable
-- **What it checks:** Fetches the first 64 KB of `og:image`, and of `twitter:image` when it names a different image, once per run however many pages share it. Fails when the image does not load (same host: not 200 or 206; another host: gone), is not an image, or is over 5 MB (size from `Content-Length`, or the `Content-Range` total of a 206). Reads the pixel size of PNG, JPEG, GIF and WebP: under 600x315 fails, under 1200x630 or more than 5% off 1.91:1 warns. A `summary` Twitter card is judged as a square, 144x144 at least. AVIF and SVG sizes are not read; their other checks still apply. A server that refuses the request, or no answer, is not measured. Advisory
+- **What it checks:** Fetches the first 64 KB of `og:image`, and of `twitter:image` when it names a different image, once per run however many pages share it. Fails when the image does not load (same host: not 200 or 206; another host: gone), is not an image, is an empty file, or is over 5 MB (size from `Content-Length`, or the `Content-Range` total of a 206). Reads the pixel size of PNG, JPEG, GIF and WebP: under 600x315 fails (Facebook then shows a small picture instead of the large card, and takes none under 200x200), under 1200x630 or more than 5% off 1.91:1 warns. A `summary` Twitter card is judged as a square, 144x144 at least. AVIF and SVG sizes are not read; their other checks still apply. When a server answers the range with 206 and something that is not an image, the whole file is asked for once: some send their "not found" page that way, and the finding then says HTTP 404. A server that refuses the request, or no answer, is not measured
 - **Fix:** Serve a JPEG or PNG of at least 1200x630 and under 5 MB.
 
 #### social-meta-multiple / social-twitter-attribute / social-duplicate-og
-- **What they check:** A property declared more than once with different values (platforms pick differently; `og:image` and its structured properties, `og:video*`, `og:audio*`, `og:locale:alternate`, `article:tag` and `article:author` are arrays and allowed). `twitter:*` written with `property=`, which X reads but the card markup does not specify. In a crawl, `og:title` or `og:description` shared with other pages a search engine would index. All advisory
-- **Fix:** One tag per property, `name=` for Twitter tags, and share text written for each page.
+- **What they check:** A property declared more than once with different values (platforms pick differently; `og:image` and its structured properties, `og:video*`, `og:audio*`, `og:locale:alternate`, `article:tag` and `article:author` are arrays and allowed). `twitter:*` written with `property=`, which X reads but the card markup does not specify, and a `twitter:image` that is a relative path or not http(s), which only a reader that resolves it against the page can fetch. In a crawl, `og:title`, `og:description`, `twitter:title` or `twitter:description` shared with other pages a search engine would index; each tag is compared only on pages that declare it, and the details list the other pages per tag. A `twitter:*` tag with the same text as the page's shared `og:*` tag is the same duplicate, listed only when it names a page the `og:*` list does not. All advisory
+- **Fix:** One tag per property, `name=` for Twitter tags with a full `https://` URL in `twitter:image`, and share text written for each page.
 
 #### social-og-url / social-og-url-canonical
-- **What it checks:** `social-og-url` applies the same presence, `name=` and absolute-URL checks as `og:image`. `social-og-url-canonical` compares `og:url` with the canonical after lowercasing the host and dropping a trailing slash: a mismatch, or a canonical with no `og:url`, fails; `og:url` with no canonical, or neither tag, warns.
+- **What it checks:** `social-og-url` applies the same presence, `name=` and absolute-URL checks as `og:image`. `social-og-url-canonical` reads `og:url` where `social-og-url` does, resolves a relative canonical or `og:url` against the page, then compares `og:url` with it after lowercasing the host and dropping a trailing slash: a mismatch fails. When either is missing it is not measured (`not-applicable`): `social-og-url` (or `social-og-title`, on a page with no Open Graph tags) reports a missing `og:url`, and `core-canonical-present` a missing canonical.
 - **Fix:** Set `og:url` to match the canonical URL exactly.
 
 #### social-twitter-card
+- **What it checks:** `twitter:card` in `<head>`, read the same way as the Open Graph tags: a tag in `<body>` does not count.
 - **Fix:** Add `<meta name="twitter:card" content="summary_large_image">`.
 
+#### social-tags-in-body
+- **What it checks:** `og:*` and `twitter:*` meta tags written in `<body>`. Share previews read only the head, so these tags are not seen. A tag written in `<head>` after something closed it early is not listed: the share-tag rules still count it, and `htmlval-invalid-head` reports the break. Not measured on a page with no share tags. Advisory
+- **Fix:** Move the `og:*` and `twitter:*` tags from `<body>` into `<head>`.
+
 #### social-share-buttons
+- **What it checks:** Links to share a page and share widgets. A page without any warns when it is an article; a homepage is not one, whatever its JSON-LD says.
 - **Fix:** Add share buttons for Facebook, Twitter/X, LinkedIn. 2+ platforms recommended.
 
 #### social-profiles
+- **What it checks:** Links to accounts in the header, footer, navigation and social blocks, `sameAs` in structured data (the page's own nodes, and whom its `WebSite` names as publisher, wherever that node stands), and other links that are the site's own: `rel="me"`, outside the page's main content, or with the site's name in the account. The accounts in an author's bio are the author's and do not count.
 - **Fix:** Add profile links in header/footer. Include in Organization schema `sameAs`. 3+ profiles recommended.
 
 ---
@@ -1289,7 +1513,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 | `eeat-about-page` | About Page | 8 | warn | Checks for About/About Us page |
 | `eeat-affiliate-disclosure` | Affiliate Disclosure | 5 | warn | Checks affiliate content has FTC disclosure |
 | `eeat-author-byline` | Author Bylines | 8 | warn | Checks for author attribution |
-| `eeat-author-expertise` | Author Expertise | 8 | warn | Checks for author credentials and bio; not measured when the page has no author |
+| `eeat-author-expertise` | Author Expertise | 8 | warn | Checks for author credentials and bio; not measured when the page has no author or is no article |
 | `eeat-citations` | Citations | 6 | warn | Links in the page content to authoritative sources; nav, header, footer and aside links do not count |
 | `eeat-contact-page` | Contact Page | 8 | warn | Checks for contact information |
 | `eeat-content-dates` | Content Dates | 8 | warn | Checks for datePublished/dateModified |
@@ -1298,40 +1522,55 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 | `eeat-physical-address` | Physical Address | 6 | warn | Checks for business address |
 | `eeat-privacy-policy` | Privacy Policy | 8 | warn | Checks for privacy policy link |
 | `eeat-terms-of-service` | Terms of Service | 6 | warn | Checks for ToS link |
-| `eeat-trust-signals` | Trust Signals | 6 | pass only | Lists the trust signals found, such as reviews, certifications and badges; always passes |
-| `eeat-ymyl-detection` | YMYL Detection | 5 | pass only | Detects Your Money or Your Life content and its categories; always passes |
+| `eeat-trust-signals` | Trust Signals | 6 (advisory) | pass only | Lists the trust signals found, such as reviews, certifications and badges; always passes |
+| `eeat-ymyl-detection` | YMYL Detection | 5 (advisory) | pass only | Detects Your Money or Your Life content and its categories; always passes |
 | `eeat-geo-meta` | Geo Meta Tags | 2 | warn | A page with local-business schema also sets a geo meta tag |
 | `eeat-nap-consistency` | NAP Consistency | 4 | warn | One organization name keeps a single phone number and address across the crawl's JSON-LD (requires --crawl) |
 
 #### eeat-about-page
-- **Fix:** Add an "About" or "About Us" page explaining who you are and your expertise.
+- **What it checks:** A link of the site's own to an about page, by its text or its address: a company's ("About us", "Hakkımızda") or one person's ("About me", "Hakkımda", "Über mich"), in nine languages, or by the site's own name ("About Example"). The link may lead to another host of the same domain, as a documentation's does. Where a script builds the page, the HTML holds no link and no browser rendered it, this rule, `eeat-contact-page`, `eeat-privacy-policy` and `eeat-terms-of-service` are not measured.
+- **Fix:** Link your "About" page from the navigation or footer. If the site has none, add one that explains who you are and your expertise.
 
 #### eeat-affiliate-disclosure
+- **What counts as an affiliate link:** `rel="sponsored"`, the address of an affiliate network, or a parameter such as `ref=`, `aff=` or `utm_source=affiliate`. `utm_source=partnerships` names a campaign and does not count. Neither does `rel="sponsored"` alone under a heading that says "Sponsors", which discloses it, or `ref=` on the link that credits a picture.
 - **Fix:** Add FTC-compliant disclosure near affiliate content: "This post contains affiliate links."
 
 #### eeat-author-byline / eeat-author-expertise
+- **What counts as an article:** Article markup, `og:type` article with a publication time on a page made like one article (not a homepage or a listing), an entry of a blog or news section, an entry of a guides, learn, resources or insights section, or a page with one H1, three or more H2s and 700 words or more in paragraphs of running text. Legal texts, price lists, tools and homepages do not count. `eeat-content-dates` uses the same test; other pages are not measured. An author who is the publisher itself is not asked for credentials.
+- **What counts as expertise:** Credentials, a bio in any of the page's author elements, a job title, social profiles, or the author's own page on this site, named in the author markup or linked with `rel="author"`. An author given by `@id` alone is read from the node that declares it. The writers of customers' reviews are not the page's authors.
+- **What counts as a byline:** Article markup's author, `rel="author"`, a meta author tag, an element named byline or author, a "Posted on ... by ..." line right under the H1, and a credit to a group in the text ("by MDN contributors").
 - **Fix:** Add visible author name with link to bio page. Include credentials, professional background, and social links.
 
 #### eeat-citations
-- **What it checks:** External links in the content to recognised authoritative hosts: government (.gov, .mil), education (.edu, .ac.*), .org and health organisations, research (PubMed, arXiv, DOI and others) and major news sites. Links in nav, header, footer and aside, and links to the publisher's own domain, do not count. Warns when the content links out but to none of these; a page with no external links passes.
-- **Fix:** Link to authoritative sources (.gov, .edu, research papers, industry publications).
+- **What it checks:** External links in the content to recognised authoritative hosts: government (.gov, .mil), education (.edu, .ac.*), health and standards organisations, the European Union (europa.eu), research (PubMed, arXiv, DOI, medical journals and others) and major news sites. Links in nav, header, footer and aside, links to the publisher's own domain, and buttons that share the page or send it to a chat assistant, do not count. On a page with one `<main>`, a link to no recognised authority counts only inside it. An article whose only candidates are other .org sites or a product's documentation (`docs.`, `developer.`, `/docs/`) is not measured: anyone can register a .org, and documentation is the first source on its own product only. The author's own profiles (`rel="me"`) do not count. Warns when an article links out but to none of these; a page with no external links passes.
+- **Fix:** Link each claim to the source it rests on: the maker's documentation, a standard, a study, official statistics.
 
 #### eeat-contact-page
-- **Fix:** Add a contact page with email, phone, contact form, and/or physical address.
+- **What it checks:** A link to a contact page of this site or of another host of its domain, or contact methods on the page itself. An e-mail address Cloudflare hid in the served HTML counts as one. A phone number in the text counts when it is written as one: in groups, with a country code, or after a word such as "phone"; in developer documentation it is an example, and does not. A form that is only a text box (a chat, a prompt) is no contact form.
+- **Fix:** Link your contact page. If the site has none, add one with email, phone, contact form, and/or physical address.
 
 #### eeat-content-dates
+- **Visible dates:** The text of an element whose class names a date counts in figures (2022-05-31, 31.05.2022) or with the month in words, before or after the day, in any script ("May 31, 2022", "31 Mayıs 2022", "31 de mayo de 2022").
+- **Last-Modified:** Counts only when it is more than a day older than the answer; a server that builds pages on request sends the current time.
 - **Fix:** Add `datePublished` and `dateModified` to Article schema, or use `<time>` elements.
 
 #### eeat-disclaimers
-- **Fix:** Add appropriate disclaimers for medical, financial, or legal content (YMYL topics).
+- **News:** A page marked NewsArticle is asked for a disclaimer on health, not on law or finance: a report on a trial advises nobody.
+- **Fix:** If the page gives medical, financial or legal advice, add the matching disclaimer.
 
 #### eeat-editorial-policy
-- **Fix:** Add an editorial policy page documenting content standards, fact-checking process.
+- **What it checks:** A link to an editorial or content policy, writing guidelines, a fact-checking, review, ethics or corrections page, or signs of them in the text. The name of the policy's link is read in eight languages; "Publishing policy" and "Editorial process" count on the site's own pages only. A "last updated" date is no such sign.
+- **Fix:** Link the editorial policy from every article; if the site has none, publish one on content standards and fact-checking.
+- **Asked of:** Articles. Pages under integration, help, support, documentation, feature, product and solution folders are not asked, even with Article markup.
 
 #### eeat-physical-address
+- **Where it looks:** Structured data of any kind of organization or local business (`Corporation`, `Restaurant`), address elements, and the footer: `<footer>`, or an element that only its class or id names a footer.
+- **Where it is judged:** A shop's page without an address that links the site's imprint, or else its contact page, is not measured; the finding is reported on that page. An icon, a chart or a colour class with "cart" or "store" in its name does not make a page a shop's, nor does such a class on a menu entry whose link leads elsewhere.
 - **Fix:** Add business address using Schema.org PostalAddress in Organization or LocalBusiness schema.
 
 #### eeat-privacy-policy / eeat-terms-of-service
+- **What counts:** The link's words, or an address that names the page. A bare "privacy" or "terms" counts at the start or end of a part of the address, and not in a section of articles (`/docs/Web/Privacy`) unless the footer links it. In such a section the link's words alone do not count either, and an address that begins with "how-to" never does. A privacy policy on another site counts when the footer links it. Where no link names them and the footer has one page for all legal texts ("Legal", "Legal and Privacy", "Aviso legal", "Sözleşmeler"), they are not measured.
+- **Who needs terms:** A page with signs of a shop, a login or sign-up, or comments and reviews of visitors. Code on show, an icon, the subjects of a post in its class names, and "Sign Up" inside a headline are no such signs.
 - **Fix:** Add privacy policy and terms of service links in the footer of every page.
 
 #### eeat-trust-signals
@@ -1339,82 +1578,100 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 - **Fix:** Display customer reviews, certifications, security badges, or media mentions.
 
 #### eeat-ymyl-detection
-- **Always passes.** Reports whether the page covers YMYL (Your Money or Your Life) topics, with the matched categories and a confidence level. `eeat-disclaimers` uses the same detection.
+- **Always passes.** Reports whether the page covers YMYL (Your Money or Your Life) topics, with the matched categories and a confidence level. `eeat-disclaimers` uses the same detection. "Verdict" and "insurance" count only beside another term of their field.
 
 #### eeat-nap-consistency
-- **Warn:** One organization name publishes more than one phone number or postal address in the crawl's JSON-LD. Different names are treated as different places. Needs a crawl of at least two pages; a crawl with no JSON-LD is not measured.
+- **Warn:** One organization name publishes more than one phone number or postal address in the crawl's JSON-LD. Different names are treated as different places; case, accents and punctuation make no difference, and names in any script are compared. Needs a crawl of at least two pages; a crawl whose JSON-LD states no phone or address twice for one name is not measured.
 
 ---
 
 <a id="url"></a>
 
-### URL Structure (14 rules)
+### URL Structure (15 rules)
 
 Analyzes URL formatting, keywords, parameters, and common issues.
+
+These rules read the address as written, not its percent-encoding: `/t%C3%BCrk%C3%A7e` is judged and quoted as `/türkçe`. An escape that stands for a reserved character or a space (`%2F`, `%25`, `%20`), or is not UTF-8, stays as it is.
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
 | `url-slug-keywords` | Slug Keywords | 15 | warn/fail | URL slug contains descriptive keywords |
 | `url-stop-words` | URL Stop Words | 10 | warn | Warns when stop words such as a, the and of make up more than 40% of the words in the URL path |
-| `url-uppercase` | Uppercase Letters in URL | 5 | warn | Detects uppercase characters in URLs |
+| `url-uppercase` | Uppercase Letters in URL | 5 | warn | Detects uppercase letters, of any script, in the URL path |
 | `url-underscores` | Underscores in URL | 4 | warn | Detects underscores instead of hyphens |
 | `url-double-slash` | Double Slashes in URL Path | 5 | fail | Detects `//` in URL path |
 | `url-spaces` | Spaces in URL | 6 | fail | Detects encoded spaces (%20) in URLs |
 | `url-non-ascii` | Non-ASCII Characters in URL | 4 | warn | Detects non-ASCII characters in URLs |
-| `url-length` | URL Length | 5 | warn/fail | Checks URL total length |
+| `url-length` | URL Length | 5 | warn/fail | Checks the length of the whole URL, as it reads |
 | `url-repetitive-path` | Repetitive Path Segments | 4 | fail | Detects the same path segment repeated back to back, such as `/blog/blog/` |
 | `url-parameters` | Excessive URL Parameters | 5 | warn/fail | Detects excessive query parameters |
 | `url-session-ids` | Session IDs in URL | 7 | fail | Detects session IDs in URLs |
 | `url-tracking-params` | Tracking Parameters in URL | 5 | warn | Detects UTM and tracking parameters |
 | `url-internal-search` | Internal Search URL | 4 | warn | Warns when the URL looks like an internal search results page: a search parameter such as `q` or `s`, or a `/search` path with a query |
-| `url-http-https-duplicate` | HTTP/HTTPS Canonical Mismatch | 4 | warn | Warns when an absolute canonical URL uses a different protocol (HTTP vs HTTPS) than the page |
+| `url-http-https-duplicate` | HTTP/HTTPS Canonical Mismatch | 4 (advisory) | warn | Warns when an absolute canonical URL uses a different protocol (HTTP vs HTTPS) than the page |
+| `url-parameter-order` | One Order for Query Parameters | 3 (advisory) | warn | Warns when the page and its links write the same URL with its query parameters in more than one order |
 
 #### url-slug-keywords
+- **Language and country homepages pass:** `/de`, `/us` and `/pt-br` need no keyword, nor does one version of such a homepage (`/en/6.1/`; the dot is required, `/en/42` is an id). Two letters that name neither, such as `/qr`, are a page.
+- **Two letters can be a word:** `/tr/qr` passes when the page's title or H1 uses "QR".
+- **Any script counts:** `/обувь` and `/東京` are words; `/ürün-12345` is an id, like `/product-12345`.
 - **Good:** `/blue-running-shoes`. **Bad:** `/product-12345`, `/?p=123`.
 - **Fix:** Use descriptive keywords in URL slugs. Avoid numeric IDs and query parameters.
 
 #### url-stop-words
+- **Short paths pass:** a path of one or two words (`/about`, `/our-data`) keeps them.
+- **Suggested address:** left out when the slug has a negation (`not`, `without`, `dont`) or begins as a question (`how`, `can`), or when fewer than two words would stay: without its stop words it would say something else.
 - **Fix:** Remove unnecessary stop words. Prefer `/best-running-shoes` over `/the-best-running-shoes-for-you`.
 
 #### url-uppercase
+- **What it checks:** The letters of the path, in any script: `/Ürün` has one uppercase letter, `/ürün` none. The hex digits of an escape (`%C3%BC`) are not letters of the address, and a folder that names a language and region in its usual case (`/en-US/`, `/zh-Hant/`) is a code.
 - **Fix:** Use lowercase URLs. Set up redirects from uppercase to lowercase versions.
 
 #### url-underscores
+- **What it checks:** Underscores between two letters or digits of the path. One at an end of a name (`/_next`, `/draft_`) separates no words.
 - **Fix:** Use hyphens (`-`) instead of underscores (`_`). Google treats hyphens as word separators.
 
 #### url-double-slash
 - **Fix:** Remove double slashes from URL paths. Configure server to normalize.
 
 #### url-spaces
+- **What it checks:** An encoded space in the path fails. One in the query string only fails too, and the message says where it is; it passes when the canonical names an address without one.
 - **Fix:** Replace spaces with hyphens in URLs. Never use `%20` in permanent URLs.
 
 #### url-non-ascii
-- **Fix:** Use ASCII-only characters in URLs. Transliterate non-ASCII characters.
+- **What it checks:** The decoded path. This is the one rule that reports letters outside ASCII; it names each and counts them. Percent-encoding that does not decode warns too.
+- **Fix:** Words in the page's language may stay: Google advises them. Write the address percent-encoded in links, canonicals and the sitemap, and do not change a published one. Leave symbols, emoji and invisible characters out of new addresses.
 
 #### url-length
-- **Thresholds:** The full URL, scheme and host included, passes at 75 characters or fewer, warns up to 200, and fails above 200.
+- **Thresholds:** The full URL, scheme and host included, passes at 75 characters or fewer, warns up to 200, and fails above 200. A letter outside ASCII counts as one character, though a request sends `ü` as six; `encodedLength` in the details has the encoded length where it differs.
 - **Fix:** Keep URLs short and descriptive.
 
 #### url-repetitive-path
+- **What it leaves out:** the month and day of a date after a year, `/2026/12/12/`.
 - **Fix:** Remove repeated segments like `/shoes/shoes/blue-shoes`.
 
 #### url-parameters
-- **What it checks:** Excessive query parameters (3-5 warn, more than 5 fail), plus malformed query strings: the same parameter name repeated, or more than one literal `?` in the URL (usually a concatenation mistake)
+- **What it checks:** Excessive query parameters (3-5 warn, more than 5 fail) in the address a search result shows: the canonical on the same site, else the page's own URL. A noindex page is not asked. `url-length` and `url-slug-keywords` read the same address. Plus two things in the query string: more than one literal `?` in the URL, which is malformed (usually a concatenation mistake), and the same parameter name repeated (`type[]=a&type[]=b`), which works and of which a search engine may read only one value. When the page's own URL passes, the page's internal links are read as written, and a link with either warns: a crawl sorts and re-encodes the URLs it requests, so only the href still shows the mistake.
 - **Fix:** Minimize query parameters. Use clean URL paths instead. Join values of repeated parameters and ensure only one `?` separates the path from the query
 
 #### url-session-ids
 - **Fix:** Remove session IDs from URLs. Use cookies for session management instead.
 
 #### url-tracking-params
-- **Fix:** Strip UTM and tracking parameters from canonical URLs. Handle via server-side analytics.
+- **What it checks:** Tracking parameters (`utm_*`, `gclid`, `fbclid` and similar) in the page's requested URL, then in its internal links as written. A crawl drops these parameters before it requests a URL, so a site that links to its own pages with them is found from the href. Links to other sites are not read. The advice follows the page: where the canonical is already clean, only the links are left to fix.
+- **Fix:** Strip UTM and tracking parameters from canonical URLs and from links between your own pages. Handle via server-side analytics.
 
 #### url-internal-search
-- **What it checks:** The URL only: a query parameter that search forms use (`q`, `s`, `query`, `search`, `keyword` and similar), or a path ending in `/search`, `/results`, `/search-results` or `/site-search` with a query string. A noindex on the page does not change the result.
-- **Fix:** Block internal search result pages from indexing with noindex or robots.txt.
+- **What it checks:** The URL: a query parameter that search forms use (`q`, `s`, `query`, `search`, `keyword` and similar), or a path ending in `/search`, `/results`, `/search-results` or `/site-search` with a query string. A noindex page passes. A page whose canonical names a page that is not a search result still warns, with the advice to keep that canonical and link to it.
+- **Fix:** Block internal search result pages from indexing with noindex or robots.txt, unless their canonical already names the plain page.
 
 #### url-http-https-duplicate
 - **What it checks:** An absolute canonical URL whose protocol differs from the page's, such as an HTTPS page with an `http://` canonical. A missing or relative canonical passes. The rule does not request the page over the other protocol.
-- **Fix:** Make the canonical use the same protocol as the page, preferably HTTPS for both.
+- **Fix:** Use HTTPS for both. On an HTTPS page, change the `http://` canonical to `https://`. On a page served over `http://` with an `https://` canonical, serve the page over HTTPS and redirect the `http://` address there; leave the canonical as it is.
+
+#### url-parameter-order
+- **What it checks:** The page's URL and its internal links, as written, grouped by path and by the set of query parameters. Two written forms with the same set in a different order (`?color=red&size=m` and `?size=m&color=red`) are two URLs to a search engine for one page, so it is crawled twice and its signals split until a canonical joins them. URLs with fewer than two parameters are not judged. Advisory: reported, not scored.
+- **Fix:** Build each URL's query string in one fixed parameter order wherever the site links to it, and point a canonical at that form.
 
 ---
 
@@ -1424,27 +1681,32 @@ Analyzes URL formatting, keywords, parameters, and common issues.
 
 Validates redirect implementation, types, and common redirect issues.
 
+In a crawl, `redirect-broken`, `redirect-loop` and `redirect-type` are the only rules that run on a URL that redirects to a page crawled under its own address: that page is judged by all of them, once. A page the crawl has no other address of is judged in full on one URL that leads to it. Links to a redirecting URL are reported on the pages that carry them (`links-redirect-chains`, `links-avoidable-redirect`), and its place in the sitemap by `crawl-sitemap-non-200`.
+
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
-| `redirect-meta-refresh` | No Meta Refresh Redirect | 15 | warn/fail | Detects `<meta http-equiv="refresh">` redirects |
+| `redirect-meta-refresh` | No Meta Refresh Redirect | 15 | warn/fail | `<meta http-equiv="refresh">` in any letter case: an instant redirect warns; a delayed redirect or a reload fails, unless due after more than 20 hours |
 | `redirect-javascript` | No JavaScript Redirects | 12 | warn | Detects JavaScript-based redirects |
-| `redirect-http-refresh` | No HTTP Refresh Header | 10 | fail | Detects Refresh HTTP header redirects |
+| `redirect-http-refresh` | No HTTP Refresh Header | 10 | warn/fail | The `Refresh` response header, judged as `redirect-meta-refresh` judges the element: an instant redirect warns; a delayed redirect or a reload fails, unless due after more than 20 hours |
 | `redirect-loop` | No Redirect Loops | 15 | fail | Detects circular redirect chains |
 | `redirect-type` | Redirect Type | 12 | warn | Warns when a hop in the page's redirect chain is temporary (302, 303, 307) rather than 301 or 308 |
-| `redirect-broken` | No Broken Redirects | 15 | fail | The page's final status after its redirect chain is 4xx or 5xx |
-| `redirect-resource` | No HTTP Resource Redirects | 10 | warn | HTTPS page loads stylesheets, scripts or images from `http://` URLs, which usually redirect |
-| `redirect-case-normalization` | URL Case Normalization | 8 | warn | The served URL differs from its canonical only by letter case |
+| `redirect-broken` | No Broken Redirects | 15 | fail | A redirect chain of at least one hop ends in 4xx or 5xx; a page reached without a redirect passes |
+| `redirect-resource` | No HTTP Resource Redirects | 10 (advisory) | pass | Lists stylesheets, scripts or images an HTTPS page loads from `http://` URLs; they are scored by `security-mixed-content` |
+| `redirect-case-normalization` | URL Case Normalization | 8 | warn | The served URL differs from its canonical only by letter case, in any script; `%c3` and `%C3` are the same escape |
 | `redirect-resource-broken` | No Broken Resource Redirects | 12 | fail | Redirected page resources resolve to a 4xx/5xx status (requires render; not measured without --cwv) |
 | `redirect-resource-loop` | No Resource Redirect Loops | 12 | fail | Page resources caught in a redirect loop and never resolve (requires render; not measured without --cwv) |
 | `redirect-resource-chain` | No Resource Redirect Chains | 8 | warn | Page resources resolve through multi-hop redirect chains (requires render; not measured without --cwv) |
 
 #### redirect-meta-refresh
+- **What it checks:** The first `<meta http-equiv="refresh">`, matched in any letter case, read as browsers read its `content` (a delay, then `;`, `,` or ASCII whitespace, then an optional `url=`; a no-break space is not whitespace there). An instant redirect (delay 0 with a URL) warns: Google treats it as a permanent redirect, though a server-side one is preferred. A redirect after a delay fails: Google treats it as temporary, and WCAG 2.2 F40 lists a timed redirect as a Level A failure. A refresh without a URL reloads the page and fails (WCAG F41). Neither failure applies to a delay over 72,000 seconds (20 hours), as in WCAG's test procedures and axe-core: such a reload passes, and such a redirect warns, since Google still treats it as temporary. Content that does not start with a delay is ignored by browsers and passes.
 - **Fix:** Replace `<meta http-equiv="refresh">` with server-side 301 redirects.
 
 #### redirect-javascript
+- **What it checks:** Inline scripts, and the `onload` of `<body>`, that change the address as the page loads. One changed by a click or a form is navigation and passes.
 - **Fix:** Replace `window.location` redirects with server-side 301 redirects. Crawlers may not execute JS.
 
 #### redirect-http-refresh
+- **What it checks:** The `Refresh` response header. Browsers run the same declarative refresh steps on it as on `<meta http-equiv="refresh">` (WHATWG HTML), and Google reads it as the same redirect, so it gets the same verdicts as `redirect-meta-refresh`: an instant redirect warns, a delayed redirect or a reload fails, a reload due after more than 72,000 seconds passes and such a redirect warns, and a value that does not start with a delay passes.
 - **Fix:** Replace HTTP Refresh headers with proper 301/302 status codes.
 
 #### redirect-loop
@@ -1452,14 +1714,15 @@ Validates redirect implementation, types, and common redirect issues.
 
 #### redirect-type
 - **301 (permanent):** For pages that have moved permanently. Passes link equity.
-- **302 (temporary):** For temporary moves only. **Fix:** Use 301 for permanent redirects.
+- **302 (temporary):** For temporary moves only, for the sign-in form in front of a page, and for a language chosen for the visitor (`/privacy/` to `/en-US/privacy/`): those pass. **Fix:** Use 301 for permanent redirects.
+- **In a crawl:** a hop from one linked form of the page to another form of the same page (`/a` to `/a/`, or one that only drops a tracking parameter) is skipped, as in `redirect-broken`: which form the crawl fetched first is its own choice. The redirect is reported on the pages that link `/a`, by `links-redirect-chains`. A hop that changes letter case is still judged, and so is the start URL's own hop: that form is the one you asked for.
 
 #### redirect-broken
-- **What it checks:** The page's final status after its recorded redirect chain. A 4xx or 5xx fails, including on a crawled page that was reached without any redirect. A single-page audit of such a page stops with exit code 2 (`http-error`) before rules run. Not measured when no redirect chain was recorded
+- **What it checks:** The final status of a redirect chain with at least one redirect hop. A 4xx or 5xx at its end fails. A page reached without a redirect passes whatever its status, since an error page there is not a broken redirect. In a crawl, a hop from one linked form of the page to another form of the same page (`/a` to `/a/`) does not count as a redirect, except at the start URL. A single-page audit of an error page stops with exit code 2 (`http-error`) before rules run. Not measured when no redirect chain was recorded
 - **Fix:** Update or remove redirects whose target URL returns 4xx or 5xx errors.
 
 #### redirect-resource
-- **What it checks:** On an HTTPS page, stylesheets, scripts and images whose URL starts with `http://`. No request is made: such URLs usually redirect to HTTPS. Pages served over HTTP pass
+- **What it checks:** On an HTTPS page, stylesheets, scripts and images whose URL starts with `http://`, in capitals too. No request is made: such URLs usually redirect to HTTPS. The rule lists them in its details and passes, because `security-mixed-content` scores the same resources; `details.scoredBy` names it. Pages served over HTTP pass
 - **Fix:** Change the resource URLs to `https://`.
 
 #### redirect-case-normalization
@@ -1471,12 +1734,14 @@ Validates redirect implementation, types, and common redirect issues.
 - **Fix:** Update the resource URLs to point directly at a working destination
 
 #### redirect-resource-loop
-- **What it checks:** A page resource request that loops back to a URL already present in its own redirect chain. The browser aborts with ERR_TOO_MANY_REDIRECTS, so the page loads without that script, stylesheet, or image. Not measured without `--cwv`
+- **What it checks:** A page resource request that loops back to a URL already present in its own redirect chain. The browser aborts with ERR_TOO_MANY_REDIRECTS, so the page loads without that script, stylesheet, or image. Requests that share an address of their chains are counted as one loop. Not measured without `--cwv`
 - **Fix:** Fix the redirect target so the chain resolves to a final resource instead of looping
 
 #### redirect-resource-chain
 - **What it checks:** Page resources that resolve through redirect chains of 2 or more hops. Each extra hop adds latency. A single hop (http to https, trailing-slash normalisation) passes, and redirect-resource-loop reports looping resources instead. Not measured without `--cwv`
-- **Fix:** Point resource URLs directly at the final destination
+- **Fix:** Point resource URLs directly at the final destination. A file on another site whose address is not in the HTML (`notInHtml`) is asked for by a script or a style sheet: change it there if that is yours, and remove or delay the tag if it is another company's
+
+The three resource redirect rules read the first 500 resources a render recorded per page. When a page loaded more, the rest are counted in the render's totals but not inspected, and a pass says so ("among the first 500 resources (N more were counted, not inspected)", `details.rowsNotInspected`).
 
 ---
 
@@ -1488,9 +1753,9 @@ Mobile-friendliness checks for font size, viewport, and responsive layout.
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
-| `mobile-font-size` | Mobile Font Size | 15 | warn/fail | Checks for readable font sizes on mobile |
-| `mobile-horizontal-scroll` | Horizontal Scroll | 15 | warn/fail | Detects elements causing horizontal scrolling |
-| `mobile-interstitials` | Intrusive Interstitials | 10 | warn/fail | Detects popups and overlays covering content |
+| `mobile-font-size` | Mobile Font Size | 15 | warn/fail | Text large enough to read on a phone. With `--cwv --mobile` (single page), or `--cwv --phone-layout` in a crawl, measures the text as a phone displays it; without, judges inline styles and the page's own `<style>` (text under 12px, paragraph lines under 1.2) and is otherwise not measured |
+| `mobile-horizontal-scroll` | Horizontal Scroll | 15 | warn/fail | Detects elements causing horizontal scrolling. With `--cwv --mobile` (single page), or `--cwv --phone-layout` in a crawl, measures the page's width at a phone's |
+| `mobile-interstitials` | Intrusive Interstitials | 10 | warn/fail | Overlays that cover the page when it opens, read from the HTML and, with a render, from the rendered page |
 | `mobile-viewport-width` | Viewport Fixed Width | 10 | fail | Fails when the viewport meta tag sets a fixed pixel width instead of `device-width` |
 | `mobile-multiple-viewports` | Multiple Viewport Tags | 8 | fail | Detects multiple viewport meta tags |
 | `mobile-parity-content` | Mobile Content Parity | 10 | warn/fail | Mobile body content vs desktop render (requires --cwv --mobile) |
@@ -1503,13 +1768,17 @@ Mobile-friendliness checks for font size, viewport, and responsive layout.
 | `mobile-viewport-content` | Viewport Meta Content | 10 | warn | Validates viewport directives: width present, initial-scale=1, no minimum-scale |
 
 #### mobile-font-size
-- **What it checks:** Font sizes in inline `style` attributes and `<style>` blocks; external stylesheets are not read. `em`, `rem` and `%` convert at 16px, so relative units are judged too. **Fail:** any size below 12px. **Warn:** an inline size from 12px up to 16px, a line-height below 1.2, or an inline `<body>` or `<html>` font size below 14px.
+- **With a phone layout** (`--cwv --mobile` on a single page, `--cwv --phone-layout` in a crawl): the displayed font size of up to 400 visible text nodes at 393 CSS pixels wide. Under 60% of the text at 12px or more fails, the line Lighthouse's legible-font-size audit drew; any smaller text warns and names an example. A page the phone shows zoomed out has its text measured at the size it appears, and the message says why: the page has no device-width viewport, or its viewport is `width=device-width` without `initial-scale=1` and its content is wider than the screen, so the phone shrinks the page to fit. When it was not measured, the static check below applies.
+- **Without it:** a base font size under 12px on `<html>` or `<body>`, set inline or in the page's `<style>` outside `@media`, or inline sizes under 12px on more than 40% of the text, fails. Less small text than that, or a paragraph of 100 characters or more with a line height under 1.2, warns. Anything else is not measured: stylesheets and scripts decide the size.
 - **Fix:** Use minimum 16px for body text, 12px absolute minimum. Prefer rem/em units.
 
 #### mobile-horizontal-scroll
-- **Fix:** Add `max-width: 100%` to images, `overflow-x: auto` to tables, use responsive iframes.
+- **With a phone layout** (`--cwv --mobile` on a single page, `--cwv --phone-layout` in a crawl): the page's content width against its layout viewport at 393 CSS pixels wide. Content more than one pixel wider, on a page that can scroll sideways, fails and names the outermost elements past the edge, and the scrolling box an absolutely positioned one escapes; on a `width=device-width` viewport without `initial-scale=1` the phone zooms out to fit that content instead of scrolling, which fails too and the message says so. A root or body with `overflow-x: hidden` or `clip` cannot scroll sideways and passes. A page without a device-width viewport is laid out 980px wide and shown zoomed out; it passes whatever its content's width, the message gives that width, and the viewport rules report the missing viewport.
+- **Without it:** an inline `width` over 400px, or a `width` attribute that wide on a table, with no `max-width` and nothing around it that scrolls or clips, warns. An element with no box on a phone (`hidden xl:grid`), or cut away entirely by an inline `clip-path: inset(...)`, is not counted. On a page with no stylesheet at all, so do an image, video or iframe that wide and a `<pre>` with lines over 60 characters; elsewhere the site's CSS decides how wide those are drawn. When nothing is found the rule is not measured: a stylesheet can still make the page wider than the screen.
+- **Fix:** Add `max-width: 100%` to images, `overflow-x: auto` to tables, use responsive iframes. Give a scrolling box `position: relative` when absolutely positioned elements inside it, such as text for screen readers, escape it.
 
 #### mobile-interstitials
+- **What it checks:** An element that its inline style, or utility classes such as `fixed inset-0`, fix over the screen fails. A popup fixed on the page, a `<dialog open>`, a modal in its open state, or an inline script that opens a dialog as the page loads warns. A window whose `x-show`, `v-show` or `ng-show` state starts closed is not open; where the HTML does not say how it starts, a cloak (`x-cloak`) on it decides. With `--render` the page after its scripts ran is read too, and a window that is closed there is not reported.
 - **Skips:** Cookie consent, GDPR, age verification, login dialogs.
 - **Fix:** Remove popups covering main content. Use compact banners instead of full-screen overlays.
 
@@ -1531,37 +1800,38 @@ Mobile-friendliness checks for font size, viewport, and responsive layout.
 
 <a id="i18n"></a>
 
-### Internationalization (13 rules)
+### Internationalization (14 rules)
 
 Checks language declarations and multi-language hreflang implementation.
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
 | `i18n-lang-attribute` | Lang Attribute | 10 | warn/fail | Checks `lang` on `<html>` element |
-| `i18n-hreflang` | Hreflang Tags | 10 | warn/fail | Validates hreflang link elements; a page without them warns only when it links to its own path under another locale prefix |
+| `i18n-hreflang` | Hreflang Tags | 10 | warn/fail | Validates hreflang link elements; a page without them warns only when it links to its own path under another locale prefix, or in a crawl without one |
 | `i18n-hreflang-return-links` | Hreflang Return Links | 12 | warn | Warns when the page's hreflang set has no entry pointing at this page (self-reference) |
 | `i18n-hreflang-to-noindex` | Hreflang to Noindex Conflict | 10 | fail | Fails when this page declares hreflang and also carries noindex (robots or googlebot meta tag, or X-Robots-Tag) |
 | `i18n-hreflang-to-non-canonical` | Hreflang to Non-Canonical URL | 10 | warn | Warns when the hreflang entry for this page points at a URL other than the page's canonical |
-| `i18n-hreflang-to-broken` | Hreflang to Broken URLs | 10 | warn/fail | Malformed hreflang URLs; in crawl mode also targets that returned 4xx/5xx, or timed out (warn) |
-| `i18n-hreflang-to-redirect` | Hreflang to Redirect | 8 | warn | Hreflang target redirects (HTTP on HTTPS site; in crawl mode also crawled 3xx targets) |
+| `i18n-hreflang-to-broken` | Hreflang to Broken URLs | 10 | fail | Malformed hreflang URLs; in crawl mode also targets that returned 4xx/5xx |
+| `i18n-hreflang-to-redirect` | Hreflang to Redirect | 8 | warn | Hreflang target redirects (HTTP on HTTPS site, or a redirect the run saw) |
 | `i18n-hreflang-conflicting` | Conflicting Hreflang Annotations | 10 | fail | Conflicting hreflang declarations |
-| `i18n-hreflang-lang-mismatch` | Hreflang Lang Mismatch | 8 | warn | Warns when the primary language of `<html lang>` differs from the page's hreflang self-reference code |
+| `i18n-hreflang-lang-mismatch` | Hreflang Lang Mismatch | 8 | warn | Warns when the primary language of `<html lang>` differs from the page's hreflang self-reference code. `no` covers `nb` and `nn` |
 | `i18n-hreflang-multiple-methods` | Hreflang Multiple Methods | 6 | warn | Warns when hreflang is declared in both HTML link tags and the HTTP Link header |
 | `i18n-hreflang-relative-url` | Hreflang Relative URLs | 6 | fail | Hreflang annotations must use absolute URLs, not relative ones |
-| `i18n-hreflang-x-default` | Language Alternate Same as x-default | 1 | pass only | Reports when a language annotation targets the same URL as x-default (insight) |
+| `i18n-hreflang-x-default` | Language Alternate Same as x-default | 1 (advisory) | pass only | Reports when a language annotation targets the same URL as x-default (insight) |
 | `i18n-hreflang-incoming-invalid` | Hreflang to This Page Uses Invalid Codes | 8 | fail | Hreflang annotations from other crawled pages targeting this URL use invalid language/region codes (requires --crawl) |
+| `i18n-hreflang-region` | Hreflang Region Is a Country | 5 (advisory) | warn | The region in an hreflang code is not an assigned ISO 3166-1 country code (`en-UK`, `en-EU`) |
 
 #### i18n-lang-attribute
 - **What it checks:** The `lang` attribute on `<html>`. A missing or empty one fails. A value that is not a well-formed BCP 47 tag warns. Tags are read in any case and may carry a script, a region of two letters or three digits, and variants (`en-US`, `EN-US`, `zh-Hant-TW`, `es-419`, `de-CH-1996`); a two-letter language must exist, so `es419`, `en_US`, `english` and `GB` warn.
 - **Fix:** Add `<html lang="en">` with a valid BCP 47 language code (e.g., "en", "en-US", "zh-Hans").
 
 #### i18n-hreflang
-- **What it checks:** Each `<link rel="alternate" hreflang>`. An empty value, a code that is not an ISO 639-1 language with an optional ISO 15924 script and ISO 3166-1 alpha-2 region (`en`, `en-GB`, `zh-Hant`, `zh-Hans-US`, in any case; numeric regions such as `es-419` are not hreflang codes), or a repeated code (`en-GB` and `en-gb` are one code) fails. A relative href, no self-reference, or no x-default among two or more annotations warns. A page with no hreflang link elements passes when the HTTP `Link` header declares hreflang. Otherwise it warns only when the page links to its own path under another locale prefix (`/en/docs/x` to `/fr/docs/x`) and its first path segment matches `<html lang>`. Hreflang in the XML sitemap is not read.
-- **Fix:** Add `<link rel="alternate" hreflang="xx" href="...">` for each language version. Include x-default.
+- **What it checks:** Each `<link rel="alternate" hreflang>`. An empty value, a code that is not an ISO 639-1 language with an optional ISO 15924 script and ISO 3166-1 alpha-2 region (`en`, `en-GB`, `zh-Hant`, `zh-Hans-US`, in any case; numeric regions such as `es-419` are not hreflang codes), or a repeated code (`en-GB` and `en-gb` are one code) fails. A relative href or no self-reference warns; a page listed only as `x-default` is told to add the code of its own language. The optional `x-default` is `i18n-hreflang-x-default`'s subject. A page with no hreflang link elements passes when the HTTP `Link` header declares hreflang. Otherwise it warns only when the page links to its own path under another locale prefix (`/en/docs/x` to `/fr/docs/x`) and its first path segment matches `<html lang>`. In a crawl, a link to the same path with no prefix (`/de/docs/x` to `/docs/x`) counts too when that page answered and is no redirect or canonical copy, and the prefix is a language: it matches `<html lang>`, or a third version (`/en/docs/x`) was crawled. Hreflang in the XML sitemap is not read here; the advisory `crawl-sitemap-hreflang` checks it.
+- **Fix:** Add `<link rel="alternate" hreflang="xx" href="...">` for each language version.
 
 #### i18n-hreflang-return-links
-- **What it checks:** Whether the page's own hreflang set contains an entry whose href is this page (same host and path). It does not fetch the targets. In a crawl, `crawl-hreflang-reciprocity` checks that targets annotate this page in return.
-- **Fix:** Add a `<link rel="alternate" hreflang="xx" href="...">` that points at the current page URL.
+- **What it checks:** Whether the page's own hreflang set contains an entry whose href is this page (same host and path), or its canonical when that is another address. It does not fetch the targets. In a crawl, `crawl-hreflang-reciprocity` checks that targets annotate this page in return.
+- **Fix:** Add a `<link rel="alternate" hreflang="xx" href="...">` that points at the current page URL, or at its canonical when that is another address.
 
 #### i18n-hreflang-to-noindex
 - **What it checks:** This page declares hreflang link elements and also carries `noindex` in a `robots` or `googlebot` meta tag or the X-Robots-Tag header. Noindex hreflang targets are checked by `crawl-hreflang-to-noindex` in a crawl.
@@ -1571,12 +1841,12 @@ Checks language declarations and multi-language hreflang implementation.
 - **Fix:** Point hreflang to canonical URLs only. Don't reference non-canonical URL variants.
 
 #### i18n-hreflang-to-broken / i18n-hreflang-to-redirect
-- **What it checks:** Statically: empty, fragment-only, `javascript:`, unparsable or non-HTTP(S) hreflang hrefs (broken), and hreflang using HTTP on an HTTPS page (redirect heuristic). In crawl mode (`--crawl`) both rules add a live check against the crawled targets' status codes: 4xx/5xx fail as broken, fetch timeouts warn, and 3xx responses warn as redirects. Targets the crawl never visited are skipped
+- **What it checks:** Statically: empty, fragment-only, `javascript:`, unparsable or non-HTTP(S) hreflang hrefs (broken), and hreflang using HTTP on an HTTPS page (redirect heuristic). In crawl mode (`--crawl`) both rules add a live check against the crawled targets' status codes: 4xx/5xx fail as broken, targets the crawl could not load are not measured, and 3xx responses warn as redirects. `i18n-hreflang-to-redirect` also reads what the run's link checks saw (`targetsAnswered`). Targets nobody asked are skipped; `i18n-hreflang-to-broken` gives `targetsCrawled`, how many of the page's targets were crawled
 - **Fix:** Update hreflang targets to valid, non-redirecting URLs. All hreflang targets should return 200.
 
 #### i18n-hreflang-conflicting
-- **What it checks:** Three conflict forms: the same language/region code pointing to multiple different URLs, the same URL targeted by multiple different codes, and the current page self-referenced by multiple different codes. A language code that shares its target with x-default is not a conflict, because x-default is a fallback declaration.
-- **Fix:** Resolve conflicting hreflang declarations. Each language/region pair should map to exactly one URL, each URL to exactly one code, and the page should self-reference under a single code.
+- **What it checks:** Three conflict forms: the same language/region code pointing to multiple different URLs, the same URL given for several languages, and the current page self-referenced for several languages. One URL for several regions of one language (`en` and `en-IE`) is not a conflict: Google allows the catch-all page of a language to be one of the regional pages (`sharedUrls` in the details). A language code that shares its target with x-default is not a conflict, because x-default is a fallback declaration.
+- **Fix:** Resolve conflicting hreflang declarations. Each language/region pair should map to exactly one URL, and each URL, the page itself included, to one language.
 
 #### i18n-hreflang-lang-mismatch
 - **What it checks:** The primary language subtag of `<html lang>` against that of the hreflang entry pointing at this page, so `en-US` matches `en`. The page text is not analysed. Without a lang attribute or a self-reference, the rule passes.
@@ -1598,6 +1868,10 @@ Checks language declarations and multi-language hreflang implementation.
 - **What it checks:** The incoming counterpart to i18n-hreflang's outgoing validation: other crawled pages pointing hreflang annotations AT this URL must use valid codes, read as `i18n-hreflang` reads them: a language with an optional script and region, in any case (`en`, `en-GB`, `zh-Hant`; x-default is always valid). An invalid code makes the annotation unusable, so this page loses the cluster membership the source page tried to declare. Crawl mode only
 - **Fix:** Fix the annotations on the source pages to use valid ISO 639-1 language codes with an optional ISO 15924 script and ISO 3166-1 Alpha-2 region (e.g. "en", "en-GB", "zh-Hant")
 
+#### i18n-hreflang-region
+- **What it checks:** The region part of each hreflang code on the page, in any case, against the 249 assigned ISO 3166-1 alpha-2 country codes plus `XK` (Kosovo). `en-UK`, `en-uk`, `en-EU` and `en-AA` warn; `en-GB`, `en-gb`, `sq-XK`, `zh-Hant`, `zh-Hans-US` and `x-default` pass. The message names the code meant for a known mix-up (`UK` is `GB`, `EL` is `GR`) and says to drop the region for a group of countries (`EU`). Codes that are not hreflang codes at all are left to `i18n-hreflang`, whose verdicts this rule does not change. Pages without hreflang are not measured. Advisory
+- **Fix:** Write a country code after the language (`en-GB`), or the language alone when the page serves a group of countries
+
 ---
 
 <a id="htmlval"></a>
@@ -1610,26 +1884,27 @@ Validates HTML document structure, DOCTYPE, charset, and common markup issues.
 |---------|------|-------:|----------|-------------|
 | `htmlval-missing-doctype` | DOCTYPE Declaration | 15 | fail | Checks that the document starts with a `<!DOCTYPE>` declaration; any DOCTYPE passes |
 | `htmlval-missing-charset` | Charset Declaration | 15 | warn/fail | Checks for charset declaration |
-| `htmlval-invalid-head` | Valid Head Elements | 10 | warn | Checks head contains only valid elements |
+| `htmlval-invalid-head` | Valid Head Elements | 10 | warn/fail | `<head>` holds only its eight allowed elements; fails when something closes it before a canonical or hreflang tag |
 | `htmlval-noscript-in-head` | Noscript in Head | 5 | warn | Warns when a `<noscript>` in `<head>` contains elements other than `<link>`, `<style>` and `<meta>` |
 | `htmlval-multiple-heads` | Single Head Element | 10 | fail | Detects multiple `<head>` elements |
-| `htmlval-size-limit` | HTML Document Size | 8 | warn/fail | Checks HTML document size |
+| `htmlval-size-limit` | HTML Document Size | 8 | warn/fail | Warns over 1.5 MB of HTML and fails over 2 MB, where Googlebot stops reading |
 | `htmlval-lorem-ipsum` | No Placeholder Text | 5 | fail | Detects placeholder lorem ipsum text |
 | `htmlval-multiple-titles` | Single Title Element | 12 | fail | Detects multiple `<title>` tags |
 | `htmlval-multiple-descriptions` | Single Meta Description | 10 | fail | Detects multiple meta description tags |
 | `htmlval-title-outside-head` | Title Element Inside Head | 12 | fail | Detects `<title>` elements placed outside of `<head>` |
-| `htmlval-base-url` | Valid Base URL | 6 | warn/fail | Checks the document has at most one `<base>` element with a valid href |
+| `htmlval-base-url` | Valid Base URL | 6 | warn/fail | Checks the document has at most one `<base>` element, with a valid href or a `target` alone |
 | `htmlval-body-structure` | Document Structure | 5 (advisory) | fail | Raw source: a second `<body>`, a `<body>` before `<html>`, or content between `<html>` and `<head>` |
 
 #### htmlval-missing-doctype
 - **Fix:** Add `<!DOCTYPE html>` as the first line of every HTML document.
 
 #### htmlval-missing-charset
+- **What it checks:** A charset in the `Content-Type` header or in the HTML. A page whose only sign is a byte order mark warns.
 - **Fix:** Put `<meta charset="utf-8">` at the very top of `<head>`.
 
 #### htmlval-invalid-head
-- **What it checks:** Start tags in the served source between `<head>` and `</head>` (or `<body>`), leaving out comments and the content of script, style, template and `<noscript>`. Body elements such as `div`, `span`, `p`, `img`, `a`, `form`, `table`, lists and `h2` to `h6` warn. The rule reads the source because the parsed DOM has already moved these elements into `<body>`.
-- **Fix:** Only place valid elements in `<head>`: meta, title, link, script, style, base, noscript.
+- **What it checks:** Start tags and text in the served source between `<head>` and `</head>` (or `<body>`), leaving out comments and the content of script, style, template, noframes and `<noscript>`. Only title, meta, script, style, link, base, noscript and template belong in `<head>` (WHATWG HTML, "in head" insertion mode), and the obsolete noframes, basefont and bgsound do not close it; any other element, or text that is not HTML whitespace (tab, line feed, form feed, carriage return, space; a no-break space or byte order mark is text, named by its code point), closes it early, and every tag after that point is parsed as body. Google stops reading the head at the same point. The rule fails when a canonical or hreflang tag is written after the break, since Google reads both only in the head, and warns otherwise. A robots meta tag after the break only warns, with `details.robotsAfterBreak`: Google honours robots meta tags in `<body>` as well ([robots meta tag documentation](https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag)); `details` give the element, its line and the tags after it. A head written with neither `</head>` nor `<body>`, which HTML allows, simply ends at the first body content: that is not a break. The rule reads the source because the parsed DOM has already moved these elements into `<body>`. `core-canonical-present`, `core-robots-meta`, `i18n-hreflang` and the share-tag rules keep their verdicts and add `details.afterHeadBreak` when their tag is after the break.
+- **Fix:** Only place valid elements in `<head>`: title, meta, script, style, link, base, noscript and template.
 
 #### htmlval-noscript-in-head
 - **Fix:** Move `<noscript>` elements from `<head>` to `<body>` (except for simple link/style fallbacks).
@@ -1638,7 +1913,7 @@ Validates HTML document structure, DOCTYPE, charset, and common markup issues.
 - **Fix:** Ensure only one `<head>` element exists. Fix template or CMS generating duplicates.
 
 #### htmlval-size-limit
-- **Thresholds:** Warn above 250 KB, fail above 500 KB. Above ~2 MB, Googlebot may only crawl and index the first part of the HTML, so content and links near the end of the document can be missed entirely.
+- **Thresholds:** Over 1.5 MB warns, over 2 MB fails: Googlebot reads the first 2 MB of an HTML file, so content and links after it can be missed. A smaller page is `perf-page-weight`'s to judge.
 - **Fix:** Reduce HTML size by removing inline data, externalizing scripts/styles, paginating content.
 
 #### htmlval-lorem-ipsum
@@ -1668,12 +1943,12 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 | `geo-semantic-html` | Semantic HTML Structure | 25 | warn/fail | Checks for semantic HTML5 elements |
 | `geo-content-structure` | Content Structure for AI | 25 | warn/fail | Checks content is well-structured for extraction |
 | `geo-ai-bot-access` | AI Bot Access | 20 | warn/fail | Warns when robots.txt blocks some AI answer-engine crawlers with `Disallow: /`, fails when it blocks all; training-only crawlers are not penalised |
-| `geo-llms-txt` | llms.txt Reference | 15 | warn | Warns when the page does not reference an llms.txt file; the file itself is not fetched |
+| `geo-llms-txt` | llms.txt Reference | 15 | warn | Warns when the site serves no `/llms.txt` at its root (the only address asked, once per origin) and the page references none, or references one on its own site, in the HTML or a `Link` header, that does not answer |
 | `geo-schema-drift` | Schema Content Drift | 15 | warn/fail | Checks schema markup matches actual content |
 | `geo-content-signals` | Content-Signal Policy | 6 | warn | robots.txt Content-Signal syntax and contradictions with training-crawler blocks |
-| `geo-noai-signals` | AI Opt-Out Directives | 1 | pass only | Reports noai and noimageai without scoring them down |
+| `geo-noai-signals` | AI Opt-Out Directives | 1 (advisory) | pass only | Reports noai and noimageai without scoring them down |
 | `geo-agents-md` | AGENTS.md | 2 | warn | An AGENTS.md file exists and is not an HTML fallback |
-| `geo-well-known` | Well-Known Agent Manifest | 1 | warn | An MCP or agent-card file exists under .well-known |
+| `geo-well-known` | Well-Known Agent Manifest | 1 | warn | An MCP or agent-card file exists under .well-known, or the page's `Link` header names one (`rel="agent-card"`, `rel="mcp-server-card"`) |
 | `geo-rsl-license` | Robots License Target | 4 | warn | A robots.txt License URL resolves to a license document |
 | `geo-markdown-response` | Markdown Response | 2 | warn | The origin serves Markdown for / |
 | `geo-markdown-page` | Markdown For This URL | 1 | warn | A non-root URL has a Markdown representation |
@@ -1686,28 +1961,30 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 - **Fix:** Organize content with clear headings, lists, tables, and paragraphs. Use definition lists for Q&A content.
 
 #### geo-ai-bot-access
-- **What it checks:** robots.txt groups with `Disallow: /` that apply, by name or through `User-agent: *`, to 13 answer-engine crawlers (OAI-SearchBot, ChatGPT-User, PerplexityBot, ClaudeBot, Google-Extended and others) and 13 training crawlers (GPTBot, CCBot, Claude-Web and others). Some answer engines blocked warns; all of them blocked fails. Blocked training crawlers are listed but pass. A missing robots.txt passes.
-- **Fix:** Allow the answer-engine crawlers (OAI-SearchBot, PerplexityBot, ClaudeBot, Google-Extended) in robots.txt. Training crawlers such as GPTBot can stay blocked if that is your policy.
+- **What it checks:** robots.txt groups with `Disallow: /` that apply, by name or through `User-agent: *`, to 13 answer-engine crawlers (OAI-SearchBot, ChatGPT-User, PerplexityBot, Claude-SearchBot, Amzn-SearchBot, Google-Extended and others) and 15 training crawlers (GPTBot, ClaudeBot, Amazonbot, CCBot and others), by the role their operators document. Some answer engines blocked warns; all of them blocked fails. Blocked training crawlers are listed but pass. A missing robots.txt passes.
+- **Fix:** Allow the answer-engine crawlers (OAI-SearchBot, PerplexityBot, Claude-SearchBot, Google-Extended) in robots.txt. Training crawlers such as GPTBot and ClaudeBot can stay blocked if that is your policy.
 
 #### geo-llms-txt
-- **What it checks:** The page HTML for a reference to llms.txt: `<link rel="llms">`, `<meta name="llms">`, or an `<a>` or `<link>` whose href ends in `/llms.txt` or `/.well-known/llms.txt`. The file itself is not fetched, so a site with `/llms.txt` and no reference on the page still warns.
-- **Fix:** Add a `/llms.txt` file describing your site for AI systems (see llmstxt.org), and reference it, for example with `<link rel="llms" href="/llms.txt">` in `<head>`.
+- **What it checks:** The page HTML for a reference to llms.txt: `<link rel="llms">`, `<meta name="llms">`, or an `<a>` or `<link>` whose href ends in `/llms.txt` or `/.well-known/llms.txt`. A `Link` response header with `rel="llms-txt"` counts too. A file a reference names on the page's own site is asked for once, and warns when it is not there. Without a reference the rule asks for `/llms.txt` once per origin and passes when it is served; an HTML page in its place does not count, and no answer is not measured.
+- **Fix:** Add a `/llms.txt` file describing your site for AI systems (see llmstxt.org).
 
 #### geo-schema-drift
+- **Not compared:** The name and description of a node about something else than the page: a `WebSite`, an `Organization` or one of its subtypes such as `Corporation`, and a `VideoObject`. The headline, author and description of the page's own node are.
 - **Fix:** Ensure structured data (schema.org) accurately reflects the visible page content. Don't include schema for content that doesn't exist on the page.
 
 #### geo-content-signals
 - **Pass:** No `Content-Signal` line, or a valid one that does not contradict robots.txt. **Warn:** A bad key or value, or `ai-train=yes` while GPTBot, CCBot, Google-Extended, ClaudeBot, or Bytespider is `Disallow: /`.
-- **Not measured:** robots.txt was not fetched.
+- **No robots.txt:** Passes, as a robots.txt without the line does. **Not measured:** robots.txt could not be read (a 5xx or no answer).
 
 #### geo-noai-signals
 - **Pass either way.** Lists `noai` and `noimageai` from robots meta tags and `X-Robots-Tag`. Declaring them is not a penalty.
 
 #### geo-markdown-page
+- **What it checks:** Two requests per page, one with `Accept: text/markdown` and one for the page's path with a `.md` suffix. A crawl asks at most `max_pages` (50) pages, the fewest clicks from the start page first, then by URL; the other pages are not measured (`could-not-verify`). Raise `max_pages` to ask more.
 - **Warn:** A URL other than `/` has neither an `Accept: text/markdown` response nor a sibling `.md` document. `/` is covered by `geo-markdown-response`.
 
 #### geo-pay-per-crawl
-- **Warn:** The response status is 402 and none of `Pay`, `Crawler-Price`, `X-Crawler-Price`, or a `Link` header containing `payment` is set. Any other status passes.
+- **Warn:** The response status is 402 and none of `Pay`, `Crawler-Price`, `X-Crawler-Price`, `Payment-Required` (x402), or a `Link` header containing `payment` is set. Any other status passes.
 
 ---
 
@@ -1719,13 +1996,14 @@ Privacy and legal compliance signals.
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
-| `legal-cookie-consent` | Cookie Consent | 15 | warn | Checks for cookie consent mechanism |
+| `legal-cookie-consent` | Cookie Consent | 15 | warn | Checks for cookie consent mechanism; not measured when a script of the page may add a banner the audit had no way to see |
 
 #### legal-cookie-consent
-- **Detects:** Consent platforms by name (CookieYes, OneTrust, Cookiebot, Termly, Quantcast, TrustArc, CookiePro, iubenda, Osano, Civic), cookie or consent banner classes and IDs, consent button text, and consent platform scripts.
+- **Detects:** Consent platforms by name (CookieYes, OneTrust, Cookiebot, Termly, Quantcast, TrustArc, CookiePro, CookieScript, iubenda, Osano, Civic), cookie or consent banner classes, IDs and component names (not the id of a heading), consent button text and "cookie settings" links in several languages, and consent platform scripts.
 - **Pass:** Cookie consent mechanism detected, or no tracking scripts present.
-- **Warn:** Tracking scripts detected but no cookie consent mechanism found.
-- **Fix:** Add a cookie consent banner using CookieYes, OneTrust, or Cookiebot.
+- **Warn:** Tracking scripts detected but no cookie consent mechanism found, in the page or in the scripts it loaded. The message names up to three of the tracking scripts, by address without the query string, and `details.trackers` lists them all. The rule does not read cookies: some analytics set none, so it does not say that any were set.
+- **Not measured:** The page was not rendered and one of its scripts may add a banner. Or it was rendered, about a second after the load no banner was there, and a script it loaded names one: such a banner can come later, or only for some visitors. The message gives the name and the script; open the page to see.
+- **Fix:** Check whether the named scripts set cookies. If they do, add a cookie consent banner, for example with CookieYes, OneTrust or Cookiebot.
 
 ---
 
@@ -1782,7 +2060,7 @@ seomator audit https://example.com -c core,perf,links
    caps and records them in `waivedCaps`.
 
 ### Example
-- Core SEO: 85/100 x 11% = 9.35
+- Core: 85/100 x 11% = 9.35
 - Performance: 70/100 x 10% = 7.0
 - Links: 90/100 x 8% = 7.2
 - ...

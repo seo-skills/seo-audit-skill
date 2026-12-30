@@ -7,7 +7,7 @@ import { hreflangDisallowedTargetRule } from './hreflang-disallowed-target.js';
 import { paginationIsolatedRule } from './pagination-isolated.js';
 import { canonicalChainRule } from './canonical-chain.js';
 import { canonicalLoopRule } from './canonical-loop.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import type { AuditContext, SiteContext, SitePageInfo } from '../../types.js';
 
 /**
@@ -150,6 +150,12 @@ describe('canonicalToDisallowedRule', () => {
 });
 
 describe('hreflangToNoindexRule', () => {
+  it('has nothing to check when every annotation points to the page itself', async () => {
+    const site = makeSite(HOME, { [PAGE_A]: { hreflangOut: { en: PAGE_A, 'x-default': PAGE_A } } });
+    const result = await hreflangToNoindexRule.run(pageIn(PAGE_A, site));
+    expect(result).toMatchObject({ status: 'not-measured', reason: 'not-applicable', message: expect.stringContaining('points to this page itself') });
+  });
+
   it('reports unmeasured without crawl state', async () => {
     const result = await hreflangToNoindexRule.run(createTestContext('<html></html>', { url: PAGE_A }));
     expect(result.weight).toBe(0);
@@ -265,6 +271,29 @@ describe('hreflangDisallowedTargetRule', () => {
     });
     const result = await hreflangDisallowedTargetRule.run(pageIn(PAGE_A, site));
     expect(result.status).toBe('pass');
+  });
+
+  it('judges a page that redirected at the URL that served it', async () => {
+    // The start URL www.example.com redirected to example.com, whose robots.txt the crawl read
+    const robotsTxt = { origin: 'https://example.com', outcome: 'ok', status: 200, url: 'https://example.com/robots.txt', content: 'User-agent: *\nDisallow: /private\n' } as const;
+    const served = (path: string, site: SiteContext) =>
+      createTestContext('<html></html>', { url: `https://www.example.com${path}`, finalUrl: `https://example.com${path}`, site, robotsTxt });
+    const allowed = makeSite('https://example.com/', { 'https://example.com/': {} });
+    expect(await hreflangDisallowedTargetRule.run(served('/', allowed))).toMatchObject({ status: 'pass' });
+    // Another page's hreflang names the served URL of a disallowed page
+    const blocked = makeSite('https://example.com/', {
+      'https://example.com/private': {},
+      'https://example.com/fr': { hreflangOut: { en: 'https://example.com/private' } },
+    });
+    expect(await hreflangDisallowedTargetRule.run(served('/private', blocked))).toMatchObject({
+      status: 'fail',
+      details: { referringCount: 1 },
+    });
+    // A page that redirected off the site is judged at the URL asked for
+    const away = (path: string, site: SiteContext) =>
+      createTestContext('<html></html>', { url: `https://example.com${path}`, finalUrl: 'https://accounts.example.net/login', site, robotsTxt });
+    expect(await hreflangDisallowedTargetRule.run(away('/signin', allowed))).toMatchObject({ status: 'pass' });
+    expect(await hreflangDisallowedTargetRule.run(away('/private', blocked))).toMatchObject({ status: 'fail' });
   });
 
   it('ignores the page’s own self-referencing hreflang', async () => {

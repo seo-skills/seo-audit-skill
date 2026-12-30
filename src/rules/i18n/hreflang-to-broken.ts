@@ -1,6 +1,8 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { pageStatus } from '../../site/groups.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
+import { agree, counted, every } from '../count.js';
 
 export const hreflangToBrokenRule = defineRule({
   id: 'i18n-hreflang-to-broken',
@@ -9,7 +11,7 @@ export const hreflangToBrokenRule = defineRule({
   category: 'i18n',
   weight: 10,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
 
     const hreflangElements = $('link[rel="alternate"][hreflang]');
     if (hreflangElements.length === 0) {
@@ -43,7 +45,7 @@ export const hreflangToBrokenRule = defineRule({
       }
 
       try {
-        const parsed = new URL(trimmedHref, url);
+        const parsed = new URL(trimmedHref, baseUrlOf(context));
         if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
           brokenUrls.push({
             hreflang,
@@ -61,12 +63,14 @@ export const hreflangToBrokenRule = defineRule({
     const pages = context.site?.pages;
     const errorUrls: Array<{ hreflang: string; href: string; statusCode: number }> = [];
     const timeoutUrls: Array<{ hreflang: string; href: string }> = [];
+    let crawled = 0;
 
     if (pages) {
       const normalize = context.site!.normalize;
       for (const { hreflang, href } of validUrls) {
         const info = pages.get(normalize(href));
         if (!info) continue;
+        crawled++;
         const status = pageStatus(info);
         if (status === null) {
           timeoutUrls.push({ hreflang, href });
@@ -77,37 +81,43 @@ export const hreflangToBrokenRule = defineRule({
     }
 
     const brokenTotal = brokenUrls.length + errorUrls.length;
+    // In a crawl: how many of the targets found were fetched, and so checked live
+    const targetsCrawled = pages ? { targetsCrawled: crawled } : {};
 
     if (brokenTotal === 0 && timeoutUrls.length === 0) {
       return pass(
         'i18n-hreflang-to-broken',
-        `All ${validUrls.length} hreflang URL(s) are valid absolute URLs`,
+        `${every(validUrls.length, 'hreflang URL')} ${agree(validUrls.length, 'is', 'are')} valid absolute URLs`,
         {
           count: validUrls.length,
           validUrls,
+          ...targetsCrawled,
         }
       );
     }
 
     if (brokenTotal === 0) {
-      return warn(
+      return notMeasured(
         'i18n-hreflang-to-broken',
-        `${timeoutUrls.length} hreflang target(s) could not be fetched during the crawl (timed out or rate-limited)`,
+        `${counted(timeoutUrls.length, 'hreflang target')} could not be fetched during the crawl (timed out or rate-limited)`,
         {
           totalHreflang: hreflangElements.length,
+          ...targetsCrawled,
           timeoutCount: timeoutUrls.length,
           timeoutUrls: timeoutUrls.slice(0, 10),
           recommendation:
             'Re-crawl or fetch these URLs manually to confirm they are reachable',
-        }
+        },
+        'could-not-verify'
       );
     }
 
     return fail(
       'i18n-hreflang-to-broken',
-      `Found ${brokenTotal} broken hreflang URL(s)`,
+      `Found ${counted(brokenTotal, 'broken hreflang URL')}`,
       {
         totalHreflang: hreflangElements.length,
+        ...targetsCrawled,
         brokenCount: brokenTotal,
         brokenUrls: brokenUrls.slice(0, 10),
         errorCount: errorUrls.length,

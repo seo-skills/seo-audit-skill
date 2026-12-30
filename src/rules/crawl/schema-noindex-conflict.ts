@@ -1,5 +1,9 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, fail, warn } from '../define-rule.js';
+import { defineRule, pass, fail } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isNoindex } from '../../pages/indexability.js';
+import { counted } from '../count.js';
+import { isVisitorUrl } from '../visitor-url.js';
 
 /**
  * Schema types that should typically be indexed for rich results
@@ -26,31 +30,6 @@ const RICH_RESULT_TYPES = [
   'MusicAlbum',
   'Dataset',
 ];
-
-/**
- * Check if page has noindex directive
- */
-function hasNoindex($: AuditContext['$'], headers: Record<string, string>): boolean {
-  // Check meta robots
-  const robotsMeta = $('meta[name="robots"]').attr('content') || '';
-  if (/noindex/i.test(robotsMeta)) {
-    return true;
-  }
-
-  // Check googlebot meta
-  const googlebotMeta = $('meta[name="googlebot"]').attr('content') || '';
-  if (/noindex/i.test(googlebotMeta)) {
-    return true;
-  }
-
-  // Check X-Robots-Tag header
-  const xRobotsTag = headers['x-robots-tag'] || headers['X-Robots-Tag'] || '';
-  if (/noindex/i.test(xRobotsTag)) {
-    return true;
-  }
-
-  return false;
-}
 
 /**
  * Extract schema types from JSON-LD
@@ -102,9 +81,9 @@ export const schemaNoindexConflictRule = defineRule({
   category: 'crawl',
   weight: 15,
   run: async (context: AuditContext) => {
-    const { $, headers } = context;
+    const { $ } = context;
 
-    const isNoindexed = hasNoindex($, headers);
+    const isNoindexed = isNoindex(context);
     const schemaTypes = extractSchemaTypes($);
 
     // Filter to only rich result types
@@ -119,7 +98,7 @@ export const schemaNoindexConflictRule = defineRule({
         isNoindexed
           ? 'Page is noindexed but has no rich result schema (no conflict)'
           : richResultTypes.length > 0
-            ? `Page has ${richResultTypes.length} rich result schema type(s) and is indexable`
+            ? `Page has ${counted(richResultTypes.length, 'rich result schema type')} and is indexable`
             : 'Page has no rich result schema',
         {
           isNoindexed,
@@ -129,10 +108,20 @@ export const schemaNoindexConflictRule = defineRule({
       );
     }
 
+    // A sign-in, account or basket page is kept out on purpose, and carries
+    // what an SEO plugin writes on every page
+    if (isVisitorUrl(finalUrlOf(context))) {
+      return pass('crawl-schema-noindex-conflict', "A sign-in, account or basket page is noindexed by design; its markup does no harm", {
+        isNoindexed: true,
+        schemaTypes,
+        richResultTypes,
+      });
+    }
+
     // Conflict detected: rich schema on noindexed page
     return fail(
       'crawl-schema-noindex-conflict',
-      `Page has ${richResultTypes.length} rich result schema type(s) but is blocked from indexing`,
+      `Page has ${counted(richResultTypes.length, 'rich result schema type')} but is blocked from indexing`,
       {
         isNoindexed: true,
         schemaTypes,

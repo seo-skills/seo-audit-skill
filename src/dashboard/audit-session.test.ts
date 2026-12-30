@@ -7,8 +7,8 @@ import {
   RUN_RETENTION_MS,
 } from './audit-session.js';
 import type { RunState } from './audit-session.js';
-import { AuditAbortedError, AuditError } from '../errors.js';
-import type { Auditor, AuditorOptions } from '../auditor.js';
+import { AuditAbortedError, AuditError } from '../shared/errors.js';
+import type { Auditor, AuditorOptions } from '../audit/auditor.js';
 import type { saveAuditToDatabase } from '../storage/save-audit.js';
 import type { AuditResult } from '../types.js';
 
@@ -67,7 +67,11 @@ function makeFakeAuditor() {
 }
 
 describe('normalizeRunArgs', () => {
-  it('clamps numbers and drops unknown categories', () => {
+  it('refuses a category it does not know, where dropping it would audit all of them', () => {
+    expect(() => normalizeRunArgs({ url: URL_UNDER_TEST, categories: ['core', 'not-a-category'] }, DEFAULT_CAPABILITIES)).toThrow(/^Unknown category: "not-a-category"\. Valid: core, /);
+  });
+
+  it('clamps numbers and keeps the categories asked for', () => {
     const args = normalizeRunArgs(
       {
         url: URL_UNDER_TEST,
@@ -75,11 +79,11 @@ describe('normalizeRunArgs', () => {
         maxPages: 99999,
         concurrency: 0,
         timeout: 5,
-        categories: ['core', 'not-a-category', 'perf'],
+        categories: ['core', 'perf', 'core'],
       },
       DEFAULT_CAPABILITIES
     );
-    expect(args.maxPages).toBe(1000);
+    expect(args.maxPages).toBe(10_000);
     expect(args.concurrency).toBe(1);
     expect(args.timeout).toBe(1000);
     expect(args.categories).toEqual(['core', 'perf']);
@@ -103,6 +107,7 @@ describe('normalizeRunArgs', () => {
         imageSizing: false,
         accessibilityEngine: false,
         codeCoverage: false,
+        phoneLayout: false,
       }
     );
     expect(args.measureCwv).toBe(false);
@@ -154,7 +159,7 @@ describe('normalizeRunArgs — the CLI options the run form now offers', () => {
       createAuditor: fake.createAuditor,
       auditorOptions: { externalLinks: { timeoutMs: 5000 } },
     });
-    session.start({ url: URL_UNDER_TEST, staging: true, refresh: true, ignoreCrawlDelay: true, maxDuration: 90 });
+    void session.start({ url: URL_UNDER_TEST, staging: true, refresh: true, ignoreCrawlDelay: true, maxDuration: 90 });
     const options = fake.callbacks();
     expect(options.staging).toBe(true);
     expect(options.respectCrawlDelay).toBe(false);
@@ -163,6 +168,33 @@ describe('normalizeRunArgs — the CLI options the run form now offers', () => {
     // The host's link settings are kept; only refresh is added
     expect(options.externalLinks).toEqual({ timeoutMs: 5000, refresh: true });
     session.cancel();
+  });
+});
+
+describe('normalizeRunArgs — checking sitemap URLs a crawl did not reach', () => {
+  it('keeps an explicit false for a crawl, and drops it for a single page', () => {
+    expect(normalizeRunArgs({ url: URL_UNDER_TEST, crawl: true, checkSitemapUrls: false }, DEFAULT_CAPABILITIES).checkSitemapUrls).toBe(false);
+    expect(normalizeRunArgs({ url: URL_UNDER_TEST, crawl: true }, DEFAULT_CAPABILITIES).checkSitemapUrls).toBeUndefined();
+    expect(normalizeRunArgs({ url: URL_UNDER_TEST, checkSitemapUrls: false }, DEFAULT_CAPABILITIES).checkSitemapUrls).toBeUndefined();
+  });
+
+  it("hands false to the auditor, and otherwise leaves the host's choice", () => {
+    for (const [args, host, expected] of [
+      [{ crawl: true, checkSitemapUrls: false }, undefined, false],
+      [{ crawl: true }, false, false],
+      [{ crawl: true }, undefined, undefined],
+    ] as const) {
+      const fake = makeFakeAuditor();
+      const session = new AuditSession({
+        source: 'dashboard',
+        capabilities: DEFAULT_CAPABILITIES,
+        createAuditor: fake.createAuditor,
+        ...(host !== undefined && { auditorOptions: { checkSitemapUrls: host } }),
+      });
+      void session.start({ url: URL_UNDER_TEST, ...args });
+      expect(fake.callbacks().checkSitemapUrls).toBe(expected);
+      session.cancel();
+    }
   });
 });
 
@@ -275,6 +307,71 @@ describe('AuditSession', () => {
     await run;
   });
 
+  it('says which host it waits for and until when, and no longer once a page came after that', () => {
+    const fake = makeFakeAuditor();
+    let now = new Date('2026-01-01T00:00:00Z');
+    const session = new AuditSession({ source: 'dashboard', createAuditor: fake.createAuditor, now: () => now });
+    void session.start({ url: URL_UNDER_TEST, crawl: true, maxPages: 20, save: false }).catch(() => {});
+    const progress = { crawled: 1, total: 2, discovered: 2, maxPages: 20, currentUrl: URL_UNDER_TEST, done: false };
+
+    fake.callbacks().onCrawlDelay?.({ host: 'x.test', delayMs: 10_000, requestedMs: 10_000, capped: false, projectedMs: 190_000, sitemapChecks: 3 });
+    expect(session.getState().crawlDelay).toEqual({ host: 'x.test', delayMs: 10_000, projectedMs: 190_000, checks: '3 sitemap URL checks' });
+
+    fake.callbacks().onWaiting?.({ host: 'x.test', waitMs: 30_000, reason: 'rate-limited', status: 429 });
+    expect(session.getState().waiting).toEqual({ host: 'x.test', reason: 'rate-limited', status: 429, until: '2026-01-01T00:00:30.000Z' });
+    // A page asked for before the wait still comes in
+    now = new Date('2026-01-01T00:00:05Z');
+    fake.callbacks().onCrawlProgress?.(progress);
+    expect(session.getState().waiting?.host).toBe('x.test');
+    now = new Date('2026-01-01T00:00:31Z');
+    fake.callbacks().onCrawlProgress?.(progress);
+    expect(session.getState().waiting).toBeUndefined();
+    expect(session.getState().activity).toBeNull();
+
+    fake.reject(new Error('done'));
+  });
+
+  it('says how far the link checks are and which host they wait for, for the dashboard and the desktop app', async () => {
+    const fake = makeFakeAuditor();
+    const now = new Date('2026-01-01T00:00:00Z');
+    const session = new AuditSession({ source: 'dashboard', createAuditor: fake.createAuditor, now: () => now });
+    const run = session.start({ url: URL_UNDER_TEST, crawl: true, maxPages: 20, save: false });
+    const parts = [{ kind: 'own-links' as const, checked: 3, total: 40 }];
+    const refusing = { host: 'x.test', reason: 'rate-limited' as const, status: 429, until: now.getTime() + 60_000 };
+
+    fake.callbacks().onLinkChecks?.({ parts, waits: [refusing], givenUp: [], done: false });
+    expect(session.getState().activity).toBe('Checking own links 3 of 40');
+    expect(session.getState().waiting).toEqual({ ...refusing, until: '2026-01-01T00:01:00.000Z' });
+    fake.callbacks().onLinkChecks?.({ parts, waits: [{ host: 'y.test', reason: 'no-answer', unanswered: 2 }], givenUp: [], done: false });
+    expect(session.getState().waiting).toEqual({ host: 'y.test', reason: 'no-answer', unanswered: 2, until: now.toISOString() });
+    fake.callbacks().onLinkChecks?.({ parts, waits: [], givenUp: [], done: true });
+    expect(session.getState()).toMatchObject({ activity: null });
+    expect(session.getState().waiting).toBeUndefined();
+    expect(session.getState().linkChecks).toBeUndefined();
+
+    fake.settle(makeResult());
+    await run;
+  });
+
+  it('says what the status checks after the pages are doing, and stops when they end', async () => {
+    const fake = makeFakeAuditor();
+    const session = new AuditSession({ source: 'dashboard', createAuditor: fake.createAuditor });
+    const run = session.start({ url: URL_UNDER_TEST, crawl: true, maxPages: 20, save: false });
+
+    fake.callbacks().onStatusChecks?.({ kind: 'link-forms', checked: 2, total: 5, done: false });
+    expect(session.getState().activity).toBe('Checking link forms: 2 of 5');
+    fake.callbacks().onStatusChecks?.({ kind: 'sitemap-urls', checked: 12, total: 120, done: false });
+    expect(session.getState().activity).toBe('Checking sitemap URLs: 12 of 120');
+    expect(session.getState().checks).toEqual({ kind: 'sitemap-urls', checked: 12, total: 120, done: false });
+
+    fake.callbacks().onStatusChecks?.({ kind: 'sitemap-urls', checked: 120, total: 120, done: true });
+    expect(session.getState().activity).toBeNull();
+    expect(session.getState().checks).toBeUndefined();
+
+    fake.settle(makeResult());
+    await run;
+  });
+
   it('stores the finished audit with its provenance and reports the audit id', async () => {
     const fake = makeFakeAuditor();
     const saveAudit: typeof saveAuditToDatabase = vi.fn(() => ({
@@ -320,8 +417,8 @@ describe('AuditSession', () => {
 
     expect(outcome.saveError).toBe('disk is full');
     expect(outcome.saved).toBeNull();
-    expect(session.getState().status).toBe('complete');
-    expect(session.getState().auditId).toBeNull();
+    // The state is all a client sees: the score, and why there is no audit to open
+    expect(session.getState()).toMatchObject({ status: 'complete', auditId: null, overallScore: 77, saveError: 'disk is full' });
   });
 
   it('reports a cancellation as cancelled, not as an error', async () => {
@@ -427,7 +524,7 @@ describe('AuditSession', () => {
     const saved = session.persist(runId);
 
     expect(saved?.auditId).toBe('2026-09-03-retry1');
-    expect(session.getState().auditId).toBe('2026-09-03-retry1');
+    expect(session.getState()).toMatchObject({ auditId: '2026-09-03-retry1', saveError: null });
     expect(session.getResult(runId)?.saveError).toBeUndefined();
     // The retry records what the run actually did, not a default
     expect(vi.mocked(saveAudit).mock.calls[1]?.[1]).toMatchObject({
@@ -448,5 +545,24 @@ describe('AuditSession', () => {
     const session = new AuditSession({ source: 'dashboard' });
     expect(session.cancel()).toBe(false);
     expect(session.getState().status).toBe('idle');
+  });
+});
+
+describe('normalizeRunArgs — what a crawl covers', () => {
+  const wide = { url: URL_UNDER_TEST, crawl: true, includeSubdomains: true, excludeHosts: [' old.example.com '], maxPagesPerHost: 20, measureCwv: true, phoneLayout: true };
+
+  it('keeps it for a crawl, and none of it for a single page', () => {
+    expect(normalizeRunArgs(wide, DEFAULT_CAPABILITIES)).toMatchObject({ includeSubdomains: true, excludeHosts: ['old.example.com'], maxPagesPerHost: 20, phoneLayout: true });
+    const single = normalizeRunArgs({ ...wide, crawl: false }, DEFAULT_CAPABILITIES);
+    for (const key of ['includeSubdomains', 'hosts', 'excludeHosts', 'maxPagesPerHost', 'phoneLayout']) expect(single).not.toHaveProperty(key);
+  });
+
+  it('leaves out what changes nothing: a limit of hosts without other hosts, a phone layout this build cannot take', () => {
+    const narrow = normalizeRunArgs({ ...wide, includeSubdomains: false }, { ...DEFAULT_CAPABILITIES, phoneLayout: false });
+    for (const key of ['includeSubdomains', 'excludeHosts', 'maxPagesPerHost', 'phoneLayout']) expect(narrow).not.toHaveProperty(key);
+  });
+
+  it('refuses an entry that is not a host', () => {
+    expect(() => normalizeRunArgs({ url: URL_UNDER_TEST, crawl: true, hosts: ['https://docs.test'] }, DEFAULT_CAPABILITIES)).toThrow(/hosts: "https:/);
   });
 });

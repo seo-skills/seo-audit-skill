@@ -12,6 +12,7 @@ import type { AuditResult } from '../../src/types.js';
 import type { RuleMetadata, RuleSummary } from '../../src/dashboard/contract.js';
 import { formatRuleIdAsName } from './format.js';
 import { splitFix } from '../../src/reporters/fix-brief.js';
+import { categories } from '../../src/categories/index.js';
 import { overridePriorityFactor } from '../../src/rules/overrides.js';
 
 export {
@@ -25,15 +26,10 @@ export {
   tied,
 } from '../../src/reporters/fix-brief.js';
 
-export const CATEGORY_NAMES: Record<string, string> = {
-  core: 'Core SEO', technical: 'Technical SEO', perf: 'Performance',
-  links: 'Links', images: 'Images', security: 'Security',
-  crawl: 'Crawlability', schema: 'Structured Data', a11y: 'Accessibility',
-  content: 'Content', social: 'Social', eeat: 'E-E-A-T',
-  url: 'URL Structure', mobile: 'Mobile', i18n: 'Internationalization',
-  legal: 'Legal', js: 'JS Rendering', redirect: 'Redirects',
-  htmlval: 'HTML Validation', geo: 'AI/GEO',
-};
+/** The registry's names, so a category reads the same here as in every report */
+export const CATEGORY_NAMES: Record<string, string> = Object.fromEntries(
+  categories.map((category) => [category.id, category.name])
+);
 
 export interface Fix {
   ruleId: string;
@@ -46,8 +42,12 @@ export interface Fix {
   headline: string;
   /** The rest of the fix text, sentence-cased; empty when there is none */
   rest: string;
-  /** What the check saw */
+  /** What the check saw: on every page it is about, or on `messageFrom` alone */
   message: string;
+  /** The one page `message` is about, when other pages have a message of their own */
+  messageFrom: string | null;
+  /** The first pages it is on, each with what the check saw there */
+  samples: Array<{ url: string; message: string }>;
   /** What the check is for */
   description: string;
   /** Score points this fix returns; 0 when the server sent none */
@@ -57,7 +57,34 @@ export interface Fix {
   priority: number;
   affectedPages: number;
   measuredPages: number;
+  /** The affected pages by what the check said there, when it both failed and warned */
+  split: { failed: number; warned: number } | null;
   details: Record<string, unknown> | undefined;
+}
+
+/**
+ * The page a rule's message is about, when it is about one page of several.
+ *
+ * A crawl keeps one message per rule, the worst page's: "Page is 6 clicks from
+ * the entry point" stood for 4,274 pages at any depth. A message that differs
+ * between the pages known is one page's own, as is one with a number in it
+ * when no second page says the same.
+ */
+export function onePageMessage(rule: Pick<RuleSummary, 'message' | 'affectedPages' | 'samplePages' | 'details'>): string | null {
+  if ((rule.affectedPages ?? 1) <= 1) return null;
+  const found = (rule.samplePages ?? []).filter((page) => page.status === 'fail' || page.status === 'warn');
+  const same = found.every((page) => page.message === rule.message);
+  if (same && (found.length > 1 || !/\d/.test(rule.message))) return null;
+  const own = found.find((page) => page.message === rule.message)?.pageUrl;
+  return own ?? (typeof rule.details?.pageUrl === 'string' ? rule.details.pageUrl : null);
+}
+
+/** Whether every word of a search is in one of the texts, in any order and case */
+export function matchesFind(find: string, ...texts: Array<string | null | undefined>): boolean {
+  const words = find.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const text = texts.filter(Boolean).join('\n').toLowerCase();
+  return words.every((word) => text.includes(word));
 }
 
 /**
@@ -91,12 +118,17 @@ export function rankedFixes(
         headline,
         rest,
         message: rule.message,
+        messageFrom: onePageMessage(rule),
+        samples: (rule.samplePages ?? [])
+          .filter((page) => page.pageUrl && (page.status === 'fail' || page.status === 'warn'))
+          .map((page) => ({ url: page.pageUrl, message: page.message })),
         description: meta?.description ?? '',
         points: rule.points ?? 0,
         ...(rule.overridden?.priority && { override: rule.overridden.priority }),
         priority: rule.priority ?? 0,
         affectedPages: rule.affectedPages ?? 1,
         measuredPages: rule.measuredPages ?? 1,
+        split: rule.failedPages && rule.warnedPages ? { failed: rule.failedPages, warned: rule.warnedPages } : null,
         details: rule.details,
       });
     }

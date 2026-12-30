@@ -1,11 +1,25 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { registrableDomain } from '../../crawler/scope.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { counted } from '../count.js';
+
+/** The registered domain a URL is on, or undefined for one without (an IP address, `localhost`) */
+function domainOf(url: string): string | undefined {
+  try {
+    return registrableDomain(new URL(url).hostname) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Rule: Check external link count
  *
  * Too many external links can be a signal of a link farm or low-quality
- * content. This rule warns if a page has more than 100 external links.
+ * content. This rule warns if a page has more than 100 external links. A link
+ * to another host of the page's own domain (`de.example.com`) leads to the same
+ * owner, so it is counted apart; `a.github.io` and `b.github.io` are two owners.
  */
 export const externalCountRule = defineRule({
   id: 'links-external-count',
@@ -16,7 +30,10 @@ export const externalCountRule = defineRule({
   run: (context: AuditContext) => {
     const { links } = context;
 
-    const externalLinks = links.filter((link) => !link.isInternal);
+    const own = domainOf(finalUrlOf(context));
+    const offHost = links.filter((link) => !link.isInternal);
+    const externalLinks = offHost.filter((link) => own === undefined || domainOf(link.href) !== own);
+    const ownDomain = offHost.length > externalLinks.length && { ownDomainLinks: offHost.length - externalLinks.length };
     const externalCount = externalLinks.length;
 
     // Get unique external domains
@@ -41,6 +58,7 @@ export const externalCountRule = defineRule({
           externalLinkCount: externalCount,
           uniqueDomains: externalDomains.length,
           topDomains: externalDomains.slice(0, 10),
+          ...ownDomain,
           threshold,
           recommendation: 'Reduce external links to essential, high-quality resources only',
         }
@@ -49,11 +67,12 @@ export const externalCountRule = defineRule({
 
     return pass(
       'links-external-count',
-      `Page has ${externalCount} external link(s) across ${externalDomains.length} domain(s)`,
+      externalCount === 0 ? 'Page has no external links' : `Page has ${counted(externalCount, 'external link')} across ${counted(externalDomains.length, 'domain')}`,
       {
         externalLinkCount: externalCount,
         uniqueDomains: externalDomains.length,
         topDomains: externalDomains.slice(0, 10),
+        ...ownDomain,
       }
     );
   },

@@ -1,6 +1,9 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { getText } from '../../net/url-service.js';
+import { siteOriginOf } from '../../crawler/robots.js';
+import { rethrowIfAborted } from '../../shared/errors.js';
+import { noAnswer } from '../no-answer.js';
 
 /**
  * Generates a random non-existent path for testing 404 responses
@@ -14,15 +17,14 @@ function generateRandomPath(runToken?: string): string {
 }
 
 /**
- * Extracts the base URL (origin) from a full URL
+ * Where the test address was sent, for a message; undefined when it answered
+ * itself. Without its query, which often repeats the test address: that one is
+ * new in every run, and the message should not be.
  */
-function getBaseUrl(url: string): string {
-  try {
-    const urlObj = new URL(url);
-    return urlObj.origin;
-  } catch {
-    return url;
-  }
+function landedAt(testUrl: string, testPath: string, finalUrl: string | undefined): string | undefined {
+  if (!finalUrl || finalUrl === testUrl || !URL.canParse(finalUrl)) return undefined;
+  const { origin, pathname } = new URL(finalUrl);
+  return pathname.includes(testPath) ? 'another address' : `${origin}${pathname}`;
 }
 
 /**
@@ -76,8 +78,7 @@ const CUSTOM_404_INDICATORS = [
  * Analyzes whether a 404 page appears to be custom or default
  */
 function analyze404Page(
-  html: string,
-  statusCode: number
+  html: string
 ): {
   isCustom: boolean;
   hasNavigation: boolean;
@@ -175,24 +176,31 @@ export const fourOhFourPageRule = defineRule({
   category: 'technical',
   weight: 1,
   run: async (context: AuditContext) => {
-    const baseUrl = getBaseUrl(context.url);
+    const baseUrl = siteOriginOf(context);
     const testPath = generateRandomPath(context.urls?.runToken);
     const testUrl = `${baseUrl}${testPath}`;
 
     try {
       const result = await getText(context, testUrl);
       const { statusCode, html } = result;
+      const landed = landedAt(testUrl, testPath, result.finalUrl);
+
+      // Too many requests is about this audit, not about missing pages
+      if (statusCode === 429) return noAnswer('technical-404-page', testUrl, 'HTTP 429, too many requests', { statusCode });
 
       // Check status code
       if (statusCode !== 404) {
         if (statusCode === 200) {
           return fail(
             'technical-404-page',
-            `Non-existent page returned 200 instead of 404 (soft 404 issue)`,
+            landed
+              ? `Non-existent page redirects to ${landed}, which answers 200, instead of returning 404 (soft 404 issue)`
+              : `Non-existent page returned 200 instead of 404 (soft 404 issue)`,
             {
               testUrl,
               statusCode,
-              issue: 'Soft 404 - returns 200 for non-existent pages',
+              ...(landed && { finalUrl: result.finalUrl }),
+              issue: landed ? 'Soft 404 - redirects non-existent pages to one that returns 200' : 'Soft 404 - returns 200 for non-existent pages',
             }
           );
         }
@@ -211,16 +219,17 @@ export const fourOhFourPageRule = defineRule({
 
         return warn(
           'technical-404-page',
-          `Non-existent page returned ${statusCode} instead of 404`,
+          landed ? `Non-existent page redirects to ${landed}, which answers ${statusCode}, instead of returning 404` : `Non-existent page returned ${statusCode} instead of 404`,
           {
             testUrl,
             statusCode,
+            ...(landed && { finalUrl: result.finalUrl }),
           }
         );
       }
 
       // Analyze the 404 page content
-      const analysis = analyze404Page(html, statusCode);
+      const analysis = analyze404Page(html);
 
       const details = {
         testUrl,
@@ -254,12 +263,8 @@ export const fourOhFourPageRule = defineRule({
         details
       );
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      return fail(
-        'technical-404-page',
-        `Failed to test 404 page: ${message}`,
-        { testUrl, error: message }
-      );
+      rethrowIfAborted(error, context.signal);
+      return noAnswer('technical-404-page', testUrl, error, { testUrl });
     }
   },
 });

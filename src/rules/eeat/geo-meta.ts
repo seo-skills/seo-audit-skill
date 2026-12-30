@@ -18,7 +18,7 @@ export const geoMetaRule = defineRule({
   category: 'eeat',
   weight: 2,
   run: (context: AuditContext) => {
-    const local = findItemsByType(context.$, LOCAL_TYPES);
+    const local = findItemsByType(context, LOCAL_TYPES);
     const present = GEO_META.filter((name) => context.$(`meta[name="${name}" i]`).length > 0);
 
     if (local.length === 0) {

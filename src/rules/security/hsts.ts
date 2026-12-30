@@ -1,5 +1,7 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { notToldFromLoopback } from '../loopback.js';
 
 /**
  * Parse HSTS header value and extract directives
@@ -21,7 +23,7 @@ function parseHstsHeader(value: string): {
     if (directive.startsWith('max-age=')) {
       const ageValue = directive.substring(8);
       const parsed = parseInt(ageValue, 10);
-      if (!isNaN(parsed)) {
+      if (!Number.isNaN(parsed)) {
         result.maxAge = parsed;
       }
     } else if (directive === 'includesubdomains') {
@@ -34,11 +36,22 @@ function parseHstsHeader(value: string): {
   return result;
 }
 
-// Minimum recommended max-age (1 year in seconds)
+/**
+ * Minimum recommended max-age: one year in seconds. Lighthouse's `has-hsts`
+ * audit flags a max-age below 31536000 and recommends "a rollout in stages,
+ * starting with a low max-age", so a short max-age warns rather than fails;
+ * MDN's Strict-Transport-Security page uses the same year.
+ */
 const RECOMMENDED_MAX_AGE = 31536000;
 
 /**
  * Rule: Check Strict-Transport-Security header is present
+ *
+ * Only HTTPS pages are judged. Browsers ignore the header on a response sent
+ * over HTTP (MDN, Strict-Transport-Security,
+ * https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Strict-Transport-Security),
+ * and a page served over HTTP is security-https's finding, so it is not
+ * charged a second time here.
  */
 export const hstsRule = defineRule({
   id: 'security-hsts',
@@ -47,16 +60,25 @@ export const hstsRule = defineRule({
   category: 'security',
   weight: 6,
   run: (context: AuditContext) => {
-    const { headers, url } = context;
+    const { headers } = context;
+    // The header comes from the response that served the page, after redirects
+    const url = finalUrlOf(context);
+
+    // Frameworks leave the header out on localhost on purpose; one that is sent is read
+    const local = headers['strict-transport-security'] && url.startsWith('https://')
+      ? null
+      : notToldFromLoopback('security-hsts', context, 'it cannot show whether the live site sends a Strict-Transport-Security header');
+    if (local) return local;
 
     // HSTS only applies to HTTPS
     try {
       const urlObj = new URL(url);
       if (urlObj.protocol !== 'https:') {
-        return warn(
+        return notMeasured(
           'security-hsts',
-          'HSTS only applies to HTTPS URLs; site is currently served over HTTP',
-          { url, protocol: urlObj.protocol }
+          'HSTS applies only to pages served over HTTPS; security-https reports this HTTP page',
+          { url, protocol: urlObj.protocol },
+          'not-applicable'
         );
       }
     } catch {
@@ -85,6 +107,16 @@ export const hstsRule = defineRule({
       return fail(
         'security-hsts',
         'HSTS header is present but max-age directive is missing or invalid',
+        details
+      );
+    }
+
+    // RFC 6797, 6.1.1: "A max-age value of zero ... signals the UA to cease
+    // regarding the host as a Known HSTS Host"
+    if (parsed.maxAge === 0) {
+      return fail(
+        'security-hsts',
+        'HSTS is switched off: max-age=0 tells browsers to forget the policy',
         details
       );
     }

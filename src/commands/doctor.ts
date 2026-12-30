@@ -2,14 +2,15 @@ import chalk from 'chalk';
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import * as os from 'os';
 import { fileURLToPath } from 'url';
+import { DatabaseModuleError, openDatabase } from '../storage/open-database.js';
 import { getGlobalDir, getAuditsDbPath } from '../storage/paths.js';
 import { findWebAssets } from '../dashboard/static.js';
 import { getVersion } from '../version.js';
 import { checkDisabled, openChannel, refresh, statusFrom } from '../update/check.js';
 import { findCopies, readMarker } from '../update/skill-paths.js';
 import { shellQuote } from '../update/shell-quote.js';
+import { agree, counted } from '../rules/count.js';
 
 export interface SelfDoctorOptions {
   verbose: boolean;
@@ -34,16 +35,6 @@ function tryExecFile(command: string, args: string[] = []): string | null {
   } catch {
     return null;
   }
-}
-
-/**
- * Check if a command exists in PATH
- */
-function commandExists(command: string): boolean {
-  if (process.platform === 'win32') {
-    return tryExecFile('where', [command]) !== null;
-  }
-  return tryExecFile('which', [command]) !== null;
 }
 
 /**
@@ -242,6 +233,20 @@ function checkLocalConfig(): CheckResult {
 }
 
 /**
+ * Check that the compiled SQLite module loads under this Node.js
+ */
+function checkDatabaseModule(): CheckResult {
+  const name = 'Database module';
+  try {
+    openDatabase(':memory:').close();
+    return { name, status: 'pass', message: 'Audits can be stored' };
+  } catch (error) {
+    const hint = error instanceof DatabaseModuleError ? `. ${error.hint}` : '';
+    return { name, status: 'fail', message: `${error instanceof Error ? error.message : String(error)}${hint}` };
+  }
+}
+
+/**
  * Check write permissions
  */
 function checkPermissions(): CheckResult {
@@ -385,6 +390,7 @@ export async function runSelfDoctor(options: SelfDoctorOptions): Promise<void> {
     checkGlobalDir(),
     checkLocalConfig(),
     checkPermissions(),
+    checkDatabaseModule(),
     checkWebAssets(),
     await checkVersion(),
     ...checkSkills(),
@@ -402,10 +408,10 @@ export async function runSelfDoctor(options: SelfDoctorOptions): Promise<void> {
   const failCount = checks.filter((c) => c.status === 'fail').length;
 
   if (failCount > 0) {
-    console.log(chalk.red(`${failCount} issue(s) found that need attention.`));
+    console.log(chalk.red(`${counted(failCount, 'issue')} found that ${agree(failCount, 'needs', 'need')} attention.`));
     process.exit(1);
   } else if (warnCount > 0) {
-    console.log(chalk.yellow(`All good! ${warnCount} warning(s) to consider.`));
+    console.log(chalk.yellow(`All good! ${counted(warnCount, 'warning')} to consider.`));
   } else {
     console.log(chalk.green(`All ${passCount} checks passed. Ready to audit!`));
   }

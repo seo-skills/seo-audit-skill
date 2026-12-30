@@ -1,8 +1,10 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { agree } from '../count.js';
 
 /**
- * ARIA roles defined by WAI-ARIA 1.2. An unrecognised role is ignored entirely
+ * ARIA roles defined by WAI-ARIA 1.2, and the three of the WAI-ARIA 1.3 draft
+ * that axe-core accepts too: comment, mark and suggestion. An unrecognised role is ignored entirely
  * by assistive technology, so the element falls back to its native semantics.
  */
 const VALID_ROLES = new Set([
@@ -16,10 +18,34 @@ const VALID_ROLES = new Set([
   'radiogroup', 'region', 'row', 'rowgroup', 'rowheader', 'scrollbar', 'search',
   'searchbox', 'separator', 'slider', 'spinbutton', 'status', 'strong', 'subscript',
   'superscript', 'switch', 'tab', 'table', 'tablist', 'tabpanel', 'term', 'textbox',
-  'time', 'timer', 'toolbar', 'tooltip', 'tree', 'treegrid', 'treeitem',
+  'comment', 'mark', 'suggestion', 'time', 'timer', 'toolbar', 'tooltip', 'tree', 'treegrid', 'treeitem',
 ]);
 
-/** Roles removed or discouraged in WAI-ARIA 1.2 */
+/**
+ * Roles from the W3C Digital Publishing WAI-ARIA Module 1.1 (DPUB-ARIA). They
+ * are valid on any page, not only in e-books: a chapter, a footnote, a table
+ * of contents. `doc-biblioentry` and `doc-endnote` are deprecated there and
+ * stay in the deprecated list below.
+ */
+const DPUB_ROLES = new Set([
+  'doc-abstract', 'doc-acknowledgments', 'doc-afterword', 'doc-appendix', 'doc-backlink',
+  'doc-bibliography', 'doc-biblioref', 'doc-chapter', 'doc-colophon', 'doc-conclusion',
+  'doc-cover', 'doc-credit', 'doc-credits', 'doc-dedication', 'doc-endnotes', 'doc-epigraph',
+  'doc-epilogue', 'doc-errata', 'doc-example', 'doc-footnote', 'doc-foreword', 'doc-glossary',
+  'doc-glossref', 'doc-index', 'doc-introduction', 'doc-noteref', 'doc-notice', 'doc-pagebreak',
+  'doc-pagefooter', 'doc-pageheader', 'doc-pagelist', 'doc-part', 'doc-preface', 'doc-prologue',
+  'doc-pullquote', 'doc-qna', 'doc-subtitle', 'doc-tip', 'doc-toc',
+]);
+
+/**
+ * Roles from the W3C WAI-ARIA Graphics Module 1.0
+ * (https://www.w3.org/TR/graphics-aria-1.0/), used on SVG icons, charts and
+ * diagrams. Like the DPUB roles, they extend WAI-ARIA and are valid on any
+ * page.
+ */
+const GRAPHICS_ROLES = new Set(['graphics-document', 'graphics-object', 'graphics-symbol']);
+
+/** Roles removed or discouraged in WAI-ARIA 1.2 and DPUB-ARIA 1.1 */
 const DEPRECATED_ROLES = new Set(['directory', 'doc-biblioentry', 'doc-endnote']);
 
 /**
@@ -72,7 +98,7 @@ export const ariaValidRule = defineRule({
       for (const role of raw.split(/\s+/)) {
         if (DEPRECATED_ROLES.has(role)) {
           issues.push({ problem: 'deprecated-role', detail: role });
-        } else if (!VALID_ROLES.has(role)) {
+        } else if (!VALID_ROLES.has(role) && !DPUB_ROLES.has(role) && !GRAPHICS_ROLES.has(role)) {
           issues.push({ problem: 'invalid-role', detail: role });
         }
       }
@@ -98,7 +124,7 @@ export const ariaValidRule = defineRule({
     if (issues.length > 0) {
       return fail(
         'a11y-aria-valid',
-        `${issues.length} invalid ARIA role(s) or attribute(s) found — these are ignored by assistive technology`,
+        `${issues.length} invalid ARIA ${agree(issues.length, 'role or attribute', 'roles or attributes')} found — ${agree(issues.length, 'this is', 'these are')} ignored by assistive technology`,
         details
       );
     }

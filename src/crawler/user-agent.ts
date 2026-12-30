@@ -8,9 +8,14 @@
  * `crawler.user_agent` reached none of them.
  */
 
-/** Identity used when the config does not override it */
-export const DEFAULT_USER_AGENT =
-  'SEOmatorBot/3.0 (+https://www.npmjs.com/package/@seomator/seo-audit)';
+import { getVersion } from '../version.js';
+
+/**
+ * Identity used when the config does not override it: `SEOmatorBot/9.0 (+…)`.
+ * Major and minor of the package, so that it says which release asks and a
+ * patch release does not change what a firewall may have been told to allow.
+ */
+export const DEFAULT_USER_AGENT = `SEOmatorBot/${getVersion().split('.').slice(0, 2).join('.')} (+https://www.npmjs.com/package/@seomator/seo-audit)`;
 
 /**
  * User-Agent for the mobile-parity render.
@@ -22,7 +27,14 @@ export const DEFAULT_USER_AGENT =
  */
 export const MOBILE_USER_AGENT =
   'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) ' +
-  'Chrome/120.0.0.0 Mobile Safari/537.36 SEOmatorBot/3.0 (+https://www.npmjs.com/package/@seomator/seo-audit)';
+  `Chrome/120.0.0.0 Mobile Safari/537.36 ${DEFAULT_USER_AGENT}`;
+
+/**
+ * The language every request for a page or a link asks for. Left out, Node's
+ * fetch sends `*`, which no browser does and which some servers cannot parse:
+ * they answer 500 to it on pages every visitor gets.
+ */
+export const ACCEPT_LANGUAGE = 'en-US,en;q=0.5';
 
 let currentUserAgent = DEFAULT_USER_AGENT;
 

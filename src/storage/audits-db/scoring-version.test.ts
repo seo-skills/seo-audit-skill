@@ -9,7 +9,7 @@
 // itself.
 import { describe, it, expect } from 'vitest';
 import { compareRunProfiles, hasMaterialDifference } from './run-profile.js';
-import { SCORING_VERSION } from '../../scoring.js';
+import { SCORING_VERSION } from '../../scoring/scoring.js';
 import type { AuditRunOptions } from '../../types.js';
 
 const run = (over: Partial<AuditRunOptions> = {}): AuditRunOptions => ({
@@ -26,8 +26,8 @@ const run = (over: Partial<AuditRunOptions> = {}): AuditRunOptions => ({
 });
 
 describe('the scoring model is recorded on the run', () => {
-  it('is 5, the model with the 8.0 rule fixes', () => {
-    expect(SCORING_VERSION).toBe(5);
+  it('is 11, the model that leaves pages redirected off the crawled host unscored', () => {
+    expect(SCORING_VERSION).toBe(11);
   });
 
   it('reports a model change as a difference', () => {
@@ -48,7 +48,7 @@ describe('the scoring model is recorded on the run', () => {
   it('renders the versions, so the report names what changed', () => {
     const [difference] = compareRunProfiles(run({ scoringVersion: 1 }), run());
     expect(difference.previous).toBe('1');
-    expect(difference.current).toBe('5');
+    expect(difference.current).toBe('11');
   });
 });
 

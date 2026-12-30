@@ -1,5 +1,7 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { uninspectedRows } from '../../site/resources.js';
+import { defineRule, pass, fail, renderRecordMissing } from '../define-rule.js';
+import { agree, counted } from '../count.js';
 
 const MAX_LISTED = 20;
 
@@ -14,8 +16,10 @@ export const resourceBrokenRedirectRule = defineRule({
     const assets = context.assets;
 
     if (!assets) {
-      return notMeasured(
+      return renderRecordMissing(
         'redirect-resource-broken',
+        context,
+        'the files the page loads',
         'Rendered page assets not captured - run with --cwv to measure resource redirects'
       );
     }
@@ -24,15 +28,17 @@ export const resourceBrokenRedirectRule = defineRule({
     const broken = redirected.filter((asset) => asset.statusCode >= 400);
 
     if (broken.length === 0) {
-      return pass('redirect-resource-broken', 'No redirected resources resolve to a broken (4xx/5xx) response', {
+      const uninspected = uninspectedRows(context.resourceLedger);
+      return pass('redirect-resource-broken', `No redirected resources resolve to a broken (4xx/5xx) response${uninspected.suffix}`, {
         assetsChecked: assets.length,
+        ...uninspected.details,
         redirectedCount: redirected.length,
       });
     }
 
     return fail(
       'redirect-resource-broken',
-      `${broken.length} redirected resource(s) resolve to a 4xx/5xx status; the redirect destination is broken`,
+      `${counted(broken.length, 'redirected resource')} ${agree(broken.length, 'resolves', 'resolve')} to a 4xx/5xx status; the redirect destination is broken`,
       {
         brokenCount: broken.length,
         assetsChecked: assets.length,

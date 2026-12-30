@@ -31,6 +31,14 @@ export const trustedTypesRule = defineRule({
     }
 
     const normalized = header.toLowerCase();
+    if (!/(?:^|;)\s*(?:script-src|default-src|require-trusted-types-for)/.test(normalized)) {
+      return notMeasured(
+        'security-trusted-types',
+        'The Content-Security-Policy sets no rules for scripts yet; security-csp lists the missing directives',
+        { url },
+        'not-applicable'
+      );
+    }
     const requiresTrustedTypes = normalized.includes('require-trusted-types-for');
     const details = {
       url,

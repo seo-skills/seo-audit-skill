@@ -1,5 +1,6 @@
 import type { AuditContext, SitemapEntry } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Fraction of entries that must share one lastmod before it reads as
@@ -136,7 +137,7 @@ export const sitemapLastmodRule = defineRule({
     if (analysis.invalid.length > 0) {
       return warn(
         'crawl-sitemap-lastmod',
-        `${analysis.invalid.length} sitemap entr(ies) have an unparseable <lastmod>: ${analysis.invalid[0]}`,
+        `${counted(analysis.invalid.length, 'sitemap entry has', 'sitemap entries have')} an unparseable <lastmod>: ${analysis.invalid[0]}`,
         {
           ...details,
           recommendation: 'lastmod must be a W3C Datetime, e.g. 2026-08-31 or 2026-08-31T12:00:00+00:00.',
@@ -147,7 +148,7 @@ export const sitemapLastmodRule = defineRule({
     if (analysis.future.length > 0) {
       return warn(
         'crawl-sitemap-lastmod',
-        `${analysis.future.length} sitemap entr(ies) declare a <lastmod> in the future: ${analysis.future[0]}`,
+        `${counted(analysis.future.length, 'sitemap entry declares', 'sitemap entries declare')} a <lastmod> in the future: ${analysis.future[0]}`,
         details
       );
     }

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { renderedAnotherPage } from './utils/refresh-page.js';
 
 /**
  * Rule: Rendered Links Check
@@ -16,7 +17,7 @@ export const renderedLinksRule = defineRule({
   weight: 7,
   requiresRender: true,
   run: async (context: AuditContext) => {
-    const rendered$ = (context as any).rendered$;
+    const rendered$ = context.rendered$;
 
     if (!rendered$) {
       return notMeasured(
@@ -24,6 +25,8 @@ export const renderedLinksRule = defineRule({
         'Rendered DOM not available - run with --cwv to enable JavaScript rendering checks'
       );
     }
+    const elsewhere = renderedAnotherPage('js-rendered-links', context);
+    if (elsewhere) return elsewhere;
 
     const rawLinks = context.$('a[href]').length;
     const renderedLinks = rendered$('a[href]').length;

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { agree, counted, every } from '../count.js';
 
 /**
  * Rule: Check that <object> elements have a text alternative
@@ -43,11 +44,11 @@ export const objectAltRule = defineRule({
     if (missing.length > 0) {
       return fail(
         'a11y-object-alt',
-        `${missing.length} of ${total} <object> element(s) have no text alternative`,
+        `${missing.length} of ${counted(total, '<object> element')} ${agree(missing.length, 'has', 'have')} no text alternative`,
         details
       );
     }
 
-    return pass('a11y-object-alt', `All ${total} <object> element(s) have alternatives`, details);
+    return pass('a11y-object-alt', `${every(total, '<object> element')} ${agree(total, 'has', 'have')} an alternative`, details);
   },
 });

@@ -3,11 +3,14 @@
  * failing host, and a time limit. Driven against a local server.
  */
 import { describe, it, expect, afterEach } from 'vitest';
+import { DEFAULT_USER_AGENT } from './user-agent.js';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { Crawler, parseRetryAfter, type CrawlDelayNotice } from './crawler.js';
+import { Crawler } from './crawler.js';
+import { parseRetryAfter } from './rate-limit.js';
+import type { CrawlDelayNotice } from './preflight.js';
 import { RobotsMatcher } from './robots.js';
-import { evaluateGate } from '../gate.js';
+import { evaluateGate } from '../scoring/gate.js';
 import type { AuditResult } from '../types.js';
 
 const servers: http.Server[] = [];
@@ -62,7 +65,7 @@ describe('rate limits', () => {
       res.end();
     });
     const crawler = new Crawler({ maxPages: 1, concurrency: 1, backoffBaseMs: 10 });
-    await expect(crawler.crawl(`${base}/`)).rejects.toMatchObject({ code: 'rate-limited' });
+    await expect(crawler.crawl(`${base}/`)).rejects.toMatchObject({ code: 'rate-limited', details: { status: 429, retryAfterS: 0 } });
   }, 15000);
 
   it('records a page that stays rate-limited as rate-limited, never as a 4xx finding', async () => {
@@ -155,7 +158,7 @@ describe('Crawl-delay', () => {
 
 describe('robots.txt groups', () => {
   it('matches the product token, not any substring of the user-agent string', () => {
-    const ua = 'SEOmatorBot/3.0 (+https://www.npmjs.com/package/@seomator/seo-audit)';
+    const ua = DEFAULT_USER_AGENT;
     expect(new RobotsMatcher('User-agent: bot\nDisallow: /\n', ua).isAllowed('https://x.com/a')).toBe(true);
     expect(new RobotsMatcher('User-agent: seomator\nDisallow: /\n', ua).isAllowed('https://x.com/a')).toBe(false);
     expect(new RobotsMatcher('User-agent: SEOmatorBot\nCrawl-delay: 3\n', ua).crawlDelaySeconds).toBe(3);
@@ -188,7 +191,7 @@ describe('time limit', () => {
       res.writeHead(200, { 'content-type': 'text/html' });
       res.end(html(req.url === '/' ? links(20) : 'leaf'));
     });
-    const crawler = new Crawler({ maxPages: 21, concurrency: 1, deadline: Date.now() + 500 });
+    const crawler = new Crawler({ maxPages: 21, concurrency: 1, deadline: Date.now() + 1500 });
     const pages = await crawler.crawl(`${base}/`);
     const report = crawler.getReport();
     expect(report.stoppedByDeadline).toBe(true);
@@ -205,7 +208,7 @@ describe('a run cancelled before it starts', () => {
       res.writeHead(200, { 'content-type': 'text/html' });
       res.end(html('leaf'));
     });
-    const { Auditor } = await import('../auditor.js');
+    const { Auditor } = await import('../audit/auditor.js');
     await expect(
       new Auditor({ measureCwv: false, categories: ['core'], signal: AbortSignal.abort() }).audit(`${base}/`)
     ).rejects.toMatchObject({ name: 'AuditAbortedError' });
@@ -240,11 +243,41 @@ describe('page limit', () => {
     const pages = await crawler.crawl(`${base}/`);
     expect(pages.length).toBe(3);
     expect(crawler.getReport().notFetched).toEqual([]);
+    expect(crawler.getReport().pastLimit).toBe(8);
   }, 15000);
+
+  it('says what the limit was spent on: pages, redirects and error pages, and what it left out', async () => {
+    const { Auditor } = await import('../audit/auditor.js');
+    const { coverageLine } = await import('../reporters/coverage-line.js');
+    const base = await serve((req, res) => {
+      const n = Number(req.url?.match(/^\/p(\d+)/)?.[1] ?? 0);
+      if (req.url === '/' || req.url === '/landing' || n > 4) {
+        res.writeHead(200, { 'content-type': 'text/html' });
+        return void res.end(html(req.url === '/' ? links(10) : 'leaf'));
+      }
+      if (n === 1 || n === 2) return void res.writeHead(301, { location: '/landing' }).end();
+      res.writeHead(404, { 'content-type': 'text/html' });
+      res.end('gone');
+    });
+    const run = (max: number) => new Auditor({ measureCwv: false, categories: ['core'], checkSitemapUrls: false }).auditWithCrawl(`${base}/`, max, 1);
+    const limited = await run(7);
+    expect(limited.coverage).toMatchObject({ attempted: 7, measured: 7, notFetched: 0, redirected: 2, pageLimit: { limit: 7 } });
+    const { redirected = 0, errorResponses = 0, errorPages = [], pageLimit } = limited.coverage!;
+    expect(limited.completionState).toBe('completed');
+    expect(coverageLine(limited)).toBe(
+      `Of 7 URLs: ${7 - redirected - errorResponses} pages, 2 redirected to a page (1 of them judged as that page, which the crawl has under no other address), ${errorResponses} answered 4xx or 5xx (${errorPages.slice(0, 3).join(', ')}${errorPages.length > 3 ? ` and ${errorPages.length - 3} more` : ''}) · ` +
+        `Page limit: stopped at 7 URLs (max_pages); ${pageLimit!.notCrawled} more found and not crawled`
+    );
+    // Every URL found is either crawled or counted
+    expect(limited.crawledPages + pageLimit!.notCrawled).toBe(11);
+    const whole = await run(50);
+    expect(whole.crawledPages).toBe(11);
+    expect(whole.coverage!.pageLimit).toBeUndefined();
+  }, 30000);
 
   it('reports an audit that reached its page limit as complete, with full coverage', async () => {
     const { vi } = await import('vitest');
-    const { Auditor } = await import('../auditor.js');
+    const { Auditor } = await import('../audit/auditor.js');
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
@@ -264,7 +297,7 @@ describe('page limit', () => {
 });
 
 describe('robots.txt that never finishes', () => {
-  it('is given up after its 5 s timeout, body included, and the audit goes on', async () => {
+  it('is given up after the run\'s timeout, body included, and the audit goes on', async () => {
     const base = await serve((req, res) => {
       if (req.url === '/robots.txt') {
         // Headers at once, then a byte at a time, never ending
@@ -277,11 +310,11 @@ describe('robots.txt that never finishes', () => {
       res.writeHead(200, { 'content-type': 'text/html' });
       res.end(html('leaf'));
     });
-    const { Auditor } = await import('../auditor.js');
+    const { Auditor } = await import('../audit/auditor.js');
     const started = Date.now();
-    const result = await new Auditor({ measureCwv: false, categories: ['core'] }).audit(`${base}/`);
+    const result = await new Auditor({ measureCwv: false, categories: ['core'], timeout: 4000 }).audit(`${base}/`);
     expect(result.overallScore).toBeGreaterThan(0);
-    // gstack-timing-ok: the bound is the 5 s robots timeout plus slack, and an unbounded read never returns
+    // gstack-timing-ok: the bound is the run's 4 s timeout plus slack, and an unbounded read never returns
     expect(Date.now() - started).toBeLessThan(12_000);
   }, 20000);
 });
@@ -295,7 +328,7 @@ describe('cancelling during a rate-limit wait', () => {
 
   it('ends a single-page audit at once, not after the Retry-After', async () => {
     const base = await serve(tooManyRequests);
-    const { Auditor } = await import('../auditor.js');
+    const { Auditor } = await import('../audit/auditor.js');
     const cancel = new AbortController();
     setTimeout(() => cancel.abort(), 200);
     const outcome = await Promise.race([

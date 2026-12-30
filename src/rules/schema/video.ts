@@ -1,9 +1,32 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { findItemsByType, getMissingFields, hasField } from './utils.js';
+import { counted } from '../count.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+
+/** The address of an http(s) URL without its fragment, or null */
+function address(value: unknown, base: string): string | null {
+  if (typeof value !== 'string') return null;
+  try {
+    const url = new URL(value.trim(), base);
+    url.hash = '';
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether an address is a YouTube page to watch a video on, not the player that embeds it */
+function isWatchPage(value: unknown): boolean {
+  if (typeof value !== 'string' || !URL.canParse(value.trim())) return false;
+  const { hostname, pathname } = new URL(value.trim());
+  const host = hostname.replace(/^(www|m)\./, '');
+  return (host === 'youtu.be' && pathname !== '/') || (host === 'youtube.com' && pathname === '/watch');
+}
 
 const REQUIRED = ['name', 'thumbnailUrl', 'uploadDate'];
-const RECOMMENDED = ['description', 'contentUrl', 'duration', 'embedUrl', 'interactionStatistic'];
+/** A view count is optional: few sites can publish one, and nothing depends on it */
+const RECOMMENDED = ['description', 'duration'];
 
 /**
  * Rule: Video Schema
@@ -17,8 +40,7 @@ export const structuredDataVideoRule = defineRule({
   category: 'schema',
   weight: 10,
   run: (context: AuditContext) => {
-    const { $ } = context;
-    const videos = findItemsByType($, 'VideoObject');
+    const videos = findItemsByType(context, 'VideoObject');
 
     if (videos.length === 0) {
       return pass('schema-video', 'No VideoObject schema found (not required)', {
@@ -46,7 +68,7 @@ export const structuredDataVideoRule = defineRule({
       // Check duration format (ISO 8601)
       if (hasField(video, 'duration')) {
         const dur = video.data.duration;
-        if (typeof dur === 'string' && !dur.startsWith('PT')) {
+        if (typeof dur === 'string' && !/^P\d*[\dT]/i.test(dur)) {
           warnings.push('duration should be ISO 8601 format (e.g., PT1M30S)');
         }
       }
@@ -59,7 +81,21 @@ export const structuredDataVideoRule = defineRule({
         }
       }
 
+      // Google: contentUrl is the video file's own address, "Don't link to the
+      // page where the video lives"
+      if (address(video.data.contentUrl, baseUrlOf(context)) === address(finalUrlOf(context), finalUrlOf(context))) {
+        warnings.push('contentUrl is the address of this page, not of the video file');
+      }
+
+      // The same page of Google's, on embedUrl: the address of a player for the video
+      if (isWatchPage(video.data.embedUrl)) {
+        warnings.push('embedUrl is the page to watch the video on, not its player (https://www.youtube.com/embed/VIDEO_ID)');
+      }
+
       const missingRecommended = getMissingFields(video, RECOMMENDED);
+      // Google (Video structured data): "If contentUrl isn't available, provide
+      // embedUrl as an alternative"
+      if (!hasField(video, 'contentUrl') && !hasField(video, 'embedUrl')) missingRecommended.push('contentUrl or embedUrl');
       if (missingRecommended.length > 0) {
         warnings.push(`consider adding ${missingRecommended.join(', ')}`);
       }
@@ -74,13 +110,13 @@ export const structuredDataVideoRule = defineRule({
     }
 
     if (warnings.length > 0) {
-      return warn('schema-video', 'VideoObject valid with suggestions', {
+      return warn('schema-video', `VideoObject: ${[...new Set(warnings)].join('; ')}`, {
         videoCount: videos.length,
         warnings,
       });
     }
 
-    return pass('schema-video', `${videos.length} VideoObject schema(s) properly configured`, {
+    return pass('schema-video', `${counted(videos.length, 'VideoObject schema')} properly configured`, {
       videoCount: videos.length,
     });
   },

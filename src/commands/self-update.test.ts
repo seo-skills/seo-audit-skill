@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { runSelfUpdate, updateCommand } from './self-update.js';
+import { channelNote, runSelfUpdate, updateCommand } from './self-update.js';
 import { runConfig } from './config.js';
 import { getVersion } from '../version.js';
+import { installUpdateCheck } from '../update/check.js';
 import { startChannel, tempWorld, type TestChannel } from '../update/test-channel.js';
 
 const saved = { ...process.env };
@@ -96,5 +97,26 @@ describe('update.check in config', () => {
   it('rejects a value other than true or false', async () => {
     await runConfig('update.check', 'sometimes', { global: true, local: false, list: false });
     expect(process.exitCode).toBe(2);
+  });
+});
+
+describe('the daily check', () => {
+  it('asks nothing when the command is the one that turns it off', () => {
+    const start = vi.fn();
+    installUpdateCheck(['node', 'cli.js', 'config', 'update.check', 'false', '--global'], {}, start);
+    installUpdateCheck(['node', 'cli.js', '--version'], {}, start);
+    expect(start).not.toHaveBeenCalled();
+    // `mcp` starts one and never prints, so nothing is left on this process
+    installUpdateCheck(['node', 'cli.js', 'mcp'], {}, start);
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells a rejected answer from a server it could not reach', () => {
+    expect(channelNote({ code: 'offline', detail: 'x', at: '' })).toBe(
+      "Couldn't reach downloads.seomator.com; asking npm for the latest version."
+    );
+    expect(channelNote({ code: 'signature', detail: 'The signature does not match (key ab)', at: '' })).toBe(
+      'Ignored what downloads.seomator.com answered (The signature does not match (key ab)); asking npm for the latest version.'
+    );
   });
 });

@@ -8,14 +8,17 @@
  *
  * The hole comes from the same `points` the fix queue ranks by, so the strip
  * and the queue can never disagree: a category's lost points are its fixes'
- * points added up. Every column is a focusable button with its numbers in its
- * label, and the same numbers are one click away as a table.
+ * points added up. Every category is a focusable button with its numbers in
+ * its label: its column, or, where the column is too narrow to name or to hit,
+ * its name under the strip (such a column still takes a click). The same
+ * numbers are one click away as a table.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Status } from './Status.js';
 import type { CategoryResult } from '../../src/types.js';
 import { CATEGORY_NAMES, type Fix } from '../lib/fixes.js';
+import { hasCategoryScore } from '@core/scoring/category-score.js';
 
 const SHORT: Record<string, string> = {
   core: 'Core', perf: 'Perf', links: 'Links', images: 'Images', security: 'Security', a11y: 'A11y',
@@ -26,6 +29,9 @@ const SHORT: Record<string, string> = {
 
 /** Approximate width of one 10px mono character, for "does the label fit" */
 const CHAR = 6.4;
+/** Gap between columns, and the least a target may be across (WCAG 2.5.8), in px */
+const GAP = 2;
+const TARGET = 24;
 
 interface PointsStripProps {
   categories: CategoryResult[];
@@ -41,15 +47,17 @@ export function PointsStrip({ categories, weights, fixes, active, onPick }: Poin
   // One tooltip for the strip. The first waits a moment, so passing the mouse
   // over does not flash it; once one is open, moving to the next column swaps
   // it at once: the same element moves, so it never animates in again.
-  const [tip, setTip] = useState<{ id: string; x: number } | null>(null);
+  const [tip, setTip] = useState<{ id: string; x: number; y: number } | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const show = (id: string, target: HTMLElement) => {
     window.clearTimeout(timer.current);
     const host = strip.current?.getBoundingClientRect();
     const box = target.getBoundingClientRect();
     const x = box.left + box.width / 2 - (host?.left ?? 0);
-    if (tip) setTip({ id, x });
-    else timer.current = window.setTimeout(() => setTip({ id, x }), 300);
+    // Under the column or the name it is about, so it covers neither
+    const y = box.bottom - (host?.top ?? 0) + 4;
+    if (tip) setTip({ id, x, y });
+    else timer.current = window.setTimeout(() => setTip({ id, x, y }), 300);
   };
   const hide = () => {
     window.clearTimeout(timer.current);
@@ -65,9 +73,13 @@ export function PointsStrip({ categories, weights, fixes, active, onPick }: Poin
     return () => observer.disconnect();
   }, []);
 
-  const totalWeight = categories.reduce((sum, c) => sum + (weights[c.categoryId] ?? 0), 0);
-  const rows = categories
-    .filter((c) => (weights[c.categoryId] ?? 0) > 0)
+  // A category nothing was measured in is not in the score: no column, a line in the table
+  const scored = categories.filter(hasCategoryScore);
+  const unscored = categories.filter((c) => !hasCategoryScore(c) && (weights[c.categoryId] ?? 0) > 0);
+  const totalWeight = scored.reduce((sum, c) => sum + (weights[c.categoryId] ?? 0), 0);
+  const weighed = scored.filter((c) => (weights[c.categoryId] ?? 0) > 0);
+  const columns = width - (weighed.length - 1) * GAP;
+  const rows = weighed
     .map((c) => {
       const own = fixes.filter((f) => f.categoryId === c.categoryId);
       const lost = own.reduce((sum, f) => sum + f.points, 0);
@@ -78,18 +90,22 @@ export function PointsStrip({ categories, weights, fixes, active, onPick }: Poin
       const name = CATEGORY_NAMES[c.categoryId] ?? c.categoryId;
       const short = SHORT[c.categoryId] ?? c.categoryId;
       const fits = short.length * CHAR + 6 <= (weight / totalWeight) * width;
-      return { c, own, lost, weight, hole, tone, name, short, fits };
+      // The column is the control only when it can be read and hit
+      const wide = fits && (weight / totalWeight) * columns >= TARGET;
+      const said = `${name}: score ${c.score}, weight ${weight}%, ${lost.toFixed(2)} points missing`;
+      return { c, own, lost, weight, hole, tone, name, short, fits, wide, said };
     });
 
   if (totalWeight === 0) return null;
   const missing = rows.reduce((sum, r) => sum + r.lost, 0);
   const costing = rows.filter((r) => r.lost > 0.0005).length;
-  const unlabelled = rows.filter((r) => !r.fits).map((r) => r.name);
+  const narrow = rows.filter((r) => !r.wide);
+  const pick = (id: string) => onPick(active === id ? null : id);
 
   return (
     <section aria-labelledby="points-went" className="pt-10">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 mb-2">
-        <h3 id="points-went" className="text-xl leading-7 font-semibold tracking-[-0.01em]">Where the points went</h3>
+        <h2 id="points-went" className="text-xl leading-7 font-semibold tracking-[-0.01em]">Where the points went</h2>
         <span className="figure text-xs text-[var(--color-text-muted)]">
           {missing.toFixed(1)} points missing across {costing} categor{costing === 1 ? 'y' : 'ies'} · each column is as wide as its weight
         </span>
@@ -97,27 +113,43 @@ export function PointsStrip({ categories, weights, fixes, active, onPick }: Poin
 
       <div className="relative">
       <div ref={strip} className="points-strip" role="group" aria-label="Score by category; width is the category's weight" onPointerLeave={hide}>
-        {rows.map((r) => (
-          <button
-            key={r.c.categoryId}
-            type="button"
-            className="points-col"
-            style={{ flexBasis: `${(r.weight / totalWeight) * 100}%` }}
-            aria-pressed={active === r.c.categoryId}
-            aria-label={`${r.name}: score ${r.c.score}, weight ${r.weight}%, ${r.lost.toFixed(2)} points missing`}
-            onPointerEnter={(event) => show(r.c.categoryId, event.currentTarget)}
-            onFocus={(event) => show(r.c.categoryId, event.currentTarget)}
-            onBlur={hide}
-            onClick={() => onPick(active === r.c.categoryId ? null : r.c.categoryId)}
-          >
-            <span className="points-bar">
-              <span className={`points-hole ${r.tone}`} style={{ height: `${r.hole}%` }}>
-                {r.lost >= 0.3 && <span className="points-lost">−{r.lost.toFixed(1)}</span>}
+        {rows.map((r) => {
+          const id = r.c.categoryId;
+          const column = {
+            className: 'points-col',
+            style: { flexBasis: `${(r.weight / totalWeight) * 100}%` },
+            onPointerEnter: (event: PointerEvent<HTMLElement>) => show(id, event.currentTarget),
+            onClick: () => pick(id),
+          };
+          const body = (
+            <>
+              <span className="points-bar">
+                <span className={`points-hole ${r.tone}`} style={{ height: `${r.hole}%` }}>
+                  {r.lost >= 0.3 && <span className="points-lost">−{r.lost.toFixed(1)}</span>}
+                </span>
               </span>
+              <span className="points-name">{r.fits ? r.short : ''}</span>
+            </>
+          );
+          return r.wide ? (
+            <button
+              key={id}
+              type="button"
+              {...column}
+              aria-pressed={active === id}
+              aria-label={r.said}
+              onFocus={(event) => show(id, event.currentTarget)}
+              onBlur={hide}
+            >
+              {body}
+            </button>
+          ) : (
+            // Its name below is the control; a click here is a shortcut to it
+            <span key={id} {...column} data-active={active === id} aria-hidden="true">
+              {body}
             </span>
-            <span className="points-name">{r.fits ? r.short : ''}</span>
-          </button>
-        ))}
+          );
+        })}
       </div>
       {tip && (() => {
         const r = rows.find((row) => row.c.categoryId === tip.id);
@@ -127,9 +159,8 @@ export function PointsStrip({ categories, weights, fixes, active, onPick }: Poin
         return (
           <div
             role="tooltip"
-            // Below the strip, so it never covers the column's hole or its label
-            className="strip-tip pointer-events-none absolute top-[calc(100%+4px)] z-20 w-max max-w-[240px] -translate-x-1/2 px-3 py-2 text-[13px]"
-            style={{ left: Math.min(Math.max(tip.x, 120), width - 120) }}
+            className="strip-tip pointer-events-none absolute z-20 w-max max-w-[240px] -translate-x-1/2 px-3 py-2 text-[13px]"
+            style={{ top: tip.y, left: Math.min(Math.max(tip.x, 120), width - 120) }}
           >
             <div className="flex items-baseline justify-between gap-4">
               <span className="font-medium">{r.name}</span>
@@ -151,9 +182,29 @@ export function PointsStrip({ categories, weights, fixes, active, onPick }: Poin
 
       <p className="mt-3 text-xs text-[var(--color-text-muted)]">
         The empty top of a column is what that category costs the score: hatched red where it has failures, amber where it
-        only warns. Pick a column to filter the fix queue.
-        {unlabelled.length > 0 && ` Too narrow to label here: ${unlabelled.join(', ')}.`}
+        only warns. Pick a column or a name to filter the fix queue.
       </p>
+      {narrow.length > 0 && (
+        <div role="group" aria-label="Categories with a narrow column" className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-[var(--color-text-muted)]">
+          <span>Too narrow to label here:</span>
+          {narrow.map((r) => (
+            <button
+              key={r.c.categoryId}
+              type="button"
+              className="points-pick"
+              aria-pressed={active === r.c.categoryId}
+              aria-label={r.said}
+              onClick={() => pick(r.c.categoryId)}
+              onPointerEnter={(event) => show(r.c.categoryId, event.currentTarget)}
+              onPointerLeave={hide}
+              onFocus={(event) => show(r.c.categoryId, event.currentTarget)}
+              onBlur={hide}
+            >
+              {r.name}
+            </button>
+          ))}
+        </div>
+      )}
 
       <details className="mt-2">
         <summary className="cursor-pointer text-[13px] underline underline-offset-[3px] w-fit">Show as a table</summary>
@@ -180,6 +231,13 @@ export function PointsStrip({ categories, weights, fixes, active, onPick }: Poin
                   <td className="num figure">{r.lost.toFixed(2)}</td>
                   <td className="num figure">{r.own.filter((f) => f.status === 'fail').length || '–'}</td>
                   <td className="num figure">{r.own.filter((f) => f.status === 'warn').length || '–'}</td>
+                </tr>
+              ))}
+              {unscored.map((c) => (
+                <tr key={c.categoryId}>
+                  <td>{CATEGORY_NAMES[c.categoryId] ?? c.categoryId}</td>
+                  <td className="num figure">{weights[c.categoryId]}%</td>
+                  <td colSpan={4} className="text-[var(--color-text-muted)]">Not measured, so not in the score</td>
                 </tr>
               ))}
             </tbody>

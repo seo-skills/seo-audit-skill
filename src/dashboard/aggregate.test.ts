@@ -88,7 +88,7 @@ describe('aggregateResult', () => {
               measuredPages: rule.measuredPages,
               affectedPages: rule.affectedPages,
               notMeasured: rule.notMeasured,
-              samplePages: rule.samplePages.map((p) => `${p.pageUrl}:${p.status}`),
+              samplePages: rule.samplePages.map((p) => `${p.pageUrl}:${p.status}:${p.message}`),
             },
           ])
         )

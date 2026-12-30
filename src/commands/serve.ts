@@ -5,16 +5,21 @@ import { fileURLToPath } from 'url';
 import * as fs from 'fs';
 import { createServer, generateToken, type Route } from '../dashboard/server.js';
 import { createReadRoutes } from '../dashboard/api.js';
+import { createPageRoutes } from '../dashboard/pages-api.js';
+import { createLinkRoutes } from '../dashboard/links-api.js';
+import { createSiteViewRoutes } from '../dashboard/site-views-api.js';
+import { createHtmlRoutes } from '../dashboard/html-api.js';
 import { createRunRoutes } from '../dashboard/run-api.js';
 import { EventHub } from '../dashboard/events.js';
 import { AuditSession } from '../dashboard/audit-session.js';
 import { findWebAssets } from '../dashboard/static.js';
-import { DEFAULT_CAPABILITIES } from '../dashboard/audit-session.js';
 import { writeServeFile, removeServeFile, getServeFilePath } from '../dashboard/token.js';
 import { getAuditsDatabase, closeAuditsDatabase } from '../storage/audits-db/index.js';
 import { getGlobalDir } from '../storage/paths.js';
 import { getVersion } from '../version.js';
-import { tildePath } from '../dashboard/api.js';
+import { tildePath } from '../shared/tilde-path.js';
+import { projectRun, projectSettings } from '../dashboard/project-settings.js';
+import { configuredHtmlPolicy } from '../config/storage-policy.js';
 import { emitNotice } from '../update/check.js';
 
 /** Where the docs for a given failure live */
@@ -25,6 +30,8 @@ export interface ServeOptions {
   port: number;
   open: boolean;
   verbose: boolean;
+  /** The seomator.toml runs started here read, instead of the folder's own */
+  config?: string;
   /** Start an audit of this URL as soon as the server is listening */
   audit?: string;
   crawl?: boolean;
@@ -33,6 +40,15 @@ export interface ServeOptions {
   categories?: string[];
   mobile?: boolean;
   simulateInteraction?: boolean;
+  /** False with `--no-check-sitemap-urls`: the crawl skips its sitemap URL checks */
+  checkSitemapUrls?: boolean;
+  /** False with `--no-crawl-sitemap-urls`: sitemap URLs no link led to are checked, not audited */
+  crawlSitemapUrls?: boolean;
+  includeSubdomains?: boolean;
+  hosts?: string[];
+  excludeHosts?: string[];
+  maxPagesPerHost?: number;
+  phoneLayout?: boolean;
 }
 
 /** Where this build's files sit, whether running from source or from dist */
@@ -112,9 +128,22 @@ export async function runServe(options: ServeOptions): Promise<void> {
     }
   }
 
+  const configFile = options.config === undefined ? undefined : path.resolve(options.config);
+  const project = projectSettings(configFile);
+  if (project.problem && configFile) {
+    // Asked for by name, so a dashboard whose every run is refused is no answer
+    console.error(chalk.red(project.problem));
+    process.exitCode = 2;
+    return;
+  }
+
   const token = generateToken();
   const startedAt = Date.now();
-  const session = new AuditSession({ source: 'dashboard' });
+  const session = new AuditSession({
+    source: 'dashboard',
+    project: () => projectRun(configFile),
+    htmlPolicy: () => configuredHtmlPolicy(configFile),
+  });
   const events = new EventHub({ session });
 
   // The index route describes the table it lives in, so the array is created
@@ -126,8 +155,13 @@ export async function runServe(options: ServeOptions): Promise<void> {
       capabilities: session.capabilities,
       startedAt,
       invocation: invocation(),
+      projectSettings: (earlier) => projectSettings(configFile, earlier),
       routes: () => routes,
     }),
+    ...createHtmlRoutes({ db: () => getAuditsDatabase() }),
+    ...createPageRoutes({ db: () => getAuditsDatabase() }),
+    ...createLinkRoutes({ db: () => getAuditsDatabase() }),
+    ...createSiteViewRoutes({ db: () => getAuditsDatabase() }),
     ...createRunRoutes({ session, events })
   );
 
@@ -168,7 +202,11 @@ export async function runServe(options: ServeOptions): Promise<void> {
   console.log(`  ${chalk.bold('SEOmator dashboard')} → ${chalk.cyan(url)}`);
   console.log(chalk.dim(`  Token: ${token}`));
   console.log(chalk.dim(`  Agents: read it from ${tildePath(getServeFilePath())}, send it as X-SEOmator-Token.`));
+  if (project.file && !project.problem) console.log(chalk.dim(`  Runs use ${project.file}.`));
   console.log(chalk.dim('  Press Ctrl-C to stop.'));
+  // The audits can be read all the same; only a new run is refused
+  if (project.problem) console.error(chalk.yellow(`  No audit can start here yet. ${project.problem.replaceAll('\n', '\n  ')}`));
+  for (const warning of project.warnings) console.error(chalk.yellow(`  Config warning: ${warning}`));
   console.log();
   // It runs for hours, so the update notice comes now rather than at exit
   if (process.stderr.isTTY) emitNotice('serve');
@@ -188,6 +226,13 @@ export async function runServe(options: ServeOptions): Promise<void> {
           ...(options.categories && { categories: options.categories }),
           ...(options.mobile !== undefined && { mobile: options.mobile }),
           ...(options.simulateInteraction !== undefined && { simulateInteraction: options.simulateInteraction }),
+          ...(options.checkSitemapUrls === false && { checkSitemapUrls: false }),
+          ...(options.crawlSitemapUrls === false && { crawlSitemapUrls: false }),
+          ...(options.includeSubdomains && { includeSubdomains: true }),
+          ...(options.hosts && { hosts: options.hosts }),
+          ...(options.excludeHosts && { excludeHosts: options.excludeHosts }),
+          ...(options.maxPagesPerHost !== undefined && { maxPagesPerHost: options.maxPagesPerHost }),
+          ...(options.phoneLayout && { phoneLayout: true }),
         })
         .catch(() => {
           // Reported through the run state, which the dashboard is showing.

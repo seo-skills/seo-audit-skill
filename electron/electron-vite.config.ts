@@ -6,19 +6,29 @@ import { designTokens } from '../scripts/vite-plugin-tokens.mjs';
 import { inlineAssets } from '../scripts/vite-plugin-inline-assets.mjs';
 import tailwindcss from '@tailwindcss/vite';
 import { resolve } from 'path';
-import { realpathSync } from 'fs';
-import { searchForWorkspaceRoot } from 'vite';
+import { readFileSync, realpathSync } from 'fs';
+import { searchForWorkspaceRoot, type BuildOptions } from 'vite';
+
+// The engine version the main process reports: it runs from
+// dist-electron/main/, where src/version.ts cannot find package.json
+const pkgVersion: string = JSON.parse(readFileSync(resolve(__dirname, '../package.json'), 'utf8')).version;
+
+// electron-vite types its build options from a Vite 6 type the installed Vite 5
+// does not have, so `outDir` is unknown to it. These are Vite's own options
+// under a type both versions accept.
+const build = (outDir: string, entry: string): BuildOptions & { externalizeDeps?: boolean; isolatedEntries?: boolean } => ({
+  outDir,
+  rollupOptions: { input: resolve(__dirname, entry) },
+});
 
 export default defineConfig({
   main: {
     // The main process renders the HTML report, which carries its fonts inline
     plugins: [externalizeDepsPlugin(), inlineAssets()],
-    build: {
-      outDir: 'dist-electron/main',
-      rollupOptions: {
-        input: resolve(__dirname, 'main/index.ts'),
-      },
+    define: {
+      __SEOMATOR_VERSION__: JSON.stringify(pkgVersion),
     },
+    build: build('dist-electron/main', 'main/index.ts'),
     resolve: {
       alias: {
         '@core': resolve(__dirname, '../src'),
@@ -27,24 +37,14 @@ export default defineConfig({
   },
   preload: {
     plugins: [externalizeDepsPlugin()],
-    build: {
-      outDir: 'dist-electron/preload',
-      rollupOptions: {
-        input: resolve(__dirname, 'preload/index.ts'),
-      },
-    },
+    build: build('dist-electron/preload', 'preload/index.ts'),
   },
   // The renderer lives in `ui/`, outside `electron/`, because the web
   // dashboard serves the same React app. Electron is one host of it, not its
   // owner.
   renderer: {
     root: resolve(__dirname, '../ui'),
-    build: {
-      outDir: resolve(__dirname, '../dist-electron/renderer'),
-      rollupOptions: {
-        input: resolve(__dirname, '../ui/index.html'),
-      },
-    },
+    build: build(resolve(__dirname, '../dist-electron/renderer'), '../ui/index.html'),
     plugins: [designTokens(), react(), tailwindcss()],
     server: {
       fs: {

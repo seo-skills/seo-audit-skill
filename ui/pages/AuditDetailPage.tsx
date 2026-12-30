@@ -9,31 +9,58 @@
  * again; export and delete sit in menus.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { getHost, getReads } from '../lib/api-client.js';
+import { getHost, getReads, getRuns } from '../lib/api-client.js';
 import { getAPI } from '../lib/ipc-client.js';
-import { useAsync } from '../lib/hooks.js';
-import { PageError } from '../components/PageError.js';
+import { useAsync, usePolling } from '../lib/hooks.js';
+import { useAddress } from '../lib/useAddress.js';
+import { useEntryState } from '../lib/useEntryState.js';
+import { entryName, readEntry } from '../lib/entry-store.js';
+import { jumpTo } from '../lib/navigation.js';
+import { checksOf, checkState, countChecks, issueSentence, isFilterStatus, matchesCheck, type FilterStatus } from '../lib/checks.js';
+import { startFailure } from '../hooks/useAudit.js';
+import { PageError, readFailure } from '../components/PageError.js';
+import { coversSeveralHosts } from '../../src/pages/page-label.js';
+import type { AuditDetail } from '../../src/dashboard/contract.js';
+import type { AuditResult } from '../../src/types.js';
 import { CategorySection } from '../components/CategorySection.js';
-import { FilterTabs, type FilterStatus } from '../components/FilterTabs.js';
+import { FilterTabs } from '../components/FilterTabs.js';
+import { SearchField } from '../components/SearchField.js';
+import { ConfirmDelete } from '../components/ConfirmDelete.js';
+import { NothingAudited, nothingAudited } from '../components/NothingAudited.js';
+import { RunningAudit } from '../components/RunningAudit.js';
 import { formatDate } from '../lib/format.js';
 import { SiteSection } from '../components/SiteSection.js';
 import { CustomChecksSection } from '../components/CustomChecksSection.js';
+import { ScoringModelNews } from '../components/ScoringModelNews.js';
+import { SectionLinks } from '../components/SectionLinks.js';
 import { ScorePanel } from '../components/ScorePanel.js';
 import { FixQueue } from '../components/FixQueue.js';
 import { PointsStrip } from '../components/PointsStrip.js';
-import { MeasurementGaps, NumbersNote } from '../components/ReportNotes.js';
+import { DidNotRun, MeasurementGaps, NumbersNote } from '../components/ReportNotes.js';
+import { AuditBar } from '../components/site-views/AuditNav.js';
+import { IssueTrends, useIssueHistory } from '../components/site-views/IssueTrends.js';
 import { Menu } from '../components/Menu.js';
-import { CATEGORY_NAMES, missingPoints, rankedFixes, type Fix } from '../lib/fixes.js';
-import { advisoryCount, completionLabel, coverageText, notMeasuredByReason, renderHint, rerunHref } from '../lib/audit-state.js';
+import { Status } from '../components/Status.js';
+import { CATEGORY_NAMES, missingPoints, rankedFixes } from '../lib/fixes.js';
+import { advisoryCount, completionLabel, coverageText, crawlMore, notMeasuredByReason, reasonInfo, renderHint, rerunHref, runSummary } from '../lib/audit-state.js';
 
 const EXPORT_FORMATS = [
   { format: 'html', label: 'HTML report', hint: '.html' },
   { format: 'markdown', label: 'Markdown', hint: '.md' },
-  { format: 'json', label: 'JSON', hint: '.json' },
+  { format: 'json-full', label: 'JSON, every finding', hint: '.json' },
+  { format: 'json', label: 'JSON summary, one entry per check', hint: '.json' },
   { format: 'llm', label: 'LLM text', hint: '.txt' },
 ] as const;
+
+/** How often an audit that is still running is read again */
+const RUNNING_REFRESH_MS = 3000;
+
+const NO_SECTIONS: Record<string, boolean> = {};
+
+/** `audit.noPages` says there is no score; until this page has words for that, the sections below read a 0 */
+const resultOf = ({ result }: AuditDetail): AuditResult => ({ ...result, overallScore: result.overallScore ?? 0 });
 
 export function AuditDetailPage() {
   const { id = '' } = useParams();
@@ -41,25 +68,41 @@ export function AuditDetailPage() {
   const location = useLocation();
   const fromRun = Boolean((location.state as { fromRun?: boolean } | null)?.fromRun);
   const reads = getReads();
-  const [filter, setFilter] = useState<FilterStatus>('all');
-  const [activeCategory, setActiveCategory] = useState<string | null>(null);
+  // What the report shows is in the address, so a view can be shared and Back finds it as it was left
+  const [params, setParams] = useAddress();
+  const asked = params.get('checks');
+  const filter: FilterStatus = isFilterStatus(asked) ? asked : 'all';
+  const gapReason = params.get('reason');
+  const find = params.get('find') ?? '';
+  const stripCategory = params.get('category');
+  /** Categories opened or closed by hand; the others are open while a filter is on */
+  const [sections, setSections] = useEntryState<Record<string, boolean>>('sections', NO_SECTIONS);
+  const actions = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyFormat, setBusyFormat] = useState<string | null>(null);
 
   const detail = useAsync(() => reads.getAuditDetail(id), [id]);
+  const status = detail.data?.audit.status;
+  const running = status === 'running';
+  usePolling(detail.reload, RUNNING_REFRESH_MS, running);
 
-  // The first audit of a site has nothing to compare with; that is not an error.
-  const comparison = useAsync(() => reads.compare(id).catch(() => null), [id]);
-  const [stripCategory, setStripCategory] = useState<string | null>(null);
-  // Expand all / Collapse all over every category in All checks
-  const [force, setForce] = useState<{ expanded: boolean; nonce: number }>({ expanded: false, nonce: 0 });
+  // Null for the first audit of a site: it has nothing to compare with, which
+  // is not an error. One that is still running is not compared: its few pages
+  // read as a site that got worse.
+  const comparison = useAsync(
+    () => (status === undefined || running ? Promise.resolve(undefined) : reads.compare(id)),
+    [id, status]
+  );
+  // Every check over the site's audits, in one read. Asked for beside the report, not after it.
+  const history = useIssueHistory(id, !running);
   const allFixes = useMemo(
-    () => (detail.data ? rankedFixes(detail.data.result, detail.data.ruleMetadata, { includeIgnored: true }) : []),
+    () => (detail.data ? rankedFixes(resultOf(detail.data), detail.data.ruleMetadata, { includeIgnored: true }) : []),
     [detail.data]
   );
   const fixes = useMemo(() => allFixes.filter((fix) => fix.override !== 'ignore'), [allFixes]);
+  const ignored = useMemo(() => allFixes.filter((fix) => fix.override === 'ignore'), [allFixes]);
 
   // History keeps `state` across a reload, so the arrival reaction would
   // replay; drop the flag once the reaction has had time to play.
@@ -73,64 +116,57 @@ export function AuditDetailPage() {
     return () => window.clearTimeout(timer);
   }, [fromRun, detail.loading, comparison.loading, navigate, location.pathname, location.search, location.hash]);
 
-  // Expanding the category and jumping to the rule are one action, but they
-  // happen in two renders: the element does not exist until React has committed
-  // the expansion. This used to guess with `setTimeout(..., 100)`, so on a slow
-  // machine the scroll found nothing and silently did nothing.
+  // Opening the category and jumping to the check are one action in two
+  // renders: the element does not exist until React has opened the category.
   const [pendingReveal, setPendingReveal] = useState<string | null>(null);
+  /** The check the address already names, so that naming it is not taken for a request to go there */
+  const revealed = useRef<string | null>(null);
 
-  const handleIssueClick = useCallback((ruleId: string, categoryId: string) => {
-    // Clearing the filter is part of the same action. The summary table always
-    // lists the top findings regardless of the active filter, so clicking a
-    // warning while filtered to Failures asked the page to reveal a rule the
-    // filter had just removed from the DOM — the jump found nothing and did
-    // nothing, for the same reason the collapsed category used to.
-    setFilter('all');
-    setActiveCategory(categoryId);
-    setPendingReveal(ruleId);
-  }, []);
+  const reveal = useCallback(
+    (ruleId: string) => {
+      const category = detail.data?.result.categoryResults.find((c) => c.results.some((r) => r.ruleId === ruleId));
+      const rule = category?.results.find((r) => r.ruleId === ruleId);
+      if (!category || !rule) return;
+      // A filter that hides the check would make the jump find nothing
+      const name = detail.data?.ruleMetadata[ruleId]?.name;
+      setParams({ checks: null, reason: null, ...(!matchesCheck(rule, { find, reason: null }, name) && { find: null }) });
+      setSections((open) => ({ ...open, [category.categoryId]: true }));
+      setPendingReveal(ruleId);
+    },
+    [detail.data, find, setParams, setSections]
+  );
 
   useLayoutEffect(() => {
     if (pendingReveal === null) return;
-    const element = document.getElementById(`rule-${pendingReveal}`);
+    if (!jumpTo(`rule-${pendingReveal}`, { block: 'center' })) return;
     setPendingReveal(null);
-    if (!element) return;
+    // The address names what is on screen, so it can be shared or reloaded.
+    // Through the router: replacing the address behind its back lost the step
+    // Back needs, and in the desktop app the whole route is in the hash.
+    revealed.current = `#rule-${pendingReveal}`;
+    void navigate({ search: location.search, hash: `rule-${pendingReveal}` }, { replace: true, state: location.state });
+  });
 
-    // An explicit `behavior` overrides the CSS that honours the preference, so
-    // the preference has to be read here too.
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    element.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
-    // Focus follows the eye. Without this the view moved and the keyboard did
-    // not, so Tab resumed from the table and a screen reader said nothing.
-    element.focus({ preventScroll: true });
-
-    // The URL names what is on screen, so this view can be shared or reloaded
-    // back to the same finding. `replaceState` rather than a router navigation:
-    // revealing a rule is not a new page, and it should not take a Back press
-    // to undo.
-    window.history.replaceState(null, '', `#rule-${pendingReveal}`);
-  }, [pendingReveal, activeCategory]);
-
-  // A link straight to a finding — from a shared URL, or a reload — has to do
-  // the same reveal, and the hash alone cannot expand the category holding it.
-  const revealFromHash = useCallback(() => {
-    const ruleId = window.location.hash.replace(/^#rule-/, '');
-    if (!ruleId || ruleId === window.location.hash) return;
-    const category = detail.data?.result.categoryResults.find((c) =>
-      c.results.some((r) => r.ruleId === ruleId)
-    );
-    if (!category) return;
-    setFilter('all');
-    setActiveCategory(category.categoryId);
-    setPendingReveal(ruleId);
-  }, [detail.data]);
-
+  // A check the list does not draw is not waited for, or it would take the
+  // screen whenever it did come up
   useEffect(() => {
-    revealFromHash();
-  }, [revealFromHash]);
+    if (pendingReveal === null) return;
+    const timer = window.setTimeout(() => setPendingReveal(null), 1000);
+    return () => window.clearTimeout(timer);
+  }, [pendingReveal]);
+
+  // A link straight to a check has to open the category that holds it. Coming
+  // back to a place that was left does not: the place is what was left.
+  const [comingBack] = useState(() => readEntry(entryName(location.key, location.pathname)).scroll !== undefined);
+  useEffect(() => {
+    if (!detail.data || !location.hash.startsWith('#rule-') || revealed.current === location.hash) return;
+    const first = revealed.current === null;
+    revealed.current = location.hash;
+    if (!(first && comingBack)) reveal(decodeURIComponent(location.hash.slice('#rule-'.length)));
+  }, [detail.data, location.hash, comingBack, reveal]);
 
   const handleExport = useCallback(
-    async (format: 'html' | 'markdown' | 'json' | 'llm') => {
+    async (format: (typeof EXPORT_FORMATS)[number]['format']) => {
       setActionError(null);
       if (getHost() === 'electron') {
         // The desktop app has no download; it asks where to save instead, and
@@ -158,12 +194,26 @@ export function AuditDetailPage() {
     [id, reads]
   );
 
+  const handleResume = useCallback(async () => {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await getRuns().resume(id);
+      void navigate('/run');
+    } catch (cause) {
+      const { message, hint } = startFailure(cause);
+      setActionError([message, hint].filter(Boolean).join(' '));
+    } finally {
+      setBusy(false);
+    }
+  }, [id, navigate]);
+
   const handleDelete = useCallback(async () => {
     setBusy(true);
     setActionError(null);
     try {
       await reads.deleteAudit(id);
-      navigate('/', { replace: true });
+      void navigate('/', { replace: true });
     } catch (cause) {
       // The audit is still there. Say so, rather than resetting the button and
       // leaving the user to guess whether it worked.
@@ -174,137 +224,194 @@ export function AuditDetailPage() {
     }
   }, [id, navigate, reads]);
 
-  if (detail.serverGone) return <PageError kind="server-gone" onRetry={detail.reload} />;
-  if (detail.stale) return <PageError kind="stale-session" />;
+  const reason = readFailure(detail);
+  // A re-read that failed leaves what was read before on the screen
+  const failure = reason === 'read-failed' && detail.data ? null : reason;
+  if (failure) {
+    return (
+      <PageError
+        kind={failure}
+        {...(failure === 'read-failed' && {
+          title: 'Could not load this audit',
+          message: `The audit is still stored; reading it failed (${detail.error}). Retrying often works. If it does not, another process may be holding the database.`,
+        })}
+        onRetry={failure === 'not-found' ? undefined : detail.reload}
+      />
+    );
+  }
   if (!detail.loading && !detail.data) return <PageError kind="not-found" />;
   if (!detail.data) return <ReportSkeleton />;
 
-  const { audit, result, ruleMetadata } = detail.data;
-  const totals = result.categoryResults.reduce(
-    (sum, category) => ({
-      pass: sum.pass + category.passCount,
-      warn: sum.warn + category.warnCount,
-      fail: sum.fail + category.failCount,
-      notMeasured: sum.notMeasured + (category.notMeasuredCount ?? 0),
-    }),
-    { pass: 0, warn: 0, fail: 0, notMeasured: 0 }
+  const { audit, ruleMetadata } = detail.data;
+  const result = resultOf(detail.data);
+  const askDelete = () => setConfirmingDelete(true);
+  const keep = () => {
+    setConfirmingDelete(false);
+    actions.current?.querySelector<HTMLElement>('[aria-label="More actions"]')?.focus();
+  };
+  const more = (
+    <div ref={actions}>
+      <Menu
+        label="More actions"
+        className="btn btn-icon"
+        button={<span aria-hidden="true">⋯</span>}
+        items={[
+          ...(getHost() === 'web'
+            ? [{ label: 'Copy link', onSelect: () => void navigator.clipboard?.writeText(window.location.href).catch(() => {}) }]
+            : []),
+          { label: 'Delete audit…', danger: true, onSelect: askDelete },
+        ]}
+      />
+    </div>
   );
+  const alerts = (
+    <>
+      {confirmingDelete && <ConfirmDelete busy={busy} onDelete={() => void handleDelete()} onKeep={keep} />}
+      {actionError && (
+        <div role="alert" className="tbl px-3 py-2 mb-3 text-[13px]" style={{ borderColor: 'var(--color-fail)', color: 'var(--color-fail)' }}>
+          {actionError}
+        </div>
+      )}
+    </>
+  );
+  if (running) {
+    return (
+      <RunningAudit audit={audit} more={more}>
+        {alerts}
+      </RunningAudit>
+    );
+  }
 
-  const counts = {
-    all: totals.pass + totals.warn + totals.fail + totals.notMeasured,
-    fail: totals.fail,
-    warn: totals.warn,
-    pass: totals.pass,
-    notmeasured: totals.notMeasured,
+  const exports = (
+    <Menu
+      label="Export"
+      button={
+        <>
+          {busyFormat ? 'Preparing…' : 'Export'}
+          <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">
+            <path d="M2 4l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.4" />
+          </svg>
+        </>
+      }
+      items={EXPORT_FORMATS.map(({ format, label, hint: ext }) => ({
+        label,
+        hint: ext,
+        disabled: busyFormat !== null,
+        onSelect: () => void handleExport(format),
+      }))}
+    />
+  );
+  const resume = detail.data.resume && (
+    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px]">
+      <button type="button" onClick={() => void handleResume()} disabled={busy} className="btn">
+        {busy ? 'Starting…' : 'Resume'}
+      </button>
+      <span className="min-w-0 text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">
+        Goes on from the {detail.data.resume.pages.toLocaleString()} {detail.data.resume.pages === 1 ? 'page' : 'pages'} already
+        fetched, with the settings it started with. In a terminal: <code className="figure text-xs">{detail.data.resume.command}</code>
+      </span>
+    </div>
+  );
+  if (nothingAudited(audit)) {
+    return (
+      <NothingAudited detail={detail.data} resume={resume} actions={<>{exports}{more}</>}>
+        {alerts}
+      </NothingAudited>
+    );
+  }
+
+  const checks = result.categoryResults.map((category) => ({ category, checks: checksOf(category) }));
+  const found = checks.map((entry) => ({
+    ...entry,
+    checks: entry.checks.filter((check) => matchesCheck(check, { find, reason: gapReason }, ruleMetadata[check.ruleId]?.name)),
+  }));
+  // Of what was searched for, so a tab's number is the number of checks under it
+  const foundChecks = found.flatMap((entry) => entry.checks);
+  const counts = countChecks(foundChecks);
+  const issues = issueSentence(foundChecks, result.crawledPages, find !== '' || gapReason !== null);
+  const allChecks = countChecks(checks.flatMap((entry) => entry.checks));
+  const filtering = filter !== 'all' || find !== '' || gapReason !== null;
+  const isOpen = (categoryId: string) => sections[categoryId] ?? filtering;
+  const someClosed = found.some((entry) => entry.checks.length > 0 && !isOpen(entry.category.categoryId));
+  /** Another selection of checks opens its categories again */
+  const show = (next: Parameters<typeof setParams>[0]) => {
+    setParams(next);
+    setSections(NO_SECTIONS);
+  };
+  const showChecks = (next: Parameters<typeof setParams>[0]) => {
+    show({ reason: null, find: null, ...next });
+    jumpTo('all-checks');
   };
 
-  // Rule-level counts for the score panel: one per check, not one per page
-  const summaries = result.categoryResults.flatMap((category) => category.results);
+  // One per check, not one per page
   const advisory = advisoryCount(result);
   const notMeasuredRules = notMeasuredByReason(result).reduce((sum, group) => sum + group.ruleIds.length, 0);
-  const scoredRules = summaries.filter(
-    (rule) => !rule.advisory && (rule.status === 'pass' || rule.status === 'warn' || rule.status === 'fail')
-  ).length;
+  const scoredRules = allChecks.fail + allChecks.warn + allChecks.pass;
   const missing = missingPoints(allFixes);
   const crawl = result.crawledPages > 1;
+  const severalHosts = coversSeveralHosts(result);
   // A stored audit keeps its run options on the audit row, not on the result;
   // reading only `result.run` lost them, so "Run again" dropped the render.
   const measured = result.run ? result : { ...result, ...(audit.run && { run: audit.run }) };
   const rendered = Boolean(measured.run?.measureCwv);
   const coverage = coverageText(result);
-  const hintText = renderHint(result, true);
-  const hint = hintText ? { text: hintText, href: rerunHref(audit.startUrl, measured, true) } : null;
-  const reveal = (fix: Fix) => handleIssueClick(fix.ruleId, fix.categoryId);
+  const hintText = renderHint(measured, true);
+  const hint = hintText ? { text: hintText, href: rerunHref(audit.startUrl, measured, true, audit.auditId) } : null;
   const picked = stripCategory ? { id: stripCategory, name: CATEGORY_NAMES[stripCategory] ?? stripCategory } : null;
   // A run that just finished gets one reaction: delighted when the score went
   // up, alert when it found failures. Decided once the comparison has loaded.
+  // Across a new scoring model a higher score may be the model's doing, so it
+  // does not delight.
   const greet = !fromRun || comparison.loading
     ? undefined
-    : (comparison.data?.scoreDelta ?? 0) > 0
+    : (comparison.data?.scoreDelta ?? 0) > 0 && !comparison.data?.scoringModelChanged
       ? 'delighted'
       : fixes.some((fix) => fix.status === 'fail')
         ? 'alert'
         : undefined;
 
   return (
+    <IssueTrends auditId={audit.auditId} crawl={crawl} history={history.data}>
     <div className="max-w-[var(--content-max-width)] mx-auto px-4 md:px-6">
-      <div className="flex flex-wrap items-center gap-2 py-4">
-        <Link
-          to={`/?domain=${encodeURIComponent(audit.domain)}`}
-          className="text-[13px] text-[var(--color-text-muted)] hover:text-[var(--color-text)] mr-auto"
-        >
-          ← {audit.domain} history
-        </Link>
-        <Link to={`/compare/${audit.auditId}`} className="btn btn-ghost">
-          Compare with previous
-        </Link>
-        <Menu
-          label="Export"
-          button={
-            <>
-              {busyFormat ? 'Preparing…' : 'Export'}
-              <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">
-                <path d="M2 4l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.4" />
-              </svg>
-            </>
-          }
-          items={EXPORT_FORMATS.map(({ format, label, hint: ext }) => ({
-            label,
-            hint: ext,
-            disabled: busyFormat !== null,
-            onSelect: () => void handleExport(format),
-          }))}
-        />
-        <Menu
-          label="More actions"
-          className="btn btn-icon"
-          button={<span aria-hidden="true">⋯</span>}
-          items={[
-            ...(getHost() === 'web'
-              ? [{ label: 'Copy link', onSelect: () => void navigator.clipboard?.writeText(window.location.href).catch(() => {}) }]
-              : []),
-            { label: 'Delete audit…', danger: true, onSelect: () => setConfirmingDelete(true) },
-          ]}
-        />
-        <Link to={rerunHref(audit.startUrl, measured)} className="btn btn-primary">
+      <AuditBar auditId={audit.auditId} domain={audit.domain} current="report" crawl={crawl}>
+        {comparison.data === null && !comparison.loading && !comparison.error ? (
+          <span className="px-3 text-[13px] text-[var(--color-text-muted)]">First audit of this site</span>
+        ) : (
+          <Link to={`/compare/${audit.auditId}`} className="btn btn-ghost">
+            Compare with previous
+          </Link>
+        )}
+        {exports}
+        {more}
+        <Link to={rerunHref(audit.startUrl, measured, false, audit.auditId)} className="btn btn-primary">
           Run again
         </Link>
-      </div>
+      </AuditBar>
 
-      {confirmingDelete && (
-        <div role="alertdialog" aria-label="Delete this audit" className="tbl flex flex-wrap items-center gap-3 px-3 py-2 mb-3">
-          <span className="text-[13px] mr-auto">Delete this audit permanently? It cannot be undone.</span>
-          <button
-            type="button"
-            onClick={() => void handleDelete()}
-            disabled={busy}
-            autoFocus
-            className="btn"
-            style={{ backgroundColor: 'var(--color-fail)', borderColor: 'var(--color-fail)', color: 'var(--color-on-accent)' }}
-          >
-            {busy ? 'Deleting…' : 'Delete'}
-          </button>
-          <button type="button" onClick={() => setConfirmingDelete(false)} disabled={busy} className="btn btn-ghost">
-            Keep
-          </button>
-        </div>
-      )}
-
-      {actionError && (
-        <div role="alert" className="tbl px-3 py-2 mb-3 text-[13px]" style={{ borderColor: 'var(--color-fail)', color: 'var(--color-fail)' }}>
-          {actionError}
-        </div>
-      )}
+      {alerts}
 
       <header className="pt-1 pb-5 border-b border-[var(--color-border)]">
-        <h1 className="text-xl leading-7 font-semibold [overflow-wrap:anywhere]">{audit.domain}</h1>
+        <h1 data-title={`${audit.domain} · ${result.overallScore}`} className="text-xl leading-7 font-semibold [overflow-wrap:anywhere]">
+          {audit.domain}
+        </h1>
         <p className="mt-1 figure text-xs text-[var(--color-text-muted)] [overflow-wrap:anywhere]">
-          {audit.startUrl} · {formatDate(audit.startedAt)} · {result.crawledPages.toLocaleString()} page{result.crawledPages === 1 ? '' : 's'}
+          {audit.startUrl} · {formatDate(audit.startedAt, [comparison.data?.previous.startedAt])} · {result.crawledPages.toLocaleString()} page{result.crawledPages === 1 ? '' : 's'}
           {' · '}
           {rendered ? 'rendered in a browser' : 'not rendered'} · engine {audit.engineVersion ?? 'unknown'} ·{' '}
-          {(scoredRules + notMeasuredRules).toLocaleString()} checks
+          {allChecks.all.toLocaleString()} checks
+          {audit.run?.config && ` · settings from ${audit.run.config.file ?? 'the settings files'}`}
         </p>
+        {audit.status !== 'completed' && (
+          <p className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px] max-w-[72ch]">
+            <Status status="warn" word={completionLabel(result, audit.status)} />
+            <span className="text-[var(--color-text-secondary)]">{result.warnings?.[0]}</span>
+          </p>
+        )}
+        {resume}
+        <SectionLinks />
       </header>
+
+      <ScoringModelNews comparison={comparison.data} auditId={audit.auditId} />
 
       <ScorePanel
         result={result}
@@ -313,8 +420,12 @@ export function AuditDetailPage() {
         scored={scoredRules}
         notMeasured={notMeasuredRules}
         advisory={advisory}
-        comparison={comparison.data ?? null}
-        completion={coverage ? `${completionLabel(result)} · ${coverage}` : completionLabel(result)}
+        comparison={comparison.data && !nothingAudited(comparison.data.previous) ? comparison.data : null}
+        completion={runSummary(result, audit.status)}
+        more={crawlMore(audit.startUrl, measured, audit.auditId)}
+        coverageBelow={coverage !== null}
+        onReveal={reveal}
+        onShowAdvisory={() => showChecks({ checks: 'advisory' })}
         hint={hint}
         fixes={fixes}
         arriving={fromRun}
@@ -325,10 +436,13 @@ export function AuditDetailPage() {
         totalMissing={missing}
         result={result}
         crawl={crawl}
+        auditId={audit.auditId}
         capped={Boolean(result.scoreCap)}
         category={picked}
-        onClearCategory={() => setStripCategory(null)}
-        onReveal={reveal}
+        ignored={ignored}
+        onClearCategory={() => setParams({ category: null })}
+        severalHosts={severalHosts}
+        onReveal={(fix) => reveal(fix.ruleId)}
         greet={greet}
       />
 
@@ -339,55 +453,66 @@ export function AuditDetailPage() {
           fixes={allFixes}
           active={stripCategory}
           onPick={(categoryId) => {
-            setStripCategory(categoryId);
+            setParams({ category: categoryId });
             const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
             if (categoryId) document.getElementById('fix-queue')?.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
           }}
         />
       )}
 
-      <MeasurementGaps result={result} advisory={advisory} />
+      <MeasurementGaps
+        result={result}
+        advisory={advisory}
+        onShow={(what) => showChecks({ checks: what.state, reason: 'reason' in what ? what.reason : null })}
+      />
+
+      <DidNotRun result={result} names={ruleMetadata} />
 
       <div className="pt-10 empty:hidden">
-        <SiteSection result={result} />
+        <SiteSection result={result} auditId={crawl ? audit.auditId : undefined} />
       </div>
 
       <section aria-labelledby="all-checks" className="pt-10">
         {/* Pinned under the app bar while the reader is in the list: with a
             category open, the filters used to scroll away with the heading. */}
-        <div className="sticky top-[var(--header-height)] z-10 -mx-4 md:-mx-6 px-4 md:px-6 py-3 mb-3 flex flex-wrap items-center gap-3 bg-[var(--color-bg)] border-b border-[var(--color-border)]">
-          <h3 id="all-checks" className="text-xl leading-7 font-semibold tracking-[-0.01em] mr-auto">All checks</h3>
-          <FilterTabs active={filter} counts={counts} onChange={setFilter} />
+        <div className="md:sticky top-[var(--header-height)] z-10 -mx-4 md:-mx-6 px-4 md:px-6 py-3 mb-3 flex flex-wrap items-center gap-3 bg-[var(--color-bg)] border-b border-[var(--color-border)]">
+          <h2 id="all-checks" className="text-xl leading-7 font-semibold tracking-[-0.01em] mr-auto">All checks</h2>
+          <div className="w-52 [&_input]:w-full">
+            <SearchField value={find} onChange={(next) => show({ find: next })} placeholder="Find a check" label="Find a check by name, id or message" />
+          </div>
+          <FilterTabs active={filter} counts={counts} onChange={(next) => show({ checks: next === 'all' ? null : next, reason: null })} />
           <button
             type="button"
             className="btn"
-            onClick={() => setForce((f) => ({ expanded: !f.expanded, nonce: f.nonce + 1 }))}
+            onClick={() => setSections(Object.fromEntries(result.categoryResults.map(({ categoryId }) => [categoryId, someClosed])))}
           >
-            {force.expanded ? 'Collapse all' : 'Expand all'}
+            {someClosed ? 'Expand all' : 'Collapse all'}
           </button>
         </div>
-        {/* Every CategorySection returns null when nothing in it matches
-            the filter, which is right per category and left the page as a
-            heading and a row of tabs over empty space. */}
+        {gapReason && (
+          <p className="mb-3 text-[13px] text-[var(--color-text-secondary)]">
+            Only checks not measured because: {reasonInfo(gapReason).label}.{' '}
+            <button type="button" className="underline underline-offset-[3px]" onClick={() => show({ reason: null })}>
+              Every reason
+            </button>
+          </p>
+        )}
+        {issues && <p className="mb-3 text-[13px] text-[var(--color-text-secondary)]">{issues}</p>}
         {counts[filter] === 0 ? (
-          <NoMatchingChecks filter={filter} onClear={() => setFilter('all')} />
+          <NoMatchingChecks filter={filter} find={find} onClear={() => show({ checks: null, reason: null, find: null })} />
         ) : (
           <div className="space-y-1">
-            {result.categoryResults.map((category) => (
+            {found.map((entry) => (
               <CategorySection
-                key={category.categoryId}
-                category={category}
-                filter={filter}
+                key={entry.category.categoryId}
+                category={entry.category}
+                checks={filter === 'all' ? entry.checks : entry.checks.filter((check) => checkState(check) === filter)}
+                expanded={isOpen(entry.category.categoryId)}
+                onToggle={() => setSections((open) => ({ ...open, [entry.category.categoryId]: !isOpen(entry.category.categoryId) }))}
                 ruleMetadata={ruleMetadata}
                 multiPage={crawl}
-                force={force}
-                // A filter opens the categories that have what it shows
-                defaultExpanded={
-                  activeCategory === category.categoryId ||
-                  (filter === 'fail' && category.failCount > 0) ||
-                  (filter === 'warn' && category.warnCount > 0) ||
-                  (filter === 'notmeasured' && (category.notMeasuredCount ?? 0) > 0)
-                }
+                severalHosts={severalHosts}
+                auditId={crawl ? audit.auditId : undefined}
               />
             ))}
           </div>
@@ -398,6 +523,7 @@ export function AuditDetailPage() {
 
       <NumbersNote result={measured} missing={missing} fixCount={fixes.length} engineVersion={audit.engineVersion} />
     </div>
+    </IssueTrends>
   );
 }
 
@@ -421,13 +547,13 @@ function ReportSkeleton() {
         <span className={`${bar} w-24 h-8`} /><span className={`${bar} w-24 h-8`} />
       </div>
       <div className="pb-5 border-b border-[var(--color-border)] space-y-2">
-        <span className={`${bar} w-48 h-6`} /><span className={`${bar} w-96 h-3`} />
+        <span className={`${bar} w-48 h-6`} /><span className={`${bar} w-96 max-w-full h-3`} />
       </div>
       <div className="grid lg:grid-cols-[8fr_4fr] border-b border-[var(--color-border)]">
-        <div className="py-7 lg:pr-12 space-y-4">
+        <div className="min-w-0 py-7 lg:pr-12 space-y-4">
           <span className={`${bar} w-16 h-3`} /><span className={`${bar} w-48 h-14`} /><span className={`${bar} w-[560px] max-w-full h-2`} /><span className={`${bar} w-80 max-w-full h-4`} />
         </div>
-        <div className="py-7 lg:pl-8 space-y-2">
+        <div className="min-w-0 py-7 lg:pl-8 space-y-2">
           {[0, 1, 2, 3].map((i) => <span key={i} className={`${bar} w-full h-4`} />)}
         </div>
       </div>
@@ -441,21 +567,22 @@ function ReportSkeleton() {
 /** The filter matched nothing — which is often the best news the page can give */
 function NoMatchingChecks({
   filter,
+  find,
   onClear,
 }: {
   filter: FilterStatus;
+  find: string;
   onClear: () => void;
 }) {
   // "No failures" is good news and should read like it. "No passing checks" is
   // not, so the same empty state should not congratulate the reader for it.
-  const good = filter === 'fail' || filter === 'warn';
-  const label =
-    filter === 'fail' ? 'failures' : filter === 'warn' ? 'warnings' : filter === 'notmeasured' ? 'unmeasured checks' : 'passing checks';
+  const good = !find && (filter === 'fail' || filter === 'warn');
+  const label = { all: 'checks', fail: 'fails', warn: 'warnings', pass: 'passing checks', advisory: 'advisory checks', notmeasured: 'unmeasured checks' }[filter];
 
   return (
     <div className="tbl p-10 text-center">
       <p className="text-base font-semibold mb-1">
-        No {label}
+        No {label}{find && ` with “${find}”`}
       </p>
       <p className="text-sm mb-4" style={{ color: 'var(--color-text-secondary)' }}>
         {good

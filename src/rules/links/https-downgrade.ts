@@ -1,5 +1,8 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { countedUnder, defineRule, pass, warn } from '../define-rule.js';
+import { isLocalUrl } from './localhost.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { agree, counted } from '../count.js';
 
 /**
  * Rule: Check for HTTPS to HTTP downgrade links
@@ -14,7 +17,9 @@ export const httpsDowngradeRule = defineRule({
   category: 'links',
   weight: 1,
   run: (context: AuditContext) => {
-    const { url, links } = context;
+    const { links } = context;
+    // The protocol the page was served over, after redirects
+    const url = finalUrlOf(context);
 
     // Only check HTTPS pages
     if (!url.startsWith('https://')) {
@@ -47,9 +52,17 @@ export const httpsDowngradeRule = defineRule({
         })
       )];
 
+      // A development address is the wrong address, whatever its scheme
+      if (httpLinks.every((link) => isLocalUrl(link.href, context))) {
+        return countedUnder('links-https-downgrade', 'links-localhost', `${counted(httpLinks.length, 'link')} ${agree(httpLinks.length, 'goes', 'go')} to a development address over HTTP`, {
+          httpLinkCount: httpLinks.length,
+          httpDomains: httpDomains.slice(0, 10),
+        });
+      }
+
       return warn(
         'links-https-downgrade',
-        `Found ${httpLinks.length} link(s) from HTTPS page to HTTP URLs`,
+        `Found ${counted(httpLinks.length, 'link')} from HTTPS page to HTTP URLs`,
         {
           httpLinkCount: httpLinks.length,
           httpDomains: httpDomains.slice(0, 10),

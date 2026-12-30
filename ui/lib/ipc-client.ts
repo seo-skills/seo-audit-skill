@@ -12,5 +12,6 @@ declare global {
 }
 
 export function getAPI(): ElectronAPI | null {
-  return window.electronAPI ?? null;
+  // No window where a component is drawn to text
+  return typeof window === 'undefined' ? null : (window.electronAPI ?? null);
 }

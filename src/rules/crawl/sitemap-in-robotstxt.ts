@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Extract Sitemap directives from robots.txt content
@@ -39,7 +40,7 @@ export const sitemapInRobotstxtRule = defineRule({
   category: 'crawl',
   weight: 6,
   run: async (context: AuditContext) => {
-    const robotsTxtContent = (context as any).robotsTxtContent as string | undefined;
+    const robotsTxtContent = context.robotsTxtContent;
 
     if (!robotsTxtContent) {
       return pass(
@@ -56,6 +57,16 @@ export const sitemapInRobotstxtRule = defineRule({
       sitemapUrls: sitemapDirectives,
     };
 
+    // An app that answers every address with its start page has no robots.txt
+    // to add a line to
+    if (sitemapDirectives.length === 0 && /^\s*(?:<!--[\s\S]*?-->\s*)*<(?:!doctype|html|head|body)\b/i.test(robotsTxtContent)) {
+      return warn('crawl-sitemap-in-robotstxt', '/robots.txt answers with an HTML page, not a robots.txt file, so it references no sitemap', {
+        ...details,
+        impact: 'Search engines find no rules and no Sitemap: line there',
+        recommendation: 'Serve a plain-text robots.txt with a Sitemap: line (e.g., Sitemap: https://example.com/sitemap.xml)',
+      });
+    }
+
     if (sitemapDirectives.length === 0) {
       return warn(
         'crawl-sitemap-in-robotstxt',
@@ -70,7 +81,7 @@ export const sitemapInRobotstxtRule = defineRule({
 
     return pass(
       'crawl-sitemap-in-robotstxt',
-      `robots.txt references ${sitemapDirectives.length} sitemap(s)`,
+      `robots.txt references ${counted(sitemapDirectives.length, 'sitemap')}`,
       details
     );
   },

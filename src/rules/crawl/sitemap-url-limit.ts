@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Maximum number of URLs allowed per sitemap file (Google specification)
@@ -72,7 +73,9 @@ export const sitemapUrlLimitRule = defineRule({
     if (files.length === 0) {
       return notMeasured(
         'crawl-sitemap-url-limit',
-        'The sitemap is an index, and none of the sitemaps it lists could be fetched',
+        sitemapDocuments?.some((doc) => doc.isIndex)
+          ? 'The sitemap is an index, and none of the sitemaps it lists could be fetched'
+          : 'What answers at the address of the sitemap is not a sitemap, so there is no file to measure',
         { sitemapsChecked: 0, skippedSitemaps }
       );
     }
@@ -107,10 +110,10 @@ export const sitemapUrlLimitRule = defineRule({
     if (urlCount > WARN_THRESHOLD) {
       return warn(
         'crawl-sitemap-url-limit',
-        `${subject} contains ${urlCount.toLocaleString()} URLs, approaching the ${MAX_URLS.toLocaleString()} limit`,
+        `${subject} contains ${urlCount.toLocaleString()} URLs, ${urlCount === MAX_URLS ? 'the most a file may hold' : `approaching the ${MAX_URLS.toLocaleString()} limit`}`,
         {
           ...details,
-          recommendation: 'Consider splitting into multiple sitemaps before reaching the limit',
+          recommendation: urlCount === MAX_URLS ? 'Put further URLs in another sitemap file' : 'Consider splitting into multiple sitemaps before reaching the limit',
         }
       );
     }
@@ -118,7 +121,7 @@ export const sitemapUrlLimitRule = defineRule({
     return pass(
       'crawl-sitemap-url-limit',
       files.length > 1
-        ? `Largest of ${files.length} sitemaps lists ${urlCount.toLocaleString()} URLs (within ${MAX_URLS.toLocaleString()} limit)${skippedSitemaps > 0 ? `; ${skippedSitemaps} listed sitemap(s) not fetched` : ''}`
+        ? `Largest of ${files.length} sitemaps lists ${urlCount.toLocaleString()} URLs (within ${MAX_URLS.toLocaleString()} limit)${skippedSitemaps > 0 ? `; ${counted(skippedSitemaps, 'listed sitemap')} not fetched` : ''}`
         : `${subject} contains ${urlCount.toLocaleString()} URLs (within ${MAX_URLS.toLocaleString()} limit)`,
       details
     );

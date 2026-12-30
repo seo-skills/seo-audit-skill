@@ -1,5 +1,9 @@
-import type { AuditContext } from '../../types.js';
+import { oncePerList } from '../../site/groups.js';
+import type { AuditContext, SitemapEntry } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { siteAddress } from '../../site/address-scheme.js';
+import { siteOriginOf } from '../../crawler/robots.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 import { extractJsonLdScripts, extractTypedItems } from '../schema/utils.js';
 
 function day(value: unknown): string | null {
@@ -8,16 +12,32 @@ function day(value: unknown): string | null {
   return match ? match[0] : null;
 }
 
-function sameResource(left: string, right: string): boolean {
+/** The same moment on the UTC calendar, where the value carries a time and an offset */
+function utcDay(value: unknown): string | null {
+  if (typeof value !== 'string' || !/T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(value.trim())) return null;
+  const time = Date.parse(value.trim());
+  return Number.isNaN(time) ? null : new Date(time).toISOString().slice(0, 10);
+}
+
+/** One address however its scheme, `www.`, last slash, query or fragment is written; what is no URL is only itself */
+function resourceKey(url: string, home: string): string {
   try {
-    const a = new URL(left);
-    const b = new URL(right);
-    const path = (value: string) => (value.length > 1 && value.endsWith('/') ? value.slice(0, -1) : value);
-    return a.origin === b.origin && path(a.pathname) === path(b.pathname);
+    const { origin, pathname } = new URL(url);
+    return siteAddress(origin + (pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname), home);
   } catch {
-    return left === right;
+    return `not a URL: ${url}`;
   }
 }
+
+/** The sitemap's first entry for each address, once for all the pages of a run */
+const entriesByResource = oncePerList((entries: SitemapEntry[], home: string) => {
+  const byResource = new Map<string, SitemapEntry>();
+  for (const entry of entries) {
+    const key = resourceKey(entry.loc, home);
+    if (!byResource.has(key)) byResource.set(key, entry);
+  }
+  return byResource;
+});
 
 /**
  * Rule: Sitemap lastmod versus schema dateModified
@@ -40,15 +60,20 @@ export const sitemapDateDriftRule = defineRule({
     }
 
     let modified: string | null = null;
+    let modifiedUtc: string | null = null;
     for (const script of extractJsonLdScripts(context.$)) {
       for (const item of extractTypedItems(script)) {
         modified = day(item.data.dateModified);
+        modifiedUtc = utcDay(item.data.dateModified);
         if (modified) break;
       }
       if (modified) break;
     }
 
-    const entry = context.sitemapEntries.find((item) => sameResource(item.loc, context.url));
+    // The markup is of the page that answered, which `/account` leading to
+    // `/account/login/` is not
+    const home = siteOriginOf(context);
+    const entry = entriesByResource(context.sitemapEntries, home).get(resourceKey(finalUrlOf(context), home));
     const lastmod = day(entry?.lastmod);
 
     if (!modified || !lastmod) {
@@ -58,8 +83,10 @@ export const sitemapDateDriftRule = defineRule({
       });
     }
 
-    if (modified === lastmod) {
-      return pass('crawl-sitemap-date-drift', `lastmod and dateModified are both ${modified}`, {
+    // One system may write the local day and the other the UTC day
+    const same = [modified, modifiedUtc].some((date) => date !== null && [lastmod, utcDay(entry?.lastmod)].includes(date));
+    if (same) {
+      return pass('crawl-sitemap-date-drift', `lastmod and dateModified are both ${lastmod}`, {
         modified,
         lastmod,
       });

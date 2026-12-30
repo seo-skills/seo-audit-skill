@@ -1,12 +1,19 @@
-import type { AuditResult, RuleResult } from '../types.js';
-import { collectFindings, type Finding } from './findings.js';
+import type { AuditResult, CategoryResult, LinkScoreSummary, StoredAuditResult } from '../types.js';
+import { printedDetails } from './details.js';
+import { hasScore } from '../types.js';
+import { SITE_WIDE_LABEL, siteWideKind } from './site-wide.js';
+import { advisoryPart, advisoryReadings } from '../scoring/rule-tally.js';
+import { collectFindings, splitNote, wordingNote, type Finding, type Wording } from './findings.js';
+import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
 import { collectIgnoredFindings } from '../rules/overrides.js';
 import { coverageLine } from './coverage-line.js';
+import { PARTIAL_SCORE, interruptedLine } from './interrupted.js';
 import { brokenExternalSection } from './external-links-section.js';
-import type { LinkScoreSummary } from '../site/link-score.js';
 import { customResults, customSearchRows } from './custom-section.js';
-import { scoreToVerdict } from '../verdict.js';
+import { notMeasuredGroups } from './not-measured.js';
+import { scoreToVerdict } from '../scoring/verdict.js';
 import { getCategoryById } from '../categories/index.js';
+import { hasCategoryScore } from '../scoring/category-score.js';
 
 /**
  * Get emoji for score range
@@ -58,6 +65,24 @@ function escapeMarkdown(text: string | null | undefined): string {
 }
 
 /**
+ * A value as inline code, so it can be copied as it is.
+ *
+ * Nothing is escaped: a backslash or an entity inside a code span is printed
+ * literally. A fence longer than any run of backticks in the value keeps the
+ * value from closing the span.
+ */
+function codeSpan(text: string): string {
+  const value = text
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, '')
+    .replace(/\r\n|[\r\n]/g, ' ');
+  const longest = Math.max(0, ...(value.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(longest + 1);
+  // One space each side is dropped by the renderer, and keeps a backtick at the edge off the fence
+  const pad = longest > 0 ? ' ' : '';
+  return `${fence}${pad}${value}${pad}${fence}`;
+}
+
+/**
  * Generate Markdown report for audit result
  * @param result - Audit result to render
  * @returns Markdown string
@@ -73,17 +98,67 @@ function pageAttribution(finding: Finding): string {
       : '';
   }
   const shown = finding.pages.slice(0, 3).map((p) => escapeMarkdown(p));
-  const rest = finding.pages.length - shown.length;
+  // `pages` is a sample when the audit was stored; the count is of all of them
+  const rest = Math.max(finding.pageCount, finding.pages.length) - shown.length;
   const where = shown.length
     ? `${shown.join(', ')}${rest > 0 ? ` and ${rest} more` : ''}`
     : 'across the crawl';
   const scope = finding.measuredPages > 0
     ? `${finding.pageCount} of ${finding.measuredPages} pages`
     : `${finding.pageCount} pages`;
-  return `- **Affects:** ${scope} — ${where}`;
+  const everywhere = finding.status === 'not-measured' ? null : siteWideKind({ ruleId: finding.ruleId, affectedPages: finding.pageCount, measuredPages: finding.measuredPages });
+  return `- **Affects:** ${scope}${splitNote(finding.split)}${everywhere ? ` (${SITE_WIDE_LABEL[everywhere]})` : ''} — ${where}`;
 }
 
-export function renderMarkdownReport(result: AuditResult): string {
+/** The images an image rule names, a line each; none for another rule */
+function imageNameLines(result: Parameters<typeof imageNames>[0]): string[] {
+  const names = imageNames(result);
+  const more = names.length - NAMED_IMAGES;
+  return [...names.slice(0, NAMED_IMAGES).map((name) => `  - ${escapeMarkdown(name)}`), ...(more > 0 ? [`  - and ${more} more`] : [])];
+}
+
+/** The images an image rule's finding names, and how to fix it; nothing for another rule */
+function imageLines(finding: Finding): string[] {
+  const names = imageNameLines(finding);
+  const advice = imageAdvice(finding);
+  return [
+    ...(names.length > 0 ? ['- **Images:**', ...names] : []),
+    ...(advice ? [`- **How to fix:** ${escapeMarkdown(advice)}`] : []),
+  ];
+}
+
+/** A finding's details, one field a line */
+function detailLines(details: Record<string, unknown> | undefined, indent: string): string[] {
+  return printedDetails(details).map(([key, value]) => {
+    const truncated = value.length > 100 ? value.substring(0, 97) + '...' : value;
+    return `${indent}- ${escapeMarkdown(key)}: ${codeSpan(truncated)}`;
+  });
+}
+
+/** The pages the rule said something else on, each with what it said there; folded, because there can be hundreds */
+function otherWordings(finding: Finding): string[] {
+  if (!finding.others) return [];
+  const named = ({ pages, pageCount }: Wording): string => {
+    const rest = pageCount - Math.min(pages.length, 3);
+    return `${pages.slice(0, 3).map(escapeMarkdown).join(', ')}${pages.length > 0 && rest > 0 ? ` and ${rest} more` : ''}`;
+  };
+  const pages = finding.others.reduce((sum, wording) => sum + wording.pageCount, 0);
+  return [
+    '',
+    '<details>',
+    `<summary>What it says on the other ${pages === 1 ? 'page' : `${pages.toLocaleString('en-US')} pages`}</summary>`,
+    '',
+    ...finding.others.flatMap((wording) => [
+      `- ${[named(wording), escapeMarkdown(wording.message)].filter(Boolean).join(': ')}`,
+      ...imageNameLines({ ruleId: finding.ruleId, details: wording.details }),
+      ...detailLines(wording.details, '  '),
+    ]),
+    '',
+    '</details>',
+  ];
+}
+
+export function renderMarkdownReport(result: StoredAuditResult): string {
   const lines: string[] = [];
   const timestamp = new Date(result.timestamp).toLocaleString();
 
@@ -100,13 +175,22 @@ export function renderMarkdownReport(result: AuditResult): string {
   // Overall Score
   lines.push('## Overall Score');
   lines.push('');
+  if (!hasScore(result)) {
+    lines.push('No pages were audited, so there is no score.');
+    lines.push('');
+    return lines.join('\n');
+  }
   lines.push(`| Score | Rating |`);
   lines.push(`|-------|--------|`);
-  lines.push(`| **${result.overallScore}/100** ${getScoreEmoji(result.overallScore)} | ${scoreToVerdict(result.overallScore).label} |`);
+  const interrupted = interruptedLine(result);
+  lines.push(`| **${result.overallScore}/100** ${getScoreEmoji(result.overallScore)} | ${scoreToVerdict(result.overallScore).label}${interrupted ? ' (partial)' : ''} |`);
   lines.push('');
-  lines.push(result.overallScore >= 70
-    ? '> :white_check_mark: **Audit passed** (score >= 70)'
-    : '> :x: **Audit failed** (score < 70)');
+  // A crawl that did not reach its end neither passed nor failed
+  lines.push(interrupted
+    ? `> :warning: **${interrupted}.** ${PARTIAL_SCORE}`
+    : result.overallScore >= 70
+      ? '> :white_check_mark: **Audit passed** (score >= 70)'
+      : '> :x: **Audit failed** (score < 70)');
   lines.push('');
   if (result.scoreCap) {
     lines.push(`Capped from **${result.scoreCap.uncappedScore}**, the category average:`);
@@ -143,10 +227,10 @@ export function renderMarkdownReport(result: AuditResult): string {
   for (const categoryResult of result.categoryResults) {
     const category = getCategoryById(categoryResult.categoryId);
     const categoryName = category?.name ?? categoryResult.categoryId;
-    const emoji = getScoreEmoji(categoryResult.score);
+    const score = hasCategoryScore(categoryResult) ? `${categoryResult.score} ${getScoreEmoji(categoryResult.score)}` : 'not measured';
 
     const row =
-      `| ${escapeMarkdown(categoryName)} | ${categoryResult.score} ${emoji} ` +
+      `| ${escapeMarkdown(categoryName)} | ${score} ` +
       `| ${categoryResult.passCount} | ${categoryResult.warnCount} | ${categoryResult.failCount} |`;
 
     lines.push(anyNotMeasured ? `${row} ${categoryResult.notMeasuredCount ?? 0} |` : row);
@@ -165,34 +249,28 @@ export function renderMarkdownReport(result: AuditResult): string {
   const failures = findings.filter((f) => f.status === 'fail');
   const warnings = findings.filter((f) => f.status === 'warn');
 
+  const inBrackets = (text: string): string => (text ? ` (${text})` : '');
+
   // Failures Section
   if (failures.length > 0) {
     lines.push('## :x: Failures');
     lines.push('');
-    lines.push(`Found ${failures.length} failing ${failures.length === 1 ? 'check' : 'checks'}, most important first:`);
+    lines.push(`Found ${failures.length} failing ${failures.length === 1 ? 'check' : 'checks'}${inBrackets(advisoryPart(failures))}, most important first:`);
     lines.push('');
 
     for (const f of failures) {
       lines.push(`### ${escapeMarkdown(f.ruleId)}`);
       lines.push('');
       lines.push(`- **Category:** ${escapeMarkdown(f.categoryName)}`);
-      lines.push(`- **Status:** ${getStatusIcon(f.status)} Failed`);
-      lines.push(`- **Message:** ${escapeMarkdown(f.message)}`);
+      lines.push(`- **Status:** ${getStatusIcon(f.status)} Failed${f.advisory ? ' (advisory: not scored)' : ''}`);
+      lines.push(`- **Message${f.ofFirstPage ? ' (first page; others may differ)' : wordingNote(f.pageCount, f.others)}:** ${escapeMarkdown(f.message)}`);
       const where = pageAttribution(f);
       if (where) lines.push(where);
+      lines.push(...imageLines(f));
 
-      if (f.details && Object.keys(f.details).length > 0) {
-        lines.push('- **Details:**');
-        for (const [key, value] of Object.entries(f.details)) {
-          const displayValue = typeof value === 'object'
-            ? JSON.stringify(value)
-            : String(value);
-          const truncated = displayValue.length > 100
-            ? displayValue.substring(0, 97) + '...'
-            : displayValue;
-          lines.push(`  - ${escapeMarkdown(key)}: \`${escapeMarkdown(truncated)}\``);
-        }
-      }
+      const details = detailLines(f.details, '  ');
+      if (details.length > 0) lines.push('- **Details:**', ...details);
+      lines.push(...otherWordings(f));
       lines.push('');
     }
   }
@@ -201,32 +279,43 @@ export function renderMarkdownReport(result: AuditResult): string {
   if (warnings.length > 0) {
     lines.push('## :warning: Warnings');
     lines.push('');
-    lines.push(`Found ${warnings.length} ${warnings.length === 1 ? 'warning' : 'warnings'}, most important first:`);
+    lines.push(`Found ${warnings.length} ${warnings.length === 1 ? 'warning' : 'warnings'}${inBrackets(advisoryPart(warnings))}, most important first:`);
     lines.push('');
 
     for (const f of warnings) {
       lines.push(`### ${escapeMarkdown(f.ruleId)}`);
       lines.push('');
       lines.push(`- **Category:** ${escapeMarkdown(f.categoryName)}`);
-      lines.push(`- **Status:** ${getStatusIcon(f.status)} Warning`);
-      lines.push(`- **Message:** ${escapeMarkdown(f.message)}`);
+      lines.push(`- **Status:** ${getStatusIcon(f.status)} Warning${f.advisory ? ' (advisory: not scored)' : ''}`);
+      lines.push(`- **Message${f.ofFirstPage ? ' (first page; others may differ)' : wordingNote(f.pageCount, f.others)}:** ${escapeMarkdown(f.message)}`);
       const where = pageAttribution(f);
       if (where) lines.push(where);
+      lines.push(...imageLines(f));
 
-      if (f.details && Object.keys(f.details).length > 0) {
-        lines.push('- **Details:**');
-        for (const [key, value] of Object.entries(f.details)) {
-          const displayValue = typeof value === 'object'
-            ? JSON.stringify(value)
-            : String(value);
-          const truncated = displayValue.length > 100
-            ? displayValue.substring(0, 97) + '...'
-            : displayValue;
-          lines.push(`  - ${escapeMarkdown(key)}: \`${escapeMarkdown(truncated)}\``);
-        }
-      }
+      const details = detailLines(f.details, '  ');
+      if (details.length > 0) lines.push('- **Details:**', ...details);
+      lines.push(...otherWordings(f));
       lines.push('');
     }
+  }
+
+  const unmeasured = notMeasuredGroups(result);
+  if (unmeasured.length > 0) {
+    lines.push('## Not measured', '', 'These checks took no reading, and do not change the score.', '');
+    lines.push('| Reason | Checks | What to do |', '|--------|-------:|------------|');
+    for (const { label, action, checks } of unmeasured) lines.push(`| ${escapeMarkdown(label)} | ${checks.length} | ${action ? escapeMarkdown(action) : ''} |`);
+    lines.push('');
+    for (const { label, checks } of unmeasured) {
+      lines.push('<details>', `<summary>${escapeMarkdown(label)} (${checks.length})</summary>`, '');
+      for (const { ruleId, message } of checks) lines.push(`- \`${ruleId}\`: ${escapeMarkdown(message)}`);
+      lines.push('', '</details>', '');
+    }
+  }
+
+  if (result.interrupted && result.interrupted.skippedRules.length > 0) {
+    lines.push('## Did not run', '', 'The crawl was interrupted before these checks, which need the whole site.', '');
+    for (const ruleId of result.interrupted.skippedRules) lines.push(`- ${codeSpan(ruleId)}`);
+    lines.push('');
   }
 
   // What `[rules.override]` hid, folded so it never vanishes silently
@@ -236,7 +325,7 @@ export function renderMarkdownReport(result: AuditResult): string {
     lines.push(`<summary>Ignored by config (${ignored.length})</summary>`);
     lines.push('');
     for (const i of ignored) {
-      lines.push(`- \`${escapeMarkdown(i.ruleId)}\` (${i.status === 'fail' ? 'failed' : 'warning'})`);
+      lines.push(`- ${codeSpan(i.ruleId)} (${i.status === 'fail' ? 'failed' : 'warning'})`);
     }
     lines.push('');
     lines.push('</details>');
@@ -244,8 +333,16 @@ export function renderMarkdownReport(result: AuditResult): string {
   }
 
   // Summary
-  const totalPassed = result.categoryResults.reduce((sum, cat) => sum + cat.passCount, 0);
-  const totalChecks = totalPassed + warnings.length + failures.length;
+  // The category table's own numbers. It used to set checks passed on every
+  // page beside findings grouped across pages, and add the two together.
+  const total = (count: (cat: CategoryResult) => number | undefined): number =>
+    result.categoryResults.reduce((sum, cat) => sum + (count(cat) ?? 0), 0);
+  const totalPassed = total((cat) => cat.passCount);
+  const totalWarnings = total((cat) => cat.warnCount);
+  const totalFailures = total((cat) => cat.failCount);
+  const totalNotMeasured = total((cat) => cat.notMeasuredCount);
+  const totalAdvisory = total(advisoryReadings);
+  const totalChecks = totalPassed + totalWarnings + totalFailures + totalNotMeasured + totalAdvisory;
 
   const brokenExternal = brokenExternalSection(result, 50, 3);
   if (brokenExternal) {
@@ -303,12 +400,18 @@ export function renderMarkdownReport(result: AuditResult): string {
 
   lines.push('## Summary');
   lines.push('');
+  if (result.crawledPages > 1) {
+    lines.push('Each check counts once for each page it ran on.');
+    lines.push('');
+  }
   lines.push('| Metric | Count |');
   lines.push('|--------|-------|');
   lines.push(`| Total Checks | ${totalChecks} |`);
   lines.push(`| :white_check_mark: Passed | ${totalPassed} |`);
-  lines.push(`| :warning: Warnings | ${warnings.length} |`);
-  lines.push(`| :x: Failures | ${failures.length} |`);
+  lines.push(`| :warning: Warnings | ${totalWarnings} |`);
+  lines.push(`| :x: Failures | ${totalFailures} |`);
+  if (totalNotMeasured > 0) lines.push(`| Not measured | ${totalNotMeasured} |`);
+  if (totalAdvisory > 0) lines.push(`| Advisory (not scored) | ${totalAdvisory} |`);
   lines.push('');
 
   // Footer

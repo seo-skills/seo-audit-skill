@@ -1,14 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { looksLikeHtml, probeOnce } from './probe.js';
-
-function originOf(url: string): string | null {
-  try {
-    return new URL(url).origin;
-  } catch {
-    return null;
-  }
-}
+import { siteOriginOf } from '../../crawler/robots.js';
 
 /**
  * Rule: Markdown response for the origin
@@ -23,7 +16,7 @@ export const markdownResponseRule = defineRule({
   category: 'geo',
   weight: 2,
   run: async (context: AuditContext) => {
-    const origin = originOf(context.url);
+    const origin = siteOriginOf(context);
     if (!origin) {
       return pass('geo-markdown-response', 'Page URL has no origin to probe', { found: false });
     }

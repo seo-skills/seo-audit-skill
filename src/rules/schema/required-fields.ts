@@ -1,91 +1,61 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { agree, counted, every } from '../count.js';
+
+interface TypeFields {
+  required: string[];
+  /** Google asks for one of these, whichever it is */
+  oneOf?: string[];
+  recommended: string[];
+}
 
 /**
- * Required and recommended fields for common schema.org types
- * Based on Google's structured data guidelines
+ * An app, as Google's software app page has it: name, offers, and one of
+ * aggregateRating or review. The price inside offers is not judged here.
  */
-const TYPE_REQUIRED_FIELDS: Record<
-  string,
-  { required: string[]; recommended: string[] }
-> = {
-  Article: {
-    required: ['headline', 'author', 'datePublished'],
-    recommended: ['image', 'publisher', 'dateModified', 'description'],
-  },
-  NewsArticle: {
-    required: ['headline', 'author', 'datePublished'],
-    recommended: ['image', 'publisher', 'dateModified', 'description'],
-  },
-  BlogPosting: {
-    required: ['headline', 'author', 'datePublished'],
-    recommended: ['image', 'publisher', 'dateModified', 'description'],
-  },
-  Product: {
-    required: ['name'],
-    recommended: ['image', 'description', 'offers', 'aggregateRating', 'brand'],
-  },
-  Organization: {
-    required: ['name'],
-    recommended: ['url', 'logo', 'contactPoint', 'sameAs', 'address'],
-  },
-  LocalBusiness: {
-    required: ['name', 'address'],
-    recommended: ['telephone', 'openingHours', 'priceRange', 'image', 'geo'],
-  },
-  Person: {
-    required: ['name'],
-    recommended: ['image', 'jobTitle', 'sameAs', 'url'],
-  },
-  WebSite: {
-    required: ['name', 'url'],
-    recommended: ['potentialAction', 'publisher'],
-  },
-  WebPage: {
-    required: ['name'],
-    recommended: ['description', 'breadcrumb', 'mainEntity'],
-  },
-  BreadcrumbList: {
-    required: ['itemListElement'],
-    recommended: [],
-  },
-  FAQPage: {
-    required: ['mainEntity'],
-    recommended: [],
-  },
-  HowTo: {
-    required: ['name', 'step'],
-    recommended: ['image', 'totalTime', 'estimatedCost', 'supply', 'tool'],
-  },
+const APP_FIELDS: TypeFields = {
+  required: ['name', 'offers'],
+  oneOf: ['aggregateRating', 'review'],
+  recommended: ['operatingSystem', 'applicationCategory'],
+};
+
+/** The types that page names; a node with several of them is one app */
+const APP_TYPES = ['SoftwareApplication', 'WebApplication', 'MobileApplication'];
+
+/**
+ * Required and recommended fields of the types that have no rule of their own
+ * (Google Search Central, the structured data page of each feature)
+ */
+const TYPE_REQUIRED_FIELDS: Record<string, TypeFields> = {
   Recipe: {
-    required: ['name', 'recipeIngredient', 'recipeInstructions'],
-    recommended: ['image', 'author', 'prepTime', 'cookTime', 'nutrition'],
+    required: ['name', 'image'],
+    recommended: ['recipeIngredient', 'recipeInstructions', 'author', 'prepTime', 'cookTime', 'nutrition'],
   },
   Event: {
     required: ['name', 'startDate', 'location'],
     recommended: ['endDate', 'image', 'description', 'offers', 'performer'],
   },
-  Review: {
-    required: ['itemReviewed', 'reviewRating', 'author'],
-    recommended: ['reviewBody', 'datePublished'],
-  },
-  VideoObject: {
-    required: ['name', 'thumbnailUrl', 'uploadDate'],
-    recommended: ['description', 'contentUrl', 'duration', 'embedUrl'],
-  },
   Course: {
-    required: ['name', 'provider'],
-    recommended: ['description', 'offers'],
+    required: ['name', 'description'],
+    recommended: ['provider'],
+  },
+  HowTo: {
+    required: ['name', 'step'],
+    recommended: ['image', 'totalTime', 'supply', 'tool'],
+  },
+  Person: {
+    required: ['name'],
+    recommended: ['image', 'jobTitle', 'sameAs', 'url'],
   },
   JobPosting: {
     required: ['title', 'description', 'datePosted', 'hiringOrganization'],
     recommended: ['validThrough', 'employmentType', 'jobLocation', 'baseSalary'],
   },
-  SoftwareApplication: {
-    required: ['name'],
-    recommended: ['offers', 'aggregateRating', 'operatingSystem', 'applicationCategory'],
-  },
+  ...Object.fromEntries(APP_TYPES.map((type) => [type, APP_FIELDS])),
 };
+
+const RATING_ADVICE =
+  'Google shows an app as a rich result only with a rating or a review. Add aggregateRating or review only for real ones that visitors can see on this page. With none, leave it out: never invent a rating.';
 
 /**
  * Interface for tracking field validation results
@@ -93,16 +63,46 @@ const TYPE_REQUIRED_FIELDS: Record<
 interface FieldValidation {
   type: string;
   missingRequired: string[];
+  /** The fields of which one is asked for, when none is there */
+  missingOneOf: string[];
   missingRecommended: string[];
   presentFields: string[];
 }
 
+/** A nested node that only names a thing described elsewhere: `{"@type": "SoftwareApplication", "name": "X", "url": "…"}` */
+const REFERENCE_FIELDS = new Set(['name', 'url', 'sameAs', 'logo', 'image']);
+
 /**
- * Extracts all items with @type from JSON-LD (handles @graph)
+ * Whether a nested node has nothing to require: it only points at its thing,
+ * or it is a person, whose name the author and publisher rules read
  */
-function extractTypedItems(data: unknown): Array<{ type: string; fields: string[] }> {
+function isReference(node: Record<string, unknown>): boolean {
+  return (
+    [node['@type']].flat().includes('Person') ||
+    Object.keys(node).every((field) => field.startsWith('@') || REFERENCE_FIELDS.has(field))
+  );
+}
+
+/** What these hold is the subject of a review or a listing, which its own page describes */
+const REFERENCING_KEYS = new Set(['itemReviewed', 'mentions', 'isPartOf', 'hasPart', 'isRelatedTo', 'isSimilarTo']);
+
+const nameOf = (node: Record<string, unknown>): string => String(node.name ?? node.headline ?? '').trim().toLowerCase();
+
+/**
+ * What a page is `about` is often somebody else's: a guide to a plugin names
+ * the app it works with, and has no price or rating of it to give. It is the
+ * page's own to describe when the two have one name.
+ */
+function isOnlySubject(key: string, value: unknown, page: Record<string, unknown>): boolean {
+  return key === 'about' && !!value && typeof value === 'object' && nameOf(value as Record<string, unknown>) !== nameOf(page);
+}
+
+/**
+ * Extracts all items with @type from JSON-LD (handles @graph and nested nodes)
+ */
+function extractTypedItems(data: unknown, nested = false): Array<{ type: string; fields: string[] }> {
   // A top-level array lists its nodes the way @graph does
-  if (Array.isArray(data)) return data.flatMap((item) => extractTypedItems(item));
+  if (Array.isArray(data)) return data.flatMap((item) => extractTypedItems(item, nested));
 
   const items: Array<{ type: string; fields: string[] }> = [];
 
@@ -113,16 +113,23 @@ function extractTypedItems(data: unknown): Array<{ type: string; fields: string[
   const obj = data as Record<string, unknown>;
 
   // Check direct @type
-  if (obj['@type']) {
+  if (obj['@type'] && !(nested && isReference(obj))) {
     const types = Array.isArray(obj['@type'])
       ? (obj['@type'] as string[])
       : [obj['@type'] as string];
 
     const fields = Object.keys(obj).filter((k) => !k.startsWith('@'));
 
+    const app = types.find((type) => APP_TYPES.includes(type));
     for (const type of types) {
+      if (APP_TYPES.includes(type) && type !== app) continue;
       items.push({ type, fields });
     }
+  }
+
+  for (const [key, value] of Object.entries(obj)) {
+    if (key.startsWith('@') || REFERENCING_KEYS.has(key)) continue;
+    items.push(...extractTypedItems([value].flat().filter((entry) => !isOnlySubject(key, entry, obj)), true));
   }
 
   // Check @graph array
@@ -137,6 +144,10 @@ function extractTypedItems(data: unknown): Array<{ type: string; fields: string[
 
 /**
  * Rule: Check common required fields based on type
+ *
+ * Covers the types with no rule of their own. Article, Product, Organization,
+ * LocalBusiness, Review, VideoObject, BreadcrumbList, FAQPage and WebSite are
+ * judged by theirs; judging them here too charged a missing field twice.
  */
 export const structuredDataRequiredFieldsRule = defineRule({
   id: 'schema-required-fields',
@@ -167,7 +178,7 @@ export const structuredDataRequiredFieldsRule = defineRule({
     let typesChecked = 0;
     let unknownTypes = 0;
 
-    jsonLdScripts.each((index, element) => {
+    jsonLdScripts.each((_, element) => {
       const rawContent = $(element).html() || '';
       const trimmedContent = rawContent.trim();
 
@@ -192,6 +203,8 @@ export const structuredDataRequiredFieldsRule = defineRule({
           const missingRequired = typeSpec.required.filter(
             (field) => !item.fields.includes(field)
           );
+          const { oneOf = [] } = typeSpec;
+          const missingOneOf = oneOf.some((field) => item.fields.includes(field)) ? [] : oneOf;
           const missingRecommended = typeSpec.recommended.filter(
             (field) => !item.fields.includes(field)
           );
@@ -202,6 +215,7 @@ export const structuredDataRequiredFieldsRule = defineRule({
           validations.push({
             type: item.type,
             missingRequired,
+            missingOneOf,
             missingRecommended,
             presentFields: item.fields,
           });
@@ -212,35 +226,32 @@ export const structuredDataRequiredFieldsRule = defineRule({
     });
 
     if (typesChecked === 0) {
-      if (unknownTypes > 0) {
-        return warn(
-          'schema-required-fields',
-          `Found ${unknownTypes} schema type(s) that are not in the validation list`,
-          {
-            typesChecked: 0,
-            unknownTypes,
-          }
-        );
-      }
-      return warn(
+      return notMeasured(
         'schema-required-fields',
-        'No recognized schema.org types found to validate',
-        { typesChecked: 0 }
+        'No type on the page has required fields that this rule checks; Article, Product, Organization, FAQPage and the other common types have rules of their own',
+        { typesChecked: 0, otherTypes: unknownTypes },
+        'not-applicable'
       );
     }
 
-    const typesWithMissingRequired = validations.filter(
-      (v) => v.missingRequired.length > 0
-    );
+    const incomplete = validations.filter((v) => v.missingRequired.length + v.missingOneOf.length > 0);
 
-    if (typesWithMissingRequired.length > 0) {
-      const issues = typesWithMissingRequired.map(
-        (v) => `${v.type}: missing ${v.missingRequired.join(', ')}`
-      );
+    if (incomplete.length > 0) {
+      const issues = incomplete.map((v) => {
+        const oneOf = v.missingOneOf.length > 0 ? `one of ${v.missingOneOf.join(' or ')}` : '';
+        return `${v.type}: missing ${[v.missingRequired.join(', '), oneOf].filter(Boolean).join(', and ')}`;
+      });
+      const isRatingOnly = totalMissingRequired === 0;
+      const wantsRating = incomplete.some((v) => v.missingOneOf.length > 0);
+      // An app nobody has rated yet has nothing to add, so that gap alone is no failure
+      const types = [...new Set(incomplete.map((v) => v.type))];
+      const report = isRatingOnly ? warn : fail;
 
-      return fail(
+      return report(
         'schema-required-fields',
-        `${typesWithMissingRequired.length} type(s) missing required fields: ${issues.join('; ')}`,
+        isRatingOnly
+          ? `${types.join(', ')} ${agree(types.length, 'has its', 'have their')} required fields, but ${agree(types.length, 'is', 'are')} not eligible for Google's rich result without a real rating or review (${[...new Set(incomplete.flatMap((v) => v.missingOneOf))].join(' or ')})`
+          : `${counted(incomplete.length, 'type')} missing required fields: ${issues.join('; ')}`,
         {
           typesChecked,
           totalMissingRequired,
@@ -248,43 +259,25 @@ export const structuredDataRequiredFieldsRule = defineRule({
           validations: validations.map((v) => ({
             type: v.type,
             missingRequired: v.missingRequired,
+            ...(v.missingOneOf.length > 0 && { missingOneOf: v.missingOneOf }),
             missingRecommended: v.missingRecommended,
           })),
-        }
-      );
-    }
-
-    if (totalMissingRecommended > 0) {
-      const recommendations = validations
-        .filter((v) => v.missingRecommended.length > 0)
-        .map((v) => `${v.type}: consider adding ${v.missingRecommended.join(', ')}`);
-
-      return warn(
-        'schema-required-fields',
-        `All required fields present, but ${totalMissingRecommended} recommended field(s) missing`,
-        {
-          typesChecked,
-          totalMissingRequired: 0,
-          totalMissingRecommended,
-          recommendations,
-          validations: validations.map((v) => ({
-            type: v.type,
-            missingRequired: v.missingRequired,
-            missingRecommended: v.missingRecommended,
-          })),
+          ...(wantsRating && { recommendation: RATING_ADVICE }),
         }
       );
     }
 
     return pass(
       'schema-required-fields',
-      `All ${typesChecked} schema type(s) have required fields`,
+      `${every(typesChecked, 'schema type')} ${agree(typesChecked, 'has', 'have')} required fields`,
       {
         typesChecked,
         totalMissingRequired: 0,
-        totalMissingRecommended: 0,
+        // Optional by definition, so they are listed and cost nothing
+        totalMissingRecommended,
         validations: validations.map((v) => ({
           type: v.type,
+          missingRecommended: v.missingRecommended,
           presentFields: v.presentFields,
         })),
       }

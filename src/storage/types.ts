@@ -261,9 +261,13 @@ export interface DbFrontier {
 // =============================================================================
 
 /**
- * Audit status values
+ * Audit status values.
+ *
+ * `interrupted`: the run stopped before it finished (cancelled, killed, or it
+ * failed part way). Its pages and results up to then are stored; its scores
+ * and counts cover those pages, without the rules that need the whole site.
  */
-export type AuditStatus = 'running' | 'completed' | 'failed';
+export type AuditStatus = 'running' | 'completed' | 'interrupted' | 'failed';
 
 /**
  * Which surface produced an audit.

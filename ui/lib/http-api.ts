@@ -14,13 +14,47 @@ import type {
   AuditRunArgs,
   RunState,
   AppInfoIpc,
+  UpdateStatusDto,
+  ProjectSettingsDto,
   AuditDetail,
+  AuditDuplicatesDto,
+  AuditFoldersDto,
+  AuditHtmlDto,
+  AuditLinksDto,
+  AuditPagesDto,
+  BrokenLinksDto,
+  CsvDelimiterName,
   AuditSummaryDto,
+  ComparisonCsvKind,
+  CrawlChanges,
   DbListAuditsArgs,
+  DbPageHtmlArgs,
+  DbRuleHistoryArgs,
   DbScoreTrendArgs,
   DomainSummary,
+  LinkQuery,
+  LinkTargetQuery,
+  DuplicateQuery,
+  FolderQuery,
+  PageChange,
+  PageChangeQuery,
+  PageComparison,
+  PageContentsDto,
+  PageDetailDto,
+  PageHtmlDto,
+  PagePlaceDto,
+  PageQuery,
+  PagesOverviewDto,
+  PageLinesDto,
+  PageLinesQuery,
+  HistoryExportQuery,
+  RuleHistoryDto,
+  RuleHistoryQuery,
   ScoreTrendPointDto,
   StoredComparison,
+  StoredPageDiff,
+  StoredPageDiffOptions,
+  ReportFormat,
 } from '../../electron/shared/ipc-types.js';
 
 /** What the API says when something goes wrong */
@@ -113,10 +147,53 @@ function queryString(params: Record<string, string | number | undefined>): strin
   return rendered ? `?${rendered}` : '';
 }
 
+/** A read where "not there" is an answer, not a failure */
+const orNull = <T>(read: Promise<T>): Promise<T | null> =>
+  read.catch((error: unknown) => {
+    if (error instanceof HttpApiError && error.status === 404) return null;
+    throw error;
+  });
+
+const auditPath = (auditId: string): string => `/api/audits/${encodeURIComponent(auditId)}`;
+
+function pageQueryString({ filters = [], view, search, columns, sort, limit, offset }: PageQuery, more: Record<string, string> = {}): string {
+  const rest = queryString({ view, search, columns: columns?.join(','), sort, limit, offset, ...more });
+  const repeated = new URLSearchParams(filters.map((filter) => ['filter', filter])).toString();
+  return repeated ? `${rest || '?'}${rest ? '&' : ''}${repeated}` : rest;
+}
+
+const pageChangeParams = (query: PageChangeQuery) => ({
+  kind: query.kinds?.join(','),
+  not: query.notKinds?.join(','),
+  last: query.lastKinds?.join(','),
+  rule: query.ruleId,
+  issue: query.issue,
+  search: query.search,
+  unchanged: query.unchanged ? 1 : undefined,
+});
+
+const folderParams = ({ ruleIds, categories, affected, ...query }: FolderQuery) => ({
+  ...query,
+  rule: ruleIds?.join(','),
+  category: categories?.join(','),
+  affected: affected ? 1 : undefined,
+});
+
+const historyParams = ({ ruleIds, categories, affected, partial, allKinds, limit }: RuleHistoryQuery) => ({
+  rule: ruleIds?.join(','),
+  category: categories?.join(','),
+  affected: affected ? 1 : undefined,
+  partial: partial === false ? 0 : undefined,
+  all: allKinds ? 1 : undefined,
+  limit,
+});
+
+const duplicateParams = ({ kinds, ...query }: DuplicateQuery) => ({ kind: kinds?.join(','), ...query });
+
 /** The read half of the dashboard API, shaped like the Electron bridge */
 export const httpApi = {
   listAudits: (args: DbListAuditsArgs = {}): Promise<AuditSummaryDto[]> =>
-    request(`/api/audits${queryString({ domain: args.domain, limit: args.limit, offset: args.offset })}`),
+    request(`/api/audits${queryString({ domain: args.domain, status: args.status, limit: args.limit, offset: args.offset })}`),
 
   getAuditDetail: (auditId: string): Promise<AuditDetail | null> =>
     request<AuditDetail>(`/api/audits/${encodeURIComponent(auditId)}`).catch((error: unknown) => {
@@ -134,15 +211,113 @@ export const httpApi = {
 
   getAppInfo: (): Promise<AppInfoIpc> => request('/api/info'),
 
+  getProjectSettings: (auditId?: string): Promise<ProjectSettingsDto> =>
+    request(`/api/project-settings${queryString({ audit: auditId })}`),
+
+  getUpdateStatus: (): Promise<UpdateStatusDto | null> => request('/api/update-status'),
+
   compare: (auditId: string, against?: string): Promise<StoredComparison | null> =>
     request(`/api/audits/${encodeURIComponent(auditId)}/compare${queryString({ against })}`),
+
+  compareChanges: (auditId: string, against?: string, sitemapUrls?: number): Promise<CrawlChanges | null> =>
+    request(`/api/audits/${encodeURIComponent(auditId)}/compare/changes${queryString({ against, urls: sitemapUrls })}`),
+
+  comparePages: (
+    auditId: string,
+    against?: string,
+    query: PageChangeQuery = {}
+  ): Promise<{ total: number; pages: PageChange[] } | null> =>
+    request(
+      `/api/audits/${encodeURIComponent(auditId)}/compare/pages${queryString({
+        against,
+        ...pageChangeParams(query),
+        limit: query.limit,
+        offset: query.offset,
+      })}`
+    ),
+
+  comparePage: (auditId: string, against: string | undefined, url: string): Promise<PageComparison | null> =>
+    request<PageComparison>(`/api/audits/${encodeURIComponent(auditId)}/compare/page${queryString({ against, url })}`).catch(
+      (error: unknown) => {
+        if (error instanceof HttpApiError && error.status === 404) return null;
+        throw error;
+      }
+    ),
+
+  listPages: (auditId: string, query: PageQuery = {}) => orNull(request<AuditPagesDto>(`${auditPath(auditId)}/pages${pageQueryString(query)}`)),
+
+  getPagesOverview: (auditId: string) => orNull(request<PagesOverviewDto>(`${auditPath(auditId)}/pages/overview`)),
+
+  getPageDetail: (auditId: string, url: string) => orNull(request<PageDetailDto>(`${auditPath(auditId)}/page${queryString({ url })}`)),
+
+  getPagePlace: (auditId: string, url: string, { limit: _, offset: __, ...query }: PageQuery = {}) =>
+    orNull(request<PagePlaceDto>(`${auditPath(auditId)}/pages/place${pageQueryString(query, { url })}`)),
+
+  getPageContents: (auditId: string, url: string, document?: DbPageHtmlArgs['document']) =>
+    orNull(request<PageContentsDto>(`${auditPath(auditId)}/page/contents${queryString({ url, document })}`)),
+
+  exportLinks: async (auditId: string, url: string, { self, viaRedirects, repeated, limit: _, offset: __, ...query }: LinkQuery, delimiter: CsvDelimiterName): Promise<void> => {
+    window.location.href = `${auditPath(auditId)}/links.csv${queryString({ url, ...query, self: self ? 1 : undefined, viaRedirects: viaRedirects ? 1 : undefined, repeated: repeated ? 1 : undefined, delimiter })}`;
+  },
+
+  exportPages: async (auditId: string, query: PageQuery, delimiter: CsvDelimiterName): Promise<void> => {
+    // A download, not a fetch: the browser writes it to disk as it arrives
+    window.location.href = `${auditPath(auditId)}/pages.csv${pageQueryString(query, { delimiter })}`;
+  },
+
+  listLinks: (auditId: string, url: string, { self, viaRedirects, repeated, ...query }: LinkQuery = {}) =>
+    orNull(request<AuditLinksDto>(`${auditPath(auditId)}/links${queryString({ url, ...query, self: self ? 1 : undefined, viaRedirects: viaRedirects ? 1 : undefined, repeated: repeated ? 1 : undefined })}`)),
+
+  listBrokenLinks: (auditId: string, query: LinkTargetQuery = {}) => orNull(request<BrokenLinksDto>(`${auditPath(auditId)}/links/broken${queryString({ ...query })}`)),
+
+  getHtmlStatus: ({ auditId, url, document }: { auditId: string; url?: string; document?: DbPageHtmlArgs['document'] }) =>
+    orNull(request<AuditHtmlDto>(`${auditPath(auditId)}/html${queryString({ url, document })}`)),
+
+  getPageHtml: ({ auditId, url, document }: DbPageHtmlArgs) =>
+    orNull(request<PageHtmlDto>(`${auditPath(auditId)}/html/page${queryString({ url, document })}`)),
+
+  getPageLines: ({ auditId, rich, ...query }: PageLinesQuery) =>
+    orNull(request<PageLinesDto | { unavailable: string }>(`${auditPath(auditId)}/html/lines${queryString({ ...query, rich: rich ? 1 : undefined })}`)),
+
+  diffPage: ({ auditId, url, against, document, view, raw, rich, whole, context, maxRows, range }: StoredPageDiffOptions) =>
+    orNull(
+      request<StoredPageDiff>(
+        `${auditPath(auditId)}/html/diff${queryString({ url, against, document, view, raw: raw ? 1 : undefined, rich: rich ? 1 : undefined, whole: whole ? 1 : undefined, context, maxRows, from: range?.from, rows: range?.count })}`
+      )
+    ),
+
+  listFolders: (auditId: string, query: FolderQuery = {}) => orNull(request<AuditFoldersDto>(`${auditPath(auditId)}/folders${queryString(folderParams(query))}`)),
+
+  getRuleHistory: ({ auditId, domain, ...query }: DbRuleHistoryArgs) =>
+    orNull(request<RuleHistoryDto>(`${auditId === undefined ? `/api/domains/${encodeURIComponent(domain)}` : auditPath(auditId)}/history${queryString(historyParams(query))}`)),
+
+  listDuplicates: (auditId: string, query: DuplicateQuery = {}) =>
+    orNull(request<AuditDuplicatesDto>(`${auditPath(auditId)}/duplicates${queryString(duplicateParams(query))}`)),
+
+  exportFolders: async (auditId: string, query: FolderQuery, delimiter: CsvDelimiterName): Promise<void> => {
+    window.location.href = `${auditPath(auditId)}/folders.csv${queryString({ ...folderParams(query), delimiter })}`;
+  },
+
+  exportHistory: async (auditId: string, { search, ...query }: HistoryExportQuery, delimiter: CsvDelimiterName): Promise<void> => {
+    window.location.href = `${auditPath(auditId)}/history.csv${queryString({ ...historyParams(query), search, delimiter })}`;
+  },
+
+  exportDuplicates: async (auditId: string, query: DuplicateQuery, delimiter: CsvDelimiterName): Promise<void> => {
+    window.location.href = `${auditPath(auditId)}/duplicates.csv${queryString({ ...duplicateParams(query), delimiter })}`;
+  },
 
   deleteAudit: (auditId: string): Promise<void> =>
     request(`/api/audits/${encodeURIComponent(auditId)}`, { method: 'DELETE' }),
 
   /** Exports are a browser download, not a fetch — the server sets the filename */
-  exportUrl: (auditId: string, format: 'html' | 'markdown' | 'json' | 'llm'): string =>
+  exportUrl: (auditId: string, format: ReportFormat): string =>
     `/api/audits/${encodeURIComponent(auditId)}/export?format=${format}`,
+
+  countAudits: async (domain?: string): Promise<number> => (await request<{ total: number }>(`/api/audit-count${queryString({ domain })}`)).total,
+
+  exportComparison: async (auditId: string, against: string, rows: ComparisonCsvKind, query: PageChangeQuery, delimiter: CsvDelimiterName): Promise<void> => {
+    window.location.href = `${auditPath(auditId)}/compare/csv${queryString({ against, rows, ...pageChangeParams(query), delimiter })}`;
+  },
 };
 
 export type HttpApi = typeof httpApi;
@@ -156,6 +331,9 @@ export const httpRuns = {
       body: JSON.stringify(args),
     }),
 
+  resume: async (auditId: string): Promise<{ runId: string; run: RunState }> =>
+    request(`${auditPath(auditId)}/resume`, { method: 'POST' }),
+
   cancel: async (): Promise<void> => {
     await request('/api/runs/current', { method: 'DELETE' });
   },
@@ -168,7 +346,7 @@ export const httpRuns = {
   /** A finished run's detail, for a result the server could not store */
   getResult: (runId: string) => request<unknown>(`/api/runs/${encodeURIComponent(runId)}/result`),
 
-  retrySave: (runId: string): Promise<{ auditId: string }> =>
+  save: (runId: string): Promise<{ auditId: string }> =>
     request(`/api/runs/${encodeURIComponent(runId)}/save`, { method: 'POST' }),
 
   exportUrl: (runId: string, format: string): string =>

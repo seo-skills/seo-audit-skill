@@ -1,8 +1,12 @@
 import type { AuditContext, RuleResult } from '../../types.js';
-import { defineRule } from '../define-rule.js';
+import { defineRule, notMeasured } from '../define-rule.js';
+import { PRIVACY_LINK_TEXT, everyLanguage } from '../local-phrases.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { foldAccents, foldHref } from './fold-accents.js';
+import { EXPLAINS, legalHubLink, namesLegalPage, pathOf } from './legal-link.js';
+import { leadsToAnotherSite, linksNeedRender } from './page-elements.js';
 
 /**
  * Privacy policy link detection patterns. Text and hrefs are matched with
@@ -16,23 +20,12 @@ const PRIVACY_PATTERNS = {
     /privacy\s*notice/i,
     /privacy\s*statement/i,
     /data\s*protection/i,
-    /datenschutz/i, // German
-    /politique\s*de\s*confidentialit/i, // French
-    /politica\s*de\s*privacidad/i, // Spanish; also matches Portuguese "privacidade"
-    /informativa\s*privacy/i, // Italian
-    // Turkish. Folding keeps the dotless ı, so [ıi] stands for it; an
-    // uppercase İ folds to I, which /i matches to i. KVKK is the law that
-    // requires the "aydınlatma metni", the notice a Turkish site links for privacy.
-    /gizlilik\s*(politikas[ıi]|bildirimi|sozlesmesi)/i,
-    /kisisel\s*verilerin\s*korunmas[ıi]/i,
-    /ayd[ıi]nlatma\s*metni/i,
-    /\bkvkk\b/i,
+    ...everyLanguage(PRIVACY_LINK_TEXT),
   ],
   // URL path patterns
   urlPaths: [
     /\/privacy[-_]?policy/i,
     /\/privacy[-_]?notice/i,
-    /\/privacy\/?$/i,
     /\/legal\/privacy/i,
     /\/data[-_]?protection/i,
     /\/datenschutz/i,
@@ -42,17 +35,28 @@ const PRIVACY_PATTERNS = {
     'privacy-policy',
     'privacy_policy',
     'privacypolicy',
-    'privacy',
     'legal/privacy',
     'policies/privacy',
     'data-protection',
-    'privacidad', // Spanish; also Portuguese "privacidade"
-    'confidentialite', // French
-    'gizlilik', // Turkish
     'kvkk', // Turkish
     'aydinlatma-metni', // Turkish
   ],
+  // Words common enough to need reading in their place, see `namesLegalPage`
+  words: ['privacy'],
+  // The same word in Spanish, Portuguese, French and Turkish. `/privacidad-en-linea`
+  // is advice for parents, `/politica-de-privacidad` the policy
+  localWords: /privacidade?|confidentialite|gizlilik/i,
 };
+
+/** What a policy's address says beside the word, or nothing beside it */
+const SAYS_POLICY = /polit|polic|aviso|declara|notice|statement|charte|protection|cookie|legal|bildirim|sozlesme|kvkk|ilke|metni/i;
+
+function namesLocalPolicy(href: string, inFooter: boolean): boolean {
+  return href.split(/[/?&=#.]+/).some((part) => {
+    const word = part.match(PRIVACY_PATTERNS.localWords)?.[0];
+    return word !== undefined && (inFooter || part.length === word.length || SAYS_POLICY.test(part));
+  });
+}
 
 /**
  * Looks for a link to a privacy policy (E-E-A-T trust signal)
@@ -84,9 +88,18 @@ export const privacyPolicyRule = defineRule({
       const combinedText = foldAccents(`${text} ${ariaLabel} ${title}`);
       const foldedHref = foldHref(href);
 
-      // Check link text
+      const inFooter = detectLocation($, el) === 'footer';
+      // The privacy policy of a service the page names (a captcha, a partner) is
+      // not this site's. One kept with an outside service is linked from the footer
+      if (!inFooter && leadsToAnotherSite(context, href)) return;
+      // "How to add a privacy policy" explains one
+      if (/\/how-to-/i.test(pathOf(foldedHref, baseUrlOf(context)) ?? '')) return;
+
+      // Check link text. A link to an article or a document may say the words in
+      // passing, so there the address has to name the policy too
+      const saysPolicy = inFooter || !EXPLAINS.test(foldedHref);
       for (const pattern of PRIVACY_PATTERNS.linkText) {
-        if (pattern.test(combinedText)) {
+        if (saysPolicy && pattern.test(combinedText)) {
           const location = detectLocation($, el);
           foundLinks.push({ href, text: text.slice(0, 50), location });
           return;
@@ -104,12 +117,13 @@ export const privacyPolicyRule = defineRule({
 
       // Check common URLs
       const hrefLower = foldedHref.toLowerCase();
-      for (const url of PRIVACY_PATTERNS.urls) {
-        if (hrefLower.includes(url)) {
-          const location = detectLocation($, el);
-          foundLinks.push({ href, text: text.slice(0, 50), location });
-          return;
-        }
+      const location = detectLocation($, el);
+      if (
+        PRIVACY_PATTERNS.urls.some((url) => hrefLower.includes(url)) ||
+        namesLocalPolicy(hrefLower, location === 'footer') ||
+        PRIVACY_PATTERNS.words.some((word) => namesLegalPage(hrefLower, word, location === 'footer'))
+      ) {
+        foundLinks.push({ href, text: text.slice(0, 50), location });
       }
     });
 
@@ -134,6 +148,25 @@ export const privacyPolicyRule = defineRule({
           links: foundLinks.slice(0, 3),
         },
       };
+    }
+
+    const hub = legalHubLink(context);
+    if (hub) {
+      return notMeasured(
+        'eeat-privacy-policy',
+        `No link names a privacy policy; the footer's "${hub.text}" page may hold it, which this page does not show`,
+        { hasPrivacyPolicy: false, legalPage: hub.href },
+        'could-not-verify'
+      );
+    }
+
+    if (linksNeedRender(context)) {
+      return notMeasured(
+        'eeat-privacy-policy',
+        'This page is built by a script and was not rendered, so whether it links a privacy policy is not known; rerun with --render',
+        { hasPrivacyPolicy: false },
+        'needs-render'
+      );
     }
 
     // No privacy policy link found

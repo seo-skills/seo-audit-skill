@@ -7,12 +7,12 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Auditor, type AuditorOptions } from '../auditor.js';
+import { Auditor, type AuditorOptions } from '../audit/auditor.js';
 import { LinkCache } from '../storage/link-cache.js';
 import { getDefaultConfig } from '../config/defaults.js';
 import { externalLinksOptions } from '../commands/run-config.js';
-import type { AuditResult, RuleResult } from '../types.js';
-import type { ExternalLinksExtras } from './external-links.js';
+import type { AuditResult, ExternalLinksExtras, RuleResult } from '../types.js';
+import { allResults } from '../testing/test-results.js';
 
 const ORIGIN = 'https://site.test';
 
@@ -24,13 +24,15 @@ interface Site {
   answers?: Record<string, number | { status: number; headers?: Record<string, string> }>;
   /** Milliseconds before an external URL answers */
   externalDelayMs?: Record<string, number>;
+  /** Extra markup in every page's head */
+  head?: string;
 }
 
 function html(path: string, site: Site): string {
   const internal =
     path === '/' ? Array.from({ length: site.pages - 1 }, (_, i) => `<a href="/p${i + 1}">Page ${i + 1}</a>`).join(' ') : '<a href="/">Home</a>';
   const external = site.external.map((href, i) => `<a href="${href}">Partner ${i}</a>`).join(' ');
-  return `<!doctype html><html lang="en"><head><title>Page ${path}</title></head><body><main>${internal}</main><footer>${external}</footer></body></html>`;
+  return `<!doctype html><html lang="en"><head><title>Page ${path}</title>${site.head ?? ''}</head><body><main>${internal}</main><footer>${external}</footer></body></html>`;
 }
 
 /** A stubbed web: the site's pages, and external hosts that count their requests */
@@ -73,7 +75,7 @@ function serve(site: Site) {
 }
 
 const ruleResults = (result: AuditResult): RuleResult[] =>
-  result.categoryResults.flatMap((c) => c.results).filter((r) => r.ruleId === 'links-external-valid');
+  allResults(result).filter((r) => r.ruleId === 'links-external-valid');
 const report = (result: AuditResult) => result.extras?.externalLinks as ExternalLinksExtras | undefined;
 
 function auditor(options: AuditorOptions = {}) {
@@ -131,7 +133,7 @@ describe('a refusal is not a broken link', () => {
     for (const r of ruleResults(result)) {
       expect(r.status).toBe('warn');
       expect(r.details).toMatchObject({ brokenCount: 1, couldNotVerifyCount: 2 });
-      expect(r.message).toContain('1 broken external link(s) out of 2 checked');
+      expect(r.message).toContain('1 broken external link out of 2 checked');
     }
     const ext = report(result)!;
     expect(ext).toMatchObject({ checked: 4, broken: 1, couldNotVerify: 2 });
@@ -141,12 +143,12 @@ describe('a refusal is not a broken link', () => {
 });
 
 describe('the budget', () => {
-  it('reports targets past max_urls as not checked, and they never change the status', async () => {
+  it('reports targets past max_urls as not checked, and does not pass the page', async () => {
     const { external } = serve({ pages: 2, external: FIVE, answers: { [FIVE[4]]: 404 } });
     const result = await auditor({ ruleOptions: { 'links-external-valid': { max_urls: 2 } } }).auditWithCrawl(`${ORIGIN}/`, 2, 1);
     expect(external).toHaveLength(2);
     const [first] = ruleResults(result);
-    expect(first.status).toBe('pass');
+    expect(first).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
     expect(first.details).toMatchObject({ notChecked: 3 });
     expect(first.message).toContain('3 not checked');
     expect(report(result)).toMatchObject({ checked: 2, notChecked: 3 });
@@ -157,7 +159,7 @@ describe('the budget', () => {
     serve({ pages: 2, external: [fast, slow], externalDelayMs: { [slow]: 30_000 } });
     const result = await auditor({ ruleOptions: { 'links-external-valid': { max_seconds: 5 } } }).auditWithCrawl(`${ORIGIN}/`, 2, 1);
     expect(report(result)).toMatchObject({ checked: 1, notChecked: 1 });
-    expect(ruleResults(result)[0].status).toBe('pass');
+    expect(ruleResults(result)[0].status).toBe('not-measured');
   }, 15_000);
 });
 
@@ -171,6 +173,40 @@ describe('[external_links] keys, end to end', () => {
     expect(ruleResults(result)[0]).toMatchObject({ status: 'not-measured', reason: 'disabled' });
   });
 
+  it('enabled = false requests nothing when links-external-valid is switched off', async () => {
+    const config = getDefaultConfig();
+    config.external_links.enabled = false;
+    const { external } = serve({ pages: 1, external: FIVE });
+    const result = await auditor({ externalLinks: externalLinksOptions(config), disableRules: ['links-external-valid'] }).audit(`${ORIGIN}/`);
+    expect(external).toHaveLength(0);
+    const redirect = allResults(result).find((r) => r.ruleId === 'links-external-redirect');
+    expect(redirect).toMatchObject({ status: 'not-measured', reason: 'disabled' });
+  });
+
+  it('enabled = false requests nothing when the links category is not audited', async () => {
+    const config = getDefaultConfig();
+    config.external_links.enabled = false;
+    const image = 'https://cdn.partner.test/share.png';
+    const { external } = serve({ pages: 1, external: FIVE, head: `<meta property="og:image" content="${image}">` });
+    const result = await auditor({ externalLinks: externalLinksOptions(config), categories: ['social'] }).audit(`${ORIGIN}/`);
+    expect(external).toHaveLength(0);
+    const reachable = allResults(result).find((r) => r.ruleId === 'social-og-image-reachable');
+    expect(reachable).toMatchObject({ status: 'not-measured', reason: 'disabled' });
+  });
+
+  it('links-external-redirect alone still checks each target once, within max_urls', async () => {
+    const { external } = serve({ pages: 1, external: FIVE });
+    const result = await auditor({
+      disableRules: ['links-external-valid'],
+      ruleOptions: { 'links-external-valid': { max_urls: 2 } },
+    }).audit(`${ORIGIN}/`);
+    expect(external).toHaveLength(2);
+    const redirect = allResults(result).find((r) => r.ruleId === 'links-external-redirect');
+    expect(redirect).toMatchObject({ status: 'not-measured', details: { totalExternal: 5, checked: 2, noAnswer: 3 } });
+    // The broken-link list belongs to links-external-valid, which did not run
+    expect(report(result)).toBeUndefined();
+  });
+
   it('timeout_ms turns a slow target into could not verify, never broken', async () => {
     const config = getDefaultConfig();
     config.external_links.timeout_ms = 1000;
@@ -179,6 +215,7 @@ describe('[external_links] keys, end to end', () => {
     const result = await auditor({ externalLinks: externalLinksOptions(config) }).audit(`${ORIGIN}/`);
     const [rule] = ruleResults(result);
     expect(rule.status).toBe('pass');
+    expect(rule.message).toContain('1 could not be verified');
     expect(rule.details).toMatchObject({ couldNotVerifyCount: 1, couldNotVerify: [{ href: slow, reason: 'timed out' }] });
   }, 15_000);
 

@@ -8,7 +8,6 @@ import type {
   CrawlQueryOptions,
   CreateCrawlInput,
 } from '../types.js';
-import type { PartialSeomatorConfig } from '../../config/schema.js';
 import { parseSqliteUtc, toSqliteUtc } from '../sqlite-time.js';
 
 /**

@@ -1,6 +1,9 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { renderedAnotherPage } from './utils/refresh-page.js';
 import { compareAttribute } from './utils/compare-dom.js';
+
+const singleSpaced = (text: string | null | undefined): string => (text ?? '').replace(/\s+/g, ' ').trim();
 
 /**
  * Rule: Meta Description Changed After Rendering
@@ -17,7 +20,7 @@ export const descriptionModifiedRule = defineRule({
   weight: 7,
   requiresRender: true,
   run: async (context: AuditContext) => {
-    const rendered$ = (context as any).rendered$;
+    const rendered$ = context.rendered$;
 
     if (!rendered$) {
       return notMeasured(
@@ -25,11 +28,13 @@ export const descriptionModifiedRule = defineRule({
         'Rendered DOM not available - run with --cwv to enable JavaScript rendering checks'
       );
     }
+    const elsewhere = renderedAnotherPage('js-description-modified', context);
+    if (elsewhere) return elsewhere;
 
     const comparison = compareAttribute(
       context.$,
       rendered$,
-      'meta[name="description"]',
+      'meta[name="description" i]',
       'content'
     );
 
@@ -49,7 +54,8 @@ export const descriptionModifiedRule = defineRule({
       );
     }
 
-    if (comparison.differs) {
+    // A line break or a double space more is the same text in a snippet
+    if (singleSpaced(comparison.rawValue) !== singleSpaced(comparison.renderedValue)) {
       return warn(
         'js-description-modified',
         'Meta description was modified by JavaScript execution',

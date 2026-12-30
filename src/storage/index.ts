@@ -17,6 +17,20 @@ export {
   type SaveAuditOptions,
   type BusyRetryOptions,
 } from './save-audit.js';
+export { AuditWriter } from './audit-writer.js';
+export {
+  HtmlStore,
+  HTML_REMOVED_MESSAGE,
+  htmlPolicy,
+  type HtmlPolicy,
+  type HtmlRemovalReason,
+  type HtmlState,
+  type HtmlStats,
+  type HtmlStatus,
+  type StoredPageHtml,
+} from './html-store.js';
+export { RunJournal, canContinue, findInterrupted, openInterrupted, pruneJournals, resumeCommand, type InterruptedCrawl } from './run-journal.js';
+export { storeCrawl, type OpenCrawl } from './stored-crawl.js';
 // =============================================================================
 
 // Types for database records
@@ -52,6 +66,7 @@ export {
   getAuditsDatabase,
   closeAuditsDatabase,
   diffRules,
+  diffRuleSummaries,
   rollupByRule,
   type RuleChange,
   type RuleDiff,

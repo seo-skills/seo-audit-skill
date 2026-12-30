@@ -1,6 +1,12 @@
+import type { CheerioAPI } from 'cheerio';
+import type { Element } from 'domhandler';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule } from '../define-rule.js';
+import { DISCLOSURE_TEXT, everyLanguage } from '../local-phrases.js';
+import { leadsToOwnSite } from './page-elements.js';
 import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
+
+const SPONSORED_LINK = 'a[rel*="sponsored"]';
 
 /**
  * Affiliate link patterns
@@ -9,7 +15,8 @@ const AFFILIATE_PATTERNS = {
   // Common affiliate URL parameters
   urlParams: [
     /[?&](ref|affiliate|aff|partner|tracking|tag|aid|pid|clickid)=/i,
-    /[?&]utm_source=(affiliate|partner)/i,
+    // `utm_source=partnerships` is the campaign of a sponsor's banner
+    /[?&]utm_source=(?:affiliates?|partners?)(?![a-z])/i,
   ],
   // Known affiliate networks
   networks: [
@@ -30,7 +37,7 @@ const AFFILIATE_PATTERNS = {
   ],
   // Common affiliate link classes/attributes
   selectors: [
-    'a[rel*="sponsored"]',
+    SPONSORED_LINK,
     'a[rel*="nofollow"][href*="amazon"]',
     'a[class*="affiliate"]',
     'a[class*="partner-link"]',
@@ -47,13 +54,17 @@ const DISCLOSURE_PATTERNS = {
     /affiliate\s*(link|disclosure|commission)/i,
     /we\s*(may\s+)?(earn|receive)\s*(a\s+)?commission/i,
     /paid\s*(partnership|promotion|sponsorship)/i,
-    /sponsored\s*(content|post|by)/i,
+    /sponsored\s+by/i,
+    /\bthis\s+(?:(?:is|was)\s+(?:a\s+)?|(?:post|article|page|content|episode|video)\s+(?:is|was)\s+)sponsored/i,
     /this\s+(post|article|page)\s+(contains?|includes?)\s+affiliate/i,
     /commission\s+at\s+no\s+(extra|additional)\s+cost/i,
-    /partner\s+(links?|program)/i,
+    /partner\s+links?/i,
+    // Beside "Partner program" in the menu, which invites partners
+    /(?:participa\w+|members?|enrolled)\b[^.]{0,60}\b(?:partner|affiliate|associates)\s+program/i,
     /advertising\s*disclosure/i,
     /material\s+connection/i,
     /compensated\s+for\s+(clicks?|purchases?|referrals?)/i,
+    ...everyLanguage(DISCLOSURE_TEXT),
   ],
   ftcCompliant: [
     /ftc\s*(guidelines?|disclosure|complian)/i,
@@ -61,6 +72,39 @@ const DISCLOSURE_PATTERNS = {
     /16\s*cfr\s*255/i, // FTC regulation
   ],
 };
+
+const SPONSORED_LABEL = /^[^\p{L}]*(?:sponsored(?:\s+(?:content|post|article))?|paid\s+(?:content|post|article))[^\p{L}]*$/iu;
+
+/** The heading over a list of sponsors: "Sponsors", "Our sponsors", "Gold sponsors", "Sponsored by" */
+const SPONSORS_HEADING = /^[^\p{L}]*(?:(?:thanks|thank\s+you)\s+to\s+)?(?:(?:our|the|all)\s+)?(?:\p{L}+\s+)?(?:sponsors|sponsored\s+by)[^\p{L}]*$/iu;
+
+/**
+ * Whether a link stands in a list under a heading that says who it is: a
+ * sponsor. That is the disclosure of a logo with `rel="sponsored"`. Only the
+ * last heading before the link counts, so "Sponsors" at the foot of a page
+ * speaks for nothing above it or in another section.
+ */
+function isUnderSponsorsHeading($: CheerioAPI, el: Element): boolean {
+  for (let node = $(el); node.length > 0 && !node.is('body'); node = node.parent()) {
+    for (const before of node.prevAll().toArray()) {
+      const heading = $(before).is('h1, h2, h3, h4, h5, h6') ? $(before) : $(before).find('h1, h2, h3, h4, h5, h6').last();
+      if (heading.length > 0) return SPONSORS_HEADING.test(heading.text().replace(/\s+/g, ' '));
+    }
+  }
+  return false;
+}
+
+/** The words before the link that credits a picture: "Image source: ", "(Photo credit: " */
+const CREDIT = /\b(?:source|credits?|courtesy\s+of|(?:image|photo|picture|screenshot)\s+(?:by|from|via))\s*:?\s*$/i;
+
+/**
+ * Whether a link only credits the picture it stands under. Its `?ref=` is what
+ * a gallery added to say where the visitor comes from, copied with the address.
+ */
+function creditsPicture($: CheerioAPI, el: Element): boolean {
+  const before = el.prev?.type === 'text' ? el.prev.data : '';
+  return CREDIT.test(before) && $(el).closest('figure, figcaption, [class*="caption" i], [class*="credit" i]').length > 0;
+}
 
 /**
  * Disclosure location selectors
@@ -76,6 +120,9 @@ const DISCLOSURE_LOCATIONS = [
   '.disclaimer',
   'aside',
 ];
+
+/** The addresses a site forwards its affiliate links from: `/go/hosting`, `/recommends/tool` */
+const FORWARDER = /\/(?:go|out|goto|away|recommends?|refer|redirect|aff|affiliate|visit|link)\//i;
 
 /**
  * Checks that pages with affiliate or sponsored links disclose them
@@ -99,13 +146,20 @@ export const affiliateDisclosureRule = defineRule({
     // 1. Detect affiliate links
     const affiliateLinks: Array<{ href: string; type: string }> = [];
 
+    // `rel="sponsored"` on a banner for the site's own newsletter earns nobody a commission
+    const isOwnPage = (href: string): boolean => leadsToOwnSite(context, href) === true && !FORWARDER.test(href);
+
     // Check URL parameters
     $('a[href]').each((_, el) => {
       const href = $(el).attr('href') || '';
+      if (isOwnPage(href)) return;
 
       // Check URL parameters
       for (const pattern of AFFILIATE_PATTERNS.urlParams) {
-        if (pattern.test(href)) {
+        // `?ref=example.com` names the page a visitor came from, as utm_source does
+        const named = href.replace(/([?&])ref=(?:https?(?::|%3A)[^&]*|[a-z0-9-]+(?:\.[a-z0-9-]+)+)(?=&|#|$)/gi, '$1');
+        const tracked = creditsPicture($, el) && !/\bsponsored\b/i.test($(el).attr('rel') ?? '') ? named.replace(/([?&])ref=[^&#]*/gi, '$1') : named;
+        if (pattern.test(tracked)) {
           affiliateLinks.push({ href: href.slice(0, 80), type: 'url-param' });
           return;
         }
@@ -124,19 +178,13 @@ export const affiliateDisclosureRule = defineRule({
     for (const selector of AFFILIATE_PATTERNS.selectors) {
       $(selector).each((_, el) => {
         const href = $(el).attr('href') || '';
+        if (isOwnPage(href)) return;
+        if (selector === SPONSORED_LINK && isUnderSponsorsHeading($, el as Element)) return;
         if (!affiliateLinks.find((l) => l.href === href.slice(0, 80))) {
           affiliateLinks.push({ href: href.slice(0, 80), type: 'selector' });
         }
       });
     }
-
-    // Check for rel="sponsored"
-    $('a[rel*="sponsored"]').each((_, el) => {
-      const href = $(el).attr('href') || '';
-      if (!affiliateLinks.find((l) => l.href === href.slice(0, 80))) {
-        affiliateLinks.push({ href: href.slice(0, 80), type: 'sponsored-rel' });
-      }
-    });
 
     // 2. Detect disclosures
     const bodyText = visibleBodyText($);
@@ -173,6 +221,13 @@ export const affiliateDisclosureRule = defineRule({
       }
     }
 
+    // "Sponsored post" discloses where it stands alone, as a label. In a sentence
+    // or a heading of the guidelines for writers it is an offer
+    if (foundDisclosures.length === 0) {
+      const label = $('body *').toArray().find((el) => el.children.length === 1 && el.children[0].type === 'text' && SPONSORED_LABEL.test(el.children[0].data) && !/^(?:h[1-6]|a|script|style|title|option)$/.test(el.name));
+      if (label) foundDisclosures.push({ location: 'body', text: $(label).text().trim() });
+    }
+
     // Check for FTC compliance mention
     let hasFtcMention = false;
     for (const pattern of DISCLOSURE_PATTERNS.ftcCompliant) {
@@ -186,7 +241,8 @@ export const affiliateDisclosureRule = defineRule({
     const hasDisclosurePage = $('a[href*="disclosure"], a[href*="affiliate"], a[href*="sponsored"]')
       .filter((_, el) => {
         const text = $(el).text().toLowerCase();
-        return text.includes('disclosure') || text.includes('affiliate');
+        // "Responsible disclosure" is how to report a security hole
+        return (text.includes('disclosure') && !/responsible|vulnerabilit|security/.test(text)) || text.includes('affiliate');
       }).length > 0;
 
     // Evaluate results

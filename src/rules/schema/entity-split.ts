@@ -1,6 +1,6 @@
 import type { AuditContext, SchemaNodeSummary } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
-import { isAbsoluteId, loadSchemaNodes, NEEDS_ENTITY_CRAWL, NO_SCHEMA_NODES } from './entity-graph.js';
+import { isAbsoluteId, fromSchemaNodes, loadSchemaNodes, NEEDS_ENTITY_CRAWL, NO_SCHEMA_NODES } from './entity-graph.js';
 
 function isIdentity(node: SchemaNodeSummary): boolean {
   return node.types.some(
@@ -8,9 +8,29 @@ function isIdentity(node: SchemaNodeSummary): boolean {
   );
 }
 
+/** A name to compare: its letters and numbers, in any script */
 function normalName(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
 }
+
+/** Names published under more than one absolute @id */
+const splitIdentities = fromSchemaNodes((nodes) => {
+  /** By the name compared; `written` is the name as the first node writes it */
+  const idsByName = new Map<string, { written: string; ids: Set<string> }>();
+  for (const node of nodes) {
+    if (!isIdentity(node) || !node.name || !node.id || !isAbsoluteId(node.id)) continue;
+    const name = normalName(node.name);
+    if (!name) continue;
+    const known = idsByName.get(name) ?? { written: node.name, ids: new Set<string>() };
+    known.ids.add(node.id);
+    idsByName.set(name, known);
+  }
+
+  const splits = [...idsByName.values()]
+    .filter(({ ids }) => ids.size > 1)
+    .map(({ written, ids }) => `${written}: ${[...ids].join(', ')}`);
+  return splits;
+});
 
 /**
  * Rule: One name, two @ids
@@ -33,19 +53,7 @@ export const entitySplitRule = defineRule({
       return notMeasured('schema-entity-split', NO_SCHEMA_NODES);
     }
 
-    const idsByName = new Map<string, Set<string>>();
-    for (const node of nodes) {
-      if (!isIdentity(node) || !node.name || !node.id || !isAbsoluteId(node.id)) continue;
-      const name = normalName(node.name);
-      if (!name) continue;
-      const set = idsByName.get(name) ?? new Set<string>();
-      set.add(node.id);
-      idsByName.set(name, set);
-    }
-
-    const splits = [...idsByName.entries()]
-      .filter(([, ids]) => ids.size > 1)
-      .map(([name, ids]) => `${name}: ${[...ids].join(', ')}`);
+    const splits = splitIdentities(nodes);
 
     if (splits.length === 0) {
       return pass('schema-entity-split', 'Each named identity uses one absolute @id', { splits: [] });

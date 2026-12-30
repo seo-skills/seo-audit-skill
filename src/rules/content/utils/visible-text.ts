@@ -1,36 +1,38 @@
 import type { CheerioAPI } from 'cheerio';
-import type { AnyNode } from 'domhandler';
+import type { AnyNode, Element } from 'domhandler';
+import { oncePerDocument } from '../../../pages/page-document.js';
+import { CLOAK } from './text-extractor.js';
 
 /** Elements whose text is not page copy a visitor reads. */
-const SKIP = 'script, style, noscript, textarea, svg, template, pre, code';
+const SKIP = new Set(['script', 'style', 'noscript', 'textarea', 'svg', 'template', 'pre', 'code']);
 
 /**
- * Visible text nodes under body, skipping code, scripts, and stylesheets.
+ * Visible text nodes under body, skipping code, scripts, stylesheets, and the
+ * `{{ }}` of a cloaked template: what its cloak hides until a script fills it.
+ * Read once per document: three rules ask for it.
  *
  * @param $ - Parsed page
- * @returns One string per text node that survived the skip list
+ * @returns One string per text node that survived the skip list: the body's
+ *          own first, then each element's own, in document order
  */
-export function collectVisibleText($: CheerioAPI): string[] {
+export const collectVisibleText = oncePerDocument(($: CheerioAPI): readonly string[] => {
   const chunks: string[] = [];
-
-  const visit = (root: ReturnType<CheerioAPI>) => {
-    root.contents().each((_, node) => {
-      if (node.type !== 'text') return;
-      const parent = node.parent;
-      if (!parent || parent.type !== 'tag') return;
-      if ($(parent).closest(SKIP).length > 0) return;
-      const text = node.data ?? '';
-      if (text.trim().length > 0) chunks.push(text);
-    });
-  };
-
-  visit($('body'));
-  $('body *').each((_, el) => {
-    visit($(el));
-  });
-
+  /** Elements in the skip list or inside one; a parent comes before its children */
+  const skipped = new Set<AnyNode>();
+  const cloaked = new Set<AnyNode>($(CLOAK).get());
+  for (const el of [...$('body').get(), ...$('body *').get()] as Element[]) {
+    if (SKIP.has(el.name) || (el.parent && skipped.has(el.parent))) {
+      skipped.add(el);
+      continue;
+    }
+    if (el.parent && cloaked.has(el.parent)) cloaked.add(el);
+    for (const node of el.children) {
+      if (cloaked.has(el) && node.type === 'text' && node.data.includes('{{')) continue;
+      if (node.type === 'text' && node.data.trim().length > 0) chunks.push(node.data);
+    }
+  }
   return chunks;
-}
+});
 
 /**
  * Tags whose content never renders as page text. A <template> renders only
@@ -49,10 +51,12 @@ const NOT_RENDERED = new Set(['script', 'style', 'noscript']);
  * The walk goes through `children` rather than selectors: Cheerio hangs
  * <template> content off a fragment that selectors do not descend into.
  *
+ * Read once per document: a dozen rules ask for it.
+ *
  * @param $ - Parsed page
  * @returns The rendered text of <body>
  */
-export function bodyText($: CheerioAPI): string {
+export const bodyText = oncePerDocument(($: CheerioAPI): string => {
   const parts: string[] = [];
 
   const walk = (node: AnyNode): void => {
@@ -72,4 +76,4 @@ export function bodyText($: CheerioAPI): string {
 
   for (const body of $('body').get()) walk(body);
   return parts.join('').replace(/\s+/g, ' ').trim();
-}
+});

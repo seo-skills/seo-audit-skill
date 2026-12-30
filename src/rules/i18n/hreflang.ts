@@ -1,6 +1,12 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { isHreflangTag, withHeadBreakNote } from '../htmlval/head-source.js';
 import { isHreflangCode, isXDefault } from './language-tag.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { counted } from '../count.js';
+import { canonicalElsewhere, oncePerCrawl, pageOutcome } from '../../site/groups.js';
+import { redirectsTo } from '../../site/redirect-aliases.js';
+import { selfReference } from './self-reference.js';
 
 interface HreflangTag {
   /** Language/region code */
@@ -25,8 +31,9 @@ interface HreflangIssue {
  * Hreflang tells search engines which language/region version to show users.
  *
  * Requirements:
- * - Each page should have self-referencing hreflang
- * - Should include x-default for fallback
+ * - Each page should have self-referencing hreflang; a page whose canonical is
+ *   another address is looked for at that address (`self-reference.ts`)
+ * - x-default is optional: `i18n-hreflang-x-default` says whether there is one
  * - All URLs should be absolute
  * - Language codes should be valid ISO 639-1
  * - Region codes should be valid ISO 3166-1 Alpha-2
@@ -40,21 +47,23 @@ const LOCALE_SEGMENT = /^[a-z]{2}(?:-[a-z0-9]{2,4})?$/i;
  * Internal links to this page's path under another locale prefix, as in
  * /en-US/docs/Web/HTML -> /fr/docs/Web/HTML. Only when the page's own first
  * segment matches its <html lang>, so /api/users and /app/users never read as
- * translations of each other.
+ * translations of each other. A link to the path with no prefix at all, the
+ * default language of many sites, counts under `isUnprefixedVersion`.
  */
 function findTranslationLinks(context: AuditContext): string[] {
   let page: URL;
   try {
-    page = new URL(context.url);
+    page = new URL(finalUrlOf(context));
   } catch {
     return [];
   }
   const [locale, ...rest] = page.pathname.split('/').filter(Boolean);
   const lang = context.$('html').attr('lang')?.trim().toLowerCase();
-  if (!locale || !lang || locale.toLowerCase() !== lang || rest.length === 0) return [];
+  if (!locale || !lang || !LOCALE_SEGMENT.test(locale) || rest.length === 0) return [];
   const remainder = rest.join('/').replace(/\/$/, '');
 
   const found = new Set<string>();
+  const matchesLang = locale.toLowerCase() === lang;
   for (const link of context.links) {
     if (!link.isInternal) continue;
     let target: URL;
@@ -64,6 +73,11 @@ function findTranslationLinks(context: AuditContext): string[] {
       continue;
     }
     const [otherLocale, ...otherRest] = target.pathname.split('/').filter(Boolean);
+    if (target.pathname.replace(/\/$/, '') === `/${remainder}`) {
+      if (isUnprefixedVersion(context, target, locale, remainder, matchesLang)) found.add(`${target.origin}${target.pathname}`);
+      continue;
+    }
+    if (!matchesLang) continue;
     if (!otherLocale || otherLocale.toLowerCase() === locale.toLowerCase()) continue;
     if (!LOCALE_SEGMENT.test(otherLocale)) continue;
     if (otherRest.join('/').replace(/\/$/, '') !== remainder) continue;
@@ -72,14 +86,46 @@ function findTranslationLinks(context: AuditContext): string[] {
   return [...found];
 }
 
-export const hreflangRule = defineRule({
+/**
+ * Whether /docs/a is the default-language version of this page, /de/docs/a.
+ *
+ * A folder can look like a language (/it/support for the IT department), so
+ * the crawl has to show it: the unprefixed page answered, and the prefix is a
+ * language, by this page's <html lang> or by a third version under another
+ * prefix (/en/docs/a). Without a crawl nothing is claimed.
+ */
+function isUnprefixedVersion(context: AuditContext, target: URL, locale: string, remainder: string, matchesLang: boolean): boolean {
+  const { site } = context;
+  if (!site?.pages || !isHreflangCode(locale)) return false;
+  const answered = (path: string) => {
+    const key = site.normalize(`${target.origin}${path}`);
+    const info = site.pages!.get(key);
+    // An address that redirects, or names another page as canonical, is not a version of its own
+    return info !== undefined && pageOutcome(info) === 'ok' && !info.notHtml && redirectsTo(site, key) === undefined && canonicalElsewhere(site, key) === undefined;
+  };
+  if (canonicalElsewhere(site, context.url) !== undefined || !answered(target.pathname)) return false;
+  return matchesLang || localePrefixes(site).some((other) => other !== locale.toLowerCase() && answered(`/${other}/${remainder}`));
+}
+
+/** First path segments of the crawl's pages that are language codes, lower-cased */
+const localePrefixes = oncePerCrawl((site) => {
+  const found = new Set<string>();
+  for (const url of site.pages?.keys() ?? []) {
+    const first = URL.canParse(url) ? new URL(url).pathname.split('/')[1] : undefined;
+    if (first && LOCALE_SEGMENT.test(first) && isHreflangCode(first)) found.add(first.toLowerCase());
+  }
+  return [...found];
+});
+
+const check = defineRule({
   id: 'i18n-hreflang',
   name: 'Hreflang Tags',
   description: 'Checks for hreflang link elements for international targeting',
   category: 'i18n',
   weight: 10,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
+    const self = selfReference(context);
     const issues: HreflangIssue[] = [];
     const hreflangTags: HreflangTag[] = [];
 
@@ -107,7 +153,7 @@ export const hreflangRule = defineRule({
       if (translationLinks.length > 0) {
         return warn(
           'i18n-hreflang',
-          `Page links to ${translationLinks.length} other-language version(s) of itself but declares no hreflang in the HTML or HTTP headers`,
+          `Page links to ${counted(translationLinks.length, 'other-language version')} of itself but declares no hreflang in the HTML or HTTP headers`,
           {
             count: 0,
             translationLinks: translationLinks.slice(0, 10),
@@ -126,6 +172,7 @@ export const hreflangRule = defineRule({
 
     // Validate each hreflang tag
     let hasSelfReference = false;
+    let selfIsXDefault = false;
     let hasXDefault = false;
     const seenLanguages = new Set<string>();
     // Codes are case-insensitive: en-GB and en-gb are one code
@@ -148,6 +195,7 @@ export const hreflangRule = defineRule({
       // Check for x-default
       if (isXDefault(hreflang)) {
         hasXDefault = true;
+        if (self?.names(href)) selfIsXDefault = true;
         continue;
       }
 
@@ -181,28 +229,21 @@ export const hreflangRule = defineRule({
       }
 
       // Check for self-reference
-      try {
-        const hrefUrl = new URL(href, url);
-        const currentUrl = new URL(url);
-        if (hrefUrl.pathname === currentUrl.pathname && hrefUrl.host === currentUrl.host) {
-          hasSelfReference = true;
-        }
-      } catch {
-        // Invalid URL - already caught by absolute URL check
-      }
+      if (self?.names(href)) hasSelfReference = true;
     }
 
     // Check for missing self-reference
     if (!hasSelfReference) {
+      const subject = self?.canonicalElsewhere ? `This page's canonical address (${self.canonicalElsewhere})` : 'This page';
+      const lang = $('html').attr('lang')?.trim() ?? '';
+      // Its code is named only when the page states it and no other entry has it
+      const own = isHreflangCode(lang) && !isXDefault(lang) && !seenCodes.has(lang.toLowerCase()) ? `hreflang="${lang}"` : 'an hreflang entry';
       issues.push({
-        issue: 'Missing self-referencing hreflang for current page',
-      });
-    }
-
-    // Check for missing x-default (warning, not required)
-    if (!hasXDefault && hreflangTags.length > 1) {
-      issues.push({
-        issue: 'Consider adding x-default for fallback language',
+        issue: selfIsXDefault
+          ? `${subject} is listed only as x-default; add ${own} for its own language too`
+          : self?.canonicalElsewhere
+          ? `${subject} is missing from the hreflang set`
+          : 'Missing self-referencing hreflang for current page',
       });
     }
 
@@ -224,17 +265,20 @@ export const hreflangRule = defineRule({
     );
 
     if (hasCriticalIssues) {
-      return fail('i18n-hreflang', `Found ${issues.length} hreflang issue(s)`, {
+      return fail('i18n-hreflang', `Found ${counted(issues.length, 'hreflang issue')}`, {
         count: hreflangTags.length,
         issues: issues.slice(0, 10),
         totalIssues: issues.length,
       });
     }
 
-    return warn('i18n-hreflang', `Found ${issues.length} hreflang recommendation(s)`, {
+    return warn('i18n-hreflang', `Found ${counted(issues.length, 'hreflang recommendation')}`, {
       count: hreflangTags.length,
       issues: issues.slice(0, 10),
       totalIssues: issues.length,
     });
   },
 });
+
+/** A note when the tag is written after something that closed <head> early */
+export const hreflangRule = withHeadBreakNote(check, isHreflangTag, 'hreflang tag');

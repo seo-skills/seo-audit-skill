@@ -1,38 +1,40 @@
+import { oncePerList } from '../../site/groups.js';
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { getText } from '../../net/url-service.js';
-import { MAX_SITEMAP_BYTES } from '../../net/fetch.js';
+import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
+import { namedSitemaps, readSitemap, type SitemapReading } from '../sitemap-text.js';
+import { robotsTxtUrlOf, siteOriginOf } from '../../crawler/robots.js';
+import { noAnswer } from '../no-answer.js';
+import { urlServiceFor } from '../../net/url-service.js';
+import { rethrowIfAborted } from '../../shared/errors.js';
+import { counted } from '../count.js';
 
-/**
- * Extracts the base URL (origin) from a full URL
- */
-function getBaseUrl(url: string): string {
-  try {
-    const urlObj = new URL(url);
-    return urlObj.origin;
-  } catch {
-    return url;
-  }
-}
+/** How much of a stray `&` a finding quotes */
+const QUOTED = 60;
 
-/**
- * Extracts sitemap URLs from robots.txt content
- */
-function extractSitemapUrlsFromRobotsTxt(content: string): string[] {
-  const sitemapUrls: string[] = [];
-  const lines = content.split('\n');
+/** What an entry tag of a sitemap lacks, and characters XML does not allow, outside comments and CDATA */
+function xmlMistakes(content: string, entry: 'url' | 'sitemap'): string[] {
+  const issues: string[] = [];
+  const text = content.replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/g, (part) => (part.startsWith('<!--') ? '' : 'cdata'));
 
-  for (const line of lines) {
-    const trimmed = line.trim().toLowerCase();
-    if (trimmed.startsWith('sitemap:')) {
-      const url = line.substring(line.indexOf(':') + 1).trim();
-      if (url) {
-        sitemapUrls.push(url);
-      }
-    }
+  const strayAmpersands = [...text.matchAll(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);)/gi)];
+  if (strayAmpersands.length > 0) {
+    const at = strayAmpersands[0].index;
+    const line = text.slice(text.lastIndexOf('>', at) + 1, at + QUOTED).split(/[<\n]/)[0].trim();
+    issues.push(`${counted(strayAmpersands.length, '"&" is', '"&" are')} not escaped as &amp;, so the file is not valid XML: ${line}`);
   }
 
-  return sitemapUrls;
+  // `<url/>` is an entry that opens and closes, with nothing in it
+  const opened = text.match(new RegExp(`<${entry}(?:\\s[^>]*)?>`, 'gi'))?.filter((tag) => !tag.endsWith('/>')).length ?? 0;
+  const closed = text.match(new RegExp(`</${entry}\\s*>`, 'gi'))?.length ?? 0;
+  if (opened !== closed) {
+    issues.push(`${opened} <${entry}> tags are opened and ${closed} closed`);
+    return issues;
+  }
+  const entries = text.match(new RegExp(`<${entry}(?:\\s[^>]*)?/>|<${entry}(?:\\s[^>]*)?>[\\s\\S]*?</${entry}\\s*>`, 'gi')) ?? [];
+  const withoutLoc = entries.filter((one) => !/<loc[\s>]/i.test(one)).length;
+  // One without any <loc> is reported as such
+  if (withoutLoc > 0 && withoutLoc < entries.length) issues.push(`${counted(withoutLoc, `<${entry}> entry has`, `<${entry}> entries have`)} no <loc>`);
+  return issues;
 }
 
 /**
@@ -105,6 +107,8 @@ function validateSitemapXml(content: string): {
     issues.push('Missing closing </sitemapindex> tag');
   }
 
+  issues.push(...xmlMistakes(content, isSitemapIndex ? 'sitemap' : 'url'));
+
   // Check for sitemap namespace (recommended)
   const hasSitemapNamespace =
     /xmlns\s*=\s*["']http:\/\/www\.sitemaps\.org\/schemas\/sitemap/i.test(content);
@@ -122,6 +126,13 @@ function validateSitemapXml(content: string): {
   };
 }
 
+/** A sitemap that is there and that no search engine can read */
+function isBroken(reading: SitemapReading): boolean {
+  return reading.xml === null && reading.problem === 'broken-gzip';
+}
+
+const validatedOnce = oncePerList((_: string[], content: string) => validateSitemapXml(content));
+
 /**
  * Rule: Check that sitemap has valid XML structure
  */
@@ -133,52 +144,85 @@ export const sitemapValidRule = defineRule({
   category: 'technical',
   weight: 1,
   run: async (context: AuditContext) => {
-    const baseUrl = getBaseUrl(context.url);
+    const baseUrl = siteOriginOf(context);
     const sitemapUrl = `${baseUrl}/sitemap.xml`;
-    const robotsTxtUrl = `${baseUrl}/robots.txt`;
+    const robotsTxtUrl = robotsTxtUrlOf(context);
 
-    // Try to find a sitemap
-    let sitemapContent: string | null = null;
+    // The sitemap robots.txt names comes first: of several, the one the audit
+    // read, so nothing is asked again. /sitemap.xml is the guess when it names
+    // none, or one that is not there
+    const named = await namedSitemaps(context);
+    const notSitemaps = new Set(context.sitemapGaps?.flatMap((gap) => (gap.kind === 'invalid' ? [gap.url] : [])));
+    const first = named.urls.find((url) => url === context.sitemapContentUrl || notSitemaps.has(url)) ?? named.urls[0];
+
+    let reading: SitemapReading = { xml: null, problem: 'absent' };
     let validatedUrl = sitemapUrl;
-
-    // First try default location
-    try {
-      const result = await getText(context, sitemapUrl, { maxBytes: MAX_SITEMAP_BYTES });
-      if (result.statusCode === 200) {
-        sitemapContent = result.html;
-      }
-    } catch {
-      // Continue to try robots.txt
-    }
-
-    // If not found, try from robots.txt
-    if (!sitemapContent) {
+    /** The place that gave no answer, or one that broke off */
+    let silent: { url: string; why: unknown } | undefined;
+    /** Places that answer with a web page */
+    const htmlPages: string[] = [];
+    for (const place of new Set([first ?? sitemapUrl, sitemapUrl])) {
+      validatedUrl = place;
       try {
-        const robotsResult = await getText(context, robotsTxtUrl);
-        if (robotsResult.statusCode === 200) {
-          const sitemapsInRobots = extractSitemapUrlsFromRobotsTxt(robotsResult.html);
-          if (sitemapsInRobots.length > 0) {
-            validatedUrl = sitemapsInRobots[0];
-            const result = await getText(context, validatedUrl, { maxBytes: MAX_SITEMAP_BYTES });
-            if (result.statusCode === 200) {
-              sitemapContent = result.html;
-            }
-          }
-        }
-      } catch {
-        // Could not fetch
+        reading = await readSitemap(context, place);
+        if (reading.xml === null && reading.problem === 'html') htmlPages.push(place);
+        if (reading.xml === null && reading.problem === 'no-answer') silent = { url: place, why: 'no answer, or one that broke off' };
+      } catch (error) {
+        rethrowIfAborted(error, context.signal);
+        silent = { url: place, why: error };
       }
+      if (silent || reading.xml || isBroken(reading)) break;
+    }
+    silent ??= reading.xml ? undefined : named.silent;
+
+    // robots.txt may name the real one: what is no sitemap at all is not judged as it
+    if (named.silent && reading.xml && !/<(?:urlset|sitemapindex)[\s>]/i.test(reading.xml)) {
+      return noAnswer('technical-sitemap-valid', named.silent.url, named.silent.why, { checkedUrls: [sitemapUrl, robotsTxtUrl] });
     }
 
+    // With another sitemap there, technical-sitemap-exists has nothing to report
+    if (first && htmlPages.includes(first) && (reading.xml !== null || context.sitemapContent !== undefined)) {
+      return fail('technical-sitemap-valid', 'The sitemap robots.txt names answers with an HTML page, not a sitemap', {
+        url: first,
+        issues: ['The file is an HTML page'],
+      });
+    }
+
+    if (isBroken(reading)) {
+      const issue = 'The file is compressed with gzip and cannot be unpacked: it is damaged, cut short, or over 50 MB when unpacked';
+      return fail('technical-sitemap-valid', 'Sitemap is a gzip file that cannot be unpacked', { url: validatedUrl, issues: [issue] });
+    }
+
+    const sitemapContent = reading.xml;
     if (!sitemapContent) {
-      return warn(
+      // The server says the file is there and what it sends cannot be read: a
+      // wrong Content-Encoding, say. A request that ran out of time is not that
+      if (reading.xml === null && reading.problem === 'no-answer' && reading.failure === 'network' && validatedUrl !== sitemapUrl) {
+        const there = await urlServiceFor(context).status(validatedUrl);
+        if (there.status === 200) {
+          return warn(
+            'technical-sitemap-valid',
+            'Could not read the sitemap robots.txt names: the server answers 200, and the file breaks off or is damaged',
+            { url: validatedUrl, checkedUrls: [sitemapUrl, robotsTxtUrl, validatedUrl] }
+          );
+        }
+      }
+      if (silent) {
+        const checkedUrls = [...new Set([sitemapUrl, robotsTxtUrl, validatedUrl])];
+        return noAnswer('technical-sitemap-valid', silent.url, silent.why, { checkedUrls });
+      }
+      return notMeasured(
         'technical-sitemap-valid',
-        'Could not find sitemap to validate',
-        { checkedUrls: [sitemapUrl, robotsTxtUrl] }
+        htmlPages.length > 0
+          ? `${htmlPages[0]} answers with an HTML page, not a sitemap, so there is no structure to check; technical-sitemap-exists reports it`
+          : 'No sitemap found, so there is no structure to check; technical-sitemap-exists reports it',
+        { checkedUrls: [sitemapUrl, robotsTxtUrl], ...(htmlPages.length > 0 && { htmlPages }) },
+        'not-applicable'
       );
     }
 
-    const validation = validateSitemapXml(sitemapContent);
+    // Every page of a run shares the list of URLs and the document it was read from
+    const validation = context.sitemapUrls ? validatedOnce(context.sitemapUrls, sitemapContent) : validateSitemapXml(sitemapContent);
 
     if (validation.isValid) {
       return pass(
@@ -196,7 +240,7 @@ export const sitemapValidRule = defineRule({
     if (validation.urlCount > 0) {
       return warn(
         'technical-sitemap-valid',
-        `Sitemap has ${validation.issues.length} validation issue(s) but contains ${validation.urlCount} entries`,
+        `Sitemap has ${counted(validation.issues.length, 'validation issue')} but contains ${counted(validation.urlCount, 'entry', 'entries')}`,
         {
           url: validatedUrl,
           isSitemapIndex: validation.isSitemapIndex,

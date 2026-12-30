@@ -5,9 +5,12 @@ import type {
   CategoryDelta,
   HydratedAuditCategory,
 } from '../types.js';
+import { getCategoryById } from '../../categories/index.js';
 import { getAuditById } from './audits.js';
 import { getCategories } from './results.js';
+import { hasRuleCounts } from './page-store.js';
 import { parseSqliteUtc } from '../sqlite-time.js';
+import { scoringVersionOfStoredRun } from './scoring-model.js';
 
 /**
  * Hydrate a comparison record
@@ -47,7 +50,8 @@ function calculateCategoryDeltas(
 
     deltas.push({
       categoryId: current.categoryId,
-      categoryName: current.categoryName,
+      // The registry's name: a row migrated from a JSON report stored the bare id
+      categoryName: getCategoryById(current.categoryId)?.name ?? current.categoryName,
       previousScore,
       currentScore: current.score,
       delta: current.score - previousScore,
@@ -57,52 +61,31 @@ function calculateCategoryDeltas(
   return deltas;
 }
 
-/**
- * Count new issues (in current but not in previous)
- */
-function countNewIssues(
-  db: Database.Database,
-  currentAuditId: number,
-  previousAuditId: number
-): number {
-  // Count rules that failed in current but passed in previous
-  const result = db
+/** On how many pages each rule of an audit failed, and on how many it did not */
+function failuresByRule(db: Database.Database, auditId: number): Map<string, { failed: number; other: number }> {
+  const rows = db
     .prepare(
-      `
-    SELECT COUNT(DISTINCT c.rule_id) as count
-    FROM audit_results c
-    LEFT JOIN audit_results p ON c.rule_id = p.rule_id AND p.audit_id = ?
-    WHERE c.audit_id = ? AND c.status = 'fail'
-      AND (p.id IS NULL OR p.status != 'fail')
-  `
+      hasRuleCounts(db, auditId)
+        ? `SELECT rule_id, fail_pages AS failed, pass_pages + warn_pages + not_measured_pages AS other
+           FROM audit_rules WHERE audit_id = ?`
+        : `SELECT rule_id, SUM(status = 'fail') AS failed, SUM(status <> 'fail') AS other
+           FROM audit_results WHERE audit_id = ? GROUP BY rule_id`
     )
-    .get(previousAuditId, currentAuditId) as { count: number };
-
-  return result.count;
+    .all(auditId) as Array<{ rule_id: string; failed: number; other: number }>;
+  return new Map(rows.map((row) => [row.rule_id, row]));
 }
 
 /**
- * Count fixed issues (failed in previous but not in current)
+ * Rules that fail in `now` and were absent from `then`, or did not fail on
+ * some page of it. Read the other way round it counts the fixed ones.
  */
-function countFixedIssues(
-  db: Database.Database,
-  currentAuditId: number,
-  previousAuditId: number
-): number {
-  // Count rules that failed in previous but pass/warn in current
-  const result = db
-    .prepare(
-      `
-    SELECT COUNT(DISTINCT p.rule_id) as count
-    FROM audit_results p
-    LEFT JOIN audit_results c ON p.rule_id = c.rule_id AND c.audit_id = ?
-    WHERE p.audit_id = ? AND p.status = 'fail'
-      AND (c.id IS NULL OR c.status != 'fail')
-  `
-    )
-    .get(currentAuditId, previousAuditId) as { count: number };
-
-  return result.count;
+function newlyFailing(now: ReturnType<typeof failuresByRule>, then: ReturnType<typeof failuresByRule>): number {
+  let count = 0;
+  for (const [ruleId, rule] of now) {
+    const before = then.get(ruleId);
+    if (rule.failed > 0 && (!before || before.other > 0)) count++;
+  }
+  return count;
 }
 
 /**
@@ -145,8 +128,10 @@ export function buildComparison(
   const previousCategories = getCategories(db, previousAuditId);
   const categoryDeltas = calculateCategoryDeltas(currentCategories, previousCategories);
 
-  const newIssuesCount = countNewIssues(db, currentAuditId, previousAuditId);
-  const fixedIssuesCount = countFixedIssues(db, currentAuditId, previousAuditId);
+  const currentFailures = failuresByRule(db, currentAuditId);
+  const previousFailures = failuresByRule(db, previousAuditId);
+  const newIssuesCount = newlyFailing(currentFailures, previousFailures);
+  const fixedIssuesCount = newlyFailing(previousFailures, currentFailures);
 
   const engineChanged =
     currentAudit.engineVersion !== null &&
@@ -261,6 +246,14 @@ export interface ScoreTrendPoint {
   date: Date;
   /** null for audits stored before 3.4.0 */
   engineVersion: string | null;
+  /**
+   * The scoring model that produced `score`; null when the audit does not
+   * record one (stored before 7.0.0; before 5.0.0 for `analyze`). See
+   * `scoring-model.ts`.
+   */
+  scoringVersion: number | null;
+  /** How many pages the score is of */
+  pagesAudited: number;
 }
 
 /**
@@ -282,9 +275,9 @@ export function getScoreTrend(
   const rows = db
     .prepare(
       `
-    SELECT audit_id, overall_score, started_at, engine_version
+    SELECT audit_id, overall_score, started_at, engine_version, run_json, pages_audited
     FROM audits
-    WHERE domain = ? AND status = 'completed'
+    WHERE domain = ? AND status = 'completed' AND pages_audited > 0
     ORDER BY started_at DESC, id DESC
     LIMIT ?
   `
@@ -294,6 +287,8 @@ export function getScoreTrend(
     overall_score: number;
     started_at: string;
     engine_version: string | null;
+    run_json: string | null;
+    pages_audited: number;
   }>;
 
   return rows
@@ -302,6 +297,8 @@ export function getScoreTrend(
       score: r.overall_score,
       date: parseSqliteUtc(r.started_at),
       engineVersion: r.engine_version ?? null,
+      scoringVersion: scoringVersionOfStoredRun(r.run_json),
+      pagesAudited: r.pages_audited,
     }))
     .reverse();
 }

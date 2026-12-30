@@ -1,6 +1,21 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
-import { isAbsoluteId, loadSchemaNodes, NEEDS_ENTITY_CRAWL, NO_SCHEMA_NODES } from './entity-graph.js';
+import { isAbsoluteId, fromSchemaNodes, loadSchemaNodes, NEEDS_ENTITY_CRAWL, NO_SCHEMA_NODES, declaresId } from './entity-graph.js';
+
+/** Every set of types published under each absolute @id */
+const typesByEntity = fromSchemaNodes((nodes) => {
+  const typesById = new Map<string, Set<string>>();
+  for (const node of nodes) {
+    if (!node.id || !isAbsoluteId(node.id) || node.types.length === 0) continue;
+    let set = typesById.get(node.id);
+    if (!set) {
+      set = new Set();
+      typesById.set(node.id, set);
+    }
+    set.add([...node.types].sort().join('+'));
+  }
+  return typesById;
+});
 
 /**
  * Rule: Same @id, different @type
@@ -23,19 +38,10 @@ export const entityTypeDriftRule = defineRule({
       return notMeasured('schema-entity-type-drift', NO_SCHEMA_NODES);
     }
 
-    const typesById = new Map<string, Set<string>>();
-    for (const node of nodes) {
-      if (!node.id || !isAbsoluteId(node.id) || node.types.length === 0) continue;
-      let set = typesById.get(node.id);
-      if (!set) {
-        set = new Set();
-        typesById.set(node.id, set);
-      }
-      set.add([...node.types].sort().join('+'));
-    }
+    const typesById = typesByEntity(nodes);
 
     const drifts = [...typesById.entries()]
-      .filter(([, types]) => types.size > 1)
+      .filter(([id, types]) => types.size > 1 && declaresId(context, id))
       .map(([id, types]) => `${id}: ${[...types].join(' vs ')}`);
 
     if (drifts.length === 0) {

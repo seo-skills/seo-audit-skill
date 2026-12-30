@@ -70,11 +70,14 @@ export type DisabledReason = 'ci' | 'test' | 'env' | 'setting';
  * CI runs never check: a fresh runner would ask on every job. The opt-outs are
  * this tool's own variable, the `NO_UPDATE_NOTIFIER` convention other CLIs
  * honour, `DO_NOT_TRACK`, and `update.check = false` in the global settings.
+ * A run replaying recordings (`SEOMATOR_REPLAY`, developer tooling) makes no
+ * request at all, so it does not check either.
  */
 export function checkDisabled(env: NodeJS.ProcessEnv = process.env): DisabledReason | null {
   if (envFlag(env['CI'])) return 'ci';
   if (env['VITEST']) return 'test';
   if (envFlag(env['SEOMATOR_NO_UPDATE_CHECK']) || envFlag(env['NO_UPDATE_NOTIFIER']) || envFlag(env['DO_NOT_TRACK'])) return 'env';
+  if (env['SEOMATOR_REPLAY']?.trim()) return 'env';
   if (readUpdateSetting() === false) return 'setting';
   return null;
 }
@@ -312,13 +315,19 @@ function quietCommand(argv: string[]): boolean {
  * `serve` prints its notice itself, after its address, because it runs for
  * hours; `mcp` refreshes but never prints, since stderr is its log.
  */
-export function installUpdateCheck(argv: string[] = process.argv, env: NodeJS.ProcessEnv = process.env): void {
+export function installUpdateCheck(
+  argv: string[] = process.argv,
+  env: NodeJS.ProcessEnv = process.env,
+  start: (env: NodeJS.ProcessEnv) => unknown = startBackgroundRefresh
+): void {
   const command = argv[2];
   // Help and --version stay instant; the hidden refresh must not recurse
   if (!command || command.startsWith('-') || command === 'help') return;
   if (command === 'self' && argv[3] === '__refresh-update-cache') return;
+  // Turning the check off must not be what sends the request
+  if (command === 'config' && argv[3] === 'update.check') return;
 
-  startBackgroundRefresh(env);
+  start(env);
   if (quietCommand(argv) || !process.stderr.isTTY) return;
 
   process.on('exit', (code) => {

@@ -1,5 +1,7 @@
 import chalk from 'chalk';
-import type { AuditResult, CategoryResult, RuleResult, RuleStatus } from '../types.js';
+import type { AuditResult, LinkScoreSummary, RuleResult, RuleStatus, StoredAuditResult } from '../types.js';
+import { printedDetails } from './details.js';
+import { hasScore } from '../types.js';
 import { getCategoryById } from '../categories/index.js';
 import {
   getLetterGrade,
@@ -11,13 +13,21 @@ import {
 import { isNotMeasured } from '../rules/define-rule.js';
 import { rulePriority } from '../rules/priority.js';
 import { collectIgnoredFindings, isIgnoredByConfig } from '../rules/overrides.js';
+import { coversSeveralHosts, pageLabel } from '../pages/page-label.js';
 import { coverageLine } from './coverage-line.js';
+import { PARTIAL_SCORE, interruptedLine } from './interrupted.js';
 import { brokenExternalSection } from './external-links-section.js';
-import type { LinkScoreSummary } from '../site/link-score.js';
 import { customResults, customSearchRows } from './custom-section.js';
+import { notMeasuredGroups, notMeasuredReason } from './not-measured.js';
 import type { OverridePriority } from '../types.js';
-import { normalizeMessage } from './findings.js';
+import { addWording, findingKey, mostCommonFirst, reportRank, wordingNote, type Finding, type Wording } from './findings.js';
+import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
+import { advisoryFindings, measuredPages, pagesOfResult, ruleTallies } from '../scoring/rule-tally.js';
+import { SITE_WIDE_LABEL, siteWideKind } from './site-wide.js';
+import type { RuleSummary } from '../dashboard/contract.js';
 import { getRuleById } from '../rules/registry.js';
+import { counted } from '../rules/count.js';
+import { hasCategoryScore } from '../scoring/category-score.js';
 
 /**
  * Grouped issue for display
@@ -27,14 +37,28 @@ interface GroupedIssue {
   ruleName: string;
   status: RuleStatus;
   message: string;
+  /** What the rule said on the other pages, when it names something else there */
+  others?: Wording[];
   /** Carried through so unmeasured checks can be labelled as such, not as warnings. */
   weight?: number;
+  /** Why a not-measured check took no reading */
+  reason?: string;
   pages: string[];
+  /** Pages affected; more than `pages` names when a stored audit kept a sample */
+  pageCount: number;
+  /** Pages of a stored row that failed and that warned, when it holds both */
+  split?: Finding['split'];
+  /** Reported, never counted in the score */
+  advisory: boolean;
   details: Array<{ key: string; value: string }>;
+  /** What an image rule found, one line per image */
+  images: Set<string>;
+  /** How to fix it, for an image rule */
+  advice: string | null;
   /** Set once grouping is done; see the sort in `groupIssuesByCategory`. */
   priority: number;
-  /** Pages the rule could be measured on, for the priority share */
-  measuredPages: number;
+  /** Pages of the audit the rule took a reading on, passes included */
+  checkedPages: number;
   /** `[rules.override]` priority, when the config set one */
   override?: OverridePriority;
 }
@@ -45,8 +69,11 @@ interface GroupedIssue {
 interface CategoryIssues {
   categoryId: string;
   categoryName: string;
+  /** The category's own counts, the ones the breakdown above the issues shows */
   errorCount: number;
   warningCount: number;
+  /** Readings of advisory rules, in neither of the two above */
+  advisoryCount: number;
   /** Checks that took no reading; listed, but not counted as warnings. */
   notMeasuredCount: number;
   issues: GroupedIssue[];
@@ -91,17 +118,21 @@ function getPageUrl(result: RuleResult): string | null {
 
 
 /**
- * Group issues by category, rule, and message
+ * Group issues by category, rule, status and message
  */
 function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
   const categoryMap = new Map<string, CategoryIssues>();
-  // `${categoryId}:${ruleId}:${normalizedMessage}` -> the group, so a group is
+  // `${categoryId}:${ruleId}:${status}:${findingKey}` -> the group, so a group is
   // found in constant time instead of by re-normalising every candidate.
   const groupsByKey = new Map<string, GroupedIssue>();
+  // What each group already lists, for the same reason: a finding on every
+  // page of a 5,000-page crawl searched its own growing list 5,000 times.
+  const listed = new Map<GroupedIssue, { wordings: Map<string, Wording>; details: Set<string> }>();
 
   for (const categoryResult of result.categoryResults) {
     const category = getCategoryById(categoryResult.categoryId);
     const categoryName = category?.name ?? categoryResult.categoryId;
+    const checkedByRule = new Map(ruleTallies(categoryResult).map((rule) => [rule.ruleId, measuredPages(rule)]));
 
     for (const ruleResult of categoryResult.results) {
       if (ruleResult.status === 'pass') continue;
@@ -113,23 +144,19 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
         categoryMap.set(categoryResult.categoryId, {
           categoryId: categoryResult.categoryId,
           categoryName,
-          errorCount: 0,
-          warningCount: 0,
-          notMeasuredCount: 0,
+          errorCount: categoryResult.failCount,
+          warningCount: categoryResult.warnCount,
+          advisoryCount: 0,
+          notMeasuredCount: categoryResult.notMeasuredCount ?? 0,
           issues: [],
         });
       }
 
       const categoryIssues = categoryMap.get(categoryResult.categoryId)!;
 
-      // Update counts
-      if (ruleResult.status === 'fail') {
-        categoryIssues.errorCount++;
-      } else if (isNotMeasured(ruleResult)) {
-        categoryIssues.notMeasuredCount++;
-      } else {
-        categoryIssues.warningCount++;
-      }
+      const pageUrl = getPageUrl(ruleResult);
+      const seenOn = pagesOfResult(ruleResult, pageUrl);
+      if (ruleResult.advisory && !isNotMeasured(ruleResult)) categoryIssues.advisoryCount += seenOn.count;
 
       // Find existing issue group or create new one.
       //
@@ -137,7 +164,8 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
       // every candidate message on every comparison: that was O(n*m) with
       // eight regex replaces per step — invisible on an 8-page audit, roughly
       // 10^8 regex applications on a 1,000-page crawl.
-      const groupKey = `${categoryResult.categoryId}:${ruleResult.ruleId}:${normalizeMessage(ruleResult.message)}`;
+      const status = isNotMeasured(ruleResult) ? 'not-measured' : ruleResult.status;
+      const groupKey = `${categoryResult.categoryId}:${ruleResult.ruleId}:${status}:${findingKey(ruleResult.ruleId, ruleResult.message)}`;
 
       let existingIssue = groupsByKey.get(groupKey);
 
@@ -148,33 +176,38 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
           status: ruleResult.status,
           message: ruleResult.message,
           weight: ruleResult.weight,
+          ...(ruleResult.reason && { reason: ruleResult.reason }),
           pages: [],
+          pageCount: 0,
+          advisory: ruleResult.advisory === true,
           details: [],
+          images: new Set(),
+          advice: imageAdvice(ruleResult),
           priority: 0,
-          measuredPages: 0,
+          checkedPages: (ruleResult as Partial<RuleSummary>).measuredPages ?? checkedByRule.get(ruleResult.ruleId) ?? 0,
           ...(ruleResult.overridden?.priority && { override: ruleResult.overridden.priority }),
         };
         categoryIssues.issues.push(existingIssue);
         groupsByKey.set(groupKey, existingIssue);
+        listed.set(existingIssue, { wordings: new Map(), details: new Set() });
       }
+      const known = listed.get(existingIssue)!;
 
-      // Add page URL if available
-      const pageUrl = getPageUrl(ruleResult);
-      if (pageUrl && !existingIssue.pages.includes(pageUrl)) {
-        existingIssue.pages.push(pageUrl);
-      }
+      addWording(known.wordings, ruleResult, seenOn.urls, seenOn.count);
+      existingIssue.pageCount += seenOn.count;
+      const { failedPages, warnedPages } = ruleResult as Partial<RuleSummary>;
+      if (failedPages && warnedPages) existingIssue.split = { failed: failedPages, warned: warnedPages };
 
-      if (!isNotMeasured(ruleResult)) existingIssue.measuredPages++;
+      for (const name of imageNames(ruleResult)) existingIssue.images.add(name);
 
       // Collect non-URL details
       if (ruleResult.details) {
-        for (const [key, value] of Object.entries(ruleResult.details)) {
+        for (const [key, strValue] of printedDetails(ruleResult.details)) {
           if (key === 'pageUrl' || key === 'url') continue;
-          const strValue = typeof value === 'object'
-            ? JSON.stringify(value)
-            : String(value);
           // Only add if not already present
-          if (!existingIssue.details.some(d => d.key === key && d.value === strValue)) {
+          const entry = `${key}\0${strValue}`;
+          if (!known.details.has(entry)) {
+            known.details.add(entry);
             existingIssue.details.push({ key, value: strValue });
           }
         }
@@ -197,33 +230,27 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
   // answers "what first?" the same way.
   for (const category of categories) {
     for (const issue of category.issues) {
+      const [most, ...others] = mostCommonFirst(listed.get(issue)!.wordings);
+      issue.message = most.message;
+      issue.pages = [...new Set([most, ...others].flatMap((wording) => wording.pages))];
+      if (others.length > 0) issue.others = others;
       issue.priority = rulePriority({
         ruleId: issue.ruleId,
         categoryId: category.categoryId,
         status: isNotMeasured(issue) ? 'not-measured' : issue.status,
-        affectedPages: Math.max(issue.pages.length, 1),
-        measuredPages: Math.max(issue.measuredPages, 1),
+        affectedPages: Math.max(issue.pageCount, 1),
+        measuredPages: Math.max(issue.checkedPages, 1),
         ...(issue.override && { override: issue.override }),
       });
     }
-    const severity = (i: GroupedIssue): number =>
-      i.status === 'fail' ? 0 : isNotMeasured(i) ? 2 : 1;
+    const rank = (issue: GroupedIssue): number => reportRank({ status: isNotMeasured(issue) ? 'not-measured' : issue.status, advisory: issue.advisory });
     category.issues.sort(
       (a, b) =>
-        severity(a) - severity(b) ||
+        rank(a) - rank(b) ||
         b.priority - a.priority ||
-        b.pages.length - a.pages.length ||
+        b.pageCount - a.pageCount ||
         a.ruleId.localeCompare(b.ruleId)
     );
-  }
-
-  // Sort issues within each category: errors first, then warnings
-  for (const cat of categories) {
-    // Failures first, then real warnings, then checks that took no reading —
-    // the unmeasured ones are the least actionable, so they sink to the bottom.
-    const rank = (i: GroupedIssue): number =>
-      i.status === 'fail' ? 0 : isNotMeasured(i) ? 2 : 1;
-    cat.issues.sort((a, b) => rank(a) - rank(b));
   }
 
   return categories;
@@ -232,24 +259,21 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
 /**
  * Render pages list with "+N more" truncation
  */
-function renderPagesList(pages: string[], maxItems = 5, indent = '      '): void {
+function renderPagesList(pages: string[], withHost: boolean, maxItems = 5, indent = '      ', total = pages.length): void {
   const displayPages = pages.slice(0, maxItems);
 
   for (const page of displayPages) {
-    // Simplify URL for display
-    let displayUrl = page;
-    try {
-      const url = new URL(page);
-      displayUrl = url.pathname || '/';
-    } catch {
-      // Keep original if not a valid URL
-    }
-    console.log(chalk.gray(`${indent}→ ${displayUrl}`));
+    console.log(chalk.gray(`${indent}→ ${pageLabel(page, withHost)}`));
   }
 
-  if (pages.length > maxItems) {
-    console.log(chalk.gray(`${indent}... +${pages.length - maxItems} more`));
+  if (total > displayPages.length) {
+    console.log(chalk.gray(`${indent}... +${total - displayPages.length} more`));
   }
+}
+
+/** Whether a value reads by itself: an address, or words. A number, a flag or JSON needs its name. */
+function readsAlone(value: string): boolean {
+  return /^(?:https?:)?\/\//.test(value) || (/\s/.test(value) && !/^[[{]/.test(value));
 }
 
 /**
@@ -261,7 +285,7 @@ function renderDetailsList(details: Array<{ key: string; value: string }>, maxIt
   for (const { key, value } of displayDetails) {
     // Truncate long values
     const truncated = value.length > 60 ? value.substring(0, 57) + '...' : value;
-    console.log(chalk.gray(`${indent}→ ${truncated}`));
+    console.log(chalk.gray(`${indent}→ ${readsAlone(value) ? '' : `${key}: `}${truncated}`));
   }
 
   if (details.length > maxItems) {
@@ -318,8 +342,21 @@ function withoutControlCharacters<T>(value: T, depth = 0): T {
  * Render the terminal report for an audit result
  * @param unsafeResult - The audit result to render; site text in it is cleaned first
  */
-export function renderTerminalReport(unsafeResult: AuditResult): void {
+export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
   const result = withoutControlCharacters(unsafeResult);
+  if (!hasScore(result)) {
+    console.log();
+    console.log(renderSeparator(50));
+    console.log(chalk.bold('SEOMATOR REPORT'));
+    console.log(`${chalk.white(extractDomain(result.url))} ${chalk.gray('•')} ${chalk.gray('0 pages')}`);
+    console.log(renderSeparator(50));
+    console.log();
+    console.log(`${chalk.bold('Health Score:')} ${chalk.yellow('none. No pages were audited.')}`);
+    console.log();
+    return;
+  }
+  const severalHosts = coversSeveralHosts(result);
+  const interrupted = interruptedLine(result);
   console.log();
 
   // Report header
@@ -330,14 +367,18 @@ export function renderTerminalReport(unsafeResult: AuditResult): void {
   const domain = extractDomain(result.url);
   const pageInfo = result.crawledPages > 1 ? `${result.crawledPages} pages` : '1 page';
   console.log(
-    `${chalk.white(domain)} ${chalk.gray('•')} ${chalk.gray(pageInfo)} ${chalk.gray('•')} ${formatScoreWithGrade(result.overallScore)}`
+    `${chalk.white(domain)} ${chalk.gray('•')} ${chalk.gray(pageInfo)} ${chalk.gray('•')} ${formatScoreWithGrade(result.overallScore)}${interrupted ? chalk.yellow(' • interrupted') : ''}`
   );
   console.log(renderSeparator(50));
   console.log();
 
   // Health Score
   const { grade, color } = getLetterGrade(result.overallScore);
-  console.log(`${chalk.bold('Health Score:')} ${color(`${result.overallScore}/100 (${grade})`)}`);
+  console.log(`${chalk.bold('Health Score:')} ${color(`${result.overallScore}/100 (${grade})`)}${interrupted ? chalk.yellow(' partial') : ''}`);
+  if (interrupted) {
+    console.log(chalk.yellow(`  ${interrupted}`));
+    console.log(chalk.yellow(`  ${PARTIAL_SCORE}`));
+  }
   // A capped score above category bars in the 90s reads as a bug unless the
   // reason sits directly under the number it explains.
   if (result.scoreCap) {
@@ -363,17 +404,20 @@ export function renderTerminalReport(unsafeResult: AuditResult): void {
   console.log(chalk.gray('-'.repeat(50)));
 
   // Sort categories by score (worst first for priority)
-  const sortedCategories = [...result.categoryResults].sort((a, b) => a.score - b.score);
+  // and those without a score last
+  const order = (c: AuditResult['categoryResults'][number]) => (hasCategoryScore(c) ? c.score : Infinity);
+  const sortedCategories = [...result.categoryResults].sort((a, b) => (order(a) === order(b) ? 0 : order(a) - order(b)));
 
   for (const categoryResult of sortedCategories) {
     const category = getCategoryById(categoryResult.categoryId);
     const categoryName = category?.name ?? categoryResult.categoryId;
-    const scoreColor = getScoreColor(categoryResult.score);
+    const scored = hasCategoryScore(categoryResult);
+    const scoreColor = getScoreColor(scored ? categoryResult.score : null);
     const bar = renderCompactBar(categoryResult.score);
 
     // Category name and progress bar
     console.log(
-      `${categoryName.padEnd(20)} ${scoreColor(bar)} ${scoreColor(`${categoryResult.score}%`)}`
+      `${categoryName.padEnd(20)} ${scoreColor(bar)} ${scoreColor(scored ? `${categoryResult.score}%` : 'not measured')}`
     );
 
     // Pass/warn/fail counts on second line
@@ -403,9 +447,14 @@ export function renderTerminalReport(unsafeResult: AuditResult): void {
   );
 
   const totalSkipStr = totalNotMeasured > 0 ? `, ${totalNotMeasured} not measured` : '';
+  // The issues below list what advisory rules found; the totals do not count it
+  const advisory = advisoryFindings(result.categoryResults);
+  const advisoryStr = (failed: string): string =>
+    [advisory.failed > 0 && `${advisory.failed} ${failed}`, advisory.warned > 0 && counted(advisory.warned, 'warning')].filter(Boolean).join(', ');
+  const totalAdvisoryStr = advisoryStr(advisory.failed === 1 ? 'error' : 'errors');
   console.log(
     chalk.gray(
-      `Total: ${totalPassed} passed, ${totalWarnings} warnings, ${totalFailures} errors${totalSkipStr}`
+      `Total: ${totalPassed} passed, ${totalWarnings} warnings, ${totalFailures} errors${totalSkipStr}${totalAdvisoryStr && `; advisory, not scored: ${totalAdvisoryStr}`}`
     )
   );
   console.log();
@@ -428,7 +477,10 @@ export function renderTerminalReport(unsafeResult: AuditResult): void {
       const notMeasuredPart = categoryIssues.notMeasuredCount > 0
         ? chalk.gray(`${categoryIssues.notMeasuredCount} not measured`)
         : '';
-      const header = [errorPart, warningPart, notMeasuredPart].filter(Boolean).join(', ');
+      const advisoryPart = categoryIssues.advisoryCount > 0
+        ? chalk.gray(`${categoryIssues.advisoryCount} advisory`)
+        : '';
+      const header = [errorPart, warningPart, advisoryPart, notMeasuredPart].filter(Boolean).join(', ');
 
       console.log(chalk.bold(`${categoryIssues.categoryName}`) + chalk.gray(` (${header})`));
 
@@ -437,12 +489,13 @@ export function renderTerminalReport(unsafeResult: AuditResult): void {
         const typeLabel = issue.status === 'fail'
           ? chalk.red('(error)')
           : isNotMeasured(issue)
-            ? chalk.gray('(not measured)')
+            ? chalk.gray(`(not measured${issue.reason ? `: ${notMeasuredReason(issue.reason).label}` : ''})`)
             : chalk.yellow('(warning)');
 
         // Rule ID and name, and where the config moved it
         const overrideLabel = issue.override ? chalk.gray(` [priority: ${issue.override} · seomator.toml]`) : '';
-        console.log(`  ${chalk.gray(issue.ruleId)} ${issue.ruleName} ${typeLabel}${overrideLabel}`);
+        const advisoryLabel = issue.advisory && !isNotMeasured(issue) ? chalk.gray(' [advisory: not scored]') : '';
+        console.log(`  ${chalk.gray(issue.ruleId)} ${issue.ruleName} ${typeLabel}${advisoryLabel}${overrideLabel}`);
 
         // Status icon and message. Three states, not two: a check that took no
         // reading was drawn with the same yellow warning triangle as a real
@@ -452,13 +505,31 @@ export function renderTerminalReport(unsafeResult: AuditResult): void {
           : isNotMeasured(issue)
             ? chalk.gray('–')
             : chalk.yellow('⚠');
-        const pageCount = issue.pages.length > 1 ? ` (${issue.pages.length} pages)` : '';
-        console.log(`    ${icon} ${issue.ruleId}: ${issue.message}${chalk.gray(pageCount)}`);
+        const everywhere = isNotMeasured(issue) ? null : siteWideKind({ ruleId: issue.ruleId, affectedPages: issue.pageCount, measuredPages: issue.checkedPages });
+        const pageCount = issue.pageCount > 1 ? ` (${issue.pageCount} pages${issue.split ? `: ${issue.split.failed} failed, ${issue.split.warned} with a warning` : ''})${everywhere ? `, ${SITE_WIDE_LABEL[everywhere]}` : ''}` : '';
+        console.log(`    ${icon} ${issue.ruleId}: ${issue.message}${chalk.gray(`${pageCount}${wordingNote(issue.pageCount, issue.others)}`)}`);
 
         // Show affected pages
         if (issue.pages.length > 0) {
-          renderPagesList(issue.pages, 5, '      ');
+          const elsewhere = (issue.others ?? []).reduce((sum, wording) => sum + wording.pageCount, 0);
+          const own = issue.pageCount - elsewhere;
+          renderPagesList(issue.pages.slice(0, own), severalHosts, 5, '      ', own);
         }
+        // Each page with a message of its own keeps it: a line for each wording
+        for (const wording of issue.others ?? []) {
+          const named = wording.pages.slice(0, 5).map((page) => pageLabel(page, severalHosts));
+          const more = wording.pageCount > named.length && named.length > 0 ? ` (+${wording.pageCount - named.length} more)` : '';
+          console.log(chalk.gray(`      → ${named.length > 0 ? `${named.join(', ')}${more}: ` : ''}${wording.message}`));
+        }
+
+        // Which images: one line each, those of the first pages first
+        if (issue.images.size > 0) {
+          const names = [...issue.images];
+          console.log(chalk.gray('      Images:'));
+          for (const name of names.slice(0, NAMED_IMAGES)) console.log(chalk.gray(`        ${name}`));
+          if (names.length > NAMED_IMAGES) console.log(chalk.gray(`        ... +${names.length - NAMED_IMAGES} more`));
+        }
+        if (issue.advice) console.log(`      How to fix: ${issue.advice}`);
 
         // Show other details
         if (issue.details.length > 0 && issue.pages.length === 0) {
@@ -476,7 +547,7 @@ export function renderTerminalReport(unsafeResult: AuditResult): void {
     console.log(chalk.bold(`BROKEN EXTERNAL LINKS (${brokenExternal.targets.length + brokenExternal.moreTargets})`));
     for (const target of brokenExternal.targets) {
       console.log(`  ${chalk.yellow(target.reason)}  ${target.url}`);
-      renderPagesList(target.pages, target.pages.length);
+      renderPagesList(target.pages, severalHosts, target.pages.length);
       if (target.morePages > 0) console.log(chalk.gray(`      ... +${target.morePages} more`));
     }
     if (brokenExternal.moreTargets > 0) console.log(chalk.gray(`  ... +${brokenExternal.moreTargets} more`));
@@ -491,11 +562,15 @@ export function renderTerminalReport(unsafeResult: AuditResult): void {
     console.log(chalk.bold('CUSTOM CHECKS') + chalk.gray(' (not scored)'));
     for (const row of customSearchRows(custom)) {
       console.log(`  ${icon[row.outcome]} ${row.name}: ${chalk.gray(row.summary)}`);
-      renderPagesList(row.failingPages, 3);
+      renderPagesList(row.failingPages, severalHosts, 3);
     }
     for (const extraction of custom.extractions) {
       console.log(`  ${chalk.cyan('⇢')} ${extraction.name}: ${chalk.gray(`values from ${extraction.pages.length} page${extraction.pages.length === 1 ? '' : 's'}`)}`);
-      for (const page of extraction.pages.slice(0, 3)) console.log(chalk.gray(`      ${page.values.slice(0, 3).join(', ')}`));
+      for (const page of extraction.pages.slice(0, 3)) {
+        const more = page.values.length - 3;
+        console.log(chalk.gray(`      ${page.values.slice(0, 3).join(', ')}${more > 0 ? ` (+${more} more)` : ''}`));
+      }
+      if (extraction.pages.length > 3) console.log(chalk.gray(`      ... +${extraction.pages.length - 3} more pages; every value is in the JSON report`));
     }
     console.log();
   }
@@ -503,19 +578,12 @@ export function renderTerminalReport(unsafeResult: AuditResult): void {
   // A metric, not a finding: which pages the site's own links favour
   const linkSummary = result.extras?.linkScoreSummary as LinkScoreSummary | undefined;
   if (linkSummary && linkSummary.pages > 1) {
-    const path = (url: string) => {
-      try {
-        return new URL(url).pathname || '/';
-      } catch {
-        return url;
-      }
-    };
     console.log(chalk.bold('LINK SCORE') + chalk.gray(' (internal links, 0-100; changes no score)'));
     console.log(chalk.gray('  Best linked'));
-    for (const page of linkSummary.top) console.log(`    ${page.score.toFixed(1).padStart(5)}  ${path(page.url)}`);
+    for (const page of linkSummary.top) console.log(`    ${page.score.toFixed(1).padStart(5)}  ${pageLabel(page.url, severalHosts)}`);
     if (linkSummary.lowestIndexable.length > 0) {
       console.log(chalk.gray('  Weakest indexable pages'));
-      for (const page of linkSummary.lowestIndexable) console.log(`    ${page.score.toFixed(1).padStart(5)}  ${path(page.url)}`);
+      for (const page of linkSummary.lowestIndexable) console.log(`    ${page.score.toFixed(1).padStart(5)}  ${pageLabel(page.url, severalHosts)}`);
     }
     console.log();
   }
@@ -526,18 +594,23 @@ export function renderTerminalReport(unsafeResult: AuditResult): void {
     console.log();
   }
 
-  // Checks that only a browser render, or a crawl, can answer, counted once per rule
-  const needing = (reason: string) =>
-    new Set(result.categoryResults.flatMap((c) => c.results).filter((r) => r.reason === reason).map((r) => r.ruleId)).size;
-  const needsRender = needing('needs-render');
-  const needsCrawl = needing('needs-crawl');
-  if (needsRender > 0) {
-    console.log(chalk.gray(`${needsRender} check${needsRender === 1 ? '' : 's'} need a browser render: rerun with --render`));
+  // Why checks took no reading, each check counted once per reason. The checks
+  // themselves are listed under their categories above.
+  const groups = notMeasuredGroups(result);
+  if (groups.length > 0) {
+    console.log(chalk.bold('NOT MEASURED') + chalk.gray(' (no effect on the score)'));
+    for (const { label, action, checks } of groups) {
+      console.log(chalk.gray(`  ${label}: ${checks.length} check${checks.length === 1 ? '' : 's'}${action ? `; ${action}` : ''}`));
+    }
+    console.log();
   }
-  if (needsCrawl > 0) {
-    console.log(chalk.gray(`${needsCrawl} check${needsCrawl === 1 ? '' : 's'} need a crawl: rerun with --crawl`));
+
+  if (result.interrupted && result.interrupted.skippedRules.length > 0) {
+    const { skippedRules } = result.interrupted;
+    console.log(chalk.bold(`DID NOT RUN (${skippedRules.length})`) + chalk.gray(' (the crawl was interrupted)'));
+    for (const ruleId of skippedRules) console.log(`  ${chalk.gray(ruleId)} ${displayNameFor(ruleId)}`);
+    console.log();
   }
-  if (needsRender + needsCrawl > 0) console.log();
 
   // Summary footer. Carries the not-measured count too: without it the closing
   // line read "217 passed • 34 warnings • 24 failed" for a 332-rule audit, and
@@ -550,19 +623,21 @@ export function renderTerminalReport(unsafeResult: AuditResult): void {
     `${chalk.red(`${totalFailures} failed`)}` +
     (totalNotMeasured > 0
       ? ` ${chalk.gray('•')} ${chalk.gray(`${totalNotMeasured} not measured`)}`
-      : '')
+      : '') +
+    (totalAdvisoryStr ? ` ${chalk.gray('•')} ${chalk.gray(`advisory, not scored: ${advisoryStr('failed')}`)}` : '') +
+    (interrupted ? ` ${chalk.gray('•')} ${chalk.yellow(`interrupted, ${result.interrupted!.skippedRules.length} did not run`)}` : '')
   );
   console.log(renderSeparator(50));
   console.log();
 }
 
 /**
- * Extract domain from URL
+ * The site a URL is of: its host, and its port when it has one of its own
  */
 function extractDomain(url: string): string {
   try {
     const parsed = new URL(url.startsWith('http') ? url : `https://${url}`);
-    return parsed.hostname;
+    return parsed.host;
   } catch {
     return url;
   }

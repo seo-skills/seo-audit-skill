@@ -1,5 +1,11 @@
+import type { CheerioAPI } from 'cheerio';
+import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { isHidden, isOffScreen, styleValue } from './markup.js';
+import { quoted } from '../a11y/visible-text.js';
+import { CLOAK } from '../content/utils/text-extractor.js';
+import { agree, counted } from '../count.js';
 
 interface InterstitialIssue {
   /** Element description */
@@ -10,283 +16,171 @@ interface InterstitialIssue {
   evidence: string;
 }
 
+const POPUP_NAME = /popup|modal|overlay|lightbox|interstitial|newsletter|subscribe|exit-intent|welcome-mat|splash/i;
+
+/** Dialogs Google's guidance accepts, and page furniture that is fixed on purpose */
+const ACCEPTED_NAME = /cookie|consent|gdpr|privacy|age-verification|age-gate|login|auth|\bnav|navbar|header|\bmenu/i;
+
+/** Whether an inline style lays the element over at least half of the screen */
+function coversScreen(style: string): boolean {
+  const height = /^(\d+)(?:d|s|l)?(?:vh|%)$/.exec(styleValue(style, 'height') || styleValue(style, 'min-height'));
+  if (height) return parseInt(height[1], 10) > 50;
+  const zero = (name: string) => /^0(?:px)?$/.test(styleValue(style, name));
+  return zero('inset') || (zero('top') && zero('bottom'));
+}
+
+/** Utility classes (Tailwind, Bootstrap 5) that fix an element over the whole screen */
+function fixedByClass(className: string): boolean {
+  const names = new Set(className.split(/\s+/));
+  if (!names.has('fixed') && !names.has('position-fixed')) return false;
+  return names.has('inset-0') || (names.has('top-0') && (names.has('bottom-0') || names.has('h-screen') || names.has('h-full') || names.has('vh-100')));
+}
+
+/** Class names that libraries put on a dialog while it is open */
+const OPEN_STATE = /(?:^|\s)(?:show|shown|in|open|opened|is-open|is-active|is-visible|modal-open|modal--open|popup-open)(?:\s|$)/i;
+
+/** An inline script that opens a dialog as the page loads, the two within one short handler */
+const OPENS_ON_LOAD =
+  /(?:DOMContentLoaded|window\.onload|addEventListener\(\s*["']load["']|\)\.ready\(|\$\(\s*(?:function|\(\)\s*=>))[\s\S]{0,300}?\.?\b(?:showModal|showPopup|openPopup|openModal)\s*\(/;
+
+/** The attributes by which Alpine, Vue and Angular show an element while something is true */
+const SHOWN_WHILE = ['x-show', 'v-show', 'v-if', 'ng-show', 'data-ng-show', 'ng-if', 'data-ng-if'];
+
+/**
+ * Whether an element starts closed because its framework shows it on a
+ * condition that is false at first: `x-show="open"` under
+ * `x-data="{ open: false }"`. Where the first value is not in the HTML, a cloak
+ * on the element decides, since it is there to keep a closed window from
+ * flashing up. A cloak without a condition only waits for the script, and a
+ * first value of `true` opens the window with the page.
+ */
+function startsClosed($: CheerioAPI, el: Element): boolean {
+  const around = [el, ...$(el).parents().toArray()] as Element[];
+  return around.some((node, at) => {
+    const condition = SHOWN_WHILE.map((name) => node.attribs[name]).find((value) => value !== undefined);
+    if (condition === undefined) return false;
+    const [, not, name] = /^\s*(!?)\s*([\w$]+)\s*$/.exec(condition) ?? [];
+    const first = name ? firstValue($, around.slice(at), name) : undefined;
+    return first === undefined ? $(node).is(CLOAK) : first === (not === '!');
+  });
+}
+
+/** The value a component's state gives a name when the page opens, where the HTML says it; the nearest component decides */
+function firstValue($: CheerioAPI, around: Element[], name: string): boolean | undefined {
+  const own = name.replace(/\$/g, '\\$&');
+  const starts = new RegExp(`(?<![\\w$.])["']?${own}["']?\\s*:\\s*(true|false|!0|!1)(?![\\w$])`);
+  const opened = new RegExp(`(?<![\\w$])${own}\\s*=\\s*(?:true|!0)(?![\\w$])`);
+  for (const { attribs } of around) {
+    if (opened.test(attribs['x-init'] ?? attribs['ng-init'] ?? attribs['data-ng-init'] ?? '')) return true;
+    const state = attribs['x-data'];
+    if (state === undefined) continue;
+    // `x-data="promo()"` or `x-data="promo"`: the state is in the script that defines it
+    const component = /^\s*([\w$]+)\s*(?:\(|$)/.exec(state)?.[1];
+    const texts = component
+      ? $('script:not([src])').toArray().map((script) => $(script).text()).filter((code) => code.includes(component)).map((code) => code.slice(code.indexOf(component)))
+      : [state];
+    for (const text of texts) {
+      const value = starts.exec(text)?.[1];
+      if (value) return value === 'true' || value === '!0';
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The overlays a page opens with. `rendered$` is the page after its scripts
+ * ran, when `$` is its source: a window that is closed there does not cover
+ * the page, whatever the source leaves open for a script to close.
+ */
+function overlaysIn($: CheerioAPI, isSource: boolean, rendered$?: CheerioAPI): { covering: InterstitialIssue[]; named: InterstitialIssue[] } {
+  const covering: InterstitialIssue[] = [];
+  const named: InterstitialIssue[] = [];
+
+  $('[style*="fixed" i], [class*="fixed"], dialog[open], [aria-modal="true"], [class*="modal" i], [class*="popup" i], [class*="splash" i]').each((_, node) => {
+    const el = node as Element;
+    const { style = '', class: className = '', id = '' } = el.attribs;
+    const names = `${className} ${id}`;
+    if (ACCEPTED_NAME.test(names) || isHidden($, el) || isOffScreen($, el)) return;
+    if (isSource && startsClosed($, el)) return;
+    const drawn = rendered$ && id ? rendered$(`[id="${quoted(id)}"]`).get(0) : undefined;
+    if (rendered$ && drawn && isHidden(rendered$, drawn)) return;
+
+    const fixed = styleValue(style, 'position').startsWith('fixed');
+    const covers = fixed ? coversScreen(style) || fixedByClass(`fixed ${className}`) : fixedByClass(className);
+    const element = id ? `${el.name}#${id}` : className ? `${el.name}.${className.trim().split(/\s+/)[0]}` : el.name;
+    // An empty layer (a backdrop image, a progress bar's track) hides nothing
+    const empty = $(el).text().trim() === '' && $(el).find('img, form, iframe, video').length === 0;
+    if (covers) {
+      if (!empty) covering.push({ element, type: 'Full-screen fixed element', evidence: (fixed ? style : className).slice(0, 120) });
+    } else if (fixed && POPUP_NAME.test(names)) {
+      named.push({ element, type: 'Popup/Modal overlay', evidence: `position: fixed on "${names.trim().slice(0, 80)}"` });
+    } else if (!empty && el.name === 'dialog') {
+      named.push({ element, type: 'Popup/Modal overlay', evidence: '<dialog open>' });
+    } else if (!empty && /(?:^|\s)(?:modal|popup|splash)(?:\s|$)/i.test(className) && OPEN_STATE.test(className)) {
+      named.push({ element, type: 'Popup/Modal overlay', evidence: `open state in class="${className.slice(0, 80)}"` });
+    }
+  });
+
+  $('script:not([src])').each((_, el) => {
+    // Data, not code: JSON, and a framework's payload that quotes the article's text
+    if (/json|template|text\/plain/i.test(el.attribs['type'] ?? '') || /^\s*(?:self|window)\.__\w+/.test($(el).text())) return;
+    const opens = OPENS_ON_LOAD.exec($(el).text());
+    if (opens) named.push({ element: 'script', type: 'On-load popup', evidence: opens[0].replace(/\s+/g, ' ').slice(-100) });
+  });
+  return { covering, named };
+}
+
 /**
  * Rule: Intrusive Interstitials
  *
- * Detects potentially intrusive mobile interstitials that violate
- * Google's guidelines and degrade user experience.
+ * Finds overlays that cover the page when it opens (Google Search Central,
+ * "Avoid intrusive interstitials and dialogs"). Cookie consent, age checks
+ * and logins are accepted there and are not flagged.
  *
- * Google penalizes pages with intrusive interstitials since Jan 2017.
- * This includes popups that:
- * - Cover the main content immediately on page load
- * - Appear as standalone interstitials before main content
- * - Use layouts where above-the-fold portion appears like an interstitial
- *
- * Acceptable interstitials (not flagged):
- * - Age verification
- * - Cookie consent (compact banner style)
- * - Login dialogs for gated content
- *
- * Detection is heuristic-based since we can't execute JavaScript.
+ * Only what is on the screen by itself counts. An element that its inline
+ * style or utility classes fix over the screen fails; a popup that is fixed or
+ * open in the markup, or that an inline script opens as the page loads, warns.
+ * A window whose framework state starts closed is not open, cloaked or not.
+ * With a render, the page after its scripts ran is read as well, so a popup
+ * that a script inserted is seen, and one that a script closed is not. "Exit intent" and `mouseout` handlers are not
+ * evidence: most analytics and widget bundles have them, and a phone has no
+ * mouse to leave with.
  */
 export const interstitialsRule = defineRule({
   id: 'mobile-interstitials',
   name: 'Intrusive Interstitials',
-  description: 'Detects potentially intrusive mobile popups and overlays',
+  description: 'Finds overlays that cover the page when it opens on a phone',
   category: 'mobile',
   weight: 10,
   run: (context: AuditContext) => {
-    const { $ } = context;
-
-    const issues: InterstitialIssue[] = [];
-
-    // Common popup/modal class patterns
-    const popupPatterns = [
-      /popup/i,
-      /modal/i,
-      /overlay/i,
-      /lightbox/i,
-      /interstitial/i,
-      /newsletter/i,
-      /subscribe/i,
-      /exit-intent/i,
-      /welcome-mat/i,
-      /splash/i,
+    // The phone's own render when there is one, the desktop render otherwise
+    const rendered$ = context.mobile$ ?? context.rendered$;
+    const source = overlaysIn(context.$, true, rendered$);
+    const rendered = rendered$ ? overlaysIn(rendered$, false) : { covering: [], named: [] };
+    const merge = (a: InterstitialIssue[], b: InterstitialIssue[]) => [
+      ...a,
+      ...b.filter((issue) => issue.type !== 'On-load popup' && !a.some((known) => known.element === issue.element)),
     ];
+    const covering = merge(source.covering, rendered.covering);
+    const named = merge(source.named, rendered.named);
 
-    // Acceptable patterns (should not be flagged)
-    const acceptablePatterns = [
-      /cookie/i,
-      /consent/i,
-      /gdpr/i,
-      /privacy/i,
-      /age-verification/i,
-      /age-gate/i,
-      /login/i,
-      /auth/i,
-    ];
-
-    // Check for elements with popup/modal classes or IDs
-    $('[class], [id]').each((_, el) => {
-      const $el = $(el);
-      const className = ($el.attr('class') || '').toLowerCase();
-      const id = ($el.attr('id') || '').toLowerCase();
-      const combined = `${className} ${id}`;
-
-      // Skip if it's an acceptable type
-      if (acceptablePatterns.some((pattern) => pattern.test(combined))) {
-        return;
-      }
-
-      // Check for popup patterns
-      const isPopup = popupPatterns.some((pattern) => pattern.test(combined));
-
-      if (isPopup) {
-        const style = $el.attr('style') || '';
-
-        // Check if it's styled to cover content
-        const isFullScreen =
-          style.includes('position: fixed') ||
-          style.includes('position:fixed') ||
-          className.includes('fixed') ||
-          className.includes('fullscreen') ||
-          className.includes('full-screen');
-
-        const isOverlay =
-          style.includes('z-index') ||
-          className.includes('overlay') ||
-          className.includes('backdrop');
-
-        if (isFullScreen || isOverlay) {
-          const tag = el.tagName?.toLowerCase() || 'element';
-          const matchedPattern = popupPatterns.find((p) => p.test(combined));
-
-          issues.push({
-            element: id ? `${tag}#${id}` : `${tag}.${className.split(' ')[0]}`,
-            type: 'Popup/Modal overlay',
-            evidence: matchedPattern?.source || 'popup-like styling',
-          });
-        }
-      }
-    });
-
-    // Check for newsletter/subscription popups specifically
-    $('form').each((_, el) => {
-      const $el = $(el);
-      const action = ($el.attr('action') || '').toLowerCase();
-      const className = ($el.attr('class') || '').toLowerCase();
-      const text = $el.text().toLowerCase();
-
-      const isNewsletter =
-        action.includes('subscribe') ||
-        action.includes('newsletter') ||
-        action.includes('mailchimp') ||
-        action.includes('convertkit') ||
-        className.includes('subscribe') ||
-        className.includes('newsletter');
-
-      if (isNewsletter) {
-        // Check if parent is a modal/overlay
-        const $parent = $el.closest('[class*="modal"], [class*="popup"], [class*="overlay"]');
-        if ($parent.length > 0) {
-          issues.push({
-            element: 'Newsletter signup form',
-            type: 'Newsletter popup',
-            evidence: 'Form inside modal/overlay container',
-          });
-        }
-      }
-
-      // Check for email opt-in patterns
-      const hasEmailInput = $el.find('input[type="email"]').length > 0;
-      const hasSubscribeButton =
-        text.includes('subscribe') ||
-        text.includes('sign up') ||
-        text.includes('get updates');
-
-      if (hasEmailInput && hasSubscribeButton) {
-        const parentStyle = $el.parent().attr('style') || '';
-        if (parentStyle.includes('position: fixed') || parentStyle.includes('z-index: 9')) {
-          issues.push({
-            element: 'Email signup form',
-            type: 'Fixed position opt-in',
-            evidence: 'Fixed position email signup may be intrusive',
-          });
-        }
-      }
-    });
-
-    // Check for exit-intent or on-load popup scripts
-    $('script').each((_, el) => {
-      const content = $(el).html() || '';
-
-      // Look for exit intent detection
-      if (
-        content.includes('exitIntent') ||
-        content.includes('exit-intent') ||
-        content.includes('mouseout') && content.includes('document')
-      ) {
-        issues.push({
-          element: 'script',
-          type: 'Exit-intent popup',
-          evidence: 'Exit-intent script detected',
-        });
-      }
-
-      // Look for immediate popup display
-      if (
-        (content.includes('showModal') || content.includes('showPopup')) &&
-        (content.includes('DOMContentLoaded') ||
-          content.includes('$(document).ready') ||
-          content.includes('window.onload'))
-      ) {
-        issues.push({
-          element: 'script',
-          type: 'On-load popup',
-          evidence: 'Script shows popup on page load',
-        });
-      }
-    });
-
-    // Check for large fixed position elements at top
-    $('[style*="position: fixed"], [style*="position:fixed"]').each((_, el) => {
-      const $el = $(el);
-      const style = $el.attr('style') || '';
-      const className = ($el.attr('class') || '').toLowerCase();
-
-      // Skip navigation elements
-      if (
-        className.includes('nav') ||
-        className.includes('header') ||
-        className.includes('cookie') ||
-        className.includes('consent')
-      ) {
-        return;
-      }
-
-      // Check if it's positioned at top and takes significant space
-      const isAtTop =
-        style.includes('top: 0') ||
-        style.includes('top:0') ||
-        !style.includes('bottom');
-
-      const heightMatch = style.match(/height\s*:\s*(\d+)(vh|%|px)?/i);
-
-      if (isAtTop && heightMatch) {
-        const height = parseInt(heightMatch[1], 10);
-        const unit = heightMatch[2]?.toLowerCase();
-
-        // Large fixed elements covering viewport
-        if ((unit === 'vh' && height > 50) || (unit === '%' && height > 50)) {
-          const tag = el.tagName?.toLowerCase() || 'element';
-          issues.push({
-            element: tag,
-            type: 'Full-screen fixed element',
-            evidence: `Fixed element covers ${height}${unit} of viewport`,
-          });
-        }
-      }
-    });
-
-    // Check for splash screens
-    $('[class*="splash"], [id*="splash"]').each((_, el) => {
-      const $el = $(el);
-      const style = $el.attr('style') || '';
-
-      if (
-        style.includes('position: fixed') ||
-        style.includes('position: absolute') ||
-        style.includes('z-index')
-      ) {
-        const id = $el.attr('id') || '';
-        const className = $el.attr('class') || '';
-
-        issues.push({
-          element: id ? `#${id}` : `.${className.split(' ')[0]}`,
-          type: 'Splash screen',
-          evidence: 'Splash screen may delay content access',
-        });
-      }
-    });
-
-    // Evaluate results
+    const issues = [...covering, ...named];
     if (issues.length === 0) {
-      return pass(
-        'mobile-interstitials',
-        'No intrusive interstitials detected',
-        { note: 'Static analysis - JavaScript-triggered popups may not be detected' }
-      );
+      return pass('mobile-interstitials', 'No overlay covers the page when it opens', {
+        rendered: rendered$ !== undefined,
+        ...(!rendered$ && { note: 'Read from the HTML only; rerun with --render to see popups that scripts insert' }),
+      });
     }
 
-    // Exit-intent and on-load popups are most problematic
-    const criticalTypes = ['Exit-intent popup', 'On-load popup', 'Full-screen fixed element'];
-    const criticalCount = issues.filter((i) => criticalTypes.includes(i.type)).length;
-
-    if (criticalCount > 0) {
-      return fail(
-        'mobile-interstitials',
-        `Found ${issues.length} potentially intrusive interstitial(s)`,
-        {
-          issues: issues.slice(0, 10),
-          totalIssues: issues.length,
-          criticalCount,
-          recommendation:
-            'Remove popups that cover main content on mobile. Use compact banners instead.',
-          googleGuideline:
-            'https://developers.google.com/search/docs/appearance/avoid-intrusive-interstitials',
-        }
-      );
-    }
-
-    return warn(
-      'mobile-interstitials',
-      `Found ${issues.length} potential interstitial issue(s)`,
-      {
-        issues: issues.slice(0, 10),
-        totalIssues: issues.length,
-        recommendation:
-          'Review detected popups to ensure they don\'t cover main content on mobile',
-      }
-    );
+    const details = {
+      issues: issues.slice(0, 10),
+      totalIssues: issues.length,
+      criticalCount: covering.length,
+      recommendation: 'Do not cover the main content when a page opens on a phone; use a compact banner instead.',
+      googleGuideline: 'https://developers.google.com/search/docs/appearance/avoid-intrusive-interstitials',
+    };
+    return covering.length > 0
+      ? fail('mobile-interstitials', `${counted(covering.length, 'fixed element')} ${agree(covering.length, 'covers', 'cover')} the screen when the page opens`, details)
+      : warn('mobile-interstitials', `${counted(named.length, 'popup')} ${agree(named.length, 'is', 'are')} open when the page opens`, details);
   },
 });

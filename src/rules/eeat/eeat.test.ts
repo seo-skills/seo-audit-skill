@@ -18,7 +18,7 @@ import { privacyPolicyRule } from './privacy-policy.js';
 import { termsOfServiceRule } from './terms-of-service.js';
 import { trustSignalsRule } from './trust-signals.js';
 import { ymylDetectionRule, detectYMYL } from './ymyl-detection.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 
 // Helper to create test context
 function createContext(html: string, url = 'https://example.com'): AuditContext {
@@ -136,9 +136,16 @@ describe('E-E-A-T Rules', () => {
       expect(result.status).toBe('pass');
     });
 
+    it('does not ask a product or listing page for a byline', async () => {
+      for (const url of ['https://example.com/pricing', 'https://example.com/blog/tag/seo']) {
+        const result = await authorBylineRule.run(createContext('<html><body><main>Plans</main></body></html>', url));
+        expect(result.status).toBe('not-measured');
+      }
+    });
+
     it('should warn when no author found', async () => {
       const html = `<html><body><article>Content without author</article></body></html>`;
-      const result = await authorBylineRule.run(createContext(html));
+      const result = await authorBylineRule.run(createContext(html, 'https://example.com/blog/post'));
       expect(result.status).toBe('warn');
     });
   });
@@ -177,7 +184,7 @@ describe('E-E-A-T Rules', () => {
         <html><head><meta name="author" content="Someone"></head>
         <body>Content</body></html>
       `;
-      const result = await authorExpertiseRule.run(createContext(html));
+      const result = await authorExpertiseRule.run(createContext(html, 'https://example.com/blog/a-post'));
       expect(result.status).toBe('warn');
     });
   });
@@ -228,6 +235,12 @@ describe('E-E-A-T Rules', () => {
       expect(result.status).toBe('pass');
     });
 
+    it('names the footer as the place of a link in <div id="footer">', async () => {
+      const html = `<html><body><main>Shop</main><div id="footer"><a href="/contact">Contact Us</a></div></body></html>`;
+      const result = await contactPageRule.run(createContext(html));
+      expect(JSON.stringify(result.details)).toContain('"location":"footer"');
+    });
+
     it('should warn when no contact found', async () => {
       const html = `<html><body><main>No contact info</main></body></html>`;
       const result = await contactPageRule.run(createContext(html));
@@ -259,9 +272,16 @@ describe('E-E-A-T Rules', () => {
       expect(result.status).toBe('pass');
     });
 
+    it('does not ask a product or listing page for a date', async () => {
+      for (const url of ['https://example.com/pricing', 'https://example.com/blog', 'https://example.com/blog/category/seo']) {
+        const result = await contentDatesRule.run(createContext('<html><body><main>Plans</main></body></html>', url));
+        expect(result.status).toBe('not-measured');
+      }
+    });
+
     it('should warn when no dates found', async () => {
       const html = `<html><body><article>Content without dates</article></body></html>`;
-      const result = await contentDatesRule.run(createContext(html));
+      const result = await contentDatesRule.run(createContext(html, 'https://example.com/blog/post'));
       expect(result.status).toBe('warn');
     });
   });
@@ -294,7 +314,7 @@ describe('E-E-A-T Rules', () => {
 
     it('should warn for YMYL content without disclaimer', async () => {
       const html = `
-        <html><body>
+        <html><head><title>Living with diabetes</title></head><body>
           <article>
             Comprehensive guide to symptoms and treatment for diabetes.
             Managing your blood pressure and medication dosage.
@@ -377,6 +397,84 @@ describe('E-E-A-T Rules', () => {
       const html = `<html><body><main>Blog post content</main></body></html>`;
       const result = await physicalAddressRule.run(createContext(html));
       expect(result.status).toBe('pass');
+    });
+
+    it('finds UK and US street addresses written in the footer', async () => {
+      for (const address of ['123 High Street, London, SW1A 1AA', '350 Fifth Avenue, New York, NY 10118']) {
+        const html = `<html><body><main>Shop</main><footer>Visit us: ${address}</footer></body></html>`;
+        const result = await physicalAddressRule.run(createContext(html));
+        expect(result.details?.hasAddress).toBe(true);
+        expect(JSON.stringify(result.details)).toContain(address.slice(0, 20));
+      }
+    });
+
+    it('finds an address whose street word ends in a period', async () => {
+      for (const address of ['8484 Wilshire Blvd., Beverly Hills, CA 90211', '123 Main St., Springfield, IL 62701']) {
+        const html = `<html><body><main>Shop</main><footer>Visit us: ${address}</footer></body></html>`;
+        const result = await physicalAddressRule.run(createContext(html));
+        expect(result.details?.hasAddress).toBe(true);
+        expect(JSON.stringify(result.details)).toContain(address.slice(0, 20));
+      }
+    });
+
+    it('finds parkway, broadway, highway and gateway addresses', async () => {
+      for (const address of [
+        '1600 Amphitheatre Parkway, Mountain View, CA 94043',
+        '1585 Broadway, New York, NY 10036',
+        '1000 Highway 55, Eagan, MN 55121',
+        '1 Gateway Center, Newark, NJ 07102',
+      ]) {
+        const html = `<html><body><main>Shop</main><footer>© 2026 Acme Inc. ${address}. Privacy Terms</footer></body></html>`;
+        const result = await physicalAddressRule.run(createContext(html));
+        expect(result.details?.hasAddress, address).toBe(true);
+        expect(JSON.stringify(result.details), address).toContain(address.slice(0, 16));
+      }
+    });
+
+    it('does not read "way" inside a word as a street', async () => {
+      const html = `<html><body><main>Shop</main><footer>Open 7 days a week, always 5 minutes away from the station</footer></body></html>`;
+      const result = await physicalAddressRule.run(createContext(html));
+      expect(result.details?.hasAddress).toBe(false);
+    });
+
+    it('finds an address whose parts are split across lines', async () => {
+      const html = `<html><body><footer>
+          Visit us: 123 High Street,
+              London,
+              SW1A 1AA
+        </footer></body></html>`;
+      const result = await physicalAddressRule.run(createContext(html));
+      expect(result.details?.hasAddress).toBe(true);
+    });
+
+    it('does not read "st" inside a word as a street', async () => {
+      const html = `<html><body><footer>
+          Terms of Service Product Collections ©Shop 2026
+          Facebook   Twitter   Pinterest   Instagram
+        </footer></body></html>`;
+      const result = await physicalAddressRule.run(createContext(html));
+      expect(result.details?.hasAddress).toBe(false);
+    });
+
+    it('stays fast on long footers full of numbers, words and spaces', async () => {
+      // Each shape made the old patterns try every way to split the text at
+      // every number: seconds on these, minutes on real shop footers.
+      const footers = {
+        words: Array.from({ length: 20 }, (_, i) => `${i} ` + 'word '.repeat(150)).join(''),
+        spaces: Array.from({ length: 20 }, (_, i) => `${i} a,` + ' '.repeat(3000)).join(''),
+        indented: Array.from({ length: 20 }, (_, i) => `${i} word\n` + '\n            '.repeat(300) + 'word,').join(''),
+        numbers: '1 '.repeat(50_000),
+        suffixes: '1 st '.repeat(20_000),
+        digits: '1'.repeat(100_000) + ' x',
+      };
+      // Each shape takes well under 300 ms on an idle machine; the bound leaves
+      // room for a loaded one and still catches the old minutes-long search
+      for (const [shape, footer] of Object.entries(footers)) {
+        const html = `<html><body><main>Shop</main><footer>${footer}</footer></body></html>`;
+        const started = performance.now();
+        await physicalAddressRule.run(createContext(html));
+        expect(performance.now() - started, shape).toBeLessThan(3000);
+      }
     });
   });
 
@@ -467,7 +565,7 @@ describe('E-E-A-T Rules', () => {
   describe('eeat-ymyl-detection', () => {
     it('should detect health/medical content', async () => {
       const html = `
-        <html><body>
+        <html><head><title>Diabetes symptoms and treatment</title></head><body>
           <article>
             Guide to symptoms and treatment for diabetes.
             Managing your medication dosage and blood pressure.
@@ -483,7 +581,7 @@ describe('E-E-A-T Rules', () => {
 
     it('should detect financial content', async () => {
       const html = `
-        <html><body>
+        <html><head><title>Retirement planning guide</title></head><body>
           <article>
             Investment strategies for your 401k and retirement planning.
             Understanding mutual funds and portfolio diversification.
@@ -510,6 +608,17 @@ describe('E-E-A-T Rules', () => {
   });
 
   describe('detectYMYL utility', () => {
+    it('needs the topic in the title, description or H1: a product page may mention it in passing', () => {
+      const words = 'Insurance, loans, mortgages and taxes teams use our widget. '.repeat(5);
+      const $ = cheerio.load(`<html><head><title>Website popup builder</title></head><body><main><h1>Popup builder</h1>${words}</main></body></html>`);
+      expect(detectYMYL($).isYMYL).toBe(false);
+    });
+
+    it('does not count everyday words of a business site', () => {
+      const $ = cheerio.load(`<html><head><title>Privacy policy and contract support</title></head><body><main>${'policy support contract settings credit safety government '.repeat(10)}</main></body></html>`);
+      expect(detectYMYL($).categories).toEqual([]);
+    });
+
     it('should return correct structure', () => {
       const html = `<html><body><p>Regular content</p></body></html>`;
       const $ = cheerio.load(html);
@@ -523,7 +632,7 @@ describe('E-E-A-T Rules', () => {
 
     it('should detect multiple categories', () => {
       const html = `
-        <html><body>
+        <html><head><title>Retirement planning with an attorney</title></head><body>
           <article>
             Financial advice on investment and retirement planning.
             Managing your 401k, mutual fund, and portfolio.

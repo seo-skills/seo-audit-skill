@@ -31,6 +31,29 @@ export function findOgTag($: CheerioAPI, key: string): OgTag | null {
   return null;
 }
 
+/**
+ * Whether a tag's value is a full http(s) URL, the only form every share
+ * preview takes as it is. The URL parser also takes `https:card.png` and
+ * `https:/card.png`, which a reader resolves against the page or drops.
+ */
+export function isFullHttpUrl(value: string): boolean {
+  return /^https?:\/\/[^/]/i.test(value) && URL.canParse(value);
+}
+
+/**
+ * Whether the document declares any `og:*` tag, by either attribute. A page
+ * without one has made one choice, not four mistakes: social-og-title reports
+ * the missing block, and the other Open Graph rules have nothing to judge.
+ */
+export function hasOpenGraphTags($: CheerioAPI): boolean {
+  return $('meta')
+    .toArray()
+    .some((element) => /^og:/i.test(($(element).attr('property') || $(element).attr('name') || '').trim()));
+}
+
+/** The not-applicable message of an Open Graph rule on a page with no Open Graph tags */
+export const NO_OPEN_GRAPH_TAGS = 'No Open Graph tags in <head>; social-og-title reports the missing block';
+
 /** Message for a tag that is present but declared with `name=` */
 export function nameAttributeMessage(label: string, key: string): string {
   return `${label} is present but declared as <meta name="${key}">; the Open Graph protocol specifies <meta property="${key}">`;

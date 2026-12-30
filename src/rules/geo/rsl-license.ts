@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { looksLikeHtml, probeOnce } from './probe.js';
+import { robotsTxtUrlOf } from '../../crawler/robots.js';
 
 function licenseUrls(robots: string, pageUrl: string): string[] {
   const urls: string[] = [];
@@ -24,7 +25,7 @@ function looksLikeLicense(body: string): boolean {
 /**
  * Rule: robots.txt License target
  *
- * Absence of a License line is fine. A line whose target does not resolve,
+ * Absence of a License line, or of robots.txt, is fine. A line whose target does not resolve,
  * or resolves to HTML, is a broken declaration.
  */
 export const rslLicenseRule = defineRule({
@@ -34,18 +35,20 @@ export const rslLicenseRule = defineRule({
   category: 'geo',
   weight: 4,
   run: async (context: AuditContext) => {
-    if (context.robotsTxtContent === undefined) {
+    const absent = context.robotsTxtStatus === 'absent';
+    const content = absent ? '' : context.robotsTxtContent;
+    if (content === undefined) {
       return notMeasured(
         'geo-rsl-license',
-        'robots.txt was not fetched, so a License directive cannot be checked',
+        'robots.txt could not be read, so a License directive cannot be checked',
         undefined,
         'could-not-verify'
       );
     }
 
-    const urls = licenseUrls(context.robotsTxtContent, context.url);
+    const urls = licenseUrls(content, robotsTxtUrlOf(context));
     if (urls.length === 0) {
-      return pass('geo-rsl-license', 'robots.txt has no License directive', { urls: [] });
+      return pass('geo-rsl-license', absent ? 'The site has no robots.txt, so no License directive' : 'robots.txt has no License directive', { urls: [] });
     }
 
     const broken: string[] = [];

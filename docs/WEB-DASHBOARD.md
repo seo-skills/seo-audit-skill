@@ -11,7 +11,7 @@ This page has two parts: four tasks, then the [Reference](#reference) for every
 
 ## Prerequisites
 
-- SEOmator 8.1.1 on Node.js 20.18.1 or later: `npm install -g @seomator/seo-audit`.
+- SEOmator 9.0.0 on Node.js 20.18.1 or later: `npm install -g @seomator/seo-audit`.
   In a source checkout, run `node dist/cli.js serve` instead of `seomator serve`.
 - Stored audits to look at. `seomator audit <url>` stores each audit by default
   (`--no-save` skips it), and the dashboard can run audits itself.
@@ -39,9 +39,15 @@ This page has two parts: four tasks, then the [Reference](#reference) for every
 2. Keep the terminal open while you use the dashboard. Press Ctrl-C to stop it.
    Stopping cancels any audit in progress and deletes `serve.json`.
 
-**Verification.** The **History** view lists your stored audits, newest first,
-under a strip of the sites you have audited. With no audits it says "No audits
-yet" and shows the command to run one. From a shell, the page answers without a
+**Verification.** The **History** view lists your stored audits, newest first. **Site** keeps the
+audits of one site and draws its score over time. The count beside the title
+says how many of the stored audits are listed; **Show 50 older** adds more. A crawl that was stopped,
+failed or killed is listed as "Interrupted", with the pages it had, and its report
+says beside the score which checks did not run; one that is
+going on is listed as "Running", with a page count that keeps up. With no audits it says "No audits yet",
+with a button to run the first one and the command that does the same. A crawl
+stopped before its first page has a dash for a score; its report says that no
+pages were audited, and offers **Resume** and **Run again**. From a shell, the page answers without a
 token:
 
 ```bash
@@ -53,23 +59,76 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:7360/
 
 1. Click **New audit** in the toolbar, or open `http://127.0.0.1:7360/run`.
 2. Type the URL. The form adds `https://` when you leave out the scheme.
-3. Pick the options. The form remembers them for the next audit.
-   - **Core Web Vitals and the rendered page** opens each page in a real
-     browser for Core Web Vitals, accessibility (axe-core), unused code and
-     image sizing. It is off by default in this form, as it is in `seomator
-     audit`, and adds 5 to 15 seconds a page. Without it, the audit page says
-     how many checks a render would add and links to a rerun with rendering on.
-     Ticked, it offers **Mobile parity** and **Simulate interaction**.
-   - **Crawl linked pages** audits pages linked from the start URL as well.
-     Ticked, it offers "Pages, at most" (1 to 1,000), "Pages at once" (1 to 20,
-     at most 2 per host), a time limit and ignoring the site's crawl-delay.
-   - **Categories** and **More settings** (staging, checking external links
-     again, saving to history, page timeout) are closed rows that show their
-     current values; click one to change them. The right column lists every
-     choice and the same run as a `seomator audit` command.
-4. Click **Run audit**. A crawl shows pages being discovered, then each page as
-   it is scored. **Cancel** stops the run.
-5. When the run finishes, the dashboard opens the stored audit.
+3. Choose what to audit. **Whole site** is the default: up to 10,000 pages of the
+   site, from links and the sitemap, starting at the address you typed. The text
+   beside it follows the settings. **This page only** audits that one URL. The
+   10,000 is this form's own default; the HTTP API, the command line and MCP keep
+   theirs.
+4. Pick the options. The form remembers what you change for the next audit, but not
+   what **Run again** or another link filled in, and not the hosts, which are of one site.
+   - They are all under **More settings**. It starts closed and names what you changed, but for the browser
+     render and its tests, which are named at their own option. What would
+     do nothing is not shown.
+     - **Core Web Vitals and the rendered page** opens each page in a real
+       browser for Core Web Vitals, accessibility (axe-core), unused code and
+       image sizing. It is off by default in this form, as it is in `seomator
+       audit`, and adds 5 to 15 seconds a page. Ticked, it says what that comes to for
+       the pages of this crawl. Without it, the audit page says
+       how many checks a render would add and links to a rerun with rendering on.
+       With it on, **Mobile parity**, **Simulate interaction** and, for a crawl, the
+       phone layout of each page are offered under it (all off).
+     - **Crawl**, for the whole site: **Include subdomains** (off), which crawls every
+       other host of the domain too, "Pages, at most" (1 to 10,000), "Pages at
+       once" (1 to 20, at most 2 per host), a time limit for the pages (six hours
+       when empty, a day at most), whether the URLs in the sitemap are checked (on), whether
+       pages only the sitemap lists are audited (on; it needs the first, as in the
+       CLI), ignoring the site's crawl-delay, other hosts to crawl, hosts to
+       leave out and a page limit per host.
+     - **Categories**.
+     - **Other**: staging, checking external links again, saving to history, page
+       timeout.
+
+   **⋯**, at the right of the toolbar, shows the project settings the run reads and the same run as a `seomator audit` command.
+5. Click **Run audit**. A crawl shows pages being discovered, then each page as
+   it is scored. You can leave the screen: the bar at the top counts the run on
+   every other one (**Running 23 / 60**) and leads back to it. **Stop** ends the run. The pages scored until then are kept as an
+   interrupted audit, and **Open what was audited** opens it. **Resume** there, or on
+   the audit's page, goes on with the crawl without fetching its pages again.
+6. When the run finishes, the dashboard opens the stored audit. **Run again** on
+   that page opens the form with the options that audit was run with: a one-page
+   audit stays one page. When the page limit stopped the crawl, the page says how many
+   more were found, and **Crawl up to 10,000 pages** opens the form with that limit.
+
+### Use a project's settings
+
+Runs started in the dashboard read the `seomator.toml` the CLI would read in the
+same folder: rule filters, `[rules.override]`, `[rule_options]`,
+`[external_links]`, `[[custom.*]]` and `[crawler]`. To name another file, start
+with `seomator serve --config <file>`. The file is read at the start of every
+run, so an edit needs no restart.
+
+- **Project settings**, under **⋯** in the toolbar, names the file and what it
+  sets. A file in use is named under the address too. What the form shows comes first: a page limit, a timeout or the hosts of
+  a crawl in the file are for runs that do not say their own (`serve --audit`,
+  `POST /api/runs`).
+- A file that cannot be read or has a mistake in it refuses the run and says
+  why there. With `--config`, `serve` does not start.
+- The audit page names the file under the site's name, and what it set under
+  **Where the numbers come from**. The audit keeps the names of the settings
+  and a fingerprint of each value, not the values.
+- **Run again** says when the audit used a setting this run will not apply.
+- A fix that `[rules.override]` moved says **Moved up by config** or **Moved
+  down by config**. What it hides is listed under the queue, in **Ignored by
+  config**, and still counts in the score.
+
+A file cannot loosen what protects the server: no key sets the
+[private-address policy](./configuration.md), and the limits of a run (10,000
+pages, 20 at once, 120 seconds a page, one day) hold for what a file says too.
+
+A run that fails says why above the form. A run with **Save to history** off, or
+one that could not be stored, says so there too, with its score, **Export HTML**
+and **Save to history** (**Retry save** after a failed save). Its result is held
+for 15 minutes, or until the next run.
 
 To start an audit as the server comes up, give `serve` the URL. The banner then
 prints the address to follow the run at, `http://127.0.0.1:7360/run`:
@@ -78,31 +137,244 @@ prints the address to follow the run at, `http://127.0.0.1:7360/run`:
 seomator serve --audit https://example.com
 ```
 
-**Verification.** The audit page's subtitle lists the date, the number of
-categories, the source `dashboard` and the engine version. The audit also shows
+**Verification.** The audit page's subtitle lists the date, the pages, the
+engine version and the number of checks. The audit also shows
 up in **History** and in `seomator compare <domain>`.
+
+## Find a check in a report
+
+- **Find a check**, over the fix queue and over **All checks**, looks through
+  each check's name, id and message.
+- The tabs over **All checks** count checks, not page results: **Fails**,
+  **Warnings**, **Passes**, **Advisory** and **Not measured**. The numbers beside
+  the score lead to them. In a crawl, one sentence under the tabs adds up the
+  pages: "8 checks fail and 20 warn, 147 times in total across 6 pages." It counts
+  the same checks as the tabs, so it follows a search too. Each category says its
+  own **Page by page**.
+- A fix whose message is about one page says **On one page:** in front of it.
+  Open the fix for its first pages, each with what was seen there; **All N pages,
+  with what we saw on each** opens the page list, and its CSV has the same column.
+- What a report shows is in its address (`fixes`, `category`, `find`, `open`,
+  `checks`, `reason`), so a link opens the same view and Back returns to the
+  place you left.
+- The links under the site's name lead to each section of the report, with the
+  keyboard focus, so **Tab** goes on from there.
+- `/` opens the form of a new audit with the cursor in its address, from any
+  screen. In a page's panel it opens the search of the source instead.
+- The first report scored by a newer scoring model than the audit before it says
+  so above the score. **Got it** puts the note away until the next model.
+
+## Browse the pages of an audit
+
+1. Open an audit and click **Pages** in the bar over it, beside **Report**,
+   **By folder**, **Duplicates** and **Issue history**. The list has every URL the crawl requested.
+2. Pick a ready-made view, such as **Non-indexable**, **Redirects**, **Not in
+   sitemap**, **Thin content** or **Duplicate titles**. Each button counts its
+   pages; a view with none is left out.
+   An address is shown with its letters, `/çanta` for `/%C3%A7anta`, and a long one
+   is cut where it is like the others. Point at it or move to it with the keyboard for the
+   whole address; copying gives the address as it is, whole. A search finds it either way.
+   Two rows never read the same: an address that no cut tells from another is written
+   out over several lines. **Whole addresses** writes them all out.
+3. Narrow it with **Add filter**: any number or fact stored about a page, or the
+   pages a check fails or warns on. Filters add up. In a crawl of several hosts, a
+   menu beside the views keeps one host's pages. **Columns** picks what the
+   table shows, and a click on a column's name sorts by it.
+4. **Export** saves every page the filters keep, not only the ones on screen,
+   with the columns chosen, as CSV or tab-separated text (a `.tsv` file). **CSV for Excel in
+   Turkish** separates with semicolons and writes a decimal comma.
+
+**Previous** and **Next** go through a long list, here and on every other screen; to
+go further, type a number after **Page** and press Enter.
+
+The view, filters, columns and order are in the address, so a link opens the
+same list. In a crawl's report, **All N pages, with what we saw on each** under a fix and **Every
+page with this issue** in the full report open the list filtered to that check.
+
+**Read one page.** Click a row. The page opens in a panel from the right, and the
+list stays as it was behind it. The sections, on the panel's left:
+
+| Section | What it has |
+|---|---|
+| **Overview** | Fails, warnings, links to the page and its response time (LCP when it was measured); what changed since the audit before; what to fix first; status, redirects, indexability and why, robots.txt, sitemap, title, description, H1 and canonical |
+| **Issues** | Fails first, then warnings, the check that weighs most on top. Advisory results and checks that were not measured are listed apart |
+| **Changes** | What is different from the audit before, or from any audit under **Compare with**. A page that audit does not have is **New in this audit**: nothing is counted as a change, and its issues are listed |
+| **Links in**, **Links out** | Every link to the page and on it (the canonicals and redirects among them are counted in the list, and named in the sentence over it), with its anchor text, rel, kind and status; filters, a search and **Export CSV** |
+| **Images**, **Structured data** | What the stored HTML has. Without stored HTML the section says so |
+| **Measurements** | Every number measured, beside the limit the check uses |
+| **Source** | The stored HTML or the text a visitor reads, as served or as rendered, alone or beside another audit's |
+| **History** | The page in the site's last audits |
+
+- **Next page** and the arrow beside it go through the whole list, in its order
+  and with its filters, past the end of what is on screen too.
+- **Copy link** copies the address of the page, its section and the list.
+- The button with two arrows gives the panel the whole window; press it again to
+  put it back beside the list. The dashboard remembers which you chose.
+- **Esc** closes the panel, and focus returns to the row. Back does too, or goes to
+  the page you were on before.
+
+Fails and warnings in the list include advisory results; the panel shows those
+beside its own counts (`4 +3 advisory`): in the menu, in **Overview** and in **Changes**. Audits stored before 9.0.0 have no link
+lists: the panel then gives only how many pages link to it.
+
+**Read its HTML.** **Source** shows the page an audit kept, under three
+tabs: **Page text** (what a visitor reads, with its headings, lists and links),
+**HTML**, and **Rendered HTML**, the page after its scripts ran, which only
+audits that open pages in a browser keep. A tab with nothing to show says so.
+
+The version of the crawl before stands beside it, when there is one; **Compare
+with** picks another. The older version is on the left in red (`−`), the newer on
+the right in green (`+`), one under the other in a narrow window. The words that changed are marked, and a
+row says when only a link's target or a heading's level changed. In **HTML**, a
+minified page is a few very long lines: each is shown in parts, broken at its tags
+and numbered `1`, `1.2`, `1.3`. Unchanged lines
+are folded; click a fold to open it, or **Show the whole page**. A line says how
+many differences in how many lines were left out as build noise, of which kinds, with **Show everything** to see
+them. **✕** beside the date ends the comparison.
+
+The strip on the right shows where on the page the changes and the search matches
+are; click it to go there. The keys, while the viewer is in use:
+
+| Key | Does |
+|---|---|
+| `n`, `p` | Next and previous change |
+| `/` | Search, also in folded lines. `Ctrl+F` (`⌘F`) goes there too when the focus is in the viewer |
+| `Enter`, `Shift+Enter` | Next and previous match |
+| `Esc` | Clear the search; pressed again, close the panel |
+
+The view, the comparison and the search are in the address, so a link opens the
+same thing.
+
+An audit stored by 8.1.0 or earlier has no list of pages. Its pages still open
+from a link, with what the checks said and a note of what is missing.
+
+## Find where an issue is
+
+1. Open the fix in the report and click **Where is this?**, or click **By folder**
+   over a crawl's report and choose a check. With every check counted nearly every
+   page has an issue, so the screen offers checks that are on a part of the site.
+2. The table has a row per host: its pages, the pages with an issue and their
+   share of the pages checked, fails and warnings. Open a row with its arrow for
+   the folders in it. **Directly here** counts the pages that are in no folder below.
+3. Click a folder for its pages, filtered to the check.
+
+Click a column's name to sort. **Only folders with an issue** leaves the clean
+ones out and says how many there were. **Export CSV** saves every folder at
+every level, not only the ones that are open.
+
+With every check counted, the fails and warnings include advisory checks, which
+are never scored. A line over the table says how many are theirs.
+
+## Follow an issue over audits
+
+A site with two or more audits has a small line beside each fix and check: the
+pages with that issue in the last 10 audits. Click it, or **Its history** under
+the fix, for the chart.
+
+- The chart shows the pages that fail and warn in each audit, or their share of
+  the pages checked. Click an audit to open it.
+- An audit that did not run the check, or could measure no page, leaves a gap. It
+  is not 0.
+- An interrupted audit has a dashed mark beside the line. No later audit is held
+  against it.
+- The line breaks at a dashed rule where two audits ran with other settings or
+  another scoring model.
+- **Audit by audit** gives the numbers, and how many pages of the audit before
+  were not checked this time. Fewer pages with an issue is not proof of a fix:
+  **Compare** tells which pages were resolved and which were not crawled.
+
+**Issue history** over a report lists every check that had an issue, with this
+audit beside the one before it. Crawls and single pages have separate histories.
+**Export CSV** saves a row for each check and audit, of the checks the search and
+the category keep, or of the one check that is open. A number an audit does not
+have is empty, not 0.
+
+## Work through duplicate pages
+
+1. Click **Duplicates** over a crawl's report. Groups that still need work come
+   first.
+2. Pick what is the same: content, similar content, title, meta description or
+   H1. Then pick a state:
+   - **Open**: two or more of the pages can be indexed.
+   - **Settled by a canonical**: every page names the same canonical.
+   - **Not competing**: at most one of them can be indexed.
+   - **Not known**: the audit did not store enough to tell.
+3. Open a group for its pages, with status, indexability, canonical, inlinks
+   and, for similar content, how close the closest page is.
+
+The search looks in URLs and in the text a group shares. **Export CSV** saves
+every page of the groups the filters keep. A note under the list says when a
+check counts more pages than its groups have: URLs that only redirect.
 
 ## Compare two runs of a site
 
 1. Audit the same site at least twice. Audits from the dashboard and from the
    CLI go into the same history.
 2. In **History**, open the newer audit.
-3. Click **Compare with previous**. It compares the audit with the most recent
-   earlier audit of the same domain. To choose the baseline yourself, open
-   `http://127.0.0.1:7360/compare/<auditId>/<baselineAuditId>`.
-4. Read the result: the score before and after, **Categories that moved**, then
-   the rules under **Regressed**, **Improved**, **New in this audit** and **No
-   longer measured**.
+3. Click **Compare with previous** (a site's first audit has nothing to compare
+   with and says so). It compares the audit with the most recent
+   earlier audit of the same domain. To compare any other two, pick them in the
+   **Before** and **After** menus.
+4. Read the result, from the top: the score before and after, and how many pages
+   changed in which way.
+
+   **Site findings** has what came, went or stayed about the sitemap, robots.txt and
+   other things the site has one of, once each, with the URLs it names. The checks
+   behind them give every page the same answer, so no page below counts as changed
+   for one. The link under each leads to the pages it is stored on.
+
+   **Issues, page by page** counts the pages each check warns or fails on. Click a
+   check to go to its pages in the list below, each saying what became of that
+   issue there. **Checks that changed** has the rules under **Regressed**,
+   **Improved**, **New in this audit** and **No longer measured**, and
+   **Categories that moved** their scores.
+
+   **Pages that changed** lists one row per URL with each value before and after.
+   **Only changed** is on by default; the buttons under it keep one or more kinds
+   of change, and the field filters by URL. When more than 20 URLs are new, or
+   were not crawled this time, they come after the pages that changed; **Leave them
+   out** takes them off the list. Click a row for everything on that page: it opens in
+   the [page panel](#browse-the-pages-of-an-audit), at **Changes**. **robots.txt and sitemaps** shows the changed lines
+   and the URLs added and removed.
+
+5. **Export CSV** over either list saves all of its rows, with the filters the
+   page list has. **Run again** opens the form with the later audit's settings.
+
+**What counts as fixed.** Only **Resolved**, in green: the page was crawled again
+and the check now passes. An issue on a page that is gone, was not crawled or
+was not measured this time is listed as that, in no colour. A number that no
+audit measured reads "not measured" and is never a change. Response time and
+similar numbers move on every run, so the page view shows them muted and they
+do not make a page "changed".
 
 **Verification.** With two audits of the site, the page shows both scores with
 an arrow between them. With only one, it says "Nothing to compare yet".
 
-**Check that the two runs are comparable.** The compare page warns only when the
-audits ran on different engine versions. It does not check whether they were
-measured the same way. `seomator compare <domain>` does: it lists each
-difference, and when one of them can move the score on its own (Core Web Vitals
-on for one audit and off for the other, for example) it says the diff is not
-like-for-like and `--fail-on-regression` does not fail.
+**Check that the two runs are comparable.** When the two audits were scored by
+different scoring models, the compare page says **Different scoring models**
+and names both, for example `MODEL 4 → 5 · ENGINE 8.0.1 → 9.0.0`, and the score
+and category deltas turn grey: a new model moves scores and verdicts without the
+site changing. An audit stored before 7.0.0 (before 5.0.0 for `analyze`) does
+not record its model, so the line reads `MODEL NOT RECORDED → 5`. Otherwise the
+page warns when the audits ran on different engine versions. It also lists each
+setting that differs, the page limit included, and says when an audit was
+interrupted, stopped at its page limit or has no page data. `seomator compare
+<domain>` says the same, and when one of the differences can move the score on its own (Core Web Vitals on for one audit and off for the
+other, for example) it says the diff is not like-for-like and
+`--fail-on-regression` does not fail.
+
+**Read a site's score trend.** In **History**, pick the site in the **Site**
+menu, or follow "← <domain> history" from one of its audits. The chart above
+the list draws its last 20 scores, on a scale that covers them. Crawls and audits
+of one page are two lines, because their scores are not of the same thing; a
+point opens its audit. Where the scoring model
+changed, the line breaks under a dashed rule labelled with both models, and a
+sentence under the chart lists the changes. `seomator compare <domain> --trend`
+prints the same history in the terminal, with a line at each change of model.
+The **Site** menu shows each site's latest score and its change since the audit
+before (`84 ▲4`); when the two audits were scored by different models it says
+so instead (`84 · scoring model changed`), with no ▲ or ▼, and the site's trend
+names the models.
 
 An audit started from the dashboard records its rule filter as an empty list,
 and one from `seomator audit` records `*`. Both mean every rule, and `seomator
@@ -138,7 +410,7 @@ machine.
    ```json
    [{"id":2,"auditId":"2026-10-15-be6048","domain":"example.com","projectName":null,
      "startUrl":"https://example.com/","overallScore":87,"pagesAudited":1, ...
-     "status":"completed","source":"cli","engineVersion":"8.1.1"}]
+     "status":"completed","source":"cli","engineVersion":"9.0.0"}]
    ```
 
 4. Start an audit and keep its run id:
@@ -308,18 +580,27 @@ seomator serve [options]
 | `-p, --port <n>` | integer, 0 to 65535 | `7360` | Port on `127.0.0.1`. `0` takes a free port and prints it. |
 | `--no-open` | | browser opens | Do not open a browser. A browser opens only when the web assets are present. |
 | `-v, --verbose` | | off | Log one line per request: method, path, status, time. |
+| `--config <path>` | file | the `seomator.toml` found from this folder up | Config file for the audits started in the dashboard. A file that is missing or has a mistake in it is exit code 2. |
 | `--audit <url>` | absolute http(s) URL | none | Start an audit as soon as the server listens. A URL without a scheme is an error that suggests the `https://` form. |
 | `--crawl` | | off | With `--audit`: crawl the site. |
-| `-m, --max-pages <n>` | integer, 1 to 1000 | `10` | With `--audit` and `--crawl`: most pages to audit. |
+| `-m, --max-pages <n>` | integer, 1 to 10000 | `10` | With `--audit` and `--crawl`: most pages to audit. |
 | `--cwv` | | off | With `--audit`: render the page in a browser to measure Core Web Vitals. `--no-cwv` is still accepted. |
 | `-c, --categories <list>` | comma-separated category ids | every category | With `--audit`: categories to run. An unknown id is an error that lists the valid ids. |
 | `--mobile` | | off | With `--audit`: also render at a mobile viewport. Implies `--cwv`. |
 | `--simulate-interaction` | | off | With `--audit`: click and scroll so INP can be measured. Implies `--cwv`. |
+| `--no-check-sitemap-urls` | | they are checked | With `--audit` and `--crawl`: do not check the status of sitemap URLs the crawl did not reach. |
+| `--no-crawl-sitemap-urls` | | they are audited | With `--audit` and `--crawl`: only check the status of sitemap URLs no link led to. |
+| `--include-subdomains` | | start host only | With `--audit` and `--crawl`: crawl every host under the URL's domain. |
+| `--hosts <list>` | comma-separated hosts | none | With `--audit` and `--crawl`: also crawl these hosts. |
+| `--exclude-hosts <list>` | comma-separated hosts | none | Leave these hosts out of a crawl of several. |
+| `--max-pages-per-host <n>` | integer, 0 to 10000 | `0` | Most pages one host may take; `0` sets no limit of its own. |
+| `--phone-layout` | | off | With `--audit`, `--crawl` and `--cwv`: also lay each page out at a phone's width. |
 | `-h, --help` | | | Print help. |
 
 The `--audit` options are ignored without `--audit`. An audit started this way
 takes the [run option](#run-options) defaults for everything else: 3 pages at a
-time when crawling, a 30000 ms timeout, and the result is stored.
+time when crawling, a 30000 ms timeout, and the result is stored, unless the
+[project's settings](#use-a-projects-settings) say otherwise.
 
 ### Environment
 
@@ -333,7 +614,8 @@ time when crawling, a 30000 ms timeout, and the result is stored.
 | Code | When |
 |---|---|
 | `0` | Stopped with Ctrl-C or `SIGTERM`. |
-| `1` | Did not start: an invalid option value, a data directory that cannot be written, web assets missing from an installed package, a port in use, or another listen error. |
+| `1` | Did not start: a data directory that cannot be written, web assets missing from an installed package, a port in use, or another listen error. |
+| `2` | Did not start: an unknown option or an invalid option value. |
 | `130` | A second Ctrl-C or `SIGTERM` arrived while the server was stopping. |
 
 ### Files
@@ -341,6 +623,7 @@ time when crawling, a 30000 ms timeout, and the result is stored.
 | File | Contents |
 |---|---|
 | `$SEOMATOR_HOME/audits.db` | The audit history. `seomator audit`, `seomator compare` and the desktop app use the same file. Created on first use. |
+| `$SEOMATOR_HOME/html.db` | The audited pages' HTML, mode `0600`. [What is kept, and how to turn it off](./configuration.md#storage). |
 | `$SEOMATOR_HOME/serve.json` | `{ port, token, pid, startedAt }`, mode `0600`. Written once the server listens, replacing any earlier file. Deleted on Ctrl-C or `SIGTERM`; a process killed any other way leaves it behind. |
 
 A stored audit keeps the URLs it visited, query strings included. A
@@ -392,8 +675,15 @@ The server sends no CORS headers.
 
 - Any path outside `/api` is a file from `dist/web`.
 - A path with no file extension that matches no file returns `index.html`. The
-  UI's own paths are `/`, `/run`, `/audits/<auditId>`, `/compare/<auditId>` and
-  `/compare/<auditId>/<baselineAuditId>`.
+  UI's own paths are `/`, `/run`, `/audits/<auditId>`, `/audits/<auditId>/pages`,
+  `/audits/<auditId>/folders`, `/audits/<auditId>/duplicates`, `/audits/<auditId>/history`,
+  `/compare/<auditId>` and `/compare/<auditId>/<baselineAuditId>`. On the page
+  list and on a comparison, `page=<url>` opens the page panel, with `section`,
+  `against` (an audit id, or `none`) and `source` (`text`, `html` or `rendered`).
+  Addresses from before the panel, `/audits/<auditId>/page?url=<page>` (and
+  `/page/html`, `/page/diff`) and `/compare/<auditId>/<baselineAuditId>/page?url=<page>`,
+  lead to it.
+
 - A missing file with an extension, a `..` segment, an encoded separator (`%2e`,
   `%2f`, `%5c`) or a NUL byte returns `404`.
 - Without web assets, every static path returns `503` (plain text).
@@ -409,15 +699,44 @@ id.
 |---|---|---|---|
 | `GET` | `/api` | | `200` route index |
 | `GET` | `/api/info` | | `200` [build facts](#apiinfo) |
+| `GET` | `/api/update-status` | | `200` [update status](#apiupdate-status) |
+| `GET` | `/api/project-settings` | `audit`: an audit id (optional) | `200` [project settings](#apiproject-settings) |
 | `GET` | `/api/audits` | `domain`, `status`, `limit` (1 to 200, default 50), `offset` (0 to 1000000, default 0) | `200` [audit summaries](#audit-summary), newest first |
+| `GET` | `/api/audit-count` | `domain` | `200` `{ total }`: stored audits, in every state |
 | `GET` | `/api/audits/:id` | | `200` [audit detail](#audit-detail) |
 | `DELETE` | `/api/audits/:id` | | `204`, no body |
 | `GET` | `/api/audits/:id/rules/:ruleId/pages` | `limit` (1 to 200, default 100), `offset` (0 to 1000000, default 0) | `200` `{ total, pages: [{ pageUrl, status, score, message, notMeasured }] }` |
-| `GET` | `/api/audits/:id/export` | `format`: `html` (default), `markdown`, `json`, `llm` | `200` file download |
+| `GET` | `/api/audits/:id/export` | `format`: `html` (default), `markdown`, `llm`, `json` (a summary: one entry per check, and its `contents` field says so), `json-full` (the same document plus `findings`: every check and page that did not pass) | `200` file download |
 | `GET` | `/api/audits/:id/compare` | `against`: an audit id (optional) | `200` [comparison](#comparison) |
+| `GET` | `/api/page-fields` | | `200` `{ fields, views }`: every column of the page list and every ready-made view |
+| `GET` | `/api/audits/:id/pages` | `filter` (repeat it), `view`, `search`, `columns` (comma-separated), `sort` (`-field` for the largest first), `limit` (1 to 1000, default 100), `offset` | `200` [page list](#page-list) |
+| `GET` | `/api/audits/:id/pages/overview` | | `200` `{ audit, stored, notice, total, views, rules, fields }`: pages per view, the checks to filter by, the fields with values |
+| `GET` | `/api/audits/:id/pages.csv` | those of `/pages` except `limit` and `offset`; `delimiter`: `comma` (default), `semicolon` or `tab` | `200` file download, every matching page |
+| `GET` | `/api/audits/:id/pages/place` | `url` (required); `filter`, `view`, `search` and `sort` of `/pages` | `200` `{ url, total, position, previous, next }`: where the page is in that list, from 0, and the pages beside it; `position` is null when the list does not have it |
+| `GET` | `/api/audits/:id/folders` | `folder` (`example.com/blog`), `depth` (1 to 20), `rule` and `category` (comma-separated), `affected` (`1`), `sort` (`affected`, `share`, `pages`, `fails`, `warnings`, `name`; `-` for the largest first), `limit` (1 to 500, default 50), `offset`, `rules` (0 to 50, default 5) | `200` [folders](#folders) |
+| `GET` | `/api/audits/:id/folders.csv` | `folder`, `rule`, `category`, `affected` and `sort` of `/folders`; `delimiter`: `comma` (default), `semicolon` or `tab` | `200` file download, every folder at every level |
+| `GET` | `/api/audits/:id/history` | `rule`, `category`, `affected` (`1`), `limit` (1 to 50 audits, default 10), `partial` (`0` leaves interrupted audits out), `all` (`1` takes crawls and single pages together) | `200` [issue history](#issue-history) up to this audit |
+| `GET` | `/api/audits/:id/history.csv` | those of `/history`; `search` (text in a check's name or id); `delimiter` as above | `200` file download, a row for each check and audit |
+| `GET` | `/api/domains/:domain/history` | those of `/api/audits/:id/history` | `200` the same, up to the latest completed audit |
+| `GET` | `/api/audits/:id/duplicates` | `kind` (`content`, `near`, `title`, `description`, `h1`; comma-separated), `state` (`open`, `canonicalised`, `not-competing`, `unknown`), `search`, `url`, `group`, `limit` (1 to 500, default 50), `offset`, `members` (1 to 1000 per group, default 10), `memberOffset` | `200` [duplicate groups](#duplicate-groups) |
+| `GET` | `/api/audits/:id/duplicates.csv` | `kind`, `state`, `search`, `url` and `group` of `/duplicates`; `delimiter` as above | `200` file download, every page of every matching group |
+| `GET` | `/api/audits/:id/page` | `url` (required) | `200` [one page](#one-page) |
+| `GET` | `/api/audits/:id/page/contents` | `url` (required); `document`: `source` (default) or `rendered` | `200` `{ url, document, stored, message, removed, images: { total, inline, rows }, structured: { total, rows } }`, read from the stored HTML. `inline` counts images written into the HTML itself |
+| `GET` | `/api/audits/:id/links` | `url` (required); `direction`: `in` (default) or `out`; `type`, `rel`, `scope`, `check`, `status`, `placement`, `search`, `self`, `viaRedirects`, `repeated`, `sort`, `limit` (1 to 1000, default 100), `offset` | `200` [link list](#link-lists) |
+| `GET` | `/api/audits/:id/links.csv` | those of `/links` except `limit` and `offset`; `delimiter`: `comma` (default), `semicolon` or `tab` | `200` file download, every matching link |
+| `GET` | `/api/audits/:id/links/broken` | `check` (default `broken`), `scope`, `status`, `search`, `sort`, `sources` (0 to 100, default 10), `limit` (1 to 1000, default 100), `offset` | `200` [broken links](#link-lists) |
+| `GET` | `/api/audits/:id/html` | `url`: a page (optional); `document` | `200` `{ auditId, state, pages, renderedPages, rawBytes, storedBytes, removedReason, message }`; with `url` also `versions` |
+| `GET` | `/api/audits/:id/html/page` | `url` (required); `document`: `source` (default) or `rendered` | `200` `{ auditId, url, kind, html, hash, rawBytes, storedBytes }` |
+| `GET` | `/api/audits/:id/html/lines` | `url` (required); `view`; `document`; `rich`: `1`, for whole lines with block kinds and links; `search`; `from`; `count` (1 to 5000, default 1000) | `200` `{ auditId, url, kind, hash, rawBytes, storedBytes, view, total, from, lines }`, or `{ unavailable }` with the reason |
+| `GET` | `/api/audits/:id/html/diff` | `url` (required); `against`: an audit id; `view`: `text` (default) or `html`; `raw`: `1`; `rich`: `1`; `whole`: `1`, for every row of the page, unfolded and uncut; `document`; `context` (0 to 100000, default 3); `maxRows` (0 to 1000000, default 5000; 0 for all); `from` and `rows`: only that slice of rows (`rows` 1 to 5000, default 500), to unfold a gap | `200` [page diff](#page-diff) |
+| `GET` | `/api/audits/:id/compare/changes` | `against` (optional), `urls`: sitemap URLs listed (0 to 50000, default 100) | `200` [changes](#changes) |
+| `GET` | `/api/audits/:id/compare/pages` | `against`, `kind` (comma-separated), `not` (kinds to leave out, comma-separated), `last` (kinds to list after all others, comma-separated), `rule`, `issue`, `search`, `unchanged` (`1` for every page), `limit` (1 to 200, default 100), `offset` | `200` `{ total, pages }`, see [Changes](#changes) |
+| `GET` | `/api/audits/:id/compare/csv` | `rows`: `issues` (default) or `pages`; `against`; `delimiter`: `comma` (default), `semicolon` or `tab`; with `rows=pages`, the filters of `compare/pages` | `200` file download, every row |
+| `GET` | `/api/audits/:id/compare/page` | `url` (required), `against` | `200` one page in full |
 | `GET` | `/api/domains` | | `200` [domain summaries](#domain-summary) |
-| `GET` | `/api/domains/:domain/trend` | `limit` (1 to 100, default 10) | `200` `[{ auditId, score, date, engineVersion }]`, oldest first |
+| `GET` | `/api/domains/:domain/trend` | `limit` (1 to 100, default 10) | `200` `[{ auditId, score, date, engineVersion, scoringVersion, pagesAudited }]`, oldest first; `scoringVersion` is null for an audit that does not record its scoring model |
 | `POST` | `/api/runs` | JSON body, see [Run options](#run-options) | `202` `{ runId, run }` with `Location: /api/runs/current` |
+| `POST` | `/api/audits/:id/resume` | | `202` `{ runId, run }`: an interrupted crawl goes on, with its own settings |
 | `GET` | `/api/runs/current` | | `200` `{ run: RunState }`, or `{ run: null }` when nothing is running |
 | `DELETE` | `/api/runs/current` | | `202` `{ cancelled: true }`, or `204` when nothing is running |
 | `GET` | `/api/runs/:runId` | | `200` [RunState](#runstate) |
@@ -430,27 +749,49 @@ Route details:
 
 - `GET /api/audits`: `domain` must equal the stored domain exactly, which is the
   hostname of the start URL (`www.example.com` and `example.com` are different
-  domains). `status` is `completed`, `running` or `failed`; any other value
-  returns `[]`.
+  domains). `status` is `completed` (the default), `interrupted` (a crawl that was
+  cancelled, failed or was killed, with the pages it had), `running`, `failed` or
+  `all`; any other value returns `[]`.
 - `GET /api/audits/:id` and the routes under it: `400 invalid-id` for a
   malformed id, `404 not-found` when the audit does not exist.
 - `GET /api/audits/:id/rules/:ruleId/pages`: a rule the audit does not have
   returns `{ "total": 0, "pages": [] }`.
-- `GET /api/audits/:id/export`: saved as `seo-report-<id>.<html|md|json|txt>`
+- `GET /api/audits/:id/export`: saved as `seo-report-<id>.<html|md|json|txt>`, `json-full` as `seo-report-<id>-full.json`
   with `Content-Type` `text/html`, `text/markdown`, `application/json` or
   `text/plain`. `json` is the audit detail, the same object
   `GET /api/audits/:id` returns.
 - `GET /api/audits/:id/compare`: without `against`, the baseline is the most
   recent completed audit of the same domain that started earlier. `404
   not-found` when there is none.
+- `GET /api/audits/:id/pages` and `pages.csv`: a filter, view, column or order
+  that does not exist is `400 invalid-option`, with the closest names in `hint`.
+- `GET /api/audits/:id/links`: `404 not-found` for a URL the audit neither
+  requested nor found a link to. An audit without a link list answers `200` with
+  `"stored": false`.
+- `folders`, `history` and `duplicates`: a folder, check, category, order or
+  group that does not exist is `400 invalid-option`.
+- `GET /api/audits/:id/html`: `state` is `stored`, `partial`, `removed` or
+  `not-stored`; `message` says in a sentence what is missing and why. `versions`
+  lists the audits that have the page, newest first, as `{ auditId, startedAt,
+  status, url, hash, rawBytes }`: two with one `hash` are the same page.
+- `GET /api/audits/:id/html/page`: `404 not-found` when that page's HTML is not
+  stored, with the reason in `hint`.
+- `GET /api/audits/:id/html/diff`: without `against`, the last completed audit
+  before this one that has the page. Missing HTML is not an error: `diff` is
+  `null` and `unavailable` says why.
+- `POST /api/audits/:id/resume`: `409 not-resumable` when the audit is not
+  interrupted, or stopped over a week ago and its pages are gone; `409
+  run-in-progress` while a run is going. The body is empty.
 - `GET /api/runs/:runId`: answers for the current run or the most recent one;
   any other id is `404`.
 - `GET /api/runs/:runId/result` and `/export`: a finished run stays in memory
   for 15 minutes after it ends, or until the next run starts. A cancelled or
-  failed run has no result. Both include `scoreCap` when a cap applied.
+  failed run has no result here; when it has an `auditId`, the pages it scored are
+  at `GET /api/audits/<auditId>`. Both include `scoreCap` when a cap applied.
 - `GET /api/runs/:runId/export`: `Content-Type: application/octet-stream`,
-  saved as `seo-report-<runId>.<ext>`. `json` is the raw audit result, one
-  entry per rule per page, not the aggregated detail.
+  saved as `seo-report-<runId>.<ext>`. `json` is the raw audit result, as
+  [`--format json`](./ai-agent-integration.md#json-output-schema-10) prints it,
+  not the aggregated detail.
 - `POST /api/runs/:runId/save`: stores a retained run that is not stored yet,
   because it was started with `"save": false` or its save failed. `404` when it
   is already stored or no longer retained; `500 internal` when the save fails
@@ -469,6 +810,39 @@ Route details:
 | `invocation` | `npx` or `global` | How the CLI was started |
 | `uptimeSeconds` | number | Seconds since the server started |
 
+<a id="apiupdate-status"></a>
+### `GET /api/update-status`
+
+What the CLI's last update check stored. The server reads that and asks nobody;
+the check runs at most once a day, when a command starts (`serve` is one).
+
+| Field | Type | Meaning |
+|---|---|---|
+| `status` | `current`, `available`, `ahead`, `withdrawn`, `unchecked`, `disabled` or `error` | `unchecked`: no check has succeeded yet. `disabled`: checks are off (`update.check`, `NO_UPDATE_NOTIFIER`, CI). |
+| `current` | string | This version |
+| `latest` | string | The newest one, once known |
+| `checkedAt` | string | When the last successful check was |
+| `message` | string | Only with `available` and `withdrawn`: the version and the command that installs it |
+
+The dashboard shows `message` in the header, and above the list of audits in a
+window without room for it there.
+
+<a id="apiproject-settings"></a>
+### `GET /api/project-settings`
+
+The configuration a run started now would read.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `file` | string or null | The `seomator.toml`, with the home directory shown as `~`; null when none was found |
+| `settings` | string array | Settings that are not at their default, by name: `crawler.exclude`, `rules.override.core-h1-present`, `custom.search "Tracking"` |
+| `warnings` | string array | Keys in the files that nothing reads |
+| `problem` | string or null | Why every run would be refused |
+| `lost` | string array | Only with `audit`: settings that audit used and a run now would not apply, or would with another value |
+
+An audit's `run.config` is `{ file, settings }`, where `settings` maps each name to
+a fingerprint of its value. It is absent when everything was at its default.
+
 ### Run options
 
 `POST /api/runs` takes a JSON object of at most 65536 bytes with
@@ -480,17 +854,25 @@ other key is `400 invalid-option`. Nothing is clamped.
 |---|---|---|---|
 | `url` | string | required | An absolute `http` or `https` URL, at most 2048 characters |
 | `crawl` | boolean | `false` | |
-| `maxPages` | integer | `10` | 1 to 1000. Used when `crawl` is true. |
+| `maxPages` | integer | `10` | 1 to 10000. Used when `crawl` is true. |
 | `concurrency` | integer | `3` | 1 to 20. Used when `crawl` is true. |
 | `timeout` | integer, ms | `30000` | 1000 to 120000 |
 | `measureCwv` | boolean | `false` | |
 | `mobile` | boolean | `false` | Renders the page unless `measureCwv` is `false` |
 | `simulateInteraction` | boolean | `false` | Renders the page unless `measureCwv` is `false` |
-| `categories` | string array | every category | Unknown ids are dropped without an error. If none remain, every category runs. |
+| `categories` | string array | every category | Ids from `GET /api/info`; an unknown one is `400 invalid-option`. An empty list is every category. |
 | `save` | boolean | `true` | `false` keeps the result in memory only |
+| `checkSitemapUrls` | boolean | `true` | Used when `crawl` is true, like the keys below |
+| `crawlSitemapUrls` | boolean | `true` | `false` only checks the status of sitemap URLs no link led to |
+| `includeSubdomains` | boolean | `false` | |
+| `hosts`, `excludeHosts` | string array | `[]` | Host names, or `*.example.com`; at most 100 |
+| `maxPagesPerHost` | integer | `0` | 0 to 10000; `0` sets no limit of its own |
+| `phoneLayout` | boolean | `false` | Needs `measureCwv` |
 
-A run started over HTTP does not read `seomator.toml`: no rule filters, no
-`[crawler]` settings, no `[output] save`.
+A key left out takes the value of the [project's settings](#use-a-projects-settings),
+within the limits above, then the default. `[output] save` is read for `save`.
+A configuration with a mistake in it is `400 invalid-option`, and the message
+names the file.
 
 Failures: `400 invalid-option` with `details: { option, allowed, received }`;
 `409 run-in-progress` with `details.currentRun: { runId, url, phase }` and
@@ -512,8 +894,14 @@ Failures: `400 invalid-option` with `details: { option, allowed, received }`;
 | `firstPageAt`, `lastPageAt` | ISO string or null | When the first and the latest page finished scoring |
 | `categories` | `[{ categoryId, categoryName, score, passCount, warnCount, failCount, notMeasuredCount, pages }]` | One row per category, however many pages it was scored on |
 | `recentRules` | `[{ ruleId, ruleName, status, message }]` | The last 50 rule results |
-| `auditId` | string or null | Set once the result is stored |
-| `error` | `{ code, message, hint? }` or null | `code` is one of `dns`, `unreachable`, `tls`, `timeout`, `http-error`, `non-html`, `rate-limited`, `private-address`, `playwright-missing`, `no-pages`, `config`, `aborted`, `unknown` |
+| `activity` | string or null | What a phase without a moving count is doing, in words |
+| `waiting` | `{ host, reason, status, until }`, or absent | A host that answered `status` (such as 429) is asked again at `until`, an ISO time. `reason` is `rate-limited`. |
+| `crawlDelay` | `{ host, delayMs, projectedMs, checks }`, or absent | The pause between requests that robots.txt asks for, and how long the crawl may take with it. `checks` names the status checks counted in it. |
+| `overallScore` | number or null | The score of a finished run, stored or not |
+| `auditId` | string or null | Set once the result is stored. A crawl that was cancelled or failed after its first scored page has the id of its interrupted audit. |
+| `resumable` | `true`, or absent | On a crawl that was cancelled or failed: `POST /api/audits/<auditId>/resume` continues it |
+| `saveError` | string or null | Why a finished run could not be stored |
+| `error` | `{ code, message, hint?, details? }` or null | `code` is one of `dns`, `unreachable`, `tls`, `timeout`, `http-error`, `non-html`, `rate-limited`, `redirect-loop`, `too-many-redirects`, `credentials-in-url`, `private-address`, `playwright-missing`, `no-pages`, `config`, `config-syntax`, `aborted`, `unknown`. For a certificate that expired or is not valid yet, `details.certificate` has `host`, `problem`, `validFrom`, `expires` and `issuer`. `redirect-loop` and `too-many-redirects` mean the start URL never reached a page; the message names the redirects and the hint is "Fix the redirect on the server, then rerun, or audit the URL the page should land on." |
 
 ### Event stream
 
@@ -549,10 +937,17 @@ audits stored before 3.4.0.
   `crawledPages` and `coverage: { pages, detail }`, plus `scoreCap`,
   `waivedCaps` and `extras` when the audit stored them. Each category holds one
   entry per rule, not per page: the rule's worst result plus `ruleName`,
-  `priority`, `totalPages`, `measuredPages`, `affectedPages`, `notMeasured` and
-  up to 5 `samplePages`, and `reason`, `advisory` and `overridden` when set.
-  `weight` is `0` for a rule that was not measured.
+  `priority`, `totalPages`, `measuredPages`, `affectedPages` (of them
+  `failedPages` and `warnedPages`), `notMeasured` and up to 5 `samplePages`, and
+  `reason`, `advisory` and `overridden` when set. `weight` is `0` for a rule
+  that was not measured.
 - `ruleMetadata`: `{ "<ruleId>": { name, description, fix } }`.
+- `resume`: only on an interrupted crawl that can go on, `{ pages, command }`:
+  how many pages it has, and the `seomator audit` command that continues it.
+
+An audit of no page, a crawl cut short before its first one, has `overallScore: null`
+and `noPages: true`, in the summary and in `result`: there is no score and no grade to
+show. A comparison with one has `scoreDelta: null`.
 
 A stored audit's `overallScore` is the capped score; `scoreCap` holds the
 uncapped score and the reason. Audits stored before 8.0 have no `scoreCap`.
@@ -560,17 +955,226 @@ uncapped score and the reason. Audits stored before 8.0 have no `scoreCap`.
 ### Domain summary
 
 `domain`, `auditCount`, `latest` (an audit summary), `scoreDelta`,
-`regressedRules`, `improvedRules` and `sparkline` (up to the last 10 scores,
-oldest first). The three deltas are null for a domain with one audit. Only
+`scoringVersions: { previous, current }` (the scoring model behind each side of
+`scoreDelta`, null for an audit that does not record one), `scoringModelChanged`
+(true when `scoreDelta` crosses a change of scoring model), `regressedRules`,
+`improvedRules` and `sparkline` (up to the last 10 scores, oldest first). The
+three deltas and `scoringVersions` are null for a domain with one audit. Only
 completed audits count.
 
 ### Comparison
 
 `current` and `previous` (audit summaries), `scoreDelta`, `categoryDeltas`
 (`[{ categoryId, categoryName, previousScore, currentScore, delta }]`),
-`engineChanged` (true when both engine versions are known and differ), and
-`rules: { regressed, improved, added, removed }`. Each rule change is
-`{ ruleId, ruleName, categoryId, from, to, message, affectedPages, totalPages }`.
+`engineChanged` (true when both engine versions are known and differ),
+`scoringVersions: { previous, current }` (each audit's scoring model, null when
+it does not record one), `scoringModelChanged` (true when the two differ; one
+unrecorded model next to a recorded one counts, two unrecorded ones do not),
+and `rules: { regressed, improved, added, removed }`. Each rule change is
+`{ ruleId, ruleName, categoryId, from, to, message, affectedPages, totalPages }`,
+and where they apply `pages` (the rule's entry in `issues` below), `fixed`
+(false on an improved rule whose pages were not seen or not measured) and
+`whyNotMeasured`. `comparable` is false when a difference can move the score on
+its own or an audit is partial, `runDifferences` lists the settings that differ,
+and `notices` is `[{ code, material, message }]`.
+
+### Changes
+
+`seomator compare --json` prints the same two objects as `changes` and `pages`.
+
+`compare/changes`: `pageFacts` (false when an audit has no page data stored),
+`pages: { before, after, both, changed, kinds }`, `issues` and `site`. Each issue
+is a rule with `before` and `after` (pages affected), `appeared`, `onNewPages`,
+`onBrokenPages`, `resolved`, `onGonePages`, `onErrorPages`, `onUnseenPages`, `notMeasuredNow`,
+`newlyMeasured`, `stayed`, `worse` and `lighter`. `site.robots` has the diff as
+`lines`; `site.sitemap` has `added` and `removed`, each `{ total, urls }`.
+
+`compare/pages`: each page has `url`, `presence`, `kinds`, `statusBefore`,
+`statusAfter`, `facts` and `metrics` (what changed, with `before` and `after`)
+and `issues` (`[{ ruleId, change, before, after }]`). A `kind` is one of `gone`, `not-seen`, `new`, `status`, `redirect`, `indexability`, `canonical`, `title`, `description`, `h1`, `sitemap`, `words`, `content`, `vitals`, `numbers`, `issues-appeared`, `issues-resolved`, `issues-severity`.
+`issue`, with `rule`, is one of `appeared`, `new-page`, `broken-page`,
+`resolved`, `gone`, `was-error`, `not-seen`, `not-measured-now`, `measured-now`, `worse`,
+`lighter`, `stayed`.
+
+### Page list
+
+`GET /api/audits/:id/pages`, `seomator pages --format json` and the desktop app's
+`db:list-pages` run one query. The answer has `total` (every match), `columns`
+and `rows`: one object per page, by column name, always with `url`. `stored` is
+false, and `notice` says why, for an audit that kept no list of pages.
+
+`filter` is written as in [`seomator pages`](../README.md#seomator-pages-target):
+`word_count<300`, `title~price`, `host=support.example.com`, `title:empty`, `status=4xx,5xx`,
+`issue=<rule id>` (also `fail`, `warn` and `not_measured`). Text is compared
+without case or accents. A page with no value for a field matches only `:empty`.
+
+`folder=example.com/blog` keeps the pages of a folder, `folder=/blog` those of
+that folder on any host.
+
+### Folders
+
+`GET /api/audits/:id/folders`, `seomator folders --format json` and `db:folders`.
+`folders` has a row per host with its first folders in `children`, or what is in
+`folder`, whose own row is `parent`. `total` counts the outermost list; `limit`
+cuts every list, `offset` moves through the outermost.
+
+A row has `host`, `path`, `name`, `level`, `pages`, `checkedPages`,
+`directPages`, `folders` (directly below), `affectedPages`, `failPages`,
+`warnPages`, `fails`, `warnings`, `topRules` (`[{ ruleId, ruleName, categoryId,
+advisory, failPages, warnPages }]`) and `children`. `children` is `null` when
+that level was not asked for: open it with `folder`. `unmeasured` names the
+checks asked for that took no reading, where no issue does not mean none.
+
+### Issue history
+
+`GET /api/audits/:id/history`, `seomator compare --trend --rule <id> --json` and
+`db:rule-history`. `audits` is oldest first. Each entry of `rules` has the lists
+`fail`, `warn`, `checked` and `share`, one value per audit in that order. `null`
+is no reading: `checked` is `null` when the audit did not run the check and `0`
+when it could measure no page. One call without `rule` has every check.
+
+An audit's `since` holds it against the last completed audit before it:
+`missingPages` (checked then, not now), `newPages`, `runDifferences`,
+`scoringModel` and `engineChanged`. `partial` marks an audit that did not
+finish; nothing is held against one. A lower count is not proof of a fix: [`compare/changes`](#changes) has
+`resolved`, page by page. `leftOut` counts audits of the other kind (crawl or
+single page) and, with `partial=0`, interrupted ones.
+
+### Duplicate groups
+
+`GET /api/audits/:id/duplicates`, `seomator duplicates --format json` and
+`db:duplicates`. `kinds` always has all five, each with `groups`, `pages`,
+`openGroups`, `openPages`, `states` (groups in each state), and `unavailable`:
+`null`, or why this audit cannot tell. These counts are of the whole audit,
+whatever the query asks for. `stored` is false when it can tell none. `reportedRedirects` and
+`reportedAlone` count pages the check reported that are in no group, because one
+of the two URLs only redirects to the other. Both are 0 for an audit whose checks
+compare a page once whatever URLs redirect to it, as 9.0.0 does; an audit stored
+before that keeps its counts.
+
+A group has `id`, `kind`, `value` (the shared text), `size`, `competing`,
+`state`, `canonicalTarget`, `identical` and `members`, a slice of `{ url,
+statusCode, indexability, canonical, outside, inlinks, redirectsHere, similarity
+}`. `group=<id>` with `members` and `memberOffset` pages through one.
+
+### One page
+
+`GET /api/audits/:id/page` has `page` (its stored row, or `null` with a
+`notice`), `numbers` (`[{ name, label, unit, value, limit, past }]`), `issues`,
+`ruleMetadata`, `passed` (`{ count, unknown }`), `linkScore`, `robots`,
+`sitemap`, `html` and `history` (the site's last 20 completed audits). Passed
+checks are stored as a count per check, so `unknown` counts those that passed on
+some pages and did not run on others. `limit` is the check's own default; a limit
+set in `seomator.toml` is not read, but `past` follows what the check said.
+
+### Link lists
+
+`GET /api/audits/:id/links`, `seomator links --format json` and the desktop app's
+`db:list-links` run one query. `url` may be any URL the audit requested or found
+a link to, on another site too.
+
+```json
+{
+  "auditId": "2026-12-26-a1b2c3", "stored": true, "complete": true, "notice": null,
+  "url": "https://example.com/pricing", "crawled": true, "direction": "in", "total": 214,
+  "counts": {
+    "links": 213, "pages": 120, "followed": 212, "nofollow": 1, "internal": 213, "external": 0, "broken": 0, "unverified": 0, "notChecked": 0, "redirected": 0,
+    "canonicals": 1, "redirects": 0, "viaRedirects": { "links": 3, "pages": 2 }, "repeated": 0, "self": 2, "listed": 214, "listedBroken": 0
+  },
+  "rows": [{
+    "source": { "url": "https://example.com/", "status": 200, "redirectsTo": null },
+    "target": { "url": "https://example.com/pricing", "internal": true, "check": "ok", "status": 200, "redirectsTo": null, "reason": null, "page": "https://example.com/pricing" },
+    "anchor": "See prices", "type": "link", "nofollow": false, "sponsored": false, "ugc": false, "placement": "content"
+  }]
+}
+```
+
+- `total` counts the rows that match the filters, `counts` all of them. What each
+  number means, for `direction=in` (for `out` read "on this page" and "addresses"):
+
+  | Field | Meaning |
+  |---|---|
+  | `links` | Links on other pages to this address: `<a>` with a text or an image. |
+  | `pages` | The pages that carry those links, each once. It is `inlinks` in the page list, `seomator pages` and duplicate groups. |
+  | `followed`, `nofollow`, `internal`, `external`, `broken`, `unverified`, `notChecked`, `redirected` | How many of `links` are so. |
+  | `canonicals` | Pages that name this address as their canonical. |
+  | `redirects` | URLs that redirect straight here. |
+  | `viaRedirects` | `{ links, pages }`: links on other pages to a URL that redirects here. `viaRedirects=1` lists them. |
+  | `repeated` | Links read again on a URL that only redirects to the page carrying them. `repeated=1` lists them. |
+  | `self` | The page's links to itself. `self=1` lists them. |
+  | `listed`, `listedBroken` | Rows without a filter (`links` + `canonicals` + `redirects`), and those whose linked URL is broken. |
+
+- `notice` says so when the audit was stored while `inlinks` still counted a page
+  and each URL redirecting to it separately.
+- `stored` is false for an audit that has no list of links, with the reason in
+  `notice`. `complete` is false for a crawl that is running or was interrupted.
+- `type` is `link`, `image`, `canonical` or `redirect`; `rel` is `followed` (none
+  of the three), `nofollow`, `sponsored` or `ugc`; `scope` is `internal` or
+  `external`; `placement` is `content` or `navigation`.
+- `check` is `ok`, `broken`, `unverified` or `not-checked` ([what each
+  means](../README.md#seomator-links-target)), or `redirect` for URLs that redirect.
+- `status` (`404`, `4xx`), `search`, and the orders `url` and `status` are about
+  the other end: the linking page with `direction=in`, the linked URL with `out`.
+  `search` reads the anchor text too. `sort` also takes `position` (the default:
+  crawl order, then order on the page), `anchor` and `type`.
+
+`/links/broken` lists URLs, not links: `{ auditId, stored, complete, notice, total,
+links, rows: [{ target, links, pages, canonicals, redirects, self, repeated,
+carriers, sources }] }`. The counts mean what they do above, for that spelling of the
+URL. `carriers` counts the pages that link it, name it as canonical or redirect to
+it; `sources` are the first of those, and `/links?url=` has them all. `sort`
+is `pages`, `links`, `url` or `status`; the default is `-pages`.
+
+### Page diff
+
+`GET /api/audits/:id/html/diff`, `seomator diff --json` and the desktop app's
+`db:page-diff` return the same object:
+
+| Field | Contents |
+|---|---|
+| `url`, `document` | What was asked for |
+| `before`, `after` | `{ auditId, startedAt, status, url, html }` for the two audits; `url` is `null` when that audit does not have the page, `html` is its state. `before` is `null` when there is no earlier audit. |
+| `unavailable` | Why there is no `diff`, or `null` |
+| `diff.view`, `diff.raw` | The view, and whether noise is shown |
+| `diff.identical` | The two documents are the same, byte for byte |
+| `diff.changed` | Something other than noise changed |
+| `diff.summary` | `{ added, removed, changed, unchanged }`, in lines |
+| `diff.totals` | `{ rows, before, after }`: rows on the page, folded ones too, and lines on each side |
+| `diff.words` | `{ added, removed }`: words only one side has |
+| `diff.changes` | Every change of the page in order, neighbouring rows as one: `{ id, ordinal, type, from, rows, added, removed, changed, before, after }`. `from` and `rows` are places among `totals.rows`; `before` and `after` are `{ line, count }`. The same whatever `context`, `maxRows` or slice is asked for. |
+| `diff.rich`, `diff.notShown` | Whether `rich` applied; without it, how many blocks of text kept their words but not a link target or heading level |
+| `diff.noise` | `{ hidden, differences, kinds, samples }`: `hidden` lines differ only by what a build or a request changes; `kinds` is their number by kind, `differences` its sum, more than `hidden` when a line has two kinds; and up to ten examples |
+| `diff.hunks` | `[{ skipped, from, rows }]`: `skipped` is the number of unchanged lines folded away before the hunk, `from` the place of its first row, to ask for the folded ones |
+| `diff.hunks[].rows` | `{ type, before?, after?, noise? }`, `type` being `same`, `changed`, `added` or `removed`. A side is `{ line, text, tag?, parts?, clipped? }`; `parts` cuts a changed line into `{ text, changed, noise? }`. |
+| `diff.skippedAfter`, `diff.omittedRows` | Unchanged lines after the last hunk; rows past `maxRows` |
+| `diff.granularity`, `diff.notice` | `block` when part of the page changed too much to compare line by line; a sentence for the reader, or `null` |
+
+With `rich=1` the text view describes the page and not only its words:
+
+- A side also has `block`: its `kind` (`heading`, `paragraph`, `list-item`,
+  `table-cell`, `quote`, `code`, `image`, `link` or `text`), a heading's `level`,
+  its place in a `list` (`ordered`, `depth`, `number`, `first`) or `table`
+  (`table`, `row`, `column`, `header`), and an image's `src`.
+- `spans` cuts a side with links or edits into
+  `{ text, href?, changed?, noise?, hrefChanged? }`. Links are absolute. They come
+  from the audited page: link only to `http:`, `https:`, `mailto:` and `tel:`.
+- A block whose words stayed, but whose link target or heading level changed, is a
+  `changed` row. `differs` on such a row names `text`, `link` and `heading`.
+- Each image with an alternative text is a block, so the numbers in `line` differ
+  from those without `rich`. A new picture under the same text is not a change here.
+- Every changed row has `change`, the `ordinal` of its change. A side holds up to
+  20,000 characters instead of 2,000.
+
+The kinds of noise are `formatting`, `asset-hash`, `build-id`, `nonce`, `token`,
+`cache-buster`, `timestamp`, `generated-name` and `moved-style`. Names of pictures, dates in the
+text, `<time>` and structured data always count as changes. `generated-name`
+covers the names styled-components gives, in its style sheet and in the elements:
+a style is compared by its rules, so a style whose rules are the same is no change
+under a new name, and an edited declaration, a rule added or removed, and an element
+given another style are. `moved-style` is a block of such a sheet, or of Emotion's,
+with the same rules at another place. It stays a change where the order counts: when
+it changed places with a block that sets the same property for the same element. CSS
+written by hand that moved is always a change.
 
 ### Errors
 
@@ -598,6 +1202,7 @@ something to say.
 | `invalid-id` | 400 | A malformed audit id |
 | `invalid-option` | 400 | A bad query value, run option, URL, export format or JSON body |
 | `not-found` | 404 | The audit, a previous audit, the run or its retained result does not exist |
+| `not-resumable` | 409 | The audit has no interrupted crawl to continue |
 | `unsupported-media-type` | 415 | A `POST /api/runs` body that is not `application/json` |
 | `payload-too-large` | 413 | A body over 65536 bytes |
 | `run-in-progress` | 409 | An audit is already running |

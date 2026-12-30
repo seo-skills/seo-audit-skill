@@ -62,6 +62,13 @@ export function applyRuleOverrides(
   if (marks.size === 0) return result;
 
   for (const category of result.categoryResults) {
+    for (const rule of category.rules ?? []) {
+      const mark = marks.get(rule.ruleId);
+      if (mark) rule.overridden = { ...mark };
+    }
+    // A large crawl's results are read back on demand and take the mark from
+    // the rule above; reading them all here would only load them
+    if (Object.getOwnPropertyDescriptor(category, 'results')?.get) continue;
     for (const ruleResult of category.results) {
       const mark = marks.get(ruleResult.ruleId);
       if (mark) ruleResult.overridden = { ...mark };

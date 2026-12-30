@@ -39,7 +39,7 @@ export const robotsDirectiveMismatchRule = defineRule({
     const { $, headers } = context;
 
     const htmlDeclarations: DirectiveFlags[] = [];
-    $('meta[name="robots"]').each((_, el) => {
+    $('meta[name="robots" i]').each((_, el) => {
       const content = $(el).attr('content') || '';
       htmlDeclarations.push(summarizeDirectives(parseRobotsDirectives(content)));
     });

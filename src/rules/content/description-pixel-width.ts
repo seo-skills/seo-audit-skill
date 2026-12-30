@@ -1,10 +1,11 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { estimatePixelWidth } from './utils/pixel-width.js';
+import { estimatePixelWidth, DESCRIPTION_FONT_PX } from './utils/pixel-width.js';
 
 /**
  * Google SERP meta description pixel width thresholds
- * Google truncates descriptions around 920px (roughly 155-160 characters).
+ * Google publishes no limit; tools cut a description at about 920px of 14px
+ * Arial (roughly 155 characters) and count anything over 990px as too long.
  */
 const MAX_GOOD_WIDTH = 920;
 const MAX_WARN_WIDTH = 990;
@@ -26,7 +27,7 @@ export const descriptionPixelWidthRule = defineRule({
   run: async (context: AuditContext) => {
     const { $ } = context;
 
-    const description = $('meta[name="description"]').attr('content');
+    const description = $('meta[name="description" i]').attr('content');
 
     if (!description) {
       // Missing description is handled by other rules
@@ -41,7 +42,7 @@ export const descriptionPixelWidthRule = defineRule({
     }
 
     const trimmedDescription = description.trim();
-    const estimatedWidth = estimatePixelWidth(trimmedDescription);
+    const estimatedWidth = estimatePixelWidth(trimmedDescription, DESCRIPTION_FONT_PX);
 
     const details = {
       description: trimmedDescription,
@@ -62,7 +63,7 @@ export const descriptionPixelWidthRule = defineRule({
           impact:
             'Truncated descriptions lose the call-to-action and may reduce click-through rates',
           recommendation:
-            'Shorten the description to fit within 920px (~155 characters). Place the most compelling information first.',
+            'Shorten the description to fit within 920px (about 155 characters). Place the most compelling information first.',
         }
       );
     }

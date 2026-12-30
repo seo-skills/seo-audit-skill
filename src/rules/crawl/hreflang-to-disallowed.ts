@@ -1,6 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { lookupPage, resolveHreflangOut } from './site-page-utils.js';
+import { judgeRobotsTargets, STAGING_NOT_APPLICABLE, TARGET_AGENT } from '../../crawler/robots.js';
+import { counted } from '../count.js';
 
 export const hreflangToDisallowedRule = defineRule({
   id: 'crawl-hreflang-to-disallowed',
@@ -22,6 +24,50 @@ export const hreflangToDisallowedRule = defineRule({
       return pass('crawl-hreflang-to-disallowed', 'No hreflang annotations on this page');
     }
 
+    if (context.staging) {
+      return notMeasured('crawl-hreflang-to-disallowed', STAGING_NOT_APPLICABLE, undefined, 'not-applicable');
+    }
+
+    // Each target judged against robots.txt as Googlebot reads it, crawled
+    // or not; a target on another origin is that host's to govern
+    const robots = judgeRobotsTargets(context, annotations.map(([, url]) => url), TARGET_AGENT);
+    if (robots.kind === 'unverified') {
+      return notMeasured('crawl-hreflang-to-disallowed', robots.message, undefined, 'could-not-verify');
+    }
+    if (robots.kind === 'judged') {
+      if (robots.judged === 0) {
+        return notMeasured(
+          'crawl-hreflang-to-disallowed',
+          "Every hreflang target is on another origin, which this site's robots.txt does not govern",
+          { hreflangCount: annotations.length },
+          'not-applicable'
+        );
+      }
+      const blocked = new Set(robots.blocked.map((entry) => entry.url));
+      const flaggedTargets = annotations.filter(([, url]) => blocked.has(url)).map(([code, url]) => ({ code, url }));
+      if (flaggedTargets.length > 0) {
+        return fail(
+          'crawl-hreflang-to-disallowed',
+          `${counted(flaggedTargets.length, 'hreflang annotation points to a URL', 'hreflang annotations point to URLs')} robots.txt disallows`,
+          {
+            flagged: flaggedTargets.slice(0, 10),
+            hreflangCount: annotations.length,
+            otherOriginTargets: robots.skipped,
+            impact:
+              'Crawlers are told not to fetch the hreflang target, so the return annotation there cannot be confirmed and the cluster may be ignored.',
+            recommendation:
+              'Remove the robots.txt disallow for the hreflang targets, or drop the annotations pointing at them.',
+          }
+        );
+      }
+      return pass('crawl-hreflang-to-disallowed', 'No hreflang annotation points to a disallowed URL', {
+        hreflangCount: annotations.length,
+        otherOriginTargets: robots.skipped,
+      });
+    }
+
+    // No robots.txt reading on this page (a context built by hand): the
+    // crawl's own records are all there is
     const flagged: Array<{ code: string; url: string }> = [];
     let unknown = 0;
     for (const [code, targetUrl] of annotations) {
@@ -38,7 +84,7 @@ export const hreflangToDisallowedRule = defineRule({
     if (flagged.length > 0) {
       return fail(
         'crawl-hreflang-to-disallowed',
-        `${flagged.length} hreflang annotation(s) point to robots.txt-disallowed URL(s)`,
+        `${counted(flagged.length, 'hreflang annotation points to a URL', 'hreflang annotations point to URLs')} robots.txt disallows`,
         {
           flagged: flagged.slice(0, 10),
           hreflangCount: annotations.length,

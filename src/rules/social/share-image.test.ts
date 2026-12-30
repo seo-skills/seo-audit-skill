@@ -4,8 +4,10 @@
  * between pages.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { createTestContext, createTestSite } from '../test-context.js';
+import { createTestContext, createTestSite } from '../../testing/test-context.js';
 import { readImageHeader } from './image-header.js';
+import { ogImageRule } from './og-image.js';
+import { ogUrlRule } from './og-url.js';
 import { ogImageReachableRule } from './og-image-reachable.js';
 import { socialMetaMultipleRule } from './meta-multiple.js';
 import { twitterAttributeRule } from './twitter-attribute.js';
@@ -37,6 +39,15 @@ function serve(answers: Record<string, Answer>) {
 function page(head: string) {
   return createTestContext(`<html><head>${head}</head><body></body></html>`, { url: PAGE });
 }
+
+describe('a share address with its slashes missing', () => {
+  const tags = (value: string) => page(`<meta property="og:title" content="T"><meta property="og:image" content="${value}"><meta property="og:url" content="${value}"><meta name="twitter:card" content="summary"><meta name="twitter:image" content="${value}">`);
+  it.each([ogImageRule, ogUrlRule, twitterAttributeRule])('is not a full URL: $id', async (rule) => {
+    for (const value of ['https:card.png', 'https:/example.com/card.png', 'https:///card.png']) expect((await rule.run(tags(value))).status, value).toBe('warn');
+    for (const value of ['https://example.com/card.png', 'HTTP://example.com/card.png']) expect((await rule.run(tags(value))).status, value).toBe('pass');
+  });
+});
+
 const og = (src: string) => `<meta property="og:image" content="${src}">`;
 
 afterEach(() => vi.unstubAllGlobals());
@@ -80,6 +91,53 @@ describe('social-og-image-reachable', () => {
     expect(result.message).toContain('not an image');
   });
 
+  it('says an image is gone when only the answer to a range hides it', async () => {
+    const answers = (whole: Answer) => {
+      const calls: Array<string | undefined> = [];
+      vi.stubGlobal('fetch', vi.fn(async (_: unknown, init?: RequestInit) => {
+        const range = (init?.headers as Record<string, string>)['Range'];
+        calls.push(range);
+        const answer = range ? { status: 206, body: '<!doctype html>', headers: { 'content-type': 'text/html', 'content-range': 'bytes 0-14/15' } } : whole;
+        return new Response((answer.body ?? null) as BodyInit | null, { status: answer.status ?? 200, headers: answer.headers ?? {} });
+      }));
+      return calls;
+    };
+    const calls = answers({ status: 404 });
+    expect((await ogImageReachableRule.run(page(og(SAME)))).message).toBe(`og:image ${SAME} cannot be loaded (HTTP 404)`);
+    expect(calls).toEqual(['bytes=0-65535', undefined]);
+    answers({ headers: { 'content-type': 'text/html' } });
+    expect((await ogImageReachableRule.run(page(og(SAME)))).message).toContain('is not an image (served as text/html)');
+    // No use for a second answer that says nothing
+    answers({ status: 429, headers: { 'retry-after': '0' } });
+    expect((await ogImageReachableRule.run(page(og(SAME)))).message).toContain('is not an image (served as text/html)');
+  });
+
+  it('asks once for a part that is an image', async () => {
+    const calls = serve({ [SAME]: { status: 206, body: png(1200, 630), headers: { 'content-type': 'image/png' } } });
+    expect((await ogImageReachableRule.run(page(og(SAME)))).status).toBe('pass');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('fails an empty file, and not one whose header it cannot read', async () => {
+    serve({ [SAME]: { body: new Uint8Array(0), headers: { 'content-type': 'image/png', 'content-length': '0' } } });
+    expect(await ogImageReachableRule.run(page(og(SAME)))).toMatchObject({ status: 'fail', message: `og:image ${SAME} is an empty file (0 bytes)` });
+    serve({ [SAME]: { body: 'some other format', headers: { 'content-type': 'image/x-new' } } });
+    expect((await ogImageReachableRule.run(page(og(SAME)))).status).toBe('pass');
+  });
+
+  it('says what platforms do with a small image', async () => {
+    const said = async (width: number, height: number, tag = og(SAME)) => {
+      serve({ [SAME]: { body: png(width, height) } });
+      const { status, message } = await ogImageReachableRule.run(page(tag));
+      expect(status).toBe('fail');
+      return message;
+    };
+    expect(await said(540, 540)).toContain('is 540×540; under 600×315 Facebook shows a small picture instead of the large card (its minimum is 200×200)');
+    expect(await said(200, 199)).toContain('is 200×199; Facebook takes no image under 200×200');
+    expect(await said(400, 210, `<meta name="twitter:image" content="${SAME}">`)).not.toContain('Facebook');
+    expect(await said(100, 100, `<meta name="twitter:card" content="summary"><meta name="twitter:image" content="${SAME}">`)).toContain('the minimum is 144×144');
+  });
+
   it('reads a 6 MB image size from the Content-Range total of a 206', async () => {
     serve({ [SAME]: { status: 206, body: png(1200, 630), headers: { 'content-type': 'image/png', 'content-range': 'bytes 0-65535/6291456' } } });
     const result = await ogImageReachableRule.run(page(og(SAME)));
@@ -92,6 +150,17 @@ describe('social-og-image-reachable', () => {
     const result = await ogImageReachableRule.run(page(og(SAME)));
     expect(result.status).toBe('pass');
     expect(result.details?.images).toEqual([expect.objectContaining({ format: 'avif', bytes: 40000 })]);
+  });
+
+  it('passes a card-shaped image 1200 wide, though a little under 630 high (css-tricks.com)', async () => {
+    for (const height of [628, 600]) {
+      serve({ [SAME]: { body: png(1200, height) } });
+      expect((await ogImageReachableRule.run(page(og(SAME)))).status, String(height)).toBe('pass');
+    }
+    serve({ [SAME]: { body: png(1100, 576) } });
+    expect((await ogImageReachableRule.run(page(og(SAME)))).message).toContain('displays sharply');
+    serve({ [SAME]: { body: png(1200, 400) } });
+    expect((await ogImageReachableRule.run(page(og(SAME)))).message).toContain('cards crop');
   });
 
   it('fails an image under 600×315 and warns one under 1200×630', async () => {
@@ -147,6 +216,12 @@ describe('social-og-image-reachable', () => {
 });
 
 describe('social-meta-multiple', () => {
+  it('says that <head> has no tags, not the page, when they are in <body>', async () => {
+    const context = createTestContext('<html><head></head><body><div></div><meta property="og:title" content="A"><meta name="twitter:card" content="summary"></body></html>', { url: PAGE });
+    expect((await socialMetaMultipleRule.run(context)).message).toBe('No Open Graph or Twitter tags in <head>');
+    expect((await twitterAttributeRule.run(context)).message).toBe('No Twitter card tags in <head>');
+  });
+
   it('warns about a property declared twice with different values', async () => {
     const result = await socialMetaMultipleRule.run(
       page('<meta property="og:title" content="A"><meta property="og:title" content="B">')
@@ -173,6 +248,28 @@ describe('social-twitter-attribute', () => {
     expect((await twitterAttributeRule.run(page('<meta name="twitter:card" content="summary">'))).status).toBe('pass');
     expect((await twitterAttributeRule.run(page(''))).status).toBe('not-measured');
   });
+
+  it('warns on a twitter:image that is not a full URL, and says where it resolves', async () => {
+    const result = await twitterAttributeRule.run(page('<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="/img/card.png">'));
+    expect(result.status).toBe('warn');
+    expect(result.message).toBe('twitter:image "/img/card.png" is not a full URL');
+    expect(result.details?.resolvesTo).toBe('https://example.com/img/card.png');
+  });
+
+  it("resolves a relative twitter:image against the page's base URL", async () => {
+    const context = createTestContext(
+      '<html><head><meta name="twitter:card" content="summary"><meta name="twitter:image" content="card.png"></head><body></body></html>',
+      { url: 'https://example.com/old', finalUrl: 'https://example.com/news/item', baseUrl: 'https://cdn.example.com/assets/' }
+    );
+    expect((await twitterAttributeRule.run(context)).details?.resolvesTo).toBe('https://cdn.example.com/assets/card.png');
+  });
+
+  it('accepts a full twitter:image URL, and reports both problems together', async () => {
+    expect((await twitterAttributeRule.run(page('<meta name="twitter:image" content="https://cdn.example.com/card.png">'))).status).toBe('pass');
+    const both = await twitterAttributeRule.run(page('<meta property="twitter:image" content="card.png">'));
+    expect(both.status).toBe('warn');
+    expect(both.message).toBe('twitter:image declared with property= instead of name=; twitter:image "card.png" is not a full URL');
+  });
 });
 
 describe('social-duplicate-og', () => {
@@ -192,5 +289,57 @@ describe('social-duplicate-og', () => {
 
   it('is not measured on a single page', async () => {
     expect((await duplicateOgRule.run(page('<meta property="og:title" content="x">'))).status).toBe('not-measured');
+  });
+
+  it('compares twitter:title and twitter:description too, each only where declared', async () => {
+    const html = (title: string, head: string) => `<html><head><title>${title}</title>${head}</head><body></body></html>`;
+    const shared = '<meta name="twitter:title" content="Same card title"><meta name="twitter:description" content="Same card text">';
+    const { contexts } = await createTestSite([
+      { url: 'https://example.com/a', html: html('A', `<meta property="og:title" content="A share">${shared}`) },
+      { url: 'https://example.com/b', html: html('B', `<meta property="og:title" content="B share">${shared}`) },
+      { url: 'https://example.com/c', html: html('C', '<meta name="twitter:title" content="C card">') },
+    ]);
+    const a = await duplicateOgRule.run(contexts.get('https://example.com/a')!);
+    expect(a.status).toBe('warn');
+    expect(a.message).toBe('twitter:title is shared with 1 other page; twitter:description is shared with 1 other page');
+    expect(a.details?.sameTwitterTitleUrls).toEqual(['https://example.com/b']);
+    expect(a.details?.sameTwitterDescriptionUrls).toEqual(['https://example.com/b']);
+    expect(a.details?.sameTitleUrls).toBeUndefined();
+
+    const c = await duplicateOgRule.run(contexts.get('https://example.com/c')!);
+    expect(c.status).toBe('pass');
+    expect(c.message).toBe('twitter:title is unique across the crawl');
+  });
+
+  it('does not repeat a twitter:title that mirrors a shared og:title, unless it names another page', async () => {
+    const html = (title: string, og: string, card: string) =>
+      `<html><head><title>${title}</title><meta property="og:title" content="${og}"><meta name="twitter:title" content="${card}"></head><body></body></html>`;
+    const { contexts } = await createTestSite([
+      { url: 'https://example.com/a', html: html('A', 'Same share title', 'Same share title') },
+      { url: 'https://example.com/b', html: html('B', 'Same share title', 'Same share title') },
+    ]);
+    const a = await duplicateOgRule.run(contexts.get('https://example.com/a')!);
+    expect(a.message).toBe('og:title is shared with 1 other page');
+    expect(a.details?.sameTitleUrls).toEqual(['https://example.com/b']);
+    expect(a.details?.sameTwitterTitleUrls).toBeUndefined();
+
+    // A third page shares only the card title: that is news, so it is named
+    const third = await createTestSite([
+      { url: 'https://example.com/a', html: html('A', 'Same share title', 'Same share title') },
+      { url: 'https://example.com/b', html: html('B', 'Same share title', 'Same share title') },
+      { url: 'https://example.com/d', html: html('D', 'Its own share title', 'Same share title') },
+    ]);
+    const withD = await duplicateOgRule.run(third.contexts.get('https://example.com/a')!);
+    expect(withD.message).toBe('og:title is shared with 1 other page; twitter:title is shared with 2 other pages');
+    expect(withD.details?.sameTwitterTitleUrls).toEqual(['https://example.com/b', 'https://example.com/d']);
+  });
+
+  it('is not measured on a crawled page with no share title or description', async () => {
+    const { contexts } = await createTestSite([
+      { url: 'https://example.com/a', html: '<html><head><title>A</title></head><body></body></html>' },
+      { url: 'https://example.com/b', html: '<html><head><title>B</title></head><body></body></html>' },
+    ]);
+    const a = await duplicateOgRule.run(contexts.get('https://example.com/a')!);
+    expect(a).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
   });
 });

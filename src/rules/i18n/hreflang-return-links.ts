@@ -1,5 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { selfReference } from './self-reference.js';
 
 /**
  * Rule: Hreflang Return Links (Self-Referencing)
@@ -10,7 +12,8 @@ import { defineRule, pass, warn } from '../define-rule.js';
  * between language versions.
  *
  * A valid self-reference means a <link rel="alternate" hreflang="xx" href="...">
- * where href matches the current page URL.
+ * where href matches the current page URL, or its canonical when that is
+ * another address.
  *
  * Reference: https://developers.google.com/search/docs/specialty/international/localized-versions
  */
@@ -21,7 +24,7 @@ export const hreflangReturnLinksRule = defineRule({
   category: 'i18n',
   weight: 12,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
     const hreflangElements = $('link[rel="alternate"][hreflang]');
 
     if (hreflangElements.length === 0) {
@@ -33,14 +36,13 @@ export const hreflangReturnLinksRule = defineRule({
     const hreflangUrls: Array<{ hreflang: string; href: string }> = [];
     let hasSelfReference = false;
 
-    let currentUrl: URL;
-    try {
-      currentUrl = new URL(url);
-    } catch {
+    const self = selfReference(context);
+    if (!self) {
       return pass('i18n-hreflang-return-links', 'Cannot parse current URL for comparison', {
-        url,
+        url: finalUrlOf(context),
       });
     }
+    const { canonicalElsewhere } = self;
 
     hreflangElements.each((_, el) => {
       const $el = $(el);
@@ -49,19 +51,7 @@ export const hreflangReturnLinksRule = defineRule({
 
       hreflangUrls.push({ hreflang, href });
 
-      if (href) {
-        try {
-          const hrefUrl = new URL(href, url);
-          if (
-            hrefUrl.host === currentUrl.host &&
-            hrefUrl.pathname === currentUrl.pathname
-          ) {
-            hasSelfReference = true;
-          }
-        } catch {
-          // Invalid URL, skip comparison
-        }
-      }
+      if (href && self.names(href)) hasSelfReference = true;
     });
 
     if (hasSelfReference) {
@@ -78,14 +68,16 @@ export const hreflangReturnLinksRule = defineRule({
 
     return warn(
       'i18n-hreflang-return-links',
-      'Hreflang set does not include a self-referencing link for the current page',
+      canonicalElsewhere
+        ? `Hreflang set does not include this page's canonical address: ${canonicalElsewhere}`
+        : 'Hreflang set does not include a self-referencing link for the current page',
       {
         count: hreflangUrls.length,
         hreflangUrls,
         hasSelfReference: false,
-        currentUrl: url,
-        recommendation:
-          'Add a <link rel="alternate" hreflang="xx" href="..."> pointing to the current page URL',
+        currentUrl: finalUrlOf(context),
+        ...(canonicalElsewhere && { canonicalUrl: canonicalElsewhere }),
+        recommendation: `Add a <link rel="alternate" hreflang="xx" href="..."> pointing to ${canonicalElsewhere ? 'the canonical address' : 'the current page URL'}`,
       }
     );
   },

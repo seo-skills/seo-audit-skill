@@ -1,6 +1,10 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
-import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
+import { canonicalElsewhere, noPageHere } from '../../site/groups.js';
+import { redirectsTo } from '../../site/redirect-aliases.js';
+import { getOwnPageInfo } from '../crawl/site-page-utils.js';
+import { asFarAsRead } from './partial-crawl.js';
+import { getInboundEdges, linkingPages, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
 
 /**
  * Rule: Exactly one dofollow inbound link
@@ -8,6 +12,11 @@ import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
  * One followed internal link is enough to be found and not enough to look
  * important. The crawl entry URL is skipped: it is often linked only from
  * the pages it links to. Zero inbound links are left to the orphan rules.
+ *
+ * Linking pages are counted, not links: two links from the same page are
+ * still one page vouching for this one. This rule owns the one-linking-page
+ * warning; `links-orphan-pages` no longer repeats it. A URL that redirects is
+ * not a page on either side: see `linkingPages`.
  */
 export const weakInboundRule = defineRule({
   id: 'links-weak-inbound',
@@ -21,27 +30,57 @@ export const weakInboundRule = defineRule({
       return notMeasured('links-weak-inbound', NEEDS_SITE_GRAPH_MESSAGE, undefined, 'needs-crawl');
     }
 
+    const missing = noPageHere(context.site, context.url);
+    if (missing !== undefined) return notMeasured('links-weak-inbound', `Not judged: ${missing}`, undefined, 'not-compared');
+
     if (context.site.normalize(context.url) === context.site.normalize(context.site.entryUrl)) {
       return pass('links-weak-inbound', 'The crawl entry URL is not judged for a single inbound link', {
         inbound: edges.length,
       });
     }
 
-    const followed = edges.filter((edge) => !edge.nofollow);
-    if (followed.length !== 1) {
+    const page = redirectsTo(context.site, context.url);
+    if (page !== undefined) {
+      return notMeasured('links-weak-inbound', `Not judged: redirects to ${page}, where links to this URL count`, undefined, 'not-compared');
+    }
+
+    // More links help a page to be found in search, which this one asks not to be
+    if (getOwnPageInfo(context)?.noindex) {
+      return notMeasured('links-weak-inbound', 'Not judged: the page is noindex, so links to it have nothing to lift in search', undefined, 'not-applicable');
+    }
+
+    // Nor is this the address to be found: what links to it lift is the page it names
+    const canonical = canonicalElsewhere(context.site, context.url);
+    if (canonical !== undefined) {
+      return notMeasured('links-weak-inbound', `Not judged: the page names ${canonical} as its canonical, so that is the page to link to`, undefined, 'not-applicable');
+    }
+
+    // Links that lead here, whichever address they name; a nofollow link passes nothing
+    const linking = [...linkingPages(context.site, context.url)]
+      .map(([from, links]) => ({ from, links: links.filter((edge) => !edge.nofollow) }))
+      .filter(({ links }) => links.length > 0);
+    const followed = linking.flatMap(({ links }) => links);
+    // Beside the links that name this address itself, which are the page's links in
+    const throughRedirects = followed.length - edges.filter((edge) => !edge.nofollow).length;
+    const through = throughRedirects > 0 && { throughRedirects };
+    if (linking.length !== 1) {
       return pass(
         'links-weak-inbound',
-        followed.length === 0
+        linking.length === 0
           ? 'No dofollow inbound links (orphan rules cover that case)'
-          : `${followed.length} dofollow inbound links`,
-        { followed: followed.length }
+          : `${linking.length} pages link here with followed links`,
+        { followed: followed.length, linkingPages: linking.length, ...through }
       );
     }
 
-    return warn('links-weak-inbound', 'Only one dofollow internal link points at this page', {
-      from: followed[0].from,
+    const redirected = throughRedirects === followed.length ? ', through a URL that redirects here' : '';
+    const finding = warn('links-weak-inbound', `Only one page links here with a followed internal link${redirected}`, {
+      from: linking[0].from,
       anchor: followed[0].anchor,
-      recommendation: 'Add another followed internal link from a relevant page.',
+      followed: followed.length,
+      ...through,
+      recommendation: 'Add a followed internal link from another relevant page.',
     });
+    return asFarAsRead(context, finding);
   },
 });

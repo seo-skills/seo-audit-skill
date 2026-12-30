@@ -43,6 +43,10 @@ export const LIGHT = {
   'color-border-subtle': '#f4f4f4',
   // Control borders: buttons, fields. A step darker than a table line.
   'color-border-strong': '#d4d4d4',
+  // The edge of a field or a checkbox, which is all that shows it is one:
+  // 3:1 against the surface and the page (WCAG 1.4.11). `border-strong` is
+  // 1.5:1, enough for a button, whose label says what it is.
+  'color-border-control': '#8a8a8a',
 
   'color-text': '#171717',
   'color-text-secondary': '#525252',
@@ -92,11 +96,31 @@ export const LIGHT = {
   // The kept part of a "Where the points went" column.
   'color-strip': '#e5e5e5',
 
+  // Two versions of a page (DESIGN.md "Diff colours"): red is what was there
+  // before, green what is there now. Not a verdict: a sign says the same.
+  'color-diff-removed': '#fee2e2',
+  'color-diff-removed-word': '#f9b4b4',
+  'color-diff-removed-mark': '#be1212',
+  'color-diff-added': '#dcfce7',
+  'color-diff-added-word': '#98e4b2',
+  'color-diff-added-mark': '#167a34',
+  // Lines through a side that has nothing there
+  'color-diff-hatch': 'rgba(0, 0, 0, 0.09)',
+  // Search in a page's source: every match, and in ink the one the reader is at
+  'color-match': '#fde047',
+  'color-match-mark': '#a16207',
+  'color-match-current': '#171717',
+  'color-on-match-current': '#ffffff',
+  // Names, attributes and values in HTML
+  'color-code-tag': '#1e3a8a',
+  'color-code-attribute': '#525252',
+  'color-code-value': '#6b21a8',
+
   'shadow-sm': '0 1px 2px rgba(0, 0, 0, 0.05)',
   'shadow-md': '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1)',
   'shadow-lg': '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1)',
 
-  'toolbar-bg': 'rgba(255, 255, 255, 0.72)',
+  'toolbar-bg': '#ffffff',
   'toolbar-border': 'rgba(0, 0, 0, 0.10)',
   'segment-track': 'rgba(0, 0, 0, 0.05)',
   'segment-active': '#ffffff',
@@ -119,6 +143,7 @@ export const DARK = {
   'color-border': '#262626',
   'color-border-subtle': '#1f1f1f',
   'color-border-strong': '#404040',
+  'color-border-control': '#707070',
 
   'color-text': '#ededed',
   'color-text-secondary': '#a1a1a1',
@@ -150,11 +175,26 @@ export const DARK = {
   'color-agent-text': '#fe5000',
   'color-strip': '#262626',
 
+  'color-diff-removed': '#371e1e',
+  'color-diff-removed-word': '#7d2c2c',
+  'color-diff-removed-mark': '#f87171',
+  'color-diff-added': '#162e26',
+  'color-diff-added-word': '#14604a',
+  'color-diff-added-mark': '#34d399',
+  'color-diff-hatch': 'rgba(255, 255, 255, 0.09)',
+  'color-match': '#6b5300',
+  'color-match-mark': '#eab308',
+  'color-match-current': '#ededed',
+  'color-on-match-current': '#0a0a0a',
+  'color-code-tag': '#93c5fd',
+  'color-code-attribute': '#b4b4b4',
+  'color-code-value': '#d8b4fe',
+
   'shadow-sm': '0 1px 3px rgba(0, 0, 0, 0.5)',
   'shadow-md': '0 4px 8px rgba(0, 0, 0, 0.6)',
   'shadow-lg': '0 12px 24px rgba(0, 0, 0, 0.7)',
 
-  'toolbar-bg': 'rgba(23, 23, 23, 0.72)',
+  'toolbar-bg': '#171717',
   'toolbar-border': 'rgba(255, 255, 255, 0.10)',
   'segment-track': 'rgba(255, 255, 255, 0.06)',
   'segment-active': 'rgba(255, 255, 255, 0.16)',
@@ -213,6 +253,27 @@ export const TEXT_PAIRS: readonly TextPair[] = [
   // the dark theme's bright ones.
   { fg: 'color-on-accent', bg: 'color-warn' },
   { fg: 'color-on-accent', bg: 'color-fail' },
+  // A page's source and what changed in it: every colour of text on every ground it can stand on
+  ...['color-bg-elevated', 'color-diff-removed', 'color-diff-added'].flatMap((bg) =>
+    ['color-text', 'color-text-secondary', 'color-code-tag', 'color-code-attribute', 'color-code-value'].map((fg) => ({ fg, bg }))
+  ),
+  { fg: 'color-text', bg: 'color-diff-removed-word' },
+  { fg: 'color-text', bg: 'color-diff-added-word' },
+  { fg: 'color-text', bg: 'color-match' },
+  { fg: 'color-on-match-current', bg: 'color-match-current' },
+];
+
+/** Edges and marks that alone show where something is: 3:1 against what they sit on (WCAG 1.4.11) */
+export const EDGE_PAIRS: readonly TextPair[] = [
+  { fg: 'color-border-control', bg: 'color-bg-elevated' },
+  { fg: 'color-border-control', bg: 'color-bg' },
+  // The strip beside a page's source, and the signs and edges of its changes
+  { fg: 'color-diff-removed-mark', bg: 'color-bg' },
+  { fg: 'color-diff-added-mark', bg: 'color-bg' },
+  { fg: 'color-match-mark', bg: 'color-bg' },
+  { fg: 'color-diff-removed-mark', bg: 'color-diff-removed' },
+  { fg: 'color-diff-added-mark', bg: 'color-diff-added' },
+  { fg: 'color-match-current', bg: 'color-match' },
 ];
 
 /** A pair held below AA on purpose: the ratio it must keep, and why */

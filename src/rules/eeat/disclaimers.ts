@@ -1,6 +1,7 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule } from '../define-rule.js';
 import { detectYMYL } from './ymyl-detection.js';
+import { findItemsByType } from '../schema/utils.js';
 import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
 
 /**
@@ -56,6 +57,12 @@ const DISCLAIMER_SELECTORS = [
   '.fine-print',
 ];
 
+/** NewsArticle and the schema.org types under it */
+const NEWS_TYPES = ['NewsArticle', 'AnalysisNewsArticle', 'AskPublicNewsArticle', 'BackgroundNewsArticle', 'OpinionNewsArticle', 'ReportageNewsArticle', 'ReviewNewsArticle'];
+
+/** Whether the page marks itself as a news report; one named inside another node is a teaser */
+const isNewsReport = (context: AuditContext): boolean => findItemsByType(context, NEWS_TYPES).some((item) => item.within === undefined);
+
 /**
  * Checks that YMYL content, such as health or finance advice, carries a disclaimer
  *
@@ -106,8 +113,7 @@ export const disclaimersRule = defineRule({
       if (patternKey && DISCLAIMER_PATTERNS[patternKey]) {
         for (const pattern of DISCLAIMER_PATTERNS[patternKey]) {
           // Check disclaimer areas first, then full body
-          const textToCheck = disclaimerAreaText || bodyText;
-          const match = textToCheck.match(pattern);
+          const match = disclaimerAreaText.match(pattern) ?? bodyText.match(pattern);
           if (match) {
             foundDisclaimers.push({
               type: patternKey,
@@ -121,7 +127,7 @@ export const disclaimersRule = defineRule({
 
     // Check for general disclaimers
     for (const pattern of DISCLAIMER_PATTERNS.general) {
-      const match = (disclaimerAreaText || bodyText).match(pattern);
+      const match = disclaimerAreaText.match(pattern) ?? bodyText.match(pattern);
       if (match) {
         foundDisclaimers.push({
           type: 'general',
@@ -164,7 +170,9 @@ export const disclaimersRule = defineRule({
     }
 
     // YMYL content - disclaimers are important
-    const requiredCategories = categoriesToCheck.filter((c) => categoryToPatternKey[c]);
+    // A report on a trial or on a bank advises nobody. One on health is read as advice
+    const isNews = isNewsReport(context);
+    const requiredCategories = categoriesToCheck.filter((c) => categoryToPatternKey[c] && !(isNews && c !== 'healthmedical'));
     const foundCategories = foundDisclaimers.map((d) => d.type).filter((t) => t !== 'general');
 
     if (foundDisclaimers.length > 0 && foundCategories.length >= requiredCategories.length) {
@@ -198,6 +206,17 @@ export const disclaimersRule = defineRule({
       };
     }
 
+    // News has no disclaimer of its own to ask for
+    if (requiredCategories.length === 0) {
+      return {
+        ruleId: 'eeat-disclaimers',
+        status: 'pass',
+        score: 100,
+        message: `No disclaimer is customary for this content (${ymylResult.categories.join(', ')})`,
+        details: { isYMYL: true, ymylCategories: ymylResult.categories, confidence: ymylResult.confidence, disclaimers: [] },
+      };
+    }
+
     // YMYL content without disclaimers
     return {
       ruleId: 'eeat-disclaimers',
@@ -209,7 +228,7 @@ export const disclaimersRule = defineRule({
         ymylCategories: ymylResult.categories,
         confidence: ymylResult.confidence,
         disclaimers: [],
-        recommendation: getDisclaimerRecommendation(ymylResult.categories),
+        recommendation: getDisclaimerRecommendation(requiredCategories),
       },
     };
   },
@@ -224,13 +243,13 @@ function getDisclaimerRecommendation(categories: string[]): string {
   for (const category of categories) {
     const lower = category.toLowerCase();
     if (lower.includes('health') || lower.includes('medical')) {
-      recommendations.push('Add medical disclaimer: "This content is for informational purposes only and is not a substitute for professional medical advice"');
+      recommendations.push('If this page gives medical advice, add a disclaimer: "This content is for informational purposes only and is not a substitute for professional medical advice"');
     }
     if (lower.includes('financial')) {
-      recommendations.push('Add financial disclaimer: "This is not financial advice. Consult a qualified financial advisor"');
+      recommendations.push('If this page gives financial advice, add a disclaimer: "This is not financial advice. Consult a qualified financial advisor"');
     }
     if (lower.includes('legal')) {
-      recommendations.push('Add legal disclaimer: "This is not legal advice. Consult a licensed attorney"');
+      recommendations.push('If this page gives legal advice, add a disclaimer: "This is not legal advice. Consult a licensed attorney"');
     }
   }
 

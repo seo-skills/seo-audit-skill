@@ -3,7 +3,7 @@ import { consoleErrorsRule } from './console-errors.js';
 import { failedRequestsRule } from './failed-requests.js';
 import { renderedTitleRule } from './rendered-title.js';
 import { noindexMismatchRule } from './noindex-mismatch.js';
-import { calculateCategoryScore } from '../../scoring.js';
+import { calculateCategoryScore } from '../../scoring/scoring.js';
 import type { AuditContext, RenderDiagnostics, RuleResult } from '../../types.js';
 import * as cheerio from 'cheerio';
 

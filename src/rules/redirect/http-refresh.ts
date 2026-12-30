@@ -1,43 +1,37 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, fail } from '../define-rule.js';
+import { defineRule, pass } from '../define-rule.js';
+import { refreshVerdict } from './refresh.js';
+
+const ID = 'redirect-http-refresh';
 
 /**
  * Rule: HTTP Refresh Header
  *
- * Checks for the non-standard HTTP "Refresh" header.
- * This header functions similarly to a meta refresh tag but at
- * the HTTP level. It is not part of the HTTP specification and
- * should be replaced with proper 301/302 status codes.
+ * A `Refresh` response header does what `<meta http-equiv="refresh">`
+ * does: WHATWG HTML runs the same declarative refresh steps on its value,
+ * and Google Search reads it as the same redirect. So it gets the same
+ * verdicts as redirect-meta-refresh (see `refreshVerdict`, ./refresh.ts):
+ * an instant redirect warns, a delayed redirect or a reload fails, and one
+ * due after more than 20 hours passes (a reload) or warns (a redirect).
  */
 export const httpRefreshRule = defineRule({
-  id: 'redirect-http-refresh',
+  id: ID,
   name: 'No HTTP Refresh Header',
-  description: 'Checks for the non-standard Refresh HTTP header that should use 301/302 status codes',
+  description: 'Checks the Refresh response header: an instant redirect warns (use a server-side 301), a delayed redirect or a reload fails',
   category: 'redirect',
   weight: 10,
   run: (context: AuditContext) => {
-    const { headers } = context;
-
-    const refreshHeader = headers['refresh'];
+    const refreshHeader = context.headers['refresh'];
 
     if (!refreshHeader) {
-      return pass('redirect-http-refresh', 'No Refresh HTTP header present');
+      return pass(ID, 'No Refresh HTTP header present');
     }
 
-    // Parse the header value: "delay;url=destination" or just "delay"
-    const delayMatch = refreshHeader.match(/^\s*(\d+)/);
-    const delay = delayMatch ? parseInt(delayMatch[1], 10) : 0;
-    const urlMatch = refreshHeader.match(/;\s*url\s*=\s*['"]?([^'">\s]+)/i);
-    const targetUrl = urlMatch ? urlMatch[1] : undefined;
-
-    return fail(
-      'redirect-http-refresh',
-      'Refresh HTTP header detected; use proper 301/302 status codes for redirects',
-      {
-        refreshHeader,
-        delay,
-        ...(targetUrl && { targetUrl }),
-      }
+    return refreshVerdict(
+      ID,
+      refreshHeader,
+      { value: 'Refresh header', subject: 'The Refresh header', instant: 'Instant Refresh header redirect' },
+      { refreshHeader }
     );
   },
 });

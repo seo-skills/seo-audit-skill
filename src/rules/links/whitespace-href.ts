@@ -1,13 +1,13 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Rule: Check for links with whitespace issues in href attributes
  *
- * Href values that are entirely whitespace or contain leading/trailing
- * whitespace indicate sloppy markup and can cause unexpected navigation
- * behavior. Some browsers silently trim whitespace, but this is not
- * guaranteed and can lead to broken links or inconsistent crawling.
+ * An href of nothing but whitespace leads back to the page itself: a warning.
+ * Whitespace around an address changes nothing, since the URL Standard strips it
+ * before reading the address: a note about the markup, off the score.
  */
 export const whitespaceHrefRule = defineRule({
   id: 'links-whitespace-href',
@@ -45,9 +45,12 @@ export const whitespaceHrefRule = defineRule({
     const totalIssues = whitespaceOnly.length + untrimmed.length;
 
     if (totalIssues > 0) {
-      return warn(
+      const around = `${counted(untrimmed.length, 'link')} with whitespace around the address, which browsers strip`;
+      const finding = warn(
         'links-whitespace-href',
-        `Found ${totalIssues} link(s) with whitespace issues in href attributes`,
+        whitespaceOnly.length === 0
+          ? `Found ${around}`
+          : `Found ${counted(whitespaceOnly.length, 'link')} with nothing but whitespace in the href${untrimmed.length > 0 ? `, and ${around}` : ''}`,
         {
           totalIssues,
           whitespaceOnlyCount: whitespaceOnly.length,
@@ -58,6 +61,7 @@ export const whitespaceHrefRule = defineRule({
             'Trim whitespace from href attributes and replace whitespace-only hrefs with valid URLs',
         }
       );
+      return whitespaceOnly.length === 0 ? { ...finding, advisory: true } : finding;
     }
 
     return pass(

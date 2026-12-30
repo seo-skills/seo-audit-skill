@@ -1,9 +1,12 @@
+import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { agree, counted } from '../count.js';
+import { readText } from './visible-text.js';
 
-/** Normalise for comparison: case, punctuation and whitespace are not meaningful here */
+/** Normalise for comparison: case, punctuation and whitespace are not meaningful here; letters of every script are */
 function normalise(text: string): string {
-  return text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return text.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
 }
 
 /**
@@ -11,7 +14,10 @@ function normalise(text: string): string {
  *
  * When a linked image's alt text duplicates the link text beside it, a screen
  * reader announces the same phrase twice in a row. The image is decorative in
- * that context and its alt should be empty.
+ * that context and its alt should be empty. So it is for an image beside the
+ * link, in a list item whose whole text the alt repeats. An image alone in a
+ * link names that link, whatever follows it: its alt stays. A link or button
+ * with an `aria-label` is read by that label alone, so nothing in it is twice.
  */
 export const redundantAltRule = defineRule({
   id: 'a11y-redundant-alt',
@@ -29,14 +35,19 @@ export const redundantAltRule = defineRule({
       const alt = $el.attr('alt')?.trim();
       if (!alt) return;
 
-      // The text of the nearest link or figure, excluding this image's own alt.
-      const $container = $el.closest('a, figure');
-      if ($container.length === 0) return;
+      const control = $el.closest('a, button, [role="button"]');
+      if (control.attr('aria-label')?.trim() || control.attr('aria-labelledby')?.trim()) return;
 
-      const surrounding = $container.text().trim();
+      // The text of the link, button, figure or list item around it, excluding this image's own alt.
+      const container = $el.closest('a, button, [role="button"], figure, li').get(0) as Element | undefined;
+      if (!container) return;
+
+      // A label a screen reader does not read is not read twice
+      const surrounding = readText($, container);
       if (!surrounding) return;
 
-      if (normalise(surrounding) === normalise(alt)) {
+      const words = normalise(alt);
+      if (words !== '' && words === normalise(surrounding)) {
         redundant.push({ alt: alt.slice(0, 80), context: surrounding.slice(0, 80) });
       }
     });
@@ -46,7 +57,7 @@ export const redundantAltRule = defineRule({
     if (redundant.length > 0) {
       return warn(
         'a11y-redundant-alt',
-        `${redundant.length} image(s) have alt text identical to their surrounding text, so it is announced twice`,
+        `${counted(redundant.length, 'image')} ${agree(redundant.length, 'has', 'have')} alt text identical to ${agree(redundant.length, 'its', 'their')} surrounding text, so it is announced twice`,
         details
       );
     }

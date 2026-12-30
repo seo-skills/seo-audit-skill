@@ -1,14 +1,65 @@
+import type { CheerioAPI } from 'cheerio';
+import { isTag, type AnyNode } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
-import { collectVisibleText } from './utils/visible-text.js';
+import { GIVES_EXAMPLE } from './utils/example-words.js';
+import { bodyText, collectVisibleText } from './utils/visible-text.js';
 
 /** Markdown that reached the reader as characters instead of formatting. */
 const MARKDOWN = [
-  /\*\*[^*\n]{1,120}\*\*/,
-  /__[^_\n]{1,120}__/,
+  // Two marks and no third: `A*** B***` is a masked name, `___ at ___` two blanks to fill in
+  /(?<!\*)\*\*(?!\*)[^*\n]{1,120}(?<!\*)\*\*(?!\*)/,
+  // Not a Python name such as __init__ or __version__
+  /(?<!_)__(?!_|[a-z0-9]+__)[^_\n]{1,120}(?<!_)__(?!_)/,
+  // Three are bold italics where they hold the words between them, with no letter or space on the wrong side
+  /(?<![\p{L}\p{N}*:])\*{3}(?![\s*])[^*\n]{0,120}\p{L}[^*\n]{0,120}(?<!\s)\*{3}(?![\p{L}\p{N}*])/u,
+  /(?<![\p{L}\p{N}_:])_{3}(?![\s_])[^_\n]{0,120}\p{L}[^_\n]{0,120}(?<!\s)_{3}(?![\p{L}\p{N}_])/u,
   /\[[^\]\n]{1,120}\]\((?:https?:\/\/|\/)[^)\s]+\)/,
   /!\[[^\]]*\]\([^)\s]+\)/,
 ];
+
+const markdownIn = (text: string): string | undefined => MARKDOWN.map((pattern) => text.match(pattern)?.[0]).find(Boolean);
+
+const BLOCK = new Set('p li dd dt td th h1 h2 h3 h4 h5 h6 blockquote figcaption div section article main body ul ol table pre figure'.split(' '));
+const isBlock = (node: AnyNode): boolean => isTag(node) && BLOCK.has(node.name);
+
+/** Characters of a lead that are read: a lead is a sentence or two, and a line may hold thousands of parts */
+const LEAD = 1000;
+
+/** The words that lead to a text: those before it in its block, and the block before that where it ends in a colon */
+function leadTo($: CheerioAPI, node: AnyNode): string {
+  const introduces = (block: AnyNode): string => (/:\s*$/.test($(block).text()) ? $(block).text() : '');
+  let words = '';
+  for (let at: AnyNode | null = node; at && !(isTag(at) && at.name === 'body'); at = at.parent) {
+    for (let before = at.prev; before; before = before.prev) {
+      if (isBlock(before)) return `${introduces(before)} ${words}`;
+      words = `${$(before).text()} ${words}`;
+      if (words.length > LEAD) return words;
+    }
+    if (isBlock(at) && words.trim() !== '') return words;
+  }
+  return words;
+}
+
+/**
+ * The Markdown a page shows on purpose: the page names Markdown, and the words
+ * that lead to the marks give an example.
+ */
+function shownExamples($: CheerioAPI): Set<string> {
+  const shown = new Set<string>();
+  if (!/\bmarkdown\b/i.test(bodyText($))) return shown;
+  const leftOver = new Set<string>();
+  for (const el of $('body, body *').toArray()) {
+    for (const node of el.children) {
+      const mark = node.type === 'text' ? markdownIn(node.data) : undefined;
+      if (node.type !== 'text' || mark === undefined) continue;
+      const lead = `${leadTo($, node)} ${node.data.slice(0, node.data.indexOf(mark))}`;
+      (GIVES_EXAMPLE.test(lead) ? shown : leftOver).add(node.data);
+    }
+  }
+  for (const text of leftOver) shown.delete(text);
+  return shown;
+}
 
 const SAMPLE_LIMIT = 3;
 
@@ -27,17 +78,21 @@ export const unrenderedMarkupRule = defineRule({
   run: (context: AuditContext) => {
     const samples: string[] = [];
 
-    for (const chunk of collectVisibleText(context.$)) {
-      const match = MARKDOWN.map((pattern) => chunk.match(pattern)?.[0]).find(Boolean);
-      if (!match) continue;
+    const found = collectVisibleText(context.$).filter((chunk) => markdownIn(chunk) !== undefined);
+    const examples = found.length > 0 ? shownExamples(context.$) : new Set<string>();
+    for (const chunk of found) {
+      const match = markdownIn(chunk);
+      if (!match || examples.has(chunk)) continue;
       samples.push(match);
       if (samples.length >= SAMPLE_LIMIT) break;
     }
 
     if (samples.length === 0) {
-      return pass('content-unrendered-markup', 'No unrendered Markdown in visible text', {
-        samples: [],
-      });
+      return pass(
+        'content-unrendered-markup',
+        examples.size > 0 ? 'No unrendered Markdown in visible text; the page shows Markdown as an example' : 'No unrendered Markdown in visible text',
+        { samples: [] }
+      );
     }
 
     return warn(

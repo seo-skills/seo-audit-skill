@@ -1,8 +1,13 @@
 import type { AuditContext, RuleResult } from '../../types.js';
-import { defineRule } from '../define-rule.js';
+import { defineRule, notMeasured } from '../define-rule.js';
+import { TERMS_LINK_TEXT, everyLanguage } from '../local-phrases.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { foldAccents, foldHref } from './fold-accents.js';
+import { legalHubLink, namesLegalPage } from './legal-link.js';
+import { linksNeedRender, namedWith, shopParts } from './page-elements.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isHomepageUrl } from '../content/page-kind.js';
 
 /**
  * Terms of service link detection patterns. Text and hrefs are matched with
@@ -17,23 +22,13 @@ const TOS_PATTERNS = {
     /user\s*agreement/i,
     /service\s*agreement/i,
     /legal\s*terms/i,
-    /nutzungsbedingungen/i, // German
-    /conditions\s*d'utilisation/i, // French
-    /terminos\s*(y\s*condiciones|de\s*servicio)/i, // Spanish
-    /termini\s*(di\s*servizio|e\s*condizioni)/i, // Italian
-    /termos\s*(de\s*(servico|uso)|e\s*condicoes)/i, // Portuguese
-    // Turkish ([ıi] stands for the dotless ı, which folding keeps)
-    /kullan[ıi]m\s*(kosullar[ıi]|sartlar[ıi]|sozlesmesi)/i,
-    /hizmet\s*(kosullar[ıi]|sartlar[ıi]|sozlesmesi)/i,
-    /uyelik\s*sozlesmesi/i,
+    ...everyLanguage(TERMS_LINK_TEXT),
   ],
   // URL path patterns
   urlPaths: [
     /\/terms[-_]?of[-_]?service/i,
     /\/terms[-_]?of[-_]?use/i,
     /\/terms[-_]?and[-_]?conditions/i,
-    /\/terms\/?$/i,
-    /\/tos\/?$/i,
     /\/legal\/terms/i,
     /\/user[-_]?agreement/i,
     /\/service[-_]?agreement/i,
@@ -45,8 +40,6 @@ const TOS_PATTERNS = {
     'termsofservice',
     'terms-of-use',
     'terms-and-conditions',
-    'terms',
-    '/tos',
     'legal/terms',
     'user-agreement',
     'terminos', // Spanish
@@ -57,6 +50,8 @@ const TOS_PATTERNS = {
     'hizmet-kosullari', // Turkish
     'uyelik-sozlesmesi', // Turkish
   ],
+  // Words common enough to need reading in their place, see `namesLegalPage`
+  words: ['terms', 'tos'],
 };
 
 /**
@@ -98,6 +93,9 @@ export const termsOfServiceRule = defineRule({
         }
       }
 
+      // `/campaigns/terms-of-use` behind the word "here" on /campaigns is the licence of what that section offers
+      if (isTermsOfSection(href, finalUrlOf(context)) && detectLocation($, el) === 'body') return;
+
       // Check URL path
       for (const pattern of TOS_PATTERNS.urlPaths) {
         if (pattern.test(foldedHref)) {
@@ -109,12 +107,12 @@ export const termsOfServiceRule = defineRule({
 
       // Check common URLs
       const hrefLower = foldedHref.toLowerCase();
-      for (const url of TOS_PATTERNS.urls) {
-        if (hrefLower.includes(url)) {
-          const location = detectLocation($, el);
-          foundLinks.push({ href, text: text.slice(0, 50), location });
-          return;
-        }
+      const location = detectLocation($, el);
+      if (
+        TOS_PATTERNS.urls.some((url) => hrefLower.includes(url)) ||
+        TOS_PATTERNS.words.some((word) => namesLegalPage(hrefLower, word, location === 'footer'))
+      ) {
+        foundLinks.push({ href, text: text.slice(0, 50), location });
       }
     });
 
@@ -136,6 +134,25 @@ export const termsOfServiceRule = defineRule({
 
     // Check if site likely needs ToS (e-commerce, SaaS indicators)
     const likelyNeedsToS = detectSiteType($);
+
+    const hub = likelyNeedsToS ? legalHubLink(context) : null;
+    if (hub) {
+      return notMeasured(
+        'eeat-terms-of-service',
+        `No link names terms of service; the footer's "${hub.text}" page may hold them, which this page does not show`,
+        { hasTermsOfService: false, siteType: likelyNeedsToS, legalPage: hub.href },
+        'could-not-verify'
+      );
+    }
+
+    if (likelyNeedsToS && linksNeedRender(context)) {
+      return notMeasured(
+        'eeat-terms-of-service',
+        'This page is built by a script and was not rendered, so whether it links terms of service is not known; rerun with --render',
+        { hasTermsOfService: false },
+        'needs-render'
+      );
+    }
 
     if (likelyNeedsToS) {
       return {
@@ -163,6 +180,17 @@ export const termsOfServiceRule = defineRule({
     };
   },
 });
+
+/** Whether a link leads to a page in the folder of the page it stands on: the section's own terms, not the site's */
+function isTermsOfSection(href: string, pageUrl: string): boolean {
+  try {
+    const page = new URL(pageUrl);
+    const own = page.pathname.replace(/\/+$/, '');
+    return own.split('/').length > 1 && !isHomepageUrl(pageUrl) && new URL(href, page).pathname.startsWith(`${own}/`);
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Detect if element is in header, footer, or main content
@@ -207,30 +235,80 @@ function detectLocation($: CheerioAPI, el: Element): string {
   return 'body';
 }
 
+/** Words of the text of a button: "Sign Up", "Sign Up for free" */
+const BUTTON_WORDS = 5;
+
+/** This many links to parts of the page in one box are its table of contents */
+const CONTENTS_LINKS = 3;
+
+/**
+ * Whether a link is an entry of the page's table of contents: "Create Account"
+ * there is a step of the guide, not a button. It leads to a heading; where a
+ * script writes the text, the heading is not in the HTML, and the link stands
+ * among others whose `#check-inbox` is their own "Check Inbox".
+ */
+function isContentsEntry($: CheerioAPI, el: Element): boolean {
+  const fragmentOf = (link: Element): string => ($(link).attr('href') ?? '').replace(/^(?!#).*/, '').slice(1);
+  const id = fragmentOf(el);
+  if (id === '') return false;
+  const target = $('[id]').filter((_, part) => part.attribs.id === id);
+  if (target.length > 0) return target.closest('h1, h2, h3, h4, h5, h6').length > 0;
+  const spelled = (link: Element): boolean => fragmentOf(link) !== '' && fragmentOf(link) === $(link).text().trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-');
+  return spelled(el) && $(el).closest('ul, ol, nav, div').find('a[href^="#"]').toArray().filter(spelled).length >= CONTENTS_LINKS;
+}
+
+/** The classes a blog system gives a post by its categories and tags: `tag-peer-review` */
+const TERM_CLASS = /^(?:tag|category)-/i;
+
+/**
+ * Whether an element with "comment" or "review" in its class is where visitors
+ * write or read them. Code on show, a drawn icon (`<i class="fa-comments">`) and a
+ * post whose classes name its subjects are not.
+ */
+function namesReplies($: CheerioAPI, el: Element, word: string): boolean {
+  if ($(el).closest('pre, code, svg').length > 0) return false;
+  if (/^(?:i|span)$/.test(el.name) && $(el).children().length === 0 && $(el).text().trim() === '') return false;
+  const names = ($(el).attr('class') ?? '').split(/\s+/);
+  if (names.includes('hentry') || names.includes('status-publish')) return false;
+  return names.some((name) => name.toLowerCase().includes(word) && !TERM_CLASS.test(name));
+}
+
 /**
  * Detect if the site likely needs a ToS based on content indicators
  */
 function detectSiteType($: CheerioAPI): string | null {
-  // E-commerce indicators
-  const hasEcommerce = $(
-    '[class*="cart"], [class*="checkout"], [class*="add-to-cart"], [class*="buy-now"], [class*="product-price"], form[action*="checkout"], button:contains("Add to Cart"), button:contains("Buy Now")'
-  ).length > 0;
+  // "Sign up" beside one email field subscribes to a newsletter: no account, no terms
+  const subscribes = (el: Element): boolean =>
+    /newsletter|subscri/i.test(`${$(el).attr('class') ?? ''} ${$(el).attr('id') ?? ''}`) ||
+    $(el).closest('form, [class*="newsletter" i], [id*="newsletter" i]').toArray().some((box) => $(box).is('[class*="newsletter" i], [id*="newsletter" i]') || ($(box).find('input[type="email"]').length > 0 && $(box).find('input[type="password"]').length === 0));
+  // Code on show names its own parts: a highlighter calls a comment in it "token comment"
+  const has = (...words: string[]): boolean => words.some((word) => namedWith($, word).some((el) => !subscribes(el) && $(el).closest('pre, code, svg').length === 0));
+  // "Do You Live in Springfield? Sign Up for Free Testing" is a headline, not a button
+  const isLongLink = (el: Element): boolean => el.name === 'a' && $(el).text().trim().split(/\s+/).length > BUTTON_WORDS;
 
-  if (hasEcommerce) return 'e-commerce';
+  // E-commerce indicators
+  if (
+    ['cart', 'checkout', 'add-to-cart', 'buy-now', 'product-price'].some((word) => shopParts($, word).some((el) => !subscribes(el))) ||
+    $('form[action*="checkout"], button:contains("Add to Cart"), button:contains("Buy Now")').length > 0
+  ) {
+    return 'e-commerce';
+  }
 
   // SaaS/login indicators
-  const hasSaaS = $(
-    'form[action*="login"], form[action*="signup"], form[action*="register"], [class*="login"], [class*="signup"], [class*="register"], button:contains("Sign Up"), button:contains("Log In"), a:contains("Sign Up"), a:contains("Create Account")'
-  ).length > 0;
-
-  if (hasSaaS) return 'SaaS/membership';
+  if (
+    has('login', 'signup', 'register') ||
+    $(
+      'form[action*="login"], form[action*="signup"], form[action*="register"], button:contains("Sign Up"), button:contains("Log In"), a:contains("Sign Up"), a:contains("Create Account")'
+    ).toArray().some((el) => el.type === 'tag' && !subscribes(el) && !isLongLink(el) && !isContentsEntry($, el))
+  ) {
+    return 'SaaS/membership';
+  }
 
   // User-generated content indicators
-  const hasUGC = $(
-    '[class*="comment"], [class*="review"], form[action*="comment"], textarea[name*="comment"], [class*="user-content"]'
-  ).length > 0;
-
-  if (hasUGC) return 'user-generated content';
+  const holdsReplies = ['comment', 'review'].some((word) => namedWith($, word).some((el) => !subscribes(el) && namesReplies($, el, word)));
+  if (holdsReplies || has('user-content') || $('form[action*="comment"], textarea[name*="comment"]').length > 0) {
+    return 'user-generated content';
+  }
 
   return null;
 }

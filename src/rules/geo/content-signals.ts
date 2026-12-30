@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { blockedBots } from './blocked-bots.js';
 
 /** Keys the Content-Signal draft defines. */
 const KNOWN_KEYS = new Set(['search', 'ai-input', 'ai-train']);
@@ -47,42 +48,13 @@ function parseSignals(content: string): SignalParse {
   return { present, pairs, errors };
 }
 
-function blockedTrainingBots(content: string): string[] {
-  const groups: Array<{ agents: string[]; disallows: string[] }> = [];
-  let current: { agents: string[]; disallows: string[] } | null = null;
-
-  for (const rawLine of content.split('\n')) {
-    const line = rawLine.replace(/#.*$/, '').trim();
-    if (!line) continue;
-    const agent = /^user-agent:\s*(.+)$/i.exec(line);
-    if (agent) {
-      if (!current || current.disallows.length > 0) {
-        current = { agents: [], disallows: [] };
-        groups.push(current);
-      }
-      current.agents.push(agent[1].trim().toLowerCase());
-      continue;
-    }
-    const disallow = /^disallow:\s*(.*)$/i.exec(line);
-    if (disallow && current) current.disallows.push(disallow[1].trim());
-  }
-
-  return TRAINING_BOTS.filter((bot) => {
-    const name = bot.toLowerCase();
-    return groups.some(
-      (group) =>
-        group.agents.some((agent) => agent === '*' || agent === name) &&
-        group.disallows.includes('/')
-    );
-  });
-}
-
 /**
  * Rule: Content-Signal in robots.txt
  *
  * Absence is fine: the directive is optional. A typo, an unknown key, or
  * ai-train=yes next to a blanket disallow of a training crawler is not.
- * Without robots.txt on the context there is nothing to read.
+ * A site without robots.txt has no directive; one whose robots.txt could not be
+ * read is not measured.
  */
 export const contentSignalsRule = defineRule({
   id: 'geo-content-signals',
@@ -92,17 +64,19 @@ export const contentSignalsRule = defineRule({
   category: 'geo',
   weight: 6,
   run: (context: AuditContext) => {
-    if (context.robotsTxtContent === undefined) {
+    const absent = context.robotsTxtStatus === 'absent';
+    const content = absent ? '' : context.robotsTxtContent;
+    if (content === undefined) {
       return notMeasured(
         'geo-content-signals',
-        'robots.txt was not fetched, so Content-Signal cannot be checked',
+        'robots.txt could not be read, so Content-Signal cannot be checked',
         { reason: 'robotsTxtContent missing' },
         'could-not-verify'
       );
     }
 
-    const parsed = parseSignals(context.robotsTxtContent);
-    const blocked = blockedTrainingBots(context.robotsTxtContent);
+    const parsed = parseSignals(content);
+    const blocked = blockedBots(content, TRAINING_BOTS);
     const train = parsed.pairs.get('ai-train');
     const contradiction = train === 'yes' && blocked.length > 0;
 
@@ -114,7 +88,7 @@ export const contentSignalsRule = defineRule({
     };
 
     if (!parsed.present) {
-      return pass('geo-content-signals', 'robots.txt has no Content-Signal directive', details);
+      return pass('geo-content-signals', absent ? 'The site has no robots.txt, so no Content-Signal directive' : 'robots.txt has no Content-Signal directive', details);
     }
 
     if (parsed.errors.length > 0 || contradiction) {

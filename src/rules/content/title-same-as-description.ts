@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
+import { visibleText } from '../a11y/visible-text.js';
 
 function normalizeText(text: string): string {
   return text.toLowerCase().replace(/\s+/g, ' ').trim();
@@ -16,8 +17,8 @@ export const titleSameAsDescriptionRule = defineRule({
   run: async (context: AuditContext) => {
     const { $ } = context;
 
-    const title = $(DOCUMENT_TITLE).first().text().trim();
-    const description = ($('meta[name="description"]').attr('content') || '').trim();
+    const title = visibleText($(DOCUMENT_TITLE).first().text());
+    const description = ($('meta[name="description" i]').attr('content') || '').trim();
 
     if (!title || !description) {
       return pass(

@@ -16,7 +16,7 @@ export const multipleDescriptionsRule = defineRule({
   weight: 10,
   run: async (context: AuditContext) => {
     const { $ } = context;
-    const descriptions = $('meta[name="description"]');
+    const descriptions = $('meta[name="description" i]');
     const count = descriptions.length;
 
     if (count <= 1) {

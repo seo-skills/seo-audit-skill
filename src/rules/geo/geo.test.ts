@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { aiBotAccessRule } from './ai-bot-access.js';
 import { contentSignalsRule } from './content-signals.js';
+import { payPerCrawlRule } from './pay-per-crawl.js';
 import { noaiSignalsRule } from './noai-signals.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import type { AuditContext } from '../../types.js';
 import * as cheerio from 'cheerio';
 
@@ -52,11 +53,11 @@ describe('aiBotAccessRule', () => {
 
   it('flags a site that blocks current answer engines while allowing GPTBot', async () => {
     // Regression: the old bot list knew only the retired anthropic-ai and
-    // Claude-Web, so a site blocking ClaudeBot and OAI-SearchBot scored a
+    // Claude-Web, so a site blocking Claude-SearchBot and OAI-SearchBot scored a
     // clean pass while being invisible to ChatGPT search and Claude.
     stubRobotsTxt(
       [
-        'User-agent: ClaudeBot',
+        'User-agent: Claude-SearchBot',
         'Disallow: /',
         '',
         'User-agent: OAI-SearchBot',
@@ -70,7 +71,7 @@ describe('aiBotAccessRule', () => {
     const result = await aiBotAccessRule.run(createContext());
     expect(result.status).toBe('warn');
     expect(result.details?.blockedCitationBots).toEqual(
-      expect.arrayContaining(['ClaudeBot', 'OAI-SearchBot'])
+      expect.arrayContaining(['Claude-SearchBot', 'OAI-SearchBot'])
     );
   });
 
@@ -97,6 +98,20 @@ describe('aiBotAccessRule', () => {
     expect(result.details?.blockedCitationBots).toEqual([]);
   });
 
+  it('FIXED takes the crawlers that collect for training for that, not for answer engines', async () => {
+    stubRobotsTxt('User-agent: ClaudeBot\nUser-agent: Amazonbot\nDisallow: /\n');
+    const result = await aiBotAccessRule.run(createContext());
+    expect(result.status).toBe('pass');
+    expect(result.details?.blockedTrainingBots).toEqual(['ClaudeBot', 'Amazonbot']);
+  });
+
+  it.each(['Claude-SearchBot', 'Claude-User', 'Amzn-SearchBot', 'Amzn-User', 'PerplexityBot'])('warns when %s is blocked', async (bot) => {
+    stubRobotsTxt(`User-agent: ${bot}\nDisallow: /\n`);
+    const result = await aiBotAccessRule.run(createContext());
+    expect(result.status).toBe('warn');
+    expect(result.details?.blockedCitationBots).toEqual([bot]);
+  });
+
   it('fails when a blanket wildcard disallow blocks every answer engine', async () => {
     stubRobotsTxt('User-agent: *\nDisallow: /\n');
     const result = await aiBotAccessRule.run(createContext());
@@ -107,6 +122,19 @@ describe('aiBotAccessRule', () => {
     stubRobotsTxt(null);
     const result = await aiBotAccessRule.run(createContext());
     expect(result.status).toBe('pass');
+  });
+});
+
+describe('payPerCrawlRule', () => {
+  const run = (headers: Record<string, string>) => payPerCrawlRule.run(createTestContext('<html></html>', { statusCode: 402, headers }));
+
+  it('FIXED reads the payment terms of an x402 answer', async () => {
+    expect((await run({ 'PAYMENT-REQUIRED': 'eyJ4NDAyVmVyc2lvbiI6Mn0=' })).status).toBe('pass');
+  });
+
+  it('warns when the answer names no terms', async () => {
+    expect((await run({})).status).toBe('warn');
+    expect((await run({ 'payment-required': ' ' })).status).toBe('warn');
   });
 });
 

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 const ABSOLUTE_SCHEME_PATTERN = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
 
@@ -35,7 +36,7 @@ function classifyBaseHref(rawHref: string | undefined, pageUrl: string): BaseUrl
 export const baseUrlRule = defineRule({
   id: 'htmlval-base-url',
   name: 'Valid Base URL',
-  description: 'Checks that the document has at most one <base> element with a valid href',
+  description: 'Checks that the document has at most one <base> element, and that its href is valid',
   category: 'htmlval',
   weight: 6,
   run: async (context: AuditContext) => {
@@ -51,8 +52,10 @@ export const baseUrlRule = defineRule({
 
     baseElements.each((_, el) => {
       const rawHref = $(el).attr('href');
+      // A <base> may set the target of the page's links alone (WHATWG HTML, "The base element")
+      if (rawHref === undefined && $(el).attr('target') !== undefined) return;
       hrefs.push(rawHref ?? '');
-      const problem = classifyBaseHref(rawHref, context.url);
+      const problem = classifyBaseHref(rawHref, finalUrlOf(context));
       if (problem) {
         problems.push(problem);
       }
@@ -89,7 +92,7 @@ export const baseUrlRule = defineRule({
 
     return pass(
       'htmlval-base-url',
-      `Document has a single valid <base> element (${hrefs[0]})`,
+      `Document has a single valid <base> element (${hrefs[0] ?? `it sets target="${baseElements.attr('target')}" alone`})`,
       { count: 1, hrefs }
     );
   },

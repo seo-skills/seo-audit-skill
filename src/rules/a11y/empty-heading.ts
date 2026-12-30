@@ -1,5 +1,8 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, fail } from '../define-rule.js';
+import { withStreamedParts } from '../../pages/streamed.js';
+import { countedUnder, defineRule, pass, fail } from '../define-rule.js';
+import { headingLevel, isLoading, readText, visibleText } from './visible-text.js';
+import { counted, every } from '../count.js';
 
 /**
  * Rule: Check that headings contain content
@@ -15,23 +18,38 @@ export const emptyHeadingRule = defineRule({
   category: 'a11y',
   weight: 5,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { url } = context;
+    const $ = withStreamedParts(context.$);
 
     const empty: { tag: string; reason: string }[] = [];
     let total = 0;
+    let firstH1Empty = false;
 
     $('h1, h2, h3, h4, h5, h6').each((_, el) => {
       const $el = $(el);
+      if (headingLevel($, el) === null) return;
       total++;
-      if ($el.attr('aria-hidden') === 'true') return;
 
       const tag = (el as { tagName?: string }).tagName ?? 'h?';
-      const text = $el.text().trim();
+      // What aria-hidden takes out, and characters that draw nothing, are not read
+      const text = readText($, el);
       // An image with alt text inside a heading names it perfectly well.
-      const imgAlt = $el.find('img[alt]').toArray().some((img) => $(img).attr('alt')?.trim());
+      const imgAlt = $el.find('img[alt]').toArray().some((img) => visibleText($(img).attr('alt')));
 
       if (text || imgAlt) return;
-      if ($el.attr('aria-label')?.trim() || $el.attr('aria-labelledby')?.trim()) return;
+      // Nor is one whose link or icon has a label: `<h2><a aria-label="Mozilla Ads"><svg>`
+      const labelled = $el
+        .find('a, button, svg, img, [role]')
+        .toArray()
+        .some((part) => visibleText($(part).attr('aria-label')) !== '' && $(part).closest('[aria-hidden="true"]').length === 0);
+      if (labelled) return;
+      if (visibleText($el.attr('aria-label')) || $el.attr('aria-labelledby')?.trim()) return;
+      if (isLoading($, el)) return;
+      // The page's first H1 being empty is core-h1-present's finding
+      if (el === $('h1').get(0) && !visibleText($el.text())) {
+        firstH1Empty = true;
+        return;
+      }
 
       empty.push({ tag, reason: 'no text, labelled image, or ARIA label' });
     });
@@ -39,12 +57,16 @@ export const emptyHeadingRule = defineRule({
     const details = { url, total, empty };
 
     if (empty.length > 0) {
-      return fail('a11y-empty-heading', `${empty.length} empty heading(s) found`, details);
+      return fail('a11y-empty-heading', `${counted(empty.length, 'empty heading')} found`, details);
+    }
+
+    if (firstH1Empty) {
+      return countedUnder('a11y-empty-heading', 'core-h1-present', 'The H1 is empty', details);
     }
 
     return pass(
       'a11y-empty-heading',
-      total > 0 ? `All ${total} heading(s) contain content` : 'No headings on the page',
+      total > 0 ? `${every(total, 'heading')} ${total === 1 ? 'has' : 'have'} content` : 'No headings on the page',
       details
     );
   },

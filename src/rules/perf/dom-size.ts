@@ -1,5 +1,10 @@
+import { isTag, type Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { writtenChildren, writtenParent } from '../../pages/parse-html.js';
+import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { counted } from '../count.js';
+import { isUnrenderedScriptShell } from '../../pages/script-shell.js';
+import { renderedAnotherPage } from '../js/utils/refresh-page.js';
 
 /**
  * DOM size thresholds based on Lighthouse recommendations
@@ -10,56 +15,79 @@ const THRESHOLDS = {
   children: { good: 60 },
 };
 
-interface DomStats {
+export interface DomStats {
   totalNodes: number;
   maxDepth: number;
   maxChildren: number;
   deepestSelector: string;
   widestSelector: string;
+  /** Most children the browser lays out, given when the widest element is a closed list: a drop-down or a datalist */
+  widestLaidOut?: { children: number; selector: string };
+}
+
+/**
+ * Whether the options inside get no box: a drop-down (`<select>` that shows
+ * one line) or a `<datalist>`. Chrome gives 272 options of a closed list no
+ * layout box, and each one of a `<select multiple>` or `size="5"`. They are
+ * nodes all the same and count in the total.
+ */
+function isClosedList(el: Element): boolean {
+  const name = el.name.toLowerCase();
+  if (name === 'datalist') return true;
+  const select = name === 'optgroup' ? (writtenParent(el) as Element | null) : el;
+  return select?.name?.toLowerCase() === 'select' && !('multiple' in select.attribs) && !(parseInt(select.attribs['size'] ?? '', 10) > 1);
 }
 
 /**
  * Calculate DOM statistics
  */
-function calculateDomStats($: AuditContext['$']): DomStats {
+export function calculateDomStats($: AuditContext['$']): DomStats {
   let totalNodes = 0;
   let maxDepth = 0;
   let maxChildren = 0;
   let deepestSelector = '';
   let widestSelector = '';
+  let laidOut = 0;
+  let laidOutSelector = '';
 
-  // Count all elements and analyze structure
+  const describe = (el: Element): string => {
+    const tagName = el.name.toLowerCase();
+    const className = el.attribs['class']?.split(' ')[0];
+    return el.attribs['id'] ? `${tagName}#${el.attribs['id']}` : className ? `${tagName}.${className}` : tagName;
+  };
+
+  // A parent comes before its children, so its depth is known by then. An
+  // element whose parent is not in the map is a child of <body>: depth 1
+  const depths = new Map<unknown, number>();
   $('body *').each((_, el) => {
     totalNodes++;
 
-    // Calculate depth by counting ancestors
-    let depth = 0;
-    let parent = $(el).parent();
-    while (parent.length && parent[0] && parent[0].tagName !== 'html') {
-      depth++;
-      parent = parent.parent();
-    }
-
+    const depth = (depths.get(writtenParent(el)) ?? 0) + 1;
+    depths.set(el, depth);
     if (depth > maxDepth) {
       maxDepth = depth;
-      const tagName = (el as unknown as { tagName?: string }).tagName?.toLowerCase() || 'unknown';
-      const id = $(el).attr('id');
-      const className = $(el).attr('class')?.split(' ')[0];
-      deepestSelector = id ? `${tagName}#${id}` : className ? `${tagName}.${className}` : tagName;
+      deepestSelector = describe(el);
     }
 
-    // Count direct children
-    const childCount = $(el).children().length;
+    const childCount = writtenChildren(el).filter(isTag).length;
     if (childCount > maxChildren) {
       maxChildren = childCount;
-      const tagName = (el as unknown as { tagName?: string }).tagName?.toLowerCase() || 'unknown';
-      const id = $(el).attr('id');
-      const className = $(el).attr('class')?.split(' ')[0];
-      widestSelector = id ? `${tagName}#${id}` : className ? `${tagName}.${className}` : tagName;
+      widestSelector = describe(el);
+    }
+    if (childCount > laidOut && !isClosedList(el)) {
+      laidOut = childCount;
+      laidOutSelector = describe(el);
     }
   });
 
-  return { totalNodes, maxDepth, maxChildren, deepestSelector, widestSelector };
+  return {
+    totalNodes,
+    maxDepth,
+    maxChildren,
+    deepestSelector,
+    widestSelector,
+    ...(laidOut < maxChildren && { widestLaidOut: { children: laidOut, selector: laidOutSelector } }),
+  };
 }
 
 /**
@@ -69,7 +97,16 @@ function calculateDomStats($: AuditContext['$']): DomStats {
  * and cause expensive reflows. Recommended limits:
  * - Total nodes: <800 (good), <1500 (acceptable)
  * - Max depth: <32 levels
- * - Max children per element: <60
+ * - Max children per element: <60, the options of a drop-down left out
+ *
+ * With a render, the DOM the browser ended with is measured, scripts' elements
+ * included, as Lighthouse does; without one, the HTML's own. The numbers
+ * kept as page metrics are the HTML's in both, so runs with and without a
+ * render stay comparable; the rendered ones are under `rendered`.
+ *
+ * HTML that is only a shell scripts fill does not pass without a render: its
+ * few elements are not the page's. One that is too large as it is still counts,
+ * and a short page that shows an image is no shell.
  */
 export const domSizeRule = defineRule({
   id: 'perf-dom-size',
@@ -78,8 +115,10 @@ export const domSizeRule = defineRule({
   category: 'perf',
   weight: 15,
   run: (context: AuditContext) => {
-    const { $ } = context;
-    const stats = calculateDomStats($);
+    // A page that sent the browser elsewhere is measured by its own HTML
+    const rendered = context.rendered$ && !renderedAnotherPage('perf-dom-size', context) ? context.rendered$ : undefined;
+    const inHtml = calculateDomStats(context.$);
+    const stats = rendered ? calculateDomStats(rendered) : inHtml;
 
     const issues: string[] = [];
     let severity: 'pass' | 'warn' | 'fail' = 'pass';
@@ -102,18 +141,17 @@ export const domSizeRule = defineRule({
       if (severity === 'pass') severity = 'warn';
     }
 
-    // Check max children
-    if (stats.maxChildren > THRESHOLDS.children.good) {
-      issues.push(`Max children: ${stats.maxChildren} in ${stats.widestSelector} (recommended: <${THRESHOLDS.children.good})`);
+    // Check max children, a closed list's options left out: they get no
+    // layout, and a list of countries cannot be made shorter
+    const widest = stats.widestLaidOut ?? { children: stats.maxChildren, selector: stats.widestSelector };
+    if (widest.children > THRESHOLDS.children.good) {
+      issues.push(`Max children: ${widest.children} in ${widest.selector} (recommended: <${THRESHOLDS.children.good})`);
       if (severity === 'pass') severity = 'warn';
     }
 
     const details = {
-      totalNodes: stats.totalNodes,
-      maxDepth: stats.maxDepth,
-      maxChildren: stats.maxChildren,
-      deepestSelector: stats.deepestSelector,
-      widestSelector: stats.widestSelector,
+      ...inHtml,
+      ...(rendered && { rendered: stats }),
       thresholds: THRESHOLDS,
     };
 
@@ -123,6 +161,15 @@ export const domSizeRule = defineRule({
 
     if (severity === 'warn') {
       return warn('perf-dom-size', `DOM size could be optimized: ${issues.join('; ')}`, details);
+    }
+
+    if (isUnrenderedScriptShell(context) && context.images.length === 0) {
+      return notMeasured(
+        'perf-dom-size',
+        `The HTML shows next to nothing before its scripts run (${counted(stats.totalNodes, 'element')}); how large the DOM gets takes a browser render to see`,
+        details,
+        'needs-render'
+      );
     }
 
     return pass(

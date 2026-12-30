@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { agentLine, formatPoints, missingPoints, nextGrade, nextGradeLine, rankedFixes, splitFix, tied, type Fix } from './fixes.js';
+import { categories } from '../../src/categories/index.js';
+import { CATEGORY_NAMES, agentLine, formatPoints, missingPoints, nextGrade, nextGradeLine, rankedFixes, splitFix, tied, type Fix } from './fixes.js';
 import type { AuditResult } from '../../src/types.js';
 
 function result(rules: Array<{ ruleId: string; status: string; points?: number; priority?: number; advisory?: boolean; overridden?: { priority?: 'high' | 'normal' | 'low' | 'ignore' } }>, extra: Partial<AuditResult> = {}): AuditResult {
@@ -162,5 +163,11 @@ describe('nextGrade', () => {
     expect(nextGradeLine(91.24, [fix(8.76)])).toBe('Top grade. 8.8 points left to 100.');
     expect(nextGradeLine(100, [])).toBe('Top grade, nothing left to fix.');
     expect(nextGradeLine(76, [2, 1, 1, 1].map(fix))).toBe('3.5 points to Good: the first 3 fixes get you there.');
+  });
+});
+
+describe('CATEGORY_NAMES', () => {
+  it('calls every category what the command line and the reports call it', () => {
+    expect(CATEGORY_NAMES).toEqual(Object.fromEntries(categories.map((c) => [c.id, c.name])));
   });
 });

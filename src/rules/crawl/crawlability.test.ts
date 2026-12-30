@@ -1,8 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import * as cheerio from 'cheerio';
 import type { AuditContext } from '../../types.js';
 import { schemaNoindexConflictRule } from './schema-noindex-conflict.js';
 import { paginationCanonicalRule } from './pagination-canonical.js';
+import { canonicalRedirectRule } from './canonical-redirect.js';
+import { createTestContext } from '../../testing/test-context.js';
 
 /**
  * Helper to create an audit context from HTML
@@ -151,6 +153,40 @@ describe('Crawlability Rules', () => {
       expect(result.message).toContain('canonicalizes to page 1');
     });
 
+    it.each([
+      ['a filter the canonical drops', '?category=hr&page=2', '', 'warn'],
+      ['a filter the canonical keeps', '?category=hr&page=2', '?category=hr', 'fail'],
+      ['a tracking parameter', '?utm_source=x&page=2', '', 'fail'],
+      ['a click id', '?msclkid=x&page=2', '', 'fail'],
+    ])('tells a filtered list from page 1: %s', async (_what, query, canonicalQuery, status) => {
+      const context = createContext(
+        `<html><head><link rel="canonical" href="https://example.com/list${canonicalQuery}"></head></html>`,
+        `https://example.com/list${query}`
+      );
+      const result = await paginationCanonicalRule.run(context);
+      expect(result.status).toBe(status);
+      if (status === 'warn') expect(result.details?.droppedParameters).toEqual(['category']);
+    });
+
+    it.each([
+      ['another list', '/list?category=hr&page=2', '/sale', 'fail'],
+      ['the home page', '/templates?category=hr&page=2', '/', 'fail'],
+      ['the parent category', '/shop/shoes?color=red&page=2', '/shop', 'fail'],
+      ['the parent of a list paged by its path', '/blog/news/page/3?tag=a', '/blog', 'fail'],
+      ['the list, paged by its path', '/blog/page/3?tag=a', '/blog', 'warn'],
+      ['the list, paged by a translated word', '/blog/sayfa/3?tag=a', '/blog/', 'warn'],
+      ['its numbered first page', '/blog/page/3?tag=a', '/blog/page/1', 'warn'],
+      ['the list, paged by a bare number', '/blog/3?tag=a', '/blog', 'warn'],
+      ['the list in another order', '/shop?sort=price&page=2', '/shop', 'fail'],
+      ['the list without a session', '/shop?PHPSESSID=x&page=2', '/shop', 'fail'],
+    ])('reads a canonical that names %s', async (_what, path, canonical, status) => {
+      const context = createContext(
+        `<html><head><link rel="canonical" href="https://example.com${canonical}"></head></html>`,
+        `https://example.com${path}`
+      );
+      expect((await paginationCanonicalRule.run(context)).status).toBe(status);
+    });
+
     it('should detect pagination via path pattern /page/2/', async () => {
       const context = createContext(
         '<html><head><link rel="canonical" href="https://example.com/blog/page/2/"></head></html>',
@@ -161,14 +197,14 @@ describe('Crawlability Rules', () => {
       expect(result.details?.isPaginated).toBe(true);
     });
 
-    it('should warn when paginated page is missing canonical', async () => {
+    it('leaves a missing canonical to core-canonical-present', async () => {
       const context = createContext(
         '<html><head></head></html>',
         'https://example.com/articles?page=2'
       );
       const result = await paginationCanonicalRule.run(context);
-      expect(result.status).toBe('warn');
-      expect(result.message).toContain('missing canonical');
+      expect(result.status).toBe('not-measured');
+      expect(result.message).toContain('no canonical');
     });
 
     it('should detect pagination via rel=prev/next links', async () => {
@@ -202,5 +238,57 @@ describe('Crawlability Rules', () => {
       const result2 = await paginationCanonicalRule.run(context2);
       expect(result2.details?.isPaginated).toBe(true);
     });
+  });
+});
+
+describe('crawl-canonical-redirect', () => {
+  const PAGE = 'https://example.com/page';
+  const withCanonical = (href: string) =>
+    createTestContext(`<html><head><link rel="canonical" href="${href}"></head></html>`, { url: PAGE });
+
+  /** A server that answers HEAD with `headStatus` and GET with `getStatus` */
+  const serve = (headStatus: number, getStatus: number) => {
+    const fetchSpy = vi.fn(async (_url: string | URL | Request, init?: RequestInit) =>
+      new Response(null, { status: init?.method === 'HEAD' ? headStatus : getStatus })
+    );
+    vi.stubGlobal('fetch', fetchSpy);
+    return fetchSpy;
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is not measured on a page with no canonical: that is core-canonical-present’s finding', async () => {
+    const fetchSpy = serve(200, 200);
+    const result = await canonicalRedirectRule.run(createTestContext('<html><head></head></html>', { url: PAGE }));
+    expect(result.status).toBe('not-measured');
+    expect(result.reason).toBe('not-applicable');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it.each([405, 403, 501])('asks again with GET when HEAD answers %i, and passes a canonical GET serves', async (status) => {
+    const fetchSpy = serve(status, 200);
+    const result = await canonicalRedirectRule.run(withCanonical(PAGE));
+    expect(result.status).toBe('pass');
+    expect(fetchSpy.mock.calls.map(([, init]) => init?.method)).toEqual(['HEAD', 'GET']);
+  });
+
+  it('still fails a canonical that GET also refuses', async () => {
+    serve(404, 404);
+    const result = await canonicalRedirectRule.run(withCanonical(PAGE));
+    expect(result.status).toBe('fail');
+    expect(result.message).toContain('404');
+  });
+
+  it('still warns on a canonical that redirects', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL | Request) =>
+        String(url) === 'https://example.com/old'
+          ? new Response(null, { status: 301, headers: { location: '/page' } })
+          : new Response(null, { status: 200 })
+      )
+    );
+    const result = await canonicalRedirectRule.run(withCanonical('https://example.com/old'));
+    expect(result.status).toBe('warn');
+    expect(result.details?.finalUrl).toBe(PAGE);
   });
 });

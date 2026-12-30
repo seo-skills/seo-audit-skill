@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { agree, counted } from '../count.js';
 
 /**
  * Thresholds for render-blocking resources
@@ -19,6 +20,19 @@ interface RenderBlockingAnalysis {
   moduleScripts: number;
 }
 
+/** Script types the browser runs; any other type (JSON-LD, templates, consent placeholders) is a data block */
+const RUNNABLE_TYPE = /^(?:|module|(?:text|application)\/(?:x-)?(?:java|ecma)script|text\/jscript)$/;
+
+/**
+ * Whether a modern browser neither fetches nor runs this script: a data block,
+ * or one marked `nomodule` for browsers without module support (WHATWG HTML,
+ * "prepare the script element")
+ */
+function isInert(attribs: Record<string, string>): boolean {
+  const type = (attribs['type'] ?? '').split(';')[0].trim().toLowerCase();
+  return 'nomodule' in attribs || !RUNNABLE_TYPE.test(type);
+}
+
 /**
  * Analyze render-blocking resources
  */
@@ -33,6 +47,7 @@ function analyzeRenderBlocking($: AuditContext['$']): RenderBlockingAnalysis {
 
   // Analyze scripts in <head>
   $('head script').each((_, el) => {
+    if (isInert(el.attribs)) return;
     const src = $(el).attr('src');
     const isAsync = $(el).attr('async') !== undefined;
     const isDefer = $(el).attr('defer') !== undefined;
@@ -60,6 +75,7 @@ function analyzeRenderBlocking($: AuditContext['$']): RenderBlockingAnalysis {
 
   // Analyze scripts in <body> (less critical but can still block)
   $('body script[src]').each((_, el) => {
+    if (isInert(el.attribs)) return;
     const src = $(el).attr('src');
     const isAsync = $(el).attr('async') !== undefined;
     const isDefer = $(el).attr('defer') !== undefined;
@@ -105,6 +121,9 @@ function analyzeRenderBlocking($: AuditContext['$']): RenderBlockingAnalysis {
  * - Add async or defer to scripts
  * - Use type="module" for ES modules
  * - Inline critical CSS, defer non-critical
+ *
+ * A `nomodule` script and a data block such as JSON-LD are not counted: the
+ * browser skips the first and never runs the second.
  */
 export const renderBlockingRule = defineRule({
   id: 'perf-render-blocking',
@@ -125,14 +144,14 @@ export const renderBlockingRule = defineRule({
       issues.push(`${blockingInHead.length} render-blocking scripts in <head>`);
       severity = 'fail';
     } else if (blockingInHead.length > THRESHOLDS.blockingScripts.good) {
-      issues.push(`${blockingInHead.length} script(s) in <head> without async/defer`);
+      issues.push(`${counted(blockingInHead.length, 'script')} in <head> without async/defer`);
       severity = 'warn';
     }
 
     // Check large inline scripts
     if (analysis.largeInlineScripts.length > 0) {
       const totalKb = analysis.largeInlineScripts.reduce((sum, s) => sum + s.size, 0);
-      issues.push(`${analysis.largeInlineScripts.length} large inline script(s) (${totalKb}KB total)`);
+      issues.push(`${counted(analysis.largeInlineScripts.length, 'large inline script')} (${totalKb}KB total)`);
       if (severity === 'pass') severity = 'warn';
     }
 
@@ -167,12 +186,15 @@ export const renderBlockingRule = defineRule({
     }
 
     const optimizedCount = analysis.asyncScripts + analysis.deferScripts + analysis.moduleScripts;
+    // A plain script in the body is not charged, but the parser waits for it
+    // and what follows is painted later: the pass speaks of the head alone
+    const inBody = analysis.blockingScripts.length - blockingInHead.length;
     const message =
-      optimizedCount > 0
-        ? `No render-blocking scripts (${optimizedCount} async/defer/module)`
-        : analysis.blockingScripts.length === 0
-          ? 'No external scripts in head'
-          : 'Scripts properly optimized';
+      inBody > 0
+        ? `No render-blocking scripts in <head>; ${counted(inBody, 'script')} in <body> without async/defer ${agree(inBody, 'holds', 'hold')} up what follows`
+        : optimizedCount > 0
+          ? `No render-blocking scripts (${optimizedCount} async/defer/module)`
+          : 'No external scripts in head';
 
     return pass('perf-render-blocking', message, details);
   },

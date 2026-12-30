@@ -1,26 +1,29 @@
 # AGENTS.md
 
-Guidance for AI agents working in this repository. `claude.md` covers the same
+Guidance for AI agents working in this repository. `CLAUDE.md` covers the same
 ground in more depth — read it for anything not spelled out here.
 
 ## Project Overview
 
-SEOmator (`@seomator/seo-audit`) is an SEO audit engine: **398 rules across 20
-weighted categories**, shipped as (a) an npm CLI, (b) an Electron desktop app,
-(c) a Claude Code skill. It fetches pages, parses HTML with Cheerio, optionally
+SEOmator (`@seomator/seo-audit`) is an SEO audit engine:
+**418 rules across 20 weighted categories**, shipped as (a) an npm CLI, (b) an
+Electron desktop app, (c) a Claude Code skill. It fetches pages, parses HTML with Cheerio, optionally
 renders with Playwright (Core Web Vitals + rendered DOM), and produces weighted
 scores and reports.
 
 - `src/` — the shared audit engine (CLI + Electron both import it)
 - `electron/` — desktop app, purely additive, **never modifies `src/`**
+- `ui/` — the React app that the desktop app and `seomator serve` both render
 - `docs/` — documentation, including `SEO-AUDIT-RULES.md` (rule reference)
-- `skill/` + `SKILL.md` — the published agent skill wrapper
+- `skill/` — the published agent skill. `SKILL.md` and `references/` in the root
+  are copies of its files: change both, they must stay identical
 
 ## Commands
 
 ```bash
 npm run build        # clean dist/, tsup (CLI + library), then web:build (dashboard)
-npm run typecheck    # tsc --noEmit — runs on prepublish, must stay green
+npm run lint         # Biome, linter only; must stay green
+npm run typecheck    # tsc for src/, ui/ and electron/ — runs on prepublish, must stay green
 npm run test:run     # vitest, all tests once
 npx vitest run src/rules/core/core.test.ts   # single test file
 ./dist/cli.js audit https://example.com --no-cwv   # smoke-run after build
@@ -31,7 +34,7 @@ when switching sides**: `npm run rebuild:electron` before Electron,
 `npm run rebuild:cli` before CLI/tests. Mismatch → `NODE_MODULE_VERSION`
 error. Do not call `electron-rebuild` or `npm rebuild` directly: the scripts
 also re-sign the module, without which Electron dies silently on Apple
-Silicon (see `claude.md`).
+Silicon (see `CLAUDE.md`).
 
 ## Hard Constraints (breaking these ships broken software)
 
@@ -57,7 +60,7 @@ Silicon (see `claude.md`).
 - `run(context: AuditContext)` returns `pass()` (100), `warn()` (50),
   `fail()` (0), or `notMeasured()` (status `not-measured`, **weight 0,
   excluded from scoring**).
-- `AuditContext` (`src/types.ts`): page data always present; Tier 2
+- `AuditContext` (`src/types/audit-context.ts`): page data always present; Tier 2
   (`robotsTxtContent`, `sitemapContent`, `sitemapUrls`, `sitemapEntries`,
   `redirectChain`) fetched once per audit; Tier 4 (`rendered$`,
   `renderDiagnostics`, `mobile$`) only with Playwright; `site` (SiteContext
@@ -76,7 +79,7 @@ Follow this checklist for every new rule:
    (`src/rules/pattern-matcher.ts`), so **a new rule is live in every audit
    immediately**.
 2. **Never throw.** The Auditor catches rule exceptions and records them as
-   not measured with reason `rule-error` (`runRule()` in `src/auditor.ts`) — a
+   not measured with reason `rule-error` (`runRule()` in `src/audit/rule-runner.ts`) — a
    crashy rule silently loses its reading on every page. Guard every optional context field; if the data
    a rule needs wasn't collected, return `notMeasured()`, never `fail()`.
 3. **No state between pages.** Rules keep no module-level state. A cross-page
@@ -93,10 +96,11 @@ Follow this checklist for every new rule:
 6. **Score impact is expected but must be visible**: each new rule dilutes its
    category average, so existing sites' scores will shift. Note this in
    `CHANGELOG.md`. Do not "compensate" by changing category weights.
-7. **Update the hardcoded rule count** (currently "398 rules") everywhere when
-   rules ship: `README.md`, `SKILL.md`, `skill/SKILL.md`, `skill/references/rules.md`,
-   `references/rules.md`, `docs/introduction.md`, `docs/SEO-AUDIT-RULES.md`
-   (add the rule entries themselves), `claude.md`, `package.json` description.
+7. **Update the docs** when rules ship: `npm run sync:docs` rewrites the rule
+   totals, the per-category counts and the version everywhere they appear, and
+   `npm run check:docs` (part of `prepublishOnly`) fails when one drifts. The
+   rule entries themselves are yours to add: `docs/SEO-AUDIT-RULES.md` and the
+   table in `README.md`.
 8. **Verify before done**: `npm run typecheck && npm run test:run` green, plus
    one real smoke run (`./dist/cli.js audit <url> --no-cwv`) confirming the
    new rule appears and scores sanely. If you ran Electron since the last CLI

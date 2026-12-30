@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
+import { visibleText } from '../a11y/visible-text.js';
 
 /**
  * Normalize text for comparison: lowercase, collapse whitespace, trim
@@ -24,11 +25,16 @@ export const titleSameAsH1Rule = defineRule({
     'Checks if the title tag and H1 heading are identical (should differ for keyword variety)',
   category: 'content',
   weight: 6,
+  // A choice of wording, not an error: Google asks for a clear title and H1,
+  // not for two different ones
+  advisory: true,
   run: async (context: AuditContext) => {
     const { $ } = context;
 
-    const title = $(DOCUMENT_TITLE).first().text().trim();
-    const h1 = $('h1').first().text().trim();
+    const title = visibleText($(DOCUMENT_TITLE).first().text());
+    // A logo in the H1 is read by its alternative text
+    const heading = $('h1').first();
+    const h1 = visibleText(heading.text()) || heading.find('img[alt]').toArray().map((img) => visibleText($(img).attr('alt'))).filter(Boolean).join(' ');
 
     // If either is missing, this rule is not applicable (other rules handle those)
     if (!title || !h1) {

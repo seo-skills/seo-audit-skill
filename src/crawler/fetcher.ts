@@ -1,8 +1,9 @@
 import * as cheerio from 'cheerio';
-import { getUserAgent } from './user-agent.js';
-import { AuditError, rethrowIfAborted, throwIfAborted } from '../errors.js';
+import { ACCEPT_LANGUAGE, getUserAgent } from './user-agent.js';
+import { AuditError, rethrowIfAborted, throwIfAborted } from '../shared/errors.js';
 import { parseSetCookieHeaders } from './cookies.js';
-import type { CheerioAPI } from 'cheerio';
+import type { Cheerio, CheerioAPI } from 'cheerio';
+import type { Element } from 'domhandler';
 import type {
   AuditContext,
   LinkInfo,
@@ -16,7 +17,15 @@ import type {
   CookieInfo,
   RedirectChainEntry,
 } from '../types.js';
-import { netFetch, readTextCapped, MAX_PAGE_BYTES } from '../net/fetch.js';
+import { netFetch, readBodyCapped, MAX_PAGE_BYTES } from '../net/fetch.js';
+import { imageAttribute, imageSource, inTemplate, pageImgs, srcsetUrls } from './image-source.js';
+import { loadedFiles } from './image-candidates.js';
+import { stripUserinfo } from './url-filter.js';
+import { mistypedHttpScheme } from './mistyped-scheme.js';
+import { decodeHtml, type PageEncoding } from '../net/decode.js';
+import { replayedResponseTime, replayScope } from '../net/replay.js';
+import { requestSignal } from '../net/request-signal.js';
+import { parseHtml } from '../pages/parse-html.js';
 
 /**
  * Result of fetching a page
@@ -26,6 +35,8 @@ export interface FetchResult {
   html: string;
   /** Cheerio instance for DOM querying */
   $: CheerioAPI;
+  /** The encoding the body was read in */
+  encoding?: PageEncoding;
   /** HTTP response headers */
   headers: Record<string, string>;
   /** HTTP status code */
@@ -52,6 +63,28 @@ export interface FetchResult {
    * an empty chain, which would claim the page was reached directly.
    */
   redirectChain?: RedirectChainEntry[];
+  /**
+   * The URL that answered, after redirects: the last hop of a tracked chain,
+   * or the response's own URL when redirects were followed silently.
+   */
+  finalUrl?: string;
+  /**
+   * The redirects never reached a page: they loop back to a URL already
+   * visited, or run past {@link MAX_TRACKED_REDIRECTS} hops. `html` is empty
+   * and `redirectChain` ends with the repeated URL, so `redirect-loop` can
+   * read the loop. Set only when redirects are tracked.
+   */
+  redirectFailure?: RedirectFailure;
+}
+
+/** Why tracked redirects ended without a page */
+export interface RedirectFailure {
+  kind: 'loop' | 'too-many';
+  /**
+   * The URLs visited, in order, ending with the repeat for a loop. At most 21
+   * (20 hops), with any `user:password@` removed: it is printed.
+   */
+  cycle: string[];
 }
 
 /**
@@ -103,15 +136,38 @@ export function unauditableReason(
   return null;
 }
 
+/**
+ * Why a run cannot start from this answer, or null when it can.
+ *
+ * Most rules pass when the thing they check is absent, so an error page or an
+ * empty body scored as a page reads healthy: a site answering 500 to every
+ * request came out at 89/100 and passed `--fail-under`. The status is named
+ * first, whatever the error's body holds, with where the start URL was
+ * redirected: after a 301 to a 404 the address that failed is not the one the
+ * user typed.
+ */
+export function startPageProblem(
+  url: string,
+  answer: Pick<FetchResult, 'statusCode' | 'headers' | 'html' | 'redirectChain' | 'finalUrl'>
+): AuditError | null {
+  if (answer.statusCode >= 400) {
+    const finalUrl = answer.finalUrl ?? answer.redirectChain?.at(-1)?.url ?? url;
+    const via = finalUrl !== url ? ` (redirected to ${finalUrl})` : '';
+    return new AuditError('http-error', `The page returned HTTP ${answer.statusCode}${via}.`);
+  }
+  const unauditable = unauditableReason(url, answer.headers['content-type'] ?? null, answer.html);
+  return unauditable ? new AuditError('non-html', unauditable) : null;
+}
+
 /** Hop limit when following redirects by hand, matching browser behaviour. */
-const MAX_TRACKED_REDIRECTS = 20;
+export const MAX_TRACKED_REDIRECTS = 20;
 
 /** Request headers shared by both fetch paths. */
 function pageRequestHeaders(): Record<string, string> {
   return {
     'User-Agent': getUserAgent(),
     'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-    'Accept-Language': 'en-US,en;q=0.5',
+    'Accept-Language': ACCEPT_LANGUAGE,
   };
 }
 
@@ -127,47 +183,50 @@ export interface FetchPageOptions {
    * `redirect-loop` and `redirect-broken` had nothing to read.
    */
   trackRedirects?: boolean;
+  /**
+   * Hand back redirects that loop or run past the hop limit as a result
+   * (`redirectFailure`) instead of throwing. A crawl sets it: a loop deep in
+   * a site is a finding about that URL, not the end of the run.
+   */
+  keepRedirectFailure?: boolean;
   /** Cancels the request; the run's signal, combined with the timeout */
   signal?: AbortSignal;
 }
 
-/**
- * A request signal that fires on the caller's cancellation or the timeout,
- * whichever comes first. The timer is cleared by `dispose()`.
- */
-export function requestSignal(
-  timeout: number,
-  signal?: AbortSignal
-): { signal: AbortSignal; timedOut: () => boolean; dispose: () => void } {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeout);
-  return {
-    signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
-    timedOut: () => controller.signal.aborted,
-    dispose: () => clearTimeout(timeoutId),
-  };
+/** The hop a page fetch failed at, by the error it threw */
+const failedUrls = new WeakMap<Error, string>();
+
+/** The URL whose request threw `error`: a redirect's target, when the page had one */
+export function failedUrlOf(error: unknown): string | undefined {
+  return error instanceof Error ? failedUrls.get(error) : undefined;
 }
 
 /**
  * Walk a redirect chain by hand, returning the first non-redirect response.
  *
  * Stops early on a URL already seen so the chain still carries the repeat for
- * `redirect-loop` to find, rather than spending the full hop budget on it.
+ * `redirect-loop` to find, rather than spending the full hop budget on it. A
+ * loop, or a chain longer than the hop limit, comes back as a result with no
+ * page: inside a crawl it is a finding about that URL, and only the caller
+ * knows whether it is also the end of the run.
  */
 async function fetchFollowingRedirects(
   url: string,
   signal: AbortSignal
-): Promise<{ response: Response; chain: RedirectChainEntry[] }> {
+): Promise<{ response: Response; chain: RedirectChainEntry[]; failure?: RedirectFailure }> {
   const chain: RedirectChainEntry[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, number>();
   let currentUrl = url;
 
-  for (let hop = 0; hop <= MAX_TRACKED_REDIRECTS; hop++) {
+  for (let hop = 0; ; hop++) {
     const response = await netFetch(currentUrl, {
       method: 'GET',
       signal,
       headers: pageRequestHeaders(),
       redirect: 'manual',
+    }).catch((error: unknown) => {
+      if (error instanceof Error) failedUrls.set(error, currentUrl);
+      throw error;
     });
 
     chain.push({ url: currentUrl, statusCode: response.status });
@@ -179,18 +238,32 @@ async function fetchFollowingRedirects(
     if (!location) return { response, chain };
 
     const nextUrl = new URL(location, currentUrl).href;
-    if (seen.has(nextUrl)) {
+    seen.set(currentUrl, response.status);
+    const repeated = seen.get(nextUrl);
+    if (repeated !== undefined || hop >= MAX_TRACKED_REDIRECTS) {
       // A looping URL has no page to audit, and the 3xx body it would hand
-      // back reads as "empty response" — which hides the actual cause. Name
-      // the loop instead, listing the cycle.
-      const cycle = [...chain.map((hop) => hop.url), nextUrl];
-      throw new Error(`${url} redirects in a loop: ${cycle.join(' -> ')}`);
+      // back reads as "empty response", which hides the actual cause
+      await response.body?.cancel().catch(() => {});
+      const kind = repeated !== undefined ? 'loop' : 'too-many';
+      if (kind === 'loop') chain.push({ url: nextUrl, statusCode: repeated! });
+      const cycle = [...chain.map((entry) => entry.url), ...(kind === 'loop' ? [] : [nextUrl])]
+        .slice(0, MAX_TRACKED_REDIRECTS + 1)
+        .map(stripUserinfo);
+      return { response, chain, failure: { kind, cycle } };
     }
-    seen.add(currentUrl);
+    await response.body?.cancel().catch(() => {});
     currentUrl = nextUrl;
   }
+}
 
-  throw new Error(`${url} exceeded ${MAX_TRACKED_REDIRECTS} redirects`);
+/**
+ * The error that ends a run whose start URL never reached a page. A loop or
+ * an overflow further into a crawl is a finding instead (see the crawler).
+ */
+export function redirectFailureError(url: string, failure: RedirectFailure): AuditError {
+  return failure.kind === 'loop'
+    ? new AuditError('redirect-loop', `${url} redirects in a loop: ${failure.cycle.join(' -> ')}`)
+    : new AuditError('too-many-redirects', `${url} exceeded ${MAX_TRACKED_REDIRECTS} redirects: ${failure.cycle.join(' -> ')}`);
 }
 
 export async function fetchPage(
@@ -198,6 +271,12 @@ export async function fetchPage(
   timeout = 30000,
   options: FetchPageOptions = {}
 ): Promise<FetchResult> {
+  // Under replay, a request this fetch had no recording for is the page's
+  const scope = replayScope('page');
+  return scope ? scope.run(() => fetchPageOnce(url, timeout, options)) : fetchPageOnce(url, timeout, options);
+}
+
+async function fetchPageOnce(url: string, timeout: number, options: FetchPageOptions): Promise<FetchResult> {
   throwIfAborted(options.signal);
   const request = requestSignal(timeout, options.signal);
 
@@ -211,6 +290,18 @@ export async function fetchPage(
       const tracked = await fetchFollowingRedirects(url, request.signal);
       response = tracked.response;
       redirectChain = tracked.chain;
+      if (tracked.failure) {
+        if (!options.keepRedirectFailure) throw redirectFailureError(url, tracked.failure);
+        return {
+          html: '',
+          $: cheerio.load(''),
+          headers: {},
+          statusCode: response.status,
+          responseTime: Math.round(performance.now() - startTime),
+          redirectChain,
+          redirectFailure: tracked.failure,
+        };
+      }
     } else {
       response = await netFetch(url, {
         method: 'GET',
@@ -221,9 +312,9 @@ export async function fetchPage(
     }
 
     const responseTime = performance.now() - startTime;
-    const html = await readTextCapped(response, MAX_PAGE_BYTES);
+    const { text: html, encoding } = decodeHtml(await readBodyCapped(response, MAX_PAGE_BYTES), response.headers.get('content-type'));
 
-    const $ = cheerio.load(html);
+    const $ = parseHtml(html);
 
     // Convert headers to plain object
     const headers: Record<string, string> = {};
@@ -234,11 +325,13 @@ export async function fetchPage(
     return {
       html,
       $,
+      encoding,
       headers,
       statusCode: response.status,
-      responseTime: Math.round(responseTime),
+      responseTime: replayedResponseTime(url, Math.round(responseTime)),
       cookies: parseSetCookieHeaders(response.headers),
       ...(redirectChain && { redirectChain }),
+      finalUrl: redirectChain ? redirectChain[redirectChain.length - 1]!.url : response.url || url,
     };
   } catch (error) {
     // A cancelled run and a slow server both surface as AbortError; tell them
@@ -314,20 +407,47 @@ interface LinkExtractionResult {
 }
 
 /**
+ * An element's text as a visitor with scripts on reads it. `.text()` also
+ * returns what a <noscript> holds: a lazy image inside a link was read as the
+ * link's text, tag and all.
+ */
+export function shownText($el: Cheerio<Element>): string {
+  if ($el.find('noscript, script, style, template').length === 0) return $el.text().trim();
+  const copy = $el.clone();
+  copy.find('noscript, script, style, template').remove();
+  return copy.text().trim();
+}
+
+/** What the images in a link say, for a link with no text of its own */
+export function imageAltOf($: CheerioAPI, $el: Cheerio<Element>): string {
+  return $el
+    .find('img[alt]')
+    .toArray()
+    .map((img) => $(img).attr('alt')!.trim())
+    .filter(Boolean)
+    .join(' ')
+    .slice(0, 200);
+}
+
+/**
  * Extract links from parsed HTML
  * @param $ - Cheerio instance
- * @param baseUrl - Base URL for resolving relative links
+ * @param baseUrl - What relative links resolve against: the final URL with `<base href>` applied
+ * @param internalHosts - The hosts a link must have to count as internal (see `createAuditContext`)
  * @returns Object with valid links and invalid links
  */
-function extractLinks($: CheerioAPI, baseUrl: string): LinkExtractionResult {
+function extractLinks($: CheerioAPI, baseUrl: string, internalHosts: { has(host: string): boolean }): LinkExtractionResult {
   const links: LinkInfo[] = [];
   const invalidLinks: InvalidLinkInfo[] = [];
-  const baseUrlObj = new URL(baseUrl);
 
   $('a[href]').each((_, element) => {
     const $el = $(element);
     const href = $el.attr('href');
-    const text = ($el.text().trim() || $el.attr('title') || '').slice(0, 200);
+    const ownText = shownText($el);
+    const text = (ownText || $el.attr('title') || '').slice(0, 200);
+    const imageAlt = ownText ? '' : imageAltOf($, $el);
+
+    const isButton = $el.attr('role')?.trim().toLowerCase() === 'button' && { isButton: true as const };
 
     // Check for empty or hash-only href
     if (!href || href === '' || href === '#') {
@@ -335,6 +455,7 @@ function extractLinks($: CheerioAPI, baseUrl: string): LinkExtractionResult {
         href: href || '',
         reason: 'empty',
         text,
+        ...isButton,
       });
       return;
     }
@@ -345,6 +466,7 @@ function extractLinks($: CheerioAPI, baseUrl: string): LinkExtractionResult {
         href,
         reason: 'javascript',
         text,
+        ...isButton,
       });
       return;
     }
@@ -359,12 +481,19 @@ function extractLinks($: CheerioAPI, baseUrl: string): LinkExtractionResult {
       const resolvedUrl = new URL(href, baseUrl);
       const normalizedHref = resolvedUrl.href;
 
-      // Determine if internal
-      const isInternal = resolvedUrl.hostname === baseUrlObj.hostname;
+      // A browser cannot open it either, whatever host it names
+      if (mistypedHttpScheme(normalizedHref) !== null) {
+        invalidLinks.push({ href, reason: 'malformed', text });
+        return;
+      }
+
+      // Determine if internal: against the site, not wherever <base> points
+      const isInternal = internalHosts.has(resolvedUrl.host);
 
       // Check for nofollow
-      const rel = $el.attr('rel') || '';
-      const isNoFollow = rel.toLowerCase().includes('nofollow');
+      const rel = ($el.attr('rel') || '').toLowerCase();
+      const isNoFollow = rel.includes('nofollow');
+      const isImage = !ownText && $el.find('img, svg').length > 0;
 
       const inChrome =
         $el.closest('nav, header, footer, [role="navigation"], [role="banner"], [role="contentinfo"]').length > 0;
@@ -372,8 +501,12 @@ function extractLinks($: CheerioAPI, baseUrl: string): LinkExtractionResult {
       links.push({
         href: normalizedHref,
         text,
+        ...(imageAlt && { imageAlt }),
         isInternal,
         isNoFollow,
+        ...(/\bsponsored\b/.test(rel) && { isSponsored: true as const }),
+        ...(/\bugc\b/.test(rel) && { isUgc: true as const }),
+        ...(isImage && { isImage: true as const }),
         inChrome,
       });
     } catch {
@@ -432,7 +565,7 @@ function extractSpecialLinks($: CheerioAPI): SpecialLinkInfo[] {
     const href = $el.attr('href');
     if (!href) return;
 
-    const text = ($el.text().trim() || $el.attr('title') || '').slice(0, 200);
+    const text = (shownText($el) || $el.attr('title') || '').slice(0, 200);
 
     // Check for tel: links
     if (/^tel:/i.test(href)) {
@@ -452,8 +585,11 @@ function extractSpecialLinks($: CheerioAPI): SpecialLinkInfo[] {
     // Check for mailto: links
     if (/^mailto:/i.test(href)) {
       // Extract email (before any ? for subject/body params)
-      const value = href.replace(/^mailto:/i, '').split('?')[0];
-      const validation = isValidEmail(value);
+      const [value, query = ''] = href.replace(/^mailto:/i, '').split('?');
+      // A share link names a message and leaves the address to the visitor:
+      // `to` is optional (RFC 6068, section 2)
+      const composes = !value && /(?:^|&)(?:to|cc|bcc|subject|body)=[^&]/i.test(query);
+      const validation = composes ? { isValid: true } : isValidEmail(value);
       specialLinks.push({
         type: 'mailto',
         href,
@@ -474,37 +610,38 @@ function extractSpecialLinks($: CheerioAPI): SpecialLinkInfo[] {
  * @param baseUrl - Base URL for resolving relative image sources
  * @returns Array of ImageInfo objects
  */
-function extractImages($: CheerioAPI, baseUrl: string): ImageInfo[] {
+export function extractImages($: CheerioAPI, baseUrl: string): ImageInfo[] {
   const images: ImageInfo[] = [];
 
-  $('img').each((_, element) => {
+  for (const element of pageImgs($)) {
     const $el = $(element);
-    const src = $el.attr('src') || $el.attr('data-src') || '';
+    // An image drawn inline (a `data:` URI and no other address) has no file to judge
+    const source = imageSource($, element);
+    if (!source) continue;
 
-    // Skip data URLs and empty sources
-    if (!src || src.startsWith('data:')) {
-      return;
-    }
-
-    let resolvedSrc = src;
+    let resolvedSrc = source.url;
     try {
-      resolvedSrc = new URL(src, baseUrl).href;
+      resolvedSrc = new URL(source.url, baseUrl).href;
     } catch {
       // Keep original if resolution fails
     }
 
-    const alt = $el.attr('alt');
-    const loading = $el.attr('loading');
+    const alt = imageAttribute(element, source, 'alt');
+    // The two sizes come from one tag: a placeholder's 1x1 beside the copy's width would describe neither
+    const sized = 'width' in source.tag.attribs || 'height' in source.tag.attribs ? source.tag : element;
+    const loaded = loadedFiles(source, baseUrl);
+    const loading = $el.attr('loading')?.trim().toLowerCase();
 
     images.push({
       src: resolvedSrc,
       alt: alt ?? '',
       hasAlt: alt !== undefined,
-      width: $el.attr('width'),
-      height: $el.attr('height'),
-      isLazyLoaded: loading === 'lazy' || $el.attr('data-src') !== undefined,
+      width: sized.attribs['width'],
+      height: sized.attribs['height'],
+      isLazyLoaded: loading === 'lazy' || source.lazy || $el.attr('data-src') !== undefined,
+      ...(loaded !== null && { loaded }),
     });
-  });
+  }
 
   return images;
 }
@@ -512,19 +649,31 @@ function extractImages($: CheerioAPI, baseUrl: string): ImageInfo[] {
 /**
  * Extract figure elements from parsed HTML
  * @param $ - Cheerio instance
+ * @param baseUrl - Base URL the figures' images resolve against
  * @returns Array of FigureInfo objects
  */
-function extractFigures($: CheerioAPI): FigureInfo[] {
+function extractFigures($: CheerioAPI, baseUrl: string): FigureInfo[] {
   const figures: FigureInfo[] = [];
 
   $('figure').each((_, element) => {
+    if (inTemplate(element)) return;
     const $el = $(element);
     const $figcaption = $el.find('figcaption');
+    const $images = $el.find('img');
+    const images = $images.toArray().flatMap((img) => {
+      const url = imageSource($, img)?.url;
+      try {
+        return url ? [new URL(url, baseUrl).href] : [];
+      } catch {
+        return [url!];
+      }
+    });
 
     figures.push({
       hasFigcaption: $figcaption.length > 0,
-      imageCount: $el.find('img').length,
+      imageCount: $images.length,
       captionText: $figcaption.text().trim().slice(0, 200) || undefined,
+      ...(images.length > 0 && { images }),
     });
   });
 
@@ -563,6 +712,7 @@ function extractPictureElements($: CheerioAPI): PictureElementInfo[] {
   const pictures: PictureElementInfo[] = [];
 
   $('picture').each((_, element) => {
+    if (inTemplate(element)) return;
     const $el = $(element);
     const $img = $el.find('img');
     const $sources = $el.find('source');
@@ -578,6 +728,7 @@ function extractPictureElements($: CheerioAPI): PictureElementInfo[] {
       sourceCount: $sources.length,
       imgSrc: $img.attr('src'),
       sourceTypes,
+      ...($img.length === 0 && { firstSource: $sources.toArray().flatMap((source) => srcsetUrls(source.attribs['srcset']))[0] }),
     });
   });
 
@@ -674,8 +825,51 @@ export async function fetchUrlWithRedirects(
 }
 
 /**
+ * The document's base URL: its first `<base href>` resolved against the URL
+ * that served it, as a browser does (WHATWG HTML, "document base URL").
+ * Only http(s) results count; anything else falls back to the final URL.
+ */
+export function documentBaseUrl($: CheerioAPI, finalUrl: string): string {
+  const href = $('base[href]').first().attr('href');
+  if (href === undefined) return finalUrl;
+  try {
+    const resolved = new URL(href.trim(), finalUrl);
+    return resolved.protocol === 'http:' || resolved.protocol === 'https:' ? resolved.href : finalUrl;
+  } catch {
+    return finalUrl;
+  }
+}
+
+/** Options for {@link createAuditContext} */
+export interface AuditContextOptions {
+  /**
+   * The host, port included, links must have to count as internal: the crawl's own,
+   * which may differ from the page's when the crawl did not follow a start
+   * URL that redirected elsewhere. Defaults to the final URL's host.
+   */
+  originHost?: string;
+  /** In a crawl that covers more hosts than that one: whether links to this host are internal */
+  isInternalHost?: (host: string) => boolean;
+}
+
+/** A URL's host with its port, or '' when it does not parse */
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return '';
+  }
+}
+
+/** Whether two hostnames are one name and its `www.` form (a trailing dot ignored) */
+function wwwTwins(a: string, b: string): boolean {
+  const bare = (host: string) => host.toLowerCase().replace(/\.$/, '').replace(/^www\./, '');
+  return a !== '' && b !== '' && bare(a) === bare(b);
+}
+
+/**
  * Build full AuditContext from fetch result
- * @param url - The URL that was fetched
+ * @param url - The URL that was fetched (the requested URL)
  * @param fetchResult - Result from fetchPage
  * @param cwv - Optional Core Web Vitals metrics
  * @returns Complete AuditContext object
@@ -683,14 +877,41 @@ export async function fetchUrlWithRedirects(
 export function createAuditContext(
   url: string,
   fetchResult: FetchResult,
-  cwv: CoreWebVitals = {}
+  cwv: CoreWebVitals = {},
+  options: AuditContextOptions = {}
 ): AuditContext {
-  const { html, $, headers, statusCode, responseTime, cookies, redirectChain } = fetchResult;
-  const { links, invalidLinks } = extractLinks($, url);
+  const { html, $, headers, statusCode, responseTime, cookies, redirectChain, encoding } = fetchResult;
+  // Relative references resolve where the page was served from, after
+  // redirects and any <base href>, as a browser resolves them
+  const finalUrl = fetchResult.finalUrl ?? redirectChain?.at(-1)?.url ?? url;
+  const baseUrl = documentBaseUrl($, finalUrl);
+  let originHost = options.originHost;
+  if (originHost === undefined) {
+    try {
+      originHost = new URL(finalUrl).host;
+    } catch {
+      originHost = '';
+    }
+  }
+  // Internal links are on the crawl's host, or the page's own. A page that
+  // redirected to that host's `www.` form or bare name is still the site's,
+  // so links to its own host count too, as when they resolved against the
+  // requested URL
+  const internalHosts = new Set([originHost]);
+  const servedHost = hostOf(finalUrl);
+  if (servedHost && servedHost !== originHost && wwwTwins(servedHost, originHost)) internalHosts.add(servedHost);
+  const { isInternalHost } = options;
+  const { links, invalidLinks } = extractLinks(
+    $,
+    baseUrl,
+    isInternalHost ? { has: (host) => internalHosts.has(host) || isInternalHost(host) } : internalHosts
+  );
   const specialLinks = extractSpecialLinks($);
 
   return {
     url,
+    ...(finalUrl !== url && { finalUrl }),
+    ...(baseUrl !== finalUrl && { baseUrl }),
     html,
     $,
     headers,
@@ -698,16 +919,18 @@ export function createAuditContext(
     responseTime,
     cwv,
     links,
-    images: extractImages($, url),
+    images: extractImages($, baseUrl),
     invalidLinks,
     specialLinks,
-    figures: extractFigures($),
+    figures: extractFigures($, baseUrl),
     inlineSvgs: extractInlineSvgs($),
     pictureElements: extractPictureElements($),
+    ...(encoding && { encoding }),
     // Passed through as-is: undefined means unknown, [] means none were set.
     ...(cookies !== undefined && { cookies }),
     // Only present when the caller asked fetchPage to track redirects; the
     // redirect rules treat its absence as unmeasured rather than "no hops".
     ...(redirectChain !== undefined && { redirectChain }),
+    ...(isInternalHost && { isInternalHost }),
   };
 }

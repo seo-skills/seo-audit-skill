@@ -1,5 +1,9 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { counted } from '../count.js';
+import { drawnSize } from '../images/css-box.js';
+import { firstScreenImages, isSmall } from '../images/first-screen.js';
 
 /**
  * Known critical third-party origins that benefit from preconnect
@@ -25,16 +29,31 @@ interface PreconnectAnalysis {
 }
 
 /**
- * Extract origin from URL
+ * The origin a URL on the page connects to, a scheme-relative
+ * `//cdn.example.com` included
  */
-function extractOrigin(url: string): string | null {
+function extractOrigin(url: string, pageUrl: string): string | null {
   try {
-    const parsed = new URL(url, 'https://example.com');
-    if (parsed.hostname === 'example.com') return null;
-    return parsed.origin;
+    const parsed = new URL(url, pageUrl);
+    // data:, blob: and about: open no connection
+    return /^https?:$/.test(parsed.protocol) ? parsed.origin : null;
   } catch {
     return null;
   }
+}
+
+/** A script the parser does not wait for: `async`, `defer`, or a module, which is deferred */
+const isLateScript = ($el: ReturnType<AuditContext['$']>): boolean =>
+  $el.is('script') &&
+  ($el.attr('async') !== undefined || $el.attr('defer') !== undefined || $el.attr('type')?.trim().toLowerCase() === 'module');
+
+/**
+ * The images the first view waits for: likely on the first screen, and larger
+ * than an icon. A sign-in button's 24-pixel logo in the footer is no reason to
+ * open a connection before the page's own files.
+ */
+function firstViewImages($: AuditContext['$']): Set<unknown> {
+  return new Set([...firstScreenImages($)].filter((el) => !(['laptop', 'phone'] as const).every((view) => isSmall(drawnSize($, el, view)))));
 }
 
 /**
@@ -44,6 +63,9 @@ function analyzePreconnects($: AuditContext['$'], pageUrl: string): PreconnectAn
   const preconnects: string[] = [];
   const dnsPrefetches: string[] = [];
   const thirdPartyOrigins = new Set<string>();
+  // Origins of anything but an async, deferred or module script, or an image
+  // the first view does not wait for
+  const neededEarly = new Set<string>();
 
   // Get page origin for comparison
   let pageOrigin: string;
@@ -57,12 +79,8 @@ function analyzePreconnects($: AuditContext['$'], pageUrl: string): PreconnectAn
   $('link[rel="preconnect"]').each((_, el) => {
     const href = $(el).attr('href');
     if (href) {
-      try {
-        const origin = new URL(href).origin;
-        preconnects.push(origin);
-      } catch {
-        preconnects.push(href);
-      }
+      const origin = extractOrigin(href, pageUrl);
+      if (origin && !preconnects.includes(origin)) preconnects.push(origin);
     }
   });
 
@@ -70,18 +88,20 @@ function analyzePreconnects($: AuditContext['$'], pageUrl: string): PreconnectAn
   $('link[rel="dns-prefetch"]').each((_, el) => {
     const href = $(el).attr('href');
     if (href) {
-      dnsPrefetches.push(href.replace(/^\/\//, 'https://'));
+      const origin = extractOrigin(href, pageUrl);
+      if (origin && !dnsPrefetches.includes(origin)) dnsPrefetches.push(origin);
     }
   });
 
   // Find third-party origins from various resources
-  const collectOrigins = (selector: string, attr: string) => {
+  const collectOrigins = (selector: string, attr: string, isEarly = (el: unknown): boolean => !isLateScript($(el as never))) => {
     $(selector).each((_, el) => {
       const url = $(el).attr(attr);
       if (url) {
-        const origin = extractOrigin(url);
+        const origin = extractOrigin(url, pageUrl);
         if (origin && origin !== pageOrigin) {
           thirdPartyOrigins.add(origin);
+          if (isEarly(el)) neededEarly.add(origin);
         }
       }
     });
@@ -90,27 +110,23 @@ function analyzePreconnects($: AuditContext['$'], pageUrl: string): PreconnectAn
   // Scripts
   collectOrigins('script[src]', 'src');
   // Images
-  collectOrigins('img[src]', 'src');
+  let firstView: Set<unknown> | undefined;
+  collectOrigins('img[src]', 'src', (el) => (firstView ??= firstViewImages($)).has(el));
   // Stylesheets
   collectOrigins('link[rel="stylesheet"]', 'href');
   // Iframes
   collectOrigins('iframe[src]', 'src');
 
   // Find missing preconnects for critical origins
-  const existingHints = new Set([
-    ...preconnects,
-    ...dnsPrefetches.map((d) => {
-      try {
-        return new URL(d).origin;
-      } catch {
-        return d;
-      }
-    }),
-  ]);
+  const existingHints = new Set([...preconnects, ...dnsPrefetches]);
 
   const missingPreconnects: string[] = [];
   for (const origin of thirdPartyOrigins) {
-    // Check if it's a critical origin that should have preconnect
+    // Check if it's a critical origin that should have preconnect. One that
+    // serves only files the first view does not wait for is not: a connection
+    // opened early for them competes with the files the first view needs
+    // (web.dev, "Establish network connections early": only critical ones)
+    if (!neededEarly.has(origin)) continue;
     const hostname = new URL(origin).hostname;
     const isCritical = CRITICAL_ORIGINS.some(
       (critical) => hostname === critical || hostname.endsWith(`.${critical}`)
@@ -134,7 +150,8 @@ function analyzePreconnects($: AuditContext['$'], pageUrl: string): PreconnectAn
  *
  * Preconnect hints tell the browser to establish early connections
  * to third-party origins, reducing latency for critical resources.
- * Priority origins: fonts, analytics, CDNs
+ * Priority origins: fonts, analytics, CDNs, unless the page uses one only
+ * for async or deferred scripts, or for images that are icons or further down
  */
 export const preconnectRule = defineRule({
   id: 'perf-preconnect',
@@ -143,8 +160,9 @@ export const preconnectRule = defineRule({
   category: 'perf',
   weight: 15,
   run: (context: AuditContext) => {
-    const { $, url } = context;
-    const analysis = analyzePreconnects($, url);
+    const { $ } = context;
+    // Third party means another origin than the one that served the page
+    const analysis = analyzePreconnects($, finalUrlOf(context));
 
     const details = {
       preconnects: analysis.preconnects,
@@ -164,17 +182,24 @@ export const preconnectRule = defineRule({
       const missing = analysis.missingPreconnects.slice(0, 5);
       return warn(
         'perf-preconnect',
-        `Missing preconnect for ${analysis.missingPreconnects.length} critical origin(s): ${missing.join(', ')}`,
+        `Missing preconnect for ${counted(analysis.missingPreconnects.length, 'critical origin')}: ${missing.join(', ')}`,
         details
       );
     }
 
     // All critical origins have preconnect/dns-prefetch
-    const hintCount = analysis.preconnects.length + analysis.dnsPrefetches.length;
-    if (hintCount > 0) {
+    const dnsOnly = analysis.dnsPrefetches.filter((origin) => !analysis.preconnects.includes(origin)).length;
+    if (analysis.preconnects.length === 0 && dnsOnly > 0) {
       return pass(
         'perf-preconnect',
-        `Preconnect hints configured (${hintCount} origin(s))`,
+        `DNS prefetch hints configured (${counted(dnsOnly, 'origin')}), no preconnect; a preconnect also opens the connection`,
+        details
+      );
+    }
+    if (analysis.preconnects.length > 0) {
+      return pass(
+        'perf-preconnect',
+        `Preconnect hints configured (${counted(analysis.preconnects.length, 'origin')})${dnsOnly > 0 ? `; ${dnsOnly} more with dns-prefetch only` : ''}`,
         details
       );
     }
@@ -182,7 +207,7 @@ export const preconnectRule = defineRule({
     // No critical origins used, but has third-party resources
     return pass(
       'perf-preconnect',
-      `${analysis.thirdPartyOrigins.length} third-party origin(s) detected (no critical origins requiring preconnect)`,
+      `${counted(analysis.thirdPartyOrigins.length, 'third-party origin')} detected (no critical origins requiring preconnect)`,
       details
     );
   },

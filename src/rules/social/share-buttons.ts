@@ -1,5 +1,9 @@
+import type { CheerioAPI } from 'cheerio';
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import type { AnyNode } from 'domhandler';
+import { isArticlePage } from '../content/page-kind.js';
+import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
 /**
  * Common social sharing URL patterns and selectors
@@ -11,40 +15,69 @@ const SHARE_PATTERNS = [
   { platform: 'Twitter/X', pattern: /twitter\.com\/intent\/tweet/i },
   { platform: 'Twitter/X', pattern: /twitter\.com\/share/i },
   { platform: 'Twitter/X', pattern: /x\.com\/intent\/tweet/i },
-  { platform: 'LinkedIn', pattern: /linkedin\.com\/share/i },
-  { platform: 'LinkedIn', pattern: /linkedin\.com\/shareArticle/i },
+  // /share, /shareArticle, /sharing/share-offsite and the older /cws/share
+  { platform: 'LinkedIn', pattern: /linkedin\.com\/(?:cws\/)?(?:share|sharing)/i },
   { platform: 'Pinterest', pattern: /pinterest\.com\/pin\/create/i },
   { platform: 'Reddit', pattern: /reddit\.com\/submit/i },
-  { platform: 'WhatsApp', pattern: /wa\.me\//i },
-  { platform: 'WhatsApp', pattern: /whatsapp\.com\/send/i },
-  { platform: 'WhatsApp', pattern: /api\.whatsapp\.com\/send/i },
+  // With a phone number it opens a chat with the business, which shares nothing
+  { platform: 'WhatsApp', pattern: /wa\.me\/\?(?:.*&)?text=/i },
+  { platform: 'WhatsApp', pattern: /whatsapp(?:\.com|:)\/{1,2}send(?!.*[?&]phone=\+?\d)/i },
   { platform: 'Telegram', pattern: /t\.me\/share/i },
   { platform: 'Telegram', pattern: /telegram\.me\/share/i },
   { platform: 'Email', pattern: /mailto:\?.*subject=/i },
 ];
 
+/** Widgets known by name: a script fills them, so an empty one counts */
+const WIDGETS = '.addthis_toolbox, .addtoany_share, .addtoany_shortcode, [class*="addtoany"], [class*="sharethis"], [data-social-share]';
+
+/** A class, id or label that names sharing, as a word of its own: `share-btn`, `SocialShare`, not `slideshare` or `shareholder` */
+const SHARE_WORD = /(?:^|[^\p{L}])(?:share|sharing|sharer|payla[sş])(?:$|[^\p{L}])/iu;
+/** An id made from the name of a setting, as API references write for each field: `body-is-image-sharing-enabled` */
+const SETTING_ID = /(?:^|-)(?:is|has|can|allow|enable|disable)-(?:.*-)?(?:share|sharing|sharer|payla[sş])(?:-|$)/iu;
+const CONTROL = 'a, button, [role="button"], [onclick]';
 /**
- * Common class/id patterns for share buttons
+ * Where the word names something else: an icon of a sprite, a heading and its
+ * anchor link, and PhotoSwipe, the lightbox of WooCommerce and others, whose
+ * share button shares a photo while the lightbox is open.
  */
-const SHARE_SELECTORS = [
-  // Common share button classes
-  '[class*="share"]',
-  '[class*="social-share"]',
-  '[class*="sharing"]',
-  '[id*="share"]',
-  // Common widget classes
-  '.addthis_toolbox',
-  '.addtoany_share',
-  '.sharethis-inline',
-  '[class*="sharethis"]',
-  '[class*="addtoany"]',
-  // Aria labels
-  '[aria-label*="share"]',
-  '[aria-label*="Share"]',
-  // Data attributes
-  '[data-share]',
-  '[data-social-share]',
-];
+const NOT_A_WIDGET = 'svg, h1, h2, h3, h4, h5, h6, .pswp';
+const HIDDEN = '[hidden], template, noscript';
+
+function namesSharing($: CheerioAPI, el: AnyNode): boolean {
+  const $el = $(el);
+  if ($el.attr('data-share') !== undefined) return true;
+  // The id of a section is its anchor: `<section id="sharing-data">`
+  const id = $el.is(`div, ul, nav, aside, ${CONTROL}`) ? $el.attr('id') : undefined;
+  const [className, idName] = [$el.attr('class'), id].map((name) => name?.replace(/([a-z])([A-Z])/g, '$1-$2').replace(/_/g, '-'));
+  return [className, idName !== undefined && SETTING_ID.test(idName) ? undefined : idName, $el.attr('aria-label')].some((name) => name !== undefined && SHARE_WORD.test(name));
+}
+
+/**
+ * The share widget a page carries besides plain share links: `shown` when it
+ * has a control a visitor can use, `unclear` when the HTML only has an empty
+ * container or a hidden button that a script may fill or show.
+ */
+function findShareWidget($: CheerioAPI): 'shown' | 'unclear' | undefined {
+  if ($(WIDGETS).length > 0) return 'shown';
+  let found: 'shown' | 'unclear' | undefined;
+  for (const el of $('body [class], body [id], body [aria-label], body [data-share]').toArray()) {
+    const $el = $(el);
+    if (!namesSharing($, el) || $el.is('script, style') || $el.closest(NOT_A_WIDGET).length > 0) continue;
+    const controls = $el.is(CONTROL) ? $el : $el.find(CONTROL);
+    if (controls.toArray().some((control) => $(control).closest(HIDDEN).length === 0)) return 'shown';
+    if (controls.length > 0 || $el.text().trim() === '') found = 'unclear';
+  }
+  return found;
+}
+
+/**
+ * Whether the page is a WordPress "page" (`<body class="page page-id-12">`),
+ * the type for landing, account and archive pages. SEO plugins mark those up
+ * as an Article with a publication time all the same.
+ */
+function isWordPressPage($: CheerioAPI): boolean {
+  return /(?:^|\s)page-id-\d+(?:\s|$)/.test($('body').attr('class') ?? '');
+}
 
 /**
  * Rule: share buttons on articles and other content pages
@@ -81,18 +114,8 @@ export const shareButtonsRule = defineRule({
       }
     });
 
-    // Check for share button containers using selectors
-    let hasShareContainer = false;
-    for (const selector of SHARE_SELECTORS) {
-      try {
-        if ($(selector).length > 0) {
-          hasShareContainer = true;
-          break;
-        }
-      } catch {
-        // Invalid selector, skip
-      }
-    }
+    const widget = findShareWidget($);
+    const hasShareContainer = widget === 'shown';
 
     // Check for common share button scripts
     const hasShareScript = $('script[src]').toArray().some((el) => {
@@ -142,6 +165,19 @@ export const shareButtonsRule = defineRule({
           platforms,
           limitedPlatforms: true,
         }
+      );
+    }
+
+    if (!isArticlePage($, finalUrlOf(context)) || isWordPressPage($)) {
+      return notMeasured('social-share-buttons', 'Not an article, so it needs no share buttons', { hasShareButtons: false }, 'not-applicable');
+    }
+
+    if (widget === 'unclear') {
+      return notMeasured(
+        'social-share-buttons',
+        'The HTML has only an empty or hidden share element, which a script may fill or show',
+        { hasShareButtons: false },
+        'could-not-verify'
       );
     }
 

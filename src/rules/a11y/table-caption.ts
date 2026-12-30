@@ -1,12 +1,16 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { agree, counted, every } from '../count.js';
+import { isPagerTable } from './pager-table.js';
+import { quoted, visibleText } from './visible-text.js';
 
 /**
  * Rule: Check data tables are captioned properly
  *
  * A caption is how a screen reader user decides whether a table is worth
  * exploring. A full-width first row styled to look like a title serves sighted
- * users only — to assistive technology it is just a data row.
+ * users only — to assistive technology it is just a data row. A name given
+ * with `aria-label` or `aria-labelledby` is read out as a caption is.
  */
 export const tableCaptionRule = defineRule({
   id: 'a11y-table-caption',
@@ -23,7 +27,7 @@ export const tableCaptionRule = defineRule({
     $('table').each((_, el) => {
       const $table = $(el);
       // Layout tables carry no data semantics and need no caption.
-      if ($table.attr('role') === 'presentation' || $table.attr('role') === 'none') return;
+      if ($table.attr('role') === 'presentation' || $table.attr('role') === 'none' || isPagerTable($table)) return;
 
       const rows = $table.find('tr').length;
       const cols = $table.find('tr').first().children().length;
@@ -32,15 +36,20 @@ export const tableCaptionRule = defineRule({
       dataTables++;
 
       const hasCaption = $table.children('caption').text().trim().length > 0;
+      const labelledBy = ($table.attr('aria-labelledby') ?? '').split(/\s+/).filter(Boolean);
+      const named =
+        hasCaption ||
+        visibleText($table.attr('aria-label')) !== '' ||
+        labelledBy.some((id) => visibleText($(`[id="${quoted(id)}"]`).first().text()) !== '');
 
       // A first row whose only cell spans the table is a caption in disguise.
       const $firstRowCells = $table.find('tr').first().children();
       const spanning =
         $firstRowCells.length === 1 && Number($firstRowCells.first().attr('colspan') ?? 0) > 1;
 
-      if (!hasCaption && spanning) {
+      if (!named && spanning) {
         issues.push({ problem: 'fake-caption', detail: 'first row spans the table instead of using <caption>' });
-      } else if (!hasCaption) {
+      } else if (!named) {
         issues.push({ problem: 'no-caption', detail: `${rows}x${cols} data table has no <caption>` });
       }
 
@@ -55,14 +64,14 @@ export const tableCaptionRule = defineRule({
     if (issues.length > 0) {
       return warn(
         'a11y-table-caption',
-        `${issues.length} of ${dataTables} data table(s) have caption problems`,
+        `${issues.length} of ${counted(dataTables, 'data table')} ${agree(issues.length, 'has', 'have')} caption problems`,
         details
       );
     }
 
     return pass(
       'a11y-table-caption',
-      dataTables > 0 ? `All ${dataTables} data table(s) are captioned` : 'No data tables on the page',
+      dataTables > 0 ? `${every(dataTables, 'data table')} ${agree(dataTables, 'has', 'have')} a caption or a name` : 'No data tables on the page',
       details
     );
   },

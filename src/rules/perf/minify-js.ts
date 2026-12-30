@@ -1,12 +1,21 @@
 import type { AssetInfo, AuditContext, RuleResult } from '../../types.js';
-import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { defineRule, pass, warn, notMeasured, notRecorded } from '../define-rule.js';
 import { assetContentLength, partitionBySizeKnown, unsizedReason } from './asset-size.js';
+import { judgeExternalFromText, MIN_SAVINGS_BYTES } from './minify-external.js';
+import { agree, counted } from '../count.js';
 
 const THRESHOLDS = {
   minBytesToCheck: 500,
   whitespaceRatio: 0.15,
+  /** Comments under this share are a licence line or a marker in minified code */
+  commentRatio: 0.02,
 };
 
+/**
+ * Thresholds for the external-script heuristic, used when the render
+ * collected no coverage: without the file's text, minification is inferred
+ * from size and the absence of a `.min.` marker in the URL.
+ */
 const EXTERNAL_THRESHOLDS = {
   minBytesToCheck: 2048,
   maxListed: 5,
@@ -23,9 +32,20 @@ function calculateWhitespaceRatio(text: string): number {
   return wastedChars / text.length;
 }
 
-function countBlockCommentBytes(text: string): number {
-  const comments = text.match(/\/\*[\s\S]*?\*\//g) || [];
-  return comments.reduce((sum, c) => sum + c.length, 0);
+/**
+ * Characters in the block comments of one script. Given one script at a time:
+ * a comment cannot run from one into the next, and a slash and a star in a string
+ * ("/assets/*") would else pair with the end of a later script's comment.
+ */
+function countBlockCommentBytes(script: string): number {
+  let total = 0;
+  for (let start = script.indexOf('/*'); start !== -1; ) {
+    const end = script.indexOf('*/', start + 2);
+    if (end === -1) break;
+    total += end + 2 - start;
+    start = script.indexOf('/*', end + 2);
+  }
+  return total;
 }
 
 function findCandidateScripts(assets: AssetInfo[]): AssetInfo[] {
@@ -43,6 +63,7 @@ function checkInlineJs(context: AuditContext): RuleResult {
 
   let totalInlineJs = '';
   let scriptTagCount = 0;
+  let blockCommentBytes = 0;
 
   $('script:not([src])').each((_, el) => {
     const content = $(el).html() || '';
@@ -52,6 +73,7 @@ function checkInlineJs(context: AuditContext): RuleResult {
     }
     if (content.trim().length > 0) {
       totalInlineJs += content;
+      blockCommentBytes += countBlockCommentBytes(content);
       scriptTagCount++;
     }
   });
@@ -69,18 +91,17 @@ function checkInlineJs(context: AuditContext): RuleResult {
       'perf-minify-js',
       scriptTagCount === 0
         ? 'No inline JavaScript found'
-        : `Inline JavaScript is minimal (${totalBytes} bytes across ${scriptTagCount} <script> tag(s))`,
+        : `Inline JavaScript is minimal (${totalBytes} bytes across ${counted(scriptTagCount, '<script> tag')})`,
       details
     );
   }
 
   const whitespaceRatio = calculateWhitespaceRatio(totalInlineJs);
-  const blockCommentBytes = countBlockCommentBytes(totalInlineJs);
 
   details.whitespaceRatio = Math.round(whitespaceRatio * 1000) / 1000;
   details.blockCommentBytes = blockCommentBytes;
 
-  const hasBlockComments = blockCommentBytes > 0;
+  const hasBlockComments = blockCommentBytes / totalBytes > THRESHOLDS.commentRatio;
   const isUnminified = whitespaceRatio > THRESHOLDS.whitespaceRatio || hasBlockComments;
 
   if (isUnminified) {
@@ -92,6 +113,14 @@ function checkInlineJs(context: AuditContext): RuleResult {
       reasons.push(`${blockCommentBytes} bytes in block comments`);
     }
     const estimatedSavings = Math.round(totalBytes * whitespaceRatio) + blockCommentBytes;
+    // The limit an external file's saving has to pass
+    if (estimatedSavings <= MIN_SAVINGS_BYTES) {
+      return pass(
+        'perf-minify-js',
+        `Inline JavaScript is not minified, but that would save only ~${estimatedSavings} of its ${totalBytes} bytes`,
+        { ...details, estimatedSavingsBytes: estimatedSavings }
+      );
+    }
     return warn(
       'perf-minify-js',
       `Inline JavaScript appears unminified (${totalBytes} bytes, ${reasons.join(', ')}) — minification could save ~${estimatedSavings} bytes`,
@@ -106,18 +135,53 @@ function checkInlineJs(context: AuditContext): RuleResult {
   );
 }
 
+/**
+ * Inline JavaScript is checked directly (whitespace and block comments).
+ * External scripts are judged from their own text when the render collected
+ * coverage (see `minify-external.ts`). A render without coverage leaves only
+ * the heuristic: large external scripts served from URLs without a `.min.`
+ * marker are flagged as suspects.
+ */
 export const minifyJsRule = defineRule({
   id: 'perf-minify-js',
   name: 'Minify Inline JS',
   description:
-    'Checks if inline JavaScript in <script> tags appears to be minified, and heuristically flags large external scripts without a .min. URL marker',
+    'Checks if inline JavaScript in <script> tags appears to be minified, and whether external scripts are (from their text when the render read it)',
   category: 'perf',
   weight: 5,
   run: (context: AuditContext) => {
     const inlineResult = checkInlineJs(context);
 
     const { assets } = context;
-    if (!assets) return inlineResult;
+    // External files are read from the render's asset list; without one the
+    // verdict is the inline one alone, and says why: no render, or a
+    // renderer that reports no files (the desktop app's)
+    if (!assets) {
+      return {
+        ...inlineResult,
+        details: {
+          ...inlineResult.details,
+          externalNotMeasured:
+            context.renderedHtml === undefined
+              ? 'External scripts were not measured: they are read from a browser render, and this page was not rendered'
+              : `External scripts were not measured. ${notRecorded('the files the page loads')}`,
+        },
+      };
+    }
+
+    // The files' own text, judged while the page was in memory; the URL
+    // heuristic below is for a render that collected no coverage
+    if (context.coverage) {
+      return judgeExternalFromText(
+        'perf-minify-js',
+        'js',
+        'script',
+        inlineResult,
+        context.coverage.js,
+        assets,
+        context.resourceLedger?.byType['script']
+      );
+    }
 
     const { sized, unsized } = partitionBySizeKnown(findCandidateScripts(assets));
     const suspects = sized.filter(
@@ -141,7 +205,7 @@ export const minifyJsRule = defineRule({
         ? `, and ${suspects.length - EXTERNAL_THRESHOLDS.maxListed} more`
         : '';
     const suspectMessage =
-      `${suspects.length} external script(s) appear unminified ` +
+      `${counted(suspects.length, 'external script')} ${agree(suspects.length, 'appears', 'appear')} unminified ` +
       `(heuristic: >${EXTERNAL_THRESHOLDS.minBytesToCheck} bytes and URL lacks ".min." — asset bodies are not inspected): ` +
       `${listed.join(', ')}${suffix}` +
       (unsized.length > 0 ? `; additionally, ${unsizedReason(unsized.length, 'script')}` : '');

@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
-import { googleRobotsText } from '../../indexability.js';
+import { googleRobotsText } from '../../pages/indexability.js';
+import { counted } from '../count.js';
 
 const ID = 'core-unavailable-after';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -105,7 +106,7 @@ export const unavailableAfterRule = defineRule({
     }
     if (earliest && earliest.at! - now <= SOON_DAYS * DAY_MS) {
       const days = Math.ceil((earliest.at! - now) / DAY_MS);
-      return warn(ID, `unavailable_after ${earliest.value} is ${days} day(s) away: the page will leave search results then`, details);
+      return warn(ID, `unavailable_after ${earliest.value} is ${counted(days, 'day')} away: the page will leave search results then`, details);
     }
     if (unparseable.length > 0) {
       return warn(ID, `unavailable_after date not understood: ${unparseable.join('; ')}`, {

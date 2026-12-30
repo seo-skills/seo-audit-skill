@@ -8,6 +8,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as http from 'http';
 import type { AddressInfo } from 'net';
 import { createServer, generateToken, checkOrigin, readToken, tokensMatch, matchRoute } from './server.js';
+import { projectSettings } from './project-settings.js';
 import { createReadRoutes } from './api.js';
 import { DEFAULT_CAPABILITIES } from './audit-session.js';
 import { saveAuditToDatabase } from '../storage/save-audit.js';
@@ -65,6 +66,7 @@ beforeAll(async () => {
       capabilities: DEFAULT_CAPABILITIES,
       startedAt: Date.now(),
       invocation: 'global',
+      projectSettings: (earlier) => projectSettings(undefined, earlier),
       routes: () => routes,
     })
   );
@@ -97,7 +99,6 @@ async function api(path: string, init: RequestInit = {}) {
     status: res.status,
     headers: res.headers,
     text,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     json: isJson && text ? (JSON.parse(text) as any) : null,
   };
 }
@@ -236,6 +237,12 @@ describe('read endpoints', () => {
     expect(res.json.categories).toHaveLength(20);
   });
 
+  it('says which configuration the next run reads, and beside an audit what it would leave out', async () => {
+    expect((await api('/api/project-settings')).json).toEqual({ file: null, settings: [], warnings: [], problem: null });
+    expect((await api(`/api/project-settings?audit=${auditId}`)).json.lost).toEqual([]);
+    expect((await api('/api/project-settings?audit=../x')).status).toBe(400);
+  });
+
   it('lists audits newest first', async () => {
     const res = await api('/api/audits');
     expect(res.status).toBe(200);
@@ -294,6 +301,8 @@ describe('read endpoints', () => {
   it('returns a trend oldest first', async () => {
     const res = await api('/api/domains/served.test/trend');
     expect(res.json.map((p: { score: number }) => p.score)).toEqual([40, 85]);
+    // The fixtures record no run options, so neither records a scoring model
+    expect(res.json.map((p: { scoringVersion: unknown }) => p.scoringVersion)).toEqual([null, null]);
   });
 
   it('answers no comparison, not a 404, for a domain\'s first audit', async () => {
@@ -308,6 +317,8 @@ describe('read endpoints', () => {
     expect(res.json.scoreDelta).toBe(45);
     expect(res.json.rules.improved.map((c: { ruleId: string }) => c.ruleId)).toEqual(['core-title']);
     expect(res.json.engineChanged).toBe(false);
+    expect(res.json.scoringVersions).toEqual({ previous: null, current: null });
+    expect(res.json.scoringModelChanged).toBe(false);
   });
 
   it('exports in every format with a filename built from the id', async () => {
@@ -325,6 +336,40 @@ describe('read endpoints', () => {
       expect(res.headers.get('content-type')).toContain(type);
       expect(res.text.length).toBeGreaterThan(10);
     }
+  });
+
+  it('exports every finding, and says when a file is a summary', async () => {
+    const site = 'https://many.test/';
+    const failing = Array.from({ length: 1_200 }, (_, i) => ({ pageUrl: `${site}${i}`, status: 'fail' as const }));
+    const { auditId: big } = saveAuditToDatabase(
+      makeAuditResult(site, { core: { 'core-title': failing, 'core-h1': [{ pageUrl: site, status: 'pass' }, { pageUrl: `${site}1`, status: 'warn' }] } }),
+      { db }
+    );
+    const summary = (await api(`/api/audits/${big}/export?format=json`)).json;
+    expect(summary.contents).toMatch(/^Summary: one entry per check/);
+    expect(summary.contents).toContain(`seomator report ${big} --format json --all-findings`);
+    expect(summary.result.categoryResults[0].results).toHaveLength(2);
+
+    const res = await api(`/api/audits/${big}/export?format=json-full`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-disposition')).toBe(`attachment; filename="seo-report-${big}-full.json"`);
+    const { contents, findings, ...rest } = res.json;
+    const { contents: _said, ...same } = summary;
+    expect(contents).toMatch(/^Complete:/);
+    expect(rest).toEqual(same);
+    expect(findings).toHaveLength(1_201);
+    expect(new Set(findings.filter((f: any) => f.ruleId === 'core-title').map((f: any) => f.pageUrl)).size).toBe(1_200);
+    expect(findings.find((f: any) => f.ruleId === 'core-h1')).toMatchObject({ categoryId: 'core', status: 'warn', pageUrl: `${site}1` });
+    db.deleteAudit(big);
+  });
+
+  it('exports an audit without a finding as valid JSON', async () => {
+    const { auditId: clean } = saveAuditToDatabase(
+      makeAuditResult('https://clean.test/', { core: { 'core-title': [{ pageUrl: 'https://clean.test/', status: 'pass' }] } }),
+      { db }
+    );
+    expect((await api(`/api/audits/${clean}/export?format=json-full`)).json.findings).toEqual([]);
+    db.deleteAudit(clean);
   });
 
   it('rejects an unknown export format', async () => {

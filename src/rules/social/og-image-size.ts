@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { findOgTag } from './open-graph.js';
+import { headTags$ } from '../htmlval/head-source.js';
 import { fetchShareImage, shareImages } from './share-image.js';
 
 const ID = 'social-og-image-size';
@@ -21,7 +22,8 @@ export const ogImageSizeRule = defineRule({
   category: 'social',
   weight: 1,
   run: async (context: AuditContext) => {
-    const { $ } = context;
+    // Only tags written in <head> count
+    const $ = headTags$(context);
     const widthMeta = findOgTag($, 'og:image:width')?.content;
     const heightMeta = findOgTag($, 'og:image:height')?.content;
     const og = shareImages(context).find((image) => image.role === 'og:image');

@@ -5,8 +5,7 @@ import { interstitialsRule } from './interstitials.js';
 import { imageMapsRule } from './image-maps.js';
 import { viewportContentRule } from './viewport-content.js';
 import type { AuditContext } from '../../types.js';
-import * as cheerio from 'cheerio';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 
 // Helper to create AuditContext
 function createContext(html: string, url = 'https://example.com/'): AuditContext {
@@ -14,93 +13,34 @@ function createContext(html: string, url = 'https://example.com/'): AuditContext
 }
 
 describe('fontSizeRule', () => {
-  it('should pass for normal font sizes', async () => {
-    const html = `
-      <html>
-        <body>
-          <p style="font-size: 16px">Normal text</p>
-          <p style="font-size: 1rem">Also normal</p>
-        </body>
-      </html>
-    `;
-    const context = createContext(html);
-    const result = await fontSizeRule.run(context);
-    expect(result.status).toBe('pass');
+  const run = (html: string) => fontSizeRule.run(createContext(html));
+
+  it('is not measured without a render: a stylesheet or script decides the size', async () => {
+    const result = await run('<html><head><style>.badge{font-size:8px}</style></head><body><p>Body text</p></body></html>');
+    expect(result.status).toBe('not-measured');
+    expect(result.reason).toBe('needs-render');
   });
 
-  it('should fail for font sizes below 12px', async () => {
-    const html = `
-      <html>
-        <body>
-          <p style="font-size: 10px">Too small</p>
-        </body>
-      </html>
-    `;
-    const context = createContext(html);
-    const result = await fontSizeRule.run(context);
-    expect(result.status).toBe('fail');
-    expect(result.message).toContain('critical');
-  });
-
-  it('should warn for font sizes between 12-16px', async () => {
-    const html = `
-      <html>
-        <body>
-          <p style="font-size: 14px">Slightly small</p>
-        </body>
-      </html>
-    `;
-    const context = createContext(html);
-    const result = await fontSizeRule.run(context);
+  it('warns when a small part of the text is small', async () => {
+    const result = await run(`<html><body><p>${'Readable body text. '.repeat(20)}</p><small style="font-size: 10px">Terms</small></body></html>`);
     expect(result.status).toBe('warn');
   });
 
-  it('should detect small fonts in CSS', async () => {
-    const html = `
-      <html>
-        <head>
-          <style>
-            .tiny { font-size: 8px; }
-          </style>
-        </head>
-        <body><p class="tiny">Tiny</p></body>
-      </html>
-    `;
-    const context = createContext(html);
-    const result = await fontSizeRule.run(context);
+  it('fails when inline styles write most of the text under 12px', async () => {
+    const result = await run('<html><body><p style="font-size: 10px">Every word on this page is small</p></body></html>');
     expect(result.status).toBe('fail');
+    expect(result.message).toContain('100%');
   });
 
-  it('should detect tight line-height', async () => {
-    const html = `
-      <html>
-        <body>
-          <p style="line-height: 1.0">Tight spacing</p>
-        </body>
-      </html>
-    `;
-    const context = createContext(html);
-    const result = await fontSizeRule.run(context);
-    expect(result.status).toBe('warn');
-    expect(result.details?.tightLineHeightCount).toBeGreaterThan(0);
-  });
-
-  it('should handle rem units correctly', async () => {
-    const html = `
-      <html>
-        <body>
-          <p style="font-size: 0.5rem">Half rem = 8px</p>
-        </body>
-      </html>
-    `;
-    const context = createContext(html);
-    const result = await fontSizeRule.run(context);
+  it('fails a base font size under 12px and reads rem', async () => {
+    const result = await run('<html><body style="font-size: 0.5rem"><p>Text</p></body></html>');
     expect(result.status).toBe('fail');
+    expect(result.details?.baseFontPx).toBe(8);
   });
 });
 
 describe('horizontalScrollRule', () => {
-  it('should pass for responsive layouts', async () => {
+  it('does not call a page fine that it only read: the layout decides', async () => {
     const html = `
       <html>
         <body>
@@ -111,7 +51,7 @@ describe('horizontalScrollRule', () => {
     `;
     const context = createContext(html);
     const result = await horizontalScrollRule.run(context);
-    expect(result.status).toBe('pass');
+    expect(result.status).toBe('not-measured');
   });
 
   it('should warn for fixed width elements exceeding mobile viewport', async () => {
@@ -127,60 +67,34 @@ describe('horizontalScrollRule', () => {
     expect(result.status).toBe('warn');
   });
 
-  it('should detect large images without responsive constraints', async () => {
-    const html = `
-      <html>
-        <body>
-          <img src="big.jpg" width="1200">
-        </body>
-      </html>
-    `;
-    const context = createContext(html);
-    const result = await horizontalScrollRule.run(context);
-    expect(result.status).toBe('warn');
+  it('does not read image, video or iframe sizes, or 100vw, as overflow when a stylesheet may hold them in', async () => {
+    const context = createContext(`<html><head><link rel="stylesheet" href="/a.css"></head><body>
+      <img src="a.jpg" width="1200"><img src="b.jpg" width="900" style="width: 1024px"><img src="c.jpg" width="1000">
+      <picture><source srcset="d.webp" width="1536"><img src="d.jpg" width="1536"></picture>
+      <svg width="930"></svg><video width="1280"></video>
+      <iframe src="https://video.example/x" width="800"></iframe>
+      <div style="width: 100vw">Full width</div>
+      <pre>${'x'.repeat(200)}</pre>
+    </body></html>`);
+    expect((await horizontalScrollRule.run(context)).status).toBe('not-measured');
   });
 
-  it('should detect fixed width iframes', async () => {
-    const html = `
-      <html>
-        <body>
-          <iframe src="https://youtube.com" width="800"></iframe>
-        </body>
-      </html>
-    `;
-    const context = createContext(html);
-    const result = await horizontalScrollRule.run(context);
-    expect(result.status).toBe('warn');
+  it('leaves out a fixed width that something holds in', async () => {
+    const context = createContext(`<html><body>
+      <div style="width: 1200px; max-width: 100%">held by max-width</div>
+      <div style="overflow-x: auto"><table style="width: 900px"><tr><td>scrolls in its box</td></tr></table></div>
+    </body></html>`);
+    expect((await horizontalScrollRule.run(context)).status).toBe('not-measured');
   });
 
-  it('should warn about 100vw usage', async () => {
-    const html = `
-      <html>
-        <body>
-          <div style="width: 100vw">May cause scroll</div>
-        </body>
-      </html>
-    `;
-    const context = createContext(html);
+  it('counts a wide table once and warns at most', async () => {
+    const context = createContext(`<html><body>
+      <table style="width: 900px"><tr><td>a</td></tr></table>
+      ${'<div style="width: 800px">wide</div>'.repeat(6)}
+    </body></html>`);
     const result = await horizontalScrollRule.run(context);
     expect(result.status).toBe('warn');
-    expect((result.details?.issues as { issue: string }[])[0].issue).toContain('100vw');
-  });
-
-  it('should fail for multiple critical issues', async () => {
-    const html = `
-      <html>
-        <body>
-          <img src="a.jpg" width="800">
-          <img src="b.jpg" width="900">
-          <img src="c.jpg" width="1000">
-          <iframe src="https://x.com" width="600"></iframe>
-        </body>
-      </html>
-    `;
-    const context = createContext(html);
-    const result = await horizontalScrollRule.run(context);
-    expect(result.status).toBe('fail');
+    expect(result.details?.totalIssues).toBe(7);
   });
 });
 
@@ -217,23 +131,15 @@ describe('interstitialsRule', () => {
     expect((result.details?.issues as { type: string }[])[0].type).toContain('Popup');
   });
 
-  it('should detect newsletter popup forms', async () => {
-    const html = `
-      <html>
-        <body>
-          <div class="popup">
-            <form action="https://mailchimp.com/subscribe">
-              <input type="email">
-              <button>Subscribe</button>
-            </form>
-          </div>
-          <main>Content</main>
-        </body>
-      </html>
-    `;
-    const context = createContext(html);
-    const result = await interstitialsRule.run(context);
-    expect(result.status).toBe('warn');
+  it('leaves out a popup that its markup keeps closed', async () => {
+    const context = createContext(`<html><body>
+      <div class="popup" style="display: none; position: fixed; inset: 0"><form><input type="email"></form></div>
+      <div hidden><div class="modal" style="position: fixed; height: 100vh">Closed</div></div>
+      <div class="popup"><form action="/subscribe"><input type="email"><button>Subscribe</button></form></div>
+      <div class="card-overlay" style="z-index: 2">A card</div>
+      <main>Content</main>
+    </body></html>`);
+    expect((await interstitialsRule.run(context)).status).toBe('pass');
   });
 
   it('should not flag cookie consent banners', async () => {
@@ -268,25 +174,17 @@ describe('interstitialsRule', () => {
     expect(result.status).toBe('pass');
   });
 
-  it('should detect exit-intent scripts', async () => {
-    const html = `
-      <html>
-        <head>
-          <script>
-            document.addEventListener('mouseout', function(e) {
-              if (e.clientY < 0) {
-                showExitIntentPopup();
-              }
-            });
-          </script>
-        </head>
-        <body><main>Content</main></body>
-      </html>
-    `;
-    const context = createContext(html);
-    const result = await interstitialsRule.run(context);
-    expect(result.status).toBe('fail');
-    expect((result.details?.issues as { type: string }[])[0].type).toContain('Exit-intent');
+  it('warns about an inline script that opens a popup on load', async () => {
+    const context = createContext('<html><head><script>window.onload = () => widget.showPopup();</script></head><body><main>Content</main></body></html>');
+    expect((await interstitialsRule.run(context)).status).toBe('warn');
+  });
+
+  it('does not take a script that mentions exit intent for a popup', async () => {
+    const context = createContext(`<html><head><script>
+      document.addEventListener('mouseout', track); const triggers = ['exit-intent', 'scroll'];
+      function later() { widget.showPopup(); }
+    </script></head><body><main>Content</main></body></html>`);
+    expect((await interstitialsRule.run(context)).status).toBe('pass');
   });
 
   it('should detect splash screens', async () => {
@@ -398,7 +296,7 @@ describe('viewportContentRule', () => {
     expect(result.message).toContain('width directive is missing');
   });
 
-  it('should warn when initial-scale is missing', async () => {
+  it('passes width=device-width alone: browsers take initial-scale=1 from it', async () => {
     const html = `
       <html>
         <head>
@@ -409,8 +307,7 @@ describe('viewportContentRule', () => {
     `;
     const context = createContext(html);
     const result = await viewportContentRule.run(context);
-    expect(result.status).toBe('warn');
-    expect(result.message).toContain('initial-scale directive is missing');
+    expect(result.status).toBe('pass');
   });
 
   it('should warn when initial-scale is not 1', async () => {

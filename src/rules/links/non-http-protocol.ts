@@ -1,5 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { mistypedHttpScheme } from '../../crawler/mistyped-scheme.js';
+import { agree, counted } from '../count.js';
 
 const SCHEME_PATTERN = /^([a-z][a-z0-9+.-]*):/i;
 
@@ -14,6 +16,8 @@ export const nonHttpProtocolRule = defineRule({
   weight: 4,
   run: (context: AuditContext) => {
     const found: Array<{ href: string; protocol: string; text: string }> = [];
+    let javascript = 0;
+    let misspelt = 0;
 
     context.$('a[href]').each((_i, el) => {
       const node = context.$(el);
@@ -22,7 +26,13 @@ export const nonHttpProtocolRule = defineRule({
       if (!match) return;
 
       const protocol = match[1].toLowerCase();
+      if (protocol === 'javascript') javascript++;
       if (ALLOWED_SCHEMES.has(protocol)) return;
+      // `ttps://` is https misspelt, which links-invalid names: no program opens it
+      if (mistypedHttpScheme(href) !== null) {
+        misspelt++;
+        return;
+      }
 
       const text = (node.text().trim() || node.attr('title') || '').slice(0, 200);
       found.push({ href, protocol, text });
@@ -33,7 +43,7 @@ export const nonHttpProtocolRule = defineRule({
 
       return warn(
         'links-non-http-protocol',
-        `Found ${found.length} link(s) using non-HTTP protocol(s): ${protocols.join(', ')}`,
+        `Found ${counted(found.length, 'link')} using non-HTTP ${agree(protocols.length, 'protocol', 'protocols')}: ${protocols.join(', ')}`,
         {
           nonHttpLinkCount: found.length,
           protocols,
@@ -44,10 +54,20 @@ export const nonHttpProtocolRule = defineRule({
       );
     }
 
+    const elsewhere = [
+      ...(javascript > 0 ? [counted(javascript, 'javascript: link is', 'javascript: links are')] : []),
+      ...(misspelt > 0 ? [counted(misspelt, 'address with http(s) misspelt is', 'addresses with http(s) misspelt are')] : []),
+    ];
     return pass(
       'links-non-http-protocol',
-      'All links use HTTP(S), tel: or mailto: protocols',
-      { totalLinksChecked: context.$('a[href]').length }
+      elsewhere.length > 0
+        ? `No link uses a protocol another program opens; ${elsewhere.join(', and ')} for links-invalid`
+        : 'All links use HTTP(S), tel: or mailto: protocols',
+      {
+        totalLinksChecked: context.$('a[href]').length,
+        ...(javascript > 0 && { javascriptLinks: javascript }),
+        ...(misspelt > 0 && { misspeltLinks: misspelt }),
+      }
     );
   },
 });

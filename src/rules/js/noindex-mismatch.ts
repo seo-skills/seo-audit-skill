@@ -1,8 +1,9 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { renderedAnotherPage } from './utils/refresh-page.js';
 
-function hasRobotsDirective($: any, directive: 'noindex' | 'nofollow'): boolean {
-  const robotsContent = $('meta[name="robots"]').attr('content') || '';
+function hasRobotsDirective($: AuditContext['$'], directive: 'noindex' | 'nofollow'): boolean {
+  const robotsContent = $('meta[name="robots" i]').attr('content') || '';
   return new RegExp(directive, 'i').test(robotsContent);
 }
 
@@ -14,7 +15,7 @@ export const noindexMismatchRule = defineRule({
   weight: 10,
   requiresRender: true,
   run: async (context: AuditContext) => {
-    const rendered$ = (context as any).rendered$;
+    const rendered$ = context.rendered$;
 
     if (!rendered$) {
       return notMeasured(
@@ -22,6 +23,8 @@ export const noindexMismatchRule = defineRule({
         'Rendered DOM not available - run with --cwv to enable JavaScript rendering checks'
       );
     }
+    const elsewhere = renderedAnotherPage('js-noindex-mismatch', context);
+    if (elsewhere) return elsewhere;
 
     const rawHasNoindex = hasRobotsDirective(context.$, 'noindex');
     const renderedHasNoindex = hasRobotsDirective(rendered$, 'noindex');

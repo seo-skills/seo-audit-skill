@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { noindexSources } from '../../pages/indexability.js';
 
 /**
  * Rule: Hreflang to Noindex Conflict
@@ -12,10 +13,9 @@ import { defineRule, pass, fail } from '../define-rule.js';
  * When both are present, search engines may ignore the hreflang or drop the page
  * from the index entirely, breaking international targeting.
  *
- * Noindex sources checked:
- * - <meta name="robots" content="noindex">
- * - <meta name="googlebot" content="noindex">
- * - X-Robots-Tag HTTP header containing "noindex"
+ * Noindex is read as Google reads it (`noindexSources`): the `robots` and
+ * `googlebot` meta tags and the X-Robots-Tag header, `none` included, and not
+ * a directive for another crawler.
  */
 export const hreflangToNoindexRule = defineRule({
   id: 'i18n-hreflang-to-noindex',
@@ -24,7 +24,7 @@ export const hreflangToNoindexRule = defineRule({
   category: 'i18n',
   weight: 10,
   run: (context: AuditContext) => {
-    const { $, headers } = context;
+    const { $ } = context;
 
     const hasHreflang = $('link[rel="alternate"][hreflang]').length > 0;
 
@@ -35,27 +35,9 @@ export const hreflangToNoindexRule = defineRule({
       });
     }
 
-    // Check meta robots for noindex
-    let hasNoindex = false;
-    let noindexSource = '';
+    const sources = noindexSources(context);
 
-    $('meta[name="robots"], meta[name="googlebot"]').each((_, el) => {
-      const content = ($(el).attr('content') || '').toLowerCase();
-      if (content.includes('noindex')) {
-        hasNoindex = true;
-        const name = $(el).attr('name') || 'robots';
-        noindexSource = `<meta name="${name}" content="${content}">`;
-      }
-    });
-
-    // Check X-Robots-Tag HTTP header
-    const xRobotsTag = headers['x-robots-tag'] || '';
-    if (xRobotsTag.toLowerCase().includes('noindex')) {
-      hasNoindex = true;
-      noindexSource = noindexSource || `X-Robots-Tag: ${xRobotsTag}`;
-    }
-
-    if (!hasNoindex) {
+    if (sources.length === 0) {
       return pass('i18n-hreflang-to-noindex', 'No conflict between hreflang and indexing directives', {
         hasHreflang: true,
         hasNoindex: false,
@@ -71,7 +53,7 @@ export const hreflangToNoindexRule = defineRule({
         hasHreflang: true,
         hreflangCount,
         hasNoindex: true,
-        noindexSource,
+        noindexSource: sources.join(', '),
         recommendation:
           'Remove noindex to allow search engines to index this language version, or remove hreflang if the page should not be indexed',
       }

@@ -1,0 +1,94 @@
+/**
+ * An interrupted crawl has a score of part of a site. Every output says so
+ * beside the score, names the checks that did not run, and none says "passed".
+ */
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import '../rules/loader.js';
+import type { AuditsDatabase } from '../storage/audits-db/index.js';
+import { saveLinkedAudit, tempDatabase } from '../storage/audits-db/test-fixtures.js';
+import { renderHtmlReport, renderLlmReport, renderMarkdownReport, renderTerminalReport } from '../reporters/index.js';
+import { checksNotRun, interruptedLine } from '../reporters/interrupted.js';
+import { getAllRules } from '../rules/registry.js';
+import type { StoredAuditResult } from '../types.js';
+import { getAuditDetail } from './queries.js';
+
+let db: AuditsDatabase;
+let cleanup: () => void;
+let completed: StoredAuditResult;
+let stopped: StoredAuditResult;
+let ran: string[];
+
+const read = (auditId: string) => getAuditDetail(db, auditId)!.result;
+const interrupt = (auditId: string, run?: object) =>
+  db.getDb().prepare("UPDATE audits SET status = 'interrupted', run_json = COALESCE(?, run_json) WHERE audit_id = ?").run(run ? JSON.stringify(run) : null, auditId);
+
+beforeAll(() => {
+  ({ db, cleanup } = tempDatabase());
+  const auditId = saveLinkedAudit(db, 'https://example.com/');
+  completed = read(auditId);
+  ran = [...new Set(completed.categoryResults.flatMap((category) => category.results.map((rule) => rule.ruleId)))];
+  interrupt(auditId);
+  stopped = read(auditId);
+});
+afterAll(() => cleanup());
+
+function terminal(result: StoredAuditResult): string {
+  const lines: string[] = [];
+  const spy = vi.spyOn(console, 'log').mockImplementation((...args) => void lines.push(args.join(' ')));
+  try {
+    renderTerminalReport(result);
+  } finally {
+    spy.mockRestore();
+  }
+  return lines.join('\n').replace(/\u001b\[[0-9;]*m/g, '');
+}
+
+const OUTPUTS: Record<string, (result: StoredAuditResult) => string> = {
+  terminal,
+  HTML: renderHtmlReport,
+  Markdown: renderMarkdownReport,
+  LLM: renderLlmReport,
+};
+
+describe('an interrupted crawl', () => {
+  it('carries what it did not run, in the result the JSON report writes', () => {
+    expect(completed).not.toHaveProperty('interrupted');
+    const { interrupted } = stopped;
+    expect(interrupted).toMatchObject({ pages: stopped.crawledPages, rulesAsked: getAllRules().length });
+    expect(interrupted!.skippedRules).toContain('links-external-valid');
+    expect(interrupted!.skippedRules.filter((id) => ran.includes(id))).toEqual([]);
+    expect(interrupted!.skippedRules).toHaveLength(getAllRules().filter((rule) => !ran.includes(rule.id)).length);
+    expect(stopped.overallScore).toBe(completed.overallScore);
+  });
+
+  it('counts only the rules the run was asked for', () => {
+    const auditId = saveLinkedAudit(db, 'https://part.example.com/');
+    interrupt(auditId, { categories: ['crawl'], disableRules: ['crawl-sitemap-*'] });
+    const { interrupted } = read(auditId);
+    expect(interrupted!.skippedRules.length).toBeGreaterThan(0);
+    expect(interrupted!.skippedRules.filter((id) => !id.startsWith('crawl-') || id.startsWith('crawl-sitemap-'))).toEqual([]);
+  });
+
+  it.each(Object.keys(OUTPUTS))('%s says it before the findings, lists the checks, and never says "passed"', (name) => {
+    const text = OUTPUTS[name](stopped);
+    const said = text.indexOf(interruptedLine(stopped)!);
+    expect(said).toBeGreaterThan(-1);
+    const score = { terminal: 'Category Breakdown', HTML: 'class="score-facts"', Markdown: '## Category Breakdown', LLM: '<categories>' }[name]!;
+    expect(said).toBeLessThan(text.indexOf(score));
+    for (const ruleId of stopped.interrupted!.skippedRules) expect(text).toContain(ruleId);
+    expect(text).not.toMatch(/audit passed/i);
+    expect(text).toContain(String(stopped.overallScore));
+  });
+
+  it.each(Object.keys(OUTPUTS))('%s of a completed audit says nothing of it', (name) => {
+    expect(OUTPUTS[name](completed)).not.toMatch(/interrupted after|did not run|partial\b/i);
+  });
+
+  it('names what readers ask about first, and says when there is more', () => {
+    const said = (skippedRules: string[]) => checksNotRun({ pages: 1, rulesAsked: 418, skippedRules });
+    expect(said(['links-broken-internal', 'crawl-sitemap-domain'])).toBe('2 of 418 checks did not run (broken links, sitemap)');
+    expect(said(['images-broken', 'schema-entity-split'])).toBe('2 of 418 checks did not run (broken images and others)');
+    expect(said(['schema-entity-split'])).toBe('1 of 418 checks did not run');
+    expect(said([])).toBe('the score covers those pages, not the whole site');
+  });
+});

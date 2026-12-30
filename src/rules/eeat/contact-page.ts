@@ -1,7 +1,11 @@
 import type { AuditContext, RuleResult } from '../../types.js';
-import { defineRule } from '../define-rule.js';
+import { defineRule, notMeasured } from '../define-rule.js';
+import { CONTACT_LINK_TEXT, everyLanguage } from '../local-phrases.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
+import { leadsToAnotherSite, linksNeedRender, namedWith, REPLIES } from './page-elements.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isDocumentationUrl } from '../content/page-kind.js';
 import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
 
 /**
@@ -16,10 +20,7 @@ const CONTACT_PATTERNS = {
     /^reach\s+(out|us)$/i,
     /^support$/i,
     /^help$/i,
-    /^kontakt$/i, // German
-    /^contactez[-\s]nous$/i, // French
-    /^contacto$/i, // Spanish
-    /^contatti$/i, // Italian
+    ...everyLanguage(CONTACT_LINK_TEXT),
   ],
   // URL path patterns
   urlPaths: [
@@ -27,6 +28,7 @@ const CONTACT_PATTERNS = {
     /\/contact\/?$/i,
     /\/get[-_]?in[-_]?touch\/?$/i,
     /\/reach[-_]?us\/?$/i,
+    /\/(?:iletisim|bize-ulasin|kontakt|contactez-nous|contacto|contato|contatti)\/?$/i,
     /\/support\/?$/i,
     /\/help\/?$/i,
   ],
@@ -38,21 +40,35 @@ const CONTACT_PATTERNS = {
 const CONTACT_METHODS = {
   email: {
     pattern: /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/,
-    selector: 'a[href^="mailto:"]',
+    // Cloudflare rewrites an address in the served HTML, and its script turns it back for a reader
+    selector: 'a[href^="mailto:"], a[href*="/cdn-cgi/l/email-protection"], .__cf_email__, [data-cfemail]',
   },
   phone: {
-    pattern: /(\+?1?[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}/,
+    // Written as a number to call: in groups, with a `+`, or after a word that
+    // says so. Ten digits in a row are a timestamp or a byte count, and digits
+    // after a point are a price ($0.0000133334)
+    pattern: new RegExp(
+      [
+        /(?<![\d.,$€£-])(?:\+?\d{1,3}[-.\s]?|0)?(?:\(\d{3}\)\s?|\d{3}[-.\s])\d{3}[-.\s]?\d{4}(?![\d.,-]*\d)/.source,
+        /(?<![\d.])\+[1-9]\d{0,2}[-.\s()\d]{6,16}\d/.source,
+        /(?:\b(?:tel|phone|telephone|telefon|call|mobile|fax)\b\.?)\s*(?:us|number|no\.?)?\s*:?\s*(?:at\s+)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}(?!\d)/.source,
+      ].join('|'),
+      'i'
+    ),
     selector: 'a[href^="tel:"]',
   },
   form: {
-    selector: 'form[action*="contact"], form[id*="contact"], form[class*="contact"], form:has(textarea)',
+    // A text box alone is a chat or a prompt; a message to answer comes with a name or an address
+    selector: 'form[action*="contact"], form[id*="contact"], form[class*="contact"], form:has(textarea):has(input:not([type]), input[type="text" i], input[type="email" i], input[type="tel" i])',
   },
   address: {
     // Schema.org PostalAddress
     selector: '[itemtype*="PostalAddress"], [itemprop="address"]',
   },
   chat: {
-    selector: '[class*="chat"], [id*="chat"], [class*="intercom"], [class*="zendesk"], [class*="crisp"], [class*="drift"]',
+    words: ['intercom', 'zendesk', 'crisp', 'drift'],
+    // `chat` alone names a chat log, a drawing of one or an AI prompt as often as a way to reach the owner
+    name: /(?:live|support|help|customer|online)[-_]?chat|chat[-_]?(?:widget|bubble|launcher|button|btn|support|with[-_]?us|icon|popup|box)(?![a-z])/i,
   },
 };
 
@@ -78,6 +94,9 @@ export const contactPageRule = defineRule({
     $('a[href]').each((_, el) => {
       const href = $(el).attr('href') || '';
       const text = $(el).text().trim();
+
+      // The contact page of a partner or an app's maker does not reach the owner of this site
+      if (leadsToAnotherSite(context, href)) return;
 
       // Check link text
       for (const pattern of CONTACT_PATTERNS.linkText) {
@@ -112,7 +131,8 @@ export const contactPageRule = defineRule({
     // Phone
     if ($(CONTACT_METHODS.phone.selector).length > 0) {
       foundMethods.push('phone');
-    } else {
+    } else if (!isDocumentationUrl(finalUrlOf(context))) {
+      // In a developer's documentation a number shows how one is written
       const bodyText = visibleBodyText($);
       if (CONTACT_METHODS.phone.pattern.test(bodyText)) {
         foundMethods.push('phone (visible)');
@@ -120,7 +140,8 @@ export const contactPageRule = defineRule({
     }
 
     // Form
-    if ($(CONTACT_METHODS.form.selector).length > 0) {
+    // A comment or a review is written in a form with a text box too
+    if ($(CONTACT_METHODS.form.selector).not(REPLIES).toArray().some((form) => $(form).closest(REPLIES).length === 0)) {
       foundMethods.push('contact form');
     }
 
@@ -130,7 +151,7 @@ export const contactPageRule = defineRule({
     }
 
     // Live chat
-    if ($(CONTACT_METHODS.chat.selector).length > 0) {
+    if (CONTACT_METHODS.chat.words.some((word) => namedWith($, word).length > 0) || (['class', 'id'] as const).some((attribute) => namedWith($, 'chat', attribute).concat($(`[${attribute}*="livechat" i]`).toArray() as Element[]).some((el) => CONTACT_METHODS.chat.name.test($(el).attr(attribute) ?? '')))) {
       foundMethods.push('live chat');
     }
 
@@ -177,6 +198,15 @@ export const contactPageRule = defineRule({
       };
     }
 
+    if (linksNeedRender(context)) {
+      return notMeasured(
+        'eeat-contact-page',
+        'This page is built by a script and was not rendered, so whether it links a contact page is not known; rerun with --render',
+        { hasContactPage: false },
+        'needs-render'
+      );
+    }
+
     if (methodCount === 1) {
       return {
         ruleId: 'eeat-contact-page',
@@ -186,7 +216,7 @@ export const contactPageRule = defineRule({
         details: {
           hasContactPage: false,
           contactMethods: foundMethods,
-          recommendation: 'Add a contact page with multiple ways to reach you: email, phone, form, and/or physical address',
+          recommendation: 'Link your contact page from this page; if the site has none, add one with multiple ways to reach you: email, phone, form, and/or physical address',
         },
       };
     }
@@ -195,11 +225,11 @@ export const contactPageRule = defineRule({
       ruleId: 'eeat-contact-page',
       status: 'warn',
       score: 50,
-      message: 'No contact page or contact methods found - important for trust',
+      message: 'This page links no contact page and shows no contact method - important for trust',
       details: {
         hasContactPage: false,
         contactMethods: [],
-        recommendation: 'Add a contact page with multiple ways to reach you: email, phone, contact form, and physical address',
+        recommendation: 'Link your contact page from this page; if the site has none, add one with multiple ways to reach you: email, phone, contact form, and physical address',
       },
     };
   },
@@ -218,15 +248,15 @@ function detectLocation($: CheerioAPI, el: Element): string {
     const id = parent.attr('id')?.toLowerCase() || '';
     const role = parent.attr('role')?.toLowerCase() || '';
 
-    if (tagName === 'nav' || role === 'navigation' || className.includes('nav')) {
+    if (tagName === 'nav' || role === 'navigation' || className.includes('nav') || id.includes('nav')) {
       return 'navigation';
     }
 
-    if (tagName === 'header' || role === 'banner' || className.includes('header')) {
+    if (tagName === 'header' || role === 'banner' || className.includes('header') || id.includes('header')) {
       return 'header';
     }
 
-    if (tagName === 'footer' || role === 'contentinfo' || className.includes('footer')) {
+    if (tagName === 'footer' || role === 'contentinfo' || className.includes('footer') || id.includes('footer')) {
       return 'footer';
     }
   }

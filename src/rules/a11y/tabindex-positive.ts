@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { agree, counted } from '../count.js';
 
 /**
  * Rule: Check for positive tabindex values
@@ -37,7 +38,7 @@ export const tabindexPositiveRule = defineRule({
     if (offenders.length > 0) {
       return warn(
         'a11y-tabindex-positive',
-        `${offenders.length} element(s) use a positive tabindex, overriding the natural tab order`,
+        `${counted(offenders.length, 'element')} ${agree(offenders.length, 'uses', 'use')} a positive tabindex, overriding the natural tab order`,
         details
       );
     }

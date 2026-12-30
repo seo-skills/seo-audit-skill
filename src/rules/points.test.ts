@@ -119,6 +119,19 @@ describe('attachPoints', () => {
     expect(exactScore(categories) + ((categories[0]!.results[0] as RuleSummary).points ?? 0)).toBeCloseTo(100, 9);
   });
 
+  it('gives no share to a category in which nothing could be measured', () => {
+    const [a, b] = ids('core');
+    const [c] = ids('legal');
+    const categories = [
+      category('core', [row(a!, 'fail'), row(b!, 'pass')]),
+      category('legal', [row(c!, 'not-measured', 1, 0, { measuredPages: 0 })]),
+    ];
+    const alone = [category('core', [row(a!, 'fail'), row(b!, 'pass')])];
+    attachPoints(categories);
+    attachPoints(alone);
+    expect((categories[0]!.results[0] as RuleSummary).points).toBeCloseTo((alone[0]!.results[0] as RuleSummary).points!, 9);
+  });
+
   it('counts a row from an older build without failedPages at its worst status', () => {
     const [a, b] = ids('core');
     const old = row(a!, 'fail', 4);

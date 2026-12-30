@@ -1,19 +1,9 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { getText } from '../../net/url-service.js';
+import { defineRule, pass, warn } from '../define-rule.js';
 import { RobotsMatcher } from '../../crawler/robots.js';
-
-/**
- * Extracts the base URL (origin) from a full URL
- */
-function getBaseUrl(url: string): string {
-  try {
-    const urlObj = new URL(url);
-    return urlObj.origin;
-  } catch {
-    return url;
-  }
-}
+import { readRobotsTxt } from '../../crawler/robots.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { noindexSources as noindexSourcesOf } from '../../pages/indexability.js';
 
 /**
  * Get path from URL
@@ -24,36 +14,6 @@ function getPath(url: string): string {
   } catch {
     return '/';
   }
-}
-
-/**
- * Check if page has noindex directive
- */
-function getNoindexDirectives(
-  $: AuditContext['$'],
-  headers: Record<string, string>
-): string[] {
-  const sources: string[] = [];
-
-  // Check meta robots
-  const robotsMeta = $('meta[name="robots"]').attr('content') || '';
-  if (/noindex/i.test(robotsMeta)) {
-    sources.push('meta[name="robots"]');
-  }
-
-  // Check googlebot meta
-  const googlebotMeta = $('meta[name="googlebot"]').attr('content') || '';
-  if (/noindex/i.test(googlebotMeta)) {
-    sources.push('meta[name="googlebot"]');
-  }
-
-  // Check X-Robots-Tag header
-  const xRobotsTag = headers['x-robots-tag'] || headers['X-Robots-Tag'] || '';
-  if (/noindex/i.test(xRobotsTag)) {
-    sources.push('X-Robots-Tag header');
-  }
-
-  return sources;
 }
 
 /**
@@ -69,15 +29,14 @@ export const indexabilityConflictRule = defineRule({
   category: 'crawl',
   weight: 15,
   run: async (context: AuditContext) => {
-    const { $, url, headers } = context;
+    // robots.txt is judged for the URL that served the page
+    const url = finalUrlOf(context);
 
     // Get noindex sources
-    const noindexSources = getNoindexDirectives($, headers);
+    const noindexSources = noindexSourcesOf(context);
     const hasNoindex = noindexSources.length > 0;
 
     // Fetch and parse robots.txt
-    const baseUrl = getBaseUrl(url);
-    const robotsTxtUrl = `${baseUrl}/robots.txt`;
     const pagePath = getPath(url);
 
     let robotsTxtStatus: 'accessible' | 'not-found' | 'error' = 'not-found';
@@ -88,7 +47,7 @@ export const indexabilityConflictRule = defineRule({
       robotsTxtStatus = 'accessible';
     } else {
       try {
-        const result = await getText(context, robotsTxtUrl);
+        const result = await readRobotsTxt(context);
         if (result.statusCode === 200) {
           robotsTxtStatus = 'accessible';
           robotsTxt = result.html;

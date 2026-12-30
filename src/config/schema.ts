@@ -13,6 +13,8 @@ export interface CrawlerConfig {
   max_pages: number;
   delay_ms: number;
   timeout_ms: number;
+  /** Longest one page's browser render may take, in milliseconds; never under `timeout_ms` plus 10 s */
+  render_timeout_ms: number;
   concurrency: number;
   per_host_concurrency: number;
   per_host_delay_ms: number;
@@ -31,6 +33,20 @@ export interface CrawlerConfig {
   max_retry_after_ms: number;
   /** Stop a crawl after this many seconds and score what was fetched; 0 means no limit */
   max_duration_s: number;
+  /** Check the status of sitemap URLs a crawl did not reach (up to 500, or `max_pages` when smaller) */
+  check_sitemap_urls: boolean;
+  /** Fetch sitemap URLs no link led to as pages, with the page slots left over; the rest get the check above */
+  crawl_sitemap_urls: boolean;
+  /** Crawl every host under the start URL's registrable domain, not its own host alone */
+  include_subdomains: boolean;
+  /** Hosts to crawl besides: `support.example.com`, or `*.example.com` for every host under a name */
+  hosts: string[];
+  /** Hosts to leave out, written the same way; wins over the two above */
+  exclude_hosts: string[];
+  /** Most pages one host may take in a crawl of several; 0 means `max_pages` alone limits it */
+  max_pages_per_host: number;
+  /** In a crawl that renders pages, also read each one laid out at a phone's width */
+  phone_layout: boolean;
 }
 
 import type { OverridePriority } from '../types.js';
@@ -69,7 +85,10 @@ export interface RulesConfig {
  * CI gate configuration section
  */
 /** The keys `[ci]` may set: each is a gate, so a misspelled one is refused */
-export const CI_KEYS = ['fail_under', 'min_coverage'] as const;
+export const CI_KEYS = ['fail_under', 'min_coverage', 'unmeasured'] as const;
+
+/** What a `fail_ci` rule that took no reading does to the run */
+export const UNMEASURED_GATES = ['fail', 'ignore'] as const;
 
 export interface CiConfig {
   /** Exit 1 when the overall score is below this. `--fail-under` wins. */
@@ -79,6 +98,11 @@ export interface CiConfig {
    * attempted. 0 (the default) turns the gate off. `--min-coverage` wins.
    */
   min_coverage: number;
+  /**
+   * A `fail_ci` rule that could not be measured: `fail` (the default) exits 1,
+   * `ignore` passes it and names it. A rule that fails exits 1 either way.
+   */
+  unmeasured: (typeof UNMEASURED_GATES)[number];
 }
 
 /**
@@ -95,10 +119,32 @@ export interface ExternalLinksConfig {
  * Output configuration section
  */
 export interface OutputConfig {
-  format: 'console' | 'text' | 'json' | 'html' | 'markdown' | 'llm';
+  format: 'console' | 'text' | 'json' | 'html' | 'markdown' | 'llm' | 'ndjson';
   path: string;
   /** Store every audit in the audits database. Default true; `--no-save` overrides per run. */
   save: boolean;
+  /**
+   * List every passing check page by page in the JSON report, as reports did
+   * before schema 10. Default false; `--include-passed` turns it on per run.
+   */
+  include_passed?: boolean;
+  /** Write the JSON report without indentation: the same document, about a third smaller. Default false. */
+  json_compact?: boolean;
+}
+
+/**
+ * Stored page HTML configuration section. Read by every surface that stores
+ * audits, the dashboard and the desktop app included.
+ */
+export interface StorageConfig {
+  /** Keep the HTML of audited pages in `html.db`. Default true; `--no-save-html` turns it off per run. */
+  save_html: boolean;
+  /** On a run that renders pages, keep the rendered DOM as well */
+  save_rendered_html: boolean;
+  /** Crawls of one site whose HTML is kept; older ones keep everything else */
+  html_crawls_per_site: number;
+  /** Most disk space the stored HTML may take, in MB; the oldest goes first */
+  html_max_mb: number;
 }
 
 /** A `[[custom.search]]` entry: a site-specific check every page is tested against */
@@ -151,6 +197,7 @@ export interface SeomatorConfig {
   rules: RulesConfig;
   external_links: ExternalLinksConfig;
   output: OutputConfig;
+  storage: StorageConfig;
   ci: CiConfig;
   rule_options: Record<string, Record<string, unknown>>;
   custom: CustomConfig;
@@ -165,6 +212,7 @@ export type PartialSeomatorConfig = {
   rules?: Partial<RulesConfig>;
   external_links?: Partial<ExternalLinksConfig>;
   output?: Partial<OutputConfig>;
+  storage?: Partial<StorageConfig>;
   ci?: Partial<CiConfig>;
   rule_options?: Record<string, Record<string, unknown>>;
   custom?: Partial<CustomConfig>;

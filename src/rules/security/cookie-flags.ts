@@ -1,6 +1,8 @@
 import type { AuditContext, CookieInfo } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { cookieLifetimeDays } from '../../crawler/cookies.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { agree, counted, every } from '../count.js';
 
 /**
  * Cookies whose names indicate they carry authentication or session state.
@@ -23,6 +25,13 @@ const SESSION_COOKIE_PATTERNS = [
   /^jsessionid$/i,
   /remember/i,
 ];
+
+/**
+ * A double-submit token (Laravel and Angular's XSRF-TOKEN, Django's csrftoken)
+ * is read by the page's own script and sent back in a header, so it cannot be
+ * HttpOnly. It proves where a request came from and opens no session.
+ */
+const READ_BY_SCRIPT = /csrf|xsrf/i;
 
 function isSessionCookie(cookie: CookieInfo): boolean {
   return SESSION_COOKIE_PATTERNS.some((pattern) => pattern.test(cookie.name));
@@ -72,13 +81,13 @@ export const cookieFlagsRule = defineRule({
       });
     }
 
-    const secureSite = isHttps(context.url);
+    const secureSite = isHttps(finalUrlOf(context));
     const sessionCookies = cookies.filter(isSessionCookie);
 
     // Secure only means anything on HTTPS; flagging it on an HTTP page would
     // duplicate security-https, which is the real finding there.
     const missingSecure = secureSite ? cookies.filter((c) => !c.secure) : [];
-    const missingHttpOnly = sessionCookies.filter((c) => !c.httpOnly);
+    const missingHttpOnly = sessionCookies.filter((c) => !c.httpOnly && !READ_BY_SCRIPT.test(c.name));
     const missingSameSite = cookies.filter((c) => c.sameSite === undefined);
     // SameSite=None without Secure is rejected outright by modern browsers.
     const invalidSameSiteNone = cookies.filter((c) => c.sameSite === 'None' && !c.secure);
@@ -96,7 +105,7 @@ export const cookieFlagsRule = defineRule({
     if (missingHttpOnly.length > 0) {
       return fail(
         'security-cookie-flags',
-        `${missingHttpOnly.length} session cookie(s) missing HttpOnly: ${missingHttpOnly.map((c) => c.name).join(', ')}`,
+        `${counted(missingHttpOnly.length, 'session cookie')} missing HttpOnly: ${missingHttpOnly.map((c) => c.name).join(', ')}`,
         {
           ...details,
           impact:
@@ -108,7 +117,7 @@ export const cookieFlagsRule = defineRule({
     if (invalidSameSiteNone.length > 0) {
       return fail(
         'security-cookie-flags',
-        `${invalidSameSiteNone.length} cookie(s) use SameSite=None without Secure and will be rejected by browsers: ${invalidSameSiteNone.map((c) => c.name).join(', ')}`,
+        `${counted(invalidSameSiteNone.length, 'cookie')} ${agree(invalidSameSiteNone.length, 'uses', 'use')} SameSite=None without Secure and will be rejected by browsers: ${invalidSameSiteNone.map((c) => c.name).join(', ')}`,
         details
       );
     }
@@ -116,7 +125,7 @@ export const cookieFlagsRule = defineRule({
     if (missingSecure.length > 0) {
       return warn(
         'security-cookie-flags',
-        `${missingSecure.length} cookie(s) on an HTTPS page missing the Secure attribute: ${missingSecure.map((c) => c.name).join(', ')}`,
+        `${counted(missingSecure.length, 'cookie')} on an HTTPS page missing the Secure attribute: ${missingSecure.map((c) => c.name).join(', ')}`,
         details
       );
     }
@@ -124,7 +133,7 @@ export const cookieFlagsRule = defineRule({
     if (missingSameSite.length > 0) {
       return warn(
         'security-cookie-flags',
-        `${missingSameSite.length} cookie(s) have no SameSite attribute: ${missingSameSite.map((c) => c.name).join(', ')}`,
+        `${counted(missingSameSite.length, 'cookie')} ${agree(missingSameSite.length, 'has', 'have')} no SameSite attribute: ${missingSameSite.map((c) => c.name).join(', ')}`,
         {
           ...details,
           note: 'Browsers default these to Lax, but setting it explicitly documents the intent and avoids relying on a default that has changed before.',
@@ -134,7 +143,7 @@ export const cookieFlagsRule = defineRule({
 
     return pass(
       'security-cookie-flags',
-      `All ${cookies.length} cookie(s) set appropriate security flags`,
+      `${every(cookies.length, 'cookie')} ${agree(cookies.length, 'sets', 'set')} appropriate security flags`,
       details
     );
   },
@@ -174,7 +183,7 @@ export const cookieLifetimeRule = defineRule({
     let sessionCookies = 0;
 
     for (const cookie of cookies) {
-      const days = cookieLifetimeDays(cookie);
+      const days = cookieLifetimeDays(cookie, context.now ?? Date.now());
       if (days === null) {
         sessionCookies++;
         continue;
@@ -195,7 +204,7 @@ export const cookieLifetimeRule = defineRule({
       const worst = excessive.reduce((a, b) => (a.days > b.days ? a : b));
       return warn(
         'security-cookie-lifetime',
-        `${excessive.length} cookie(s) set a lifetime beyond the 400-day browser cap (longest: ${worst.name} at ${worst.days} days)`,
+        `${counted(excessive.length, 'cookie')} ${agree(excessive.length, 'sets', 'set')} a lifetime beyond the 400-day browser cap (longest: ${worst.name} at ${worst.days} days)`,
         {
           ...details,
           note: 'Chrome trims stored lifetimes to 400 days, so the excess has no effect while still signalling long-term tracking intent to auditors.',
@@ -205,7 +214,7 @@ export const cookieLifetimeRule = defineRule({
 
     return pass(
       'security-cookie-lifetime',
-      `All ${cookies.length} cookie(s) use a reasonable lifetime`,
+      `${every(cookies.length, 'cookie')} ${agree(cookies.length, 'uses', 'use')} a reasonable lifetime`,
       details
     );
   },

@@ -1,4 +1,5 @@
-import Database from 'better-sqlite3';
+import type Database from 'better-sqlite3';
+import { openDatabase } from './open-database.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import { getLinkCachePath } from './paths.js';
@@ -13,11 +14,34 @@ export interface CachedLinkResult {
   statusCode: number;
   /** Error message if check failed */
   error?: string;
+  /**
+   * Where the check ended after its redirects; the URL itself when there were
+   * none. Absent on a row written before 9.0.0, which kept only the status:
+   * whether that link redirects is not known.
+   */
+  finalUrl?: string;
+  /** What the URL itself answered when it redirected; absent when it did not, or on a row that does not say */
+  redirectStatus?: number;
   /** When the check was performed (ISO string) */
   checkedAt: string;
   /** Whether the result is still valid based on TTL */
   isValid: boolean;
 }
+
+interface LinkCacheRow {
+  url: string;
+  status_code: number;
+  error: string | null;
+  checked_at: string;
+  final_url: string | null;
+  redirect_status: number | null;
+}
+
+const SELECT_ROW = 'SELECT url, status_code, error, checked_at, final_url, redirect_status FROM link_cache';
+const INSERT_ROW = `
+  INSERT OR REPLACE INTO link_cache (url, status_code, error, checked_at, final_url, redirect_status)
+  VALUES (?, ?, ?, ?, ?, ?)
+`;
 
 /**
  * Options for the LinkCache
@@ -49,7 +73,7 @@ export class LinkCache {
     }
 
     // Open database
-    this.db = new Database(dbPath);
+    this.db = openDatabase(dbPath);
 
     // Enable WAL mode for better concurrent performance
     this.db.pragma('journal_mode = WAL');
@@ -60,9 +84,13 @@ export class LinkCache {
         url TEXT PRIMARY KEY,
         status_code INTEGER NOT NULL,
         error TEXT,
-        checked_at TEXT NOT NULL
+        checked_at TEXT NOT NULL,
+        final_url TEXT,
+        redirect_status INTEGER
       )
     `).run();
+    this.addColumn('final_url', 'TEXT');
+    this.addColumn('redirect_status', 'INTEGER');
 
     // Create index on checked_at for cleanup
     this.db.prepare(`
@@ -71,39 +99,40 @@ export class LinkCache {
   }
 
   /**
+   * Bring a file written before 9.0.0 up to date. Its rows stay as they are,
+   * and an earlier version can go on using the file.
+   */
+  private addColumn(column: string, type: string): void {
+    const missing = () => !(this.db.pragma('table_info(link_cache)') as Array<{ name: string }>).some(({ name }) => name === column);
+    if (!missing()) return;
+    // Read again under the write lock: another run may be opening the same file
+    this.db
+      .transaction(() => {
+        if (missing()) this.db.exec(`ALTER TABLE link_cache ADD COLUMN ${column} ${type}`);
+      })
+      .immediate();
+  }
+
+  private toResult(row: LinkCacheRow): CachedLinkResult {
+    return {
+      url: row.url,
+      statusCode: row.status_code,
+      error: row.error ?? undefined,
+      ...(row.final_url !== null && { finalUrl: row.final_url }),
+      ...(row.redirect_status !== null && { redirectStatus: row.redirect_status }),
+      checkedAt: row.checked_at,
+      isValid: Date.now() - new Date(row.checked_at).getTime() < this.ttlMs,
+    };
+  }
+
+  /**
    * Get cached result for a URL
    * @param url - URL to look up
    * @returns Cached result or null if not found or expired
    */
   get(url: string): CachedLinkResult | null {
-    const stmt = this.db.prepare(`
-      SELECT url, status_code, error, checked_at
-      FROM link_cache
-      WHERE url = ?
-    `);
-
-    const row = stmt.get(url) as {
-      url: string;
-      status_code: number;
-      error: string | null;
-      checked_at: string;
-    } | undefined;
-
-    if (!row) {
-      return null;
-    }
-
-    const checkedAt = new Date(row.checked_at).getTime();
-    const now = Date.now();
-    const isValid = (now - checkedAt) < this.ttlMs;
-
-    return {
-      url: row.url,
-      statusCode: row.status_code,
-      error: row.error ?? undefined,
-      checkedAt: row.checked_at,
-      isValid,
-    };
+    const row = this.db.prepare(`${SELECT_ROW} WHERE url = ?`).get(url) as LinkCacheRow | undefined;
+    return row ? this.toResult(row) : null;
   }
 
   /**
@@ -118,36 +147,8 @@ export class LinkCache {
 
     // Use a single query with IN clause for efficiency
     const placeholders = urls.map(() => '?').join(',');
-    const stmt = this.db.prepare(`
-      SELECT url, status_code, error, checked_at
-      FROM link_cache
-      WHERE url IN (${placeholders})
-    `);
-
-    const rows = stmt.all(...urls) as Array<{
-      url: string;
-      status_code: number;
-      error: string | null;
-      checked_at: string;
-    }>;
-
-    const now = Date.now();
-    const results = new Map<string, CachedLinkResult>();
-
-    for (const row of rows) {
-      const checkedAt = new Date(row.checked_at).getTime();
-      const isValid = (now - checkedAt) < this.ttlMs;
-
-      results.set(row.url, {
-        url: row.url,
-        statusCode: row.status_code,
-        error: row.error ?? undefined,
-        checkedAt: row.checked_at,
-        isValid,
-      });
-    }
-
-    return results;
+    const rows = this.db.prepare(`${SELECT_ROW} WHERE url IN (${placeholders})`).all(...urls) as LinkCacheRow[];
+    return new Map(rows.map((row) => [row.url, this.toResult(row)]));
   }
 
   /**
@@ -155,30 +156,26 @@ export class LinkCache {
    * @param url - URL that was checked
    * @param statusCode - HTTP status code (0 for errors)
    * @param error - Error message if check failed
+   * @param finalUrl - Where the check ended; a row stored without it does not
+   *                   say whether the link redirects
+   * @param redirectStatus - What the URL itself answered, when it redirected
    */
-  set(url: string, statusCode: number, error?: string): void {
-    const stmt = this.db.prepare(`
-      INSERT OR REPLACE INTO link_cache (url, status_code, error, checked_at)
-      VALUES (?, ?, ?, ?)
-    `);
-
-    stmt.run(url, statusCode, error ?? null, new Date().toISOString());
+  set(url: string, statusCode: number, error?: string, finalUrl?: string, redirectStatus?: number): void {
+    this.setMany([
+      { url, statusCode, ...(error !== undefined && { error }), ...(finalUrl !== undefined && { finalUrl }), ...(redirectStatus !== undefined && { redirectStatus }) },
+    ]);
   }
 
   /**
    * Store multiple link check results
    * @param results - Array of results to store
    */
-  setMany(results: Array<{ url: string; statusCode: number; error?: string }>): void {
-    const stmt = this.db.prepare(`
-      INSERT OR REPLACE INTO link_cache (url, status_code, error, checked_at)
-      VALUES (?, ?, ?, ?)
-    `);
-
+  setMany(results: Array<{ url: string; statusCode: number; error?: string; finalUrl?: string; redirectStatus?: number }>): void {
+    const stmt = this.db.prepare(INSERT_ROW);
     const now = new Date().toISOString();
     const insertMany = this.db.transaction((items: typeof results) => {
       for (const item of items) {
-        stmt.run(item.url, item.statusCode, item.error ?? null, now);
+        stmt.run(item.url, item.statusCode, item.error ?? null, now, item.finalUrl ?? null, item.redirectStatus ?? null);
       }
     });
 

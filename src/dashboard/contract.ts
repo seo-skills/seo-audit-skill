@@ -5,7 +5,8 @@
  * structured-clone boundary or a JSON one unchanged.
  */
 
-import type { AuditResult, RuleResult } from '../types.js';
+import type { UpdateState } from '../update/check.js';
+import type { RuleResult, StoredAuditResult } from '../types.js';
 import type {
   AuditRunOptions,
   AuditSource,
@@ -15,15 +16,31 @@ import type {
   RuleResultStatus,
 } from '../storage/types.js';
 import type { RuleDiff } from '../storage/audits-db/rule-diff.js';
+import type { ProfileDifference } from '../storage/audits-db/run-profile.js';
+import type { PageChangeCounts, RuleIssueChange, SiteChanges, SiteFindingChange } from '../storage/audits-db/crawl-diff-model.js';
 
 /** One row of the audit list */
+/** What the last update check left in its cache; `message` is there when there is something to do about it */
+export interface UpdateStatusDto {
+  status: UpdateState;
+  current: string;
+  latest?: string;
+  /** When the check last read what is published */
+  checkedAt?: string;
+  /** The CLI's own line: which version is out, or was withdrawn, and the command for this install */
+  message?: string;
+}
+
 export interface AuditSummaryDto {
   id: number;
   auditId: string;
   domain: string;
   projectName: string | null;
   startUrl: string;
-  overallScore: number;
+  /** null when no page was audited: there is nothing to score, and 0 would read as the worst score */
+  overallScore: number | null;
+  /** Set when no page was audited: a crawl cut short before its first page */
+  noPages?: true;
   pagesAudited: number;
   passedCount: number;
   warningCount: number;
@@ -50,6 +67,10 @@ export interface ScoreTrendPointDto {
   score: number;
   date: string;
   engineVersion: string | null;
+  /** The scoring model behind `score`; null when the audit does not record one */
+  scoringVersion: number | null;
+  /** How many pages the score is of: one page and a crawl are not one trend */
+  pagesAudited?: number;
 }
 
 /** Display metadata for a rule, resolved from the registry at read time */
@@ -57,6 +78,8 @@ export interface RuleMetadata {
   name: string;
   description: string;
   fix: string;
+  /** An advisory rule that stays a note and is never counted in the score */
+  informational?: boolean;
 }
 
 /**
@@ -85,6 +108,8 @@ export interface RuleSummary extends RuleResult {
   affectedPages: number;
   /** Measured pages where the rule failed, as opposed to warned */
   failedPages?: number;
+  /** Measured pages where it warned; with `failedPages`, all of `affectedPages` */
+  warnedPages?: number;
   notMeasured: boolean;
   samplePages: Array<{ pageUrl: string; status: RuleResultStatus; message: string }>;
 }
@@ -93,7 +118,7 @@ export interface RuleSummary extends RuleResult {
 export interface AuditDetail {
   audit: AuditMetaDto;
   /** `categoryResults[].results` entries are `RuleSummary` objects */
-  result: AuditResult;
+  result: StoredAuditResult;
   ruleMetadata: Record<string, RuleMetadata>;
   /**
    * Category weights (summing to 100), so the report can draw each category
@@ -101,6 +126,11 @@ export interface AuditDetail {
    * before 8.1.
    */
   categoryWeights?: Record<string, number>;
+  /**
+   * Set on an interrupted crawl that can go on from the pages it fetched, here
+   * or in a terminal. Absent on any other audit.
+   */
+  resume?: { pages: number; command: string };
 }
 
 /** One row of the domain overview */
@@ -110,6 +140,13 @@ export interface DomainSummary {
   latest: AuditSummaryDto;
   /** Score movement since the previous audit; null when there is no previous one */
   scoreDelta: number | null;
+  /**
+   * The scoring model behind each side of `scoreDelta` (null for an audit that
+   * does not record one); null when there is no previous audit
+   */
+  scoringVersions: { previous: number | null; current: number | null } | null;
+  /** True when `scoreDelta` crosses a change of scoring model, so it is not the site's alone */
+  scoringModelChanged: boolean;
   /** Rules that fail now and did not before; null when there is no previous one */
   regressedRules: number | null;
   /** Rules that failed before and do not now; null when there is no previous one */
@@ -118,15 +155,56 @@ export interface DomainSummary {
   sparkline: number[];
 }
 
+/** Something to know before believing a difference between two audits */
+export interface ComparisonNotice {
+  code: 'same-audit' | 'different-site' | 'partial' | 'reversed' | 'page-limit' | 'not-all-fetched' | 'no-page-data';
+  /** The two are then not like-for-like, whatever their settings */
+  material: boolean;
+  message: string;
+}
+
 /** Two stored audits compared on demand */
 export interface StoredComparison {
   current: AuditSummaryDto;
   previous: AuditSummaryDto;
-  scoreDelta: number;
+  /** null when one of the two has no score, because no page was audited */
+  scoreDelta: number | null;
   categoryDeltas: CategoryDelta[];
   /** True when both engine versions are known and differ */
   engineChanged: boolean;
+  /** Each audit's scoring model; null when an audit does not record one */
+  scoringVersions: { previous: number | null; current: number | null };
+  /**
+   * True when the two scores come from different scoring models, so the
+   * deltas are not the site's alone. An unrecorded model next to a recorded
+   * one counts; two unrecorded ones do not.
+   */
+  scoringModelChanged: boolean;
+  /** False when the two were measured differently, or one is partial */
+  comparable: boolean;
+  /** Settings that differ, the page limit and crawl mode included */
+  runDifferences: ProfileDifference[];
+  notices: ComparisonNotice[];
   rules: RuleDiff;
+}
+
+/** What changed on a site between two audits, page by page */
+export interface CrawlChanges {
+  currentAuditId: string;
+  previousAuditId: string;
+  /** False when either audit has no page data: then only issues are compared */
+  pageFacts: boolean;
+  pages: PageChangeCounts;
+  /** Every rule with an issue in either crawl; those about the site carry `site: true` */
+  issues: RuleIssueChange[];
+  /** The findings about the site, once each: they change no page */
+  siteFindings: SiteFindingChange[];
+  site: SiteChanges;
+}
+
+/** An audit's score, or that no page was audited: its row then holds a 0 nobody measured */
+export function scoreOf(audit: { overallScore: number; pagesAudited: number }): Pick<AuditSummaryDto, 'overallScore' | 'noPages'> {
+  return audit.pagesAudited > 0 ? { overallScore: audit.overallScore } : { overallScore: null, noPages: true };
 }
 
 /** Serialize a storage summary for transport */
@@ -137,7 +215,7 @@ export function toAuditSummaryDto(summary: AuditSummary): AuditSummaryDto {
     domain: summary.domain,
     projectName: summary.projectName,
     startUrl: summary.startUrl,
-    overallScore: summary.overallScore,
+    ...scoreOf(summary),
     pagesAudited: summary.pagesAudited,
     passedCount: summary.passedCount,
     warningCount: summary.warningCount,

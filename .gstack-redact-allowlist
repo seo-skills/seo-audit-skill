@@ -1,0 +1,8 @@
+# Made-up URLs from the tests that check how user:password@ is removed from
+# a URL (src/crawler/url-roles.test.ts, sitemap-only-checks.test.ts). A local
+# push check reads this file and accepts exactly these strings.
+http://user:secret@');
+https://u:p@a.example,https:
+https://user:p@ss@host
+https://user:pa'ss@host
+https://user:pw@host\\@evil

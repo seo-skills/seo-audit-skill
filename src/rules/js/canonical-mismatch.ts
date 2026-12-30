@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { renderedAnotherPage } from './utils/refresh-page.js';
 import { compareAttribute } from './utils/compare-dom.js';
 
 /**
@@ -18,7 +19,7 @@ export const canonicalMismatchRule = defineRule({
   weight: 10,
   requiresRender: true,
   run: async (context: AuditContext) => {
-    const rendered$ = (context as any).rendered$;
+    const rendered$ = context.rendered$;
 
     if (!rendered$) {
       return notMeasured(
@@ -26,6 +27,8 @@ export const canonicalMismatchRule = defineRule({
         'Rendered DOM not available - run with --cwv to enable JavaScript rendering checks'
       );
     }
+    const elsewhere = renderedAnotherPage('js-canonical-mismatch', context);
+    if (elsewhere) return elsewhere;
 
     const comparison = compareAttribute(
       context.$,

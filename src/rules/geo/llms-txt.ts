@@ -1,5 +1,10 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { siteOriginOf } from '../../crawler/robots.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { looksLikeHtml, probeOnce } from './probe.js';
+import { counted } from '../count.js';
+import { linkHeaderLinks } from '../../pages/indexability.js';
 
 /**
  * Rule: llms.txt Reference
@@ -14,13 +19,20 @@ import { defineRule, pass, warn } from '../define-rule.js';
  * - <link rel="llms" href="..."> tag
  * - <meta name="llms" content="..."> tag
  * - Any anchor link pointing to /llms.txt or /.well-known/llms.txt
+ * and the page's own `Link` response header for rel="llms-txt", which a
+ * documentation host sends with the file of its section (/docs/llms.txt).
+ *
+ * Without a reference it asks for /llms.txt, the path the convention names,
+ * once per origin: a file that is there needs no link to be found. No other
+ * address is tried, and the message names the one that was.
  *
  * Note: This is informational. llms.txt is an emerging standard and is
  * not yet required for good GEO.
  *
  * Scoring:
- * - llms.txt reference found: pass
- * - No reference found: warn (informational)
+ * - llms.txt referenced, or served at /llms.txt: pass
+ * - Referenced on this site, and not there: warn
+ * - Neither: warn (informational)
  */
 export const llmsTxtRule = defineRule({
   id: 'geo-llms-txt',
@@ -29,26 +41,36 @@ export const llmsTxtRule = defineRule({
     'Checks if the page references an llms.txt file for AI discoverability (emerging standard)',
   category: 'geo',
   weight: 15,
-  run: (context: AuditContext) => {
+  run: async (context: AuditContext) => {
     const { $ } = context;
 
     const references: string[] = [];
+    /** Where the references lead */
+    const targets: string[] = [];
+    const refer = (href: string, as: string, base = baseUrlOf(context)): void => {
+      references.push(as);
+      try {
+        targets.push(new URL(href, base).href);
+      } catch {
+        // An address that does not parse leads nowhere
+      }
+    };
 
     // Check for <link rel="llms" href="...">
     const llmsLink = $('link[rel="llms"]');
     if (llmsLink.length > 0) {
       const href = llmsLink.first().attr('href');
       if (href) {
-        references.push(`<link rel="llms" href="${href}">`);
+        refer(href, `<link rel="llms" href="${href}">`);
       }
     }
 
     // Check for <meta name="llms" content="...">
-    const llmsMeta = $('meta[name="llms"]');
+    const llmsMeta = $('meta[name="llms" i]');
     if (llmsMeta.length > 0) {
       const content = llmsMeta.first().attr('content');
       if (content) {
-        references.push(`<meta name="llms" content="${content}">`);
+        refer(content, `<meta name="llms" content="${content}">`);
       }
     }
 
@@ -58,7 +80,7 @@ export const llmsTxtRule = defineRule({
       const href = $(el).attr('href') || '';
       for (const path of llmsPaths) {
         if (href === path || href.endsWith(path)) {
-          references.push(`<a href="${href}"> link to ${path}`);
+          refer(href, `<a href="${href}"> link to ${path}`);
           return false; // break each loop for this element
         }
       }
@@ -72,11 +94,15 @@ export const llmsTxtRule = defineRule({
       if (rel === 'llms') return;
       for (const path of llmsPaths) {
         if (href === path || href.endsWith(path)) {
-          references.push(`<link rel="${rel}" href="${href}">`);
+          refer(href, `<link rel="${rel}" href="${href}">`);
           return false;
         }
       }
     });
+
+    const inHeader = linkHeaderLinks(context.headers['link']).filter(({ params }) => /(?:^|\s)llms(?:-full)?(?:-txt)?(?:\s|$)/i.test(params['rel'] ?? ''));
+    // A header is not part of the document: <base> does not move its addresses
+    for (const { target, params } of inHeader) refer(target, `Link: <${target}>; rel="${params['rel']}"`, finalUrlOf(context));
 
     const details: Record<string, unknown> = {
       references,
@@ -84,21 +110,44 @@ export const llmsTxtRule = defineRule({
       note: 'llms.txt is an emerging standard (llmstxt.org) - not yet required but recommended for AI visibility',
     };
 
+    const origin = siteOriginOf(context);
     if (references.length > 0) {
+      // A link to a file that is not there helps nobody: an app answers any
+      // address with its own HTML and a 200
+      const target = targets.find((url) => origin !== null && url.startsWith(`${origin}/`));
+      const answer = target ? await probeOnce(context, target, {}) : null;
+      if (target && answer && (answer.status >= 400 || (answer.status === 200 && looksLikeHtml(answer)))) {
+        return warn(
+          'geo-llms-txt',
+          `The page references ${target}, which ${answer.status >= 400 ? `answers ${answer.status}` : 'answers with an HTML page instead of the file'}`,
+          { ...details, recommendation: 'Publish the file at the address the page names, as text or Markdown, or remove the reference' }
+        );
+      }
       return pass(
         'geo-llms-txt',
-        `llms.txt reference found (${references.length} reference(s))`,
+        `llms.txt reference found (${counted(references.length, 'reference')})`,
         details
       );
     }
 
+    const file = origin ? await probeOnce(context, `${origin}/llms.txt`, {}) : null;
+    if (file?.status === 200 && !looksLikeHtml(file)) {
+      return pass('geo-llms-txt', `The site publishes ${origin}/llms.txt`, details);
+    }
+    if (origin && !file) {
+      return notMeasured('geo-llms-txt', `${origin}/llms.txt did not answer, and the page does not reference one`, details, 'could-not-verify');
+    }
+
     return warn(
       'geo-llms-txt',
-      'No llms.txt reference found - consider adding for AI discoverability',
+      // Only what was asked: a file under another address is not known of
+      file
+        ? `No llms.txt at ${origin}/llms.txt (${file.status === 200 ? 'an HTML page answers' : `HTTP ${file.status}`}), and the page does not reference one - consider adding one for AI discoverability`
+        : 'The page does not reference an llms.txt - consider adding one for AI discoverability',
       {
         ...details,
         recommendation:
-          'Add <link rel="llms" href="/llms.txt"> in <head>, or create /llms.txt describing your site for LLMs (see llmstxt.org)',
+          'Create /llms.txt describing your site for LLMs (see llmstxt.org)',
       }
     );
   },

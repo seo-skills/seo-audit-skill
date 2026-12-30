@@ -1,5 +1,8 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isUnrenderedScriptShell } from '../../pages/script-shell.js';
+import { counted } from '../count.js';
 
 /**
  * Rule: Check that page has internal links (warn if no internal links)
@@ -11,7 +14,9 @@ export const internalPresentRule = defineRule({
   category: 'links',
   weight: 1,
   run: async (context: AuditContext) => {
-    const { links, url } = context;
+    const { links } = context;
+    // A link to the page itself names the URL that served it
+    const url = finalUrlOf(context);
     const internalLinks = links.filter((link) => link.isInternal);
 
     // Filter out self-referencing links (same page anchors)
@@ -29,6 +34,14 @@ export const internalPresentRule = defineRule({
     });
 
     if (uniqueInternalLinks.length === 0) {
+      if (isUnrenderedScriptShell(context)) {
+        return notMeasured(
+          'links-internal-present',
+          'The HTML holds no internal links and little text; whether scripts add them takes a browser render to see',
+          { internalLinkCount: 0 },
+          'needs-render'
+        );
+      }
       return warn(
         'links-internal-present',
         'No internal links found on this page',
@@ -42,7 +55,7 @@ export const internalPresentRule = defineRule({
 
     return pass(
       'links-internal-present',
-      `Found ${uniqueInternalLinks.length} internal link(s) on this page`,
+      `Found ${counted(uniqueInternalLinks.length, 'internal link')} on this page`,
       {
         internalLinkCount: uniqueInternalLinks.length,
         examples: uniqueInternalLinks.slice(0, 5).map((link) => link.href),

@@ -31,6 +31,10 @@ function validateRule(rule: Partial<AuditRule>): asserts rule is AuditRule {
     errors.push('Rule must have a "run" function');
   }
 
+  if (rule.informational && !rule.advisory) {
+    errors.push('An informational rule must also be advisory');
+  }
+
   for (const [key, spec] of Object.entries(rule.options ?? {})) {
     const problem = checkRuleOptionValue(spec, spec.default);
     if (problem) errors.push(`Option "${key}" has an invalid default: ${problem}`);
@@ -130,6 +134,45 @@ export function notMeasured(
   };
 }
 
+/** Why `what` is missing from a page that was rendered: no flag of the CLI brings it */
+export function notRecorded(what: string): string {
+  return `This page's render did not record ${what}: not available in the desktop app's renderer`;
+}
+
+/**
+ * A rule that reads something a render records, on a page without it. A page
+ * that was not rendered is told how to get one (`unrendered`); a page that was
+ * is not, since asking again would not help.
+ */
+export function renderRecordMissing(
+  ruleId: string,
+  context: Pick<import('../types.js').AuditContext, 'renderedHtml'>,
+  what: string,
+  unrendered: string,
+  details?: Record<string, unknown>
+): RuleResult {
+  return context.renderedHtml === undefined
+    ? notMeasured(ruleId, unrendered, details)
+    : notMeasured(ruleId, notRecorded(what), undefined, 'unsupported');
+}
+
+/**
+ * A defect this rule sees and another one already scores. One fault costs once:
+ * the other rule carries the finding, and this one says where to look.
+ *
+ * @param ruleId - The rule reporting
+ * @param scoredBy - The rule that scores the same defect on this page
+ * @param finding - What was found, without a full stop
+ */
+export function countedUnder(
+  ruleId: string,
+  scoredBy: string,
+  finding: string,
+  details?: Record<string, unknown>
+): RuleResult {
+  return notMeasured(ruleId, `${finding} (counted under ${scoredBy})`, { ...details, countedUnder: scoredBy }, 'not-applicable');
+}
+
 /**
  * Whether a result came from a check that could not take a reading.
  *
@@ -190,8 +233,11 @@ export function countsTowardScore(result: Pick<RuleResult, 'status' | 'weight' |
   return !isNotMeasured(result) && result.advisory !== true;
 }
 
+/** The message of a `renderOptional` rule on a run that did not ask for a render */
+export const RENDER_NOT_REQUESTED = 'This run did not render; add --render';
+
 /** Not-measured reasons that mean "nothing to find here", as opposed to "could not look" */
-const NOTHING_TO_FIND: ReadonlySet<NotMeasuredReason> = new Set(['not-applicable', 'not-compared']);
+const NOTHING_TO_FIND: ReadonlySet<NotMeasuredReason> = new Set(['not-applicable', 'not-compared', 'not-requested']);
 
 /** True when a not-measured result means the check could not look, not that there was nothing to look at */
 export function couldNotLook(result: Pick<RuleResult, 'reason'>): boolean {

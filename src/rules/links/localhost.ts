@@ -1,59 +1,89 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { isIP } from 'node:net';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { registrableDomain } from '../../crawler/scope.js';
+import { isBlockedAddress } from '../../net/address.js';
+import { isAuditedLocalServer, isLoopbackHost, notToldFromLoopback } from '../loopback.js';
+import { counted } from '../count.js';
+
+/** Common development server ports */
+const DEV_PORTS = new Set(['3000', '8080', '8000', '4200', '5173', '5000']);
+
+/** Names no public DNS answers for (RFC 6761, RFC 6762, ICANN's `.internal`) */
+const LOCAL_NAME = /\.(?:local|localdomain|test|internal|lan)$/i;
 
 /**
- * Localhost / dev-server URL patterns to detect.
- * Includes common development server ports.
+ * Whether a development port on this host says the link was left over: a
+ * machine of a private network, or the page's own domain at a port the page is
+ * not on. Another public host may serve anything on 8080.
  */
-const LOCALHOST_PATTERNS = [
-  'localhost',
-  '127.0.0.1',
-  '0.0.0.0',
-];
-
-const DEV_PORT_PATTERNS = [
-  ':3000',
-  ':8080',
-  ':8000',
-  ':4200',
-  ':5173',
-  ':5000',
-];
+function isDevelopmentHost(url: URL, page: AuditContext): boolean {
+  const host = url.hostname.replace(/\.$/, '');
+  const address = host.replace(/^\[|\]$/g, '');
+  if (isIP(address)) return isBlockedAddress(address);
+  if (!host.includes('.') || LOCAL_NAME.test(host)) return true;
+  try {
+    const own = new URL(finalUrlOf(page));
+    const domain = registrableDomain(host);
+    return domain !== null && domain === registrableDomain(own.hostname) && own.port !== url.port;
+  } catch {
+    return false;
+  }
+}
 
 /**
- * Tests whether a URL string contains a localhost or dev-server reference.
+ * The host-level reason a URL is a development reference, or null. Only the
+ * parsed host and port are read: a path or query that mentions "localhost"
+ * (`/blog/localhost-tips`, `?next=http://127.0.0.1`) is not one.
  */
-function isLocalhostUrl(href: string): boolean {
-  const lower = href.toLowerCase();
-
-  for (const pattern of LOCALHOST_PATTERNS) {
-    if (lower.includes(pattern)) return true;
+function localhostReason(url: URL, page: AuditContext): string | null {
+  if (url.protocol !== 'http:' && url.protocol !== 'https:' && url.protocol !== 'ws:' && url.protocol !== 'wss:') {
+    return null;
   }
+  if (isLoopbackHost(url.hostname)) return 'loopback host';
+  if (DEV_PORTS.has(url.port) && isDevelopmentHost(url, page)) return 'development server port';
+  return null;
+}
 
-  for (const port of DEV_PORT_PATTERNS) {
-    if (lower.includes(port)) {
-      // Verify the port appears in a host context, not inside a path segment
-      // like "/article:3000-words". We check that the character before the colon
-      // is a valid hostname char (letter, digit, dot, bracket for IPv6).
-      const idx = lower.indexOf(port);
-      if (idx > 0) {
-        const before = lower[idx - 1];
-        if (/[a-z0-9.\]]/.test(before)) return true;
-      } else if (idx === 0) {
-        return true;
-      }
-    }
+/** Whether an absolute URL is one links-localhost reports on this page */
+export function isLocalUrl(href: string, page: AuditContext): boolean {
+  try {
+    const url = new URL(href);
+    return localhostReason(url, page) !== null && !isAuditedLocalServer(url, page);
+  } catch {
+    return false;
   }
+}
 
-  return false;
+/**
+ * Parse an attribute value that names its own host: an absolute URL or a
+ * protocol-relative one. A relative path stays on the page's host, so it can
+ * never point somewhere else and is not read.
+ */
+function hostedUrl(raw: string, pageUrl: string): URL | null {
+  const value = raw.trim();
+  const absolute = /^[a-z][a-z0-9+.-]*:/i.test(value);
+  if (!absolute && !value.startsWith('//')) return null;
+  try {
+    return absolute ? new URL(value) : new URL(value, pageUrl);
+  } catch {
+    return null;
+  }
 }
 
 /**
  * Rule: Check for links pointing to localhost or development server URLs
  *
  * Links to localhost, 127.0.0.1, 0.0.0.0, or common dev ports (3000, 8080,
- * 8000, 4200, 5173, 5000) indicate leftover development references that will
- * not resolve for real users or search engine crawlers.
+ * 8000, 4200, 5173, 5000) of a private host or of the site's own domain indicate leftover development references that will
+ * not resolve for real users or search engine crawlers. The URL's host and
+ * port are matched, never the text of its path or query.
+ *
+ * On a development server every link of the site is one of these, and says
+ * nothing about the live site: not measured. A link from it to another port
+ * of this machine still fails, since the site's own address does not explain
+ * it: the live page is likely to carry it too.
  */
 export const localhostRule = defineRule({
   id: 'links-localhost',
@@ -64,9 +94,10 @@ export const localhostRule = defineRule({
   run: (context: AuditContext) => {
     const found: Array<{ element: string; href: string }> = [];
 
-    // 1. Check context.links (already-extracted anchor hrefs)
+    // 1. Check context.links (already-extracted anchor hrefs, resolved)
     for (const link of context.links) {
-      if (isLocalhostUrl(link.href)) {
+      const url = hostedUrl(link.href, baseUrlOf(context));
+      if (url && localhostReason(url, context) && !isAuditedLocalServer(url, context)) {
         found.push({ element: 'a', href: link.href });
       }
     }
@@ -79,11 +110,12 @@ export const localhostRule = defineRule({
       const href = node.attr('href') || node.attr('src') || '';
       if (!href) return;
 
-      if (isLocalhostUrl(href)) {
+      const url = hostedUrl(href, baseUrlOf(context));
+      if (url && localhostReason(url, context) && !isAuditedLocalServer(url, context)) {
         const tag = (el as unknown as { tagName: string }).tagName || 'unknown';
         // Avoid duplicates from context.links already captured above
         const alreadyCaptured = found.some(
-          (f) => f.href === href && f.element === tag
+          (f) => (f.href === href || f.href === url.href) && f.element === tag
         );
         if (!alreadyCaptured) {
           found.push({ element: tag, href });
@@ -94,7 +126,7 @@ export const localhostRule = defineRule({
     if (found.length > 0) {
       return fail(
         'links-localhost',
-        `Found ${found.length} localhost/development URL reference(s)`,
+        `Found ${counted(found.length, 'localhost/development URL reference')}`,
         {
           localhostCount: found.length,
           localhostLinks: found.slice(0, 10),
@@ -103,6 +135,9 @@ export const localhostRule = defineRule({
         }
       );
     }
+
+    const local = notToldFromLoopback('links-localhost', context, 'links to it are the site itself; audit the live address to find development links left on it');
+    if (local) return local;
 
     return pass(
       'links-localhost',

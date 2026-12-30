@@ -1,22 +1,17 @@
 /**
  * How much of each script and stylesheet a page used during load.
  *
- * Read from Chromium's coverage through Playwright. Only the per-resource
+ * Read from Chromium's coverage, through Playwright or by the desktop app's
+ * own render over the DevTools protocol. Only the per-resource
  * totals travel on: a page's script sources are large and nothing downstream
  * needs them.
  */
 
-export interface ResourceCoverage {
-  url: string;
-  /** Characters in the resource, a close stand-in for its uncompressed bytes */
-  totalBytes: number;
-  unusedBytes: number;
-}
+import type { ResourceCoverage } from '../types.js';
+import { consentNamedIn } from '../pages/consent-code.js';
+import { minifiableChars } from './minify-estimate.js';
 
-export interface CodeCoverage {
-  js: ResourceCoverage[];
-  css: ResourceCoverage[];
-}
+export type { CodeCoverage, ResourceCoverage } from '../types.js';
 
 interface V8Range {
   startOffset: number;
@@ -70,4 +65,42 @@ export function unusedFromCssRanges(text: string, ranges: Array<{ start: number;
     reached = Math.max(reached, range.end);
   }
   return Math.max(0, text.length - used);
+}
+
+/**
+ * One script's usage, or nothing for a script the page has inline: that is
+ * reported under the page's own URL, and the rules are about files the
+ * browser downloads.
+ *
+ * Minification, and whether the file names a cookie banner, are judged here,
+ * while its text is in memory, and only the answers travel on: a crawl keeps every page until its rules have run.
+ */
+export function jsUsage(url: string, source: string, functions: Array<{ ranges: V8Range[] }>, pageUrl: string): ResourceCoverage[] {
+  if (!url || url === pageUrl) return [];
+  const consent = consentNamedIn(source);
+  return [{ url, totalBytes: source.length, unusedBytes: unusedFromBlockCoverage(functions), ...minifiable(source, 'js'), ...sourceMapOf(source), ...(consent !== undefined && { consent }) }];
+}
+
+/** One stylesheet's usage; `ranges` are the parts a rule on the page matched */
+export function cssUsage(url: string, text: string, ranges: Array<{ start: number; end: number }>, pageUrl: string): ResourceCoverage[] {
+  if (!url || url === pageUrl) return [];
+  return [{ url, totalBytes: text.length, unusedBytes: unusedFromCssRanges(text, ranges), ...minifiable(text, 'css') }];
+}
+
+/** How far from its end a script's source map comment is looked for: the comment is on the last line, before at most a wrapper's few */
+const TAIL = 4000;
+
+/** The map a script's `//# sourceMappingURL=` comment names */
+function sourceMapOf(source: string): { sourceMap?: string } {
+  // An inline map can be megabytes long: its start is the comment
+  const inline = source.lastIndexOf('\n//# sourceMappingURL=data:');
+  if (inline !== -1 && !source.slice(inline + 1).trimEnd().includes('\n')) return { sourceMap: 'data:' };
+  const named = [...source.slice(-TAIL).matchAll(/(?:^|[\n;}])[ \t]*\/\/[#@][ \t]*sourceMappingURL=([^\s'"]+)[ \t]*$/gm)].at(-1)?.[1];
+  return named ? { sourceMap: named } : {};
+}
+
+/** The minification estimate for one file, left out when the file is too large to read */
+function minifiable(text: string, kind: 'js' | 'css'): { minifiableBytes?: number } {
+  const chars = minifiableChars(text, kind);
+  return chars === null ? {} : { minifiableBytes: chars };
 }

@@ -1,17 +1,10 @@
 import type { CheerioAPI } from 'cheerio';
-import type { SchemaNodeSummary } from '../../types.js';
+import type { AuditContext, SchemaNodeSummary } from '../../types.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
+import { oncePerDocument } from '../../pages/page-document.js';
+import { markupItems, type TypedItem } from './markup-items.js';
 
-/**
- * Represents a typed item extracted from JSON-LD
- */
-export interface TypedItem {
-  /** The @type value (e.g., 'Article', 'Product') */
-  type: string;
-  /** The raw data object */
-  data: Record<string, unknown>;
-  /** Field names present in the item (excluding @-prefixed fields) */
-  fields: string[];
-}
+export type { TypedItem } from './markup-items.js';
 
 /**
  * Extract all JSON-LD scripts from page
@@ -45,7 +38,7 @@ export function extractJsonLdScripts($: CheerioAPI): unknown[] {
  * Extract all items with @type from JSON-LD data
  * Handles @graph arrays and nested objects recursively
  */
-export function extractTypedItems(data: unknown): TypedItem[] {
+export function extractTypedItems(data: unknown, within?: TypedItem['within']): TypedItem[] {
   const items: TypedItem[] = [];
 
   if (!data || typeof data !== 'object') {
@@ -55,7 +48,7 @@ export function extractTypedItems(data: unknown): TypedItem[] {
   // Handle arrays (including top-level arrays)
   if (Array.isArray(data)) {
     for (const item of data) {
-      items.push(...extractTypedItems(item));
+      items.push(...extractTypedItems(item, within));
     }
     return items;
   }
@@ -82,6 +75,7 @@ export function extractTypedItems(data: unknown): TypedItem[] {
         type,
         data: obj,
         fields,
+        ...(within && { within }),
       });
     }
   }
@@ -90,20 +84,56 @@ export function extractTypedItems(data: unknown): TypedItem[] {
   for (const [key, value] of Object.entries(obj)) {
     if (key === '@graph') continue;
     if (value && typeof value === 'object') {
-      items.push(...extractTypedItems(value));
+      items.push(...extractTypedItems(value, { key, data: obj }));
     }
   }
 
   return items;
 }
 
+/** Every JSON-LD node of the page that says something about its `@id`, at any depth; the fullest one of each */
+const nodesById = oncePerDocument(($: CheerioAPI): ReadonlyMap<string, Record<string, unknown>> => {
+  const nodes = new Map<string, Record<string, unknown>>();
+  const visit = (value: unknown): void => {
+    if (!value || typeof value !== 'object') return;
+    if (!Array.isArray(value)) {
+      const node = value as Record<string, unknown>;
+      const id = node['@id'];
+      if (typeof id === 'string' && Object.keys(node).length > Object.keys(nodes.get(id) ?? { '@id': id }).length) nodes.set(id, node);
+    }
+    for (const inner of Object.values(value)) visit(inner);
+  };
+  for (const script of extractJsonLdScripts($)) visit(script);
+  return nodes;
+});
+
 /**
- * Find all items of a specific type (or types) in JSON-LD scripts
+ * What the page says of the thing a JSON-LD value stands for. `"author":
+ * {"@id": "#ada"}` only points at the node that names Ada, elsewhere in the
+ * page's JSON-LD; fields written beside the `@id` go before that node's.
+ * An `@id` the page declares nowhere leaves the value as it is.
  */
-export function findItemsByType(
-  $: CheerioAPI,
-  targetTypes: string | string[]
-): TypedItem[] {
+export function resolveNode($: CheerioAPI, value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const node = value as Record<string, unknown>;
+  const declared = typeof node['@id'] === 'string' ? nodesById($).get(node['@id']) : undefined;
+  return declared ? { ...declared, ...node } : node;
+}
+
+/**
+ * Find all items of a specific type (or types) on a page: in its JSON-LD, or
+ * when that has none, in its microdata and RDFa. JSON-LD speaks first because
+ * a theme's half-filled microdata often stands beside a plugin's full JSON-LD.
+ */
+export function findItemsByType(context: AuditContext, targetTypes: string | string[]): TypedItem[] {
+  const inJsonLd = findJsonLdItemsByType(context.$, targetTypes);
+  if (inJsonLd.length > 0) return inJsonLd;
+  const targets = [targetTypes].flat();
+  return markupItems(context.$, baseUrlOf(context)).filter((item) => targets.includes(item.type));
+}
+
+/** The same, from JSON-LD scripts alone */
+export function findJsonLdItemsByType($: CheerioAPI, targetTypes: string | string[]): TypedItem[] {
   const targets = Array.isArray(targetTypes) ? targetTypes : [targetTypes];
   const allItems: TypedItem[] = [];
 
@@ -136,6 +166,23 @@ export function hasField(item: TypedItem, field: string): boolean {
 
   // Objects and other truthy values
   return true;
+}
+
+/**
+ * Whether an item only points at a node declared elsewhere: `{"@type":
+ * "Organization", "@id": "https://example.com/#org"}`. It has no fields of its
+ * own to judge; schema-entity-dangling reports an @id nothing declares.
+ */
+export function isReference(item: TypedItem): boolean {
+  return item.fields.length === 0 && typeof item.data['@id'] === 'string';
+}
+
+/** Properties of a person that name an organization that person belongs to */
+const AFFILIATION = new Set(['worksFor', 'alumniOf', 'affiliation', 'memberOf']);
+
+/** Whether an organization is somebody's employer, school or club: another entity than the site's own */
+export function isAffiliation(item: TypedItem): boolean {
+  return item.within !== undefined && AFFILIATION.has(item.within.key) && [item.within.data['@type']].flat().includes('Person');
 }
 
 /**
@@ -205,15 +252,23 @@ export function summarizeSchemaNodes($: CheerioAPI): SchemaNodeSummary[] {
   const seen = new Set<string>();
 
   for (const script of extractJsonLdScripts($)) {
-    for (const item of extractTypedItems(script)) {
+    // One item per type: a node with several types is still one node, and split
+    // up it would look like two that disagree on what they are
+    const typesOf = new Map<Record<string, unknown>, string[]>();
+    const items = extractTypedItems(script);
+    for (const item of items) typesOf.set(item.data, [...(typesOf.get(item.data) ?? []), item.type]);
+
+    for (const item of items) {
+      const types = typesOf.get(item.data)!;
+      if (item.type !== types[0]) continue;
       const id = textValue(item.data['@id']);
       const name = textValue(item.data.name);
-      const key = `${id ?? ''}|${item.type}|${name ?? ''}`;
+      const key = `${id ?? ''}|${types.join('+')}|${name ?? ''}`;
       if (seen.has(key)) continue;
       seen.add(key);
 
       const node: SchemaNodeSummary = {
-        types: [item.type],
+        types,
         refs: refsFrom(item.data),
       };
       if (id) node.id = id;

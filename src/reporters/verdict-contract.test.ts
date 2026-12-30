@@ -10,7 +10,7 @@
  * runs from the side that is allowed to cross.
  */
 import { describe, it, expect } from 'vitest';
-import { scoreToVerdict } from '../verdict.js';
+import { scoreToVerdict } from '../scoring/verdict.js';
 import { getLetterGrade } from './banner.js';
 import { renderHtmlReport } from './html-reporter.js';
 import { renderMarkdownReport } from './markdown-reporter.js';

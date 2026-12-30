@@ -1,15 +1,20 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { pageStatus } from '../../site/groups.js';
+import { knownRedirect } from '../known-redirect.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { agree, counted } from '../count.js';
 
 export const hreflangToRedirectRule = defineRule({
   id: 'i18n-hreflang-to-redirect',
   name: 'Hreflang to Redirect',
-  description: 'Checks if hreflang URLs may trigger redirects (HTTP on HTTPS site)',
+  description: 'Checks if hreflang URLs may trigger redirects (HTTP on an HTTPS site, or a redirect this run saw)',
   category: 'i18n',
   weight: 8,
-  run: (context: AuditContext) => {
-    const { $, url } = context;
+  run: async (context: AuditContext) => {
+    const { $ } = context;
+    // The protocol the page was served over, after redirects
+    const url = finalUrlOf(context);
 
     const hreflangElements = $('link[rel="alternate"][hreflang]');
     if (hreflangElements.length === 0) {
@@ -47,23 +52,31 @@ export const hreflangToRedirectRule = defineRule({
     });
 
     const pages = context.site?.pages;
-    const redirectingUrls: Array<{ hreflang: string; href: string; statusCode: number }> = [];
+    const redirectingUrls: Array<{ hreflang: string; href: string; statusCode?: number; finalUrl?: string }> = [];
+    let targetsAnswered = 0;
 
-    if (pages) {
-      const normalize = context.site!.normalize;
-      for (const { hreflang, href } of annotations) {
-        let absolute: string;
-        try {
-          absolute = new URL(href, url).href;
-        } catch {
-          continue;
-        }
-        const info = pages.get(normalize(absolute));
-        if (!info) continue;
-        const status = pageStatus(info);
-        if (status !== null && status >= 300 && status < 400) {
-          redirectingUrls.push({ hreflang, href: absolute, statusCode: status });
-        }
+    for (const { hreflang, href } of annotations) {
+      let absolute: string;
+      try {
+        absolute = new URL(href, baseUrlOf(context)).href;
+      } catch {
+        continue;
+      }
+      // A target is rarely a page of the crawl under this exact URL; what the
+      // crawl's fetches and link checks saw it answer counts as well
+      const redirect = await knownRedirect(context, absolute);
+      const info = pages?.get(context.site!.normalize(absolute));
+      const status = info ? pageStatus(info) : null;
+      if (redirect !== undefined || status !== null) targetsAnswered++;
+      if (redirect) {
+        redirectingUrls.push({
+          hreflang,
+          href: absolute,
+          ...(redirect.status !== undefined && { statusCode: redirect.status }),
+          finalUrl: redirect.finalUrl,
+        });
+      } else if (status !== null && status >= 300 && status < 400) {
+        redirectingUrls.push({ hreflang, href: absolute, statusCode: status });
       }
     }
 
@@ -77,15 +90,19 @@ export const hreflangToRedirectRule = defineRule({
           {
             currentProtocol: 'http:',
             count: hreflangElements.length,
+            targetsAnswered,
           }
         );
       }
 
       return pass(
         'i18n-hreflang-to-redirect',
-        'All hreflang URLs use the same protocol as the current page',
+        targetsAnswered > 0
+          ? `All hreflang URLs use HTTPS, and none of the ${targetsAnswered} this run has an answer from redirects`
+          : 'All hreflang URLs use the same protocol as the current page',
         {
           count: hreflangElements.length,
+          targetsAnswered,
           currentProtocol: 'https:',
         }
       );
@@ -93,19 +110,20 @@ export const hreflangToRedirectRule = defineRule({
 
     const issues: string[] = [];
     if (httpUrls.length > 0) {
-      issues.push(`${httpUrls.length} using HTTP on an HTTPS site`);
+      issues.push(`${httpUrls.length} ${agree(httpUrls.length, 'uses', 'use')} HTTP on an HTTPS site`);
     }
     if (redirectingUrls.length > 0) {
-      issues.push(`${redirectingUrls.length} returned a 3xx redirect during the crawl`);
+      issues.push(`${redirectingUrls.length} ${agree(redirectingUrls.length, 'redirects', 'redirect')}`);
     }
 
     return warn(
       'i18n-hreflang-to-redirect',
-      `Found hreflang URL(s) likely to redirect: ${issues.join('; ')}`,
+      `Of ${counted(hreflangElements.length, 'hreflang URL')}, ${issues.join(', and ')}`,
       {
         totalHreflang: hreflangElements.length,
         httpCount: httpUrls.length,
         httpUrls: httpUrls.slice(0, 10),
+        targetsAnswered,
         redirectCount: redirectingUrls.length,
         redirectingUrls: redirectingUrls.slice(0, 10),
         recommendation:

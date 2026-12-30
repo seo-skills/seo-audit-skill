@@ -2,6 +2,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { PartialSeomatorConfig } from '../config/schema.js';
 import type { CategoryResult } from '../types.js';
+import { streamJson } from '../reporters/json.js';
+import { readJsonFile } from './utils/json-file.js';
 import { getReportsDir, generateId } from './paths.js';
 
 /**
@@ -53,7 +55,13 @@ function ensureReportsDir(baseDir: string): string {
 export function saveReport(baseDir: string, report: StoredReport): string {
   const reportsDir = ensureReportsDir(baseDir);
   const filePath = path.join(reportsDir, `${report.id}.json`);
-  fs.writeFileSync(filePath, JSON.stringify(report, null, 2), 'utf-8');
+  // In pieces: a large crawl's report is longer than one string can be
+  const file = fs.openSync(filePath, 'w');
+  try {
+    streamJson(report, (chunk) => fs.writeFileSync(file, chunk, 'utf-8'));
+  } finally {
+    fs.closeSync(file);
+  }
   return report.id;
 }
 
@@ -68,8 +76,7 @@ export function loadReport(baseDir: string, id: string): StoredReport | null {
     return null;
   }
 
-  const content = fs.readFileSync(filePath, 'utf-8');
-  return JSON.parse(content);
+  return readJsonFile(filePath) as StoredReport;
 }
 
 /**
@@ -93,8 +100,7 @@ export function listReports(
 
   for (const file of files) {
     const filePath = path.join(reportsDir, file);
-    const content = fs.readFileSync(filePath, 'utf-8');
-    const report: StoredReport = JSON.parse(content);
+    const report = readJsonFile(filePath) as StoredReport;
 
     // Apply filters
     if (options.project && report.project !== options.project) {

@@ -1,38 +1,39 @@
+import { pageNumberInUrl, readPagination } from '../../pages/indexability.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 
-/**
- * Patterns in URLs that indicate a paginated page
- */
-const PAGINATION_URL_PATTERNS: Array<{ pattern: RegExp; label: string }> = [
-  { pattern: /[?&]page=\d+/i, label: '?page=N' },
-  { pattern: /[?&]p=\d+/i, label: '?p=N' },
-  { pattern: /[?&]pg=\d+/i, label: '?pg=N' },
-  { pattern: /[?&]offset=\d+/i, label: '?offset=N' },
-  { pattern: /[?&]start=\d+/i, label: '?start=N' },
-  { pattern: /[?&]paged=\d+/i, label: '?paged=N' },
-  { pattern: /\/page\/\d+\/?$/i, label: '/page/N' },
-];
-
-/**
- * Check if a URL appears to be a paginated page based on common patterns
- */
-function hasPaginationPattern(url: string): { matches: boolean; label?: string } {
-  for (const { pattern, label } of PAGINATION_URL_PATTERNS) {
-    if (pattern.test(url)) {
-      return { matches: true, label };
-    }
-  }
-  return { matches: false };
+/** Whether a link of the page leads to the same address with a higher page number */
+function linksToLaterPage(context: AuditContext, pageUrl: string): boolean {
+  /** The address without its page number: `/tag/life/page/1/` and `/tag/life/page/2/` are one list */
+  const list = (url: string): string | undefined => {
+    const page = pageNumberInUrl(url);
+    if (!page) return undefined;
+    const at = new URL(url);
+    if (page.method !== 'path') at.searchParams.delete(page.method);
+    const path = page.method === 'path' ? at.pathname.replace(/\/\d+(?=\/?(?:index\.\w+)?$)/, '') : at.pathname;
+    return `${at.host}${path.replace(/\/+$/, '')}${at.search}`;
+  };
+  const own = list(pageUrl);
+  return context
+    .$('a[href]')
+    .toArray()
+    .some((el) => {
+      try {
+        const href = new URL(context.$(el).attr('href')!.trim(), baseUrlOf(context)).href;
+        return (pageNumberInUrl(href)?.pageNumber ?? 0) > 1 && list(href) === own;
+      } catch {
+        return false;
+      }
+    });
 }
 
 /**
  * Rule: Pagination Orphaned
  *
  * Detects pages that appear to be paginated (based on URL patterns)
- * but lack rel="next" or rel="prev" links. Without these link
- * relationships, search engines cannot understand the pagination
- * series and may treat each page as standalone content.
+ * but lack rel="next" or rel="prev" links. Google stopped using the tags;
+ * another search engine may still read the series from them.
  */
 export const paginationOrphanedRule = defineRule({
   id: 'crawl-pagination-orphaned',
@@ -62,14 +63,23 @@ export const paginationOrphanedRule = defineRule({
     }
 
     // Check if the URL looks like a paginated page
-    const { matches, label } = hasPaginationPattern(url);
+    const label = readPagination(context)?.label;
 
-    if (!matches) {
+    if (!label) {
       return pass(
         'crawl-pagination-orphaned',
         'Page does not appear to be paginated',
         { isPaginated: false, hasPaginationLinks: false }
       );
+    }
+
+    // `/tag/life/page/1/` of a list that fits on one page: there is no page to name
+    const { url: at, pageNumber } = { url: finalUrlOf(context), pageNumber: pageNumberInUrl(finalUrlOf(context))?.pageNumber };
+    if (pageNumber !== undefined && pageNumber <= 1 && !linksToLaterPage(context, at)) {
+      return pass('crawl-pagination-orphaned', 'First page of a list that links to no second page', {
+        isPaginated: false,
+        hasPaginationLinks: false,
+      });
     }
 
     // URL looks paginated but has no rel="next"/"prev"
@@ -80,7 +90,7 @@ export const paginationOrphanedRule = defineRule({
         url,
         matchedPattern: label,
         hasPaginationLinks: false,
-        impact: 'Search engines may not understand the pagination series without rel="next"/"prev"',
+        impact: 'Google no longer uses rel="next"/"prev"; other search engines may, and without the tags they are not told which pages form the series',
         recommendation: 'Add <link rel="next"> and/or <link rel="prev"> to declare the pagination relationship',
       }
     );

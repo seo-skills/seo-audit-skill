@@ -1,8 +1,10 @@
 import type { AuditContext, RuleOptionValues } from '../../types.js';
-import { defineRule, pass, warn, fail, notMeasured, readRuleOptions } from '../define-rule.js';
+import { defineRule, pass, warn, notMeasured, readRuleOptions } from '../define-rule.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
+import { visibleText } from '../a11y/visible-text.js';
 import {
   ELIGIBILITY_RULE_OPTIONS,
+  areAlternates,
   duplicatesOf,
   eligibilityFrom,
   listedUrls,
@@ -15,7 +17,8 @@ import {
  * Compares this page's title with every other crawled page that a search
  * engine would index: status 200, not noindex, self-canonical, not a later
  * page of a series. Every page in a duplicate group is flagged, whatever
- * order the pages are scored in.
+ * order the pages are scored in. A page's versions for other languages and
+ * regions, as hreflang names them, are not compared with it.
  */
 export const titleUniqueRule = defineRule({
   id: 'core-title-unique',
@@ -28,9 +31,15 @@ export const titleUniqueRule = defineRule({
     const { $, url } = context;
     const eligibility = eligibilityFrom(readRuleOptions(titleUniqueRule, options));
 
-    const title = $(DOCUMENT_TITLE).first().text()?.trim();
+    const title = visibleText($(DOCUMENT_TITLE).first().text());
     if (!title) {
-      return fail('core-title-unique', 'Page has no title tag', { title: null, url });
+      // The missing title is core-title-present's finding
+      return notMeasured(
+        'core-title-unique',
+        'No title to compare; core-title-present reports the missing title',
+        { title: null, url },
+        'not-applicable'
+      );
     }
 
     if (!context.site?.pages) {
@@ -47,7 +56,8 @@ export const titleUniqueRule = defineRule({
       return notMeasured('core-title-unique', `Not compared: ${eligible.reason}`, { title }, 'not-compared');
     }
 
-    const others = duplicatesOf(context.site, url, 'title', eligibility) ?? [];
+    const site = context.site;
+    const others = (duplicatesOf(site, url, 'title', eligibility) ?? []).filter((other) => !areAlternates(site, url, other));
     if (others.length > 0) {
       const listed = listedUrls(others);
       return warn('core-title-unique', `Duplicate title found on ${others.length + 1} pages`, {

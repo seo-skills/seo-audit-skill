@@ -38,6 +38,18 @@ function image(src: string): ImageInfo {
 }
 
 describe('crawl-blocked-images', () => {
+  it('counts an image the page shows twice once', async () => {
+    const result = await blockedImagesRule.run(createContext([image('/images/a.jpg'), image('https://example.com/images/a.jpg'), image('/images/b.jpg')], ROBOTS_BLOCKING_IMAGES));
+    expect(result.status).not.toBe('pass');
+    expect(result.message).toMatch(/\b2\b/);
+    expect(result.message).not.toMatch(/\b3\b/);
+  });
+
+  it('does not judge a staging site, whose robots.txt blocks crawlers on purpose', async () => {
+    const result = await blockedImagesRule.run({ ...createContext([image('/images/hero.jpg')], ROBOTS_BLOCKING_IMAGES), staging: true });
+    expect(result).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
+  });
+
   it('should return notMeasured when robots.txt content is absent', async () => {
     const result = await blockedImagesRule.run(
       createContext([image('/images/hero.jpg')])

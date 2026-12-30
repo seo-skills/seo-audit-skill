@@ -51,6 +51,15 @@ archive, the downloads page and the signed pointer the CLI checks once a day.
 
 `npm run release:assets -- preflight` checks all of this and names what is missing.
 
+## Choosing the version
+
+After 9.0.0, releases stay on 9.x:
+
+- **Minor** (9.1.0, 9.2.0): new features, new rules, changed scores.
+- **Patch** (9.1.1): fixes only.
+- **Major** (10.0.0): only when the maintainers decide it together, never by
+  default. Keep the old behaviour working where a change would break a script.
+
 ## Each release
 
 1. Version, CHANGELOG, docs: `npm version X --no-git-tag-version`, a

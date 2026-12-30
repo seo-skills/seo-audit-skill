@@ -23,7 +23,7 @@ export const zoomDisabledRule = defineRule({
   run: (context: AuditContext) => {
     const { $ } = context;
 
-    const viewport = $('meta[name="viewport"]');
+    const viewport = $('meta[name="viewport" i]');
 
     if (viewport.length === 0) {
       return pass('a11y-zoom-disabled', 'No viewport meta tag found', {
@@ -44,13 +44,13 @@ export const zoomDisabledRule = defineRule({
 
     // Check for maximum-scale <= 1
     const maxScale = parseFloat(directives['maximum-scale'] || '10');
-    if (!isNaN(maxScale) && maxScale <= 1) {
+    if (!Number.isNaN(maxScale) && maxScale <= 1) {
       issues.push(`maximum-scale=${maxScale} prevents zoom beyond 100%`);
     }
 
     // Check for minimum-scale = maximum-scale = 1 (locked zoom)
     const minScale = parseFloat(directives['minimum-scale'] || '0');
-    if (!isNaN(minScale) && !isNaN(maxScale) && minScale === 1 && maxScale === 1) {
+    if (!Number.isNaN(minScale) && !Number.isNaN(maxScale) && minScale === 1 && maxScale === 1) {
       if (!issues.some((i) => i.includes('maximum-scale'))) {
         issues.push('Zoom is locked at 100% (minimum-scale and maximum-scale both 1)');
       }

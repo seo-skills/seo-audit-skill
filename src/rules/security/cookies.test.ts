@@ -142,6 +142,16 @@ describe('cookieLifetimeRule', () => {
       'pass'
     );
   });
+
+  it('measures an Expires date from the run clock, so a stored crawl is judged as it was taken', async () => {
+    // Expires 500 days after the crawl: long gone by the wall clock, past the cap at the crawl
+    const crawledAt = Date.UTC(2015, 0, 1);
+    const expires = new Date(crawledAt + 500 * 86400000).toUTCString();
+    const context = { ...createContext([parseSetCookie(`track=x; Expires=${expires}`)!]), now: crawledAt };
+    const result = await cookieLifetimeRule.run(context);
+    expect(result.status).toBe('warn');
+    expect(result.message).toContain('track at 500 days');
+  });
 });
 
 describe('cookie availability semantics', () => {

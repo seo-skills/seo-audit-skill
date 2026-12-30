@@ -1,6 +1,12 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { defineRule, warn, notMeasured } from '../define-rule.js';
 import { axeVerdict } from './axe-rules.js';
+import { counted } from '../count.js';
+import type { CheerioAPI } from 'cheerio';
+import type { Element } from 'domhandler';
+
+/** The class WordPress gives a block with a background colour: `has-dark-background-color`. `has-background` alone names none */
+const WP_BACKGROUND = /(?:^|\s)has-[\w-]+-background-color(?:\s|$)/;
 
 interface ContrastIssue {
   /** Element selector/description */
@@ -84,7 +90,10 @@ export const colorContrastRule = defineRule({
 
       if (colorMatch) {
         const color = colorMatch[1].trim().toLowerCase();
-        if (isLightGray(color)) {
+        const behind = isLightGray(color) ? inlineBackground($, el as Element) : null;
+        const text = parseColor(color);
+        // On a dark block light grey is the readable choice: 4.5:1 is enough for text of any size
+        if (isLightGray(color) && !(behind && text && contrastRatio(text, behind) >= 4.5)) {
           const text = $el.text().trim();
           if (text.length > 0 && text.length < 100) {
             issues.push({
@@ -102,7 +111,11 @@ export const colorContrastRule = defineRule({
       const style = $el.attr('style') || '';
       const text = $el.text().trim();
 
-      if (text.length > 0 && !style.includes('background-color')) {
+      // A gradient is drawn from colours, and `none` draws nothing
+      const image = /background-image\s*:([^;]*(?:\([^)]*\)[^;]*)*)/i.exec(style)?.[1] ?? '';
+      const drawn = image.trim().toLowerCase() === 'none' || (/gradient\(/i.test(image) && !/(?:url|image-set|var|element|cross-fade|paint)\(/i.test(image));
+
+      if (text.length > 0 && !drawn && !style.includes('background-color') && !WP_BACKGROUND.test($el.attr('class') ?? '')) {
         const tag = el.tagName?.toLowerCase() || 'element';
         issues.push({
           element: tag,
@@ -112,12 +125,16 @@ export const colorContrastRule = defineRule({
     });
 
     if (issues.length === 0) {
-      return pass('a11y-color-contrast', 'No obvious color contrast issues detected', {
-        note: 'Full WCAG contrast checking requires visual rendering',
-      });
+      // Most text takes its colours from stylesheets: a pass would vouch for them
+      return notMeasured(
+        'a11y-color-contrast',
+        'The inline colours show no problem; contrast set in stylesheets needs a rendered check',
+        { inlineStylesRead: examined, note: 'Full WCAG contrast checking requires visual rendering' },
+        'needs-render'
+      );
     }
 
-    return warn('a11y-color-contrast', `Found ${issues.length} potential contrast issue(s)`, {
+    return warn('a11y-color-contrast', `Found ${counted(issues.length, 'potential contrast issue')}`, {
       issues: issues.slice(0, 10),
       totalIssues: issues.length,
       note: 'These are heuristic detections; verify with a visual contrast checker',
@@ -129,6 +146,11 @@ export const colorContrastRule = defineRule({
  * Check if two colors are a known low-contrast pair
  */
 function isLowContrastPair(color: string, bg: string): boolean {
+  const a = parseColor(color);
+  const z = parseColor(bg);
+  // 3:1 is the floor for large text; under it no text size passes
+  if (a && z) return contrastRatio(a, z) < 3;
+
   // Normalize colors
   const c = normalizeColor(color);
   const b = normalizeColor(bg);
@@ -168,22 +190,56 @@ function isLightGray(color: string): boolean {
     return true;
   }
 
-  // Hex light grays (#aaa, #bbb, #ccc, #ddd, #eee)
-  if (/^#[a-f]{3}$/i.test(c) || /^#[a-f]{6}$/i.test(c)) {
-    return true;
-  }
+  // Light gray: all components similar and over 150. White and near-white are
+  // left out: nobody sets them on white, they are the text of a dark block
+  const rgb = parseColor(c);
+  if (!rgb) return false;
+  const [r, g, b] = rgb;
+  return Math.abs(r - g) < 20 && Math.abs(g - b) < 20 && r > 150 && r < 240;
+}
 
-  // RGB light grays
-  const rgbMatch = c.match(/rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)/);
-  if (rgbMatch) {
-    const [, r, g, b] = rgbMatch.map(Number);
-    // Light gray: all components similar and > 150
-    if (Math.abs(r - g) < 20 && Math.abs(g - b) < 20 && r > 150) {
-      return true;
-    }
-  }
+const OPAQUE_NAMES: Record<string, [number, number, number]> = { black: [0, 0, 0], white: [255, 255, 255] };
 
-  return false;
+/** Colour values that let what is behind an element show through */
+const SEE_THROUGH = /^(?:none|transparent|initial|unset|rgba\([^)]*,\s*0?\.?0+\s*\))$/i;
+
+/**
+ * The background an element's text stands on, when the markup says it: the
+ * nearest inline colour, or a table's `bgcolor`. Null when nothing says it,
+ * and when a class on the way could set another one.
+ */
+function inlineBackground($: CheerioAPI, el: Element): [number, number, number] | null {
+  for (const node of [el, ...$(el).parents().toArray()] as Element[]) {
+    const stated = (node.attribs['style'] ?? '').match(/(?:^|;)\s*background(?:-color)?\s*:\s*([^;]+)/gi)?.at(-1);
+    const value = stated?.slice(stated.indexOf(':') + 1).replace(/!important/i, '').trim();
+    if (/background-image/i.test(node.attribs['style'] ?? '')) return null;
+    if (value && !SEE_THROUGH.test(value)) return OPAQUE_NAMES[value.toLowerCase()] ?? parseColor(value);
+    if (value) continue;
+    if (node.attribs['class']?.trim()) return null;
+    if (node.attribs['bgcolor']) return parseColor(node.attribs['bgcolor']);
+  }
+  return null;
+}
+
+/** An opaque `#rgb`, `#rrggbb` or `rgb()` colour, or null */
+function parseColor(value: string): [number, number, number] | null {
+  const hex = value.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)?.[1];
+  if (hex) {
+    const full = hex.length === 3 ? [...hex].map((digit) => digit + digit).join('') : hex;
+    return [0, 2, 4].map((at) => parseInt(full.slice(at, at + 2), 16)) as [number, number, number];
+  }
+  const rgb = value.trim().match(/^rgb\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)\s*\)$/i);
+  return rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])] : null;
+}
+
+/** WCAG 2 contrast ratio of two colours */
+function contrastRatio(a: [number, number, number], b: [number, number, number]): number {
+  const luminance = (rgb: number[]) => {
+    const [r, g, bl] = rgb.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
 }
 
 function normalizeColor(color: string): string {

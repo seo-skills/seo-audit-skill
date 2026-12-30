@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { agree, counted } from '../count.js';
 
 /** Global ARIA attributes that force an element back into the accessibility tree */
 const GLOBAL_ARIA = [
@@ -7,6 +8,9 @@ const GLOBAL_ARIA = [
   'aria-atomic', 'aria-busy', 'aria-controls', 'aria-details', 'aria-flowto',
   'aria-keyshortcuts', 'aria-owns', 'aria-relevant', 'aria-roledescription',
 ];
+
+/** Takes focus with no tabindex; a disabled control and an `<a>` without `href` do not */
+const NATIVELY_FOCUSABLE = 'a[href], button:not([disabled]), input:not([type="hidden" i]):not([disabled]), select:not([disabled]), textarea:not([disabled])';
 
 /**
  * Rule: Check role="none"/"presentation" is not contradicted
@@ -38,6 +42,8 @@ export const presentationRoleConflictRule = defineRule({
       const tabindex = $el.attr('tabindex');
       if (tabindex !== undefined && Number(tabindex) >= 0) {
         conflicts.push({ tag, reason: `focusable via tabindex="${tabindex}"` });
+      } else if ($el.is(NATIVELY_FOCUSABLE)) {
+        conflicts.push({ tag, reason: `<${tag}> takes focus by itself` });
       }
     });
 
@@ -46,7 +52,7 @@ export const presentationRoleConflictRule = defineRule({
     if (conflicts.length > 0) {
       return warn(
         'a11y-presentation-role-conflict',
-        `${conflicts.length} element(s) with role="none"/"presentation" are still exposed to assistive technology`,
+        `${counted(conflicts.length, 'element')} with role="none"/"presentation" ${agree(conflicts.length, 'is', 'are')} still exposed to assistive technology`,
         details
       );
     }

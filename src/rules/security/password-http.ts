@@ -1,5 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { notToldFromLoopback } from '../loopback.js';
+import { counted } from '../count.js';
 
 /**
  * Rule: Password Input on HTTP
@@ -19,20 +22,22 @@ export const passwordHttpRule = defineRule({
   category: 'security',
   weight: 10,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
+    // The protocol the page was served over, after redirects
+    const url = finalUrlOf(context);
+
+    const count = $('input[type="password"]').length;
 
     // If page is served over HTTPS, password fields are safe
     if (url.startsWith('https://')) {
       return pass(
         'security-password-http',
-        'Page is served over HTTPS; password inputs are secure',
-        { isHttps: true }
+        count === 0
+          ? 'No password input fields found on this HTTPS page'
+          : `The page and its ${counted(count, 'password input')} are served over HTTPS`,
+        { isHttps: true, passwordInputCount: count }
       );
     }
-
-    // Page is HTTP - check for password inputs
-    const passwordInputs = $('input[type="password"]');
-    const count = passwordInputs.length;
 
     if (count === 0) {
       return pass(
@@ -42,9 +47,12 @@ export const passwordHttpRule = defineRule({
       );
     }
 
+    const local = notToldFromLoopback('security-password-http', context, 'it cannot show whether the live site sends passwords over HTTPS');
+    if (local) return local;
+
     return fail(
       'security-password-http',
-      `Found ${count} password input(s) on an HTTP page; credentials will be transmitted in plaintext`,
+      `Found ${counted(count, 'password input')} on an HTTP page; credentials will be transmitted in plaintext`,
       {
         isHttps: false,
         passwordInputCount: count,

@@ -21,7 +21,7 @@ export const viewportWidthRule = defineRule({
   run: (context: AuditContext) => {
     const { $ } = context;
 
-    const viewport = $('meta[name="viewport"]').attr('content');
+    const viewport = $('meta[name="viewport" i]').attr('content');
 
     // No viewport tag - handled by the viewport-present rule
     if (!viewport) {
@@ -57,7 +57,7 @@ export const viewportWidthRule = defineRule({
     // Check if the value is a number (fixed pixel width)
     const numericWidth = parseInt(widthValue, 10);
 
-    if (!isNaN(numericWidth)) {
+    if (!Number.isNaN(numericWidth)) {
       return fail(
         'mobile-viewport-width',
         `Viewport sets a fixed width of ${numericWidth}px instead of device-width; mobile browsers will scale the page down`,

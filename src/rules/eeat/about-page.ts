@@ -1,7 +1,11 @@
 import type { AuditContext, RuleResult } from '../../types.js';
-import { defineRule } from '../define-rule.js';
+import { defineRule, notMeasured } from '../define-rule.js';
+import { ABOUT_LINK_TEXT, everyLanguage } from '../local-phrases.js';
+import { leadsToAnotherSite, leadsToOwnSite, linksNeedRender } from './page-elements.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { siteName } from '../../shared/site-name.js';
 
 /**
  * About page detection patterns
@@ -9,27 +13,41 @@ import type { Element } from 'domhandler';
 const ABOUT_PATTERNS = {
   // Link text patterns (case insensitive)
   linkText: [
-    /^about\s*us$/i,
+    /^about\s*(?:us|me)$/i,
     /^about$/i,
     /^about\s+the\s+(company|team|author)/i,
     /^who\s+we\s+are$/i,
     /^our\s+(story|mission|team|company)$/i,
     /^meet\s+the\s+team$/i,
-    /^\u00fcber\s*uns$/i, // German
-    /^qui\s+sommes[-\s]nous$/i, // French
-    /^sobre\s+nosotros$/i, // Spanish
-    /^chi\s+siamo$/i, // Italian
+    ...everyLanguage(ABOUT_LINK_TEXT),
   ],
   // URL path patterns
   urlPaths: [
-    /\/about[-_]?us\/?$/i,
+    /\/about[-_]?(?:us|me)\/?$/i,
     /\/about\/?$/i,
     /\/company\/?$/i,
     /\/who[-_]?we[-_]?are\/?$/i,
     /\/our[-_]?(story|team|mission)\/?$/i,
     /\/meet[-_]?the[-_]?team\/?$/i,
+    /\/(?:hakki(?:miz|m|n)da|(?:ue?ber|over)-(?:uns|ons|mich|mij)|a-propos(?:-de-(?:nous|moi))?|qui-(?:sommes-nous|suis-je)|sobre(?:-(?:nosotros|nos|mi|mim))?|quienes-somos|quien-soy|quem-(?:somos|sou)|chi-(?:siamo|sono)|derbare-me(?:-de)?)\/?$/i,
   ],
 };
+
+/** A shorter word after "About" names a subject as often as the site */
+const MIN_NAME = 4;
+
+/**
+ * Whether a link's text is "About" and the name of this site: "About Example" where
+ * the site calls itself "Example" or "Example Project". "About this
+ * documentation" and "About cookies" are about something else.
+ */
+function namesThisSite(context: AuditContext, text: string): boolean {
+  const words = (value: string): string => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const name = words(/^about\s+(.+)$/is.exec(text)?.[1] ?? '');
+  if (name.length < MIN_NAME) return false;
+  const own = words(context.$('meta[property="og:site_name" i]').attr('content') ?? '');
+  return `${own} `.startsWith(`${name} `) || name === words(siteName(new URL(finalUrlOf(context)).hostname) ?? '');
+}
 
 /**
  * Checks for an about/company page
@@ -54,11 +72,9 @@ export const aboutPageRule = defineRule({
       const href = $(el).attr('href') || '';
       const text = $(el).text().trim();
 
-      // Skip empty or external links
-      if (!href || href.startsWith('http') && !href.includes(context.url)) {
-        // Allow relative links and same-domain links
-        if (href.startsWith('http')) return;
-      }
+      // Another site's about page says nothing about this one. A site may link
+      // its own with the full address, and its documentation the main host's
+      if (!href || leadsToOwnSite(context, href) === null || leadsToAnotherSite(context, href)) return;
 
       // Check link text
       for (const pattern of ABOUT_PATTERNS.linkText) {
@@ -67,6 +83,11 @@ export const aboutPageRule = defineRule({
           foundLinks.push({ href, text: text.slice(0, 50), location });
           return;
         }
+      }
+
+      if (namesThisSite(context, text)) {
+        foundLinks.push({ href, text: text.slice(0, 50), location: detectLocation($, el) });
+        return;
       }
 
       // Check URL path
@@ -112,6 +133,15 @@ export const aboutPageRule = defineRule({
       };
     }
 
+    if (linksNeedRender(context)) {
+      return notMeasured(
+        'eeat-about-page',
+        'This page is built by a script and was not rendered, so whether it links an about page is not known; rerun with --render',
+        { hasAboutPage: false },
+        'needs-render'
+      );
+    }
+
     return {
       ruleId: 'eeat-about-page',
       status: 'warn',
@@ -119,7 +149,7 @@ export const aboutPageRule = defineRule({
       message: 'No about page link found - important for trust and E-E-A-T',
       details: {
         hasAboutPage: false,
-        recommendation: 'Add an "About" or "About Us" page explaining who you are and link to it from your navigation',
+        recommendation: 'Link your "About" page from this page, in the navigation or the footer; if the site has none, add one that explains who you are',
       },
     };
   },

@@ -1,0 +1,134 @@
+/**
+ * The desktop app's comparison handlers answer with exactly what the shared
+ * queries return, so with what the CLI and the dashboard show. Electron itself
+ * is replaced: only the handlers it is given matter here.
+ */
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const save = vi.hoisted(() => vi.fn());
+const handlers = vi.hoisted(() => new Map<string, (event: unknown, ...args: any[]) => unknown>());
+vi.mock('electron', () => ({
+  ipcMain: { handle: (channel: string, handler: (event: unknown, ...args: any[]) => unknown) => handlers.set(channel, handler) },
+  dialog: { showSaveDialog: (options: { defaultPath: string }) => save(options) },
+  app: { getPath: () => '', on: () => {} },
+  BrowserWindow: class {},
+  session: {},
+}));
+
+import { AuditsDatabase } from '@core/storage/audits-db/index.js';
+import { makeAuditResult, saveLinkedAudit } from '@core/storage/audits-db/test-fixtures.js';
+import { saveAuditToDatabase } from '@core/storage/save-audit.js';
+import { compareChangedPages, compareChanges, comparePage, compareStored } from '@core/dashboard/comparison.js';
+import { IPC_CHANNELS } from '../shared/ipc-types.js';
+import { registerDbHandlers } from './db-bridge.js';
+import { registerPageHandlers } from './pages-bridge.js';
+import { listAuditLinks, listBrokenLinks } from '@core/dashboard/links.js';
+import { registerSiteViewHandlers } from './site-views-bridge.js';
+import { duplicatesCsv, foldersCsv, getRuleHistory, getSiteRuleHistory, ruleHistoryCsv, listAuditFolders, listDuplicateGroups } from '@core/dashboard/site-views.js';
+
+const SITE = 'https://desktop.test/';
+let home: string;
+let previousHome: string | undefined;
+let ids: string[];
+
+beforeAll(() => {
+  home = mkdtempSync(join(tmpdir(), 'seomator-ipc-'));
+  previousHome = process.env['SEOMATOR_HOME'];
+  process.env['SEOMATOR_HOME'] = home;
+  const db = AuditsDatabase.getInstance();
+  ids = (['fail', 'pass'] as const).map(
+    (status) => saveAuditToDatabase(makeAuditResult(SITE, { core: { 'core-title-present': [{ pageUrl: SITE, status }, { pageUrl: `${SITE}a`, status: 'warn' }] } }), { db }).auditId
+  );
+  registerDbHandlers();
+  registerPageHandlers();
+  registerSiteViewHandlers();
+});
+afterAll(() => {
+  AuditsDatabase.closeInstance();
+  if (previousHome === undefined) delete process.env['SEOMATOR_HOME'];
+  else process.env['SEOMATOR_HOME'] = previousHome;
+  rmSync(home, { recursive: true, force: true });
+});
+
+/** What crosses to the renderer: a structured clone, as IPC makes */
+const invoke = (channel: string, ...args: unknown[]) => structuredClone(handlers.get(channel)!({}, ...args));
+
+describe('comparison over IPC', () => {
+  it('answers with what the shared queries return', () => {
+    const db = AuditsDatabase.getInstance();
+    const [before, after] = ids as [string, string];
+    const query = { ruleId: 'core-title-present', unchanged: true, limit: 50 };
+    expect(invoke(IPC_CHANNELS.DB_COMPARE, after, before)).toEqual(compareStored(db, after, before));
+    expect(invoke(IPC_CHANNELS.DB_COMPARE_CHANGES, after, before)).toEqual(compareChanges(db, after, before));
+    expect(invoke(IPC_CHANNELS.DB_COMPARE_PAGES, after, before, query)).toEqual(compareChangedPages(db, after, before, query));
+    expect(invoke(IPC_CHANNELS.DB_COMPARE_PAGE, after, before, SITE)).toEqual(comparePage(db, after, before, SITE));
+    expect(compareChanges(db, after, before)!.issues[0]).toMatchObject({ resolved: 1, stayed: 1 });
+  });
+
+  it('answers null where there is nothing to compare', () => {
+    expect(invoke(IPC_CHANNELS.DB_COMPARE_CHANGES, ids[0])).toBeNull();
+    expect(invoke(IPC_CHANNELS.DB_COMPARE_PAGE, ids[1], ids[0], `${SITE}never`)).toBeNull();
+  });
+});
+
+describe('links over IPC', () => {
+  it('are what the shared queries return', () => {
+    const db = AuditsDatabase.getInstance();
+    const id = saveLinkedAudit(db, SITE);
+    const query = { direction: 'out', check: 'broken' } as const;
+    expect(invoke(IPC_CHANNELS.DB_LIST_LINKS, id, SITE, query)).toEqual(listAuditLinks(db, id, SITE, query));
+    expect(invoke(IPC_CHANNELS.DB_LIST_LINKS, id, `${SITE}a`)).toMatchObject({ stored: true, total: 1, rows: [{ anchor: 'Second' }] });
+    expect(invoke(IPC_CHANNELS.DB_BROKEN_LINKS, id)).toEqual(listBrokenLinks(db, id));
+    expect(invoke(IPC_CHANNELS.DB_BROKEN_LINKS, id)).toMatchObject({ total: 1, rows: [{ pages: 2 }] });
+    // Stored without its links, and an audit that does not exist
+    expect(invoke(IPC_CHANNELS.DB_LIST_LINKS, ids[0], SITE)).toMatchObject({ stored: false, total: 0, counts: null });
+    expect(invoke(IPC_CHANNELS.DB_BROKEN_LINKS, 'nope')).toBeNull();
+  });
+});
+
+describe('folders, histories and duplicates over IPC', () => {
+  it('answer with what the shared queries return', () => {
+    const db = AuditsDatabase.getInstance();
+    const last = ids[1]!;
+    const folders = { depth: 1, ruleIds: ['core-title-present'] };
+    expect(invoke(IPC_CHANNELS.DB_FOLDERS, last, folders)).toEqual(listAuditFolders(db, last, folders));
+    expect(invoke(IPC_CHANNELS.DB_RULE_HISTORY, { auditId: last, affected: true })).toEqual(getRuleHistory(db, last, { affected: true }));
+    expect(invoke(IPC_CHANNELS.DB_RULE_HISTORY, { domain: 'desktop.test' })).toEqual(getSiteRuleHistory(db, 'desktop.test'));
+    expect(getRuleHistory(db, last)!.rules[0]).toMatchObject({ fail: [1, 0], warn: [1, 1] });
+    expect(invoke(IPC_CHANNELS.DB_DUPLICATES, last, { kinds: ['title'] })).toEqual(listDuplicateGroups(db, last, { kinds: ['title'] }));
+  });
+
+  it('answer null for an audit that is not there, and say what is wrong with a query', () => {
+    expect(invoke(IPC_CHANNELS.DB_FOLDERS, '2020-01-01-aaaaaa')).toBeNull();
+    expect(invoke(IPC_CHANNELS.DB_RULE_HISTORY, { domain: 'nowhere.test' })).toBeNull();
+    expect(invoke(IPC_CHANNELS.DB_RULE_HISTORY, {})).toBeNull();
+    expect(invoke(IPC_CHANNELS.DB_DUPLICATES, '2020-01-01-aaaaaa')).toBeNull();
+    expect(() => invoke(IPC_CHANNELS.DB_FOLDERS, ids[1], { folder: '/shop' })).toThrow('/shop');
+  });
+
+  it('are saved whole to the file the person chooses', async () => {
+    const db = AuditsDatabase.getInstance();
+    const id = ids[1]!;
+    const run = (channel: string, ...args: unknown[]) => handlers.get(channel)!({}, ...args);
+    const file = join(home, 'view.csv');
+    save.mockResolvedValue({ canceled: false, filePath: file });
+    expect(await run(IPC_CHANNELS.DB_EXPORT_FOLDERS, id, { limit: 1 }, 'comma')).toBe(file);
+    expect(save).toHaveBeenLastCalledWith({ defaultPath: `desktop.test-folders-${id}.csv` });
+    expect(readFileSync(file, 'utf8')).toBe(foldersCsv(listAuditFolders(db, id, { depth: 20, limit: -1 })!));
+    expect(await run(IPC_CHANNELS.DB_EXPORT_DUPLICATES, id, {}, 'tab')).toBe(file);
+    expect(save).toHaveBeenLastCalledWith({ defaultPath: `desktop.test-duplicates-${id}.tsv` });
+    expect(readFileSync(file, 'utf8')).toBe(duplicatesCsv(listDuplicateGroups(db, id, { limit: -1, members: -1 })!, '\t'));
+    const narrowed = { ruleIds: ['core-title-present'], limit: 10 };
+    expect(await run(IPC_CHANNELS.DB_EXPORT_HISTORY, id, narrowed, 'semicolon')).toBe(file);
+    expect(save).toHaveBeenLastCalledWith({ defaultPath: `desktop.test-history-${id}.csv` });
+    expect(readFileSync(file, 'utf8')).toBe(ruleHistoryCsv(getRuleHistory(db, id, narrowed)!, ';'));
+    await run(IPC_CHANNELS.DB_EXPORT_HISTORY, id, { search: 'nothing like it' }, 'comma');
+    expect(readFileSync(file, 'utf8').trim().split('\r\n')).toHaveLength(1);
+    save.mockResolvedValue({ canceled: true });
+    expect(await run(IPC_CHANNELS.DB_EXPORT_FOLDERS, id, {}, 'comma')).toBeNull();
+    expect(await run(IPC_CHANNELS.DB_EXPORT_FOLDERS, '2020-01-01-aaaaaa', {}, 'comma')).toBeNull();
+  });
+});

@@ -1,23 +1,24 @@
 /**
- * The All checks filter: All | Failed | Warnings | Passed | Not measured,
- * each with its status shape, the active one in ink (DESIGN.md).
+ * The All checks filter: All | Fails | Warnings | Passes | Advisory | Not
+ * measured, each with its status shape, the active one in ink (DESIGN.md).
+ * The number is of checks, as many as the tab lists: what failed on 40 pages is one.
  */
 
 import { StatusShape, type StatusKind } from './Status.js';
-
-export type FilterStatus = 'all' | 'fail' | 'warn' | 'pass' | 'notmeasured';
+import type { FilterStatus } from '../lib/checks.js';
 
 interface FilterTabsProps {
   active: FilterStatus;
-  counts: { all: number; fail: number; warn: number; pass: number; notmeasured: number };
+  counts: Record<FilterStatus, number>;
   onChange: (status: FilterStatus) => void;
 }
 
 const FILTERS: { key: FilterStatus; label: string; shape?: StatusKind }[] = [
   { key: 'all', label: 'All' },
-  { key: 'fail', label: 'Failed', shape: 'fail' },
+  { key: 'fail', label: 'Fails', shape: 'fail' },
   { key: 'warn', label: 'Warnings', shape: 'warn' },
-  { key: 'pass', label: 'Passed', shape: 'pass' },
+  { key: 'pass', label: 'Passes', shape: 'pass' },
+  { key: 'advisory', label: 'Advisory', shape: 'advisory' },
   { key: 'notmeasured', label: 'Not measured', shape: 'not-measured' },
 ];
 
@@ -28,7 +29,7 @@ const FILTERS: { key: FilterStatus; label: string; shape?: StatusKind }[] = [
 export function FilterTabs({ active, counts, onChange }: FilterTabsProps) {
   return (
     <div className="segmented flex-wrap" role="group" aria-label="Filter checks">
-      {FILTERS.filter(({ key }) => key !== 'notmeasured' || counts.notmeasured > 0).map(({ key, label, shape }) => (
+      {FILTERS.filter(({ key }) => (key !== 'notmeasured' && key !== 'advisory') || counts[key] > 0 || active === key).map(({ key, label, shape }) => (
         <button
           key={key}
           type="button"
@@ -41,8 +42,9 @@ export function FilterTabs({ active, counts, onChange }: FilterTabsProps) {
               <StatusShape status={shape} />
             </span>
           )}
-          {label}
-          <span className="figure opacity-70">{counts[key].toLocaleString()}</span>
+          <span>
+            {label} <span className="figure opacity-70 ml-0.5">{counts[key].toLocaleString()}</span>
+          </span>
         </button>
       ))}
     </div>

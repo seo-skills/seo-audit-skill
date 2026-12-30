@@ -9,20 +9,28 @@
 
 import { BrowserWindow, ipcMain } from 'electron';
 import { AuditSession, type AuditRunArgs, type Capabilities } from '@core/dashboard/audit-session.js';
-import { classifyError } from '@core/errors.js';
+import { followState } from '@core/dashboard/paced-state.js';
+import { classifyError } from '@core/shared/classify-error.js';
 import {
   IPC_CHANNELS,
   type AuditCompletePayload,
+  type AuditSaveResult,
   type AuditStartResult,
+  type ReportFormat,
 } from '../shared/ipc-types.js';
+import { renderJsonReport } from '@core/reporters/json.js';
+import { projectRun } from '@core/dashboard/project-settings.js';
+import { configuredHtmlPolicy } from '@core/config/storage-policy.js';
+import { chosenConfigFile } from './project-config.js';
+import { saveReport } from './report-file.js';
 import { fetchPageWithBrowserWindow } from './electron-fetcher.js';
 
 /**
  * What the desktop build can do.
  *
  * Pages render in a BrowserWindow rather than under Playwright: that gives
- * Core Web Vitals and a rendered DOM, but it has no mobile emulation and no
- * synthetic interaction, so those two are reported as unavailable rather than
+ * Core Web Vitals, a rendered DOM and a crawled page's phone layout, but it has
+ * no second render as a phone and no synthetic interaction, so those two are reported as unavailable rather than
  * offered as settings that would quietly do nothing.
  */
 export const DESKTOP_CAPABILITIES: Capabilities = {
@@ -33,8 +41,10 @@ export const DESKTOP_CAPABILITIES: Capabilities = {
   // Probes run through executeJavaScript, as on the CLI
   imageSizing: true,
   accessibilityEngine: true,
-  // Coverage needs the DevTools protocol through webContents.debugger: not yet
-  codeCoverage: false,
+  // Read over the DevTools protocol, with the page's requests (render-capture.ts)
+  codeCoverage: true,
+  // The open window is given a phone's screen through the same protocol
+  phoneLayout: true,
 };
 
 let session: AuditSession | null = null;
@@ -46,6 +56,8 @@ export function getAuditSession(): AuditSession {
       source: 'desktop',
       capabilities: DESKTOP_CAPABILITIES,
       auditorOptions: { browserFetcher: fetchPageWithBrowserWindow },
+      project: () => projectRun(chosenConfigFile()),
+      htmlPolicy: () => configuredHtmlPolicy(chosenConfigFile()),
     });
   }
   return session;
@@ -54,16 +66,17 @@ export function getAuditSession(): AuditSession {
 export function registerAuditHandlers(getWindow: () => BrowserWindow | null): void {
   const auditSession = getAuditSession();
 
-  // One subscription for the app's lifetime: every state change goes to
-  // whichever window is open, so a window reopened mid-run is correct at once.
-  auditSession.subscribe((state) => {
+  // One subscription for the app's lifetime: the state goes to whichever
+  // window is open, so a window reopened mid-run is correct at once.
+  followState(auditSession, (state) => {
     getWindow()?.webContents.send(IPC_CHANNELS.AUDIT_STATE, state);
   });
 
-  ipcMain.handle(IPC_CHANNELS.AUDIT_RUN, async (_event, args: AuditRunArgs): Promise<AuditStartResult> => {
+  /** Start a run and answer at once; the renderer follows it through the state stream */
+  const follow = (start: () => ReturnType<AuditSession['start']>): AuditStartResult => {
     let run: ReturnType<AuditSession['start']>;
     try {
-      run = auditSession.start(args);
+      run = start();
     } catch (error) {
       // Rejected before the run began: already running, or a bad request.
       const audited = classifyError(error);
@@ -95,9 +108,30 @@ export function registerAuditHandlers(getWindow: () => BrowserWindow | null): vo
       });
 
     return { started: true };
-  });
+  };
+
+  ipcMain.handle(IPC_CHANNELS.AUDIT_RUN, (_event, args: AuditRunArgs) => follow(() => auditSession.start(args)));
+  ipcMain.handle(IPC_CHANNELS.AUDIT_RESUME, (_event, auditId: string) => follow(() => auditSession.resume(auditId)));
 
   ipcMain.handle(IPC_CHANNELS.AUDIT_CANCEL, (): boolean => auditSession.cancel());
 
   ipcMain.handle(IPC_CHANNELS.AUDIT_GET_STATE, () => auditSession.getState());
+
+  ipcMain.handle(IPC_CHANNELS.AUDIT_SAVE, (_event, runId: string): AuditSaveResult => {
+    try {
+      const saved = auditSession.persist(runId);
+      return saved
+        ? { auditId: saved.auditId }
+        : { auditId: null, error: 'It was already saved, or the app no longer holds it.' };
+    } catch (error) {
+      return { auditId: null, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  // The result held in memory: a run that was not saved has nothing else
+  ipcMain.handle(IPC_CHANNELS.AUDIT_EXPORT, async (_event, runId: string, format: ReportFormat): Promise<string | null> => {
+    const outcome = auditSession.getResult(runId);
+    if (!outcome) throw new Error('The app no longer holds this result. Finished runs are kept for 15 minutes, or until the next one.');
+    return saveReport(runId, format, outcome.result, () => [renderJsonReport(outcome.result)]);
+  });
 }

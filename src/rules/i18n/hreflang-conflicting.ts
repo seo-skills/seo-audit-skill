@@ -1,15 +1,22 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { counted } from '../count.js';
+import { severalLanguages } from './language-tag.js';
 
 export const hreflangConflictingRule = defineRule({
   id: 'i18n-hreflang-conflicting',
   name: 'Conflicting Hreflang Annotations',
   description:
-    'Checks for hreflang conflicts: one language code pointing to multiple URLs, one URL targeted by multiple codes, or multiple self-referencing codes',
+    'Checks for hreflang conflicts: one language code pointing to multiple URLs, or one URL (this page included) given as the version for several languages',
   category: 'i18n',
   weight: 10,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
+    // Resolve against the document's base; compare with the URL that served
+    // the page, which is what a self-reference names after a redirect
+    const url = finalUrlOf(context);
+    const base = baseUrlOf(context);
 
     const hreflangElements = $('link[rel="alternate"][hreflang]');
     if (hreflangElements.length === 0) {
@@ -37,7 +44,7 @@ export const hreflangConflictingRule = defineRule({
 
       let normalizedHref: string;
       try {
-        const parsed = new URL(href, url);
+        const parsed = new URL(href, base);
         normalizedHref = parsed.href;
       } catch {
         normalizedHref = href;
@@ -69,8 +76,13 @@ export const hreflangConflictingRule = defineRule({
 
     const urlConflicts: Array<{ url: string; hreflangs: string[] }> = [];
 
+    // One URL for several regions of a language, which is allowed: named, not blamed
+    const sharedUrls: Array<{ url: string; hreflangs: string[] }> = [];
+
     for (const [targetUrl, hreflangs] of urlToLangs) {
-      if (hreflangs.size > 1) {
+      if (hreflangs.size > 1 && !severalLanguages(hreflangs)) {
+        sharedUrls.push({ url: targetUrl, hreflangs: Array.from(hreflangs) });
+      } else if (hreflangs.size > 1) {
         urlConflicts.push({
           url: targetUrl,
           hreflangs: Array.from(hreflangs),
@@ -80,7 +92,7 @@ export const hreflangConflictingRule = defineRule({
 
     const selfReferencingLangs = urlToLangs.get(normalizedCurrentUrl);
     const hasSelfReferenceConflict =
-      selfReferencingLangs !== undefined && selfReferencingLangs.size > 1;
+      selfReferencingLangs !== undefined && severalLanguages(selfReferencingLangs);
 
     if (conflicts.length === 0 && urlConflicts.length === 0 && !hasSelfReferenceConflict) {
       return pass(
@@ -89,6 +101,7 @@ export const hreflangConflictingRule = defineRule({
         {
           count: hreflangElements.length,
           uniqueLanguages: langToUrls.size,
+          ...(sharedUrls.length > 0 ? { sharedUrls: sharedUrls.slice(0, 10) } : {}),
         }
       );
     }
@@ -98,7 +111,7 @@ export const hreflangConflictingRule = defineRule({
 
     return fail(
       'i18n-hreflang-conflicting',
-      `Found ${conflictCount} hreflang conflict(s)`,
+      `Found ${counted(conflictCount, 'hreflang conflict')}`,
       {
         totalHreflang: hreflangElements.length,
         conflictCount,
@@ -108,7 +121,7 @@ export const hreflangConflictingRule = defineRule({
           ? Array.from(selfReferencingLangs)
           : [],
         recommendation:
-          'Each language/region code should point to exactly one URL, each URL should be targeted by exactly one code, and the page should self-reference under a single code. Remove duplicate entries.',
+          'Each language/region code should point to exactly one URL, and a URL should be given for one language only (several regions of that language are fine). Remove the entries that disagree.',
       }
     );
   },

@@ -1,6 +1,9 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { countedUnder, defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { findOgTag } from './open-graph.js';
+import { withUpperCaseEscapes } from '../url-text.js';
+import { headTags$ } from '../htmlval/head-source.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Normalize URL for comparison
@@ -24,9 +27,17 @@ function normalizeUrl(urlString: string): string {
     if (url.search) {
       normalized += url.search;
     }
-    return normalized;
+    return withUpperCaseEscapes(normalized);
   } catch {
     return urlString.toLowerCase();
+  }
+}
+
+function resolveAgainst(href: string, pageUrl: string): string {
+  try {
+    return new URL(href, pageUrl).href;
+  } catch {
+    return href;
   }
 }
 
@@ -35,6 +46,11 @@ function normalizeUrl(urlString: string): string {
  *
  * The og:url should match the canonical URL to ensure consistent
  * signals to search engines and social platforms.
+ *
+ * Only a page with both can be compared. A missing og:url is social-og-url's
+ * finding (or social-og-title's, when the page has no Open Graph tags), and a
+ * missing canonical is core-canonical-present's, so neither is charged again
+ * here.
  */
 export const ogUrlCanonicalRule = defineRule({
   id: 'social-og-url-canonical',
@@ -48,40 +64,33 @@ export const ogUrlCanonicalRule = defineRule({
 
     // Get og:url
     // Either attribute counts: social-og-url reports a name= deviation once.
-    const ogUrl = findOgTag($, 'og:url')?.content;
+    // og:url counts only when written in <head>; the canonical is read
+    // wherever it is, as the canonical rules read it
+    const ogUrl = findOgTag(headTags$(context), 'og:url')?.content;
 
-    // Get canonical URL
-    const canonical = $('link[rel="canonical"]').first().attr('href')?.trim();
+    // Get canonical URL, resolved against the page: a relative canonical is
+    // valid and names the same URL as its absolute form
+    const canonicalHref = $('link[rel="canonical"]').first().attr('href')?.trim();
+    const canonical = canonicalHref ? resolveAgainst(canonicalHref, baseUrlOf(context)) : canonicalHref;
 
-    // Neither exists - can't compare
-    if (!ogUrl && !canonical) {
-      return warn(
+    // Either is missing: nothing to compare, and each absence has its own rule
+    if (!ogUrl || !canonical) {
+      return notMeasured(
         'social-og-url-canonical',
-        'Neither og:url nor canonical URL found - add both for consistent SEO signals',
-        { hasOgUrl: false, hasCanonical: false }
-      );
-    }
-
-    // Only canonical exists
-    if (!ogUrl && canonical) {
-      return fail(
-        'social-og-url-canonical',
-        `Missing og:url - should match canonical: ${canonical}`,
-        { hasOgUrl: false, hasCanonical: true, canonical }
-      );
-    }
-
-    // Only og:url exists
-    if (ogUrl && !canonical) {
-      return warn(
-        'social-og-url-canonical',
-        'og:url exists but no canonical URL to compare against',
-        { hasOgUrl: true, hasCanonical: false, ogUrl }
+        !ogUrl && !canonical
+          ? 'Neither og:url nor a canonical URL to compare'
+          : !ogUrl
+            ? 'No og:url to compare with the canonical; social-og-url reports it'
+            : 'No canonical URL to compare og:url with; core-canonical-present reports it',
+        { hasOgUrl: Boolean(ogUrl), hasCanonical: Boolean(canonical), ...(ogUrl && { ogUrl }), ...(canonical && { canonical }) },
+        'not-applicable'
       );
     }
 
     // Both exist - compare them
-    const normalizedOgUrl = normalizeUrl(ogUrl!);
+    // A relative og:url is social-og-url's finding; what it names is compared here
+    const resolvedOgUrl = resolveAgainst(ogUrl, baseUrlOf(context));
+    const normalizedOgUrl = normalizeUrl(resolvedOgUrl);
     const normalizedCanonical = normalizeUrl(canonical!);
 
     if (normalizedOgUrl === normalizedCanonical) {
@@ -95,6 +104,22 @@ export const ogUrlCanonicalRule = defineRule({
           canonical,
           match: true,
         }
+      );
+    }
+
+    // Same address, other scheme: the canonical is the wrong one of the two
+    const page = finalUrlOf(context);
+    const scheme = (address: string) => address.split(':')[0].toLowerCase();
+    if (
+      normalizedOgUrl.replace(/^https?:/, '') === normalizedCanonical.replace(/^https?:/, '') &&
+      scheme(canonical) !== scheme(page) &&
+      scheme(resolvedOgUrl) === scheme(page)
+    ) {
+      return countedUnder(
+        'social-og-url-canonical',
+        'core-canonical-http-mismatch',
+        `og:url (${ogUrl}) and the canonical (${canonical}) differ only in http and https`,
+        { hasOgUrl: true, hasCanonical: true, ogUrl, canonical, match: false }
       );
     }
 

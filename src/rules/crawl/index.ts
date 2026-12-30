@@ -23,6 +23,7 @@ import { sitemapSizeLimitRule } from './sitemap-size-limit.js';
 import { sitemapDuplicateUrlsRule } from './sitemap-duplicate-urls.js';
 import { sitemapOrphanUrlsRule } from './sitemap-orphan-urls.js';
 import { sitemapLastmodRule } from './sitemap-lastmod.js';
+import { sitemapHreflangRule } from './sitemap-hreflang.js';
 
 // Robots.txt rules
 import { blockedResourcesRule } from './blocked-resources.js';
@@ -52,6 +53,7 @@ import { hreflangToDisallowedRule } from './hreflang-to-disallowed.js';
 import { hreflangDisallowedTargetRule } from './hreflang-disallowed-target.js';
 import { hreflangIncomingConflictRule } from './hreflang-incoming-conflict.js';
 import { hreflangReciprocityRule } from './hreflang-reciprocity.js';
+import { hreflangTargetCanonicalizedRule } from './hreflang-target-canonicalized.js';
 import { crawlIsolatedUrlRule } from './isolated-url.js';
 import { canonicalFormDriftRule } from './canonical-form-drift.js';
 import { sitemapDateDriftRule } from './sitemap-date-drift.js';
@@ -102,6 +104,7 @@ export {
   hreflangDisallowedTargetRule,
   hreflangIncomingConflictRule,
   hreflangReciprocityRule,
+  hreflangTargetCanonicalizedRule,
   crawlIsolatedUrlRule,
   canonicalFormDriftRule,
   sitemapDateDriftRule,
@@ -109,7 +112,7 @@ export {
 };
 
 // Export orphan registry utilities for testing and cross-page analysis
-export { sitemapLastmodRule };
+export { sitemapLastmodRule, sitemapHreflangRule };
 
 // Register all rules
 
@@ -140,6 +143,7 @@ registerRule(paginationSequenceRule);
 registerRule(paginationNoindexRule);
 registerRule(paginationOrphanedRule);
 registerRule(sitemapLastmodRule);
+registerRule(sitemapHreflangRule);
 registerRule(paginationIsolatedRule);
 
 // Cross-page rules (crawl mode only; notMeasured in single-page audits)
@@ -156,6 +160,7 @@ registerRule(hreflangToDisallowedRule);
 registerRule(hreflangDisallowedTargetRule);
 registerRule(hreflangIncomingConflictRule);
 registerRule(hreflangReciprocityRule);
+registerRule(hreflangTargetCanonicalizedRule);
 registerRule(crawlIsolatedUrlRule);
 registerRule(canonicalFormDriftRule);
 registerRule(sitemapDateDriftRule);

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { isBotProtection } from '../../pages/bot-protection.js';
 
 /**
  * Human-readable labels for common 4xx status codes
@@ -64,6 +65,22 @@ export const fourXxNon404Rule = defineRule({
     }
 
     const label = CLIENT_ERROR_LABELS[statusCode] || 'Client Error';
+
+    // The answer is a protection service's, given to this audit: what the site
+    // gives a visitor or a search engine is not known
+    if (isBotProtection(context)) {
+      return notMeasured(
+        'technical-4xx-non-404',
+        `Bot protection stopped this audit (${statusCode} ${label}): what visitors and search engines get here was not seen`,
+        {
+          statusCode,
+          label,
+          botProtection: true,
+          fix: "Allow this audit's requests in the protection service and run it again; check in its log, or with a search engine's URL inspection, that it does not stop search engine crawlers too",
+        },
+        'could-not-verify'
+      );
+    }
 
     // 401 Unauthorized - page requires authentication
     if (statusCode === 401) {

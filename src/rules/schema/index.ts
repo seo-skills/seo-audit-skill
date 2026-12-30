@@ -12,6 +12,7 @@ import { structuredDataValidRule } from './valid.js';
 import { structuredDataTypeRule } from './type.js';
 import { structuredDataRequiredFieldsRule } from './required-fields.js';
 import { structuredDataArticleRule } from './article.js';
+import { structuredDataArticleMissingRule } from './article-missing.js';
 import { structuredDataBreadcrumbRule } from './breadcrumb.js';
 import { structuredDataFaqRule } from './faq.js';
 import { structuredDataLocalBusinessRule } from './local-business.js';
@@ -26,6 +27,7 @@ import { entityConflictRule } from './entity-conflict.js';
 import { entityDanglingRule } from './entity-dangling.js';
 import { entityTypeDriftRule } from './entity-type-drift.js';
 import { entitySplitRule } from './entity-split.js';
+import { mainEntityPageRule } from './main-entity-page.js';
 
 // Export all rules
 export {
@@ -34,6 +36,7 @@ export {
   structuredDataTypeRule,
   structuredDataRequiredFieldsRule,
   structuredDataArticleRule,
+  structuredDataArticleMissingRule,
   structuredDataBreadcrumbRule,
   structuredDataFaqRule,
   structuredDataLocalBusinessRule,
@@ -48,6 +51,7 @@ export {
   entityDanglingRule,
   entityTypeDriftRule,
   entitySplitRule,
+  mainEntityPageRule,
 };
 
 // Register all rules
@@ -56,6 +60,7 @@ registerRule(structuredDataValidRule);
 registerRule(structuredDataTypeRule);
 registerRule(structuredDataRequiredFieldsRule);
 registerRule(structuredDataArticleRule);
+registerRule(structuredDataArticleMissingRule);
 registerRule(structuredDataBreadcrumbRule);
 registerRule(structuredDataFaqRule);
 registerRule(structuredDataLocalBusinessRule);
@@ -70,3 +75,4 @@ registerRule(entityConflictRule);
 registerRule(entityDanglingRule);
 registerRule(entityTypeDriftRule);
 registerRule(entitySplitRule);
+registerRule(mainEntityPageRule);

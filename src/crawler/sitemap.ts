@@ -1,7 +1,8 @@
 import { gunzipSync } from 'node:zlib';
 import { getUserAgent } from './user-agent.js';
-import { rethrowIfAborted, throwIfAborted } from '../errors.js';
-import type { SitemapDocument, SitemapEntry, SitemapFetchResult, SitemapGap } from '../types.js';
+import { rethrowIfAborted, throwIfAborted, waitUnlessAborted } from '../shared/errors.js';
+import { isHtmlDocument } from '../shared/html-document.js';
+import type { SitemapAlternate, SitemapDocument, SitemapEntry, SitemapFetchResult, SitemapGap } from '../types.js';
 import { netFetch, readBodyCapped, MAX_SITEMAP_BYTES } from '../net/fetch.js';
 
 /**
@@ -20,9 +21,22 @@ const MAX_URLS = 50_000;
 
 const FETCH_TIMEOUT_MS = 10_000;
 
+/** The second try after no answer: a connection that broke once, or a file that was slow to build */
+const SECOND_TRY = { waitMs: 1_000, timeoutMs: 30_000 };
+
 /** gzip streams start with 0x1f 0x8b regardless of how they are served. */
 function isGzip(bytes: Uint8Array): boolean {
   return bytes.length > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
+}
+
+/** A sitemap document's bytes as text, unpacked when they are a gzip file; null for one that does not unpack */
+export function unpackSitemap(bytes: Uint8Array): string | null {
+  if (!isGzip(bytes)) return new TextDecoder('utf-8').decode(bytes);
+  try {
+    return gunzipSync(bytes, { maxOutputLength: MAX_SITEMAP_BYTES }).toString('utf8');
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -31,11 +45,23 @@ function isGzip(bytes: Uint8Array): boolean {
  * `fetch` already handles `Content-Encoding: gzip`, but a `sitemap.xml.gz`
  * served as `application/gzip` is a gzip *payload*, not a gzip encoding, and
  * arrives compressed.
+ *
+ * A request without an answer is made once more. The crawl reads a host's
+ * sitemap a single time, so one broken connection would leave out every page
+ * only the sitemap lists.
  */
 async function fetchSitemapDocument(url: string, signal?: AbortSignal): Promise<{ xml: string } | { status?: number }> {
+  const first = await requestSitemapDocument(url, FETCH_TIMEOUT_MS, signal);
+  if (first !== null) return first;
+  await waitUnlessAborted(SECOND_TRY.waitMs, signal);
+  return (await requestSitemapDocument(url, SECOND_TRY.timeoutMs, signal)) ?? {};
+}
+
+/** One request for a sitemap document; null when no answer came */
+async function requestSitemapDocument(url: string, timeoutMs: number, signal?: AbortSignal): Promise<{ xml: string } | { status?: number } | null> {
   throwIfAborted(signal);
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await netFetch(url, {
       signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
@@ -48,18 +74,11 @@ async function fetchSitemapDocument(url: string, signal?: AbortSignal): Promise<
 
     // Capped while reading and while decompressing: the sitemap protocol
     // allows 50 MB uncompressed, and a small gzip can expand far past that.
-    const bytes = await readBodyCapped(response, MAX_SITEMAP_BYTES);
-    if (isGzip(bytes)) {
-      try {
-        return { xml: gunzipSync(bytes, { maxOutputLength: MAX_SITEMAP_BYTES }).toString('utf8') };
-      } catch {
-        return {};
-      }
-    }
-    return { xml: new TextDecoder('utf-8').decode(bytes) };
+    const xml = unpackSitemap(await readBodyCapped(response, MAX_SITEMAP_BYTES));
+    return xml === null ? {} : { xml };
   } catch (error) {
     rethrowIfAborted(error, signal);
-    return {};
+    return null;
   } finally {
     clearTimeout(timeoutId);
   }
@@ -81,6 +100,35 @@ function decodeXml(value: string): string {
     .replace(/&apos;/g, "'")
     .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
     .replace(/&amp;/g, '&');
+}
+
+/** A `link` element under any namespace prefix (`xhtml:link` by convention) */
+const LINK_ELEMENT = /<(?:[a-z_][\w.-]*:)?link\b([^>]*)>/gi;
+
+/** One attribute's value from an element's attribute text, entities resolved */
+function attributeValue(attributes: string, name: string): string | undefined {
+  const match = attributes.match(new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i'));
+  if (!match) return undefined;
+  return decodeXml((match[1] ?? match[2] ?? '').trim());
+}
+
+/**
+ * The hreflang alternates of one `<url>` block: each
+ * `<xhtml:link rel="alternate" hreflang="..." href="..."/>`, the sitemap form
+ * of hreflang Google documents beside the HTML and HTTP header forms.
+ */
+function parseAlternates(block: string): SitemapAlternate[] {
+  const alternates: SitemapAlternate[] = [];
+  for (const match of block.matchAll(LINK_ELEMENT)) {
+    const attributes = match[1] ?? '';
+    const rel = attributeValue(attributes, 'rel');
+    if (!rel || !rel.toLowerCase().split(/\s+/).includes('alternate')) continue;
+    const hreflang = attributeValue(attributes, 'hreflang');
+    const href = attributeValue(attributes, 'href');
+    if (hreflang === undefined || href === undefined) continue;
+    alternates.push({ hreflang, href });
+  }
+  return alternates;
 }
 
 /**
@@ -117,6 +165,8 @@ export function parseSitemapEntries(xml: string): SitemapEntry[] {
       const parsed = Number.parseFloat(priority);
       if (!Number.isNaN(parsed)) entry.priority = parsed;
     }
+    const alternates = parseAlternates(block);
+    if (alternates.length > 0) entry.alternates = alternates;
     entries.push(entry);
   }
 
@@ -172,7 +222,9 @@ export function parseSitemapDeclarations(robotsTxtContent: string): string[] {
 export async function fetchSitemap(
   siteUrl: string,
   robotsTxtContent?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  /** Wait for the host's turn before each document; false when the run's time limit comes first */
+  turn?: (url: string) => Promise<boolean>
 ): Promise<SitemapFetchResult> {
   const empty: SitemapFetchResult = {
     urls: [],
@@ -211,7 +263,7 @@ export async function fetchSitemap(
 
   /** The document's XML, or null with the reason recorded */
   const read = async (url: string): Promise<string | null> => {
-    const fetched = await fetchSitemapDocument(url, signal);
+    const fetched = turn && !(await turn(url)) ? {} : await fetchSitemapDocument(url, signal);
     if (!('xml' in fetched)) {
       gaps.push({ kind: 'fetch-failed', url, ...(fetched.status !== undefined && { status: fetched.status }) });
       return null;
@@ -257,6 +309,11 @@ export async function fetchSitemap(
 
     const xml = await read(start);
     if (xml === null) continue;
+    // A web page is no sitemap: no rule is handed one to read as XML
+    if (isHtmlDocument(xml)) {
+      gaps.push({ kind: 'invalid', url: start });
+      continue;
+    }
 
     sources.push(start);
     if (rootContent === undefined) rootContent = xml;
@@ -312,6 +369,15 @@ export async function fetchSitemap(
     complete: gaps.length === 0 && sources.length > 0 && !truncated,
     gaps,
   };
+}
+
+/** The sitemaps nobody could read for now: no answer, a 429 or a 5xx. Any other status says there is none there */
+export function unansweredSitemaps(gaps: readonly SitemapGap[] = []): Array<{ url: string; problem: string }> {
+  return gaps.flatMap((gap) =>
+    gap.kind === 'fetch-failed' && (gap.status === undefined || gap.status === 429 || gap.status >= 500)
+      ? [{ url: gap.url, problem: gap.status === undefined ? 'no answer' : `HTTP ${gap.status}` }]
+      : []
+  );
 }
 
 /** Why a sitemap inventory is partial, in one line a finding can show */

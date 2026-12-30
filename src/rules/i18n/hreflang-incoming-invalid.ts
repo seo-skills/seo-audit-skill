@@ -1,6 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { incomingHreflang } from '../crawl/site-page-utils.js';
 import { isHreflangCode } from './language-tag.js';
+import { agree, counted } from '../count.js';
 
 export const hreflangIncomingInvalidRule = defineRule({
   id: 'i18n-hreflang-incoming-invalid',
@@ -22,21 +24,16 @@ export const hreflangIncomingInvalidRule = defineRule({
 
     const invalid: Array<{ source: string; hreflang: string }> = [];
     let incomingCount = 0;
-    for (const [sourceUrl, info] of site.pages) {
-      if (sourceUrl === ownKey) continue;
-      for (const [code, target] of Object.entries(info.hreflangOut)) {
-        if (site.normalize(target) !== ownKey) continue;
-        incomingCount++;
-        if (!isHreflangCode(code.trim())) {
-          invalid.push({ source: sourceUrl, hreflang: code });
-        }
-      }
+    for (const { source, code, repeated } of incomingHreflang(site, ownKey)) {
+      if (source === ownKey || repeated) continue;
+      incomingCount++;
+      if (!isHreflangCode(code.trim())) invalid.push({ source, hreflang: code });
     }
 
     if (invalid.length > 0) {
       return fail(
         'i18n-hreflang-incoming-invalid',
-        `${invalid.length} incoming hreflang annotation(s) use invalid language/region codes`,
+        `${counted(invalid.length, 'incoming hreflang annotation')} ${agree(invalid.length, 'uses', 'use')} invalid language/region codes`,
         {
           invalid: invalid.slice(0, 10),
           incomingCount,

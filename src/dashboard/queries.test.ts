@@ -1,8 +1,10 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { saveAuditToDatabase } from '../storage/save-audit.js';
 import { makeAuditResult, simpleSpec, tempDatabase } from '../storage/audits-db/test-fixtures.js';
-import { compareStored, getAuditDetail, getTrend, listDomains } from './queries.js';
+import { compareStored } from './comparison.js';
+import { countAudits, getAuditDetail, getTrend, listAudits, listDomains } from './queries.js';
 import type { RuleSummary } from './contract.js';
+import type { AuditRunOptions } from '../types.js';
 
 describe('dashboard queries', () => {
   const cleanups: Array<() => void> = [];
@@ -65,6 +67,9 @@ describe('dashboard queries', () => {
     );
     expect(rules['core-title']!.status).toBe('fail');
     expect(rules['core-title']!.affectedPages).toBe(1);
+    expect(rules['core-title']).toMatchObject({ failedPages: 1, warnedPages: 0 });
+    expect(rules['perf-ttfb']).toMatchObject({ failedPages: 0 });
+    expect(rules['perf-ttfb']!.warnedPages).toBe(rules['perf-ttfb']!.affectedPages);
     expect(rules['core-title']!.totalPages).toBe(2);
     expect(rules['core-h1']!.notMeasured).toBe(true);
     expect(rules['core-h1']!.weight).toBe(0);
@@ -75,6 +80,20 @@ describe('dashboard queries', () => {
   it('returns null for an unknown audit', () => {
     const db = open();
     expect(getAuditDetail(db, 'nope')).toBeNull();
+  });
+
+  it('takes two ports of one host for two sites, in the list, the trend and what is compared', () => {
+    const db = open();
+    const shop = 'http://127.0.0.1:3000/';
+    const blog = 'http://127.0.0.1:4000/';
+    const first = saveAuditToDatabase(makeAuditResult(shop, simpleSpec(shop), 90), { db });
+    const other = saveAuditToDatabase(makeAuditResult(blog, simpleSpec(blog, 'fail'), 40), { db });
+    const second = saveAuditToDatabase(makeAuditResult(shop, simpleSpec(shop), 92), { db });
+
+    expect(listDomains(db).map((site) => [site.domain, site.auditCount, site.scoreDelta])).toEqual([['127.0.0.1:3000', 2, 2], ['127.0.0.1:4000', 1, null]]);
+    expect(getTrend(db, '127.0.0.1:3000').map((point) => point.score)).toEqual([90, 92]);
+    expect(compareStored(db, second.auditId)?.previous.auditId).toBe(first.auditId);
+    expect(compareStored(db, other.auditId)).toBeNull();
   });
 
   it('listDomains reports the latest audit, its movement and a sparkline per domain', () => {
@@ -104,6 +123,19 @@ describe('dashboard queries', () => {
     expect(beta.sparkline).toEqual([95]);
 
     expect(getTrend(db, 'alpha.test').map((p) => p.score)).toEqual([40, 70, 60]);
+    expect(getTrend(db, 'alpha.test').every((p) => p.pagesAudited === 1)).toBe(true);
+  });
+
+  it('counts the pages of an audit that is still running', () => {
+    const db = open();
+    const { auditId } = saveAuditToDatabase(makeAuditResult('https://live.test/', simpleSpec('https://live.test/')), { db });
+    // As a crawl leaves it until its end: the pages stored, the count not yet
+    db.getDb().prepare("UPDATE audits SET status = 'running', pages_audited = 0 WHERE audit_id = ?").run(auditId);
+    const pages = db.getDb().prepare('SELECT COUNT(*) FROM audit_pages').pluck().get() as number;
+    expect(pages).toBeGreaterThan(0);
+    expect(listAudits(db, { status: 'all' })[0]!.pagesAudited).toBe(pages);
+    expect(countAudits(db)).toBe(1);
+    expect(countAudits(db, 'other.test')).toBe(0);
   });
 
   it('compareStored diffs against the previous run or a named one', () => {
@@ -124,5 +156,85 @@ describe('dashboard queries', () => {
 
     expect(compareStored(db, first.auditId)).toBeNull();
     expect(db.getStats().comparisons).toBe(2); // only the saves recorded rows
+  });
+
+  it('says which scoring model scored each audit, on the trend and the comparison', () => {
+    const db = open();
+    const url = 'https://model.test/';
+    const run = (scoringVersion?: number): AuditRunOptions => ({
+      crawl: false,
+      maxPages: 1,
+      concurrency: 3,
+      measureCwv: false,
+      mobile: false,
+      simulateInteraction: false,
+      categories: [],
+      timeout: 30000,
+      ...(scoringVersion !== undefined && { scoringVersion }),
+    });
+    const legacy = saveAuditToDatabase(makeAuditResult(url, simpleSpec(url), 60), { db });
+    const four = saveAuditToDatabase(makeAuditResult(url, simpleSpec(url), 70), { db, run: run(4) });
+    const five = saveAuditToDatabase(makeAuditResult(url, simpleSpec(url), 90), { db, run: run(5) });
+    const fiveAgain = saveAuditToDatabase(makeAuditResult(url, simpleSpec(url), 88), { db, run: run(5) });
+
+    expect(getTrend(db, 'model.test').map((p) => p.scoringVersion)).toEqual([null, 4, 5, 5]);
+
+    const acrossModels = compareStored(db, five.auditId, four.auditId)!;
+    expect(acrossModels.scoringVersions).toEqual({ previous: 4, current: 5 });
+    expect(acrossModels.scoringModelChanged).toBe(true);
+
+    const sameModel = compareStored(db, fiveAgain.auditId)!;
+    expect(sameModel.scoringVersions).toEqual({ previous: 5, current: 5 });
+    expect(sameModel.scoringModelChanged).toBe(false);
+
+    // An audit that recorded no model is not given one, and is not taken to match
+    const againstLegacy = compareStored(db, four.auditId, legacy.auditId)!;
+    expect(againstLegacy.scoringVersions).toEqual({ previous: null, current: 4 });
+    expect(againstLegacy.scoringModelChanged).toBe(true);
+  });
+
+  it('listDomains says when the latest score change crosses a change of scoring model', () => {
+    const db = open();
+    const run = (scoringVersion: number): AuditRunOptions => ({
+      crawl: false,
+      maxPages: 1,
+      concurrency: 3,
+      measureCwv: false,
+      mobile: false,
+      simulateInteraction: false,
+      categories: [],
+      timeout: 30000,
+      scoringVersion,
+    });
+    const save = (url: string, score: number, model?: number) =>
+      saveAuditToDatabase(makeAuditResult(url, simpleSpec(url), score), { db, ...(model !== undefined && { run: run(model) }) });
+
+    save('https://across.test/', 70, 4);
+    save('https://across.test/', 85, 5);
+    save('https://legacy.test/', 80);
+    save('https://legacy.test/', 77, 4);
+    save('https://same.test/', 66, 5);
+    save('https://same.test/', 70, 5);
+    save('https://single.test/', 90, 5);
+
+    const site = (domain: string) => listDomains(db).find((d) => d.domain === domain)!;
+
+    expect(site('across.test')).toMatchObject({
+      scoreDelta: 15,
+      scoringVersions: { previous: 4, current: 5 },
+      scoringModelChanged: true,
+    });
+    // An audit that recorded no model is not given one, and is not taken to match
+    expect(site('legacy.test')).toMatchObject({
+      scoreDelta: -3,
+      scoringVersions: { previous: null, current: 4 },
+      scoringModelChanged: true,
+    });
+    expect(site('same.test')).toMatchObject({
+      scoreDelta: 4,
+      scoringVersions: { previous: 5, current: 5 },
+      scoringModelChanged: false,
+    });
+    expect(site('single.test')).toMatchObject({ scoreDelta: null, scoringVersions: null, scoringModelChanged: false });
   });
 });

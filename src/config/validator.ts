@@ -1,7 +1,9 @@
+import { hostPatternProblem } from '../crawler/scope.js';
 import {
   OVERRIDE_PRIORITIES,
   RULE_OVERRIDE_KEYS,
   CI_KEYS,
+  UNMEASURED_GATES,
   type PartialSeomatorConfig,
   type SeomatorConfig,
 } from './schema.js';
@@ -61,7 +63,7 @@ export interface ValidationResult {
 /**
  * Valid output formats
  */
-const VALID_OUTPUT_FORMATS = ['console', 'text', 'json', 'html', 'markdown', 'llm'] as const;
+const VALID_OUTPUT_FORMATS = ['console', 'text', 'json', 'html', 'markdown', 'llm', 'ndjson'] as const;
 
 /**
  * Validation rules with ranges
@@ -72,6 +74,7 @@ const VALIDATION_RULES = {
   'crawler.per_host_concurrency': { min: 1, max: 5 },
   'crawler.per_host_delay_ms': { min: 0, max: 60000 },
   'crawler.timeout_ms': { min: 1000, max: 300000 },
+  'crawler.render_timeout_ms': { min: 1000, max: 600000 },
   'crawler.delay_ms': { min: 0, max: 60000 },
   'crawler.max_prefix_budget': { min: 0, max: 1 },
   'external_links.cache_ttl_days': { min: 0, max: 365 },
@@ -80,7 +83,10 @@ const VALIDATION_RULES = {
   'ci.fail_under': { min: 0, max: 100 },
   'ci.min_coverage': { min: 0, max: 100 },
   'crawler.max_retry_after_ms': { min: 0, max: 600000 },
+  'storage.html_crawls_per_site': { min: 1, max: 1000 },
+  'storage.html_max_mb': { min: 1, max: 1048576 },
   'crawler.max_duration_s': { min: 0, max: 86400 },
+  'crawler.max_pages_per_host': { min: 0, max: 10000 },
 } as const;
 
 /**
@@ -90,6 +96,9 @@ const VALIDATION_RULES = {
  * there shares one long-lived process with every other run.
  */
 export const MAX_PAGES_RANGE = VALIDATION_RULES['crawler.max_pages'];
+
+/** `crawler.max_pages_per_host` and its flag; 0 is no limit of its own */
+export const MAX_PAGES_PER_HOST_RANGE = VALIDATION_RULES['crawler.max_pages_per_host'];
 
 /**
  * Get nested value from object by dot-separated path
@@ -122,10 +131,10 @@ function validateNumber(
     return; // Optional field, skip validation
   }
 
-  if (typeof value !== 'number' || isNaN(value)) {
+  if (typeof value !== 'number' || Number.isNaN(value)) {
     errors.push({
       path,
-      message: `${path} must be a number`,
+      message: `${path} must be a number from ${rules.min} to ${rules.max}`,
       value,
     });
     return;
@@ -164,7 +173,7 @@ function validateStringArray(
   if (!Array.isArray(value)) {
     errors.push({
       path,
-      message: `${path} must be an array`,
+      message: `${path} must be an array of strings, such as ["one", "two"]`,
       value,
     });
     return;
@@ -179,6 +188,17 @@ function validateStringArray(
       });
     }
   }
+}
+
+/** Whether an `include` or `exclude` pattern can match any path: something in front has to match its leading slash */
+function canMatchPath(pattern: string): boolean {
+  return /^(\*\*|\*?[/?])/.test(pattern);
+}
+
+/** What was probably meant by a pattern that matches nothing: `*.pdf`, `blog/*`, `https://example.com/blog/*` */
+function likelyPattern(pattern: string): string {
+  const path = /^[a-z]+:\/\/[^/]*(\/.*)$/i.exec(pattern)?.[1];
+  return `"${path ?? (pattern.startsWith('*') ? `**/${pattern}` : `/${pattern}`)}"`;
 }
 
 /**
@@ -266,7 +286,7 @@ function validateBoolean(
   if (typeof value !== 'boolean') {
     errors.push({
       path,
-      message: `${path} must be a boolean`,
+      message: `${path} must be a boolean, true or false`,
       value,
     });
   }
@@ -303,6 +323,8 @@ export function validateConfig(
     'crawler.exclude',
     'crawler.allow_query_params',
     'crawler.drop_query_prefixes',
+    'crawler.hosts',
+    'crawler.exclude_hosts',
     'rules.enable',
     'rules.disable',
   ];
@@ -312,13 +334,42 @@ export function validateConfig(
     validateStringArray(value, path, errors);
   }
 
+  // Patterns are matched against the whole path, and a path starts with a slash
+  for (const path of ['crawler.include', 'crawler.exclude']) {
+    const value = getNestedValue(configObj, path);
+    if (!Array.isArray(value)) continue;
+    value.forEach((entry, i) => {
+      if (typeof entry !== 'string' || canMatchPath(entry)) return;
+      warnings.push({
+        path: `${path}[${i}]`,
+        message: `"${entry}" matches no URL: patterns are matched against the whole path, which starts with "/". Write ${likelyPattern(entry)}`,
+      });
+    });
+  }
+
+  // A host written as a URL would match nothing, and the crawl leave it out
+  for (const path of ['crawler.hosts', 'crawler.exclude_hosts']) {
+    const value = getNestedValue(configObj, path);
+    if (!Array.isArray(value)) continue;
+    value.forEach((entry, i) => {
+      const problem = typeof entry === 'string' ? hostPatternProblem(entry) : null;
+      if (problem) errors.push({ path: `${path}[${i}]`, message: `${path}[${i}] ${problem}`, value: entry });
+    });
+  }
+
   // Validate boolean fields
   const booleanPaths = [
     'crawler.respect_robots',
     'crawler.breadth_first',
     'crawler.follow_redirects',
     'crawler.respect_crawl_delay',
+    'crawler.check_sitemap_urls',
+    'crawler.crawl_sitemap_urls',
+    'crawler.include_subdomains',
+    'crawler.phone_layout',
     'external_links.enabled',
+    'storage.save_html',
+    'storage.save_rendered_html',
   ];
 
   for (const path of booleanPaths) {
@@ -338,6 +389,20 @@ export function validateConfig(
       message: 'output.save must be true or false',
       value: outputSave,
     });
+  }
+
+  const includePassed = getNestedValue(configObj, 'output.include_passed');
+  if (includePassed !== undefined && typeof includePassed !== 'boolean') {
+    errors.push({
+      path: 'output.include_passed',
+      message: 'output.include_passed must be true or false',
+      value: includePassed,
+    });
+  }
+
+  const jsonCompact = getNestedValue(configObj, 'output.json_compact');
+  if (jsonCompact !== undefined && typeof jsonCompact !== 'boolean') {
+    errors.push({ path: 'output.json_compact', message: 'output.json_compact must be true or false', value: jsonCompact });
   }
 
   // Validate output path
@@ -410,6 +475,11 @@ export function validateConfig(
         message: `unknown key "${key}".${didYouMean(key, CI_KEYS)} Valid keys: ${CI_KEYS.join(', ')}`,
       });
     }
+  }
+
+  const unmeasured = getNestedValue(configObj, 'ci.unmeasured');
+  if (unmeasured !== undefined && !(UNMEASURED_GATES as readonly unknown[]).includes(unmeasured)) {
+    errors.push({ path: 'ci.unmeasured', message: `ci.unmeasured must be one of: ${UNMEASURED_GATES.join(', ')}`, value: unmeasured });
   }
 
   if (context.ruleOptionSpecs && ruleOptions && typeof ruleOptions === 'object' && !Array.isArray(ruleOptions)) {
@@ -576,6 +646,7 @@ const UNHONOURED_KEYS: Array<{ path: string; effect: string }> = [
   { path: 'crawler.breadth_first', effect: 'the queue is always breadth-first' },
   { path: 'crawler.follow_redirects', effect: 'redirects are always followed, up to the hop limit' },
   { path: 'crawler.max_prefix_budget', effect: 'no prefix budget is applied' },
+  { path: 'project.domains', effect: 'no command reads it; which hosts a crawl covers follows from its start URL' },
 ];
 
 /**

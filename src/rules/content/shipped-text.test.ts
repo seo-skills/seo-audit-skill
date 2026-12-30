@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { dateAgreementRule } from './date-agreement.js';
 import { hiddenTextRule } from './hidden-text.js';
 import { mojibakeRule } from './mojibake.js';
@@ -102,6 +102,15 @@ describe('content-stale-copyright', () => {
   it('uses the end of a range', async () => {
     const result = await staleCopyrightRule.run(
       createTestContext(`<html><body><footer>© 2019-${year}</footer></body></html>`)
+    );
+    expect(result.status).toBe('pass');
+  });
+
+  it('reads the year from the run clock, so a stored crawl is judged as it was taken', async () => {
+    const result = await staleCopyrightRule.run(
+      createTestContext('<html><body><footer>© 2019</footer></body></html>', {
+        now: Date.UTC(2019, 5, 1),
+      })
     );
     expect(result.status).toBe('pass');
   });

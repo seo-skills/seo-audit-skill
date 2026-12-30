@@ -1,10 +1,12 @@
 import type { AuditContext } from '../../types.js';
+import { listed } from './markup.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { counted, every } from '../count.js';
 
 /**
  * Generic or non-descriptive alt text patterns
  */
-const GENERIC_ALT_PATTERNS = [
+export const GENERIC_ALT_PATTERNS = [
   'image',
   'picture',
   'photo',
@@ -12,6 +14,8 @@ const GENERIC_ALT_PATTERNS = [
   'pic',
   'graphic',
   'icon',
+  'link',
+  'arrow',
   'logo',
   'banner',
   'untitled',
@@ -30,18 +34,71 @@ const GENERIC_ALT_PATTERNS = [
 ];
 
 /**
- * Minimum length for meaningful alt text
+ * The same in Turkish and German, for sites in those: "Görsel 1", "Vorschaubild 3".
+ * Apart from the list above, which also judges link text. Kept short: a word is
+ * here only when it names a kind of picture and never what one shows.
  */
-const MIN_ALT_LENGTH = 5;
+const GENERIC_WORDS = new Set([
+  ...GENERIC_ALT_PATTERNS.filter((word) => /^\p{L}+$/u.test(word)),
+  'thumbnail', 'media', 'chevron',
+  'görsel', 'gorsel', 'resim', 'fotoğraf', 'fotograf', 'foto', 'ikon', 'simge', 'ok', 'önizleme', 'adsız',
+  'bild', 'medien', 'vorschaubild', 'symbol', 'pfeil',
+]);
+
+/** Which way an arrow points, which describes no more than "arrow" does; "rigth" is on real pages */
+const DIRECTIONS = new Set(['right', 'rigth', 'left', 'up', 'down', 'sağ', 'sol', 'yukarı', 'aşağı', 'rechts', 'links', 'oben', 'unten']);
+const ARROWS = new Set(['arrow', 'chevron', 'ok', 'pfeil']);
+/** Drawings that say nothing of their own; a logo or a photo does */
+const DECORATIVE = new Set([...ARROWS, 'icon', 'ikon', 'simge', 'symbol', 'spacer', 'blank']);
+
+const wordsOf = (alt: string): string[] => alt.normalize('NFC').replace(/\u0307/g, '').match(/\p{L}+|\d+/gu) ?? [];
+
+/** Whether an alt holds nothing but generic words, numbers and the way an arrow points: "Görsel 1", "arrow rigth", "image (116)" */
+function isOnlyGeneric(words: string[]): boolean {
+  const arrow = words.some((word) => ARROWS.has(word));
+  return (
+    words.some((word) => GENERIC_WORDS.has(word)) &&
+    words.every((word, i) => GENERIC_WORDS.has(word) || (i > 0 && /^\d+$/.test(word)) || (arrow && DIRECTIONS.has(word)))
+  );
+}
+
+/** A file name left as the alt: with its type ("hero.png"), or as a screenshot tool or a design tool writes it */
+const FILE_NAME = [
+  /[\p{L}\p{N})\]_-]\.(?:png|jpe?g|webp|gif|svg|avif|bmp|tiff?|heic)$/iu,
+  /^(img|dsc|pic|photo|image|screenshot)[_-]?\d+/i,
+  /^_?(?:[a-z]{2,4})_\d{4,}$/i, // FLB_4394, _MG_0127
+  /^(?:screen ?shot|ekran (?:resmi|görüntüsü|alıntısı)|bildschirm\u00ad?foto)[\s_-]+\d/i,
+  /^adsız tasarım(?:[\s_-]*\(?\d+\)?)*$/i,
+];
+
+/** What a template prints where its text is missing: "[unpopulated]", "{{ image.alt }}", "%alt%" */
+const UNFILLED = /^(?:\[[\p{L}_.-]+\]|\{\{.*\}\}|\$\{.*\}|<%.*%>|%[a-z_.]+%)$/iu;
 
 /**
- * Maximum reasonable alt text length
+ * An identifier, as storage services name their files: one long run without a
+ * space that keeps changing between small letters, capitals and digits. Words
+ * joined by hyphens ("Galaxy-S27-Ultra-Kamera-4K") change now and then.
  */
-const MAX_ALT_LENGTH = 125;
+function isIdentifier(alt: string): boolean {
+  if (!/^[\w-]{20,}$/.test(alt)) return false;
+  const changes = alt.match(/[a-z](?=[A-Z\d])|[A-Z](?=\d)|\d(?=[A-Za-z])/g)?.length ?? 0;
+  return changes / alt.length >= 0.2;
+}
+
+const EMPTY_ALT_ADVICE = 'Write alt="" if it only decorates. If it is all a link or button holds, say what that does instead';
+
+/**
+ * One word this large a part of the alt is stuffing. A long description repeats
+ * "the" or a product name without being one.
+ */
+const STUFFED_SHARE = 1 / 3;
 
 /**
  * Rule: Check alt text quality
- * Warns if alt text is too short, too generic, or has issues
+ * Warns if alt text is generic, a file name, or stuffed with keywords.
+ *
+ * A short alt is often the right one ("Visa", "SMS", a brand of two letters),
+ * and a long one is images-alt-length's finding.
  */
 export const altQualityRule = defineRule({
   id: 'images-alt-quality',
@@ -67,6 +124,7 @@ export const altQualityRule = defineRule({
       src: string;
       alt: string;
       issue: string;
+      fix?: string;
     }> = [];
 
     for (const img of imagesWithAlt) {
@@ -77,42 +135,37 @@ export const altQualityRule = defineRule({
         continue;
       }
 
-      // Check for very short alt text
-      if (alt.length < MIN_ALT_LENGTH && alt !== '') {
-        issues.push({
-          src: img.src,
-          alt: img.alt,
-          issue: `Alt text too short (${alt.length} chars, minimum ${MIN_ALT_LENGTH})`,
-        });
+      // Punctuation alone ("-", ".", "...") describes nothing
+      if (alt !== '' && !/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(alt)) {
+        issues.push({ src: img.src, alt: img.alt, issue: 'Alt text has no words' });
         continue;
       }
 
-      // Check for excessively long alt text
-      if (alt.length > MAX_ALT_LENGTH) {
-        issues.push({
-          src: img.src,
-          alt: img.alt.substring(0, 50) + '...',
-          issue: `Alt text too long (${alt.length} chars, recommended max ${MAX_ALT_LENGTH})`,
-        });
+      // A bare number ("1", "#2", "03.") is a position in a list or a file
+      // name; "24/7" and "50%" say something
+      if (/^[\s#._()-]*\d+[\s._()-]*$/.test(alt)) {
+        issues.push({ src: img.src, alt: img.alt, issue: 'Alt text is only a number' });
         continue;
       }
 
       // Check for generic patterns
       const isGeneric = GENERIC_ALT_PATTERNS.some(
-        (pattern) => alt === pattern || alt.startsWith(pattern + ' ')
+        (pattern) => alt === pattern || new RegExp(`^${pattern.replace(/[.]/g, '\\.')} ?\\d+$`).test(alt)
       );
 
-      if (isGeneric) {
+      const words = wordsOf(alt);
+      if (isGeneric || isOnlyGeneric(words)) {
         issues.push({
           src: img.src,
           alt: img.alt,
           issue: 'Generic or non-descriptive alt text',
+          ...(words.some((word) => DECORATIVE.has(word)) && { fix: EMPTY_ALT_ADVICE }),
         });
         continue;
       }
 
       // Check for file name patterns (e.g., "IMG_1234.jpg", "DSC_0001")
-      if (/^(img|dsc|pic|photo|image|screenshot)[_-]?\d+/i.test(alt)) {
+      if (FILE_NAME.some((pattern) => pattern.test(alt))) {
         issues.push({
           src: img.src,
           alt: img.alt,
@@ -121,16 +174,21 @@ export const altQualityRule = defineRule({
         continue;
       }
 
+      if (UNFILLED.test(alt) || isIdentifier(img.alt.trim())) {
+        issues.push({ src: img.src, alt: img.alt, issue: UNFILLED.test(alt) ? 'Alt text is a template placeholder that was not filled in' : 'Alt text is a machine-made identifier' });
+        continue;
+      }
+
       // Check for keyword stuffing (repeated words)
-      const words = alt.split(/\s+/);
+      const written = alt.split(/\s+/);
       const wordCounts = new Map<string, number>();
-      for (const word of words) {
+      for (const word of written) {
         if (word.length > 2) {
           wordCounts.set(word, (wordCounts.get(word) || 0) + 1);
         }
       }
       const maxRepeat = Math.max(...Array.from(wordCounts.values()), 0);
-      if (maxRepeat > 3 && words.length > 5) {
+      if (maxRepeat > 3 && written.length > 5 && maxRepeat / written.length >= STUFFED_SHARE) {
         issues.push({
           src: img.src,
           alt: img.alt,
@@ -144,19 +202,20 @@ export const altQualityRule = defineRule({
 
       return warn(
         'images-alt-quality',
-        `Found ${issues.length} image(s) with low-quality alt text (${percentage}% of images with alt)`,
+        `Found ${counted(issues.length, 'image')} with low-quality alt text (${percentage}% of images with alt)`,
         {
           issueCount: issues.length,
           totalImagesWithAlt: imagesWithAlt.length,
-          issues: issues.slice(0, 10),
-          suggestion: 'Write descriptive alt text that explains the content and context of each image',
+          issues: listed(issues),
+          suggestion:
+            'Say what each image shows. One that only decorates, such as an arrow or an icon beside its own label, gets an empty alt (alt=""), not a description; if it is all a link or button holds, say what that does',
         }
       );
     }
 
     return pass(
       'images-alt-quality',
-      `All ${imagesWithAlt.length} image(s) have quality alt text`,
+      `${every(imagesWithAlt.length, 'image')} ${imagesWithAlt.length === 1 ? 'has' : 'have'} quality alt text`,
       { totalImagesWithAlt: imagesWithAlt.length }
     );
   },

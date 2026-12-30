@@ -131,6 +131,29 @@ Exit 1: core-canonical-present failed (fail_ci); score 89 passed fail-under 80
 What counts:
 
 - Only `fail` trips the gate. A `warn` from the same rule never does.
+- Newer advisory rules warn at most until they are scored, so their
+  verdict never trips a `fail_ci` gate: `social-tags-in-body`,
+  `perf-lcp-subparts`, `perf-cls-unsized-image`, `perf-download-weight`,
+  `perf-private-static-cache`, `perf-preconnect-unused`,
+  `schema-article-missing`, `url-parameter-order`,
+  `i18n-hreflang-region`, `crawl-hreflang-target-canonicalized`,
+  `crawl-sitemap-hreflang`, `core-preview-directives`,
+  `links-avoidable-redirect`, `links-malformed-href`,
+  `links-external-redirect`, `images-loaded-not-shown` and
+  `security-hsts-directives`. So do most of the rules that became advisory in
+  9.0, such as `core-title-length`, `core-description-length` and
+  `security-external-links`. The advisory
+  rules that can fail (`perf-js-file-size`, `perf-inline-css-size`,
+  `perf-unused-js`, `perf-unused-css`, `security-x-content-type-options`,
+  `security-x-frame-options`, `content-heading-hierarchy`,
+  `content-text-html-ratio`) still trip
+  a gate when they fail, though they move no score. Listed under
+  `fail_ci`, one still trips it when it could not take a reading, like any
+  gated rule (see below): the render-only ones on a run without `--render`,
+  or a render that did not report what the rule reads. The grouped axe
+  rules (`a11y-axe-*`) fail on their own serious violations as before; the
+  violations they also show for axe rules an HTML check covers only ever
+  warn.
 - Every page counts. In a crawl, a rule that fails on one page of fifty has
   failed, and the exit line says on how many pages.
 - A page where the rule had nothing to look at (for example, a page with no
@@ -142,7 +165,7 @@ What counts:
   ```
   $ seomator audit http://127.0.0.1:8080/ --no-save --format json -o r.json
   Report saved to: r.json
-  Exit 1: fail_ci rule cwv-lcp was not measured (Needs a browser render: rerun with --render); fix what stopped it or drop fail_ci; score 89 passed fail-under 70
+  Exit 1: fail_ci rule cwv-lcp was not measured (Needs a browser render: rerun with --render); fix what stopped it or drop fail_ci; a gate that was not measured fails unless [ci] unmeasured = "ignore"; score 89 passed fail-under 70
   ```
 
   Add `--render` (and install the browser, see [the example job](#example-github-actions)),
@@ -151,8 +174,76 @@ What counts:
   gated on a single-page run, it exits 1:
 
   ```
-  Exit 1: fail_ci rule content-duplicate-exact was not measured (Duplicate content detection needs other pages to compare against - run with --crawl); fix what stopped it or drop fail_ci; score 88 passed fail-under 70
+  Exit 1: fail_ci rule content-duplicate-exact was not measured (Duplicate content detection needs other pages to compare against - run with --crawl); fix what stopped it or drop fail_ci; a gate that was not measured fails unless [ci] unmeasured = "ignore"; score 88 passed fail-under 70
   ```
+
+  To let such a gate pass instead, choose it in `seomator.toml`:
+
+  ```toml
+  [ci]
+  unmeasured = "ignore"   # "fail" is the default
+  ```
+
+  The rule still fails the build on every run that can measure it, for example
+  a nightly one with `--render`. A run that cannot names it on stderr and in
+  `gate.skipped`:
+
+  ```
+  fail_ci rule perf-lcp-hints not evaluated: only a browser render can name the LCP element, and none measured it on this page: rerun with --render
+  ```
+
+  The cost is that a reading that failed for another reason, such as a browser
+  that crashed or a robots.txt that answered 503, passes too. The setting
+  covers rules: a `fail_ci` custom search that could not run still exits 1.
+
+- A reading the run did not ask for is not a failure to look. `perf-http2`
+  is judged only on a run with `--render`, where it reads the protocol the
+  site's own files arrived over; on a run without `--render` it is not measured
+  with reason `not-requested`. A gate on it passes, but never silently: the
+  rule is listed in `gate.skipped` and on stderr, before any `Exit 1:` line.
+
+  ```
+  $ seomator audit http://127.0.0.1:8080/ --no-save --format json -o r.json
+  Report saved to: r.json
+  fail_ci rule perf-http2 not evaluated: this run did not render; add --render
+  $ echo $?
+  0
+  ```
+
+  Add `--render` to evaluate it. If the render was asked for and failed, the
+  rule could not look, and the gate exits 1 as above. Before 9.0 this rule
+  read `alt-svc` on every run: it passed when the header was there and
+  warned when it was not, and `fail_ci` never fails on a warning, so a gate
+  on it passed then and passes now. `crawl-sitemap-non-200` is the
+  other rule that uses `not-requested`: on a crawl with
+  `--no-check-sitemap-urls` (or `check_sitemap_urls = false`) that reached
+  none of the sitemap's URLs, it had nothing it was asked to read.
+
+- `crawl-sitemap-non-200` also reads the status checks a crawl makes of
+  sitemap URLs it did not reach (up to 500 or `max_pages`). When the time
+  limit (`--max-duration`, `max_duration_s`, or the hour every dashboard
+  and MCP run has) stops those checks before the cap and none found a 4xx or
+  5xx, the rule is not measured with reason `could-not-verify`, and a gate on
+  it exits 1: a pass would speak for URLs nobody asked. An error a check did
+  find still fails the gate. Raise the time limit, or turn the checks off
+  with `--no-check-sitemap-urls` to gate on the crawled pages alone. When
+  `max_pages` is the limit, the URLs past it are counted in the coverage
+  line, not checked, and the gate reads what was checked.
+  `crawl-noindex-in-sitemap` reads the same checks for a noindex in the
+  `X-Robots-Tag` header and is not measured the same way when the time
+  limit cuts them, unless it already found a noindex page or URL.
+
+- A robots.txt that could not be read leaves four checks unable to look:
+  `crawl-sitemap-disallowed`, `crawl-canonical-to-disallowed`,
+  `crawl-hreflang-to-disallowed` and `crawl-hreflang-disallowed-target`
+  judge their targets against robots.txt, and when it answered with a 5xx,
+  kept answering 429, timed out or could not be reached, they are not
+  measured with reason `could-not-verify`. A gate on one of them exits 1
+  then, with the robots.txt URL and its status in the line. It is the site's
+  side and usually temporary: run again. The crawl itself carries on as if
+  robots.txt were absent, and the coverage line says so. On a `--staging`
+  run, and when every target is on another host, these checks are not
+  applicable and do not count against the gate.
 
 - A gated rule that the run would never execute is a config error, reported
   before the first request with exit 2. That covers a rule removed by
@@ -196,7 +287,7 @@ The console marks the re-ranked finding and lists the ignored one at the end:
 
 ```
   security-hsts HSTS Header (warning) [priority: low · seomator.toml]
-    ⚠ security-hsts: HSTS only applies to HTTPS URLs; site is currently served over HTTP
+    ⚠ security-hsts: HSTS max-age is 86400 seconds (recommended: 31536000 seconds / 1 year)
 ...
 Ignored by config (1): social-og-image
 ```
@@ -219,8 +310,10 @@ hides a finding from reports and still gates CI on it.
 ## Gate a crawl on coverage
 
 A crawl reports how many of the pages it attempted it could measure. Pages
-that stayed rate-limited, failed to load, or were left unfetched by
-`--max-duration` count against it. Without a gate, a crawl that measured less
+that stayed rate-limited, failed to load, redirected in a loop, or were left
+unfetched by `--max-duration` count against it: a loop is in `coverage.loops`
+and is never measured, so a site with redirect loops can fail
+`--min-coverage` until they are fixed. Without a gate, a crawl that measured less
 than 90% says so on stderr and exits 0:
 
 ```
@@ -251,7 +344,9 @@ Exit 1: measured 4 of 5 pages; min-coverage 90; score 89 passed fail-under 70
 
 - The percentage is rounded down: 4 of 5 is 80.
 - A single-page audit has no coverage, so `min_coverage` and `--min-coverage`
-  do nothing there. `analyze` does not read `min_coverage`.
+  do nothing there; the flag says so.
+- `analyze` reads both too, from the counts `crawl` stored. A crawl stored before
+  9.0 says how many pages failed, and not how many it never fetched.
 - `0`, the default, turns the gate off.
 - JSON says the same in `coverage` and `completionState`:
 
@@ -322,19 +417,18 @@ $ echo $?
   entry for an unknown rule id is an error there, and only a warning when a
   run starts.
 - A misspelt key inside a `[rules.override]` entry is an error
-  (`unknown override key "failci". Did you mean "fail_ci"?`). A misspelt key
-  anywhere else is kept and ignored without a word: `fail-under = 95` under
-  `[ci]` passes `config validate` and leaves the gate at 70.
-  `seomator config ci` prints the values in force:
+  (`unknown override key "failci". Did you mean "fail_ci"?`), and so is one
+  under `[ci]`:
 
   ```
-  $ seomator config ci
-  {
-    "fail_under": 70,
-    "min_coverage": 0,
-    "fail-under": 95
-  }
+  ✗ ci.fail-under: unknown key "fail-under". Did you mean "fail_under"? Valid keys: fail_under, min_coverage, unmeasured
   ```
+
+  Anywhere else it has no effect and does not stop the run: `config validate`
+  and every run warn about it on stderr, and the JSON report lists it in
+  `warnings`.
+- A file that is not valid TOML exits 2 with code `config-syntax` and the line
+  and column of the mistake.
 
 ## Read the verdict from JSON
 
@@ -355,6 +449,7 @@ $ jq .gate reports/seo.json
     }
   ],
   "unevaluated": [],
+  "skipped": [],
   "exitCode": 1,
   "reason": "core-canonical-present failed (fail_ci); score 89 passed fail-under 80"
 }
@@ -365,6 +460,7 @@ $ jq .gate reports/seo.json
 | `failUnder`, `score` | Always | The threshold in force and the overall score. |
 | `failedCiRules` | Always | `fail_ci` rules that failed, each with the pages it failed on. |
 | `unevaluated` | Always | `fail_ci` rules that could not be measured, each with the reason. |
+| `skipped` | Always | `fail_ci` rules that passed only because the run did not ask for their reading (reason `not-requested`), or that took no reading under `[ci] unmeasured = "ignore"`, each with the result's message. Empty on most runs. |
 | `coverage` | With a coverage gate on a crawl | `minCoverage`, `measured`, `attempted`, `percent`, `passed`. |
 | `failedCustomSearches` | When a `fail_ci` custom search failed | `name`, `failing`, `checked`, `stopped` for each. See [Custom checks](./custom-checks.md). |
 | `exitCode` | Always | `0` or `1`. |
@@ -472,8 +568,12 @@ seo:
 | Symptom | Fix |
 |---|---|
 | Exit 1 while the score passed | Read the `Exit 1:` line, or `gate.reason` in JSON. It names the rule, custom search or coverage gate that failed. |
-| `fail_ci rule <id> was not measured (Needs a browser render: rerun with --render)` | Add `--render` and install Chromium on the runner, or drop `fail_ci` for that rule. |
+| `fail_ci rule <id> was not measured (Needs a browser render: rerun with --render)` | Add `--render` and install Chromium on the runner, drop `fail_ci` for that rule, or set `[ci] unmeasured = "ignore"` to let every gate that took no reading pass. |
 | `fail_ci rule <id> was not measured (... run with --crawl)` | The rule compares pages. Add `--crawl`, or drop `fail_ci` for that rule. |
+| `fail_ci rule <id> was not measured (https://…/robots.txt returned HTTP 503 …)` | robots.txt failed on the site's side. Run again; if it keeps failing, fix robots.txt on the server, which also stops Google crawling the site while it lasts. |
+| Exit 2, `Could not connect to the proxy ...` | The runner sets `HTTPS_PROXY` or `HTTP_PROXY`, which audits follow since 9.0. Correct it, or name the site in `NO_PROXY`. See [Proxy](./configuration.md#proxy). |
+| Exit 2, `redirect-loop` or `too-many-redirects` | The start URL never reaches a page. Fix the redirect on the server, or audit the URL the page should land on. |
+| Exit 2, `credentials-in-url` | The URL has `user:password@` in it, which SEOmator does not send, so nothing was requested. Remove the credentials from the URL. |
 | Exit 2, `Invalid configuration ... so its gate can never run` | A `fail_ci` rule is removed by `[rules] enable`/`disable` or by `--categories`. Keep its category in the run, or drop the gate. |
 | Exit 2, `unknown rule id "..."` | The id in `[rules.override]` is not a rule. Use the id the "Did you mean" names, or `seomator explain --list`. |
 | `Exit 1: measured 4 of 5 pages; min-coverage 90` | The site rate-limited or dropped pages. Space requests out with the `crawler.per_host_delay_ms` value the warning suggests, lower `--concurrency`, or lower the gate. |
@@ -485,6 +585,8 @@ seo:
 - [Configuration](./configuration.md): `[ci]`, `[rules.override]` and every
   other key
 - [Custom checks](./custom-checks.md): your own searches, and gating CI on them
+- [Upgrading from 8.1 to 9.0](./upgrading-to-9.md): which gates change verdict, what
+  now needs `--render`, and taking a new baseline
 - [Upgrading to 8.0](./upgrading-to-8.md): what changed in exit codes and
   config checks
 - [Use SEOmator from an AI agent](./ai-agent-integration.md): `seomator compare

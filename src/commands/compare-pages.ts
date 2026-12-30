@@ -1,0 +1,239 @@
+/**
+ * The page-level half of `seomator compare` in a terminal: issues counted page
+ * by page, robots.txt and sitemaps, the pages that changed, and one page.
+ */
+import chalk from 'chalk';
+import { createTable } from './table.js';
+import { CHANGE_KINDS, ISSUE_CHANGES, SITE_FINDING_FATES, answerNow, issueCarried, issueChangeLabel, issueMoved, ownIssues, type ChangeKind, type FactChange, type PageChange, type PageComparison, type SiteFindingSide } from '../storage/audits-db/crawl-diff-model.js';
+import { sameWords } from '../rules/count.js';
+import type { CrawlChanges, StoredComparison } from '../dashboard/contract.js';
+
+const LISTED_ISSUES = 15;
+
+const count = (n: number) => n.toLocaleString('en-US');
+const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
+const cell = (n: number, paint: (text: string) => string = String) => (n === 0 ? chalk.dim('–') : paint(count(n)));
+const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
+/** URLs named under a site finding; `--json` has as many as the check kept */
+const LISTED_ITEMS = 5;
+
+/** What changed about the site itself, once each and not once per page */
+export function printSiteFindings({ siteFindings }: CrawlChanges): void {
+  if (siteFindings.length === 0) return;
+  const news = siteFindings.filter(({ change, differs }) => change !== 'stayed' || differs);
+  const same = siteFindings.filter((finding) => !news.includes(finding));
+  const severalHosts = new Set(siteFindings.flatMap(({ hosts }) => hosts)).size > 1;
+  console.log(chalk.bold(`  Site findings (${siteFindings.length})`) + chalk.dim(' about the sitemap, robots.txt and the like: listed once, and no page counts as changed for them'));
+  for (const { change, label } of SITE_FINDING_FATES) {
+    const paint = change === 'appeared' || change === 'worse' ? chalk.red : change === 'resolved' ? chalk.green : (text: string) => text;
+    for (const finding of news.filter((entry) => entry.change === change)) {
+      const { before, after } = finding;
+      const word = change === 'stayed' ? 'Still there, not the same' : label;
+      const statuses = `${before?.status ?? '–'} → ${after?.status ?? '–'}`;
+      console.log(`    ${paint(word)}: ${chalk.bold(finding.ruleId)}${finding.advisory ? chalk.dim(' (advisory)') : ''} ${chalk.dim(`${statuses}${severalHosts ? `, ${finding.hosts.join(', ')}` : ''}`)}`);
+      // What is there now, or for what is gone, what was
+      const said = (side: SiteFindingSide | null) => side !== null && (side.status === 'fail' || side.status === 'warn');
+      if (change === 'stayed' && !sameWords(before!.message, after!.message)) console.log(chalk.dim(`      before: ${before!.message}`));
+      const shown = said(after) ? after! : before!;
+      if (shown.message) console.log(`      ${said(after) ? '' : chalk.dim('before: ')}${shown.message}`);
+      if (!said(after) && after?.message) console.log(chalk.dim(`      now: ${after.message}`));
+      for (const { value, note } of shown.items.slice(0, LISTED_ITEMS)) console.log(`        ${value}${note ? chalk.dim(` ${note}`) : ''}`);
+      if (shown.items.length > LISTED_ITEMS) console.log(chalk.dim(`        …and ${shown.items.length - LISTED_ITEMS} more: --json lists them`));
+    }
+  }
+  if (same.length > 0) console.log(chalk.dim(`    Still there: ${same.map(({ ruleId }) => ruleId).join(', ')}`));
+  console.log();
+}
+
+export function printIssues(changes: CrawlChanges): void {
+  // A single page says all of this in the lists above
+  if (changes.pages.before <= 1 && changes.pages.after <= 1) return;
+  const issues = ownIssues(changes.issues);
+  const moved = issues.filter(issueMoved);
+  const carried = issues.filter(issueCarried).length;
+  if (moved.length + carried === 0) return;
+  console.log(chalk.bold(`  Issues, page by page (${moved.length})`));
+  const table = createTable({
+    head: ['Rule', 'Pages', 'Appeared', 'New/redirects/errors*', 'Resolved', 'Gone/not crawled*', 'Unmeasured'],
+    colAligns: ['left', 'right', 'right', 'right', 'right', 'right', 'right'],
+    style: { head: ['dim'] },
+  });
+  for (const rule of moved.slice(0, LISTED_ISSUES)) {
+    table.push([
+      `${rule.ruleId}${rule.advisory ? chalk.dim(' (advisory)') : ''}`,
+      `${count(rule.before)} → ${count(rule.after)}`,
+      cell(rule.appeared, chalk.red),
+      cell(rule.onNewPages + rule.onBrokenPages, chalk.red),
+      cell(rule.resolved, chalk.green),
+      cell(rule.onGonePages + rule.onErrorPages + rule.onUnseenPages),
+      cell(rule.notMeasuredNow + rule.newlyMeasured),
+    ]);
+  }
+  if (moved.length > 0) console.log(table.toString());
+  if (moved.length > LISTED_ISSUES) console.log(chalk.dim(`  …and ${moved.length - LISTED_ISSUES} more: --json lists them all`));
+  if (carried > 0) console.log(chalk.dim(`  ${moved.length > 0 ? '…and ' : ''}${plural(carried, 'rule')} moved only because pages with the issue are new, gone, not crawled this time, or were an error or a redirect before`));
+  console.log(chalk.dim('  * New/redirects/errors: a new URL, or a page whose address now redirects or answers an error. Gone/not crawled: not fixes, and neither is an issue read from an error page that works now.'));
+  console.log();
+}
+
+export function printSite({ site: { robots, sitemap }, pageFacts }: CrawlChanges): void {
+  if (!pageFacts) return;
+  if (robots.state === 'not-compared') {
+    if (sitemap.state === 'not-compared') return;
+    console.log(chalk.dim(`  robots.txt not compared: ${robots.why}`));
+    console.log();
+  } else if (robots.state !== 'same' && robots.state !== 'absent') {
+    const what = { changed: 'changed', added: 'added', removed: 'removed' }[robots.state];
+    console.log(chalk.bold(`  robots.txt ${what}`) + chalk.dim(` +${robots.linesAdded} −${robots.linesRemoved}${robots.why ? `, ${robots.why}` : ''}`));
+    // Added and removed are not good and bad, so neither is green or red
+    for (const line of robots.lines.slice(0, 40)) {
+      if (line.kind === 'skipped') console.log(chalk.dim(`      … ${plural(Number(line.text), 'unchanged line')}`));
+      else if (line.kind === 'same') console.log(chalk.dim(`      ${line.text}`));
+      else console.log(`    ${line.kind === 'added' ? '+' : '−'} ${line.text}`);
+    }
+    if (robots.lines.length > 40) console.log(chalk.dim('      … --json has the rest'));
+    console.log();
+  }
+  const { added, removed } = sitemap;
+  if (added.total + removed.total === 0) return;
+  console.log(chalk.bold('  Sitemap') + chalk.dim(` ${count(sitemap.before!)} → ${plural(sitemap.after!, 'URL')}`));
+  for (const [sign, list, word] of [['+', added, 'added'], ['−', removed, 'removed']] as const) {
+    if (list.total === 0) continue;
+    for (const url of list.urls.slice(0, 5)) console.log(`    ${sign} ${url}`);
+    if (list.total > 5) console.log(chalk.dim(`      …and ${count(list.total - 5)} more ${word}`));
+    if (list.uncertain) console.log(chalk.dim(`      ${list.uncertain}`));
+  }
+  console.log();
+}
+
+const show = (value: string | number | null, max = 70): string => (value === null ? 'none' : typeof value === 'number' ? count(value) : `"${clip(value, max)}"`);
+/** A value as it is on the page; codes and yes/no are not quoted */
+function factValue(change: FactChange, side: 'before' | 'after', max?: number): string {
+  const value = change[side];
+  const plain = ['status', 'finalStatus', 'answer', 'indexability', 'sitemap'].includes(change.fact);
+  const reason = side === 'before' ? change.beforeReason : change.afterReason;
+  return `${plain && value !== null ? value : show(value, max)}${reason ? ` (${clip(reason, 90)})` : ''}`;
+}
+
+const labelOf = (kind: ChangeKind) => CHANGE_KINDS.find((k) => k.kind === kind)!.label;
+const words = (change: string) => (change === 'broken-page' ? 'on what it answers now' : ISSUE_CHANGES.find((c) => c.change === change)!.label.toLowerCase());
+
+/** A redirect is not a failure, so only an error is red */
+function gonePlace(page: PageChange | PageComparison): string {
+  const now = answerNow(page);
+  const text = now ? `now ${now}` : 'no longer a page';
+  return now?.startsWith('redirects') ? chalk.yellow(text) : chalk.red(text);
+}
+
+function printChangedPage(page: PageChange, rule?: string): void {
+  const place =
+    page.presence === 'new'
+      ? ` ${chalk.dim(`new URL, ${page.statusAfter ?? 'no answer'}`)}`
+      : page.presence === 'not-requested'
+        ? ` ${chalk.dim('not crawled this time')}`
+        : page.kinds.includes('gone')
+          ? ` ${gonePlace(page)}`
+          : page.kinds.includes('not-seen')
+            ? ` ${chalk.dim('no answer this time')}`
+            : '';
+  console.log(`    ${chalk.bold(page.url)}${place}`);
+  for (const fact of page.facts) {
+    console.log(`      ${fact.label}: ${chalk.dim(factValue(fact, 'before'))} → ${factValue(fact, 'after')}`);
+  }
+  if (page.kinds.includes('content') && !page.facts.some((fact) => fact.fact === 'words')) console.log('      Main content edited');
+  if (page.metrics.length > 0) {
+    console.log(`      ${page.metrics.slice(0, 6).map((m) => `${m.label}: ${number(m.before)} → ${number(m.after)}`).join('; ')}${page.metrics.length > 6 ? '; …' : ''}`);
+  }
+  for (const [change, paint] of [['appeared', chalk.red], ['broken-page', (text: string) => text], ['worse', chalk.red], ['resolved', chalk.green]] as const) {
+    const rules = page.issues.filter((issue) => issue.change === change && (!issue.site || issue.ruleId === rule)).map((issue) => issue.ruleId);
+    if (rules.length > 0) console.log(`      ${paint(words(change))}: ${rules.slice(0, 6).join(', ')}${rules.length > 6 ? ` and ${rules.length - 6} more` : ''}`);
+  }
+}
+
+const number = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 3 });
+
+export function printPages(changes: CrawlChanges, listed: { total: number; pages: PageChange[] }, filters: { kinds?: ChangeKind[]; ruleId?: string }): void {
+  const { pages } = changes;
+  const kinds = CHANGE_KINDS.filter(({ kind }) => pages.kinds[kind] > 0);
+  if (kinds.length === 0 && !filters.kinds && !filters.ruleId) {
+    // A single page with nothing to report: "No rules changed status" said it
+    if (pages.before <= 1 && pages.after <= 1) return;
+    console.log(chalk.dim(changes.pageFacts ? `  No page changed (${plural(pages.both, 'page')} in both audits).` : '  No page gained or lost an issue.'));
+    console.log();
+    return;
+  }
+  console.log(chalk.bold(`  Pages that changed (${count(pages.changed)})`) + chalk.dim(` ${count(pages.before)} URLs before, ${count(pages.after)} after, ${count(pages.both)} in both`));
+  console.log(chalk.dim(`    ${kinds.map(({ kind }) => `${labelOf(kind)} ${count(pages.kinds[kind])}`).join(' · ')}`));
+  console.log();
+  for (const page of listed.pages) printChangedPage(page, filters.ruleId);
+  const left = listed.total - listed.pages.length;
+  if (left > 0) console.log(chalk.dim(`    …and ${count(left)} more: --limit ${listed.total}, --changed <kind> or --json`));
+  if (listed.total === 0) console.log(chalk.dim('    None with this filter.'));
+  if (listed.pages.length > 0) console.log(chalk.dim('\n  One page in full: seomator compare <domain> --page <url>'));
+  console.log();
+}
+
+/** Every difference on one page, and what stayed the same */
+export function printPage(page: PageComparison, comparison: Pick<StoredComparison, 'current' | 'previous'>): void {
+  console.log();
+  console.log(chalk.bold(page.url));
+  console.log(chalk.dim(`  ${comparison.previous.auditId} → ${comparison.current.auditId}`));
+  if (page.presence !== 'both') {
+    console.log(page.presence === 'new' ? '  New: the earlier audit did not request it' : '  Not crawled this time, which does not say that it is gone');
+  } else if (page.kinds.includes('gone')) console.log(`  ${gonePlace(page)}`);
+  console.log();
+
+  const changed = page.facts.filter((fact) => fact.state === 'changed');
+  const same = page.facts.filter((fact) => fact.state === 'same');
+  const skipped = page.facts.filter((fact) => fact.state === 'not-compared');
+  for (const fact of changed) {
+    console.log(`  ${chalk.bold(fact.label)}`);
+    console.log(`    ${chalk.dim('before')}  ${factValue(fact, 'before', 300)}`);
+    console.log(`    ${chalk.dim('after')}   ${factValue(fact, 'after', 300)}`);
+  }
+  if (page.contentEdited) console.log(`  ${chalk.bold('Main content')} edited`);
+  if (same.length > 0) console.log(chalk.dim(`  Same in both: ${same.map((fact) => fact.label).join(', ')}`));
+  for (const why of new Set(skipped.map((fact) => fact.why))) {
+    console.log(chalk.dim(`  Not compared: ${skipped.filter((fact) => fact.why === why).map((fact) => fact.label).join(', ')} (${why})`));
+  }
+  if (page.facts.length > 0) console.log();
+
+  const moved = page.metrics.filter((metric) => metric.state === 'changed' || metric.state === 'moved');
+  if (moved.length > 0) {
+    console.log(chalk.bold('  Numbers'));
+    for (const metric of [...moved].sort((a, b) => Number(a.state === 'moved') - Number(b.state === 'moved'))) {
+      const line = `    ${metric.label}: ${number(metric.before!)} → ${number(metric.after!)} ${metric.unit === 'count' ? '' : metric.unit}`.trimEnd();
+      console.log(metric.state === 'changed' ? line : chalk.dim(`${line} (${metric.why})`));
+    }
+  }
+  const unmeasured = page.metrics.filter((metric) => metric.state === 'not-measured');
+  for (const why of new Set(unmeasured.map((metric) => metric.why))) {
+    console.log(chalk.dim(`    ${why}: ${unmeasured.filter((metric) => metric.why === why).map((metric) => metric.label).join(', ')}`));
+  }
+  if (moved.length + unmeasured.length > 0) console.log();
+
+  const own = ownIssues(page.issues);
+  if (own.length === 0) console.log(chalk.dim('  No issue on this page in either audit.'));
+  for (const { change } of ISSUE_CHANGES) {
+    const issues = own.filter((issue) => issue.change === change);
+    if (issues.length === 0) continue;
+    const paint = change === 'resolved' ? chalk.green : ['appeared', 'new-page', 'broken-page', 'worse'].includes(change) ? chalk.red : (text: string) => text;
+    console.log(paint(chalk.bold(`  ${issueChangeLabel(change, page)} (${issues.length})`)));
+    if (change === 'stayed') {
+      console.log(chalk.dim(`    ${issues.map((issue) => issue.ruleId).join(', ')}`));
+      continue;
+    }
+    for (const issue of issues) {
+      console.log(`    ${chalk.bold(issue.ruleId)} ${chalk.dim(`${issue.before ?? '–'} → ${issue.after ?? (change === 'resolved' ? 'pass' : '–')}`)}`);
+      const message = issue.afterMessage ?? issue.beforeMessage;
+      if (message) console.log(`      ${chalk.dim(clip(message, 160))}`);
+    }
+  }
+  const site = page.issues.filter((issue) => issue.site);
+  if (site.length > 0) {
+    // On this page as on every other; what they say is in the comparison of the site
+    console.log(chalk.dim(`  About the site, not a change of this page: ${site.map(({ ruleId, change }) => `${ruleId} (${words(change)})`).join(', ')}`));
+  }
+  console.log();
+}

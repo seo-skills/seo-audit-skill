@@ -1,10 +1,12 @@
+import { isNoindex } from '../../pages/indexability.js';
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, fail } from '../define-rule.js';
+import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { isCanonicalTag, withHeadBreakNote } from '../htmlval/head-source.js';
 
 /**
  * Rule: Check that a <link rel="canonical"> tag exists in the document
  */
-export const canonicalPresentRule = defineRule({
+const check = defineRule({
   id: 'core-canonical-present',
   name: 'Canonical URL Present',
   description: 'Checks that a <link rel="canonical"> tag exists in the document',
@@ -18,6 +20,11 @@ export const canonicalPresentRule = defineRule({
   run: async (context: AuditContext) => {
     const { $ } = context;
     const canonicalElement = $('link[rel="canonical"]');
+
+    // A page kept out of the index has no version to name as the main one
+    if (canonicalElement.length === 0 && isNoindex(context)) {
+      return notMeasured('core-canonical-present', 'The page is noindex, so it needs no canonical', { found: false }, 'not-applicable');
+    }
 
     if (canonicalElement.length === 0) {
       return fail(
@@ -44,3 +51,6 @@ export const canonicalPresentRule = defineRule({
     );
   },
 });
+
+/** A note when the tag is written after something that closed <head> early */
+export const canonicalPresentRule = withHeadBreakNote(check, isCanonicalTag, 'canonical tag');

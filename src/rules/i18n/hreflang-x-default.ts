@@ -1,5 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass } from '../define-rule.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
+import { agree, counted } from '../count.js';
 
 export const hreflangXDefaultRule = defineRule({
   id: 'i18n-hreflang-x-default',
@@ -8,8 +10,11 @@ export const hreflangXDefaultRule = defineRule({
     'Reports when an hreflang language annotation targets the same URL as x-default',
   category: 'i18n',
   weight: 1,
+  // It never warns: scored, it would only add points
+  advisory: true,
+  informational: true,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
 
     const hreflangElements = $('link[rel="alternate"][hreflang]');
     if (hreflangElements.length === 0) {
@@ -20,7 +25,7 @@ export const hreflangXDefaultRule = defineRule({
 
     const normalize = (href: string): string => {
       try {
-        return new URL(href, url).href;
+        return new URL(href, baseUrlOf(context)).href;
       } catch {
         return href;
       }
@@ -60,7 +65,7 @@ export const hreflangXDefaultRule = defineRule({
     if (overlapping.length > 0) {
       return pass(
         'i18n-hreflang-x-default',
-        `${overlapping.length} hreflang annotation(s) also target the x-default URL`,
+        `${counted(overlapping.length, 'hreflang annotation')} also ${agree(overlapping.length, 'targets', 'target')} the x-default URL`,
         {
           count: hreflangElements.length,
           hasXDefault: true,

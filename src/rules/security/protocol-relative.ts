@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { counted } from '../count.js';
 
 interface ProtocolRelativeItem {
   /** HTML tag name */
@@ -27,6 +28,12 @@ const RESOURCE_SELECTORS = [
   { selector: 'object[data^="//"]', attribute: 'data' },
 ] as const;
 
+/** `dns-prefetch` and `preconnect` alone: they name a host, not a file */
+function isConnectionHint(rel: string | undefined): boolean {
+  const words = (rel ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+  return words.length > 0 && words.every((word) => word === 'dns-prefetch' || word === 'preconnect');
+}
+
 /**
  * Rule: Protocol-Relative URLs in Resources
  *
@@ -52,6 +59,8 @@ export const protocolRelativeRule = defineRule({
       $(selector).each((_, el) => {
         const tag = el.tagName?.toLowerCase() || 'unknown';
         const value = $(el).attr(attribute) || '';
+        // A connection hint loads nothing, and the page's own scheme is the right one for it
+        if (tag === 'link' && isConnectionHint($(el).attr('rel'))) return;
 
         if (attribute === 'srcset') {
           // Parse srcset for protocol-relative URLs
@@ -87,7 +96,7 @@ export const protocolRelativeRule = defineRule({
 
     return warn(
       'security-protocol-relative',
-      `Found ${found.length} protocol-relative URL(s) in resources; use explicit https:// instead`,
+      `Found ${counted(found.length, 'protocol-relative URL')} in resources; use explicit https:// instead`,
       {
         count: found.length,
         byTag,

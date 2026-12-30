@@ -8,16 +8,21 @@
  */
 
 import { getVersion } from '../version.js';
-import { classifyError } from '../errors.js';
+import { domainOf } from '../storage/domain.js';
+import { getCategoryIds } from '../categories/index.js';
+import { hostPatternProblem } from '../crawler/scope.js';
+import { classifyError } from '../shared/classify-error.js';
 import { ApiError, notFound } from './errors.js';
 import { HANDLED, Responded, readJsonBody, type RequestContext, type Route } from './server.js';
-import { RUN_LIMITS, type AuditRunArgs, type AuditSession } from './audit-session.js';
+import { RUN_LIMITS, unknownCategories, unknownCategoriesMessage, type AuditRunArgs, type AuditSession } from './audit-session.js';
+import { auditIdParam } from './api.js';
 import { aggregateResult } from './aggregate.js';
 import type { AuditMetaDto } from './contract.js';
 import type { EventHub } from './events.js';
 import {
   renderHtmlReport,
   renderMarkdownReport,
+  jsonBytes,
   renderLlmReport,
 } from '../reporters/index.js';
 
@@ -36,6 +41,13 @@ const ALLOWED_OPTIONS = new Set([
   'refresh',
   'ignoreCrawlDelay',
   'maxDuration',
+  'checkSitemapUrls',
+  'crawlSitemapUrls',
+  'includeSubdomains',
+  'hosts',
+  'excludeHosts',
+  'maxPagesPerHost',
+  'phoneLayout',
 ]);
 
 const NUMERIC_OPTIONS = {
@@ -43,12 +55,26 @@ const NUMERIC_OPTIONS = {
   concurrency: RUN_LIMITS.concurrency,
   timeout: RUN_LIMITS.timeout,
   maxDuration: RUN_LIMITS.maxDuration,
+  maxPagesPerHost: RUN_LIMITS.maxPagesPerHost,
 } as const;
 
-const BOOLEAN_OPTIONS = ['crawl', 'measureCwv', 'mobile', 'simulateInteraction', 'save', 'staging', 'refresh', 'ignoreCrawlDelay'] as const;
+const BOOLEAN_OPTIONS = [
+  'crawl',
+  'measureCwv',
+  'mobile',
+  'simulateInteraction',
+  'save',
+  'staging',
+  'refresh',
+  'ignoreCrawlDelay',
+  'checkSitemapUrls',
+  'crawlSitemapUrls',
+  'includeSubdomains',
+  'phoneLayout',
+] as const;
 
-function invalidOption(option: string, allowed: unknown, received: unknown): ApiError {
-  return new ApiError(400, 'invalid-option', `"${option}" is not valid.`, {
+function invalidOption(option: string, allowed: unknown, received: unknown, message = `"${option}" is not valid.`): ApiError {
+  return new ApiError(400, 'invalid-option', message, {
     details: { option, allowed, received },
   });
 }
@@ -107,7 +133,24 @@ export function parseRunArgs(body: Record<string, unknown>): AuditRunArgs {
     if (!Array.isArray(categories) || categories.some((c) => typeof c !== 'string')) {
       throw invalidOption('categories', 'an array of category ids', categories);
     }
+    const unknown = unknownCategories(categories as string[]);
+    if (unknown.length > 0) throw invalidOption('categories', getCategoryIds(), categories, unknownCategoriesMessage(unknown));
     args.categories = categories as string[];
+  }
+
+  for (const key of ['hosts', 'excludeHosts'] as const) {
+    const value = rawOptions[key];
+    if (value === undefined) continue;
+    const allowed = 'up to 100 hostnames, such as support.example.com or *.example.com';
+    if (!Array.isArray(value) || value.length > 100 || value.some((h) => typeof h !== 'string')) {
+      throw invalidOption(key, allowed, value);
+    }
+    // Which entry and why: a form shows the message, not the details
+    for (const host of value as string[]) {
+      const problem = hostPatternProblem(host);
+      if (problem !== null) throw invalidOption(key, allowed, value, `${key}: "${host}" ${problem}`);
+    }
+    args[key] = value as string[];
   }
 
   return args;
@@ -123,17 +166,10 @@ function unsavedMeta(session: AuditSession, runId: string): AuditMetaDto {
   const state = session.getState();
   const outcome = session.getResult(runId);
   const url = outcome?.result.url ?? state.url ?? '';
-  let domain = url;
-  try {
-    domain = new URL(url).hostname;
-  } catch {
-    // A URL that will not parse cannot have been audited; leave it as-is.
-  }
-
   return {
     id: 0,
     auditId: runId,
-    domain,
+    domain: domainOf(url),
     projectName: null,
     startUrl: url,
     overallScore: outcome?.result.overallScore ?? 0,
@@ -157,9 +193,24 @@ function unsavedMeta(session: AuditSession, runId: string): AuditMetaDto {
           simulateInteraction: state.args.simulateInteraction,
           categories: state.args.categories,
           timeout: state.args.timeout,
+          ...(state.args.includeSubdomains && { includeSubdomains: true }),
+          ...(state.args.hosts && { hosts: state.args.hosts }),
+          ...(state.args.excludeHosts && { excludeHosts: state.args.excludeHosts }),
+          ...(state.args.maxPagesPerHost && { maxPagesPerHost: state.args.maxPagesPerHost }),
+          ...(state.args.phoneLayout && { phoneLayout: true }),
+          ...(state.args.config && { config: state.args.config }),
         }
       : null,
   };
+}
+
+function runInProgress(session: AuditSession): ApiError {
+  const current = session.getState();
+  return new ApiError(409, 'run-in-progress', 'An audit is already running.', {
+    hint: 'Cancel it with DELETE /api/runs/current, or wait for it to finish.',
+    details: { currentRun: { runId: current.runId, url: current.url, phase: current.phase } },
+    headers: { Location: '/api/runs/current' },
+  });
 }
 
 export function createRunRoutes(deps: RunApiDependencies): Route[] {
@@ -185,12 +236,7 @@ export function createRunRoutes(deps: RunApiDependencies): Route[] {
           void state;
         } catch (error) {
           if (session.isRunning()) {
-            const current = session.getState();
-            throw new ApiError(409, 'run-in-progress', 'An audit is already running.', {
-              hint: 'Cancel it with DELETE /api/runs/current, or wait for it to finish.',
-              details: { currentRun: { runId: current.runId, url: current.url, phase: current.phase } },
-              headers: { Location: '/api/runs/current' },
-            });
+            throw runInProgress(session);
           }
           // A rejected request, not a busy server.
           const audited = classifyError(error);
@@ -205,6 +251,25 @@ export function createRunRoutes(deps: RunApiDependencies): Route[] {
           { runId: started.runId, run: started },
           { Location: '/api/runs/current' }
         );
+      },
+    },
+    {
+      method: 'POST',
+      path: '/api/audits/:id/resume',
+      purpose: 'Continue an interrupted crawl with its own settings; 409 when a run is in progress or it cannot be continued',
+      handler: (context: RequestContext) => {
+        const id = auditIdParam(context);
+        if (session.isRunning()) throw runInProgress(session);
+        try {
+          session.resume(id).catch(() => {
+            // In the run state, as for a run started above
+          });
+        } catch (error) {
+          const audited = classifyError(error);
+          throw new ApiError(409, 'not-resumable', audited.message, { ...(audited.hint && { hint: audited.hint }) });
+        }
+        const started = session.getState();
+        return new Responded(202, { runId: started.runId, run: started }, { Location: '/api/runs/current' });
       },
     },
     {
@@ -255,7 +320,7 @@ export function createRunRoutes(deps: RunApiDependencies): Route[] {
         if (!outcome) throw notFound(`The result of run ${runId}`);
 
         const format = context.query.get('format') ?? 'html';
-        const formats = ['html', 'markdown', 'json', 'llm'];
+        const formats = ['html', 'markdown', 'json', 'json-full', 'llm'];
         if (!formats.includes(format)) throw invalidOption('format', formats, format);
 
         const body =
@@ -265,9 +330,10 @@ export function createRunRoutes(deps: RunApiDependencies): Route[] {
               ? renderMarkdownReport(outcome.result)
               : format === 'llm'
                 ? renderLlmReport(outcome.result)
-                : JSON.stringify(outcome.result, null, 2);
+                : // A run still in memory has every finding in its result
+                  jsonBytes(outcome.result);
 
-        const extension = format === 'markdown' ? 'md' : format === 'llm' ? 'txt' : format;
+        const extension = format === 'markdown' ? 'md' : format === 'llm' ? 'txt' : format === 'json-full' ? 'json' : format;
         context.res.writeHead(200, {
           'Content-Type': 'application/octet-stream',
           'Content-Length': String(Buffer.byteLength(body)),

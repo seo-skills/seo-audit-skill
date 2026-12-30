@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { orphanPagesRule } from './orphan-pages.js';
 import { depthRule } from './depth.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import type { AuditContext, SiteContext } from '../../types.js';
 
 /**
@@ -84,9 +84,10 @@ describe('orphanPagesRule', () => {
     expect(result.details?.inboundLinkCount).toBe(1);
   });
 
-  it('warns when a page hangs off a single inbound link', async () => {
+  it('passes a page with one linking page: links-weak-inbound owns that warning', async () => {
     const result = await orphanPagesRule.run(pageIn(DEEP));
-    expect(result.status).toBe('warn');
+    expect(result.status).toBe('pass');
+    expect(result.message).toContain('links-weak-inbound');
   });
 
   it('does not call the entry URL an orphan', async () => {
@@ -135,5 +136,31 @@ describe('depthRule', () => {
   it('fails a badly buried page', async () => {
     const s = makeSite(HOME, [[HOME, DEEP]], { [HOME]: 0, [DEEP]: 7 });
     expect((await depthRule.run(pageIn(DEEP, s))).status).toBe('fail');
+  });
+
+  describe('in a crawl of several hosts', () => {
+    const HELP = 'https://help.example.com/';
+    const GUIDE = 'https://help.example.com/guide';
+    const s = makeSite(HOME, [[ABOUT, HELP], [HELP, GUIDE]], { [HOME]: 0, [ABOUT]: 5, [HELP]: 6, [GUIDE]: 7 });
+
+    it("judges a page from its own host's home page, and keeps the depth from the start", async () => {
+      const result = await depthRule.run(pageIn(GUIDE, s));
+      expect(result).toMatchObject({ status: 'pass', message: 'Page is 1 click from the home page of help.example.com' });
+      expect(result.details).toMatchObject({ depth: 7, depthOnHost: 1 });
+      expect((await depthRule.run(pageIn(HELP, s))).status).toBe('pass');
+    });
+
+    it("still warns about a page far from its host's home page", async () => {
+      const far = [1, 2, 3, 4].map((n) => `https://help.example.com/${n}`);
+      const edges = far.map((to, i): [string, string] => [far[i - 1] ?? HELP, to]);
+      const deep = makeSite(HOME, [[HOME, HELP], ...edges], { [HOME]: 0, [HELP]: 6, [far[0]!]: 7, [far[1]!]: 8, [far[2]!]: 9, [far[3]!]: 10 });
+      const result = await depthRule.run(pageIn(far[3]!, deep));
+      expect(result).toMatchObject({ status: 'warn' });
+      expect(result.message).toContain('4 clicks from the home page of help.example.com');
+    });
+
+    it("does not shorten the way on the start page's own host", async () => {
+      expect((await depthRule.run(pageIn(ABOUT, s))).status).toBe('warn');
+    });
   });
 });

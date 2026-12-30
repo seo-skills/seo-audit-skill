@@ -1,11 +1,18 @@
+import type { Element } from 'domhandler';
 import type { AuditContext, RuleResult } from '../../types.js';
-import { defineRule } from '../define-rule.js';
+import { defineRule, notMeasured } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isArticlePage, isDocumentationUrl, isHomepageUrl } from '../content/page-kind.js';
+import { extractJsonLdScripts, extractTypedItems } from '../schema/utils.js';
+import { inMainContent, isLinkIndex } from '../content/utils/text-extractor.js';
+import { counted } from '../count.js';
 
 /**
  * Authoritative domain patterns
  */
 const AUTHORITATIVE_DOMAINS = {
   government: [
+    /(?:^|\.)europa\.eu$/i, // The institutions of the European Union
     /\.gov$/i,
     /\.gov\.[a-z]{2}$/i, // e.g., .gov.uk
     /\.mil$/i,
@@ -16,8 +23,10 @@ const AUTHORITATIVE_DOMAINS = {
     /\.ac\.[a-z]{2}$/i, // e.g., .ac.uk
   ],
   organizations: [
-    /\.org$/i,
+    // Anyone can register a .org: these set standards or are encyclopaedias
+    /(?:^|\.)(?:w3|whatwg|ietf|rfc-editor|iso|ieee|unicode|wikipedia|wikidata|un|worldbank|oecd|amnesty|icrc)\.org$/i,
     /who\.int$/i,
+    /(?:^|\.)wipo\.int$/i,
     /cdc\.gov$/i,
     /nih\.gov$/i,
     /fda\.gov$/i,
@@ -37,6 +46,8 @@ const AUTHORITATIVE_DOMAINS = {
     /researchgate\.net/i,
     /arxiv\.org/i,
     /doi\.org/i,
+    // Peer-reviewed journals of medicine
+    /(?:^|\.)(?:jamanetwork|nejm|bmj|thelancet)\.(?:com|org)$/i,
   ],
   news: [
     /reuters\.com$/i,
@@ -72,8 +83,22 @@ const CITATION_SELECTORS = [
  * Quality content often cites authoritative sources to back up claims.
  * This is especially important for YMYL content.
  */
-/** Site chrome: links here are navigation, not citations */
-const CHROME = 'nav, header, footer, aside, [role="navigation"], [role="banner"], [role="contentinfo"]';
+/**
+ * A button that posts the page to a network, hands it to a chat assistant as a
+ * question, or adds the site to the reader's preferred sources leads to no source
+ */
+const SHARES = new RegExp(
+  [
+    /\/sharer|\/intent\/|\/share(?:article|-?offsite)?(?:[/?]|$)|\/submit\?|\/pin\/create|whatsapp\.com\/send|\/share\/url/.source,
+    /\/\/wa\.me\/\?(?:.*&)?text=/.source,
+    /\/\/(?:www\.)?google\.com\/preferences\/source/.source,
+    // The question asked of an assistant; `udm=50` is the search engine's own
+    /\/\/(?:chat\.openai\.com|(?:www\.)?(?:chatgpt\.com|perplexity\.ai|claude\.ai|grok\.com))\/[^?]*\?(?:.*&)?q=/.source,
+    /\/\/(?:x|twitter)\.com\/i\/grok\?/.source,
+    /\/\/(?:www\.)?google\.com\/search\?(?:.*&)?udm=50(?:&|$)/.source,
+  ].join('|'),
+  'i'
+);
 
 /**
  * The registrable part of a hostname, approximately: the last two labels, or
@@ -97,9 +122,16 @@ export const citationsRule = defineRule({
   weight: 6,
 
   run(context: AuditContext): RuleResult {
-    const { $, url } = context;
-    const currentDomain = new URL(url).hostname;
+    const { $ } = context;
+    // The site is the host that served the page, after redirects
+    const currentDomain = new URL(finalUrlOf(context)).hostname;
     const currentSite = siteOf(currentDomain);
+
+    const isOwn = (domain: string): boolean => siteOf(domain) === currentSite;
+    /** Linked .org sites: what they are the address does not tell */
+    const otherOrg = new Set<string>();
+    /** Linked documentation: the first source on the product it is of, and no authority on another subject */
+    const documentation = new Set<string>();
 
     const citations: Array<{
       href: string;
@@ -111,7 +143,7 @@ export const citationsRule = defineRule({
     // Check external links. Citations live in the content: links in the
     // navigation, header, footer or sidebar are site chrome, not sources.
     $('a[href^="http"]').each((_, el) => {
-      if ($(el).closest(CHROME).length > 0) return;
+      if (!inMainContent($, el)) return;
       const href = $(el).attr('href') || '';
       const rel = $(el).attr('rel') || '';
 
@@ -121,9 +153,9 @@ export const citationsRule = defineRule({
 
         // Skip the publisher's own sites (developer.mozilla.org citing
         // www.mozilla.org is not an outside source)
-        if (siteOf(domain) === currentSite) {
-          return;
-        }
+        if (isOwn(domain)) return;
+        if (/\.org$/i.test(domain)) otherOrg.add(domain);
+        else if (isDocumentationUrl(href)) documentation.add(domain);
 
         // Check if it's an authoritative domain
         for (const [type, patterns] of Object.entries(AUTHORITATIVE_DOMAINS)) {
@@ -145,8 +177,10 @@ export const citationsRule = defineRule({
       }
     });
 
-    // Check for citation markup
-    let hasCitationMarkup = false;
+    // Check for citation markup, in the page or in its JSON-LD
+    let hasCitationMarkup = extractJsonLdScripts($)
+      .flatMap((script) => extractTypedItems(script))
+      .some(({ data }) => [data.citation ?? []].flat().length > 0);
     for (const selector of CITATION_SELECTORS) {
       if ($(selector).length > 0) {
         hasCitationMarkup = true;
@@ -156,8 +190,8 @@ export const citationsRule = defineRule({
 
     // Check for references/sources section
     const hasReferencesSection = $('h2, h3, h4').filter((_, el) => {
-      const text = $(el).text().toLowerCase();
-      return /references|sources|bibliography|works cited|further reading/i.test(text);
+      // "Resources" in the footer is a menu
+      return /\b(?:references|sources|bibliography|works cited|further reading)\b/i.test($(el).text()) && inMainContent($, el);
     }).length > 0;
 
     // Group citations by type
@@ -206,29 +240,53 @@ export const citationsRule = defineRule({
       };
     }
 
-    // Check if page has external links at all
+    // Check if page has external links at all. On a page with one <main> its text
+    // is in there; a survey or a banner beside it is the site's
+    const main = $('main');
+    const inText = (el: Element): boolean => main.length !== 1 || main.text().trim() === '' || $(el).closest('main').length > 0;
     const externalLinkCount = $('a[href^="http"]').filter((_, el) => {
       const href = $(el).attr('href') || '';
       try {
-        const linkDomain = new URL(href).hostname;
-        return linkDomain !== currentDomain;
+        // `rel="me"` is the author's own profile
+        return !isOwn(new URL(href).hostname) && !$(el).is('[rel~="me" i]') && !SHARES.test(href) && inMainContent($, el) && inText(el);
       } catch {
         return false;
       }
     }).length;
 
-    if (externalLinkCount > 0) {
+    const pageUrl = finalUrlOf(context);
+    const unknown = otherOrg.size + documentation.size;
+    if (unknown > 0 && isArticlePage($, pageUrl) && !isHomepageUrl(pageUrl) && !isLinkIndex($)) {
+      const linked = [
+        ...(otherOrg.size > 0 ? [`${counted(otherOrg.size, '.org site')}, such as ${[...otherOrg][0]}`] : []),
+        ...(documentation.size > 0 ? [`the documentation at ${[...documentation][0]}${documentation.size > 1 ? ` and ${documentation.size - 1} more` : ''}`] : []),
+      ];
+      return notMeasured(
+        'eeat-citations',
+        `The article links to ${linked.join(' and ')}; whether ${unknown === 1 ? 'it is an authority' : 'they are authorities'} on the subject cannot be told from the address`,
+        {
+          citationCount: 0,
+          externalLinkCount,
+          ...(otherOrg.size > 0 && { orgSites: [...otherOrg].slice(0, 5) }),
+          ...(documentation.size > 0 && { documentationSites: [...documentation].slice(0, 5) }),
+          hasCitationMarkup,
+          hasReferencesSection,
+        },
+        'could-not-verify'
+      );
+    }
+    if (externalLinkCount > 0 && isArticlePage($, pageUrl) && !isHomepageUrl(pageUrl) && !isLinkIndex($)) {
       return {
         ruleId: 'eeat-citations',
         status: 'warn',
         score: 50,
-        message: `${externalLinkCount} external links found, but none to recognized authoritative sources`,
+        message: `${counted(externalLinkCount, 'external link')} found, but none to a site on this check's list of authorities (government, universities, standards, research, large news sites)`,
         details: {
           citationCount: 0,
           externalLinkCount,
           hasCitationMarkup,
           hasReferencesSection,
-          recommendation: 'Consider linking to authoritative sources like .gov, .edu, or peer-reviewed publications',
+          recommendation: 'Link each claim to the source it rests on: official statistics, a study, a standard. If a source you link is an authority on this subject, nothing is missing.',
         },
       };
     }
@@ -237,7 +295,10 @@ export const citationsRule = defineRule({
       ruleId: 'eeat-citations',
       status: 'pass',
       score: 100,
-      message: 'No external citations found (may not be needed for this content type)',
+      message:
+        externalLinkCount > 0
+          ? `${counted(externalLinkCount, 'external link')}, none to a site on the list of authorities; only an article is asked to cite one`
+          : 'No external citations found (may not be needed for this content type)',
       details: {
         citationCount: 0,
         hasCitationMarkup,

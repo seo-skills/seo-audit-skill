@@ -1,10 +1,11 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { sitemapNon200Rule } from './sitemap-non-200.js';
 import { sitemapNonCanonicalRule } from './sitemap-non-canonical.js';
 import { sitemapDisallowedRule } from './sitemap-disallowed.js';
 import { sitemapCrossDuplicatesRule } from './sitemap-cross-duplicates.js';
-import { createTestContext } from '../test-context.js';
-import type { AuditContext, SiteContext, SitePageInfo } from '../../types.js';
+import { sitemapHreflangRule } from './sitemap-hreflang.js';
+import { createTestContext } from '../../testing/test-context.js';
+import type { AuditContext, SiteContext, SitemapCheckSummary, SitemapEntry, SitePageInfo } from '../../types.js';
 
 /**
  * URL normalisation matching the crawler's contract: lowercase host, strip a
@@ -132,6 +133,128 @@ describe('sitemapNon200Rule', () => {
   });
 });
 
+describe('sitemapNon200Rule: what a link check learned', () => {
+  const NEVER = 'https://example.com/never-crawled';
+  const verdict = async (first: { status: number; rateLimited?: boolean } | undefined) => {
+    const known = vi.fn(async () => ({ first }));
+    const urls = { known, get: () => { throw new Error('asked'); } } as unknown as AuditContext['urls'];
+    return sitemapNon200Rule.run(ctx({ site: makeSite({ [OK]: {} }), sitemapUrls: [OK, NEVER], urls }));
+  };
+
+  it('counts the 404 a link check got', async () => {
+    expect(await verdict({ status: 404 })).toMatchObject({ status: 'fail', details: { clientErrorCount: 1, notCrawledCount: 0 } });
+  });
+
+  it('leaves out what no check asked, or nobody answered', async () => {
+    for (const first of [undefined, { status: 0 }, { status: 429, rateLimited: true }]) {
+      expect(await verdict(first)).toMatchObject({ status: 'pass', details: { notCrawledCount: 1 } });
+    }
+  });
+});
+
+describe('sitemapNon200Rule: what the run learned about each exact URL', () => {
+  const checks = (over: Partial<SitemapCheckSummary> = {}): SitemapCheckSummary => ({
+    enabled: true,
+    eligible: 1,
+    cap: 10,
+    checked: 1,
+    notChecked: 0,
+    perSitemap: [],
+    unread: [],
+    ...over,
+  });
+
+  it('reads a listed form that redirects as a redirect, even when the page it reaches was crawled', async () => {
+    const site = makeSite({ [OK]: {} });
+    site.formStatus = new Map([[`${OK}/`, { status: 301, location: OK }]]);
+    const result = await sitemapNon200Rule.run(ctx({ site, sitemapUrls: [`${OK}/`] }));
+    expect(result.status).toBe('warn');
+    expect(result.details?.redirects).toEqual([{ url: `${OK}/`, statusCode: 301 }]);
+  });
+
+  it('fails on a 404 only a status check saw', async () => {
+    const site = makeSite({ [OK]: {} });
+    site.sitemapStatusByUrl = new Map([[GONE, { status: 404 }]]);
+    site.sitemapChecks = checks();
+    const result = await sitemapNon200Rule.run(ctx({ site, sitemapUrls: [OK, GONE] }));
+    expect(result.status).toBe('fail');
+    expect(result.details?.sitemapChecks).toMatchObject({ judgedByCheckOnly: 1 });
+  });
+
+  it('never calls a check that got no answer broken, nor counts it as read', async () => {
+    const site = makeSite({ [OK]: {} });
+    site.sitemapStatusByUrl = new Map([
+      [SLOW, { status: 0, failure: 'timeout' }],
+      [BOOM, { status: 429, rateLimited: true }],
+    ]);
+    site.sitemapChecks = checks({ eligible: 2, checked: 2 });
+    const result = await sitemapNon200Rule.run(ctx({ site, sitemapUrls: [OK, SLOW, BOOM] }));
+    expect(result.status).toBe('pass');
+    expect(result.details).toMatchObject({ checkedCount: 1, notVerifiedCount: 2, timedOutCount: 0 });
+  });
+
+  it('could not verify when nothing was read, or when the time limit cut the checks short', async () => {
+    const none = makeSite({});
+    none.sitemapStatusByUrl = new Map([[SLOW, { status: 0, failure: 'timeout' }]]);
+    none.sitemapChecks = checks();
+    expect(await sitemapNon200Rule.run(ctx({ site: none, sitemapUrls: [SLOW] }))).toMatchObject({
+      status: 'not-measured',
+      reason: 'could-not-verify',
+    });
+
+    const cut = makeSite({ [OK]: {}, [MOVED]: { statusCode: 200 } });
+    cut.sitemapChecks = checks({ eligible: 3, checked: 0, notChecked: 3 });
+    expect(await sitemapNon200Rule.run(ctx({ site: cut, sitemapUrls: [OK, MOVED, GONE] }))).toMatchObject({
+      status: 'not-measured',
+      reason: 'could-not-verify',
+    });
+
+    // A confirmed error still fails, cut short or not
+    cut.sitemapStatusByUrl = new Map([[GONE, { status: 410 }]]);
+    expect((await sitemapNon200Rule.run(ctx({ site: cut, sitemapUrls: [OK, MOVED, GONE, BOOM] }))).status).toBe('fail');
+  });
+
+  it('has nothing to read when no listed URL is one the crawl would request', async () => {
+    const site = makeSite({ [OK]: {} });
+    site.sitemapChecks = checks({ eligible: 0, checked: 0 });
+    expect(await sitemapNon200Rule.run(ctx({ site, sitemapUrls: ['http://www.example.com/elsewhere'] }))).toMatchObject({
+      status: 'not-measured',
+      reason: 'not-applicable',
+    });
+
+    // A check that got no answer still could not verify
+    site.sitemapStatusByUrl = new Map([[SLOW, { status: 0, failure: 'timeout' }]]);
+    site.sitemapChecks = checks({ eligible: 1, checked: 1 });
+    expect(await sitemapNon200Rule.run(ctx({ site, sitemapUrls: [SLOW] }))).toMatchObject({ reason: 'could-not-verify' });
+  });
+
+  it('reads an http:// listing of an https site at its https address, and says so', async () => {
+    const site = makeSite({ [OK]: {}, [GONE]: { statusCode: 404 } });
+    const http = (url: string) => url.replace('https:', 'http:');
+    const checked = 'https://example.com/checked';
+    site.sitemapStatusByUrl = new Map([[checked, { status: 500 }]]);
+    const failed = await sitemapNon200Rule.run(ctx({ site, sitemapUrls: [OK, GONE, checked].map(http) }));
+    expect(failed).toMatchObject({ status: 'fail', details: { checkedCount: 3, clientErrorCount: 1, serverErrorCount: 1, readUnderCrawlScheme: 3 } });
+    expect(failed.message).toContain('3 listed http:// addresses were read at their https:// address');
+    const passed = await sitemapNon200Rule.run(ctx({ site, sitemapUrls: [http(OK)] }));
+    expect(passed).toMatchObject({ status: 'pass', message: expect.stringContaining('1 listed http:// address was read at its https:// address') });
+    expect((await sitemapNon200Rule.run(ctx({ site, sitemapUrls: [OK] }))).details).not.toHaveProperty('readUnderCrawlScheme');
+
+    // The answer of the http:// address itself comes first, when the crawl asked it
+    site.formStatus = new Map([[http(OK), { status: 301 }]]);
+    expect((await sitemapNon200Rule.run(ctx({ site, sitemapUrls: [http(OK)] }))).status).toBe('warn');
+  });
+
+  it('says not requested when nothing listed was crawled and the checks were turned off', async () => {
+    const site = makeSite({ [OK]: {} });
+    site.sitemapChecks = { enabled: false, eligible: 0, cap: 0, checked: 0, notChecked: 0, perSitemap: [], unread: [] };
+    expect(await sitemapNon200Rule.run(ctx({ site, sitemapUrls: [GONE] }))).toMatchObject({
+      status: 'not-measured',
+      reason: 'not-requested',
+    });
+  });
+});
+
 describe('sitemapNonCanonicalRule', () => {
   const ALIAS = 'https://example.com/alias';
   const TARGET = 'https://example.com/target';
@@ -158,6 +281,17 @@ describe('sitemapNonCanonicalRule', () => {
     expect(result.status).toBe('fail');
     expect(result.details?.canonicalisedCount).toBe(1);
     expect(result.details?.canonicalisedUrls).toEqual([{ url: ALIAS, canonical: TARGET }]);
+  });
+
+  it('holds a canonical in the header of a checked http:// listing against the address it was asked at', async () => {
+    const site = makeSite({ [OK]: {} });
+    const asked = 'https://example.com/checked';
+    const run = (link: string) => {
+      site.sitemapStatusByUrl = new Map([[asked, { status: 200, link }]]);
+      return sitemapNonCanonicalRule.run(ctx({ site, sitemapUrls: [asked.replace('https:', 'http:')] }));
+    };
+    expect(await run(`<${asked}>; rel="canonical"`)).toMatchObject({ status: 'pass' });
+    expect(await run(`<${OK}>; rel="canonical"`)).toMatchObject({ status: 'fail' });
   });
 
   it('passes on self-referential canonicals, ignoring cosmetic differences', async () => {
@@ -267,5 +401,100 @@ describe('sitemapCrossDuplicatesRule', () => {
       ctx({ site, sitemapUrls: [OK, GONE], sitemapUrlSources })
     );
     expect(result.status).toBe('pass');
+  });
+});
+
+describe('sitemapHreflangRule (advisory)', () => {
+  const EN = 'https://example.com/en/';
+  const DE = 'https://example.com/de/';
+  const FR = 'https://example.com/fr/';
+  const alt = (hreflang: string, href: string) => ({ hreflang, href });
+  /** A cluster where each entry lists all three, itself included */
+  const cluster = (): SitemapEntry[] =>
+    [EN, DE, FR].map((loc) => ({ loc, alternates: [alt('en', EN), alt('de', DE), alt('fr', FR)] }));
+
+  it('passes a cluster whose entries all list each other', async () => {
+    const result = await sitemapHreflangRule.run(ctx({ url: EN, sitemapEntries: cluster(), sitemapComplete: true }));
+    expect(result.status).toBe('pass');
+    expect(result.details?.alternates).toBe(3);
+  });
+
+  it('warns on a missing return link, naming it', async () => {
+    const entries = cluster();
+    entries[1].alternates = [alt('de', DE), alt('fr', FR)];
+    const result = await sitemapHreflangRule.run(ctx({ url: EN, sitemapEntries: entries, sitemapComplete: true }));
+    expect(result.status).toBe('warn');
+    expect(result.message).toContain(`the de alternate ${DE} does not list this page back`);
+  });
+
+  it('warns on a target with no entry of its own, a bad code and a relative href', async () => {
+    const entries: SitemapEntry[] = [
+      { loc: EN, alternates: [alt('en', EN), alt('en-UK', 'https://example.com/uk/'), alt('english', '/fr/')] },
+    ];
+    const result = await sitemapHreflangRule.run(ctx({ url: EN, sitemapEntries: entries, sitemapComplete: true }));
+    expect(result.status).toBe('warn');
+    const problems = (result.details?.problems as Array<{ problem: string }>).map((p) => p.problem);
+    expect(problems).toEqual(['region-not-a-country', 'not-in-sitemap', 'invalid-code', 'not-absolute']);
+  });
+
+  it('does not count a target missing from a sitemap read only in part', async () => {
+    const entries: SitemapEntry[] = [{ loc: EN, alternates: [alt('en', EN), alt('de', DE)] }];
+    const result = await sitemapHreflangRule.run(ctx({ url: EN, sitemapEntries: entries, sitemapComplete: false }));
+    expect(result.status).toBe('pass');
+    expect(result.details?.notCheckedSitemapPartial).toBe(1);
+  });
+
+  it('matches the page with the crawl\'s own URL key', async () => {
+    const site = makeSite({ [EN]: {} });
+    const result = await sitemapHreflangRule.run(
+      ctx({ url: 'https://example.com/en', site, sitemapEntries: cluster(), sitemapComplete: true })
+    );
+    expect(result.status).toBe('pass');
+  });
+
+  it('is not measured without a sitemap, or for a page with no alternates there', async () => {
+    const unread = await sitemapHreflangRule.run(ctx({ url: EN }));
+    expect(unread.status).toBe('not-measured');
+    expect(unread.reason).toBe('could-not-verify');
+
+    const unlisted = await sitemapHreflangRule.run(ctx({ url: EN, sitemapEntries: [{ loc: DE }] }));
+    expect(unlisted.reason).toBe('not-applicable');
+
+    const plain = await sitemapHreflangRule.run(ctx({ url: EN, sitemapEntries: [{ loc: EN }] }));
+    expect(plain.reason).toBe('not-applicable');
+  });
+
+  it("reads the entry of the URL that served the page", async () => {
+    const result = await sitemapHreflangRule.run(
+      ctx({ url: 'https://example.com/english', finalUrl: EN, sitemapEntries: cluster(), sitemapComplete: true })
+    );
+    expect(result.status).toBe('pass');
+  });
+
+  it("does not ask this site's sitemap for another site's alternate", async () => {
+    const entries: SitemapEntry[] = [{ loc: EN, alternates: [alt('en', EN), alt('fr', 'https://example.fr/')] }];
+    const result = await sitemapHreflangRule.run(ctx({ url: EN, sitemapEntries: entries, sitemapComplete: true }));
+    expect(result.status).toBe('pass');
+    expect(result.details?.otherOriginNotListed).toBe(1);
+  });
+
+  it('reports an alternate robots.txt disallows, as Googlebot reads it', async () => {
+    const robotsTxt = {
+      url: 'https://example.com/robots.txt',
+      origin: 'https://example.com',
+      outcome: 'ok' as const,
+      status: 200,
+      content: 'User-agent: Googlebot\nDisallow: /de/\n',
+    };
+    const result = await sitemapHreflangRule.run(ctx({ url: EN, robotsTxt, sitemapEntries: cluster(), sitemapComplete: true }));
+    expect(result.status).toBe('warn');
+    expect(result.message).toContain(`the de alternate ${DE} is disallowed by robots.txt`);
+
+    const staging = await sitemapHreflangRule.run(ctx({ url: EN, robotsTxt, staging: true, sitemapEntries: cluster(), sitemapComplete: true }));
+    expect(staging.status).toBe('pass');
+  });
+
+  it('is advisory', () => {
+    expect(sitemapHreflangRule.advisory).toBe(true);
   });
 });

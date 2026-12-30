@@ -1,13 +1,12 @@
+import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 
-/**
- * HTML document size thresholds in bytes
- */
+/** Limits on the HTML as downloaded, in bytes */
 const THRESHOLDS = {
-  /** HTML < 100KB is optimal */
+  /** Up to 100 KB passes */
   good: 100 * 1024,
-  /** HTML 100-300KB is acceptable */
+  /** Over 300 KB fails */
   warning: 300 * 1024,
 };
 
@@ -23,23 +22,73 @@ function formatBytes(bytes: number): string {
 }
 
 /**
+ * The Brotli level of the estimate, for a response that does not say its size.
+ * Servers that compress each answer as it is sent use a low one. What was sent
+ * is often within 1% of this, and up to 11% smaller where a CDN compresses harder.
+ */
+const BROTLI_LEVEL = 3;
+
+type Method = 'measured' | 'content-length' | 'brotli' | 'gzip';
+
+/** How an estimated size was come by, to read in the message; a size the server or the render gave has none */
+const ESTIMATED_BY: Partial<Record<Method, string>> = {
+  brotli: 'with Brotli here, as the server does',
+  gzip: 'gzipped here',
+};
+
+/** The size a compressed response gave in `Content-Length`; undefined without one, or for one no compression explains */
+function sentLength({ headers, html }: AuditContext): number | undefined {
+  const codings = (headers['content-encoding'] ?? '').toLowerCase().split(',').map((coding) => coding.trim());
+  if (!codings.some((coding) => /^(?:x-)?gzip$|^(?:br|zstd|deflate)$/.test(coding))) return undefined;
+  const written = (headers['content-length'] ?? '').trim();
+  const length = /^\d+$/.test(written) ? Number(written) : 0;
+  return length > 0 && length < Buffer.byteLength(html, 'utf8') ? length : undefined;
+}
+
+/** Whether the response came compressed with Brotli */
+const sentAsBrotli = ({ headers }: AuditContext): boolean =>
+  (headers['content-encoding'] ?? '').toLowerCase().split(',').some((coding) => coding.trim() === 'br');
+
+/**
+ * What the HTML weighs compressed, which is what a visitor downloads: the
+ * render's own reading when it received the document compressed, else the
+ * `Content-Length` of a compressed response, else the HTML compressed here, with Brotli when the server answered with it and with
+ * gzip otherwise. A server that sends it uncompressed is
+ * `perf-text-compression`'s finding and is not charged here again.
+ */
+function transferSize(context: AuditContext): { bytes: number; method: Method } {
+  const { transferBytes, decodedBytes } = context.resourceLedger?.document ?? {};
+  if (transferBytes && decodedBytes && transferBytes < decodedBytes) return { bytes: transferBytes, method: 'measured' };
+  const sent = sentLength(context);
+  if (sent !== undefined) return { bytes: sent, method: 'content-length' };
+  if (sentAsBrotli(context)) {
+    const params = { [constants.BROTLI_PARAM_QUALITY]: BROTLI_LEVEL };
+    return { bytes: brotliCompressSync(context.html, { params }).length, method: 'brotli' };
+  }
+  return { bytes: gzipSync(context.html).length, method: 'gzip' };
+}
+
+/**
  * Rule: Check HTML document size (page weight)
  *
- * Large HTML documents increase download time, memory usage, and
- * DOM parsing overhead. This rule measures the main HTML document
- * size transferred to the browser. Heavy HTML often indicates
- * inline resources that should be externalized, server-side
- * rendering bloat, or excessive DOM content.
+ * Judges the HTML as it is downloaded, compressed. The uncompressed size is
+ * reported beside it and not judged: every one of 400 real pages was over
+ * 100 KB uncompressed, light and heavy alike, so a limit there told nothing
+ * apart. What the whole page downloads is `perf-download-weight`'s (with a
+ * render), how much of the HTML Googlebot reads `htmlval-size-limit`'s, and
+ * how much there is to parse `perf-dom-size`'s.
  */
 export const pageWeightRule = defineRule({
   id: 'perf-page-weight',
   name: 'Page Weight',
-  description: 'Checks HTML document size against recommended thresholds',
+  description: 'Checks the compressed size of the HTML document against recommended thresholds',
   category: 'perf',
   weight: 8,
   run: (context: AuditContext) => {
     const { $, html } = context;
     const htmlBytes = Buffer.byteLength(html, 'utf8');
+    const transfer = transferSize(context);
+    const estimatedBy = ESTIMATED_BY[transfer.method];
 
     // Count external resource references for informational purposes
     const externalScripts = $('script[src]').length;
@@ -49,6 +98,10 @@ export const pageWeightRule = defineRule({
     const details: Record<string, unknown> = {
       htmlBytes,
       htmlSize: formatBytes(htmlBytes),
+      transferBytes: transfer.bytes,
+      transferSize: formatBytes(transfer.bytes),
+      transferMeasured: estimatedBy === undefined,
+      transferMethod: transfer.method,
       externalScripts,
       externalStylesheets,
       imageCount,
@@ -57,27 +110,26 @@ export const pageWeightRule = defineRule({
         warning: formatBytes(THRESHOLDS.warning),
       },
     };
+    const size = estimatedBy === undefined
+      ? `HTML document is ${formatBytes(transfer.bytes)} compressed, ${formatBytes(htmlBytes)} uncompressed`
+      : `HTML document is an estimated ${formatBytes(transfer.bytes)} compressed (${estimatedBy}, not measured on the network), ${formatBytes(htmlBytes)} uncompressed`;
 
-    if (htmlBytes > THRESHOLDS.warning) {
+    if (transfer.bytes > THRESHOLDS.warning) {
       return fail(
         'perf-page-weight',
-        `HTML document is ${formatBytes(htmlBytes)} (recommended: <${formatBytes(THRESHOLDS.good)}) — consider reducing inline content, splitting pages, or lazy loading`,
+        `${size} (recommended: at most ${formatBytes(THRESHOLDS.good)} compressed) — consider reducing inline content, splitting pages, or lazy loading`,
         details
       );
     }
 
-    if (htmlBytes > THRESHOLDS.good) {
+    if (transfer.bytes > THRESHOLDS.good) {
       return warn(
         'perf-page-weight',
-        `HTML document is ${formatBytes(htmlBytes)} (recommended: <${formatBytes(THRESHOLDS.good)}) — consider externalizing inline resources`,
+        `${size} (recommended: at most ${formatBytes(THRESHOLDS.good)} compressed) — consider externalizing inline resources`,
         details
       );
     }
 
-    return pass(
-      'perf-page-weight',
-      `HTML document is ${formatBytes(htmlBytes)} — within optimal range`,
-      details
-    );
+    return pass('perf-page-weight', `${size} — within optimal range`, details);
   },
 });

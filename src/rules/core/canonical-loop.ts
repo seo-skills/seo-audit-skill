@@ -1,5 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { knownRedirect } from '../known-redirect.js';
 
 /**
  * Normalize a URL for comparison by lowercasing and removing trailing slashes.
@@ -14,26 +16,35 @@ function normalizeUrl(url: string): string {
 }
 
 /**
- * Rule: Canonical Loop Detection
+ * Rule: Canonicalized page (advisory note)
  *
- * Detects potential canonical loops where page A canonicalizes to page B,
- * which may canonicalize back to A. In single-page audit mode, this rule
- * verifies whether the canonical is self-referencing (correct behavior) or
- * points to a different URL (which should be verified to ensure it does not
- * create a loop).
+ * Notes when a page's canonical names another URL. That is a statement, not
+ * a fault: the page asks search engines to index the other URL instead
+ * (Google Search Central, "How to specify a canonical URL"), which is right
+ * for a print view or a filtered listing and wrong for a page meant to rank.
+ * Only the site owner knows which, so the note never moves the score, and its
+ * worst result is a warning, so a `fail_ci` gate on it cannot fail.
  *
- * A self-referencing canonical is the recommended best practice. When the
- * canonical points elsewhere, it requires manual verification that the
- * target page does not point back to this page.
+ * This rule's id once named a loop check, and kept it so existing config
+ * overrides still resolve. Real loops (A names B, B names A) need both pages
+ * and are reported by `crawl-canonical-loop`.
  */
 export const canonicalLoopRule = defineRule({
   id: 'core-canonical-loop',
-  name: 'Canonical Loop Detection',
-  description: 'Checks if canonical URL may create a loop (non-self-referencing canonical)',
+  name: 'Canonicalized Page',
+  description: 'Notes a page whose canonical names another URL, so search engines index that URL instead; loops are crawl-canonical-loop',
   category: 'core',
   weight: 7,
+  advisory: true,
+  // A note for good: whether a page should be canonicalized elsewhere is the
+  // site's decision, so this never joins the score
+  informational: true,
   run: async (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
+    // Resolve against the document's base; compare with the URL that served
+    // the page, which is what a self-reference names after a redirect
+    const url = finalUrlOf(context);
+    const base = baseUrlOf(context);
 
     const canonicalHref = $('link[rel="canonical"]').first().attr('href')?.trim();
 
@@ -41,7 +52,7 @@ export const canonicalLoopRule = defineRule({
     if (!canonicalHref) {
       return pass(
         'core-canonical-loop',
-        'No canonical tag present; no loop risk',
+        'No canonical tag present',
         { canonicalFound: false }
       );
     }
@@ -49,11 +60,11 @@ export const canonicalLoopRule = defineRule({
     // Resolve to absolute URL
     let canonicalUrl: URL;
     try {
-      canonicalUrl = new URL(canonicalHref, url);
+      canonicalUrl = new URL(canonicalHref, base);
     } catch {
       return pass(
         'core-canonical-loop',
-        'Canonical URL could not be parsed; skipping loop check',
+        'Canonical URL could not be parsed',
         { canonicalHref }
       );
     }
@@ -74,15 +85,44 @@ export const canonicalLoopRule = defineRule({
       );
     }
 
-    // Canonical points to a different URL - potential loop risk
+    // A canonical that redirects names no page of its own: on
+    // smashingmagazine.com /category/mobile/ names /categories/mobile/, which
+    // redirects back to it
+    if (context.urls && canonicalUrl.host === new URL(url).host) {
+      // The question `crawl-canonical-redirect` asks: a run sends it once
+      await context.urls.firstHop(canonicalUrl.href, context.signal);
+    }
+    const redirect = await knownRedirect(context, canonicalUrl.href);
+    if (redirect) {
+      const back = normalizeUrl(redirect.finalUrl) === normalizedPage;
+      return warn(
+        'core-canonical-loop',
+        back
+          ? `The canonical (${canonicalUrl.href}) redirects back to this page, so it names no other URL to index`
+          : `Page is canonicalized to ${canonicalUrl.href}, which redirects to ${redirect.finalUrl}`,
+        {
+          pageUrl: url,
+          canonicalUrl: canonicalUrl.href,
+          selfReferencing: false,
+          canonicalRedirectsTo: redirect.finalUrl,
+          recommendation: back
+            ? `Point the canonical at this page's own URL (${url}).`
+            : `Point the canonical at ${redirect.finalUrl}, or at this page if it should rank on its own.`,
+        }
+      );
+    }
+
+    // A note, not a fault: whether this page should fold into another is
+    // the owner's call
     return warn(
       'core-canonical-loop',
-      `Canonical points to a different URL ("${canonicalUrl.href}"); verify the target does not canonicalize back to this page`,
+      `Page is canonicalized to another URL (${canonicalUrl.href}); search engines index that URL instead of this one`,
       {
         pageUrl: url,
         canonicalUrl: canonicalUrl.href,
         selfReferencing: false,
-        recommendation: 'Ensure the canonical target page does not point back to this page, which would create a loop that confuses search engines',
+        recommendation:
+          'Nothing to fix if this page should fold into that URL. If this page should rank on its own, point its canonical at itself.',
       }
     );
   },

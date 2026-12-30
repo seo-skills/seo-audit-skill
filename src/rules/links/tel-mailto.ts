@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { agree, counted, every } from '../count.js';
 
 /**
  * Rule: Validate tel: and mailto: links
@@ -32,7 +33,7 @@ export const telMailtoRule = defineRule({
 
       return pass(
         'links-tel-mailto',
-        `All ${specialLinks.length} tel:/mailto: link(s) have valid formats`,
+        `${every(specialLinks.length, 'tel:/mailto: link')} ${agree(specialLinks.length, 'has', 'have')} a valid format`,
         {
           totalSpecialLinks: specialLinks.length,
           telCount,
@@ -47,15 +48,15 @@ export const telMailtoRule = defineRule({
 
     const issues: string[] = [];
     if (invalidTel.length > 0) {
-      issues.push(`${invalidTel.length} invalid phone number(s)`);
+      issues.push(`${counted(invalidTel.length, 'invalid phone number')}`);
     }
     if (invalidMailto.length > 0) {
-      issues.push(`${invalidMailto.length} invalid email(s)`);
+      issues.push(`${counted(invalidMailto.length, 'invalid email')}`);
     }
 
     return warn(
       'links-tel-mailto',
-      `Found ${invalidLinks.length} invalid special link(s): ${issues.join(', ')}`,
+      `Found ${counted(invalidLinks.length, 'invalid special link')}: ${issues.join(', ')}`,
       {
         totalSpecialLinks: specialLinks.length,
         invalidCount: invalidLinks.length,

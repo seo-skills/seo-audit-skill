@@ -1,6 +1,6 @@
 import { describe, expect, it, afterEach, vi } from 'vitest';
 import type { SchemaNodeSummary, SiteContext, SitePageInfo } from '../types.js';
-import { createTestContext } from './test-context.js';
+import { createTestContext } from '../testing/test-context.js';
 import { ariaRequiredRule } from './a11y/aria-required.js';
 import { thinVsSiteRule } from './content/thin-vs-site.js';
 import { titlePatternRule } from './content/title-pattern.js';

@@ -1,4 +1,5 @@
-import Database from 'better-sqlite3';
+import type Database from 'better-sqlite3';
+import { openDatabase } from '../open-database.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import { getAuditsDbPath, getGlobalDir } from '../paths.js';
@@ -6,8 +7,14 @@ import { initializeAuditsSchema, getAuditsDbStats } from './schema.js';
 import * as audits from './audits.js';
 import * as results from './results.js';
 import * as issues from './issues.js';
+import * as pages from './pages.js';
+import type { PageMetricValues } from '../../types.js';
+import { crawlDiff, getRulePageChanges, type CrawlDiff, type RulePageChange } from './crawl-diff.js';
+import { sweepInterrupted } from './runs.js';
+import { getSiteFiles, type StoredSiteFiles } from './site-files.js';
 import * as comparisons from './comparisons.js';
 import type { AuditComparison, ScoreTrendPoint } from './comparisons.js';
+import { HtmlStore } from '../html-store.js';
 import type {
   HydratedAudit,
   StoredRuleSummary,
@@ -41,6 +48,8 @@ export class AuditsDatabase {
   private static instance: AuditsDatabase | null = null;
   /** Where this instance's file lives */
   readonly path: string;
+  /** The stored HTML of the audits' pages, in `html.db` beside this file; opened when first used */
+  readonly html: HtmlStore;
 
   /**
    * Open or create an audits database file
@@ -52,9 +61,11 @@ export class AuditsDatabase {
     }
 
     this.path = dbPath;
-    this.db = new Database(dbPath);
+    this.db = openDatabase(dbPath);
 
     initializeAuditsSchema(this.db);
+    sweepInterrupted(this.db);
+    this.html = new HtmlStore(this.db, dbPath);
   }
 
   /**
@@ -102,6 +113,7 @@ export class AuditsDatabase {
    * Close the database connection
    */
   close(): void {
+    this.html.close();
     this.db.close();
   }
 
@@ -113,6 +125,7 @@ export class AuditsDatabase {
     categories: number;
     results: number;
     issues: number;
+    pages: number;
     comparisons: number;
     dbSizeBytes: number;
   } {
@@ -193,7 +206,15 @@ export class AuditsDatabase {
    * Delete an audit and all associated data
    */
   deleteAudit(auditId: string): boolean {
-    return audits.deleteAudit(this.db, auditId);
+    const deleted = audits.deleteAudit(this.db, auditId);
+    if (deleted) {
+      try {
+        this.html.delete(auditId);
+      } catch {
+        // Locked by another process: HTML without an audit goes when the next audit ends
+      }
+    }
+    return deleted;
   }
 
   /**
@@ -294,7 +315,8 @@ export class AuditsDatabase {
   }
 
   /**
-   * Every result row of an audit, uncapped. For export, compare and rebuild.
+   * Every stored result row of an audit, uncapped: what did not pass, plus the
+   * passes of an audit from before schema 10.
    */
   getAllResults(auditId: number): HydratedAuditResult[] {
     return results.getAllResults(this.db, auditId);
@@ -410,6 +432,68 @@ export class AuditsDatabase {
   }
 
   // ===========================================================================
+  // Pages (audits stored since schema 10; an older one has none)
+  // ===========================================================================
+
+  /** A filtered, sorted slice of an audit's pages, with how many match */
+  listPages(auditId: number, options?: pages.PageListOptions): { total: number; pages: pages.StoredPageRow[] } {
+    return pages.listPages(this.db, auditId, options);
+  }
+
+  /** An audit's robots.txt and sitemap URLs; null when they were not stored */
+  getSiteFiles(auditId: number): StoredSiteFiles | null {
+    return getSiteFiles(this.db, auditId);
+  }
+
+  /** One page by its id (`audit_pages.id`) */
+  getPage(pageId: number): pages.StoredPageRow | null {
+    return pages.getPage(this.db, pageId);
+  }
+
+  /** One page of an audit by its URL */
+  getPageByUrl(auditId: number, url: string): pages.StoredPageRow | null {
+    return pages.getPageByUrl(this.db, auditId, url);
+  }
+
+  /** What an audit's rules found on one page, worst first */
+  getPageFindings(pageId: number): pages.PageFinding[] {
+    return pages.getPageFindings(this.db, pageId);
+  }
+
+  /** Per rule, how many pages came to have the issue and how many lost it */
+  getRulePageChanges(currentAuditId: number, previousAuditId: number): RulePageChange[] {
+    return getRulePageChanges(this.db, currentAuditId, previousAuditId);
+  }
+
+  /**
+   * What changed between two audits, page by page and rule by rule, as every
+   * surface shows it. Worked out once per pair and kept for this connection.
+   */
+  crawlDiff(currentAuditId: number, previousAuditId: number): CrawlDiff {
+    return crawlDiff(this.db, currentAuditId, previousAuditId);
+  }
+
+  /** Pages whose stored facts differ between two audits, with both values */
+  getPageFactChanges(currentAuditId: number, previousAuditId: number, options?: pages.FactChangeOptions): pages.PageFactChange[] {
+    return pages.getPageFactChanges(this.db, currentAuditId, previousAuditId, options);
+  }
+
+  /** Every number measured on a page, by metric name (`METRICS` describes them) */
+  getPageMetrics(pageId: number): PageMetricValues {
+    return pages.getPageMetrics(this.db, pageId);
+  }
+
+  /** Numbers measured on a page in both audits that differ, with both values */
+  getPageMetricChanges(currentAuditId: number, previousAuditId: number, options?: pages.MetricChangeOptions): pages.PageMetricChange[] {
+    return pages.getPageMetricChanges(this.db, currentAuditId, previousAuditId, options);
+  }
+
+  /** Mark runs whose process is gone as interrupted; done on open as well */
+  sweepInterrupted(): number {
+    return sweepInterrupted(this.db);
+  }
+
+  // ===========================================================================
   // Comparison Operations
   // ===========================================================================
 
@@ -463,7 +547,20 @@ export function closeAuditsDatabase(): void {
   AuditsDatabase.closeInstance();
 }
 
-export { diffRules, rollupByRule } from './rule-diff.js';
+export { diffRules, diffRuleSummaries, rollupByRule } from './rule-diff.js';
+export { METRICS } from './pages.js';
+export type {
+  FactChangeOptions,
+  MetricChangeOptions,
+  MetricInfo,
+  PageMetricChange,
+  PageFactChange,
+  PageFinding,
+  PageListOptions,
+  StoredPageRow,
+} from './pages.js';
+export type { CrawlDiff, RulePageChange } from './crawl-diff.js';
+export type * from './crawl-diff-model.js';
 export type { RuleChange, RuleDiff } from './rule-diff.js';
 
 // Re-export types

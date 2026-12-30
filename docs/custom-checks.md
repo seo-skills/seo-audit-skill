@@ -10,10 +10,9 @@ selector matches. Both run beside the rules, appear in a "Custom checks"
 section of every report, are stored with the audit, and **never change the
 score**. A search can fail CI.
 
-`seomator audit`, `seomator analyze` and `seomator mcp` read them. Audits
-started from `seomator serve` or the desktop app do not read `seomator.toml`,
-so they run no custom checks; both still show the custom results of audits
-the CLI or MCP stored. The key reference is under
+`seomator audit`, `seomator analyze` and `seomator mcp` read them, and so do
+audits started from `seomator serve` or the desktop app, from the file named
+under "Project settings" in the run form. The key reference is under
 [Configuration: [custom]](./configuration.md#custom).
 
 The output below comes from SEOmator 8.0.0 run against a small test site on
@@ -339,7 +338,7 @@ for this check.)
 | A search passes or fails every page the wrong way | Check the spelling of `expect`: a misspelt key is ignored, and the default is `present`. Check that the text is in the HTML the server sends, not added by a script. |
 | A backslash in a pattern does not match | Use a TOML literal string, `'\d+'`. In a double-quoted string, write `"\\d+"`. |
 | `stopped by the time limit` | Rewrite the pattern without nested repetition such as `(\w+\s*)+`, or use `match = "literal"`. |
-| The dashboard shows no Custom checks section | The audit was started from the dashboard or desktop app, which do not read `seomator.toml`. Run it with `seomator audit`. |
+| The dashboard shows no Custom checks section | The run did not read your `seomator.toml`: the audit page names the file it used. Start the dashboard with `serve --config <file>`, or choose the file in the desktop app's form. |
 
 ## Related
 

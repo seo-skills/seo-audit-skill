@@ -169,6 +169,49 @@ describe('renderLlmReport — security envelope', () => {
   });
 });
 
+describe('renderLlmReport — layout', () => {
+  const withNewline = (): AuditResult => {
+    const result = buildResult();
+    result.categoryResults[0]!.results[1]!.message = 'Title contains:\n  HELLO';
+    return result;
+  };
+  const withoutNonce = (xml: string) => xml.replace(/[0-9a-f]{32}/g, 'NONCE');
+
+  it('puts every element on a line of its own', () => {
+    const lines = renderLlmReport(withNewline()).split('\n');
+    expect(lines.filter((line) => line.startsWith('<issue '))).toHaveLength(1);
+    // A message stays on the line with the tags that mark it as site text
+    expect(lines.filter((line) => /^<msg><untrusted-\w+>Title contains: HELLO<\/untrusted-\w+><\/msg>$/.test(line))).toHaveLength(1);
+    for (const tag of ['<summary', '<cat ', '<fix>', '<details>', '</issue>', '</issues>', '<passed>', '</seo-audit>']) {
+      expect(lines.filter((line) => line.startsWith(tag)), tag).toHaveLength(1);
+    }
+  });
+
+  it('starts a line per category in the id lists, so no line outgrows a reader', () => {
+    const result = buildResult();
+    result.categoryResults[0]!.results = ['core-a', 'core-b', 'perf-a', 'url-a'].map((ruleId) => ({
+      ruleId, status: 'pass' as const, message: 'ok', score: 100,
+    }));
+    expect(renderLlmReport(result)).toContain('<passed>core-a, core-b,\nperf-a,\nurl-a</passed>');
+    expect(renderLlmReport(result, 'compact')).toContain('<passed>core-a, core-b, perf-a, url-a</passed>');
+  });
+
+  it('says the same thing in every layout', () => {
+    const flat = (xml: string) => withoutNonce(xml).replace(/\s+/g, ' ').replace(/> </g, '><');
+    const compact = renderLlmReport(buildResult(), 'compact');
+    expect(compact).not.toContain('\n');
+    expect(flat(renderLlmReport(buildResult()))).toBe(flat(compact));
+    expect(flat(renderLlmReport(buildResult(), 'indented'))).toBe(flat(compact));
+  });
+
+  it('marks an issue that is not scored', () => {
+    const result = buildResult();
+    result.categoryResults[0]!.results[1]!.advisory = true;
+    expect(renderLlmReport(result)).toMatch(/<issue severity="critical" rule="core-title"[^>]* advisory="true">/);
+    expect(renderLlmReport(buildResult())).not.toContain('advisory=');
+  });
+});
+
 /**
  * `--format llm` exists so a program can read stdout. Two things broke that:
  * progress output printed into the middle of the document on every run, and a

@@ -1,14 +1,51 @@
+import { observationFor, observedRedirectEnd } from '../../site/first-hops.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { redirectChain } from '../../net/url-service.js';
-import { rethrowIfAborted } from '../../errors.js';
+import { redirectChain, urlServiceFor } from '../../net/url-service.js';
+import { rethrowIfAborted } from '../../shared/errors.js';
 import { internalLinkTargets } from './link-targets.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { counted, every } from '../count.js';
+import { isSignInUrl, isVisitorUrl } from '../visitor-url.js';
+import { addsLanguage } from '../language-redirect.js';
+
+/** Links asked about when the crawl has no record of them */
+const SAMPLE = 20;
+
+const withoutHash = (url: string): string => {
+  try {
+    const parsed = new URL(url);
+    parsed.hash = '';
+    return parsed.href;
+  } catch {
+    return url;
+  }
+};
+
+/**
+ * Whether where a link ended is an answer to this visit: the sign-in form in
+ * front of an account page, a temporary redirect from the site's own sign-in to
+ * another host's ("Sign in with ..."), whose address holds a one-time token, one
+ * to a page of the visitor's own (the empty basket in front of a checkout), or
+ * one to the visitor's language. The link names the right address, and a direct
+ * one would be wrong. A permanent redirect says that the address moved, for
+ * everyone.
+ */
+async function endsForThisVisit(context: AuditContext, from: string, to: string): Promise<boolean> {
+  if (isSignInUrl(to) && !isSignInUrl(from)) return true;
+  if (!addsLanguage(from, to) && !(isSignInUrl(to) && new URL(from).host !== new URL(to).host) && !(isVisitorUrl(to) && !isSignInUrl(to))) return false;
+  const first = observationFor(context.site, from) ?? (await urlServiceFor(context).firstHop(from));
+  return first.status === 302 || first.status === 303 || first.status === 307;
+}
 
 /**
  * Rule: Check for redirect chains in internal links
  *
  * Links that go through multiple redirects waste crawl budget, slow down
  * user navigation, and dilute PageRank. Direct links are preferred.
+ *
+ * Every link is judged: from the answer the crawl recorded for that exact URL,
+ * or from the status check that links-broken-internal makes of it.
  */
 export const redirectChainsRule = defineRule({
   id: 'links-redirect-chains',
@@ -21,7 +58,7 @@ export const redirectChainsRule = defineRule({
 
     // Distinct other pages: a sample spent on fragments of this page, or on
     // the page itself, checks nothing (3 of 20 on developer.mozilla.org)
-    const uniqueUrls = internalLinkTargets(links, context.url);
+    const uniqueUrls = internalLinkTargets(links, finalUrlOf(context));
 
     if (uniqueUrls.length === 0) {
       return pass(
@@ -31,24 +68,54 @@ export const redirectChainsRule = defineRule({
       );
     }
 
-    // Sample up to 20 links for performance
-    const sampleSize = Math.min(uniqueUrls.length, 20);
-    const sampled = uniqueUrls.slice(0, sampleSize);
+    // The crawl recorded what each linked URL answered. Of the links it did not
+    // ask, the first 20 are followed hop by hop
+    const asked = new Set(uniqueUrls.slice(0, SAMPLE));
+    let sampleSize = 0;
 
-    const redirectingLinks: Array<{
+    const found: Array<{
       url: string;
       finalUrl: string;
       redirectCount: number;
       chain: string[];
     }> = [];
+    // Links whose redirects come back to a URL already visited: they never
+    // reach a page, for a visitor or a crawler
+    const loopingLinks: Array<{ url: string; chain: string[] }> = [];
 
-    // Check each sampled link
-    for (const url of sampled) {
+    for (const url of uniqueUrls) {
+      const observed = observedRedirectEnd(context.site, url);
+      if (observed === null) continue;
+      if (observed === undefined && !asked.has(url)) {
+        // links-broken-internal asks for every link's status once per run; where
+        // that request ended says whether the link redirects, but not how often
+        try {
+          const info = await urlServiceFor(context).status(url);
+          if (info.status === 0 || info.rateLimited) continue;
+          sampleSize++;
+          if (withoutHash(info.finalUrl) !== withoutHash(url)) {
+            found.push({ url, finalUrl: info.finalUrl, redirectCount: 1, chain: [url, info.finalUrl] });
+          }
+        } catch (error) {
+          rethrowIfAborted(error, context.signal);
+        }
+        continue;
+      }
+      sampleSize++;
+      if (observed) {
+        if (observed.loop) loopingLinks.push({ url, chain: [url] });
+        else if (observed.hops > 0) {
+          found.push({ url, finalUrl: observed.finalUrl, redirectCount: observed.hops, chain: [url, observed.finalUrl] });
+        }
+        continue;
+      }
       try {
         const result = await redirectChain(context, url, 5);
 
-        if (result.redirectCount > 0) {
-          redirectingLinks.push({
+        if (result.loop) {
+          loopingLinks.push({ url, chain: result.chain });
+        } else if (result.redirectCount > 0) {
+          found.push({
             url,
             finalUrl: result.finalUrl,
             redirectCount: result.redirectCount,
@@ -61,11 +128,36 @@ export const redirectChainsRule = defineRule({
       }
     }
 
+    const redirectingLinks: typeof found = [];
+    for (const link of found) if (!(await endsForThisVisit(context, link.url, link.finalUrl))) redirectingLinks.push(link);
+    const forThisVisit = found.length - redirectingLinks.length;
+    const visit = forThisVisit > 0 && { redirectedForThisVisit: forThisVisit };
+
+    if (loopingLinks.length > 0) {
+      return fail(
+        'links-redirect-chains',
+        `Found ${counted(loopingLinks.length, 'link')} into a redirect loop`,
+        {
+          totalChecked: sampleSize,
+          totalInternalLinks: uniqueUrls.length,
+          loopCount: loopingLinks.length,
+          ...visit,
+          loops: loopingLinks.slice(0, 5),
+          longChainCount: redirectingLinks.filter((l) => l.redirectCount >= 3).length,
+          shortChainCount: redirectingLinks.filter((l) => l.redirectCount < 3).length,
+          recommendation: 'Fix the redirect so it ends on a page, or point the links at the page they should reach',
+        }
+      );
+    }
+
     if (redirectingLinks.length === 0) {
       return pass(
         'links-redirect-chains',
-        `All ${sampleSize} sampled internal link(s) resolve directly`,
+        forThisVisit > 0
+          ? `No internal link of the ${sampleSize} checked goes to an address that moved; ${forThisVisit} led to a sign-in, a page of the visitor's own or the visitor's language`
+          : `${every(sampleSize, 'internal link')} checked ${sampleSize === 1 ? 'resolves' : 'resolve'} directly`,
         {
+          ...visit,
           totalChecked: sampleSize,
           totalInternalLinks: uniqueUrls.length,
         }
@@ -80,12 +172,13 @@ export const redirectChainsRule = defineRule({
     if (longChains.length > 0) {
       return fail(
         'links-redirect-chains',
-        `Found ${longChains.length} link(s) with 3+ redirect hops`,
+        `Found ${counted(longChains.length, 'link')} with 3+ redirect hops`,
         {
           totalChecked: sampleSize,
           totalInternalLinks: uniqueUrls.length,
           longChainCount: longChains.length,
           shortChainCount: shortChains.length,
+          ...visit,
           longChains: longChains.slice(0, 5).map((l) => ({
             url: l.url,
             finalUrl: l.finalUrl,
@@ -100,11 +193,12 @@ export const redirectChainsRule = defineRule({
     // Warn for 1-2 redirect hops
     return warn(
       'links-redirect-chains',
-      `Found ${shortChains.length} link(s) with 1-2 redirect hops`,
+      `Found ${counted(shortChains.length, 'link')} with 1-2 redirect hops`,
       {
         totalChecked: sampleSize,
         totalInternalLinks: uniqueUrls.length,
         redirectingLinkCount: shortChains.length,
+        ...visit,
         redirectingLinks: shortChains.slice(0, 10).map((l) => ({
           url: l.url,
           finalUrl: l.finalUrl,

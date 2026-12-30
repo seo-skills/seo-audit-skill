@@ -27,6 +27,14 @@ export const inpRule = defineRule({
     const { cwv } = context;
     const inp = cwv.inp;
 
+    if (inp === undefined && cwv.inpNotReported) {
+      return notMeasured(
+        'cwv-inp',
+        'INP not measured - the audit clicked and typed on the page (--simulate-interaction), and the browser reported no response time for it. Use field data (CrUX or RUM) for INP.',
+        { metric: 'INP', synthetic: true, reason: 'The browser reported no value for the simulated interaction' }
+      );
+    }
+
     if (inp === undefined) {
       return notMeasured(
         'cwv-inp',

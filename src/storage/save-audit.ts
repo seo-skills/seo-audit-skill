@@ -1,54 +1,38 @@
 import type { AuditResult } from '../types.js';
 import type { SeomatorConfig } from '../config/schema.js';
-import type {
-  AuditRunOptions,
-  AuditSource,
-  InsertCategoryInput,
-  InsertResultInput,
-  RuleResultStatus,
-} from './types.js';
+import type { AuditRunOptions, AuditSource } from './types.js';
+import type { PageCategory, PageHtml } from '../audit/audit-recorder.js';
+import type { PageRecord } from '../site/page-record.js';
 import { getAuditsDatabase, type AuditsDatabase } from './audits-db/index.js';
+import { PageStore, type PageBatchEntry } from './audits-db/page-store.js';
+import { writeAuditLinks } from './audits-db/link-store.js';
+import type { AuditLinks } from '../site/page-links.js';
+import { writeSiteFiles, type SiteFiles } from './audits-db/site-files.js';
 import { getCategoryById } from '../categories/index.js';
-import { getRuleById } from '../rules/registry.js';
+import { isListed, pageUrlOf, pagesRun, ruleTallies } from '../scoring/rule-tally.js';
+import { withBusyRetry, type BusyRetryOptions } from './busy.js';
+import type { HtmlPolicy } from './html-store.js';
+import { HtmlRecorder } from './html-recorder.js';
+import { domainOf } from './domain.js';
 import { generateId } from './utils/hash.js';
 import { getVersion } from '../version.js';
+import { stripUserinfo } from '../crawler/url-filter.js';
 
 /**
  * Writes a completed audit into the audits database.
  *
- * One transaction per audit: the audit row, its categories, every per-page
- * rule row, the completion stats and the comparison against the previous run
- * either all land or none do. A crash halfway leaves no half-written audit for
- * the dashboard to trip over.
+ * `saveAuditToDatabase` writes a finished result in one transaction: the
+ * audit row, its pages and findings, the categories, the completion stats and
+ * the comparison against the previous run either all land or none do. A crawl
+ * that stored its pages while it ran (`audit-writer.ts`) ends in the same
+ * `finishAudit`.
  */
 
-/** The domain an audit is filed under, used to group runs for comparison */
-export function domainOf(url: string): string {
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return url;
-  }
-}
+export { domainOf } from './domain.js';
 
-/**
- * Drop `user:password@` from a URL before it is stored.
- *
- * Audits of staging sites behind basic auth pass credentials in the URL. They
- * are needed to fetch, never to display, and the database is world-readable
- * to anything running as the user.
- */
-export function stripUserinfo(url: string): string {
-  try {
-    const parsed = new URL(url);
-    if (!parsed.username && !parsed.password) return url;
-    parsed.username = '';
-    parsed.password = '';
-    return parsed.href;
-  } catch {
-    return url;
-  }
-}
+// Kept here as well, where callers have always imported them from
+export { stripUserinfo } from '../crawler/url-filter.js';
+export { isBusy, withBusyRetry, type BusyRetryOptions } from './busy.js';
 
 export interface SavedAudit {
   /** Human-facing audit id, e.g. 2026-08-31-a1b2c3 */
@@ -72,51 +56,185 @@ export interface SaveAuditOptions {
   db?: AuditsDatabase;
   /** How long to keep retrying when another process holds the write lock */
   retry?: BusyRetryOptions;
+  /**
+   * What the crawl recorded about each page (`Auditor.getPageRecords()`).
+   * Without it the stored pages have their URLs and results only.
+   */
+  pages?: readonly PageRecord[];
+  /** The robots.txt and sitemaps the run read (`Auditor.getSiteFiles()`) */
+  site?: SiteFiles | undefined;
+  /** Every page's links (`Auditor.getPageLinks()`); a crawl stored while it runs has them already */
+  links?: AuditLinks | undefined;
+  /**
+   * How page HTML is kept (`[storage]`, see `html-store.ts`). Without it a
+   * crawl stored while it runs keeps none, and neither does any other audit.
+   */
+  html?: HtmlPolicy;
+  /** The HTML of a single-page audit (`Auditor.getPageHtml()`), stored under `html` */
+  pageHtml?: PageHtml | undefined;
 }
 
-export interface BusyRetryOptions {
-  /** Total attempts including the first. Default 20 (≈10 s at 500 ms). */
-  attempts?: number;
-  /** Pause between attempts in milliseconds. Default 500. */
-  delayMs?: number;
-  /** Injectable pause, for tests */
-  sleep?: (ms: number) => void;
+/** A page known by its URL alone, for a result that came without records */
+function bareRecord(url: string, position: number): PageRecord {
+  return {
+    position,
+    url,
+    finalUrl: null,
+    state: 'audited',
+    statusCode: 0,
+    firstStatus: 0,
+    redirects: 0,
+    redirectTarget: null,
+    error: null,
+    contentType: null,
+    depth: null,
+    indexability: 'indexable',
+    indexabilityReason: null,
+    nofollow: false,
+    title: null,
+    description: null,
+    h1: null,
+    canonical: null,
+    lang: null,
+    pageKind: null,
+    wordCount: null,
+    responseMs: null,
+    sizeBytes: null,
+    images: 0,
+    inlinks: null,
+    outlinks: null,
+    externalLinks: 0,
+    inSitemap: null,
+    contentHash: null,
+    mainHash: null,
+    render: null,
+    lcpMs: null,
+    cls: null,
+    inpMs: null,
+    fcpMs: null,
+    ttfbMs: null,
+    tbtMs: null,
+    domNodes: null,
+    metrics: {},
+  };
 }
 
-function isBusy(error: unknown): boolean {
-  const code = (error as { code?: unknown } | null)?.code;
-  return code === 'SQLITE_BUSY' || code === 'SQLITE_BUSY_SNAPSHOT' || code === 'SQLITE_LOCKED';
-}
+/** A finished result as pages with their findings, the shape a crawl records */
+function pagesOf(result: AuditResult, records: readonly PageRecord[] | undefined): PageBatchEntry[] {
+  const entries = new Map<string, PageBatchEntry>();
+  const add = (page: PageRecord) => {
+    const entry: PageBatchEntry = { page, categories: [] };
+    if (!entries.has(page.url)) entries.set(page.url, entry);
+    return entry;
+  };
+  const all = (records ?? []).map(add);
+  const redirects = new Set((result.coverage?.redirectedPages ?? []).map(stripUserinfo));
+  let next = Math.max(-1, ...all.map((entry) => entry.page.position)) + 1;
+  const pageAt = (url: string): PageBatchEntry => {
+    const known = entries.get(url);
+    if (known) return known;
+    const entry = add({ ...bareRecord(url, next++), ...(redirects.has(url) && { state: 'redirect' as const, indexability: 'redirect' as const }) });
+    all.push(entry);
+    return entry;
+  };
+  if (!records) for (const url of result.coverage?.pages ?? []) pageAt(stripUserinfo(url));
 
-function blockingSleep(ms: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
-
-/**
- * Run a write, retrying while SQLite reports the file busy.
- *
- * `busy_timeout` is set to 500 ms on every connection; that covers a checkpoint
- * or a short write. A dashboard save that runs for seconds needs more, and
- * these retries give it up to ten seconds by default before the error reaches
- * the user.
- */
-export function withBusyRetry<T>(fn: () => T, options: BusyRetryOptions = {}): T {
-  const attempts = Math.max(1, options.attempts ?? 20);
-  const delayMs = options.delayMs ?? 500;
-  const sleep = options.sleep ?? blockingSleep;
-
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return fn();
-    } catch (error) {
-      if (!isBusy(error) || attempt >= attempts) throw error;
-      sleep(delayMs);
+  for (const category of result.categoryResults) {
+    const tallies = ruleTallies(category);
+    const byPage = new Map<PageBatchEntry, PageCategory>();
+    for (const row of category.results) {
+      const page = pageAt(stripUserinfo(pageUrlOf(row, result.url)));
+      let part = byPage.get(page);
+      if (!part) {
+        byPage.set(page, (part = { categoryId: category.categoryId, results: [], tallies: [] }));
+        page.categories.push(part);
+      }
+      if (isListed(row)) part.results.push(row);
+    }
+    // Every count is written once, wherever its rule's findings are
+    if (tallies.length > 0) {
+      const first = pageAt(stripUserinfo(result.url));
+      first.categories.push({ categoryId: category.categoryId, results: [], tallies });
     }
   }
+  return all;
 }
 
 /**
- * Persist an audit result and its per-rule detail.
+ * Store what only the end of a run knows, and mark the audit completed. Call
+ * it inside a transaction, after the audit's pages are written.
+ */
+export function finishAudit(db: AuditsDatabase, id: number, auditId: string, result: AuditResult, options: SaveAuditOptions): SavedAudit {
+  const domain = domainOf(stripUserinfo(result.url));
+  const sums = { overallScore: result.overallScore, totalRules: 0, passedCount: 0, warningCount: 0, failedCount: 0, pagesAudited: result.crawledPages };
+  const raw = db.getDb();
+  // Rows of an earlier end: a run taken for dead that was only asleep
+  raw.prepare('DELETE FROM audit_categories WHERE audit_id = ?').run(id);
+  db.insertCategories(
+    id,
+    result.categoryResults.map((category) => {
+      const definition = getCategoryById(category.categoryId);
+      sums.passedCount += category.passCount;
+      sums.warningCount += category.warnCount;
+      sums.failedCount += category.failCount;
+      sums.totalRules += ruleTallies(category).reduce((n, rule) => n + pagesRun(rule), 0);
+      return {
+        categoryId: category.categoryId,
+        categoryName: definition?.name ?? category.categoryId,
+        score: category.score,
+        weight: definition?.weight ?? 0,
+        passCount: category.passCount,
+        warnCount: category.warnCount,
+        failCount: category.failCount,
+      };
+    })
+  );
+  if (options.site) writeSiteFiles(raw, id, options.site);
+  if (result.extras?.linkScores) db.insertLinkScores(id, result.extras.linkScores);
+  if (result.extras?.custom) db.insertCustomValues(id, result.extras.custom.extractions);
+
+  const run = runOf(result, options);
+  const extras = buildStoredExtras(result);
+  raw
+    .prepare('UPDATE audits SET run_json = ?, extras_json = ? WHERE id = ?')
+    .run(run ? JSON.stringify(run) : null, extras ? JSON.stringify(extras) : null, id);
+  db.completeAudit(auditId, sums);
+
+  const previous = db.getPreviousAudit(domain, auditId);
+  if (previous) db.recordComparison(id, previous.id);
+  return { auditId, id, domain, previousAuditId: previous?.auditId ?? null };
+}
+
+/**
+ * The engine records how it measured (scoring version, rule filters) on the
+ * result; callers add what they know, such as the configured page limit.
+ * Storing only the caller's hand-built copy lost the scoring version on
+ * every surface but `analyze`, so compare read a model change as a site
+ * regression.
+ */
+function runOf(result: AuditResult, options: SaveAuditOptions): AuditRunOptions | undefined {
+  return options.run ? { ...result.run, ...options.run } : result.run;
+}
+
+/** The audit row as it is when the run starts, before anything is measured */
+export function createAuditRow(db: AuditsDatabase, startUrl: string, options: SaveAuditOptions): { id: number; auditId: string } {
+  const url = stripUserinfo(startUrl);
+  const auditId = generateId();
+  const { id } = db.createAudit({
+    auditId,
+    domain: domainOf(url),
+    startUrl: url,
+    source: options.source ?? 'cli',
+    engineVersion: getVersion(),
+    ...(options.run && { run: options.run }),
+    ...(options.projectName && { projectName: options.projectName }),
+    ...(options.config && { config: options.config }),
+  });
+  return { id, auditId };
+}
+
+/**
+ * Persist a finished audit result, with its pages and what was found on them.
  *
  * @param result - The completed audit
  * @param options - Provenance, project name, config and the database to use
@@ -124,103 +242,95 @@ export function withBusyRetry<T>(fn: () => T, options: BusyRetryOptions = {}): T
  */
 export function saveAuditToDatabase(result: AuditResult, options: SaveAuditOptions = {}): SavedAudit {
   const db = options.db ?? getAuditsDatabase();
-  const auditId = generateId();
-  const startUrl = stripUserinfo(result.url);
-  const domain = domainOf(startUrl);
-
-  const categoryInputs: InsertCategoryInput[] = [];
-  const resultInputs: InsertResultInput[] = [];
-  let passedCount = 0;
-  let warningCount = 0;
-  let failedCount = 0;
-
-  for (const category of result.categoryResults) {
-    const definition = getCategoryById(category.categoryId);
-
-    categoryInputs.push({
-      categoryId: category.categoryId,
-      categoryName: definition?.name ?? category.categoryId,
-      score: category.score,
-      weight: definition?.weight ?? 0,
-      passCount: category.passCount,
-      warnCount: category.warnCount,
-      failCount: category.failCount,
-    });
-
-    passedCount += category.passCount;
-    warningCount += category.warnCount;
-    failedCount += category.failCount;
-
-    for (const ruleResult of category.results) {
-      const rule = getRuleById(ruleResult.ruleId);
-      const pageUrl =
-        typeof ruleResult.details?.pageUrl === 'string' ? ruleResult.details.pageUrl : result.url;
-
-      resultInputs.push({
-        categoryId: category.categoryId,
-        ruleId: ruleResult.ruleId,
-        ruleName: rule?.name ?? ruleResult.ruleId,
-        pageUrl: stripUserinfo(pageUrl),
-        status: ruleResult.status,
-        score: ruleResult.score,
-        message: ruleResult.message,
-        weight: ruleResult.weight ?? 1,
-        ...(ruleResult.details && { details: ruleResult.details }),
-        ...(ruleResult.reason && { reason: ruleResult.reason }),
-        ...(ruleResult.advisory && { advisory: true }),
-      });
-    }
-  }
-
-  const extras = buildStoredExtras(result);
-
-  // The engine records how it measured (scoring version, rule filters) on the
-  // result; callers add what they know, such as the configured page limit.
-  // Storing only the caller's hand-built copy lost the scoring version on
-  // every surface but `analyze`, so compare read a model change as a site
-  // regression.
-  const run = options.run ? { ...result.run, ...options.run } : result.run;
-
+  const pages = pagesOf(result, options.pages);
   const write = db.getDb().transaction((): SavedAudit => {
-    const audit = db.createAudit({
-      auditId,
-      domain,
-      startUrl,
-      source: options.source ?? 'cli',
-      engineVersion: getVersion(),
-      ...(run && { run }),
-      ...(extras && { extras }),
-      ...(options.projectName && { projectName: options.projectName }),
-      ...(options.config && { config: options.config }),
-    });
-
-    db.insertCategories(audit.id, categoryInputs);
-    db.insertResults(audit.id, resultInputs);
-    if (result.extras?.linkScores) db.insertLinkScores(audit.id, result.extras.linkScores);
-    if (result.extras?.custom) db.insertCustomValues(audit.id, result.extras.custom.extractions);
-
-    db.completeAudit(auditId, {
-      overallScore: result.overallScore,
-      totalRules: resultInputs.length,
-      passedCount,
-      warningCount,
-      failedCount,
-      pagesAudited: result.crawledPages,
-    });
-
-    const previous = db.getPreviousAudit(domain, auditId);
-    if (previous) {
-      db.recordComparison(audit.id, previous.id);
-    }
-
-    return { auditId, id: audit.id, domain, previousAuditId: previous?.auditId ?? null };
+    const { id, auditId } = createAuditRow(db, result.url, options);
+    new PageStore(db.getDb(), id).write(pages);
+    writeAuditLinks(db.getDb(), id, options.pages && options.links);
+    return finishAudit(db, id, auditId, result, options);
   });
-
-  return withBusyRetry(() => write(), options.retry);
+  const saved = withBusyRetry(() => write(), options.retry);
+  const { html, pageHtml } = options;
+  if (html && pageHtml) {
+    const recorder = HtmlRecorder.begin(db.html, html, { auditId: saved.auditId, url: result.url, crawl: false }, options.retry);
+    recorder?.add(result.url, () => pageHtml);
+    recorder?.finish();
+  }
+  return saved;
 }
 
 /** Most bytes one extras section may take; a larger one is stored as a marker */
 export const MAX_EXTRAS_SECTION_BYTES = 1024 * 1024;
+
+/** Most error pages a stored audit names; `errorResponses` counts them all */
+const ERROR_PAGES_SAMPLE = 50;
+
+/**
+ * The coverage notes a crawl adds to its counts: redirected URLs and error
+ * pages, URLs bot protection answered, URLs past the page limit, redirect loops, redirects
+ * off the host, URLs robots.txt kept out, link forms checked, a robots.txt
+ * that could not be read, sitemap pages, the hosts crawled and those left out, pages whose render did not finish, and final URLs.
+ * Every URL is stored without credentials.
+ */
+function storedCoverageDetail(coverage: AuditResult['coverage']): Record<string, unknown> | undefined {
+  if (!coverage) return undefined;
+  const detail: Record<string, unknown> = {};
+  if (coverage.redirected) detail['redirected'] = coverage.redirected;
+  if (coverage.redirectsJudged) detail['redirectsJudged'] = coverage.redirectsJudged;
+  if (coverage.errorResponses) {
+    detail['errorResponses'] = coverage.errorResponses;
+    detail['errorPagesSample'] = (coverage.errorPages ?? coverage.errorPagesSample ?? []).slice(0, ERROR_PAGES_SAMPLE).map(stripUserinfo);
+  }
+  if (coverage.botProtected) {
+    detail['botProtected'] = coverage.botProtected;
+    detail['botProtectedSample'] = (coverage.botProtectedSample ?? []).map(stripUserinfo);
+  }
+  if (coverage.pageLimit) detail['pageLimit'] = coverage.pageLimit;
+  if (coverage.loops) detail['loops'] = coverage.loops;
+  if (coverage.offHost) {
+    detail['offHost'] = coverage.offHost;
+    detail['offHostSample'] = (coverage.offHostSample ?? []).map(stripUserinfo);
+  }
+  if (coverage.notHtml) {
+    detail['notHtml'] = coverage.notHtml;
+    detail['notHtmlSample'] = coverage.notHtmlSample ?? [];
+  }
+  if (coverage.robotsBlocked) {
+    detail['robotsBlocked'] = coverage.robotsBlocked;
+    detail['robotsBlockedSample'] = (coverage.robotsBlockedSample ?? []).map(stripUserinfo);
+  }
+  if (coverage.formChecksEligible) {
+    detail['formChecks'] = coverage.formChecks ?? 0;
+    detail['formChecksEligible'] = coverage.formChecksEligible;
+  }
+  if (coverage.sitemapEligible) {
+    detail['sitemapEligible'] = coverage.sitemapEligible;
+    detail['sitemapChecked'] = coverage.sitemapChecked ?? 0;
+    detail['sitemapCap'] = coverage.sitemapCap ?? coverage.sitemapEligible;
+    detail['sitemapNotChecked'] = coverage.sitemapNotChecked ?? 0;
+  }
+  if (coverage.sitemapPages) detail['sitemapPages'] = coverage.sitemapPages;
+  if (coverage.hosts) detail['hosts'] = coverage.hosts;
+  if (coverage.outOfScope) {
+    detail['outOfScope'] = coverage.outOfScope;
+    detail['outOfScopeHosts'] = coverage.outOfScopeHosts ?? coverage.outOfScope.length;
+  }
+  if (coverage.notRendered) {
+    detail['notRendered'] = coverage.notRendered;
+    detail['renderTimeLimited'] = coverage.renderTimeLimited ?? 0;
+    detail['notRenderedSample'] = (coverage.notRenderedSample ?? []).map(({ url, problem }) => ({ url: stripUserinfo(url), problem }));
+  }
+  if (coverage.robotsTxtProblem) {
+    detail['robotsTxtProblem'] = { url: stripUserinfo(coverage.robotsTxtProblem.url), problem: coverage.robotsTxtProblem.problem };
+  }
+  if (coverage.sitemapProblems?.length) detail['sitemapProblems'] = coverage.sitemapProblems;
+  if (coverage.finalUrls && Object.keys(coverage.finalUrls).length > 0) {
+    detail['finalUrls'] = Object.fromEntries(
+      Object.entries(coverage.finalUrls).map(([requested, served]) => [stripUserinfo(requested), stripUserinfo(served)])
+    );
+  }
+  return Object.keys(detail).length > 0 ? detail : undefined;
+}
 
 /**
  * The run-level data stored beside an audit's results.
@@ -241,11 +351,25 @@ export function buildStoredExtras(result: AuditResult): Record<string, unknown> 
     const { attempted, measured, rateLimited, failed, notFetched } = result.coverage ?? {};
     sections['completion'] = { state: result.completionState, attempted, measured, rateLimited, failed, notFetched };
   }
+  // What the coverage line says beyond the page counts: loops, URLs robots.txt
+  // kept out, a robots.txt that could not be read, and where pages were served
+  // from. Every URL is stored without credentials.
+  const coverageDetail = storedCoverageDetail(result.coverage);
+  if (coverageDetail) {
+    // Final URLs alone can pass the section limit on a site whose links all
+    // redirect, and took every other note with them. Each page's row has its
+    // own, and the reader puts them back from there (`dashboard/queries.ts`)
+    if (Buffer.byteLength(JSON.stringify(coverageDetail), 'utf8') > MAX_EXTRAS_SECTION_BYTES) {
+      delete coverageDetail['finalUrls'];
+      coverageDetail['finalUrlsInPages'] = true;
+    }
+    sections['coverageDetail'] = coverageDetail;
+  }
 
   const overrides: Record<string, unknown> = {};
   for (const category of result.categoryResults) {
-    for (const ruleResult of category.results) {
-      if (ruleResult.overridden) overrides[ruleResult.ruleId] = ruleResult.overridden;
+    for (const rule of ruleTallies(category)) {
+      if (rule.overridden) overrides[rule.ruleId] = rule.overridden;
     }
   }
   if (Object.keys(overrides).length > 0) sections['overrides'] = overrides;

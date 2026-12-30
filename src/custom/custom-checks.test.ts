@@ -3,12 +3,12 @@
  * the CI gate, and no effect on the score.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { createTestContext } from '../rules/test-context.js';
+import { createTestContext } from '../testing/test-context.js';
 import { CustomRunner, customConfigProblems, regexTest } from './custom-checks.js';
 import { validateConfig } from '../config/validator.js';
 import { getDefaultConfig } from '../config/defaults.js';
-import { evaluateGate } from '../gate.js';
-import { Auditor } from '../auditor.js';
+import { evaluateGate } from '../scoring/gate.js';
+import { Auditor } from '../audit/auditor.js';
 import type { CustomSearchConfig } from '../config/schema.js';
 
 const HTML = `<html><head><meta name="x" content="Acme Old"></head><body><h1>Shop</h1><p>Price: <span itemprop="price">9.99</span></p><span class="sku">A1</span><span class="sku">B2</span></body></html>`;

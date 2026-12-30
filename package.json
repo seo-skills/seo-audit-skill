@@ -1,7 +1,7 @@
 {
   "name": "@seomator/seo-audit",
-  "version": "8.1.1",
-  "description": "SEOmator - Comprehensive SEO audit CLI tool with 398 rules across 20 categories",
+  "version": "9.0.0",
+  "description": "SEOmator - Comprehensive SEO audit CLI tool with 418 rules across 20 categories",
   "type": "module",
   "bin": {
     "seomator": "./dist/cli.js"
@@ -17,10 +17,12 @@
     "dist"
   ],
   "scripts": {
-    "build": "npm run clean && npm run build:cli && npm run web:build",
+    "build": "node scripts/install-hooks.mjs && npm run clean && npm run build:cli && npm run web:build",
     "clean": "node scripts/clean.mjs",
     "build:cli": "tsup",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p ui/tsconfig.json && tsc --noEmit -p electron/tsconfig.json",
+    "lint": "biome lint --error-on-warnings",
+    "hooks:install": "node scripts/install-hooks.mjs",
     "dev": "tsup --watch",
     "test": "vitest",
     "test:run": "vitest run",
@@ -28,7 +30,6 @@
     "electron:build": "electron-vite build -c electron/electron-vite.config.ts",
     "rebuild:electron": "electron-rebuild -f -w better-sqlite3 && node scripts/resign-native.mjs",
     "rebuild:cli": "npm rebuild better-sqlite3 && node scripts/resign-native.mjs",
-    "electron:icon": "node scripts/generate-icon.mjs",
     "electron:pack": "electron-builder install-app-deps && npm run electron:build && electron-builder --dir",
     "electron:dist": "electron-builder install-app-deps && npm run electron:build && electron-builder --publish never",
     "electron:dist:mac": "electron-builder install-app-deps && npm run electron:build && electron-builder --mac --publish never",
@@ -38,7 +39,7 @@
     "gen:icons": "node scripts/gen-icons.mjs",
     "gen:tokens": "node scripts/gen-tokens.mjs",
     "check:tokens": "node scripts/gen-tokens.mjs --check",
-    "check:docs": "node scripts/sync-docs.mjs --check",
+    "check:docs": "node scripts/sync-docs.mjs --check && node scripts/check-doc-refs.mjs",
     "release:assets": "node scripts/release-assets.mjs",
     "web:build": "vite build -c vite.web.config.ts",
     "web:dev": "concurrently -n api,web -c blue,green \"node --watch dist/cli.js serve --port 7360 --no-open\" \"vite -c vite.web.config.ts\""
@@ -82,7 +83,6 @@
     "@iarna/toml": "^2.2.5",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "axe-core": "^4.14.1",
-    "better-sqlite3": "^12.11.1",
     "chalk": "^5.3.0",
     "cheerio": "^1.0.0",
     "cli-progress": "^3.12.0",
@@ -90,12 +90,18 @@
     "commander": "^12.1.0",
     "log-update": "^6.1.0",
     "ora": "^8.1.1",
+    "parse5": "~7.3.0",
+    "parse5-htmlparser2-tree-adapter": "^7.1.0",
     "playwright": "^1.49.1",
     "undici": "^7.30.2",
     "web-vitals": "^4.2.4",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
+  },
+  "optionalDependencies": {
+    "better-sqlite3": "^12.11.1"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.12",
     "@fontsource-variable/geist": "^5.3.0",
     "@fontsource-variable/geist-mono": "^5.3.0",
     "@tailwindcss/vite": "^4.1.18",
@@ -106,18 +112,32 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.4",
     "concurrently": "^10.0.5",
+    "csv-parse": "^7.0.3",
     "domhandler": "^5.0.3",
-    "electron": "^40.4.0",
-    "electron-builder": "^26.7.0",
+    "electron": "^42.11.18",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^5.0.0",
+    "jsdom": "^28.1.0",
+    "postcss": "^8.5.35",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "react-router-dom": "^7.13.0",
-    "shadcn": "^3.7.0",
     "tailwindcss": "^4.1.18",
     "tsup": "^8.3.5",
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8",
+    "vite": "^6.4.6",
+    "vitest": "^4.1.12",
     "zustand": "^5.0.11"
+  },
+  "overrides": {
+    "minimatch@^9.0.3": "^11.0.28",
+    "minimatch@^10.2.5": "^11.0.28",
+    "app-builder-lib": {
+      "semver": "^7.8.6",
+      "tar": "^8.2.2"
+    },
+    "@electron/rebuild": {
+      "node-gyp": "^13.2.0"
+    }
   }
 }

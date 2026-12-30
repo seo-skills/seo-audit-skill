@@ -30,8 +30,13 @@ Type "seomator audit https://books.toscrape.com"
 Sleep 700ms
 Enter
 
-# The live table fills in category by category
-Sleep 8s
+# The first seconds fetch the page and what it links to: cut. Then the live
+# table fills in category by category
+Sleep 1s
+Hide
+Wait+Screen /Core +\d/
+Show
+Sleep 7s
 
 # Cut the rest of the run: resume when the prompt is back
 Hide

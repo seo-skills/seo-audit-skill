@@ -1,4 +1,4 @@
-import type { RenderProbe } from './probes.js';
+import type { RenderProbe } from './probe.js';
 
 /** One axe rule that found problems on the page */
 export interface AxeViolation {
@@ -17,14 +17,30 @@ export interface AxeViolation {
 export interface AxeResult {
   version: string;
   violations: AxeViolation[];
+  /** What a person has to look at before it is a problem: the rules in {@link REVIEWED}. Absent in results stored by older versions */
+  needsReview?: AxeViolation[];
 }
+
+/**
+ * Rules axe never reports as violations: whatever they find is "incomplete",
+ * for a person to look at. `configure` below makes it give what they did find
+ * apart from what it could not read, such as a sound file that did not load.
+ */
+const REVIEWED = ['frame-title-unique', 'no-autoplay-audio'];
 
 let source: string | undefined;
 
 /**
  * Runs axe-core in the rendered page: every rule except experimental and
- * deprecated ones, reporting violations only. "Needs review" results are
- * left out; they are noise as findings.
+ * deprecated ones, reporting violations, and apart from them what the two
+ * {@link REVIEWED} rules found. Other "needs review" results are left out;
+ * they are noise as findings (`frame-tested` gives one for every sound iframe).
+ *
+ * axe downloads every stylesheet of another origin again, by XHR, before it
+ * runs. Those requests are not the page's, and one the other server does not
+ * allow lands in its console and among its failed requests. None of the rules
+ * run here reads them (`css-orientation-lock`, which does, is experimental),
+ * so only the media preload stays, which `no-autoplay-audio` needs.
  */
 export const AXE_PROBE: RenderProbe = {
   id: 'axe',
@@ -42,10 +58,10 @@ export const AXE_PROBE: RenderProbe = {
   const ids = axe.getRules()
     .filter((rule) => !rule.tags.includes('experimental') && !rule.tags.includes('deprecated'))
     .map((rule) => rule.ruleId);
-  const result = await axe.run(document, { runOnly: { type: 'rule', values: ids }, resultTypes: ['violations'] });
-  return {
-    version: axe.version,
-    violations: result.violations.map((v) => ({
+  const reviewed = ${JSON.stringify(REVIEWED)};
+  axe.configure({ rules: reviewed.map((id) => ({ id, reviewOnFail: false })) });
+  const result = await axe.run(document, { runOnly: { type: 'rule', values: ids }, resultTypes: ['violations'], preload: { assets: ['media'] } });
+  const found = result.violations.map((v) => ({
       id: v.id,
       impact: v.impact || null,
       tags: v.tags.filter((tag) => /^wcag/.test(tag)),
@@ -53,7 +69,11 @@ export const AXE_PROBE: RenderProbe = {
       helpUrl: v.helpUrl,
       nodes: v.nodes.length,
       targets: v.nodes.slice(0, 5).map((node) => [].concat(node.target).join(' ')),
-    })),
+    }));
+  return {
+    version: axe.version,
+    violations: found.filter((v) => !reviewed.includes(v.id)),
+    needsReview: found.filter((v) => reviewed.includes(v.id)),
   };
 })()`;
   },

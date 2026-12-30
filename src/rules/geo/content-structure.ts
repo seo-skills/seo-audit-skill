@@ -1,5 +1,18 @@
+import type { CheerioAPI } from 'cheerio';
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
+import { countWords } from '../content/utils/text-extractor.js';
+import { forwardsTo, textIsInScript } from '../content/utils/unread-page.js';
+
+/** An article with this many words of running text is content, not the card of a product or a post */
+const ARTICLE_WORDS = 100;
+
+/** Whether an `<article>` holds the page's content: the only one, the one with the H1, or one with text to read */
+function isContentArticle($: CheerioAPI): boolean {
+  const articles = $('article');
+  if (articles.length < 2) return articles.length === 1;
+  return articles.toArray().some((el) => $(el).find('h1').length > 0 || $(el).find('p').text().trim().split(/\s+/).length >= ARTICLE_WORDS);
+}
 
 /**
  * Rule: Content Structure for AI Extraction
@@ -29,7 +42,15 @@ export const contentStructureRule = defineRule({
   category: 'geo',
   weight: 25,
   run: (context: AuditContext) => {
-    const { $ } = context;
+    const target = forwardsTo(context);
+    if (target !== null) {
+      return notMeasured('geo-content-structure', `Not judged: the page forwards to ${target} at once`, undefined, 'not-applicable');
+    }
+    if (textIsInScript(context.$) && !context.rendered$) {
+      return notMeasured('geo-content-structure', "Not judged: a script writes this page's content; audit it with rendering to read its structure", undefined, 'needs-render');
+    }
+    // Where a script writes the content, its structure is in the rendered page
+    const $ = context.rendered$ && textIsInScript(context.$) ? context.rendered$ : context.$;
 
     const signals: string[] = [];
     const missingSignals: string[] = [];
@@ -37,7 +58,7 @@ export const contentStructureRule = defineRule({
     // Signal 1: Has a main content area
     const hasMainArea =
       $('main').length > 0 ||
-      $('article').length > 0 ||
+      isContentArticle($) ||
       $('[role="main"]').length > 0;
 
     if (hasMainArea) {
@@ -51,7 +72,7 @@ export const contentStructureRule = defineRule({
     $('h1, h2, h3, h4, h5, h6').each((_, el) => {
       const tagName = el.tagName?.toLowerCase() || '';
       const level = parseInt(tagName.replace('h', ''), 10);
-      if (!isNaN(level)) {
+      if (!Number.isNaN(level)) {
         headings.push(level);
       }
     });
@@ -73,9 +94,8 @@ export const contentStructureRule = defineRule({
     let totalParagraphWords = 0;
     paragraphs.each((_, el) => {
       const text = $(el).text().trim();
-      if (text.length > 0) {
-        totalParagraphWords += text.split(/\s+/).length;
-      }
+      // Chinese and Japanese put no spaces between words
+      totalParagraphWords += countWords(text);
     });
 
     const hasParagraphs = totalParagraphWords >= 30;

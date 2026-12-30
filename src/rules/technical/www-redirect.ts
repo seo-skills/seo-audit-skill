@@ -1,7 +1,11 @@
 import type { AuditContext } from '../../types.js';
+import { noAnswer, isPassingFailure } from '../no-answer.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { urlServiceFor } from '../../net/url-service.js';
-import { rethrowIfAborted } from '../../errors.js';
+import { redirectChain, urlServiceFor } from '../../net/url-service.js';
+import { rethrowIfAborted } from '../../shared/errors.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { notToldFromLoopback } from '../loopback.js';
+import { registrableDomain } from '../../crawler/scope.js';
 
 /**
  * Gets the www and non-www versions of a URL
@@ -58,7 +62,33 @@ function getCanonicalHostname(context: AuditContext): string | null {
 }
 
 /**
+ * Where one form of the host leads: the status, 0 for no answer, and the host
+ * that gave it. `unknown` says why the request tells nothing: it timed out,
+ * was cut short, or was one too many for the host.
+ */
+async function follow(context: AuditContext, url: string): Promise<{ status: number; host: string; unknown?: unknown }> {
+  try {
+    const end = await redirectChain(context, url);
+    const at = { status: end.statusCode, host: new URL(end.finalUrl).hostname };
+    if (at.status === 429) return { ...at, unknown: 'HTTP 429, too many requests' };
+    if (at.status !== 0) return at;
+    const { status, failure } = await urlServiceFor(context).firstHop(end.finalUrl);
+    // A status here means the chain was longer than the walk
+    if (status !== 0) return { ...at, unknown: 'too many redirects' };
+    return isPassingFailure(failure) ? { ...at, unknown: failure } : at;
+  } catch (error) {
+    rethrowIfAborted(error, context.signal);
+    return { status: 0, host: '', unknown: error };
+  }
+}
+
+/**
  * Rule: Check www and non-www redirect to one canonical version
+ *
+ * Whether the two names lead to one host belongs to the site, not to a page:
+ * a crawl asks both once, at the audited URL's path
+ * (`UrlService.originUrl`), and every page reads those answers beside its
+ * own canonical.
  */
 export const wwwRedirectRule = defineRule({
   id: 'technical-www-redirect',
@@ -68,8 +98,12 @@ export const wwwRedirectRule = defineRule({
   category: 'technical',
   weight: 1,
   run: async (context: AuditContext) => {
-    const { url } = context;
-    const variants = getWwwVariants(url);
+    // The host that served the page. A bare name that redirects to www. is
+    // the www. site, and a canonical naming www. agrees with it
+    const url = finalUrlOf(context);
+    const local = notToldFromLoopback('technical-www-redirect', context, 'it cannot show whether www. and the bare name of the live site lead to one host');
+    if (local) return local;
+    const variants = getWwwVariants(urlServiceFor(context).originUrl(url));
 
     if (!variants) {
       return warn(
@@ -87,24 +121,9 @@ export const wwwRedirectRule = defineRule({
     const canonicalHostname = getCanonicalHostname(context);
 
     // Check if both www and non-www are accessible
-    const results = {
-      wwwStatus: 0,
-      nonWwwStatus: 0,
-    };
-
-    try {
-      results.wwwStatus = (await urlServiceFor(context).status(wwwUrl)).status;
-    } catch (error) {
-      rethrowIfAborted(error, context.signal);
-      results.wwwStatus = 0;
-    }
-
-    try {
-      results.nonWwwStatus = (await urlServiceFor(context).status(nonWwwUrl)).status;
-    } catch (error) {
-      rethrowIfAborted(error, context.signal);
-      results.nonWwwStatus = 0;
-    }
+    const www = await follow(context, wwwUrl);
+    const nonWww = await follow(context, nonWwwUrl);
+    const results = { wwwStatus: www.status, nonWwwStatus: nonWww.status };
 
     const details = {
       url,
@@ -116,8 +135,14 @@ export const wwwRedirectRule = defineRule({
       canonicalHostname,
     };
 
-    // A status of 0 is no answer at all (no DNS, refused, timed out). It is
-    // not a redirect: a status check follows redirects, so a redirecting host
+    // The host that served the page is there, so its silence is ours too
+    const own = isWww ? www : nonWww;
+    if (own.status === 0) own.unknown ??= 'no connection';
+    if (www.unknown !== undefined) return noAnswer('technical-www-redirect', wwwUrl, www.unknown, details);
+    if (nonWww.unknown !== undefined) return noAnswer('technical-www-redirect', nonWwwUrl, nonWww.unknown, details);
+
+    // A status of 0 is no answer at all (no DNS, refused, no valid certificate). It is
+    // not a redirect: the walk follows redirects, so a redirecting host
     // answers with its target's status. A host that does not respond cannot
     // serve a duplicate, so this passes, for that reason.
     if (results.wwwStatus === 0 || results.nonWwwStatus === 0) {
@@ -126,13 +151,10 @@ export const wwwRedirectRule = defineRule({
 
       return pass(
         'technical-www-redirect',
-        `${silentHost} does not respond, so only the ${accessibleVersion} version serves the site`,
+        `${silentHost} does not respond over ${new URL(url).protocol.slice(0, -1)} (no DNS entry, connection or valid certificate), so only the ${accessibleVersion} version serves the site`,
         details
       );
     }
-
-    // Both are accessible - check if they redirect to same location
-    // This is a simplified check; a full check would follow redirects
 
     // If canonical is set, use that to verify
     if (canonicalHostname) {
@@ -155,11 +177,28 @@ export const wwwRedirectRule = defineRule({
       }
     }
 
+    // No canonical, but one name redirects to the other: one version serves
+    // the site
+    if (www.host === nonWww.host) {
+      return pass('technical-www-redirect', `www and non-www both lead to ${www.host}`, details);
+    }
+
     // Both accessible, no canonical - this is a problem
     if (results.wwwStatus === 200 && results.nonWwwStatus === 200) {
       return fail(
         'technical-www-redirect',
         'Both www and non-www versions are accessible (should redirect to one canonical version)',
+        details
+      );
+    }
+
+    // Only a registered domain has a www. people try: nobody publishes or types
+    // www.blog.example.com, so an error there loses no visitor
+    const bareHost = new URL(nonWwwUrl).hostname;
+    if (!isWww && results.wwwStatus >= 400 && registrableDomain(bareHost) !== bareHost) {
+      return pass(
+        'technical-www-redirect',
+        `${bareHost} is a subdomain, and its www. form serves no page (HTTP ${results.wwwStatus})`,
         details
       );
     }

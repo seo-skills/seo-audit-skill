@@ -13,47 +13,26 @@
  * - an IP literal, which skips the resolver entirely, is checked directly;
  * - redirects open new connections through the same connector, so a public
  *   page that redirects to 127.0.0.1 is refused at the hop.
+ *
+ * With `HTTPS_PROXY` or `HTTP_PROXY` set, requests go through that proxy
+ * instead, which resolves the names itself: see `proxy.ts` for what the guard
+ * can still check then.
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { isIP } from 'node:net';
-import { Agent, buildConnector } from 'undici';
-import { isBlockedAddress, isMetadataAddress } from './address.js';
-import { rethrowIfAborted, throwIfAborted } from '../errors.js';
-import { currentNetPolicy, pinKey, privateAddressesOf, runWithNetPolicy, type NetPolicy } from './policy.js';
+import { Agent, buildConnector, Dispatcher } from 'undici';
+import { isBlockedAddress, isMetadataAddress, PrivateAddressError } from './address.js';
+import { rethrowIfAborted, throwIfAborted } from '../shared/errors.js';
+import { currentNetPolicy, hostPortKey, pinKey, privateAddressesOf, runWithNetPolicy, type NetPolicy } from './policy.js';
 import { getUserAgent } from '../crawler/user-agent.js';
-
-/** A request refused because its destination resolves to a private address */
-export class PrivateAddressError extends Error {
-  readonly code = 'private-address';
-  constructor(
-    readonly host: string,
-    readonly address: string
-  ) {
-    super(`Refused to connect to ${host} (${address}): it resolves to a private, loopback or link-local address`);
-    this.name = 'PrivateAddressError';
-  }
-}
-
-/** True when `error`, or its cause chain, is a refusal by the network policy */
-export function isPrivateAddressError(error: unknown): error is PrivateAddressError {
-  let current: unknown = error;
-  for (let depth = 0; current && depth < 5; depth++) {
-    if (current instanceof PrivateAddressError) return true;
-    current = (current as { cause?: unknown }).cause;
-  }
-  return false;
-}
-
-/** Find the refusal in an error's cause chain, for messages */
-export function findPrivateAddressError(error: unknown): PrivateAddressError | undefined {
-  let current: unknown = error;
-  for (let depth = 0; current && depth < 5; depth++) {
-    if (current instanceof PrivateAddressError) return current;
-    current = (current as { cause?: unknown }).cause;
-  }
-  return undefined;
-}
+import { ReplayMissError } from './replay-miss.js';
+import { deliverError } from './deliver-error.js';
+import { KeptConnections, MAX_SENDS } from './head-connections.js';
+import { HopWatcher, type OnAnswer } from './hop-watcher.js';
+import { bodyReadError } from './failure-words.js';
+import { dispatchThrough, proxyFor, proxySettings, type ProxySettings } from './proxy.js';
 
 type LookupCallback = (err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void;
 
@@ -84,7 +63,7 @@ function guardedLookupFor(pinnedAddresses: ReadonlySet<string>) {
 }
 
 /** A resolver that answers with the addresses a host was pinned to, never DNS */
-function pinnedLookup(addresses: readonly string[]) {
+export function pinnedLookup(addresses: readonly string[]) {
   const list: LookupAddress[] = addresses.map((address) => ({ address, family: isIP(address) }));
   return (_hostname: string, options: object, callback: LookupCallback): void => {
     process.nextTick(() => {
@@ -92,6 +71,54 @@ function pinnedLookup(addresses: readonly string[]) {
       callback(null, list[0].address, list[0].family);
     });
   };
+}
+
+type Lookup = ReturnType<typeof guardedLookupFor>;
+
+/** Every address the policy's pinned hosts resolved to */
+const pinnedAddressesOf = (policy: NetPolicy): ReadonlySet<string> => new Set([...(policy.pinnedHosts?.values() ?? [])].flat());
+
+/**
+ * How a connection to `hostname:port` finds its address under a blocking
+ * policy: plain DNS for an allowed host, the pinned addresses for a pinned
+ * one, else `guarded`.
+ *
+ * @throws PrivateAddressError for an IP literal the policy refuses, which no
+ *         resolver would ever see
+ */
+function guardedRoute(policy: NetPolicy, guarded: Lookup, pinnedAddresses: ReadonlySet<string>, hostname: string, port: string): Lookup {
+  // Plain DNS, through the same resolver as every other connection
+  if (policy.allowHosts.has(hostPortKey(hostname, port))) return dnsLookup as never;
+  const bare = pinKey(hostname);
+  const pinned = policy.pinnedHosts?.get(bare);
+  if (pinned) return pinnedLookup(pinned);
+  if (isIP(bare) && isBlockedAddress(bare) && !pinnedAddresses.has(bare)) throw new PrivateAddressError(hostname, bare);
+  return guarded;
+}
+
+/**
+ * The part of the guard a proxied request still has: an IP literal the policy
+ * refuses is refused. A name is the proxy's to resolve, so it is not looked up.
+ *
+ * @throws PrivateAddressError
+ */
+export function refusePrivateLiteral(policy: NetPolicy, url: URL): void {
+  if (!policy.blockPrivate) return;
+  const port = url.port || (url.protocol === 'https:' ? '443' : '80');
+  guardedRoute(policy, dnsLookup as never, pinnedAddressesOf(policy), url.hostname, port);
+}
+
+/**
+ * The resolver for a connection the engine opens itself rather than through
+ * {@link netFetch} (the certificate reading in `tls.ts`), so it reaches what a
+ * request to the same host would and nothing else.
+ *
+ * @throws PrivateAddressError for an IP literal the policy refuses
+ */
+export function lookupUnder(policy: NetPolicy, hostname: string, port: string): Lookup {
+  if (!policy.blockPrivate) return dnsLookup as never;
+  const pinnedAddresses = pinnedAddressesOf(policy);
+  return guardedRoute(policy, guardedLookupFor(pinnedAddresses), pinnedAddresses, hostname, port);
 }
 
 /**
@@ -117,22 +144,20 @@ function agentFor(policy: NetPolicy): Agent {
     return existing;
   }
 
-  const pinnedAddresses = new Set([...(policy.pinnedHosts?.values() ?? [])].flat());
-  const base = buildConnector({ lookup: guardedLookupFor(pinnedAddresses) as never });
+  const pinnedAddresses = pinnedAddressesOf(policy);
+  const guarded = guardedLookupFor(pinnedAddresses);
+  const base = buildConnector({ lookup: guarded as never });
   const agent = new Agent({
     connect: (options, callback) => {
       const port = options.port || (options.protocol === 'https:' ? '443' : '80');
-      if (policy.allowHosts.has(`${options.hostname}:${port}`)) {
-        return buildConnector({})(options, callback);
-      }
-      const bare = pinKey(options.hostname);
-      const pinned = policy.pinnedHosts?.get(bare);
-      if (pinned) return buildConnector({ lookup: pinnedLookup(pinned) as never })(options, callback);
-      if (isIP(bare) && isBlockedAddress(bare) && !pinnedAddresses.has(bare)) {
-        callback(new PrivateAddressError(options.hostname, bare), null);
+      let lookup: Lookup;
+      try {
+        lookup = guardedRoute(policy, guarded, pinnedAddresses, options.hostname, port);
+      } catch (error) {
+        callback(error as Error, null);
         return;
       }
-      return base(options, callback);
+      return (lookup === guarded ? base : buildConnector({ lookup: lookup as never }))(options, callback);
     },
   });
   agents.set(key, agent);
@@ -144,6 +169,48 @@ function agentFor(policy: NetPolicy): Agent {
     oldAgent.close().catch(() => {});
   }
   return agent;
+}
+
+/** The agent for requests under a policy that blocks nothing */
+let openAgent: Agent | undefined;
+
+/**
+ * The dispatcher a request under `policy` leaves the machine through: the
+ * guarded agent, or a plain one when nothing is blocked. For callers that
+ * dispatch themselves (the replay layer's recorder) rather than through
+ * {@link netFetch}.
+ */
+export function networkDispatcher(policy: NetPolicy): Dispatcher {
+  const direct = () => (policy.blockPrivate ? agentFor(policy) : (openAgent ??= new Agent()));
+  const proxies = proxySettings();
+  return proxies ? new ProxyRouter(policy, proxies, direct) : direct();
+}
+
+/**
+ * Sends each request, and each redirect hop, through the proxy its URL calls
+ * for or directly. Holds no connection of its own: the agents behind it are
+ * shared, so one is made per request.
+ */
+class ProxyRouter extends Dispatcher {
+  constructor(
+    private readonly policy: NetPolicy,
+    private readonly proxies: ProxySettings,
+    private readonly direct: () => Dispatcher
+  ) {
+    super();
+  }
+
+  override dispatch(options: Dispatcher.DispatchOptions, handler: Dispatcher.DispatchHandler): boolean {
+    const url = new URL(String(options.origin));
+    const proxy = proxyFor(url, this.proxies, this.policy);
+    if (!proxy) return this.direct().dispatch(options, handler);
+    try {
+      refusePrivateLiteral(this.policy, url);
+    } catch (error) {
+      return deliverError(handler, error as Error);
+    }
+    return dispatchThrough(proxy, options, handler);
+  }
 }
 
 /** Most redirects followed from a private entry page when pinning its hops */
@@ -210,20 +277,65 @@ export async function pinEntryRedirects(
   return pins.size === policy.pinnedHosts.size ? policy : { ...policy, pinnedHosts: pins };
 }
 
+/** Requests made by one part of a run; see {@link countRequests} */
+export interface RequestTally {
+  requests: number;
+}
+
+const tallies = new AsyncLocalStorage<RequestTally>();
+
+/**
+ * Run `fn` with every request it makes, however deep, counted in `tally`.
+ * A request is counted where it was started, so a status check one part
+ * started and another part awaited counts once, for the first.
+ */
+export function countRequests<T>(tally: RequestTally, fn: () => T): T {
+  return tallies.run(tally, fn);
+}
+
 /**
  * `fetch`, under the current run's network policy.
  *
- * With no blocking policy this is the platform `fetch`, unchanged. Under one,
+ * With no blocking policy and no proxy this is the platform `fetch`,
+ * unchanged. Under a policy,
  * a refused destination rejects like a network error, with a
- * {@link PrivateAddressError} as its cause.
+ * {@link PrivateAddressError} as its cause. A run that replays recordings
+ * (`replay.ts`) is answered from them instead.
+ *
+ * @param onAnswer - Told each answer on the way when redirects are followed.
+ *        Never told by a replayed run, nor by one with neither policy nor proxy
  */
-export async function netFetch(input: string | URL, init?: RequestInit): Promise<Response> {
+export async function netFetch(input: string | URL, init?: RequestInit, onAnswer?: OnAnswer): Promise<Response> {
+  const tally = tallies.getStore();
+  if (tally) tally.requests++;
   const policy = currentNetPolicy();
-  if (!policy.blockPrivate) return globalThis.fetch(input, init);
+  if (policy.replay) return policy.replay.fetch(input, init);
+  // Playback promises no request at all: one made outside a replayed run
+  // (a command that does not replay) fails as a miss instead of going out
+  if (process.env['SEOMATOR_REPLAY']?.trim() === 'playback') {
+    const method = (init?.method ?? 'GET').toUpperCase();
+    throw new ReplayMissError(method, String(input), process.env['SEOMATOR_REPLAY_DIR'] ?? '(no SEOMATOR_REPLAY_DIR)');
+  }
+  if (!policy.blockPrivate) {
+    // A caller with a dispatcher of its own (the update check) keeps it
+    if ((init as { dispatcher?: unknown } | undefined)?.dispatcher || !proxySettings()) return globalThis.fetch(input, init);
+  }
 
   // The platform fetch with a guarded dispatcher, rather than undici's own
   // fetch: one fetch implementation for every request, policy or not.
-  return globalThis.fetch(input, { ...init, dispatcher: agentFor(policy) } as RequestInit);
+  const send = (network: Dispatcher) =>
+    globalThis.fetch(input, { ...init, dispatcher: onAnswer ? new HopWatcher(network, onAnswer) : network } as RequestInit);
+  const network = networkDispatcher(policy);
+  const repeatable = !init?.method || init.method === 'GET' || init.method === 'HEAD';
+  for (let sends = 1; ; sends++) {
+    const kept = new KeptConnections(network);
+    try {
+      return await send(kept);
+    } catch (error) {
+      if (!repeatable || init?.signal?.aborted || !kept.mayAskAgain(error) || sends === MAX_SENDS) throw error;
+      if (tally) tally.requests++;
+    }
+  }
 }
 
 /** A body larger than its cap; the request is abandoned at the cap */
@@ -246,6 +358,9 @@ export const MAX_SITEMAP_BYTES = 50 * 1024 * 1024;
  *
  * Reading `response.text()` buffers whatever the server sends, so one huge
  * or endless response could exhaust memory before any timeout fired.
+ *
+ * @throws BodyReadError when the body breaks off or cannot be unpacked; a
+ *         cancelled or timed-out read rejects as the platform does
  */
 export async function readBodyCapped(response: Response, maxBytes: number): Promise<Uint8Array> {
   const declared = Number(response.headers.get('content-length'));
@@ -259,7 +374,10 @@ export async function readBodyCapped(response: Response, maxBytes: number): Prom
   const chunks: Uint8Array[] = [];
   let total = 0;
   for (;;) {
-    const { done, value } = await reader.read();
+    const { done, value } = await reader.read().catch((error: unknown) => {
+      const { name } = error as { name?: string };
+      throw name === 'AbortError' || name === 'TimeoutError' ? error : bodyReadError(error, total, response.headers);
+    });
     if (done) break;
     total += value.byteLength;
     if (total > maxBytes) {

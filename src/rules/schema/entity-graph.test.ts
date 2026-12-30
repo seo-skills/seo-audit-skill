@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { SchemaNodeSummary, SiteContext, SitePageInfo } from '../../types.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { entityConflictRule } from './entity-conflict.js';
 import { entityDanglingRule } from './entity-dangling.js';
+import { entitySplitRule } from './entity-split.js';
 import { entityTypeDriftRule } from './entity-type-drift.js';
 
 function page(nodes?: SchemaNodeSummary[]): SitePageInfo {
@@ -77,5 +78,25 @@ describe('schema entity graph', () => {
       }),
     });
     expect((await entityTypeDriftRule.run(context)).status).toBe('warn');
+  });
+});
+
+describe('schema-entity-split', () => {
+  const split = (...names: string[]) =>
+    entitySplitRule.run(createTestContext('', {
+      site: site(Object.fromEntries(names.map((name, i) => [`https://example.com/${i}`, [{ id: `https://example.com/${i}#person`, types: ['Person'], name, refs: [] }]]))),
+    }));
+
+  it('shows the name as it is written', async () => {
+    const result = await split('Şule Özçelik', 'şule  özçelik');
+    expect(result).toMatchObject({ status: 'warn', details: { splits: ['Şule Özçelik: https://example.com/0#person, https://example.com/1#person'] } });
+  });
+
+  it('compares names in any script', async () => {
+    expect((await split('Анна Иванова', 'Анна Иванова')).status).toBe('warn');
+    expect((await split('Анна Иванова', 'Инна Иванова')).status).toBe('pass');
+    expect((await split('Şirin', 'Çirin')).status).toBe('pass');
+    // A letter written as one character or as two
+    expect((await split('Özge', 'O\u0308zge')).status).toBe('warn');
   });
 });

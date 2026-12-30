@@ -14,6 +14,7 @@
 
 import type { AuditResult } from '../types.js';
 import { isNotMeasured } from '../rules/define-rule.js';
+import { measuredPages, pagesRun, pageUrlOf, ruleTallies } from '../scoring/rule-tally.js';
 import type { RuleSummary } from './contract.js';
 
 /** Four buckets that sum to the total, by construction */
@@ -56,34 +57,25 @@ export function countLiveResult(result: AuditResult): AuditCounts {
   const affected = new Set<string>();
   const pages = new Set<string>();
 
-  // Worst measured status per rule, so the rule ledger answers "how many
-  // rules are failing", not "how many page-checks failed".
-  const worstByRule = new Map<string, { status: string; unmeasured: boolean }>();
-  const RANK: Record<string, number> = { pass: 0, warn: 1, fail: 2 };
-
   for (const category of result.categoryResults) {
+    for (const rule of ruleTallies(category)) {
+      evaluations.pass += rule.passed;
+      evaluations.warn += rule.warned;
+      evaluations.fail += rule.failed;
+      evaluations.notMeasured += rule.notMeasured;
+      evaluations.total += pagesRun(rule);
+      // The worst measured status, so the rule ledger answers "how many
+      // rules are failing", not "how many page-checks failed"
+      const status = rule.failed > 0 ? 'fail' : rule.warned > 0 ? 'warn' : 'pass';
+      tally(rules, status, measuredPages(rule) === 0);
+      if (rule.passSample) pages.add(rule.passSample.pageUrl || result.url);
+    }
     for (const entry of category.results) {
-      const unmeasured = isNotMeasured(entry);
-      tally(evaluations, entry.status, unmeasured);
-
-      const pageUrl = typeof entry.details?.pageUrl === 'string' ? entry.details.pageUrl : result.url;
+      const pageUrl = pageUrlOf(entry, result.url);
       pages.add(pageUrl);
-      if (!unmeasured && entry.status !== 'pass') affected.add(pageUrl);
-
-      const current = worstByRule.get(entry.ruleId);
-      if (!current) {
-        worstByRule.set(entry.ruleId, { status: entry.status, unmeasured });
-      } else if (!unmeasured) {
-        // Any measured reading beats an unmeasured one; among measured
-        // readings the worst wins.
-        if (current.unmeasured || RANK[entry.status]! > RANK[current.status]!) {
-          worstByRule.set(entry.ruleId, { status: entry.status, unmeasured: false });
-        }
-      }
+      if (!isNotMeasured(entry) && entry.status !== 'pass') affected.add(pageUrl);
     }
   }
-
-  for (const rule of worstByRule.values()) tally(rules, rule.status, rule.unmeasured);
 
   return { rules, evaluations, affectedPages: affected.size, pagesAudited: pages.size };
 }

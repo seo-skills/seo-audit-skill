@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
+import { visibleText } from '../a11y/visible-text.js';
 
 /**
  * Rule: Check that a <title> tag exists in the document
@@ -28,7 +29,7 @@ export const titlePresentRule = defineRule({
       );
     }
 
-    const titleText = titleElement.first().text().trim();
+    const titleText = visibleText(titleElement.first().text());
 
     if (!titleText) {
       return fail(

@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as readline from 'readline';
 import chalk from 'chalk';
+import { writeFailure } from '../shared/errors.js';
 import { getPresetConfig, writeConfigFile, type ConfigPreset } from '../config/index.js';
 
 export interface InitOptions {
@@ -77,7 +78,11 @@ export async function runInit(options: InitOptions): Promise<void> {
   };
 
   // Write config file
-  writeConfigFile(configPath, config);
+  try {
+    writeConfigFile(configPath, config);
+  } catch (error) {
+    throw writeFailure(configPath, error);
+  }
 
   console.log();
   console.log(chalk.green('Created seomator.toml'));

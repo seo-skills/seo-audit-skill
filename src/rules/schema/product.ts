@@ -1,17 +1,37 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { findItemsByType, getMissingFields, hasField } from './utils.js';
+import { findItemsByType, getMissingFields, hasField, isReference, type TypedItem } from './utils.js';
+import { counted } from '../count.js';
 
 const PRODUCT_TYPES = ['Product', 'ProductGroup'];
-const REQUIRED = ['name', 'image'];
 const RECOMMENDED = ['description', 'brand', 'sku', 'gtin', 'aggregateRating', 'review'];
-const OFFER_REQUIRED = ['price', 'priceCurrency', 'availability'];
+// Google Search Central, "Product snippet": availability is recommended
+const OFFER_REQUIRED = ['price', 'priceCurrency'];
+const AGGREGATE_OFFER_REQUIRED = ['lowPrice', 'priceCurrency'];
+
+// A product snippet needs one of these, and a merchant listing needs the offer
+const RATED = ['review', 'aggregateRating'];
+
+/** Properties whose Product is only named: the page about it carries the rest */
+const NAMED_ONLY = new Set([
+  'itemReviewed', 'itemOffered', 'isVariantOf', 'isRelatedTo', 'isSimilarTo', 'isAccessoryOrSparePartFor', 'isConsumableFor',
+  'mentions', 'about', 'orderedItem', 'includesObject', 'typeOfGood',
+]);
+
+/** A field of the product, or for a variant that leaves it out, of its ProductGroup */
+function given(product: TypedItem, field: string): boolean {
+  if (hasField(product, field)) return true;
+  return product.within?.key === 'hasVariant' && hasField({ ...product, data: product.within.data }, field);
+}
 
 /**
  * Rule: Product Schema
  *
  * Checks Product markup for the fields shopping rich results need.
- * Checks for required fields and proper offers structure.
+ * Google Search Central, "Product snippet": a name, and one of offers, review
+ * and aggregateRating. "Merchant listing": offers and an image as well, so an
+ * offer without an image is a warning. "Product variants": a ProductGroup
+ * needs a name; its variants carry the rest.
  */
 export const structuredDataProductRule = defineRule({
   id: 'schema-product',
@@ -20,10 +40,16 @@ export const structuredDataProductRule = defineRule({
   category: 'schema',
   weight: 12,
   run: (context: AuditContext) => {
-    const { $ } = context;
-    const products = findItemsByType($, PRODUCT_TYPES);
+    const found = findItemsByType(context, PRODUCT_TYPES);
+    const products = found.filter((product) => !isReference(product) && !NAMED_ONLY.has(product.within?.key ?? ''));
 
     if (products.length === 0) {
+      if (found.length > 0) {
+        return pass('schema-product', 'Product markup only names products described elsewhere (nothing to check)', {
+          found: false,
+          named: found.length,
+        });
+      }
       return pass('schema-product', 'No Product schema found (not required)', {
         found: false,
       });
@@ -31,11 +57,12 @@ export const structuredDataProductRule = defineRule({
 
     const issues: string[] = [];
     const warnings: string[] = [];
+    const missingRecommended = new Set<string>();
 
     for (const product of products) {
-      const missing = getMissingFields(product, REQUIRED);
-      if (missing.length > 0) {
-        issues.push(`Product missing: ${missing.join(', ')}`);
+      if (!given(product, 'name')) issues.push('Product missing: name');
+      if (hasField(product, 'offers') && !given(product, 'image')) {
+        warnings.push('no image, which a merchant listing needs');
       }
 
       // Validate offers
@@ -47,7 +74,11 @@ export const structuredDataProductRule = defineRule({
           if (typeof offer !== 'object' || offer === null) continue;
           const o = offer as Record<string, unknown>;
 
-          for (const field of OFFER_REQUIRED) {
+          // An AggregateOffer gives a range, and its offers carry the rest
+          const required = [o['@type']].flat().includes('AggregateOffer') ? AGGREGATE_OFFER_REQUIRED : OFFER_REQUIRED;
+          for (const field of required) {
+            // A price of 0 is a price, and it may sit in priceSpecification
+            if (o[field] === 0 || (field.startsWith('price') && o.priceSpecification)) continue;
             if (!o[field]) {
               issues.push(`Offer missing ${field}`);
             }
@@ -67,14 +98,15 @@ export const structuredDataProductRule = defineRule({
             }
           }
         }
+      } else if (product.type === 'ProductGroup') {
+        // Its variants are products of their own, checked beside it
+      } else if (RATED.some((field) => given(product, field))) {
+        missingRecommended.add('offers');
       } else {
-        issues.push('Product missing offers (required for rich results)');
+        issues.push('Product missing offers, review or aggregateRating (one is required for rich results)');
       }
 
-      const missingRecommended = getMissingFields(product, RECOMMENDED);
-      if (missingRecommended.length > 0) {
-        warnings.push(`consider adding ${missingRecommended.join(', ')}`);
-      }
+      for (const field of getMissingFields(product, RECOMMENDED)) missingRecommended.add(field);
     }
 
     if (issues.length > 0) {
@@ -86,14 +118,16 @@ export const structuredDataProductRule = defineRule({
     }
 
     if (warnings.length > 0) {
-      return warn('schema-product', 'Product schema valid with suggestions', {
+      return warn('schema-product', `Product schema: ${[...new Set(warnings)].join('; ')}`, {
         productCount: products.length,
         warnings,
       });
     }
 
-    return pass('schema-product', `${products.length} Product schema(s) properly configured`, {
+    return pass('schema-product', `${counted(products.length, 'Product schema')} properly configured`, {
       productCount: products.length,
+      // A subscription has no GTIN and a new product no reviews, so none of these is an error
+      ...(missingRecommended.size > 0 && { missingRecommended: [...missingRecommended] }),
     });
   },
 });

@@ -1,12 +1,63 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { counted, every } from '../count.js';
+
+/** A fragment as an id may spell it; one that is no valid percent-encoding stands as it is */
+function decoded(fragment: string): string {
+  try {
+    return decodeURIComponent(fragment);
+  } catch {
+    return fragment;
+  }
+}
 
 /**
- * Escape a string for safe use inside a CSS selector.
- * Handles characters that have special meaning in CSS selectors.
+ * The fragments that only empty, hidden links name, such as the
+ * `<a href="#XWVXNQGG" style="display: none"></a>` a donation script fills:
+ * nobody can follow them, so they are no links of the page yet.
  */
-function cssEscape(value: string): string {
-  return value.replace(/([!"#$%&'()*+,./:;<=>?@[\\\]^`{|}~])/g, '\\$1');
+function placeholderFragments($: AuditContext['$']): Set<string> {
+  const followed = new Map<string, boolean>();
+  $('a[href*="#"]').each((_, el) => {
+    const link = $(el);
+    const { href, style = '', hidden } = el.attribs;
+    const isHidden = hidden !== undefined || /(?:^|;)\s*display\s*:\s*none/i.test(style);
+    const isEmpty = link.text().trim() === '' && link.children().length === 0;
+    const fragment = href.trim().slice(href.trim().indexOf('#') + 1);
+    followed.set(fragment, followed.get(fragment) === true || !(isHidden && isEmpty));
+  });
+  return new Set([...followed].filter(([, can]) => !can).map(([fragment]) => fragment));
+}
+
+/** An inline script that reads the fragment of the address: `location.hash`, jQuery's `$(location).attr('hash')`, a `hashchange` listener */
+const READS_FRAGMENT = /\blocation\s*\.\s*hash\b(?!\s*=[^=])|\$\(\s*(?:window\.|document\.)?location\s*\)\s*\.\s*(?:attr|prop)\(\s*['"]hash['"]\s*\)|\bhashchange\b/;
+
+/** A comparison of the fragment with one name, `location.hash === '#signup'`: it says nothing about the others */
+const ONE_FRAGMENT = /\blocation\s*\.\s*hash\s*[!=]==?\s*(["'`])#?([^"'`]*)\1|(["'`])#?([^"'`]*)\3\s*[!=]==?\s*(?:window\.|document\.)?location\s*\.\s*hash\b/g;
+
+/** Which of the page's fragments an inline script may answer: all of them, or those it names */
+function fragmentsRead($: AuditContext['$']): (fragment: string) => boolean {
+  const named = new Set<string>();
+  for (const el of $('script:not([src])').toArray()) {
+    const rest = $(el)
+      .text()
+      .replace(ONE_FRAGMENT, (_, _q, after?: string, _r?: string, before?: string) => {
+        named.add(after ?? before ?? '');
+        return ' ';
+      });
+    if (READS_FRAGMENT.test(rest)) return () => true;
+  }
+  return (fragment) => named.has(fragment);
+}
+
+/** Names a script scrolls to: `<div data-anchor="puzzle-300">`. A link that carries its own name proves no target */
+function scriptAnchors($: AuditContext['$']): Set<string> {
+  const names = new Set<string>();
+  $('body *:not(a)').each((_, el) => {
+    for (const [name, value] of Object.entries(el.attribs)) if (/^data-(?:[\w-]+-)?anchor(?:-(?:id|name))?$/.test(name)) names.add(value.replace(/^#/, ''));
+  });
+  return names;
 }
 
 /**
@@ -24,11 +75,12 @@ export const brokenFragmentRule = defineRule({
   category: 'links',
   weight: 6,
   run: (context: AuditContext) => {
-    const { links, url, $ } = context;
+    const { links, $ } = context;
 
     let pageUrl: URL;
     try {
-      pageUrl = new URL(url);
+      // Same-page links name the URL that served the page
+      pageUrl = new URL(finalUrlOf(context));
     } catch {
       return pass(
         'links-broken-fragment',
@@ -38,6 +90,7 @@ export const brokenFragmentRule = defineRule({
 
     // Collect same-page links that contain a fragment
     const fragmentLinks: Array<{ href: string; fragment: string }> = [];
+    const placeholders = placeholderFragments($);
 
     for (const link of links) {
       if (!link.isInternal) continue;
@@ -47,13 +100,13 @@ export const brokenFragmentRule = defineRule({
 
       const fragment = link.href.slice(hashIdx + 1);
       // Skip bare "#" (handled by other rules) and empty fragments
-      if (!fragment) continue;
+      if (!fragment || placeholders.has(fragment)) continue;
 
       // Only validate fragments for same-page links
       try {
         const linkUrl = new URL(link.href);
         const isSamePage =
-          linkUrl.hostname === pageUrl.hostname &&
+          linkUrl.host === pageUrl.host &&
           linkUrl.pathname === pageUrl.pathname &&
           linkUrl.search === pageUrl.search;
 
@@ -78,44 +131,64 @@ export const brokenFragmentRule = defineRule({
 
     // De-duplicate fragments to avoid checking the same ID multiple times
     const uniqueFragments = [...new Set(fragmentLinks.map((f) => f.fragment))];
-    const brokenFragments: string[] = [];
+    // What a browser scrolls to (HTML, "find a potential indicated element"):
+    // an element with that id, or an `a` with that name
+    const targets = new Set<string>();
+    $('[id], a[name]').each((_, el) => {
+      const { id, name } = el.attribs;
+      if (id) targets.add(id);
+      if (el.tagName === 'a' && name) targets.add(name);
+    });
+    const unmatched: string[] = [];
 
     for (const fragment of uniqueFragments) {
-      const escaped = cssEscape(fragment);
-      const byId = $(`#${escaped}`).length > 0;
-      const byName = $(`[name="${escaped}"]`).length > 0;
-
-      if (!byId && !byName) {
-        brokenFragments.push(fragment);
-      }
+      // `#section:~:text=words` names the section and words to highlight
+      const name = fragment.split(':~:')[0];
+      // `#top`, in any case, is the top of the document where no element has that id
+      if (!name || targets.has(name) || targets.has(decoded(name)) || decoded(name).toLowerCase() === 'top') continue;
+      unmatched.push(fragment);
     }
 
-    if (brokenFragments.length > 0) {
+    if (unmatched.length > 0) {
+      // `/countries#A` opens the countries under A: the script, not an id, answers
+      const isRead = fragmentsRead($);
+      const anchors = scriptAnchors($);
+      const unanswered = unmatched.filter((fragment) => !isRead(fragment) && !anchors.has(fragment) && !anchors.has(decoded(fragment)));
+      const brokenFragments = unanswered.length > 0 ? unanswered : unmatched;
+      const byScript = unmatched.length - unanswered.length;
       // Map broken fragments back to the full hrefs for actionable details
       const brokenLinks = fragmentLinks
         .filter((f) => brokenFragments.includes(f.fragment))
         .slice(0, 5);
 
-      return warn(
-        'links-broken-fragment',
-        `Found ${brokenFragments.length} fragment link(s) pointing to non-existent IDs`,
-        {
-          brokenCount: brokenFragments.length,
-          totalFragmentLinks: fragmentLinks.length,
-          brokenFragments: brokenFragments.slice(0, 5),
-          brokenLinks: brokenLinks.map((l) => ({
-            href: l.href,
-            fragment: l.fragment,
-          })),
-          recommendation:
-            'Add matching id attributes to target elements or update the fragment references',
-        }
-      );
+      const details = {
+        brokenCount: brokenFragments.length,
+        totalFragmentLinks: fragmentLinks.length,
+        brokenFragments: brokenFragments.slice(0, 5),
+        ...(byScript > 0 && { leftToScript: byScript }),
+        brokenLinks: brokenLinks.map((l) => ({
+          href: l.href,
+          fragment: l.fragment,
+        })),
+      };
+      if (unanswered.length === 0) {
+        return notMeasured(
+          'links-broken-fragment',
+          `${counted(brokenFragments.length, 'fragment has', 'fragments have')} no matching ID, but a script of the page reads the fragment, or an element is marked as its anchor`,
+          details,
+          'could-not-verify'
+        );
+      }
+
+      return warn('links-broken-fragment', `Found ${counted(brokenFragments.length, 'fragment link')} pointing to non-existent IDs`, {
+        ...details,
+        recommendation: 'Add matching id attributes to target elements or update the fragment references',
+      });
     }
 
     return pass(
       'links-broken-fragment',
-      `All ${fragmentLinks.length} same-page fragment link(s) have matching IDs`,
+      `${every(fragmentLinks.length, 'same-page fragment link')} ${fragmentLinks.length === 1 ? 'has a matching ID' : 'have matching IDs'}`,
       { fragmentLinksChecked: fragmentLinks.length }
     );
   },

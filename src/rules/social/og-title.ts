@@ -1,26 +1,43 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { findOgTag, nameAttributeMessage } from './open-graph.js';
+import { findOgTag, hasOpenGraphTags, nameAttributeMessage } from './open-graph.js';
+import { headTags$, isShareTag, sharedInBody, withHeadBreakNote } from '../htmlval/head-source.js';
 
 /**
- * Rule: Check that an og:title meta tag exists in the document
+ * Rule: Check that an og:title meta tag is written in <head>
+ *
+ * Only tags written in the head source count (from <head> to </head>): share
+ * previews read the head, and a tag written in <body> is reported by
+ * social-tags-in-body instead.
+ *
+ * This rule owns a page with no Open Graph tags at all: og:title is the first
+ * of the four properties The Open Graph protocol (https://ogp.me/) requires,
+ * and the missing block is one decision, so the other Open Graph rules are
+ * not applicable there. Without the tags, unfurlers guess the title,
+ * description and image from the page (Meta for Developers, "A Guide to
+ * Sharing for Webmasters").
  */
-export const ogTitleRule = defineRule({
+const check = defineRule({
   id: 'social-og-title',
   name: 'Open Graph Title',
-  description: 'Checks that a <meta property="og:title"> tag exists in the document',
+  description: 'Checks that a <meta property="og:title"> tag is written in <head>',
   category: 'social',
   weight: 1,
   run: async (context: AuditContext) => {
-    const { $ } = context;
+    // Only tags written in <head> count: share previews do not read <body>
+    const $ = headTags$(context);
     const tag = findOgTag($, 'og:title');
 
     if (!tag) {
-      return fail(
-        'social-og-title',
-        'No <meta property="og:title"> tag found in the document',
-        { found: false }
-      );
+      const inBody = sharedInBody(context, 'og:title') ? '; one is written in <body>, where share previews do not read it' : '';
+      if (!hasOpenGraphTags($)) {
+        return fail(
+          'social-og-title',
+          `No Open Graph tags in <head>: share previews will guess the title, description and image${inBody}`,
+          { found: false, openGraphTags: false }
+        );
+      }
+      return fail('social-og-title', `No <meta property="og:title"> tag found in <head>${inBody}`, { found: false });
     }
 
     const content = tag.content;
@@ -48,3 +65,6 @@ export const ogTitleRule = defineRule({
     );
   },
 });
+
+/** A note when the tag is written after something that closed <head> early */
+export const ogTitleRule = withHeadBreakNote(check, isShareTag('og:title'), 'og:title tag');

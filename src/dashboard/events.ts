@@ -11,6 +11,7 @@
 import type { ServerResponse } from 'http';
 import { ApiError } from './errors.js';
 import type { AuditSession, RunState } from './audit-session.js';
+import { followState } from './paced-state.js';
 
 /**
  * Node's `http` is HTTP/1.1 and browsers allow six connections per host, so
@@ -103,7 +104,7 @@ export class EventHub {
   /** Begin fanning out and beating, once there is someone to talk to */
   private start(): void {
     if (this.unsubscribe === null) {
-      this.unsubscribe = this.options.session.subscribe((state) => this.broadcast(state));
+      this.unsubscribe = followState(this.options.session, (state) => this.broadcast(state));
     }
     if (this.heartbeat === null) {
       const schedule = this.options.setInterval ?? setInterval;

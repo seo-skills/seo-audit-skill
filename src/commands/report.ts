@@ -1,6 +1,6 @@
 import chalk from 'chalk';
 import { emitCommandError } from './machine-error.js';
-import Table from 'cli-table3';
+import { createTable } from './table.js';
 import {
   listReports,
   loadReport,
@@ -8,6 +8,7 @@ import {
   closeAuditsDatabase,
 } from '../storage/index.js';
 import { getAuditDetail, listAudits } from '../dashboard/queries.js';
+import { fullJson, summaryDocument } from '../dashboard/audit-json.js';
 import { renderTerminalReport, outputJsonReport } from '../reporters/index.js';
 
 export interface ReportOptions {
@@ -15,6 +16,8 @@ export interface ReportOptions {
   project?: string;
   since?: string;
   format: 'table' | 'json';
+  /** With `json`: every finding of the audit, not one entry per check */
+  allFindings?: boolean;
 }
 
 /** Local wall-clock rendering, the same as `compare` and the reports */
@@ -34,12 +37,34 @@ export async function runReport(query: string | undefined, options: ReportOption
   const baseDir = process.cwd();
 
   try {
+    if (options.allFindings && (options.format !== 'json' || options.list || !query)) {
+      emitCommandError({
+        json: options.format === 'json',
+        code: 'invalid-option',
+        message: '--all-findings needs one audit and --format json.',
+        hint: 'Run: seomator report <audit id> --format json --all-findings',
+        exitCode: 2,
+      });
+      return;
+    }
+
     if (options.list || !query) {
       const since = options.since ? new Date(options.since) : undefined;
+      if (since && Number.isNaN(since.getTime())) {
+        emitCommandError({
+          json: options.format === 'json',
+          code: 'invalid-option',
+          message: `--since must be a date, not "${options.since}".`,
+          hint: 'Write it as 2026-12-31.',
+          exitCode: 2,
+        });
+        return;
+      }
       const db = getAuditsDatabase();
       const audits = listAudits(db, {
         ...(options.project && { projectName: options.project }),
         ...(since && { since }),
+        status: 'all',
         limit: 100,
       });
 
@@ -49,17 +74,19 @@ export async function runReport(query: string | undefined, options: ReportOption
           return;
         }
 
-        const table = new Table({
+        const unfinished = audits.some((audit) => audit.status !== 'completed');
+        const table = createTable({
           head: ['ID', 'URL', 'Project', 'Score', 'Pages', 'Date'],
-          colWidths: [20, 40, 15, 8, 7, 22],
+          colWidths: [20, 40, 15, unfinished ? 13 : 8, 7, 25],
         });
         for (const audit of audits) {
-          const scoreColor = audit.overallScore >= 70 ? chalk.green : chalk.red;
+          const score = audit.overallScore;
           table.push([
             audit.auditId,
             audit.startUrl.slice(0, 38),
             audit.projectName || '-',
-            scoreColor(String(audit.overallScore)),
+            // Part of a site has no score to set beside a whole one's
+            audit.status !== 'completed' ? chalk.yellow(audit.status) : score === null ? chalk.yellow('–') : (score >= 70 ? chalk.green : chalk.red)(String(score)),
             String(audit.pagesAudited),
             formatLocal(audit.startedAt),
           ]);
@@ -96,9 +123,9 @@ export async function runReport(query: string | undefined, options: ReportOption
         return;
       }
 
-      const table = new Table({
+      const table = createTable({
         head: ['ID', 'URL', 'Project', 'Score', 'Date'],
-        colWidths: [20, 40, 15, 8, 22],
+        colWidths: [20, 40, 15, 8, 25],
       });
       for (const report of reports) {
         const scoreColor = report.overallScore >= 70 ? chalk.green : chalk.red;
@@ -119,10 +146,13 @@ export async function runReport(query: string | undefined, options: ReportOption
     const db = getAuditsDatabase();
     const detail = getAuditDetail(db, query);
     if (detail) {
-      if (options.format === 'json') {
-        console.log(JSON.stringify(detail, null, 2));
+      if (options.allFindings) {
+        for (const chunk of fullJson(db, detail)) process.stdout.write(chunk);
+      } else if (options.format === 'json') {
+        outputJsonReport(summaryDocument(detail));
       } else {
         renderTerminalReport(detail.result);
+        for (const warning of detail.result.warnings ?? []) console.error(chalk.yellow(warning));
       }
       return;
     }

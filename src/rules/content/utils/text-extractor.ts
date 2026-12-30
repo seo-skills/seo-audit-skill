@@ -1,24 +1,230 @@
 import type { CheerioAPI } from 'cheerio';
+import type { AnyNode, Element } from 'domhandler';
+import { oncePerDocument } from '../../../pages/page-document.js';
 
 /** Elements that are not the page's main content: code, chrome, hidden copy */
 export const NON_CONTENT_SELECTOR =
   'script, style, noscript, nav, footer, header, aside, ' +
   '[role="navigation"], [role="banner"], [role="contentinfo"], ' +
-  '[aria-hidden="true"], .nav, .navigation, .footer, .header, .sidebar';
+  '[aria-hidden="true"], .nav, .navigation, .footer, .header, .sidebar, ' +
+  '[role="complementary"], .widget-area, #respond, .comment-respond, .comment-form';
+
+/** What a card, a table or an article calls its own last row, which is content */
+const OWN_FOOTER = /^(?:card|entry|article|post|product|item|modal|table|panel|quote|section|content)[-_]/;
+
+/**
+ * What page furniture a class or an id names, where the page has no element for it.
+ * `no-footer-ad`, `content-and-sidebar` say something about the page, and
+ * `lg:w-sidebar`, `bg-footer` about its looks.
+ */
+const SPEAKS_OF_IT = /:|(?:^|[-_])(?:no|has|with|without|and)[-_]|(?:list|grid|content|main|layout|page)__|^(?:bg|text|border)[-_]/;
+const namesSidebar = (name: string): boolean => /(?:^|[-_])side-?bar(?:$|[-_])/.test(name) && !SPEAKS_OF_IT.test(name);
+function namesMenuOrFooter(name: string): boolean {
+  if (SPEAKS_OF_IT.test(name)) return false;
+  if (/^(?:(?:site|main|global|top)-?)?header$|^masthead$/.test(name)) return true;
+  if (/^cookie[-_]?law(?:$|[-_])/.test(name)) return true;
+  if (/^(?:push|mobile|mega|side|hamburger)[-_]?menu(?:$|[-_])|^off-?canvas(?:$|[-_])/.test(name)) return true;
+  return (/^footer(?:$|[-_])|[-_]footer$/.test(name)) && !OWN_FOOTER.test(name);
+}
+
+/** The banner that asks about cookies, which a script adds to the rendered page */
+const COOKIE_BANNER = /(?:cookie|consent)s?[-_]?(?:banner|bar|popup|pop-up|notice|modal|dialog|consent)|^onetrust|^cookiebot/;
+
+/**
+ * Windows and forms that are off the page until a click or a script asks for
+ * them. `hidden` alone decides nothing: a documentation page keeps each closed
+ * example under it, and a streamed page the text its script is about to place.
+ */
+const CLOSED = '[popover], dialog:not([open]), [role="dialog"][hidden], [role="alertdialog"][hidden], form[hidden], [hidden] form';
+/** What a `hidden` box is called that shows over the page or beside it, not in its text */
+const WINDOW = /(?:^|[-_])(?:banner|modal|dialog|pop-?up|popover|drawer|toast|cookies?|consent|gdpr)(?:$|[-_])/;
+
+/** The panels of a tab set or an accordion: closed or not, they hold the page's own text */
+export const PANEL =
+  '[role="tabpanel"], [class*="tab-pane"], [class*="tabpanel"], [class*="tab-content"], [class*="tab-group"], [class*="accordion"], [class*="collapse"], details';
+
+/** What Vue, Angular and Alpine keep off the screen until their script has drawn it */
+export const CLOAK = '[v-cloak], [x-cloak], [ng-cloak], [data-ng-cloak], .ng-cloak';
+
+/** Running text of this length is the page's own, whatever its box is called */
+const RUNNING_WORDS = 100;
+
+const wordsIn = (text: string): number => text.split(/\s+/).filter(Boolean).length;
+
+/** Words in the paragraphs of a sentence or more */
+function runningWords($: CheerioAPI, el: Element): number {
+  let total = 0;
+  $(el).find('p').each((_, p) => {
+    const words = wordsIn($(p).text());
+    if (words >= 15) total += words;
+  });
+  return total;
+}
+
+/** Whether a box holds the page's title or its main content, or a text of its own */
+const holdsContent = ($: CheerioAPI, el: Element): boolean =>
+  $(el).find('main, [role="main"], h1').length > 0 || runningWords($, el) >= RUNNING_WORDS;
+
+/**
+ * The boxes a script has not drawn yet: cloaked, with `{{ }}` where the words
+ * will be. A cloak alone says nothing, for Alpine puts it on ready text too,
+ * and one around half the page or its title is around the page itself.
+ */
+export const undrawnTemplates = oncePerDocument(($: CheerioAPI): readonly Element[] => {
+  const boxes = ($(CLOAK).get() as Element[]).filter((el) => $(el).text().includes('{{') && !holdsContent($, el));
+  if (boxes.length === 0) return boxes;
+  const words = wordsIn(bodyTextWithout($, NON_CONTENT_SELECTOR));
+  return boxes.filter((el) => wordsIn(textOf([el], new Set())) < words / 2);
+});
+
+/** Whether nearly all an element says is links: a menu, on a page that names none */
+export function isLinkList($: CheerioAPI, el: Element): boolean {
+  const code = new Set<AnyNode>($(el).find('script, style, noscript').get());
+  const all = wordsIn(textOf([el], code));
+  // Links do not nest, but a button may hold one
+  const links = $(el).find('a, button').toArray().filter((link) => $(link).parents('a, button').length === 0);
+  return all > 0 && wordsIn(links.map((link) => textOf([link], code)).join(' ')) >= all * 0.8;
+}
+
+/** Whether a header inside the page's content says something of its own: a title, a signature, first lines. A logo and a menu do not */
+function isOwnHeader($: CheerioAPI, el: Element): boolean {
+  if (/(?:^|\s)(?:site|page|global|top|main)-?header(?:\s|$)/i.test(el.attribs.class ?? '') || el.attribs.role === 'banner') return false;
+  return !isLinkList($, el);
+}
+
+/** Links a page of links has at least */
+const INDEX_LINKS = 15;
+
+/**
+ * The menus inside `main`, or the body of a page without one, that stand before the box of the title: documentation
+ * themes put the list of all pages there, in a plain `<div>`. Only what comes
+ * before the H1's box is read, and only where that box holds a text: the list
+ * an index page is about follows its title.
+ */
+function menusBeforeTitle($: CheerioAPI, main: AnyNode, dropped: ReadonlySet<AnyNode>): AnyNode[] {
+  const title = $(main).find('h1').get(0);
+  const menus: AnyNode[] = [];
+  for (let at: AnyNode | null = title ?? null; at && at !== main; at = at.parent) {
+    for (let beside = at.prev; beside; beside = beside.prev) {
+      if (beside.type !== 'tag' || dropped.has(beside) || $(beside).find('a[href]').length < INDEX_LINKS || !isLinkList($, beside)) continue;
+      if ($(at).find('p').length > 0) menus.push(beside);
+    }
+  }
+  return menus;
+}
+
+/**
+ * The elements that are not the page's own content: what
+ * {@link NON_CONTENT_SELECTOR} matches, boxes that are closed or not drawn yet,
+ * those whose class or id says menu, sidebar or footer, and the link lists that stand beside the page's one
+ * `<main>` or, inside it, before the box of its title. Many sites build their chrome from plain `<div>`s: on a Turkish news
+ * site it was 420 words of every page, enough for an empty one to pass.
+ *
+ * A name alone does not settle it: a box that holds the `<main>`, the H1 or
+ * running text is kept.
+ */
+export const nonContentElements = oncePerDocument(($: CheerioAPI): ReadonlySet<AnyNode> => {
+  const dropped = new Set<AnyNode>($(NON_CONTENT_SELECTOR).get());
+  // The header of an article or a section is its title and its first lines, not the site's
+  for (const el of $('main header, [role="main"] header, article header').get() as Element[]) if (isOwnHeader($, el)) dropped.delete(el);
+  const inDropped = (el: AnyNode): boolean => {
+    for (let at = el.parent; at; at = at.parent) if (dropped.has(at)) return true;
+    return false;
+  };
+
+  const windows = ($('[hidden][class], [hidden][id]').get() as Element[]).filter(({ attribs }) =>
+    `${attribs.class ?? ''} ${attribs.id ?? ''}`.toLowerCase().split(/\s+/).some((name) => WINDOW.test(name))
+  );
+  const closed = [...($(CLOSED).get() as Element[]), ...windows].filter((box) => !holdsContent($, box) && $(box).closest(PANEL).length === 0);
+  for (const el of [...closed, ...undrawnTemplates($)]) dropped.add(el);
+
+  let words: number | undefined;
+  for (const el of $('body [class], body [id]').get() as Element[]) {
+    // The id of a heading or a link is made from its words: "footer-card"
+    if (/^(?:h[1-6]|p|a|main)$/.test(el.name)) continue;
+    const names = `${el.attribs.class ?? ''} ${el.attribs.id ?? ''}`.toLowerCase().split(/\s+/);
+    const banner = names.some((name) => COOKIE_BANNER.test(name));
+    const furniture = banner || names.some(namesMenuOrFooter);
+    if (!furniture && !names.some(namesSidebar)) continue;
+    if (dropped.has(el) || inDropped(el) || $(el).find('main, [role="main"], h1').length > 0) continue;
+    if (!banner && runningWords($, el) >= RUNNING_WORDS) continue;
+    if (!furniture) {
+      // `product-list__side-bar` is the list beside a sidebar: what holds half the page is not its side
+      words ??= wordsIn(bodyTextWithout($, NON_CONTENT_SELECTOR));
+      if (wordsIn(textOf([el], dropped)) >= words / 2) continue;
+    }
+    dropped.add(el);
+  }
+
+  const mains = $('main, [role="main"]').get();
+  if (mains.length === 1) {
+    for (let at: AnyNode = mains[0]; at.parent && !('name' in at && at.name === 'body'); at = at.parent as AnyNode) {
+      for (const beside of at.parent.children as AnyNode[]) {
+        if (beside !== at && beside.type === 'tag' && !dropped.has(beside) && isLinkList($, beside)) dropped.add(beside);
+      }
+    }
+  }
+  const content = mains.length === 0 ? $('body').get(0) : mains.length === 1 ? mains[0] : undefined;
+  if (content) for (const menu of menusBeforeTitle($, content, dropped)) dropped.add(menu);
+  return dropped;
+});
+
+/** Whether an element belongs to the page's own content, as {@link extractMainContent} reads it */
+export function inMainContent($: CheerioAPI, el: AnyNode): boolean {
+  const dropped = nonContentElements($);
+  for (let at: AnyNode | null = el; at; at = at.parent) if (dropped.has(at)) return false;
+  return true;
+}
+
+/** Elements a browser puts on a line or in a cell of their own */
+const BLOCK = new Set(
+  ('address article aside blockquote br button dd details dialog div dl dt fieldset figcaption figure footer form ' +
+    'h1 h2 h3 h4 h5 h6 header hr li main nav ol option p pre section summary table tbody td tfoot th thead tr ul').split(' ')
+);
+
+/**
+ * The body's text without the elements `selector` matches, with a space
+ * around every block element. The page is read in place: copying a body to cut
+ * elements out of the copy cost more than the whole walk.
+ */
+export function bodyTextWithout($: CheerioAPI, selector: string): string {
+  return textOf($('body').get().flatMap((body) => body.children), new Set<AnyNode>($(selector).get()));
+}
+
+/** A `<template>` shows nothing until a script copies it out, unless it is a declarative shadow root */
+const isInertTemplate = (node: AnyNode): boolean => 'attribs' in node && node.name === 'template' && node.attribs.shadowrootmode === undefined;
+
+function textOf(roots: readonly AnyNode[], dropped: ReadonlySet<AnyNode>): string {
+  const parts: string[] = [];
+  const walk = (nodes: readonly AnyNode[]): void => {
+    for (const node of nodes) {
+      if (dropped.has(node) || isInertTemplate(node)) continue;
+      if (node.type === 'text') parts.push(node.data);
+      else if ('children' in node) {
+        // Two cells or list items are two words, though no space divides them
+        const block = 'name' in node && BLOCK.has(node.name);
+        if (block) parts.push(' ');
+        walk(node.children);
+        if (block) parts.push(' ');
+      }
+    }
+  };
+  walk(roots);
+  return parts.join('');
+}
+
+/** The page's own content, without what `selector` matches and the elements of `besides` */
+export function mainContentWithout($: CheerioAPI, selector: string, besides: Iterable<AnyNode> = []): string {
+  const dropped = new Set<AnyNode>([...nonContentElements($), ...(selector ? $(selector).get() : []), ...besides]);
+  return textOf($('body').get().flatMap((body) => body.children), dropped).trim();
+}
 
 /**
  * Extract readable text content from page body
- * Excludes: scripts, styles, navigation, headers, footers
+ * Excludes: scripts, styles, navigation, headers, footers.
+ * Read once per document: six rules and the score caps ask for it.
  */
-export function extractMainContent($: CheerioAPI): string {
-  // Clone to avoid modifying original
-  const body = $('body').clone();
-
-  // Remove non-content elements
-  body.find(NON_CONTENT_SELECTOR).remove();
-
-  return body.text().trim();
-}
+export const extractMainContent = oncePerDocument(($: CheerioAPI): string => mainContentWithout($, ''));
 
 /**
  * Matches URLs, bare domains and email addresses.
@@ -84,19 +290,41 @@ export function readsAsEnglish($: CheerioAPI, words: string[]): boolean {
   return ascii / words.length >= ENGLISH_ASCII_SHARE;
 }
 
+/** Why {@link readsAsEnglish} said no, as the end of a sentence: the language the page declares, or its words where it declares English or none */
+export function notEnglishBecause($: CheerioAPI): string {
+  const lang = declaredLanguage($);
+  if (lang && lang !== 'en' && !lang.startsWith('en-')) return `this page is not in English (lang="${lang}")`;
+  return `the text of this page does not read as English${lang ? `, though it declares lang="${lang}"` : ''}`;
+}
+
 /**
  * Count words in text
  */
 export function countWords(text: string): number {
-  return tokenize(text).length;
+  // `match` first: a page of any other script never makes a segmenter
+  const unspaced = text.match(UNSPACED)?.reduce((total, run) => total + wordsOfRun(run), 0) ?? 0;
+  return unspaced + tokenize(unspaced === 0 ? text : text.replace(UNSPACED, ' ')).length;
+}
+
+/** Scripts written without spaces between words: Chinese, Japanese, Thai, Lao, Khmer, Burmese */
+const UNSPACED =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}ー]+/gu;
+
+let segmenter: Intl.Segmenter | undefined;
+
+function wordsOfRun(run: string): number {
+  segmenter ??= new Intl.Segmenter(undefined, { granularity: 'word' });
+  let words = 0;
+  for (const part of segmenter.segment(run)) if (part.isWordLike) words++;
+  return words;
 }
 
 /**
  * Count sentences in text
- * Splits on sentence-ending punctuation
+ * Splits on sentence-ending punctuation; the points in "£5.50" and "v2.1" end nothing
  */
 export function countSentences(text: string): number {
-  const sentences = text.split(/[.!?]+/).filter((s) => s.trim().length > 0);
+  const sentences = text.split(/[.!?]+(?!\d)/).filter((s) => s.trim().length > 0);
   return Math.max(1, sentences.length);
 }
 
@@ -111,4 +339,32 @@ export function getWordFrequency(words: string[]): Map<string, number> {
     frequency.set(word, count + 1);
   }
   return frequency;
+}
+
+/** Share of the words inside links from which a page is an index, not a text with links */
+const INDEX_SHARE = 0.5;
+/** A paragraph of this many words that ends as a sentence is writing, though the card around it is one link */
+const SENTENCE_WORDS = 8;
+
+/**
+ * How much of the page's own content is links: an index of guides, a wall of
+ * teasers. A link's words are counted once, however it is nested. Paragraphs of
+ * full sentences are the page's writing also where the whole card is the link.
+ */
+export const linkShare = oncePerDocument(($: CheerioAPI): { links: number; share: number } => {
+  const dropped = nonContentElements($);
+  const links = $('body a[href]').toArray().filter((el) => inMainContent($, el) && !($(el).attr('href') ?? '').startsWith('#'));
+  const words = countWords(extractMainContent($));
+  const written = $('a[href] p').toArray().filter((p) => {
+    const text = $(p).text().trim();
+    return /[.!?]["'”’)]*$/.test(text) && countWords(text) >= SENTENCE_WORDS;
+  });
+  const linkText = new Set<AnyNode>([...dropped, ...written]);
+  return { links: links.length, share: words === 0 ? 0 : countWords(links.map((el) => textOf([el], linkText)).join(' ')) / words };
+});
+
+/** Whether the page's content is an index of links */
+export function isLinkIndex($: CheerioAPI): boolean {
+  const { links, share } = linkShare($);
+  return links >= INDEX_LINKS && share >= INDEX_SHARE;
 }

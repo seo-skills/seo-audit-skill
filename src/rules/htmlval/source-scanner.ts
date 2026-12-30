@@ -10,7 +10,7 @@
  */
 
 /** Elements whose content is text, not markup, up to their end tag */
-const RAW_TEXT = new Set(['script', 'style', 'textarea', 'title', 'template']);
+const RAW_TEXT = new Set(['script', 'style', 'textarea', 'title', 'template', 'noframes']);
 
 export interface SourceTag {
   /** Lowercased element name */
@@ -33,10 +33,21 @@ const blank = (chars: string[], from: number, to: number) => {
   for (let i = from; i < to; i++) if (chars[i] !== '\n') chars[i] = ' ';
 };
 
+/** The last source scanned: the rules that read a page's source run one after the other */
+let last: { html: string; scanned: ScannedSource } | undefined;
+
+/** Scan a source; the result is shared between callers and must not be modified */
 export function scanSource(html: string): ScannedSource {
+  if (last?.html !== html) last = { html, scanned: scan(html) };
+  return last.scanned;
+}
+
+function scan(html: string): ScannedSource {
   const chars = html.split('');
   const tags: SourceTag[] = [];
-  const lower = html.toLowerCase();
+  // ASCII letters only: a full toLowerCase() can change the length of the text
+  // ("İ" becomes two characters), and every offset after it would be wrong
+  const lower = html.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
   let i = 0;
   while (i < html.length) {
     if (html[i] !== '<') {

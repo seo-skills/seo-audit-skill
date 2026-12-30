@@ -13,14 +13,20 @@
 
 import { useEffect, useState } from 'react';
 import type { RunState } from '../../electron/shared/ipc-types.js';
+import { pageLabel } from '../../src/pages/page-label.js';
 import { runTiming, formatDuration } from '../lib/eta.js';
 import { Agent } from './Logo.js';
-import { StatusShape } from './Status.js';
 import { CATEGORY_NAMES } from '../lib/fixes.js';
+import { runProgress } from '../lib/run-progress.js';
+import { crawlDelay, rateLimit } from '../lib/run-waits.js';
+import { StatusShape } from './Status.js';
+import { hasCategoryScore } from '@core/scoring/category-score.js';
 
 interface ProgressStreamProps {
   run: RunState;
   onStop: () => void;
+  /** Stop, and start again without the site's Crawl-delay */
+  onRestartWithoutDelay: () => void;
 }
 
 // All 20 categories in audit order
@@ -38,16 +44,7 @@ function hostOf(url: string | null): string {
   }
 }
 
-function pathOf(url: string): string {
-  try {
-    const { pathname, search } = new URL(url);
-    return pathname + search || '/';
-  } catch {
-    return url;
-  }
-}
-
-export function ProgressStream({ run, onStop }: ProgressStreamProps) {
+export function ProgressStream({ run, onStop, onRestartWithoutDelay }: ProgressStreamProps) {
   // Elapsed has to advance between server events, which arrive per page — on a
   // slow page that is tens of seconds of a frozen clock, which is exactly when
   // a reader starts wondering whether the run has died.
@@ -57,14 +54,16 @@ export function ProgressStream({ run, onStop }: ProgressStreamProps) {
     return () => clearInterval(id);
   }, []);
 
-  const scores = new Map(run.categories.map((c) => [c.categoryId, c.score]));
+  const scores = new Map(run.categories.map((c) => [c.categoryId, hasCategoryScore(c) ? c.score : null]));
   const crawling = run.phase === 'crawling' && run.crawl !== null;
 
-  // During the crawl the meaningful number is pages found; during scoring it
-  // is categories finished.
-  const [value, total, unit] = crawling
-    ? [run.crawl!.crawled, Math.max(run.crawl!.total, 1), 'pages']
-    : [scores.size, ALL_CATEGORIES.length, 'categories'];
+  // A crawl counts pages, first read and then scored: its categories are all
+  // done after the first page. One page counts the categories asked for.
+  const args = run.args;
+  const multiPage = Boolean(args?.crawl);
+  const severalHosts = Boolean(args?.includeSubdomains || args?.hosts?.length);
+  const categories = args?.categories?.length ? ALL_CATEGORIES.filter((id) => args.categories.includes(id)) : ALL_CATEGORIES;
+  const { value, total, unit, short, sentence: progress } = runProgress(run);
   const currentUrl = crawling ? run.crawl?.currentUrl : run.pages.currentUrl;
   const host = hostOf(run.url);
 
@@ -78,13 +77,19 @@ export function ProgressStream({ run, onStop }: ProgressStreamProps) {
     now,
   });
 
-  const sentence = run.activity
-    ? `${run.activity}.`.replace(/\.\.$/, '.')
-    : currentUrl
-      ? `Reading ${pathOf(currentUrl)}. ${value} of ${total} ${unit} done.`
-      : 'Starting the run.';
-  const args = run.args;
-  const multiPage = Boolean(args?.crawl);
+  const limited = rateLimit(run, now);
+  const delay = crawlDelay(run);
+  // Under a Crawl-delay the block below says what the activity says, and the sentence is free for the page
+  const activity = delay && !run.checks ? null : run.activity;
+  const sentence = limited
+    ? `${limited.sentence}${run.linkChecks && activity ? ` ${activity}.` : ''}`
+    : activity
+      ? `${activity}.`.replace(/\.\.$/, '.')
+      : currentUrl
+        ? `${multiPage && !crawling ? 'Scoring' : delay ? 'Waiting to read' : 'Reading'} ${pageLabel(currentUrl, severalHosts, { query: true })}.`
+        : multiPage && !crawling
+          ? 'Scoring the pages.'
+          : 'Starting the run.';
 
   return (
     <div className="grid lg:grid-cols-[8fr_4fr] min-h-[440px]">
@@ -96,33 +101,49 @@ export function ProgressStream({ run, onStop }: ProgressStreamProps) {
           is hundreds of times. This text changes only when the count does.
         */}
         <p className="sr-only" aria-live="polite">
-          {crawling ? `Crawling, ${value} of ${total} pages found` : `Auditing, ${value} of ${total} categories complete`}
+          {crawling ? 'Crawling' : 'Auditing'}, {progress}
+          {limited && `. ${limited.announced}`}
         </p>
 
         <div className="flex items-center gap-2.5 mb-6">
           <Agent state="crawling" size={40} label="SEOmator agent, crawling" />
           <span className="agent-say">{sentence}</span>
         </div>
-        <h1 className="text-[32px] leading-[36px] lg:text-[40px] lg:leading-[44px] font-semibold tracking-[-0.02em] [overflow-wrap:anywhere]">
+        <h1
+          data-title={`${crawling ? 'Crawling' : run.phase === 'saving' ? 'Saving' : 'Auditing'} ${short}`}
+          className="text-[32px] leading-[36px] lg:text-[40px] lg:leading-[44px] font-semibold tracking-[-0.02em] [overflow-wrap:anywhere]"
+        >
           {crawling ? 'Crawling' : run.phase === 'saving' ? 'Saving' : 'Auditing'} {host}
         </h1>
         <div
           className="track mt-7"
           role="progressbar"
-          aria-label={crawling ? 'Pages crawled' : 'Categories complete'}
+          aria-label={crawling ? 'Pages read' : unit === 'pages' ? 'Pages scored' : 'Categories complete'}
           aria-valuemin={0}
           aria-valuemax={total}
           aria-valuenow={value}
+          aria-valuetext={progress}
         >
           <span style={{ transform: `scaleX(${Math.min(1, value / total)})` }} />
         </div>
         <p className="mt-4 figure text-xs text-[var(--color-text-muted)]">
-          {value.toLocaleString()} of {total.toLocaleString()} {unit} · {formatDuration(timing.elapsedSeconds)} elapsed
+          {progress} · {formatDuration(timing.elapsedSeconds)} elapsed
           {timing.remainingSeconds !== null && ` · about ${formatDuration(timing.remainingSeconds)} left`}
-          {!crawling && run.pages.total > 1 && ` · page ${run.pages.completed} of ${run.pages.total}`}
         </p>
         {currentUrl && (
           <p className="mt-1 figure text-xs text-[var(--color-text-secondary)] truncate">{currentUrl}</p>
+        )}
+
+        {delay && (
+          <div className="mt-8 pt-4 border-t border-[var(--color-border)] max-w-[72ch] text-[13px]">
+            <div className="font-medium">{delay.pace}</div>
+            <p className="mt-1 text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">
+              {delay.cost} On a site of your own you can start again from the first page without it.
+            </p>
+            <button type="button" className="btn mt-3" onClick={onRestartWithoutDelay}>
+              Restart without the delay
+            </button>
+          </div>
         )}
 
         {run.recentRules.length > 0 && (
@@ -142,26 +163,29 @@ export function ProgressStream({ run, onStop }: ProgressStreamProps) {
           </div>
         )}
 
-        <div className="mt-8">
-          <div className="label mb-2">Categories</div>
-          <ul className="grid grid-cols-2 gap-x-6">
-            {ALL_CATEGORIES.map((id) => {
-              const score = scores.get(id);
-              const done = score !== undefined;
-              return (
-                <li key={id} className="flex items-center gap-2 py-1 text-[13px]">
-                  <span className="status">
-                    <StatusShape status={done ? 'pass' : 'not-measured'} />
-                  </span>
-                  <span style={{ color: done ? 'var(--color-text)' : 'var(--color-text-muted)' }}>
-                    {CATEGORY_NAMES[id] ?? id}
-                  </span>
-                  {done && <span className="figure ml-auto text-[var(--color-text-muted)]">{Math.round(score)}</span>}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
+        {/* In a crawl these would be the scores of its first page alone */}
+        {!multiPage && (
+          <div className="mt-8">
+            <div className="label mb-2">Categories</div>
+            <ul className="grid grid-cols-2 gap-x-6">
+              {categories.map((id) => {
+                const score = scores.get(id);
+                const done = score !== undefined;
+                return (
+                  <li key={id} className="flex items-center gap-2 py-1 text-[13px]">
+                    <span className="status">
+                      <StatusShape status={done && score !== null ? 'pass' : 'not-measured'} />
+                    </span>
+                    <span style={{ color: done ? 'var(--color-text)' : 'var(--color-text-muted)' }}>
+                      {CATEGORY_NAMES[id] ?? id}
+                    </span>
+                    {done && <span className="figure ml-auto text-[var(--color-text-muted)]">{score === null ? '–' : Math.round(score)}</span>}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
       </div>
 
       <aside aria-label="This run" className="py-10 lg:pl-8 border-t lg:border-t-0 lg:border-l border-[var(--color-border)] min-w-0">
@@ -180,7 +204,7 @@ export function ProgressStream({ run, onStop }: ProgressStreamProps) {
           Stop
         </button>
         <p className="mt-6 text-xs text-[var(--color-text-muted)]">
-          The fix queue appears once, already ranked, when the run ends.
+          You can leave this screen: the run goes on, and the bar at the top counts it. What to fix comes when it ends.
         </p>
       </aside>
     </div>

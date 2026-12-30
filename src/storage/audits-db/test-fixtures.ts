@@ -4,14 +4,17 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { randomBytes } from 'crypto';
 import { AuditsDatabase } from './index.js';
-import { buildCategoryResult } from '../../scoring.js';
+import { buildCategoryResult } from '../../scoring/scoring.js';
 import type { AuditResult, RuleResult, RuleStatus } from '../../types.js';
+import type { PageLink } from '../../site/page-links.js';
+import type { PageRecord } from '../../site/page-record.js';
+import { saveAuditToDatabase } from '../save-audit.js';
 
-/** A temporary database file that `cleanup()` removes with its WAL siblings */
+/** A database in a temporary folder of its own, which `cleanup()` removes */
 export function tempDatabase(): { db: AuditsDatabase; file: string; cleanup: () => void } {
-  const file = path.join(os.tmpdir(), `seomator-audits-${randomBytes(4).toString('hex')}.db`);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'seomator-audits-'));
+  const file = path.join(dir, 'audits.db');
   const db = AuditsDatabase.open(file);
   return {
     db,
@@ -22,13 +25,7 @@ export function tempDatabase(): { db: AuditsDatabase; file: string; cleanup: () 
       } catch {
         // already closed by the test
       }
-      for (const suffix of ['', '-wal', '-shm']) {
-        try {
-          fs.unlinkSync(file + suffix);
-        } catch {
-          // never created
-        }
-      }
+      fs.rmSync(dir, { recursive: true, force: true });
     },
   };
 }
@@ -85,4 +82,49 @@ export function simpleSpec(url: string, status: RuleStatus = 'pass'): RuleSpec {
     core: { 'core-title': [{ pageUrl: url, status }] },
     perf: { 'perf-ttfb': [{ pageUrl: url, status: 'pass' }] },
   };
+}
+
+/** Store an audit of `site` and `site`a: the first links to the second, and both to `site`gone, which is broken */
+export function saveLinkedAudit(db: AuditsDatabase, site: string): string {
+  const page = (position: number, url: string): PageRecord => ({
+    position, url, finalUrl: null, state: 'audited', statusCode: 200, firstStatus: 200, redirects: 0, redirectTarget: null, error: null,
+    contentType: 'text/html', depth: position, indexability: 'indexable', indexabilityReason: null, nofollow: false, title: url, description: null, h1: null,
+    canonical: null, lang: 'en', pageKind: null, wordCount: 1, responseMs: 1, sizeBytes: 1, images: 0, inlinks: 0, outlinks: 0, externalLinks: 0, inSitemap: null,
+    contentHash: null, mainHash: null, render: 'off', lcpMs: null, cls: null, inpMs: null, fcpMs: null, ttfbMs: null, tbtMs: null, domNodes: 1, metrics: {},
+  });
+  const link = (url: string, anchor: string): PageLink => ({ url, internal: true, type: 'link', anchor, nofollow: false, sponsored: false, ugc: false, navigation: false });
+  const [second, gone] = [`${site}a`, `${site}gone`];
+  const known = { internal: true, redirectsTo: null };
+  return saveAuditToDatabase(makeAuditResult(site, simpleSpec(site)), {
+    db,
+    pages: [page(0, site), page(1, second)],
+    links: {
+      pages: new Map([[0, [link(second, 'Second'), link(gone, 'Gone')]], [1, [link(gone, 'Gone too')]]]),
+      targets: [
+        { ...known, url: second, page: 1, check: 'ok', status: 200, reason: null },
+        { ...known, url: gone, page: null, check: 'broken', status: 404, reason: 'HTTP 404' },
+      ],
+    },
+  }).auditId;
+}
+
+/**
+ * Give a crawl's redirect rows what an audit stored before they existed has on
+ * them: the links of the page each URL leads to, as if it were that page.
+ */
+export function asBeforeRedirectRows(db: AuditsDatabase, auditId: string): string {
+  const raw = db.getDb();
+  const rows = raw
+    .prepare(
+      `SELECT r.id AS id, p.id AS page FROM audit_pages r JOIN audit_pages p ON p.audit_id = r.audit_id AND p.url = r.final_url
+       WHERE r.audit_id = (SELECT id FROM audits WHERE audit_id = ?) AND r.state = 'redirect'`
+    )
+    .all(auditId) as Array<{ id: number; page: number }>;
+  for (const { id, page } of rows) {
+    // The redirect comes last on a page
+    raw.prepare('UPDATE audit_link_edges SET position = position + 10000 WHERE page_id = ?').run(id);
+    raw.prepare('INSERT INTO audit_link_edges (page_id, position, link_id) SELECT ?, position, link_id FROM audit_link_edges WHERE page_id = ?').run(id, page);
+    raw.prepare("UPDATE audit_pages SET state = 'audited', indexability = 'indexable', indexability_reason = NULL WHERE id = ?").run(id);
+  }
+  return auditId;
 }

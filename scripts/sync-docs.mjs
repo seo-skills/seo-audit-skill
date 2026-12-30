@@ -48,6 +48,8 @@ if (!Number.isInteger(ruleCount) || ruleCount === 0) {
  * the total, so every pattern here is anchored on surrounding words that only
  * ever appear next to a total.
  */
+const anyTotal = [/(?<![\w/.-])\d{3}(?= (?:SEO )?(?:audit )?rules\b)/gi, String(ruleCount)];
+
 const rewrites = [
   // "across 316 rules and 20 categories", "against 316 rules across 20 categories"
   [/\b(across|against|with) \d+ rules (and|across) \d+ categories/g,
@@ -55,6 +57,9 @@ const rewrites = [
   // "**316 rules** across **20 categories**", "**316 rules** in **20 categories**"
   [/\*\*\d+ rules\*\* (across|in) \*\*\d+ categories\*\*/g,
     `**${ruleCount} rules** $1 **${categoryCount} categories**`],
+  // "**398 rules across 20 weighted categories**" in references/rules.md
+  [/\*\*\d+ rules across \d+ weighted categories\*\*/g,
+    `**${ruleCount} rules across ${categoryCount} weighted categories**`],
   // "for all 316 rules", and "All 148 rules" at the start of a cell or
   // sentence — the case-sensitive version of this pattern walked straight past
   // three docs that capitalise it.
@@ -67,6 +72,10 @@ const rewrites = [
   // "Runs 261 audit rules against each page" — the phrasing that drifted to 261
   // while every other total tracked, because no pattern here matched it.
   [/\bRuns \d+ audit rules\b/g, `Runs ${ruleCount} audit rules`],
+  // Any other total: "- `src/rules/` - 414 audit rules in 20 category
+  // subdirectories" and "(398 rules," both went stale beside the patterns
+  // above. No category comes near 100 rules, so three digits are a total.
+  anyTotal,
   // "Current version: **3.5.0**." in CLAUDE.md. Hand-corrected on 2026-09-04
   // and stale again the same day, because the version rewrite only ever
   // reached the skill frontmatter.
@@ -82,6 +91,8 @@ const rewrites = [
   [/(`seomator --version` prints `)\d+\.\d+\.\d+(`)/g, `$1${version}$2`],
   [/\b(SEOmator )\d+\.\d+\.\d+( on Node\.js)/g, `$1${version}$2`],
   [/("engineVersion":")\d+\.\d+\.\d+(")/g, `$1${version}$2`],
+  // The update check's request header, quoted in the README's privacy note.
+  [/\b(seomator-cli\/)\d+\.\d+\.\d+\b/g, `$1${version}`],
   // The quickstart's ASCII banner: "v2.2.0  •  148 rules  •  16 categories".
   [/v\d+\.\d+\.\d+(\s*•\s*)\d+ rules(\s*•\s*)\d+ categories/g,
     `v${version}$1${ruleCount} rules$2${categoryCount} categories`],
@@ -95,12 +106,12 @@ const rewrites = [
 const frontmatterVersion = [/^(\s*version:\s*)"[^"]*"/m, `$1"${version}"`];
 
 const targets = [
-  { file: 'SKILL.md', rules: [...rewrites, frontmatterVersion] },
-  // The repo carries two copies of the skill doc. Only the root one was synced,
-  // so the other drifted on its own — same 261, same stale weights.
+  // The released skill. The copies at the root are written from it, below.
   { file: 'skill/SKILL.md', rules: [...rewrites, frontmatterVersion] },
   { file: 'README.md', rules: rewrites },
   { file: 'CLAUDE.md', rules: rewrites },
+  // Said 414 while the registry held 416: the agents' guide was never a target
+  { file: 'AGENTS.md', rules: rewrites },
   { file: 'docs/SEO-AUDIT-RULES.md', rules: rewrites },
   // Three files that drifted to 148 rules / 16 categories / v2.2.0 while
   // `check:docs` reported green, because none of them was ever a target. A
@@ -118,6 +129,14 @@ const targets = [
   { file: 'docs/WEB-DASHBOARD.md', rules: rewrites },
   { file: 'docs/ELECTRON-APP.md', rules: rewrites },
   { file: 'docs/STORAGE-ARCHITECTURE.md', rules: rewrites },
+  // Shipped with the skill, and it said 398 while the registry held 415
+  { file: 'skill/references/rules.md', rules: rewrites },
+  // The one-line description npm shows
+  { file: 'package.json', rules: rewrites },
+  { file: 'DESIGN.md', rules: [anyTotal] },
+  // These name the oldest version they hold for, which is not the current one
+  { file: 'docs/custom-checks.md', rules: [anyTotal] },
+  { file: 'docs/ci-gates.md', rules: [anyTotal] },
 ];
 
 const changed = [];
@@ -156,7 +175,7 @@ const CATEGORY_LINE = /(\*\*|### )([A-Za-z0-9/ -]+?)(\*\*)? \((\d+) rules?\)/g;
 
 // docs/SEO-AUDIT-RULES.md heads each category "### <Category> (N rules)"; it
 // was only ever checked for totals, so a per-category count there could drift.
-for (const file of ['SKILL.md', 'skill/SKILL.md', 'README.md', 'docs/SEO-AUDIT-RULES.md']) {
+for (const file of ['skill/SKILL.md', 'README.md', 'docs/SEO-AUDIT-RULES.md']) {
   const path = join(root, file);
   if (!existsSync(path)) continue;
 
@@ -181,6 +200,29 @@ for (const file of ['SKILL.md', 'skill/SKILL.md', 'README.md', 'docs/SEO-AUDIT-R
   }
 }
 
+/** "| `core` | Core | 11% | 28 | …" in the skill's rules reference */
+const CATEGORY_ROW = /^\| `([a-z0-9]+)` \| [^|]+ \| \d+% \| \d+ \|/gm;
+
+for (const file of ['skill/references/rules.md']) {
+  const path = join(root, file);
+  if (!existsSync(path)) continue;
+
+  const before = readFileSync(path, 'utf8');
+  const after = before.replace(CATEGORY_ROW, (whole, id) => {
+    const category = categories.find((c) => c.id === id);
+    if (!category) {
+      unresolvedLabels.push({ file, label: id });
+      return whole;
+    }
+    return `| \`${id}\` | ${category.name} | ${category.weight}% | ${liveByCategoryId.get(id)} |`;
+  });
+
+  if (after !== before) {
+    if (!changed.includes(file)) changed.push(file);
+    if (!checkOnly) writeFileSync(path, after, 'utf8');
+  }
+}
+
 /**
  * The "fix in this order" list carries a weight per category, and the list is
  * ordered by that weight. Both drifted: it claimed Core 12 / Performance 12 /
@@ -195,7 +237,7 @@ for (const file of ['SKILL.md', 'skill/SKILL.md', 'README.md', 'docs/SEO-AUDIT-R
 const WEIGHT_LINE = /^(\d+)\. \*\*([A-Za-z0-9/ -]+?)\*\* \((\d+)%\)( - .*)$/;
 const weightByCategoryId = new Map(categories.map((c) => [c.id, c.weight]));
 
-for (const file of ['SKILL.md', 'skill/SKILL.md']) {
+for (const file of ['skill/SKILL.md']) {
   const path = join(root, file);
   if (!existsSync(path)) continue;
 
@@ -241,6 +283,24 @@ for (const file of ['SKILL.md', 'skill/SKILL.md']) {
     if (!changed.includes(file)) changed.push(file);
     if (!checkOnly) writeFileSync(path, after, 'utf8');
   }
+}
+
+/**
+ * `skill/` is the skill: releases read it. The root holds a copy, where
+ * `npx skills add` and people browsing the repo look first. Numbers were kept
+ * equal in both and the text was not, so each copy ended up with a sentence
+ * the other lacked. Now the copy is written, never edited.
+ */
+const COPIES = [
+  ['skill/SKILL.md', 'SKILL.md'],
+  ['skill/references/rules.md', 'references/rules.md'],
+];
+for (const [source, copy] of COPIES) {
+  const text = readFileSync(join(root, source), 'utf8');
+  const path = join(root, copy);
+  if (existsSync(path) && readFileSync(path, 'utf8') === text) continue;
+  changed.push(`${copy} (a copy of ${source}: edit that one)`);
+  if (!checkOnly) writeFileSync(path, text, 'utf8');
 }
 
 const missingFromDocs = categories.filter((c) => !seenCategoryIds.has(c.id));

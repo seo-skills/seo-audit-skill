@@ -1,7 +1,10 @@
 /** Share tags, profiles and buttons in the forms sites write them */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTestContext } from '../../testing/test-context.js';
+import { getFixSuggestion } from '../../reporters/fix-suggestions.js';
+import { png } from './image-fixtures.js';
 import { socialMetaMultipleRule } from './meta-multiple.js';
+import { ogImageSizeRule } from './og-image-size.js';
 import { ogTitleRule } from './og-title.js';
 import { tagsInBodyRule } from './tags-in-body.js';
 import { twitterAttributeRule } from './twitter-attribute.js';
@@ -44,4 +47,21 @@ describe('social-twitter-attribute', () => {
     expect((await twitterAttributeRule.run(page(both))).status).toBe('pass');
     expect((await twitterAttributeRule.run(page(`${both}<meta name="site" property="twitter:site" content="@acme">`))).details?.properties).toEqual(['twitter:site']);
   });
+});
+
+describe('social-og-image-size', () => {
+  const advice = async (width: number, height: number) => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(png(width, height), { headers: { 'content-type': 'image/png' } })));
+    const context = page('<meta property="og:image" content="https://example.com/i.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">');
+    return (await ogImageSizeRule.run(context)).details?.recommendation;
+  };
+
+  it('asks for another image where the declared size is not the trouble', async () => {
+    expect(await advice(149, 100)).toContain('too small for a share card');
+    expect(await advice(1200, 600)).toBe('Set og:image:width to 1200 and og:image:height to 600.');
+  });
+});
+
+describe('the advice for a share image', () => {
+  it('names the shape the check asks for', () => expect(getFixSuggestion('social-og-image-reachable')).toContain('1.91:1'));
 });

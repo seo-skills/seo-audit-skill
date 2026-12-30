@@ -18,7 +18,7 @@ interface Finding {
 }
 
 /** Facebook's least size for a share image, in pixels on each side */
-const FACEBOOK_MIN = 200;
+export const FACEBOOK_MIN = 200;
 
 /** What platforms do with an image under its shape's `min` */
 function tooSmall({ role, shape }: ShareImage, width: number, height: number): string {
@@ -113,7 +113,7 @@ export const ogImageReachableRule = defineRule({
     if (failures.length > 0) {
       return fail(ID, failures.map((f) => f.message).join('; '), {
         ...details,
-        recommendation: 'Serve a JPEG or PNG of at least 1200×630 and under 5 MB at the og:image URL.',
+        recommendation: 'Serve a JPEG or PNG of at least 1200×630, in about that shape (1.91:1), and under 5 MB at the og:image URL.',
       });
     }
     if (warnings.length > 0) return warn(ID, warnings.map((f) => f.message).join('; '), details);

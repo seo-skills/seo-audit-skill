@@ -70,3 +70,21 @@ describe('js-document-write', () => {
     });
   });
 });
+
+describe('js-document-write and calls that no load runs', () => {
+  const run = async (html: string) => (await documentWriteRule.run(createTestContext(html))).status;
+  const SECOND = `document.write('<script type="text/javascript" src="/ScriptResource.axd?d=abc"><\\/script>')`;
+  const GUARDED = `<script>(window.Sys && Sys._Application && Sys.Observer)||${SECOND};</script>`;
+
+  it("takes ASP.NET's second copy of its scripts for a fallback", async () => {
+    expect(await run(`<script src="https://cdn.test/ajax/4.6/1/MicrosoftAjax.js"></script>${GUARDED}`)).toBe('pass');
+    expect(await run(GUARDED)).toBe('warn');
+    expect(await run(`<script src="https://cdn.test/ajax/4.6/1/MicrosoftAjax.js"></script><script>${SECOND};</script>`)).toBe('warn');
+  });
+
+  it('does not count a call that writes a new document from a function', async () => {
+    expect(await run('<script>function pay(html) { document.open(); document.write(html); document.close(); }</script>')).toBe('pass');
+    expect(await run('<script>document.open(); document.write("a");</script>')).toBe('warn');
+    expect(await run('<script>function show() { document.write("a"); }</script>')).toBe('warn');
+  });
+});

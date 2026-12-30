@@ -31,6 +31,25 @@ const ONLY_WITHOUT_GLOBAL = (() => {
   return new RegExp(String.raw`(?:^|[;{}(,\n])\s*(?:${global}\s*\|\||${missing}\s*&&|if\s*\(\s*${missing}\s*\)\s*\{?)\s*$`);
 })();
 
+/**
+ * ASP.NET's own fallback for the scripts it loads from a CDN: a test of their
+ * globals, then the same file from the site, whose name says nothing:
+ * `(window.Sys && Sys.Observer)||document.write('<script src="/ScriptResource.axd?…">')`.
+ */
+const ASPNET_GUARD = /\(\s*window\.[\w$.]+(?:\s*&&\s*[\w$.]+)*\s*\)\s*\|\|\s*$/;
+const ASPNET_FILE = /\/(?:Script|Web)Resource\.axd(?:\?|$)/i;
+const ASPNET_LIBRARY = /^(?:microsoft(?:ajax|mvc)|webforms|webuivalidation|menustandards|treeview|gridview|detailsview|focus|webparts)/;
+
+/**
+ * Whether a call runs only after the page has loaded: a function opens the
+ * finished document anew just before it, as a payment form does with the page
+ * its bank answers with.
+ */
+function writesNewDocument(before: string): boolean {
+  if (!/document\s*\.\s*open\s*\([^()]*\)\s*[;,]\s*$/.test(before)) return false;
+  return (before.match(/\{/g)?.length ?? 0) > (before.match(/\}/g)?.length ?? 0);
+}
+
 /** The file of a `<script src>` the call writes, its markup plain or escaped */
 const WRITES_SCRIPT = /^\s*(?:unescape\s*\(\s*)?["'`]\s*(?:<|%3C|\\x3C)script\b[^>]*?\ssrc\s*=\s*\\?["']?([^"'\\\s>]+)/i;
 
@@ -82,7 +101,13 @@ export const documentWriteRule = defineRule({
       const source = withoutComments($(el).text());
 
       const running = [...source.matchAll(DOCUMENT_WRITE_PATTERN)].filter((call) => {
+        if (writesNewDocument(source.slice(0, call.index))) return false;
         const file = source.slice(call.index + call[0].length).match(WRITES_SCRIPT)?.[1];
+        const isAspNetFallback = file && ASPNET_FILE.test(file) && [...loaded].some((name) => ASPNET_LIBRARY.test(name)) && ASPNET_GUARD.test(source.slice(Math.max(0, call.index - 300), call.index));
+        if (isAspNetFallback) {
+          fallbacks.push(file);
+          return false;
+        }
         const library = file && libraryOf(file);
         if (!library || !loaded.has(library) || !ONLY_WITHOUT_GLOBAL.test(source.slice(Math.max(0, call.index - 300), call.index))) return true;
         fallbacks.push(file);

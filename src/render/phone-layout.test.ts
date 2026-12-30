@@ -96,6 +96,19 @@ const PAGES: Record<string, string> = {
   ),
 };
 
+const STORE_BADGE = '<img src="data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'144\' height=\'38\'/%3E" alt="Store" style="width:144px;height:38px">';
+/** Links around pictures: the line of text is lower than what a finger meets */
+Object.assign(PAGES, {
+  '/pictures': page(`<div style="font-size:12px;line-height:14px"><a href="/a">${STORE_BADGE}</a> <a href="/b">${STORE_BADGE}</a></div><p>${TEXT}</p>`, DEVICE_WIDTH),
+  '/late-pictures': page(
+    `<div style="font-size:12px;line-height:14px"><a href="/a"><img class="lazyload" data-src="/a.png" alt="A"></a> <a href="/b"><img class="lazyload" data-src="/b.png" alt="B"></a></div>${ICONS}<p>${TEXT}</p>`,
+    DEVICE_WIDTH
+  ),
+  // The name of a person pushed out of the box that shows the picture, and small text in a row to swipe
+  '/pushed-away': page(`<p>Readable text.</p><a href="/a" style="display:inline-block;width:40px;height:40px;font-size:9px;text-indent:-9999px">${TEXT}</a>`, DEVICE_WIDTH),
+  '/to-swipe': page(`<p>Readable text.</p><div style="display:flex;overflow-x:auto"><p style="flex:none;width:400px">One</p><p style="flex:none;width:300px;font-size:9px">${TEXT}</p></div>`, DEVICE_WIDTH),
+});
+
 /** A desktop menu that a phone's width slides out of sight, over links with room around them */
 const slidingMenu = (after: string): string =>
   page(
@@ -185,6 +198,16 @@ describe.skipIf(!available)('the phone-layout probes', () => {
     const checkbox = find(await phoneAudit('/checkbox'), 'a11y-touch-targets');
     expect(checkbox.status).toBe('fail');
     expect(checkbox.message).toContain('#c');
+  });
+
+  it('measure an inline link with the picture in it, and leave out one whose picture has not loaded', async () => {
+    expect(find(await phoneAudit('/pictures'), 'a11y-touch-targets')).toMatchObject({ status: 'pass', details: { checked: 2, undersized: 0 } });
+    expect(find(await phoneAudit('/late-pictures'), 'a11y-touch-targets')).toMatchObject({ status: 'pass', details: { checked: 2, undersized: 0 } });
+  });
+
+  it('leave out text pushed off the page, and count what a swipe brings in', async () => {
+    expect(find(await phoneAudit('/pushed-away'), 'mobile-font-size')).toMatchObject({ status: 'pass', details: { smallChars: 0 } });
+    expect(find(await phoneAudit('/to-swipe'), 'mobile-font-size').status).toBe('fail');
   });
 
   it('measure the footer after a menu of hundreds of links', async () => {

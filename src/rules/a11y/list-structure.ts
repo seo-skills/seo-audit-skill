@@ -1,3 +1,4 @@
+import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
@@ -5,8 +6,24 @@ import { counted } from '../count.js';
 import { inTemplate } from '../../crawler/image-source.js';
 import { isOffPage } from './visible-text.js';
 
-/** Elements a list may legitimately contain besides <li> */
-const ALLOWED_IN_LIST = new Set(['li', 'script', 'template']);
+/** What may stand in a list: items, what a screen reader does not meet, and a `<slot>`, whose place the items of the page take */
+const ALLOWED_IN_LIST = new Set(['li', 'script', 'template', 'style', 'slot']);
+
+/** A list in a shadow root that has a `<slot>` for items */
+const SLOT_IN_LIST = /<(ul|ol|menu)\b[^>]*>(?:(?!<\/\1>)[\s\S])*<slot\b/i;
+
+/**
+ * The element an item stands in on the page: a `<slot>` around it has no box,
+ * and what is written inside a component goes to the slots of its declarative
+ * shadow root, which may be in a list there.
+ */
+function listAround($: CheerioAPI, item: Element): string {
+  let at = item.parent as Element | null;
+  while (at?.name === 'slot') at = at.parent as Element | null;
+  const root = at && 'attribs' in at ? $(at).children('template[shadowrootmode]') : null;
+  if (root && root.length > 0 && SLOT_IN_LIST.test($.html(root))) return 'ul';
+  return at && 'attribs' in at ? at.name.toLowerCase() : '';
+}
 
 /**
  * Rule: Check list markup structure
@@ -48,8 +65,7 @@ export const listStructureRule = defineRule({
     });
 
     $('li').filter(onPage).each((_, el) => {
-      const parentTag = ($(el).parent().get(0) as { tagName?: string } | undefined)?.tagName;
-      const parent = (parentTag ?? '').toLowerCase();
+      const parent = listAround($, el);
       if (parent === 'ul' || parent === 'ol' || parent === 'menu') return;
       issues.push({ problem: 'orphan-li', detail: `<li> inside <${parent || 'nothing'}>` });
     });

@@ -1,8 +1,9 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import type { Cheerio, CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
-import { quoted } from './visible-text.js';
+import { hiddenByClass, isWrittenByScript, namedHidden, neverDrawn, quoted } from './visible-text.js';
+import { agree, counted } from '../count.js';
 import { undrawnTemplates } from '../content/utils/text-extractor.js';
 
 interface UnlabeledInput {
@@ -17,11 +18,14 @@ interface UnlabeledInput {
 }
 
 /**
- * A field nobody is shown, such as a trap for spam bots, or one a script has
- * not drawn yet needs no name. One in a closed `<dialog>` does: it is met when
- * the dialog opens.
+ * A field nobody is shown, such as a trap for spam bots or the checkbox a menu
+ * is opened with, or one a script has not drawn yet needs no name. One in a
+ * closed `<dialog>`, or in a box whose class is `hidden`, does: it is met when
+ * a script opens that. A field that is only see-through or clipped is read out.
  */
 const isHiddenField = ($: CheerioAPI, $el: Cheerio<Element>): boolean =>
+  $el.toArray().some((el) => neverDrawn($, el) || namedHidden($, el) !== null || hiddenByClass($, el) === 'stated') ||
+  $el.parents('fieldset').toArray().some((set) => namedHidden($, set) === 'forced') ||
   $el.closest('[hidden], [inert], [aria-hidden="true"], [style*="display:none" i], [style*="display: none" i]').length > 0 ||
   undrawnTemplates($).some((box) => $(box).find($el).length > 0);
 
@@ -47,6 +51,14 @@ export const formLabelsRule = defineRule({
 
     const unlabeledInputs: UnlabeledInput[] = [];
     const labeledCount = { total: 0 };
+    /** Fields whose label a script writes: what it will say is not in the HTML */
+    let labelledByScript = 0;
+    const isUnlabelled = ($el: Cheerio<Element>): boolean => {
+      if (hasLabel($, $el) || isHiddenField($, $el)) return false;
+      if (!labelsOf($, $el).toArray().some((label) => isWrittenByScript($, label))) return true;
+      labelledByScript++;
+      return false;
+    };
 
     // Input types that require labels
     const inputSelector =
@@ -56,7 +68,7 @@ export const formLabelsRule = defineRule({
       const $el = $(el);
       labeledCount.total++;
 
-      if (!hasLabel($, $el) && !isHiddenField($, $el)) {
+      if (isUnlabelled($el)) {
         unlabeledInputs.push({
           type: $el.attr('type') || 'text',
           name: $el.attr('name'),
@@ -71,7 +83,7 @@ export const formLabelsRule = defineRule({
       const $el = $(el);
       labeledCount.total++;
 
-      if (!hasLabel($, $el) && !isHiddenField($, $el)) {
+      if (isUnlabelled($el)) {
         unlabeledInputs.push({
           type: 'select',
           name: $el.attr('name'),
@@ -85,7 +97,7 @@ export const formLabelsRule = defineRule({
       const $el = $(el);
       labeledCount.total++;
 
-      if (!hasLabel($, $el) && !isHiddenField($, $el)) {
+      if (isUnlabelled($el)) {
         unlabeledInputs.push({
           type: 'textarea',
           name: $el.attr('name'),
@@ -99,6 +111,15 @@ export const formLabelsRule = defineRule({
       return pass('a11y-form-labels', 'No form inputs found on page', {
         totalInputs: 0,
       });
+    }
+
+    if (unlabeledInputs.length === 0 && labelledByScript > 0) {
+      return notMeasured(
+        'a11y-form-labels',
+        `${counted(labelledByScript, 'form input')} ${agree(labelledByScript, 'has', 'have')} a label only a script writes; what ${agree(labelledByScript, 'it says', 'they say')} needs a rendered check`,
+        { labelledByScript, totalInputs: labeledCount.total },
+        'needs-render'
+      );
     }
 
     if (unlabeledInputs.length === 0) {
@@ -127,6 +148,12 @@ export const formLabelsRule = defineRule({
     });
   },
 });
+
+/** The `<label>` elements of a field: those that point at it, and the one around it */
+function labelsOf($: CheerioAPI, $el: Cheerio<Element>): Cheerio<Element> {
+  const id = $el.attr('id');
+  return (id ? $(`label[for="${quoted(id)}"]`) : $([])).add($el.closest('label')) as Cheerio<Element>;
+}
 
 function hasLabel($: CheerioAPI, $el: Cheerio<Element>): boolean {
   // Check for aria-label

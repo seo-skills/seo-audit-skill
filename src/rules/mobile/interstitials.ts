@@ -2,8 +2,9 @@ import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { isHidden, isOffScreen, styleValue } from './markup.js';
-import { quoted } from '../a11y/visible-text.js';
+import { inTemplate } from '../../crawler/image-source.js';
+import { isHidden, isMovedAwayByOwnRule, isOffScreen, styleValue } from './markup.js';
+import { neverDrawn, quoted } from '../a11y/visible-text.js';
 import { CLOAK } from '../content/utils/text-extractor.js';
 import { agree, counted } from '../count.js';
 
@@ -42,6 +43,45 @@ const OPEN_STATE = /(?:^|\s)(?:show|shown|in|open|opened|is-open|is-active|is-vi
 /** An inline script that opens a dialog as the page loads, the two within one short handler */
 const OPENS_ON_LOAD =
   /(?:DOMContentLoaded|window\.onload|addEventListener\(\s*["']load["']|\)\.ready\(|\$\(\s*(?:function|\(\)\s*=>))[\s\S]{0,300}?\.?\b(?:showModal|showPopup|openPopup|openModal)\s*\(/;
+
+/** What OPENS_ON_LOAD starts with */
+const ON_LOAD = /^(?:DOMContentLoaded|window\.onload|addEventListener\(\s*["']load["']|\)\.ready\(|\$\()/;
+
+/** A function given a name, or one that waits for something other than the load: what it holds runs later */
+const RUNS_LATER = /[\w$]\s*[=:]\s*(?:async\s*)?(?:function\b|\([^()]*\)\s*=>)|\bfunction\s+[\w$]+\s*\(|(?:\.on\(|addEventListener\()\s*["'](?!load\b|DOMContentLoaded\b)[\w-]+["']/g;
+
+/**
+ * The script's call that opens a dialog with the page, or null. One that only
+ * an address with a certain `#part` reaches is not such a call, nor is one in
+ * a function that a click or another script runs.
+ */
+function opensOnLoad(code: string): string | null {
+  const search = new RegExp(OPENS_ON_LOAD.source, 'g');
+  for (let found = search.exec(code); found; found = search.exec(code)) {
+    const call = found[0];
+    const before = code.slice(Math.max(0, found.index - 200), found.index);
+    const opener = ON_LOAD.exec(call)![0].length;
+    const waits = /\bif\s*\([^{;]*location\.hash/.test(before + call);
+    const later = [...call.matchAll(RUNS_LATER)].some(({ index }) => index >= opener && !closes(call.slice(index)));
+    if (!waits && !later) return call;
+    search.lastIndex = found.index + 1;
+  }
+  return null;
+}
+
+/** Whether the block a piece of code opens first is closed in it */
+function closes(code: string): boolean {
+  let depth = 0;
+  for (const char of code) {
+    if (char === '{') depth++;
+    else if (char === '}' && --depth === 0) return true;
+  }
+  return false;
+}
+
+/** Closed by the page's own `<style>`, itself or something around it: `#search{display:none}`, a drawer moved off the screen */
+const isClosedByCss = ($: CheerioAPI, el: Element): boolean =>
+  [el, ...$(el).parents().toArray()].some((node) => neverDrawn($, node) || isMovedAwayByOwnRule($, node));
 
 /** The attributes by which Alpine, Vue and Angular show an element while something is true */
 const SHOWN_WHILE = ['x-show', 'v-show', 'v-if', 'ng-show', 'data-ng-show', 'ng-if', 'data-ng-if'];
@@ -100,7 +140,7 @@ function overlaysIn($: CheerioAPI, isSource: boolean, rendered$?: CheerioAPI): {
     const el = node as Element;
     const { style = '', class: className = '', id = '' } = el.attribs;
     const names = `${className} ${id}`;
-    if (ACCEPTED_NAME.test(names) || isHidden($, el) || isOffScreen($, el)) return;
+    if (ACCEPTED_NAME.test(names) || inTemplate(el) || isHidden($, el) || isOffScreen($, el) || isClosedByCss($, el)) return;
     if (isSource && startsClosed($, el)) return;
     const drawn = rendered$ && id ? rendered$(`[id="${quoted(id)}"]`).get(0) : undefined;
     if (rendered$ && drawn && isHidden(rendered$, drawn)) return;
@@ -112,7 +152,7 @@ function overlaysIn($: CheerioAPI, isSource: boolean, rendered$?: CheerioAPI): {
     const empty = $(el).text().trim() === '' && $(el).find('img, form, iframe, video').length === 0;
     if (covers) {
       if (!empty) covering.push({ element, type: 'Full-screen fixed element', evidence: (fixed ? style : className).slice(0, 120) });
-    } else if (fixed && POPUP_NAME.test(names)) {
+    } else if (!empty && fixed && POPUP_NAME.test(names)) {
       named.push({ element, type: 'Popup/Modal overlay', evidence: `position: fixed on "${names.trim().slice(0, 80)}"` });
     } else if (!empty && el.name === 'dialog') {
       named.push({ element, type: 'Popup/Modal overlay', evidence: '<dialog open>' });
@@ -124,8 +164,8 @@ function overlaysIn($: CheerioAPI, isSource: boolean, rendered$?: CheerioAPI): {
   $('script:not([src])').each((_, el) => {
     // Data, not code: JSON, and a framework's payload that quotes the article's text
     if (/json|template|text\/plain/i.test(el.attribs['type'] ?? '') || /^\s*(?:self|window)\.__\w+/.test($(el).text())) return;
-    const opens = OPENS_ON_LOAD.exec($(el).text());
-    if (opens) named.push({ element: 'script', type: 'On-load popup', evidence: opens[0].replace(/\s+/g, ' ').slice(-100) });
+    const opens = opensOnLoad($(el).text());
+    if (opens) named.push({ element: 'script', type: 'On-load popup', evidence: opens.replace(/\s+/g, ' ').slice(-100) });
   });
   return { covering, named };
 }
@@ -141,6 +181,8 @@ function overlaysIn($: CheerioAPI, isSource: boolean, rendered$?: CheerioAPI): {
  * style or utility classes fix over the screen fails; a popup that is fixed or
  * open in the markup, or that an inline script opens as the page loads, warns.
  * A window whose framework state starts closed is not open, cloaked or not.
+ * What a `<template>` holds is no part of the page, and a box that the page's
+ * own `<style>` takes off the screen is closed.
  * With a render, the page after its scripts ran is read as well, so a popup
  * that a script inserted is seen, and one that a script closed is not. "Exit intent" and `mouseout` handlers are not
  * evidence: most analytics and widget bundles have them, and a phone has no

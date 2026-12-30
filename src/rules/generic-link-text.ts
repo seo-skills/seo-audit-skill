@@ -151,10 +151,30 @@ function headingAt(context: AuditContext, to: string): string {
   return visibleText((heading.length > 0 ? heading : target.find(HEADINGS).first()).text());
 }
 
+/** The part of an address after `#`, as text */
+function fragmentOf(url: string): string {
+  const [, fragment = ''] = url.split('#');
+  try {
+    return decodeURIComponent(fragment);
+  } catch {
+    return fragment;
+  }
+}
+
+/** Whether a word is the site's own name on a link to its home page: "Go" on the logo of `go.example` */
+function isSiteName(context: AuditContext, to: string, word: string): boolean {
+  const url = new URL(to);
+  const here = new URL(finalUrlOf(context));
+  if (url.pathname !== '/' || url.search !== '' || url.hostname !== here.hostname) return false;
+  const stated = context.$('meta[property="og:site_name"]').attr('content') ?? '';
+  return fold(url.hostname.replace(/^www\./, '').split('.')[0]!) === word || fold(stated) === word;
+}
+
 /**
  * Whether a generic word is the right one for this link after all: it is the
  * name of the page or of the heading here it leads to ("Link" on
- * `/prop-types/link`, "Page" on `#component-page`), or it turns the pages of
+ * `/prop-types/link`, "Page" on `#component-page`, "Go" on `/languages#go`),
+ * it is the site's own name on the link to its home page, or it turns the pages of
  * the list it stands on ("Weiter" on `?page=2`). A word that leads to several
  * addresses here (`/a/details`, `/b/details`) names none.
  */
@@ -168,10 +188,12 @@ export function genericTextFits(context: AuditContext, text: string, href: strin
   if (pagesOfOneList(to, finalUrlOf(context))) return true;
   const word = fold(text);
   if (!names.has(word)) return false;
+  if (isSiteName(context, to, word) || fold(fragmentOf(to)) === word) return true;
   const { $ } = context;
   // The heading may hold a link to itself: "# site"
   if (fold(headingAt(context, to).replace(/^[#¶\s]+|[#¶\s]+$/g, '')) === word) return true;
-  if (lastSegment(to) !== word) return false;
+  const segment = lastSegment(to);
+  if ((segment === 'dl' ? 'download' : segment) !== word) return false;
   return $('a[href]').toArray().every((el) => {
     if (fold($(el).text()) !== word) return true;
     try {

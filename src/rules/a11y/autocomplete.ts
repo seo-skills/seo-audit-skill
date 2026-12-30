@@ -1,11 +1,20 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { agree, counted } from '../count.js';
+import { inTemplate } from '../../crawler/image-source.js';
+import { NOT_DRAWN } from './visible-text.js';
 
 const EXPECTED: Record<string, string> = {
   email: 'email',
   tel: 'tel',
 };
+
+/**
+ * The token a sign-in form gives the box for the account, which is an address
+ * on most sites: password managers read it, and `email` in its place can stop
+ * them (web.dev, "Sign-in form best practices"; HTML Standard, "Autofill").
+ */
+const ACCOUNT = 'username';
 
 /**
  * Tokens that say what a `type="tel"` box takes where it is not a whole phone
@@ -47,13 +56,15 @@ export const autocompleteRule = defineRule({
       const expected = EXPECTED[type];
       if (!expected) return;
       const tokens = (node.attr('autocomplete') || '').toLowerCase().split(/\s+/).filter(Boolean);
-      if (tokens.includes(expected)) return;
+      if (tokens.includes(expected) || (type === 'email' && tokens.includes(ACCOUNT))) return;
+      // A trap for bots, off the page, is filled by no visitor's browser
+      if (node.closest(NOT_DRAWN).length > 0 || inTemplate(el)) return;
       if (type === 'tel' && takesAnotherNumber(el.attribs, tokens)) return;
       missing.push({ type, ...(node.attr('name') ? { name: node.attr('name') } : {}) });
     });
 
     if (missing.length === 0) {
-      return pass('a11y-autocomplete', 'Email and telephone inputs set autocomplete, or the page has none', {
+      return pass('a11y-autocomplete', 'Inputs of type email and tel set autocomplete, or the page has none', {
         missing: [],
       });
     }
@@ -63,7 +74,7 @@ export const autocompleteRule = defineRule({
       `${counted(missing.length, 'email or telephone input')} ${agree(missing.length, 'is', 'are')} missing the matching autocomplete token, needed where ${agree(missing.length, 'it asks', 'they ask')} for the visitor's own data`,
       {
         missing,
-        recommendation: 'Set autocomplete="email" on email fields and autocomplete="tel" on telephone fields that ask for the visitor\'s own data. A field for somebody else\'s address or number needs none.',
+        recommendation: 'Set autocomplete="email" on email fields (or "username" where it signs in to an account) and autocomplete="tel" on telephone fields that ask for the visitor\'s own data. A field for somebody else\'s address or number needs none.',
       }
     );
   },

@@ -1,11 +1,11 @@
 import { namedByChild } from './button-name.js';
-import { isOffPage, hiddenByClass, quoted, readText, visibleText } from './visible-text.js';
+import { isOffPage, isWrittenByScript, hiddenByClass, quoted, readText, visibleText } from './visible-text.js';
 import type { AuditContext } from '../../types.js';
 import { withStreamedParts } from '../../pages/streamed.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import type { Cheerio, CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
-import { counted } from '../count.js';
+import { agree, counted } from '../count.js';
 import { registrableDomain } from '../../crawler/scope.js';
 
 interface MissingAriaLabel {
@@ -126,6 +126,50 @@ function hasAccessibleName($: CheerioAPI, el: Element): boolean {
 }
 
 /**
+ * The links and widgets without a name. `byScript` counts those whose text a
+ * framework's script writes (`v-html`, `x-text`): the source does not say it,
+ * and once the script has run (`hasRun`) an empty one is empty.
+ */
+function unnamedElements($: CheerioAPI, pageUrl: string, hasRun = false): { missingLabels: MissingAriaLabel[]; checked: number; byScript: number } {
+  const missingLabels: MissingAriaLabel[] = [];
+  let checked = 0;
+  let byScript = 0;
+
+  const fields = FIELD_ROLES.map((role) => `[role="${role}"]:not(${NATIVE}):not([aria-label]):not([aria-labelledby])`);
+  for (const selector of [...INTERACTIVE_SELECTORS, ...fields]) {
+    $(selector).each((_, node) => {
+      // A CSS selector only ever matches elements, but cheerio types the
+      // callback as AnyNode. Narrow rather than cast so a text or comment
+      // node could not reach the tagName access below.
+      if (!('tagName' in node)) return;
+      const el: Element = node;
+      // Assistive technology skips it; a11y-aria-hidden-focusable judges those a keyboard still reaches
+      if ($(el).closest('[aria-hidden="true"]').length > 0 || isOffPage($, el)) return;
+      if (hiddenByClass($, el) || isEmbedPlaceholder($, el, pageUrl)) return;
+      checked++;
+
+      if (!hasAccessibleName($, el)) {
+        if (!hasRun && isWrittenByScript($, el)) {
+          byScript++;
+          return;
+        }
+        const $el = $(el);
+        const tag = el.tagName?.toLowerCase() || 'unknown';
+
+        missingLabels.push({
+          tag,
+          type: $el.attr('type'),
+          id: $el.attr('id'),
+          class: $el.attr('class')?.split(' ')[0], // First class only
+          reason: getReasonForElement(tag, $el.attr('role')),
+        });
+      }
+    });
+  }
+  return { missingLabels, checked, byScript };
+}
+
+/**
  * Rule: ARIA Labels
  *
  * Checks that buttons, links and other controls expose a name to assistive technology via:
@@ -142,42 +186,21 @@ export const ariaLabelsRule = defineRule({
   category: 'a11y',
   weight: 10,
   run: (context: AuditContext) => {
-    const $ = withStreamedParts(context.$);
-
-    const missingLabels: MissingAriaLabel[] = [];
-    const checkedCount = { total: 0 };
-
-    const fields = FIELD_ROLES.map((role) => `[role="${role}"]:not(${NATIVE}):not([aria-label]):not([aria-labelledby])`);
-    for (const selector of [...INTERACTIVE_SELECTORS, ...fields]) {
-      $(selector).each((_, node) => {
-        // A CSS selector only ever matches elements, but cheerio types the
-        // callback as AnyNode. Narrow rather than cast so a text or comment
-        // node could not reach the tagName access below.
-        if (!('tagName' in node)) return;
-        const el: Element = node;
-        // Assistive technology skips it; a11y-aria-hidden-focusable judges those a keyboard still reaches
-        if ($(el).closest('[aria-hidden="true"]').length > 0 || isOffPage($, el)) return;
-        if (hiddenByClass($, el) || isEmbedPlaceholder($, el, context.url)) return;
-        checkedCount.total++;
-
-        if (!hasAccessibleName($, el)) {
-          const $el = $(el);
-          const tag = el.tagName?.toLowerCase() || 'unknown';
-
-          missingLabels.push({
-            tag,
-            type: $el.attr('type'),
-            id: $el.attr('id'),
-            class: $el.attr('class')?.split(' ')[0], // First class only
-            reason: getReasonForElement(tag, $el.attr('role')),
-          });
-        }
-      });
+    let { missingLabels, checked, byScript } = unnamedElements(withStreamedParts(context.$), context.url);
+    // What a script wrote is read where it has run
+    if (byScript > 0 && context.rendered$) ({ missingLabels, checked } = unnamedElements(context.rendered$, context.url, true));
+    else if (missingLabels.length === 0 && byScript > 0) {
+      return notMeasured(
+        'a11y-aria-labels',
+        `${counted(byScript, 'link or control', 'links or controls')} ${agree(byScript, 'has', 'have')} a text a script writes; what ${agree(byScript, 'it says', 'they say')} needs a rendered check`,
+        { checkedElements: checked, writtenByScript: byScript },
+        'needs-render'
+      );
     }
 
     if (missingLabels.length === 0) {
       return pass('a11y-aria-labels', 'All interactive elements have accessible names', {
-        checkedElements: checkedCount.total,
+        checkedElements: checked,
       });
     }
 
@@ -188,14 +211,14 @@ export const ariaLabelsRule = defineRule({
       return fail('a11y-aria-labels', message, {
         missingLabels: missingLabels.slice(0, 10),
         totalMissing: missingLabels.length,
-        checkedElements: checkedCount.total,
+        checkedElements: checked,
       });
     }
 
     return warn('a11y-aria-labels', message, {
       missingLabels: missingLabels.slice(0, 10),
       totalMissing: missingLabels.length,
-      checkedElements: checkedCount.total,
+      checkedElements: checked,
     });
   },
 });

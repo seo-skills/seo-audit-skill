@@ -1,12 +1,16 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 import { agree, counted, every } from '../count.js';
+import { inTemplate } from '../../crawler/image-source.js';
+import { isInvisible, NOT_DRAWN } from './visible-text.js';
 
 /**
  * Rule: Check that frames carry a title
  *
  * A screen reader announces a frame by its title. Without one the user is told
  * only "frame", with no way to decide whether its contents are worth entering.
+ * A frame that its own markup hides, such as the hidden one a widget
+ * passes messages through, is announced to nobody.
  */
 export const iframeTitleRule = defineRule({
   id: 'a11y-iframe-title',
@@ -17,27 +21,30 @@ export const iframeTitleRule = defineRule({
   run: (context: AuditContext) => {
     const { $, url } = context;
 
-    const untitled: { src: string; hidden: boolean }[] = [];
+    const untitled: { src: string }[] = [];
     let total = 0;
+    let hiddenFrames = 0;
 
     $('iframe, frame').each((_, el) => {
       const $el = $(el);
+      // A frame hidden from assistive technology needs no name. One in a closed window does: it is met when the window opens
+      if ($el.is(`[aria-hidden="true"], ${NOT_DRAWN}`) || inTemplate(el) || isInvisible($, el)) {
+        hiddenFrames++;
+        return;
+      }
       total++;
-      // A frame hidden from assistive technology needs no name.
-      if ($el.attr('aria-hidden') === 'true') return;
       if ($el.attr('title')?.trim() || $el.attr('aria-label')?.trim()) return;
       if ($el.attr('aria-labelledby')?.trim()) return;
 
       untitled.push({
         src: $el.attr('src')?.slice(0, 200) ?? '(no src)',
-        hidden: $el.attr('hidden') !== undefined,
       });
     });
 
-    const details = { url, total, untitled };
+    const details = { url, total, untitled, ...(hiddenFrames > 0 && { hiddenFrames }) };
 
     if (total === 0) {
-      return pass('a11y-iframe-title', 'No frames on the page', details);
+      return pass('a11y-iframe-title', hiddenFrames > 0 ? 'No visible frames on the page' : 'No frames on the page', details);
     }
 
     if (untitled.length > 0) {

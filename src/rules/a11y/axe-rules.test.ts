@@ -46,6 +46,16 @@ describe('grouped axe rules', () => {
     expect((await rule('tables').run(context)).status).toBe('pass');
   });
 
+  it("are not measured on the page a protection service shows, and are on the site's own that holds its script", async () => {
+    const at = (html: string) => {
+      const { $ } = createTestContext(html);
+      return { ...rendered([violation('region', 'moderate')]), renderedHtml: html, rendered$: $ };
+    };
+    const check = '<html><head><title>Just a moment...</title><script>window._cf_chl_opt = {}</script></head><body><div id="challenge"></div></body></html>';
+    expect(await rule('landmarks').run(at(check))).toMatchObject({ status: 'not-measured', message: expect.stringContaining('Bot protection') });
+    expect((await rule('landmarks').run(at(check.replace('<div id="challenge"></div>', '<h1>Kettles</h1>')))).status).toBe('warn');
+  });
+
   it('says nothing of a <blink> with nothing in it, and does of one with text', async () => {
     const media = async (html: string) => {
       const context = createTestContext(html);

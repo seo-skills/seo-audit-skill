@@ -1,6 +1,8 @@
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { inTemplate } from '../../crawler/image-source.js';
+import { oncePerDocument } from '../../pages/page-document.js';
+import { isDrawn } from '../images/css-box.js';
 import { topLevelRules } from '../mobile/markup.js';
 
 /**
@@ -23,8 +25,11 @@ export function isInvisibleOnly(text: string): boolean {
   return text.trim() !== '' && visibleText(text) === '';
 }
 
-/** Off the page by its own markup, whatever the stylesheet says */
-export const NOT_ON_PAGE = '[hidden], dialog:not([open]), [style*="display:none" i], [style*="display: none" i]';
+/** Not drawn by its own markup, whatever the stylesheet says */
+export const NOT_DRAWN = '[hidden], [style*="display:none" i], [style*="display: none" i]';
+
+/** Off the page by its own markup: that, or a dialog nobody has opened */
+export const NOT_ON_PAGE = `dialog:not([open]), ${NOT_DRAWN}`;
 
 /**
  * Whether an element is off the page by its markup: under `NOT_ON_PAGE`, or
@@ -35,8 +40,21 @@ export function isOffPage($: CheerioAPI, el: Element): boolean {
   return $(el).closest(NOT_ON_PAGE).length > 0 || inTemplate(el);
 }
 
-/** Drawn for screen readers alone: the names Bootstrap, Tailwind CSS and WordPress give it */
-export const FOR_SCREEN_READERS = '.visually-hidden, .visuallyhidden, .sr-only, .screen-reader-text';
+/** What an inline style makes invisible, box and all its controls; a part inside may be made visible again */
+const SETS_VISIBILITY = /(?:^|;)\s*visibility\s*:\s*([a-z]+)/i;
+
+/** Whether inline `visibility: hidden` holds for an element: nobody sees it, no screen reader reads it and Tab passes it by */
+export function isInvisible($: CheerioAPI, el: Element): boolean {
+  for (const node of [el, ...$(el).parents().toArray()]) {
+    const value = SETS_VISIBILITY.exec(node.attribs['style'] ?? '')?.[1]?.toLowerCase();
+    if (value) return value === 'hidden' || value === 'collapse';
+  }
+  return false;
+}
+
+/** Drawn for screen readers alone: the names Bootstrap, Tailwind CSS, WordPress and Elementor give it, with or without a utility's `u-` */
+export const FOR_SCREEN_READERS =
+  '.visually-hidden, .visuallyhidden, .sr-only, .screen-reader-text, .u-sr-only, .u-visually-hidden, .elementor-screen-only';
 
 /** Tailwind's `md:flex` and Bootstrap's `d-md-block`: a hidden element some screen or state does show */
 const SHOWN_SOMEWHERE = /(?:^|\s)(?:(?:[^\s:]+:)+!?(?:block|flex|grid|contents|table|flow-root|list-item|inline)(?:-\S+)?|d-(?:sm|md|lg|xl|xxl)-(?!none)\S+)(?=\s|$)/;
@@ -57,6 +75,37 @@ function offByCss($: CheerioAPI): Set<string> {
   return names;
 }
 
+/** The same with `!` before the name, which wins over a plain `hidden` */
+const FORCED_SOMEWHERE = /(?:^|\s)(?:[^\s:]+:)*(?:!(?:block|flex|grid|contents|table|flow-root|list-item|inline)(?:-\S+)?|(?:block|flex|grid|contents|table|inline)!)(?=\s|$)/;
+
+/** What Tailwind writes before a name for a screen or a state, and so no prefix a site chose for all its names */
+const VARIANT = /^(?:sm|md|lg|xl|2xl|dark|light|rtl|ltr|print|hover|focus|active|group|peer|open|first|last|odd|even|before|after|disabled|checked)$/;
+const PREFIXED = /(?:^|\s)([a-z][a-z0-9]*):!?(?:(?:max-|min-)?(?:sm|md|lg|xl|2xl)|hover|focus):/g;
+
+/** The prefix a site gave Tailwind for all of its names (`tw:flex`, `tw:md:hidden`), or '' */
+const tailwindPrefix = oncePerDocument(($: CheerioAPI): string => {
+  const seen = new Map<string, number>();
+  for (const el of $('[class]').toArray()) {
+    for (const [, name] of (el.attribs['class'] ?? '').matchAll(PREFIXED)) {
+      if (!VARIANT.test(name!)) seen.set(name!, (seen.get(name!) ?? 0) + 1);
+    }
+  }
+  return [...seen].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+});
+
+/**
+ * Whether an element's own class names take it off every screen: `named` for
+ * `hidden` and `d-none`, `forced` for `!hidden`, which no plain name undoes.
+ */
+export function namedHidden($: CheerioAPI, el: Element): 'named' | 'forced' | null {
+  const classes = el.attribs['class'] ?? '';
+  if (!/hidden|d-none/.test(classes)) return null;
+  const prefix = tailwindPrefix($);
+  const names = classes.split(/\s+/).map((name) => (prefix && name.startsWith(`${prefix}:`) ? name.slice(prefix.length + 1) : name));
+  if ((names.includes('!hidden') || names.includes('hidden!')) && !FORCED_SOMEWHERE.test(classes)) return 'forced';
+  return (names.includes('hidden') || names.includes('d-none')) && !SHOWN_SOMEWHERE.test(classes) ? 'named' : null;
+}
+
 /**
  * Whether a class name takes the element, or what is around it, off the page:
  * `stated` when the page's own CSS says so, `named` for `hidden` and `d-none`
@@ -68,11 +117,48 @@ export function hiddenByClass($: CheerioAPI, el: Element): 'stated' | 'named' | 
   let named = false;
   for (const node of [el, ...$(el).parents().toArray()]) {
     const classes = node.attribs['class'] ?? '';
-    const names = classes.split(/\s+/);
-    if (names.some((name) => off.has(name))) return 'stated';
-    if ((names.includes('hidden') || names.includes('d-none')) && !SHOWN_SOMEWHERE.test(classes)) named = true;
+    if (off.size > 0 && classes.split(/\s+/).some((name) => off.has(name))) return 'stated';
+    named ||= namedHidden($, node) !== null;
   }
   return named ? 'named' : null;
+}
+
+/** What a button, a link or a script's attribute opens, by its id */
+const openedIds = oncePerDocument(($: CheerioAPI): Set<string> => {
+  const ids = $('[aria-controls], [popovertarget], [data-target], [data-bs-target], a[href^="#"]')
+    .toArray()
+    .flatMap(({ attribs }) => ['aria-controls', 'popovertarget', 'data-target', 'data-bs-target', 'href'].flatMap((name) => (attribs[name] ?? '').split(/\s+/)));
+  return new Set(ids.map((id) => id.replace(/^#/, '')).filter(Boolean));
+});
+const DIALOG = 'dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"], .modal';
+
+/**
+ * Whether a hidden element waits in a part that opens: a closed window, menu
+ * or answer, itself hidden, that a control of the page names. A visitor meets
+ * what it holds, only later; what `!important` in the page's CSS or a
+ * `<template>` keeps away is not such a part.
+ */
+export function waitsToOpen($: CheerioAPI, el: Element): boolean {
+  if (inTemplate(el) || hiddenByClass($, el) === 'stated') return false;
+  return [el, ...$(el).parents().toArray()].some((node) => {
+    const isHidden = $(node).is(`[aria-hidden="true"], ${NOT_ON_PAGE}`) || namedHidden($, node) !== null;
+    return isHidden && ($(node).is(DIALOG) || openedIds($).has(node.attribs['id'] ?? ''));
+  });
+}
+
+/** Whether no screen draws the element itself, by the page's own `<style>`, its inline style or a framework's class names */
+export function neverDrawn($: CheerioAPI, el: Element): boolean {
+  return isDrawn($, el, 'phone') === false && isDrawn($, el, 'laptop') === false;
+}
+
+/** The attributes by which Vue, Alpine and Angular write an element's text once their script runs */
+const WRITES_TEXT = ['v-html', 'v-text', 'x-text', 'x-html', 'ng-bind', 'ng-bind-html', 'data-ng-bind', ':innerhtml', ':textcontent'];
+
+/** Whether a framework's script writes the text of an element, or of a part of it: the HTML then says nothing of what is read */
+export function isWrittenByScript($: CheerioAPI, el: Element): boolean {
+  return [el, ...$(el).find('*').toArray()].some(
+    (part) => WRITES_TEXT.some((name) => part.attribs[name]) && $(part).closest('[aria-hidden="true"]').length === 0
+  );
 }
 
 /** What the source holds and a page with scripts on does not show: a lazy image's copy in `<noscript>` is markup, not words */
@@ -122,13 +208,19 @@ export function headingLevel($: CheerioAPI, el: Element): number | null {
 /** What a link is called: its label, its text, or what the image or icon inside it says */
 export function linkName($: CheerioAPI, el: Element): string {
   const link = $(el);
+  // aria-labelledby wins over aria-label, and joins the texts it names (Accessible Name and Description Computation 1.2)
+  const labelled = (link.attr('aria-labelledby') ?? '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((id) => {
+      const target = $(`[id="${quoted(id)}"]`).get(0) as Element | undefined;
+      return target ? visibleText(target.attribs['aria-label']) || visibleText(shownText($, target)) : '';
+    })
+    .filter(Boolean)
+    .join(' ');
+  if (labelled) return labelled;
   const label = visibleText(link.attr('aria-label'));
   if (label) return label;
-  for (const id of (link.attr('aria-labelledby') ?? '').split(/\s+/).filter(Boolean)) {
-    const target = $(`[id="${quoted(id)}"]`).get(0) as Element | undefined;
-    const text = target ? visibleText(shownText($, target)) : '';
-    if (text) return text;
-  }
   const text = visibleText(shownText($, el));
   if (text) return text;
   const inside = link

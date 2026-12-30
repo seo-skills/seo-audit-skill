@@ -659,11 +659,11 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Add `Strict-Transport-Security: max-age=31536000; includeSubDomains`
 
 #### security-csp
-- **What it checks:** A missing policy, or one sent only as `Content-Security-Policy-Report-Only`, warns. An enforced policy warns when it lacks `default-src`, `script-src`, `style-src`, `img-src` or `frame-ancestors`. `default-src` covers the three fetch directives, and `X-Frame-Options: DENY` or `SAMEORIGIN` covers `frame-ancestors`.
+- **What it checks:** A missing policy, or one sent only as `Content-Security-Policy-Report-Only`, warns. An enforced policy warns when it lacks `default-src`, `script-src`, `style-src`, `img-src` or `frame-ancestors`. `default-src` covers the three fetch directives, and `X-Frame-Options: DENY` or `SAMEORIGIN` covers `frame-ancestors`. A policy in a `<meta>` tag does not replace the header (`frame-ancestors`, `report-uri` and `sandbox` do nothing there), so it still warns, and the message says what that policy covers.
 - **Fix:** Add `Content-Security-Policy` header restricting resource sources.
 
 #### security-x-frame-options
-- **What it checks:** Whether the page may be framed by other sites: `X-Frame-Options: DENY` or `SAMEORIGIN`, or a CSP `frame-ancestors` directive. Neither fails, `ALLOW-FROM` warns (obsolete), another value fails. A `frame-ancestors` of `*`, a wildcard host (`https://*`, `http://*:443`) or a bare scheme (`https:`) allows any site and fails, even with `X-Frame-Options`, which browsers ignore when `frame-ancestors` is set; for the same reason a `frame-ancestors` that restricts framing passes whatever `X-Frame-Options` says. Advisory: clickjacking harms pages with actions a framed click could trigger, which one page does not show, and Lighthouse's clickjacking audit has weight 0.
+- **What it checks:** Whether the page may be framed by other sites: `X-Frame-Options: DENY` or `SAMEORIGIN`, or a CSP `frame-ancestors` directive. Neither fails, `ALLOW-FROM` warns (obsolete), another value fails. The same value sent twice is one value, and two that differ fail. A `frame-ancestors` of `*`, a wildcard host (`https://*`, `http://*:443`) or a bare scheme (`https:`) allows any site and fails, even with `X-Frame-Options`, which browsers ignore when `frame-ancestors` is set; for the same reason a `frame-ancestors` that restricts framing passes whatever `X-Frame-Options` says. Advisory: clickjacking harms pages with actions a framed click could trigger, which one page does not show, and Lighthouse's clickjacking audit has weight 0.
 - **Fix:** Add `X-Frame-Options: DENY` or `SAMEORIGIN` to prevent clickjacking.
 
 #### security-x-content-type-options
@@ -702,7 +702,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Add `Referrer-Policy: strict-origin-when-cross-origin`
 
 #### security-leaked-secrets
-- **Detects:** AWS keys, API tokens, OAuth client secrets, private keys, database URLs in page source. An email, phone or SMS link with `https://` put before it (`https://mailto:ann@example.com`) is not read as a login. A Google API key or a Firebase address is meant for the browser, so it warns: limit the key to the website and to the APIs it needs. A Google OAuth client ID is public and only listed in the details.
+- **Detects:** AWS keys, API tokens, OAuth client secrets, private keys, database URLs in page source. An email, phone or SMS link with `https://` put before it (`https://mailto:ann@example.com`) is not read as a login. A Google API key or a Firebase address is meant for the browser, so it warns: limit the key to the website and to the APIs it needs. A Google OAuth client ID is public and only listed in the details. A key counts where one can start, not in the middle of an embedded font or a class name; a private key needs a body after its `BEGIN` line; a login on a reserved host (`example.com`, `.test`) or written `username:password` is an example in a manual. A Stripe test key warns: it moves no money.
 - **Fix:** Remove secrets immediately and rotate compromised credentials.
 
 #### security-password-http
@@ -739,7 +739,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Turn on TLS 1.2 and 1.3 on the server or CDN, and turn off 1.0 and 1.1.
 
 #### security-hsts-directives
-- **What it checks:** Whether the `Strict-Transport-Security` header has `includeSubDomains` and `preload`; either one missing warns. `preload` is asked of a registered domain only (`example.com`): the preload list takes no subdomain, `www.` included. Advisory: both are a choice, and `preload` is hard to undo. `security-ssl-protocol` gave this advice up to 8.1. Not measured without the header, which `security-hsts` fails, or on a page served over HTTP, which `security-https` fails.
+- **What it checks:** Whether the `Strict-Transport-Security` header has `includeSubDomains` and `preload`; either one missing warns. `preload` is asked of a registered domain only (`example.com`): the preload list takes no subdomain, `www.` included. Advisory: both are a choice, and `preload` is hard to undo. `security-ssl-protocol` gave this advice up to 8.1. Of a header sent twice, the first counts, as browsers read it, here and in `security-hsts`. Not measured without the header, which `security-hsts` fails, or on a page served over HTTP, which `security-https` fails.
 - **Fix:** Once every subdomain works over HTTPS, send `Strict-Transport-Security: max-age=31536000; includeSubDomains; preload`.
 
 ---

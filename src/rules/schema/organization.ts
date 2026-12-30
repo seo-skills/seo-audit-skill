@@ -2,7 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isHomepageUrl } from '../content/page-kind.js';
-import { findItemsByType, getMissingFields, hasField, isAffiliation, isReference } from './utils.js';
+import { findItemsByType, getMissingFields, hasField, isAffiliation, isReference, wholeNode } from './utils.js';
 import { counted } from '../count.js';
 
 /**
@@ -26,7 +26,8 @@ const OPTIONAL = ['sameAs', 'contactPoint', 'address'];
  *
  * Validates Organization schema for brand knowledge panel eligibility.
  * Every Organization needs a name; the homepage's also a url and a logo, which
- * Google uses for the logo in search results.
+ * Google uses for the logo in search results. Nodes that share an `@id` are one
+ * organization, and are judged together.
  */
 export const structuredDataOrganizationRule = defineRule({
   id: 'schema-organization',
@@ -37,7 +38,9 @@ export const structuredDataOrganizationRule = defineRule({
   run: (context: AuditContext) => {
     // A node with two of these types is one organization
     const seen = new Set<unknown>();
-    const orgs = findItemsByType(context, ORG_TYPES).filter((org) => !isReference(org) && !seen.has(org.data) && seen.add(org.data));
+    const orgs = findItemsByType(context, ORG_TYPES)
+      .filter((org) => !isReference(org) && !seen.has(org.data) && seen.add(org.data))
+      .map((org) => wholeNode(context.$, org));
 
     if (orgs.length === 0) {
       return pass('schema-organization', 'No Organization schema found (not required)', {

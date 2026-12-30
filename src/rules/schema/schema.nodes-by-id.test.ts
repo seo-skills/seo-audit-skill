@@ -99,3 +99,17 @@ describe('schema-article-missing', () => {
     expect((await run('schema-article-missing', doc({ '@type': 'WebPage', mentions: { '@type': 'Recipe', name: 'Apple pie' } }), url)).status).toBe('warn');
   });
 });
+
+describe('schema-organization', () => {
+  const ID = 'https://example.com/#org';
+
+  it('reads the nodes of one @id as one organization', async () => {
+    const parts = doc({ '@type': 'Organization', '@id': ID, name: 'Acme', url: 'https://example.com', logo: 'https://example.com/l.png' }) + doc({ '@type': 'Organization', '@id': ID, sameAs: ['https://x.com/acme'] });
+    expect((await run('schema-organization', parts, 'https://example.com/')).status).toBe('pass');
+  });
+
+  it('still reports one that no part names', async () => {
+    const parts = doc({ '@type': 'Organization', '@id': ID, logo: 'https://example.com/l.png' }) + doc({ '@type': 'Organization', '@id': ID, sameAs: ['https://x.com/acme'] });
+    expect((await run('schema-organization', parts)).message).toBe('Organization missing: name');
+  });
+});

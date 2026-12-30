@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { walkCanonical } from './site-page-utils.js';
+import { refusedToCrawl } from '../../site/groups.js';
 
 export const canonicalChainRule = defineRule({
   id: 'crawl-canonical-chain',
@@ -37,6 +38,25 @@ export const canonicalChainRule = defineRule({
         return pass('crawl-canonical-chain', 'Canonical forms a loop - reported by crawl-canonical-loop', {
           path: walk.path,
         });
+      case 'dead':
+        if (refusedToCrawl(walk.info)) {
+          return notMeasured(
+            'crawl-canonical-chain',
+            `The canonical target refused the crawl (HTTP ${walk.info.statusCode}), so where it leads is unknown`,
+            { canonical: walk.target, targetStatus: walk.info.statusCode },
+            'could-not-verify'
+          );
+        }
+        // Only a target that names yet another address looked like a chain
+        if (!walk.info.canonical) {
+          return pass('crawl-canonical-chain', 'The canonical target names no other canonical', { canonical: walk.target, targetStatus: walk.info.statusCode });
+        }
+        return warn('crawl-canonical-chain', `Canonical points to a URL that answers HTTP ${walk.info.statusCode}`, {
+          canonical: walk.target,
+          targetStatus: walk.info.statusCode,
+          impact: 'Search engines find no page at the canonical, so they pick one themselves.',
+          recommendation: 'Point the canonical at a page that exists: the address of this page, or that of the page it repeats.',
+        });
       case 'chain':
         return warn(
           'crawl-canonical-chain',
@@ -47,7 +67,11 @@ export const canonicalChainRule = defineRule({
             chainResolved: walk.resolved,
             impact:
               'Canonical chains dilute the signal and may resolve to a different URL than intended.',
-            recommendation: `Point the canonical directly at ${walk.targetCanonical}.`,
+            ...(walk.endStatus !== undefined && { endStatus: walk.endStatus }),
+            recommendation:
+              walk.endStatus === undefined
+                ? `Point the canonical directly at ${walk.targetCanonical}.`
+                : `The chain ends at an address that answers HTTP ${walk.endStatus}, so correct the canonical of ${walk.target} first; then point this one at the page that is left.`,
           }
         );
     }

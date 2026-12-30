@@ -1,4 +1,4 @@
-import { crawlOf, oncePerCrawl } from '../../site/groups.js';
+import { crawlOf, oncePerCrawl, pageOutcome } from '../../site/groups.js';
 import { addressesOf, landingKey, redirectsTo } from '../../site/redirect-aliases.js';
 import type { AuditContext, SiteContext, SitePageInfo } from '../../types.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
@@ -164,7 +164,11 @@ export type CanonicalWalk =
       targetCanonical: string;
       /** False when the chain left the crawled set before reaching a final destination */
       resolved: boolean;
+      /** The status of the page the chain leads to, when that is an error */
+      endStatus?: number;
     }
+  /** The target answered with an error: there is no page there, and what the error page names as canonical is not its answer */
+  | { kind: 'dead'; target: string; info: SitePageInfo }
   | { kind: 'loop'; path: string[] };
 
 /**
@@ -177,6 +181,7 @@ export type CanonicalWalk =
  * - `chain`: the immediate target canonicalises onward to a different URL;
  *   `resolved` tells whether the chain reached a final destination inside
  *   the crawled set.
+ * - `dead`: the immediate target answered with an error.
  * - `loop`: following targets returns to a page already visited.
  *
  * Each URL stands for the page it leads to: a canonical that redirects back to
@@ -212,6 +217,11 @@ export function walkCanonical(context: AuditContext): CanonicalWalk {
       return chain
         ? { kind: 'chain', ...chain, resolved: false }
         : { kind: 'unknown', target: current };
+    }
+    if (pageOutcome(info) === 'error') {
+      return chain
+        ? { kind: 'chain', ...chain, resolved: true, endStatus: info.statusCode }
+        : { kind: 'dead', target: current, info };
     }
     const next = info.canonical;
     if (!next || landingKey(site, next) === key) {

@@ -5,7 +5,7 @@ import { headTags$ } from '../htmlval/head-source.js';
 const ID = 'social-meta-multiple';
 
 /** Properties the protocols allow more than once: arrays, not conflicts */
-const ARRAYS = /^(?:og:image(?::(?:url|secure_url|type|width|height|alt))?|og:video(?::.*)?|og:audio(?::.*)?|og:locale:alternate|article:tag|article:author)$/;
+const ARRAYS = /^(?:og:image(?::(?:url|secure_url|type|width|height|alt))?|og:video(?::.*)?|og:audio(?::.*)?|og:locale:alternate|og:see_also|article:tag|article:author)$/;
 
 /**
  * Rule: one value per social property

@@ -3,11 +3,22 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { redirectChain, urlServiceFor } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
-import { internalLinkTargets } from './link-targets.js';
+import { endsBroken, internalLinkTargets } from './link-targets.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { counted, every } from '../count.js';
-import { isSignInUrl, isVisitorUrl } from '../visitor-url.js';
+import { isHomepageUrl } from '../content/page-kind.js';
+import { isActionUrl, isSignInUrl, isVisitorUrl } from '../visitor-url.js';
 import { addsLanguage } from '../language-redirect.js';
+
+const UPDATE = 'Update links to point directly to final destination URLs';
+
+/** What to do about the links, those apart that lost their page: an inner address sent to the home page */
+function recommend(links: ReadonlyArray<{ url: string; finalUrl: string }>): string {
+  const lost = links.filter(({ url, finalUrl }) => isHomepageUrl(finalUrl) && !isHomepageUrl(url)).length;
+  if (lost === 0) return UPDATE;
+  const find = 'find the page the link means, or remove the link: an address that redirects to the home page has often lost its page or is mistyped';
+  return lost === links.length ? find[0].toUpperCase() + find.slice(1) : `${UPDATE}. Where that is the home page, ${find}`;
+}
 
 /** Links asked about when the crawl has no record of them */
 const SAMPLE = 20;
@@ -26,14 +37,15 @@ const withoutHash = (url: string): string => {
  * Whether where a link ended is an answer to this visit: the sign-in form in
  * front of an account page, a temporary redirect from the site's own sign-in to
  * another host's ("Sign in with ..."), whose address holds a one-time token, one
- * to a page of the visitor's own (the empty basket in front of a checkout), or
+ * from or to a page of the visitor's own (the empty basket in front of a checkout), or
  * one to the visitor's language. The link names the right address, and a direct
  * one would be wrong. A permanent redirect says that the address moved, for
  * everyone.
  */
 async function endsForThisVisit(context: AuditContext, from: string, to: string): Promise<boolean> {
   if (isSignInUrl(to) && !isSignInUrl(from)) return true;
-  if (!addsLanguage(from, to) && !(isSignInUrl(to) && new URL(from).host !== new URL(to).host) && !(isVisitorUrl(to) && !isSignInUrl(to))) return false;
+  if (isActionUrl(from)) return true;
+  if (!addsLanguage(from, to) && !isVisitorUrl(from) && !(isSignInUrl(to) && new URL(from).host !== new URL(to).host) && !(isVisitorUrl(to) && !isSignInUrl(to))) return false;
   const first = observationFor(context.site, from) ?? (await urlServiceFor(context).firstHop(from));
   return first.status === 302 || first.status === 303 || first.status === 307;
 }
@@ -93,6 +105,7 @@ export const redirectChainsRule = defineRule({
           const info = await urlServiceFor(context).status(url);
           if (info.status === 0 || info.rateLimited) continue;
           sampleSize++;
+          if (endsBroken(info.status)) continue;
           if (withoutHash(info.finalUrl) !== withoutHash(url)) {
             found.push({ url, finalUrl: info.finalUrl, redirectCount: 1, chain: [url, info.finalUrl] });
           }
@@ -104,7 +117,7 @@ export const redirectChainsRule = defineRule({
       sampleSize++;
       if (observed) {
         if (observed.loop) loopingLinks.push({ url, chain: [url] });
-        else if (observed.hops > 0) {
+        else if (observed.hops > 0 && !endsBroken(observed.status)) {
           found.push({ url, finalUrl: observed.finalUrl, redirectCount: observed.hops, chain: [url, observed.finalUrl] });
         }
         continue;
@@ -114,7 +127,7 @@ export const redirectChainsRule = defineRule({
 
         if (result.loop) {
           loopingLinks.push({ url, chain: result.chain });
-        } else if (result.redirectCount > 0) {
+        } else if (result.redirectCount > 0 && !endsBroken(result.statusCode)) {
           found.push({
             url,
             finalUrl: result.finalUrl,
@@ -154,7 +167,7 @@ export const redirectChainsRule = defineRule({
       return pass(
         'links-redirect-chains',
         forThisVisit > 0
-          ? `No internal link of the ${sampleSize} checked goes to an address that moved; ${forThisVisit} led to a sign-in, a page of the visitor's own or the visitor's language`
+          ? `No internal link of the ${sampleSize} checked goes to an address that moved; ${forThisVisit} led to a sign-in, a share form, a page of the visitor's own or the visitor's language`
           : `${every(sampleSize, 'internal link')} checked ${sampleSize === 1 ? 'resolves' : 'resolve'} directly`,
         {
           ...visit,
@@ -185,7 +198,7 @@ export const redirectChainsRule = defineRule({
             redirectCount: l.redirectCount,
             chain: l.chain,
           })),
-          recommendation: 'Update links to point directly to final destination URLs',
+          recommendation: recommend(redirectingLinks),
         }
       );
     }
@@ -204,7 +217,7 @@ export const redirectChainsRule = defineRule({
           finalUrl: l.finalUrl,
           redirectCount: l.redirectCount,
         })),
-        recommendation: 'Update links to point directly to final destination URLs',
+        recommendation: recommend(shortChains),
       }
     );
   },

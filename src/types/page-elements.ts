@@ -67,6 +67,8 @@ export interface InvalidLinkInfo {
   text: string;
   /** The element says it is a button (`role="button"`) */
   isButton?: true;
+  /** A `#` link that is the one line of a table of contents leading to the top of the page */
+  opensContents?: true;
 }
 
 /**

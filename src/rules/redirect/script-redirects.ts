@@ -120,7 +120,7 @@ const LOOK_BACK = 200;
 function modeOf(head: string, rawHead: string, name: string | undefined, isDeclaration: boolean): Mode {
   if (isDeclaration && name) return { name };
   // form.addEventListener('submit', ...), $(form).on('submit', '.a', ...)
-  const listener = /(?:\baddEventListener|\battachEvent|\.\s*(?:on|one|bind|live|delegate))\s*\(\s*(?:["'] *["']\s*,\s*|[\w$.]+\s*,\s*)*$/.exec(head);
+  const listener = /(?:\baddEventListener|\battachEvent|\.\s*(?:on|one|bind|live|delegate))\s*\(\s*(?:["'`] *["'`]\s*,\s*|[\w$.]+\s*,\s*)*$/.exec(head);
   if (listener) {
     const event = /\(\s*["'`]([^"'`]*)["'`]/.exec(rawHead.slice(listener.index))?.[1];
     if (event === undefined) return 'later';
@@ -195,12 +195,11 @@ function functionMode(code: string, script: string, brace: number): Mode | null 
   return method && !/^(?:if|for|while|switch|catch|with)$/.test(method[1]) ? { name: method[1] } : null;
 }
 
-/** `location.hash`, or a variable that holds it */
-const HASH = '(?:(?:window|document|self)\\s*\\.\\s*)?location\\s*\\.\\s*hash';
-
 /** The condition of the `if (...)` a piece of code ends with, as written; undefined when it ends with none */
 function conditionBefore(code: string, script: string, at: number): string | undefined {
-  let end = at - 1;
+  // `location.replace(` is found without the `window.` in front of it
+  const written = /(?:\b(?:window|document|self|top|parent)\s*\.\s*)?$/.exec(code.slice(Math.max(0, at - 20), at))![0];
+  let end = at - written.length - 1;
   while (end >= 0 && /\s/.test(code[end])) end--;
   if (code[end] !== ')') return undefined;
   let depth = 0;
@@ -211,23 +210,175 @@ function conditionBefore(code: string, script: string, at: number): string | und
   return undefined;
 }
 
-/**
- * Whether a condition holds only for an address with a certain #fragment:
- * `old.includes(location.hash)`, `hash === '#team'`. A crawler requests no
- * fragment, so what follows never runs for it. `!location.hash` is the
- * opposite, and an `||` may hold without one.
- */
-function needsFragment(condition: string, fragments: string[]): boolean {
-  if (condition.includes('||')) return false;
-  const hash = `(?:${[HASH, ...fragments.map((name) => `(?<![\\w$.])${name.replace(/\$/g, '\\$&')}(?![\\w$])`)].join('|')})`;
-  const holds = new RegExp(
-    `^(?:${hash}(?:\\s*\\.\\s*length(?:\\s*>\\s*\\d+)?)?|[\\w$.]+\\.(?:includes|has)\\(\\s*${hash}\\s*\\)|${hash}\\s*\\.\\s*(?:startsWith|includes|match)\\(\\s*[^)\\s][^)]*\\)|${hash}\\s*={2,3}\\s*(?:"[^"]+"|'[^']+'))$`
-  );
-  return condition.split('&&').some((part) => holds.test(part.trim()));
+/** Whether an expression is true for the page as a crawler asks for it; undefined when the script does not say */
+type Truth = boolean | undefined;
+
+/** The parts of a condition joined by `operator` outside its brackets and strings */
+function partsOf(condition: string, operator: '||' | '&&'): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let quote = '';
+  let from = 0;
+  for (let i = 0; i < condition.length; i++) {
+    const c = condition[i];
+    if (quote) {
+      if (c === '\\') i++;
+      else if (c === quote) quote = '';
+    } else if (/["'`]/.test(c)) quote = c;
+    else if (/[([{]/.test(c)) depth++;
+    else if (/[)\]}]/.test(c)) depth--;
+    else if (depth === 0 && condition.startsWith(operator, i)) {
+      parts.push(condition.slice(from, i));
+      from = i + 2;
+      i++;
+    }
+  }
+  return [...parts, condition.slice(from)].map((part) => part.trim());
 }
 
-/** How often an inline script changes the address as the page loads, and how often only once the visitor acts or comes with a #fragment */
-export function addressChanges(script: string): { onLoad: string[]; later: number } {
+/** Whether the bracket a text starts with closes at its end: `(a || b)`, not `(a) || (b)` */
+function isBracketed(text: string): boolean {
+  if (!text.startsWith('(') || !text.endsWith(')')) return false;
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '(') depth++;
+    else if (text[i] === ')' && --depth === 0) return i === text.length - 1;
+  }
+  return false;
+}
+
+const LOCATION = '(?:(?:window|document|self)\\s*\\.\\s*)?location';
+const QUOTED = '(?:"([^"]*)"|\'([^\']*)\'|`([^`$]*)`)';
+const FRAME = '(?:window\\s*\\.\\s*)?(?:self|top|parent|window)(?:\\s*\\.\\s*location(?:\\s*\\.\\s*href)?)?';
+/** `self !== top`: the page is shown in a frame of another one */
+const FRAME_CHECK = new RegExp(`^(${FRAME})\\s*([!=])={1,2}\\s*(${FRAME})$`);
+
+/** What a script says about itself and about the address it runs at, as far as reading it can tell */
+class Reader {
+  private readonly page: URL | undefined;
+
+  constructor(private readonly script: string, private readonly code: string, pageUrl: string | undefined) {
+    try {
+      this.page = pageUrl === undefined ? undefined : new URL(pageUrl);
+    } catch {
+      this.page = undefined;
+    }
+  }
+
+  /** What a variable is set to, when the script sets it once and gives no function a parameter of its name, up to the end of the statement */
+  private valueOf(name: string): string | undefined {
+    const word = `(?<![\\w$.])${name.replace(/\$/g, '\\$&')}`;
+    if (new RegExp(`(?:\\bfunction\\b[^(){}]*\\([^(){}]*${word}(?![\\w$])[^(){}]*\\)|\\([^(){}]*${word}(?![\\w$])[^(){}]*\\)\\s*(?:=>|\\{)|${word}\\s*=>)`).test(this.code.replace(/\b(?:if|while|for|switch|catch)\s*\([^(){}]*\)/g, ''))) return undefined;
+    const sets = [...this.code.matchAll(new RegExp(`${word}\\s*[-+*/|&?]{0,2}=(?![=>])`, 'g'))];
+    if (sets.length !== 1) return undefined;
+    const from = sets[0].index + sets[0][0].length;
+    const length = this.code.slice(from).search(/[;\n]|,\s*[\w$]+\s*=(?![=>])/);
+    return this.script.slice(from, length === -1 ? undefined : from + length).trim();
+  }
+
+  /** The text an expression stands for: a part of the page's address, or a variable set to nothing */
+  private textOf(expression: string, isValue = false): string | undefined {
+    const part = new RegExp(`^${LOCATION}(?:\\s*\\.\\s*(href|pathname|search))$`).exec(expression)?.[1] as 'href' | 'pathname' | 'search' | undefined;
+    if (part) return this.page?.[part];
+    if (isValue) return /^(?:""|''|``)$/.test(expression) ? '' : undefined;
+    const value = /^[\w$]+$/.test(expression) ? this.valueOf(expression) : undefined;
+    return value === undefined ? undefined : this.textOf(value, true);
+  }
+
+  /** The query parameters an expression reads: `new URLSearchParams(location.search)`, `url.searchParams` */
+  private queryOf(expression: string): URLSearchParams | undefined {
+    const isUrl = (text: string) => new RegExp(`^new\\s+URL\\(\\s*${LOCATION}(?:\\.href)?\\s*\\)$`).test(text);
+    const read = (text: string): boolean => {
+      if (new RegExp(`^new\\s+URLSearchParams\\(\\s*${LOCATION}\\.search\\s*\\)$`).test(text)) return true;
+      const url = /^(.+)\.searchParams$/.exec(text)?.[1];
+      return url !== undefined && (isUrl(url) || (/^[\w$]+$/.test(url) && isUrl(this.valueOf(url) ?? '')));
+    };
+    return read(expression) || (/^[\w$]+$/.test(expression) && read(this.valueOf(expression) ?? '')) ? this.page?.searchParams : undefined;
+  }
+
+  /** Whether an expression is the #fragment of the address, or what a table holds under it. A crawler asks for none */
+  private isFragment(expression: string, steps = 0): boolean {
+    // `a = b; b = a`: a script need not make sense
+    if (steps > 5) return false;
+    const text = expression.replace(/(?:\s*\.\s*(?:slice|substring|substr|replace|toLowerCase)\([^()]*\))+$/, '');
+    if (new RegExp(`^${LOCATION}\\s*\\.\\s*hash$`).test(text)) return true;
+    const key = /^[\w$.]+\[(.+)\]$/.exec(text)?.[1];
+    if (key !== undefined) return this.isFragment(key, steps + 1);
+    const value = /^[\w$]+$/.test(text) ? this.valueOf(text) : undefined;
+    return value !== undefined && this.isFragment(value, steps + 1);
+  }
+
+  truthOf(condition: string): Truth {
+    const text = condition.trim();
+    const either = partsOf(text, '||');
+    if (either.length > 1) {
+      const truths = either.map((part) => this.truthOf(part));
+      return truths.includes(true) ? true : truths.every((truth) => truth === false) ? false : undefined;
+    }
+    const both = partsOf(text, '&&');
+    if (both.length > 1) {
+      const truths = both.map((part) => this.truthOf(part));
+      return truths.includes(false) ? false : truths.every((truth) => truth === true) ? true : undefined;
+    }
+    if (isBracketed(text)) return this.truthOf(text.slice(1, -1));
+    if (/^!(?!=)/.test(text)) {
+      const truth = this.truthOf(text.slice(1));
+      return truth === undefined ? undefined : !truth;
+    }
+    return this.factOf(text);
+  }
+
+  private factOf(text: string): Truth {
+    const frame = FRAME_CHECK.exec(text);
+    if (frame) return frame[1].replace(/\s/g, '') === frame[3].replace(/\s/g, '') ? undefined : frame[2] === '=';
+
+    // `old.includes(location.hash)`, `hash === '#team'`, `hash.length > 1`: none holds without a fragment
+    const looked = /^[\w$.]+\.(?:includes|has)\(\s*([^()]+?)\s*\)$/.exec(text)?.[1];
+    if (looked !== undefined && this.isFragment(looked)) return false;
+    const subject = /^(.+?)(?:(?:\s*\.\s*length(?:\s*>\s*\d+)?|\s*\.\s*(?:startsWith|includes|match)\(\s*[^)\s][^)]*\)|\s*={2,3}\s*(?:"[^"]+"|'[^']+'|`[^`]+`))?)$/.exec(text)?.[1];
+    if (subject !== undefined && this.isFragment(subject)) return false;
+
+    const parameter = new RegExp(`^(.+?)\\.(?:has|get)\\(\\s*${QUOTED}\\s*\\)$`).exec(text);
+    const query = parameter && this.queryOf(parameter[1]);
+    if (query) return /\.has\([^()]*\)$/.test(text) ? query.has(parameter[2] ?? parameter[3] ?? parameter[4]) : Boolean(query.get(parameter[2] ?? parameter[3] ?? parameter[4]));
+
+    const compared = new RegExp(`^(.+?)\\s*([!=])={1,2}\\s*${QUOTED}$`).exec(text);
+    if (compared) {
+      const value = this.textOf(compared[1]);
+      return value === undefined ? undefined : (value === (compared[3] ?? compared[4] ?? compared[5])) === (compared[2] === '=');
+    }
+    const called = new RegExp(`^(.+?)\\.(includes|startsWith|endsWith|indexOf)\\(\\s*${QUOTED}\\s*\\)(.*)$`).exec(text);
+    if (called) {
+      const value = this.textOf(called[1]);
+      const wanted = called[3] ?? called[4] ?? called[5];
+      if (value === undefined) return undefined;
+      if (called[2] !== 'indexOf') return called[6] === '' ? value[called[2] as 'includes' | 'startsWith' | 'endsWith'](wanted) : undefined;
+      if (/^\s*(?:>\s*-1|!={1,2}\s*-1|>=\s*0)$/.test(called[6])) return value.includes(wanted);
+      return /^\s*(?:={2,3}\s*-1|<\s*0)$/.test(called[6]) ? !value.includes(wanted) : undefined;
+    }
+    const value = this.textOf(text.replace(/\s*\.\s*length(?:\s*>\s*0)?$/, ''));
+    return value === undefined ? undefined : value !== '';
+  }
+}
+
+/** `frame.onload = function () {`, `form.addEventListener("load", () => {`: a function that a load calls */
+const LOAD_LISTENER =
+  /(?:\bonload\s*=|\.\s*(?:addEventListener|on)\s*\(\s*["'`]load["'`]\s*,)\s*(?:async\s*)?(?:function\b[^(]*\([^()]*\)|\([^()]*\)\s*=>|[\w$]+\s*=>)\s*$/;
+
+/** Whether a condition waits for a later load than the first: `loads++; if (loads === 2)`, as a form in a frame is sent */
+function waitsForSecondLoad(condition: string, listener: string): boolean {
+  const [, name, sign, count] = /^\s*([\w$]+)\s*(={2,3}|>=?)\s*(\d+)\s*$/.exec(condition) ?? [];
+  if (!name || Number(count) + (sign === '>' ? 1 : 0) < 2) return false;
+  const counter = name.replace(/\$/g, '\\$&');
+  return new RegExp(`(?<![\\w$.])${counter}\\s*(?:\\+\\+|\\+=\\s*1\\b)|\\+\\+\\s*${counter}(?![\\w$])`).test(listener);
+}
+
+/**
+ * How often an inline script changes the address as the page loads, and how
+ * often only once the visitor acts, comes with a #fragment, or is on another
+ * address than `pageUrl`: one script may serve every page and ask which it is on.
+ */
+export function addressChanges(script: string, pageUrl?: string): { onLoad: string[]; later: number } {
   const onLoad: string[] = [];
   let later = 0;
   if (!script.includes('location')) return { onLoad, later };
@@ -248,14 +399,14 @@ export function addressChanges(script: string): { onLoad: string[]; later: numbe
     const known = running.get(name);
     if (known !== undefined) return known;
     running.set(name, false);
-    const uses = new RegExp(`(?<![\\w$])${name.replace(/\$/g, '\\$&')}\\s*\\(|(?:setTimeout\\s*\\(|(?:load|DOMContentLoaded)["']\\s*,|\\bonload\\s*=)\\s*${name.replace(/\$/g, '\\$&')}(?![\\w$])`, 'g');
+    const uses = new RegExp(`(?<![\\w$])${name.replace(/\$/g, '\\$&')}\\s*\\(|(?:setTimeout\\s*\\(|(?:load|DOMContentLoaded)["'\`]\\s*,|\\bonload\\s*=)\\s*${name.replace(/\$/g, '\\$&')}(?![\\w$])`, 'g');
     // Event names are blanked in `code`, so a handed-on name is looked for in the script itself
     const called = [...code.matchAll(uses), ...script.matchAll(uses)].some(({ index, 0: text }) => {
       if (code[index] !== text[0] && !/^["'ld]/i.test(text)) return false;
       if (/\bfunction\s*\*?\s*$/.test(code.slice(Math.max(0, index - 12), index))) return false;
       // `go() {` defines the method, it does not call it
       if (/^[^()]*\)\s*\{/.test(code.slice(index + text.length, index + text.length + LOOK_BACK)) && text.endsWith('(')) return false;
-      return runsOnLoad(innermost(index));
+      return runsOnLoad(innermost(index)) && !isSkipped(index);
     });
     running.set(name, called);
     return called;
@@ -268,15 +419,35 @@ export function addressChanges(script: string): { onLoad: string[]; later: numbe
     return true;
   };
 
-  const fragments = [...code.matchAll(new RegExp(`([\\w$]+)\\s*=\\s*${HASH}\\s*(?:\\.\\s*(?:slice|substring|substr|replace|toLowerCase)\\([^()]*\\)\\s*)*(?=[;,\\n]|$)`, 'g'))].map((match) => match[1]);
-  const forFragment = (at: number): boolean => {
+  const reader = new Reader(script, code, pageUrl);
+  /** Every `if (...) return` of the script whose condition holds here, and the block it leaves */
+  const leaves = [...code.matchAll(/\breturn\b/g)].flatMap(({ index }) => {
+    let at = index;
+    let block = innermost(index);
+    // `if (x) { return; }`: the block of the condition is left with it
+    if (block && block.mode === null && code.slice(block.start + 1, index).trim() === '') {
+      at = block.start;
+      block = block.parent;
+    }
+    const condition = conditionBefore(code, script, at);
+    return condition !== undefined && reader.truthOf(condition) === true ? [{ at: index, block }] : [];
+  });
+  /** Whether what stands at `at` is not run on this page: a condition around it does not hold, or the function was left before */
+  function isSkipped(at: number): boolean {
     const conditions = [conditionBefore(code, script, at)];
-    for (let block = innermost(at); block; block = block.parent) if (block.mode === null) conditions.push(conditionBefore(code, script, block.start));
-    return conditions.some((condition) => condition !== undefined && needsFragment(condition, fragments));
-  };
+    for (let block = innermost(at); block; block = block.parent) {
+      if (block.mode === null) conditions.push(conditionBefore(code, script, block.start));
+      else if (LOAD_LISTENER.test(script.slice(Math.max(0, block.start - LOOK_BACK), block.start))) {
+        const listener = code.slice(block.start, block.end);
+        if (conditions.some((condition) => condition !== undefined && waitsForSecondLoad(condition, listener))) return true;
+      }
+      if (leaves.some((left) => left.block === block && left.at < at)) return true;
+    }
+    return conditions.some((condition) => condition !== undefined && reader.truthOf(condition) === false);
+  }
 
   for (const { index, 0: text } of changes) {
-    if (runsOnLoad(innermost(index)) && !forFragment(index)) onLoad.push(text.replace(/\s+/g, ''));
+    if (runsOnLoad(innermost(index)) && !isSkipped(index)) onLoad.push(text.replace(/\s+/g, ''));
     else later++;
   }
   return { onLoad, later };

@@ -70,7 +70,7 @@ export const telMailtoRule = defineRule({
           text: l.text,
         })),
         recommendation:
-          'Use E.164 format for phone numbers (+1234567890), use valid email format for mailto',
+          'Use E.164 format for phone numbers (+1234567890), use a valid address after mailto:, without slashes',
       }
     );
   },

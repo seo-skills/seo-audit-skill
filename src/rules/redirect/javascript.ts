@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 import { counted } from '../count.js';
 import { addressChanges } from './script-redirects.js';
 
@@ -8,7 +9,7 @@ import { addressChanges } from './script-redirects.js';
  *
  * Checks for JavaScript-based redirects in inline scripts: an address changed as
  * the page loads, `<body onload="...">` included. One changed by a click or a form
- * is navigation.
+ * is navigation, and one behind a condition that this address does not meet is another page's.
  * Search engines may not execute JavaScript, so JS redirects
  * can prevent proper crawling and indexing. Server-side 301
  * redirects are the recommended approach.
@@ -40,7 +41,7 @@ export const javascriptRedirectRule = defineRule({
     const patterns = new Set<string>();
     let later = 0;
     for (const script of code) {
-      const changes = addressChanges(script);
+      const changes = addressChanges(script, finalUrlOf(context));
       for (const change of changes.onLoad) patterns.add(change);
       later += changes.later;
     }
@@ -49,7 +50,7 @@ export const javascriptRedirectRule = defineRule({
     if (uniquePatterns.length === 0) {
       return later === 0
         ? pass('redirect-javascript', 'No JavaScript redirects detected in inline scripts')
-        : pass('redirect-javascript', 'Inline scripts change the address only when called on, by a click, a form or a #fragment in the address for example, not for every visit', {
+        : pass('redirect-javascript', 'Inline scripts change the address only when called on, by a click, a form, a #fragment or another address for example, not for a visit to this page', {
             onAction: later,
           });
     }

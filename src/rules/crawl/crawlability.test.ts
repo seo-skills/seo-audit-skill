@@ -87,7 +87,7 @@ describe('Crawlability Rules', () => {
       expect(result.details?.richResultTypes).toContain('Product');
     });
 
-    it('should detect FAQPage schema conflict', async () => {
+    it('should not count FAQPage, which Google shows no result for', async () => {
       const context = createContext(`
         <html><head>
           <meta name="googlebot" content="noindex">
@@ -97,8 +97,28 @@ describe('Crawlability Rules', () => {
         </head></html>
       `);
       const result = await schemaNoindexConflictRule.run(context);
+      expect(result.status).toBe('pass');
+      expect(result.details?.schemaTypes).toContain('FAQPage');
+    });
+
+    it('should not call the Organization printed on every page a conflict', async () => {
+      const result = await schemaNoindexConflictRule.run(createContext(`
+        <html><head><meta name="robots" content="follow, noindex">
+          <script type="application/ld+json">{"@type": "Organization", "name": "Shop"}</script>
+          <script type="application/ld+json">{"@type": "Person", "name": "Ada"}</script>
+        </head></html>`));
+      expect(result.status).toBe('pass');
+    });
+
+    it('should count types, not items', async () => {
+      const item = '{"@type": "Product", "name": "Widget"}';
+      const result = await schemaNoindexConflictRule.run(createContext(`
+        <html><head><meta name="robots" content="noindex">
+          <script type="application/ld+json">{"@graph": [${item}, ${item}, ${item}]}</script>
+        </head></html>`));
       expect(result.status).toBe('fail');
-      expect(result.details?.richResultTypes).toContain('FAQPage');
+      expect(result.message).toBe('Page has 1 rich result schema type but is blocked from indexing');
+      expect(result.details?.recommendation).toContain('First check whether the noindex is meant');
     });
 
     it('should handle @graph format schema', async () => {

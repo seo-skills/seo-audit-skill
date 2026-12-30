@@ -100,7 +100,7 @@ export const indexabilityConflictRule = defineRule({
           conflictType: 'redundant-noindex',
           impact: 'Search engines cannot crawl the page to see the noindex directive',
           recommendation:
-            'Choose one method: either block in robots.txt OR use noindex, not both',
+            'To keep the page out of search, keep noindex and lift the robots.txt block, so that crawlers can read it',
         }
       );
     }
@@ -130,7 +130,7 @@ export const indexabilityConflictRule = defineRule({
           conflictType: 'blocked-but-indexable',
           impact: 'Page could still be indexed if linked from other sites',
           recommendation:
-            'Add noindex if you want to guarantee no indexing, or allow crawling in robots.txt',
+            'To keep the page out of search, add noindex and lift the robots.txt block, because a blocked crawler never reads the noindex; to have it indexed, only lift the block',
         }
       );
     }

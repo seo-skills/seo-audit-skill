@@ -178,11 +178,11 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'technical-form-get-method': 'Switch forms to method="post", or block GET form action URLs via robots.txt if they are intentional',
 
   // ============ Crawlability (35 rules) ============
-  'crawl-schema-noindex-conflict': 'Remove noindex to allow rich results, or remove schema markup if page should stay hidden',
+  'crawl-schema-noindex-conflict': 'First check whether the noindex is meant: remove it if the page should be found in search; if not, nothing is lost and the markup may stay or go',
   'crawl-pagination-canonical': 'Each paginated page should have self-referencing canonical; do not canonicalize all pages to page 1',
   'crawl-sitemap-domain': 'Remove cross-domain URLs from sitemap; all URLs must match sitemap host domain, use https:// when the site is served on https, and list the host the site is served on, with or without www., not the one that redirects to it',
   'crawl-noindex-in-sitemap': 'Either remove noindexed page from sitemap or remove the noindex directive',
-  'crawl-indexability-conflict': 'Choose one blocking method: either robots.txt disallow OR noindex meta, not both',
+  'crawl-indexability-conflict': 'To keep the page out of search, use noindex and let robots.txt allow the page, so that crawlers can read it; to have it indexed, only lift the robots.txt block',
   'crawl-canonical-redirect': 'Point the canonical straight at the final URL, one that answers 200 without redirecting (a page with no canonical is core-canonical-present\'s finding)',
   'crawl-sitemap-url-limit': 'Split sitemaps with >50,000 URLs into multiple files using a sitemap index',
   'crawl-sitemap-size-limit': 'Split sitemaps larger than 50MB into smaller files using a sitemap index',

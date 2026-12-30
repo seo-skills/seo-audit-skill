@@ -1,5 +1,6 @@
 import type { AuditContext, AuditRule, RuleOptionValues, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured, readRuleOptions } from '../define-rule.js';
+import { isBotProtection } from '../../pages/bot-protection.js';
 import type { AxeResult, AxeViolation } from '../../render/axe.js';
 
 /**
@@ -187,7 +188,20 @@ function staticGroupOf(axeId: string): string {
   return STATIC_ID_GROUP[axeId] ?? 'other';
 }
 
+/**
+ * Whether bot protection answered the browser in place of the site: axe then
+ * read the page of the service. Its scripts can stand on the site's own pages
+ * too, which have a heading or a link, and a check of the browser has neither.
+ */
+function isProtectionRender({ rendered$, renderedHtml, headers }: AuditContext): boolean {
+  if (!rendered$ || !renderedHtml || rendered$('h1, a[href]').length > 0) return false;
+  // The status of the browser's own request is not kept, so one that such a page is sent with stands in for it
+  const { 'cf-mitigated': _, 'x-amzn-waf-action': __, ...others } = headers;
+  return isBotProtection({ statusCode: 403, headers: others, html: renderedHtml });
+}
+
 function axeResult(context: AuditContext): AxeResult | undefined {
+  if (isProtectionRender(context)) return undefined;
   const axe = context.probes?.['axe'] as AxeResult | undefined;
   return axe && Array.isArray(axe.violations) ? axe : undefined;
 }
@@ -346,6 +360,9 @@ function groupRule(group: (typeof GROUPS)[number]): AuditRule {
     },
     run: (context: AuditContext, options?: RuleOptionValues) => {
       const axe = axeResult(context);
+      if (!axe && isProtectionRender(context)) {
+        return notMeasured(id, 'Bot protection answered the browser in place of the site, so its pages were not checked', undefined, 'could-not-verify');
+      }
       if (!axe) {
         return notMeasured(id, 'The accessibility engine did not run in this render', undefined, 'probe-failed');
       }

@@ -3419,6 +3419,10 @@ the reports finding by finding:
   error page that answers 200: such a link could not be verified, and one whose
   last address says "not found" is broken. `links-external-redirect` says when a
   link that ends at a home page has probably lost its page.
+- A link or image is no longer called broken because the DNS server of the
+  machine running the audit failed. "Does not resolve" is said only when a DNS
+  server answers that the name has no address; otherwise the link could not be
+  verified.
 - `links-orphan-pages`, `links-weak-inbound` and `crawl-isolated-url` speak of
   the pages of the crawl, and name the page of the folder when no link leads to
   that one either.

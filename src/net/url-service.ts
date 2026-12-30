@@ -21,6 +21,7 @@ import { currentReplay, markReplayMiss } from './replay.js';
 import { findReplayMiss } from './replay-miss.js';
 import { readCertificate, tlsHostOf } from './tls.js';
 import { endsAtErrorPage } from './error-destination.js';
+import { isMissingName, nameNotFound } from './missing-name.js';
 import { HostPatience, type GivenUpHost, type GivenUpReason } from './host-patience.js';
 import { proxyFailure, proxyFor, proxySettings } from './proxy.js';
 import type { HostWait, RequestPace, TlsReading, UrlFailure, UrlInfo, UrlRequest, UrlRequester, UrlVerdict } from '../types.js';
@@ -212,6 +213,8 @@ export class UrlService implements UrlRequester {
   /** The size of each body the memo holds, by its key, oldest first */
   private readonly bodies = new Map<string, number>();
   private bodyBytes = 0;
+  /** Host names the system's lookup did not find, and whether a DNS server says so too */
+  private readonly missingNames = new Map<string, Promise<boolean>>();
   /** By host, with its port */
   private readonly certificates = new Map<string, Promise<TlsReading>>();
   /** Every host but the audited site's */
@@ -319,6 +322,13 @@ export class UrlService implements UrlRequester {
   /** A status check: HEAD, confirmed with GET when HEAD fails or is sent to an error page */
   status(url: string, signal?: AbortSignal): Promise<UrlInfo> {
     return this.get(url, {}, signal);
+  }
+
+  /** Whether a name the system did not find has no address, asked once per name */
+  private isMissing(hostname: string): Promise<boolean> {
+    let answer = this.missingNames.get(hostname);
+    if (!answer) this.missingNames.set(hostname, (answer = isMissingName(hostname)));
+    return answer;
   }
 
   /**
@@ -833,7 +843,9 @@ export class UrlService implements UrlRequester {
     } catch (error) {
       throwIfAborted(this.options.signal);
       throwIfAbandoned(signal);
-      const failure = failureOf(error, timer.timedOut());
+      let failure = failureOf(error, timer.timedOut());
+      const missing = failure === 'dns' ? nameNotFound(error) : undefined;
+      if (missing !== undefined && !(await this.isMissing(missing))) failure = 'network';
       const info: UrlInfo = { url, status: 0, headers: {}, contentType: null, contentLength: null, finalUrl: url, verdict: verdictFor(0, failure), failure };
       const code = (error as { cause?: { code?: string } })?.cause?.code;
       if (waitingFor !== undefined && (failure === 'timeout' || (failure === 'network' && SILENT_CODES.has(code ?? '')))) {

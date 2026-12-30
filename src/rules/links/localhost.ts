@@ -125,15 +125,18 @@ export const localhostRule = defineRule({
     });
 
     if (found.length > 0) {
-      // `<a href="http://localhost:8000">http://localhost:8000</a>` shows the address itself, as a
-      // tutorial does: it may be the reader's own server
+      // `<a href="http://localhost:8000">http://localhost:8000</a>` shows the address itself, or its
+      // path, as a tutorial does: it may be the reader's own server
       const bare = (address: string) => address.trim().replace(/^[a-z]+:\/\//i, '').replace(/\/$/, '').toLowerCase();
       const spelledOut = new Set<string>();
       const otherwise = new Set<string>();
       context.$('a[href]').each((_i, el) => {
         const node = context.$(el);
         const url = hostedUrl(node.attr('href')!, baseUrlOf(context));
-        if (url) (bare(visibleText(node.text())) === bare(node.attr('href')!) ? spelledOut : otherwise).add(url.href);
+        if (!url) return;
+        const text = bare(visibleText(node.text()));
+        const shown = text === bare(node.attr('href')!) || (url.pathname !== '/' && text === bare(url.pathname));
+        (shown ? spelledOut : otherwise).add(url.href);
       });
       if (found.every(({ element, href }) => element === 'a' && URL.canParse(href) && spelledOut.has(new URL(href).href) && !otherwise.has(new URL(href).href))) {
         return warn('links-localhost', `${counted(found.length, 'link shows', 'links show')} a localhost address to the reader, as a tutorial does`, {

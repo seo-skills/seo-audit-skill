@@ -225,6 +225,8 @@ describe('links-localhost: an address shown to the reader', () => {
   it.each([
     ['<a href="http://localhost:8000">http://localhost:8000</a>', 'warn'],
     ['<a href="http://localhost:5173">localhost:5173</a>', 'warn'],
+    ['<a href="http://localhost:8080/view/New"><code>/view/New</code></a>', 'warn'],
+    ['<a href="http://localhost:8000/">/</a>', 'fail'],
     ['<a href="http://localhost:8000">Our shop</a>', 'fail'],
     ['<a href="http://localhost:8000">http://localhost:8000</a><a href="http://localhost:8000">Shop</a>', 'fail'],
     ['<a href="http://localhost:8000">http://localhost:8000</a><script src="http://localhost:3000/a.js"></script>', 'fail'],

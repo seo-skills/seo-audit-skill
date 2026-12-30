@@ -279,7 +279,7 @@ Core Web Vitals measurements and static performance optimization hints.
 | `perf-js-file-size` | Inline JS Size | 5 (advisory) | warn/fail | Total inline JavaScript in `<script>` tags without `src`: over 50KB warns, over 150KB fails |
 | `perf-inline-css-size` | Inline CSS Size | 5 (advisory) | warn/fail | Total CSS in `<style>` elements, in bytes: over 50KB warns, over 100KB fails |
 | `perf-video-for-animations` | Video for Animations | 4 | warn | Warns on any GIF image and suggests `<video>`; it cannot tell whether the GIF is animated |
-| `perf-legacy-javascript` | Legacy JavaScript | 5 | warn | Detects polyfills and transpiler runtimes modern browsers do not need |
+| `perf-legacy-javascript` | Legacy JavaScript | 5 | warn | Detects polyfills and transpiler runtimes modern browsers do not need. A file only named `polyfills` is not reported on an Angular page, where it holds zone.js, nor as `type="module"` |
 | `perf-duplicate-js` | Duplicate JavaScript Libraries | 4 | warn | A known library is not loaded from more than one script URL |
 | `perf-source-maps` | Exposed Source Maps | 2 | warn | No sourceMappingURL comment in the site's scripts, no SourceMap header; script files are read with `--render` and not measured without it |
 

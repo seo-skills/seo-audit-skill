@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { AssetInfo, AuditContext } from '../../types.js';
 import { createTestContext } from '../../testing/test-context.js';
 import { cssFileSizeRule } from './css-file-size.js';
+import { legacyJavascriptRule } from './legacy-javascript.js';
 
 const PAGE = 'https://shop.test/';
 const run = (rule: { run: (context: AuditContext) => unknown }, html: string, extra: Partial<AuditContext> = {}) =>
@@ -24,5 +25,16 @@ describe('perf-css-file-size', () => {
   it('counts a style that a script turns on for the screen', () => {
     const late = (name: string) => css(name, `media="print" onload="this.media='all'"`);
     expect(run(cssFileSizeRule, FOUR + late('e.css') + late('f.css') + late('g.css')).status).toBe('fail');
+  });
+});
+
+describe('perf-legacy-javascript', () => {
+  it.each([
+    ['a module named polyfills', '<script src="polyfills-A1B2.js" type="module"></script>', 'pass'],
+    ['Angular\'s polyfills file', '<app-root ng-version="17"></app-root><script src="polyfills.a1b2.js" defer></script>', 'pass'],
+    ['a polyfills bundle anywhere else', '<script src="/static/polyfills.a1b2.js"></script>', 'warn'],
+    ['core-js as a module', '<script src="/core-js/3/bundle.js" type="module"></script>', 'warn'],
+  ])('%s', (_, html, status) => {
+    expect(run(legacyJavascriptRule, html).status).toBe(status);
   });
 });

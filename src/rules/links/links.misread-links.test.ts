@@ -5,11 +5,15 @@
 import { describe, expect, it } from 'vitest';
 import * as cheerio from 'cheerio';
 import { createAuditContext, type FetchResult } from '../../crawler/fetcher.js';
-import type { AuditContext, AuditRule, RuleResult, SiteContext, UrlInfo } from '../../types.js';
+import { createTestSite } from '../../testing/test-context.js';
+import type { AuditContext, AuditRule, InboundEdge, RuleResult, SiteContext, UrlInfo } from '../../types.js';
 import { brokenInternalRule } from './broken-internal.js';
 import { invalidLinksRule } from './invalid-links.js';
 import { avoidableRedirectRule } from './avoidable-redirect.js';
 import { externalRedirectRule } from './external-redirect.js';
+import { inboundAllNofollowRule } from './inbound-all-nofollow.js';
+import { inboundLowQualityRule } from './inbound-low-quality.js';
+import { orphanPagesRule } from './orphan-pages.js';
 import { redirectChainsRule } from './redirect-chains.js';
 
 const PAGE = 'https://shop.test/list';
@@ -127,5 +131,56 @@ describe('links-redirect-chains: where the last address is no better', () => {
     const recommendation = async (to: string) => (await run(redirectChainsRule, ending('https://shop.test/lost', to, 200, 301))).details?.recommendation;
     expect(await recommendation('https://shop.test/')).toMatch(/^Find the page/);
     expect(await recommendation('https://shop.test/new')).toMatch(/^Update links/);
+  });
+});
+
+describe('links into a page', () => {
+  const A = 'https://shop.test/a';
+  const HOME = 'https://shop.test/';
+  /** `/a`, linked once from the home page */
+  async function linked(head: string, extra: { nofollow?: boolean; statusCode?: number; unread?: number } = {}): Promise<AuditContext> {
+    const { site, contexts } = await createTestSite([
+      { url: HOME, html: `<head>${head}</head><h1>Shop</h1>`, statusCode: extra.statusCode ?? 200 },
+      { url: A, html: '<h1>A</h1>' },
+    ]);
+    const edge: InboundEdge = { from: HOME, nofollow: extra.nofollow ?? false, anchor: 'A', chrome: false };
+    site.inboundEdgesByUrl = new Map([[A, [edge]]]);
+    for (let i = 0; i < (extra.unread ?? 0); i++) site.inboundLinksByUrl.set(`https://shop.test/unread-${i}`, new Set([HOME]));
+    return contexts.get(A)!;
+  }
+
+  it.each([
+    ['its own www. form', '<link rel="canonical" href="https://www.shop.test/">', 'pass'],
+    ['the page linked', `<link rel="canonical" href="${A}">`, 'pass'],
+    ['a third page', '<link rel="canonical" href="https://shop.test/c">', 'warn'],
+  ])('a source whose canonical is %s', async (_, head, status) => {
+    expect((await run(inboundLowQualityRule, await linked(head))).status).toBe(status);
+  });
+
+  it('an error page passes nothing on, and is no fault of the links', async () => {
+    expect((await run(inboundLowQualityRule, await linked('', { statusCode: 404 }))).status).toBe('not-measured');
+  });
+
+  it.each([inboundLowQualityRule, inboundAllNofollowRule])('$id says how much was not read', async (rule) => {
+    const whole = await run(rule, await linked('', { nofollow: true }));
+    expect(whole).toMatchObject({ status: 'warn' });
+    expect(whole.advisory).toBeUndefined();
+    expect(await run(rule, await linked('', { nofollow: true, unread: 5 }))).toMatchObject({ status: 'warn', advisory: true, details: { unreadPages: 5 } });
+  });
+
+  it('links-orphan-pages names the linked address of the same content', async () => {
+    const text = `<main><h1>Guide</h1><p>${'How to start with the shop and its many shelves. '.repeat(5)}</p></main>`;
+    const { site, contexts } = await createTestSite([
+      { url: HOME, html: '<h1>Shop</h1>' },
+      { url: 'https://shop.test/guide', html: text },
+      { url: 'https://shop.test/guide.html', html: text },
+      { url: 'https://shop.test/lonely', html: '<main><h1>Lonely</h1><p>Nothing here is said on any other page of the shop at all.</p></main>' },
+    ]);
+    site.inboundLinksByUrl.set('https://shop.test/guide', new Set([HOME]));
+    expect(await run(orphanPagesRule, contexts.get('https://shop.test/guide.html')!)).toMatchObject({ status: 'fail', details: { linkedTwin: 'https://shop.test/guide' } });
+    const lonely = await run(orphanPagesRule, contexts.get('https://shop.test/lonely')!);
+    expect(lonely.status).toBe('fail');
+    expect(lonely.details).not.toHaveProperty('linkedTwin');
+    expect(lonely.advisory).toBeUndefined();
   });
 });

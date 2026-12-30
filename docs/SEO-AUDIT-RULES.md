@@ -498,6 +498,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 #### links-orphan-pages / links-weak-inbound
 - **What they check:** How many pages link to this one. A link to a URL that redirects here counts, since it leads here; `throughRedirects` in the details says how many of the pages (`links-orphan-pages`) or links (`links-weak-inbound`) that is, and the rest are the page list's `inlinks`. A URL that only redirects is not judged and is not another linking page: its record repeats the links of the page it leads to. `links-redirect-chains` reports the links that go through a redirect. Nor is a URL that answers 4xx or 5xx judged, by these or by the other inbound-link and depth rules: `links-broken-internal` names the links to it. Crawl mode only
 - **Canonicals:** `links-weak-inbound`, `links-chrome-inbound` and `links-inbound-low-quality` do not judge a page, and `links-orphan-pages` does not call one an orphan, when its canonical names another page: that is the page to link to. `links-orphan-pages` counts, for the page named, the links to its other forms (`/form?ref=menu` with the canonical `/form`); `throughCanonicals` says how many of the pages link only that way. A form has the page's content, or its path and title. A different page that names this one does not count, since its canonical may be a mistake; when the page is an orphan, `otherPagesNamingThisCanonical` counts them
+- **Orphans with a twin:** when another address holds the same main content and pages link to it, `links-orphan-pages` names it (`linkedTwin`): redirect or canonicalise to that one. When over 10% of the linked pages were not read, the finding says so and does not count against the score
 - **Fix:** Link to the page from relevant pages, by its final URL
 
 #### links-unreachable-pages
@@ -505,7 +506,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Link to the first page of the group from a page visitors can reach, for example with a language menu made of ordinary links
 
 #### links-inbound-low-quality
-- **What it checks:** Whether any inbound internal link passes link equity. A link passes equity only when it is followed and its source page is not canonicalized to another URL. Warns when no inbound link passes. Pages with no inbound links pass; links-orphan-pages covers them. Crawl mode only
+- **What it checks:** Whether any inbound internal link passes link equity. A link passes equity only when it is followed and its source page is not canonicalized to another URL; a canonical to the source's own `www.` or `https` form, or to this very page, is none. Links from error pages are left out. Warns when no inbound link passes. Pages with no inbound links pass; links-orphan-pages covers them. Where many linked pages were not read, this and `links-inbound-all-nofollow` say so and do not count against the score. Crawl mode only
 - **Fix:** Earn followed links from indexable, self-canonical pages so the URL receives internal link equity
 
 #### links-inbound-anchor-text

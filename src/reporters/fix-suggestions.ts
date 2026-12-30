@@ -95,7 +95,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'links-tel-mailto': 'Use E.164 format for phone (+1234567890), valid email for mailto',
   'links-redirect-chains': 'Update links to point directly to final destination URLs; where that is the home page, find the page the link means',
   'links-avoidable-redirect': 'Write internal links with the scheme, letter case and trailing slash the server serves, so they do not redirect',
-  'links-orphan-pages': 'Link to this page from other internal pages so crawlers can reach it (a page linked from just one page is links-weak-inbound\'s finding)',
+  'links-orphan-pages': 'Link to this page from other internal pages so crawlers can reach it (a page linked from just one page is links-weak-inbound\'s finding); where the same content is linked at another address, redirect this one there',
   'links-localhost': 'Replace links whose host is localhost, a 127.x address or 0.0.0.0, or that use a development port of a private host or your own domain, with production URLs; a path that only mentions localhost is fine',
   'links-local-file': 'Replace file: URLs and Windows drive or network (\\\\host\\share) paths with http(s) URLs; site routes such as /home/ are fine',
   'links-broken-fragment': 'Fix or remove fragment links (#anchor) pointing to non-existent IDs on the page',

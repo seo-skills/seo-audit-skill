@@ -50,6 +50,14 @@ export async function probeOnce(
   return result;
 }
 
+/**
+ * Whether the answer leaves open if the file is there: none came, or the server
+ * turned the request away (403, 429) or broke down (5xx). A 404 is an answer.
+ */
+export function leavesOpen(result: ProbeResult | null): boolean {
+  return result === null || result.status === 403 || result.status === 429 || result.status >= 500;
+}
+
 /** True when a 200 body is an HTML document rather than the file we asked for. */
 export function looksLikeHtml(result: ProbeResult): boolean {
   return /text\/html/i.test(result.contentType) || /^\s*<!doctype html/i.test(result.body) || /^\s*<html[\s>]/i.test(result.body);

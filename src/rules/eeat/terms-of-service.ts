@@ -5,7 +5,8 @@ import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { foldAccents, foldHref } from './fold-accents.js';
 import { legalHubLink, namesLegalPage } from './legal-link.js';
-import { linksNeedRender, namedWith, shopParts } from './page-elements.js';
+import { isBotProtection } from '../../pages/bot-protection.js';
+import { NOT_THE_SITE, leadsToAnotherSite, linksNeedRender, namedWith, shopParts } from './page-elements.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isHomepageUrl } from '../content/page-kind.js';
 
@@ -22,6 +23,8 @@ const TOS_PATTERNS = {
     /user\s*agreement/i,
     /service\s*agreement/i,
     /legal\s*terms/i,
+    /\bprivacy\s*(?:&|and)\s*terms\b/i,
+    /\bterms\s*(?:&|and)\s*privacy\b/i,
     ...everyLanguage(TERMS_LINK_TEXT),
   ],
   // URL path patterns
@@ -133,7 +136,7 @@ export const termsOfServiceRule = defineRule({
     }
 
     // Check if site likely needs ToS (e-commerce, SaaS indicators)
-    const likelyNeedsToS = detectSiteType($);
+    const likelyNeedsToS = detectSiteType(context);
 
     const hub = likelyNeedsToS ? legalHubLink(context) : null;
     if (hub) {
@@ -143,6 +146,10 @@ export const termsOfServiceRule = defineRule({
         { hasTermsOfService: false, siteType: likelyNeedsToS, legalPage: hub.href },
         'could-not-verify'
       );
+    }
+
+    if (likelyNeedsToS && isBotProtection(context)) {
+      return notMeasured('eeat-terms-of-service', NOT_THE_SITE, { hasTermsOfService: false }, 'could-not-verify');
     }
 
     if (likelyNeedsToS && linksNeedRender(context)) {
@@ -235,6 +242,18 @@ function detectLocation($: CheerioAPI, el: Element): string {
   return 'body';
 }
 
+/** What a page says where visitors can no longer write */
+const CLOSED = /comments\s+(?:are|have\s+been)\s+(?:now\s+)?(?:closed|turned\s+off|disabled)|turned\s+off\s+comments/i;
+
+/** What a cart's own button says or leads to. A button may be styled as one and open something else */
+const CART_WORDS = /cart|basket|\bbag\b|checkout|\b(?:buy|shop|order)|sepet|sat[ıi]n\s*al|sipari[şs]|warenkorb|kasse|panier|carrito|carrello|carrinho|winkel/i;
+
+/** What a button for an account says or leads to. A "register" is also a list, as of a house's visitors */
+const ACCOUNT_WORDS = /regist|sign[-\s]?(?:up|in)|log[-\s]?in|join|account|enrol|\büye|kay[ıi]t|hesap|anmeld|inscri|inscrev|cadastr|iscri/i;
+
+/** Letters by e-mail, for which nobody opens an account */
+const LETTERS = /newsletter|subscri|mailing[-_\s]?list|e?-?mail[-_\s]?(?:sign[-_\s]?up|alert|updates)|be\s+notified/i;
+
 /** Words of the text of a button: "Sign Up", "Sign Up for free" */
 const BUTTON_WORDS = 5;
 
@@ -260,6 +279,12 @@ function isContentsEntry($: CheerioAPI, el: Element): boolean {
 /** The classes a blog system gives a post by its categories and tags: `tag-peer-review` */
 const TERM_CLASS = /^(?:tag|category)-/i;
 
+/** A caption under a picture, the praise a company chose to show, and the note that comments are closed */
+const OWN_WORDS_CLASS = /^(?:image|photo|picture|testimonial)s?[-_]|^(?:comments?-(?:off|closed)|no-?comments)/i;
+
+/** A count that says nobody wrote anything */
+const NO_REPLIES = /^(?:0|(?:no|0|zero)\s+(?:comments?|reviews?|replies)(?:\s+yet)?|(?:hiç\s+)?yorum\s+yok)$/i;
+
 /**
  * Whether an element with "comment" or "review" in its class is where visitors
  * write or read them. Code on show, a drawn icon (`<i class="fa-comments">`) and a
@@ -268,27 +293,40 @@ const TERM_CLASS = /^(?:tag|category)-/i;
 function namesReplies($: CheerioAPI, el: Element, word: string): boolean {
   if ($(el).closest('pre, code, svg').length > 0) return false;
   if (/^(?:i|span)$/.test(el.name) && $(el).children().length === 0 && $(el).text().trim() === '') return false;
+  const text = $(el).text().replace(/\s+/g, ' ').trim();
+  if (NO_REPLIES.test(text)) return false;
+  // Comments are closed and nobody wrote one; stars without a word are drawn for a template
+  if (CLOSED.test(text) && $(el).find('li, article').length === 0) return false;
+  if (word === 'review' && !/\p{L}/u.test(text)) return false;
   const names = ($(el).attr('class') ?? '').split(/\s+/);
   if (names.includes('hentry') || names.includes('status-publish')) return false;
-  return names.some((name) => name.toLowerCase().includes(word) && !TERM_CLASS.test(name));
+  return names.some((name) => name.toLowerCase().includes(word) && !TERM_CLASS.test(name) && !OWN_WORDS_CLASS.test(name));
 }
 
 /**
  * Detect if the site likely needs a ToS based on content indicators
  */
-function detectSiteType($: CheerioAPI): string | null {
+function detectSiteType(context: AuditContext): string | null {
+  const { $ } = context;
+  // A book sold in another shop, a webinar on another service: the terms are theirs
+  const elsewhere = (el: Element): boolean => leadsToAnotherSite(context, $(el).closest('a[href]').attr('href') ?? '');
   // "Sign up" beside one email field subscribes to a newsletter: no account, no terms
   const subscribes = (el: Element): boolean =>
-    /newsletter|subscri/i.test(`${$(el).attr('class') ?? ''} ${$(el).attr('id') ?? ''}`) ||
+    LETTERS.test(`${$(el).attr('class') ?? ''} ${$(el).attr('id') ?? ''} ${$(el).is('a, button') ? `${$(el).attr('href') ?? ''} ${$(el).text()}` : ''}`) ||
     $(el).closest('form, [class*="newsletter" i], [id*="newsletter" i]').toArray().some((box) => $(box).is('[class*="newsletter" i], [id*="newsletter" i]') || ($(box).find('input[type="email"]').length > 0 && $(box).find('input[type="password"]').length === 0));
+  // An icon says nothing, and its class is all there is to read
+  const says = (el: Element, words: RegExp): boolean => {
+    const text = `${$(el).text()} ${$(el).attr('aria-label') ?? ''} ${$(el).attr('title') ?? ''}`;
+    return !/\p{L}/u.test(text) || words.test(`${text} ${$(el).attr('href') ?? ''}`);
+  };
   // Code on show names its own parts: a highlighter calls a comment in it "token comment"
-  const has = (...words: string[]): boolean => words.some((word) => namedWith($, word).some((el) => !subscribes(el) && $(el).closest('pre, code, svg').length === 0));
+  const has = (...words: string[]): boolean => words.some((word) => namedWith($, word).some((el) => !subscribes(el) && !elsewhere(el) && $(el).closest('pre, code, svg').length === 0 && (word !== 'register' || ($(el).is('a, button') ? says(el, ACCOUNT_WORDS) : $(el).find('form, input').length > 0))));
   // "Do You Live in Springfield? Sign Up for Free Testing" is a headline, not a button
   const isLongLink = (el: Element): boolean => el.name === 'a' && $(el).text().trim().split(/\s+/).length > BUTTON_WORDS;
 
   // E-commerce indicators
   if (
-    ['cart', 'checkout', 'add-to-cart', 'buy-now', 'product-price'].some((word) => shopParts($, word).some((el) => !subscribes(el))) ||
+    ['cart', 'checkout', 'add-to-cart', 'buy-now', 'product-price'].some((word) => shopParts($, word).some((el) => !subscribes(el) && !elsewhere(el) && (!$(el).is('a, button') || says(el, CART_WORDS)))) ||
     $('form[action*="checkout"], button:contains("Add to Cart"), button:contains("Buy Now")').length > 0
   ) {
     return 'e-commerce';
@@ -299,7 +337,7 @@ function detectSiteType($: CheerioAPI): string | null {
     has('login', 'signup', 'register') ||
     $(
       'form[action*="login"], form[action*="signup"], form[action*="register"], button:contains("Sign Up"), button:contains("Log In"), a:contains("Sign Up"), a:contains("Create Account")'
-    ).toArray().some((el) => el.type === 'tag' && !subscribes(el) && !isLongLink(el) && !isContentsEntry($, el))
+    ).toArray().some((el) => el.type === 'tag' && !subscribes(el) && !elsewhere(el) && !isLongLink(el) && !isContentsEntry($, el))
   ) {
     return 'SaaS/membership';
   }

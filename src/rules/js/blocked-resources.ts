@@ -5,6 +5,13 @@ import { counted } from '../count.js';
 import { judgeAgainstRobots, parseRobotsTxt, robotsSnapshotOf, TARGET_AGENT } from '../../crawler/robots.js';
 
 /**
+ * Scripts that draw nothing on the page: what Cloudflare adds under its own
+ * path, which it advises to keep crawlers out of, and the file with which a
+ * shop platform loads its checkout ahead of time.
+ */
+const DRAWS_NOTHING = /^\/cdn-cgi\/|^\/checkouts\/internal\/preloads\.js$/;
+
+/**
  * Rule: Blocked JS Resources
  *
  * Checks if the page loads JavaScript from paths that might be blocked
@@ -69,7 +76,7 @@ export const blockedResourcesRule = defineRule({
         const scriptUrl = new URL(src, baseUrlOf(context));
 
         // Only check scripts on the same domain
-        if (scriptUrl.hostname !== pageUrl.hostname) continue;
+        if (scriptUrl.hostname !== pageUrl.hostname || DRAWS_NOTHING.test(scriptUrl.pathname)) continue;
 
         scriptUrl.hash = '';
         if (!judgeAgainstRobots(snapshot, scriptUrl.href, TARGET_AGENT).allowed) blockedScripts.add(scriptUrl.href);
@@ -85,8 +92,8 @@ export const blockedResourcesRule = defineRule({
         {
           blockedScripts: [...blockedScripts],
           totalScripts: scriptSources.length,
-          impact: 'Search engines cannot render the page properly if JS resources are blocked',
-          recommendation: 'Allow search engine access to JavaScript files in robots.txt',
+          impact: 'If one of these scripts writes content, search engines do not see that content',
+          recommendation: 'Allow the scripts that write content in robots.txt; one that only counts visits can stay blocked',
         }
       );
     }

@@ -2,11 +2,12 @@ import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, notMeasured } from '../define-rule.js';
 import { PRIVACY_LINK_TEXT, everyLanguage } from '../local-phrases.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
+import { isBotProtection } from '../../pages/bot-protection.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { foldAccents, foldHref } from './fold-accents.js';
 import { EXPLAINS, legalHubLink, namesLegalPage, pathOf } from './legal-link.js';
-import { leadsToAnotherSite, linksNeedRender } from './page-elements.js';
+import { NOT_THE_SITE, leadsToAnotherSite, linksNeedRender } from './page-elements.js';
 
 /**
  * Privacy policy link detection patterns. Text and hrefs are matched with
@@ -20,6 +21,10 @@ const PRIVACY_PATTERNS = {
     /privacy\s*notice/i,
     /privacy\s*statement/i,
     /data\s*protection/i,
+    /\bprivacy\s*(?:&|and)\s*terms\b/i,
+    /^\s*data\s*privacy\b/i,
+    // "Protection and Processing of Personal Data", "Information Text Regarding Personal Data"
+    /\b(?:protection|processing|information|notice|policy|clarification)\b[^.?!]{0,30}\bpersonal\s*data\b/i,
     ...everyLanguage(PRIVACY_LINK_TEXT),
   ],
   // URL path patterns
@@ -28,6 +33,7 @@ const PRIVACY_PATTERNS = {
     /\/privacy[-_]?notice/i,
     /\/legal\/privacy/i,
     /\/data[-_]?protection/i,
+    /\/(?:policy-on-the-)?protection-(?:and-processing-)?of-personal-data/i,
     /\/datenschutz/i,
   ],
   // Common privacy policy URLs
@@ -47,6 +53,9 @@ const PRIVACY_PATTERNS = {
   // is advice for parents, `/politica-de-privacidad` the policy
   localWords: /privacidade?|confidentialite|gizlilik/i,
 };
+
+/** The posts that carry a tag: `/podcast/tag/privacy` lists episodes about privacy */
+const TAGGED = /\/(?:tags?|etiket(?:ler)?|topics?|categor(?:y|ies)|kategori(?:ler)?)\/[^/]+\/?$/i;
 
 /** What a policy's address says beside the word, or nothing beside it */
 const SAYS_POLICY = /polit|polic|aviso|declara|notice|statement|charte|protection|cookie|legal|bildirim|sozlesme|kvkk|ilke|metni/i;
@@ -93,7 +102,8 @@ export const privacyPolicyRule = defineRule({
       // not this site's. One kept with an outside service is linked from the footer
       if (!inFooter && leadsToAnotherSite(context, href)) return;
       // "How to add a privacy policy" explains one
-      if (/\/how-to-/i.test(pathOf(foldedHref, baseUrlOf(context)) ?? '')) return;
+      const path = pathOf(foldedHref, baseUrlOf(context)) ?? '';
+      if (/\/how-to-/i.test(path) || TAGGED.test(path)) return;
 
       // Check link text. A link to an article or a document may say the words in
       // passing, so there the address has to name the policy too
@@ -158,6 +168,10 @@ export const privacyPolicyRule = defineRule({
         { hasPrivacyPolicy: false, legalPage: hub.href },
         'could-not-verify'
       );
+    }
+
+    if (isBotProtection(context)) {
+      return notMeasured('eeat-privacy-policy', NOT_THE_SITE, { hasPrivacyPolicy: false }, 'could-not-verify');
     }
 
     if (linksNeedRender(context)) {

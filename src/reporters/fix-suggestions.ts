@@ -283,7 +283,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'js-h1-modified': 'Avoid JavaScript that modifies H1 after page load; include final H1 in server-rendered HTML',
   'js-rendered-content': 'Ensure main content is in server-rendered HTML; JavaScript-only content may not be indexed reliably',
   'js-rendered-links': 'Include navigation links in server-rendered HTML; JavaScript-only links may not be discovered by crawlers',
-  'js-blocked-resources': 'Unblock JavaScript and CSS files in robots.txt so search engines can render your pages correctly',
+  'js-blocked-resources': 'Allow the scripts that write content in robots.txt, so that search engines see what they draw; a script that only counts visits can stay blocked',
   'js-ssr-check': 'Implement server-side rendering (SSR) or static generation for important content pages',
   'js-console-errors': 'Fix uncaught JavaScript errors; a halted script never writes the content or tags it was responsible for. For what the page\'s Content-Security-Policy stopped, allow the host in the directive named, or take its tag or embed off the page',
   'js-document-write': 'Replace document.write() with DOM manipulation methods; it blocks the HTML parser and harms rendering',
@@ -365,7 +365,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
 
   // ============ E-E-A-T (14 rules) ============
   'eeat-about-page': 'Link your "About" page from this page, in the navigation or footer; if the site has none, add one that explains who you are and your expertise',
-  'eeat-affiliate-disclosure': 'Add FTC-compliant disclosure near affiliate content and links',
+  'eeat-affiliate-disclosure': 'Say near the links that they earn you a commission, or that they are paid for',
   'eeat-author-byline': 'Add author attribution with name, bio, and link to author page',
   'eeat-author-expertise': 'Add author credentials, professional social links, and relevant experience',
   'eeat-citations': 'Link each claim to the source it rests on: the maker\'s own documentation, a standard, a study, official statistics',

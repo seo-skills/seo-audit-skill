@@ -1,11 +1,13 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, notMeasured } from '../define-rule.js';
-import { ABOUT_LINK_TEXT, everyLanguage } from '../local-phrases.js';
-import { leadsToAnotherSite, leadsToOwnSite, linksNeedRender } from './page-elements.js';
+import { ABOUT_LINK_TEXT, everyLanguage, readsAs } from '../local-phrases.js';
+import { isBotProtection } from '../../pages/bot-protection.js';
+import { NOT_THE_SITE, leadsToAnotherSite, leadsToOwnSite, linksNeedRender } from './page-elements.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { siteName } from '../../shared/site-name.js';
+import { foldAccents, foldHref } from './fold-accents.js';
 
 /**
  * About page detection patterns
@@ -16,6 +18,7 @@ const ABOUT_PATTERNS = {
     /^about\s*(?:us|me)$/i,
     /^about$/i,
     /^about\s+the\s+(company|team|author)/i,
+    /^about\s+this\s+(?:blog|site|website)$/i,
     /^who\s+we\s+are$/i,
     /^our\s+(story|mission|team|company)$/i,
     /^meet\s+the\s+team$/i,
@@ -28,25 +31,37 @@ const ABOUT_PATTERNS = {
     /\/company\/?$/i,
     /\/who[-_]?we[-_]?are\/?$/i,
     /\/our[-_]?(story|team|mission)\/?$/i,
+    /\/(?:biz-kimiz|(?:bizim-)?hikayemiz|kunye(?:miz)?|haqqimizda)\/?$/i,
     /\/meet[-_]?the[-_]?team\/?$/i,
     /\/(?:hakki(?:miz|m|n)da|(?:ue?ber|over)-(?:uns|ons|mich|mij)|a-propos(?:-de-(?:nous|moi))?|qui-(?:sommes-nous|suis-je)|sobre(?:-(?:nosotros|nos|mi|mim))?|quienes-somos|quien-soy|quem-(?:somos|sou)|chi-(?:siamo|sono)|derbare-me(?:-de)?)\/?$/i,
   ],
 };
+
+/** A page inside the about section, which a navigation may link without its first page: `/about/team` */
+const IN_ABOUT_SECTION = /\/about(?:[-_]?us)?\/[^/?#]/i;
+
+/** What opens a menu's list, where it is a button or a link without an address */
+const MENU_HEADING = ['nav', 'header', '[role="navigation"]']
+  .flatMap((menu) => ['a:not([href])', 'a[href=""]', 'a[href^="#"]', 'a[href^="javascript:"]', 'button'].map((opener) => `${menu} li ${opener}`))
+  .join(', ');
 
 /** A shorter word after "About" names a subject as often as the site */
 const MIN_NAME = 4;
 
 /**
  * Whether a link's text is "About" and the name of this site: "About Example" where
- * the site calls itself "Example" or "Example Project". "About this
- * documentation" and "About cookies" are about something else.
+ * the site calls itself "Example" or "Example Project", "About Jane" on
+ * janedoe.com, "Example Hakkında" in Turkish. "About this documentation" and
+ * "About cookies" are about something else.
  */
 function namesThisSite(context: AuditContext, text: string): boolean {
-  const words = (value: string): string => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  const name = words(/^about\s+(.+)$/is.exec(text)?.[1] ?? '');
+  // A host name has no accents: "Örnek Hakkında" is about ornek.com
+  const words = (value: string): string => foldAccents(value).toLowerCase().replace(/ı/g, 'i').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const [, after, before] = /^(?:about\s+(.+)|(.+?)\s+(?:hakk[ıi]nda|who\s*\??))$/is.exec(foldAccents(text)) ?? [];
+  const name = words(after ?? before ?? '');
   if (name.length < MIN_NAME) return false;
   const own = words(context.$('meta[property="og:site_name" i]').attr('content') ?? '');
-  return `${own} `.startsWith(`${name} `) || name === words(siteName(new URL(finalUrlOf(context)).hostname) ?? '');
+  return `${own} `.startsWith(`${name} `) || words(siteName(new URL(finalUrlOf(context)).hostname) ?? '').startsWith(name.replace(/ /g, ''));
 }
 
 /**
@@ -70,29 +85,22 @@ export const aboutPageRule = defineRule({
     // Check all links
     $('a[href]').each((_, el) => {
       const href = $(el).attr('href') || '';
-      const text = $(el).text().trim();
+      const text = $(el).text().replace(/\s+/g, ' ').trim();
 
       // Another site's about page says nothing about this one. A site may link
       // its own with the full address, and its documentation the main host's
       if (!href || leadsToOwnSite(context, href) === null || leadsToAnotherSite(context, href)) return;
 
       // Check link text
-      for (const pattern of ABOUT_PATTERNS.linkText) {
-        if (pattern.test(text)) {
-          const location = detectLocation($, el);
-          foundLinks.push({ href, text: text.slice(0, 50), location });
-          return;
-        }
-      }
-
-      if (namesThisSite(context, text)) {
+      if (readsAs(text, ABOUT_PATTERNS.linkText) || namesThisSite(context, text)) {
         foundLinks.push({ href, text: text.slice(0, 50), location: detectLocation($, el) });
         return;
       }
 
       // Check URL path
+      const path = foldHref(href).replace(/[?#].*$/, '');
       for (const pattern of ABOUT_PATTERNS.urlPaths) {
-        if (pattern.test(href)) {
+        if (pattern.test(path)) {
           const location = detectLocation($, el);
           foundLinks.push({ href, text: text.slice(0, 50) || 'About', location });
           return;
@@ -102,10 +110,18 @@ export const aboutPageRule = defineRule({
 
     // Check navigation specifically
     const navAbout = $('nav a, header a, [role="navigation"] a').filter((_, el) => {
-      const text = $(el).text().trim().toLowerCase();
       const href = $(el).attr('href') || '';
-      return text.includes('about') || /\/about/i.test(href);
+      return IN_ABOUT_SECTION.test(href) && leadsToOwnSite(context, href) !== null && !leadsToAnotherSite(context, href);
     });
+
+    // The heading of a menu that opens the about pages, and has no address itself
+    if (foundLinks.length === 0) {
+      const heading = $(MENU_HEADING)
+        .toArray()
+        .map((el) => $(el).text().replace(/\s+/g, ' ').trim())
+        .find((text) => readsAs(text, ABOUT_PATTERNS.linkText) || namesThisSite(context, text));
+      if (heading) foundLinks.push({ href: '', text: heading.slice(0, 50), location: 'navigation' });
+    }
 
     if (navAbout.length > 0 && foundLinks.length === 0) {
       navAbout.each((_, el) => {
@@ -131,6 +147,10 @@ export const aboutPageRule = defineRule({
           links: foundLinks.slice(0, 3),
         },
       };
+    }
+
+    if (isBotProtection(context)) {
+      return notMeasured('eeat-about-page', NOT_THE_SITE, { hasAboutPage: false }, 'could-not-verify');
     }
 
     if (linksNeedRender(context)) {

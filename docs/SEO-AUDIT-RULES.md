@@ -1249,15 +1249,16 @@ Compares the served HTML with the DOM after JavaScript runs, and checks the rend
 | `js-h1-modified` | H1 Modified by JavaScript | 7 | warn | JavaScript modifies H1 after initial load (requires render; not measured without --cwv) |
 | `js-rendered-content` | Rendered Content Dependency | 8 | warn/fail | Main content relies on JavaScript to render (requires render; not measured without --cwv) |
 | `js-rendered-links` | Rendered Links Dependency | 7 | warn | JavaScript adds most links: the rendered `a[href]` count is over double the source count and more than 10 higher (requires render; not measured without --cwv) |
-| `js-blocked-resources` | Blocked JavaScript Resources | 7 | warn | Same-host scripts disallowed for `User-agent: *` in robots.txt; stylesheets are not checked |
+| `js-blocked-resources` | Blocked JavaScript Resources | 7 | warn | Same-host scripts disallowed for `User-agent: *` in robots.txt; stylesheets are not checked, nor scripts that draw nothing (`/cdn-cgi/`, a shop's checkout preload) |
 | `js-ssr-check` | Server-Side Rendering Check | 10 | warn/fail | Checks if server-side rendering is implemented |
 | `js-ajax-crawling-scheme` | AJAX Crawling Scheme | 5 (advisory) | fail | Internal `#!` links or `<meta name="fragment" content="!">`: Google stopped supporting the scheme in 2018 |
-| `js-console-errors` | JavaScript Console Errors | 8 | warn/fail | Uncaught exceptions (fail) and console errors (warn) captured while rendering; the empty `%c` message Cloudflare's Turnstile writes to detect developer tools is left out. What the page's own Content-Security-Policy stopped is named by host, each once, frames and media first, apart from errors of the page's code (requires render; not measured without --cwv) |
-| `js-failed-requests` | Failed Resource Requests | 8 | warn/fail | Subresources that failed to load while rendering; a failed script, stylesheet, document, fetch or XHR fails, except one to an analytics host, which warns. So does a font, a font host's stylesheet, and a tag of another site's measuring host (a name such as `analytics.example.com`) that the page's own Content-Security-Policy refused, and a file another site's embedded frame asked for, which the message names with the frame's origin. When the site's own address answers a script with a 5xx, the message says that a form or feature may not work. A cancelled request (`net::ERR_ABORTED`) is counted apart and is no failure when it asked for data, when the same address loaded afterwards or when its frame was replaced; a script that never came fails. Also counted apart: `ping` requests, addresses that are not http(s), `/cdn-cgi/rum` and the checks a Cloudflare Turnstile challenge makes, and a script's question to its own site whether the visitor is signed in (`/api/me`, `/auth/session`, `/customer/profile`) that answers 401; a 403, or a 401 for any other address, still fails. In a crawl, a stylesheet, script, image or font of the site's own that answers 404 or 410 on more than half of the rendered pages (five at least) fails on each page that asks for it, as a fault of the whole site; `missingAcrossSite` in the details names it. The listed failures stop at 50; details give the render's full count (requires render; not measured without --cwv) |
-| `js-document-write` | No document.write() | 7 | warn | Inline scripts that run do not use `document.write()`; comments, JSON and templates are not read. A call that loads a second copy of a library only when the script before it did not arrive (`window.jQuery \|\| document.write(…)`) is counted apart in `fallbacks`, unless the render saw that script fail |
+| `js-console-errors` | JavaScript Console Errors | 8 | warn/fail | Uncaught exceptions (fail) and console errors (warn) captured while rendering; an error React raises when the server's HTML differs from its own is told apart, since React draws the page again; the empty `%c` message Cloudflare's Turnstile writes to detect developer tools is left out. What the page's own Content-Security-Policy stopped is named by host, each once, frames and media first, apart from errors of the page's code (requires render; not measured without --cwv) |
+| `js-failed-requests` | Failed Resource Requests | 8 | warn/fail | Subresources that failed to load while rendering; a failed script, stylesheet, document, fetch or XHR fails, except one to an analytics host, Google Analytics sent through the site's own address (`/g/collect` or `/g/c` with a `G-` id) or a file of Google's ads (`/pagead/`), which warn. So does a font, a font host's stylesheet, and a tag of another site's measuring host (a name such as `analytics.example.com`) that the page's own Content-Security-Policy refused, and a file another site's embedded frame asked for, which the message names with the frame's origin. When the site's own address answers a script with a 5xx, the message says that a form or feature may not work. A cancelled request (`net::ERR_ABORTED`) is counted apart and is no failure when it asked for data, when the browser gives its kind as `other`, when the same address loaded afterwards or when its frame was replaced; a script that never came fails. Also counted apart: `ping` requests, addresses that are not http(s), `/cdn-cgi/rum` and the checks a Cloudflare Turnstile challenge makes, and a script's question to its own site whether the visitor is signed in (`/api/me`, `/auth/session`, `/customer/profile`) that answers 401; a 403, or a 401 for any other address, still fails. In a crawl, a stylesheet, script, image or font of the site's own that answers 404 or 410 on more than half of the rendered pages (five at least) fails on each page that asks for it, as a fault of the whole site; `missingAcrossSite` in the details names it. The listed failures stop at 50; details give the render's full count (requires render; not measured without --cwv) |
+| `js-document-write` | No document.write() | 7 | warn | Inline scripts that run do not use `document.write()`; comments, JSON and templates are not read. A call that loads a second copy of a library only when the script before it did not arrive (`window.jQuery \|\| document.write(…)`) is counted apart in `fallbacks`, as is ASP.NET's own fallback for its CDN scripts, unless the render saw that script fail. A call right after `document.open()` inside a function writes a new document and is not counted |
 
 #### js-rendered-title / js-rendered-description / js-rendered-h1 / js-rendered-canonical
 - **What it checks:** The title, meta description, H1 and canonical link in the DOM after JavaScript runs. Each rule fails when its element is missing or empty there, so an element injected by JavaScript passes. An element the served HTML did not have either is the finding of `core-title-present`, `core-description-present`, `core-h1-present` or `core-canonical-present`: the rule here is then not measured and names that one. A noindex page needs no canonical. Not measured without `--cwv`.
+- **Bot protection:** when a protection service's check answered the browser or the request in place of the page, every rule here that reads the render is not measured, reason `could-not-verify`.
 - **Fix:** Output these elements in the server HTML (SSR or static generation) so they are present before and after JavaScript runs, and keep scripts from removing them.
 
 #### js-canonical-mismatch / js-noindex-mismatch
@@ -1268,17 +1269,19 @@ Compares the served HTML with the DOM after JavaScript runs, and checks the rend
 - **Fix:** Set title, description, and H1 server-side. Avoid client-side JavaScript that overwrites them.
 
 #### js-rendered-content
-- **What it checks:** Visible body text length in the served HTML against the rendered DOM. Fails when the served HTML has under 100 characters and the render over 500; warns when the render has more than three times the served text. Not measured without `--cwv`.
+- **What it checks:** Visible body text length in the served HTML against the rendered DOM. Cookie dialogs count in neither, and what an inline `display: none` hides does not count in the rendered DOM. Fails when the served HTML has under 100 characters and the render over 500; warns when the render has more than three times the served text. Not measured without `--cwv`.
 - **Fix:** Render main content server-side. Use SSR or static generation for content-heavy pages.
 
 #### js-rendered-links
+- **What it checks:** The number of `a[href]` in both documents, without those of cookie dialogs.
 - **Fix:** Include internal navigation links in the initial HTML so crawlers can discover them without executing JavaScript.
 
 #### js-blocked-resources
-- **What it checks:** Same-host `<script src>` URLs against the `Disallow` lines of the `User-agent: *` group, by prefix or `*` wildcard. `Allow` lines are not read and stylesheets are not checked. Passes when no robots.txt was fetched.
-- **Fix:** Unblock JavaScript and CSS in robots.txt so search engines can render the page correctly.
+- **What it checks:** Same-host `<script src>` URLs against the `Disallow` lines of the `User-agent: *` group, by prefix or `*` wildcard. `Allow` lines are not read and stylesheets are not checked. Scripts under `/cdn-cgi/` and `/checkouts/internal/preloads.js` draw nothing and are left out. Passes when no robots.txt was fetched.
+- **Fix:** Allow the scripts that write content in robots.txt. A script that only counts visits can stay blocked.
 
 #### js-ssr-check
+- **What it checks:** An empty framework root or a "JavaScript is required" note with little text around it. A root that holds a `<main>` with text and a link is a short page, not an empty root. When the server sent the frame and the heading (`data-server-rendered`), the message says that only the content is missing.
 - **Fix:** Implement SSR, SSG, or pre-rendering for JavaScript-heavy sites. Verify with `view-source:` that content is in the HTML.
 
 ---
@@ -1550,33 +1553,35 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 | `eeat-nap-consistency` | NAP Consistency | 4 | warn | One organization name keeps a single phone number and address across the crawl's JSON-LD (requires --crawl) |
 
 #### eeat-about-page
-- **What it checks:** A link of the site's own to an about page, by its text or its address: a company's ("About us", "Hakkımızda") or one person's ("About me", "Hakkımda", "Über mich"), in nine languages, or by the site's own name ("About Example"). The link may lead to another host of the same domain, as a documentation's does. Where a script builds the page, the HTML holds no link and no browser rendered it, this rule, `eeat-contact-page`, `eeat-privacy-policy` and `eeat-terms-of-service` are not measured.
+- **What it checks:** A link of the site's own to an about page, by its text or its address: a company's ("About us", "Hakkımızda") or one person's ("About me", "Hakkımda", "Über mich"), in nine languages, or by the site's own name ("About Example"). The name is read as a screen reader reads it, so an `aria-label` or a picture's alt text counts, and so does the heading of a menu ("Corporate") that opens such links. The link may lead to another host of the same domain, as a documentation's does. Where a script builds the page, the HTML holds no link and no browser rendered it, this rule, `eeat-contact-page`, `eeat-privacy-policy` and `eeat-terms-of-service` are not measured. Neither are they on a page that a bot protection service sent in place of the site's own.
 - **Fix:** Link your "About" page from the navigation or footer. If the site has none, add one that explains who you are and your expertise.
 
 #### eeat-affiliate-disclosure
-- **What counts as an affiliate link:** `rel="sponsored"`, the address of an affiliate network, or a parameter such as `ref=`, `aff=` or `utm_source=affiliate`. `utm_source=partnerships` names a campaign and does not count. Neither does `rel="sponsored"` alone under a heading that says "Sponsors", which discloses it, or `ref=` on the link that credits a picture.
-- **Fix:** Add FTC-compliant disclosure near affiliate content: "This post contains affiliate links."
+- **What counts as an affiliate link:** the host of an affiliate network, a shop address with the partner's tag (`tag=name-20`, `amzn.to`, Booking's `aid=`), or a parameter such as `aff=`, `partner=`, `ref=jane42` or `utm_source=affiliate`. A `ref=` that names the linking site or a place on the page (`ref=sidebar`) says where a visitor came from and does not count, and neither do the numbers in `pid=`, `tag=` or `clickid=`, a link without a tag to a shop, or the link that credits a picture.
+- **Sponsored links:** a link with `rel="sponsored"` and none of these is reported as a sponsored link that the page does not name as paid. Under a heading that says "Sponsors" it is disclosed.
+- **Fix:** Say near the links what they are: "This post contains affiliate links", or "Sponsored".
 
 #### eeat-author-byline / eeat-author-expertise
-- **What counts as an article:** Article markup, `og:type` article with a publication time on a page made like one article (not a homepage or a listing), an entry of a blog or news section, an entry of a guides, learn, resources or insights section, or a page with one H1, three or more H2s and 700 words or more in paragraphs of running text. Legal texts, price lists, tools and homepages do not count. `eeat-content-dates` uses the same test; other pages are not measured. An author who is the publisher itself is not asked for credentials.
-- **What counts as expertise:** Credentials, a bio in any of the page's author elements, a job title, social profiles, or the author's own page on this site, named in the author markup or linked with `rel="author"`. An author given by `@id` alone is read from the node that declares it. The writers of customers' reviews are not the page's authors.
-- **What counts as a byline:** Article markup's author, `rel="author"`, a meta author tag, an element named byline or author, a "Posted on ... by ..." line right under the H1, and a credit to a group in the text ("by MDN contributors").
+- **What counts as an article:** Article markup, `og:type` article with a publication time on a page made like one article (not a homepage or a listing), an entry of a blog or news section, an entry of a guides, learn, resources or insights section, or a page with one H1, three or more H2s and 700 words or more in paragraphs of running text. Legal texts, price lists, tools and homepages do not count. `eeat-content-dates` uses the same test; other pages are not measured. An author who is the publisher itself is not asked for credentials. Neither is what stands in an author's place: a meta author that is a domain, the site's designer or a sentence about the company, a "Press Release" label, and the authors on the cards of other posts.
+- **What counts as expertise:** Credentials, a bio in any of the page's author elements, a job title in the markup or under the name, social profiles, or the author's own page on this site, named in the author markup or linked with `rel="author"`. An author given by `@id` alone is read from the node that declares it. The writers of customers' reviews are not the page's authors.
+- **What counts as a byline:** Article markup's author, `rel="author"`, a meta author tag, an element named byline or author, a name between the H1 and the text of the article (after "by", or beside the author's picture and the date), and a credit to a group in the text ("by MDN contributors").
 - **Fix:** Add visible author name with link to bio page. Include credentials, professional background, and social links.
 
 #### eeat-citations
-- **What it checks:** External links in the content to recognised authoritative hosts: government (.gov, .mil), education (.edu, .ac.*), health and standards organisations, the European Union (europa.eu), research (PubMed, arXiv, DOI, medical journals and others) and major news sites. Links in nav, header, footer and aside, links to the publisher's own domain, and buttons that share the page or send it to a chat assistant, do not count. On a page with one `<main>`, a link to no recognised authority counts only inside it. An article whose only candidates are other .org sites or a product's documentation (`docs.`, `developer.`, `/docs/`) is not measured: anyone can register a .org, and documentation is the first source on its own product only. The author's own profiles (`rel="me"`) do not count. Warns when an article links out but to none of these; a page with no external links passes.
+- **What it checks:** External links in the content to recognised authoritative hosts: government (.gov, .mil), education (.edu, .ac.*), health and standards organisations, the European Union (europa.eu), research (PubMed, arXiv, DOI, medical journals and others) and major news sites. Links in nav, header, footer and aside, links to the publisher's own domain, and buttons that share the page, open a chat with the company or send the page to a chat assistant, do not count. On a page with a `<main>`, a link to no recognised authority counts only inside it. An article whose only candidates are other .org sites or a product's documentation (`docs.`, `developer.`, `/docs/`) is not measured: anyone can register a .org, and documentation is the first source on its own product only. The author's own profiles (`rel="me"`) do not count. Warns when an article links out but to none of these; a page with no external links passes.
 - **Fix:** Link each claim to the source it rests on: the maker's documentation, a standard, a study, official statistics.
 
 #### eeat-contact-page
-- **What it checks:** A link to a contact page of this site or of another host of its domain, or contact methods on the page itself. An e-mail address Cloudflare hid in the served HTML counts as one. A phone number in the text counts when it is written as one: in groups, with a country code, or after a word such as "phone"; in developer documentation it is an example, and does not. A form that is only a text box (a chat, a prompt) is no contact form.
+- **What it checks:** A link to a contact page of this site or of another host of its domain, or contact methods on the page itself. An e-mail address Cloudflare hid in the served HTML counts as one. A phone number in the text counts when it is written as one: in groups, with a country code, or after a word such as "phone"; in developer documentation it is an example, and does not. A form that is only a text box (a chat, a prompt) is no contact form. A link is read by its accessible name, in ten languages, and a button that opens the contact form or chat counts by what it says.
 - **Fix:** Link your contact page. If the site has none, add one with email, phone, contact form, and/or physical address.
 
 #### eeat-content-dates
-- **Visible dates:** The text of an element whose class names a date counts in figures (2022-05-31, 31.05.2022) or with the month in words, before or after the day, in any script ("May 31, 2022", "31 Mayıs 2022", "31 de mayo de 2022").
+- **Visible dates:** The text of an element whose class names a date counts in figures (2022-05-31, 31.05.2022) or with the month in words, before or after the day, in any script ("May 31, 2022", "31 Mayıs 2022", "31 de mayo de 2022"), and so does a date alone in a line under the H1. Where a date is shown and no markup states it, the finding names it.
 - **Last-Modified:** Counts only when it is more than a day older than the answer; a server that builds pages on request sends the current time.
 - **Fix:** Add `datePublished` and `dateModified` to Article schema, or use `<time>` elements.
 
 #### eeat-disclaimers
+- **What counts as advice:** Two different words of one subject (health, finance, law) in the page's own text, or a calculator of one. Documentation, lists of pages, customer stories and templates are no advice. Where the words stand only in the text and not in the title or headings, or the page's language is none of the eight whose disclaimers are known, the rule is not measured.
 - **News:** A page marked NewsArticle is asked for a disclaimer on health, not on law or finance: a report on a trial advises nobody.
 - **Fix:** If the page gives medical, financial or legal advice, add the matching disclaimer.
 
@@ -1586,13 +1591,13 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 - **Asked of:** Articles. Pages under integration, help, support, documentation, feature, product and solution folders are not asked, even with Article markup.
 
 #### eeat-physical-address
-- **Where it looks:** Structured data of any kind of organization or local business (`Corporation`, `Restaurant`), address elements, and the footer: `<footer>`, or an element that only its class or id names a footer.
-- **Where it is judged:** A shop's page without an address that links the site's imprint, or else its contact page, is not measured; the finding is reported on that page. An icon, a chart or a colour class with "cart" or "store" in its name does not make a page a shop's, nor does such a class on a menu entry whose link leads elsewhere.
+- **Where it looks:** Structured data of any kind of organization or local business (`Corporation`, `Restaurant`), address elements, and the footer: `<footer>`, or an element that only its class or id names a footer. An imprint or contact page is read whole, and so is what stands outside the content on a page of a business that names no footer. American, British, Turkish, German and Dutch ways to write an address are known; each needs a house number or a postal code.
+- **Where it is judged:** A shop's page without an address that links the site's imprint, or else its contact page, is not measured; the finding is reported on that page. An icon, a chart or a colour class with "cart" or "store" in its name does not make a page a shop's, nor does such a class on a menu entry whose link leads elsewhere, or a product or shop button that opens on another site.
 - **Fix:** Add business address using Schema.org PostalAddress in Organization or LocalBusiness schema.
 
 #### eeat-privacy-policy / eeat-terms-of-service
-- **What counts:** The link's words, or an address that names the page. A bare "privacy" or "terms" counts at the start or end of a part of the address, and not in a section of articles (`/docs/Web/Privacy`) unless the footer links it. In such a section the link's words alone do not count either, and an address that begins with "how-to" never does. A privacy policy on another site counts when the footer links it. Where no link names them and the footer has one page for all legal texts ("Legal", "Legal and Privacy", "Aviso legal", "Sözleşmeler"), they are not measured.
-- **Who needs terms:** A page with signs of a shop, a login or sign-up, or comments and reviews of visitors. Code on show, an icon, the subjects of a post in its class names, and "Sign Up" inside a headline are no such signs.
+- **What counts:** The link's words, or an address that names the page. A bare "privacy" or "terms" counts at the start or end of a part of the address, and not in a section of articles (`/docs/Web/Privacy`) unless the footer links it. In such a section the link's words alone do not count either, and an address that begins with "how-to", or lists the posts of a tag (`/tag/privacy`), never does. A privacy policy on another site counts when the footer links it. Where no link names them and the footer has one page for all legal texts ("Legal", "Legal and Privacy", "Aviso legal", "Sözleşmeler"), they are not measured.
+- **Who needs terms:** A page with signs of a shop, a login or sign-up, or comments and reviews of visitors. Code on show, an icon, the subjects of a post in its class names, "Sign Up" inside a headline, a newsletter, a caption named `image-comment`, "No comments", and a link that buys or signs up on another site are no such signs.
 - **Fix:** Add privacy policy and terms of service links in the footer of every page.
 
 #### eeat-trust-signals
@@ -1603,7 +1608,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 - **Always passes.** Reports whether the page covers YMYL (Your Money or Your Life) topics, with the matched categories and a confidence level. `eeat-disclaimers` uses the same detection. "Verdict" and "insurance" count only beside another term of their field.
 
 #### eeat-nap-consistency
-- **Warn:** One organization name publishes more than one phone number or postal address in the crawl's JSON-LD. Different names are treated as different places; case, accents and punctuation make no difference, and names in any script are compared. Needs a crawl of at least two pages; a crawl whose JSON-LD states no phone or address twice for one name is not measured.
+- **Warn:** One organization name publishes more than one phone number or postal address in the crawl's JSON-LD. Different names are treated as different places, and so are two shops of one name with an `@id` each; a country is the same by its code and its name ("US", "USA"), and case, accents and punctuation make no difference, and names in any script are compared. Needs a crawl of at least two pages; a crawl whose JSON-LD states no phone or address twice for one name is not measured.
 
 ---
 
@@ -1976,9 +1981,9 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 | `geo-content-signals` | Content-Signal Policy | 6 | warn | robots.txt Content-Signal syntax and contradictions with training-crawler blocks |
 | `geo-noai-signals` | AI Opt-Out Directives | 1 (advisory) | pass only | Reports noai and noimageai without scoring them down |
 | `geo-agents-md` | AGENTS.md | 2 | warn | An AGENTS.md file exists and is not an HTML fallback |
-| `geo-well-known` | Well-Known Agent Manifest | 1 | warn | An MCP or agent-card file exists under .well-known, or the page's `Link` header names one (`rel="agent-card"`, `rel="mcp-server-card"`) |
+| `geo-well-known` | Well-Known Agent Manifest | 1 | warn | An MCP or agent-card file exists under .well-known (`mcp.json`, `mcp/server-card.json`, `agent-card.json`, `agent.json`), or the page's `Link` header names one (`rel="agent-card"`, `rel="mcp-server-card"`) |
 | `geo-rsl-license` | Robots License Target | 4 | warn | A robots.txt License URL resolves to a license document |
-| `geo-markdown-response` | Markdown Response | 2 | warn | The origin serves Markdown for / |
+| `geo-markdown-response` | Markdown Response | 2 | warn | The origin serves Markdown for /. Not measured when the site does not answer the two requests or refuses one (403, 429, 5xx) |
 | `geo-markdown-page` | Markdown For This URL | 1 | warn | A non-root URL has a Markdown representation |
 | `geo-pay-per-crawl` | Pay-Per-Crawl Response | 3 | warn | An HTTP 402 response includes payment terms |
 
@@ -1986,6 +1991,7 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 - **Fix:** Use semantic elements (`<article>`, `<section>`, `<aside>`, `<nav>`, `<main>`) instead of generic `<div>` wrappers.
 
 #### geo-content-structure
+- **Tables:** A `<table>` counts as structured data when it has a `<th>` or a `<caption>`; without them, or with `role="presentation"`, it is taken for layout.
 - **Fix:** Organize content with clear headings, lists, tables, and paragraphs. Use definition lists for Q&A content.
 
 #### geo-ai-bot-access
@@ -1997,19 +2003,21 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 - **Fix:** Add a `/llms.txt` file describing your site for AI systems (see llmstxt.org).
 
 #### geo-schema-drift
-- **Not compared:** The name and description of a node about something else than the page: a `WebSite`, an `Organization` or one of its subtypes such as `Corporation`, and a `VideoObject`. The headline, author and description of the page's own node are.
+- **Not compared:** The name and description of a node about something else than the page: a `WebSite`, an `Organization` or one of its subtypes such as `Corporation`, a `VideoObject`, breadcrumbs, a menu entry, a list, and a node whose `url` or `@id` is another page when the page has a node of its own. The headline, author and description of the page's own node are.
+- **How it is compared:** Character references (`&#8217;`), punctuation, accents, capitals and the space between two elements make no difference. An empty value is not compared.
 - **Fix:** Ensure structured data (schema.org) accurately reflects the visible page content. Don't include schema for content that doesn't exist on the page.
 
 #### geo-content-signals
-- **Pass:** No `Content-Signal` line, or a valid one that does not contradict robots.txt. **Warn:** A bad key or value, or `ai-train=yes` while GPTBot, CCBot, Google-Extended, ClaudeBot, or Bytespider is `Disallow: /`.
+- **Pass:** No `Content-Signal` line, or a valid one that does not contradict robots.txt. The keys are `search`, `ai-input` and `ai-train` (`yes` or `no`) and `use` (`immediate`, `reference` or `full`), which Cloudflare has on trial. **Warn:** A bad key or value, or `ai-train=yes` while GPTBot, CCBot, Google-Extended, ClaudeBot, or Bytespider is `Disallow: /`.
 - **No robots.txt:** Passes, as a robots.txt without the line does. **Not measured:** robots.txt could not be read (a 5xx or no answer).
 
 #### geo-noai-signals
 - **Pass either way.** Lists `noai` and `noimageai` from robots meta tags and `X-Robots-Tag`. Declaring them is not a penalty.
 
 #### geo-markdown-page
-- **What it checks:** Two requests per page, one with `Accept: text/markdown` and one for the page's path with a `.md` suffix. A crawl asks at most `max_pages` (50) pages, the fewest clicks from the start page first, then by URL; the other pages are not measured (`could-not-verify`). Raise `max_pages` to ask more.
+- **What it checks:** Two requests per page, one with `Accept: text/markdown` and one for the page's path with a `.md` suffix, or for the page's own version that its `<link rel="alternate" type="text/markdown">` names. A crawl asks at most `max_pages` (50) pages, the fewest clicks from the start page first, then by URL; the other pages are not measured (`could-not-verify`). Raise `max_pages` to ask more.
 - **Warn:** A URL other than `/` has neither an `Accept: text/markdown` response nor a sibling `.md` document. `/` is covered by `geo-markdown-response`.
+- **Not measured (`could-not-verify`):** The site did not answer, or answered 403, 429 or 5xx. A page that names its own version then passes; a link to another file, such as `/llms.txt`, is not a version of the page.
 
 #### geo-pay-per-crawl
 - **Warn:** The response status is 402 and none of `Pay`, `Crawler-Price`, `X-Crawler-Price`, `Payment-Required` (x402), or a `Link` header containing `payment` is set. Any other status passes.

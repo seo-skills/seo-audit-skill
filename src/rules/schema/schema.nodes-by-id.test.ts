@@ -187,3 +187,25 @@ describe('schema-entity-dangling', () => {
     }
   });
 });
+
+describe('schema-entity-split', () => {
+  const org = (id: string, name = 'Acme') => doc({ '@type': 'Organization', '@id': id, name });
+
+  it('is reported on the pages that publish the name', async () => {
+    const { contexts } = await createTestSite([
+      { url: 'https://example.com/1', html: org('https://example.com/#a') },
+      { url: 'https://example.com/2', html: org('https://example.com/#b') },
+      { url: 'https://example.com/3', html: org('https://example.com/#c', 'Other') },
+    ]);
+    const statuses = await Promise.all([...contexts.values()].map(async (context) => (await getRuleById('schema-entity-split')!.run(context)).status));
+    expect(statuses).toEqual(['warn', 'warn', 'pass']);
+  });
+
+  it('leaves out a page whose canonical is on another host', async () => {
+    const { contexts } = await createTestSite([
+      { url: 'https://example.com/1', html: org('https://example.com/#a') },
+      { url: 'https://example.com/copy', html: `<head><link rel="canonical" href="https://news.example.org/x"></head>${org('https://news.example.org/#person')}${org('https://news.example.org/#organization')}` },
+    ]);
+    for (const context of contexts.values()) expect((await getRuleById('schema-entity-split')!.run(context)).status).toBe('pass');
+  });
+});

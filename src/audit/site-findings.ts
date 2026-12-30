@@ -53,7 +53,6 @@ export const SITE_FINDINGS = {
   'geo-well-known': {},
   // All pages of the crawl held against each other, with one answer for all of them
   'crawl-canonical-form-drift': {},
-  'schema-entity-split': { names: ['splits'] },
   'eeat-nap-consistency': { names: ['issues'] },
 } as const satisfies Readonly<Record<string, SiteFinding>>;
 

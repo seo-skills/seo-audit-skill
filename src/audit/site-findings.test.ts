@@ -39,7 +39,7 @@ const ABOUT_THE_PAGE: Record<string, readonly string[]> = {
   "the page's directives against robots.txt": ['crawl-indexability-conflict'],
   'the address of the page: its own Markdown, AMP or mobile version, and its redirects': ['geo-markdown-page', 'mobile-separate-urls', 'redirect-broken', 'redirect-type', 'technical-amp-pairing'],
   "the host of the page's canonical, before what www. answers": ['technical-www-redirect'],
-  'only the @ids this page declares or refers to': ['schema-entity-conflict', 'schema-entity-dangling', 'schema-entity-type-drift'],
+  'only the @ids and names this page declares or refers to': ['schema-entity-conflict', 'schema-entity-dangling', 'schema-entity-split', 'schema-entity-type-drift'],
 };
 
 const TEXT = 'Widgets come in many sizes, and every size has its own use around the house and in the garden. ';

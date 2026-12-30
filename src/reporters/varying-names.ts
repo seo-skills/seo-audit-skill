@@ -54,6 +54,7 @@ const NAMES: Readonly<Record<string, RegExp>> = {
   'perf-lcp-subparts': /(?<= \(LCP element: ).+(?=\)$)/,
   'mobile-horizontal-scroll': /(?<= past the edge at ).+$/,
   'mobile-font-size': /(?<=, such as ).+$/,
+  'schema-entity-split': /(?<= than one @id: ).+$/,
   'security-cookie-flags': /(?<= HttpOnly: | by browsers: | attribute: |\(longest: ).+$/,
   'social-og-image': /(?<= absolute URL: ").+(?="$)/,
   'social-og-url': /(?<= absolute URL: ").+(?="$)/,

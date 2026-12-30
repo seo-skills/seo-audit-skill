@@ -25,7 +25,7 @@ describe('wide boxes', () => {
     ["one the page's own CSS clips", horizontalScrollRule, `${css}<style>.frame{overflow:hidden}</style><div class="frame">${wide}</div>`, 'not-measured'],
     ['one only <body> clips', horizontalScrollRule, `${css}<style>body{overflow-x:hidden}</style>${wide}`, 'warn'],
     ['one capped by its class', horizontalScrollRule, `${css}<div class="max-w-full" style="width:900px">A</div>`, 'not-measured'],
-    ['the box around a picture', horizontalScrollRule, `${css}<div class="wp-caption" style="width:900px">A</div>`, 'not-measured'],
+    ['the box around a picture', horizontalScrollRule, `${css}<div class="wp-caption" style="width:900px">A</div>`, 'not-measured', /^1 box WordPress puts .* 900px wide/],
     ['the same on a page without CSS', horizontalScrollRule, '<div class="wp-caption" style="width:900px">A</div>', 'warn'],
   ]);
 });

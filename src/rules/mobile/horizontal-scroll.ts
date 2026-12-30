@@ -95,6 +95,8 @@ export const horizontalScrollRule = defineRule({
     const { $ } = context;
 
     const issues: ScrollIssue[] = [];
+    /** Widths of the boxes a WordPress theme caps, or fails to */
+    const mediaBoxes: number[] = [];
 
     const unstyled = $('link[rel~="stylesheet" i], link[as="style" i], style').length === 0;
     if (unstyled) {
@@ -115,8 +117,6 @@ export const horizontalScrollRule = defineRule({
       const style = $el.attr('style') ?? '';
       const className = $el.attr('class') ?? '';
       if (property(style, 'max-width') || CAPPED.test(className) || isClippedAway(style)) return;
-      if (!unstyled && MEDIA_BOX.test(className)) return;
-
       const inline = /^(\d+(?:\.\d+)?)px\b/.exec(property(style, 'width') ?? property(style, 'min-width') ?? '');
       const attribute = /^\s*(\d+)\s*(?:px)?\s*$/i.exec(property(style, 'width') ? '' : ($el.attr('width') ?? ''));
       const takesWidth = isMedia || tag === 'table' || tag === 'td' || tag === 'th';
@@ -136,6 +136,10 @@ export const horizontalScrollRule = defineRule({
         );
       });
       if (held) return;
+      if (!unstyled && MEDIA_BOX.test(className)) {
+        mediaBoxes.push(width);
+        return;
+      }
 
       const id = $el.attr('id');
       const [firstClass] = className.trim().split(/\s+/);
@@ -146,10 +150,14 @@ export const horizontalScrollRule = defineRule({
     });
 
     if (issues.length === 0) {
+      const found =
+        mediaBoxes.length > 0
+          ? `${counted(mediaBoxes.length, 'box', 'boxes')} WordPress puts around a picture or a video ${agree(mediaBoxes.length, 'is', 'are')} written up to ${Math.max(...mediaBoxes)}px wide. Most themes cap them at the width of the screen; whether this one does`
+          : 'No visible element in the HTML is fixed wider than a phone screen, but whether the page scrolls sideways';
       return notMeasured(
         'mobile-horizontal-scroll',
-        'No visible element in the HTML is fixed wider than a phone screen, but whether the page scrolls sideways is known only once a phone lays it out: audit the page by itself with --mobile, or crawl with --render --phone-layout',
-        { totalIssues: 0 },
+        `${found} is known only once a phone lays it out: audit the page by itself with --mobile, or crawl with --render --phone-layout`,
+        { totalIssues: 0, ...(mediaBoxes.length > 0 && { mediaBoxes: mediaBoxes.length, widestMediaBoxPx: Math.max(...mediaBoxes) }) },
         'needs-render'
       );
     }

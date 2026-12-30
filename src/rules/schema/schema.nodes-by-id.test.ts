@@ -113,3 +113,14 @@ describe('schema-organization', () => {
     expect((await run('schema-organization', parts)).message).toBe('Organization missing: name');
   });
 });
+
+describe('schema-present', () => {
+  it('names RDFa of another vocabulary for what it is', async () => {
+    const other = await run('schema-present', '<img typeof="foaf:Image"><div typeof="sioc:Item foaf:Document"></div>');
+    expect(other.status).toBe('warn');
+    expect(other.message).toContain('another vocabulary than schema.org (foaf:Image, sioc:Item foaf:Document)');
+    for (const html of ['<div typeof="schema:Product"></div>', '<div vocab="https://schema.org/" typeof="Product"></div>', '<img typeof="foaf:Image"><div itemscope></div>']) {
+      expect((await run('schema-present', html)).message).toContain('consider using JSON-LD');
+    }
+  });
+});

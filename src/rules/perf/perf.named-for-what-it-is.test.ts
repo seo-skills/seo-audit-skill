@@ -8,6 +8,7 @@ import { duplicateJsRule } from './duplicate-js.js';
 import { imageEncodingRule } from './image-encoding.js';
 import { pageWeightRule } from './page-weight.js';
 import { privateStaticCacheRule } from './private-static-cache.js';
+import { unusedCssRule } from './unused-code.js';
 import { videoForAnimationsRule } from './video-for-animations.js';
 
 const PAGE = 'https://shop.test/';
@@ -85,5 +86,14 @@ describe('perf-page-weight', () => {
   it('fits its advice to what weighs', () => {
     expect(judge(`<p>${noise(200_000)}</p>`)).toContain('split the page');
     expect(judge(`<p>Text</p><script>var a="${noise(200_000)}"</script>`)).toContain('externalizing inline resources');
+  });
+});
+
+describe('perf-unused-css', () => {
+  it('gives the share that was measured', () => {
+    const css = [{ url: 'https://shop.test/a.css', totalBytes: 155_167, unusedBytes: 73_946 }];
+    const { status, message } = run(unusedCssRule, '', { coverage: { js: [], css } as unknown as AuditContext['coverage'] });
+    expect(status).toBe('warn');
+    expect(message).toBe('72 KiB unused during load in 1 CSS file, 48% of it (uncompressed)');
   });
 });

@@ -56,9 +56,11 @@ function judge(id: string, kind: 'js' | 'css', context: AuditContext): RuleResul
     return fail(id, kind === 'js' ? `${kib(total)} of JavaScript (uncompressed) loaded but never run during page load` : `${kib(total)} of CSS (uncompressed) loaded that no element used during page load`, { ...details, recommendation: fix });
   }
   if (wasteful.length > 0) {
-    return warn(id, `${counted(wasteful.length, `${label} file`)} ${agree(wasteful.length, 'is', 'are')} mostly unused during load (${kib(total)} uncompressed in total)`, { ...details, recommendation: fix });
+    const unused = wasteful.reduce((sum, r) => sum + r.unusedBytes, 0);
+    const share = Math.round((unused / Math.max(1, wasteful.reduce((sum, r) => sum + r.totalBytes, 0))) * 100);
+    return warn(id, `${kib(unused)} unused during load in ${counted(wasteful.length, `${label} file`)}, ${share}% of ${agree(wasteful.length, 'it', 'them')} (uncompressed)`, { ...details, recommendation: fix });
   }
-  return pass(id, `${label} loaded is mostly used (${kib(total)} unused)`, details);
+  return pass(id, `No ${label} file has ${kib(WARN_RESOURCE_BYTES)} or more unused during load (${kib(total)} in total)`, details);
 }
 
 /**

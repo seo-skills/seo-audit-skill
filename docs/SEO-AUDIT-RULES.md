@@ -387,7 +387,7 @@ Core Web Vitals measurements and static performance optimization hints.
 
 #### perf-page-weight
 - **Thresholds:** the HTML document alone, compressed: over 100KB warns, over 300KB fails. The size is what the render received; without a render, the `Content-Length` of a compressed response; and for a response that gives none, the HTML compressed by the audit: with Brotli when the response came as `br`, else with gzip. The message says which, and `transferMethod` in the details. The uncompressed size is reported and not judged: `htmlval-size-limit` holds it to what Googlebot reads, and `perf-dom-size` judges how much there is to parse. A server that sends the HTML uncompressed is `perf-text-compression`'s finding. Images, scripts and stylesheets are counted in the details but not weighed.
-- **Fix:** Move inline scripts, styles and embedded data out of the HTML, or split very long pages
+- **Fix:** Move inline scripts, styles and embedded data out of the HTML, or split very long pages. The message picks by what the page holds: under 20% inline scripts and styles (`inlineBytes`), it says to split
 
 #### perf-video-for-animations
 - **What it checks:** GIF images referenced by `<img>`, `<source type="image/gif">` or an inline `style`. A GIF behind an image service (`/_next/image?url=…`) counts too; such a service may convert a still one, so the message calls it likely animated, not certainly. An address that asks for another format (`fm=jpg`, `format=baseline-jpeg`, `fm=mp4`), a blurred stand-in (`/m/10x10`) and a spacer of 2 px or less on a side are no GIF to replace. Any GIF warns; the rule cannot tell whether it is animated. A file named in several places of the page counts once, and `gifPlaces` gives the places.

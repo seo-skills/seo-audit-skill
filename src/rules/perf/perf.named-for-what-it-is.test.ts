@@ -6,6 +6,7 @@ import { document } from '../images/test-page.js';
 import { domSizeRule } from './dom-size.js';
 import { duplicateJsRule } from './duplicate-js.js';
 import { imageEncodingRule } from './image-encoding.js';
+import { pageWeightRule } from './page-weight.js';
 import { privateStaticCacheRule } from './private-static-cache.js';
 import { videoForAnimationsRule } from './video-for-animations.js';
 
@@ -73,5 +74,16 @@ describe('perf-private-static-cache', () => {
   it('keeps files with a name, other paths and a tag at the root', () => {
     expect(judge('', 'https://shop.test/metrics/?id=GTM-AB12', 'https://shop.test/metrics/app.js', 'https://shop.test/chunk/a1')).toBe(2);
     expect(judge('', 'https://shop.test/gtm?id=GTM-AB12', 'https://shop.test/chunk/a1')).toBe(1);
+  });
+});
+
+describe('perf-page-weight', () => {
+  // Text that does not compress, so that the page is over the limit
+  const noise = (bytes: number) => Array.from({ length: bytes }, (_, i) => String.fromCharCode(97 + ((i * i * 7919 + (i >> 3) * 104729) % 1009) % 26)).join('');
+  const judge = (html: string) => run(pageWeightRule, html, { headers: { 'content-encoding': 'br', 'content-length': '150000' } }).message;
+
+  it('fits its advice to what weighs', () => {
+    expect(judge(`<p>${noise(200_000)}</p>`)).toContain('split the page');
+    expect(judge(`<p>Text</p><script>var a="${noise(200_000)}"</script>`)).toContain('externalizing inline resources');
   });
 });

@@ -14,6 +14,7 @@
  */
 import type { CheerioAPI } from 'cheerio';
 import { isTag, type Element } from 'domhandler';
+import { statedSlot } from '../../crawler/image-candidates.js';
 import { ALWAYS, both, classDeclarations, frameworkNames, frameworksOf, type Property, type When } from './class-names.js';
 
 /**
@@ -487,8 +488,24 @@ export function placeOf($: CheerioAPI, el: Element, style: string | undefined, a
 /** On whose class names `class` rests: "Tailwind CSS", or the site's own where it uses no framework */
 export const classNamesOf = ($: CheerioAPI): string => frameworkNames(frameworksOf($)) || 'the site';
 
+/**
+ * An image's size attributes as it is drawn on a screen. Shopify and others
+ * write the file's own pixels there (`width="2000"`) beside the slot it is
+ * shown in (`sizes="267px"`): a narrower slot is the width, in proportion.
+ */
+function drawnAttribute(el: Element, view: View, attribute: Attribute): Attribute {
+  const width = parseFloat(attributeSize(attribute('width')) ?? '');
+  const slot = attribute('width')?.includes('%') ? null : statedSlot(el, { width: VIEWS[view], height: LAPTOP_HEIGHT });
+  if (slot === null || !(slot < width)) return attribute;
+  return (name) => {
+    const written = attribute(name);
+    return attributeSize(written)?.endsWith('px') ? String((parseFloat(written!) * slot) / width) : written;
+  };
+}
+
 /** About the size an image is drawn at on a screen, in CSS pixels; null for a side what is read does not say */
 export function drawnSize($: CheerioAPI, el: Element, view: View, attribute: Attribute = (name) => el.attribs[name]): { width: number | null; height: number | null } {
   const at = new At($, VIEWS[view], true);
-  return { width: at.size(el, 'width', attribute), height: at.size(el, 'height', attribute) };
+  const drawn = drawnAttribute(el, view, attribute);
+  return { width: at.size(el, 'width', drawn), height: at.size(el, 'height', drawn) };
 }

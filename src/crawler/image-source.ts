@@ -14,8 +14,8 @@ import { parseHtml } from '../pages/parse-html.js';
 const LAZY_SRC = ['data-src', 'data-lazy-src', 'data-original', 'data-original-src', 'data-lazy', 'data-ll-src'];
 export const LAZY_SRCSET = ['data-srcset', 'data-lazy-srcset', 'data-original-set', 'data-ll-srcset'];
 
-/** A file whose name says it only holds the place, "/img/blank.gif" */
-const PLACEHOLDER_FILE = /(?:^|\/)(?:blank|spacer|placeholder|transparent|pixel|1x1|lazy(?:[-_]?load(?:er|ing)?)?|loading|loader)(?:[-_.][\w-]*)?\.(?:gif|png|svg|jpe?g|webp)(?:[?#]|$)/i;
+/** A file whose name says it only holds the place, "/img/blank.gif", "/w-lazy-load-951.jpg" */
+const PLACEHOLDER_FILE = /(?:^|\/)(?:blank|spacer|placeholder|transparent|pixel|1x1|(?:[a-z]{1,2}-)?lazy(?:[-_]?load(?:er|ing)?)?|loading|loader|load(?=\.))(?:[-_.][\w-]*)?\.(?:gif|png|svg|jpe?g|webp)(?:[?#]|$)/i;
 
 /**
  * An address that asks for a copy too small or too blurred to be the picture:
@@ -178,7 +178,7 @@ export function imageAttribute(el: Element, { tag }: ImageSource, name: string):
 /** The file an `<img>` shows, or null when it is drawn inline or names none */
 export function imageSource($: CheerioAPI, el: Element): ImageSource | null {
   const src = written(el.attribs['src']);
-  if (src && !PLACEHOLDER_FILE.test(src)) return { url: src, lazy: false, tag: el };
+  if (src && !PLACEHOLDER_FILE.test(src) && !TINY_COPY.test(src)) return { url: src, lazy: false, tag: el };
 
   const own = lazySource(el);
   if (own) return { url: own, lazy: true, tag: el };

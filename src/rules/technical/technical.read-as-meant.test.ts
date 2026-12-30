@@ -123,6 +123,12 @@ describe('technical-sitemap-valid', () => {
     expect((await text('https://example.com/\nOur pages\n')).status).toBe('fail');
     expect((await text('https://example.com/\n/a\n')).status).toBe('fail');
   });
+
+  it('does not judge a feed by the rules of a sitemap', async () => {
+    const feed = await text('<?xml version="1.0"?><rss version="2.0"><channel><item><link>https://example.com/a</link></item></channel></rss>');
+    expect(feed).toMatchObject({ status: 'not-measured', reason: 'not-applicable', details: { isFeed: true } });
+    expect((await text('<?xml version="1.0"?><items><item>https://example.com/a</item></items>')).status).toBe('fail');
+  });
 });
 
 describe('technical-www-redirect', () => {

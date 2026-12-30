@@ -79,3 +79,17 @@ describe('images-dimensions: a place held by the parent\'s padding', () => {
     expect((await result('images-dimensions', '<img width="400" src="/a.jpg" alt="A">')).message).toContain('missing a height (');
   });
 });
+
+describe('images-filename-quality', () => {
+  it.each([
+    ['a number with the size a CMS made', '/media/14923_mini.jpg', 'warn'],
+    ['a name with the size a CMS made', '/media/blue-boat_mini.jpg', 'pass'],
+  ])('%s', async (_, src, expected) => {
+    expect(await status('images-filename-quality', `<img src="${src}" alt="A">`)).toBe(expected);
+  });
+
+  it('reads a second slash after the options of an image service as one', async () => {
+    const { message } = await result('images-filename-quality', '<img src="/cdn-cgi/image/width=80//images/blue-boat.png" alt="A">');
+    expect(message).not.toContain('another domain');
+  });
+});

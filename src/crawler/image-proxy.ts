@@ -39,7 +39,8 @@ function inner(url: URL): string | null {
   // "/image/https%3A%2F%2Fhost%2Fa.png" (Notion), "/cdn-cgi/image/width=80/https://host/a.png" (Cloudflare)
   const embedded = /\/(https?:\/\/?[^/].*)$/i.exec(decoded(url.pathname));
   if (embedded) return embedded[1]!;
-  return /\/cdn-cgi\/image\/[^/]*=[^/]*(\/.+)$/.exec(url.pathname)?.[1] ?? null;
+  // "…/image/width=80//images/a.png": a second slash before a folder; only a name with a dot is a host
+  return /\/cdn-cgi\/image\/[^/]*=[^/]*(\/.+)$/.exec(url.pathname)?.[1]?.replace(/^\/{2,}(?![^/]*\.[^/]*\/)/, '/') ?? null;
 }
 
 /** The address of the file a service resizes or converts; the address itself when no service is in between */

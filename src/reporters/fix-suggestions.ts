@@ -159,7 +159,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
 
   // ============ Technical SEO (17 rules) ============
   'technical-robots-txt-exists': 'Serve a plain-text robots.txt at the site root with User-agent and sitemap directives',
-  'technical-robots-txt-valid': 'Fix syntax errors in robots.txt; use standard directives only',
+  'technical-robots-txt-valid': 'Correct the lines the finding names in robots.txt; put a User-agent line above Allow and Disallow rules',
   'technical-sitemap-exists': 'Create an XML sitemap and name it in robots.txt',
   'technical-sitemap-valid': 'Fix sitemap XML errors; ensure all URLs are accessible',
   'technical-url-structure': 'Use short, descriptive URLs with hyphens between words, without underscores or special characters',
@@ -175,7 +175,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'technical-consent-mode': 'Call gtag consent default with ad_storage, ad_user_data, and ad_personalization before the Google tag',
   'technical-duplicate-gtm': 'Verify all GTM containers are intentional; consolidate into a single container where possible',
   'technical-empty-html': 'Investigate why the server returns no HTML content; restore it or serve a 404/410 if it should not exist',
-  'technical-form-get-method': 'Switch forms to method="post", or block GET form action URLs via robots.txt if they are intentional',
+  'technical-form-get-method': 'Set method="post" on the form, so that it keeps the data out of the URL when its script does not run',
 
   // ============ Crawlability (35 rules) ============
   'crawl-schema-noindex-conflict': 'Remove noindex to allow rich results, or remove schema markup if page should stay hidden',

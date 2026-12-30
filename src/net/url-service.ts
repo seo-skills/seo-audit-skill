@@ -77,7 +77,7 @@ export const MEMO_BODY_BYTES = 64 * 1024 * 1024;
 const BROWSER_ACCEPT = 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8';
 
 /** Headers kept on a `UrlInfo` */
-const KEPT_HEADERS = ['x-robots-tag', 'link', 'content-type', 'content-length', 'content-range', 'location'];
+const KEPT_HEADERS = ['x-robots-tag', 'link', 'content-type', 'content-length', 'content-range', 'location', 'cf-mitigated', 'x-amzn-waf-action'];
 
 /** The statuses `fetch` follows */
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);

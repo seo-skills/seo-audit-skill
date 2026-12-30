@@ -305,7 +305,7 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix FCP:** Reduce render-blocking resources, inline critical CSS
 
 #### perf-dom-size
-- **Thresholds:** more than 800 nodes warns, more than 1,500 fails; nesting deeper than 32 warns, deeper than 48 fails; an element with more than 60 children warns. Without a render, HTML that is only a shell scripts fill (as `js-ssr-check` reads it, and with no image) is not measured, reason `needs-render`, unless it is over a limit as it is
+- **Thresholds:** more than 800 nodes warns, more than 1,500 fails; nesting deeper than 32 warns, deeper than 48 fails; an element with more than 60 children warns, unless it is a closed drop-down or its own markup hides it (`hidden`, `display:none`). Without a render, HTML that is only a shell scripts fill (as `js-ssr-check` reads it, and with no image) is not measured, reason `needs-render`, unless it is over a limit as it is
 - **Fix:** Remove unused elements, use virtualization for long lists
 
 #### perf-css-file-size / perf-inline-css-size / perf-js-file-size

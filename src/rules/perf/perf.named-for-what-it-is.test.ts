@@ -38,3 +38,12 @@ describe('perf-duplicate-js', () => {
     expect(run(duplicateJsRule, html).status).toBe(status);
   });
 });
+
+describe('perf-dom-size', () => {
+  const list = `<ul class="countries">${'<li>A</li>'.repeat(100)}</ul>`;
+  it('names no list the markup hides as the widest element', () => {
+    expect(run(domSizeRule, list).message).toContain('Max children: 100 in ul.countries');
+    expect(run(domSizeRule, `<div style="display:none">${list}</div>`).status).toBe('pass');
+    expect(run(domSizeRule, `<div hidden>${list}</div>`).details).toMatchObject({ maxChildren: 100, totalNodes: 102 });
+  });
+});

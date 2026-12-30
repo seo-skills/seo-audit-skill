@@ -149,3 +149,18 @@ describe('schema-entity-id', () => {
     expect(result.details?.recommendation).toContain('Give each BreadcrumbList one absolute @id');
   });
 });
+
+describe('schema-main-entity-page', () => {
+  const article = (address: string, ogUrl: string) => `<head><meta property="og:url" content="${ogUrl}"></head>${doc({ '@type': 'ProfilePage', mainEntityOfPage: address })}`;
+  const profile = 'https://example.com/profile/ada/';
+
+  it('takes og:url for the address of a page reached by a query', async () => {
+    expect((await run('schema-main-entity-page', article(profile, profile), 'https://example.com/?profile=ada')).status).toBe('pass');
+  });
+
+  it('still reports a template that names another page in both, and calls no address canonical that is none', async () => {
+    const result = await run('schema-main-entity-page', article(profile, profile), 'https://example.com/en/profile/ada/');
+    expect(result.status).toBe('warn');
+    expect(result.details?.recommendation).toContain('The page has no canonical');
+  });
+});

@@ -9,6 +9,7 @@ import {
   nonContentElements,
   stripUrls,
   tokenize,
+  writtenText,
   getWordFrequency,
   notEnglishBecause,
   readsAsEnglish,
@@ -140,8 +141,11 @@ function textAboutTheList($: CheerioAPI, cards: ReadonlySet<Element>): string {
     .filter((el) => (el.name === 'p' || !holdsBlocks.has(el)) && !besides.has(el) && !inCards.has(el) && inMainContent($, el))
     // Beside one linked heading stand the first lines of the page it leads to
     .filter((el) => linkedHeadingsBeside(el) !== 1)
-    .map((el) => $(el).text())
-    .filter((text) => tokenize(text).length >= TEXT_BLOCK_WORDS)
+    .map((el) => ({ el, text: writtenText($, el) }))
+    .filter(({ text }) => tokenize(text).length >= TEXT_BLOCK_WORDS)
+    // A picture with the names of the products on it, each a link
+    .filter(({ el, text }) => el.name === 'p' || tokenize($(el).find('a').toArray().map((link) => writtenText($, link)).join(' ')).length < tokenize(text).length / 2)
+    .map(({ text }) => text)
     .join('\n');
 }
 

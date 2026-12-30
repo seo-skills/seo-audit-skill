@@ -27,11 +27,30 @@ function pageCopy($: AuditContext['$']): string {
   return parts.join('');
 }
 
+/**
+ * Words of the filler itself. Its name alone is what an article about design, a
+ * work of art or a reader may be called, and stands for filler only as {@link namedAlone}.
+ */
 const PLACEHOLDER_PATTERNS = [
-  /lorem\s+ipsum/i,
+  /lorem\s+ipsum\s+(?:dolor\s+sit|is\s+(?:simply\s+)?(?:a\s+)?dummy\s+text)/i,
   /dolor\s+sit\s+amet/i,
   /consectetur\s+adipiscing/i,
 ];
+
+const NAME = /^\W*(lorem\s+ipsum(?:\s+dolor)?)\W*$/i;
+/** Elements with a text of their own: a title, a paragraph, a box. Part of a line (`<em>`) is not one */
+const OWN_TEXT = 'h1, h2, h3, h4, h5, h6, p, li, dt, dd, td, th, button, figcaption, blockquote, div, section, article';
+/** A reader signs comments with any name */
+const SIGNED = '[class*="comment" i], [id*="comment" i], [class*="author" i], [rel~="author"]';
+
+/** The name of the filler where it is all that a heading, a paragraph or a box says, and no link's words: a tag may be called so */
+function namedAlone($: AuditContext['$']): string | undefined {
+  for (const el of $(OWN_TEXT).toArray()) {
+    const name = NAME.exec($(el).text())?.[1];
+    if (name && $(el).closest([...NOT_COPY, 'a'].join(', ')).length === 0 && $(el).find('a').length === 0 && $(el).closest(SIGNED).length === 0) return name;
+  }
+  return undefined;
+}
 
 export const loremIpsumRule = defineRule({
   id: 'htmlval-lorem-ipsum',
@@ -53,10 +72,15 @@ export const loremIpsumRule = defineRule({
       }
     }
 
+    if (matched.length === 0 && /lorem\s+ipsum/i.test(bodyText)) {
+      const name = namedAlone($);
+      if (name) matched.push(name);
+    }
+
     if (matched.length > 0) {
       return fail(
         'htmlval-lorem-ipsum',
-        `Placeholder/dummy text detected: "${matched[0]}". Remove all placeholder text before publishing`,
+        `Placeholder/dummy text detected: "${matched[0]}". Replace it with the page's own words, unless the page shows it as an example`,
         { matchedPhrases: matched, count: matched.length }
       );
     }

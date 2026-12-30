@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { agree, counted } from '../count.js';
+import { inTemplate } from '../../crawler/image-source.js';
 import { headingText } from './utils/heading-text.js';
 
 const MAX_LENGTH = 70;
@@ -32,6 +33,8 @@ export const contentLengthRule = defineRule({
       const tagName = el.tagName?.toLowerCase() || '';
       const level = parseInt(tagName.replace('h', ''), 10);
       const text = headingText($, el);
+      // Not a heading of the page yet: a script copies it out, or writes its words where `{{ }}` stands
+      if (inTemplate(el) || /\{\{.*\}\}/.test(text)) return;
       const length = text.length;
 
       const info: HeadingLengthInfo = { level, text, length };

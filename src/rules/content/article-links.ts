@@ -1,7 +1,10 @@
 import { isArticlePage, isHomepageUrl } from './page-kind.js';
+import type { CheerioAPI } from 'cheerio';
+import type { AnyNode, Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
-import { extractMainContent, mainContentWithout, countWords, inMainContent, isLinkIndex } from './utils/text-extractor.js';
+import { extractMainContent, mainContentWithout, countWords, inMainContent, isLinkIndex, writtenText } from './utils/text-extractor.js';
+import { nodesAbove } from './utils/nesting.js';
 import { counted } from '../count.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
@@ -22,7 +25,22 @@ const MIN_WORDS_FOR_CHECK = 100; // Skip check for very short content
 /** A link that holds a heading, a picture or a box is the card of another page, not a link in the text */
 const CARD = 'h1, h2, h3, h4, h5, h6, img, picture, div, article';
 
+/** What readers wrote under the article */
+const COMMENTS = '.comment-list, .commentlist, .comments-area, #comments';
+
+/** A paragraph or list item of this many words is running text, a shorter one a label or a menu entry */
+const PROSE_WORDS = 15;
+
+/** The paragraphs and list items of the article's own text */
+function proseBlocks($: CheerioAPI): Element[] {
+  const holdsBlocks = nodesAbove($, 'p, li');
+  return ($('p, li').toArray() as Element[]).filter(
+    (el) => !holdsBlocks.has(el) && inMainContent($, el) && $(el).closest(`pre, ${COMMENTS}`).length === 0 && countWords(writtenText($, el)) >= PROSE_WORDS
+  );
+}
+
 interface ContentLink {
+  el: Element;
   isInternal: boolean;
   isCard: boolean;
 }
@@ -33,13 +51,13 @@ function contentLinks({ $, isInternalHost }: AuditContext, pageUrl: string, base
   const found: ContentLink[] = [];
   $('body a[href]').each((_, el) => {
     const href = ($(el).attr('href') ?? '').trim();
-    if (href.startsWith('#') || !inMainContent($, el) || $(el).closest('pre').length > 0) return;
+    if (href.startsWith('#') || !inMainContent($, el) || $(el).closest(`pre, ${COMMENTS}`).length > 0) return;
     // The header of an article holds its share buttons and its category beside the first lines
     if ($(el).closest('header').length > 0 && $(el).closest('p').length === 0) return;
     try {
       const target = new URL(href, baseUrl);
       if (target.protocol !== 'http:' && target.protocol !== 'https:') return;
-      found.push({ isInternal: target.host === host || isInternalHost?.(target.host) === true, isCard: $(el).find(CARD).length > 0 });
+      found.push({ el, isInternal: target.host === host || isInternalHost?.(target.host) === true, isCard: $(el).find(CARD).length > 0 });
     } catch {
       // Malformed href: not a link a reader can follow
     }
@@ -59,11 +77,12 @@ export const articleLinksRule = defineRule({
 
     // Extract main content and count words
     const wordCount = countWords(extractMainContent($));
+    const commentWords = $(COMMENTS).length > 0 ? wordCount - countWords(mainContentWithout($, COMMENTS)) : 0;
     // Code and program output in a <pre> is no place for a link, so its words
     // do not ask for one: a log of 115,000 words made an article with 19 links
-    // look like one with none
-    const proseWords = $('pre').length > 0 ? countWords(mainContentWithout($, 'pre')) : wordCount;
-    const codeWords = wordCount - proseWords;
+    // look like one with none. The article's writer did not write its comments
+    const proseWords = $('pre').length > 0 || commentWords > 0 ? countWords(mainContentWithout($, `pre, ${COMMENTS}`)) : wordCount;
+    const codeWords = wordCount - commentWords - proseWords;
 
     // Skip check for very short content
     if (proseWords < MIN_WORDS_FOR_CHECK) {
@@ -73,6 +92,7 @@ export const articleLinksRule = defineRule({
         {
           wordCount,
           ...(codeWords > 0 && { codeWords }),
+          ...(commentWords > 0 && { commentWords }),
           linkCount: contentLinks(context, finalUrlOf(context), baseUrlOf(context)).length,
           skipped: true,
           reason: `Minimum ${MIN_WORDS_FOR_CHECK} words required for meaningful link density analysis`,
@@ -99,6 +119,7 @@ export const articleLinksRule = defineRule({
     const details = {
       wordCount,
       ...(codeWords > 0 && { codeWords }),
+      ...(commentWords > 0 && { commentWords }),
       totalLinks,
       internalLinks,
       externalLinks,
@@ -113,7 +134,7 @@ export const articleLinksRule = defineRule({
     // Every page's density is recorded; only an article's is judged
     // An SEO plugin marks a homepage and an index of guides Article too
     const pageUrl = finalUrlOf(context);
-    if (!isArticlePage($, pageUrl) || isHomepageUrl(pageUrl) || isLinkIndex($)) {
+    if (!isArticlePage($, pageUrl) || isHomepageUrl(pageUrl, $) || isLinkIndex($)) {
       return pass('content-article-links', 'Nothing marks this page as an article, so its link density is not judged', { ...details, isArticle: false });
     }
 
@@ -137,11 +158,29 @@ export const articleLinksRule = defineRule({
 
     // Too many links
     if (textLinksPer100Words > MAX_LINKS_PER_100_WORDS) {
+      // Share buttons, tags and a menu built of plain boxes are no links of the
+      // text: its paragraphs decide, where the page has enough of them to tell
+      const blocks = proseBlocks($);
+      const paragraphWords = blocks.reduce((total, el) => total + countWords(writtenText($, el)), 0);
+      const within = new Set<AnyNode>(blocks);
+      const paragraphLinks = links.filter((l) => !l.isCard && [l.el, ...$(l.el).parents().toArray()].some((box) => within.has(box))).length;
+      const measured = paragraphWords >= MIN_WORDS_FOR_CHECK;
+      const density = parseFloat((measured ? (paragraphLinks / paragraphWords) * 100 : textLinksPer100Words).toFixed(2));
+      const inParagraphs = measured && { paragraphWords, paragraphLinks };
+      if (density <= MAX_LINKS_PER_100_WORDS) {
+        return pass(
+          'content-article-links',
+          `Link density in the paragraphs is appropriate: ${density} links per 100 words, beside ${counted(totalLinks - paragraphLinks, 'link')} around them`,
+          { ...details, ...inParagraphs }
+        );
+      }
+
       return warn(
         'content-article-links',
-        `Link density too high: ${parseFloat(textLinksPer100Words.toFixed(2))} links per 100 words (maximum ${MAX_LINKS_PER_100_WORDS})`,
+        `Link density too high: ${density} links per 100 words${measured ? ' in the paragraphs' : ''} (maximum ${MAX_LINKS_PER_100_WORDS})`,
         {
           ...details,
+          ...inParagraphs,
           impact:
             'Excessive linking can appear spammy and dilute page authority',
           recommendation:

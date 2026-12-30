@@ -1114,7 +1114,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 | `content-word-count` | Word Count | 4 | warn/fail | Checks content length for thin content |
 | `content-reading-level` | Reading Level | 3 | warn | Analyzes readability using Flesch-Kincaid; reads sentences only, and is not measured on lists of pages, labels and tables |
 | `content-keyword-stuffing` | Keyword Stuffing | 5 | warn | Detects excessive keyword repetition |
-| `content-article-links` | Article Link Density | 4 | warn | Checks an article's link-to-content ratio; code and program output in a `<pre>` is not counted as text; other pages only record it |
+| `content-article-links` | Article Link Density | 4 | warn | Checks an article's link-to-content ratio; code and program output in a `<pre>` and readers' comments are not counted as text, and too many links are looked for in its paragraphs; other pages only record it |
 | `content-broken-html` | Broken HTML | 4 | warn/fail | Block elements inside inline ones, images with no source (one a script binds, such as `:src` or `ng-src`, has one), and elements HTML removed |
 | `content-meta-in-body` | Meta Tags in Body | 8 | warn/fail | `<meta>`, `<title>` and icon links written in `<body>`; warns when every one repeats what `<head>` already has; share tags and canonicals are left to the rules that score them |
 | `content-mime-type` | MIME Type Validation | 5 | warn/fail | Validates Content-Type header |
@@ -1140,7 +1140,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 | `content-title-pattern` | Title Template | 3 | warn | The title keeps the suffix most of the site uses (requires --crawl) |
 
 #### content-word-count
-- **Pass:** >= 300 words. **Warn:** 100-299 (thin). **Fail:** < 100 (extremely thin). A visitor's own page (basket, sign-in, lost password, favourites) with less than 300 is not measured, and neither is the empty shell of an application that was not rendered. A menu of all pages inside `<main>`, before the title, and the content of a `<template>` are not counted. Words of scripts without spaces, such as Chinese, are found by the segmenter of the runtime.
+- **Pass:** >= 300 words. **Warn:** 100-299 (thin). **Fail:** < 100 (extremely thin). A visitor's own page (basket, sign-in, lost password, favourites) with less than 300 is not measured, and neither is the empty shell of an application that was not rendered. A menu of all pages inside `<main>`, before the title, and the content of a `<template>` are not counted. Text a framework streams in after the frame of the page is counted where its script puts it. Words of scripts without spaces, such as Chinese, are found by the segmenter of the runtime.
 - **Fix:** Expand content to 300+ words; 500+ for standard pages, 1000+ for articles.
 
 #### content-reading-level
@@ -1159,24 +1159,25 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Use proper heading sequence without skipping levels.
 
 #### content-heading-length
-- **Too long:** over 70 characters warns. Parts marked `aria-hidden`, such as the "#" of an anchor link, and the line breaks of the source are not counted. There is no minimum: "FAQ" is a complete heading.
+- **Too long:** over 70 characters warns. Parts marked `aria-hidden`, such as the "#" of an anchor link, the style sheet of an icon and the line breaks of the source are not counted. A heading in a `<template>`, or one that holds `{{ }}`, is not measured. There is no minimum: "FAQ" is a complete heading.
 
 #### content-heading-unique
-- **Not counted twice:** a block written once for narrow screens and once for wide ones, by class names (`hidden md:block`) or by media queries in the page's own `<style>`; a heading hidden from the screen (`sr-only`) whose whole text is `aria-hidden`.
+- **Not counted twice:** a heading in a `<template>`; a block written once for narrow screens and once for wide ones, by class names (`hidden md:block`, `elementor-hidden-mobile`) or by media queries in the page's own `<style>`; a heading hidden from the screen (`sr-only`) whose whole text is `aria-hidden`.
 - **Fix:** Write unique headings for each section. Duplicate headings confuse content structure.
 
 #### content-text-html-ratio
 - **Fix:** Increase visible text content relative to HTML markup. Remove unnecessary code.
 
 #### content-title-same-as-h1
-- **Fix:** Differentiate the title tag and H1. Title for SERPs, H1 for on-page context.
+- **Fix:** Differentiate the title tag and H1. Title for SERPs, H1 for on-page context. Where the first H1 is a logo and another names the subject, add the subject to the title.
 
 #### content-title-pixel-width / content-description-pixel-width
 - **Thresholds:** a description over 920px of 14px Arial warns and over 990px fails. Google publishes no limit.
+- **Not judged:** the title of a `noindex` page, which no search result shows.
 - **Fix:** Keep title under ~580px and description under ~920px to avoid SERP truncation.
 
 #### content-duplicate-exact / content-duplicate-near
-- **What they check:** Each page a search engine would index against every other. A URL that only redirects is not compared (`Not compared: redirects to …`), so a page is not a duplicate because an old address leads to it. When the crawl met a page only through URLs that redirect to it, one of them stands for the page. Where a page holds code samples (`<pre>`), near-duplicates have to be alike without them too. Pages linked with hreflang are compared as well: the same text in both means one was not translated. Near-duplicates are compared by the first 500 words of the main content; on a longer page the message says so (`comparedWords`).
+- **What they check:** Each page a search engine would index against every other. A URL that only redirects is not compared (`Not compared: redirects to …`), so a page is not a duplicate because an old address leads to it. When the crawl met a page only through URLs that redirect to it, one of them stands for the page. A page whose HTML holds no text but its menu and footer is not compared with pages of other titles (`Not compared: …`). Where a page holds code samples (`<pre>`), near-duplicates have to be alike without them too. Pages linked with hreflang are compared as well: the same text in both means one was not translated. Near-duplicates are compared by the first 500 words of the main content; on a longer page the message says so (`comparedWords`).
 - **Fix:** Consolidate duplicate pages with canonical tags or 301 redirects. Rewrite near-duplicate content.
 
 #### content-broken-html
@@ -1184,7 +1185,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Use an HTML validator, and start with the nesting errors.
 
 #### content-meta-in-body
-- **What it checks:** `<meta>` and icon links written in `<body>`; a `<title>` there is `htmlval-title-outside-head`'s finding. Microdata `<meta itemprop>` and RDFa `<meta property>` inside a `typeof` or `vocab` element are structured data and pass. Position is read from the source: tags written in `<head>` after an element that closes it early are noted in `details.afterHeadBreak` and left to `htmlval-invalid-head`. A canonical in `<body>` is `core-canonical-outside-head`'s finding, and an `og:*` or `twitter:*` tag in `<body>` is missing for the share-preview rules (`social-tags-in-body` names it), so neither is counted here.
+- **What it checks:** `<meta>` and icon links written in `<body>`; a `<title>` there is `htmlval-title-outside-head`'s finding. Microdata `<meta itemprop>` and RDFa `<meta property>` inside a `typeof` or `vocab` element are structured data and pass. Position is read from the source: tags written in `<head>` after an element that closes it early are noted in `details.afterHeadBreak` and left to `htmlval-invalid-head`. `initial-scale=1` and `initial-scale=1.0` are one value. A canonical in `<body>` is `core-canonical-outside-head`'s finding, and an `og:*` or `twitter:*` tag in `<body>` is missing for the share-preview rules (`social-tags-in-body` names it), so neither is counted here.
 - **Fix:** Move document `<meta>` and `<title>` tags to `<head>`.
 
 #### content-mime-type
@@ -1198,35 +1199,37 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Write a distinct meta description that expands on the title and encourages clicks from search results
 
 #### content-duplicate-h1
-- **What it checks:** This page's H1 is the exact same text as the H1 of at least one other crawled page. Identical H1s suggest templated or duplicated content. Requires `--crawl`. A missing or empty H1 reports not measured, because the heading rules cover that case. An H1 of invisible characters is an empty one. Pages that name each other in hreflang may share an H1, and two pages in different languages one that is only the site's name
-- **Fix:** Give each page a distinct H1 that describes its specific content
+- **What it checks:** This page's H1 is the exact same text as the H1 of at least one other crawled page. Identical H1s suggest templated or duplicated content. Requires `--crawl`. A missing or empty H1 reports not measured, because the heading rules cover that case. An H1 of invisible characters is an empty one. Pages that name each other in hreflang may share an H1, and two pages in different languages one that is only the site's name. Only the first H1 is compared; the message says so where the page has another, `otherH1`
+- **Fix:** Give each page a distinct H1 that describes its specific content. Where the addresses show one page, redirect or name a canonical instead
 
 #### content-mojibake
-- **Fail:** Visible text contains a UTF-8 sequence decoded as Latin-1 or Windows-1252, such as a curly apostrophe shown as `â€™`.
-- **Fix:** Re-save the source as UTF-8 and serve `charset=utf-8`.
+- **Fail:** Visible text contains a UTF-8 sequence decoded as Latin-1 or Windows-1252, such as a curly apostrophe shown as `â€™`, or the replacement character `U+FFFD`. That character alone beside words about it (`U+FFFD`, "replacement character") is shown on purpose. `samples` start near the corrupted spot.
+- **Fix:** Re-save the source as UTF-8 and serve `charset=utf-8`. Where the sign stands before "...", the text was cut inside a letter: count characters, not bytes.
 
 #### content-unrendered-markup
-- **Warn:** Literal Markdown (`**bold**`, `[label](url)`) outside `code` and `pre`. Blanks to fill in (`___`) and masked names (`A***`) are not Markdown. On a page that names Markdown, marks after "for example" or the like are an example.
+- **Warn:** Literal Markdown (`**bold**`, `[label](url)`) outside `code` and `pre`. Blanks to fill in (`___`) and masked names (`A***`), footnote marks after a word (`19:15**`) and names in code (`__DIR__`, `file__a1B__.js`) are not Markdown. On a page that names Markdown, marks after "for example" or the like are an example.
 - **Fix:** Render the field to HTML before publishing.
 
 #### content-placeholder-text
-- **Fail:** `{{ }}`, `{% %}`, `<% %>`, or `[object Object]` in visible text. **Warn:** `TODO:` or `FIXME:`. Syntax a page shows on purpose passes and is listed in `examples`: its paragraph names merge tags, variables or placeholders, or has "e.g." or "for example" before it, in English, Turkish, German, French, Spanish or Italian. On a documentation page (`docs.` hosts, `/docs/`, `/reference/`) so does a tag inside a full address, `https://example.com/{{app_id}}`.
+- **Fail:** `{{ }}`, `{% %}`, `<% %>`, or `[object Object]` in visible text. **Warn:** `TODO:` or `FIXME:`. Syntax a page shows on purpose passes and is listed in `examples`: its paragraph names merge tags, variables or placeholders, or has "e.g." or "for example" before it, in English, Turkish, German, French, Spanish or Italian; or the words before its list or quotation do; or it stands in a box named for code. Text under a condition of Vue, Alpine or Angular, or hidden inline, is not in view. On a documentation page (`docs.` hosts, `/docs/`, `/reference/`) so does a tag inside a full address, `https://example.com/{{app_id}}`.
 - **Fix:** Render the template and remove author notes. Lorem ipsum stays on `htmlval-lorem-ipsum`.
 
 #### content-stale-copyright
-- **Warn:** A copyright year in the footer (`<footer>`, `role=contentinfo` or a box named footer) is behind the current year. A range uses its end year. No footer copyright passes.
+- **Warn:** A copyright year in the footer (`<footer>`, `role=contentinfo` or a box named footer) is behind the current year. A range uses its end year, and one that ends in "present" or "today" (in seven languages) ends this year. No footer copyright passes.
 
 #### content-date-agreement
-- **Warn:** `datePublished`, a `<time datetime>`, and a `/20xx/` path disagree on the year. `dateModified` and a `<time>` marked as an update ("Updated May 25, 2022") are not compared, nor is a `<time>` that goes with a lower heading than the H1, such as the date of a related post. One source passes.
+- **Warn:** `datePublished`, a `<time datetime>`, and a `/20xx/` path disagree on the year. `dateModified` and a `<time>` marked as an update ("Updated May 25, 2022") are not compared, nor is a `<time>` that goes with a lower heading than the H1, such as the date of a related post, one in a box named `related`, or any on a list of pages without an H1. A `PublicationIssue` may come out in the year before the one in its address. One source passes.
 
 #### content-hidden-text
-- **Warn:** 80 or more characters hidden by an inline style (`display:none`, `visibility:hidden`, `font-size:0`, a large negative `text-indent`). Text inside a `font-size:0` box that sets a size of its own is in view, and `opacity:0` alone is not counted: it is how a fade-in starts. Navigation, dialogs, tab and accordion panels, text a control on the page opens or an inline script shows or fills by its `id`, text under an `x-show`, `v-show` or `ng-show` whose state another control names, boxes of one kind of which one is in view (a download for each system), the choices of a filter or a form, and `sr-only` classes are ignored. Stylesheet-only hiding is not visible to this rule.
+- **Warn:** 80 or more characters that an inline style hides (`display:none`, `visibility:hidden`, `font-size:0`, a large negative `text-indent`). Text inside a `font-size:0` box that sets a size of its own is in view, and `opacity:0` alone is not counted: it is how a fade-in starts. Navigation, dialogs, tab and accordion panels, text a control on the page opens or an inline script shows or fills by its `id`, text under an `x-show`, `v-show` or `ng-show` whose state another control names, boxes of one kind of which one is in view (a download for each system), the choices of a filter or a form, a list of links in the header or in a box named for a menu, JSON a script reads, code boxes, classes a `<noscript>` style shows, and `sr-only` classes are ignored. A custom property whose name ends in `display` hides nothing. The message counts every block; `samples` holds three. Stylesheet-only hiding is not visible to this rule, and neither is what a script file does.
+- **Fix:** Check that a visitor can open the text, and remove what nothing shows. A hidden block with `itemscope` holds the page's structured data: do not delete it before the data is elsewhere.
 
 #### content-thin-vs-site
-- **Warn:** The page has fewer than half the median word count of the crawled pages of the same kind (article, product, or other) on its host, this page included, each page counted once whatever URLs redirect to it. When the first folder of its address (`/help/`) has four or more pages of that kind there and a median under that of its host or of the whole crawl, that median is used. The homepage, pages that list other pages, contact, demo, sign-in (`/auth/` too), account, basket, lost-password and legal pages pass. An address under `/docs/` says nothing of a page's kind. Pages of kind other with no such section of their own are unlike each other: one is reported at a quarter of the median or less, and not measured between a quarter and half. With fewer than four pages of that kind on its host, or a median under 100 words, it passes. A single-page audit, or a crawl of fewer than four pages, is not measured.
+- **Warn:** The page has fewer than half the median word count of the crawled pages of the same kind (article, product, or other) on its host, this page included, each page counted once whatever URLs redirect to it. Lists longer than the pages do not raise the median: category and tag pages, search results, filters, the pages of a series, and pages with three or more pages under them are left out where that lowers it. When the first folder of its address (`/help/`) has four or more pages of that kind there and a median under that of its host or of the whole crawl, that median is used. The homepage, pages that list other pages, a section that goes on at `?page=2` (unless it states an article), contact, demo, `/404`, sign-in (`/auth/` too), account, basket, lost-password and legal pages pass. An address under `/docs/` says nothing of a page's kind. Pages of kind other with no such section of their own are unlike each other: one is reported at a quarter of the median or less, and not measured between a quarter and half. With fewer than four pages of that kind on its host, or a median under 100 words, it passes. A page whose canonical names another is not compared, unless the two differ in `www.` or `https:` alone and the other was not crawled. A single-page audit, or a crawl of fewer than four pages, is not measured.
+- **Fix:** Check that the page says what a visitor came for. The median is no target: Google has no preferred word count ([creating helpful content](https://developers.google.com/search/docs/fundamentals/creating-helpful-content)).
 
 #### content-title-pattern
-- **Warn:** The title does not end with the suffix used on at least 60% of crawled titles, each page counted once whatever URLs redirect to it. A title that is exactly the brand passes. Needs at least four pages.
+- **Warn:** The title does not end with the suffix used on at least 60% of the crawled titles of pages in the same language (`<html lang>`), each page counted once whatever URLs redirect to it. A suffix that only titles in one section have (`/podcast/`) is asked of that section alone. A title that is exactly the brand passes. Needs at least four pages in that language.
 
 ---
 
@@ -1921,7 +1924,7 @@ Validates HTML document structure, DOCTYPE, charset, and common markup issues.
 | `htmlval-noscript-in-head` | Noscript in Head | 5 | warn | Warns when a `<noscript>` in `<head>` contains elements other than `<link>`, `<style>` and `<meta>` |
 | `htmlval-multiple-heads` | Single Head Element | 10 | fail | Detects multiple `<head>` elements |
 | `htmlval-size-limit` | HTML Document Size | 8 | warn/fail | Warns over 1.5 MB of HTML and fails over 2 MB, where Googlebot stops reading |
-| `htmlval-lorem-ipsum` | No Placeholder Text | 5 | fail | Detects placeholder lorem ipsum text |
+| `htmlval-lorem-ipsum` | No Placeholder Text | 5 | fail | Placeholder text left in the page: the words of lorem ipsum, or a heading or box that says only its name |
 | `htmlval-multiple-titles` | Single Title Element | 12 | fail | Detects multiple `<title>` tags |
 | `htmlval-multiple-descriptions` | Single Meta Description | 10 | fail | Detects multiple meta description tags |
 | `htmlval-title-outside-head` | Title Element Inside Head | 12 | fail | Detects `<title>` elements placed outside of `<head>` |
@@ -1929,6 +1932,7 @@ Validates HTML document structure, DOCTYPE, charset, and common markup issues.
 | `htmlval-body-structure` | Document Structure | 5 (advisory) | fail | Raw source: a second `<body>`, a `<body>` before `<html>`, or content between `<html>` and `<head>` |
 
 #### htmlval-missing-doctype
+- **What it checks:** A DOCTYPE before anything but white space, a byte order mark and comments, which HTML allows there.
 - **Fix:** Add `<!DOCTYPE html>` as the first line of every HTML document.
 
 #### htmlval-missing-charset
@@ -1950,6 +1954,7 @@ Validates HTML document structure, DOCTYPE, charset, and common markup issues.
 - **Fix:** Reduce HTML size by removing inline data, externalizing scripts/styles, paginating content.
 
 #### htmlval-lorem-ipsum
+- **What it checks:** The words of the filler ("lorem ipsum dolor sit"), or a heading, paragraph or box that says only its name. A sentence about lorem ipsum, a link or tag called so, and a name under a comment pass.
 - **Fix:** Replace placeholder "Lorem ipsum" text with real content before publishing.
 
 #### htmlval-multiple-titles / htmlval-multiple-descriptions

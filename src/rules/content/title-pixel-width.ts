@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
+import { isNoindex } from '../../pages/indexability.js';
 import { estimatePixelWidth, TITLE_FONT_PX } from './utils/pixel-width.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
 import { visibleText } from '../a11y/visible-text.js';
@@ -53,6 +54,10 @@ export const titlePixelWidthRule = defineRule({
         warn: MAX_WARN_WIDTH,
       },
     };
+
+    if (isNoindex(context)) {
+      return notMeasured('content-title-pixel-width', 'Not judged: the page is noindex, so no search result shows its title', details, 'not-applicable');
+    }
 
     if (estimatedWidth > MAX_WARN_WIDTH) {
       return fail(

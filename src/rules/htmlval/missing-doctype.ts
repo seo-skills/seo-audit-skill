@@ -2,6 +2,20 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 
 /**
+ * Whether a DOCTYPE comes before anything but white space, a byte order mark
+ * and comments, which the HTML standard allows there ("Writing HTML documents")
+ */
+function startsWithDoctype(html: string): boolean {
+  let rest = html.trimStart();
+  while (rest.startsWith('<!--')) {
+    const end = rest.indexOf('-->', 4);
+    if (end === -1) return false;
+    rest = rest.slice(end + 3).trimStart();
+  }
+  return /^<!doctype\s/i.test(rest);
+}
+
+/**
  * Rule: Check that the HTML document begins with a DOCTYPE declaration
  *
  * A missing DOCTYPE causes browsers to render in quirks mode, which can
@@ -14,10 +28,7 @@ export const missingDoctypeRule = defineRule({
   category: 'htmlval',
   weight: 15,
   run: async (context: AuditContext) => {
-    const trimmed = context.html.trimStart();
-    const hasDoctypeRegex = /^<!doctype\s/i;
-
-    if (hasDoctypeRegex.test(trimmed)) {
+    if (startsWithDoctype(context.html)) {
       return pass(
         'htmlval-missing-doctype',
         'DOCTYPE declaration is present'

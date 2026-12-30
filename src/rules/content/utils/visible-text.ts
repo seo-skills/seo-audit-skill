@@ -1,14 +1,14 @@
 import type { CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
 import { oncePerDocument } from '../../../pages/page-document.js';
-import { CLOAK } from './text-extractor.js';
+import { UNDRAWN } from './text-extractor.js';
 
 /** Elements whose text is not page copy a visitor reads. */
 const SKIP = new Set(['script', 'style', 'noscript', 'textarea', 'svg', 'template', 'pre', 'code']);
 
 /**
  * Visible text nodes under body, skipping code, scripts, stylesheets, and the
- * `{{ }}` of a cloaked template: what its cloak hides until a script fills it.
+ * `{{ }}` of a template that is cloaked, hidden or under a condition until a script fills it.
  * Read once per document: three rules ask for it.
  *
  * @param $ - Parsed page
@@ -19,7 +19,7 @@ export const collectVisibleText = oncePerDocument(($: CheerioAPI): readonly stri
   const chunks: string[] = [];
   /** Elements in the skip list or inside one; a parent comes before its children */
   const skipped = new Set<AnyNode>();
-  const cloaked = new Set<AnyNode>($(CLOAK).get());
+  const cloaked = new Set<AnyNode>($(UNDRAWN).get());
   for (const el of [...$('body').get(), ...$('body *').get()] as Element[]) {
     if (SKIP.has(el.name) || (el.parent && skipped.has(el.parent))) {
       skipped.add(el);

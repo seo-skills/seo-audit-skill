@@ -3,7 +3,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import { counted } from '../count.js';
 import { FOR_SCREEN_READERS, headingLevel, readText } from '../a11y/visible-text.js';
-import { inMainContent } from './utils/text-extractor.js';
+import { inMainContent, writtenText } from './utils/text-extractor.js';
 import { forwardsTo } from './utils/unread-page.js';
 
 interface HeadingInfo {
@@ -13,6 +13,9 @@ interface HeadingInfo {
   /** In the page's own content, not in a menu or a sidebar, and met by someone */
   own: boolean;
 }
+
+/** A heading's words in a finding */
+const shortened = (text: string): string => text.substring(0, 50) + (text.length > 50 ? '...' : '');
 
 /**
  * Rule: Check heading hierarchy (h1 before h2 before h3, no skipped levels)
@@ -43,7 +46,7 @@ export const hierarchyRule = defineRule({
     (met.length > 0 ? met : all).each((index, el) => {
       const tagName = el.tagName?.toLowerCase() || '';
       const level = parseInt(tagName.replace('h', ''), 10);
-      const text = $(el).text().trim();
+      const text = writtenText($, el).replace(/\s+/g, ' ').trim();
       headings.push({ level, text, index, own: inMainContent($, el) && !isMetByNobody(el) });
     });
 
@@ -65,7 +68,7 @@ export const hierarchyRule = defineRule({
     const first = headings.find((h) => h.level === 1 || h.own) ?? headings[0];
     if (first.level !== 1) {
       issues.push(
-        `Document should start with an <h1>, but starts with <h${first.level}>`
+        `Document should start with an <h1>, but starts with <h${first.level}>${first.text ? ` "${shortened(first.text)}"` : ''}`
       );
     }
 
@@ -87,7 +90,7 @@ export const hierarchyRule = defineRule({
 
     const headingStructure = headings.map((h) => ({
       level: h.level,
-      text: h.text.substring(0, 50) + (h.text.length > 50 ? '...' : ''),
+      text: shortened(h.text),
     }));
 
     if (issues.length > 0) {

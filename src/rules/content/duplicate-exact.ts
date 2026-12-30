@@ -1,4 +1,7 @@
 import type { AuditContext, RuleOptionValues } from '../../types.js';
+import type { CheerioAPI } from 'cheerio';
+import { countWords, extractMainContent } from './utils/text-extractor.js';
+import { LITTLE_TEXT, textIsInScript } from './utils/unread-page.js';
 import { defineRule, pass, fail, notMeasured, readRuleOptions } from '../define-rule.js';
 import {
   ELIGIBILITY_RULE_OPTIONS,
@@ -6,7 +9,19 @@ import {
   eligibilityFrom,
   listedUrls,
   pageEligibility,
+  textKey,
 } from '../../site/groups.js';
+
+/**
+ * Whether the served HTML holds none of what this page is about: no text but the
+ * menu and the footer, or a framework's data in place of it. Pages alike in the rest may
+ * still show different things.
+ */
+function holdsNoContent($: CheerioAPI): boolean {
+  if (textIsInScript($)) return true;
+  const words = countWords(extractMainContent($));
+  return words === 0 || (words < LITTLE_TEXT && $('script#__NEXT_DATA__').length > 0);
+}
 
 /**
  * Rule: Detect exact duplicate content across crawled pages
@@ -51,6 +66,19 @@ export const duplicateExactRule = defineRule({
     }
 
     if (others.length > 0) {
+      if (holdsNoContent(context.$)) {
+        const pages = context.site.pages;
+        const title = textKey(pages.get(context.site.normalize(url))?.title);
+        // One page under two addresses names itself the same on both
+        if (!others.some((other) => textKey(pages.get(other)?.title) === title)) {
+          return notMeasured(
+            'content-duplicate-exact',
+            `Not compared: the HTML holds none of this page's own text, and ${others.length === 1 ? 'the page' : 'the pages'} with the same menu and footer ${others.length === 1 ? 'has another title' : 'have other titles'}`,
+            { url, sameFrame: listedUrls(others).urls },
+            'not-compared'
+          );
+        }
+      }
       const listed = listedUrls(others);
       return fail(
         'content-duplicate-exact',

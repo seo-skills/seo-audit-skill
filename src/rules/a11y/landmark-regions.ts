@@ -1,4 +1,7 @@
 import type { AuditContext } from '../../types.js';
+import { inTemplate } from '../../crawler/image-source.js';
+import { withStreamedParts } from '../../pages/streamed.js';
+import { isInvisible, isOffPage } from './visible-text.js';
 import { countedUnder, defineRule, pass, warn } from '../define-rule.js';
 
 interface LandmarkInfo {
@@ -56,7 +59,7 @@ export const landmarkRegionsRule = defineRule({
   category: 'a11y',
   weight: 6,
   run: (context: AuditContext) => {
-    const { $ } = context;
+    const $ = withStreamedParts(context.$);
 
     const landmarks: Record<string, LandmarkInfo> = {};
     const missing: string[] = [];
@@ -64,7 +67,7 @@ export const landmarkRegionsRule = defineRule({
     let unlabelledNavs = 0;
 
     // Check for main landmark
-    const mainElements = $('main, [role="main"]');
+    const mainElements = $('main, [role="main"]').filter((_, el) => !inTemplate(el));
     if (mainElements.length === 0) {
       missing.push('main');
     } else {
@@ -81,9 +84,13 @@ export const landmarkRegionsRule = defineRule({
     } else {
       landmarks.navigation = { type: 'navigation', count: navElements.length };
       // Multiple navs are okay, but should have labels
-      if (navElements.length > 1) {
+      // Only the ones a screen reader lists: not hidden ones, and not `<nav role="dialog">`
+      const listed = navElements.filter(
+        (_, el) => ['', 'navigation'].includes(($(el).attr('role') ?? '').trim().toLowerCase()) && $(el).closest('[aria-hidden="true"]').length === 0 && !isOffPage($, el) && !isInvisible($, el)
+      );
+      if (listed.length > 1) {
         let labelled = 0;
-        navElements.each((_, el) => {
+        listed.each((_, el) => {
           const $el = $(el);
           if (
             $el.attr('aria-label') ||
@@ -93,10 +100,10 @@ export const landmarkRegionsRule = defineRule({
             labelled++;
           }
         });
-        unlabelledNavs = navElements.length - labelled;
+        unlabelledNavs = listed.length - labelled;
         if (unlabelledNavs > 0) {
           warnings.push(
-            `${navElements.length} nav landmarks found; ${unlabelledNavs} lack labels`
+            `${listed.length} nav landmarks found; ${unlabelledNavs} lack labels`
           );
         }
       }
@@ -118,7 +125,9 @@ export const landmarkRegionsRule = defineRule({
       if (inside.length === 0) continue;
       misplaced.push(`the <${tag}> is inside ${describe(inside)}, so it is not the page's own`);
       // The heading of the text is where it belongs: it is the site's bar that lacks an element
-      const isContent = inside.is('article') || $(`${tag}:not([role])`).first().find('h1').length > 0;
+      const first = $(`${tag}:not([role])`).first();
+      const headsSection = inside.is('section') && first.find('h2, h3').length > 0 && topBar($) !== '';
+      const isContent = inside.is('article') || first.find('h1').length > 0 || headsSection;
       if (!isContent) toMove.push(tag);
       else if (tag === 'header') contentHeader = true;
     }

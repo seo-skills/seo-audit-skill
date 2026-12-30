@@ -1,8 +1,8 @@
 import type { CheerioAPI } from 'cheerio';
-import type { AnyNode } from 'domhandler';
+import type { AnyNode, Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
-import { isOffPage } from './visible-text.js';
+import { isOffPage, quoted } from './visible-text.js';
 
 /** Explicit role → roles that must appear on an ancestor. */
 const REQUIRED_PARENT: Record<string, string[]> = {
@@ -45,6 +45,14 @@ function ancestorHasRole($: CheerioAPI, el: AnyNode, roles: string[]): boolean {
   return false;
 }
 
+/** The elements `aria-owns` puts under an element, wherever they stand in the page (WAI-ARIA 1.2) */
+const ownedBy = ($: CheerioAPI, el: AnyNode): AnyNode[] =>
+  ($(el).attr('aria-owns') ?? '').split(/\s+/).filter(Boolean).flatMap((id) => $(`[id="${quoted(id)}"]`).first().toArray());
+
+/** Whether an element with one of the roles owns this one, or something around it */
+const isOwned = ($: CheerioAPI, el: AnyNode, roles: string[]): boolean =>
+  $('[aria-owns]').toArray().some((owner) => roles.includes(effectiveRole($, owner)) && ownedBy($, owner).some((node) => node === el || $(node).find(el as Element).length > 0));
+
 /**
  * Rule: Required ARIA parent and child roles
  *
@@ -53,7 +61,8 @@ function ancestorHasRole($: CheerioAPI, el: AnyNode, roles: string[]): boolean {
  * tab, is reported. An element's own role counts on the other side, so
  * `<ul role="list"><li>` is complete. What the markup keeps off the page is
  * left out: the result list of a closed search `<dialog>` is filled once
- * someone types.
+ * someone types. So is what `aria-hidden` keeps from a screen reader; an
+ * element that `aria-owns` names counts as inside the one that names it.
  */
 export const ariaRequiredRule = defineRule({
   id: 'a11y-aria-required',
@@ -66,10 +75,10 @@ export const ariaRequiredRule = defineRule({
     const issues: string[] = [];
 
     $('[role]').each((_, el) => {
-      if (isOffPage($, el)) return;
+      if (isOffPage($, el) || $(el).closest('[aria-hidden="true"]').length > 0) return;
       const role = roleOf($, el);
       const parents = REQUIRED_PARENT[role];
-      if (parents && !ancestorHasRole($, el, parents)) {
+      if (parents && !ancestorHasRole($, el, parents) && !isOwned($, el, parents)) {
         issues.push(`${role} is outside ${parents.join(' or ')}`);
       }
       const child = REQUIRED_CHILD[role];
@@ -77,6 +86,7 @@ export const ariaRequiredRule = defineRule({
         const found = $(el)
           .find('*')
           .toArray()
+          .concat(ownedBy($, el).flatMap((node) => [node as Element, ...$(node).find('*').toArray()]))
           .some((node) => {
             const own = effectiveRole($, node);
             // A menu's items may be the checkbox and radio kinds too

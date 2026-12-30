@@ -1,13 +1,16 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { agree, counted } from '../count.js';
+import { inTemplate } from '../../crawler/image-source.js';
+import { withStreamedParts } from '../../pages/streamed.js';
 
 /**
  * Rule: Check that element IDs are unique
  *
  * `aria-labelledby`, `aria-describedby` and `<label for>` all resolve an ID to
  * the first match. A duplicate silently points every reference at one element
- * and leaves the others unnamed.
+ * and leaves the others unnamed. What a `<template>` holds is no part of the
+ * page, and a streamed part takes the place of the markup shown before it.
  */
 export const duplicateIdRule = defineRule({
   id: 'a11y-duplicate-id',
@@ -16,7 +19,8 @@ export const duplicateIdRule = defineRule({
   category: 'a11y',
   weight: 4,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { url } = context;
+    const $ = withStreamedParts(context.$);
 
     const counts = new Map<string, number>();
     // IDs inside <svg> are tracked separately. Inlining the same icon twice
@@ -27,7 +31,7 @@ export const duplicateIdRule = defineRule({
     $('[id]').each((_, el) => {
       const $el = $(el);
       const id = $el.attr('id')?.trim();
-      if (!id) return;
+      if (!id || inTemplate(el)) return;
       counts.set(id, (counts.get(id) ?? 0) + 1);
       if ($el.closest('svg').length > 0) svgInternal.add(id);
     });
@@ -36,6 +40,7 @@ export const duplicateIdRule = defineRule({
     // a real reference can be reported ahead of a merely untidy one.
     const referenced = new Set<string>();
     $('[aria-labelledby], [aria-describedby], [aria-controls], label[for]').each((_, el) => {
+      if (inTemplate(el)) return;
       const $el = $(el);
       const refs = [
         $el.attr('aria-labelledby'),

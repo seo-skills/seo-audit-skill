@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { withStreamedParts } from '../../pages/streamed.js';
 import { headingLevel, hiddenByClass } from './visible-text.js';
 import { counted } from '../count.js';
 
@@ -37,7 +38,7 @@ export const headingOrderRule = defineRule({
   category: 'a11y',
   weight: 8,
   run: (context: AuditContext) => {
-    const { $ } = context;
+    const $ = withStreamedParts(context.$);
 
     const headings: Array<{ level: number; text: string }> = [];
     const skips: HeadingSkip[] = [];

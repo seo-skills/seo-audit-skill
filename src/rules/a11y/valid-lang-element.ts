@@ -7,6 +7,9 @@ import { agree, counted, every } from '../count.js';
  * region and variant subtags. Deliberately structural — validating against the
  * full IANA registry is not worth shipping a registry for.
  */
+/** A tag of private use, `x-unicode`: well-formed (RFC 5646, 2.1), and it names no language anybody else knows */
+const PRIVATE_USE = /^x(?:-[a-z0-9]{1,8})+$/i;
+
 const BCP47_PATTERN = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/i;
 
 /**
@@ -26,6 +29,7 @@ export const validLangElementRule = defineRule({
     const { $, url } = context;
 
     const invalid: { tag: string; lang: string }[] = [];
+    const privateUse: { tag: string; lang: string }[] = [];
     let total = 0;
 
     // <html lang> is graded by i18n-lang-attribute; this covers passages.
@@ -35,24 +39,28 @@ export const validLangElementRule = defineRule({
       total++;
       if (lang && BCP47_PATTERN.test(lang)) return;
 
-      invalid.push({
+      (lang && PRIVATE_USE.test(lang) ? privateUse : invalid).push({
         tag: ((el as { tagName?: string }).tagName ?? '?').toLowerCase(),
         lang: lang || '(empty)',
       });
     });
 
-    const details = { url, total, invalid };
+    const details = { url, total, invalid, ...(privateUse.length > 0 && { privateUse }) };
 
     if (total === 0) {
       return pass('a11y-valid-lang-element', 'No element-level lang attributes to validate', details);
     }
 
-    if (invalid.length > 0) {
+    const problems = [
+      { found: invalid, said: agree(invalid.length, 'is not valid BCP 47', 'are not valid BCP 47') },
+      { found: privateUse, said: agree(privateUse.length, 'is a private tag that names no language, so take it off', 'are private tags that name no language, so take them off') },
+    ].filter(({ found }) => found.length > 0);
+    if (problems.length > 0) {
       return warn(
         'a11y-valid-lang-element',
-        `${invalid.length} of ${counted(total, 'element lang attribute')} ${agree(invalid.length, 'is', 'are')} not valid BCP 47: ${invalid
-          .map((i) => `${i.tag}="${i.lang}"`)
-          .join(', ')}`,
+        problems
+          .map(({ found, said }) => `${found.length} of ${counted(total, 'element lang attribute')} ${said}: ${found.map((i) => `${i.tag}="${i.lang}"`).join(', ')}`)
+          .join('; '),
         details
       );
     }

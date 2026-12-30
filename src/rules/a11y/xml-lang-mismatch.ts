@@ -5,7 +5,8 @@ import { defineRule, pass, warn } from '../define-rule.js';
  * Rule: lang and xml:lang disagree
  *
  * When both attributes are present and name different languages, a screen
- * reader can pick the wrong voice. A page with only one of them passes.
+ * reader can pick the wrong voice. A page with only one of them passes, and so
+ * does one where a tag only says more than the other: `en-US` beside `en`.
  */
 export const xmlLangMismatchRule = defineRule({
   id: 'a11y-xml-lang-mismatch',
@@ -30,6 +31,10 @@ export const xmlLangMismatchRule = defineRule({
         lang,
         xmlLang: xml,
       });
+    }
+
+    if (lang.startsWith(`${xml}-`) || xml.startsWith(`${lang}-`)) {
+      return pass('a11y-xml-lang-mismatch', `lang="${lang}" and xml:lang="${xml}" name the same language`, { lang, xmlLang: xml });
     }
 
     return warn('a11y-xml-lang-mismatch', `lang="${lang}" disagrees with xml:lang="${xml}"`, {

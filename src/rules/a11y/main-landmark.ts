@@ -1,4 +1,6 @@
 import type { AuditContext } from '../../types.js';
+import { inTemplate } from '../../crawler/image-source.js';
+import { withStreamedParts } from '../../pages/streamed.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 
 /**
@@ -15,11 +17,12 @@ export const mainLandmarkRule = defineRule({
   category: 'a11y',
   weight: 5,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { url } = context;
+    const $ = withStreamedParts(context.$);
 
-    // A nested <main> inside a hidden template is still markup the browser
-    // exposes, so count what is actually in the document.
-    const count = $('main, [role="main"]').length;
+    // A <main> in a <template> is on no page until a script puts it there, and
+    // a streamed one takes the place of the one shown while it loads
+    const count = $('main, [role="main"]').filter((_, el) => !inTemplate(el)).length;
     const details = { url, count };
 
     if (count === 0) {

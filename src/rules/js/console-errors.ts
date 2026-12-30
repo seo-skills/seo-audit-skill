@@ -1,6 +1,7 @@
 import type { AuditContext, ConsoleMessageInfo } from '../../types.js';
 import { defineRule, pass, warn, fail, renderRecordMissing } from '../define-rule.js';
 import { counted } from '../count.js';
+import { protectionAnswered } from './utils/refresh-page.js';
 
 /**
  * Console noise that says nothing about the page's own health.
@@ -83,6 +84,13 @@ const nameRefusals = (refusals: Refusal[]): string =>
   refusals.slice(0, REFUSALS_NAMED).map(({ kind, host }) => (host ? `${host} (${kind})` : kind)).join(', ') +
   (refusals.length > REFUSALS_NAMED ? ` and ${refusals.length - REFUSALS_NAMED} more` : '');
 
+/**
+ * React found that the HTML it was sent differs from what it draws: #418, #423
+ * and #425, or their words in a development build. It then draws the page
+ * again in the browser, so nothing is missing from it.
+ */
+const HYDRATION = /Minified React error #(?:418|423|425)\b|Hydration failed because|error while hydrating|Text content does not match server-rendered HTML/i;
+
 /** Trim a message for reporting without losing the identifying part */
 function summarise(text: string): string {
   const oneLine = text.replace(/\s+/g, ' ').trim();
@@ -115,6 +123,9 @@ export const consoleErrorsRule = defineRule({
   requiresRender: true,
   run: (context: AuditContext) => {
     const diagnostics = context.renderDiagnostics;
+    // The errors of the check a protection service ran are not the site's
+    const blocked = diagnostics && protectionAnswered('js-console-errors', context);
+    if (blocked) return blocked;
 
     if (!diagnostics) {
       return renderRecordMissing(
@@ -148,8 +159,9 @@ export const consoleErrorsRule = defineRule({
         `${counted(pageErrors.length, 'uncaught JavaScript error')} while rendering: ${pageErrors[0]}`,
         {
           ...details,
-          impact:
-            'An uncaught exception halts the script that threw it, so any content, structured data or meta tags it would have written never appear to a rendering crawler.',
+          impact: diagnostics.pageErrors.every((text) => HYDRATION.test(text))
+            ? 'The HTML from the server differs from what React draws in the browser, so React throws the part away and draws it again: the page holds its content, but later and at the cost of a second render.'
+            : 'An uncaught exception halts the script that threw it, so any content, structured data or meta tags it would have written never appear to a rendering crawler.',
         }
       );
     }

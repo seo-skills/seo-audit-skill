@@ -27,7 +27,7 @@ describe('i18n-hreflang-to-redirect reads what link checks saw', () => {
     saw(context, AR, 301, 'https://www.unicef.org/ar');
     const result = await hreflangToRedirectRule.run(context);
     expect(result.status).toBe('warn');
-    expect(result.message).toBe('Of 2 hreflang URLs, 1 redirects');
+    expect(result.message).toBe('1 of the 1 hreflang URL this run has an answer from redirects');
     expect(result.details?.redirectingUrls).toEqual([{ hreflang: 'ar', href: AR, statusCode: 301, finalUrl: 'https://www.unicef.org/ar' }]);
   });
 

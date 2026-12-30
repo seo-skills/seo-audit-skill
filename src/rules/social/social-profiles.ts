@@ -16,7 +16,7 @@ const SOCIAL_PROFILE_PATTERNS = [
   // The follow button of X. intent/tweet and intent/post share a page
   { platform: 'Twitter/X', pattern: /^https?:\/\/((www|mobile)\.)?(twitter|x)\.com\/intent\/(follow|user)\/?\?(screen_name|user_id)=\w+$/i },
   { platform: 'Instagram', pattern: /^https?:\/\/(www\.)?instagram\.com\/[\w.]+\/?$/i },
-  { platform: 'LinkedIn', pattern: /^https?:\/\/([\w-]+\.)?linkedin\.com\/(company|in|school|showcase)\/[\w%-]+\/?$/i },
+  { platform: 'LinkedIn', pattern: /^https?:\/\/([\w-]+\.)?linkedin\.com\/(company|in|school|showcase)\/[\w%-]+(\/(home|about|posts|mycompany))?\/?$/i },
   { platform: 'YouTube', pattern: /^https?:\/\/((www|m)\.)?youtube\.com\/(@[\w.%-]+|channel\/[\w-]+|c\/[\w%-]+|user\/[\w-]+)\/?$/i },
   // The short address of a channel, youtube.com/angular, and a subscribe link
   { platform: 'YouTube', pattern: /^https?:\/\/((www|m)\.)?youtube\.com\/(?!(?:watch|playlist|embed|shorts|live|results|feed|hashtag|gaming|premium|music|redirect|about|t|c|user|channel|subscription_center)\/?$)[\w-]+\/?$/i },
@@ -25,7 +25,8 @@ const SOCIAL_PROFILE_PATTERNS = [
   { platform: 'Pinterest', pattern: /^https?:\/\/([\w-]+\.)?pinterest\.[a-z.]{2,6}\/[\w]+\/?$/i },
   { platform: 'GitHub', pattern: /^https?:\/\/(www\.)?github\.com\/[\w-]+\/?$/i },
   { platform: 'Threads', pattern: /^https?:\/\/(www\.)?threads\.(net|com)\/@[\w.]+\/?$/i },
-  { platform: 'Bluesky', pattern: /^https?:\/\/bsky\.app\/profile\/[\w.-]+\/?$/i },
+  // A handle, or the account's own id: did:plc:oxl6rq
+  { platform: 'Bluesky', pattern: /^https?:\/\/bsky\.app\/profile\/[\w.:-]+\/?$/i },
   // t.me/name is a public channel or account; t.me/+x and /joinchat/x are invitations
   { platform: 'Telegram', pattern: /^https?:\/\/(t|telegram)\.me\/(?!share|joinchat)(s\/)?\w+\/?$/i },
   { platform: 'Medium', pattern: /^https?:\/\/(www\.)?medium\.com\/@[\w.-]+\/?$/i },

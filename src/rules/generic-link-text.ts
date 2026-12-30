@@ -169,7 +169,8 @@ export function genericTextFits(context: AuditContext, text: string, href: strin
   const word = fold(text);
   if (!names.has(word)) return false;
   const { $ } = context;
-  if (fold(headingAt(context, to)) === word) return true;
+  // The heading may hold a link to itself: "# site"
+  if (fold(headingAt(context, to).replace(/^[#¶\s]+|[#¶\s]+$/g, '')) === word) return true;
   if (lastSegment(to) !== word) return false;
   return $('a[href]').toArray().every((el) => {
     if (fold($(el).text()) !== word) return true;

@@ -19,6 +19,23 @@ const schemaNodesOf = oncePerCrawl((site) => {
   return nodes;
 });
 
+const bareHost = (url: string): string => new URL(url).hostname.replace(/^www\./, '');
+
+/** Whether a page is another site's text kept here: its canonical names a page of that site */
+function belongsElsewhere(url: string, canonical: string | null | undefined): boolean {
+  return !!canonical && URL.canParse(canonical) && URL.canParse(url) && bareHost(canonical) !== bareHost(url);
+}
+
+/** Every JSON-LD summary but those of pages whose canonical is on another host: they describe that site */
+export const schemaNodesOfTheSite = oncePerCrawl((site) => {
+  const nodes: SchemaNodeSummary[] = [];
+  const repeated = repeatedRecords(site);
+  for (const [key, info] of site.pages ?? []) {
+    if (!repeated.has(key) && !belongsElsewhere(key, info.canonical)) nodes.push(...(info.schemaNodes ?? []));
+  }
+  return nodes;
+});
+
 /** Every JSON-LD summary with the main language of its page (`en` of `en-GB`), empty where the page names none */
 export const schemaNodesWithLanguage = oncePerCrawl((site) => {
   const nodes: Array<{ node: SchemaNodeSummary; language: string }> = [];

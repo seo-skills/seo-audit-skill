@@ -4,6 +4,17 @@ import { finalUrlOf } from '../../crawler/url-filter.js';
 import { notToldFromLoopback } from '../loopback.js';
 
 /**
+ * The policy a browser reads from the header. A header sent twice arrives
+ * joined by a comma, and only the first counts (RFC 6797, 8.1).
+ */
+export function firstHstsPolicy(header: string): string {
+  return /^(?:[^,"]|"[^"]*"?)*/.exec(header)![0].trim();
+}
+
+/** Whether the header was sent more than once */
+export const isHstsRepeated = (header: string): boolean => firstHstsPolicy(header).length < header.trim().length;
+
+/**
  * Parse HSTS header value and extract directives
  */
 function parseHstsHeader(value: string): {
@@ -95,10 +106,11 @@ export const hstsRule = defineRule({
       );
     }
 
-    const parsed = parseHstsHeader(hstsHeader);
+    const parsed = parseHstsHeader(firstHstsPolicy(hstsHeader));
     const details = {
       url,
       headerValue: hstsHeader,
+      ...(isHstsRepeated(hstsHeader) && { sentMoreThanOnce: true }),
       ...parsed,
       recommendedMaxAge: RECOMMENDED_MAX_AGE,
     };

@@ -3,6 +3,7 @@ import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { registrableDomain } from '../../crawler/scope.js';
 import { notToldFromLoopback } from '../loopback.js';
+import { firstHstsPolicy, isHstsRepeated } from './hsts.js';
 
 /**
  * Rule: the HSTS header covers subdomains and asks for the preload list.
@@ -47,7 +48,8 @@ export const hstsDirectivesRule = defineRule({
       );
     }
 
-    if (/(?:^|;)\s*max-age\s*=\s*"?0+"?\s*(?:;|$)/i.test(hstsHeader)) {
+    const policy = firstHstsPolicy(hstsHeader);
+    if (/(?:^|;)\s*max-age\s*=\s*"?0+"?\s*(?:;|$)/i.test(policy)) {
       return notMeasured(
         id,
         'The HSTS header switches HSTS off (max-age=0), so its directives do nothing; security-hsts reports it',
@@ -56,15 +58,18 @@ export const hstsDirectivesRule = defineRule({
       );
     }
 
-    const directives = new Set(hstsHeader.toLowerCase().split(';').map((directive) => directive.trim()));
+    const directives = new Set(policy.toLowerCase().split(';').map((directive) => directive.trim()));
     const hasIncludeSubDomains = directives.has('includesubdomains');
     const hasPreload = directives.has('preload');
     const host = new URL(finalUrlOf(context)).hostname;
     const domain = registrableDomain(host);
     const canPreload = domain === host;
     const missing = [...(hasIncludeSubDomains ? [] : ['includeSubDomains']), ...(hasPreload || !canPreload ? [] : ['preload'])];
+    const repeated = isHstsRepeated(hstsHeader);
+    const twice = repeated ? '; the header is sent more than once, and browsers read the first only' : '';
     const details = {
       hstsHeader,
+      ...(repeated && { sentMoreThanOnce: true }),
       hasIncludeSubDomains,
       hasPreload,
       canPreload,
@@ -73,16 +78,16 @@ export const hstsDirectivesRule = defineRule({
     if (missing.length === 0) {
       return pass(
         id,
-        canPreload
+        `${canPreload
           ? 'HSTS has includeSubDomains and preload'
-          : `HSTS has includeSubDomains; preload is for a registered domain${domain ? ` (${domain})` : ''}, not for this host`,
+          : `HSTS has includeSubDomains; preload is for a registered domain${domain ? ` (${domain})` : ''}, not for this host`}${twice}`,
         details
       );
     }
-    return warn(id, `The HSTS header has no ${missing.join(' or ')}`, {
+    return warn(id, `The HSTS header has no ${missing.join(' or ')}${twice}`, {
       ...details,
       missingDirectives: missing,
-      recommendation: `Add ${missing.join(' and ')} to the Strict-Transport-Security header once every subdomain works over HTTPS`,
+      recommendation: `Add ${missing.join(' and ')} to the Strict-Transport-Security header once every subdomain works over HTTPS${repeated ? ', and send the header once' : ''}`,
     });
   },
 });

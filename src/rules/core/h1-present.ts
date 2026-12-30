@@ -10,6 +10,9 @@ function headingText($: CheerioAPI, h1: Cheerio<Element>): string {
   return visibleText(h1.text()) || alts.filter(Boolean).join(' ') || visibleText(h1.attr('aria-label'));
 }
 
+/** Whether a script of the page's framework writes the element's text: the served HTML holds only the instruction */
+const WRITTEN_BY_SCRIPT = '[v-html], [v-text]';
+
 /**
  * Rule: Check that at least one <h1> tag exists in the document
  */
@@ -36,9 +39,20 @@ export const h1PresentRule = defineRule({
       );
     }
 
-    const h1Text = headingText($, h1Elements.first());
+    const headings = h1Elements.toArray();
+    // An empty one beside it is a11y-empty-heading's finding
+    const h1Text = headings.map((el) => headingText($, $(el))).find(Boolean);
 
-    if (!h1Text && isLoading($, h1Elements.get(0)!)) {
+    if (!h1Text && !context.rendered$ && headings.some((el) => $(el).is(WRITTEN_BY_SCRIPT) || $(el).find(WRITTEN_BY_SCRIPT).length > 0)) {
+      return notMeasured(
+        'core-h1-present',
+        'The H1 is empty in the HTML the server sends, and a script writes its text (v-html or v-text): rerun with --render',
+        { found: true, writtenByScript: true, count: h1Elements.length },
+        'needs-render'
+      );
+    }
+
+    if (!h1Text && headings.some((el) => isLoading($, el))) {
       return notMeasured(
         'core-h1-present',
         'The H1 is a loading placeholder (aria-busy): a script writes its text, which js-rendered-h1 checks in a browser',

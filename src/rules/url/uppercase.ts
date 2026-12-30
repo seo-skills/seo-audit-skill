@@ -3,6 +3,7 @@ import { defineRule, pass, warn } from '../define-rule.js';
 import { lowerCaseAddress, pathText, uppercaseLetters } from '../url-text.js';
 import { isHreflangCode } from '../i18n/language-tag.js';
 import { counted } from '../count.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * A folder that names a language and a region or script, in the case BCP 47
@@ -13,6 +14,25 @@ const LOCALE_CASE = /^[a-z]{2}(?:[-_][A-Z][a-z]{3})?(?:[-_][A-Z]{2})?$/;
 
 function isLocaleSegment(segment: string): boolean {
   return LOCALE_CASE.test(segment) && isHreflangCode(segment.replace(/_/g, '-'));
+}
+
+/** A part that mixes capitals, small letters and digits inside it, `TzM5U7mAX3VN`: an identifier, in which `m` and `M` may be two things */
+const identifiersIn = (segment: string): string[] =>
+  segment.split(/[-_.]/).filter((part) => /\p{Lu}/u.test(part) && /\p{Ll}/u.test(part) && /\p{L}\d+\p{L}/u.test(part));
+
+const hasUppercase = (segments: string[]): boolean => segments.some((segment) => !isLocaleSegment(segment) && uppercaseLetters(segment).length > 0);
+
+/** What to do about the capitals: nothing more than the links when the server already leads to the lowercase address, and no ready address for an identifier */
+function advice(context: AuditContext, segments: string[]): string {
+  const finalUrl = finalUrlOf(context);
+  if (finalUrl !== context.url && !hasUppercase(pathText(new URL(finalUrl)).split('/'))) {
+    return `This URL already redirects to the lowercase address ${finalUrl}: name that one in the links, the sitemap and the canonical`;
+  }
+  const ids = segments.flatMap(identifiersIn);
+  if (ids.length > 0) {
+    return `The case of a letter may count in an identifier, as ${ids.join(', ')} seems to be: keep this address, and build new ones from lowercase letters and digits`;
+  }
+  return `Change URL to lowercase: ${segments.map((segment) => (isLocaleSegment(segment) ? segment : lowerCaseAddress(segment))).join('/')}`;
 }
 
 /**
@@ -61,7 +81,7 @@ export const uppercaseRule = defineRule({
           ...(address !== pathname && { decodedPath: address }),
           uppercaseCharacters: uniqueUppercase,
           uppercaseCount: uppercaseChars.length,
-          fix: `Change URL to lowercase: ${segments.map((segment) => (isLocaleSegment(segment) ? segment : lowerCaseAddress(segment))).join('/')}`,
+          fix: advice(context, segments),
         }
       );
     } catch {

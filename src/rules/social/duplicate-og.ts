@@ -19,18 +19,27 @@ const FIELDS = [
 ] as const;
 
 /**
- * Whether two pages are one page in two languages, which rightly share a name
- * ("UNICEF"): their `lang` differs, and one names the other in its hreflang,
+ * Whether two pages are one page for two languages or regions, which rightly
+ * share a name ("UNICEF"). Each names the other in its hreflang, as /uk/ and
+ * /au/ of one shop do, whose language is the same; or their `lang` differs, and one names the other in its hreflang,
  * or both declare the same set of versions. The set counts because a page
  * often names itself under another of its URLs (`/fr/page-d-accueil` of `/fr`).
  */
-function areLanguageVersions(site: SiteContext, [aUrl, a]: [string, SitePageInfo], [bUrl, b]: [string, SitePageInfo]): boolean {
-  if (!a.lang || !b.lang || a.lang.toLowerCase() === b.lang.toLowerCase()) return false;
+function areVersions(site: SiteContext, [aUrl, a]: [string, SitePageInfo], [bUrl, b]: [string, SitePageInfo]): boolean {
   const targets = (info: SitePageInfo) => new Set(Object.values(info.hreflangOut).map((url) => landingKey(site, url)));
   const [ofA, ofB] = [targets(a), targets(b)];
-  if (ofA.has(landingKey(site, bUrl)) || ofB.has(landingKey(site, aUrl))) return true;
+  const [aNamesB, bNamesA] = [ofA.has(landingKey(site, bUrl)), ofB.has(landingKey(site, aUrl))];
+  if (aNamesB && bNamesA) return true;
+  if (!a.lang || !b.lang || a.lang.toLowerCase() === b.lang.toLowerCase()) return false;
+  if (aNamesB || bNamesA) return true;
   return ofA.size > 1 && ofA.size === ofB.size && [...ofA].every((url) => ofB.has(url));
 }
+
+/** Whether two addresses differ only in a slash written twice: one page, which url-double-slash reports */
+const isSameButForSlashes = (a: string, b: string): boolean => {
+  const once = (url: string): string => url.replace(/(?<!:)\/{2,}/g, '/').replace(/\/$/, '');
+  return once(a) === once(b);
+};
 
 /**
  * Rule: share titles and descriptions differ between pages
@@ -72,8 +81,9 @@ export const duplicateOgRule = defineRule({
       .map((entry) => ({
         ...entry,
         others: (duplicatesOf(site, context.url, entry.field, eligibility) ?? []).filter((url) => {
+          if (isSameButForSlashes(context.url, url)) return false;
           const other = site.pages!.get(url);
-          if (!other || !areLanguageVersions(site, [context.url, self], [url, other])) return true;
+          if (!other || !areVersions(site, [context.url, self], [url, other])) return true;
           versions++;
           return false;
         }),
@@ -87,7 +97,7 @@ export const duplicateOgRule = defineRule({
     });
     if (shared.length === 0) {
       const tags = declared.map((entry) => entry.tag).join(', ');
-      return pass(ID, `${tags} ${declared.length === 1 ? 'is' : 'are'} unique across the crawl${versions > 0 ? ', other language versions of this page aside' : ''}`);
+      return pass(ID, `${tags} ${declared.length === 1 ? 'is' : 'are'} unique across the crawl${versions > 0 ? ', versions of this page for other languages and regions aside' : ''}`);
     }
     const details: Record<string, unknown> = {};
     for (const entry of shared) {

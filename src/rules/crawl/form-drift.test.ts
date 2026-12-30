@@ -69,13 +69,41 @@ describe('crawl-canonical-form-drift', () => {
     expect(result.status).toBe('pass');
   });
 
-  it('warns when the pages of one host name two hosts', async () => {
-    const result = await drift({
+  const onPage = (url: string, canonicals: Record<string, string>) =>
+    canonicalFormDriftRule.run(createTestContext('<html></html>', { url, site: site(canonicals) }));
+
+  it('warns on the page that names another host of the site, and only there', async () => {
+    const pages = {
       'https://example.com/': 'https://example.com/',
       'https://example.com/a': 'https://staging.example.com/a',
       'https://help.example.com/': 'https://help.example.com/',
+    };
+    const named = await onPage('https://example.com/a', pages);
+    expect(named).toMatchObject({
+      status: 'warn',
+      message: 'The canonical of this page names staging.example.com, which 2 of 3 canonicals do not',
+      details: { otherHostPages: [{ url: 'https://example.com/a', canonical: 'https://staging.example.com/a' }] },
     });
-    expect(result).toMatchObject({ status: 'warn', message: 'Canonicals disagree on hostnames example.com, staging.example.com' });
+    expect(await onPage('https://example.com/', pages)).toMatchObject({ status: 'pass', details: { otherHostCount: 1 } });
+  });
+
+  it('takes a canonical on another site for a pointer to an original', async () => {
+    const pages = {
+      'https://example.com/': 'https://example.com/',
+      'https://example.com/press/42': 'https://news.test/2024/the-story',
+    };
+    for (const url of Object.keys(pages)) expect((await onPage(url, pages)).status).toBe('pass');
+  });
+
+  it('warns when some pages name the same path on another domain', async () => {
+    const pages = { 'https://example.com/a': 'https://example.com/a', 'https://example.com/b': 'https://example.net/b' };
+    expect((await onPage('https://example.com/b', pages)).status).toBe('warn');
+  });
+
+  it('leaves out the canonical of an error page', async () => {
+    const crawl = site({ 'https://example.com/': 'https://example.com/', 'https://example.com/gone': 'http://www.example.com/' });
+    crawl.pages!.get('https://example.com/gone')!.statusCode = 404;
+    expect((await canonicalFormDriftRule.run(createTestContext('<html></html>', { site: crawl }))).status).toBe('pass');
   });
 });
 

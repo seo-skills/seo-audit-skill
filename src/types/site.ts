@@ -293,6 +293,11 @@ export interface SitePageInfo {
    * answered.
    */
   offHost?: boolean;
+  /**
+   * Bot protection answered this crawl in the site's place (`isBotProtection`):
+   * the status and the directives are of the page it sent, not of the site's.
+   */
+  botProtected?: boolean;
   /** The URL answered with a file (JSON, a feed, an image), not an HTML page */
   notHtml?: boolean;
 }

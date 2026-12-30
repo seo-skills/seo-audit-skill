@@ -45,6 +45,18 @@ export function pageStatus(info: Pick<SitePageInfo, 'statusCode'> & { rateLimite
 }
 
 /**
+ * Whether the server turned the crawl's request down: bot protection, or a 401,
+ * 403 or 429. A visitor and a search engine may get the page all the same, so
+ * a check may say it could not verify the URL, and not that the URL is broken.
+ */
+export function refusedToCrawl(info: Pick<SitePageInfo, 'statusCode'> & { botProtected?: boolean }): boolean {
+  return info.botProtected === true || isRefusal(info.statusCode);
+}
+
+/** A status that refuses the one who asks and says nothing about the page */
+export const isRefusal = (status: number): boolean => status === 401 || status === 403 || status === 429;
+
+/**
  * Why there is no page here to improve: the URL answered with an error, or the
  * crawl never learned what it answers. `undefined` for a page, and for a URL
  * the crawl has no record of.
@@ -222,12 +234,17 @@ export function duplicatesOf(
   return group.filter((other) => other !== key);
 }
 
-/** For each page, the crawled pages its own hreflang tags name */
+/** For each page, the pages its own hreflang tags name, each under the address it ends at */
 const hreflangTargets = oncePerCrawl((site) => {
   const targets = new Map<string, Set<string>>();
   for (const [url, info] of site.pages ?? []) {
     const named = Object.values(info.hreflangOut);
-    if (named.length > 0) targets.set(url, new Set(named.map((to) => site.normalize(to))));
+    if (named.length === 0) continue;
+    // An address that redirects speaks for the page it leads to
+    const key = landingKey(site, url);
+    const known = targets.get(key) ?? new Set<string>();
+    for (const to of named) known.add(landingKey(site, to));
+    targets.set(key, known);
   }
   return targets;
 });
@@ -238,7 +255,7 @@ const hreflangTargets = oncePerCrawl((site) => {
  * compete with each other however alike they look.
  */
 export function areAlternates(site: SiteContext, a: string, b: string): boolean {
-  const [one, two] = [site.normalize(a), site.normalize(b)];
+  const [one, two] = [landingKey(site, a), landingKey(site, b)];
   const targets = hreflangTargets(site);
   return targets.get(one)?.has(two) === true || targets.get(two)?.has(one) === true;
 }

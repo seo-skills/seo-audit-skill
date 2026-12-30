@@ -7,6 +7,16 @@ import { defineRule, pass, warn, fail } from '../define-rule.js';
 const VALID_X_FRAME_OPTIONS = ['deny', 'sameorigin'];
 
 /**
+ * The different values of the header. A header sent twice arrives joined by a
+ * comma, and a browser reads the values as a set (WHATWG HTML, "check a
+ * navigation response's adherence to `X-Frame-Options`"), so the same one twice
+ * is one.
+ */
+export function frameOptions(header: string | undefined): string[] {
+  return [...new Set((header ?? '').split(',').map((value) => value.trim().toLowerCase()).filter(Boolean))];
+}
+
+/**
  * The sources each enforced policy's `frame-ancestors` directive lists, or
  * an empty list when no policy has the directive. Several policies arrive
  * joined by commas, and each is enforced on its own.
@@ -109,7 +119,8 @@ export const xFrameRule = defineRule({
     }
 
     // X-Frame-Options is present - validate its value
-    const normalizedValue = xFrameOptions.toLowerCase().trim();
+    const values = frameOptions(xFrameOptions);
+    const normalizedValue = values.join(', ');
 
     // A frame-ancestors that restricts framing decides: browsers then ignore
     // X-Frame-Options (WHATWG HTML, "check a navigation response's adherence
@@ -142,7 +153,7 @@ export const xFrameRule = defineRule({
 
     return pass(
       'security-x-frame-options',
-      `X-Frame-Options is set to ${xFrameOptions.toUpperCase()}`,
+      `X-Frame-Options is set to ${normalizedValue.toUpperCase()}${xFrameOptions.includes(',') ? ', in a header sent more than once' : ''}`,
       { ...details, value: xFrameOptions }
     );
   },

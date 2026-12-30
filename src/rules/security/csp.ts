@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { counted } from '../count.js';
+import { frameOptions } from './x-frame.js';
 
 /**
  * Parse CSP header and extract directive names
@@ -21,6 +22,15 @@ function parseCspDirectives(value: string): string[] {
   }
 
   return directives;
+}
+
+/** Directives a policy in a `<meta>` tag cannot set (CSP Level 3, "The <meta> element") */
+const HEADER_ONLY = ['frame-ancestors', 'report-uri', 'sandbox'];
+
+/** Directives of the policies the page sets itself, in `<meta http-equiv="Content-Security-Policy">` in its head */
+function metaDirectives($: AuditContext['$']): string[] {
+  const written = $('head meta[http-equiv="content-security-policy" i]').toArray().flatMap((el) => parseCspDirectives($(el).attr('content') ?? ''));
+  return [...new Set(written)].filter((directive) => !HEADER_ONLY.includes(directive));
 }
 
 /** Fetch directives that fall back to default-src when absent (CSP Level 3) */
@@ -51,6 +61,17 @@ export const cspRule = defineRule({
     const cspHeader = headers['content-security-policy'];
     const cspReportOnlyHeader = headers['content-security-policy-report-only'];
 
+    const inMeta = metaDirectives(context.$);
+    const meta = inMeta.length > 0 ? { metaDirectives: inMeta } : {};
+
+    if (!cspHeader && !cspReportOnlyHeader && inMeta.length > 0) {
+      return warn(
+        'security-csp',
+        'The Content-Security-Policy is set only in a <meta> tag, where frame-ancestors, report-uri and sandbox do nothing',
+        { url, ...meta, recommendation: 'Send the same policy in the Content-Security-Policy response header, and add frame-ancestors there' }
+      );
+    }
+
     // No CSP at all
     if (!cspHeader && !cspReportOnlyHeader) {
       return warn(
@@ -69,6 +90,7 @@ export const cspRule = defineRule({
         {
           url,
           mode: 'report-only',
+          ...meta,
           headerValue: cspReportOnlyHeader,
           directives,
         }
@@ -80,8 +102,8 @@ export const cspRule = defineRule({
     // frame-ancestors does not fall back to default-src, but X-Frame-Options
     // DENY or SAMEORIGIN blocks the same framing (security-x-frame-options
     // accepts either).
-    const xfo = (headers['x-frame-options'] ?? '').trim().toLowerCase();
-    const framingBlocked = xfo === 'deny' || xfo === 'sameorigin';
+    const xfo = frameOptions(headers['x-frame-options']);
+    const framingBlocked = xfo.length === 1 && (xfo[0] === 'deny' || xfo[0] === 'sameorigin');
     const missingRecommended = RECOMMENDED_DIRECTIVES.filter((d) => {
       if (directives.includes(d)) return false;
       if (FETCH_DIRECTIVES.has(d) && directives.includes('default-src')) return false;
@@ -95,12 +117,16 @@ export const cspRule = defineRule({
       directives,
       missingRecommended,
       hasReportOnly: !!cspReportOnlyHeader,
+      ...meta,
     };
+    const elsewhere = missingRecommended.filter((d) => inMeta.includes(d) || (FETCH_DIRECTIVES.has(d) && inMeta.includes('default-src')));
 
     if (missingRecommended.length > 0) {
       return warn(
         'security-csp',
-        `Content-Security-Policy is present but missing recommended directives: ${missingRecommended.join(', ')}`,
+        `Content-Security-Policy is present but missing recommended directives: ${missingRecommended.join(', ')}${
+          elsewhere.length > 0 ? ` (the policy in the page's <meta> tag covers ${elsewhere.join(', ')})` : ''
+        }`,
         {
           ...details,
           recommendation: `Keep the policy you send and add ${missingRecommended.join(', ')} to it${

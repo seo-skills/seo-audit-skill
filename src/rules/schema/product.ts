@@ -16,7 +16,18 @@ const RATED = ['review', 'aggregateRating'];
 const NAMED_ONLY = new Set([
   'itemReviewed', 'itemOffered', 'isVariantOf', 'isRelatedTo', 'isSimilarTo', 'isAccessoryOrSparePartFor', 'isConsumableFor',
   'mentions', 'about', 'orderedItem', 'includesObject', 'typeOfGood',
+  // The subscription or the series an article belongs to
+  'isPartOf',
 ]);
+
+/** The members of schema.org's ItemAvailability */
+const AVAILABILITY = [
+  'BackOrder', 'Discontinued', 'InStock', 'InStoreOnly', 'LimitedAvailability', 'MadeToOrder',
+  'OnlineOnly', 'OutOfStock', 'PreOrder', 'PreSale', 'Reserved', 'SoldOut',
+];
+
+const isAggregateOffer = (offer: unknown): boolean =>
+  typeof offer === 'object' && offer !== null && [(offer as Record<string, unknown>)['@type']].flat().includes('AggregateOffer');
 
 /** A field of the product, or for a variant that leaves it out, of its ProductGroup */
 function given(product: TypedItem, field: string): boolean {
@@ -30,7 +41,8 @@ function given(product: TypedItem, field: string): boolean {
  * Checks Product markup for the fields shopping rich results need.
  * Google Search Central, "Product snippet": a name, and one of offers, review
  * and aggregateRating. "Merchant listing": offers and an image as well, so an
- * offer without an image is a warning. "Product variants": a ProductGroup
+ * offer without an image is a warning; an AggregateOffer is for a product
+ * snippet only, which needs no image. "Product variants": a ProductGroup
  * needs a name; its variants carry the rest.
  */
 export const structuredDataProductRule = defineRule({
@@ -61,7 +73,7 @@ export const structuredDataProductRule = defineRule({
 
     for (const product of products) {
       if (!given(product, 'name')) issues.push('Product missing: name');
-      if (hasField(product, 'offers') && !given(product, 'image')) {
+      if (hasField(product, 'offers') && ![product.data.offers].flat().every(isAggregateOffer) && !given(product, 'image')) {
         warnings.push('no image, which a merchant listing needs');
       }
 
@@ -75,7 +87,7 @@ export const structuredDataProductRule = defineRule({
           const o = offer as Record<string, unknown>;
 
           // An AggregateOffer gives a range, and its offers carry the rest
-          const required = [o['@type']].flat().includes('AggregateOffer') ? AGGREGATE_OFFER_REQUIRED : OFFER_REQUIRED;
+          const required = isAggregateOffer(o) ? AGGREGATE_OFFER_REQUIRED : OFFER_REQUIRED;
           for (const field of required) {
             // A price of 0 is a price, and it may sit in priceSpecification
             if (o[field] === 0 || (field.startsWith('price') && o.priceSpecification)) continue;
@@ -86,13 +98,8 @@ export const structuredDataProductRule = defineRule({
 
           // Check valid availability values
           if (o.availability) {
-            const validAvailability = [
-              'InStock', 'OutOfStock', 'PreOrder', 'BackOrder',
-              'https://schema.org/InStock', 'https://schema.org/OutOfStock',
-              'https://schema.org/PreOrder', 'https://schema.org/BackOrder',
-            ];
             const avail = String(o.availability);
-            const isValid = validAvailability.some((v) => avail.includes(v.replace('https://schema.org/', '')));
+            const isValid = AVAILABILITY.some((v) => avail.includes(v));
             if (!isValid) {
               warnings.push('availability should use schema.org ItemAvailability values');
             }

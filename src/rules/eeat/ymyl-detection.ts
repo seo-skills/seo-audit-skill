@@ -2,7 +2,7 @@ import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule } from '../define-rule.js';
 import type { CheerioAPI } from 'cheerio';
 import { DOCUMENT_TITLE } from '../document-title.js';
-import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
+import { extractMainContent } from '../content/utils/text-extractor.js';
 
 /**
  * YMYL (Your Money Your Life) content categories and detection patterns
@@ -12,7 +12,7 @@ export const YMYL_CATEGORIES = {
     name: 'Health & Medical',
     patterns: [
       /\b(symptoms?|diagnos(?:is|es|ed)|medications?|dosages?|prescriptions?|diseases?|illness(?:es)?|surgery|medical|doctors?|physicians?|nurses?|hospitals?|clinics?|patients?|(?<!\b(?:window|surface|floor|wall|wood|water|heat)\s)treatments?|remed(?:y|ies)|therap(?:y|ies)|vaccines?|infections?)\b/gi,
-      /\b(cancer|diabetes|blood\s*pressure|cholesterol|depression|anxiety|mental\s*health|addiction|pregnancy|fertility|weight\s*loss|nutrition|diets?|supplements?|vitamins?)\b/gi,
+      /\b(cancer|diabetes|blood\s*pressure|cholesterol|depression|anxiety|mental\s*health|autis(?:m|tic)|disorders?|syndromes?|addiction|pregnancy|fertility|weight\s*loss|nutrition|diets?|supplements?|vitamins?)\b/gi,
     ],
     threshold: 5, // Minimum pattern matches
   },
@@ -64,15 +64,24 @@ export interface YMYLDetectionResult {
   isYMYL: boolean;
   categories: string[];
   confidence: 'high' | 'medium' | 'low' | 'none';
+  /** Whether the title or the H1 names one of the topics, not the description alone */
+  inHeadline: boolean;
   details: Record<string, { matches: number; threshold: number }>;
 }
+
+/** A tool on a subject says one word of it: "Mortgage calculator" */
+const TOOL = /\bcalculators?\b/i;
+
+/** "Therapies" and "therapy", "taxes" and "tax" are one word */
+const oneForm = (term: string): string => term.toLowerCase().replace(/\s+/g, ' ').replace(/ies$/, 'y').replace(/(x|s)es$/, '$1').replace(/([^s])s$/, '$1').replace(/^autistic$/, 'autism');
 
 /**
  * Detect YMYL content in a page
  * Exported for use by other rules (disclaimers, etc.)
  *
  * A page is about a topic when its title, description or H1 names it and its
- * text keeps using the topic's own words. Words with an everyday or business
+ * text keeps using the topic's own words, more than one of them: the reference
+ * of a module named "crypto" says that word 400 times. Words with an everyday or business
  * meaning ("will", "trust", "contract", "premium", "claim", "policy") are not
  * in the lists: they made ordinary software pages read as legal or financial.
  */
@@ -82,7 +91,8 @@ export function detectYMYL($: CheerioAPI): YMYLDetectionResult {
   // The state a framework ships in a script inside <main> is not what the page says
   const code = main.find('script, style, noscript, template');
   const mainContent = code.length > 0 ? main.clone().find('script, style, noscript, template').remove().end().text() : main.text();
-  const bodyText = mainContent || visibleBodyText($);
+  // Without one, the menu and the footer are left out: "Material Technologies" in a menu is no subject of the page
+  const bodyText = mainContent || extractMainContent($);
 
   // Also check title and meta description
   const title = $(DOCUMENT_TITLE).first().text() || '';
@@ -90,32 +100,37 @@ export function detectYMYL($: CheerioAPI): YMYLDetectionResult {
   const topic = `${title} ${metaDesc} ${$('h1').first().text()}`;
   const fullText = `${topic} ${bodyText}`;
 
+  const headline = `${title} ${$('h1').first().text()}`;
   const detectedCategories: string[] = [];
+  let inHeadline = false;
   const details: Record<string, { matches: number; threshold: number }> = {};
 
   for (const [key, category] of Object.entries(YMYL_CATEGORIES)) {
     let totalMatches = 0;
     const notAlone = 'notAlone' in category ? category.notAlone : null;
-    let hasOwnTerm = notAlone === null;
+    let hasOwnTerm = false;
+    const terms = new Set<string>();
 
     for (const pattern of category.patterns) {
       const matches = fullText.match(pattern);
       if (matches) {
         totalMatches += matches.length;
-        hasOwnTerm ||= matches.some((term) => !notAlone!.test(term));
+        for (const term of matches) terms.add(oneForm(term));
+        hasOwnTerm ||= matches.some((term) => !notAlone?.test(term));
       }
     }
 
-    const headline = `${title} ${$('h1').first().text()}`;
+    const titled = category.patterns.some((pattern) => headline.search(pattern) !== -1);
     const threshold =
-      'thresholdWhenTitled' in category && category.patterns.some((pattern) => headline.search(pattern) !== -1)
+      'thresholdWhenTitled' in category && titled
         ? category.thresholdWhenTitled
         : category.threshold;
     details[key] = { matches: totalMatches, threshold };
 
     const named = category.patterns.some((pattern) => topic.search(pattern) !== -1);
-    if (named && hasOwnTerm && totalMatches >= threshold) {
+    if (named && hasOwnTerm && (terms.size >= 2 || TOOL.test(headline)) && totalMatches >= threshold) {
       detectedCategories.push(category.name);
+      inHeadline ||= titled;
     }
   }
 
@@ -135,6 +150,7 @@ export function detectYMYL($: CheerioAPI): YMYLDetectionResult {
     isYMYL: detectedCategories.length > 0,
     categories: detectedCategories,
     confidence,
+    inHeadline,
     details,
   };
 }

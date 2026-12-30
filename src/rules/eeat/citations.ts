@@ -90,7 +90,8 @@ const CITATION_SELECTORS = [
 const SHARES = new RegExp(
   [
     /\/sharer|\/intent\/|\/share(?:article|-?offsite)?(?:[/?]|$)|\/submit\?|\/pin\/create|whatsapp\.com\/send|\/share\/url/.source,
-    /\/\/wa\.me\/\?(?:.*&)?text=/.source,
+    // A number is the company's own line, under a floating button
+    /\/\/wa\.me\/(?:\?(?:.*&)?text=|\+?\d+(?:[/?]|$))|\/\/share\.flipboard\.com\//.source,
     /\/\/(?:www\.)?google\.com\/preferences\/source/.source,
     // The question asked of an assistant; `udm=50` is the search engine's own
     /\/\/(?:chat\.openai\.com|(?:www\.)?(?:chatgpt\.com|perplexity\.ai|claude\.ai|grok\.com))\/[^?]*\?(?:.*&)?q=/.source,
@@ -240,10 +241,11 @@ export const citationsRule = defineRule({
       };
     }
 
-    // Check if page has external links at all. On a page with one <main> its text
-    // is in there; a survey or a banner beside it is the site's
-    const main = $('main');
-    const inText = (el: Element): boolean => main.length !== 1 || main.text().trim() === '' || $(el).closest('main').length > 0;
+    // Check if page has external links at all. On a page with a <main> its text
+    // is in there; a survey or a banner beside it is the site's. A template may
+    // also wrap its header and its footer in one
+    const main = $('main').filter((_, el) => $(el).parents('header, footer, nav, aside').length === 0);
+    const inText = (el: Element): boolean => main.text().trim() === '' || $(el).closest(main).length > 0;
     const externalLinkCount = $('a[href^="http"]').filter((_, el) => {
       const href = $(el).attr('href') || '';
       try {

@@ -1,37 +1,44 @@
+import { load } from 'cheerio';
 import type { AuditContext } from '../../types.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { bodyTextWithout } from '../content/utils/text-extractor.js';
 import { agree, counted } from '../count.js';
 import { ORG_TYPES } from '../schema/organization.js';
 
-/**
- * Extracts the title and the visible text of the page, stripping scripts,
- * styles, and excess whitespace for comparison purposes.
- */
+/** Text as both sides are compared: written characters for `&#8217;`, one kind of letter for "İ" and "i", no punctuation */
+function comparable(text: string): string {
+  const written = /&[#\w]+;|<\w/.test(text) ? load(text, null, false).text() : text;
+  return written
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/ı/g, 'i')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+/** The title and the visible text of the page, without scripts and styles */
 function getVisibleText($: AuditContext['$']): string {
-  return `${$('head > title').first().text()} ${bodyTextWithout($, 'script, style, noscript')}`.replace(/\s+/g, ' ').trim().toLowerCase();
+  return comparable(`${$('head > title').first().text()} ${bodyTextWithout($, 'script, style, noscript')}`.replace(/&/g, '&amp;').replace(/</g, '&lt;'));
 }
 
 /**
- * Checks whether a target string (or a meaningful substring of it)
- * appears in the source text. Uses a normalized, case-insensitive
- * comparison and allows partial matches for long strings.
+ * Whether a text stands on the page, as a whole, by its beginning or by most
+ * of its words.
+ *
+ * @param source - The page's text, by `comparable`
  */
 function textAppearsIn(target: string, source: string): boolean {
-  if (!target || !source) return false;
+  const normalizedTarget = comparable(target);
+  if (normalizedTarget === '' || source === '') return false;
 
-  const normalizedTarget = target.replace(/\s+/g, ' ').trim().toLowerCase();
-  if (normalizedTarget.length === 0) return false;
+  // A template may drop the space between two elements, and a feed the one after a comma
+  const holds = (part: string): boolean => source.includes(part) || (part.length > 10 && source.replaceAll(' ', '').includes(part.replaceAll(' ', '')));
+  if (holds(normalizedTarget)) return true;
 
-  // Direct inclusion check
-  if (source.includes(normalizedTarget)) return true;
-
-  // For longer strings, check if a significant portion appears
-  // (at least first 40 characters or the whole string if shorter)
-  if (normalizedTarget.length > 40) {
-    const prefix = normalizedTarget.substring(0, 40);
-    if (source.includes(prefix)) return true;
-  }
+  // For longer strings, the first 40 characters are enough
+  if (normalizedTarget.length > 40 && holds(normalizedTarget.substring(0, 40))) return true;
 
   // Check if individual significant words overlap
   // (useful for slight rewordings between schema and visible text)
@@ -52,14 +59,13 @@ function textAppearsIn(target: string, source: string): boolean {
  * a string, an object with a name property, or an array.
  */
 function extractStringValue(value: unknown): string | null {
-  if (typeof value === 'string') return value;
+  if (typeof value === 'string') return value.trim() || null;
   if (Array.isArray(value) && value.length > 0) {
     return extractStringValue(value[0]);
   }
   if (value && typeof value === 'object') {
     const obj = value as Record<string, unknown>;
-    if (typeof obj.name === 'string') return obj.name;
-    if (typeof obj['@value'] === 'string') return obj['@value'];
+    return extractStringValue(obj.name) ?? extractStringValue(obj['@value']);
   }
   return null;
 }
@@ -69,10 +75,43 @@ const typesOf = (node: Record<string, unknown>): string[] =>
 
 /**
  * Nodes that name something else than the page: the site, an organization such
- * as its parent company, a video it embeds. Their name is no headline of the
- * page, and their description is not the page's.
+ * as its parent company, a video it embeds, its breadcrumbs, menu or list. Their
+ * name is no headline of the page, their description is not the page's, and
+ * neither is a video's author.
  */
-const ANOTHER_ENTITY = new Set([...ORG_TYPES, 'WebSite', 'VideoObject']);
+const ANOTHER_ENTITY = new Set([...ORG_TYPES, 'WebSite', 'VideoObject', 'BreadcrumbList', 'ItemList', 'SiteNavigationElement']);
+
+/** What a page has one of, for itself: markup copied from a translation still speaks for the page it stands on */
+const THE_PAGE = /(?:Article|Posting|Page|Product|Recipe)$/;
+
+/** Which page a node says by its address it is about; null when it gives none, or a name made from the site's */
+function pageOf(node: Record<string, unknown>, context: AuditContext): 'this' | 'another' | null {
+  const pathOf = (address: string): string | null => {
+    try {
+      const { host, pathname, hash } = new URL(address, finalUrlOf(context));
+      // `https://example.com/#product` is no link to the homepage
+      return hash !== '' && pathname === '/' ? null : `${host.replace(/^www\./, '')}${decodeURIComponent(pathname).replace(/\/+$/, '')}`.toLowerCase();
+    } catch {
+      return null;
+    }
+  };
+  const canonical = context.$('link[rel="canonical" i]').attr('href');
+  const own = [finalUrlOf(context), context.url, ...(canonical ? [canonical] : [])].map(pathOf);
+  const named = [node.url, node['@id']]
+    .filter((value): value is string => typeof value === 'string' && /^(?:https?:\/)?\//.test(value))
+    .map(pathOf)
+    .filter((path) => path !== null);
+  if (named.length === 0) return null;
+  return named.some((path) => own.includes(path)) ? 'this' : 'another';
+}
+
+/** Whether a node describes another page: a product in a list, the parent of an article, a person with a page of their own */
+function isOfAnotherPage(schema: Record<string, unknown>, schemas: Array<Record<string, unknown>>, context: AuditContext): boolean {
+  if (pageOf(schema, context) !== 'another') return false;
+  const own = typesOf(schema).filter((type) => THE_PAGE.test(type));
+  if (own.length === 0) return true;
+  return schemas.some((other) => other !== schema && (pageOf(other, context) === 'this' || typesOf(other).some((type) => own.includes(type))) && typesOf(other).some((type) => THE_PAGE.test(type)));
+}
 
 /** The `@id`s that another node names as its author */
 function authorIds(schemas: Array<Record<string, unknown>>): Set<string> {
@@ -156,9 +195,7 @@ export const schemaDriftRule = defineRule({
     }
 
     const visibleText = getVisibleText($);
-    const metaDescription = (
-      $('meta[name="description" i]').attr('content') || ''
-    ).toLowerCase();
+    const metaDescription = comparable($('meta[name="description" i]').attr('content') || '');
 
     const checks: DriftCheck[] = [];
     let hasNameDrift = false;
@@ -168,7 +205,7 @@ export const schemaDriftRule = defineRule({
       const types = typesOf(schema);
       // The writer of the page, in a node of their own: an author not shown, not a headline
       const isAuthor = types.includes('Person') && typeof schema['@id'] === 'string' && authors.has(schema['@id']);
-      const ofAnother = types.some((type) => ANOTHER_ENTITY.has(type));
+      const ofAnother = !isAuthor && (types.some((type) => ANOTHER_ENTITY.has(type)) || isOfAnotherPage(schema, schemas, context));
       // Check name / headline
       const nameValue = ofAnother
         ? null
@@ -200,7 +237,7 @@ export const schemaDriftRule = defineRule({
       }
 
       // Check author name
-      const authorValue = extractStringValue(schema.author);
+      const authorValue = ofAnother ? null : extractStringValue(schema.author);
       if (authorValue) {
         const found = textAppearsIn(authorValue, visibleText);
         checks.push({

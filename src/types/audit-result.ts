@@ -338,8 +338,8 @@ export interface AuditCoverage {
   /** The first of `errorPages`, up to 50: what a stored audit keeps of them */
   errorPagesSample?: string[];
   /**
-   * URLs of `errorResponses` where bot protection answered this audit in place
-   * of the site (`src/pages/bot-protection.ts`), and the first 50 of them, in
+   * URLs where bot protection answered this audit in place of the site, with an
+   * error or with 202 (`src/pages/bot-protection.ts`), and the first 50 of them, in
    * crawl order: fetched, but what the site serves there was not measured.
    */
   botProtected?: number;

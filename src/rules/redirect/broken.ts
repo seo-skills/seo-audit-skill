@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { isBotProtection } from '../../pages/bot-protection.js';
 import { pageRedirectChain } from './page-chain.js';
 
 /**
@@ -43,6 +44,9 @@ export const brokenRedirectRule = defineRule({
 
     // Redirect chain exists and final status is an error
     if (statusCode >= 400) {
+      if (isBotProtection(context)) {
+        return notMeasured('redirect-broken', `Bot protection answered this check at the end of the redirects (HTTP ${statusCode}), so what a visitor gets is not known`, { finalStatusCode: statusCode, chainLength: redirectChain.length }, 'could-not-verify');
+      }
       const isClientError = statusCode >= 400 && statusCode < 500;
       const errorType = isClientError ? 'client error' : 'server error';
 

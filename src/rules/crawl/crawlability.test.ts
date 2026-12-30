@@ -87,7 +87,7 @@ describe('Crawlability Rules', () => {
       expect(result.details?.richResultTypes).toContain('Product');
     });
 
-    it('should detect FAQPage schema conflict', async () => {
+    it('should not count FAQPage, which Google shows no result for', async () => {
       const context = createContext(`
         <html><head>
           <meta name="googlebot" content="noindex">
@@ -97,8 +97,28 @@ describe('Crawlability Rules', () => {
         </head></html>
       `);
       const result = await schemaNoindexConflictRule.run(context);
+      expect(result.status).toBe('pass');
+      expect(result.details?.schemaTypes).toContain('FAQPage');
+    });
+
+    it('should not call the Organization printed on every page a conflict', async () => {
+      const result = await schemaNoindexConflictRule.run(createContext(`
+        <html><head><meta name="robots" content="follow, noindex">
+          <script type="application/ld+json">{"@type": "Organization", "name": "Shop"}</script>
+          <script type="application/ld+json">{"@type": "Person", "name": "Ada"}</script>
+        </head></html>`));
+      expect(result.status).toBe('pass');
+    });
+
+    it('should count types, not items', async () => {
+      const item = '{"@type": "Product", "name": "Widget"}';
+      const result = await schemaNoindexConflictRule.run(createContext(`
+        <html><head><meta name="robots" content="noindex">
+          <script type="application/ld+json">{"@graph": [${item}, ${item}, ${item}]}</script>
+        </head></html>`));
       expect(result.status).toBe('fail');
-      expect(result.details?.richResultTypes).toContain('FAQPage');
+      expect(result.message).toBe('Page has 1 rich result schema type but is blocked from indexing');
+      expect(result.details?.recommendation).toContain('First check whether the noindex is meant');
     });
 
     it('should handle @graph format schema', async () => {
@@ -290,5 +310,48 @@ describe('crawl-canonical-redirect', () => {
     const result = await canonicalRedirectRule.run(withCanonical('https://example.com/old'));
     expect(result.status).toBe('warn');
     expect(result.details?.finalUrl).toBe(PAGE);
+    expect(result.details?.recommendation).toBe(`Update canonical to point directly to ${PAGE}`);
+  });
+
+  /** `/old` redirects to `to`, which answers `status` with `type` */
+  const redirecting = (to: string, status: number, type = 'text/html; charset=utf-8') =>
+    vi.stubGlobal('fetch', vi.fn(async (url: string | URL | Request) =>
+      String(url) === 'https://example.com/old'
+        ? new Response(null, { status: 302, headers: { location: to } })
+        : new Response(null, { status, headers: { 'content-type': type } })
+    ));
+
+  it('fails a canonical that redirects to an error page, and does not name that page', async () => {
+    redirecting('/en/old', 404);
+    const result = await canonicalRedirectRule.run(withCanonical('https://example.com/old'));
+    expect(result).toMatchObject({ status: 'fail', message: 'Canonical URL redirects to a page that answers HTTP 404' });
+    expect(result.details?.recommendation).not.toContain('/en/old');
+  });
+
+  it.each([
+    ['a file', '/photo.png', 'image/png', 'is a file (image/png)'],
+    ['another site', 'https://shop.test/', 'text/html', 'is on another site'],
+    ['another page', '/other', 'text/html', 'if this page repeats that one'],
+  ])('advises this page\'s own address where the canonical leads to %s', async (_, to, type, said) => {
+    redirecting(to, 200, type);
+    const result = await canonicalRedirectRule.run(withCanonical('https://example.com/old'));
+    expect(result.status).toBe('warn');
+    expect(result.details?.recommendation).toContain(said);
+    expect(result.details?.recommendation).toContain(`own address, ${PAGE}`);
+  });
+
+  it('advises the same where the canonical leads to a page robots.txt disallows', async () => {
+    redirecting('/search?q=x', 200);
+    const context = withCanonical('https://example.com/old');
+    const robotsTxt = { url: 'https://example.com/robots.txt', origin: 'https://example.com', status: 200, outcome: 'ok', content: 'User-agent: *\nDisallow: /search' } as AuditContext['robotsTxt'];
+    const result = await canonicalRedirectRule.run({ ...context, robotsTxt });
+    expect(result.details?.recommendation).toContain('is disallowed by robots.txt');
+  });
+
+  it('calls no canonical broken that refuses the request, or gives no answer', async () => {
+    serve(403, 403);
+    expect(await canonicalRedirectRule.run(withCanonical('https://shop.test/'))).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
+    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('fetch failed'))));
+    expect(await canonicalRedirectRule.run(withCanonical('https://shop.test/none'))).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
   });
 });

@@ -3,7 +3,7 @@
  */
 import type { AuditContext, SiteContext, UrlInfo } from '../types.js';
 import { finalUrlOf } from '../crawler/url-filter.js';
-import type { UrlService } from '../net/url-service.js';
+import { PASSING_ERRORS, type UrlService } from '../net/url-service.js';
 import { canonicalFromLinkHeader } from '../pages/indexability.js';
 import { internalLinkTargets } from '../rules/links/link-targets.js';
 import { getRuleById } from '../rules/registry.js';
@@ -134,7 +134,8 @@ async function askExternalLinks(
  * scoring and in the site's own request pool: the answers
  * `links-broken-internal` reads. A target the crawl already fetched or
  * checked is read from what it answered then, as the rule does, so it is
- * not asked. One that got no answer is asked once more after the others.
+ * not asked, unless that was a 500, 502 or 504, which may have passed. One
+ * that got no answer or such an error is asked once more after the others.
  * Skipped when the rule will not run.
  */
 async function askOwnLinks(
@@ -146,9 +147,15 @@ async function askOwnLinks(
 ): Promise<void> {
   if (!rules.willRun('links-broken-internal')) return;
   const targets = new Set<string>();
+  const failedInCrawl = new Set<string>();
   for (const context of contexts) {
     for (const href of internalLinkTargets(context.links, finalUrlOf(context))) {
-      if (observedFinalStatus(context.site, href) === undefined) targets.add(href);
+      const observed = observedFinalStatus(context.site, href);
+      if (observed === undefined) targets.add(href);
+      else if (observed !== null && PASSING_ERRORS.has(observed)) {
+        targets.add(href);
+        failedInCrawl.add(href);
+      }
     }
   }
   let checked = 0;
@@ -168,8 +175,10 @@ async function askOwnLinks(
     await Promise.all(Array.from({ length: Math.min(inHand, hrefs.size) }, worker));
   };
   const unanswered = new Set<string>();
-  await askAll(targets, LINKS_IN_HAND, (href) => urls!.status(href).finally(() => checked++), (href, { failure }) => {
+  await askAll(targets, LINKS_IN_HAND, (href) => (failedInCrawl.has(href) ? urls!.get(href, { method: 'GET' }) : urls!.status(href)).finally(() => checked++), (href, { failure, status }) => {
     if (failure === 'timeout' || failure === 'network') unanswered.add(href);
+    // One the crawl saw fail has had its second try
+    else if (PASSING_ERRORS.has(status) && !failedInCrawl.has(href)) unanswered.add(href);
   });
   // ikea.com's /cat/dogs-39570/ timed out here and answered a rule's request
   // minutes later, yet stayed in the report as not checked

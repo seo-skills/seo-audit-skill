@@ -10,6 +10,10 @@ const THRESHOLDS = {
   warning: 300 * 1024,
 };
 
+/** Below this share of scripts and styles written in the page, its length is what weighs; it picks the advice and nothing else */
+const LONG_PAGE_SHARE = 0.2;
+const SPLIT = 'little of it is inline scripts and styles, so its length is what weighs: split the page, or load the rest of a long list when it is asked for';
+
 /**
  * Format bytes as a human-readable string
  */
@@ -95,6 +99,10 @@ export const pageWeightRule = defineRule({
     const externalStylesheets = $('link[rel="stylesheet"]').length;
     const imageCount = $('img').length;
 
+    // What moving code out of the HTML could take off it; page data and JSON count, for they are written there too
+    const inlineBytes = $('script:not([src]), style').toArray().reduce((sum, el) => sum + Buffer.byteLength($(el).text(), 'utf8'), 0);
+    const isLongPage = inlineBytes < htmlBytes * LONG_PAGE_SHARE;
+
     const details: Record<string, unknown> = {
       htmlBytes,
       htmlSize: formatBytes(htmlBytes),
@@ -117,16 +125,16 @@ export const pageWeightRule = defineRule({
     if (transfer.bytes > THRESHOLDS.warning) {
       return fail(
         'perf-page-weight',
-        `${size} (recommended: at most ${formatBytes(THRESHOLDS.good)} compressed) — consider reducing inline content, splitting pages, or lazy loading`,
-        details
+        `${size} (recommended: at most ${formatBytes(THRESHOLDS.good)} compressed) — ${isLongPage ? SPLIT : 'consider reducing inline content, splitting pages, or lazy loading'}`,
+        { ...details, inlineBytes }
       );
     }
 
     if (transfer.bytes > THRESHOLDS.good) {
       return warn(
         'perf-page-weight',
-        `${size} (recommended: at most ${formatBytes(THRESHOLDS.good)} compressed) — consider externalizing inline resources`,
-        details
+        `${size} (recommended: at most ${formatBytes(THRESHOLDS.good)} compressed) — ${isLongPage ? SPLIT : 'consider externalizing inline resources'}`,
+        { ...details, inlineBytes }
       );
     }
 

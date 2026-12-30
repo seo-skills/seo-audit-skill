@@ -18,6 +18,8 @@ function libraryOf(src: string): string | null {
   const library = LIBRARIES.find((name) => file === name || (file.startsWith(name) && /^[-._@\d]/.test(file.slice(name.length))));
   if (!library) return null;
   const rest = file.slice(library.length).split(/[-._@+]/).filter(Boolean);
+  // jQuery has no build of that name: jquery_browser.js is a plugin that brings $.browser back
+  if (library === 'jquery' && rest.includes('browser')) return null;
   const own = rest.every((part) => BUILD_WORD.test(part) || /^v?\d+(?:x|rc\d*|beta\d*|alpha\d*)?$/.test(part) || /^(?=.*\d)[a-f\d]{6,}$/.test(part));
   return own ? library : null;
 }

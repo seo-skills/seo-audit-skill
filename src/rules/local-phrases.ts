@@ -1,3 +1,5 @@
+import { foldAccents } from './eeat/fold-accents.js';
+
 /**
  * What pages in other languages than English call the same things, for the
  * rules that recognise a page or a link by its words. One list per meaning,
@@ -6,29 +8,41 @@
  * Add a language here, not in a rule.
  */
 
-export type LocalLanguage = 'de' | 'es' | 'fr' | 'it' | 'ku' | 'nl' | 'pt' | 'tr';
+export type LocalLanguage = 'ar' | 'az' | 'de' | 'es' | 'fr' | 'it' | 'ku' | 'nl' | 'pt' | 'tr';
 
 type LinkText = Partial<Record<LocalLanguage, RegExp[]>>;
 
-/** Text of a link to the contact page; matched as written */
+/** Text of a link to the contact page; matched by `readsAs`, as written and without its accents */
 export const CONTACT_LINK_TEXT: LinkText = {
   de: [/^kontakt$/i],
   fr: [/^contactez[-\s]nous$/i],
   es: [/^contacto$/i],
-  it: [/^contatt(?:i|aci)$/i],
-  tr: [/^(?:bize\s+ula(?:ş|s)(?:ı|i)n|(?:i|İ|ı)leti(?:ş|s)im)$/i],
+  it: [/^contatt(?:i|o|aci)$/i],
+  tr: [/^(?:bize\s+ula(?:ş|s)(?:ı|i)n|(?:i|İ|ı)let(?:i|ı)(?:ş|s)(?:i|ı)m(?:\s+(?:formu|b(?:i|ı)lg(?:i|ı)ler(?:i|ı)(?:m(?:i|ı)z)?|sayfas(?:ı|i)))?)$/i],
+  ar: [/^(?:اتصل|تواصل)\s+(?:بنا|معنا)$/],
+  az: [/^(?:bizimlə\s+)?(?:ə|e)laq(?:ə|e)$/i],
   pt: [/^contato$/i],
   // The whole text: "têkilî" is also the word for a relation
   ku: [/^(?:peywend(?:î|i)|t(?:ê|e)kil(?:î|i))$/i],
 };
 
-/** Text of a link to the about page; matched as written */
+/** Text of a link to the about page; matched by `readsAs`, as written and without its accents */
 export const ABOUT_LINK_TEXT: LinkText = {
   de: [/^\u00fcber\s*(?:uns|mich)$/i],
   fr: [/^qui\s+(?:sommes[-\s]nous|suis[-\s]je)\s*\??$/i, /^(?:à|a)\s+propos(?:\s+de\s+nous)?$/i],
   es: [/^sobre\s+(?:nosotros|m(?:í|i))$/i, /^qui(?:é|e)n\s+soy$/i],
   it: [/^chi\s+(?:siamo|sono)$/i],
-  tr: [/^hakk(?:ı|i)(?:m(?:ı|i)z|m|n)da$/i],
+  tr: [
+    /^hakk(?:ı|i)(?:m(?:ı|i)z|m|n)da$/i,
+    /^b(?:i|ı)z\s+k(?:i|ı)m(?:i|ı)z\s*\??$/i,
+    /^(?:b(?:i|ı)z(?:i|ı)m\s+)?h(?:i|ı)k(?:a|â)yem(?:i|ı)z$/i,
+    // "About the company", said of a town hall, a foundation or a school
+    /^(?:beled(?:i|ı)ye|kurum|(?:ş|s)(?:i|ı)rket|vak(?:ı|i)f|dernek|okul|(?:ü|u)n(?:i|ı)vers(?:i|ı)te)(?:m(?:i|ı|u|ü)z)?\s+hakk(?:ı|i)nda$/i,
+    // Who publishes a newspaper or a magazine
+    /^k(?:ü|u)nye(?:m(?:i|ı)z)?$/i,
+  ],
+  ar: [/^من\s+نحن\s*[?؟]?$/],
+  az: [/^haqq(?:ı|i)m(?:ı|i)zda$/i],
   pt: [/^(?:quem\s+(?:somos|sou)|sobre\s+(?:n(?:ó|o)s|mim))$/i],
   nl: [/^over\s+(?:ons|mij)$/i],
   ku: [/^derbar(?:ê|e)\s+me(?:\s+de)?$/i],
@@ -53,7 +67,7 @@ export const EDITORIAL_LINK_TEXT: LinkText = {
 
 /** How a page says that its links or its content are paid for; matched as written */
 export const DISCLOSURE_TEXT: LinkText = {
-  de: [/(?:affiliate|partner|werbe)[-\s]?links?/i, /bezahlte\s+(?:partnerschaft|werbung)/i],
+  de: [/(?:affiliate|partner|werbe)[-\s]?links?/i, /\bprovision(?:en)?\b[^.]{0,60}\b(?:erhalten|bekommen|zahl(?:en|t))|\b(?:erhalten|bekommen|zahl(?:en|t))\b[^.]{0,60}\bprovision/i, /bezahlte\s+(?:partnerschaft|werbung)/i],
   fr: [/liens?\s+(?:d['’]affiliation|affiliés?|sponsorisés?)/i, /(?:partenariat|collaboration)\s+(?:rémunérée?|commerciale?)/i],
   es: [/enlaces?\s+de\s+afiliad/i, /(?:contenido|colaboración)\s+(?:patrocinad|pagad)/i],
   it: [/link\s+(?:di\s+)?affilia/i, /contenuto\s+sponsorizzato/i],
@@ -63,7 +77,24 @@ export const DISCLOSURE_TEXT: LinkText = {
     /(?:marka|ticari|ücretli)\s+(?:i|İ)ş\s*birliğ?i/i,
     /(?:satış\s+ortaklığı|affiliate|ortaklık)\s+(?:link|bağlantı)/i,
     /sponsorlu\s+(?:içerik|yazı|bağlantı|link)/i,
+    /(?:i|İ)ş\s*birliğ?i(?:yle|\s+ile)\s+hazırlan/i,
     /reklam\s+içer(?:ir|mektedir|iyor)/i,
+  ],
+};
+
+/** How a page says that it informs and does not advise, on health, money or law; matched as written */
+export const DISCLAIMER_TEXT: LinkText = {
+  de: [/(?:ersetzt|ersetzen)\s+(?:nicht|kein(?:e|en)?)\s+.{0,40}(?:beratung|diagnose|arzt|ärzt|behandlung)/i, /keine\s+(?:anlage|rechts|steuer|finanz)beratung/i],
+  es: [/no\s+(?:sustituye|reemplaza|constituye)\s+.{0,40}(?:consejo|asesoramiento|diagnóstico|consulta|recomendación)/i],
+  fr: [/ne\s+(?:remplace(?:nt)?|constitue(?:nt)?|se\s+substitue(?:nt)?)\s+(?:pas|en\s+aucun\s+cas)\s+.{0,40}(?:conseil|avis|consultation|diagnostic)/i],
+  it: [/non\s+(?:sostituisc(?:e|ono)|costituisc(?:e|ono))\s+.{0,40}(?:parere|consulenza|consiglio|diagnosi|consulto)/i],
+  nl: [/(?:vervangt|vervangen|is|vormt)\s+geen\s+.{0,40}advies/i],
+  pt: [/não\s+(?:substitu(?:i|em)|constitu(?:i|em))\s+.{0,40}(?:conselho|aconselhamento|consulta|diagnóstico|recomendação)/i],
+  tr: [
+    /(?:tavsiye|reçete|öneri|teşhis|danışmanlık)(?:si|sı)?\s+niteliği(?:nde)?\s+(?:taşıma|değil)/i,
+    /(?:yatırım|hukuki|tıbbi|finansal)\s+(?:tavsiye|danışmanlık)(?:si|sı|ğı)?\s+(?:değil|içermez|yerine\s+geçmez)/i,
+    /(?:doktor|hekim|uzman)(?:unuz)?a\s+(?:danış|başvur)/i,
+    /bilgilendirme\s+amaçl(?:ı|i)d(?:ı|i)r/i,
   ],
 };
 
@@ -82,8 +113,8 @@ export const PRIVACY_LINK_TEXT: LinkText = {
   // KVKK is the law that requires the "aydınlatma metni", the notice a
   // Turkish site links for privacy
   tr: [
-    /gizlilik\s*(politikas[ıi]|bildirimi|sozlesmesi)/i,
-    /kisisel\s*verilerin\s*korunmas[ıi]/i,
+    /gizlilik\s*(politikas[ıi]|bildirimi|sozlesmesi|merkezi)/i,
+    /kisisel\s*veri(?:ler(?:in(?:in)?)?)?\s*(?:korunmas[ıi]|islenmesi|politikas[ıi])/i,
     /ayd[ıi]nlatma\s*metni/i,
     /\bkvkk\b/i,
   ],
@@ -97,7 +128,7 @@ export const LEGAL_LINK_TEXT: LinkText = {
   de: [/^rechtliche(?:s|\s+hinweise|\s+informationen)$/i],
   fr: [/^(?:mentions|informations)\s+legales$/i],
   es: [/^(?:aviso|informacion)\s+legal$/i],
-  it: [/^(?:note|informazioni)\s+legali$/i],
+  it: [/^(?:note|informazioni|basi)\s+legali$/i],
   pt: [/^(?:aviso|informacao)\s+legal$/i, /^informacoes\s+legais$/i],
   nl: [/^juridische?(?:\s+(?:informatie|kennisgeving|en\s+privacy))?$/i],
   // "Sözleşmeler", the contracts: where a Turkish shop lists its terms and notices
@@ -117,12 +148,13 @@ export const COOKIE_SETTINGS_TEXT: LinkText = {
 
 /** Text of a link to the terms of service, matched like {@link PRIVACY_LINK_TEXT} */
 export const TERMS_LINK_TEXT: LinkText = {
-  de: [/nutzungsbedingungen/i],
-  fr: [/conditions\s*d'utilisation/i],
-  es: [/terminos\s*(y\s*condiciones|de\s*servicio)/i],
-  it: [/termini\s*(di\s*servizio|e\s*condizioni)/i],
-  pt: [/termos\s*(de\s*(servico|uso)|e\s*condicoes)/i],
-  nl: [/algemene\s*voorwaarden/i, /gebruiksvoorwaarden/i],
+  // One link for both texts ("Privacy & terms") names the terms second
+  de: [/nutzungsbedingungen/i, /datenschutz\s*(?:&|und)\s*(?:agb|bedingungen)\b/i],
+  fr: [/conditions\s*d'utilisation/i, /confidentialite\s*(?:&|et)\s*conditions/i],
+  es: [/terminos\s*(y\s*condiciones|de\s*servicio)/i, /privacidad\s*(?:&|y)\s*(?:terminos|condiciones)/i],
+  it: [/termini\s*(di\s*servizio|e\s*condizioni)/i, /privacy\s*(?:&|e)\s*(?:termini|condizioni)/i],
+  pt: [/termos\s*(de\s*(servico|uso)|e\s*condicoes)/i, /privacidade\s*(?:&|e)\s*(?:termos|condicoes)/i],
+  nl: [/algemene\s*voorwaarden/i, /gebruiksvoorwaarden/i, /privacy\s*(?:&|en)\s*voorwaarden/i],
   tr: [
     /kullan[ıi]m\s*(kosullar[ıi]|sartlar[ıi]|sozlesmesi)/i,
     /hizmet\s*(kosullar[ıi]|sartlar[ıi]|sozlesmesi)/i,
@@ -146,7 +178,7 @@ export interface MissingPagePhrases {
  * A body phrase names the page ("sayfa bulunamadı") or says that something is
  * gone for good; "bulunamadı" alone is also what a search without results says.
  */
-export const MISSING_PAGE: Record<Exclude<LocalLanguage, 'ku'>, MissingPagePhrases> = {
+export const MISSING_PAGE: Record<Exclude<LocalLanguage, 'ar' | 'az' | 'ku'>, MissingPagePhrases> = {
   de: {
     heading: [
       'nicht gefunden',
@@ -304,6 +336,15 @@ export const MISSING_PAGE: Record<Exclude<LocalLanguage, 'ku'>, MissingPagePhras
     ],
   },
 };
+
+/**
+ * Whether a text matches a pattern as it is written or with its accents
+ * removed: "BİZE ULAŞIN" is "bize ulaşın" only without the dot on its capital.
+ */
+export function readsAs(text: string, patterns: readonly RegExp[]): boolean {
+  const plain = foldAccents(text);
+  return patterns.some((pattern) => pattern.test(text) || pattern.test(plain));
+}
 
 /** The patterns of every language in one list */
 export function everyLanguage(text: LinkText): RegExp[] {

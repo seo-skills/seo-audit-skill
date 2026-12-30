@@ -2,6 +2,7 @@ import type { CheerioAPI } from 'cheerio';
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import { countWords } from '../content/utils/text-extractor.js';
+import { isBotProtection } from '../../pages/bot-protection.js';
 import { forwardsTo, textIsInScript } from '../content/utils/unread-page.js';
 
 /** An article with this many words of running text is content, not the card of a product or a post */
@@ -42,6 +43,9 @@ export const contentStructureRule = defineRule({
   category: 'geo',
   weight: 25,
   run: (context: AuditContext) => {
+    if (isBotProtection(context)) {
+      return notMeasured('geo-content-structure', 'Not judged: a bot protection page answered in place of this page', undefined, 'could-not-verify');
+    }
     const target = forwardsTo(context);
     if (target !== null) {
       return notMeasured('geo-content-structure', `Not judged: the page forwards to ${target} at once`, undefined, 'not-applicable');
@@ -110,13 +114,14 @@ export const contentStructureRule = defineRule({
 
     // Signal 4: Has structured lists or tables for data
     const hasLists = $('ul, ol, dl').length > 0;
-    const hasTables = $('table').length > 0;
+    // An old page lays its columns out in a table; one with headers or a caption holds data
+    const hasTables = $('table').not('[role="presentation" i], [role="none" i]').toArray().some((el) => $(el).find('th, caption').length > 0);
     const hasStructuredData = hasLists || hasTables;
 
     if (hasStructuredData) {
       signals.push('structured data (lists/tables)');
     } else {
-      missingSignals.push('structured data (<ul>, <ol>, <dl>, or <table> elements)');
+      missingSignals.push('structured data (<ul>, <ol>, <dl>, or a <table> with <th>)');
     }
 
     const signalCount = signals.length;

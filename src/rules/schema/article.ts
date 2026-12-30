@@ -26,9 +26,15 @@ function pageKey(address: string, base: string): string | undefined {
   return `${url.host}${url.pathname.replace(/\/$/, '')}${url.search}`;
 }
 
+/** Whether an item's address is a place on a page (`/guide/#pricing`): a section of the article, which has no date or author of its own */
+function isSection(article: TypedItem): boolean {
+  const { url } = article.data;
+  return typeof url === 'string' && /#./.test(url);
+}
+
 /**
  * Whether an item only names an article of another page: an entry of a list,
- * a translation, a bare reference. That article's own page carries its dates
+ * a translation, a section, a bare reference. That article's own page carries its dates
  * and its image.
  */
 function isOfAnotherPage(article: TypedItem, context: AuditContext): boolean {
@@ -37,6 +43,7 @@ function isOfAnotherPage(article: TypedItem, context: AuditContext): boolean {
   // What the page is about, whatever address it gives
   if (article.within.key === 'mainEntity') return false;
   if (TRANSLATION_KEYS.has(article.within.key)) return true;
+  if (article.within.key === 'hasPart' && isSection(article)) return true;
   const address = [article.data['url'], article.data['@id']].find((value) => typeof value === 'string' && value !== '' && !value.startsWith('_:'));
   if (typeof address !== 'string') return false;
   const base = baseUrlOf(context);

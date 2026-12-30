@@ -46,6 +46,7 @@ describe('findMissingFiles', () => {
 
   it('leaves out other sites, data requests and answers that do not say the file is gone', () => {
     const others = [
+      failed('https://example.com/pagead/images/icon.png', 'image', 404),
       failed('https://widgets.other.net/w.js', 'script', 404),
       failed('https://example.com/api/me', 'fetch', 404),
       failed('https://example.com/busy.css', 'stylesheet', 503),

@@ -6,6 +6,8 @@ import { linkHeaderLinks } from '../../pages/indexability.js';
 
 const MANIFESTS = [
   '/.well-known/mcp.json',
+  // Not a settled standard: the path some MCP servers publish their card under
+  '/.well-known/mcp/server-card.json',
   '/.well-known/agent-card.json',
   '/.well-known/agent.json',
 ];

@@ -1,11 +1,24 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { isTrackingParam } from '../url/tracking-params.js';
 
 /** Bokmål (`nb`) and Nynorsk (`nn`) are both Norwegian (`no`), and not each other */
 const NORWEGIAN = new Set(['nb', 'nn']);
 const sameLanguage = (a: string, b: string): boolean =>
   a === b || (a === 'no' && NORWEGIAN.has(b)) || (b === 'no' && NORWEGIAN.has(a));
+
+/** `pt` of `pt-BR` and of `pt_BR`: the underscore is i18n-lang-attribute's finding */
+const primaryOf = (tag: string): string => tag.split(/[-_]/)[0]!;
+
+/** A URL's parameters but those that only say where a visit came from, in one order */
+function parametersOf(url: URL): string {
+  return [...url.searchParams]
+    .filter(([name]) => !isTrackingParam(name))
+    .map(([name, value]) => `${name}=${value}`)
+    .sort()
+    .join('&');
+}
 
 /**
  * Rule: Hreflang Lang Mismatch
@@ -17,8 +30,8 @@ const sameLanguage = (a: string, b: string): boolean =>
  * search engines receive conflicting signals about the page language. This can
  * cause the wrong language version to appear in search results.
  *
- * Comparison is done on the primary language subtag (first 2 characters),
- * so "en-US" matches hreflang "en" and vice versa.
+ * Comparison is done on the primary language subtag, so "en-US" matches
+ * hreflang "en" and vice versa.
  */
 export const hreflangLangMismatchRule = defineRule({
   id: 'i18n-hreflang-lang-mismatch',
@@ -63,11 +76,11 @@ export const hreflangLangMismatchRule = defineRule({
       });
     }
 
-    // Iterated with a plain loop rather than .each() so the assignment below is
-    // visible to control-flow analysis. Assigning inside a callback leaves the
-    // variable narrowed to its initialiser, which made the later guard look
-    // like it always returned and the code after it unreachable.
-    let selfReferenceHreflang: string | null = null;
+    // The codes given to this address with its parameters, and to the same path
+    // without any. `/about?language=es` is another page than `/about`
+    const exact: string[] = [];
+    const bare: string[] = [];
+    const ownParameters = parametersOf(currentUrl);
 
     for (const el of hreflangElements.toArray()) {
       const $el = $(el);
@@ -82,14 +95,20 @@ export const hreflangLangMismatchRule = defineRule({
           hrefUrl.host === currentUrl.host &&
           hrefUrl.pathname === currentUrl.pathname
         ) {
-          selfReferenceHreflang = hreflang;
+          const parameters = parametersOf(hrefUrl);
+          if (parameters === ownParameters) exact.push(hreflang);
+          else if (parameters === '') bare.push(hreflang);
         }
       } catch {
         // Invalid URL, skip
       }
     }
 
-    if (!selfReferenceHreflang) {
+    const langPrimary = primaryOf(htmlLang);
+    const codes = exact.length > 0 ? exact : bare;
+    const selfReferenceHreflang = codes.find((code) => sameLanguage(langPrimary, primaryOf(code))) ?? codes.at(-1);
+
+    if (selfReferenceHreflang === undefined) {
       return pass(
         'i18n-hreflang-lang-mismatch',
         'No hreflang self-reference found, cannot compare with lang attribute',
@@ -102,9 +121,7 @@ export const hreflangLangMismatchRule = defineRule({
       );
     }
 
-    // Compare primary language subtags (first 2 characters)
-    const langPrimary = htmlLang.split('-')[0];
-    const hreflangPrimary = selfReferenceHreflang.split('-')[0];
+    const hreflangPrimary = primaryOf(selfReferenceHreflang);
 
     if (sameLanguage(langPrimary, hreflangPrimary)) {
       return pass(

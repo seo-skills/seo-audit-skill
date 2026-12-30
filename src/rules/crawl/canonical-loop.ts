@@ -33,6 +33,10 @@ export const canonicalLoopRule = defineRule({
           'Canonical chain leaves the crawled set, so a loop cannot be ruled out',
           { canonical: walk.target || undefined }
         );
+      case 'dead':
+        return pass('crawl-canonical-loop', 'The canonical target answered with an error, so the chain ends there', {
+          canonical: walk.target,
+        });
       case 'chain':
         if (!walk.resolved) {
           return notMeasured(

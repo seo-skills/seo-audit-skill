@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { counted } from '../count.js';
+import { isPageData } from './page-data.js';
 
 /**
  * Inline JavaScript size thresholds in bytes
@@ -11,15 +12,6 @@ const THRESHOLDS = {
   /** Inline JS 50-150KB is acceptable */
   warning: 150 * 1024,
 };
-
-/**
- * A script that only hands the page's data to its framework: React Server
- * Components' payload (Next.js) and the loader data React Router and Remix
- * stream. It differs from page to page, so no file could hold it, and
- * splitting a bundle does not make it smaller.
- */
-const PAGE_DATA =
-  /^\s*\(?\s*(?:self|window)\.(?:__next_f\b|__(?:reactRouter|remix)Context\.streamController\.enqueue\()/;
 
 /**
  * Format bytes as a human-readable string
@@ -78,7 +70,7 @@ export const jsFileSizeRule = defineRule({
         const bytes = Buffer.byteLength(content, 'utf8');
         totalBytes += bytes;
         inlineScriptCount++;
-        if (PAGE_DATA.test(content)) {
+        if (isPageData(content)) {
           pageDataBytes += bytes;
           pageDataScriptCount++;
         }

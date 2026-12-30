@@ -3,48 +3,61 @@ import type { Element } from 'domhandler';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule } from '../define-rule.js';
 import { DISCLOSURE_TEXT, everyLanguage } from '../local-phrases.js';
-import { leadsToOwnSite } from './page-elements.js';
+import { registrableDomain } from '../../crawler/scope.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { leadsToAnotherSite } from './page-elements.js';
 import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
 
 const SPONSORED_LINK = 'a[rel*="sponsored"]';
 
-/**
- * Affiliate link patterns
- */
-const AFFILIATE_PATTERNS = {
-  // Common affiliate URL parameters
-  urlParams: [
-    /[?&](ref|affiliate|aff|partner|tracking|tag|aid|pid|clickid)=/i,
+/** Links the site itself marks as its affiliates' */
+const AFFILIATE_LINK = 'a[class*="affiliate"], a[class*="partner-link"], a[data-affiliate]';
+
+/** The hosts of affiliate networks. "cj.com" stands in "ridecj.com" too, so a name counts from its start */
+const NETWORK_HOST =
+  /(?:^|\.)(?:shareasale(?:-analytics)?\.com|commission-?junction\.com|cj\.com|rakuten(?:marketing|advertising)\.com|afl\.rakuten\.co\.jp|awin\d*\.com|impact\.com|partnerize\.com|flexoffers\.com|clickbank\.(?:com|net)|avantlink\.com|pepperjam\.com|linksynergy\.com|viglink\.com|sovrn\.(?:com|co)|skimlinks\.com|skimresources\.com)$/i;
+
+/** Amazon's shop, not its cloud, its site for sellers or a company with the name in its own */
+const AMAZON_SHOP = /^(?:(?:www|smile|m)\.)?amazon\.(?:com?\.)?[a-z]{2,3}$/i;
+
+/** The partner's tag in a shop address: `tag=name-20`, and `/name-20` at the end of an old address */
+const AMAZON_TAG = /[?&](?:tag|associatetag)=[^&#]|\/(?:exec\/obidos|o)\/.*\/[\w-]+-2\d(?:[/?#]|$)/i;
+
+/** Shops whose `aid=` is the partner's number. Elsewhere it is often the number of an article */
+const PARTNER_NUMBER = /(?:^|\.)(?:booking\.com|bookshop\.org)$/i;
+
+/** Where a parameter that affiliates use says something else: the source of a ticket sale, a visitor's click */
+const NO_AFFILIATES = /(?:^|\.)(?:eventbrite\.[a-z.]+|facebook\.com|instagram\.com|twitter\.com|x\.com|linkedin\.com|youtube\.com|pinterest\.[a-z.]+|github\.com|amazon\.(?:com?\.)?[a-z]{2,3}|nytimes\.com|(?:gov|edu|mil)(?:\.[a-z]{2})?)$/i;
+
+/** A value that names a place on a page or a channel, by which a site counts its visitors, or a magazine's ISSN */
+const PLACE = /^(?:(?:top|main|site|adv(?:anced)?)?[-_]?(?:nav(?:bar|igation)?|menu|header|footer|sidebar|banner|search|home(?:page)?|hero|toc)|newsletter|rss|email|blog|docs?|readme|producthunt|\d{4}-\d{3}[\dx])$/i;
+
+const lettersOf = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** What in the address says that whoever wrote the link is paid for a sale; null when nothing does */
+function affiliateMark(context: AuditContext, href: string): 'network' | 'url-param' | null {
+  let target: URL;
+  try {
+    target = new URL(href, baseUrlOf(context));
+  } catch {
+    return null;
+  }
+  if (NETWORK_HOST.test(target.hostname)) return 'network';
+  if (AMAZON_SHOP.test(target.hostname)) return AMAZON_TAG.test(target.pathname + target.search) ? 'network' : null;
+  if (PARTNER_NUMBER.test(target.hostname) && target.searchParams.get('aid')) return 'network';
+  if (NO_AFFILIATES.test(target.hostname)) return null;
+
+  // `pid`, `aid`, `tag`, `tracking` and `clickid` are the numbers of products, people and campaigns
+  const ownName = lettersOf(registrableDomain(new URL(finalUrlOf(context)).hostname)?.split('.')[0] ?? '');
+  for (const [name, value] of target.searchParams) {
+    if (/^(?:aff|affiliate|partner)$/i.test(name) && value !== '' && !PLACE.test(value)) return 'url-param';
     // `utm_source=partnerships` is the campaign of a sponsor's banner
-    /[?&]utm_source=(?:affiliates?|partners?)(?![a-z])/i,
-  ],
-  // Known affiliate networks
-  networks: [
-    /amazon\.\w+\/.*[?&]tag=/i,
-    /shareasale\.com/i,
-    /commission[-_]?junction|cj\.com/i,
-    /rakuten(marketing|advertising)?/i,
-    /awin\d*\.com/i,
-    /impact\.com/i,
-    /partnerize\.com/i,
-    /flexoffers\.com/i,
-    /clickbank\.(com|net)/i,
-    /avantlink\.com/i,
-    /pepperjam\.com/i,
-    /linksynergy/i,
-    /viglink|sovrn/i,
-    /skimlinks/i,
-  ],
-  // Common affiliate link classes/attributes
-  selectors: [
-    SPONSORED_LINK,
-    'a[rel*="nofollow"][href*="amazon"]',
-    'a[class*="affiliate"]',
-    'a[class*="partner-link"]',
-    'a[data-affiliate]',
-    'a[data-tracking]',
-  ],
-};
+    if (/^utm_source$/i.test(name) && /^(?:affiliates?|partners?)(?![a-z])/i.test(value)) return 'url-param';
+    // `?ref=example.com` and `?ref=example-menu` name where a visitor came from, as utm_source does
+    if (/^ref$/i.test(name) && value !== '' && !/^(?:https?:|[a-z0-9-]+(?:\.[a-z0-9-]+)+$)/i.test(value) && !PLACE.test(value) && !(ownName.length > 2 && lettersOf(value).includes(ownName))) return 'url-param';
+  }
+  return null;
+}
 
 /**
  * Disclosure patterns (FTC compliant)
@@ -122,7 +135,7 @@ const DISCLOSURE_LOCATIONS = [
 ];
 
 /** The addresses a site forwards its affiliate links from: `/go/hosting`, `/recommends/tool` */
-const FORWARDER = /\/(?:go|out|goto|away|recommends?|refer|redirect|aff|affiliate|visit|link)\//i;
+const FORWARDER = /\/(?:go|out|goto|away|recommends?|refer|redirect|aff|affiliate|visit|link)[/.]/i;
 
 /**
  * Checks that pages with affiliate or sponsored links disclose them
@@ -147,44 +160,18 @@ export const affiliateDisclosureRule = defineRule({
     const affiliateLinks: Array<{ href: string; type: string }> = [];
 
     // `rel="sponsored"` on a banner for the site's own newsletter earns nobody a commission
-    const isOwnPage = (href: string): boolean => leadsToOwnSite(context, href) === true && !FORWARDER.test(href);
+    const isOwnPage = (href: string): boolean => !leadsToAnotherSite(context, href) && !FORWARDER.test(href);
 
-    // Check URL parameters
     $('a[href]').each((_, el) => {
       const href = $(el).attr('href') || '';
       if (isOwnPage(href)) return;
-
-      // Check URL parameters
-      for (const pattern of AFFILIATE_PATTERNS.urlParams) {
-        // `?ref=example.com` names the page a visitor came from, as utm_source does
-        const named = href.replace(/([?&])ref=(?:https?(?::|%3A)[^&]*|[a-z0-9-]+(?:\.[a-z0-9-]+)+)(?=&|#|$)/gi, '$1');
-        const tracked = creditsPicture($, el) && !/\bsponsored\b/i.test($(el).attr('rel') ?? '') ? named.replace(/([?&])ref=[^&#]*/gi, '$1') : named;
-        if (pattern.test(tracked)) {
-          affiliateLinks.push({ href: href.slice(0, 80), type: 'url-param' });
-          return;
-        }
-      }
-
-      // Check known affiliate networks
-      for (const pattern of AFFILIATE_PATTERNS.networks) {
-        if (pattern.test(href)) {
-          affiliateLinks.push({ href: href.slice(0, 80), type: 'network' });
-          return;
-        }
-      }
+      const sponsored = $(el).is(SPONSORED_LINK);
+      const address = !sponsored && creditsPicture($, el) ? href.replace(/([?&])ref=[^&#]*/gi, '$1') : href;
+      const type = affiliateMark(context, address) ?? ($(el).is(AFFILIATE_LINK) ? 'selector' : sponsored && !isUnderSponsorsHeading($, el) ? 'sponsored' : null);
+      const shown = href.slice(0, 80);
+      if (type === null || (type === 'sponsored' && affiliateLinks.some((link) => link.href === shown))) return;
+      affiliateLinks.push({ href: shown, type });
     });
-
-    // Check affiliate selectors
-    for (const selector of AFFILIATE_PATTERNS.selectors) {
-      $(selector).each((_, el) => {
-        const href = $(el).attr('href') || '';
-        if (isOwnPage(href)) return;
-        if (selector === SPONSORED_LINK && isUnderSponsorsHeading($, el as Element)) return;
-        if (!affiliateLinks.find((l) => l.href === href.slice(0, 80))) {
-          affiliateLinks.push({ href: href.slice(0, 80), type: 'selector' });
-        }
-      });
-    }
 
     // 2. Detect disclosures
     const bodyText = visibleBodyText($);
@@ -304,18 +291,24 @@ export const affiliateDisclosureRule = defineRule({
       };
     }
 
-    // Affiliate content without disclosure
+    // A paid link is no affiliate link: the site may earn nothing when somebody buys
+    const onlySponsored = affiliateLinks.every((link) => link.type === 'sponsored');
+    const count = `${affiliateLinks.length} ${onlySponsored ? 'sponsored' : 'affiliate'} link${affiliateLinks.length > 1 ? 's' : ''}`;
     return {
       ruleId: 'eeat-affiliate-disclosure',
       status: 'warn',
       score: 50,
-      message: `${affiliateLinks.length} affiliate link${affiliateLinks.length > 1 ? 's' : ''} found without disclosure - FTC requires clear disclosure`,
+      message: onlySponsored
+        ? `${count} marked rel="sponsored", but the page does not say that they are paid for`
+        : `${count} found without disclosure - the FTC and other regulators require a clear one`,
       details: {
         hasAffiliateLinks: true,
         affiliateLinkCount: affiliateLinks.length,
         hasDisclosure: false,
         affiliateLinks: affiliateLinks.slice(0, 5),
-        recommendation: 'Add a clear affiliate disclosure near the top of content. Example: "This post contains affiliate links. We may earn a commission at no extra cost to you."',
+        recommendation: onlySponsored
+          ? 'Say beside the links that they are paid for, for example "Sponsored" or "Our sponsors"'
+          : 'Where these links earn you a commission, say so near the top of the content. Example: "This post contains affiliate links. We may earn a commission at no extra cost to you."',
       },
     };
   },

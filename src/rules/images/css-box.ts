@@ -14,6 +14,7 @@
  */
 import type { CheerioAPI } from 'cheerio';
 import { isTag, type Element } from 'domhandler';
+import { statedSlot } from '../../crawler/image-candidates.js';
 import { ALWAYS, both, classDeclarations, frameworkNames, frameworksOf, type Property, type When } from './class-names.js';
 
 /**
@@ -439,13 +440,23 @@ const RATIO_BOX = /(?:^|[-_])(?:aspect-?ratio|ratio)[-_]?(?:box|container|wrappe
 /** Elements between the box and its image: a wrapper, a `<picture>` */
 const RATIO_BOX_DEPTH = 3;
 
-function inRatioBox(el: Element): boolean {
+function inRatioBox(el: Element, isBox: (at: Element) => boolean = (at) => classesOf(at).some((name) => RATIO_BOX.test(name))): boolean {
   let at = el.parent;
   for (let depth = 0; depth < RATIO_BOX_DEPTH && at && isTag(at); depth++, at = at.parent) {
-    if (classesOf(at).some((name) => RATIO_BOX.test(name))) return true;
+    if (isBox(at)) return true;
   }
   return false;
 }
+
+/** The padding that makes the box, in its own style: `padding-bottom: 66.67%`; under a tenth of the width it is space around something */
+const RATIO_PADDING = /(?:^|;)\s*padding-(?:bottom|top)\s*:\s*(\d+(?:\.\d+)?)%/i;
+
+/** A box with nothing in it but the image, as high as a share of its width: the place is there before the file */
+const isPaddedBox = ($: CheerioAPI) => (at: Element): boolean =>
+  Number(RATIO_PADDING.exec(at.attribs['style'] ?? '')?.[1]) >= 10 && $(at).find('img').length === 1 && $(at).text().trim() === '';
+
+/** Whether an element is what a `<video>`, an `<audio>` or an `<object>` holds for a browser that cannot play it: no other draws it */
+export const isFallback = ($: CheerioAPI, el: Element): boolean => $(el).closest('video, audio, object').length > 0;
 
 export type Held = 'css' | 'class' | 'never shown' | null;
 
@@ -457,14 +468,15 @@ export interface Place {
 
 /**
  * What holds the image's place on every screen that shows it: `css` for its
- * attributes, its `style` and the page's own `<style>`; `class` when class
+ * attributes, its `style`, the page's own `<style>` and a parent's padding in
+ * percent; `class` when class
  * names of a framework, or a box named for its aspect ratio, have to say so; null when nothing the page shows does.
  * `never shown` when no screen draws it, which moves nothing either: so is
  * what a `<video>`, an `<audio>` or an `<object>` holds for a browser that
  * cannot play it.
  */
 export function placeOf($: CheerioAPI, el: Element, style: string | undefined, attribute: Attribute = (name) => el.attribs[name]): Place {
-  if ($(el).closest('video, audio, object').length > 0) return { held: 'never shown', missing: NONE };
+  if (isFallback($, el)) return { held: 'never shown', missing: NONE };
   // The style of a lazy image's <noscript> copy counts as its own
   if (style !== undefined && style !== el.attribs['style']) {
     applied.delete(el);
@@ -478,6 +490,7 @@ export function placeOf($: CheerioAPI, el: Element, style: string | undefined, a
     return { width: each.some(({ width }) => width), height: each.some(({ height }) => height) };
   };
   const sides = missing(true);
+  if ((sides.width || sides.height) && inRatioBox(el, isPaddedBox($))) return { held: 'css', missing: NONE };
   if ((sides.width || sides.height) && inRatioBox(el)) return { held: 'class', missing: NONE };
   if (sides.width || sides.height) return { held: null, missing: sides };
   const byCss = missing(false);
@@ -487,8 +500,24 @@ export function placeOf($: CheerioAPI, el: Element, style: string | undefined, a
 /** On whose class names `class` rests: "Tailwind CSS", or the site's own where it uses no framework */
 export const classNamesOf = ($: CheerioAPI): string => frameworkNames(frameworksOf($)) || 'the site';
 
+/**
+ * An image's size attributes as it is drawn on a screen. Shopify and others
+ * write the file's own pixels there (`width="2000"`) beside the slot it is
+ * shown in (`sizes="267px"`): a narrower slot is the width, in proportion.
+ */
+function drawnAttribute(el: Element, view: View, attribute: Attribute): Attribute {
+  const width = parseFloat(attributeSize(attribute('width')) ?? '');
+  const slot = attribute('width')?.includes('%') ? null : statedSlot(el, { width: VIEWS[view], height: LAPTOP_HEIGHT });
+  if (slot === null || !(slot < width)) return attribute;
+  return (name) => {
+    const written = attribute(name);
+    return attributeSize(written)?.endsWith('px') ? String((parseFloat(written!) * slot) / width) : written;
+  };
+}
+
 /** About the size an image is drawn at on a screen, in CSS pixels; null for a side what is read does not say */
 export function drawnSize($: CheerioAPI, el: Element, view: View, attribute: Attribute = (name) => el.attribs[name]): { width: number | null; height: number | null } {
   const at = new At($, VIEWS[view], true);
-  return { width: at.size(el, 'width', attribute), height: at.size(el, 'height', attribute) };
+  const drawn = drawnAttribute(el, view, attribute);
+  return { width: at.size(el, 'width', drawn), height: at.size(el, 'height', drawn) };
 }

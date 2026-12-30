@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { findItemsByType, hasField } from './utils.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isNoindex } from '../../pages/indexability.js';
 
 /**
  * Rule: WebSite Schema
@@ -19,7 +20,9 @@ export const structuredDataWebsiteSearchRule = defineRule({
   weight: 8,
   run: (context: AuditContext) => {
     // Check if this is the homepage: the URL that served the page
-    const isHomepage = new URL(finalUrlOf(context)).pathname === '/';
+    const address = new URL(finalUrlOf(context));
+    // `/?selection=…` that is noindex is a list of its own under the homepage's path
+    const isHomepage = address.pathname === '/' && !(address.search !== '' && isNoindex(context));
 
     const websites = findItemsByType(context, 'WebSite');
 

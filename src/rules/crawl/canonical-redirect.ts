@@ -3,6 +3,10 @@ import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { urlServiceFor, type UrlInfo } from '../../net/url-service.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 import { comparableUrl } from './comparable-url.js';
+import { isRefusal } from '../../site/groups.js';
+import { registrableDomain } from '../../crawler/scope.js';
+import { judgeRobotsTargets, TARGET_AGENT } from '../../crawler/robots.js';
+import { lookupPage } from './site-page-utils.js';
 
 /** Most redirects followed, the first included, so `chainLength` stops at 6 */
 const MAX_HOPS = 6;
@@ -29,6 +33,8 @@ async function checkCanonicalRedirect(
   redirects: boolean;
   statusCode: number;
   finalUrl?: string;
+  /** What the last address answered; absent while the redirects go on */
+  end?: UrlInfo;
   chainLength: number;
   error?: string;
 }> {
@@ -42,20 +48,39 @@ async function checkCanonicalRedirect(
   // The first redirect, then up to five more hops
   let current = first.location;
   let redirectCount = 1;
+  let end: UrlInfo | undefined;
   while (redirectCount < MAX_HOPS) {
     const info = await hop(context, current);
-    if (!(info.status >= 300 && info.status < 400 && info.location)) break;
+    if (!(info.status >= 300 && info.status < 400 && info.location)) {
+      end = info;
+      break;
+    }
     current = info.location;
     redirectCount++;
   }
-  return { redirects: true, statusCode: first.status, finalUrl: current, chainLength: redirectCount };
+  return { redirects: true, statusCode: first.status, finalUrl: current, ...(end && { end }), chainLength: redirectCount };
+}
+
+/** Why the address the redirects end at is no canonical for this page; undefined when it may be one */
+function unfitEnd(context: AuditContext, finalUrl: string, end: UrlInfo | undefined, own: string): string | undefined {
+  const type = end?.contentType?.split(';')[0].trim().toLowerCase();
+  if (type && !/^(?:text\/html|application\/xhtml\+xml)$/.test(type)) return `is a file (${type}), not a page`;
+  if (context.site && lookupPage(context.site, finalUrl)?.noindex) return 'is noindex';
+  const robots = context.staging ? undefined : judgeRobotsTargets(context, [finalUrl], TARGET_AGENT);
+  if (robots?.kind === 'judged' && robots.blocked.length > 0) return 'is disallowed by robots.txt';
+  const [to, from] = [finalUrl, own].map((url) => new URL(url).hostname);
+  if ((registrableDomain(to) ?? to) !== (registrableDomain(from) ?? from)) return 'is on another site';
+  return undefined;
 }
 
 /**
  * Rule: Canonical Redirect Chain
  *
  * Checks if the canonical URL redirects to another URL.
- * Canonical URLs should point directly to the final destination.
+ * Canonical URLs should point directly to the final destination. Where that is
+ * no page to index (an error, a file, a noindex page, another site), the advice
+ * is another. An address that gives no answer, or refuses the one who asks
+ * (401, 403, 429), could not be verified and is not called broken.
  * A page without a canonical has nothing to check here.
  */
 export const canonicalRedirectRule = defineRule({
@@ -109,15 +134,25 @@ export const canonicalRedirectRule = defineRule({
       redirects: redirectInfo.redirects,
       statusCode: redirectInfo.statusCode,
       finalUrl: redirectInfo.finalUrl,
+      ...(redirectInfo.end && { finalStatus: redirectInfo.end.status }),
       chainLength: redirectInfo.chainLength,
     };
 
     // Error checking canonical
     if (redirectInfo.error) {
-      return warn(
+      return notMeasured(
         'crawl-canonical-redirect',
         `Could not verify canonical URL: ${redirectInfo.error}`,
-        { ...details, error: redirectInfo.error }
+        { ...details, error: redirectInfo.error },
+        'could-not-verify'
+      );
+    }
+    if (isRefusal(redirectInfo.statusCode)) {
+      return notMeasured(
+        'crawl-canonical-redirect',
+        `Could not verify canonical URL: the server refused the request (HTTP ${redirectInfo.statusCode})`,
+        details,
+        'could-not-verify'
       );
     }
 
@@ -136,6 +171,22 @@ export const canonicalRedirectRule = defineRule({
 
     // Canonical redirects (chain detected)
     if (redirectInfo.redirects) {
+      const finalUrl = redirectInfo.finalUrl!;
+      const endStatus = redirectInfo.end?.status ?? 0;
+      if (endStatus >= 400 && !isRefusal(endStatus)) {
+        return fail('crawl-canonical-redirect', `Canonical URL redirects to a page that answers HTTP ${endStatus}`, {
+          ...details,
+          impact: 'The canonical leads to an error page',
+          recommendation: `Point the canonical at a page that exists: this page's own address, ${url}, or that of the page it repeats`,
+        });
+      }
+      const unfit = unfitEnd(context, finalUrl, redirectInfo.end, url);
+      const recommendation =
+        unfit !== undefined
+          ? `Do not point the canonical at ${finalUrl}, where it leads: that ${unfit}. Name this page's own address, ${url}`
+          : comparableUrl(finalUrl) === normalizedUrl
+            ? `Update canonical to point directly to ${finalUrl}`
+            : `Update canonical to point directly to ${finalUrl} if this page repeats that one; if not, name this page's own address, ${url}`;
       const severity = redirectInfo.chainLength > 2 ? 'fail' : 'warn';
       const message =
         redirectInfo.chainLength > 1
@@ -146,13 +197,13 @@ export const canonicalRedirectRule = defineRule({
         return fail('crawl-canonical-redirect', message, {
           ...details,
           impact: 'A canonical that redirects sends crawlers through extra hops before the URL you want indexed',
-          recommendation: `Update canonical to point directly to ${redirectInfo.finalUrl}`,
+          recommendation,
         });
       }
 
       return warn('crawl-canonical-redirect', message, {
         ...details,
-        recommendation: `Update canonical to point directly to ${redirectInfo.finalUrl}`,
+        recommendation,
       });
     }
 

@@ -14,7 +14,7 @@ export const sitemapCrossDuplicatesRule = defineRule({
   id: 'crawl-sitemap-cross-duplicates',
   name: 'URLs in Multiple Sitemaps',
   description:
-    'Flags page URLs declared by more than one sitemap document',
+    'Flags page URLs declared by more than one sitemap document of the same kind',
   category: 'crawl',
   weight: 2,
   run: (context: AuditContext) => {
@@ -46,17 +46,24 @@ export const sitemapCrossDuplicatesRule = defineRule({
       );
     }
 
+    // An image, news or video sitemap names the pages its files are on, which
+    // the plain sitemap lists too: only two files of one kind repeat each other
+    const media = new Map((context.sitemapDocuments ?? []).flatMap((doc) => (doc.media ? [[doc.url, doc.media] as const] : [])));
     const duplicates: CrossDuplicateEntry[] = [];
+    let mediaListings = 0;
     for (const [url, sources] of urlSources) {
-      if (sources.length > 1) {
-        duplicates.push({ url, sitemaps: sources });
-      }
+      if (sources.length < 2) continue;
+      const kinds = sources.map((source) => media.get(source));
+      const repeated = sources.filter((_, at) => kinds.some((kind, other) => other !== at && kind === kinds[at]));
+      if (repeated.length > 1) duplicates.push({ url, sitemaps: repeated });
+      else mediaListings++;
     }
 
     const details = {
       sitemapUrlCount: sitemapUrls.length,
       trackedUrlCount: urlSources.size,
       duplicateCount: duplicates.length,
+      ...(mediaListings > 0 && { alsoInMediaSitemapCount: mediaListings }),
       duplicateUrls: duplicates.slice(0, MAX_LISTED),
     };
 

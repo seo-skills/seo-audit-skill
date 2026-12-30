@@ -22,3 +22,10 @@ export function internalLinkTargets(links: LinkInfo[], pageUrl: string): string[
     ...new Set(links.filter((link) => link.isInternal).map((link) => withoutFragment(link.href))),
   ].filter((target) => target !== page);
 }
+
+/**
+ * A link that ends on a page that is gone or failing: links-broken-internal
+ * names it, and its last address is no better. A 401, 403 or 429 may be the
+ * answer to the crawler alone, so the redirect in front of it still counts.
+ */
+export const endsBroken = (status: number): boolean => status === 404 || status === 410 || status >= 500;

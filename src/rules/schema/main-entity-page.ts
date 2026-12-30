@@ -7,7 +7,7 @@ import { extractJsonLdScripts, extractTypedItems } from './utils.js';
 const ID = 'schema-main-entity-page';
 
 /** Host without www, and path without its last slash: how an address is written is other rules' subject */
-function pageKey(url: URL): string {
+export function pageKey(url: URL): string {
   let path = url.pathname;
   try {
     path = decodeURI(path);
@@ -15,6 +15,12 @@ function pageKey(url: URL): string {
     // A malformed escape is compared as written
   }
   return `${url.hostname.toLowerCase().replace(/^www\./, '')}${path.replace(/\/+$/, '')}`;
+}
+
+/** Whether a query of `url` holds the last part of the other address, as `/?profile=ada` does of `/profile/ada/` */
+function isNamedInQuery(url: URL, address: URL): boolean {
+  const name = pageKey(address).split('/').at(-1);
+  return address.pathname !== '/' && [...url.searchParams.values()].some((value) => value === name);
 }
 
 /** The addresses a property names: a URL, or a node with an @id or url; several when it is a list */
@@ -35,7 +41,8 @@ function addressesIn(value: unknown, base: string): URL[] {
  * builds the address without the language folder names a page that is not this
  * one, on every page it prints.
  *
- * Held against the page's address and its canonical. Not judged: an item about
+ * Held against the page's address and its canonical; for a page reached by a
+ * query that has no canonical, against its og:url too. Not judged: an item about
  * another page, whose own `url` is that page's and which this page links to (a
  * list describing its articles); a page whose items name several pages; and
  * another site's address, which a republished article may rightly name.
@@ -77,11 +84,19 @@ export const mainEntityPageRule = defineRule({
       return pass(ID, `mainEntityOfPage names a page of another site: ${address.href}`);
     }
 
+    // `/?profile=ada` is `/profile/ada/` when og:url says so too. Without a canonical nothing else states it
+    const ogUrl = $('meta[property="og:url" i]').first().attr('content')?.trim();
+    if (!canonical && ogUrl && URL.canParse(ogUrl, base) && pageKey(new URL(ogUrl, base)) === pageKey(address) && isNamedInQuery(new URL(finalUrl), address)) {
+      return pass(ID, `mainEntityOfPage names the address the page gives in og:url: ${address.href}`);
+    }
+
     const expected = canonical ?? finalUrl;
     return warn(ID, `mainEntityOfPage names another address than this page: ${address.href}`, {
       mainEntityOfPage: address.href,
       expected,
-      recommendation: `Set mainEntityOfPage to the page's canonical address, ${expected}`,
+      recommendation: canonical
+        ? `Set mainEntityOfPage to the page's canonical address, ${expected}`
+        : `The page has no canonical: decide which address is its own, and give it in the canonical and in mainEntityOfPage. It was read at ${expected}`,
     });
   },
 });

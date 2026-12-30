@@ -32,6 +32,9 @@ export const ENOUGH_TEXT = 500;
 /** Script types the browser runs; JSON-LD and templates add nothing to the page */
 const RUNNABLE_TYPE = /^(?:|module|(?:text|application)\/(?:x-)?(?:java|ecma)script)$/i;
 
+/** Whether the browser runs a script with this `type`, or only keeps its text as data */
+export const isRunnableType = (type: string | undefined): boolean => RUNNABLE_TYPE.test((type ?? '').split(';')[0].trim());
+
 /** What a visitor fills in */
 const FORM_FIELDS = 'textarea, select, input:not([type="hidden"])';
 
@@ -64,7 +67,7 @@ export function shellSigns($: CheerioAPI): ShellSigns {
     bodyTextLength: bodyText($).length,
     emptyRoot,
     noscriptMessage,
-    runsScripts: $('script').toArray().some((el) => RUNNABLE_TYPE.test((el.attribs['type'] ?? '').split(';')[0].trim())),
+    runsScripts: $('script').toArray().some((el) => isRunnableType(el.attribs['type'])),
   };
 }
 

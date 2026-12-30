@@ -1,5 +1,8 @@
 import type { AuditContext, RuleResult } from '../../types.js';
-import { defineRule } from '../define-rule.js';
+import { defineRule, notMeasured } from '../define-rule.js';
+import { addressesOf, isDocumentationUrl, listsOtherPages } from '../content/page-kind.js';
+import { DISCLAIMER_TEXT, everyLanguage } from '../local-phrases.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 import { detectYMYL } from './ymyl-detection.js';
 import { findItemsByType } from '../schema/utils.js';
 import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
@@ -37,6 +40,7 @@ const DISCLAIMER_PATTERNS = {
     /at\s+your\s+own\s+risk/i,
     /results\s+may\s+vary/i,
     /individual\s+results\s+(may\s+)?vary/i,
+    ...everyLanguage(DISCLAIMER_TEXT),
   ],
 };
 
@@ -62,6 +66,20 @@ const NEWS_TYPES = ['NewsArticle', 'AnalysisNewsArticle', 'AskPublicNewsArticle'
 
 /** Whether the page marks itself as a news report; one named inside another node is a teaser */
 const isNewsReport = (context: AuditContext): boolean => findItemsByType(context, NEWS_TYPES).some((item) => item.within === undefined);
+
+/** The languages disclaimers are known in: English and those of `DISCLAIMER_TEXT` */
+const READ_LANGUAGES = ['en', ...Object.keys(DISCLAIMER_TEXT)];
+
+/** Sections that show what a firm did for a client or offer a form to copy. The client's trade is their subject, not advice on it */
+const SHOWS_WORK = /\/(?:customers?|(?:customer|client|success)-stories|case-stud(?:y|ies)|portfolio|showcase|(?:[a-z]+-)?templates)\/[^/]/i;
+
+/** Why the words of a subject make no advice of this page, or null */
+function advisesNobody(context: AuditContext): string | null {
+  const url = finalUrlOf(context);
+  if (isDocumentationUrl(url)) return 'it is documentation';
+  if (addressesOf(context.$, url).some((address) => SHOWS_WORK.test(new URL(address).pathname))) return 'it shows work for a client or a template';
+  return listsOtherPages(context.$, url) ? 'it lists other pages' : null;
+}
 
 /**
  * Checks that YMYL content, such as health or finance advice, carries a disclaimer
@@ -215,6 +233,37 @@ export const disclaimersRule = defineRule({
         message: `No disclaimer is customary for this content (${ymylResult.categories.join(', ')})`,
         details: { isYMYL: true, ymylCategories: ymylResult.categories, confidence: ymylResult.confidence, disclaimers: [] },
       };
+    }
+
+    const why = advisesNobody(context);
+    if (why) {
+      return {
+        ruleId: 'eeat-disclaimers',
+        status: 'pass',
+        score: 100,
+        message: `The page uses words of ${ymylResult.categories.join(', ')}, but gives no advice: ${why}`,
+        details: { isYMYL: true, ymylCategories: ymylResult.categories, confidence: ymylResult.confidence, disclaimers: [] },
+      };
+    }
+
+    // A few words on a subject that the title does not name do not tell advice from a mention
+    if (ymylResult.confidence === 'low' && !ymylResult.inHeadline) {
+      return notMeasured(
+        'eeat-disclaimers',
+        `The page says too little about ${ymylResult.categories.join(', ')} to tell whether it advises on it`,
+        { isYMYL: true, ymylCategories: ymylResult.categories, confidence: 'low' },
+        'could-not-verify'
+      );
+    }
+
+    const language = ($('html').attr('lang') ?? 'en').trim().toLowerCase().split(/[-_]/)[0] || 'en';
+    if (!READ_LANGUAGES.includes(language)) {
+      return notMeasured(
+        'eeat-disclaimers',
+        `Disclaimers are not known in this page's language (${language}), so whether it has one was not measured`,
+        { isYMYL: true, ymylCategories: ymylResult.categories, confidence: ymylResult.confidence },
+        'could-not-verify'
+      );
     }
 
     // YMYL content without disclaimers

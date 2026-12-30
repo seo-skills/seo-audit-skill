@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { fetchPairedPage, samePage } from '../paired-page.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { readCanonical } from '../../pages/indexability.js';
 
 const ID = 'technical-amp-pairing';
 
@@ -50,6 +51,11 @@ export const ampPairingRule = defineRule({
         ...details,
         recommendation: `Set the AMP page's canonical to ${self}.`,
       });
+    }
+    // A preview or a second address of one article: both versions name the article
+    const ownCanonical = readCanonical(context);
+    if (ownCanonical && samePage(paired.canonical, ownCanonical)) {
+      return pass(ID, `The AMP page loads and names the same canonical as this page: ${ownCanonical}`, details);
     }
     return fail(ID, `The AMP page ${ampUrl} does not name this page as its canonical`, {
       ...details,

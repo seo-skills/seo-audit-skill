@@ -1,6 +1,7 @@
 import { oncePerList } from '../../site/groups.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
+import { parseTextSitemap } from '../../crawler/sitemap.js';
 import { namedSitemaps, readSitemap, type SitemapReading } from '../sitemap-text.js';
 import { robotsTxtUrlOf, siteOriginOf } from '../../crawler/robots.js';
 import { noAnswer } from '../no-answer.js';
@@ -174,6 +175,22 @@ export const sitemapValidRule = defineRule({
       if (silent || reading.xml || isBroken(reading)) break;
     }
     silent ??= reading.xml ? undefined : named.silent;
+
+    // Google and Bing also read a list of addresses, one on each line
+    const listed = reading.xml ? parseTextSitemap(reading.xml) : null;
+    if (listed) {
+      return pass('technical-sitemap-valid', `Sitemap is a text file that lists ${counted(listed.length, 'URL')}, one on each line`, {
+        url: validatedUrl,
+        isSitemapIndex: false,
+        isText: true,
+        urlCount: listed.length,
+      });
+    }
+
+    // They read a feed that robots.txt names as well, by rules of its own
+    if (reading.xml && named.urls.includes(validatedUrl) && /<(?:rss|feed|rdf:RDF)[\s>][\s\S]*<(?:channel|item|entry)[\s>]/i.test(reading.xml) && !/<(?:urlset|sitemapindex)[\s>]/i.test(reading.xml)) {
+      return notMeasured('technical-sitemap-valid', 'The sitemap robots.txt names is an RSS or Atom feed, whose structure is not checked', { url: validatedUrl, isFeed: true }, 'not-applicable');
+    }
 
     // robots.txt may name the real one: what is no sitemap at all is not judged as it
     if (named.silent && reading.xml && !/<(?:urlset|sitemapindex)[\s>]/i.test(reading.xml)) {

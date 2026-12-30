@@ -1,14 +1,28 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
-import { hreflangRegionIssue, type HreflangRegionIssue } from './language-tag.js';
+import { hreflangRegionIssue, isCountryCode, isTwoLetterLanguage, type HreflangRegionIssue } from './language-tag.js';
 import { counted } from '../count.js';
 
 const ID = 'i18n-hreflang-region';
 /** Codes listed in the details; the count covers all of them */
 const LISTED = 10;
 
+/** `ba-el` read as country and language, the other way round: `el-BA`. Undefined when it cannot be that */
+function turnedRound(code: string): string | undefined {
+  const [first, second, ...rest] = code.split('-');
+  return rest.length === 0 && second !== undefined && isCountryCode(first!) && isTwoLetterLanguage(second) ? `${second.toLowerCase()}-${first!.toUpperCase()}` : undefined;
+}
+
 /** What to write instead, in words, for one code */
-function advice(code: string, issue: HreflangRegionIssue): string {
+function advice(code: string, issue: HreflangRegionIssue, href: string): string {
+  const turned = turnedRound(code);
+  // The address is built the same way, `/ba/el/`: country, then language
+  if (turned && new RegExp(`/${code.replace('-', '/')}(?:[/?#]|$)`, 'i').test(href)) {
+    return `the country stands before the language, as in the address; write ${turned}`;
+  }
+  if (turned && !issue.likely && !issue.grouping && !issue.privateUse) {
+    return `${issue.region} is not an assigned country code; if the country was written first, write ${turned}, else use the country's ISO code or drop the region (${code.slice(0, 2)})`;
+  }
   const withoutRegion = code.slice(0, code.length - issue.region.length - 1);
   if (issue.likely) return `${issue.region} is not a country code; write ${withoutRegion}-${issue.likely}`;
   if (issue.grouping) return `${issue.region} stands for a group of countries, not one; drop the region and write ${withoutRegion}`;
@@ -44,7 +58,7 @@ export const hreflangRegionRule = defineRule({
     const wrong: Array<{ hreflang: string; href: string; fix: string }> = [];
     for (const tag of tags) {
       const issue = hreflangRegionIssue(tag.hreflang);
-      if (issue) wrong.push({ hreflang: tag.hreflang, href: tag.href, fix: advice(tag.hreflang, issue) });
+      if (issue) wrong.push({ hreflang: tag.hreflang, href: tag.href, fix: advice(tag.hreflang, issue, tag.href) });
     }
 
     if (wrong.length === 0) {

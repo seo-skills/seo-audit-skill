@@ -66,19 +66,28 @@ export const cookieFlagsRule = defineRule({
   category: 'security',
   weight: 10,
   run: (context: AuditContext) => {
-    const cookies = context.cookies;
+    const sent = context.cookies;
 
-    if (cookies === undefined) {
+    if (sent === undefined) {
       return notMeasured(
         'security-cookie-flags',
         'Response cookies not available - Set-Cookie headers are only captured on a live fetch'
       );
     }
 
+    // A cookie sent with a date in the past is one the server deletes, as a
+    // sign-out does: the browser keeps nothing of it
+    const deleted = (cookie: CookieInfo) => (cookieLifetimeDays(cookie, context.now ?? Date.now()) ?? 1) <= 0;
+    const cookies = sent.filter((cookie) => !deleted(cookie));
+    const deletedCookies = sent.filter(deleted).map((cookie) => cookie.name);
+    const also = deletedCookies.length > 0 ? { deletedCookies } : {};
+
     if (cookies.length === 0) {
-      return pass('security-cookie-flags', 'No cookies set by the server on this response', {
-        cookieCount: 0,
-      });
+      return pass(
+        'security-cookie-flags',
+        sent.length === 0 ? 'No cookies set by the server on this response' : 'The server only deletes cookies on this response',
+        { cookieCount: 0, ...also }
+      );
     }
 
     const secureSite = isHttps(finalUrlOf(context));
@@ -96,6 +105,7 @@ export const cookieFlagsRule = defineRule({
       cookieCount: cookies.length,
       sessionCookieCount: sessionCookies.length,
       cookieNames: cookies.map((c) => c.name),
+      ...also,
       missingSecure: missingSecure.map((c) => c.name),
       missingHttpOnly: missingHttpOnly.map((c) => c.name),
       missingSameSite: missingSameSite.map((c) => c.name),

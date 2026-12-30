@@ -81,3 +81,42 @@ describe('an address changed for a #fragment', () => {
     expect(addressChanges(script).onLoad).toHaveLength(onLoad);
   });
 });
+
+describe('an address changed on another page than this one', () => {
+  const page = 'https://shop.test/pages/app';
+  it.each([
+    ['another section', `if (window.location.href.includes('/collections/') && !location.search.includes('stock=1')) { location.href += '?stock=1'; }`, 0],
+    ['this section', `if (window.location.href.includes('/pages/') && !location.search.includes('stock=1')) { location.href = location.href + '?stock=1'; }`, 1],
+    ['a parameter this address has not', `const url = new URL(window.location.href); const params = url.searchParams; if (params.has('page')) { location.replace(url.origin); }`, 0],
+    ['a parameter it lacks', `const params = new URLSearchParams(window.location.search); if (!params.has('stock')) { location.search; location.href = '?stock=1'; }`, 1],
+    ['a path kept in a variable', `var path = location.pathname; if (path === '/old') location.replace('/new');`, 0],
+    ['left at once', `function go() { if (location.pathname.indexOf('/old') === -1) return; location.replace('/new'); } go();`, 0],
+    ['left at once, not here', `function go() { if (location.pathname.indexOf('/pages') === -1) { return; } location.replace('/new'); } go();`, 1],
+  ])('%s', (_what, script, onLoad) => {
+    expect(addressChanges(script, page).onLoad).toHaveLength(onLoad);
+  });
+
+  it('an address that is not known proves nothing', () => {
+    expect(addressChanges(`if (location.href.includes('/old')) { location.replace('/new'); }`).onLoad).toHaveLength(1);
+  });
+});
+
+describe('a condition that the script itself answers', () => {
+  it.each([
+    ['the page in a frame', `if (self !== top) { top.location = self.location; }`, 0],
+    ['the page in a frame, by its addresses', `if (window.top.location != window.location) { top.location.href = location.href; }`, 0],
+    ['the page not in a frame', `if (self === top) { location.replace('/app'); }`, 1],
+    ['a variable the server left empty', `$(function () { var answer = ''; var back = ''; if (answer != '') { if (back.length > 0) { setTimeout(function () { location.href = back; }, 50); } } });`, 0],
+    ['a variable the server filled', `var answer = '1'; if (answer != '') { location.href = '/done'; }`, 1],
+    ['a variable set again', `var to = ''; if (mobile) { to = '/m'; } if (to) { location.href = to; }`, 1],
+    ['a parameter of the same name', `var to = ''; function go(to) { if (to) { location.href = to; } } go('/new');`, 1],
+    ['left where nothing was filled in', `function test() { try { let data=''; if (data == '') { return; } pick(data); } catch (e) {} } function pick(d) { location.replace(d); } test();`, 0],
+    ['a table looked up by the fragment', `(function () { const map = { a: '/a' }; const target = map[window.location.hash.slice(1)]; if (target) window.location.replace(target); })();`, 0],
+    ['a change event named in backticks', 'var e = document.querySelector(`#c`); e?.addEventListener(`change`, () => { window.location.href = e.value });', 0],
+    ['a frame that loads again once its form is sent', `var load = 0; document.getElementById('f').onload = function () { load++; if (load === 4) { document.location = '/thanks'; } }`, 0],
+    ['a frame that loads the first time', `document.getElementById('f').onload = function () { document.location = '/thanks'; }`, 1],
+    ['a countdown', `var n = 0; setInterval(function () { n++; if (n === 4) { document.location = '/thanks'; } }, 1000);`, 1],
+  ])('%s', (_what, script, onLoad) => {
+    expect(addressChanges(script, 'https://shop.test/').onLoad).toHaveLength(onLoad);
+  });
+});

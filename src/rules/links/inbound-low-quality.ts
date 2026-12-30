@@ -1,8 +1,21 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { canonicalElsewhere, noPageHere } from '../../site/groups.js';
+import { canonicalLanding, landingKey, redirectsTo } from '../../site/redirect-aliases.js';
+import type { SiteContext } from '../../types.js';
+import { asFarAsRead } from './partial-crawl.js';
 import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
 import { counted } from '../count.js';
+
+/** An address without its scheme and `www.`: the forms one page is served under */
+const withoutForm = (url: string): string => url.replace(/^https?:\/\/(?:www\.)?/i, '').replace(/\/$/, '');
+
+/** Whether a page gives its links to another page: its canonical names one that is neither itself in another form (`www.`, http) nor the page linked */
+function givesAway(site: SiteContext, from: string, linked: string): boolean {
+  const canonical = canonicalElsewhere(site, from);
+  if (canonical === undefined || withoutForm(site.normalize(canonical)) === withoutForm(site.normalize(from))) return false;
+  return canonicalLanding(site, canonical) !== landingKey(site, linked);
+}
 
 export const inboundLowQualityRule = defineRule({
   id: 'links-inbound-low-quality',
@@ -12,9 +25,9 @@ export const inboundLowQualityRule = defineRule({
   category: 'links',
   weight: 3,
   run: (context: AuditContext) => {
-    const edges = getInboundEdges(context);
+    const all = getInboundEdges(context);
 
-    if (edges === null) {
+    if (all === null) {
       return notMeasured('links-inbound-low-quality', NEEDS_SITE_GRAPH_MESSAGE, undefined, 'needs-crawl');
     }
 
@@ -26,6 +39,14 @@ export const inboundLowQualityRule = defineRule({
       return notMeasured('links-inbound-low-quality', `Not judged: the page names ${canonical} as its canonical, so that is the page to link to`, undefined, 'not-applicable');
     }
 
+    const page = redirectsTo(context.site!, context.url);
+    if (page !== undefined) return notMeasured('links-inbound-low-quality', `Not judged: redirects to ${page}, where links to this URL count`, undefined, 'not-compared');
+
+    // An error page is no page that could pass anything on
+    const edges = all.filter((edge) => noPageHere(context.site!, edge.from) === undefined);
+    if (edges.length === 0 && all.length > 0) {
+      return notMeasured('links-inbound-low-quality', 'Not judged: only pages that answered with an error link here', { inboundEdgeCount: all.length }, 'not-compared');
+    }
     if (edges.length === 0) {
       return pass(
         'links-inbound-low-quality',
@@ -35,9 +56,9 @@ export const inboundLowQualityRule = defineRule({
 
     const site = context.site!;
     const nofollowCount = edges.filter((edge) => edge.nofollow).length;
-    const canonicalizedSourceCount = edges.filter((edge) => canonicalElsewhere(site, edge.from) !== undefined).length;
+    const canonicalizedSourceCount = edges.filter((edge) => givesAway(site, edge.from, context.url)).length;
     const equityPassing = edges.filter(
-      (edge) => !edge.nofollow && canonicalElsewhere(site, edge.from) === undefined
+      (edge) => !edge.nofollow && !givesAway(site, edge.from, context.url)
     );
 
     const details = {
@@ -48,7 +69,7 @@ export const inboundLowQualityRule = defineRule({
     };
 
     if (equityPassing.length === 0) {
-      return warn(
+      return asFarAsRead(context, warn(
         'links-inbound-low-quality',
         `No inbound internal link passes link equity - every link is nofollow or from a page canonicalized elsewhere`,
         {
@@ -56,7 +77,7 @@ export const inboundLowQualityRule = defineRule({
           suggestion:
             'Earn followed links from indexable, self-canonical pages so this URL receives internal link equity',
         }
-      );
+      ));
     }
 
     return pass(

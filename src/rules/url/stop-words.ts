@@ -123,6 +123,13 @@ const KEEP_WORDS = new Set([
   'whatis',
 ]);
 
+/** Names made of stop words, as they stand between hyphens: a to-do list, everything from A to Z */
+const NAMES = [['to', 'do'], ['to', 'dos'], ['a', 'to', 'z']];
+
+/** Whether the word at this place of a segment is part of such a name */
+const isInName = (words: string[], at: number): boolean =>
+  NAMES.some((name) => name.some((_, start) => at - start >= 0 && name.every((word, i) => words[at - start + i] === word)));
+
 /**
  * Threshold for warning - if stop words make up this percentage of the slug
  */
@@ -206,7 +213,7 @@ function analyzeStopWords(url: string): {
     // `/about`, `/who-we-are` and `/what-we-do` are names: without its stop
     // words such a short segment says nothing
     const isPhrase = (segment: string[]) => segment.length <= MIN_WORDS && segment.filter((word) => !isStopWord(word)).length < 2;
-    const stopWords = wordsOf.filter((segment) => !isPhrase(segment)).flat().filter((word) => {
+    const stopWords = wordsOf.filter((segment) => !isPhrase(segment)).flatMap((segment) => segment.filter((_, at) => !isInName(segment, at))).filter((word) => {
       // Check if it's part of a compound word we should keep
       for (const keep of KEEP_WORDS) {
         if (path.toLowerCase().includes(keep)) {
@@ -230,14 +237,16 @@ function analyzeStopWords(url: string): {
       const shorter = segments.map((segment, at) => {
         if (isPhrase(wordsOf[at]!)) return lowerCaseAddress(segment);
         const [, name, extension] = /^(.*?)(\.[^.]+)?$/.exec(segment)!;
-        const kept = name.split(/[-_]/).filter((word) => word.length > 0 && !isStopWord(lowerCaseAddress(word)));
+        const parts = name.split(/[-_]/).filter((word) => word.length > 0);
+        const lower = parts.map(lowerCaseAddress);
+        const kept = parts.filter((_, i) => !isStopWord(lower[i]!) || isInName(lower, i));
         if (kept.length === 0) return segment;
         // No address is better than one that says something else, or nothing
         if (wordsOf[at]!.some(isStopWord) && (kept.length < 2 || !canLoseWords(wordsOf[at]!))) sameMeaning = false;
         return lowerCaseAddress(kept.join('-')) + (extension ?? '');
       });
       const suggestion = `/${shorter.join('/')}`;
-      if (sameMeaning && suggestion !== lowerCaseAddress(path).replace(/\/$/, '')) suggestions.push(`Consider: ${suggestion}`);
+      if (sameMeaning && suggestion !== lowerCaseAddress(path).replace(/\/$/, '')) suggestions.push(`For a new address: ${suggestion}. Leave a published one as it is`);
     }
 
     return {

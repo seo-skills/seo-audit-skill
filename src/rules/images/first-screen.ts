@@ -12,6 +12,8 @@
  */
 import type { CheerioAPI } from 'cheerio';
 import { isTag, isText, type Element } from 'domhandler';
+import { imageFileName } from '../../crawler/image-proxy.js';
+import { imageSource } from '../../crawler/image-source.js';
 import { drawnSize, isDrawn, type View } from './css-box.js';
 
 /** Content images one screen holds: a hero with two beside it, or a row of three */
@@ -28,7 +30,7 @@ const WIDE_SHARE = 0.5;
 
 const DRAWS_NOTHING = new Set(['script', 'style', 'noscript', 'template', 'svg', 'dialog', 'select', 'datalist', 'title', 'head']);
 
-const isFooter = ({ name, attribs }: Element): boolean => name === 'footer' || attribs['role'] === 'contentinfo';
+export const isFooter = ({ name, attribs }: Element): boolean => name === 'footer' || attribs['role'] === 'contentinfo';
 /** What stands beside the content, or over it: it pushes nothing down */
 const isAside = ({ name, attribs }: Element): boolean => /^(?:header|nav|aside)$/.test(name) || /^(?:banner|navigation|complementary)$/.test(attribs['role'] ?? '');
 
@@ -37,16 +39,34 @@ export type Size = ReturnType<typeof drawnSize>;
 /** An icon, a logo or a thumbnail by a side it is known to be drawn at */
 export const isSmall = ({ width, height }: Size): boolean => (width !== null && width <= SMALL_PX) || (height !== null && height <= SMALL_PX);
 
-/** `<img>` elements likely on the first screen of a laptop or a phone */
-export function firstScreenImages($: CheerioAPI): Set<Element> {
-  const found = new Set<Element>();
-  const body = $('body').get(0);
-  if (!body) return found;
-  for (const view of ['laptop', 'phone'] as const) read($, body, view, found);
-  return found;
+const ICON_NAME = /(?:^|[^a-z])ico(?:ns?)?(?:$|[^a-z])/i;
+/** "facebookIcon.svg" */
+const ICON_SUFFIX = /[a-z]Icons?(?:$|[^a-z])/;
+/** Whether the file or the class of an image calls it an icon, for one nothing gives a size */
+function isNamedIcon($: CheerioAPI, el: Element): boolean {
+  const names = [imageFileName(imageSource($, el)?.url ?? ''), el.attribs['class'] ?? ''];
+  return names.some((name) => ICON_NAME.test(name) || ICON_SUFFIX.test(name));
 }
 
-function read($: CheerioAPI, body: Element, view: View, found: Set<Element>): void {
+/** `<img>` elements likely on the first screen of a laptop or a phone */
+export function firstScreenImages($: CheerioAPI): Set<Element> {
+  return readFirstScreen($).images;
+}
+
+/**
+ * The same, and whether the text and the wide images before the footer fill
+ * the screen on both, so that the footer is below it.
+ */
+export function readFirstScreen($: CheerioAPI): { images: Set<Element>; isFull: boolean } {
+  const images = new Set<Element>();
+  const body = $('body').get(0);
+  if (!body) return { images, isFull: false };
+  const full = (['laptop', 'phone'] as const).map((view) => read($, body, view, images));
+  return { images, isFull: full.every(Boolean) };
+}
+
+/** Adds the images on one screen to `found`; returns whether what came before the footer fills it */
+function read($: CheerioAPI, body: Element, view: View, found: Set<Element>): boolean {
   const screen = SCREEN[view];
   let filled = 0;
   let images = 0;
@@ -68,7 +88,7 @@ function read($: CheerioAPI, body: Element, view: View, found: Set<Element>): vo
         continue;
       }
       const size = drawnSize($, node, view);
-      const small = isSmall(size);
+      const small = isSmall(size) || (size.width === null && size.height === null && isNamedIcon($, node));
       if (!small || (filled < 1 && !waited)) found.add(node);
       if (aside || drawn === 'maybe') continue;
       if (node.attribs['loading']?.trim().toLowerCase() === 'lazy' && filled >= 0.5) waited = true;
@@ -79,4 +99,5 @@ function read($: CheerioAPI, body: Element, view: View, found: Set<Element>): vo
     return true;
   };
   walk(body, false);
+  return filled >= 1;
 }

@@ -3,7 +3,7 @@ import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { addressText, lowerCaseAddress } from '../url-text.js';
 import { redirectChain, urlServiceFor } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
-import { internalLinkTargets } from './link-targets.js';
+import { endsBroken, internalLinkTargets } from './link-targets.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { observedRedirectEnd } from '../../site/first-hops.js';
 import { agree, counted } from '../count.js';
@@ -69,7 +69,7 @@ export function formOnlyChanges(linked: string, final: string, pageKey?: (url: s
 }
 
 /** Where a link's redirects end; null when it could not be told */
-type LinkEnd = { finalUrl: string; hops: number; loop?: true } | null;
+type LinkEnd = { finalUrl: string; status: number; hops: number; loop?: true } | null;
 
 /**
  * Rule: internal links point at the URL form the site serves
@@ -110,10 +110,10 @@ export const avoidableRedirectRule = defineRule({
         try {
           if (!sampled.has(url)) {
             const info = await urlServiceFor(context).status(url);
-            end = info.status === 0 || info.rateLimited ? null : { finalUrl: info.finalUrl, hops: info.finalUrl === url ? 0 : 1 };
+            end = info.status === 0 || info.rateLimited ? null : { finalUrl: info.finalUrl, status: info.status, hops: info.finalUrl === url ? 0 : 1 };
           } else {
             const chain = await redirectChain(context, url, 5);
-            end = chain.statusCode === 0 && !chain.loop ? null : { finalUrl: chain.finalUrl, hops: chain.redirectCount, ...(chain.loop && { loop: true as const }) };
+            end = chain.statusCode === 0 && !chain.loop ? null : { finalUrl: chain.finalUrl, status: chain.statusCode, hops: chain.redirectCount, ...(chain.loop && { loop: true as const }) };
           }
         } catch (error) {
           rethrowIfAborted(error, context.signal);
@@ -127,6 +127,8 @@ export const avoidableRedirectRule = defineRule({
       checked++;
       // A loop never lands on a page: links-redirect-chains reports it
       if (end.hops === 0 || end.loop) continue;
+      // Broken in either form: links-broken-internal names it
+      if (endsBroken(end.status)) continue;
       const changes = formOnlyChanges(url, end.finalUrl, context.site?.normalize);
       if (changes) flagged.push({ url, finalUrl: end.finalUrl, changes });
     }

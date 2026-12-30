@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { linkCount } from './utils/page-parts.js';
 import { renderedAnotherPage } from './utils/refresh-page.js';
 
 /**
@@ -7,7 +8,8 @@ import { renderedAnotherPage } from './utils/refresh-page.js';
  *
  * Checks if important navigation links are only present after JavaScript
  * rendering. Search engines discover pages through links, so links that
- * only exist in the rendered DOM may be missed during initial crawling.
+ * only exist in the rendered DOM may be missed during initial crawling. The
+ * links of a cookie dialog lead to the makers of cookies, not to pages.
  */
 export const renderedLinksRule = defineRule({
   id: 'js-rendered-links',
@@ -28,8 +30,8 @@ export const renderedLinksRule = defineRule({
     const elsewhere = renderedAnotherPage('js-rendered-links', context);
     if (elsewhere) return elsewhere;
 
-    const rawLinks = context.$('a[href]').length;
-    const renderedLinks = rendered$('a[href]').length;
+    const rawLinks = linkCount(context.$);
+    const renderedLinks = linkCount(rendered$);
     const linkDifference = renderedLinks - rawLinks;
 
     const details = {

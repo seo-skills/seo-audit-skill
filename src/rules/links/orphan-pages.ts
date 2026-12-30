@@ -1,9 +1,31 @@
-import type { AuditContext } from '../../types.js';
+import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { formsNaming } from '../../site/canonical-forms.js';
-import { canonicalElsewhere, noPageHere } from '../../site/groups.js';
+import { canonicalElsewhere, noPageHere, oncePerCrawl, pageOutcome } from '../../site/groups.js';
 import { addressesOf, landingKey, linkingPageCount, redirectsTo } from '../../site/redirect-aliases.js';
+import { asFarAsRead } from './partial-crawl.js';
 import { counted } from '../count.js';
+
+/** The crawled pages by their main content, where they have any */
+const byContent = oncePerCrawl((site) => {
+  const pages = new Map<string, string[]>();
+  for (const [url, info] of site.pages ?? []) {
+    const hash = info.mainHash ?? info.contentHash;
+    if (hash === undefined || pageOutcome(info) !== 'ok' || redirectsTo(site, url) !== undefined) continue;
+    const same = pages.get(hash);
+    if (same) same.push(url);
+    else pages.set(hash, [url]);
+  }
+  return pages;
+});
+
+/** Another address with the same main content that pages do link to: `/guide` for `/guide.html` */
+function linkedTwin(site: SiteContext, url: string): string | undefined {
+  const info = site.pages?.get(url);
+  const hash = info?.mainHash ?? info?.contentHash;
+  const same = hash === undefined ? [] : (byContent(site).get(hash) ?? []);
+  return same.find((other) => other !== url && linkingPageCount(site, other) > 0);
+}
 
 /**
  * Rule: Inbound Internal Links
@@ -25,6 +47,10 @@ import { counted } from '../count.js';
  * names it: a search engine takes such a link for one to this page. A
  * different page that names this one as canonical, as when a template puts the
  * home page there on every page, does not count: its links lead to that page.
+ *
+ * A page whose content also stands at an address that pages do link to is that
+ * page's old or second address: the finding names the other one. Where the crawl
+ * left many linked pages unread, a link may be on one of them (`asFarAsRead`).
  *
  * Requires the site-wide link graph, so it runs in crawl mode only.
  */
@@ -112,7 +138,15 @@ export const orphanPagesRule = defineRule({
       if (canonical !== undefined) {
         return notMeasured('links-orphan-pages', `Not judged: the page names ${canonical} as its canonical, so that is the page to link to`, details, 'not-applicable');
       }
-      return fail(
+      const twin = linkedTwin(site, url);
+      if (twin !== undefined) {
+        return asFarAsRead(context, fail('links-orphan-pages', `No internal links point to this page across ${site.pageCount} crawled pages; the same content is linked at ${twin}`, {
+          ...details,
+          linkedTwin: twin,
+          recommendation: 'Do not add links to this address: redirect it (301) to the linked one, or name that one in its canonical, and list only that one in the sitemap.',
+        }));
+      }
+      return asFarAsRead(context, fail(
         'links-orphan-pages',
         `No internal links point to this page across ${site.pageCount} crawled pages${
           others.length > 0 ? `; ${counted(others.length, 'different page names', 'different pages name')} it as canonical, and links to those do not count` : ''
@@ -123,7 +157,7 @@ export const orphanPagesRule = defineRule({
           impact:
             'Crawlers find pages by following links. An orphan is discoverable only via the sitemap or an external link, receives no internal link equity, and is easily missed during site changes.',
         }
-      );
+      ));
     }
 
     if (inboundCount === 1) {

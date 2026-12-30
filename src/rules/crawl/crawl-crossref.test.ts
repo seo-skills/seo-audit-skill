@@ -355,6 +355,18 @@ describe('paginationIsolatedRule', () => {
   });
 });
 
+describe('canonicalToNoindexRule on a target that is no page', () => {
+  it('names the error, not the noindex of the error page', async () => {
+    const run = (statusCode: number) =>
+      canonicalToNoindexRule.run(pageIn(PAGE_A, makeSite(HOME, { [PAGE_A]: { canonical: PAGE_B }, [PAGE_B]: { statusCode, noindex: true } })));
+    const gone = await run(404);
+    expect(gone).toMatchObject({ status: 'fail', message: 'Canonical points to a URL that answers HTTP 404' });
+    expect(gone.details?.recommendation).not.toContain('noindex');
+    expect(await run(403)).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
+    expect(await run(200)).toMatchObject({ status: 'fail', message: 'Canonical points to a URL that is noindex' });
+  });
+});
+
 describe('canonicalChainRule', () => {
   it('reports unmeasured without crawl state', async () => {
     const result = await canonicalChainRule.run(createTestContext('<html></html>', { url: PAGE_A }));
@@ -394,6 +406,21 @@ describe('canonicalChainRule', () => {
     });
     const result = await canonicalChainRule.run(pageIn(PAGE_A, site));
     expect(result.status).toBe('pass');
+  });
+
+  it('says that the target is gone, and never to point the canonical at an error page', async () => {
+    const dead = makeSite(HOME, { [PAGE_A]: { canonical: PAGE_B }, [PAGE_B]: { statusCode: 404, canonical: 'https://example.com/404' } });
+    const result = await canonicalChainRule.run(pageIn(PAGE_A, dead));
+    expect(result).toMatchObject({ status: 'warn', message: 'Canonical points to a URL that answers HTTP 404' });
+    expect(result.details?.recommendation).not.toContain('https://example.com/404');
+
+    const later = makeSite(HOME, { [PAGE_A]: { canonical: PAGE_B }, [PAGE_B]: { canonical: PAGE_C }, [PAGE_C]: { statusCode: 404 } });
+    const chain = await canonicalChainRule.run(pageIn(PAGE_A, later));
+    expect(chain).toMatchObject({ status: 'warn', details: { endStatus: 404 } });
+    expect(chain.details?.recommendation).not.toContain('directly');
+
+    const refused = makeSite(HOME, { [PAGE_A]: { canonical: PAGE_B }, [PAGE_B]: { statusCode: 403, canonical: PAGE_C } });
+    expect(await canonicalChainRule.run(pageIn(PAGE_A, refused))).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
   });
 
   it('reports unmeasured when the chain leaves the crawled set', async () => {

@@ -10,7 +10,8 @@ import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
  */
 const SHARE_PATTERNS = [
   // URL-based sharing links
-  { platform: 'Facebook', pattern: /facebook\.com\/share/i },
+  // facebook.com/share/19vRfPzFEt/ is the short address of a profile or a post, not a share dialog
+  { platform: 'Facebook', pattern: /facebook\.com\/share(?!\/\w)/i },
   { platform: 'Facebook', pattern: /facebook\.com\/sharer/i },
   { platform: 'Twitter/X', pattern: /twitter\.com\/intent\/tweet/i },
   { platform: 'Twitter/X', pattern: /twitter\.com\/share/i },
@@ -46,9 +47,13 @@ const HIDDEN = '[hidden], template, noscript';
 function namesSharing($: CheerioAPI, el: AnyNode): boolean {
   const $el = $(el);
   if ($el.attr('data-share') !== undefined) return true;
+  // What the site's script finds its buttons by: `data-selector="custom-share-link"`, `<button data-social-sharing-x>`
+  const split = (name: string): string => name.replace(/([a-z])([A-Z])/g, '$1-$2').replace(/_/g, '-');
+  const hooks = [$el.attr('data-selector'), $el.attr('data-behavior'), ...($el.is(CONTROL) ? Object.keys($el.attr() ?? {}).filter((name) => name.startsWith('data-')) : [])];
+  if (hooks.some((name) => name !== undefined && SHARE_WORD.test(split(name)) && !SETTING_ID.test(split(name)))) return true;
   // The id of a section is its anchor: `<section id="sharing-data">`
   const id = $el.is(`div, ul, nav, aside, ${CONTROL}`) ? $el.attr('id') : undefined;
-  const [className, idName] = [$el.attr('class'), id].map((name) => name?.replace(/([a-z])([A-Z])/g, '$1-$2').replace(/_/g, '-'));
+  const [className, idName] = [$el.attr('class'), id].map((name) => name && split(name));
   return [className, idName !== undefined && SETTING_ID.test(idName) ? undefined : idName, $el.attr('aria-label')].some((name) => name !== undefined && SHARE_WORD.test(name));
 }
 
@@ -60,7 +65,7 @@ function namesSharing($: CheerioAPI, el: AnyNode): boolean {
 function findShareWidget($: CheerioAPI): 'shown' | 'unclear' | undefined {
   if ($(WIDGETS).length > 0) return 'shown';
   let found: 'shown' | 'unclear' | undefined;
-  for (const el of $('body [class], body [id], body [aria-label], body [data-share]').toArray()) {
+  for (const el of $(`body :is([class], [id], [aria-label], [data-share], [data-selector], [data-behavior], ${CONTROL})`).toArray()) {
     const $el = $(el);
     if (!namesSharing($, el) || $el.is('script, style') || $el.closest(NOT_A_WIDGET).length > 0) continue;
     const controls = $el.is(CONTROL) ? $el : $el.find(CONTROL);

@@ -16,6 +16,7 @@ import { MIN_SHINGLES, shingleText } from '../site/near-duplicates.js';
 import { bodyText as visibleBodyText } from '../rules/content/utils/visible-text.js';
 import { mainContentHash } from '../site/stable-text.js';
 import { fileSize } from './html-answer.js';
+import { isBotProtection } from '../pages/bot-protection.js';
 import type { PageRenderResult, CrawledPage } from './crawl-types.js';
 import { parseHtml } from '../pages/parse-html.js';
 
@@ -137,6 +138,7 @@ export function buildSitePageInfo(
     disallowed,
     hreflangOut: {},
     ...(page.rateLimited && { rateLimited: true }),
+    ...(isBotProtection(page.context) && { botProtected: true }),
   };
 
   // One classifier for every reader of indexability: the score caps, these

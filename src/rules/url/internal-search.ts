@@ -33,10 +33,14 @@ const SEARCH_PATH_PATTERNS = [
   /\/site-search\/?$/i,
 ];
 
+const isSearchPath = (url: URL): boolean => SEARCH_PATH_PATTERNS.some((pattern) => pattern.test(url.pathname));
+
 /** What makes a URL look like a search results page, or null when nothing does */
 function searchSigns(url: URL): { param: string | null; path: boolean } | null {
-  const param = [...url.searchParams.keys()].find((key) => SEARCH_PARAMS.has(key.toLowerCase())) ?? null;
-  const path = SEARCH_PATH_PATTERNS.some((pattern) => pattern.test(url.pathname));
+  const path = isSearchPath(url);
+  // One letter outside a search page is an entry of an index: `/authors?keyword=R`
+  const param =
+    [...url.searchParams].find(([key, value]) => SEARCH_PARAMS.has(key.toLowerCase()) && (path || !/^\p{L}\p{M}*$/u.test(value.trim())))?.[0] ?? null;
   // A search path without parameters could be a search landing page
   return param !== null || (path && url.search.length > 1) ? { param, path } : null;
 }
@@ -49,7 +53,8 @@ function searchSigns(url: URL): { param: string | null; path: boolean } | null {
  * noindex directives or robots.txt to prevent crawl budget waste. A page that
  * is noindex already passes. One whose canonical names a page that is no search
  * result is still reported, but not told to add noindex: Google advises
- * against noindex as a way to choose a canonical.
+ * against noindex as a way to choose a canonical. A canonical that names the
+ * search page itself (`/search`) is no such page.
  */
 export const internalSearchRule = defineRule({
   id: 'url-internal-search',
@@ -84,7 +89,7 @@ export const internalSearchRule = defineRule({
     }
 
     const canonical = readCanonical({ $, headers, url, finalUrl: finalUrlOf(context), baseUrl: baseUrlOf(context) });
-    const cleanCanonical = canonical && !searchSigns(new URL(canonical)) ? canonical : undefined;
+    const cleanCanonical = canonical && !searchSigns(new URL(canonical)) && !isSearchPath(new URL(canonical)) ? canonical : undefined;
     const fix = cleanCanonical
       ? `The canonical already names a page that is not a search result (${cleanCanonical}): keep it, add no noindex, and link to that page rather than to this URL`
       : param !== null

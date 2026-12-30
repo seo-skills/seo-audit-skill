@@ -132,7 +132,7 @@ describe('a sitemap on the other form of the host', () => {
     expect(orphans.details?.orphanUrls).toEqual(['https://example.com/lost']);
     expect(crawledKeyOf(graph, 'http://example.com/a')).toBe(`${WWW}/a`);
     expect((await run('crawl-sitemap-non-200', '/')).message).toBe(
-      `All 2 sitemap URLs the crawl fetched or checked return a success status; 2 listed addresses were read at their ${WWW}/ address`
+      `All 2 sitemap URLs the crawl fetched or checked return a success status; 2 listed addresses were read at their ${WWW}/ address; 1 more listed URL was neither crawled nor checked`
     );
   });
 

@@ -19,3 +19,24 @@ describe('images-alt-present: an image no browser draws', () => {
     expect(await status('images-alt-present', body)).toBe(expected);
   });
 });
+
+describe('images-alt-quality', () => {
+  const alt = (text: string) => `<img src="/a.jpg" alt="${text}">`;
+  const NAMED = '<script type="application/ld+json">{"@type":"Organization","name":"Logo"}</script>';
+
+  it.each([
+    ['the site\'s own name, which is a generic word', alt('Logo'), NAMED, 'pass'],
+    ['the same word on another site', alt('Logo'), '', 'warn'],
+    ['"product image"', alt('Product Image'), '', 'warn'],
+    ['a numbered product image', alt('Product 1 Image'), '', 'warn'],
+    ['the same in Turkish', alt('Ürün görseli'), '', 'warn'],
+    ['"product" alone', alt('Product'), '', 'pass'],
+    ['a product image that says of what', alt('Red shoe product image'), '', 'pass'],
+    ['a sentence that repeats its articles', alt('Het team op het dak van het kantoor in het centrum'), '', 'pass'],
+    ['a repeated keyword', alt('shoes red shoes blue shoes cheap shoes'), '', 'warn'],
+    ['a title the page writes too', `<h2>Dance dance dance dance to the radio</h2>${alt('Dance dance dance dance to the radio')}`, '', 'pass'],
+    ['the same words nowhere else', alt('Dance dance dance dance to the radio'), '', 'warn'],
+  ])('%s', async (_, body, head, expected) => {
+    expect(await status('images-alt-quality', body, head)).toBe(expected);
+  });
+});

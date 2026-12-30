@@ -1206,7 +1206,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Check that the page says what a visitor came for. The median is no target: Google has no preferred word count ([creating helpful content](https://developers.google.com/search/docs/fundamentals/creating-helpful-content)).
 
 #### content-title-pattern
-- **Warn:** The title does not end with the suffix used on at least 60% of crawled titles, each page counted once whatever URLs redirect to it. A title that is exactly the brand passes. Needs at least four pages.
+- **Warn:** The title does not end with the suffix used on at least 60% of the crawled titles of pages in the same language (`<html lang>`), each page counted once whatever URLs redirect to it. A suffix that only titles in one section have (`/podcast/`) is asked of that section alone. A title that is exactly the brand passes. Needs at least four pages in that language.
 
 ---
 

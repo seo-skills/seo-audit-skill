@@ -269,7 +269,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'content-date-agreement': 'Make schema datePublished, the visible time element, and the year in the URL the same published year',
   'content-hidden-text': 'Check that a visitor can open the text an inline style hides, and remove what nothing shows; screen-reader text should use an sr-only class',
   'content-thin-vs-site': 'Check that the page says what a visitor came for, and add what is missing or join it with a page that covers the subject; length is no aim in itself',
-  'content-title-pattern': 'Use the same title suffix the rest of the site uses, including the separator',
+  'content-title-pattern': 'Use the same title suffix the other titles in this language or section use, including the separator',
 
   // ============ JavaScript Rendering (16 rules) ============
   'js-rendered-title': 'Keep the title when the page renders: a script removes or empties the one the HTML has',

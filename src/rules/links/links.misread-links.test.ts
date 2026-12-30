@@ -161,6 +161,8 @@ describe('links-redirect-chains: where the last address is no better', () => {
     expect((await run(redirectChainsRule, context)).status).toBe('pass');
     expect((await run(avoidableRedirectRule, context)).status).toBe('pass');
     expect((await run(avoidableRedirectRule, ending('https://shop.test/x/', 'https://shop.test/x', 200, 301))).status).toBe('warn');
+    // The crawler was refused; a visitor may not be
+    expect((await run(avoidableRedirectRule, ending('https://shop.test/x/', 'https://shop.test/x', 403, 301))).status).toBe('warn');
   });
 
   it('does not say to link the home page in place of a lost one', async () => {

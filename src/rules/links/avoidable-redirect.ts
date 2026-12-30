@@ -3,7 +3,7 @@ import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { addressText, lowerCaseAddress } from '../url-text.js';
 import { redirectChain, urlServiceFor } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
-import { internalLinkTargets } from './link-targets.js';
+import { endsBroken, internalLinkTargets } from './link-targets.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { observedRedirectEnd } from '../../site/first-hops.js';
 import { agree, counted } from '../count.js';
@@ -128,7 +128,7 @@ export const avoidableRedirectRule = defineRule({
       // A loop never lands on a page: links-redirect-chains reports it
       if (end.hops === 0 || end.loop) continue;
       // Broken in either form: links-broken-internal names it
-      if (end.status >= 400) continue;
+      if (endsBroken(end.status)) continue;
       const changes = formOnlyChanges(url, end.finalUrl, context.site?.normalize);
       if (changes) flagged.push({ url, finalUrl: end.finalUrl, changes });
     }

@@ -3,15 +3,12 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { redirectChain, urlServiceFor } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
-import { internalLinkTargets } from './link-targets.js';
+import { endsBroken, internalLinkTargets } from './link-targets.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { counted, every } from '../count.js';
 import { isHomepageUrl } from '../content/page-kind.js';
 import { isActionUrl, isSignInUrl, isVisitorUrl } from '../visitor-url.js';
 import { addsLanguage } from '../language-redirect.js';
-
-/** A link that ends on a page that is gone or failing: links-broken-internal names it, and its last address is no better */
-const isBroken = (status: number): boolean => status === 404 || status === 410 || status >= 500;
 
 const UPDATE = 'Update links to point directly to final destination URLs';
 
@@ -108,7 +105,7 @@ export const redirectChainsRule = defineRule({
           const info = await urlServiceFor(context).status(url);
           if (info.status === 0 || info.rateLimited) continue;
           sampleSize++;
-          if (isBroken(info.status)) continue;
+          if (endsBroken(info.status)) continue;
           if (withoutHash(info.finalUrl) !== withoutHash(url)) {
             found.push({ url, finalUrl: info.finalUrl, redirectCount: 1, chain: [url, info.finalUrl] });
           }
@@ -120,7 +117,7 @@ export const redirectChainsRule = defineRule({
       sampleSize++;
       if (observed) {
         if (observed.loop) loopingLinks.push({ url, chain: [url] });
-        else if (observed.hops > 0 && !isBroken(observed.status)) {
+        else if (observed.hops > 0 && !endsBroken(observed.status)) {
           found.push({ url, finalUrl: observed.finalUrl, redirectCount: observed.hops, chain: [url, observed.finalUrl] });
         }
         continue;
@@ -130,7 +127,7 @@ export const redirectChainsRule = defineRule({
 
         if (result.loop) {
           loopingLinks.push({ url, chain: result.chain });
-        } else if (result.redirectCount > 0 && !isBroken(result.statusCode)) {
+        } else if (result.redirectCount > 0 && !endsBroken(result.statusCode)) {
           found.push({
             url,
             finalUrl: result.finalUrl,

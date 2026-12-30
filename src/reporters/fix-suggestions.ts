@@ -12,7 +12,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'core-title-length': 'Name the page\'s topic in more than two words; a long title is cut to fit the screen\'s width, which content-title-pixel-width estimates',
   'core-description-present': 'Add <meta name="description" content="..."> that summarizes this page in a sentence or two',
   'core-description-length': 'Put what matters first: search results cut a long description to the screen\'s width (content-description-pixel-width estimates where); there is no minimum unless you set min_length',
-  'core-canonical-present': 'Add <link rel="canonical" href="..."> to specify preferred URL',
+  'core-canonical-present': 'Add <link rel="canonical" href="..."> to specify preferred URL, or send it in the HTTP Link header',
   'core-canonical-valid': 'Ensure canonical URL is absolute, accessible, and returns 200 status',
   'core-viewport-present': 'Add <meta name="viewport" content="width=device-width, initial-scale=1">',
   'core-favicon-present': 'Add <link rel="icon" href="/favicon.ico"> or PNG/SVG favicon',
@@ -21,7 +21,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'core-canonical-header': 'Make the HTML canonical and the Link header name the same URL, or drop the header on HTML pages; this note is advisory, and core-canonical-conflicting scores the conflict',
   'core-nosnippet': 'Remove nosnippet or max-snippet:0 unless the page must show no snippet; max-snippet:-1 means no limit and is fine',
   'core-robots-meta': 'Remove noindex/nofollow unless intentionally blocking search engines',
-  'core-title-unique': 'Create unique titles for each page: "Page Topic | Brand Name"',
+  'core-title-unique': 'Create unique titles for each page: "Page Topic | Brand Name"; for a second address of the same page, redirect or set its canonical, and for a translation, use hreflang',
   'core-canonical-conflicting': 'Make the HTML canonical tag and the HTTP Link header name the same URL, or remove one of them (on HTML pages, keep the tag); a relative URL in either is resolved against the page before they are compared',
   'core-canonical-to-homepage': 'Update canonical to point to the actual page URL, not the homepage; each page should self-reference',
   'core-canonical-http-mismatch': 'Serve the page over HTTPS, redirect its http:// address there, and name the https:// address as the canonical; never change an https:// canonical to http://',
@@ -159,7 +159,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
 
   // ============ Technical SEO (17 rules) ============
   'technical-robots-txt-exists': 'Serve a plain-text robots.txt at the site root with User-agent and sitemap directives',
-  'technical-robots-txt-valid': 'Fix syntax errors in robots.txt; use standard directives only',
+  'technical-robots-txt-valid': 'Correct the lines the finding names in robots.txt; put a User-agent line above Allow and Disallow rules',
   'technical-sitemap-exists': 'Create an XML sitemap and name it in robots.txt',
   'technical-sitemap-valid': 'Fix sitemap XML errors; ensure all URLs are accessible',
   'technical-url-structure': 'Use short, descriptive URLs with hyphens between words, without underscores or special characters',
@@ -172,10 +172,10 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'technical-timeout': 'Reduce page response time; optimize server, enable caching, or increase timeout thresholds',
   'technical-bad-content-type': 'Set correct Content-Type header matching actual content (text/html for pages, application/json for APIs)',
   'technical-duplicate-ga': 'Verify all Google Analytics properties are intentional; remove duplicate or legacy tracking codes',
-  'technical-consent-mode': 'Call gtag consent default with ad_storage, ad_user_data, and ad_personalization before the Google tag',
+  'technical-consent-mode': 'Call gtag consent default with ad_storage, ad_user_data, and ad_personalization before the Google tag; remove Universal Analytics, which processes no data any more',
   'technical-duplicate-gtm': 'Verify all GTM containers are intentional; consolidate into a single container where possible',
   'technical-empty-html': 'Investigate why the server returns no HTML content; restore it or serve a 404/410 if it should not exist',
-  'technical-form-get-method': 'Switch forms to method="post", or block GET form action URLs via robots.txt if they are intentional',
+  'technical-form-get-method': 'Set method="post" on the form, so that it keeps the data out of the URL when its script does not run',
 
   // ============ Crawlability (35 rules) ============
   'crawl-schema-noindex-conflict': 'Remove noindex to allow rich results, or remove schema markup if page should stay hidden',

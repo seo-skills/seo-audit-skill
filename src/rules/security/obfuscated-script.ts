@@ -1,10 +1,11 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { isRunnableType } from '../../pages/script-shell.js';
 import { agree, counted } from '../count.js';
 
 const MIN_LENGTH = 1500;
 const MIN_ENTROPY = 4.8;
-const SINK = /(?:eval|Function|atob|unescape|fromCharCode)\s*\(/;
+const SINK = /\b(?:eval|Function|atob|unescape|fromCharCode)\s*\(/;
 /** How a bundle reaches the global object: `Function("return this")()` runs no text it was handed */
 const GLOBAL_OBJECT = /\bFunction\s*\(\s*(["'`])return this;?\1\s*\)/g;
 /** Two strings put together: `"aGVs" + "bG8="`, `atob("aGVs") + atob("bG8=")` */
@@ -53,6 +54,8 @@ export const obfuscatedScriptRule = defineRule({
     const hits: Array<{ length: number; entropy: number; signs: string[] }> = [];
 
     context.$('script:not([src])').each((_, el) => {
+      // A data block (JSON) runs nothing, whatever its text looks like
+      if (!isRunnableType(el.attribs['type'])) return;
       const code = context.$(el).html() || '';
       if (code.length < MIN_LENGTH || !SINK.test(code.replace(GLOBAL_OBJECT, ''))) return;
       const score = entropy(code);

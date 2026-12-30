@@ -51,7 +51,7 @@ describe('security-leaked-secrets', () => {
     for (const url of ['https://mailto:ann@example.com', 'http://tel:15550100@example.com']) {
       expect((await run('security-leaked-secrets', `<script>var a={"url":"${url}"}</script>`)).status).toBe('pass');
     }
-    const login = ['https://', 'ann:s3cret', '@example.com'].join('');
+    const login = ['https://', 'ann:s3cret', '@files.shop.dev'].join('');
     const result = await run('security-leaked-secrets', `<script>var a={"url":"${login}"}</script>`);
     expect(result).toMatchObject({ status: 'fail', details: { byType: { 'Basic Auth in URL': 1 } } });
   });

@@ -45,6 +45,15 @@ export async function readSitemap(
 }
 
 /**
+ * The URLs of a plain text sitemap: one absolute address on every line, and
+ * nothing else (sitemaps.org, "Text file"). Null for any other text.
+ */
+export function textSitemapUrls(text: string): string[] | null {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r\n|\r|\n/).map((line) => line.trim()).filter(Boolean);
+  return lines.length > 0 && lines.every((line) => /^https?:\/\/\S+$/i.test(line) && URL.canParse(line)) ? lines : null;
+}
+
+/**
  * The result of a rule that has no sitemap URL to check because the sitemap
  * did not answer the run: that is not the same as a site without one. Null
  * when the sitemap answered, or there is none.

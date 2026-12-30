@@ -21,10 +21,11 @@ export const faviconPresentRule = defineRule({
     const shortcutIconElement = $('link[rel="shortcut icon"]');
 
     if (iconElement.length === 0 && shortcutIconElement.length === 0) {
+      const touchIcon = $('link[rel~="apple-touch-icon" i], link[rel~="apple-touch-icon-precomposed" i]').length > 0;
       return fail(
         'core-favicon-present',
-        'No favicon link tag found in the document',
-        { found: false }
+        touchIcon ? 'No <link rel="icon"> in the document, only an apple-touch-icon' : 'No favicon link tag found in the document',
+        { found: false, ...(touchIcon && { appleTouchIcon: true }) }
       );
     }
 

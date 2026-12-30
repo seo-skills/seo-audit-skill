@@ -16,7 +16,7 @@ import type { AuditContext } from '../types.js';
 import { baseUrlOf, finalUrlOf } from '../crawler/url-filter.js';
 import { parseRefresh } from '../rules/redirect/refresh.js';
 
-/** Rules that ask for something only a page people read needs */
+/** Rules that ask for something only a page people read needs: not asked of a `verification-file.ts` either */
 export const NOT_ASKED_OF_REFRESH: ReadonlySet<string> = new Set([
   'a11y-landmark-regions',
   'a11y-main-landmark',

@@ -1,15 +1,17 @@
-import { isNoindex } from '../../pages/indexability.js';
+import { canonicalFromLinkHeader, isNoindex } from '../../pages/indexability.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isCanonicalTag, withHeadBreakNote } from '../htmlval/head-source.js';
 
 /**
- * Rule: Check that a <link rel="canonical"> tag exists in the document
+ * Rule: Check that the page declares a canonical: a <link rel="canonical">
+ * tag, or the HTTP `Link` header, which Google reads as well
  */
 const check = defineRule({
   id: 'core-canonical-present',
   name: 'Canonical URL Present',
-  description: 'Checks that a <link rel="canonical"> tag exists in the document',
+  description: 'Checks that the page names a canonical, in a <link rel="canonical"> tag or the HTTP Link header',
   category: 'core',
   // Raised from 1 in 5.0.0. Every core presence check sat at the bottom of a
   // scale running to 25, so a page missing this lost a single weight-point
@@ -27,9 +29,13 @@ const check = defineRule({
     }
 
     if (canonicalElement.length === 0) {
+      const inHeader = canonicalFromLinkHeader(context.headers['link'], finalUrlOf(context));
+      if (inHeader !== undefined) {
+        return pass('core-canonical-present', 'The canonical is in the HTTP Link header', { found: true, canonicalUrl: inHeader, source: 'header' });
+      }
       return fail(
         'core-canonical-present',
-        'No <link rel="canonical"> tag found in the document',
+        'No <link rel="canonical"> tag found in the document, and no canonical in the HTTP Link header',
         { found: false }
       );
     }

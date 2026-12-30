@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
-import { googleRobotsText } from '../../pages/indexability.js';
+import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { googleRobotsText, isNoindex } from '../../pages/indexability.js';
 
 /**
  * Rule: Detect nosnippet directive that blocks search engine snippets
@@ -39,6 +39,10 @@ export const nosnippetRule = defineRule({
       // max-snippet:0 blocks snippets; -1 means no limit
       const zero = zeroSnippet(content);
       if (zero !== null) issues.push(`${place} contains "max-snippet:${zero}" (blocks snippets)`);
+    }
+
+    if (issues.length > 0 && isNoindex(context)) {
+      return notMeasured('core-nosnippet', 'The page is noindex, so it has no search result to show a snippet in', { issues, directives }, 'not-applicable');
     }
 
     if (issues.length > 0) {

@@ -101,7 +101,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
-| `core-title-present` | Title Tag Present | 25 | fail | Checks for a non-empty `<title>`; a `<title>` inside inline SVG does not count |
+| `core-title-present` | Title Tag Present | 25 | fail | Checks for a non-empty `<title>`; a `<title>` inside inline SVG does not count. Not asked, like the icon, H1 and other parts of a page for readers, of Google's ownership file (`google….html`) |
 | `core-title-length` | Title Tag Length | 1 (advisory) | warn | Warns on a title of two words or fewer; a missing title is `core-title-present`'s finding, and truncation `content-title-pixel-width`'s |
 | `core-description-present` | Meta Description Present | 15 | fail | Checks for `<meta name="description">` |
 | `core-description-length` | Meta Description Length | 1 (advisory) | warn | Warns on a description over 160 characters, or under a `min_length` you set; a missing one is `core-description-present`'s finding |
@@ -147,7 +147,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Fix:** Summarize the page in a sentence or two and put what matters first
 
 #### core-canonical-present
-- **What it checks:** `<link rel="canonical" href="...">` exists
+- **What it checks:** `<link rel="canonical" href="...">` exists, or the HTTP `Link` header names a canonical. A tag with an empty `href` fails
 - **Fix:** Add a self-referencing canonical URL on every page
 
 #### core-canonical-valid
@@ -157,11 +157,11 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Fix:** Add `<meta name="viewport" content="width=device-width, initial-scale=1">`
 
 #### core-favicon-present
-- **What it checks:** A `<link rel="icon">` or `<link rel="shortcut icon">` with a non-empty `href`. A missing element, or one with an empty `href`, fails. `apple-touch-icon` alone does not count.
+- **What it checks:** A `<link rel="icon">` or `<link rel="shortcut icon">` with a non-empty `href`. A missing element, or one with an empty `href`, fails. `apple-touch-icon` alone does not count, and the message says so.
 - **Recommended formats:** .ico (legacy), .svg (modern); add apple-touch-icon for iOS alongside them.
 
 #### core-h1-present / core-h1-single
-- **Empty H1:** an H1 whose text is only zero-width characters, as a loading placeholder writes it, is empty.
+- **Empty H1:** an H1 whose text is only zero-width characters, as a loading placeholder writes it, is empty. The first H1 with text counts, so an empty one before it does not fail the page. When every H1 is empty and a script writes the text (`v-html`, `v-text`), the rule is not measured without a render.
 - **Fix:** Add exactly one descriptive `<h1>` per page representing the main topic. Convert extra H1s to H2.
 
 #### core-canonical-header
@@ -169,7 +169,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Fix:** Use HTML canonical only; reserve Link header for non-HTML resources (PDFs)
 
 #### core-nosnippet
-- **Detects:** `nosnippet`, `max-snippet:0` in robots and googlebot meta tags and the X-Robots-Tag header. `max-snippet:-1` means no limit and passes. A directive the header addresses to another crawler (`otherbot: nosnippet`) is not Google's and is left alone.
+- **Detects:** `nosnippet`, `max-snippet:0` in robots and googlebot meta tags and the X-Robots-Tag header. `max-snippet:-1` means no limit and passes. A directive the header addresses to another crawler (`otherbot: nosnippet`) is not Google's and is left alone. A noindex page has no search result, so a directive there is not measured.
 - **Fix:** Remove nosnippet unless needed for sensitive content
 
 #### core-robots-meta
@@ -177,15 +177,15 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Fix:** Remove restrictive directives unless intentionally blocking search engines
 
 #### core-title-unique
-- **What it checks:** Duplicate titles across crawled pages, compared without case or extra whitespace. Every page of a group warns. A page with no title is `core-title-present`'s finding. A URL that only redirects is not compared: it is an address of the page it leads to, and that page is compared once. The same holds for the duplicate content, description, H1 and share-text checks. Two pages of which one names the other in hreflang are one page in two languages or regions, and may share a title; `content-duplicate-description` reads descriptions the same way. A single-page audit reports it not measured.
-- **Fix:** Create unique titles using pattern "Page Topic | Brand Name"
+- **What it checks:** Duplicate titles across crawled pages, compared without case or extra whitespace. Every page of a group warns. A page with no title is `core-title-present`'s finding. A URL that only redirects is not compared: it is an address of the page it leads to, and that page is compared once. The same holds for the duplicate content, description, H1 and share-text checks. Two pages of which one names the other in hreflang are one page in two languages or regions, and may share a title; `content-duplicate-description` reads descriptions the same way. An address that redirects is matched under the page it leads to. When an inline script writes the title and the page was not rendered, the message says that the served title was compared. A single-page audit reports it not measured.
+- **Fix:** Create unique titles using pattern "Page Topic | Brand Name". The finding says so when the pages are second addresses of one page (`/guide` and `/guide.html`), which need a redirect or a canonical, or are in other languages, which need hreflang
 
 #### core-canonical-conflicting
 - **What it checks:** The HTML `<link rel="canonical">` and the canonical in the HTTP `Link` header point to different URLs (each resolved against the page URL, then compared lowercase, without a trailing slash, so a relative tag and an absolute header for the same URL agree). The sitemap is not consulted. Only one source present passes. This rule carries the score for the mismatch; `core-canonical-header` notes it without scoring.
 - **Fix:** Ensure all canonical signals agree on the same URL
 
 #### core-canonical-to-homepage
-- **What it checks:** Non-homepage pages with canonical pointing to the homepage
+- **What it checks:** Non-homepage pages with canonical pointing to the homepage of the same site. A canonical on another site, or with a query, names no homepage of this one. `/index`, `/index.php` and `/default.aspx` are the homepage too, and so is a page the crawl read the homepage's text on
 - **Fix:** Set self-referencing canonical on each page
 
 #### core-canonical-http-mismatch
@@ -193,11 +193,11 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Fix:** Serve the page over HTTPS, redirect its `http://` address there, and name the `https://` address as the canonical. An `https://` canonical on a page still served over `http://` is right: move the page, not the canonical
 
 #### core-canonical-loop
-- **What it checks:** Whether the canonical points to a URL other than this page (compared lowercase, without a trailing slash). Such a page is canonicalized: search engines index the named URL instead. That is right for a duplicate and wrong for a page that should rank, so the rule is an advisory note and never moves the score. When the canonical is known to redirect, the message says where: back to this page, or to another URL. `crawl-canonical-loop` follows real loops in a crawl. The id is kept so existing config still applies.
+- **What it checks:** Whether the canonical points to a URL other than this page (compared lowercase, without a trailing slash, whatever the order of the query parameters). Such a page is canonicalized: search engines index the named URL instead. That is right for a duplicate and wrong for a page that should rank, so the rule is an advisory note and never moves the score. When the canonical is known to redirect, the message says where: back to this page, or to another URL. It does not suggest an address that answers with an error, is noindex or is blocked by robots.txt. `crawl-canonical-loop` follows real loops in a crawl. The id is kept so existing config still applies.
 - **Fix:** If this page should be indexed, point its canonical at itself; if it is a duplicate, nothing to do
 
 #### core-canonical-to-noindex
-- **What it checks:** This page carries `noindex` (robots or googlebot meta tag, or X-Robots-Tag) and its canonical points to a different URL, so the two signals conflict. A self-referencing canonical passes. The target page is not fetched; `crawl-canonical-to-noindex` checks targets in a crawl.
+- **What it checks:** This page carries `noindex` (robots or googlebot meta tag, or X-Robots-Tag) and its canonical points to a different URL, so the two signals conflict. A self-referencing canonical passes, also when it lists the query parameters in another order. The target page is not fetched; `crawl-canonical-to-noindex` checks targets in a crawl.
 - **Fix:** Remove the noindex so the canonical can take effect, or remove the canonical and keep noindex if the page should stay out of the index
 
 #### core-canonical-outside-head
@@ -659,11 +659,11 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Add `Strict-Transport-Security: max-age=31536000; includeSubDomains`
 
 #### security-csp
-- **What it checks:** A missing policy, or one sent only as `Content-Security-Policy-Report-Only`, warns. An enforced policy warns when it lacks `default-src`, `script-src`, `style-src`, `img-src` or `frame-ancestors`. `default-src` covers the three fetch directives, and `X-Frame-Options: DENY` or `SAMEORIGIN` covers `frame-ancestors`.
+- **What it checks:** A missing policy, or one sent only as `Content-Security-Policy-Report-Only`, warns. An enforced policy warns when it lacks `default-src`, `script-src`, `style-src`, `img-src` or `frame-ancestors`. `default-src` covers the three fetch directives, and `X-Frame-Options: DENY` or `SAMEORIGIN` covers `frame-ancestors`. A policy in a `<meta>` tag does not replace the header (`frame-ancestors`, `report-uri` and `sandbox` do nothing there), so it still warns, and the message says what that policy covers.
 - **Fix:** Add `Content-Security-Policy` header restricting resource sources.
 
 #### security-x-frame-options
-- **What it checks:** Whether the page may be framed by other sites: `X-Frame-Options: DENY` or `SAMEORIGIN`, or a CSP `frame-ancestors` directive. Neither fails, `ALLOW-FROM` warns (obsolete), another value fails. A `frame-ancestors` of `*`, a wildcard host (`https://*`, `http://*:443`) or a bare scheme (`https:`) allows any site and fails, even with `X-Frame-Options`, which browsers ignore when `frame-ancestors` is set; for the same reason a `frame-ancestors` that restricts framing passes whatever `X-Frame-Options` says. Advisory: clickjacking harms pages with actions a framed click could trigger, which one page does not show, and Lighthouse's clickjacking audit has weight 0.
+- **What it checks:** Whether the page may be framed by other sites: `X-Frame-Options: DENY` or `SAMEORIGIN`, or a CSP `frame-ancestors` directive. Neither fails, `ALLOW-FROM` warns (obsolete), another value fails. The same value sent twice is one value, and two that differ fail. A `frame-ancestors` of `*`, a wildcard host (`https://*`, `http://*:443`) or a bare scheme (`https:`) allows any site and fails, even with `X-Frame-Options`, which browsers ignore when `frame-ancestors` is set; for the same reason a `frame-ancestors` that restricts framing passes whatever `X-Frame-Options` says. Advisory: clickjacking harms pages with actions a framed click could trigger, which one page does not show, and Lighthouse's clickjacking audit has weight 0.
 - **Fix:** Add `X-Frame-Options: DENY` or `SAMEORIGIN` to prevent clickjacking.
 
 #### security-x-content-type-options
@@ -702,7 +702,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Add `Referrer-Policy: strict-origin-when-cross-origin`
 
 #### security-leaked-secrets
-- **Detects:** AWS keys, API tokens, OAuth client secrets, private keys, database URLs in page source. An email, phone or SMS link with `https://` put before it (`https://mailto:ann@example.com`) is not read as a login. A Google API key or a Firebase address is meant for the browser, so it warns: limit the key to the website and to the APIs it needs. A Google OAuth client ID is public and only listed in the details.
+- **Detects:** AWS keys, API tokens, OAuth client secrets, private keys, database URLs in page source. An email, phone or SMS link with `https://` put before it (`https://mailto:ann@example.com`) is not read as a login. A Google API key or a Firebase address is meant for the browser, so it warns: limit the key to the website and to the APIs it needs. A Google OAuth client ID is public and only listed in the details. A key counts where one can start, not in the middle of an embedded font or a class name; a private key needs a body after its `BEGIN` line; a login on a reserved host (`example.com`, `.test`) or written `username:password` is an example in a manual. A Stripe test key warns: it moves no money.
 - **Fix:** Remove secrets immediately and rotate compromised credentials.
 
 #### security-password-http
@@ -739,7 +739,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Turn on TLS 1.2 and 1.3 on the server or CDN, and turn off 1.0 and 1.1.
 
 #### security-hsts-directives
-- **What it checks:** Whether the `Strict-Transport-Security` header has `includeSubDomains` and `preload`; either one missing warns. `preload` is asked of a registered domain only (`example.com`): the preload list takes no subdomain, `www.` included. Advisory: both are a choice, and `preload` is hard to undo. `security-ssl-protocol` gave this advice up to 8.1. Not measured without the header, which `security-hsts` fails, or on a page served over HTTP, which `security-https` fails.
+- **What it checks:** Whether the `Strict-Transport-Security` header has `includeSubDomains` and `preload`; either one missing warns. `preload` is asked of a registered domain only (`example.com`): the preload list takes no subdomain, `www.` included. Advisory: both are a choice, and `preload` is hard to undo. `security-ssl-protocol` gave this advice up to 8.1. Of a header sent twice, the first counts, as browsers read it, here and in `security-hsts`. Not measured without the header, which `security-hsts` fails, or on a page served over HTTP, which `security-https` fails.
 - **Fix:** Once every subdomain works over HTTPS, send `Strict-Transport-Security: max-age=31536000; includeSubDomains; preload`.
 
 ---
@@ -760,7 +760,7 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 | `technical-trailing-slash` | Trailing Slash Consistency | 1 | warn | Warns when one internal path is linked both with and without a trailing slash |
 | `technical-www-redirect` | WWW Redirect | 1 | warn/fail | Validates www/non-www consistency |
 | `technical-404-page` | Custom 404 Page | 1 | warn/fail | Checks for custom 404 page |
-| `technical-amp-pairing` | AMP Pairing | 5 (advisory) | warn/fail | An `amphtml` page that does not load, or names no canonical back, fails; one indexable on its own warns |
+| `technical-amp-pairing` | AMP Pairing | 5 (advisory) | warn/fail | An `amphtml` page that does not load, or names no canonical back, fails; one indexable on its own warns. An AMP page with the same canonical as this page passes |
 | `technical-soft-404` | Soft 404 Detection | 10 | fail | Detects pages returning 200 but showing error content |
 | `technical-server-error` | Server Error Detection | 10 | fail | Detects 5xx server errors |
 | `technical-4xx-non-404` | 4xx Client Error Detection | 8 | warn/fail | Detects 4xx errors other than 404 (403, 410, etc.) |
@@ -773,11 +773,11 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 | `technical-consent-mode` | Google Consent Mode | 3 | warn | A Google tag is paired with a consent update |
 
 #### technical-robots-txt-exists / technical-robots-txt-valid
-- **What it checks:** A web page served at `/robots.txt` with status 200 (a single-page app's shell) is no robots.txt: `technical-robots-txt-exists` fails, and the syntax is not measured. `Content-Signal`, `Content-Usage` and `License` are known directives. An empty file, or one with only comments, is valid (RFC 9309) and passes: it disallows nothing, and the message says that it is empty.
+- **What it checks:** A web page served at `/robots.txt` with status 200 (a single-page app's shell) is no robots.txt: `technical-robots-txt-exists` fails, and the syntax is not measured. `Content-Signal`, `Content-Usage` and `License` are known directives. An empty file, or one with only comments, is valid (RFC 9309) and passes: it disallows nothing, and the message says that it is empty. So is a file with only `Sitemap` lines, or a `User-agent` without rules. Rules in a file without a `User-agent` fail. A line of a name the standard does not define is passed over by crawlers and listed in `details.otherRecords`; one that is a slip of a known name (`dissalow`), or that has no name at all, warns.
 - **Fix:** Create robots.txt with proper User-agent, Allow, Disallow, and Sitemap directives.
 
 #### technical-sitemap-exists / technical-sitemap-valid
-- **What it checks:** The sitemaps robots.txt names, and `/sitemap.xml` only when it names none or none of them is there. So an ordinary page at `/sitemap.xml` is not judged as the sitemap of a site that names another. technical-sitemap-valid judges one file: the first named sitemap the audit read, on whatever host. When robots.txt gives no answer (or a 429 or 5xx), technical-sitemap-valid judges `/sitemap.xml` only if it is a sitemap, and technical-sitemap-exists does not call a sitemap missing: both are not measured instead, since robots.txt may name another. A gzip file (`sitemap.xml.gz`) is judged by the XML in it, as the crawl reads it. technical-sitemap-valid fails a file without a `<urlset>` or `<sitemapindex>`, one without entries, and a gzip file that cannot be unpacked; it warns when a sitemap with entries has other mistakes, such as a `&` that is not escaped (the file is then no XML), a `<url>` that is not closed or one without a `<loc>`, or when the sitemap robots.txt names answers 200 and cannot be read. Without any sitemap it is not measured; technical-sitemap-exists reports that. A web page that answers 200 at the sitemap's address (an app's shell, a sign-in page) is no sitemap: technical-sitemap-exists fails when no other sitemap is found, and the rules that read the sitemap treat the site as one without a sitemap. When robots.txt names a web page and there is another sitemap, technical-sitemap-valid fails the named one.
+- **What it checks:** The sitemaps robots.txt names, and `/sitemap.xml` only when it names none or none of them is there. So an ordinary page at `/sitemap.xml` is not judged as the sitemap of a site that names another. technical-sitemap-valid judges one file: the first named sitemap the audit read, on whatever host. When robots.txt gives no answer (or a 429 or 5xx), technical-sitemap-valid judges `/sitemap.xml` only if it is a sitemap (a text file with one address on each line is one too, and passes), and technical-sitemap-exists does not call a sitemap missing: both are not measured instead, since robots.txt may name another. The same holds when the sitemap's own address answers 5xx or with a bot protection page: the message gives the status. A gzip file (`sitemap.xml.gz`) is judged by the XML in it, as the crawl reads it. technical-sitemap-valid fails a file without a `<urlset>` or `<sitemapindex>`, one without entries, and a gzip file that cannot be unpacked; it warns when a sitemap with entries has other mistakes, such as a `&` that is not escaped (the file is then no XML), a `<url>` that is not closed or one without a `<loc>`, or when the sitemap robots.txt names answers 200 and cannot be read. Without any sitemap it is not measured; technical-sitemap-exists reports that. A web page that answers 200 at the sitemap's address (an app's shell, a sign-in page) is no sitemap: technical-sitemap-exists fails when no other sitemap is found, and the rules that read the sitemap treat the site as one without a sitemap. When robots.txt names a web page and there is another sitemap, technical-sitemap-valid fails the named one. An RSS or Atom feed that robots.txt names is read by search engines too, and its structure is not checked.
 - **Fix:** Create sitemap.xml with all canonical URLs. Validate format and lastmod dates.
 
 #### technical-url-structure
@@ -789,11 +789,11 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 - **Fix:** Link each page in the form the server serves, and redirect the other form to it.
 
 #### technical-www-redirect
-- **What it checks:** Where the `www.` form and the bare name of the host lead, at the audited URL's path, and which one the page's canonical names. In a crawl both names are asked once, at the start URL. A page without a canonical passes when both lead to one host, and fails when each serves the site itself. An error at the `www.` form of a subdomain (`www.blog.example.com`) passes.
+- **What it checks:** Where the `www.` form and the bare name of the host lead, at the audited URL's path, and which one the page's canonical names. In a crawl both names are asked once, at the start URL. A page without a canonical passes when both lead to one host, and fails when each serves the site itself, or when one leads to a third host, which the message names. A canonical on another site says nothing about the two names and is not compared. An error at the `www.` form of a subdomain (`www.blog.example.com`) passes.
 - **Fix:** Set up 301 redirect so www and non-www resolve to one canonical form.
 
 #### technical-404-page
-- **What it checks:** What an address that cannot exist answers. 200 fails, whether the address answers itself or redirects to a page that does (a sign-in page, say); the message then names that page.
+- **What it checks:** What an address that cannot exist answers. 200 fails, whether the address answers itself or redirects to a page that does (a sign-in page, say); the message then names that page. A 5xx is asked once more. A 500 that stays warns: the site's code fails on such an address. A 502 or higher that stays is not measured (`could-not-verify`); so is a bot protection page or a 429. A 404 page with little text and no navigation fails; the message calls it the server's default page only when it carries the server's own words.
 - **Fix:** Answer 404 for addresses that do not exist, with a helpful custom page that has navigation links to main content.
 
 #### technical-soft-404
@@ -802,7 +802,7 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 - **Fix:** Return proper 404 status codes for pages that don't exist. Don't serve error content with 200.
 
 #### technical-server-error / technical-4xx-non-404 / technical-timeout
-- **What it checks:** The audited page's status and response time. technical-server-error fails on 5xx. technical-4xx-non-404 fails on 401, 403 and other 4xx codes, and warns on 410 and 429. A 403, 429 or 503 that carries the page or header of a bot protection service is not measured (`could-not-verify`): it is what the service gave this audit, not what the site gives visitors. technical-timeout warns at a response time of 3 seconds or more and fails above 10 seconds; a page that slow is timed once more after the crawl (see `perf-response-time`), and is not measured when it answers in under 3 seconds then. A single-page audit of a page that returns 4xx or 5xx stops with exit code 2 (`http-error`), so the two status rules report findings in crawls.
+- **What it checks:** The audited page's status and response time. technical-server-error fails on 5xx. technical-4xx-non-404 fails on 401, 403 and other 4xx codes, and warns on 410 and 429. A 202, 400, 403, 405 or 429 that carries the page or header of a bot protection service is not measured (`could-not-verify`): it is what the service gave this audit, not what the site gives visitors. No content rule runs on such a page either. technical-timeout warns at a response time of 3 seconds or more and fails above 10 seconds; a page that slow is timed once more after the crawl (see `perf-response-time`), and is not measured when it answers in under 3 seconds then. A single-page audit of a page that returns 4xx or 5xx stops with exit code 2 (`http-error`), so the two status rules report findings in crawls.
 - **Fix:** Investigate and fix server errors (5xx), access issues (403), gone pages (410), and timeout issues.
 
 #### technical-bad-content-type
@@ -813,11 +813,15 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 - **Fix:** Investigate why the server returns no HTML; restore the content or serve a 404/410 if the page should not exist
 
 #### technical-form-get-method
-- **What it checks:** Forms with a written `method` or `action` that submit by GET (the default) and hold an email, telephone, password or card field. The value ends up in the URL, in server logs and in referrers. A search or filter form belongs in the URL and passes; a form with neither attribute is submitted by a script and passes
+- **What it checks:** Forms with a written `method` or `action` that submit by GET (the default) and hold an email, telephone, password or card field. The value ends up in the URL, in server logs and in referrers. A search or filter form belongs in the URL and passes; a form with neither attribute, or with an empty `action`, is submitted by a script and passes. So does a form the browser cannot send: `onsubmit` returns false, the private field has no `name`, or there is no submit button and more than one field. A script may still take over a form that warns; the page does not show whether it does
 - **Fix:** Set `method="post"` on the form
 
+#### technical-consent-mode
+- **What it checks:** A page that loads a Google tag, or calls `gtag()`, also names a consent parameter or calls `gtag('consent', …)`. A connection hint, an ID in the page's data and a code sample load nothing. Not measured when the consent call may be where the page does not show it: only a Tag Manager container, an ID that a script reads, or a `gtag()` that is defined and never called. A page with only Universal Analytics warns that the code does nothing any more; one that sends hits with a script of its own is not told to call `gtag`.
+- **Fix:** Call `gtag('consent', 'default', …)` with `ad_storage`, `ad_user_data` and `ad_personalization` before the tag loads.
+
 #### technical-duplicate-gtm / technical-duplicate-ga
-- **What it checks:** More than one distinct Google Tag Manager container ID (`GTM-`), or more than one distinct Google Analytics property ID (`UA-` or `G-`), in the page HTML and, with `--render`, in the tags the page's scripts added. This is usually a configuration error, such as a plugin adding a second snippet
+- **What it checks:** More than one distinct Google Tag Manager container ID (`GTM-`), or more than one distinct Google Analytics property ID (`UA-` or `G-`), in the page HTML and, with `--render`, in the tags the page's scripts added. This is usually a configuration error, such as a plugin adding a second snippet. A `G-` ID has at least eight characters and a digit, or ten letters that are a whole string or an `id=` value, so `G-III` is a name; structured data is not read, and the `measurementId` of a Firebase app counts only when the page loads Firebase Analytics. A page with a container, no property and no render is not measured by technical-duplicate-ga
 - **Fix:** Verify all containers/properties are intentional; consolidate into a single one where possible
 
 ---

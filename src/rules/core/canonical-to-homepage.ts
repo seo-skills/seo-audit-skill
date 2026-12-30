@@ -1,4 +1,5 @@
 import type { AuditContext } from '../../types.js';
+import { isUnrenderedScriptShell } from '../../pages/script-shell.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 import { pathText } from '../url-text.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
@@ -12,6 +13,31 @@ function resolveCanonical(href: string, pageUrl: string): URL | null {
   } catch {
     return null;
   }
+}
+
+/** `/`, and the names a server also gives its front page: `/index`, `/index.php`, `/Default.aspx` */
+const isHomePath = (path: string): boolean => /^\/(?:(?:index|default)(?:\.\w+)?\/?)?$/i.test(path);
+
+const bareHost = (url: URL): string => url.hostname.replace(/^www\./, '');
+
+/** Whether the canonical is the front page of the site this page is on. A subdomain's site is also the one it is under */
+function namesHomepage(canonical: URL, page: URL): boolean {
+  if (!isHomePath(canonical.pathname) || canonical.search !== '') return false;
+  const home = bareHost(canonical);
+  return bareHost(page) === home || bareHost(page).endsWith(`.${home}`);
+}
+
+/**
+ * Whether the crawl read the same text here and on the homepage, as on
+ * `/homepage` beside `/`. An empty shell a script fills has the same text on
+ * every page, which says nothing. Asked last: only a page about to be failed
+ * waits for the crawl to end.
+ */
+function isCopyOfHomepage(context: AuditContext, canonical: URL): boolean {
+  const { site } = context;
+  if (!site?.pages || isUnrenderedScriptShell(context)) return false;
+  const own = site.pages.get(site.normalize(context.url))?.contentHash;
+  return own !== undefined && own === site.pages.get(site.normalize(canonical.href))?.contentHash;
 }
 
 /**
@@ -60,7 +86,7 @@ export const canonicalToHomepageRule = defineRule({
 
     // If the current page IS the homepage, canonicalizing to "/" is correct
     const pagePath = pageUrl.pathname.replace(/\/$/, '') || '/';
-    if (pagePath === '/' || pagePath === '') {
+    if (isHomePath(pagePath)) {
       return pass(
         'core-canonical-to-homepage',
         'Page is the homepage; canonical to homepage is expected',
@@ -80,7 +106,14 @@ export const canonicalToHomepageRule = defineRule({
 
     const canonicalPath = canonicalUrl.pathname.replace(/\/$/, '') || '/';
 
-    if (canonicalPath === '/' || canonicalPath === '') {
+    if (namesHomepage(canonicalUrl, pageUrl)) {
+      if (isCopyOfHomepage(context, canonicalUrl)) {
+        return pass('core-canonical-to-homepage', 'Page has the text of the homepage; canonical to homepage is expected', {
+          canonicalUrl: canonicalUrl.href,
+          pagePath: pageUrl.pathname,
+          copyOfHomepage: true,
+        });
+      }
       return fail(
         'core-canonical-to-homepage',
         `Non-homepage page canonicalizes to homepage: canonical is "${canonicalHref}" but page path is "${pathText(pageUrl)}"`,

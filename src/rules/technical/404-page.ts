@@ -3,6 +3,7 @@ import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { getText } from '../../net/url-service.js';
 import { siteOriginOf } from '../../crawler/robots.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
+import { isBotProtection } from '../../pages/bot-protection.js';
 import { noAnswer } from '../no-answer.js';
 
 /**
@@ -26,6 +27,9 @@ function landedAt(testUrl: string, testPath: string, finalUrl: string | undefine
   const { origin, pathname } = new URL(finalUrl);
   return pathname.includes(testPath) ? 'another address' : `${origin}${pathname}`;
 }
+
+/** What the page a web server makes itself says, and a page of the site does not */
+const SERVER_PAGE = /was not found on this server|<address>\s*apache|<center>\s*(?:nginx|openresty)|internet information services|http error 404\.0/i;
 
 /**
  * Common default server error page signatures
@@ -146,7 +150,7 @@ function analyze404Page(
     issues.push('Limited content on error page');
   }
 
-  if (hasDefaultSignatures.length > 0 && !hasNavigation && !hasSubstantialContent) {
+  if (hasDefaultSignatures.length > 0 && SERVER_PAGE.test(html) && !hasNavigation && !hasSubstantialContent) {
     issues.push('Appears to be a default server error page');
     isCustom = false;
   }
@@ -178,15 +182,28 @@ export const fourOhFourPageRule = defineRule({
   run: async (context: AuditContext) => {
     const baseUrl = siteOriginOf(context);
     const testPath = generateRandomPath(context.urls?.runToken);
-    const testUrl = `${baseUrl}${testPath}`;
+    let testUrl = `${baseUrl}${testPath}`;
 
     try {
-      const result = await getText(context, testUrl);
+      let result = await getText(context, testUrl);
+      // A server error may be over at the next request. Another address is
+      // asked, so that every page of a crawl reads the one second answer
+      if (result.statusCode >= 500) {
+        testUrl += '-2';
+        result = await getText(context, testUrl);
+      }
       const { statusCode, html } = result;
       const landed = landedAt(testUrl, testPath, result.finalUrl);
 
       // Too many requests is about this audit, not about missing pages
       if (statusCode === 429) return noAnswer('technical-404-page', testUrl, 'HTTP 429, too many requests', { statusCode });
+
+      // 500 twice is the site's own code failing on such an address, and is judged below;
+      // 502 and up come from what stands before it, and say nothing about missing pages
+      if (statusCode > 500) return noAnswer('technical-404-page', testUrl, `HTTP ${statusCode}, twice`, { statusCode });
+      if (isBotProtection(result)) {
+        return noAnswer('technical-404-page', testUrl, `HTTP ${statusCode}, bot protection stopped this audit`, { statusCode, botProtection: true });
+      }
 
       // Check status code
       if (statusCode !== 404) {
@@ -259,7 +276,7 @@ export const fourOhFourPageRule = defineRule({
 
       return fail(
         'technical-404-page',
-        '404 page appears to be a default server error page',
+        SERVER_PAGE.test(html) ? '404 page appears to be a default server error page' : '404 page has little text and no navigation to lead a visitor on',
         details
       );
     } catch (error) {

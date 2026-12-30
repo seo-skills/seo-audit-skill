@@ -161,6 +161,15 @@ describe('technical-amp-pairing', () => {
     expect((await ampPairingRule.run(page())).status).toBe('fail');
   });
 
+  it('passes an AMP page with the canonical this page has, and fails one that names another article', async () => {
+    const preview = createTestContext(`<html><head><link rel="amphtml" href="${AMP}"><link rel="canonical" href="https://example.com/article"></head></html>`, { url: DESKTOP });
+    serve({ [AMP]: { html: canonical('https://example.com/article') } });
+    expect(await ampPairingRule.run(preview)).toMatchObject({ status: 'pass', message: expect.stringContaining('same canonical as this page') });
+    expect((await ampPairingRule.run(page())).status).toBe('fail');
+    serve({ [AMP]: { html: canonical('https://example.com/other') } });
+    expect((await ampPairingRule.run(preview)).status).toBe('fail');
+  });
+
   it('fails an AMP page that is gone, and is not measured without one', async () => {
     serve({});
     expect((await ampPairingRule.run(page())).status).toBe('fail');

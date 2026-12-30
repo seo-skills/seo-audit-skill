@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { urlServiceFor } from '../../net/url-service.js';
+import { getText, urlServiceFor } from '../../net/url-service.js';
+import { isBotProtection } from '../../pages/bot-protection.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
 import { siteOriginOf } from '../../crawler/robots.js';
 import { namedSitemaps, readSitemap } from '../sitemap-text.js';
@@ -33,6 +34,11 @@ export const sitemapExistsRule = defineRule({
         // A name that does not resolve or a closed port is an answer about the site
         if (status === 429 || (status === 0 && failure !== 'dns' && failure !== 'refused')) {
           silent ??= { url, why: status === 429 ? 'HTTP 429, too many requests' : (failure ?? 'network') };
+        } else if (status >= 500) {
+          // An error of the server says nothing about the file
+          silent ??= { url, why: `HTTP ${status}` };
+        } else if (status !== 200 && status !== 0 && status !== 404 && status !== 410 && isBotProtection(await getText(context, url))) {
+          silent ??= { url, why: `HTTP ${status}, bot protection stopped this audit` };
         }
         if (status !== 200) return false;
       } catch (error) {
@@ -86,7 +92,7 @@ export const sitemapExistsRule = defineRule({
       );
     }
 
-    if (checkedLocations.length === 1) {
+    if (named.urls.length === 0) {
       return fail(
         'technical-sitemap-exists',
         'No sitemap.xml found at default location and no sitemap referenced in robots.txt',
@@ -99,7 +105,7 @@ export const sitemapExistsRule = defineRule({
 
     return warn(
       'technical-sitemap-exists',
-      `Sitemap referenced in robots.txt but not accessible (checked ${checkedLocations.length} locations)`,
+      `Sitemap referenced in robots.txt but not accessible (checked ${counted(checkedLocations.length, 'location')})`,
       {
         checkedLocations,
         foundSitemaps: [],

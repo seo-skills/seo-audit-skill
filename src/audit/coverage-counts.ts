@@ -72,9 +72,10 @@ export function answerCounts(
   const botProtected: string[] = [];
   for (const { url, error, redirectLoop, context } of pages) {
     if (error || redirectLoop) continue;
+    // A protection page may come with 202, which is no error
+    if (isBotProtection(context)) botProtected.push(stripUserinfo(url));
     if (isErrorPage(context)) {
       errorPages.push(stripUserinfo(url));
-      if (isBotProtection(context)) botProtected.push(stripUserinfo(url));
     } else if ((context.redirectChain?.length ?? 0) > 1) redirected++;
   }
   return {

@@ -286,8 +286,10 @@ describe('Technical Rules', () => {
         </head><body></body></html>
       `);
       const result = await duplicateGaRule.run(context);
-      expect(result.status).toBe('pass');
+      expect(result).toMatchObject({ status: 'not-measured', reason: 'needs-render' });
       expect(result.details?.propertyIds).toEqual([]);
+      const rendered = await duplicateGaRule.run({ ...context, rendered$: context.$ });
+      expect(rendered).toMatchObject({ status: 'pass', details: { propertyIds: [] } });
     });
 
     it('should return notMeasured when the DOM was not collected', async () => {

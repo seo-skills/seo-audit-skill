@@ -4,6 +4,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { isTrackingParam } from '../url/tracking-params.js';
 import { comparableUrl } from './comparable-url.js';
+import { isOneItem, linkedPageNumbers } from './page-of-list.js';
 
 /** Parameters that order a list or name a visit: the list holds the same items without them */
 const NOT_A_FILTER = /^(?:sort|sort_?by|order|order_?by|dir|direction|phpsessid|jsessionid|aspsessionid.*|sid|session_?id)$/i;
@@ -36,6 +37,14 @@ function droppedFilters(url: string, canonicalUrl: string, pagination: Paginatio
   return [...new Set(names)];
 }
 
+/** Whether the canonical is this page of the list with only parameters left out: `/list?page=3` for `/list?color=red&page=3` */
+function isSamePageWithoutParameters(url: string, canonicalUrl: string): boolean {
+  const [from, to] = [new URL(url), new URL(canonicalUrl)];
+  const path = (at: URL): string => at.host + at.pathname.replace(/\/+$/, '');
+  const numbers = [url, canonicalUrl].map((address) => pageNumberInUrl(address)?.pageNumber ?? trailingNumber(address));
+  return path(from) === path(to) && numbers[0] !== undefined && numbers[0] === numbers[1] && [...to.searchParams].every(([name, value]) => from.searchParams.getAll(name).includes(value));
+}
+
 /**
  * Rule: Pagination Canonical Check
  *
@@ -43,6 +52,10 @@ function droppedFilters(url: string, canonicalUrl: string, pagination: Paginatio
  * rather than all canonicalizing to page 1. `readPagination()` decides what a
  * paginated page is: a URL that ends in a number (`/product/6`) is one only
  * when the page's canonical or rel=prev/next links say so.
+ *
+ * The first page of a list may name another address (the list without
+ * `?page=1`, a filter or an old path): that is no later page folded into the
+ * first, so it is not judged here.
  */
 export const paginationCanonicalRule = defineRule({
   id: 'crawl-pagination-canonical',
@@ -107,6 +120,20 @@ export const paginationCanonicalRule = defineRule({
         'Paginated page has self-referencing canonical (correct)',
         details
       );
+    }
+
+    // `/list?page=1` is `/list`, unless the list counts from 0 and links to its own `?page=0`
+    const isFirstPage = !prevLink && (number < 1 || (number === 1 && !linkedPageNumbers(context, url).has(0)));
+    if (isFirstPage) {
+      return pass('crawl-pagination-canonical', 'First page of a list; its canonical names another address, which folds no later page into it', details);
+    }
+
+    if (number > 1 && isSamePageWithoutParameters(url, canonicalUrl)) {
+      return pass('crawl-pagination-canonical', `The canonical is page ${number} of the same list without the extra parameters (correct)`, details);
+    }
+
+    if (isOneItem(context, url, canonicalUrl)) {
+      return pass('crawl-pagination-canonical', 'A single product or article, not a page of a list: its canonical is this address without the page number', details);
     }
 
     // Check if canonical points to page 1 (common mistake)

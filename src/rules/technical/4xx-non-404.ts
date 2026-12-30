@@ -3,9 +3,11 @@ import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { isBotProtection } from '../../pages/bot-protection.js';
 
 /**
- * Human-readable labels for common 4xx status codes
+ * Human-readable labels for common 4xx status codes, and for the 202 a bot
+ * challenge comes with
  */
 const CLIENT_ERROR_LABELS: Record<number, string> = {
+  202: 'Accepted',
   400: 'Bad Request',
   401: 'Unauthorized',
   402: 'Payment Required',
@@ -29,6 +31,12 @@ const CLIENT_ERROR_LABELS: Record<number, string> = {
   451: 'Unavailable For Legal Reasons',
 };
 
+/** Whether the path itself holds an address, as a link with a second one pasted into it does */
+function addressInPath(url: string): boolean {
+  const path = url.replace(/^[a-z]+:\/\/[^/?#]*/i, '').split(/[?#]/)[0];
+  return /https?(?::|%3A)(?:\/|%2F){1,2}/i.test(path);
+}
+
 /**
  * Rule: Check for 4xx client errors other than 404
  *
@@ -45,6 +53,7 @@ export const fourXxNon404Rule = defineRule({
   weight: 8,
   run: async (context: AuditContext) => {
     const { statusCode } = context;
+    const stopped = isBotProtection(context);
 
     // 404 is handled by other rules
     if (statusCode === 404) {
@@ -56,7 +65,7 @@ export const fourXxNon404Rule = defineRule({
     }
 
     // Non-4xx status codes are not relevant to this rule
-    if (statusCode < 400 || statusCode >= 500) {
+    if (statusCode >= 500 || (statusCode < 400 && !stopped)) {
       return pass(
         'technical-4xx-non-404',
         'No client error detected',
@@ -68,7 +77,7 @@ export const fourXxNon404Rule = defineRule({
 
     // The answer is a protection service's, given to this audit: what the site
     // gives a visitor or a search engine is not known
-    if (isBotProtection(context)) {
+    if (stopped) {
       return notMeasured(
         'technical-4xx-non-404',
         `Bot protection stopped this audit (${statusCode} ${label}): what visitors and search engines get here was not seen`,
@@ -81,6 +90,11 @@ export const fourXxNon404Rule = defineRule({
         'could-not-verify'
       );
     }
+
+    // A link written as `/blog/"https://...` asks for an address nobody published
+    const wrongLink = addressInPath(context.url)
+      ? 'Its path holds another address, usually a link written wrong (quotes, or two addresses in one href): correct the link that leads here first. '
+      : '';
 
     // 401 Unauthorized - page requires authentication
     if (statusCode === 401) {
@@ -103,7 +117,7 @@ export const fourXxNon404Rule = defineRule({
         {
           statusCode,
           label,
-          fix: 'Check server permissions and access controls; if the page should be public, fix the configuration',
+          fix: `${wrongLink}Check server permissions and access controls; if the page should be public, fix the configuration`,
         }
       );
     }
@@ -141,7 +155,7 @@ export const fourXxNon404Rule = defineRule({
       {
         statusCode,
         label,
-        fix: 'Investigate and resolve the client error; ensure the page returns a proper response for search engines',
+        fix: `${wrongLink}Investigate and resolve the client error; ensure the page returns a proper response for search engines`,
       }
     );
   },

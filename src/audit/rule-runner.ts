@@ -4,6 +4,7 @@
 import type { AuditContext, AuditRule, CategoryResult, RuleResult } from '../types.js';
 import { redactUserinfo, redactUserinfoDeep, stripUserinfo } from '../crawler/url-filter.js';
 import { replayScope } from '../net/replay.js';
+import { isBotProtection } from '../pages/bot-protection.js';
 import { ERROR_PAGE_RULES, isErrorPage } from '../pages/error-pages.js';
 import { instantRefreshTarget, NOT_ASKED_OF_REFRESH } from '../pages/refresh-pages.js';
 import { isBareShell, NOT_KNOWN_OF_SHELL } from '../pages/script-shell.js';
@@ -47,8 +48,9 @@ export class RuleRunner {
       throwIfAborted(this.options.signal);
 
       const enabled = this.rules.enabledIn(category.id);
-      // An answer that is an error is judged as one, not as a page of content
-      const isError = isErrorPage(context);
+      // An answer that is an error is judged as one, not as a page of content,
+      // and so is a protection page, which may come with 202
+      const isError = isErrorPage(context) || isBotProtection(context);
 
       // A category with every rule filtered out is not a category that scored
       // zero. calculateCategoryScore([]) returns 0, so keeping it would drag

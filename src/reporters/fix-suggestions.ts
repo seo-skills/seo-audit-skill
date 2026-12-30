@@ -260,7 +260,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'content-description-pixel-width': 'Keep meta description under ~920px pixel width to avoid truncation in search results',
   'content-duplicate-exact': 'Remove or consolidate pages with identical content; use canonical tags for intentional duplicates',
   'content-duplicate-near': 'Differentiate pages with near-duplicate content, or consolidate them with canonical tags; translate the main content of language versions that share it',
-  'content-duplicate-h1': 'Give each page a unique H1 that reflects its specific topic',
+  'content-duplicate-h1': 'Give each page a unique H1 that reflects its specific topic; where the addresses show one page, redirect or name a canonical instead',
   'content-title-same-as-description': 'Write a distinct meta description that expands on the title and encourages clicks',
   'content-mojibake': 'Re-save the page as UTF-8 and serve charset=utf-8 so curly quotes and accented letters are not shown corrupted',
   'content-unrendered-markup': 'Render Markdown to HTML before publishing so visitors do not see literal **bold** or [label](url)',

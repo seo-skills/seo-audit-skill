@@ -1177,8 +1177,8 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Write a distinct meta description that expands on the title and encourages clicks from search results
 
 #### content-duplicate-h1
-- **What it checks:** This page's H1 is the exact same text as the H1 of at least one other crawled page. Identical H1s suggest templated or duplicated content. Requires `--crawl`. A missing or empty H1 reports not measured, because the heading rules cover that case. An H1 of invisible characters is an empty one. Pages that name each other in hreflang may share an H1, and two pages in different languages one that is only the site's name
-- **Fix:** Give each page a distinct H1 that describes its specific content
+- **What it checks:** This page's H1 is the exact same text as the H1 of at least one other crawled page. Identical H1s suggest templated or duplicated content. Requires `--crawl`. A missing or empty H1 reports not measured, because the heading rules cover that case. An H1 of invisible characters is an empty one. Pages that name each other in hreflang may share an H1, and two pages in different languages one that is only the site's name. Only the first H1 is compared; the message says so where the page has another, `otherH1`
+- **Fix:** Give each page a distinct H1 that describes its specific content. Where the addresses show one page, redirect or name a canonical instead
 
 #### content-mojibake
 - **Fail:** Visible text contains a UTF-8 sequence decoded as Latin-1 or Windows-1252, such as a curly apostrophe shown as `â€™`, or the replacement character `U+FFFD`. That character alone beside words about it (`U+FFFD`, "replacement character") is shown on purpose. `samples` start near the corrupted spot.

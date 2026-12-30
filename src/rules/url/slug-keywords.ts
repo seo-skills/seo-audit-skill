@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { NOT_SHOWN, searchAddress } from './search-address.js';
+import { NOT_SHOWN, shownAddress } from './search-address.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { pathText } from '../url-text.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
@@ -103,16 +103,39 @@ function isDescriptiveSlug(slug: string): boolean {
   return /\p{L}[\p{L}\p{M}]/u.test(slug);
 }
 
-/** Whether a two-letter name (`/qr`, `/hr`) is a word the page's own title or H1 uses */
+/** A row's name and number (`item123`), or a random id: the page's heading may repeat it, and it still says nothing */
+const ID_NAME = /^(?:p|post|page|article|product|item|id)[-_]?\d+$|[0-9a-f]{16}|[0-9a-f]{8}-[0-9a-f]{4}-/i;
+
+/**
+ * Whether the page's own title or H1 calls its subject by this part of the
+ * address: `/qr`, `/es2019`, `/t10x`, and `/iso27001` where they write "ISO
+ * 27001". A single letter must be a capital there, as X is, and no article.
+ */
 function isNamedByPage(slug: string, heading: string): boolean {
-  if (!/^\p{L}{2}$/u.test(slug)) return false;
-  return heading.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).includes(slug.toLowerCase());
+  if (!/\p{L}/u.test(slug) || ID_NAME.test(slug)) return false;
+  const words = heading.split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
+  if ([...slug].length === 1) return !/^[aio]$/i.test(slug) && words.includes(slug.toUpperCase());
+  const name = slug.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '');
+  if (name.length < 2) return false;
+  return words.some((_, from) => {
+    let joined = '';
+    for (let at = from; at < words.length && joined.length < name.length; at++) joined += words[at].toLowerCase();
+    return joined === name;
+  });
+}
+
+/** `/2004/12/`, `/04/12/05/`: the archive of a month or a day, when the page's heading names the year. Its date is all there is to say */
+function isDateArchive(path: string[], heading: string): boolean {
+  if (path.length < 2 || path.length > 3) return false;
+  const [year, month, day = '01'] = path;
+  if (!/^(?:(?:19|20)\d{2}|\d{2})$/.test(year) || !/^(?:0?[1-9]|1[0-2])$/.test(month) || !/^(?:0?[1-9]|[12]\d|3[01])$/.test(day)) return false;
+  return new RegExp(`(?<!\\d)${year.length === 4 ? year : `(?:19|20)${year}`}(?!\\d)`).test(heading);
 }
 
 /**
  * Analyze URL slug for keyword presence
  *
- * @param heading - The page's title and H1, which say whether two letters name its subject
+ * @param heading - The page's title and H1, which say whether a short name or a code is its subject
  */
 function analyzeSlug(url: string, heading: string): {
   path: string;
@@ -143,9 +166,14 @@ function analyzeSlug(url: string, heading: string): {
       }
     }
 
+    const written = path.split('/').filter((s) => s.length > 0);
+    // Without its file extension, which has no hyphen: `k.v.k.k-information` ends in a word
+    const segments = written.map((s) => s.replace(/\.[a-z\d]{2,5}$/i, ''));
+    const named = isNamedByPage(segments.at(-1) ?? '', heading);
+
     // Check for generic patterns
     for (const pattern of GENERIC_PATTERNS) {
-      if (pattern.test(path)) {
+      if (pattern.test(path) && !named) {
         return {
           path,
           slugs: [],
@@ -156,10 +184,6 @@ function analyzeSlug(url: string, heading: string): {
         };
       }
     }
-
-    // Extract slug segments (exclude empty segments and file extensions)
-    const written = path.split('/').filter((s) => s.length > 0);
-    const segments = written.map((s) => s.replace(/\.[^.]+$/, '')); // Remove file extensions
 
     if (isHomePath(INDEX_FILE.test(written.at(-1) ?? '') ? written.slice(0, -1) : written)) {
       // Root path, or the homepage of a language - always pass
@@ -173,10 +197,8 @@ function analyzeSlug(url: string, heading: string): {
       };
     }
 
-    // Check if any segment is descriptive
-    // Two letters count at the end of the path only: before it they are mostly a language
-    const descriptiveSegments = segments.filter((segment, at) => isDescriptiveSlug(segment) || (at === segments.length - 1 && isNamedByPage(segment, heading)));
-    const hasDescriptiveSlug = descriptiveSegments.length > 0;
+    // A name the heading repeats counts at the end of the path only: before it, two letters are mostly a language
+    const hasDescriptiveSlug = named || isDateArchive(written, heading) || segments.some(isDescriptiveSlug);
 
     if (!hasDescriptiveSlug) {
       issues.push('URL path lacks descriptive keywords');
@@ -214,13 +236,15 @@ export const slugKeywordsRule = defineRule({
   weight: 15,
   run: async (context: AuditContext) => {
     const { url, $ } = context;
-    const address = searchAddress(context);
-    if (address === undefined) return notMeasured('url-slug-keywords', NOT_SHOWN, { url }, 'not-applicable');
+    const shown = shownAddress(context);
+    if (shown === undefined) return notMeasured('url-slug-keywords', NOT_SHOWN, { url }, 'not-applicable');
+    const { address, subject } = shown;
     const analysis = analyzeSlug(address, `${$(DOCUMENT_TITLE).first().text()} ${$('h1').first().text()}`);
 
     const details = {
       url,
-      ...(address !== url && { canonicalUrl: address }),
+      ...(subject === 'Canonical URL' && { canonicalUrl: address }),
+      ...(subject === 'Final URL' && { finalUrl: address }),
       path: analysis.path,
       slugSegments: analysis.slugs,
       hasDescriptiveSlug: analysis.hasDescriptiveSlug,

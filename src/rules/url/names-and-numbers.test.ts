@@ -3,11 +3,41 @@ import { describe, expect, it } from 'vitest';
 import { createTestContext } from '../../testing/test-context.js';
 import { lengthRule } from './length.js';
 import { parametersRule } from './parameters.js';
+import { slugKeywordsRule } from './slug-keywords.js';
 
 const SITE = 'https://example.com';
 const at = (path: string, { title = '', head = '', to }: { title?: string; head?: string; to?: string } = {}) =>
   createTestContext(`<html><head><title>${title}</title>${head}</head><body></body></html>`, { url: SITE + path, ...(to && { finalUrl: SITE + to }) });
 const linking = (href: string) => ({ ...at('/a'), links: [{ href, text: 'x', isInternal: true }] as never });
+
+describe('url-slug-keywords', () => {
+  it.each([
+    ['/es2019', 'What is new in ES2019'],
+    ['/iso27001', 'ISO 27001 certified'],
+    ['/en/t10x', 'The T10X in detail'],
+    ['/x', 'Schedule your X posts'],
+    ['/3d', 'Console 3D'],
+    ['/a.b.c-information', ''],
+    ['/04/12/', 'December 2004 entries'],
+    ['/2004/12/', 'December 2004 entries'],
+  ])('takes %s for a name under "%s"', async (path, title) => {
+    expect((await slugKeywordsRule.run(at(path, { title }))).status).toBe('pass');
+  });
+
+  it.each([
+    ['/es2019', 'What is new'],
+    ['/product-12345', 'Product 12345'],
+    ['/item123', 'Item 123'],
+    ['/12345', 'Order 12345'],
+    ['/550e8400-e29b-41d4-a716-446655440000', '550e8400-e29b-41d4-a716-446655440000'],
+    ['/m', 'Shop'],
+    ['/en/a', 'A shop'],
+    ['/04/12/', 'Entries'],
+    ['/04/12/881/', 'December 2004'],
+  ])('still reports %s under "%s"', async (path, title) => {
+    expect((await slugKeywordsRule.run(at(path, { title }))).status).not.toBe('pass');
+  });
+});
 
 describe('the address a redirect leads to', () => {
   const long = `/go?to=${'a'.repeat(90)}&b=1&c=2`;

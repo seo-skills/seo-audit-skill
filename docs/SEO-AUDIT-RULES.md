@@ -760,7 +760,7 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 | `technical-trailing-slash` | Trailing Slash Consistency | 1 | warn | Warns when one internal path is linked both with and without a trailing slash |
 | `technical-www-redirect` | WWW Redirect | 1 | warn/fail | Validates www/non-www consistency |
 | `technical-404-page` | Custom 404 Page | 1 | warn/fail | Checks for custom 404 page |
-| `technical-amp-pairing` | AMP Pairing | 5 (advisory) | warn/fail | An `amphtml` page that does not load, or names no canonical back, fails; one indexable on its own warns |
+| `technical-amp-pairing` | AMP Pairing | 5 (advisory) | warn/fail | An `amphtml` page that does not load, or names no canonical back, fails; one indexable on its own warns. An AMP page with the same canonical as this page passes |
 | `technical-soft-404` | Soft 404 Detection | 10 | fail | Detects pages returning 200 but showing error content |
 | `technical-server-error` | Server Error Detection | 10 | fail | Detects 5xx server errors |
 | `technical-4xx-non-404` | 4xx Client Error Detection | 8 | warn/fail | Detects 4xx errors other than 404 (403, 410, etc.) |

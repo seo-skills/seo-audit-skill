@@ -1,29 +1,25 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
+import { addressChanges } from '../redirect/script-redirects.js';
 import { counted } from '../count.js';
-
-/**
- * Patterns in onclick attribute values that indicate client-side navigation.
- * These are not crawlable by search engines.
- */
-const NAVIGATION_PATTERNS = [
-  'window.location',
-  'location.href',
-  'location.assign',
-  'location.replace',
-  'document.location',
-];
 
 /** Loads the page the visitor is on again: there is no other address to link */
 const RELOADS = /(?:window\s*\.\s*|document\s*\.\s*)?location\s*\.\s*reload\s*\([^)]*\)/g;
 
+/** A part of the address set on its own: `location.search = '?page=2'` */
+const SETS_PART = /(?<![\w$])location\s*\.\s*(?:search|pathname)\s*=(?!=)/;
+
 /**
- * Tests whether an onclick attribute value contains navigation logic.
+ * Whether an onclick attribute changes the address when it runs. Reading the
+ * address (`navigator.clipboard.writeText(window.location.href)`) does not, nor
+ * does a function it hands on for later, such as after a sign-in.
  */
 function containsNavigation(onclick: string): boolean {
-  const lower = onclick.toLowerCase().replace(RELOADS, '');
-  return NAVIGATION_PATTERNS.some((pattern) => lower.includes(pattern));
+  const code = onclick.replace(RELOADS, '');
+  const { onLoad, later } = addressChanges(code);
+  // Named in a string alone, it is code that the handler runs: setTimeout("location.href='/x'", 0)
+  return onLoad.length > 0 || SETS_PART.test(code) || (later === 0 && code.search(NAVIGATES) !== -1);
 }
 
 /**

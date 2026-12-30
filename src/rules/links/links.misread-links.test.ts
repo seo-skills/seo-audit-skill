@@ -18,6 +18,7 @@ import { inboundLowQualityRule } from './inbound-low-quality.js';
 import { internalPresentRule } from './internal-present.js';
 import { nofollowAppropriateRule } from './nofollow-appropriate.js';
 import { nofollowInternalRule } from './nofollow-internal.js';
+import { onclickRule } from './onclick.js';
 import { orphanPagesRule } from './orphan-pages.js';
 import { redirectChainsRule } from './redirect-chains.js';
 
@@ -232,5 +233,18 @@ describe('links-nofollow-internal: where nofollow is right', () => {
     const html = '<a rel="nofollow" href="/list?share=mastodon">Share</a><a rel="nofollow sponsored" href="/click">Offer</a><a rel="nofollow" href="/trap" hidden></a>';
     expect(await run(nofollowInternalRule, page(html))).toMatchObject({ status: 'pass', details: { notForCrawlers: 3 } });
     expect((await run(nofollowInternalRule, page('<a rel="nofollow" href="/a?share=1">A</a>'))).status).toBe('warn');
+  });
+});
+
+describe('links-onclick: reading the address is not leaving the page', () => {
+  it.each([
+    ['a copy button', 'event.preventDefault(); navigator.clipboard.writeText(window.location.href).then(function () { done(); })', 'pass'],
+    ['a function kept for after the sign-in', "showModal('a', { onUserLogin: function onUserLogin() { window.location.replace('/workspace'); } })", 'pass'],
+    ['an assignment', "window.location='/funding'", 'fail'],
+    ['a call', "document.location.assign('/funding')", 'fail'],
+    ['a new query', "location.search = '?page=2'", 'fail'],
+    ['code in a timeout', "setTimeout(&quot;location.href='/funding'&quot;, 0)", 'fail'],
+  ])('%s', async (_, onclick, status) => {
+    expect((await run(onclickRule, page(`<button onclick="${onclick}">x</button>`))).status).toBe(status);
   });
 });

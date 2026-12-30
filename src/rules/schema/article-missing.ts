@@ -41,7 +41,8 @@ const isStory = ($: AuditContext['$'], url: string): boolean =>
  * Google reads the headline, the author and the dates of a post from Article
  * markup, and requires none of it. The page is taken for an article when its
  * URL is an entry of a blog, news, customer story or guide section, or when it states a publication
- * time in its Open Graph tags. A page of developer documentation is none;
+ * time in its Open Graph tags. A page of developer documentation is none, and
+ * a recipe with Recipe markup needs no second type;
  * schema-article checks the markup itself.
  */
 export const structuredDataArticleMissingRule = defineRule({
@@ -58,9 +59,8 @@ export const structuredDataArticleMissingRule = defineRule({
       return notMeasured(ID, 'Not an article that search engines may show', undefined, 'not-applicable');
     }
 
-    const types = extractJsonLdScripts($)
-      .flatMap((script) => extractTypedItems(script))
-      .map((item) => item.type);
+    const items = extractJsonLdScripts($).flatMap((script) => extractTypedItems(script));
+    const types = items.map((item) => item.type);
     $('[itemtype], [typeof]').each((_, el) => {
       types.push(...`${$(el).attr('itemtype') ?? ''} ${$(el).attr('typeof') ?? ''}`.split(/\s+/).filter(Boolean));
     });
@@ -69,6 +69,12 @@ export const structuredDataArticleMissingRule = defineRule({
 
     const broken = typeInBrokenScript($);
     if (broken) return countedUnder(ID, 'schema-valid', `The article has ${broken} markup, and its JSON does not parse`, { type: broken });
+
+    // Recipe markup has the author, the date and the image of the page, and a rich result of its own
+    const isRecipe =
+      items.some((item) => !item.within && item.type === 'Recipe') ||
+      $('[itemtype]:not([itemprop])').toArray().some((el) => /schema\.org\/Recipe\b/i.test($(el).attr('itemtype') ?? ''));
+    if (isRecipe) return notMeasured(ID, 'The page is a recipe and has Recipe markup, so it needs no Article markup', { type: 'Recipe' }, 'not-applicable');
 
     return warn(ID, 'The page is an article and has no Article markup', {
       types: [...new Set(types)].slice(0, 10),

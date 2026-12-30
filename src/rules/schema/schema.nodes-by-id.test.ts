@@ -86,3 +86,16 @@ describe('schema-article', () => {
     expect((await run('schema-article', doc({ '@type': 'Article', ...whole, hasPart }))).status).toBe('warn');
   });
 });
+
+describe('schema-article-missing', () => {
+  const url = 'https://example.com/blog/apple-pie';
+
+  it('asks no Article of a recipe', async () => {
+    expect((await run('schema-article-missing', doc({ '@graph': [{ '@type': 'Recipe', name: 'Apple pie' }] }), url)).status).toBe('not-measured');
+    expect((await run('schema-article-missing', '<div itemscope itemtype="https://schema.org/Recipe"></div>', url)).status).toBe('not-measured');
+  });
+
+  it('still reports a post that only mentions one', async () => {
+    expect((await run('schema-article-missing', doc({ '@type': 'WebPage', mentions: { '@type': 'Recipe', name: 'Apple pie' } }), url)).status).toBe('warn');
+  });
+});

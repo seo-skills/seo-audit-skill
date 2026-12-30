@@ -12,6 +12,15 @@ export function pageAnchors($: CheerioAPI): Element[] {
   return $('template').length === 0 ? anchors : anchors.filter((el) => !inTemplate(el));
 }
 
+/**
+ * Whether a `<template>` holds a ready link to another page of the site, one a
+ * script may put on the page: Vue draws `<template v-if="open">` in place. Not
+ * a pattern (`${url}`, `{{ url }}`), a `#` or another site's address.
+ */
+export function hasLinksInTemplates($: CheerioAPI): boolean {
+  return $('template').length > 0 && $('a[href]').toArray().some((el) => inTemplate(el) && /^\/(?!\/)[^{}$]*$/.test(el.attribs['href']!.trim()));
+}
+
 const FRAME = 'nav, [role="navigation"], [role="banner"], [role="contentinfo"]';
 
 /** Names themes give the header and the footer of the site: `site-header`, `masthead`, `colophon`, `#footer` */

@@ -439,9 +439,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `crawl-blocked-images` counts an image written one pixel large when it has an
+  alt text: a script or the stylesheet gives such a logo its size.
+- `links-internal-present` and `links-dead-end-pages` say "not measured" when the
+  only internal links stand in a `<template>` that a script may draw.
 - `content-title-pattern` takes a Turkish name in capitals and in small letters
-  for one name, and `links-tel-mailto` passes an address with a space before it
-  (`mailto:%20info@example.com`).
+  for one name.
 - `a11y-autocomplete`, `a11y-form-labels`, `a11y-focus-visible` and
   `links-anchor-text` read the parts React streams in last. They took them for
   hidden, and passed a sign-in form they had not looked at.

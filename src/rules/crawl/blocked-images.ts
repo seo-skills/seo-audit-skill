@@ -8,12 +8,13 @@ import { counted } from '../count.js';
 const MAX_LISTED = 10;
 
 /**
- * An image drawn one pixel large counts visits; no search shows it. On an SVG
+ * An image drawn one pixel large counts visits; no search shows it. One with an
+ * alt text is a picture whose size a script or the stylesheet sets, and on an SVG
  * the same numbers say only that WordPress could not read its size.
  */
-const isCountingPixel = ({ width, height, src }: ImageInfo): boolean => {
+const isCountingPixel = ({ width, height, src, alt }: ImageInfo): boolean => {
   const [w, h] = [width, height].map((size) => (size === undefined || size.trim() === '' ? NaN : Number(size.replace(/px$/i, ''))));
-  return w <= 1 && h <= 1 && imageFormat(src) !== 'svg';
+  return !alt?.trim() && w <= 1 && h <= 1 && imageFormat(src) !== 'svg';
 };
 
 /**

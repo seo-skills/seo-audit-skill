@@ -45,6 +45,12 @@ describe('crawl-blocked-images', () => {
     expect(result.message).not.toMatch(/\b3\b/);
   });
 
+  it('counts an image written one pixel large that has an alt text', async () => {
+    const logo = { ...image('https://example.com/images/logo.gif'), width: '1', height: '1' };
+    expect((await blockedImagesRule.run(createContext([{ ...logo, alt: 'Reviews widget', hasAlt: true }], ROBOTS_BLOCKING_IMAGES))).status).toBe('fail');
+    expect((await blockedImagesRule.run(createContext([logo], ROBOTS_BLOCKING_IMAGES))).status).toBe('pass');
+  });
+
   it('leaves out an image of one pixel, which counts visits, but not an SVG whose size nobody read', async () => {
     const sized = (src: string, width: string, height: string) => ({ ...image(src), width, height });
     const run = (...images: ImageInfo[]) => blockedImagesRule.run(createContext(images, ROBOTS_BLOCKING_IMAGES));

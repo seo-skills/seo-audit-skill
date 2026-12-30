@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { NOT_SHOWN, shownAddress } from './search-address.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { pathText } from '../url-text.js';
+import { isVerificationFile } from '../../pages/verification-file.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
 import { hreflangRegionIssue, isHreflangCode } from '../i18n/language-tag.js';
 
@@ -42,9 +43,6 @@ const DYNAMIC_PATTERNS = [
 
 /** The file a server sends for a folder: `/index.html` is the homepage */
 const INDEX_FILE = /^(?:index|default)\.(?:html?|php|aspx?|jsp)$/i;
-
-/** The file by which Google Search Console knows the owner of a site: Google gives the name */
-const VERIFICATION_FILE = /^\/google[0-9a-f]{16}(?:\.html)?$/i;
 
 const isLanguage = (code: string) => /^[a-z]{2}$/i.test(code) && isHreflangCode(code);
 function isCountry(code: string): boolean {
@@ -242,7 +240,7 @@ export const slugKeywordsRule = defineRule({
     const shown = shownAddress(context);
     if (shown === undefined) return notMeasured('url-slug-keywords', NOT_SHOWN, { url }, 'not-applicable');
     const { address, subject } = shown;
-    if (VERIFICATION_FILE.test(pathText(new URL(address)))) {
+    if (isVerificationFile(context)) {
       return pass('url-slug-keywords', 'A file that proves to Google who owns the site; Google gives it its name', { url });
     }
     const analysis = analyzeSlug(address, `${$(DOCUMENT_TITLE).first().text()} ${$('h1').first().text()}`);

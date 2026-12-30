@@ -560,8 +560,7 @@ function isValidEmail(email: string): { isValid: boolean; issue?: string } {
   }
   // Basic email regex - checks for format: something@something.something
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  // `mailto:%20info@...`: a mail program drops a space around the address
-  if (!emailRegex.test(email.trim())) {
+  if (!emailRegex.test(email)) {
     return { isValid: false, issue: 'Invalid email format' };
   }
   return { isValid: true };

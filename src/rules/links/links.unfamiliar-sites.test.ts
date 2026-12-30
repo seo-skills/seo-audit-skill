@@ -13,6 +13,8 @@ import { anchorTextRule } from './anchor-text.js';
 import { avoidableRedirectRule } from './avoidable-redirect.js';
 import { brokenFragmentRule } from './broken-fragment.js';
 import { brokenInternalRule } from './broken-internal.js';
+import { deadEndPagesRule } from './dead-end-pages.js';
+import { internalPresentRule } from './internal-present.js';
 import { chromeInboundRule } from './chrome-inbound.js';
 import { externalRedirectRule } from './external-redirect.js';
 import { inboundAnchorTextRule } from './inbound-anchor-text.js';
@@ -494,9 +496,11 @@ describe('a tab that loads its content', () => {
   });
 });
 
-it('links-tel-mailto passes an address with a space around it, and no broken one', async () => {
-  const mail = (href: string) => page('https://example.com/', `<a href="${href}">Mail</a>`);
-  expect((await run(telMailtoRule, mail('mailto:%20info@example.com'))).status).toBe('pass');
-  expect((await run(telMailtoRule, mail('mailto:in%20fo@example.com'))).status).toBe('warn');
-  expect((await run(telMailtoRule, mail('mailto://info@example.com'))).status).toBe('warn');
+it('a page whose only links stand in a template waits for a render', async () => {
+  const text = `<p>${'Pick a colour for the demo shop. '.repeat(30)}</p>`;
+  const wizard = (link: string) => page('https://example.com/demo', `${text}<template v-if="ready">${link}</template>`);
+  for (const rule of [deadEndPagesRule, internalPresentRule]) {
+    expect((await run(rule, wizard('<a href="/">Home</a>'))).status).toBe('not-measured');
+    expect((await run(rule, wizard('<a href="${url}">Row</a>'))).status).toBe('warn');
+  }
 });

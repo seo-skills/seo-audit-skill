@@ -18,6 +18,15 @@ export const LAZY_SRCSET = ['data-srcset', 'data-lazy-srcset', 'data-original-se
 const PLACEHOLDER_FILE = /(?:^|\/)(?:blank|spacer|placeholder|transparent|pixel|1x1|lazy(?:[-_]?load(?:er|ing)?)?|loading|loader)(?:[-_.][\w-]*)?\.(?:gif|png|svg|jpe?g|webp)(?:[?#]|$)/i;
 
 /**
+ * An address that asks for a copy too small or too blurred to be the picture:
+ * Shopify's `photo_1x1.jpg`, an image service's `blur=200` or `filters:blur(9)`.
+ */
+const TINY_COPY = /_1x1\.(?:gif|png|jpe?g|webp)(?:[?#]|$)|[?&]blur=[1-9]|[/:,](?:e_)?blur(?:[=:(_]|%28)[1-9]/i;
+
+/** Whether an address gives what a page shows only until the real file is there */
+export const isTinyCopy = (url: string): boolean => TINY_COPY.test(url);
+
+/**
  * Every URL in a srcset, without its width or density descriptor. Parsed as
  * WHATWG HTML's "parse a srcset attribute" does: a URL runs to the next
  * whitespace and keeps any comma inside it (image CDNs write

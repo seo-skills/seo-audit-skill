@@ -3,7 +3,7 @@ import type { AuditContext } from '../../types.js';
 import type { CheerioAPI } from 'cheerio';
 import { sourceFile } from '../../crawler/image-proxy.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
-import { inTemplate } from '../../crawler/image-source.js';
+import { inTemplate, isTinyCopy } from '../../crawler/image-source.js';
 import { listed } from './markup.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { counted } from '../count.js';
@@ -17,6 +17,8 @@ interface BackgroundImageItem {
   file: string;
   /** Whether the element is in a semantically important container */
   isImportant: boolean;
+  /** Whether it stands outside the page's content: in a menu, a sidebar, a filter to click */
+  isBeside: boolean;
 }
 
 /** Tags that commonly contain important visual content */
@@ -33,12 +35,17 @@ const IMPORTANT_CONTAINERS = new Set([
 const WARN_THRESHOLD = 2;
 const FAIL_THRESHOLD = 5;
 
+/** A declaration's value: a quoted address keeps the quotes, brackets and semicolons inside it */
+const BACKGROUND = /(?:^|;)\s*background(?:-image)?\s*:((?:"[^"]*"|'[^']*'|\((?:"[^"]*"|'[^']*'|[^)"'])*\)|[^;("'])*)/gi;
+/** Addresses that are no file of the page: an inline image, a browser extension's icon pasted with the text */
+const NO_FILE = /^(?:data:|blob:|#|[a-z-]+-extension:)/i;
+
 /** The first file a style draws as a background; a `data:` URI and a gradient are not files */
 function backgroundUrl(style: string): string | null {
-  for (const [, value] of style.matchAll(/(?:^|;)\s*background(?:-image)?\s*:((?:\([^)]*\)|[^;(])*)/gi)) {
-    for (const [, quoted, plain] of value!.matchAll(/url\(\s*(?:["']([^"']*)["']|([^)]*?))\s*\)/gi)) {
-      const url = (quoted ?? plain ?? '').trim();
-      if (url && !/^(?:data:|#)/i.test(url)) return url;
+  for (const [, value] of style.matchAll(BACKGROUND)) {
+    for (const [, double, single, plain] of value!.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi)) {
+      const url = (double ?? single ?? plain ?? '').trim();
+      if (url && !NO_FILE.test(url)) return url;
     }
   }
   return null;
@@ -54,13 +61,23 @@ function isEditorAnchor({ name, attribs, children }: Element): boolean {
 }
 
 /**
+ * Elements whose background stands behind, or in for, what they show: an image
+ * while it loads, a video, and a video player's cover until it is started.
+ */
+const SHOWS_ITS_OWN = new Set(['img', 'picture', 'video', 'lite-youtube', 'lite-vimeo']);
+
+/**
  * Whether search loses nothing with the picture: its author hides it from
- * screen readers as decoration, it stands in for a `<video>`, which an `<img>`
- * cannot, or the page shows the same file as an `<img>` too.
+ * screen readers as decoration, it stands behind an image or in for a video,
+ * it is the blurred or 1x1 copy a page shows while the real file loads, or the
+ * page shows the same file as an `<img>` too.
  */
 function losesNothing($: CheerioAPI, el: Element, url: string, shown: ReadonlySet<string>): boolean {
-  return el.name === 'video' || $(el).closest('[aria-hidden="true"]').length > 0 || shown.has(sourceFile(url));
+  return SHOWS_ITS_OWN.has(el.name) || isTinyCopy(url) || $(el).closest('[aria-hidden="true"]').length > 0 || shown.has(sourceFile(url));
 }
+
+const CONTENT = 'main, article, [role="main"]';
+const BESIDE = 'nav, aside, footer, [role="navigation"], [role="complementary"], button, label, [role="button"], [role="option"], [role="radio"], [onclick]';
 
 /**
  * Rule: Background Images SEO
@@ -73,6 +90,10 @@ function losesNothing($: CheerioAPI, el: Element, url: string, shown: ReadonlySe
  *
  * A file counts once, however many elements show it: a "loading" picture behind
  * each of thirty products is one picture.
+ *
+ * Where all of them stand outside the page's content, as in a menu or a list
+ * of filters, it warns at most. A page that marks no content (`<main>`,
+ * `<article>`) says that only of what is in a menu, a sidebar or a control.
  *
  * This rule checks inline style attributes for `background-image` and `background`.
  * Note: External CSS background images cannot be detected through static HTML analysis.
@@ -89,6 +110,8 @@ export const backgroundSeoRule = defineRule({
     const found: BackgroundImageItem[] = [];
     let leftOut = 0;
     const shown = new Set(context.images.flatMap(({ src, loaded }) => [src, ...(loaded ?? [])]).map(sourceFile));
+
+    const marksContent = $(CONTENT).length > 0;
 
     // `background-image`, and the `background` shorthand that sets it
     $('[style*="background" i]').each((_, el) => {
@@ -109,14 +132,14 @@ export const backgroundSeoRule = defineRule({
         IMPORTANT_CONTAINERS.has(tag) ||
         $el.closest('header, main, article, section, [role="banner"], [role="main"]').length > 0;
 
-      found.push({ tag, url: bgUrl, file, isImportant });
+      found.push({ tag, url: bgUrl, file, isImportant, isBeside: marksContent ? !isImportant : $el.closest(BESIDE).length > 0 });
     });
 
     if (found.length === 0) {
       return pass(
         'images-background-seo',
         leftOut > 0
-          ? `No inline CSS background image that needs an <img>; ${leftOut} left out (hidden from screen readers as decoration, on a <video>, or a file the page also shows as an <img>)`
+          ? `No inline CSS background image that needs an <img>; ${leftOut} left out (hidden from screen readers as decoration, behind an <img> or in for a video, a small copy shown while the file loads, or a file the page also shows as an <img>)`
           : 'No inline CSS background images detected',
         { count: 0, ...(leftOut > 0 && { leftOutCount: leftOut }) }
       );
@@ -125,6 +148,8 @@ export const backgroundSeoRule = defineRule({
     // Count important vs general background images
     const files = new Set(found.map((item) => item.file)).size;
     const importantCount = new Set(found.filter((item) => item.isImportant).map((item) => item.file)).size;
+
+    const allBeside = found.every((item) => item.isBeside);
 
     const details = {
       totalCount: files,
@@ -149,7 +174,7 @@ export const backgroundSeoRule = defineRule({
       );
     }
 
-    if (files > FAIL_THRESHOLD) {
+    if (files > FAIL_THRESHOLD && !allBeside) {
       return fail(
         'images-background-seo',
         `Found ${files} inline CSS background images; significant visual content may be invisible to search engine crawlers`,
@@ -160,7 +185,9 @@ export const backgroundSeoRule = defineRule({
     if (files >= WARN_THRESHOLD) {
       return warn(
         'images-background-seo',
-        `Found ${files} inline CSS background images; these are not indexable by search engines`,
+        !allBeside
+          ? `Found ${files} inline CSS background images; these are not indexable by search engines`
+          : `Found ${files} inline CSS background images, none in the page's main content; search engines do not index them, which matters only for a picture you want found`,
         details
       );
     }

@@ -537,7 +537,7 @@ Checks alt attributes, dimensions, lazy loading, optimization, and accessibility
 | `images-inline-svg-size` | Inline SVG Size | 5 | warn | Checks inline SVGs aren't too large (>5KB) |
 | `images-picture-element` | Picture Element Validation | 10 | fail | Validates picture elements have img fallback |
 | `images-alt-length` | Image Alt Text Length | 6 | warn/fail | Alt text over 125 characters warns; over 250 fails |
-| `images-background-seo` | Background Images SEO | 5 | warn/fail | Counts the image files behind CSS backgrounds (`background` or `background-image`) in inline styles, each file once: 2 to 5 warn, more than 5 fail |
+| `images-background-seo` | Background Images SEO | 5 | warn/fail | Counts the image files behind CSS backgrounds (`background` or `background-image`) in inline styles, each file once: 2 to 5 warn, more than 5 fail when any is in the page's content |
 
 #### images-alt-present / images-alt-quality
 - **Fix:** Add descriptive alt text to all images: `<img alt="Red running shoes on white background">`
@@ -604,7 +604,7 @@ Each finding names up to ten images in the JSON report and up to five in the con
 - **Fix:** Every `<picture>` must contain an `<img>` element as fallback.
 
 #### images-background-seo
-- **What it checks:** Elements whose inline `style` sets an image with `background-image` or the `background` shorthand, excluding data URLs, gradients and the marks some editors put on a page's anchors (an empty `<a>` with an id and no `href`). Left out, and counted in `leftOutCount`, are pictures search does not lose: on an element hidden from screen readers (`aria-hidden="true"` on it or around it), on a `<video>`, or of a file the page also shows as an `<img>`. One passes, 2 to 5 warn, more than 5 fail. Backgrounds set in stylesheets are not seen.
+- **What it checks:** Elements whose inline `style` sets an image with `background-image` or the `background` shorthand, excluding data URLs, gradients and the marks some editors put on a page's anchors (an empty `<a>` with an id and no `href`). Left out, and counted in `leftOutCount`, are pictures search does not lose: on an element hidden from screen readers (`aria-hidden="true"` on it or around it), on a `<video>`, on an `<img>`, a `<picture>` or a video player's cover (`<lite-youtube>`), a 1x1 or blurred copy shown while the file loads, or of a file the page also shows as an `<img>`. One passes, 2 to 5 warn, more than 5 fail. When every one stands outside the page's content (its `<main>`, articles, sections and header; on a page that marks none, a menu, a sidebar or a control), more than 5 warn too, and the message says so. Backgrounds set in stylesheets are not seen.
 - **Fix:** Use `<img>` tags instead of CSS `background-image` for content-relevant images so search engines can index them.
 
 #### images-loaded-not-shown

@@ -3421,7 +3421,8 @@ the reports finding by finding:
   link that ends at a home page, or at the section above it, may have lost its
   page. It leaves a redirect that ends at a 404 to `links-external-valid`,
   instead of advising to link to the address that is gone, and leaves out a home
-  page that sends each visitor to the one for their country. A redirect to a
+  page that sends each visitor to the one for their country, and an address for
+  the newest version (`/stable/`). A redirect to a
   host kept for a bot check (`unblock.`, `captcha.`) could not be verified.
 - A link or image is no longer called broken because the DNS server of the
   machine running the audit failed. "Does not resolve" is said only when a DNS
@@ -3430,6 +3431,8 @@ the reports finding by finding:
 - `links-orphan-pages`, `links-weak-inbound` and `crawl-isolated-url` speak of
   the pages of the crawl, and name the page of the folder when no link leads to
   that one either.
+- `perf-cache-policy` gives a page the same answer whether Vercel sent it from its
+  cache, with an emptied `Cache-Control`, or from the origin.
 - `technical-404-page` asks once more when the first request got no answer.
 - `a11y-landmark-regions` asks a sign-in, registration or lost-password page for
   `<main>` only. A help page such as `/help/account` is no longer taken for the

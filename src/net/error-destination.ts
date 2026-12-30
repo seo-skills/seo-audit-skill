@@ -1,6 +1,6 @@
 /** One path segment that names an error page, a bot check or a notice in place of the page asked for */
 const ERROR_SEGMENT =
-  /^(?:404|errors?|error-?pages?|page-?not-?found|not-?found|maintenance|access-?denied|human-?test|captcha|blocked-cookies|unsupported-?browser)(?:\.\w{2,5})?$/i;
+  /^(?:404|errors?|error-?pages?|page-?not-?found|not-?found|maintenance|access-?denied|human-?test|captcha|blocked-cookies|px-show|unsupported-?browser)(?:\.\w{2,5})?$/i;
 
 /** A host kept for the bot check itself: `unblock.example.gov` */
 const CHECK_HOST = /^(?:unblock|captcha)\./i;

@@ -27,6 +27,19 @@ function isShareAddress(url: string): boolean {
   return SHARE_HOSTS.has(host) || APP_LINK_HOST.test(host) || (host === 'goo.gl' && pathname.startsWith('/maps/'));
 }
 
+/** A step of a documentation's address that stands for its newest version, and one that names a version */
+const NEWEST_VERSION = /^(?:stable|latest|current)$/i;
+const VERSION = /^v?\d+(?:\.\d+)*$/i;
+
+/** Whether a link to the newest version was sent to the one that is newest today: `/en/stable/intro/` to `/en/6.1/intro/` */
+function namesNewestVersion(from: string, to: string): boolean {
+  const [asked, ended] = [new URL(from), new URL(to)];
+  const [steps, reached] = [asked, ended].map(({ pathname }) => pathname.split('/').filter(Boolean));
+  if (asked.host !== ended.host || steps.length !== reached.length) return false;
+  const changed = steps.flatMap((step, i) => (step === reached[i] ? [] : [i]));
+  return changed.length === 1 && NEWEST_VERSION.test(steps[changed[0]]) && VERSION.test(reached[changed[0]]);
+}
+
 /** Where the networks take what a share button sends, whether or not the button filled in an address */
 const SHARE_FORM =
   /^(?:[\w-]+\.)?(?:facebook\.com\/(?:sharer(?:\/|\.php|$)|share\.php|dialog\/share)|(?:twitter|x)\.com\/(?:share$|intent\/)|linkedin\.com\/(?:shareArticle$|sharing\/)|pinterest\.[a-z.]+\/pin\/create\/|reddit\.com\/submit$|tumblr\.com\/(?:share|widgets\/share)|t\.me\/share\/|telegram\.me\/share\/)/i;
@@ -145,7 +158,7 @@ export const externalRedirectRule = defineRule({
         // ends on the same address without it
         const from = stripUserinfo(target);
         const to = stripUserinfo(info.finalUrl);
-        if (to !== from && isShareAddress(from)) shareAddresses++;
+        if (to !== from && (isShareAddress(from) || namesNewestVersion(from, to))) shareAddresses++;
         else if (endsAtErrorPage(from, to) || refusedInPlace(from, to, info.verdict)) toErrorPage.push({ url: from, finalUrl: to });
         else if (to !== from && endsForThisVisit(from, to, finalUrlOf(context))) forThisVisit++;
         else if (to !== from && info.redirectStatus === SEE_OTHER) seeOther++;
@@ -215,7 +228,7 @@ export const externalRedirectRule = defineRule({
       const led = [
         ...(forThisVisit > 0 ? [`${forThisVisit} led to a sign-in, a share form or the same URL with parameters added`] : []),
         ...(toLanguage.length > 0 ? [`${toLanguage.length} led to the same page for a language or a country`] : []),
-        ...(shareAddresses > 0 ? [`${counted(shareAddresses, 'is a permanent share address', 'are permanent share addresses')} (youtu.be, wa.me, doi.org and the like) or app links`] : []),
+        ...(shareAddresses > 0 ? [`${counted(shareAddresses, 'is a permanent share address', 'are permanent share addresses')} (youtu.be, wa.me, doi.org and the like), app links or addresses of the newest version`] : []),
         ...(seeOther > 0 ? [`${seeOther} answered 303, which sends a visitor on without replacing the address`] : []),
       ];
       return pass(ID, `None of the ${checked} external links checked moved to a new address; ${led.join(', ')}`, details);

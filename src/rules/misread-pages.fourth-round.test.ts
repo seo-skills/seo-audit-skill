@@ -8,6 +8,7 @@ import { landmarkRegionsRule } from './a11y/landmark-regions.js';
 import { leadsToLocalHome } from './language-redirect.js';
 import { externalRedirectRule } from './links/external-redirect.js';
 import { endsAtSection } from './links/lost-page.js';
+import { cachePolicyRule } from './perf/cache-policy.js';
 
 const context = (html: string, url: string): AuditContext =>
   createAuditContext(url, { html, $: load(html), headers: {}, statusCode: 200, responseTime: 1 });
@@ -93,7 +94,33 @@ describe('a redirect to a host kept for a bot check', () => {
   it('says nothing about the page asked for', () => {
     expect(endsAtErrorPage('https://law.example/title-16/part-233', 'https://unblock.register.example/')).toBe(true);
     expect(endsAtErrorPage('https://law.example/a', 'https://captcha.law.example/check')).toBe(true);
+    expect(endsAtErrorPage('https://shop.test/', 'https://shop.test/on/store/default/PX-Show?url=%2F&frame=17986')).toBe(true);
     expect(endsAtErrorPage('https://unblock.register.example/', 'https://unblock.register.example/form')).toBe(false);
     expect(endsAtErrorPage('https://law.example/a', 'https://unblocked.example/')).toBe(false);
+  });
+});
+
+describe('an outside link to the newest version of a documentation', () => {
+  it('is not advised to name the version of today', async () => {
+    const ends = async (url: string, finalUrl: string) => (await judgeLinks([[url, finalUrl]])).status;
+    expect(await ends('https://docs.example.org/en/stable/intro/', 'https://docs.example.org/en/6.1/intro/')).toBe('pass');
+    expect(await ends('https://docs.example.org/en/latest/intro/', 'https://docs.example.org/en/6.1/start/')).toBe('warn');
+    expect(await ends('https://docs.example.org/en/5.0/intro/', 'https://docs.example.org/en/6.1/intro/')).toBe('warn');
+    expect(await ends('https://docs.example.org/en/stable/intro/', 'https://docs.example.org/en/guide/intro/')).toBe('warn');
+  });
+});
+
+describe('a Cache-Control header that arrives empty', () => {
+  const judge = async (headers: Record<string, string>) => (await cachePolicyRule.run({ ...context('<p>x</p>', 'https://example.org/a'), headers })).status;
+
+  it('is the work of the CDN when the page came from its cache', async () => {
+    expect(await judge({ 'cache-control': '', 'x-vercel-cache': 'HIT' })).toBe('pass');
+    expect(await judge({ 'cache-control': 's-maxage=300, stale-while-revalidate=31535700', 'x-vercel-cache': 'MISS' })).toBe('pass');
+  });
+
+  it('warns where nothing says that a cache keeps the page', async () => {
+    expect(await judge({ 'cache-control': '' })).toBe('warn');
+    expect(await judge({ 'cache-control': '', 'x-vercel-cache': 'MISS' })).toBe('warn');
+    expect(await judge({ 'x-vercel-cache': 'HIT' })).toBe('warn');
   });
 });

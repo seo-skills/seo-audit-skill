@@ -10,9 +10,11 @@ import type { AuditContext, AuditRule, InboundEdge, RuleResult, SiteContext, Url
 import { brokenInternalRule } from './broken-internal.js';
 import { invalidLinksRule } from './invalid-links.js';
 import { avoidableRedirectRule } from './avoidable-redirect.js';
+import { deadEndPagesRule } from './dead-end-pages.js';
 import { externalRedirectRule } from './external-redirect.js';
 import { inboundAllNofollowRule } from './inbound-all-nofollow.js';
 import { inboundLowQualityRule } from './inbound-low-quality.js';
+import { internalPresentRule } from './internal-present.js';
 import { orphanPagesRule } from './orphan-pages.js';
 import { redirectChainsRule } from './redirect-chains.js';
 
@@ -78,6 +80,14 @@ describe('links-broken-internal: a server error', () => {
       message: 'Found 2 broken internal links out of 2',
       details: { brokenLinks: [{ href: A, statusCode: 404 }, { href: B, statusCode: 404, finalUrl: 'https://old.test/x' }] },
     });
+  });
+});
+
+describe('a file that proves who owns the site needs no links', () => {
+  it.each([deadEndPagesRule, internalPresentRule])('$id', async (rule) => {
+    const text = 'google-site-verification: google72a.html';
+    expect((await run(rule, page(text))).status).toBe('not-measured');
+    expect((await run(rule, page(`<p>${text}</p><p>and more</p>`))).status).toBe('warn');
   });
 });
 

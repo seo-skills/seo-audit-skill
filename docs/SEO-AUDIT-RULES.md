@@ -455,7 +455,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **In a crawl of several hosts:** a page on another host than the start page's is judged from its own host's home page when that is nearer, or when no link leads to it from the start page. `depth` stays the distance from the start page; `depthOnHost` is the one judged.
 
 #### links-dead-end-pages / links-internal-present
-- **Not measured (`needs-render`)** without a render when the HTML has no internal link and is a shell a script fills, by the signs `js-ssr-check` reads: an empty framework root or a "JavaScript is required" note with little text, or next to no text and scripts that may add some.
+- **Not measured (`needs-render`)** without a render when the HTML has no internal link and is a shell a script fills, by the signs `js-ssr-check` reads: an empty framework root or a "JavaScript is required" note with little text, or next to no text and scripts that may add some. Not measured either for a file that only proves who owns the site (`google-site-verification: …`), and where bot protection answered in place of the page.
 - **Fix:** Add navigation links, related content, or breadcrumbs.
 
 #### links-redirect-chains

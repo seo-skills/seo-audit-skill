@@ -7,7 +7,7 @@ interface LeakedSecret {
   type: string;
   /** Masked match value */
   match: string;
-  /** Surrounding context */
+  /** Surrounding text, the secret masked in it too */
   context: string;
 }
 
@@ -131,6 +131,24 @@ function maskSecret(value: string): string {
   return value.slice(0, 8) + '...' + value.slice(-4);
 }
 
+/** How much text before and after a secret says where it stands, and how much is read to see another one there whole */
+const AROUND = 20;
+const READ_AROUND = 600;
+
+/** Every secret of a text masked, real or not: what is left can be shown */
+function maskAll(text: string): string {
+  const patterns = [...SECRET_PATTERNS, ...BROWSER_KEYS].map(({ pattern }) => pattern);
+  return [...patterns, TEST_KEY].reduce((masked, pattern) => masked.replace(new RegExp(pattern.source, pattern.flags), maskSecret), text);
+}
+
+/** Where a secret stands, with the secret itself and any other beside it masked. After the first line of a private key stands the key */
+function contextOf(content: string, from: number, value: string): string {
+  const to = from + value.length;
+  const before = maskAll(content.slice(Math.max(0, from - READ_AROUND), from)).slice(-AROUND);
+  const after = value.startsWith('-----BEGIN') ? '' : maskAll(content.slice(to, to + READ_AROUND)).slice(0, AROUND);
+  return `${before}${maskSecret(value)}${after}`.replace(/\s+/g, ' ').trim();
+}
+
 /**
  * Rule: Leaked Secrets
  *
@@ -175,9 +193,7 @@ export const leakedSecretsRule = defineRule({
         seenMatches.add(matchValue);
 
         // Get surrounding context
-        const start = Math.max(0, match.index - 20);
-        const end = Math.min(contentToScan.length, match.index + matchValue.length + 20);
-        const contextStr = contentToScan.slice(start, end).replace(/\s+/g, ' ').trim();
+        const contextStr = contextOf(contentToScan, match.index, matchValue);
 
         leakedSecrets.push({
           type: name,

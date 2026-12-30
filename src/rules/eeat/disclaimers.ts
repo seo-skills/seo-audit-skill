@@ -93,6 +93,7 @@ export const disclaimersRule = defineRule({
   description: 'Checks that YMYL content, such as health or finance advice, carries a disclaimer',
   category: 'eeat',
   weight: 4,
+  advisory: true,
 
   run(context: AuditContext): RuleResult {
     const { $ } = context;

@@ -1545,7 +1545,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 | `eeat-citations` | Citations | 6 | warn | Links in the page content to authoritative sources; nav, header, footer and aside links do not count |
 | `eeat-contact-page` | Contact Page | 8 | warn | Checks for contact information |
 | `eeat-content-dates` | Content Dates | 8 | warn | Checks for datePublished/dateModified |
-| `eeat-disclaimers` | Disclaimers | 4 | warn | Checks YMYL content has appropriate disclaimers |
+| `eeat-disclaimers` | Disclaimers | 4 (advisory) | warn | Checks YMYL content has appropriate disclaimers |
 | `eeat-editorial-policy` | Editorial Policy | 4 | warn | Checks for editorial policy page |
 | `eeat-physical-address` | Physical Address | 6 | warn | Checks for business address |
 | `eeat-privacy-policy` | Privacy Policy | 8 | warn | Checks for privacy policy link |

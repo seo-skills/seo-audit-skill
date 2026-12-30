@@ -29,6 +29,9 @@ same site may move, mostly up.
   `mobile-view` block both hold it.
 - `social-profiles` no longer takes `twitter.com/home?status=` for a profile;
   `social-share-buttons` counts it as a share link.
+- `eeat-disclaimers` is advisory: it is still reported and no longer moves a
+  score. Whether a page gives advice or only names a subject is for a person to
+  judge.
 - `crawl-sitemap-url-limit` passes a file with 50,000 URLs when the series it
   belongs to goes on in a file with room left.
 - The pages of more bot protection services are known, and one sent with status
@@ -461,6 +464,9 @@ same site may move, mostly up.
 
 ### Fixed
 
+- **A leaked key is masked everywhere in a report.** `security-leaked-secrets`
+  masked the key itself and showed it whole in the text around it. Audits stored
+  before this still hold that text.
 - `crawl-blocked-images` counts an image written one pixel large when it has an
   alt text: a script or the stylesheet gives such a logo its size.
 - `links-internal-present` and `links-dead-end-pages` say "not measured" when the

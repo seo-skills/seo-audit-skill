@@ -1040,7 +1040,7 @@ the launch checklist.
 | `eeat-citations` | Links to authoritative sources |
 | `eeat-contact-page` | Contact page exists |
 | `eeat-content-dates` | Publication/modification dates present |
-| `eeat-disclaimers` | YMYL content has disclaimers |
+| `eeat-disclaimers` | YMYL content has disclaimers (advisory) |
 | `eeat-editorial-policy` | Editorial policy page exists |
 | `eeat-physical-address` | Business address present |
 | `eeat-privacy-policy` | Privacy policy link present |

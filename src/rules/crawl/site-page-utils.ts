@@ -1,4 +1,4 @@
-import { crawlOf, oncePerCrawl, pageOutcome } from '../../site/groups.js';
+import { crawlOf, oncePerCrawl, pageOutcome, pageStatus } from '../../site/groups.js';
 import { addressesOf, landingKey, redirectsTo } from '../../site/redirect-aliases.js';
 import type { AuditContext, SiteContext, SitePageInfo } from '../../types.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
@@ -220,7 +220,7 @@ export function walkCanonical(context: AuditContext): CanonicalWalk {
     }
     if (pageOutcome(info) === 'error') {
       return chain
-        ? { kind: 'chain', ...chain, resolved: true, endStatus: info.statusCode }
+        ? { kind: 'chain', ...chain, resolved: true, endStatus: pageStatus(info)! }
         : { kind: 'dead', target: current, info };
     }
     const next = info.canonical;

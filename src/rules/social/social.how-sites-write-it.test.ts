@@ -6,6 +6,7 @@ import { png } from './image-fixtures.js';
 import { socialMetaMultipleRule } from './meta-multiple.js';
 import { ogImageSizeRule } from './og-image-size.js';
 import { ogTitleRule } from './og-title.js';
+import { socialProfilesRule } from './social-profiles.js';
 import { tagsInBodyRule } from './tags-in-body.js';
 import { twitterAttributeRule } from './twitter-attribute.js';
 import { twitterCardRule } from './twitter-card.js';
@@ -64,4 +65,16 @@ describe('social-og-image-size', () => {
 
 describe('the advice for a share image', () => {
   it('names the shape the check asks for', () => expect(getFixSuggestion('social-og-image-reachable')).toContain('1.91:1'));
+});
+
+describe('social-profiles', () => {
+  const found = async (href: string) => (await socialProfilesRule.run(page('', `<footer><a href="${href}">us</a></footer>`))).details?.profileCount;
+
+  it('knows a company page by its tabs, and an account by its id', async () => {
+    for (const href of ['https://www.linkedin.com/company/acme/home/', 'https://linkedin.com/company/acme/about', 'https://bsky.app/profile/did:plc:oxl6rqp53w7m']) expect([href, await found(href)]).toEqual([href, 1]);
+  });
+
+  it('still takes a post for no profile', async () => {
+    for (const href of ['https://www.linkedin.com/posts/acme_news-1', 'https://www.linkedin.com/company/acme/jobs/1', 'https://bsky.app/profile/did:plc:oxl6/post/3k']) expect([href, await found(href)]).toEqual([href, 0]);
+  });
 });

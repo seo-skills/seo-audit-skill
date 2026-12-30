@@ -373,7 +373,7 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Enable gzip or Brotli compression for text resources; for a file of another domain only whoever runs it can
 
 #### perf-image-encoding
-- **What it checks:** Images observed during render: a transferred size over 100KB (content-length header) warns; legacy BMP/TIFF formats fail, since modern equivalents are smaller by an order of magnitude. Not measured without `--cwv`
+- **What it checks:** Images observed during render: a transferred size over 100KB (content-length header) warns; legacy BMP/TIFF formats fail, since modern equivalents are smaller by an order of magnitude. The pictures of known ad servers are counted apart (`advertImages`) and left to them; for a file of another domain the message names the domain. Not measured without `--cwv`
 - **Fix:** Compress oversized images; re-encode BMP/TIFF as WebP or AVIF
 
 #### perf-response-time

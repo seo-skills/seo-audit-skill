@@ -5,6 +5,7 @@ import { createTestContext } from '../../testing/test-context.js';
 import { document } from '../images/test-page.js';
 import { domSizeRule } from './dom-size.js';
 import { duplicateJsRule } from './duplicate-js.js';
+import { imageEncodingRule } from './image-encoding.js';
 import { videoForAnimationsRule } from './video-for-animations.js';
 
 const PAGE = 'https://shop.test/';
@@ -45,5 +46,16 @@ describe('perf-dom-size', () => {
     expect(run(domSizeRule, list).message).toContain('Max children: 100 in ul.countries');
     expect(run(domSizeRule, `<div style="display:none">${list}</div>`).status).toBe('pass');
     expect(run(domSizeRule, `<div hidden>${list}</div>`).details).toMatchObject({ maxChildren: 100, totalNodes: 102 });
+  });
+});
+
+describe('perf-image-encoding', () => {
+  const heavy = (url: string) => asset(url, 'image', { 'content-length': '300000' });
+  it('leaves an advert\'s picture to its server, and names other domains', () => {
+    expect(run(imageEncodingRule, '', { assets: [heavy('https://tpc.googlesyndication.com/simgad/1')] })).toMatchObject({ status: 'pass', details: { advertImages: 1 } });
+    const { status, message } = run(imageEncodingRule, '', { assets: [heavy('https://shop.test/a.jpg'), heavy('https://img.test/b.jpg')] });
+    expect(status).toBe('warn');
+    expect(message).toContain('1 of them comes from another domain (img.test)');
+    expect(run(imageEncodingRule, '', { assets: [heavy('https://cdn.shop.test/a.jpg')] }).message).not.toContain('another domain');
   });
 });

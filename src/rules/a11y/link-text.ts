@@ -1,4 +1,5 @@
 import type { AuditContext } from '../../types.js';
+import { withStreamedParts } from '../../pages/streamed.js';
 import { countedUnder, defineRule, pass, warn, fail } from '../define-rule.js';
 import { genericTextFits, isGenericLinkText } from '../generic-link-text.js';
 import { isOffPage, hiddenByClass, isInvisibleOnly, linkName, shownText } from './visible-text.js';
@@ -39,6 +40,7 @@ const MIN_LINK_LENGTH = 2;
  * - URLs as link text
  * - Text made only of invisible characters, such as a zero-width space
  *
+ * A label is judged as the text is: `aria-label="Read more"` says no more.
  * A generic word that fits its link is left alone (`genericTextFits`): the name
  * of the page it leads to, or the next page of the list.
  *
@@ -52,7 +54,7 @@ export const linkTextRule = defineRule({
   category: 'a11y',
   weight: 8,
   run: (context: AuditContext) => {
-    const { $ } = context;
+    const $ = withStreamedParts(context.$);
 
     const genericLinks: GenericLink[] = [];
     let totalLinks = 0;
@@ -61,6 +63,8 @@ export const linkTextRule = defineRule({
 
     $('a[href]').each((_, el) => {
       const $el = $(el);
+      // Nobody hears a link that is off the page, or the one in a player's fallback text
+      if ($el.closest('[aria-hidden="true"], video, audio').length > 0 || isOffPage($, el) || hiddenByClass($, el)) return;
       const href = $el.attr('href') || '';
       const name = linkName($, el);
       const text = name.toLowerCase();
@@ -76,9 +80,9 @@ export const linkTextRule = defineRule({
       // number ("2") or "X" for the network is as short as it should be
       if (name.length < MIN_LINK_LENGTH) {
         // Text that draws nothing looks like a name in the source and is none
-        if (!text && isInvisibleOnly(shownText($, el)) && $el.closest('[aria-hidden="true"], [hidden]').length === 0) {
+        if (!text && isInvisibleOnly(shownText($, el))) {
           genericLinks.push({ text: '', href: href.slice(0, 50), issue: INVISIBLE_ONLY });
-        } else if (!text && $el.closest('[aria-hidden="true"]').length === 0 && !isOffPage($, el) && !hiddenByClass($, el)) {
+        } else if (!text) {
           unnamed++;
         }
         return;
@@ -86,15 +90,11 @@ export const linkTextRule = defineRule({
 
       // Check for generic patterns
       if (isGenericLinkText(text) && !isTagName(href, text) && !genericTextFits(context, text, href)) {
-        // Check for aria-label that provides context
-        const ariaLabel = $el.attr('aria-label')?.trim();
-        if (!ariaLabel) {
-          genericLinks.push({
-            text: name,
-            href: href.slice(0, 50),
-            issue: 'Generic link text - not descriptive',
-          });
-        }
+        genericLinks.push({
+          text: name,
+          href: href.slice(0, 50),
+          issue: 'Generic link text - not descriptive',
+        });
       }
 
       // Check for URL as link text

@@ -1,6 +1,8 @@
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { inTemplate } from '../../crawler/image-source.js';
+import { oncePerDocument } from '../../pages/page-document.js';
+import { isDrawn } from '../images/css-box.js';
 import { topLevelRules } from '../mobile/markup.js';
 
 /**
@@ -73,6 +75,37 @@ function offByCss($: CheerioAPI): Set<string> {
   return names;
 }
 
+/** The same with `!` before the name, which wins over a plain `hidden` */
+const FORCED_SOMEWHERE = /(?:^|\s)(?:[^\s:]+:)*(?:!(?:block|flex|grid|contents|table|flow-root|list-item|inline)(?:-\S+)?|(?:block|flex|grid|contents|table|inline)!)(?=\s|$)/;
+
+/** What Tailwind writes before a name for a screen or a state, and so no prefix a site chose for all its names */
+const VARIANT = /^(?:sm|md|lg|xl|2xl|dark|light|rtl|ltr|print|hover|focus|active|group|peer|open|first|last|odd|even|before|after|disabled|checked)$/;
+const PREFIXED = /(?:^|\s)([a-z][a-z0-9]*):!?(?:(?:max-|min-)?(?:sm|md|lg|xl|2xl)|hover|focus):/g;
+
+/** The prefix a site gave Tailwind for all of its names (`tw:flex`, `tw:md:hidden`), or '' */
+const tailwindPrefix = oncePerDocument(($: CheerioAPI): string => {
+  const seen = new Map<string, number>();
+  for (const el of $('[class]').toArray()) {
+    for (const [, name] of (el.attribs['class'] ?? '').matchAll(PREFIXED)) {
+      if (!VARIANT.test(name!)) seen.set(name!, (seen.get(name!) ?? 0) + 1);
+    }
+  }
+  return [...seen].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+});
+
+/**
+ * Whether an element's own class names take it off every screen: `named` for
+ * `hidden` and `d-none`, `forced` for `!hidden`, which no plain name undoes.
+ */
+export function namedHidden($: CheerioAPI, el: Element): 'named' | 'forced' | null {
+  const classes = el.attribs['class'] ?? '';
+  if (!/hidden|d-none/.test(classes)) return null;
+  const prefix = tailwindPrefix($);
+  const names = classes.split(/\s+/).map((name) => (prefix && name.startsWith(`${prefix}:`) ? name.slice(prefix.length + 1) : name));
+  if ((names.includes('!hidden') || names.includes('hidden!')) && !FORCED_SOMEWHERE.test(classes)) return 'forced';
+  return (names.includes('hidden') || names.includes('d-none')) && !SHOWN_SOMEWHERE.test(classes) ? 'named' : null;
+}
+
 /**
  * Whether a class name takes the element, or what is around it, off the page:
  * `stated` when the page's own CSS says so, `named` for `hidden` and `d-none`
@@ -84,11 +117,25 @@ export function hiddenByClass($: CheerioAPI, el: Element): 'stated' | 'named' | 
   let named = false;
   for (const node of [el, ...$(el).parents().toArray()]) {
     const classes = node.attribs['class'] ?? '';
-    const names = classes.split(/\s+/);
-    if (names.some((name) => off.has(name))) return 'stated';
-    if ((names.includes('hidden') || names.includes('d-none')) && !SHOWN_SOMEWHERE.test(classes)) named = true;
+    if (off.size > 0 && classes.split(/\s+/).some((name) => off.has(name))) return 'stated';
+    named ||= namedHidden($, node) !== null;
   }
   return named ? 'named' : null;
+}
+
+/** Whether no screen draws the element itself, by the page's own `<style>`, its inline style or a framework's class names */
+export function neverDrawn($: CheerioAPI, el: Element): boolean {
+  return isDrawn($, el, 'phone') === false && isDrawn($, el, 'laptop') === false;
+}
+
+/** The attributes by which Vue, Alpine and Angular write an element's text once their script runs */
+const WRITES_TEXT = ['v-html', 'v-text', 'x-text', 'x-html', 'ng-bind', 'ng-bind-html', 'data-ng-bind', ':innerhtml', ':textcontent'];
+
+/** Whether a framework's script writes the text of an element, or of a part of it: the HTML then says nothing of what is read */
+export function isWrittenByScript($: CheerioAPI, el: Element): boolean {
+  return [el, ...$(el).find('*').toArray()].some(
+    (part) => WRITES_TEXT.some((name) => part.attribs[name]) && $(part).closest('[aria-hidden="true"]').length === 0
+  );
 }
 
 /** What the source holds and a page with scripts on does not show: a lazy image's copy in `<noscript>` is markup, not words */
@@ -138,13 +185,19 @@ export function headingLevel($: CheerioAPI, el: Element): number | null {
 /** What a link is called: its label, its text, or what the image or icon inside it says */
 export function linkName($: CheerioAPI, el: Element): string {
   const link = $(el);
+  // aria-labelledby wins over aria-label, and joins the texts it names (Accessible Name and Description Computation 1.2)
+  const labelled = (link.attr('aria-labelledby') ?? '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((id) => {
+      const target = $(`[id="${quoted(id)}"]`).get(0) as Element | undefined;
+      return target ? visibleText(target.attribs['aria-label']) || visibleText(shownText($, target)) : '';
+    })
+    .filter(Boolean)
+    .join(' ');
+  if (labelled) return labelled;
   const label = visibleText(link.attr('aria-label'));
   if (label) return label;
-  for (const id of (link.attr('aria-labelledby') ?? '').split(/\s+/).filter(Boolean)) {
-    const target = $(`[id="${quoted(id)}"]`).get(0) as Element | undefined;
-    const text = target ? visibleText(shownText($, target)) : '';
-    if (text) return text;
-  }
   const text = visibleText(shownText($, el));
   if (text) return text;
   const inside = link

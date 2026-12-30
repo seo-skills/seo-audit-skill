@@ -33,7 +33,8 @@ export const redundantAltRule = defineRule({
     $('img[alt]').each((_, el) => {
       const $el = $(el);
       const alt = $el.attr('alt')?.trim();
-      if (!alt) return;
+      // An image a screen reader does not meet is not announced once, let alone twice
+      if (!alt || $el.closest('[aria-hidden="true"]').length > 0) return;
 
       const control = $el.closest('a, button, [role="button"]');
       if (control.attr('aria-label')?.trim() || control.attr('aria-labelledby')?.trim()) return;

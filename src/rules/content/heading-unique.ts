@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { countedUnder, defineRule, pass, warn } from '../define-rule.js';
 import { counted } from '../count.js';
+import { inTemplate } from '../../crawler/image-source.js';
 import { neverTogether, someScreensOf } from '../images/css-box.js';
 import { isForNobody } from './utils/heading-text.js';
 import { inMainContent } from './utils/text-extractor.js';
@@ -12,9 +13,9 @@ interface DuplicateInfo {
   levels: number[];
 }
 
-/** `hidden md:block` and `md:hidden`: one block written twice, of which each screen shows one */
-const HIDDEN_BY_DEFAULT = /(?:^|\s)hidden(?:\s|$)/;
-const HIDDEN_FROM_A_WIDTH = /(?:^|\s)(?:sm|md|lg|xl|2xl):hidden(?:\s|$)/;
+/** `hidden md:block` and `md:hidden`: one block written twice, of which each screen shows one. Elementor names the screens it hides a block on */
+const HIDDEN_BY_DEFAULT = /(?:^|\s)(?:hidden|elementor-hidden-(?:mobile|phone))(?:\s|$)/;
+const HIDDEN_FROM_A_WIDTH = /(?:^|\s)(?:(?:sm|md|lg|xl|2xl):hidden|elementor-hidden-(?:desktop|laptop))(?:\s|$)/;
 
 /**
  * Rule: Check heading text is unique (warn if duplicates)
@@ -41,6 +42,8 @@ export const contentUniqueRule = defineRule({
     $('h1, h2, h3, h4, h5, h6').each((_, el) => {
       // A sidebar or footer repeats the titles of the page it stands beside
       if (el.tagName?.toLowerCase() !== 'h1' && !inMainContent($, el)) return;
+      // Not on the page until a script copies it out
+      if (inTemplate(el)) return;
       // The first line of a table of contents, a copy of the H1 for the script alone
       if (isForNobody($, el)) return;
       const tagName = el.tagName?.toLowerCase() || '';

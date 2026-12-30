@@ -14,6 +14,7 @@ describe('eeat-affiliate-disclosure: which links earn a commission', () => {
     ['a click passed on', 'https://mail.example/browser?clickId=751A&tracking=9'],
     ['letters of a network in another name', 'https://www.ridecj.com/'],
     ['a network named in a shared address', 'https://social.example/share?url=https%3A%2F%2Fnews.example%2Fimpact.com'],
+    ['a short address, which does not say whether a partner is paid', 'https://amzn.to/3abc'],
     ['a book in a shop, without a tag', 'https://www.amazon.com/Book/dp/0060891548/ref=sr_1_1'],
     ['the cloud of the same company', 'https://aws.amazon.com/lambda/?ref=x'],
     ['the name of the site that links', 'https://tool.example/?ref=shoptest-directory'],
@@ -27,7 +28,6 @@ describe('eeat-affiliate-disclosure: which links earn a commission', () => {
   it.each([
     'https://www.amazon.com/dp/B0?tag=jane-20',
     'https://www.amazon.com/exec/obidos/ASIN/B0/jane-20',
-    'https://amzn.to/3abc',
     'https://www.awin1.com/cread.php?awinmid=1',
     'https://www.booking.com/hotel/x.html?aid=1190687',
     'https://bookshop.org/books/x?aid=572',

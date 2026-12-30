@@ -15,7 +15,7 @@ const AFFILIATE_LINK = 'a[class*="affiliate"], a[class*="partner-link"], a[data-
 
 /** The hosts of affiliate networks. "cj.com" stands in "ridecj.com" too, so a name counts from its start */
 const NETWORK_HOST =
-  /(?:^|\.)(?:shareasale(?:-analytics)?\.com|commission-?junction\.com|cj\.com|rakuten(?:marketing|advertising)\.com|afl\.rakuten\.co\.jp|awin\d*\.com|impact\.com|partnerize\.com|flexoffers\.com|clickbank\.(?:com|net)|avantlink\.com|pepperjam\.com|linksynergy\.com|viglink\.com|sovrn\.(?:com|co)|skimlinks\.com|skimresources\.com|amzn\.to|link\.amazon)$/i;
+  /(?:^|\.)(?:shareasale(?:-analytics)?\.com|commission-?junction\.com|cj\.com|rakuten(?:marketing|advertising)\.com|afl\.rakuten\.co\.jp|awin\d*\.com|impact\.com|partnerize\.com|flexoffers\.com|clickbank\.(?:com|net)|avantlink\.com|pepperjam\.com|linksynergy\.com|viglink\.com|sovrn\.(?:com|co)|skimlinks\.com|skimresources\.com)$/i;
 
 /** Amazon's shop, not its cloud, its site for sellers or a company with the name in its own */
 const AMAZON_SHOP = /^(?:(?:www|smile|m)\.)?amazon\.(?:com?\.)?[a-z]{2,3}$/i;

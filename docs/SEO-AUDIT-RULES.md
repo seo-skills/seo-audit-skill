@@ -1566,8 +1566,8 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 - **Asked of:** Articles. Pages under integration, help, support, documentation, feature, product and solution folders are not asked, even with Article markup.
 
 #### eeat-physical-address
-- **Where it looks:** Structured data of any kind of organization or local business (`Corporation`, `Restaurant`), address elements, and the footer: `<footer>`, or an element that only its class or id names a footer.
-- **Where it is judged:** A shop's page without an address that links the site's imprint, or else its contact page, is not measured; the finding is reported on that page. An icon, a chart or a colour class with "cart" or "store" in its name does not make a page a shop's, nor does such a class on a menu entry whose link leads elsewhere.
+- **Where it looks:** Structured data of any kind of organization or local business (`Corporation`, `Restaurant`), address elements, and the footer: `<footer>`, or an element that only its class or id names a footer. An imprint or contact page is read whole, and so is what stands outside the content on a page of a business that names no footer. American, British, Turkish, German and Dutch ways to write an address are known; each needs a house number or a postal code.
+- **Where it is judged:** A shop's page without an address that links the site's imprint, or else its contact page, is not measured; the finding is reported on that page. An icon, a chart or a colour class with "cart" or "store" in its name does not make a page a shop's, nor does such a class on a menu entry whose link leads elsewhere, or a product or shop button that opens on another site.
 - **Fix:** Add business address using Schema.org PostalAddress in Organization or LocalBusiness schema.
 
 #### eeat-privacy-policy / eeat-terms-of-service

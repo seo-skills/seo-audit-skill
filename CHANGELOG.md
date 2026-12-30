@@ -3420,7 +3420,9 @@ the reports finding by finding:
   last address says "not found" is broken. `links-external-redirect` says when a
   link that ends at a home page, or at the section above it, may have lost its
   page. It leaves a redirect that ends at a 404 to `links-external-valid`,
-  instead of advising to link to the address that is gone.
+  instead of advising to link to the address that is gone, and leaves out a home
+  page that sends each visitor to the one for their country. A redirect to a
+  host kept for a bot check (`unblock.`, `captcha.`) could not be verified.
 - A link or image is no longer called broken because the DNS server of the
   machine running the audit failed. "Does not resolve" is said only when a DNS
   server answers that the name has no address; otherwise the link could not be

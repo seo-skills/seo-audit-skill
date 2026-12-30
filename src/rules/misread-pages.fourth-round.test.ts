@@ -2,8 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import { load } from 'cheerio';
 import { createAuditContext } from '../crawler/fetcher.js';
+import { endsAtErrorPage } from '../net/error-destination.js';
 import type { AuditContext, ExternalLinkCheck, UrlInfo } from '../types.js';
 import { landmarkRegionsRule } from './a11y/landmark-regions.js';
+import { leadsToLocalHome } from './language-redirect.js';
 import { externalRedirectRule } from './links/external-redirect.js';
 import { endsAtSection } from './links/lost-page.js';
 
@@ -69,5 +71,29 @@ describe('the landmarks of a page that is an account form alone', () => {
     expect(await status('https://example.org/cart')).toBe('warn');
     expect(await status('https://example.org/help/register')).toBe('warn');
     expect(await status('https://example.org/register', '<main><h1>Join</h1></main>')).toBe('warn');
+  });
+});
+
+describe('an outside home page that sends the visitor to the one for their country', () => {
+  it.each(['/tr/en/', '/uk/en', '/us-en/home', '/eu/?ir=1', '/tr/en/homepage', '/en-US'])('is no new address: %s', async (path) => {
+    const link: [string, string] = ['https://brand.example/', `https://brand.example${path}`];
+    expect(leadsToLocalHome(...link)).toBe(true);
+    expect(await judgeLinks([link])).toMatchObject({ status: 'pass', details: { redirectedToLanguage: 1 } });
+  });
+
+  it('is told from a home page that moved, and from an inner page', () => {
+    expect(leadsToLocalHome('https://brand.example/', 'https://brand.example/shop')).toBe(false);
+    expect(leadsToLocalHome('https://brand.example/', 'https://brand.example/en/latest/')).toBe(false);
+    expect(leadsToLocalHome('https://brand.example/', 'https://other.example/tr/')).toBe(false);
+    expect(leadsToLocalHome('https://brand.example/shoes', 'https://brand.example/tr/en/')).toBe(false);
+  });
+});
+
+describe('a redirect to a host kept for a bot check', () => {
+  it('says nothing about the page asked for', () => {
+    expect(endsAtErrorPage('https://law.example/title-16/part-233', 'https://unblock.register.example/')).toBe(true);
+    expect(endsAtErrorPage('https://law.example/a', 'https://captcha.law.example/check')).toBe(true);
+    expect(endsAtErrorPage('https://unblock.register.example/', 'https://unblock.register.example/form')).toBe(false);
+    expect(endsAtErrorPage('https://law.example/a', 'https://unblocked.example/')).toBe(false);
   });
 });

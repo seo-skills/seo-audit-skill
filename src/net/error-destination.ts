@@ -2,9 +2,13 @@
 const ERROR_SEGMENT =
   /^(?:404|errors?|error-?pages?|page-?not-?found|not-?found|maintenance|access-?denied|human-?test|captcha|blocked-cookies|unsupported-?browser)(?:\.\w{2,5})?$/i;
 
+/** A host kept for the bot check itself: `unblock.example.gov` */
+const CHECK_HOST = /^(?:unblock|captcha)\./i;
+
 function namesError(url: string): boolean {
   try {
-    return new URL(url).pathname.split('/').some((segment) => ERROR_SEGMENT.test(segment));
+    const { hostname, pathname } = new URL(url);
+    return CHECK_HOST.test(hostname) || pathname.split('/').some((segment) => ERROR_SEGMENT.test(segment));
   } catch {
     return false;
   }

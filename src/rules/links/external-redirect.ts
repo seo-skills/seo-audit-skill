@@ -7,7 +7,7 @@ import { endsAtErrorPage } from '../../net/error-destination.js';
 import { agree, counted } from '../count.js';
 import { isSignInUrl } from '../visitor-url.js';
 import { endsAtHome, endsAtSection } from './lost-page.js';
-import { addsLanguage } from '../language-redirect.js';
+import { addsLanguage, leadsToLocalHome } from '../language-redirect.js';
 
 const ID = 'links-external-redirect';
 
@@ -149,7 +149,7 @@ export const externalRedirectRule = defineRule({
         else if (endsAtErrorPage(from, to) || refusedInPlace(from, to, info.verdict)) toErrorPage.push({ url: from, finalUrl: to });
         else if (to !== from && endsForThisVisit(from, to, finalUrlOf(context))) forThisVisit++;
         else if (to !== from && info.redirectStatus === SEE_OTHER) seeOther++;
-        else if (to !== from && addsLanguage(from, to)) toLanguage.push({ url: from, finalUrl: to });
+        else if (to !== from && (addsLanguage(from, to) || leadsToLocalHome(from, to))) toLanguage.push({ url: from, finalUrl: to });
         // The address it ends at is no better: `links-external-valid` lists the link as broken
         else if (to !== from && info.verdict === 'broken') toGonePage.push({ url: from, finalUrl: to, status: info.status });
         else if (to !== from) redirecting.push({ url: from, finalUrl: to, status: info.status });
@@ -214,7 +214,7 @@ export const externalRedirectRule = defineRule({
     if (forThisVisit + toLanguage.length + shareAddresses + seeOther > 0) {
       const led = [
         ...(forThisVisit > 0 ? [`${forThisVisit} led to a sign-in, a share form or the same URL with parameters added`] : []),
-        ...(toLanguage.length > 0 ? [`${toLanguage.length} led to the same page in a language`] : []),
+        ...(toLanguage.length > 0 ? [`${toLanguage.length} led to the same page for a language or a country`] : []),
         ...(shareAddresses > 0 ? [`${counted(shareAddresses, 'is a permanent share address', 'are permanent share addresses')} (youtu.be, wa.me, doi.org and the like) or app links`] : []),
         ...(seeOther > 0 ? [`${seeOther} answered 303, which sends a visitor on without replacing the address`] : []),
       ];

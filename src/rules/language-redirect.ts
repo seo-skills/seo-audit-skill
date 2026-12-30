@@ -35,3 +35,23 @@ export function addsLanguage(from: string, to: string): boolean {
     return false;
   }
 }
+
+/** What a home page is called when its address names it */
+const HOME_NAME = /^home(?:-?page)?$/i;
+
+/**
+ * Whether a home page redirected to its version for one country or language:
+ * `/` to `/tr/en/`, `/us-en/home` or `/eu/?ir=1`. Where the visitor is decides
+ * which one, so it is no new address for everybody.
+ */
+export function leadsToLocalHome(from: string, to: string): boolean {
+  try {
+    const [asked, ended] = [new URL(from), new URL(to)];
+    if (asked.host !== ended.host || asked.pathname !== '/') return false;
+    const steps = ended.pathname.split('/').filter(Boolean);
+    if (HOME_NAME.test(steps.at(-1) ?? '')) steps.pop();
+    return (steps.length === 1 || steps.length === 2) && steps.every((step) => LOCALE.test(step));
+  } catch {
+    return false;
+  }
+}

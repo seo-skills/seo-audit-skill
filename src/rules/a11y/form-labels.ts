@@ -4,6 +4,7 @@ import type { Cheerio, CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { hiddenByClass, isWrittenByScript, namedHidden, neverDrawn, quoted } from './visible-text.js';
 import { agree, counted } from '../count.js';
+import { withStreamedParts } from '../../pages/streamed.js';
 import { undrawnTemplates } from '../content/utils/text-extractor.js';
 
 interface UnlabeledInput {
@@ -47,7 +48,7 @@ export const formLabelsRule = defineRule({
   category: 'a11y',
   weight: 10,
   run: (context: AuditContext) => {
-    const { $ } = context;
+    const $ = withStreamedParts(context.$);
 
     const unlabeledInputs: UnlabeledInput[] = [];
     const labeledCount = { total: 0 };

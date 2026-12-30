@@ -80,6 +80,8 @@ export const hreflangLangMismatchRule = defineRule({
     // without any. `/about?language=es` is another page than `/about`
     const exact: string[] = [];
     const bare: string[] = [];
+    /** The codes given to other addresses */
+    const others: string[] = [];
     const ownParameters = parametersOf(currentUrl);
 
     for (const el of hreflangElements.toArray()) {
@@ -98,14 +100,18 @@ export const hreflangLangMismatchRule = defineRule({
           const parameters = parametersOf(hrefUrl);
           if (parameters === ownParameters) exact.push(hreflang);
           else if (parameters === '') bare.push(hreflang);
-        }
+        } else others.push(hreflang);
       } catch {
         // Invalid URL, skip
       }
     }
 
     const langPrimary = primaryOf(htmlLang);
-    const codes = exact.length > 0 ? exact : bare;
+    // `/?setLang=en` shows the English version, which hreflang names at another
+    // address, under that of the Turkish one: no tag speaks of this address
+    const isAnotherVersion =
+      exact.length === 0 && !bare.some((code) => sameLanguage(langPrimary, primaryOf(code))) && others.some((code) => sameLanguage(langPrimary, primaryOf(code)));
+    const codes = exact.length > 0 ? exact : isAnotherVersion ? [] : bare;
     const selfReferenceHreflang = codes.find((code) => sameLanguage(langPrimary, primaryOf(code))) ?? codes.at(-1);
 
     if (selfReferenceHreflang === undefined) {

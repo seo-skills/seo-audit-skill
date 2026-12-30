@@ -469,3 +469,27 @@ describe('links-broken-fragment, where a script scrolls', () => {
     expect((await run(brokenFragmentRule, page(PAGE, '<a href="#a" data-anchor="a">A</a><li data-index="a"></li>'))).status).toBe('warn');
   });
 });
+
+describe('a "#" in a table of contents', () => {
+  const toc = (...lines: string[]) => page('https://example.com/post', `<h1>Telegraph</h1><ul>${lines.map((line) => `<li>${line}</li>`).join('')}</ul><h2 id="a">A</h2><h2 id="b">B</h2>`);
+  const [A, B] = ['<a href="#a">A</a>', '<a href="#b">B</a>'];
+
+  it.each([
+    ['its first line', toc('<a href="#">Overview</a>', A, B)],
+    ['a way back to the top', toc(A, B, '<a href="#">Back to top</a>')],
+  ])('is right as %s', async (_, context) => {
+    expect((await run(invalidLinksRule, context)).status).toBe('pass');
+  });
+
+  it('is a heading without an id further down', async () => {
+    expect((await run(invalidLinksRule, toc(A, B, '<a href="#">.-.. . --.</a>'))).status).toBe('warn');
+  });
+});
+
+describe('a tab that loads its content', () => {
+  it('needs no element with its name', async () => {
+    const tab = (more: string) => page('https://example.com/unit', `<a href="#news"${more}>News</a>`);
+    expect((await run(brokenFragmentRule, tab(' data-href="items?type=news"'))).status).toBe('not-measured');
+    expect((await run(brokenFragmentRule, tab(''))).status).toBe('warn');
+  });
+});

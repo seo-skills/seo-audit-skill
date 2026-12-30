@@ -5,6 +5,7 @@ import { genericTextFits, isGenericAnchorText, isGenericLinkText } from '../gene
 import { isInvisibleOnly, linkName, shownText, visibleText } from '../a11y/visible-text.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
 import { counted, every } from '../count.js';
+import { withStreamedParts } from '../../pages/streamed.js';
 
 /**
  * The alt text of images inside links that have no text of their own, keyed
@@ -40,7 +41,7 @@ function imageAltByHref(context: AuditContext): Map<string, string> {
  * text that draws nothing, such as a zero-width space
  */
 function namelessLinks(context: AuditContext): Map<string, string> {
-  const { $ } = context;
+  const $ = withStreamedParts(context.$);
   const issues = new Map<string, string>();
   $('a[href]').each((_, el) => {
     const link = $(el);

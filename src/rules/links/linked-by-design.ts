@@ -27,6 +27,14 @@ function isFrontPage(url: string): boolean {
   }
 }
 
+/** Webflow numbers the pages of a list under a parameter of the list's own: `?935c2264_page=8` */
+const WEBFLOW_PAGE = /^[0-9a-f]{8}_page$/;
+
+function isWebflowPage(url: string): boolean {
+  const names = URL.canParse(url) ? [...new URL(url).searchParams.keys()] : [];
+  return names.length > 0 && names.every((name) => WEBFLOW_PAGE.test(name));
+}
+
 /**
  * Why a page is linked from the header or a pager, by a logo or a number, and
  * should be: said in place of a finding. Undefined for every other page.
@@ -38,7 +46,7 @@ export function linkedByDesign(context: AuditContext): string | undefined {
   const series = readPagination({ $, headers, url, finalUrl: finalUrlOf(context), baseUrl: baseUrlOf(context) });
   // One that names the unnumbered address as its canonical may be a place on that page (`/topic/107/2`)
   const place = series?.bare && context.site && canonicalElsewhere(context.site, url) !== undefined;
-  if (series?.pageNumber !== undefined && !place) return 'A page of a series is linked by its number, from the pager, by design';
+  if ((series?.pageNumber !== undefined && !place) || isWebflowPage(finalUrlOf(context))) return 'A page of a series is linked by its number, from the pager, by design';
   return undefined;
 }
 

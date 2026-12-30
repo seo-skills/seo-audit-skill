@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { agree, counted } from '../count.js';
 import { inTemplate } from '../../crawler/image-source.js';
+import { withStreamedParts } from '../../pages/streamed.js';
 import { NOT_DRAWN } from './visible-text.js';
 
 const EXPECTED: Record<string, string> = {
@@ -50,8 +51,9 @@ export const autocompleteRule = defineRule({
   run: (context: AuditContext) => {
     const missing: Array<{ type: string; name?: string }> = [];
 
-    context.$('input[type="email"], input[type="tel"]').each((_, el) => {
-      const node = context.$(el);
+    const $ = withStreamedParts(context.$);
+    $('input[type="email"], input[type="tel"]').each((_, el) => {
+      const node = $(el);
       const type = (node.attr('type') || '').toLowerCase();
       const expected = EXPECTED[type];
       if (!expected) return;

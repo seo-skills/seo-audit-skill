@@ -43,6 +43,9 @@ const DYNAMIC_PATTERNS = [
 /** The file a server sends for a folder: `/index.html` is the homepage */
 const INDEX_FILE = /^(?:index|default)\.(?:html?|php|aspx?|jsp)$/i;
 
+/** The file by which Google Search Console knows the owner of a site: Google gives the name */
+const VERIFICATION_FILE = /^\/google[0-9a-f]{16}(?:\.html)?$/i;
+
 const isLanguage = (code: string) => /^[a-z]{2}$/i.test(code) && isHreflangCode(code);
 function isCountry(code: string): boolean {
   if (!/^[a-z]{2}$/i.test(code)) return false;
@@ -239,6 +242,9 @@ export const slugKeywordsRule = defineRule({
     const shown = shownAddress(context);
     if (shown === undefined) return notMeasured('url-slug-keywords', NOT_SHOWN, { url }, 'not-applicable');
     const { address, subject } = shown;
+    if (VERIFICATION_FILE.test(pathText(new URL(address)))) {
+      return pass('url-slug-keywords', 'A file that proves to Google who owns the site; Google gives it its name', { url });
+    }
     const analysis = analyzeSlug(address, `${$(DOCUMENT_TITLE).first().text()} ${$('h1').first().text()}`);
 
     const details = {

@@ -4,7 +4,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { isTrackingParam } from '../url/tracking-params.js';
 import { comparableUrl } from './comparable-url.js';
-import { isOneItem, linkedPageNumbers } from './page-of-list.js';
+import { countsFromZero, isOneItem } from './page-of-list.js';
 
 /** Parameters that order a list or name a visit: the list holds the same items without them */
 const NOT_A_FILTER = /^(?:sort|sort_?by|order|order_?by|dir|direction|phpsessid|jsessionid|aspsessionid.*|sid|session_?id)$/i;
@@ -122,8 +122,8 @@ export const paginationCanonicalRule = defineRule({
       );
     }
 
-    // `/list?page=1` is `/list`, unless the list counts from 0 and links to its own `?page=0`
-    const isFirstPage = !prevLink && (number < 1 || (number === 1 && !linkedPageNumbers(context, url).has(0)));
+    // `/list?page=1` is `/list`, unless the list counts from 0
+    const isFirstPage = !prevLink && (number < 1 || (number === 1 && !countsFromZero(context, url)));
     if (isFirstPage) {
       return pass('crawl-pagination-canonical', 'First page of a list; its canonical names another address, which folds no later page into it', details);
     }

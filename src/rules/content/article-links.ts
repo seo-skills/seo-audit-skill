@@ -84,7 +84,18 @@ export const articleLinksRule = defineRule({
     const proseWords = $('pre').length > 0 || commentWords > 0 ? countWords(mainContentWithout($, `pre, ${COMMENTS}`)) : wordCount;
     const codeWords = wordCount - commentWords - proseWords;
 
+    // A short post without a `<main>`: the text around it was measured with it
+    const articles = $('main, [role="main"]').length === 0 ? $('article') : $();
+    const articleWords = articles.length === 1 ? countWords(writtenText($, articles.get(0)!)) : undefined;
+
     // Skip check for very short content
+    if (articleWords !== undefined && articleWords > 0 && articleWords < MIN_WORDS_FOR_CHECK && isArticlePage($, finalUrlOf(context))) {
+      return pass('content-article-links', `Content too short for link density check (${articleWords} words in the article)`, {
+        wordCount: articleWords,
+        skipped: true,
+        reason: `Minimum ${MIN_WORDS_FOR_CHECK} words required for meaningful link density analysis`,
+      });
+    }
     if (proseWords < MIN_WORDS_FOR_CHECK) {
       return pass(
         'content-article-links',

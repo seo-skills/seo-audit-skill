@@ -430,13 +430,20 @@ export function imageAltOf($: CheerioAPI, $el: Cheerio<Element>): string {
     .slice(0, 200);
 }
 
-/** Whether a `#` link is a line of a table of contents ("Overview"): the only one of its list to lead to the top, among links to sections of the page */
+/** "Back to top", as the last line of a table of contents */
+const TO_THE_TOP = /(?<!\p{L})(?:top|başa|yukarı|anfang|oben|haut|arriba|inicio|inizio|topo)(?!\p{L})/iu;
+
+/**
+ * Whether a `#` link is a line of a table of contents ("Overview"): the first of its list, or one
+ * that says it leads to the top, and the only one that does, among links to sections of the page.
+ * One further down stands for a heading that got no id.
+ */
 function opensContents($: CheerioAPI, element: Element): boolean {
   // An item with a list of its own opens a menu
   if ($(element).closest('li').find('ul, ol').length > 0) return false;
   const list = $(element).closest('ul, ol, nav');
   const hrefs = list.find('a[href]').toArray().map((el) => $(el).attr('href')!.trim());
-  return hrefs.length > 2 && hrefs.every((href) => href.startsWith('#')) && hrefs.filter((href) => href === '#').length === 1;
+  return hrefs.length > 2 && hrefs.every((href) => href.startsWith('#')) && hrefs.filter((href) => href === '#').length === 1 && (hrefs[0] === '#' || TO_THE_TOP.test($(element).text()));
 }
 
 /**

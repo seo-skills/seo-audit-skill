@@ -423,8 +423,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `perf-private-static-cache` does not take Google tag scripts served through
   the site's own path for static files. 47 pages became 23.
 
+- `crawl-pagination-canonical` knows a list that counts its pages from 0 by the
+  numbers in its pager too, so its `?page=1` is judged as the second page.
+- `links-chrome-inbound` takes the pages of a Webflow list
+  (`?935c2264_page=8`) for pages of a list.
+- `url-slug-keywords` leaves out the file by which Google Search Console knows
+  the owner of a site.
+- `content-placeholder-text` passes template syntax that a sentence quotes, and
+  `links-broken-fragment` leaves a link with a `data-href` to the script that
+  loads it.
+- `content-article-links` reads a short post by its `<article>` where the page
+  has no `<main>`, and no longer counts the links around it.
+- `i18n-hreflang-lang-mismatch` no longer compares `/?setLang=en` with the code
+  of the address without the parameter when hreflang names an English address.
+
 ### Fixed
 
+- `a11y-autocomplete`, `a11y-form-labels`, `a11y-focus-visible` and
+  `links-anchor-text` read the parts React streams in last. They took them for
+  hidden, and passed a sign-in form they had not looked at.
+- `content-mojibake` finds "Â" and "Ã" before a no-break space, which is how a
+  corrupted no-break space and "à" look.
 - **A page with a large embedded file no longer stalls the audit.** The search
   for leaked keys took more than 20 minutes on one page of 6 MB; it now takes a
   moment.

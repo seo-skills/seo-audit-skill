@@ -63,6 +63,9 @@ const SAMPLE_LENGTH = 120;
 
 const SAMPLE_LIMIT = 3;
 
+/** White space but the no-break space, which is half of a corrupted sequence: "à" comes back as Ã and one, a no-break space as Â and one */
+const SPACES = /[^\S\u00A0]+/g;
+
 /**
  * Rule: Mojibake in visible text
  *
@@ -85,7 +88,7 @@ export const mojibakeRule = defineRule({
     let shown: boolean | undefined;
     const signIsShown = (): boolean => (shown ??= explainsTheSign(context.$));
     for (const node of collectVisibleText(context.$)) {
-      const chunk = node.replace(/\s+/g, ' ').trim();
+      const chunk = node.replace(SPACES, ' ').replace(/^ | $/g, '');
       const at = corruptedAt(chunk, signIsShown);
       if (at === Infinity) continue;
       if (!CUT.test(chunk.slice(at))) onlyCut = false;

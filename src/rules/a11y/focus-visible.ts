@@ -1,4 +1,5 @@
 import type { AuditContext } from '../../types.js';
+import { withStreamedParts } from '../../pages/streamed.js';
 import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import type { Cheerio, CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
@@ -44,7 +45,7 @@ export const focusVisibleRule = defineRule({
   category: 'a11y',
   weight: 8,
   run: (context: AuditContext) => {
-    const { $ } = context;
+    const $ = withStreamedParts(context.$);
 
     /** Each problem once, for however many copies of its rule */
     const issues: string[] = [];

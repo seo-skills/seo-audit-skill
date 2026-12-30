@@ -14,6 +14,7 @@ describe('content-placeholder-text', () => {
     ['a tag the code of the page has too', '<h2>{{ gallery }}</h2><pre>{{ gallery limit=3 }}</pre>'],
     ['a sentence about tags', '<p>Put the tag {{name}} where the name should stand.</p>'],
     ['a list after such words', '<p>Available tags:</p><ul><li>{{name}}</li><li>{{email}}</li></ul>'],
+    ['a name a report quotes', '<p>The link to the Profile page in the menu is named “{{ username }} {{ email }}”; there it is “Profile.”</p>'],
     ['a quoted error', '<p>The label reads “[object Object]” after the update.</p>'],
     ['words about a note', '<p>Simply add a // TODO: comment above the line.</p>'],
   ])('passes %s', async (_, body) => {
@@ -22,6 +23,7 @@ describe('content-placeholder-text', () => {
 
   it.each([
     ['a tag in a greeting', '<p>Hello {{name}}</p>', 'fail'],
+    ['a quotation that was not filled in', '<p>“{{ review.text }}”</p>', 'fail'],
     ['a label with its value missing', '<p>Tags: {{ post.tags }}</p>', 'fail'],
     ['a list after other words', '<p>Our team:</p><ul><li>{{name}}</li></ul>', 'fail'],
     ['a stringified object', '<p>Price: [object Object]</p>', 'fail'],

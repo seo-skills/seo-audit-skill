@@ -54,8 +54,8 @@ function fragmentsRead($: AuditContext['$']): (fragment: string) => boolean {
 /** `/portal/signup`, `!/about`: an address within a script's own pages, not the name of an element */
 const ROUTE = /^!?\//;
 
-/** Attributes by which a script knows its links: a filter, a video, a panel to open */
-const HANDLED = /^data-(?:[\w-]+-)?(?:filter|media|modal|toggle|target|lightbox|fancybox|popup|portal)$/;
+/** Attributes by which a script knows its links: a filter, a video, a panel to open, the address it loads (`data-href`) */
+const HANDLED = /^data-(?:[\w-]+-)?(?:filter|media|modal|toggle|target|lightbox|fancybox|popup|portal|href)$/;
 
 /** The fragments an inline script picks links by (`a[href="#chat"]`), and those of links that carry an attribute a script acts on */
 function fragmentsHandled($: AuditContext['$']): Set<string> {

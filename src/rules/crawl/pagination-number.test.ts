@@ -168,3 +168,18 @@ describe('a number in the URL that folds no later page into the first', () => {
     expect(run('/list?page=1', '/list?page=1')).toMatchObject({ status: 'fail' });
   });
 });
+
+describe('a list that counts its pages from 0', () => {
+  const page = (links: string) =>
+    createTestContext(`<html><head><title>News | Page 2</title><link rel="canonical" href="${O}/news"></head><body><nav>${links}</nav></body></html>`, { url: `${O}/news?page=1` });
+
+  it('has its second page at ?page=1, as the numbers in the pager show', async () => {
+    const result = await paginationCanonicalRule.run(page('<a href="?page=2">3</a> <a href="?page=3">4</a> <a href="?page=2">next</a>'));
+    expect(result.status).toBe('warn');
+  });
+
+  it('is no list whose ?page=2 is written "2"', async () => {
+    const result = await paginationCanonicalRule.run(page('<a href="?page=2">2</a> <a href="?page=3">3</a>'));
+    expect(result.status).toBe('pass');
+  });
+});

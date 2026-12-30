@@ -33,6 +33,8 @@ const LEADS_TO_SYNTAX = /(?<!\p{L})(?:tags?|variables?|twig|markup|templates?|ex
 const wordsIn = (text: string): number => text.split(/\s+/).filter((word) => /\p{L}/u.test(word)).length;
 /** An error a text quotes: showing as “[object Object]” */
 const QUOTED_OBJECT = /["'“‘«„`]\[object Object\]["'”’»“`]/;
+/** A sentence that quotes the syntax and nothing else: the link is named "{{ username }}" */
+const QUOTED_SYNTAX = /["“«„‘'`]\s*(?:\{\{[^{}]{1,80}\}\}\s*)+["”»“’'`]/;
 /** A program shown in boxes that are no `<pre>`: `await api.payouts.create({ account: '{{ID}}' })` */
 const IS_PROGRAM = /\bawait [\w.]+\(|\b(?:const|let|var) \w+ = /;
 /** An address with a part to fill in: `https://example.com/apps/{{app_id}}` */
@@ -79,6 +81,7 @@ function shownExamples($: CheerioAPI): Set<string> {
         codeBoxes.has(el) ||
         isInCode(template) ||
         IS_PROGRAM.test(said) ||
+        (QUOTED_SYNTAX.test(text) && wordsIn(text.slice(0, text.search(QUOTED_SYNTAX))) >= SENTENCE_WORDS) ||
         NAMES_SYNTAX.test(said) ||
         (NAMES_SYNTAX_IN_WORDS.test(said) && wordsIn(said) >= SENTENCE_WORDS) ||
         ((NAMES_SYNTAX.test(lead) || LEADS_TO_SYNTAX.test(lead)) && wordsIn(lead) >= 2) ||

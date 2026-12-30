@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import type { AssetInfo, AuditContext } from '../../types.js';
 import { createTestContext } from '../../testing/test-context.js';
 import { cssFileSizeRule } from './css-file-size.js';
+import { jsFileSizeRule } from './js-file-size.js';
 import { legacyJavascriptRule } from './legacy-javascript.js';
+import { minifyJsRule } from './minify-js.js';
 
 const PAGE = 'https://shop.test/';
 const run = (rule: { run: (context: AuditContext) => unknown }, html: string, extra: Partial<AuditContext> = {}) =>
@@ -36,5 +38,25 @@ describe('perf-legacy-javascript', () => {
     ['core-js as a module', '<script src="/core-js/3/bundle.js" type="module"></script>', 'warn'],
   ])('%s', (_, html, status) => {
     expect(run(legacyJavascriptRule, html).status).toBe(status);
+  });
+});
+
+describe('perf-minify-js and perf-js-file-size, in a framework\'s page data', () => {
+  const COMMENTS = '/* color: #000 */ '.repeat(200);
+  const DATA = [
+    ['Next.js', `self.__next_f.push([1,"${COMMENTS}"])`],
+    ['Remix', `window.__remixContext = {"state":"${COMMENTS}"};`],
+    ['Remix, streamed', `__remixContext.r("routes/x","data",["${COMMENTS}"])`],
+    ['SvelteKit', `\n{\n__sveltekit_1ab = {base:""};\nimport("/s.js").then(([kit, app]) => { kit.start(app, element, {node_ids:[0,5],data:[{html:"${COMMENTS}"}]}) })}`],
+  ];
+
+  it.each(DATA)('reads no comment in the data of %s', (_, script) => {
+    expect(run(minifyJsRule, `<script>${script}</script>`).status).toBe('pass');
+    expect(run(jsFileSizeRule, `<script>${script}</script>`).details).toMatchObject({ pageDataScriptCount: 1 });
+  });
+
+  it('still finds comments in code', () => {
+    expect(run(minifyJsRule, `<script>function a(){}${COMMENTS}</script>`).status).toBe('warn');
+    expect(run(jsFileSizeRule, `<script>function a(){}${COMMENTS}</script>`).details).toMatchObject({ pageDataScriptCount: 0 });
   });
 });

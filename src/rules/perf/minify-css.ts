@@ -2,6 +2,7 @@ import type { AssetInfo, AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, notMeasured, notRecorded } from '../define-rule.js';
 import { assetContentLength, partitionBySizeKnown, unsizedReason } from './asset-size.js';
 import { judgeExternalFromText, MIN_SAVINGS_BYTES } from './minify-external.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 import { agree, counted } from '../count.js';
 
 const THRESHOLDS = {
@@ -143,6 +144,7 @@ export const minifyCssRule = defineRule({
         'stylesheet',
         inlineResult,
         context.coverage.css,
+        finalUrlOf(context),
         assets,
         context.resourceLedger?.byType['stylesheet']
       );

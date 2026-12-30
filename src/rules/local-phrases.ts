@@ -1,3 +1,5 @@
+import { foldAccents } from './eeat/fold-accents.js';
+
 /**
  * What pages in other languages than English call the same things, for the
  * rules that recognise a page or a link by its words. One list per meaning,
@@ -6,29 +8,41 @@
  * Add a language here, not in a rule.
  */
 
-export type LocalLanguage = 'de' | 'es' | 'fr' | 'it' | 'ku' | 'nl' | 'pt' | 'tr';
+export type LocalLanguage = 'ar' | 'az' | 'de' | 'es' | 'fr' | 'it' | 'ku' | 'nl' | 'pt' | 'tr';
 
 type LinkText = Partial<Record<LocalLanguage, RegExp[]>>;
 
-/** Text of a link to the contact page; matched as written */
+/** Text of a link to the contact page; matched by `readsAs`, as written and without its accents */
 export const CONTACT_LINK_TEXT: LinkText = {
   de: [/^kontakt$/i],
   fr: [/^contactez[-\s]nous$/i],
   es: [/^contacto$/i],
-  it: [/^contatt(?:i|aci)$/i],
-  tr: [/^(?:bize\s+ula(?:ş|s)(?:ı|i)n|(?:i|İ|ı)leti(?:ş|s)im)$/i],
+  it: [/^contatt(?:i|o|aci)$/i],
+  tr: [/^(?:bize\s+ula(?:ş|s)(?:ı|i)n|(?:i|İ|ı)let(?:i|ı)(?:ş|s)(?:i|ı)m(?:\s+(?:formu|b(?:i|ı)lg(?:i|ı)ler(?:i|ı)(?:m(?:i|ı)z)?|sayfas(?:ı|i)))?)$/i],
+  ar: [/^(?:اتصل|تواصل)\s+(?:بنا|معنا)$/],
+  az: [/^(?:bizimlə\s+)?(?:ə|e)laq(?:ə|e)$/i],
   pt: [/^contato$/i],
   // The whole text: "têkilî" is also the word for a relation
   ku: [/^(?:peywend(?:î|i)|t(?:ê|e)kil(?:î|i))$/i],
 };
 
-/** Text of a link to the about page; matched as written */
+/** Text of a link to the about page; matched by `readsAs`, as written and without its accents */
 export const ABOUT_LINK_TEXT: LinkText = {
   de: [/^\u00fcber\s*(?:uns|mich)$/i],
   fr: [/^qui\s+(?:sommes[-\s]nous|suis[-\s]je)\s*\??$/i, /^(?:à|a)\s+propos(?:\s+de\s+nous)?$/i],
   es: [/^sobre\s+(?:nosotros|m(?:í|i))$/i, /^qui(?:é|e)n\s+soy$/i],
   it: [/^chi\s+(?:siamo|sono)$/i],
-  tr: [/^hakk(?:ı|i)(?:m(?:ı|i)z|m|n)da$/i],
+  tr: [
+    /^hakk(?:ı|i)(?:m(?:ı|i)z|m|n)da$/i,
+    /^b(?:i|ı)z\s+k(?:i|ı)m(?:i|ı)z\s*\??$/i,
+    /^(?:b(?:i|ı)z(?:i|ı)m\s+)?h(?:i|ı)k(?:a|â)yem(?:i|ı)z$/i,
+    // "About the company", said of a town hall, a foundation or a school
+    /^(?:beled(?:i|ı)ye|kurum|(?:ş|s)(?:i|ı)rket|vak(?:ı|i)f|dernek|okul|(?:ü|u)n(?:i|ı)vers(?:i|ı)te)(?:m(?:i|ı|u|ü)z)?\s+hakk(?:ı|i)nda$/i,
+    // Who publishes a newspaper or a magazine
+    /^k(?:ü|u)nye(?:m(?:i|ı)z)?$/i,
+  ],
+  ar: [/^من\s+نحن\s*[?؟]?$/],
+  az: [/^haqq(?:ı|i)m(?:ı|i)zda$/i],
   pt: [/^(?:quem\s+(?:somos|sou)|sobre\s+(?:n(?:ó|o)s|mim))$/i],
   nl: [/^over\s+(?:ons|mij)$/i],
   ku: [/^derbar(?:ê|e)\s+me(?:\s+de)?$/i],
@@ -146,7 +160,7 @@ export interface MissingPagePhrases {
  * A body phrase names the page ("sayfa bulunamadı") or says that something is
  * gone for good; "bulunamadı" alone is also what a search without results says.
  */
-export const MISSING_PAGE: Record<Exclude<LocalLanguage, 'ku'>, MissingPagePhrases> = {
+export const MISSING_PAGE: Record<Exclude<LocalLanguage, 'ar' | 'az' | 'ku'>, MissingPagePhrases> = {
   de: {
     heading: [
       'nicht gefunden',
@@ -304,6 +318,15 @@ export const MISSING_PAGE: Record<Exclude<LocalLanguage, 'ku'>, MissingPagePhras
     ],
   },
 };
+
+/**
+ * Whether a text matches a pattern as it is written or with its accents
+ * removed: "BİZE ULAŞIN" is "bize ulaşın" only without the dot on its capital.
+ */
+export function readsAs(text: string, patterns: readonly RegExp[]): boolean {
+  const plain = foldAccents(text);
+  return patterns.some((pattern) => pattern.test(text) || pattern.test(plain));
+}
 
 /** The patterns of every language in one list */
 export function everyLanguage(text: LinkText): RegExp[] {

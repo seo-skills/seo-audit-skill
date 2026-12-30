@@ -60,3 +60,22 @@ describe('images-figure-captions: what describes a figure', () => {
     expect((await result('images-figure-captions', `<div style="display:none">${figure}</div>`)).details?.withoutCaptions).toBe(1);
   });
 });
+
+describe('images-dimensions: a place held by the parent\'s padding', () => {
+  const IMG = '<img src="/a.jpg" alt="A">';
+  it.each([
+    ['padding of two thirds of the width', `<picture style="padding-bottom:66.67%;">${IMG}</picture>`, 'pass'],
+    ['a little space under the image', `<div style="padding-bottom:5%">${IMG}</div>`, 'warn'],
+    ['padding in pixels', `<div style="padding-bottom:60px">${IMG}</div>`, 'warn'],
+    ['a section with text in it', `<div style="padding-top:20%"><h2>Boats</h2>${IMG}</div>`, 'warn'],
+    ['several images in one box', `<div style="padding-top:20%">${IMG}<img src="/b.jpg" alt="B"></div>`, 'warn'],
+  ])('%s', async (_, body, expected) => {
+    expect(await status('images-dimensions', body)).toBe(expected);
+  });
+
+  it('says that a height in percent is written, and is no length', async () => {
+    const { message } = await result('images-dimensions', '<img width="400" height="100%" src="/a.jpg" alt="A">');
+    expect(message).toContain('missing a height in pixels (it is written in percent)');
+    expect((await result('images-dimensions', '<img width="400" src="/a.jpg" alt="A">')).message).toContain('missing a height (');
+  });
+});

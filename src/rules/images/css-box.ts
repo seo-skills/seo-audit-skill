@@ -440,10 +440,10 @@ const RATIO_BOX = /(?:^|[-_])(?:aspect-?ratio|ratio)[-_]?(?:box|container|wrappe
 /** Elements between the box and its image: a wrapper, a `<picture>` */
 const RATIO_BOX_DEPTH = 3;
 
-function inRatioBox(el: Element): boolean {
+function inRatioBox(el: Element, isBox: (at: Element) => boolean = (at) => classesOf(at).some((name) => RATIO_BOX.test(name))): boolean {
   let at = el.parent;
   for (let depth = 0; depth < RATIO_BOX_DEPTH && at && isTag(at); depth++, at = at.parent) {
-    if (classesOf(at).some((name) => RATIO_BOX.test(name))) return true;
+    if (isBox(at)) return true;
   }
   return false;
 }
@@ -468,7 +468,8 @@ export interface Place {
 
 /**
  * What holds the image's place on every screen that shows it: `css` for its
- * attributes, its `style` and the page's own `<style>`; `class` when class
+ * attributes, its `style`, the page's own `<style>` and a parent's padding in
+ * percent; `class` when class
  * names of a framework, or a box named for its aspect ratio, have to say so; null when nothing the page shows does.
  * `never shown` when no screen draws it, which moves nothing either: so is
  * what a `<video>`, an `<audio>` or an `<object>` holds for a browser that
@@ -489,6 +490,7 @@ export function placeOf($: CheerioAPI, el: Element, style: string | undefined, a
     return { width: each.some(({ width }) => width), height: each.some(({ height }) => height) };
   };
   const sides = missing(true);
+  if ((sides.width || sides.height) && inRatioBox(el, isPaddedBox($))) return { held: 'css', missing: NONE };
   if ((sides.width || sides.height) && inRatioBox(el)) return { held: 'class', missing: NONE };
   if (sides.width || sides.height) return { held: null, missing: sides };
   const byCss = missing(false);

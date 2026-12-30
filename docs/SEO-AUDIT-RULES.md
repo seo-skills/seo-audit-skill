@@ -1137,7 +1137,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Use proper heading sequence without skipping levels.
 
 #### content-heading-length
-- **Too long:** over 70 characters warns. Parts marked `aria-hidden`, such as the "#" of an anchor link, and the line breaks of the source are not counted. There is no minimum: "FAQ" is a complete heading.
+- **Too long:** over 70 characters warns. Parts marked `aria-hidden`, such as the "#" of an anchor link, the style sheet of an icon and the line breaks of the source are not counted. A heading in a `<template>`, or one that holds `{{ }}`, is not measured. There is no minimum: "FAQ" is a complete heading.
 
 #### content-heading-unique
 - **Not counted twice:** a block written once for narrow screens and once for wide ones, by class names (`hidden md:block`) or by media queries in the page's own `<style>`; a heading hidden from the screen (`sr-only`) whose whole text is `aria-hidden`.

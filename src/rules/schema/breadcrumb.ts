@@ -1,6 +1,7 @@
 import { isHomepageUrl } from '../content/page-kind.js';
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { staysOutOfSearch } from '../../pages/indexability.js';
+import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import type { CheerioAPI } from 'cheerio';
 import { findJsonLdItemsByType, hasField } from './utils.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
@@ -106,6 +107,10 @@ export const structuredDataBreadcrumbRule = defineRule({
           isHomepage: false,
           breadcrumbsFound: 0,
         });
+      }
+
+      if (staysOutOfSearch(context)) {
+        return notMeasured('schema-breadcrumb', 'No BreadcrumbList, and the page is noindex, so no search result could show one', { isHomepage: false, breadcrumbsFound: 0 }, 'not-applicable');
       }
 
       return warn(

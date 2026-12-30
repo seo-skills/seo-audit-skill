@@ -3,7 +3,7 @@ import { countedUnder, defineRule, pass, warn } from '../define-rule.js';
 import { counted } from '../count.js';
 import { inTemplate } from '../../crawler/image-source.js';
 import { neverTogether, someScreensOf } from '../images/css-box.js';
-import { isForNobody } from './utils/heading-text.js';
+import { headingText, isForNobody } from './utils/heading-text.js';
 import { inMainContent } from './utils/text-extractor.js';
 import { visibleText } from '../a11y/visible-text.js';
 
@@ -48,7 +48,7 @@ export const contentUniqueRule = defineRule({
       if (isForNobody($, el)) return;
       const tagName = el.tagName?.toLowerCase() || '';
       const level = parseInt(tagName.replace('h', ''), 10);
-      const text = visibleText($(el).text()).toLowerCase();
+      const text = visibleText(headingText($, el)).toLowerCase();
 
       if (text) {
         const shown = inBoxOf(el, HIDDEN_FROM_A_WIDTH) ? narrow : inBoxOf(el, HIDDEN_BY_DEFAULT) ? wide : null;

@@ -6,6 +6,7 @@ import { NOT_THE_SITE, leadsToAnotherSite, leadsToOwnSite, linksNeedRender } fro
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isVisitorUrl } from '../visitor-url.js';
 import { siteName } from '../../shared/site-name.js';
 import { foldAccents, foldHref } from './fold-accents.js';
 
@@ -154,6 +155,10 @@ export const aboutPageRule = defineRule({
 
     if (isBotProtection(context)) {
       return notMeasured('eeat-about-page', NOT_THE_SITE, { hasAboutPage: false }, 'could-not-verify');
+    }
+
+    if (isVisitorUrl(finalUrlOf(context))) {
+      return notMeasured('eeat-about-page', "Not judged: a visitor's own page, such as a sign-in or a basket, is kept to its form", { hasAboutPage: false }, 'not-applicable');
     }
 
     if (linksNeedRender(context)) {

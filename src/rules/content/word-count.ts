@@ -2,7 +2,8 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import { extractMainContent, countWords } from './utils/text-extractor.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
-import { isVisitorUrl } from '../visitor-url.js';
+import { staysOutOfSearch } from '../../pages/indexability.js';
+import { isContactOrDemoUrl, isVisitorUrl } from '../visitor-url.js';
 import { withStreamedParts } from '../../pages/streamed.js';
 import { forwardsTo, textIsInScript } from './utils/unread-page.js';
 
@@ -55,6 +56,14 @@ export const wordCountRule = defineRule({
         { wordCount: served },
         'needs-render'
       );
+    }
+
+    if (wordCount < THIN_CONTENT_THRESHOLD && staysOutOfSearch(context)) {
+      return notMeasured('content-word-count', `Not judged: the page is noindex, so its ${wordCount} words are not weighed in search`, { wordCount }, 'not-applicable');
+    }
+
+    if (wordCount < THIN_CONTENT_THRESHOLD && isContactOrDemoUrl(finalUrlOf(context))) {
+      return notMeasured('content-word-count', `Not judged: a contact or demo page is as long as its form needs, here ${wordCount} words`, { wordCount }, 'not-applicable');
     }
 
     const details = {

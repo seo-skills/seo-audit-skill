@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { pageNumberInUrl } from '../../pages/indexability.js';
 import { canonicalElsewhere, noPageHere } from '../../site/groups.js';
 import { redirectsTo } from '../../site/redirect-aliases.js';
 import { getOwnPageInfo } from '../crawl/site-page-utils.js';
@@ -37,6 +38,14 @@ export const weakInboundRule = defineRule({
       return pass('links-weak-inbound', 'The crawl entry URL is not judged for a single inbound link', {
         inbound: edges.length,
       });
+    }
+
+    // The series links its pages one to the next, and what it lists is what is to be found
+    // (an article of a guide names its neighbours too, and has no page number)
+    // `?p=12` is a post in WordPress as often as a page number
+    const number = pageNumberInUrl(context.url);
+    if (getOwnPageInfo(context)?.isPaginated && number !== undefined && number.method !== 'p' && number.pageNumber > 1) {
+      return notMeasured('links-weak-inbound', 'Not judged: a later page of a series, which the pages beside it link to', undefined, 'not-applicable');
     }
 
     const page = redirectsTo(context.site, context.url);

@@ -59,7 +59,8 @@ function sampleOf(site: SiteContext, maxPages: number): Set<string> {
   if (!sample) {
     const repeated = repeatedRecords(site);
     const depth = (key: string) => site.depthByUrl.get(key) ?? Infinity;
-    const keys = [...(site.pages?.keys() ?? [])].filter((key) => !isRoot(key) && !repeated.has(key));
+    // A linked file (a PDF, an image) is in the crawl's records, but no rule runs on it
+    const keys = [...(site.pages ?? [])].flatMap(([key, page]) => (page.notHtml || isRoot(key) || repeated.has(key) ? [] : [key]));
     keys.sort((a, b) => (depth(a) === depth(b) ? 0 : depth(a) - depth(b)) || (a < b ? -1 : a > b ? 1 : 0));
     perSite.set(maxPages, (sample = new Set(keys.slice(0, maxPages))));
   }

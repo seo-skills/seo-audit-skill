@@ -4,6 +4,9 @@ import { agree, counted, every } from '../count.js';
 import { inTemplate } from '../../crawler/image-source.js';
 import { isInvisible, NOT_DRAWN } from './visible-text.js';
 
+/** Where a frame's address stands, the names lazy loaders use included */
+const FRAME_SOURCES = ['src', 'srcdoc', 'data-src', 'data-lazy-src', 'data-srcdoc'];
+
 /**
  * Rule: Check that frames carry a title
  *
@@ -23,6 +26,8 @@ export const iframeTitleRule = defineRule({
 
     const untitled: { src: string }[] = [];
     let total = 0;
+    /** A tag that holds the rest of a sentence and leads nowhere: the word, written without escaping it */
+    let swallowing = 0;
     let hiddenFrames = 0;
 
     $('iframe, frame').each((_, el) => {
@@ -36,6 +41,7 @@ export const iframeTitleRule = defineRule({
       if ($el.attr('title')?.trim() || $el.attr('aria-label')?.trim()) return;
       if ($el.attr('aria-labelledby')?.trim()) return;
 
+      if (!FRAME_SOURCES.some((name) => $el.attr(name)?.trim()) && /\p{L}+\s+\p{L}+/u.test($el.text().replace(/<[^>]*>/g, ' '))) swallowing++;
       untitled.push({
         src: $el.attr('src')?.slice(0, 200) ?? '(no src)',
       });
@@ -51,7 +57,12 @@ export const iframeTitleRule = defineRule({
       return fail(
         'a11y-iframe-title',
         `${untitled.length} of ${counted(total, 'frame')} ${agree(untitled.length, 'has', 'have')} no title`,
-        details
+        {
+          ...details,
+          ...(swallowing > 0 && {
+            recommendation: `${counted(swallowing, 'frame has', 'frames have')} no address and ${agree(swallowing, 'holds', 'hold')} text, which no visitor sees: if the text names the tag, write it as &lt;iframe&gt;`,
+          }),
+        }
       );
     }
 

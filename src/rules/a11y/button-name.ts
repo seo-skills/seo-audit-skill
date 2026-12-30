@@ -64,6 +64,23 @@ export function namedByChild($: CheerioAPI, el: Element): boolean {
 /** An image is called by its `alt`, and by its `title` where it has none; `alt=""` says it is decoration (HTML-AAM, "img element") */
 const imageName = ({ name, attribs }: Element): string | undefined => (name === 'img' ? (attribs['alt'] ?? attribs['title']) : attribs['alt']);
 
+/** Two states a script takes a button's name from, by the last word of their `data-` attributes */
+const STATE_PAIRS = [['collapse', 'expand'], ['open', 'close'], ['show', 'hide'], ['play', 'pause'], ['mute', 'unmute'], ['light', 'dark'], ['on', 'off'], ['more', 'less']];
+
+/**
+ * Whether an empty button carries a name for each of its two states
+ * (`data-collapse="Collapse sidebar" data-expand="Expand sidebar"`): a script
+ * puts the one that holds in its `aria-label`, which the source does not show.
+ */
+function holdsStateNames({ attribs }: Element): boolean {
+  const states = new Set(
+    Object.entries(attribs)
+      .filter(([name, value]) => name.startsWith('data-') && /^\p{L}+(?:\s+\p{L}+)+$/u.test(value.trim()))
+      .map(([name]) => name.split('-').at(-1))
+  );
+  return STATE_PAIRS.some((pair) => pair.every((state) => states.has(state)));
+}
+
 /** Buttons a result names; the count is of all of them */
 const LISTED = 8;
 
@@ -74,7 +91,7 @@ function unnamedButtons($: CheerioAPI): { unnamed: string[]; total: number; bySc
   let byScript = 0;
   $('button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"]').each((_, el) => {
     if (hasName($, el) || $(el).closest('[aria-hidden="true"]').length > 0 || isOffPage($, el) || hiddenByClass($, el)) return;
-    if (isWrittenByScript($, el)) {
+    if (isWrittenByScript($, el) || holdsStateNames(el)) {
       byScript++;
       return;
     }
@@ -111,7 +128,7 @@ export const buttonNameRule = defineRule({
     if (total === 0 && byScript > 0) {
       return notMeasured(
         'a11y-button-name',
-        `${counted(byScript, 'button')} ${agree(byScript, 'has', 'have')} a text a script writes; what ${agree(byScript, 'it says', 'they say')} needs a rendered check`,
+        `${counted(byScript, 'button')} ${agree(byScript, 'has', 'have')} a name a script writes; what ${agree(byScript, 'it says', 'they say')} needs a rendered check`,
         { unnamed: [], writtenByScript: byScript },
         'needs-render'
       );

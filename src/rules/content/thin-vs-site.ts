@@ -3,7 +3,8 @@ import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { foldersOf } from './utils/sections.js';
 import { canonicalElsewhere, noPageHere } from '../../site/groups.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
-import { isVisitorUrl } from '../visitor-url.js';
+import { staysOutOfSearch } from '../../pages/indexability.js';
+import { CONTACT_OR_DEMO, isVisitorUrl } from '../visitor-url.js';
 import { canonicalLanding, landingKey, redirectsTo } from '../../site/redirect-aliases.js';
 import { countWords, extractMainContent } from './utils/text-extractor.js';
 import { forwardsTo, textIsInScript } from './utils/unread-page.js';
@@ -21,9 +22,9 @@ const MIN_CHILDREN = 3;
 /** This many links to pages under its own address say the same before the crawl reads them */
 const MIN_LISTED = 5;
 
-/** Contact, demo, sign-in and legal pages are as long as their form or their law needs, and an error page as its apology */
+/** Sign-in and legal pages are as long as their form or their law needs, and an error page as its apology */
 const FORM_OR_LEGAL =
-  /^(?:contact(?:-us)?|contacto|contato|contatti|kontakt|iletisim|bize-ulasin|log-?in|sign-?(?:in|up)|register|(?:lost|forgot|reset)-?password|404|resend-?activation|terms|privacy|legal|cookies?|gdpr|imprint|impressum)(?:-|$)|(?:^|-)(?:demo|policy)(?:-|$)/i;
+  /^(?:log-?in|sign-?(?:in|up)|register|(?:lost|forgot|reset)-?password|404|resend-?activation|terms|privacy|legal|cookies?|gdpr|imprint|impressum)(?:-|$)|(?:^|-)policy(?:-|$)/i;
 
 /** `/auth/` is a sign-in form; `/docs/auth/` and `/auth-explained` may be texts about one */
 const SIGN_IN_FOLDER = /^auth$/;
@@ -248,7 +249,7 @@ export const thinVsSiteRule = defineRule({
       return pass('content-thin-vs-site', 'A page that lists other pages is not compared with them', { kind, words });
     }
     const folders = foldersOf(finalUrl);
-    if (folders.some((folder) => FORM_OR_LEGAL.test(folder)) || (folders.length === 1 && SIGN_IN_FOLDER.test(folders[0])) || isVisitorUrl(finalUrl)) {
+    if (folders.some((folder) => FORM_OR_LEGAL.test(folder) || CONTACT_OR_DEMO.test(folder)) || (folders.length === 1 && SIGN_IN_FOLDER.test(folders[0])) || isVisitorUrl(finalUrl)) {
       return pass('content-thin-vs-site', 'A contact, demo, sign-in or legal page is not compared with the other pages', { kind, words });
     }
 
@@ -272,6 +273,10 @@ export const thinVsSiteRule = defineRule({
         { kind, words, median: typical },
         'not-compared'
       );
+    }
+
+    if (staysOutOfSearch(context)) {
+      return notMeasured('content-thin-vs-site', `Not judged: the page is noindex, so its ${words} words are not weighed in search`, { kind, words, median: typical }, 'not-applicable');
     }
 
     return warn(

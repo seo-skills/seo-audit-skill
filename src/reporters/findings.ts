@@ -34,6 +34,8 @@ export interface Wording {
   details: Record<string, unknown> | undefined;
   pages: string[];
   pageCount: number;
+  /** Its pages do not all have the numbers of `message` and `details`, which are the first one's */
+  numbersVary?: true;
 }
 
 /** One problem, wherever it was found */
@@ -56,6 +58,13 @@ export interface Finding {
    * the pages they are about come first in `pages`
    */
   others?: Wording[];
+  /** The numbers of `message` and `details` are those of the first page; on others with the same words they differ */
+  numbersVary?: true;
+  /**
+   * How many of its pages name another URL as their canonical: `/create?type=wifi`
+   * beside `/create`. Known where the audit holds a row for each page
+   */
+  copies?: number;
   /** Pages this was seen on, in first-seen order; empty for a single-page audit */
   pages: string[];
   /** How many pages it affected — from the stored count when there is one */
@@ -127,6 +136,7 @@ export function addWording(wordings: Map<string, Wording>, { message, details }:
   const key = [normalizeMessage(message), ...addressesIn(message)].join('\0');
   let wording = wordings.get(key);
   if (!wording) wordings.set(key, (wording = { message, details, pages: [], pageCount: 0 }));
+  else if (wording.message !== message) wording.numbersVary = true;
   for (const page of pages) wording.pages.push(page);
   wording.pageCount += pageCount;
 }
@@ -138,11 +148,14 @@ export function mostCommonFirst(wordings: Map<string, Wording>): [Wording, ...Wo
   return [most, ...all.filter((wording) => wording !== most)];
 }
 
-/** " (on 3 of 40 pages; the others are below)" when a finding's message is not that of all its pages; else nothing */
-export function wordingNote(pageCount: number, others: Wording[] | undefined): string {
-  if (!others?.length) return '';
+/**
+ * " (on 3 of 40 pages; the others are below)" when a finding's message is not
+ * that of all its pages, and whose numbers it gives when they differ; else nothing
+ */
+export function wordingNote(pageCount: number, others: Wording[] | undefined, numbersVary?: boolean): string {
+  if (!others?.length) return numbersVary ? ' (numbers of the first page; others differ)' : '';
   const elsewhere = others.reduce((sum, wording) => sum + wording.pageCount, 0);
-  return ` (on ${(pageCount - elsewhere).toLocaleString('en-US')} of ${pageCount.toLocaleString('en-US')} pages; the others are below)`;
+  return ` (on ${(pageCount - elsewhere).toLocaleString('en-US')} of ${pageCount.toLocaleString('en-US')} pages${numbersVary ? ', with the numbers of the first' : ''}; the others are below)`;
 }
 
 /**
@@ -177,6 +190,32 @@ function pageOf(result: RuleResult): string | null {
 
 function statusOf(result: RuleResult): RuleStatus {
   return isNotMeasured(result) ? 'not-measured' : result.status;
+}
+
+/** The rule that notes a page whose canonical names another URL */
+const CANONICAL_NOTE = 'core-canonical-loop';
+
+/** The pages that hand their place in search to the URL their canonical names */
+export function pagesNamingAnother(result: StoredAuditResult): Set<string> {
+  const pages = new Set<string>();
+  for (const { results } of result.categoryResults) {
+    for (const row of results) {
+      // A canonical that redirects names no page of its own
+      if (row.ruleId !== CANONICAL_NOTE || row.status !== 'warn' || row.details?.canonicalRedirectsTo !== undefined) continue;
+      for (const page of pagesOfResult(row, pageOf(row)).urls) pages.add(page);
+    }
+  }
+  return pages;
+}
+
+/** How many of a finding's pages are in `copies`; none for one page, or for the rule that notes them */
+export function copiesIn(ruleId: string, pages: readonly string[], copies: ReadonlySet<string>): number {
+  return ruleId === CANONICAL_NOTE || pages.length < 2 ? 0 : pages.filter((page) => copies.has(page)).length;
+}
+
+/** "16 of them name another URL as their canonical", for the reader who counts pages; else nothing */
+export function copiesNote(copies: number | undefined): string {
+  return copies ? `${copies.toLocaleString('en-US')} of them ${copies === 1 ? 'names' : 'name'} another URL as ${copies === 1 ? 'its' : 'their'} canonical` : '';
 }
 
 /**
@@ -237,12 +276,17 @@ export function collectFindings(result: StoredAuditResult): Finding[] {
     }
   }
 
+  const copies = pagesNamingAnother(result);
   const findings = [...byKey.values()].map(({ finding, wordings, storedPriority }) => {
     const [most, ...others] = mostCommonFirst(wordings);
     finding.message = most.message;
     finding.details = most.details;
     finding.pages = [...new Set([most, ...others].flatMap((wording) => wording.pages))];
+    // A stored row holds a sample of its pages, whose copies are not all of them
+    const named = finding.ofFirstPage ? 0 : copiesIn(finding.ruleId, finding.pages, copies);
+    if (named > 0) finding.copies = named;
     if (others.length > 0) finding.others = others;
+    if (most.numbersVary) finding.numbersVary = true;
     // `storedPriority ?? compute` and not `finding.priority ?? compute`: the
     // field is initialised to 0, and `0 ?? x` is 0, so reading it back left
     // every finding ranked zero and the order fell through to page count.

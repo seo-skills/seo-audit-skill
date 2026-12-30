@@ -116,6 +116,14 @@ function menusBeforeTitle($: CheerioAPI, main: AnyNode, dropped: ReadonlySet<Any
   return menus;
 }
 
+/** Hidden boxes that explain a word of the text when it is pointed at: a glossary repeated on every page is not its length */
+function hiddenTooltips($: CheerioAPI): Element[] {
+  const hidden = $('[hidden][id], [hidden][role="tooltip"]').get() as Element[];
+  if (hidden.length === 0) return hidden;
+  const describing = new Set($('[aria-describedby]').get().flatMap((el) => $(el).attr('aria-describedby')!.split(/\s+/)));
+  return hidden.filter(({ attribs }) => attribs.role === 'tooltip' || describing.has(attribs.id!));
+}
+
 /**
  * The elements that are not the page's own content: what
  * {@link NON_CONTENT_SELECTOR} matches, boxes that are closed or not drawn yet,
@@ -139,7 +147,7 @@ export const nonContentElements = oncePerDocument(($: CheerioAPI): ReadonlySet<A
     `${attribs.class ?? ''} ${attribs.id ?? ''}`.toLowerCase().split(/\s+/).some((name) => WINDOW.test(name))
   );
   const closed = [...($(CLOSED).get() as Element[]), ...windows].filter((box) => !holdsContent($, box) && $(box).closest(PANEL).length === 0);
-  for (const el of [...closed, ...undrawnTemplates($)]) dropped.add(el);
+  for (const el of [...closed, ...undrawnTemplates($), ...hiddenTooltips($)]) dropped.add(el);
 
   let words: number | undefined;
   /** Boxes named for a sidebar that hold half the page: what is in them is the content, whatever it is called */

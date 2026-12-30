@@ -20,7 +20,7 @@ import { brokenExternalSection } from './external-links-section.js';
 import { customResults, customSearchRows } from './custom-section.js';
 import { notMeasuredGroups, notMeasuredReason } from './not-measured.js';
 import type { OverridePriority } from '../types.js';
-import { addWording, findingKey, mostCommonFirst, reportRank, wordingNote, type Finding, type Wording } from './findings.js';
+import { addWording, copiesIn, copiesNote, findingKey, mostCommonFirst, pagesNamingAnother, reportRank, wordingNote, type Finding, type Wording } from './findings.js';
 import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
 import { advisoryFindings, measuredPages, pagesOfResult, ruleTallies } from '../scoring/rule-tally.js';
 import { SITE_WIDE_LABEL, siteWideKind } from './site-wide.js';
@@ -39,6 +39,10 @@ interface GroupedIssue {
   message: string;
   /** What the rule said on the other pages, when it names something else there */
   others?: Wording[];
+  /** The numbers of `message` are the first page's */
+  numbersVary?: true;
+  /** How many of `pages` name another URL as their canonical */
+  copies?: number;
   /** Carried through so unmeasured checks can be labelled as such, not as warnings. */
   weight?: number;
   /** Why a not-measured check took no reading */
@@ -228,12 +232,15 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
   // register, so a weight-1 warning could print above a weight-25 one. This is
   // the same ranking the HTML, markdown and LLM reports use, so every surface
   // answers "what first?" the same way.
+  const copies = pagesNamingAnother(result);
   for (const category of categories) {
     for (const issue of category.issues) {
       const [most, ...others] = mostCommonFirst(listed.get(issue)!.wordings);
       issue.message = most.message;
       issue.pages = [...new Set([most, ...others].flatMap((wording) => wording.pages))];
       if (others.length > 0) issue.others = others;
+      if (most.numbersVary) issue.numbersVary = true;
+      issue.copies = copiesIn(issue.ruleId, issue.pages, copies);
       issue.priority = rulePriority({
         ruleId: issue.ruleId,
         categoryId: category.categoryId,
@@ -507,7 +514,7 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
             : chalk.yellow('⚠');
         const everywhere = isNotMeasured(issue) ? null : siteWideKind({ ruleId: issue.ruleId, affectedPages: issue.pageCount, measuredPages: issue.checkedPages });
         const pageCount = issue.pageCount > 1 ? ` (${issue.pageCount} pages${issue.split ? `: ${issue.split.failed} failed, ${issue.split.warned} with a warning` : ''})${everywhere ? `, ${SITE_WIDE_LABEL[everywhere]}` : ''}` : '';
-        console.log(`    ${icon} ${issue.ruleId}: ${issue.message}${chalk.gray(`${pageCount}${wordingNote(issue.pageCount, issue.others)}`)}`);
+        console.log(`    ${icon} ${issue.ruleId}: ${issue.message}${chalk.gray(`${pageCount}${wordingNote(issue.pageCount, issue.others, issue.numbersVary)}${issue.copies ? `, ${copiesNote(issue.copies)}` : ''}`)}`);
 
         // Show affected pages
         if (issue.pages.length > 0) {

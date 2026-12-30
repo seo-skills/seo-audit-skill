@@ -3344,6 +3344,61 @@ same site may move, mostly up.
 - `i18n-hreflang-lang-mismatch` no longer compares `/?setLang=en` with the code
   of the address without the parameter when hreflang names an English address.
 
+Corrections from complete crawls of seven more sites, whose maintainers checked
+the reports finding by finding:
+
+- A page that asks to stay out of search (`noindex`) is no longer judged by
+  `content-description-pixel-width`, `content-word-count`,
+  `content-thin-vs-site`, `schema-present`, `schema-breadcrumb` and
+  `links-chrome-inbound`. With `--staging` it still is.
+- Sign-in, account and basket pages are not asked for an about or contact page,
+  nor for semantic elements. `content-word-count` does not judge contact and
+  demo pages.
+- `perf-page-weight` measures the compressed size a page was sent in instead of
+  estimating it.
+- `perf-response-time` asks a page slower than 800 ms again before it says so.
+- `crawl-isolated-url` follows a link through an address that redirects to the
+  page. It and the other rules on links to a page say when a page that gave no
+  answer may hold the missing link.
+- `links-weak-inbound` leaves out later pages of a list, and
+  `links-chrome-inbound` legal pages; the second now also gives the number of
+  linking pages.
+- `content-title-pattern` accepts a section, such as a blog, whose titles
+  mostly leave the site's name out.
+- `links-anchor-text` accepts an entry of a table of contents that repeats its
+  heading, and the name of a field in a reference.
+- `a11y-button-name` is not measured where a script writes the button's name.
+  `a11y-color-contrast` no longer takes a gradient of `var()` colours for an
+  image. `a11y-label-name-mismatch` leaves out a section number such as
+  "[ 01 ]". `a11y-skip-link` names a skip link that comes after the menu, in more
+  wordings, and `a11y-iframe-title` tells an `<iframe>` that is an unescaped word
+  of the text.
+- `content-title-pixel-width` and `content-description-pixel-width` reckon with
+  kerning.
+- `content-article-links` does not count share buttons as links of an article.
+  `content-keyword-stuffing` gives the words of the title and the H1 the
+  allowance of the topic. `content-heading-unique` and `a11y-heading-order` read
+  the text of a heading's image.
+- Tooltips that are hidden until asked for are not part of a page's content.
+- `eeat-disclaimers` passes a page whose headline is about software or
+  marketing for a field. `eeat-citations` knows four research institutes and the
+  United Kingdom's data protection authority. `eeat-editorial-policy` does not
+  read code samples. `social-profiles` tells an author's profiles from the
+  site's.
+- `images-alt-quality` accepts several product names that start alike.
+  `images-alt-length` lists the longest first. `links-non-http-protocol` leaves
+  out files a page offers as a download from its own address (`data:`).
+  `links-invalid` finds an address that holds a tag. `core-title-length` counts a
+  long German, Dutch or Nordic compound as two words.
+- Reports say when the numbers shown are those of the first page of several,
+  how many of a finding's pages name another URL as their canonical, and that
+  the category table counts one check on one page. "Found N failing checks"
+  counts each rule once.
+- Clearer messages and advice in `perf-js-file-size`, `perf-lazy-above-fold`,
+  `perf-cache-policy`, `content-text-html-ratio`, `images-size`, `redirect-type`,
+  `crawl-sitemap-orphan-urls`, `schema-required-fields`, `url-stop-words`,
+  `geo-semantic-html` and `geo-content-structure`.
+
 ### Security
 
 - **A browser render can be held to the private-address check, and over MCP it

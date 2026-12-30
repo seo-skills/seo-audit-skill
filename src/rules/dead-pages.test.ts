@@ -41,7 +41,7 @@ function crawl(statusCode: number, edges: Array<Partial<InboundEdge>>, more: Par
 }
 
 const CASES: Array<[string, Array<Partial<InboundEdge>>, string?]> = [
-  ['links-weak-inbound', [{}]],
+  ['links-weak-inbound', [{}], DEAD_GUIDE],
   ['links-orphan-pages', []],
   ['links-chrome-inbound', [{ chrome: true }], DEAD_GUIDE],
   ['links-inbound-low-quality', [{ nofollow: true }]],
@@ -67,6 +67,29 @@ describe('rules that ask to improve a page', () => {
       });
     }
     expect((await rule.run(crawl(0, edges, {}, dead))).message).toBe('Not judged: the page could not be fetched');
+  });
+
+  it('links-weak-inbound asks for no more links to page 2 of a list, and does to a post with such an address', async () => {
+    const rule = getRuleById('links-weak-inbound')!;
+    expect((await rule.run(crawl(200, [{}], {}, DEAD))).status).toBe('not-measured');
+    expect((await rule.run(crawl(200, [{}], {}, 'https://example.com/?p=2'))).status).toBe('warn');
+  });
+
+  it('say when a page that gave no answer may hold the link', async () => {
+    const rule = getRuleById('links-weak-inbound')!;
+    expect((await rule.run(crawl(200, [{}], {}, DEAD_GUIDE))).message).not.toContain('could not be fetched');
+    const page = crawl(200, [{}], {}, DEAD_GUIDE);
+    page.site!.pages!.set('https://example.com/hub', { ...page.site!.pages!.get(HOME)!, statusCode: 0 });
+    expect(await rule.run(page)).toMatchObject({ status: 'warn', message: expect.stringContaining('1 page could not be fetched and may link here too') });
+  });
+
+  it('crawl-isolated-url follows a link through the address that redirects to the page', async () => {
+    const rule = getRuleById('crawl-isolated-url')!;
+    const old = 'https://example.com/moved';
+    const edges = [{ from: 'https://example.com/docs-1', nofollow: false, anchor: 'The guide', chrome: false }] as InboundEdge[];
+    const linked = crawl(200, [], { redirectTargetByUrl: new Map([[old, DEAD_GUIDE]]), inboundEdgesByUrl: new Map([[old, edges]]) }, DEAD_GUIDE);
+    expect((await rule.run(linked)).status).toBe('pass');
+    expect((await rule.run(crawl(200, [], {}, DEAD_GUIDE))).status).toBe('fail');
   });
 
   it('leave error pages out of what the site usually does', async () => {

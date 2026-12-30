@@ -251,7 +251,7 @@ export const structuredDataRequiredFieldsRule = defineRule({
         'schema-required-fields',
         isRatingOnly
           ? `${types.join(', ')} ${agree(types.length, 'has its', 'have their')} required fields, but ${agree(types.length, 'is', 'are')} not eligible for Google's rich result without a real rating or review (${[...new Set(incomplete.flatMap((v) => v.missingOneOf))].join(' or ')})`
-          : `${counted(incomplete.length, 'type')} missing required fields: ${issues.join('; ')}`,
+          : `${counted(incomplete.length, 'type')} missing required fields${types.every((type) => APP_TYPES.includes(type)) ? " of Google's app rich result" : ''}: ${issues.join('; ')}`,
         {
           typesChecked,
           totalMissingRequired,

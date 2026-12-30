@@ -160,7 +160,7 @@ export const sitemapOrphanUrlsRule = defineRule({
       const orphanPercent = ((orphanUrls.length / sitemapCount) * 100).toFixed(1);
       return warn(
         'crawl-sitemap-orphan-urls',
-        `${counted(orphanUrls.length, 'sitemap URL')} (${orphanPercent}%) ${orphanUrls.length === 1 ? 'is' : 'are'} not linked from any page that links from the start page lead to` +
+        `${counted(orphanUrls.length, 'sitemap URL')} (${orphanPercent}%) ${orphanUrls.length === 1 ? 'is' : 'are'} not linked from any page the start page leads to, by links or by hreflang` +
           (partial ? `; the sitemap was read in part (${partial}), so there may be more` : '') +
           outsideText,
         {

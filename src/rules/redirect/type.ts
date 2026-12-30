@@ -109,7 +109,7 @@ export const redirectTypeRule = defineRule({
         statusCodes,
         type: 'temporary',
         temporaryHops: temporary.map((entry) => ({ url: entry.url, statusCode: entry.statusCode })),
-        recommendation: 'Change to 301 (Moved Permanently) or 308 (Permanent Redirect) if the move is permanent',
+        recommendation: 'Change to 301 (Moved Permanently) or 308 (Permanent Redirect) if the move is permanent. Where the address never existed, correct the links to it and answer 404',
       }
     );
   },

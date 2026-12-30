@@ -37,6 +37,8 @@ interface Endings {
   /** The most common suffix, and the pages that end in it */
   dominant: string | null;
   dominantCount: number;
+  /** How many titles each section has, and how many of them end in it */
+  sections: Map<string, { titles: number; follow: number }>;
   /** The one section all of those pages are in, where the crawl has titles outside it too */
   section?: string;
 }
@@ -99,7 +101,14 @@ function endingsOf(titles: ReadonlyArray<{ suffix: string | null; section: strin
   const sections = new Set(titles.filter(({ suffix }) => suffix !== null && sameName(suffix) === name).map(({ section }) => section));
   const [section] = sections;
   const confined = sections.size === 1 && section && titles.some((title) => title.section !== section);
-  return { titles: titles.length, dominant, dominantCount, ...(confined && { section }) };
+  const bySection = new Map<string, { titles: number; follow: number }>();
+  for (const title of titles) {
+    const known = bySection.get(title.section) ?? { titles: 0, follow: 0 };
+    known.titles++;
+    if (title.suffix !== null && sameName(title.suffix) === name) known.follow++;
+    bySection.set(title.section, known);
+  }
+  return { titles: titles.length, sections: bySection, dominant, dominantCount, ...(confined && { section }) };
 }
 
 /**
@@ -143,7 +152,7 @@ export const titlePatternRule = defineRule({
     const key = site.normalize(context.url);
     const record = pages.get(key);
     const language = languageOf(record ? record.lang : context.$('html').attr('lang'));
-    const { titles, dominant, dominantCount, section } = titleEndings(site).get(language) ?? { titles: 0, dominant: null, dominantCount: 0 };
+    const { titles, dominant, dominantCount, section, sections } = titleEndings(site).get(language) ?? { titles: 0, dominant: null, dominantCount: 0, sections: undefined };
     if (titles < MIN_TITLES) {
       return pass('content-title-pattern', `Fewer than four titles${language && ` in "${language}"`} to infer a template`, { titles });
     }
@@ -176,6 +185,13 @@ export const titlePatternRule = defineRule({
 
     if (section !== undefined && sectionOf(landingKey(site, key)) !== section) {
       return pass('content-title-pattern', `Only titles under /${section}/ end in "${dominant}", and this page is not there`, { dominant, section });
+    }
+
+    // A blog that leaves the name out of its titles has a template too: this one
+    const here = sectionOf(landingKey(site, key));
+    const around = sections?.get(here);
+    if (here !== '' && around && around.titles >= MIN_TITLES && (around.titles - around.follow) / around.titles >= DOMINANT_SHARE) {
+      return pass('content-title-pattern', `Most titles under /${here}/ do not end in "${dominant}", and this one follows them`, { dominant, section: here, sectionTitles: around.titles, sectionFollow: around.follow });
     }
 
     return warn(

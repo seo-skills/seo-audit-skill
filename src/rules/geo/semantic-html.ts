@@ -2,6 +2,8 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import { counted } from '../count.js';
 import { isBotProtection } from '../../pages/bot-protection.js';
+import { isVisitorUrl } from '../visitor-url.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 import { forwardsTo } from '../content/utils/unread-page.js';
 
 /**
@@ -98,10 +100,14 @@ export const semanticHtmlRule = defineRule({
       );
     }
 
+    if (isVisitorUrl(finalUrlOf(context))) {
+      return notMeasured('geo-semantic-html', "Not judged: a visitor's own page, such as a sign-in or a basket, holds nothing for an AI system to read", details, 'not-applicable');
+    }
+
     if (distinctCount >= 3) {
       return warn(
         'geo-semantic-html',
-        `Good semantic structure (${distinctCount} elements), could improve by adding: ${missing.join(', ') || 'more semantic elements'}`,
+        `Partial semantic structure (${distinctCount} distinct semantic elements), could improve by adding: ${missing.join(', ') || 'more semantic elements'}`,
         details
       );
     }

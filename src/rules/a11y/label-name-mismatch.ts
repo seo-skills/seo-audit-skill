@@ -101,9 +101,13 @@ function labelLeftOut($seen: Cheerio<Element>, name: string): string | null {
 
   // A counter in an element of its own ("0" beside "Cart") is no part of the
   // label, when the rest is the name to the word
-  const counters = $seen.find('*').toArray().filter((part) => /^\s*\d+\+?\s*$/.test($seen.find(part).text()));
+  const counters = $seen.find('*').toArray().filter((part) => /^\s*(?:\d+\+?|\[\s*\d+\s*\])\s*$/.test($seen.find(part).text()));
+  const numbered = counters.map((part) => /^\W*0\d\W*$/.test($seen.find(part).text()));
   counters.forEach((part) => $seen.find(part).remove());
-  return words(spacedText($seen)) === name ? null : visible;
+  const rest = words(spacedText($seen));
+  // "[ 01 ]" before a heading's text numbers the sections; nobody says it to open one
+  const isNumbering = counters.length > 0 && counters.every((_, at) => numbered[at]);
+  return rest === name || (isNumbering && rest !== '' && holds(name, rest)) ? null : visible;
 }
 
 /**

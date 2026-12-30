@@ -5,6 +5,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { extractMainContent, mainContentWithout, countWords, inMainContent, isLinkIndex, writtenText } from './utils/text-extractor.js';
 import { nodesAbove } from './utils/nesting.js';
+import { SHARES } from '../share-links.js';
 import { counted } from '../count.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
@@ -57,6 +58,8 @@ function contentLinks({ $, isInternalHost }: AuditContext, pageUrl: string, base
     try {
       const target = new URL(href, baseUrl);
       if (target.protocol !== 'http:' && target.protocol !== 'https:') return;
+      // A share button leads to no page about the subject
+      if (target.host !== host && SHARES.test(target.href)) return;
       found.push({ el, isInternal: target.host === host || isInternalHost?.(target.host) === true, isCard: $(el).find(CARD).length > 0 });
     } catch {
       // Malformed href: not a link a reader can follow

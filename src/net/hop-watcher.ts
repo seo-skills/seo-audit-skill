@@ -10,16 +10,23 @@ import { Dispatcher } from 'undici';
 /** Told the status and headers of each answer, redirects included, in order */
 export type OnAnswer = (status: number, headers: Headers) => void;
 
+/** What of a request's answers is told on the way to `fetch` */
+export interface AnswerWatch {
+  onAnswer?: OnAnswer;
+  /** Told the size of each piece of a body as it arrives, still compressed: `fetch` hands it on unpacked */
+  onBody?: (bytes: number) => void;
+}
+
 export class HopWatcher extends Dispatcher {
   constructor(
     private readonly network: Dispatcher,
-    private readonly onAnswer: OnAnswer
+    private readonly told: AnswerWatch
   ) {
     super();
   }
 
   override dispatch(options: Dispatcher.DispatchOptions, handler: Dispatcher.DispatchHandler): boolean {
-    return this.network.dispatch(options, watch(handler, this.onAnswer));
+    return this.network.dispatch(options, watch(handler, this.told));
   }
 }
 
@@ -28,10 +35,10 @@ export class HopWatcher extends Dispatcher {
  * hands over one of two kinds (see `takesController` in `replay.ts`): a
  * proxy keeps whichever it is, and what it lacks stays missing.
  */
-function watch(handler: Dispatcher.DispatchHandler, onAnswer: OnAnswer): Dispatcher.DispatchHandler {
+function watch(handler: Dispatcher.DispatchHandler, { onAnswer, onBody }: AnswerWatch): Dispatcher.DispatchHandler {
   const tell = (status: number, headers: Headers): void => {
     // An informational answer (103 Early Hints) comes before the real one
-    if (status >= 200) onAnswer(status, headers);
+    if (status >= 200) onAnswer?.(status, headers);
   };
   return new Proxy(handler, {
     get(target, name) {
@@ -47,6 +54,12 @@ function watch(handler: Dispatcher.DispatchHandler, onAnswer: OnAnswer): Dispatc
         return (controller: unknown, status: number, headers: Record<string, string | string[]>, ...rest: unknown[]) => {
           tell(status, fromRecord(headers));
           return value.call(target, controller, status, headers, ...rest);
+        };
+      }
+      if (onBody && (name === 'onData' || name === 'onResponseData')) {
+        return (...args: unknown[]) => {
+          onBody((args[name === 'onData' ? 0 : 1] as Uint8Array).length);
+          return value.apply(target, args);
         };
       }
       return value.bind(target);

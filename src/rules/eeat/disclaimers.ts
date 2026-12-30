@@ -73,11 +73,15 @@ const READ_LANGUAGES = ['en', ...Object.keys(DISCLAIMER_TEXT)];
 /** Sections that show what a firm did for a client or offer a form to copy. The client's trade is their subject, not advice on it */
 const SHOWS_WORK = /\/(?:customers?|(?:customer|client|success)-stories|case-stud(?:y|ies)|portfolio|showcase|(?:[a-z]+-)?templates)\/[^/]/i;
 
+/** A headline about software or its marketing: "Building a Mental Health Chatbot" advises whoever builds one, not a patient */
+const ON_SOFTWARE = /\b(?:chatbots?|conversational (?:ai|artificial intelligence)|software|crm|marketing|web ?design)\b/i;
+
 /** Why the words of a subject make no advice of this page, or null */
 function advisesNobody(context: AuditContext): string | null {
   const url = finalUrlOf(context);
   if (isDocumentationUrl(url)) return 'it is documentation';
   if (addressesOf(context.$, url).some((address) => SHOWS_WORK.test(new URL(address).pathname))) return 'it shows work for a client or a template';
+  if (ON_SOFTWARE.test(context.$('h1').first().text())) return 'its headline is about software or marketing for that field';
   return listsOtherPages(context.$, url) ? 'it lists other pages' : null;
 }
 
@@ -272,7 +276,7 @@ export const disclaimersRule = defineRule({
       ruleId: 'eeat-disclaimers',
       status: 'warn',
       score: 50,
-      message: `YMYL content (${ymylResult.categories.join(', ')}) without appropriate disclaimers`,
+      message: `The page is about ${ymylResult.categories.join(', ')} and shows no disclaimer, needed where it gives advice`,
       details: {
         isYMYL: true,
         ymylCategories: ymylResult.categories,

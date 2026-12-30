@@ -120,6 +120,22 @@ function siteNames(context: AuditContext): Set<string> {
   return new Set(names.flatMap((name) => (name?.trim() ? [name.trim().toLowerCase()] : [])));
 }
 
+/**
+ * Whether a repeated word is the first of several names, in a text that writes
+ * other words small: "a grid showing Magic Media, Magic Grab and Magic Design"
+ */
+function startsNames(alt: string, word: string): boolean {
+  const written = alt.split(/\s+/);
+  const followed = new Set<string>();
+  for (const [at, text] of written.entries()) {
+    if (text.toLowerCase() !== word) continue;
+    const next = written[at + 1] ?? '';
+    if (!/^\p{Lu}/u.test(text) || !/^\p{Lu}/u.test(next) || followed.has(next)) return false;
+    followed.add(next);
+  }
+  return written.filter((text) => /^\p{Ll}{4,}/u.test(text)).length >= 3;
+}
+
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim().toLowerCase();
 
 /**
@@ -229,7 +245,7 @@ export const altQualityRule = defineRule({
         }
       }
       const maxRepeat = Math.max(...Array.from(wordCounts.values()), 0);
-      if (maxRepeat > 3 && written.length > 5 && maxRepeat / written.length >= STUFFED_SHARE && !isTitle(alt)) {
+      if (maxRepeat > 3 && written.length > 5 && maxRepeat / written.length >= STUFFED_SHARE && !isTitle(alt) && !startsNames(img.alt.trim(), [...wordCounts].find(([, count]) => count === maxRepeat)![0])) {
         issues.push({
           src: img.src,
           alt: img.alt,

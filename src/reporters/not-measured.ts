@@ -9,6 +9,7 @@
 import type { NotMeasuredReason, RuleResult, StoredAuditResult } from '../types.js';
 import { isNotMeasured } from '../rules/define-rule.js';
 import { isIgnoredByConfig } from '../rules/overrides.js';
+import { addWording, mostCommonFirst, type Wording } from './findings.js';
 
 const REASONS: Record<NotMeasuredReason, { label: string; action?: string }> = {
   'not-applicable': { label: 'did not apply' },
@@ -37,24 +38,26 @@ export interface NotMeasuredGroup {
   reason: string | undefined;
   label: string;
   action?: string;
-  /** Each check once, with what it said on the first page */
+  /** Each check once, with what it said on the most pages */
   checks: Array<{ ruleId: string; message: string }>;
 }
 
 /** Not-measured checks by reason, largest group first; a check that had two reasons is in both */
 export function notMeasuredGroups(result: StoredAuditResult): NotMeasuredGroup[] {
-  const groups = new Map<string | undefined, Map<string, string>>();
+  const groups = new Map<string | undefined, Map<string, Map<string, Wording>>>();
   for (const found of result.categoryResults.flatMap((category): RuleResult[] => category.results)) {
     if (!isNotMeasured(found) || isIgnoredByConfig(found)) continue;
     let checks = groups.get(found.reason);
     if (!checks) groups.set(found.reason, (checks = new Map()));
-    if (!checks.has(found.ruleId)) checks.set(found.ruleId, found.message);
+    let wordings = checks.get(found.ruleId);
+    if (!wordings) checks.set(found.ruleId, (wordings = new Map()));
+    addWording(wordings, found, [], 1);
   }
   return [...groups]
     .map(([reason, checks]) => ({
       reason,
       ...notMeasuredReason(reason),
-      checks: [...checks].map(([ruleId, message]) => ({ ruleId, message })).sort((a, b) => a.ruleId.localeCompare(b.ruleId)),
+      checks: [...checks].map(([ruleId, wordings]) => ({ ruleId, message: mostCommonFirst(wordings)[0].message })).sort((a, b) => a.ruleId.localeCompare(b.ruleId)),
     }))
     .sort((a, b) => b.checks.length - a.checks.length || a.label.localeCompare(b.label));
 }

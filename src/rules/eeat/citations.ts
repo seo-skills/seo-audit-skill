@@ -1,4 +1,5 @@
 import type { Element } from 'domhandler';
+import { SHARES } from '../share-links.js';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, notMeasured } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
@@ -16,6 +17,7 @@ const AUTHORITATIVE_DOMAINS = {
     /\.gov$/i,
     /\.gov\.[a-z]{2}$/i, // e.g., .gov.uk
     /\.mil$/i,
+    /(?:^|\.)ico\.org\.uk$/i, // The data protection authority of the United Kingdom
   ],
   education: [
     /\.edu$/i,
@@ -46,6 +48,9 @@ const AUTHORITATIVE_DOMAINS = {
     /researchgate\.net/i,
     /arxiv\.org/i,
     /doi\.org/i,
+    // Institutes that publish their own studies and figures
+    /(?:^|\.)(?:nngroup|baymard|statista)\.com$/i,
+    /(?:^|\.)pewresearch\.org$/i,
     // Peer-reviewed journals of medicine
     /(?:^|\.)(?:jamanetwork|nejm|bmj|thelancet)\.(?:com|org)$/i,
   ],
@@ -83,24 +88,6 @@ const CITATION_SELECTORS = [
  * Quality content often cites authoritative sources to back up claims.
  * This is especially important for YMYL content.
  */
-/**
- * A button that posts the page to a network, hands it to a chat assistant as a
- * question, or adds the site to the reader's preferred sources leads to no source
- */
-const SHARES = new RegExp(
-  [
-    /\/sharer|\/intent\/|\/share(?:article|-?offsite)?(?:[/?]|$)|\/submit\?|\/pin\/create|whatsapp\.com\/send|\/share\/url/.source,
-    // A number is the company's own line, under a floating button
-    /\/\/wa\.me\/(?:\?(?:.*&)?text=|\+?\d+(?:[/?]|$))|\/\/share\.flipboard\.com\//.source,
-    /\/\/(?:www\.)?google\.com\/preferences\/source/.source,
-    // The question asked of an assistant; `udm=50` is the search engine's own
-    /\/\/(?:chat\.openai\.com|(?:www\.)?(?:chatgpt\.com|perplexity\.ai|claude\.ai|grok\.com))\/[^?]*\?(?:.*&)?q=/.source,
-    /\/\/(?:x|twitter)\.com\/i\/grok\?/.source,
-    /\/\/(?:www\.)?google\.com\/search\?(?:.*&)?udm=50(?:&|$)/.source,
-  ].join('|'),
-  'i'
-);
-
 /**
  * The registrable part of a hostname, approximately: the last two labels, or
  * three under a country second level such as co.uk. Enough to tell a

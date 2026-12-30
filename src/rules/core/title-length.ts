@@ -1,4 +1,5 @@
 import type { AuditContext } from '../../types.js';
+import { declaredLanguage } from '../content/utils/text-extractor.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
 import { visibleText } from '../a11y/visible-text.js';
@@ -26,6 +27,10 @@ const WORDS = new Intl.Segmenter(undefined, { granularity: 'word' });
 /** One hiragana character on its own: a Japanese particle such as の or は */
 const LONE_HIRAGANA = /^\p{Script=Hiragana}$/u;
 
+/** Languages that write "privacy policy" as one word ("Datenschutzbestimmungen"), and the letters from which a word counts as two */
+const COMPOUNDING = /^(?:de|nl|sv|da|nb|nn|no|fi|is|hu)(?:-|$)/;
+const COMPOUND = 16;
+
 /**
  * Count a title's words, approximately. The segmenter's words are letters
  * and digits, so symbols are not counted ("C++" is the word C) and a hyphen
@@ -35,12 +40,12 @@ const LONE_HIRAGANA = /^\p{Script=Hiragana}$/u;
  * particle such as から still counts. Good enough to tell a one- or two-word
  * title from a descriptive one, which is all this advisory rule asks.
  */
-function countTitleWords(title: string): number {
+function countTitleWords(title: string, compounds: boolean): number {
   let words = 0;
   // Unicode word breaking keeps letters joined by a colon together
   // ("Wikipedia:Contents"); in a title a colon separates words
   for (const segment of WORDS.segment(title.replace(/[:\uFF1A]/g, ' '))) {
-    if (segment.isWordLike && !LONE_HIRAGANA.test(segment.segment)) words++;
+    if (segment.isWordLike && !LONE_HIRAGANA.test(segment.segment)) words += compounds && segment.segment.length >= COMPOUND ? 2 : 1;
   }
   return words;
 }
@@ -74,7 +79,7 @@ export const titleLengthRule = defineRule({
     }
 
     const length = titleText.length;
-    const words = countTitleWords(titleText);
+    const words = countTitleWords(titleText, COMPOUNDING.test(declaredLanguage($) ?? ''));
     const details = { length, words, maxGenericWords: MAX_GENERIC_WORDS, title: titleText };
 
     if (words <= MAX_GENERIC_WORDS) {

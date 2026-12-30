@@ -49,7 +49,7 @@ describe('a sitemap of http:// addresses on an https site', () => {
     expect((await run('crawl-indexable-not-in-sitemap', '/a')).status).toBe('pass');
     expect((await run('crawl-indexable-not-in-sitemap', '/b')).status).toBe('warn');
     const orphans = await run('crawl-sitemap-orphan-urls', '/');
-    expect(orphans.message).toBe('1 sitemap URL (33.3%) is not linked from any page that links from the start page lead to');
+    expect(orphans.message).toBe('1 sitemap URL (33.3%) is not linked from any page the start page leads to, by links or by hreflang');
     expect(orphans.details?.orphanUrls).toEqual(['http://example.com/lost']);
   });
 
@@ -128,7 +128,7 @@ describe('a sitemap on the other form of the host', () => {
     expect((await run('crawl-indexable-not-in-sitemap', '/a')).status).toBe('pass');
     expect((await run('crawl-indexable-not-in-sitemap', '/b')).status).toBe('warn');
     const orphans = await run('crawl-sitemap-orphan-urls', '/');
-    expect(orphans.message).toBe('1 sitemap URL (33.3%) is not linked from any page that links from the start page lead to');
+    expect(orphans.message).toBe('1 sitemap URL (33.3%) is not linked from any page the start page leads to, by links or by hreflang');
     expect(orphans.details?.orphanUrls).toEqual(['https://example.com/lost']);
     expect(crawledKeyOf(graph, 'http://example.com/a')).toBe(`${WWW}/a`);
     expect((await run('crawl-sitemap-non-200', '/')).message).toBe(

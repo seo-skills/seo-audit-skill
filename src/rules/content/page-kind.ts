@@ -367,6 +367,9 @@ function proseBeside($: CheerioAPI, cards: ReadonlySet<Element>): number {
     .reduce((total, text) => total + text.split(' ').length, 0);
 }
 
+/** Sections that explain a product to those who use it: nobody asks who wrote them */
+const HELP_SECTION = /^(?:help|support|help-?cent(?:er|re)|knowledge-?base|yardim|destek|hilfe|ayuda|aide)$/i;
+
 /** Sections that hold articles beside courses, tools and downloads */
 const GUIDE_SECTION = /^(?:guides?|learn|resources|insights)$/i;
 
@@ -426,6 +429,8 @@ function hasTheMakeOfAnArticle($: CheerioAPI, url: string): boolean {
   const section = segments.findIndex((segment) => GUIDE_SECTION.test(segment));
   // The guide of a software project is its documentation, whatever the section is called
   if (section !== -1 && section < segments.length - 1) return runningWords($) >= 150 && $(EDIT_LINK).length === 0;
+
+  if ([segments, ...translated].some((parts) => parts.slice(0, -1).some((segment) => HELP_SECTION.test(segment)))) return false;
 
   // A post's address says what it is about; one or two words name a section
   if (topTypes($).has('WebPage') || statesOwnList($, url)) return false;

@@ -18,6 +18,7 @@ import type {
   RedirectChainEntry,
 } from '../types.js';
 import { netFetch, readBodyCapped, MAX_PAGE_BYTES } from '../net/fetch.js';
+import type { AnswerWatch } from '../net/hop-watcher.js';
 import { isInSiteFrame, pageAnchors } from './page-anchors.js';
 import { imageAttribute, imageSource, inTemplate, pageImgs, srcsetUrls } from './image-source.js';
 import { loadedFiles } from './image-candidates.js';
@@ -38,6 +39,8 @@ export interface FetchResult {
   $: CheerioAPI;
   /** The encoding the body was read in */
   encoding?: PageEncoding;
+  /** Bytes of the body as they arrived, compressed when the server compressed it; absent when no request was made for it */
+  receivedBytes?: number;
   /** HTTP response headers */
   headers: Record<string, string>;
   /** HTTP status code */
@@ -202,6 +205,17 @@ export function failedUrlOf(error: unknown): string | undefined {
   return error instanceof Error ? failedUrls.get(error) : undefined;
 }
 
+/** The size of a body as it arrives */
+interface ReceivedBody {
+  bytes: number;
+}
+
+/** Counts the last answer's body alone: a redirect on the way, or a request sent again, starts it over */
+const countInto = (received: ReceivedBody): AnswerWatch => ({
+  onAnswer: () => (received.bytes = 0),
+  onBody: (bytes) => (received.bytes += bytes),
+});
+
 /**
  * Walk a redirect chain by hand, returning the first non-redirect response.
  *
@@ -214,18 +228,19 @@ export function failedUrlOf(error: unknown): string | undefined {
 async function fetchFollowingRedirects(
   url: string,
   signal: AbortSignal
-): Promise<{ response: Response; chain: RedirectChainEntry[]; failure?: RedirectFailure }> {
+): Promise<{ response: Response; received: ReceivedBody; chain: RedirectChainEntry[]; failure?: RedirectFailure }> {
   const chain: RedirectChainEntry[] = [];
   const seen = new Map<string, number>();
   let currentUrl = url;
 
   for (let hop = 0; ; hop++) {
+    const received: ReceivedBody = { bytes: 0 };
     const response = await netFetch(currentUrl, {
       method: 'GET',
       signal,
       headers: pageRequestHeaders(),
       redirect: 'manual',
-    }).catch((error: unknown) => {
+    }, countInto(received)).catch((error: unknown) => {
       if (error instanceof Error) failedUrls.set(error, currentUrl);
       throw error;
     });
@@ -236,7 +251,7 @@ async function fetchFollowingRedirects(
       response.status >= 300 && response.status < 400
         ? response.headers.get('location')
         : null;
-    if (!location) return { response, chain };
+    if (!location) return { response, received, chain };
 
     const nextUrl = new URL(location, currentUrl).href;
     seen.set(currentUrl, response.status);
@@ -250,7 +265,7 @@ async function fetchFollowingRedirects(
       const cycle = [...chain.map((entry) => entry.url), ...(kind === 'loop' ? [] : [nextUrl])]
         .slice(0, MAX_TRACKED_REDIRECTS + 1)
         .map(stripUserinfo);
-      return { response, chain, failure: { kind, cycle } };
+      return { response, received, chain, failure: { kind, cycle } };
     }
     await response.body?.cancel().catch(() => {});
     currentUrl = nextUrl;
@@ -285,11 +300,13 @@ async function fetchPageOnce(url: string, timeout: number, options: FetchPageOpt
 
   try {
     let response: Response;
+    let received: ReceivedBody = { bytes: 0 };
     let redirectChain: RedirectChainEntry[] | undefined;
 
     if (options.trackRedirects) {
       const tracked = await fetchFollowingRedirects(url, request.signal);
       response = tracked.response;
+      received = tracked.received;
       redirectChain = tracked.chain;
       if (tracked.failure) {
         if (!options.keepRedirectFailure) throw redirectFailureError(url, tracked.failure);
@@ -309,7 +326,7 @@ async function fetchPageOnce(url: string, timeout: number, options: FetchPageOpt
         signal: request.signal,
         headers: pageRequestHeaders(),
         redirect: 'follow',
-      });
+      }, countInto(received));
     }
 
     const responseTime = performance.now() - startTime;
@@ -327,6 +344,7 @@ async function fetchPageOnce(url: string, timeout: number, options: FetchPageOpt
       html,
       $,
       encoding,
+      ...(received.bytes > 0 && { receivedBytes: received.bytes }),
       headers,
       statusCode: response.status,
       responseTime: replayedResponseTime(url, Math.round(responseTime)),
@@ -493,6 +511,12 @@ function extractLinks($: CheerioAPI, baseUrl: string, internalHosts: { has(host:
 
     // Skip mailto:, tel:, and data: URLs (handled separately)
     if (/^\s*(?:mailto:|tel:|data:)/i.test(href)) {
+      continue;
+    }
+
+    // A quote was never closed, and the address runs on into the tags after it
+    if (/<\/?[a-z][^>]*>/i.test(href)) {
+      invalidLinks.push({ href: href.replace(/\s+/g, ' ').slice(0, 200), reason: 'malformed', text });
       continue;
     }
 
@@ -916,7 +940,7 @@ export function createAuditContext(
   cwv: CoreWebVitals = {},
   options: AuditContextOptions = {}
 ): AuditContext {
-  const { html, $, headers, statusCode, responseTime, cookies, redirectChain, encoding } = fetchResult;
+  const { html, $, headers, statusCode, responseTime, cookies, redirectChain, encoding, receivedBytes } = fetchResult;
   // Relative references resolve where the page was served from, after
   // redirects and any <base href>, as a browser resolves them
   const finalUrl = fetchResult.finalUrl ?? redirectChain?.at(-1)?.url ?? url;
@@ -962,6 +986,7 @@ export function createAuditContext(
     inlineSvgs: extractInlineSvgs($),
     pictureElements: extractPictureElements($),
     ...(encoding && { encoding }),
+    ...(receivedBytes !== undefined && { receivedBytes }),
     // Passed through as-is: undefined means unknown, [] means none were set.
     ...(cookies !== undefined && { cookies }),
     // Only present when the caller asked fetchPage to track redirects; the

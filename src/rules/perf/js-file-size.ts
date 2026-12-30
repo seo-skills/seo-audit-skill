@@ -96,12 +96,12 @@ export const jsFileSizeRule = defineRule({
     };
 
     const total = `Total inline JavaScript is ${formatBytes(totalBytes)} across ${counted(inlineScriptCount, 'script')} (recommended: <${formatBytes(THRESHOLDS.good)})`;
-    const ofData = `${formatBytes(pageDataBytes)} of it is page data the framework sends for the browser, which no file can hold`;
+    const ofData = `${formatBytes(pageDataBytes)} of it is page data the framework sends for the browser, which no file can hold; it often repeats the markup the server drew`;
     // What is left without that data decides whether moving scripts out is advice at all
     const codeIsLarge = totalBytes - pageDataBytes > THRESHOLDS.good;
     const advice = (toMove: string): string => {
       if (pageDataBytes === 0) return toMove;
-      return codeIsLarge ? `${toMove}; ${ofData}` : `${ofData}: pass less data to client components or from loaders`;
+      return codeIsLarge ? `${toMove}; ${ofData}` : `${ofData}. Pass less data to client components or from loaders, and draw less on the page`;
     };
 
     if (totalBytes > THRESHOLDS.warning) {

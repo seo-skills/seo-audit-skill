@@ -1,5 +1,10 @@
 import type { AuditContext, RuleResult } from '../../types.js';
+import { oncePerCrawl, pageOutcome } from '../../site/groups.js';
+import { counted } from '../count.js';
 import { MAX_UNREAD_SHARE, unreadPages } from '../crawl/unread-pages.js';
+
+/** Pages the crawl asked for and got no answer to judge from */
+const unfetchedPages = oncePerCrawl((site): string[] => [...(site.pages ?? [])].filter(([, info]) => pageOutcome(info) === 'unknown').map(([url]) => url));
 
 /**
  * A finding of the kind "no other page links here in a better way", as far as
@@ -15,7 +20,16 @@ export function asFarAsRead(context: AuditContext, finding: RuleResult): RuleRes
   const { site } = context;
   if (!site) return finding;
   const unread = unreadPages(context, site);
-  if (unread <= site.pageCount * MAX_UNREAD_SHARE) return finding;
+  if (unread <= site.pageCount * MAX_UNREAD_SHARE) {
+    // A page that timed out may hold the link: said, though one page of many is no reason to doubt the rest
+    const failed = unfetchedPages(site);
+    if (failed.length === 0) return finding;
+    return {
+      ...finding,
+      message: `${finding.message}; ${counted(failed.length, 'page', 'pages')} could not be fetched and may link here too`,
+      details: { ...finding.details, unfetchedPages: failed.slice(0, 5) },
+    };
+  }
   return {
     ...finding,
     message: `${finding.message}, as far as the ${site.pageCount} pages read show; ${unread} linked ${unread === 1 ? 'page was' : 'pages were'} not read and may say otherwise, so this does not count against the score`,

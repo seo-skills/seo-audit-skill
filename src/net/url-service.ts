@@ -802,11 +802,13 @@ export class UrlService implements UrlRequester {
       const response = await netFetch(
         url,
         { method, headers, redirect: follows ? 'follow' : 'manual', signal: timer.signal },
-        (status, answered) => {
-          learn?.(status, answered);
-          const target = answered.get('location');
-          if (waitingFor === url && follows && REDIRECTS.has(status) && target !== null) redirectStatus ??= status;
-          waitingFor = follows && REDIRECTS.has(status) && target !== null && URL.canParse(target, waitingFor) ? new URL(target, waitingFor).href : undefined;
+        {
+          onAnswer: (status, answered) => {
+            learn?.(status, answered);
+            const target = answered.get('location');
+            if (waitingFor === url && follows && REDIRECTS.has(status) && target !== null) redirectStatus ??= status;
+            waitingFor = follows && REDIRECTS.has(status) && target !== null && URL.canParse(target, waitingFor) ? new URL(target, waitingFor).href : undefined;
+          },
         }
       );
       const responseMs = Math.round(performance.now() - sent);

@@ -149,7 +149,7 @@ export const lazyAboveFoldRule = defineRule({
     if (hero) {
       return warn(
         'perf-lazy-above-fold',
-        `The image ${hero.src} ${hero.where} and has loading="lazy", so the browser waits for layout before fetching it`,
+        `The image ${hero.src} ${hero.where} and has loading="lazy", so the browser waits for layout before fetching it, a delay visitors see where it is on their first screen`,
         { ...details, lazyHero: hero.src }
       );
     }

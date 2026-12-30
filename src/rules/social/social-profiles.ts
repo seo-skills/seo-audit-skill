@@ -51,6 +51,9 @@ function withoutNoise(href: string): string {
 /** A class or id that names the person who wrote the page, as a word of its own */
 const AUTHOR_WORD = /(?:^|[-_\s])(?:author|byline|bio|contributor)s?(?:$|[-_\s])/i;
 
+/** The page of one author: `/author/jane-doe` */
+const AUTHOR_PAGE = /\/(?:authors?|contributors?|yazar(?:lar)?)\/[^/]+\/?$/i;
+
 /** Whether a link stands in an author's bio: it is that person's account, not the site's */
 function isAuthorLink($: CheerioAPI, link: Cheerio<Element>): boolean {
   // The page's own header and footer are the site's, whoever it is named after
@@ -138,6 +141,18 @@ export const socialProfilesRule = defineRule({
 
     const detectedProfiles: { platform: string; url: string }[] = [];
     const platforms = new Set<string>();
+    let site: string | undefined;
+    let onAuthorPage = false;
+    try {
+      const { hostname, pathname } = new URL(finalUrlOf(context));
+      site = siteName(hostname);
+      onAuthorPage = AUTHOR_PAGE.test(pathname);
+    } catch {
+      // No hostname to compare with
+    }
+    // The content of an author's page is about that person, but for an account named after the site
+    const isAuthors = (link: Cheerio<Element>): boolean =>
+      isAuthorLink($, link) || (onAuthorPage && link.closest('main, article').length > 0 && !isOwnAccount($, link, site));
 
     // Check links in header/footer (common locations for social links)
     const socialLinkContainers = [
@@ -164,7 +179,7 @@ export const socialProfilesRule = defineRule({
     for (const container of socialLinkContainers) {
       try {
         $(`${container} a[href]`).each((_, el) => {
-          if (isAuthorLink($, $(el) as Cheerio<Element>)) return;
+          if (isAuthors($(el) as Cheerio<Element>)) return;
           const href = $(el).attr('href') || '';
           const { isProfile, platform } = isProfileLink(href);
           if (isProfile && platform && !platforms.has(platform)) {
@@ -178,18 +193,12 @@ export const socialProfilesRule = defineRule({
     }
 
     // Links elsewhere that are the site's own all the same
-    let site: string | undefined;
-    try {
-      site = siteName(new URL(finalUrlOf(context)).hostname);
-    } catch {
-      // No hostname to compare with
-    }
     $('a[href]').each((_, el) => {
       const link = $(el) as Cheerio<Element>;
       const href = link.attr('href') || '';
       const { isProfile, platform } = isProfileLink(href);
       if (!isProfile || !platform || platforms.has(platform)) return;
-      if (isAuthorLink($, link) || !isOwnAccount($, link, site)) return;
+      if (isAuthors(link) || !isOwnAccount($, link, site)) return;
       platforms.add(platform);
       detectedProfiles.push({ platform, url: href });
     });
@@ -197,7 +206,7 @@ export const socialProfilesRule = defineRule({
     // Also check all links as fallback
     if (detectedProfiles.length === 0) {
       $('a[href]').each((_, el) => {
-        if (isAuthorLink($, $(el) as Cheerio<Element>)) return;
+        if (isAuthors($(el) as Cheerio<Element>)) return;
         const href = $(el).attr('href') || '';
         const { isProfile, platform } = isProfileLink(href);
         if (isProfile && platform && !platforms.has(platform)) {

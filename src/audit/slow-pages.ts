@@ -27,7 +27,7 @@ function cameOutSlow({ statusCode, responseTime, cwv }: AuditContext): boolean {
   if (statusCode < 200 || statusCode > 299) return false;
   if (responseTime >= SLOW_RESPONSE_MS) return true;
   // The run's own request already disagrees with a render that was slow alone
-  return cwv?.ttfb === undefined ? responseTime > TTFB_POOR_MS : cwv.ttfb > TTFB_POOR_MS && responseTime > TTFB_GOOD_MS;
+  return cwv?.ttfb === undefined ? responseTime > TTFB_GOOD_MS : cwv.ttfb > TTFB_POOR_MS && responseTime > TTFB_GOOD_MS;
 }
 
 /**
@@ -44,7 +44,8 @@ export async function timeSlowPagesAgain(
 ): Promise<void> {
   // A replayed run has each page's recorded time, and no second one
   if (!urls || currentReplay() || !READERS.some((id) => rules.willRun(id))) return;
-  const slow = pages.filter(cameOutSlow).slice(0, MAX_PAGES);
+  // The poorest first, for what the limits leave no time to ask
+  const slow = pages.filter(cameOutSlow).sort((a, b) => Number(b.responseTime > TTFB_POOR_MS) - Number(a.responseTime > TTFB_POOR_MS)).slice(0, MAX_PAGES);
   if (slow.length === 0) return;
   const budget = new AbortController();
   const timer = setTimeout(() => budget.abort(), BUDGET_MS);
@@ -62,7 +63,7 @@ export async function timeSlowPagesAgain(
       } else {
         context.responseTimeAgain = answer.responseMs;
       }
-      const fast = context.responseTimeAgain !== undefined && context.responseTimeAgain <= TTFB_POOR_MS;
+      const fast = context.responseTimeAgain !== undefined && context.responseTimeAgain <= (context.responseTime > TTFB_POOR_MS ? TTFB_POOR_MS : TTFB_GOOD_MS);
       slowInARow = fast ? 0 : slowInARow + 1;
       if (slowInARow >= SLOW_IN_A_ROW) return;
     }

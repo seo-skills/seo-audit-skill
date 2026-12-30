@@ -38,6 +38,8 @@ export const nonHttpProtocolRule = defineRule({
       const protocol = match[1].toLowerCase();
       if (protocol === 'javascript') javascript++;
       if (ALLOWED_SCHEMES.has(protocol)) return;
+      // The browser itself saves such a file: a table's "Export CSV"
+      if ((protocol === 'data' || protocol === 'blob') && node.attr('download') !== undefined) return;
       // `ttps://` is https misspelt, which links-invalid names: no program opens it
       if (mistypedHttpScheme(href) !== null) {
         misspelt++;

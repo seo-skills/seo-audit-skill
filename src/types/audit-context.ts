@@ -74,6 +74,8 @@ export interface AuditContext {
   pictureElements: PictureElementInfo[];
   /** The encoding the page was read in; absent for a stored page, which is kept as text */
   encoding?: PageEncoding;
+  /** Bytes of the page's body as they arrived, compressed when the server compressed it; absent for a stored or replayed page */
+  receivedBytes?: number;
   /**
    * Cookies set by the server on this response.
    *

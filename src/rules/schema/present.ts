@@ -1,7 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { staysOutOfSearch } from '../../pages/indexability.js';
+import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 
 /**
  * Whether an RDFa type is one of schema.org's. A content management system
@@ -44,6 +45,9 @@ export const structuredDataPresentRule = defineRule({
     const hasRdfa = rdfaElements.length > 0;
 
     if (!hasJsonLd && !hasMicrodata && !hasRdfa) {
+      if (staysOutOfSearch(context)) {
+        return notMeasured('schema-present', 'No structured data, and the page is noindex, so no search result could show any', { jsonLdCount: 0, microdataCount: 0, rdfaCount: 0 }, 'not-applicable');
+      }
       return fail(
         'schema-present',
         'No structured data found on the page (JSON-LD, microdata, or RDFa)',

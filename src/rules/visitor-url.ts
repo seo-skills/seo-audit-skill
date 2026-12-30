@@ -68,3 +68,20 @@ export function isActionUrl(url: string): boolean {
     return false;
   }
 }
+
+/** One path segment that names a page made for its form: contact, or asking for a demo */
+export const CONTACT_OR_DEMO = /^(?:contact(?:-us)?|contacto|contato|contatti|kontakt|iletisim|bize-ulasin)(?:-|$)|(?:^|-)demo(?:-|$)/i;
+
+/** Whether a URL ends on a contact or demo page, which is as long as its form needs */
+export function isContactOrDemoUrl(url: string): boolean {
+  return CONTACT_OR_DEMO.test(segmentsOf(url).at(-1) ?? '');
+}
+
+/** One path segment that is the name of a legal page, whole: `/blog/privacy-in-schools` is an article */
+const LEGAL =
+  /^(?:(?:website-)?terms(?:-(?:of-(?:use|services?)|and-conditions|conditions))?|privacy(?:-(?:policy|notice|statement))?|cookies?(?:-(?:policy|notice|settings))?|gdpr|legal(?:-notice)?|imprint|impressum|datenschutz|kvkk|gizlilik(?:-politikasi)?)(?:\.\w{2,5})?$/i;
+
+/** Whether a URL ends on a legal page: terms, privacy, cookies, an imprint */
+export function isLegalUrl(url: string): boolean {
+  return LEGAL.test(segmentsOf(url).at(-1) ?? '');
+}

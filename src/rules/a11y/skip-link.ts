@@ -16,6 +16,7 @@ const SKIP_WORDS = [
   /jump\s*to\s*content/,
   /jump\s*to\s*main/,
   /go\s*to\s*(main)?\s*content/,
+  /^skip\s+to\s+the\s+(?!(?:\w+\s+)?(?:footer|search|menu|nav\w*)\b)[\w-]+(?:\s+[\w-]+)?$/, // "Skip to the handbook"
   /icerige\s+(gec|atla|git)/, // Turkish
   /(zum|zu\s+den)\s+(haupt)?inhalt/, // German
   /(aller|passer|acceder)\s+(directement\s+)?au\s+contenu/, // French

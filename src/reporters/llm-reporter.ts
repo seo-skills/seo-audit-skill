@@ -143,6 +143,9 @@ interface IssueData {
   ofFirstPage?: boolean;
   /** What the rule said on the other pages, when it names something else there */
   others?: Wording[];
+  /** The numbers are the first page's */
+  numbersVary?: boolean;
+  copies?: number;
 }
 
 /**
@@ -337,6 +340,8 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
     split: f.split,
     ofFirstPage: f.ofFirstPage,
     others: f.others,
+    numbersVary: f.numbersVary,
+    copies: f.copies,
     measuredPages: f.measuredPages,
   }));
 
@@ -355,7 +360,7 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
     for (const [i, issue] of issues.entries()) {
       const scope =
         issue.pageCount > 0 && issue.measuredPages > 1
-          ? ` pages="${issue.pageCount}" of="${issue.measuredPages}"${issue.split ? ` failed="${issue.split.failed}" warned="${issue.split.warned}"` : ''}`
+          ? ` pages="${issue.pageCount}" of="${issue.measuredPages}"${issue.split ? ` failed="${issue.split.failed}" warned="${issue.split.warned}"` : ''}${issue.copies ? ` canonical-elsewhere="${issue.copies}"` : ''}`
           : '';
       const everywhere = siteWideKind({ ruleId: issue.rule, affectedPages: issue.pageCount, measuredPages: issue.measuredPages });
       lines.push(
@@ -367,7 +372,7 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
           `${t3}<on>${issue.pages.slice(0, 5).map(escapeXml).join(' ')}</on>${nl}`
         );
       }
-      lines.push(`${t3}<msg${issue.ofFirstPage ? ' of="first page"' : issue.others ? ` of="${issue.pageCount - issue.others.reduce((sum, wording) => sum + wording.pageCount, 0)} of the pages"` : ''}>${wrapUntrusted(oneLine(issue.msg), nonce)}</msg>${nl}`);
+      lines.push(`${t3}<msg${issue.ofFirstPage ? ' of="first page"' : issue.others ? ` of="${issue.pageCount - issue.others.reduce((sum, wording) => sum + wording.pageCount, 0)} of the pages"` : ''}${issue.numbersVary ? ' numbers="first page"' : ''}>${wrapUntrusted(oneLine(issue.msg), nonce)}</msg>${nl}`);
 
       const finding = { ruleId: issue.rule, status: issue.severity === 'critical' ? ('fail' as const) : ('warn' as const), details: issue.details };
       const fix = imageAdvice(finding) ?? getFixSuggestion(issue.rule);

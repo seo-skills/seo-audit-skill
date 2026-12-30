@@ -317,7 +317,7 @@ export const stopWordsRule = defineRule({
     // High ratio of stop words
     return warn(
       'url-stop-words',
-      `URL contains ${analysis.stopWords.length} stop words (${analysis.stopWords.join(', ')}): ${Math.round(analysis.stopWordRatio * 100)}% of slug`,
+      `URL contains ${analysis.stopWords.length} stop words (${analysis.stopWords.join(', ')}): ${Math.round(analysis.stopWordRatio * 100)}% of the words in its path`,
       details
     );
   },

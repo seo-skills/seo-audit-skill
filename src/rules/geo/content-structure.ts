@@ -152,7 +152,7 @@ export const contentStructureRule = defineRule({
     if (signalCount === 3) {
       return warn(
         'geo-content-structure',
-        `Good content structure (${signalCount}/4 signals). Missing: ${missingSignals.join('; ')}`,
+        `Partial content structure (${signalCount}/4 signals). Missing: ${missingSignals.join('; ')}`,
         details
       );
     }

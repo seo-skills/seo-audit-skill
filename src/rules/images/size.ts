@@ -4,6 +4,8 @@ import { HEAVY_BYTES, pageImageTargets, pageImages } from '../../site/image-chec
 import { imageCheckFor } from './broken.js';
 import { agree, counted } from '../count.js';
 
+const MODERN = /\.(?:webp|avif)(?:$|[?#])/i;
+
 /**
  * Rule: Check image file sizes aren't excessive
  *
@@ -64,7 +66,9 @@ export const sizeRule = defineRule({
           ...details,
           oversizedCount: oversized.length,
           images: oversized.slice(0, 10).map(({ src, bytes }) => ({ src, sizeKB: Math.round(bytes / 1024), ...(page.imageOf.has(src) && { loadedFor: page.imageOf.get(src) }) })),
-          suggestion: 'Compress or resize large images, or serve them as WebP or AVIF',
+          suggestion: oversized.every(({ src }) => MODERN.test(src))
+            ? 'They are WebP or AVIF already: resize them to the width they are drawn at, compress them more, and make a long animation a video'
+            : 'Compress or resize large images, or serve them as WebP or AVIF',
         }
       );
     }

@@ -6,6 +6,7 @@ import type { Element } from 'domhandler';
 import { isBotProtection } from '../../pages/bot-protection.js';
 import { NOT_THE_SITE, leadsToAnotherSite, linksNeedRender, namedWith, REPLIES } from './page-elements.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isVisitorUrl } from '../visitor-url.js';
 import { isDocumentationUrl } from '../content/page-kind.js';
 import { linkName } from '../a11y/visible-text.js';
 import { foldHref } from './fold-accents.js';
@@ -267,6 +268,10 @@ export const contactPageRule = defineRule({
           recommendation: 'Make the contact entry a link (<a href>) to your contact page',
         },
       };
+    }
+
+    if (isVisitorUrl(finalUrlOf(context))) {
+      return notMeasured('eeat-contact-page', "Not judged: a visitor's own page, such as a sign-in or a basket, is kept to its form", { hasContactPage: false, contactMethods: foundMethods }, 'not-applicable');
     }
 
     if (methodCount === 1) {

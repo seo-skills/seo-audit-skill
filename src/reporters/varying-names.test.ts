@@ -51,7 +51,7 @@ const SAME: Array<[ruleId: string, one: string, other: string, written: string]>
   ['technical-trailing-slash', '1 path linked both with and without a trailing slash: /blog', '2 paths linked both with and without a trailing slash: /a, /b', 'without a trailing slash: '],
   ['url-internal-search', 'URL may be an internal search page (param: search=shoes)', 'URL may be an internal search page (param: search=hats)', '(param: ${param}=${value})'],
   ['url-non-ascii', 'URL path contains 1 non-ASCII character: ı', 'URL path contains 3 non-ASCII characters: ü, ş', "'non-ASCII character')}: "],
-  ['url-stop-words', 'URL contains 3 stop words (how, to, a): 50% of slug', 'URL contains 4 stop words (is, it, the, of): 60% of slug', ' stop words ('],
+  ['url-stop-words', 'URL contains 3 stop words (how, to, a): 50% of the words in its path', 'URL contains 4 stop words (is, it, the, of): 60% of the words in its path', ' stop words ('],
   ['url-uppercase', 'URL path contains 1 uppercase character: L', 'URL path contains 2 uppercase characters: R, T', "'uppercase character')}: "],
   // Addresses alone, which no rule needs an entry for
   ['links-external-redirect', '1 external link redirects; first, https://example.com/a goes to https://example.com/a/', '4 external links redirect; first, https://example.org/ goes to https://example.org/home', ''],

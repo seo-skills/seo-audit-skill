@@ -48,6 +48,13 @@ describe('geo-markdown-page in a crawl', () => {
     expect(await run(site([...paths].reverse(), { '/': 0, '/deep': 4 }), paths, 2)).toEqual(['pass', 'not-measured', 'warn', 'warn', 'not-measured']);
   });
 
+  it('does not count a linked file among the pages it asks: no rule runs on one', async () => {
+    serve();
+    const graph = site(['/a.pdf', '/b', '/c', '/d'], { '/d': 2 });
+    graph.pages!.get('https://site.test/a.pdf')!.notHtml = true;
+    expect(await run(graph, ['/b', '/c', '/d'], 2)).toEqual(['warn', 'warn', 'not-measured']);
+  });
+
   it('asks every page of a crawl within the limit', async () => {
     serve();
     expect(await run(site(['/', '/a', '/b']), ['/', '/a', '/b'], 2)).toEqual(['pass', 'warn', 'warn']);

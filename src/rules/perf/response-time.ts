@@ -20,7 +20,7 @@ const THRESHOLDS = {
  * When a render measured TTFB, cwv-ttfb scores it and this rule is not
  * measured, so a slow server is counted once.
  *
- * A poor reading is taken once more when the crawl is over (`audit/slow-pages.ts`):
+ * A reading that is not good is taken once more when the crawl is over (`audit/slow-pages.ts`):
  * a page answered in good time then is not measured, with both numbers.
  */
 export const responseTimeRule = defineRule({
@@ -51,16 +51,18 @@ export const responseTimeRule = defineRule({
     };
     const sample = `${responseTime}ms, one sample from the network this audit ran on`;
 
+    // Asked for a slow page only: the others are judged while the crawl runs
+    const again = responseTime > THRESHOLDS.good ? context.responseTimeAgain : undefined;
+    if (again !== undefined) {
+      const both = `Time to first byte was ${responseTime}ms while the audit ran, and ${askedAgain(again)}`;
+      const readings = { ...details, responseTimeAgainMs: again };
+      if (again <= THRESHOLDS.good) return notMeasured(ID, `Not judged: ${both}`, readings, 'could-not-verify');
+      return Math.min(responseTime, again) <= THRESHOLDS.poor
+        ? warn(ID, `${both}: needs improvement, over ${THRESHOLDS.good}ms`, readings)
+        : fail(ID, `${both}: poor, over ${THRESHOLDS.poor}ms`, readings);
+    }
+
     if (responseTime > THRESHOLDS.poor) {
-      const again = context.responseTimeAgain;
-      if (again !== undefined) {
-        const both = `Time to first byte was ${responseTime}ms while the audit ran, and ${askedAgain(again)}`;
-        const readings = { ...details, responseTimeAgainMs: again };
-        if (again <= THRESHOLDS.good) return notMeasured(ID, `Not judged: ${both}`, readings, 'could-not-verify');
-        return again <= THRESHOLDS.poor
-          ? warn(ID, `${both}: needs improvement, over ${THRESHOLDS.good}ms`, readings)
-          : fail(ID, `${both}: poor, over ${THRESHOLDS.poor}ms`, readings);
-      }
       return fail(ID, `Time to first byte was ${sample}: poor, over ${THRESHOLDS.poor}ms`, details);
     }
 

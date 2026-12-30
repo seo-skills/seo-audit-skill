@@ -7,6 +7,13 @@ import { FOR_SCREEN_READERS, NOT_ON_PAGE, hiddenByClass, isInvisible, isOffPage,
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 
+/** Whether every layer of a `background-image` is a gradient; the colours inside one may be `var(--accent)` */
+function onlyGradients(image: string): boolean {
+  let depth = 0;
+  const layers = [...image.matchAll(/([\w-]*)\(|\)/g)].flatMap(([text, name]) => (text === ')' ? (depth--, []) : depth++ === 0 ? [name!] : []));
+  return layers.length > 0 && layers.every((name) => /gradient$/i.test(name));
+}
+
 /** The class WordPress gives a block with a background colour: `has-dark-background-color`. `has-background` alone names none */
 const WP_BACKGROUND = /(?:^|\s)has-[\w-]+-background-color(?:\s|$)/;
 
@@ -127,7 +134,7 @@ export const colorContrastRule = defineRule({
 
       // A gradient is drawn from colours, and `none` draws nothing
       const image = /background-image\s*:([^;]*(?:\([^)]*\)[^;]*)*)/i.exec(style)?.[1] ?? '';
-      const drawn = /^(?:none|initial|unset|revert|revert-layer)?$/i.test(image.replace(/!\s*important/i, '').trim()) || (/gradient\(/i.test(image) && !/(?:url|image-set|var|element|cross-fade|paint)\(/i.test(image));
+      const drawn = /^(?:none|initial|unset|revert|revert-layer)?$/i.test(image.replace(/!\s*important/i, '').trim()) || onlyGradients(image);
 
       if (text.length > 0 && !drawn && !style.includes('background-color') && !hasOwnFallback($, el as Element) && !WP_BACKGROUND.test($el.attr('class') ?? '') && !BOOTSTRAP_BACKGROUND.test($el.attr('class') ?? '')) {
         const tag = el.tagName?.toLowerCase() || 'element';
@@ -147,7 +154,7 @@ export const colorContrastRule = defineRule({
         'a11y-color-contrast',
         unknownBehind.length > 0
           ? `The page's stylesheets, not read here, set what is behind ${counted(unknownBehind.length, 'light gray text')}; the contrast needs a rendered check`
-          : 'The inline colours show no problem; contrast set in stylesheets needs a rendered check',
+          : 'No text is clearly too faint in the inline colours: from the source only a pair under 3:1 is reported, where small text needs 4.5:1. That, and contrast set in stylesheets, needs a rendered check',
         {
           inlineStylesRead: examined,
           ...(unknownBehind.length > 0 && { lightTextOnUnknownColour: { count: unknownBehind.length, texts: unknownBehind.slice(0, 5) } }),

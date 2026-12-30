@@ -83,6 +83,8 @@ export const altLengthRule = defineRule({
       );
     }
 
+    // The longest first: "over 250 chars" is about them
+    issues.sort((a, b) => b.length - a.length);
     const excessiveCount = issues.filter((i) => i.severity === 'excessive').length;
     const longCount = issues.filter((i) => i.severity === 'long').length;
 

@@ -2,6 +2,7 @@ import type { AuditContext, DiscoverySource, RuleResult } from '../../types.js';
 import { canonicalElsewhere, noPageHere, oncePerCrawl } from '../../site/groups.js';
 import { linkingPageCount, linksInFrom } from '../../site/redirect-aliases.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { linkingPages } from '../links/inbound.js';
 import { asFarAsRead } from '../links/partial-crawl.js';
 import { getOwnPageInfo } from './site-page-utils.js';
 
@@ -100,6 +101,15 @@ export const crawlIsolatedUrlRule = defineRule({
     }
 
     if (!sources.has('link')) {
+      // A link to an address that redirects here leads here too, as `links-weak-inbound` counts it
+      const through = [...linkingPages(site, url).keys()].filter((from) => !isolatedPropagated.has(from));
+      if (through.length > 0) {
+        return pass('crawl-isolated-url', 'URL is reachable through internal links to an address that redirects to it', {
+          discoverySources: [...sources],
+          inboundLinkerCount: through.length,
+          throughRedirects: true,
+        });
+      }
       const foundVia = REPORTABLE_SOURCES.filter((s) => sources.has(s)).map(
         (s) => SOURCE_LABELS[s]
       );
@@ -123,7 +133,7 @@ export const crawlIsolatedUrlRule = defineRule({
       // The link graph leaves out a page's links to itself; how the crawl found the URL counts them
       if (context.links.some((link) => link.isInternal && site.normalize(link.href) === url)) {
         const foundVia = REPORTABLE_SOURCES.filter((s) => sources.has(s)).map((s) => SOURCE_LABELS[s]);
-        return isolated(context, 'URL is isolated: the only page that links to it is the page itself', {
+        return isolated(context, 'URL is isolated: no other page links to it', {
           isolationKind: 'no-inbound-links',
           selfLinkOnly: true,
           discoverySources: [...sources],

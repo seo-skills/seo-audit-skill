@@ -1,4 +1,5 @@
 import type { AuditContext } from '../../types.js';
+import { headingText } from '../content/utils/heading-text.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { withStreamedParts } from '../../pages/streamed.js';
 import { headingLevel, hiddenByClass } from './visible-text.js';
@@ -48,7 +49,7 @@ export const headingOrderRule = defineRule({
       const level = headingLevel($, el);
       // Nor does a reader meet the heading of a closed dialog: `<div class="modal hidden">`
       if (level === null || hiddenByClass($, el)) return;
-      const text = $(el).text().trim().slice(0, 50);
+      const text = headingText($, el).slice(0, 50);
 
       headings.push({ level, text });
     });

@@ -37,7 +37,7 @@ export const cachePolicyRule = defineRule({
     const hasAnyCachingHeader = hasCacheControl || hasExpires || hasEtag || hasLastModified;
 
     const details: Record<string, unknown> = {
-      cacheControl: cacheControl || 'not set',
+      cacheControl: cacheControl || (context.headers['cache-control'] === undefined ? 'not set' : 'sent empty'),
       expires: expires || 'not set',
       etag: etag ? 'present' : 'not set',
       lastModified: lastModified || 'not set',
@@ -46,7 +46,9 @@ export const cachePolicyRule = defineRule({
     if (!hasAnyCachingHeader) {
       return warn(
         'perf-cache-policy',
-        'No caching headers found — browsers cannot cache this response efficiently',
+        context.headers['cache-control'] === undefined
+          ? 'No caching headers found — browsers cannot cache this response efficiently'
+          : 'Cache-Control was sent empty, with no other caching header — browsers cannot cache this response efficiently',
         details
       );
     }

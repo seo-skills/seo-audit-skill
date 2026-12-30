@@ -40,3 +40,18 @@ describe('content-title-pattern', () => {
     expect((await run([page('/x', 'Ürün', 'tr'), page('/y', `Çay - ${small}`, 'tr'), ...site])).message).toContain(`"${shown}"`);
   });
 });
+
+describe('a section that leaves the name out of its titles', () => {
+  const page = (path: string, title: string) => ({ url: `https://example.com${path}`, html: `<html lang="en"><head><title>${title}</title></head><body><p>Text</p></body></html>` });
+  const products = Array.from({ length: 12 }, (_, n) => page(`/product-${n}`, `Product ${n} | Example`));
+  const status = async (posts: ReturnType<typeof page>[]) => {
+    const { contexts } = await createTestSite([...products, ...posts]);
+    return (await titlePatternRule.run(contexts.get('https://example.com/blog/post-0')!)).status;
+  };
+  it('has a template of its own', async () => {
+    expect(await status(Array.from({ length: 5 }, (_, n) => page(`/blog/post-${n}`, `Post ${n}`)))).toBe('pass');
+  });
+  it('still names the one post that drops it', async () => {
+    expect(await status(Array.from({ length: 5 }, (_, n) => page(`/blog/post-${n}`, n === 0 ? 'Post 0' : `Post ${n} | Example`)))).toBe('warn');
+  });
+});

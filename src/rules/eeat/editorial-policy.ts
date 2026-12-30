@@ -3,7 +3,7 @@ import { isArticlePage, isListingUrl } from '../content/page-kind.js';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule } from '../define-rule.js';
 import { EDITORIAL_LINK_TEXT, everyLanguage } from '../local-phrases.js';
-import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
+import { bodyTextWithout } from '../content/utils/text-extractor.js';
 import { leadsToOwnSite } from './page-elements.js';
 
 /**
@@ -145,8 +145,8 @@ export const editorialPolicyRule = defineRule({
       }
     });
 
-    // Check for editorial signals in page content
-    const bodyText = visibleBodyText($);
+    // Check for editorial signals in page content; a prompt or an example shown as code is not the page's own word
+    const bodyText = bodyTextWithout($, 'script, style, noscript, pre, code');
 
     for (const [signalType, patterns] of Object.entries(EDITORIAL_SIGNALS)) {
       for (const pattern of patterns) {

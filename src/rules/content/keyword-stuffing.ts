@@ -249,6 +249,9 @@ export const keywordStuffingRule = defineRule({
       }
     }
 
+    // So are the other words of its title and headline: a page on "error correction codes" has three
+    const subject = new Set([topicTerm, ...contentWordsOf(tokenize(`${$('title').first().text()} ${$('h1').first().text()}`))]);
+
     const overusedWords: OverusedWord[] = [];
     const severelyOverusedWords: OverusedWord[] = [];
 
@@ -258,7 +261,7 @@ export const keywordStuffingRule = defineRule({
 
       const density = parseFloat(((count / contentWords.length) * 100).toFixed(2));
       const threshold =
-        word === topicTerm ? TOPIC_DENSITY_ALLOWANCE : WARN_DENSITY;
+        subject.has(word) ? TOPIC_DENSITY_ALLOWANCE : WARN_DENSITY;
 
       if (density >= SEVERE_DENSITY) {
         severelyOverusedWords.push({ word, count, density });
@@ -284,7 +287,7 @@ export const keywordStuffingRule = defineRule({
       overusedWords: overusedWords.slice(0, 10),
       severelyOverusedWords,
       note:
-        `"${topicTerm}" is treated as this page's primary topic and allowed up to ` +
+        `"${topicTerm}" is treated as this page's primary topic; it and the words of the title and H1 are allowed up to ` +
         `${TOPIC_DENSITY_ALLOWANCE}% density before being flagged.`,
     };
 

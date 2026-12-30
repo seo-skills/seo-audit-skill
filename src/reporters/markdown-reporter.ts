@@ -3,7 +3,7 @@ import { printedDetails } from './details.js';
 import { hasScore } from '../types.js';
 import { SITE_WIDE_LABEL, siteWideKind } from './site-wide.js';
 import { advisoryPart, advisoryReadings } from '../scoring/rule-tally.js';
-import { collectFindings, splitNote, wordingNote, type Finding, type Wording } from './findings.js';
+import { collectFindings, copiesNote, splitNote, wordingNote, type Finding, type Wording } from './findings.js';
 import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
 import { collectIgnoredFindings } from '../rules/overrides.js';
 import { coverageLine } from './coverage-line.js';
@@ -107,8 +107,12 @@ function pageAttribution(finding: Finding): string {
     ? `${finding.pageCount} of ${finding.measuredPages} pages`
     : `${finding.pageCount} pages`;
   const everywhere = finding.status === 'not-measured' ? null : siteWideKind({ ruleId: finding.ruleId, affectedPages: finding.pageCount, measuredPages: finding.measuredPages });
-  return `- **Affects:** ${scope}${splitNote(finding.split)}${everywhere ? ` (${SITE_WIDE_LABEL[everywhere]})` : ''} — ${where}`;
+  const copies = copiesNote(finding.copies);
+  return `- **Affects:** ${scope}${splitNote(finding.split)}${everywhere ? ` (${SITE_WIDE_LABEL[everywhere]})` : ''} — ${where}${copies ? `; ${copies}` : ''}`;
 }
+
+/** One finding of each rule: a rule that said two things has two entries and is one check */
+const checksIn = (findings: readonly Finding[]): Finding[] => [...new Map(findings.map((finding) => [finding.ruleId, finding])).values()];
 
 /** The images an image rule names, a line each; none for another rule */
 function imageNameLines(result: Parameters<typeof imageNames>[0]): string[] {
@@ -236,6 +240,9 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
     lines.push(anyNotMeasured ? `${row} ${categoryResult.notMeasuredCount ?? 0} |` : row);
   }
   lines.push('');
+  if ((result.crawledPages ?? 1) > 1) {
+    lines.push('Each count is one check on one page, so a problem of the whole site counts once for every page.', '');
+  }
 
   const coverage = coverageLine(result);
   if (coverage) {
@@ -255,7 +262,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
   if (failures.length > 0) {
     lines.push('## :x: Failures');
     lines.push('');
-    lines.push(`Found ${failures.length} failing ${failures.length === 1 ? 'check' : 'checks'}${inBrackets(advisoryPart(failures))}, most important first:`);
+    lines.push(`Found ${checksIn(failures).length} failing ${checksIn(failures).length === 1 ? 'check' : 'checks'}${inBrackets(advisoryPart(checksIn(failures)))}, most important first:`);
     lines.push('');
 
     for (const f of failures) {
@@ -263,7 +270,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
       lines.push('');
       lines.push(`- **Category:** ${escapeMarkdown(f.categoryName)}`);
       lines.push(`- **Status:** ${getStatusIcon(f.status)} Failed${f.advisory ? ' (advisory: not scored)' : ''}`);
-      lines.push(`- **Message${f.ofFirstPage ? ' (first page; others may differ)' : wordingNote(f.pageCount, f.others)}:** ${escapeMarkdown(f.message)}`);
+      lines.push(`- **Message${f.ofFirstPage ? ' (first page; others may differ)' : wordingNote(f.pageCount, f.others, f.numbersVary)}:** ${escapeMarkdown(f.message)}`);
       const where = pageAttribution(f);
       if (where) lines.push(where);
       lines.push(...imageLines(f));
@@ -287,7 +294,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
       lines.push('');
       lines.push(`- **Category:** ${escapeMarkdown(f.categoryName)}`);
       lines.push(`- **Status:** ${getStatusIcon(f.status)} Warning${f.advisory ? ' (advisory: not scored)' : ''}`);
-      lines.push(`- **Message${f.ofFirstPage ? ' (first page; others may differ)' : wordingNote(f.pageCount, f.others)}:** ${escapeMarkdown(f.message)}`);
+      lines.push(`- **Message${f.ofFirstPage ? ' (first page; others may differ)' : wordingNote(f.pageCount, f.others, f.numbersVary)}:** ${escapeMarkdown(f.message)}`);
       const where = pageAttribution(f);
       if (where) lines.push(where);
       lines.push(...imageLines(f));

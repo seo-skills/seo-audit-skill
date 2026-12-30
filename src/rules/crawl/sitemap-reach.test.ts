@@ -179,7 +179,7 @@ describe('crawl-sitemap-orphan-urls: what the crawl can know', () => {
     const listed = [`${O}/`, `${O}/lost`, 'https://m.example.com/', 'https://m.example.com/lost'];
     const result = await run(listed, graph({ [`${O}/`]: {} }));
     expect(result).toMatchObject({ status: 'warn', details: { orphanUrls: [`${O}/lost`], sitemapUrlCount: 2, outsideCrawlCount: 2 } });
-    expect(result.message).toBe('1 sitemap URL (50.0%) is not linked from any page that links from the start page lead to; 2 more are on hosts this crawl did not read');
+    expect(result.message).toBe('1 sitemap URL (50.0%) is not linked from any page the start page leads to, by links or by hreflang; 2 more are on hosts this crawl did not read');
 
     const wide = await run(listed, graph({ [`${O}/`]: {} }), { isInternalHost: (host) => host.endsWith('example.com') });
     expect(wide.details).toMatchObject({ orphanCount: 3 });

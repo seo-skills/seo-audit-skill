@@ -8,24 +8,48 @@ import { load } from 'cheerio';
 import { createAuditContext } from '../crawler/fetcher.js';
 import { createTestContext, createTestSite } from '../testing/test-context.js';
 import type { AuditContext, ImageInfo, InboundEdge, RuleResult, UrlInfo } from '../types.js';
+import { iframeTitleRule } from './a11y/iframe-title.js';
+import { skipLinkRule } from './a11y/skip-link.js';
+import { titleLengthRule } from './core/title-length.js';
+import { nonHttpProtocolRule } from './links/non-http-protocol.js';
+import { altLengthRule } from './images/alt-length.js';
+import { buttonNameRule } from './a11y/button-name.js';
+import { headingOrderRule } from './a11y/heading-order.js';
 import { colorContrastRule } from './a11y/color-contrast.js';
 import { labelNameMismatchRule } from './a11y/label-name-mismatch.js';
+import { descriptionPixelWidthRule } from './content/description-pixel-width.js';
+import { contentUniqueRule } from './content/heading-unique.js';
 import { hiddenTextRule } from './content/hidden-text.js';
+import { keywordStuffingRule } from './content/keyword-stuffing.js';
 import { isArticlePage, readsAsArticle } from './content/page-kind.js';
 import { wordCountRule } from './content/word-count.js';
 import { sitemapDomainRule } from './crawl/sitemap-domain.js';
+import { estimatePixelWidth, TITLE_FONT_PX } from './content/utils/pixel-width.js';
+import { extractMainContent } from './content/utils/text-extractor.js';
+import { editorialPolicyRule } from './eeat/editorial-policy.js';
+import { aboutPageRule } from './eeat/about-page.js';
+import { contactPageRule } from './eeat/contact-page.js';
 import { affiliateDisclosureRule } from './eeat/affiliate-disclosure.js';
 import { authorExpertiseRule } from './eeat/author-expertise.js';
 import { physicalAddressRule } from './eeat/physical-address.js';
 import { contentStructureRule } from './geo/content-structure.js';
+import { semanticHtmlRule } from './geo/semantic-html.js';
 import { modernFormatRule } from './images/modern-format.js';
 import { responsiveTechniques } from './images/markup.js';
+import { altQualityRule } from './images/alt-quality.js';
+import { articleLinksRule } from './content/article-links.js';
+import { disclaimersRule } from './eeat/disclaimers.js';
+import { anchorTextRule } from './links/anchor-text.js';
 import { inboundAnchorTextRule } from './links/inbound-anchor-text.js';
 import { redirectChainsRule } from './links/redirect-chains.js';
 import { pageWeightRule } from './perf/page-weight.js';
+import { responseTimeRule } from './perf/response-time.js';
 import { redirectTypeRule } from './redirect/type.js';
+import { structuredDataBreadcrumbRule } from './schema/breadcrumb.js';
+import { structuredDataPresentRule } from './schema/present.js';
+import { socialProfilesRule } from './social/social-profiles.js';
 import { tagsInBodyRule } from './social/tags-in-body.js';
-import { isSignInUrl } from './visitor-url.js';
+import { isLegalUrl, isSignInUrl } from './visitor-url.js';
 
 type Rule = { run(context: AuditContext): RuleResult | Promise<RuleResult> };
 const judge = async (rule: Rule, html: string, more: Partial<AuditContext> = {}) => rule.run(createTestContext(html, more));
@@ -210,5 +234,251 @@ describe('images', () => {
       status(modernFormatRule, '', { images, imageCheck: { results: new Map([['https://cdn.test/a.jpg', { verdict: 'ok', contentType, contentLength: 90_000 } as UrlInfo]]), notChecked: new Set(['https://cdn.test/b.jpg']) } });
     expect(await run('image/webp')).toBe('not-measured');
     expect(await run('image/jpeg')).toBe('warn');
+  });
+});
+
+describe('an empty button', () => {
+  it('that holds a name for each of its states is named by a script, which the source cannot show', async () => {
+    const result = await judge(buttonNameRule, '<button class="toggle" data-collapse="Collapse sidebar" data-expand="Expand sidebar"></button>');
+    expect(result.message).toContain('needs a rendered check');
+  });
+  it('has no name when its data- attributes say something else, or the page was rendered', async () => {
+    const html = '<button data-added="Added to cart" data-label="Add to cart"></button>';
+    expect((await judge(buttonNameRule, html)).message).toContain('no accessible name');
+    const states = '<button data-collapse="Collapse sidebar" data-expand="Expand sidebar"></button>';
+    expect((await judge(buttonNameRule, states, { rendered$: load(states) })).message).toContain('no accessible name');
+  });
+});
+
+describe('the words of a page', () => {
+  it('leave out the hidden explanation of a term, and keep other hidden text', () => {
+    const term = `<span aria-describedby="t1">API</span><span id="t1" hidden>${words(30)}</span><span role="tooltip" hidden>tip</span>`;
+    const read = extractMainContent(load(`<body><main><p>Own text ${term} here.</p><div id="more" hidden>closed example</div></main></body>`));
+    expect(read).toContain('Own text');
+    expect(read).toContain('closed example');
+    expect(read).not.toContain('word7');
+    expect(read).not.toContain('tip');
+  });
+});
+
+describe('the width of a title', () => {
+  it('counts the pairs a browser draws closer together', () => {
+    expect(estimatePixelWidth('Yo', TITLE_FONT_PX)).toBe(23);
+    expect(estimatePixelWidth('AV AV', TITLE_FONT_PX)).toBeLessThan(estimatePixelWidth('VV AA', TITLE_FONT_PX));
+    expect(estimatePixelWidth('nothing', TITLE_FONT_PX)).toBe(Math.round((556 * 5 + 278 + 222) * 0.02));
+  });
+});
+
+describe('an editorial signal', () => {
+  const article = (inside: string) => `<html><head><meta property="og:type" content="article"></head><body><article><h1>How to write a brief</h1>${inside}<p>${words(400)}</p></article></body></html>`;
+  const run = (inside: string) => judge(editorialPolicyRule, article(inside), { url: 'https://example.com/blog/brief' });
+  it('is not what an example shown as code says', async () => {
+    expect((await run('<pre><code>The plan is reviewed by an agent.</code></pre>')).details?.signals).toEqual([]);
+    expect((await run('<p>Reviewed by <a href="/team/ada">Ada</a></p>')).details?.signals).toEqual(['factCheck']);
+  });
+});
+
+describe('a page that asks to stay out of search', () => {
+  const page = (robots: string) => `<html><head>${robots}<meta name="description" content="${'A long description of this page. '.repeat(9)}"></head><body><main><p>${words(150)}</p></main></body></html>`;
+  const at = { url: 'https://example.com/help/forms/embed' };
+  const rules: Rule[] = [descriptionPixelWidthRule, wordCountRule, structuredDataPresentRule, structuredDataBreadcrumbRule];
+  it('is not judged by how it would look or rank there, unless it is a staging site', async () => {
+    for (const rule of rules) {
+      expect(await status(rule, page('<meta name="robots" content="noindex">'), at)).toBe('not-measured');
+      expect(await status(rule, page('<meta name="robots" content="noindex">'), { ...at, staging: true })).toMatch(/warn|fail/);
+      expect(await status(rule, page(''), at)).toMatch(/warn|fail/);
+    }
+  });
+});
+
+describe('a sign-in page', () => {
+  it('is not asked for an about page, a contact page or an article\'s markup; another page is', async () => {
+    const html = '<body><form><input type="password"></form><a href="/lost-password">Lost password</a></body>';
+    for (const rule of [aboutPageRule, contactPageRule, semanticHtmlRule]) {
+      expect(await status(rule, html, { url: 'https://example.com/login?next=%2Fpay' })).toBe('not-measured');
+      expect(await status(rule, html, { url: 'https://example.com/tools' })).toMatch(/warn|fail/);
+    }
+  });
+});
+
+describe('a page of a help section', () => {
+  const guide = `<main><h1>How to embed a form</h1>${'<h2>Step</h2>'.repeat(4)}${`<p>${words(120)}</p>`.repeat(7)}</main>`;
+  it('is no article for its length; the same text elsewhere is', () => {
+    expect(readsAsArticle(load(guide), 'https://example.com/help/how-to-embed-a-form')).toBe(false);
+    expect(readsAsArticle(load(guide), 'https://example.com/how-to-embed-a-form')).toBe(true);
+    expect(readsAsArticle(load(guide), 'https://example.com/blog/help-a-friend-embed')).toBe(true);
+  });
+});
+
+describe('the words a page is about', () => {
+  const text = (often: string[], times: number) => `<p>${words(260)} ${often.map((word) => `${word} `.repeat(times)).join(' ')}</p>`;
+  const run = (h1: string, times = 16) => status(keywordStuffingRule, `<html lang="en"><body><main><h1>${h1}</h1><p>This is the text that you read when you want to know about it.</p>${text(['error', 'correction', 'code', 'level'], times)}</main></body></html>`);
+  it('may be said as often as its first word, and no more', async () => {
+    expect(await run('Error correction code level')).toBe('pass');
+    expect(await run('A guide')).toBe('warn');
+    expect(await run('Error correction code level', 60)).toBe('warn');
+  });
+});
+
+describe('the anchor sign of a heading', () => {
+  const heading = (text: string) => `<h2>${text}<a class="heading-anchor" href="#x"><span aria-hidden="true">#</span></a></h2>`;
+  it('is no part of its text', async () => {
+    const twice = await judge(contentUniqueRule, `<main><h1>One</h1>${heading('Examples')}${heading('Examples')}</main>`);
+    expect(JSON.stringify(twice.details)).toContain('"examples"');
+    const skips = await judge(headingOrderRule, `<main><h1>One</h1>${heading('Two').replaceAll('h2', 'h4')}</main>`);
+    expect(JSON.stringify(skips.details)).not.toContain('Two#');
+  });
+});
+
+describe('the accounts on the page of an author', () => {
+  it('are the author\'s, not the site\'s', async () => {
+    const links = '<main><a href="https://x.com/jane">X</a><a href="https://www.linkedin.com/in/jane">LinkedIn</a></main>';
+    expect((await judge(socialProfilesRule, links, { url: 'https://example.com/author/jane' })).details?.hasProfiles).toBe(false);
+    expect((await judge(socialProfilesRule, links, { url: 'https://example.com/team' })).details?.profileCount).toBe(2);
+  });
+});
+
+describe('a page a little slow', () => {
+  it('is judged by its second timing too', async () => {
+    const at = (responseTime: number, responseTimeAgain?: number) => status(responseTimeRule, '', { responseTime, ...(responseTimeAgain !== undefined && { responseTimeAgain }) });
+    expect(await at(1200, 300)).toBe('not-measured');
+    expect(await at(1200, 2400)).toBe('warn');
+    expect(await at(1200)).toBe('warn');
+    expect(await at(2400, 2500)).toBe('fail');
+  });
+});
+
+describe('an address that runs on into the markup', () => {
+  it('is a malformed link, not a page to ask for', () => {
+    const $ = load('<a href="http </div></main><script type=">Reader</a><a href="/a?b=1<2">Fine</a>');
+    const { links, invalidLinks } = createAuditContext('https://example.com/', { html: '', $, headers: {}, statusCode: 200, responseTime: 1 });
+    expect(invalidLinks).toMatchObject([{ reason: 'malformed' }]);
+    expect(links).toHaveLength(1);
+  });
+});
+
+describe('a field of an API and its link', () => {
+  const link = '<a href="#param-page">page</a>';
+  const anchors = async (html: string) => (await anchorTextRule.run(createAuditContext('https://example.com/api', { html, $: load(html), headers: {}, statusCode: 200, responseTime: 1 }))).status;
+  it('is named by its own name', async () => {
+    expect(await anchors(`${link}<table><tr id="param-page"><td><code>page</code></td><td>Number of the page</td></tr></table>`)).toBe('pass');
+  });
+  it('is still generic where the entry there says something else', async () => {
+    expect(await anchors(`${link}<section id="param-page"><p>Prices for teams</p></section>`)).toBe('warn');
+  });
+});
+
+describe('a contact or demo page', () => {
+  it('is as long as its form needs', async () => {
+    for (const path of ['/contact', '/en/contact-us/', '/book-a-demo']) {
+      expect(await judge(wordCountRule, `<main><p>${words(60)}</p></main>`, { url: `https://example.com${path}` })).toMatchObject({ status: 'not-measured' });
+    }
+  });
+  it('is no article with such a word in its address', async () => {
+    for (const path of ['/contact/our-offices', '/democracy', '/contactless-payments']) {
+      expect(await status(wordCountRule, `<main><p>${words(60)}</p></main>`, { url: `https://example.com${path}` })).toBe('fail');
+    }
+  });
+});
+
+describe('an alt that names several products', () => {
+  const alt = async (text: string) => (await altQualityRule.run(createAuditContext('https://example.com/', { html: '', $: load(`<img src="/a.png" alt="${text}">`), headers: {}, statusCode: 200, responseTime: 1 }))).status;
+  it('repeats the word they start with', async () => {
+    expect(await alt('A tile compilation showing Nova Media Nova Animate Nova Grab Nova Switch and Nova Design features')).toBe('pass');
+  });
+  it('is stuffed when it holds little else, or the same name again', async () => {
+    expect(await alt('Nova Shoes Nova Boots Nova Sale Nova Shop')).toBe('warn');
+    expect(await alt('cheap Nova Shoes online Nova Shoes store Nova Shoes order Nova Shoes')).toBe('warn');
+  });
+});
+
+describe('a page on software for a field', () => {
+  const text = '<p>Patients with depression ask about symptoms, treatment, medication, therapy, diagnosis and their doctor. </p>'.repeat(8);
+  it('advises nobody on the field itself', async () => {
+    expect(await status(disclaimersRule, `<h1>Building a Mental Health Chatbot</h1>${text}`)).toBe('pass');
+    expect(await status(disclaimersRule, `<h1>Treatment of depression: symptoms and medication</h1>${text}`)).toBe('warn');
+  });
+});
+
+describe('the number of a section before a label', () => {
+  const control = (inside: string, name = 'Live chat, open the index') => `<a href="#i" aria-label="${name}">${inside}</a>`;
+  it('is not said to open it', async () => {
+    expect(await status(labelNameMismatchRule, control('<span>[ 01 ]</span> Live chat'))).toBe('pass');
+  });
+  it('leaves other words that the name omits', async () => {
+    expect(await status(labelNameMismatchRule, control('<span>[ 01 ]</span> Book a demo'))).toBe('warn');
+    expect(await status(labelNameMismatchRule, control('<span>12</span> Live chat'))).toBe('warn');
+  });
+});
+
+describe('the links of an article', () => {
+  it('are not its share buttons', async () => {
+    const page = `<article><h1>Post</h1><p>${words(300)} <a href="https://example.org/study">study</a> <a href="https://twitter.com/intent/tweet?url=x">share</a> <a href="https://www.facebook.com/sharer/sharer.php?u=x">share</a></p></article>`;
+    expect((await judge(articleLinksRule, page, { url: 'https://example.com/blog/post' })).details).toMatchObject({ externalLinks: 1 });
+  });
+});
+
+describe('a legal page', () => {
+  it('is known by its whole name', () => {
+    for (const path of ['/terms-of-use', '/en/privacy-policy/', '/gdpr']) expect(isLegalUrl(`https://example.com${path}`), path).toBe(true);
+    for (const path of ['/blog/privacy-in-schools', '/foreign-policy', '/legal-advice']) expect(isLegalUrl(`https://example.com${path}`), path).toBe(false);
+  });
+});
+
+describe('what a page draws or saves by itself', () => {
+  it('a gradient of named colours is no picture behind a text', async () => {
+    const on = (image: string) => status(colorContrastRule, `<span style="background-image:${image};background-size:0% 100%">Text</span>`);
+    expect(await on('linear-gradient(color-mix(in oklab, var(--a) 22%, transparent), var(--b))')).toBe('not-measured');
+    expect(await on('linear-gradient(red, blue), url(/a.png)')).toBe('warn');
+    expect(await on('var(--photo)')).toBe('warn');
+  });
+  it('a file in the address of a download opens no other program', async () => {
+    expect(await status(nonHttpProtocolRule, '<a href="data:text/csv,a%2Cb" download="a.csv">Export</a>')).toBe('pass');
+    expect(await status(nonHttpProtocolRule, '<a href="data:text/csv,a%2Cb">Export</a>')).toBe('warn');
+    expect(await status(nonHttpProtocolRule, '<a href="ftp://example.com/a" download>Export</a>')).toBe('warn');
+  });
+});
+
+describe('a title in a language that joins its words', () => {
+  it('says as much in one word', async () => {
+    const title = (lang: string, text: string) => status(titleLengthRule, `<html lang="${lang}"><head><title>${text}</title></head></html>`);
+    expect(await title('de', 'Datenschutzbestimmungen - Beispiel')).toBe('pass');
+    expect(await title('de', 'Kunden - Beispiel')).toBe('warn');
+    expect(await title('en', 'Internationalization - Example')).toBe('warn');
+  });
+});
+
+describe('a frame', () => {
+  it('that is the word for one, unescaped, gets advice for that', async () => {
+    const swallowed = await judge(iframeTitleRule, '<p>Shown inside a <iframe loading="lazy"> or even an object of another website.</iframe></p>');
+    expect(swallowed.details?.recommendation).toContain('&lt;iframe&gt;');
+    const real = await judge(iframeTitleRule, '<iframe src="https://example.org/video"></iframe>');
+    expect(real).toMatchObject({ status: 'fail' });
+    expect(real.details?.recommendation).toBeUndefined();
+  });
+});
+
+describe('a skip link with words of its own', () => {
+  it('is named as standing after the menu', async () => {
+    const menu = Array.from({ length: 12 }, (_, i) => `<a href="/p${i}">Page ${i}</a>`).join('');
+    const link = (text: string) => `<header><nav>${menu}</nav></header><main><a href="#body">${text}</a><div id="body"><h1>Handbook</h1><p>${words(200)}</p></div></main>`;
+    expect((await judge(skipLinkRule, link('Skip to the handbook'))).message).toContain('comes after the menu');
+    expect((await judge(skipLinkRule, link('Read the handbook'))).message).toContain('No skip link');
+  });
+});
+
+describe('the longest alt', () => {
+  it('is listed first', async () => {
+    const page = `<img src="/a.png" alt="${'a word '.repeat(22)}"><img src="/b.png" alt="${'a word '.repeat(45)}">`;
+    const result = await altLengthRule.run(createAuditContext('https://example.com/', { html: '', $: load(page), headers: {}, statusCode: 200, responseTime: 1 }));
+    expect((result.details!.issues as Array<{ severity: string }>).map(({ severity }) => severity)).toEqual(['excessive', 'long']);
+  });
+});
+
+describe('an entry of a table of contents', () => {
+  it('repeats its heading, however generic', async () => {
+    const anchors = async (html: string) => (await anchorTextRule.run(createAuditContext('https://example.com/', { html, $: load(html), headers: {}, statusCode: 200, responseTime: 1 }))).status;
+    expect(await anchors('<a href="#more">Read more</a><h2 id="more">Read more</h2>')).toBe('pass');
+    expect(await anchors('<a href="#more">Read more</a><h2 id="more">Prices</h2>')).not.toBe('pass');
   });
 });

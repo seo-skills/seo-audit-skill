@@ -13,12 +13,18 @@ const MIN_TITLES = 4;
 const DOMINANT_SHARE = 0.6;
 const SEPARATOR = /\s+[|\-–—•·»›]\s+/;
 
+/** Without the dot JavaScript leaves on the small letter of a Turkish İ */
+const lower = (text: string): string => text.toLowerCase().replace(/\u0307/g, '');
+
+/** One name in capitals or not: "YALI" becomes small with an i, "Yalı" has an ı */
+const sameName = (text: string): string => lower(text).replace(/ı/g, 'i');
+
 function suffixOf(title: string): string | null {
   const parts = title.split(SEPARATOR);
   if (parts.length < 2) return null;
   const tail = parts[parts.length - 1].trim();
   if (tail.length < 2 || tail.length > 40) return null;
-  return tail.toLowerCase();
+  return lower(tail);
 }
 
 const languageOf = (lang: string | undefined): string => lang?.trim().toLowerCase().split(/[-_]/)[0] ?? '';
@@ -71,17 +77,26 @@ function misspells(ending: string, siteEnding: string, host: string): boolean {
 }
 
 function endingsOf(titles: ReadonlyArray<{ suffix: string | null; section: string }>): Endings {
-  const counts = new Map<string, number>();
-  for (const { suffix } of titles) if (suffix) counts.set(suffix, (counts.get(suffix) ?? 0) + 1);
+  const counts = new Map<string, { suffix: string; count: number }>();
+  for (const { suffix } of titles) {
+    if (!suffix) continue;
+    const known = counts.get(sameName(suffix));
+    if (!known) counts.set(sameName(suffix), { suffix, count: 1 });
+    else {
+      known.count++;
+      if (suffix.includes('ı')) known.suffix = suffix;
+    }
+  }
   let dominant: string | null = null;
   let dominantCount = 0;
-  for (const [suffix, count] of counts) {
+  for (const { suffix, count } of counts.values()) {
     if (count > dominantCount) {
       dominant = suffix;
       dominantCount = count;
     }
   }
-  const sections = new Set(titles.filter(({ suffix }) => suffix !== null && suffix === dominant).map(({ section }) => section));
+  const name = sameName(dominant ?? '');
+  const sections = new Set(titles.filter(({ suffix }) => suffix !== null && sameName(suffix) === name).map(({ section }) => section));
   const [section] = sections;
   const confined = sections.size === 1 && section && titles.some((title) => title.section !== section);
   return { titles: titles.length, dominant, dominantCount, ...(confined && { section }) };
@@ -147,15 +162,15 @@ export const titlePatternRule = defineRule({
       return pass('content-title-pattern', 'The homepage title is not held to the suffix', { dominant });
     }
 
-    const ownSuffix = suffixOf(own);
-    if (ownSuffix === dominant || own.trim().toLowerCase() === dominant) {
+    const name = sameName(dominant);
+    if (sameName(suffixOf(own) ?? '') === name || sameName(own.trim()) === name) {
       return pass('content-title-pattern', `Title follows the site suffix "${dominant}"`, {
         dominant,
       });
     }
 
     // A title that names the site in another place carries the brand already
-    if (own.toLowerCase().includes(dominant)) {
+    if (sameName(own).includes(name)) {
       return pass('content-title-pattern', `Title names "${dominant}" itself`, { dominant });
     }
 

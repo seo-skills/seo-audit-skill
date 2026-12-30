@@ -30,4 +30,13 @@ describe('content-title-pattern', () => {
     expect((await run([page('/about', 'About us'), ...episodes])).status).toBe('pass');
     expect((await run([page('/podcast/x', 'Episode x'), page('/about', 'About us'), ...episodes])).message).toContain('the /podcast/ suffix');
   });
+
+  it.each([
+    ['Deniz Çiçek', 'DENİZ ÇİÇEK', 'deniz çiçek'],
+    ['Yalı Kitap', 'YALI KİTAP', 'yalı kitap'],
+  ])('takes %s and %s for one name', async (small, capitals, shown) => {
+    const site = Array.from({ length: 9 }, (_, at) => page(`/${at}`, `Ürün ${at} - ${capitals}`, 'tr'));
+    expect((await run([page('/x', `Ürün - ${small}`, 'tr'), ...site])).status).toBe('pass');
+    expect((await run([page('/x', 'Ürün', 'tr'), page('/y', `Çay - ${small}`, 'tr'), ...site])).message).toContain(`"${shown}"`);
+  });
 });

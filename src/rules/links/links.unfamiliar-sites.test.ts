@@ -493,3 +493,10 @@ describe('a tab that loads its content', () => {
     expect((await run(brokenFragmentRule, tab(''))).status).toBe('warn');
   });
 });
+
+it('links-tel-mailto passes an address with a space around it, and no broken one', async () => {
+  const mail = (href: string) => page('https://example.com/', `<a href="${href}">Mail</a>`);
+  expect((await run(telMailtoRule, mail('mailto:%20info@example.com'))).status).toBe('pass');
+  expect((await run(telMailtoRule, mail('mailto:in%20fo@example.com'))).status).toBe('warn');
+  expect((await run(telMailtoRule, mail('mailto://info@example.com'))).status).toBe('warn');
+});

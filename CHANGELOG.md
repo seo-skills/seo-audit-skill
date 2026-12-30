@@ -439,6 +439,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `content-title-pattern` takes a Turkish name in capitals and in small letters
+  for one name, and `links-tel-mailto` passes an address with a space before it
+  (`mailto:%20info@example.com`).
 - `a11y-autocomplete`, `a11y-form-labels`, `a11y-focus-visible` and
   `links-anchor-text` read the parts React streams in last. They took them for
   hidden, and passed a sign-in form they had not looked at.

@@ -6,11 +6,14 @@
 
 /** One path segment that names the sign-in form, in the languages the link-text lists read */
 const SIGN_IN =
-  /^(?:log-?in(?:-?page)?|log-?on|sign-?in|sign_in|servicelogin|wp-login\.php|signin-?identifier|giris|giris-yap|uye-girisi(?:-sayfasi)?|anmelden|einloggen|connexion|se-connecter|iniciar-sesion|acceder|accedi|entrar)(?:\.\w{2,5})?$/i;
+  /^(?:log-?in(?:-?page)?|log-?on|sign-?in|sign_in|servicelogin|wp-login\.php|signin-?identifier|oturum-?ac|customer_authentication|giris|giris-yap|uye-girisi(?:-sayfasi)?|anmelden|einloggen|connexion|se-connecter|iniciar-sesion|acceder|accedi|entrar)(?:\.\w{2,5})?$/i;
 
 /** One path segment that names another page of the visitor's own */
 const OWN_PAGE =
   /^(?:my-?account|account|cart|basket|shopping-?(?:cart|bag|basket)|checkout|wish-?list|favou?rites|register|sign-?up|(?:lost|forgot|reset)-?password|resend-?activation|log-?out|sign-?out|sepet(?:im)?|hesabim|odeme|favorilerim|warenkorb|kasse|merkzettel|mein-konto|panier|mon-compte|carrito|mi-cuenta|carrello|carrinho)(?:\.\w{2,5})?$/i;
+
+/** A network named in `?share=mastodon`: the address of a share button, which sends the visitor there */
+const SHARE_TARGET = /^(?:facebook|twitter|x|linkedin|mastodon|bluesky|threads|reddit|pinterest|tumblr|telegram|pocket|email|jetpack-whatsapp|whatsapp|skype|nextdoor)$/i;
 
 /** A query parameter that makes a request do something: WooCommerce, its wish lists and WordPress comments */
 const ACTION_PARAM = /^(?:add[-_]to[-_]\w+|remove[-_]item|undo[-_]item|replytocom|logout)$/i;
@@ -37,7 +40,10 @@ function segmentsOf(url: string): string[] {
 
 /** Whether a URL is a sign-in form: `/account/login/`, `accounts.google.com/v3/signin/identifier` */
 export function isSignInUrl(url: string): boolean {
-  return segmentsOf(url).some((segment) => SIGN_IN.test(segment));
+  const segments = segmentsOf(url);
+  // The page where OAuth asks who the visitor is, with a token for this visit in its address
+  if (segments.some((segment, i) => /^oauth2?$/i.test(segment) && /^authorize$/i.test(segments[i + 1] ?? ''))) return true;
+  return segments.some((segment) => SIGN_IN.test(segment));
 }
 
 /** Whether a URL ends on a page of the visitor's own, the sign-in form included. An article below one (`/account/how-to-close`) is none */
@@ -46,10 +52,10 @@ export function isVisitorUrl(url: string): boolean {
   return last !== undefined && (SIGN_IN.test(last) || OWN_PAGE.test(last));
 }
 
-/** Whether opening a URL does something instead of showing a page: `?add-to-cart=740` */
+/** Whether opening a URL does something instead of showing a page: `?add-to-cart=740`, `?share=mastodon` */
 export function isActionUrl(url: string): boolean {
   try {
-    return [...new URL(url).searchParams.keys()].some((name) => ACTION_PARAM.test(name));
+    return [...new URL(url).searchParams].some(([name, value]) => ACTION_PARAM.test(name) || (name === 'share' && SHARE_TARGET.test(value)));
   } catch {
     return false;
   }

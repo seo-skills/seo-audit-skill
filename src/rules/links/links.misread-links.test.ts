@@ -8,6 +8,9 @@ import { createAuditContext, type FetchResult } from '../../crawler/fetcher.js';
 import type { AuditContext, AuditRule, RuleResult, SiteContext, UrlInfo } from '../../types.js';
 import { brokenInternalRule } from './broken-internal.js';
 import { invalidLinksRule } from './invalid-links.js';
+import { avoidableRedirectRule } from './avoidable-redirect.js';
+import { externalRedirectRule } from './external-redirect.js';
+import { redirectChainsRule } from './redirect-chains.js';
 
 const PAGE = 'https://shop.test/list';
 
@@ -71,5 +74,58 @@ describe('links-broken-internal: a server error', () => {
       message: 'Found 2 broken internal links out of 2',
       details: { brokenLinks: [{ href: A, statusCode: 404 }, { href: B, statusCode: 404, finalUrl: 'https://old.test/x' }] },
     });
+  });
+});
+
+describe('links-external-redirect', () => {
+  /** The page links `url`, which ends at `finalUrl` */
+  const ending = (url: string, finalUrl: string) => {
+    const context = page(`<a href="${url}">x</a>`);
+    const href = context.links[0].href;
+    const results = new Map([[href, { url: href, finalUrl, status: 200 } as UrlInfo]]);
+    return run(externalRedirectRule, { ...context, externalLinks: { enabled: true, results, notChecked: new Set(), linkedFrom: new Map() } } as AuditContext);
+  };
+
+  it.each([
+    ['https://www.facebook.com/sharer/sharer.php?u=', 'https://www.facebook.com/share_channel/?type=empty'],
+    ['http://www.x.com/share?url=https://shop.test//list', 'https://twitter.com/share?url=https://shop.test//list'],
+    ['https://account.shop.example/', 'https://account.shop.example/authentication/oauth/authorize?nonce=1&state=2'],
+    ['https://shop.go.link/?adj_t=1', 'https://play.google.com/store/apps/details?id=shop'],
+    ['https://goo.gl/maps/abc', 'https://www.google.com/maps/place/x'],
+  ])('%s has not moved', async (from, to) => {
+    expect((await ending(from, to)).status).toBe('pass');
+  });
+
+  it('names an address that moved, and the site under its other name for what it is', async () => {
+    expect(await ending('https://jobs.other.example/', 'https://jobs.new.example/')).toMatchObject({ status: 'warn', message: expect.stringMatching(/^1 external link redirects/) });
+    expect(await ending('http://www.shop.test/a', 'https://www.shop.test/a')).toMatchObject({ status: 'warn', message: expect.stringContaining('to this site under its other name'), details: { toOwnOtherName: 1 } });
+  });
+});
+
+describe('links-redirect-chains: where the last address is no better', () => {
+  const ending = (href: string, finalUrl: string, status = 200, first = 302) => {
+    const site = { formStatus: new Map([[href, { status: first, location: finalUrl }], [finalUrl, { status }]]), normalize: (url: string) => url } as unknown as SiteContext;
+    return page(`<a href="${href}">x</a>`, { site, urls: answering({}) });
+  };
+
+  it.each([
+    ['a sign-in form', 'https://shop.test/odeme', 'https://shop.test/kullanici/oturumac'],
+    ['an account page', 'https://shop.test/account/register', 'https://uk.shop.test/pages/account-error'],
+    ['a share button', 'https://shop.test/a?share=mastodon', 'https://mastodon.example/share'],
+  ])('%s', async (_, from, to) => {
+    expect(await run(redirectChainsRule, ending(from, to))).toMatchObject({ status: 'pass', details: { redirectedForThisVisit: 1 } });
+  });
+
+  it('leaves an address that is gone to links-broken-internal', async () => {
+    const context = ending('https://shop.test/x/', 'https://shop.test/x', 404, 301);
+    expect((await run(redirectChainsRule, context)).status).toBe('pass');
+    expect((await run(avoidableRedirectRule, context)).status).toBe('pass');
+    expect((await run(avoidableRedirectRule, ending('https://shop.test/x/', 'https://shop.test/x', 200, 301))).status).toBe('warn');
+  });
+
+  it('does not say to link the home page in place of a lost one', async () => {
+    const recommendation = async (to: string) => (await run(redirectChainsRule, ending('https://shop.test/lost', to, 200, 301))).details?.recommendation;
+    expect(await recommendation('https://shop.test/')).toMatch(/^Find the page/);
+    expect(await recommendation('https://shop.test/new')).toMatch(/^Update links/);
   });
 });

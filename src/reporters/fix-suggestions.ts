@@ -82,7 +82,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   // ============ Links (25 rules) ============
   'links-broken-internal': 'Correct or remove internal links that answer 404 or 410; where the answer is a 5xx error, repair the page behind the link',
   'links-external-valid': 'Remove or update broken external links; where the server answers with a 5xx error, open the link again later before removing it',
-  'links-external-redirect': 'Point each external link at the URL it now ends at, after checking that page is still the one you meant',
+  'links-external-redirect': 'Point each external link at the URL it now ends at, after checking that page is still the one you meant; leave partner and campaign links as they are',
   'links-internal-present': 'Add internal links to relevant pages for better navigation',
   'links-nofollow-appropriate': 'Mark paid links rel="sponsored" and user-written links rel="ugc" (nofollow also works for both); keep nofollow off ordinary internal links',
   'links-anchor-text': 'Use descriptive anchor text instead of "click here" or "read more"; for an image link, describe the destination in the image\'s alt text',
@@ -93,7 +93,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'links-invalid': 'Replace javascript: links with buttons, fix malformed URLs and misspelt schemes such as ttps://',
   'links-malformed-href': 'Write each href as a full URL (https://example.com/page) or a path (/page), with forward slashes',
   'links-tel-mailto': 'Use E.164 format for phone (+1234567890), valid email for mailto',
-  'links-redirect-chains': 'Update links to point directly to final destination URLs',
+  'links-redirect-chains': 'Update links to point directly to final destination URLs; where that is the home page, find the page the link means',
   'links-avoidable-redirect': 'Write internal links with the scheme, letter case and trailing slash the server serves, so they do not redirect',
   'links-orphan-pages': 'Link to this page from other internal pages so crawlers can reach it (a page linked from just one page is links-weak-inbound\'s finding)',
   'links-localhost': 'Replace links whose host is localhost, a 127.x address or 0.0.0.0, or that use a development port of a private host or your own domain, with production URLs; a path that only mentions localhost is fine',

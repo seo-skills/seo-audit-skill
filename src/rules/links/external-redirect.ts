@@ -17,7 +17,24 @@ const ID = 'links-external-redirect';
  */
 const SHARE_HOSTS = new Set(['youtu.be', 'wa.me', 'm.me', 'doi.org', 'dx.doi.org', 'hdl.handle.net', 'join.slack.com', 'discord.gg', 'maps.app.goo.gl']);
 
-const isShareAddress = (url: string): boolean => SHARE_HOSTS.has(new URL(url).hostname.replace(/^www\./, ''));
+/** Services whose link opens the app store or the app the visitor's device needs: where it ended is right for this check only */
+const APP_LINK_HOST = /\.(?:go\.link|onelink\.me|app\.link)$/;
+
+function isShareAddress(url: string): boolean {
+  const { hostname, pathname } = new URL(url);
+  const host = hostname.replace(/^www\./, '');
+  return SHARE_HOSTS.has(host) || APP_LINK_HOST.test(host) || (host === 'goo.gl' && pathname.startsWith('/maps/'));
+}
+
+/** Where the networks take what a share button sends, whether or not the button filled in an address */
+const SHARE_FORM =
+  /^(?:[\w-]+\.)?(?:facebook\.com\/(?:sharer(?:\/|\.php|$)|share\.php|dialog\/share)|(?:twitter|x)\.com\/(?:share$|intent\/)|linkedin\.com\/(?:shareArticle$|sharing\/)|pinterest\.[a-z.]+\/pin\/create\/|reddit\.com\/submit$|tumblr\.com\/(?:share|widgets\/share)|t\.me\/share\/|telegram\.me\/share\/)/i;
+
+/** Whether two addresses are on one host, its `www.` form or bare name */
+function sameSite(a: string, b: string): boolean {
+  const [one, two] = [a, b].map((url) => new URL(url).host.replace(/^www\./, ''));
+  return one === two;
+}
 
 /** Whether a URL's query holds another URL, spelled with or without percent-encoding */
 function carries(url: string, other: string): boolean {
@@ -37,6 +54,8 @@ function carries(url: string, other: string): boolean {
  */
 function endsForThisVisit(from: string, to: string, pageUrl: string): boolean {
   if (isSignInUrl(to) && !isSignInUrl(from)) return true;
+  const { hostname, pathname } = new URL(from);
+  if (SHARE_FORM.test(hostname + pathname)) return true;
   // A share button carries the page's address without what a visit added (`?ref=menu`)
   const page = pageUrl.split(/[?#]/)[0];
   if (carries(from, page) && carries(to, page)) return true;
@@ -136,12 +155,19 @@ export const externalRedirectRule = defineRule({
     };
 
     if (redirecting.length > 0) {
-      const first = redirecting[0];
-      return warn(ID, `${counted(redirecting.length, 'external link')} ${agree(redirecting.length, 'redirects', 'redirect')}; first, ${first.url} goes to ${first.finalUrl}`, {
+      // The site's own name written with `www.` or without it is another host, and no other site
+      const own = redirecting.filter(({ url }) => sameSite(url, finalUrlOf(context))).length;
+      const first = redirecting.find(({ url }) => !sameSite(url, finalUrlOf(context))) ?? redirecting[0];
+      const what =
+        own === redirecting.length
+          ? `${counted(own, 'link')} to this site under its other name (with or without www.)`
+          : `${counted(redirecting.length, 'external link')}${own > 0 ? `, ${own} of them to this site under its other name,` : ''}`;
+      return warn(ID, `${what} ${agree(redirecting.length, 'redirects', 'redirect')}; first, ${first.url} goes to ${first.finalUrl}`, {
         ...details,
         redirectCount: redirecting.length,
+        ...(own > 0 && { toOwnOtherName: own }),
         redirects: redirecting.slice(0, LISTED),
-        recommendation: 'Point each link at the URL it ends at, after checking that page is still the one you meant.',
+        recommendation: 'Point each link at the URL it ends at, after checking that page is still the one you meant. Leave a partner or campaign link as it is: its address is what counts the visit.',
       });
     }
     if (checked === 0) {
@@ -165,7 +191,7 @@ export const externalRedirectRule = defineRule({
       const led = [
         ...(forThisVisit > 0 ? [`${forThisVisit} led to a sign-in, a share form or the same URL with parameters added`] : []),
         ...(toLanguage.length > 0 ? [`${toLanguage.length} led to the same page in a language`] : []),
-        ...(shareAddresses > 0 ? [`${counted(shareAddresses, 'is a permanent share address', 'are permanent share addresses')} (youtu.be, wa.me, doi.org and the like)`] : []),
+        ...(shareAddresses > 0 ? [`${counted(shareAddresses, 'is a permanent share address', 'are permanent share addresses')} (youtu.be, wa.me, doi.org and the like) or app links`] : []),
         ...(seeOther > 0 ? [`${seeOther} answered 303, which sends a visitor on without replacing the address`] : []),
       ];
       return pass(ID, `None of the ${checked} external links checked moved to a new address; ${led.join(', ')}`, details);

@@ -67,7 +67,7 @@ export const EDITORIAL_LINK_TEXT: LinkText = {
 
 /** How a page says that its links or its content are paid for; matched as written */
 export const DISCLOSURE_TEXT: LinkText = {
-  de: [/(?:affiliate|partner|werbe)[-\s]?links?/i, /bezahlte\s+(?:partnerschaft|werbung)/i],
+  de: [/(?:affiliate|partner|werbe)[-\s]?links?/i, /\bprovision(?:en)?\b[^.]{0,60}\b(?:erhalten|bekommen|zahl(?:en|t))|\b(?:erhalten|bekommen|zahl(?:en|t))\b[^.]{0,60}\bprovision/i, /bezahlte\s+(?:partnerschaft|werbung)/i],
   fr: [/liens?\s+(?:d['’]affiliation|affiliés?|sponsorisés?)/i, /(?:partenariat|collaboration)\s+(?:rémunérée?|commerciale?)/i],
   es: [/enlaces?\s+de\s+afiliad/i, /(?:contenido|colaboración)\s+(?:patrocinad|pagad)/i],
   it: [/link\s+(?:di\s+)?affilia/i, /contenuto\s+sponsorizzato/i],
@@ -77,6 +77,7 @@ export const DISCLOSURE_TEXT: LinkText = {
     /(?:marka|ticari|ücretli)\s+(?:i|İ)ş\s*birliğ?i/i,
     /(?:satış\s+ortaklığı|affiliate|ortaklık)\s+(?:link|bağlantı)/i,
     /sponsorlu\s+(?:içerik|yazı|bağlantı|link)/i,
+    /(?:i|İ)ş\s*birliğ?i(?:yle|\s+ile)\s+hazırlan/i,
     /reklam\s+içer(?:ir|mektedir|iyor)/i,
   ],
 };

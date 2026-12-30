@@ -139,8 +139,8 @@ const CASES: Case[] = [
   [physicalAddressRule, 'the address of an event', '<div class="cart">0</div>', 'warn', /No physical address/, {}, ld({ '@type': 'Event', name: 'Fair', address: { '@type': 'PostalAddress', streetAddress: '1003 E 52nd St' } })],
 
   [affiliateDisclosureRule, 'FIXED logos under a heading that says "Sponsors"', `<h2>Our Sponsors</h2><div>${SPONSOR}</div>`, 'pass', /No affiliate/],
-  [affiliateDisclosureRule, 'the same link under another heading', `<h2>Sponsors</h2><p>Thanks</p><h2>Best hosts</h2><p>${SPONSOR}</p>`, 'warn', /1 affiliate link/],
-  [affiliateDisclosureRule, 'the same link before the heading', `<p>${SPONSOR}</p><h2>Sponsors</h2>`, 'warn', /1 affiliate link/],
+  [affiliateDisclosureRule, 'the same link under another heading', `<h2>Sponsors</h2><p>Thanks</p><h2>Best hosts</h2><p>${SPONSOR}</p>`, 'warn', /1 sponsored link/],
+  [affiliateDisclosureRule, 'the same link before the heading', `<p>${SPONSOR}</p><h2>Sponsors</h2>`, 'warn', /1 sponsored link/],
   [affiliateDisclosureRule, 'an affiliate address under the heading', '<h2>Sponsors</h2><a rel="sponsored" href="https://host.net/?aff=7">Host</a>', 'warn', /1 affiliate link/],
   [affiliateDisclosureRule, 'FIXED the source of a picture', '<figure><img src="/a.png" alt=""><figcaption>A chart. (Image source: <a href="https://gallery.net/shot?ref=footer">Gallery</a>)</figcaption></figure>', 'pass', /No affiliate/],
   [affiliateDisclosureRule, 'a shop under a picture', '<figure><img src="/a.png" alt=""><figcaption>Buy it at <a href="https://store.net/lamp?ref=ada">Store</a></figcaption></figure>', 'warn', /1 affiliate link/],

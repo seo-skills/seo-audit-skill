@@ -365,7 +365,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
 
   // ============ E-E-A-T (14 rules) ============
   'eeat-about-page': 'Link your "About" page from this page, in the navigation or footer; if the site has none, add one that explains who you are and your expertise',
-  'eeat-affiliate-disclosure': 'Add FTC-compliant disclosure near affiliate content and links',
+  'eeat-affiliate-disclosure': 'Say near the links that they earn you a commission, or that they are paid for',
   'eeat-author-byline': 'Add author attribution with name, bio, and link to author page',
   'eeat-author-expertise': 'Add author credentials, professional social links, and relevant experience',
   'eeat-citations': 'Link each claim to the source it rests on: the maker\'s own documentation, a standard, a study, official statistics',

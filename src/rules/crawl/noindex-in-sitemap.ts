@@ -8,6 +8,7 @@ import { googleHeaderDirectives, isNoindex } from '../../pages/indexability.js';
 import { checksCutShort } from '../../crawler/sitemap-checks.js';
 import { siteAddress } from '../../site/address-scheme.js';
 import { counted } from '../count.js';
+import { forwardsTo } from '../content/utils/unread-page.js';
 import { withUpperCaseEscapes } from '../url-text.js';
 import { decodeXml, parseTextSitemap } from '../../crawler/sitemap.js';
 import { isTrackingParam } from '../url/tracking-params.js';
@@ -174,8 +175,10 @@ async function judgePage(context: AuditContext): Promise<RuleResult> {
   const normalizedCurrentUrl = normalizeUrl(url, url);
 
   // Check if current URL is in sitemap
+  // `/install` that only forwards to `/install/` is not the address listed as `/install/`
+  const endsAlike = (entry: string) => forwardsTo(context) === null || /\/(?:[?#]|$)/.test(entry) === /\/(?:[?#]|$)/.test(url);
   const isInSitemap = allSitemapUrls.some(
-    (sitemapEntry) => normalizeUrl(sitemapEntry, url) === normalizedCurrentUrl
+    (sitemapEntry) => normalizeUrl(sitemapEntry, url) === normalizedCurrentUrl && endsAlike(sitemapEntry)
   );
 
   if (isInSitemap) {

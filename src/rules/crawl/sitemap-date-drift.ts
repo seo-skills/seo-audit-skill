@@ -33,6 +33,14 @@ function resourceKey(url: string, home: string): string {
   }
 }
 
+/** What the markup's lists hold: an event in an `ItemList` has a date of its own, which is not the page's */
+function entriesOfLists(data: unknown, inList = false, found = new Set<object>()): Set<object> {
+  if (!data || typeof data !== 'object') return found;
+  if (inList) found.add(data);
+  for (const [key, value] of Object.entries(data)) entriesOfLists(value, inList || key === 'itemListElement', found);
+  return found;
+}
+
 /** The sitemap's first entry for each address, once for all the pages of a run */
 const entriesByResource = oncePerList((entries: SitemapEntry[], home: string) => {
   const byResource = new Map<string, SitemapEntry>();
@@ -66,7 +74,9 @@ export const sitemapDateDriftRule = defineRule({
     let modified: string | null = null;
     let modifiedUtc: string | null = null;
     for (const script of extractJsonLdScripts(context.$)) {
+      const listed = entriesOfLists(script);
       for (const item of extractTypedItems(script)) {
+        if (listed.has(item.data)) continue;
         modified = day(item.data.dateModified);
         modifiedUtc = utcDay(item.data.dateModified);
         if (modified) break;

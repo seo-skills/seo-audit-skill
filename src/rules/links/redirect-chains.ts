@@ -12,11 +12,13 @@ import { addsLanguage } from '../language-redirect.js';
 
 const UPDATE = 'Update links to point directly to final destination URLs';
 
-/** Whether a section moved to a host of its own name: `/explore/` to `explore.example.com` */
+/** Whether a section moved to a host of its own name: `/explore/` to `explore.example.com`, `/status` to `example-status.com` */
 function movedToOwnHost(url: string, finalUrl: string): boolean {
   const from = new URL(url);
   const to = new URL(finalUrl);
-  return from.host !== to.host && from.pathname.toLowerCase().split('/').includes(to.hostname.split('.')[0]!);
+  const names = to.hostname.replace(/^www\./, '').split('.')[0]!;
+  const steps = from.pathname.toLowerCase().split('/').filter(Boolean);
+  return from.host !== to.host && steps.some((step) => step === names || names.split('-').includes(step));
 }
 
 /** What to do about the links, those apart that lost their page: an inner address sent to the home page */

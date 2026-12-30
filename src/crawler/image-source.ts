@@ -11,7 +11,7 @@ import type { Element } from 'domhandler';
 import { parseHtml } from '../pages/parse-html.js';
 
 /** Where lazy loaders keep the address: lazysizes, WP Rocket, Lozad, jQuery Lazy, Slick and Shopify's themes */
-const LAZY_SRC = ['data-src', 'data-lazy-src', 'data-original', 'data-original-src', 'data-lazy', 'data-ll-src'];
+export const LAZY_SRC = ['data-src', 'data-lazy-src', 'data-original', 'data-original-src', 'data-lazy', 'data-ll-src'];
 export const LAZY_SRCSET = ['data-srcset', 'data-lazy-srcset', 'data-original-set', 'data-ll-srcset'];
 
 /** A file whose name says it only holds the place, "/img/blank.gif", "/w-lazy-load-951.jpg" */

@@ -171,6 +171,12 @@ describe('links-redirect-chains: where the last address is no better', () => {
     expect(await recommendation('https://shop.test/')).toMatch(/^Find the page/);
     expect(await recommendation('https://shop.test/new')).toMatch(/^Update links/);
   });
+
+  it('knows a section that moved to a site of its own', async () => {
+    const recommendation = async (to: string) => (await run(redirectChainsRule, ending('https://shop.test/status', to, 200, 301))).details?.recommendation;
+    expect(await recommendation('https://shop-status.example/')).toMatch(/^Update links/);
+    expect(await recommendation('https://other.example/')).toMatch(/^Find the page/);
+  });
 });
 
 describe('links into a page', () => {

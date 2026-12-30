@@ -43,6 +43,14 @@ const inRelatedBox = ($: CheerioAPI, el: Element): boolean =>
   $(el).closest('[class*="related" i]').length > 0 &&
   $(el).parents('[class*="related" i]').addBack('[class*="related" i]').toArray().some((box) => /(?:^|[\s_-])related(?:$|[\s_-])/i.test($(box).attr('class') ?? ''));
 
+/** Whether a date stands in an article whose title is a link to another page: an entry of a list */
+function inEntry($: CheerioAPI, el: Element, page: string): boolean {
+  const href = $(el).closest('article').find('h1, h2, h3, h4').first().find('a[href]').attr('href');
+  if (href === undefined || !URL.canParse(href, page)) return false;
+  const pathOf = (url: URL): string => url.pathname.replace(/\/+$/, '');
+  return pathOf(new URL(href, page)) !== pathOf(new URL(page));
+}
+
 /**
  * Rule: Published dates disagree
  *
@@ -82,7 +90,7 @@ export const dateAgreementRule = defineRule({
     // Without an H1 every date is read, but on a list each is that of an entry
     const listsEntries = !hasH1 && listsOtherPages($, finalUrlOf(context));
     $('time[datetime]').each((_, el) => {
-      if (listsEntries || inRelatedBox($, el)) return;
+      if (listsEntries || inRelatedBox($, el) || inEntry($, el, finalUrlOf(context))) return;
       const article = $(el).closest('article');
       if (severalArticles && article.length > 0 && article.find('h1').length === 0) return;
       // So is one under a lower heading: "Related posts", and the title and day of each

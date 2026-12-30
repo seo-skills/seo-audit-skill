@@ -2,7 +2,7 @@ import type { CheerioAPI } from 'cheerio';
 import type { AuditContext } from '../../types.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import type { AnyNode } from 'domhandler';
-import { isArticlePage } from '../content/page-kind.js';
+import { isArticlePage, isDocumentationUrl } from '../content/page-kind.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
 /**
@@ -174,7 +174,7 @@ export const shareButtonsRule = defineRule({
       );
     }
 
-    if (!isArticlePage($, finalUrlOf(context)) || isWordPressPage($)) {
+    if (!isArticlePage($, finalUrlOf(context)) || isWordPressPage($) || isDocumentationUrl(finalUrlOf(context))) {
       return notMeasured('social-share-buttons', 'Not an article, so it needs no share buttons', { hasShareButtons: false }, 'not-applicable');
     }
 

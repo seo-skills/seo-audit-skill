@@ -22,6 +22,10 @@ const POPUP_NAME = /popup|modal|overlay|lightbox|interstitial|newsletter|subscri
 /** Dialogs Google's guidance accepts, and page furniture that is fixed on purpose */
 const ACCEPTED_NAME = /cookie|consent|gdpr|privacy|age-verification|age-gate|login|auth|\bnav|navbar|header|\bmenu/i;
 
+/** Whether the box, or one around it, is marked as the consent banner in an attribute: `<div data-consent-banner="open">` */
+const isConsent = ($: CheerioAPI, el: Element): boolean =>
+  [el, ...$(el).parentsUntil('body').toArray()].some((box) => Object.keys((box as Element).attribs).some((name) => /^data-.*(?:cookie|consent|gdpr)/i.test(name)));
+
 /** Whether an inline style lays the element over at least half of the screen */
 function coversScreen(style: string): boolean {
   const height = /^(\d+)(?:d|s|l)?(?:vh|%)$/.exec(styleValue(style, 'height') || styleValue(style, 'min-height'));
@@ -140,7 +144,7 @@ function overlaysIn($: CheerioAPI, isSource: boolean, rendered$?: CheerioAPI): {
     const el = node as Element;
     const { style = '', class: className = '', id = '' } = el.attribs;
     const names = `${className} ${id}`;
-    if (ACCEPTED_NAME.test(names) || inTemplate(el) || isHidden($, el) || isOffScreen($, el) || isClosedByCss($, el)) return;
+    if (ACCEPTED_NAME.test(names) || isConsent($, el) || inTemplate(el) || isHidden($, el) || isOffScreen($, el) || isClosedByCss($, el)) return;
     if (isSource && startsClosed($, el)) return;
     const drawn = rendered$ && id ? rendered$(`[id="${quoted(id)}"]`).get(0) : undefined;
     if (rendered$ && drawn && isHidden(rendered$, drawn)) return;

@@ -8,7 +8,7 @@ import { foldAccents } from './eeat/fold-accents.js';
  * Add a language here, not in a rule.
  */
 
-export type LocalLanguage = 'ar' | 'az' | 'de' | 'es' | 'fr' | 'it' | 'ku' | 'nl' | 'pt' | 'tr';
+export type LocalLanguage = 'ar' | 'az' | 'de' | 'es' | 'fr' | 'hu' | 'id' | 'it' | 'ku' | 'nl' | 'pt' | 'tr';
 
 type LinkText = Partial<Record<LocalLanguage, RegExp[]>>;
 
@@ -16,7 +16,9 @@ type LinkText = Partial<Record<LocalLanguage, RegExp[]>>;
 export const CONTACT_LINK_TEXT: LinkText = {
   de: [/^kontakt$/i],
   fr: [/^contactez[-\s]nous$/i],
-  es: [/^contacto$/i],
+  es: [/^(?:contacto|cont(?:á|a)ct(?:a|e)(?:nos|me))$/i],
+  hu: [/^kapcsolat$/i],
+  id: [/^(?:kontak(?:\s+kami)?|hubungi\s+kami)$/i],
   it: [/^contatt(?:i|o|aci)$/i],
   tr: [/^(?:bize\s+ula(?:ş|s)(?:ı|i)n|(?:i|İ|ı)let(?:i|ı)(?:ş|s)(?:i|ı)m(?:\s+(?:formu|b(?:i|ı)lg(?:i|ı)ler(?:i|ı)(?:m(?:i|ı)z)?|sayfas(?:ı|i)))?)$/i],
   ar: [/^(?:اتصل|تواصل)\s+(?:بنا|معنا)$/],
@@ -179,7 +181,7 @@ export interface MissingPagePhrases {
  * A body phrase names the page ("sayfa bulunamadı") or says that something is
  * gone for good; "bulunamadı" alone is also what a search without results says.
  */
-export const MISSING_PAGE: Record<Exclude<LocalLanguage, 'ar' | 'az' | 'ku'>, MissingPagePhrases> = {
+export const MISSING_PAGE: Record<Exclude<LocalLanguage, 'ar' | 'az' | 'hu' | 'id' | 'ku'>, MissingPagePhrases> = {
   de: {
     heading: [
       'nicht gefunden',

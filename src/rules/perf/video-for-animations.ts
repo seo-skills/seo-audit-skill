@@ -2,7 +2,8 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { agree, counted } from '../count.js';
 import { imageFormat, originalImage } from '../../crawler/image-proxy.js';
-import { isTinyCopy } from '../../crawler/image-source.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
+import { LAZY_SRC, isTinyCopy } from '../../crawler/image-source.js';
 
 /**
  * Maximum number of GIF URLs to include in details
@@ -51,10 +52,16 @@ export const videoForAnimationsRule = defineRule({
     const places = new Map<string, number>();
     const addPlace = (file: string): void => void places.set(file, (places.get(file) ?? 0) + 1);
     const served = new Set<string>();
+    // "Loading" until the script puts the picture named beside it in its place
+    const shown = $('img[src]').toArray().filter((el) => GIF.test(el.attribs['src'] ?? ''));
+    const waits = (el: { attribs: Record<string, string> }): boolean => LAZY_SRC.some((name) => el.attribs[name]?.trim() && el.attribs[name] !== el.attribs['src']);
+    const fileOf = (src: string): string => (URL.canParse(src, baseUrlOf(context)) ? new URL(src, baseUrlOf(context)).href : src);
+    const drawn = new Set(shown.filter((el) => !waits(el)).map((el) => fileOf(el.attribs['src']!)));
+    const standIns = new Set(shown.filter(waits).map((el) => fileOf(el.attribs['src']!)).filter((file) => !drawn.has(file)));
 
     // Check images from context (already extracted by the auditor)
     for (const image of images) {
-      if (!image.src || !isGif(image.src) || isSpacer(image)) continue;
+      if (!image.src || !isGif(image.src) || isSpacer(image) || standIns.has(fileOf(image.src))) continue;
       if (isServedGif(image.src)) served.add(image.src);
       addPlace(image.src);
     }

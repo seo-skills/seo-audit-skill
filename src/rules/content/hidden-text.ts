@@ -42,11 +42,11 @@ const namesMenu = ({ attribs }: Element): boolean =>
 
 /**
  * A closed panel of the menu: links in the site's header, or in a box named for
- * a menu, which a phone's often is, outside it. Words that are no links are
+ * a menu or around a `<nav>` and its button, which a phone's often is, outside it. Words that are no links are
  * still reported.
  */
 function isMenuPanel($: CheerioAPI, el: Element): boolean {
-  if ($(el).closest('header, [role="banner"]').length === 0 && !namesMenu(el)) return false;
+  if ($(el).closest('header, [role="banner"]').length === 0 && !namesMenu(el) && $(el).has('nav, [role="navigation"]').has('button').length === 0) return false;
   if ($(el).closest('main, [role="main"], article').length > 0) return false;
   // The template of its headlines is no text
   const node = $(el).clone();

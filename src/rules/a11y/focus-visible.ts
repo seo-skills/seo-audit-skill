@@ -8,6 +8,9 @@ import { agree, counted } from '../count.js';
 const OUTLINE_REMOVED = /outline\s*:\s*(?:none|0(?:px)?)\s*(?:!important\s*)?(?:;|$)/i;
 const DRAWS_FOCUS = /(?:box-shadow|border(?:-[a-z]+)*|background(?:-color)?|outline|text-decoration(?:-line)?)\s*:\s*(?!none|transparent|0(?:px)?\s*(?:;|!|$))/i;
 
+/** `onfocus="this.style.borderColor='#e4007d'"` */
+const DRAWS_BY_SCRIPT = /style\.(?:border|boxShadow|outline|background)\w*\s*=\s*["'`](?!none|transparent|0)/i;
+
 const OPACITY_SHOWN = /(?:^|[;{\s])opacity\s*:\s*(?:0?\.0*[1-9]|1)/i;
 /** `.tab .ripple.is-focused::before`: what comes before the part that knows of the focus. Nothing focusable lies in a control, so the focus is the control's */
 const FOCUS_INSIDE = /^(.*\S)\s+[^\s>+~]*focus[^\s>+~]*$/i;
@@ -70,7 +73,7 @@ export const focusVisibleRule = defineRule({
         const selector = id ? `${tag}#${id}` : tag;
 
         // Check if element is interactive
-        if (isInteractive($el) && !passesFocusOn($el)) {
+        if (isInteractive($el) && !passesFocusOn($el) && !DRAWS_BY_SCRIPT.test($el.attr('onfocus') ?? '')) {
           report(`${selector} has outline:none inline style`);
           hasOutlineNone = true;
         }
@@ -111,12 +114,17 @@ export const focusVisibleRule = defineRule({
         if (at && (DRAWS_FOCUS.test(body) || /::?(?:before|after)$/.test(selector))) drawnInside.add(at[1]!);
       }
     }
+    /** What stands in a box that draws the ring for the one control in it */
+    const ringed = new Set<Element>();
     // A ring on the box around a search field: `.search:focus-within { border-color: red }`
     for (const { selectors, body } of rules) {
       if (!DRAWS_FOCUS.test(body)) continue;
       for (const selector of selectors) {
         const box = /^(.*\S):focus-within$/.exec(selector)?.[1];
-        if (box && isFieldBox($, box)) drawnInside.add(`${box} *`);
+        if (box && (isFieldBox($, box) || isControlBox($, box))) {
+          drawnInside.add(`${box} *`);
+          for (const el of matching($, `${box} *`)) ringed.add(el);
+        }
       }
     }
     const styled = (base: string) => drawn.has(base) || drawn.has('') || drawn.has('*');
@@ -124,7 +132,9 @@ export const focusVisibleRule = defineRule({
       if (!OUTLINE_REMOVED.test(body)) continue;
       for (const selector of selectors) {
         const focus = selector.match(/^(.*):focus$/);
-        if (focus && !styled(focus[1])) {
+        const reached = focus ? matching($, focus[1] || '*') : [];
+        const isRinged = reached.length > 0 && reached.every((el) => ringed.has(el));
+        if (focus && !styled(focus[1]) && !isRinged) {
           const reach = reachOf($, focus[1]);
           if (reach !== 'no control') {
             const said = `${selector} removes the focus outline and draws nothing in its place`;
@@ -231,6 +241,12 @@ function isFieldBox($: CheerioAPI, selector: string): boolean {
     const controls = $(box).find(CONTROLS);
     return controls.length <= FEW_CONTROLS && controls.filter('input:not([type="submit"]):not([type="button"]), select, textarea').length === 1;
   });
+}
+
+/** Whether every box a selector names holds one control, as a card that is one link does: its ring says where the focus is */
+function isControlBox($: CheerioAPI, selector: string): boolean {
+  const boxes = matching($, selector);
+  return boxes.length > 0 && boxes.every((box) => $(box).find(CONTROLS).length === 1);
 }
 
 /** A selector that ends in a plain class: `.btn`, `a.btn`, `.card .btn` */

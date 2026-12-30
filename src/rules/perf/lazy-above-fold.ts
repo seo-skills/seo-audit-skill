@@ -3,6 +3,7 @@ import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { preloadedLazyImage } from './lcp-hints.js';
 import { isUnrenderedScriptShell } from '../../pages/script-shell.js';
 import { lazyHeroInHtml } from './lazy-hero.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
 import { agree, counted } from '../count.js';
 import { readImageSizing } from '../../render/image-sizing.js';
 
@@ -30,6 +31,13 @@ function onFirstScreen(context: AuditContext, lazy: AuditContext['images']): Aud
     const copy = context.images.slice(0, context.images.indexOf(img)).filter(({ src }) => src === img.src).length;
     return [img.src, ...(img.loaded ?? [])].some((file) => above.has(key(file, copy)));
   });
+}
+
+/** Whether the page's head asks for an image before its scripts and styles are read */
+function isPreloaded(context: AuditContext, src: string): boolean {
+  const base = baseUrlOf(context);
+  const fileOf = (url: string): string => (URL.canParse(url, base) ? new URL(url, base).href : url);
+  return context.$('link[rel~="preload" i][as="image" i][href]').toArray().some((el) => fileOf(el.attribs['href']!) === fileOf(src));
 }
 
 /**
@@ -145,7 +153,9 @@ export const lazyAboveFoldRule = defineRule({
     }
 
     // An image preloaded and lazy at once is perf-lcp-hints' finding
-    const hero = preloadedLazyImage(context) === null ? lazyHeroInHtml(context) : null;
+    const found = preloadedLazyImage(context) === null ? lazyHeroInHtml(context) : null;
+    // A preload fetches it at once, whatever the image says
+    const hero = found && isPreloaded(context, found.src) ? null : found;
     if (hero) {
       return warn(
         'perf-lazy-above-fold',

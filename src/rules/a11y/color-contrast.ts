@@ -39,6 +39,9 @@ interface ContrastIssue {
  * - Known problematic color combinations
  * - Text on background images without fallback
  */
+/** A utility class that names a colour: `bg-violet-800`, `bg-[#1a1a2e]`; `bg-center` is none */
+const TAILWIND_BACKGROUND = /(?:^|\s)bg-(?:[a-z]+-(?:50|[1-9]00|950)|black|white|\[#[0-9a-f]{3,8}\])(?:\/\d+)?(?:\s|$)/i;
+
 export const colorContrastRule = defineRule({
   id: 'a11y-color-contrast',
   name: 'Color Contrast',
@@ -136,7 +139,7 @@ export const colorContrastRule = defineRule({
       const image = /background-image\s*:([^;]*(?:\([^)]*\)[^;]*)*)/i.exec(style)?.[1] ?? '';
       const drawn = /^(?:none|initial|unset|revert|revert-layer)?$/i.test(image.replace(/!\s*important/i, '').trim()) || onlyGradients(image);
 
-      if (text.length > 0 && !drawn && !style.includes('background-color') && !hasOwnFallback($, el as Element) && !WP_BACKGROUND.test($el.attr('class') ?? '') && !BOOTSTRAP_BACKGROUND.test($el.attr('class') ?? '')) {
+      if (text.length > 0 && !drawn && !style.includes('background-color') && !hasOwnFallback($, el as Element) && !WP_BACKGROUND.test($el.attr('class') ?? '') && !BOOTSTRAP_BACKGROUND.test($el.attr('class') ?? '') && !TAILWIND_BACKGROUND.test($el.attr('class') ?? '')) {
         const tag = el.tagName?.toLowerCase() || 'element';
         issues.push({
           element: tag,

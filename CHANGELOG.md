@@ -3415,6 +3415,29 @@ the reports finding by finding:
   `crawl-sitemap-orphan-urls`, `schema-required-fields`, `url-stop-words`,
   `geo-semantic-html` and `geo-content-structure`.
 
+Corrections from a check of 300 findings on another set of sites:
+
+- `content-hidden-text` leaves out a closed panel that holds the menu and its
+  button.
+- `content-date-agreement` and `crawl-sitemap-date-drift` do not take the dates
+  of a list's entries for the date of the page.
+- `crawl-noindex-in-sitemap` tells an address that only forwards to the same
+  address with a slash from the one the sitemap lists.
+- `a11y-focus-visible` accepts a focus shown by a script, or by the box around
+  the one control in it. `a11y-color-contrast` falls back on the background
+  colour a utility class names behind an image.
+- `perf-lazy-above-fold` leaves out an image the page preloads, and
+  `perf-video-for-animations` a GIF that stands in while an image loads.
+- `eeat-affiliate-disclosure` does not take the site's own address in another
+  country for a partner's.
+- The contact page is known by its Hungarian and Indonesian names and in more
+  Spanish wordings, "Legal policies" as a link to the policies, and
+  `/kullanici-girisi` as a sign-in page.
+- `mobile-interstitials` accepts a consent window marked only by a `data-`
+  attribute, and `social-share-buttons` does not judge documentation.
+- Better advice in `images-picture-element` and, for a section that moved to a
+  site of its own, in `links-redirect-chains`.
+
 ### Security
 
 - **A browser render can be held to the private-address check, and over MCP it

@@ -6,7 +6,7 @@
 
 /** One path segment that names the sign-in form, in the languages the link-text lists read */
 const SIGN_IN =
-  /^(?:log-?in(?:-?page)?|log-?on|sign-?in|sign_in|servicelogin|wp-login\.php|signin-?identifier|oturum-?ac|customer_authentication|giris|giris-yap|uye-girisi(?:-sayfasi)?|anmelden|einloggen|connexion|se-connecter|iniciar-sesion|acceder|accedi|entrar)(?:\.\w{2,5})?$/i;
+  /^(?:log-?in(?:-?page)?|log-?on|sign-?in|sign_in|servicelogin|wp-login\.php|signin-?identifier|oturum-?ac|customer_authentication|giris|giris-yap|kullanici-girisi|uye-girisi(?:-sayfasi)?|anmelden|einloggen|connexion|se-connecter|iniciar-sesion|acceder|accedi|entrar)(?:\.\w{2,5})?$/i;
 
 /** One path segment that names another page of the visitor's own */
 const OWN_PAGE =

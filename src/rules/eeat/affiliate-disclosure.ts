@@ -49,6 +49,8 @@ function affiliateMark(context: AuditContext, href: string): 'network' | 'url-pa
 
   // `pid`, `aid`, `tag`, `tracking` and `clickid` are the numbers of products, people and campaigns
   const ownName = lettersOf(registrableDomain(new URL(finalUrlOf(context)).hostname)?.split('.')[0] ?? '');
+  // `example.org.hk` beside `example.org`: the same owner's address in another country
+  if (ownName.length > 2 && lettersOf(registrableDomain(target.hostname)?.split('.')[0] ?? '') === ownName) return null;
   for (const [name, value] of target.searchParams) {
     if (/^(?:aff|affiliate|partner)$/i.test(name) && value !== '' && !PLACE.test(value)) return 'url-param';
     // `utm_source=partnerships` is the campaign of a sponsor's banner

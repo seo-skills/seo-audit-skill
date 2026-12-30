@@ -36,8 +36,9 @@ export const pictureElementRule = defineRule({
         missingFallback: missingFallback.length,
         noSources: noSources.length,
         images: listed(missingFallback.flatMap((picture) => (picture.firstSource ? [{ src: picture.firstSource }] : []))),
-        suggestion:
-          'Every <picture> element must contain an <img> element as fallback for browsers that do not support picture',
+        suggestion: missingFallback.every((p) => p.sourceCount === 0)
+          ? 'They hold no image and no <source>: a <picture> is for one image, so use a <div> or <figure> for other content'
+          : 'Every <picture> element must contain an <img> element as fallback for browsers that do not support picture',
       });
     }
 

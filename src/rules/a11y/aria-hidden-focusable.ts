@@ -1,7 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, fail } from '../define-rule.js';
+import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
-import { isOffPage, hiddenByClass, quoted } from './visible-text.js';
+import { isInvisible, isOffPage, hiddenByClass, quoted } from './visible-text.js';
 import { agree, counted } from '../count.js';
 
 /** Elements that are keyboard-focusable without needing a tabindex */
@@ -20,6 +21,30 @@ const OPENED_BY_SCRIPT = ['dialog', 'alertdialog', 'tooltip', 'menu', 'listbox',
   .join(', ');
 
 /**
+ * Class names that say the stylesheet hides the part while a script has not
+ * opened it: `invisible`, `is-hidden`, `banner--hidden`, or what a tooltip or
+ * a popover is called. `visually-hidden` is none: Tab still stops there.
+ */
+const NAMED_CLOSED = /(?:^|\s)(?:!?invisible|(?:is|js)-hidden|(?!\S*(?:visually|sr)-)\S+--hidden|(?:\S*[-_])?(?:popover|tooltip)(?:[-_]\S*)?)(?=\s|$)/i;
+
+/** Whether such a name is on the element or on what is around it */
+const isNamedClosed = ($: CheerioAPI, el: Element): boolean => [el, ...$(el).parents().toArray()].some((node) => NAMED_CLOSED.test(node.attribs['class'] ?? ''));
+
+/** An address a mail-protection script writes out as plain text in the place of the link */
+const PROTECTED_ADDRESS = 'a.__cf_email__[data-cfemail]';
+
+/** A form control of a disabled `<fieldset>` takes no focus, unless it is in the fieldset's first `<legend>`; a link in it does */
+const FORM_CONTROL = 'button, input, select, textarea';
+function isDisabled($: CheerioAPI, el: Element): boolean {
+  if (el.attribs['disabled'] !== undefined) return true;
+  if (!$(el).is(FORM_CONTROL)) return false;
+  return $(el)
+    .parents('fieldset[disabled]')
+    .toArray()
+    .some((set) => $(set).children('legend').first().find(el).length === 0);
+}
+
+/**
  * Rule: Check aria-hidden is not applied over focusable content
  *
  * `aria-hidden="true"` removes an element from the accessibility tree but not
@@ -28,7 +53,7 @@ const OPENED_BY_SCRIPT = ['dialog', 'alertdialog', 'tooltip', 'menu', 'listbox',
  * control that announces nothing.
  *
  * Whether an element is on the page at all is for the stylesheet to say. A
- * closed dialog or panel, a part whose class is `hidden`, and a link that is itself `aria-hidden` (the `#`
+ * closed dialog or panel, a part whose class says it is hidden, and a link that is itself `aria-hidden` (the `#`
  * beside a heading), are therefore not measured without a render.
  */
 export const ariaHiddenFocusableRule = defineRule({
@@ -54,7 +79,8 @@ export const ariaHiddenFocusableRule = defineRule({
     const hasDismiss = (el: Element): boolean => $(el).find('[data-bs-dismiss], [data-dismiss], [data-a11y-dialog-hide], [data-micromodal-close]').length > 0;
     const takesFocus = (el: Element): boolean => {
       const tabindex = $(el).attr('tabindex');
-      if ($(el).attr('disabled') !== undefined || $(el).closest('[inert]').length > 0 || isOffPage($, el)) return false;
+      if (isDisabled($, el) || $(el).closest('[inert]').length > 0 || isOffPage($, el) || isInvisible($, el)) return false;
+      if ($(el).is(PROTECTED_ADDRESS)) return false;
       if (hiddenByClass($, el) === 'stated') return false;
       return tabindex === undefined || Number(tabindex) >= 0;
     };
@@ -75,7 +101,7 @@ export const ariaHiddenFocusableRule = defineRule({
         undecided.push({ problem: 'focusable-itself', detail: `<${tag}> is itself a control` });
       }
       if (focusable.length > 0) {
-        ($el.closest(closedParts).length === 0 && byClass === null && !hasDismiss(el) ? issues : undecided).push({
+        ($el.closest(closedParts).length === 0 && byClass === null && !isNamedClosed($, el) && !hasDismiss(el) ? issues : undecided).push({
           problem: 'focusable-descendant',
           detail: `<${tag}> hides ${counted(focusable.length, 'focusable element')}`,
         });

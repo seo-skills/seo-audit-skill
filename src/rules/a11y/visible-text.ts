@@ -23,8 +23,11 @@ export function isInvisibleOnly(text: string): boolean {
   return text.trim() !== '' && visibleText(text) === '';
 }
 
-/** Off the page by its own markup, whatever the stylesheet says */
-export const NOT_ON_PAGE = '[hidden], dialog:not([open]), [style*="display:none" i], [style*="display: none" i]';
+/** Not drawn by its own markup, whatever the stylesheet says */
+export const NOT_DRAWN = '[hidden], [style*="display:none" i], [style*="display: none" i]';
+
+/** Off the page by its own markup: that, or a dialog nobody has opened */
+export const NOT_ON_PAGE = `dialog:not([open]), ${NOT_DRAWN}`;
 
 /**
  * Whether an element is off the page by its markup: under `NOT_ON_PAGE`, or
@@ -35,8 +38,21 @@ export function isOffPage($: CheerioAPI, el: Element): boolean {
   return $(el).closest(NOT_ON_PAGE).length > 0 || inTemplate(el);
 }
 
-/** Drawn for screen readers alone: the names Bootstrap, Tailwind CSS and WordPress give it */
-export const FOR_SCREEN_READERS = '.visually-hidden, .visuallyhidden, .sr-only, .screen-reader-text';
+/** What an inline style makes invisible, box and all its controls; a part inside may be made visible again */
+const SETS_VISIBILITY = /(?:^|;)\s*visibility\s*:\s*([a-z]+)/i;
+
+/** Whether inline `visibility: hidden` holds for an element: nobody sees it, no screen reader reads it and Tab passes it by */
+export function isInvisible($: CheerioAPI, el: Element): boolean {
+  for (const node of [el, ...$(el).parents().toArray()]) {
+    const value = SETS_VISIBILITY.exec(node.attribs['style'] ?? '')?.[1]?.toLowerCase();
+    if (value) return value === 'hidden' || value === 'collapse';
+  }
+  return false;
+}
+
+/** Drawn for screen readers alone: the names Bootstrap, Tailwind CSS, WordPress and Elementor give it, with or without a utility's `u-` */
+export const FOR_SCREEN_READERS =
+  '.visually-hidden, .visuallyhidden, .sr-only, .screen-reader-text, .u-sr-only, .u-visually-hidden, .elementor-screen-only';
 
 /** Tailwind's `md:flex` and Bootstrap's `d-md-block`: a hidden element some screen or state does show */
 const SHOWN_SOMEWHERE = /(?:^|\s)(?:(?:[^\s:]+:)+!?(?:block|flex|grid|contents|table|flow-root|list-item|inline)(?:-\S+)?|d-(?:sm|md|lg|xl|xxl)-(?!none)\S+)(?=\s|$)/;

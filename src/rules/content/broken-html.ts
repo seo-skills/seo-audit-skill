@@ -110,11 +110,16 @@ export const brokenHtmlRule = defineRule({
     const imagesWithoutSrc = $('img:not([src]), img[src=""]').filter(
       (_, el) => !Object.keys(el.attribs).some((name) => name === 'srcset' || name.startsWith('data-') || BOUND_SRC.test(name))
     );
+    const noSrc = imagesWithoutSrc.not('[src]');
+    const emptySrc = imagesWithoutSrc.length - noSrc.length;
     if (imagesWithoutSrc.length > 0) {
       issues.push({
         type: 'missing-attribute',
         element: '<img>',
-        details: `${counted(imagesWithoutSrc.length, 'image')} without src attribute`,
+        details: [
+          noSrc.length > 0 && `${counted(noSrc.length, 'image')} without src attribute`,
+          emptySrc > 0 && `${counted(emptySrc, 'image')} with an empty src attribute`,
+        ].filter(Boolean).join(', '),
       });
     }
 

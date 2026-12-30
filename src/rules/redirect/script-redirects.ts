@@ -17,6 +17,18 @@
 const CHANGES_ADDRESS =
   /(?:(?<![\w$.])(?:(?:window|document|self|top|parent)\s*\.\s*)?location(?:\s*\.\s*href)?\s*=(?![=>])|(?<![\w$])location\s*\.\s*(?:replace|assign)\s*\()/g;
 
+/** `slot.location.replace(/\s+/g, '_')`: a text called location. An address is replaced by one value, a text by two */
+function replacesText(code: string, at: number, text: string): boolean {
+  if (!/replace\s*\($/.test(text)) return false;
+  let depth = 0;
+  for (let i = at + text.length; i < code.length; i++) {
+    if (/[([{]/.test(code[i])) depth++;
+    else if (/[)\]}]/.test(code[i]) && depth-- === 0) return false;
+    else if (code[i] === ',' && depth === 0) return !/^\s*\)/.test(code.slice(i + 1, i + LOOK_BACK));
+  }
+  return false;
+}
+
 /** Events that come by themselves while a page loads */
 const LOAD_EVENT = /^(?:load|DOMContentLoaded|readystatechange|pageshow)$/;
 
@@ -384,7 +396,7 @@ export function addressChanges(script: string, pageUrl?: string): { onLoad: stri
   if (!script.includes('location')) return { onLoad, later };
 
   const code = codeOnly(script);
-  const changes = [...code.matchAll(CHANGES_ADDRESS)].filter(({ index }) => !/\b(?:var|let|const)\s+$/.test(code.slice(Math.max(0, index - 12), index)));
+  const changes = [...code.matchAll(CHANGES_ADDRESS)].filter(({ index, 0: text }) => !/\b(?:var|let|const)\s+$/.test(code.slice(Math.max(0, index - 12), index)) && !replacesText(code, index, text));
   if (changes.length === 0) return { onLoad, later };
 
   const blocks = blocksOf(code, script);

@@ -111,6 +111,14 @@ export const focusVisibleRule = defineRule({
         if (at && (DRAWS_FOCUS.test(body) || /::?(?:before|after)$/.test(selector))) drawnInside.add(at[1]!);
       }
     }
+    // A ring on the box around a search field: `.search:focus-within { border-color: red }`
+    for (const { selectors, body } of rules) {
+      if (!DRAWS_FOCUS.test(body)) continue;
+      for (const selector of selectors) {
+        const box = /^(.*\S):focus-within$/.exec(selector)?.[1];
+        if (box && isFieldBox($, box)) drawnInside.add(`${box} *`);
+      }
+    }
     const styled = (base: string) => drawn.has(base) || drawn.has('') || drawn.has('*');
     for (const { selectors, body } of rules) {
       if (!OUTLINE_REMOVED.test(body)) continue;
@@ -211,6 +219,18 @@ function matching($: CheerioAPI, selector: string): Element[] {
   } catch {
     return [];
   }
+}
+
+/** Controls a box may hold and still show by its own ring which part has the focus: a field, its button, one that clears it */
+const FEW_CONTROLS = 3;
+
+/** Whether every box a selector names is drawn around one field. A whole form or a menu lit up does not say where the focus is */
+function isFieldBox($: CheerioAPI, selector: string): boolean {
+  const boxes = matching($, selector);
+  return boxes.length > 0 && boxes.every((box) => {
+    const controls = $(box).find(CONTROLS);
+    return controls.length <= FEW_CONTROLS && controls.filter('input:not([type="submit"]):not([type="button"]), select, textarea').length === 1;
+  });
 }
 
 /** A selector that ends in a plain class: `.btn`, `a.btn`, `.card .btn` */

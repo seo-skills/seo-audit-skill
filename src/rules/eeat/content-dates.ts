@@ -52,6 +52,8 @@ function dateBesideTitle($: CheerioAPI): string | null {
   return null;
 }
 
+const DUBLIN_CORE_DATE = /^dc(?:terms)?\.(?:date(?:\.?(?:issued|modified|created|published))?|issued|modified|created)$/i;
+
 const DAY = 86_400_000;
 
 /**
@@ -71,6 +73,7 @@ function isTimeOfAnswer(lastModified: string, answered: string | undefined, now:
  * - Schema.org datePublished/dateModified in JSON-LD
  * - <time> element with datetime attribute
  * - article:published_time / article:modified_time meta tags
+ * - Dublin Core dates in meta tags
  * - A date shown beside the title, which is a finding of its own: readers see it, machines must guess
  * - Last-Modified HTTP header, where it is more than a day older than the answer
  */
@@ -138,6 +141,13 @@ export const contentDatesRule = defineRule({
     if (ogModified) {
       signals.push({ type: 'article:modified_time', value: ogModified });
     }
+
+    // Dublin Core, as governments and libraries state their dates: dcterms.modified, DC.date.issued
+    $('meta[name^="dc" i][content]').each((_, el) => {
+      const name = $(el).attr('name') ?? '';
+      const value = $(el).attr('content')?.trim() ?? '';
+      if (DUBLIN_CORE_DATE.test(name) && /\d{4}/.test(value)) signals.push({ type: name, value });
+    });
 
     // 4. Check for Last-Modified header
     const lastModified = headers['last-modified'] || headers['Last-Modified'];

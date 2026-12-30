@@ -154,10 +154,28 @@ export function neverDrawn($: CheerioAPI, el: Element): boolean {
 /** The attributes by which Vue, Alpine and Angular write an element's text once their script runs */
 const WRITES_TEXT = ['v-html', 'v-text', 'x-text', 'x-html', 'ng-bind', 'ng-bind-html', 'data-ng-bind', ':innerhtml', ':textcontent'];
 
-/** Whether a framework's script writes the text of an element, or of a part of it: the HTML then says nothing of what is read */
+/** `document.querySelector(".lang").textContent = current`: an inline script sets the text of one element to a value */
+const SETS_TEXT = /\bdocument\s*\.\s*(?:querySelector\(\s*(["'])([.#][\w-]+)\1|getElementById\(\s*(["'])([\w-]+)\3)\s*\)\s*\.\s*(?:innerHTML|innerText|textContent)\s*=(?!=|\s*["'`])/g;
+
+/** The elements an inline script writes the text of as it is read, not in a function that may never be called */
+const writtenInline = oncePerDocument(($: CheerioAPI): ReadonlySet<Element> => {
+  const written = new Set<Element>();
+  for (const script of $('script:not([src])').toArray()) {
+    const code = $(script).text();
+    for (const set of code.matchAll(SETS_TEXT)) {
+      const before = code.slice(0, set.index);
+      if (before.split('{').length !== before.split('}').length) continue;
+      const el = $(set[2] ?? `[id="${set[4]}"]`).get(0);
+      if (el) written.add(el as Element);
+    }
+  }
+  return written;
+});
+
+/** Whether a script writes the text of an element, or of a part of it: the HTML then says nothing of what is read */
 export function isWrittenByScript($: CheerioAPI, el: Element): boolean {
   return [el, ...$(el).find('*').toArray()].some(
-    (part) => WRITES_TEXT.some((name) => part.attribs[name]) && $(part).closest('[aria-hidden="true"]').length === 0
+    (part) => (WRITES_TEXT.some((name) => part.attribs[name]) || writtenInline($).has(part)) && $(part).closest('[aria-hidden="true"]').length === 0
   );
 }
 

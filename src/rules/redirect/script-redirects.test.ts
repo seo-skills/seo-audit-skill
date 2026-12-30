@@ -37,6 +37,7 @@ describe('an address changed only when the visitor acts is no redirect', () => {
   it.each([
     ['reading it', `var q = window.location.search; if (window.location.hash === '#a') show(); if (location.href == '/x') hide();`],
     ['its fragment', `window.location.hash = 'tab-2';`],
+    ['a text that is called location', `var name = slot.location.replace(/\\s+/g, '_'), other = slot.location.replace('_', '-').toLowerCase();`],
     ['words in a string, a comment and a pattern', `var s = "window.location.href = '/x'"; // location.href = '/x'\nvar r = /location.href = "x"/; /* location.replace('/x') */`],
     ['a variable of that name', `const location = useLocation(); shop.location = 'Izmir';`],
   ])('nor is %s', async (_, script) => {
@@ -118,5 +119,11 @@ describe('a condition that the script itself answers', () => {
     ['a countdown', `var n = 0; setInterval(function () { n++; if (n === 4) { document.location = '/thanks'; } }, 1000);`, 1],
   ])('%s', (_what, script, onLoad) => {
     expect(addressChanges(script, 'https://shop.test/').onLoad).toHaveLength(onLoad);
+  });
+});
+
+describe('an address replaced by one value stays a redirect', () => {
+  it.each(["w.location.replace('/new')", 'w.location.replace(pick(a, b))', "window.location.replace('/new',)"])('%s', async (script) => {
+    expect((await run(script)).status).toBe('warn');
   });
 });

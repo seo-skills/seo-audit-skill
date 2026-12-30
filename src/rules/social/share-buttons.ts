@@ -16,6 +16,7 @@ const SHARE_PATTERNS = [
   { platform: 'Twitter/X', pattern: /twitter\.com\/intent\/tweet/i },
   { platform: 'Twitter/X', pattern: /twitter\.com\/share/i },
   { platform: 'Twitter/X', pattern: /x\.com\/intent\/tweet/i },
+  { platform: 'Twitter/X', pattern: /\/\/(?:www\.)?(?:twitter|x)\.com\/home\/?\?(?:.*&)?status=/i },
   // /share, /shareArticle, /sharing/share-offsite and the older /cws/share
   { platform: 'LinkedIn', pattern: /linkedin\.com\/(?:cws\/)?(?:share|sharing)/i },
   { platform: 'Pinterest', pattern: /pinterest\.com\/pin\/create/i },

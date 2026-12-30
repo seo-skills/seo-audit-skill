@@ -7,8 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Fewer wrong findings. The rules were run on more than a hundred sites they had
+not been tuned on, and what turned out wrong there is corrected. Scores of the
+same site may move, mostly up.
+
 ### Rule changes
 
+- `eeat-about-page` knows `/team` at the top of a site, and in Turkish "Bizi
+  Tanıyın" and "Kimdir?" after the site's name.
+- `eeat-content-dates` reads Dublin Core dates (`dcterms.modified`,
+  `DC.date.issued`), as governments and libraries write them.
+- `eeat-author-byline` and `eeat-content-dates` ask nothing of a license
+  agreement or a donation form.
+- `redirect-javascript` no longer takes a text named `location` whose
+  characters are replaced for the page's address.
+- `technical-duplicate-ga` does not count an ID that only a comment names.
+- `a11y-focus-visible` accepts a focus ring drawn on the box around one field
+  (`:focus-within`). `a11y-aria-labels` is not measured where an inline script
+  writes a link's text.
+- `content-heading-unique` counts a heading once when a `desktop-view` and a
+  `mobile-view` block both hold it.
+- `social-profiles` no longer takes `twitter.com/home?status=` for a profile;
+  `social-share-buttons` counts it as a share link.
+- `crawl-sitemap-url-limit` passes a file with 50,000 URLs when the series it
+  belongs to goes on in a file with room left.
 - The pages of more bot protection services are known, and one sent with status
   202 or 400 too. They are not judged as pages of the site, so they no longer
   add missing titles, icons and 4xx errors.

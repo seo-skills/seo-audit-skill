@@ -12,7 +12,7 @@ import { extractJsonLdScripts, extractTypedItems, resolveNode } from '../schema/
 const SOCIAL_PROFILE_PATTERNS = [
   { platform: 'Facebook', pattern: /^https?:\/\/([\w-]+\.)?facebook\.com\/(?!sharer|share)([\w.-]+|(pages|people)\/[^/]+\/\d+)\/?$/i },
   { platform: 'Facebook', pattern: /^https?:\/\/([\w-]+\.)?facebook\.com\/profile\.php\?id=\d+$/i },
-  { platform: 'Twitter/X', pattern: /^https?:\/\/((www|mobile)\.)?(twitter|x)\.com\/(?!intent|share)@?[\w]+\/?$/i },
+  { platform: 'Twitter/X', pattern: /^https?:\/\/((www|mobile)\.)?(twitter|x)\.com\/(?!intent|share|home\/?$)@?[\w]+\/?$/i },
   // The follow button of X. intent/tweet and intent/post share a page
   { platform: 'Twitter/X', pattern: /^https?:\/\/((www|mobile)\.)?(twitter|x)\.com\/intent\/(follow|user)\/?\?(screen_name|user_id)=\w+$/i },
   { platform: 'Instagram', pattern: /^https?:\/\/(www\.)?instagram\.com\/[\w.]+\/?$/i },

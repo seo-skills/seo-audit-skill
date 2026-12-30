@@ -13,9 +13,9 @@ interface DuplicateInfo {
   levels: number[];
 }
 
-/** `hidden md:block` and `md:hidden`: one block written twice, of which each screen shows one. Elementor names the screens it hides a block on */
-const HIDDEN_BY_DEFAULT = /(?:^|\s)(?:hidden|elementor-hidden-(?:mobile|phone))(?:\s|$)/;
-const HIDDEN_FROM_A_WIDTH = /(?:^|\s)(?:(?:sm|md|lg|xl|2xl):hidden|elementor-hidden-(?:desktop|laptop))(?:\s|$)/;
+/** `hidden md:block` and `md:hidden`: one block written twice, of which each screen shows one. Elementor names the screens it hides a block on, others the one it is for: `layout__mobile-view` */
+const HIDDEN_BY_DEFAULT = /(?:^|\s)(?:hidden|elementor-hidden-(?:mobile|phone)|[\w-]*[_-]desktop-view)(?:\s|$)/;
+const HIDDEN_FROM_A_WIDTH = /(?:^|\s)(?:(?:sm|md|lg|xl|2xl):hidden|elementor-hidden-(?:desktop|laptop)|[\w-]*[_-]mobile-view)(?:\s|$)/;
 
 /**
  * Rule: Check heading text is unique (warn if duplicates)
@@ -32,7 +32,7 @@ export const contentUniqueRule = defineRule({
       new Map();
 
     const inBoxOf = (el: Parameters<typeof $>[0], width: RegExp): boolean =>
-      $(el).parents('[class*="hidden"]').toArray().some((box) => width.test($(box).attr('class') ?? ''));
+      $(el).parents('[class*="hidden"], [class*="-view"]').toArray().some((box) => width.test($(box).attr('class') ?? ''));
     /** Headings only narrow screens show, and those only wide ones do */
     const narrow = new Set<string>();
     const wide = new Set<string>();

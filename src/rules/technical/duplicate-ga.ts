@@ -8,6 +8,9 @@ const TAG_MANAGER = /googletagmanager\.com\/(?:gtm\.js|ns\.html)|\bGTM-(?=[A-Z]*
 const FIREBASE_ID = /\\?["']?measurementId\\?["']?\s*:\s*\\?["'](G-[A-Z0-9]+)\\?["']/g;
 const FIREBASE_ANALYTICS = /firebase-analytics|\bgetAnalytics\s*\(|\.analytics\s*\(/;
 
+/** A comment that begins its line. One after code is left: `//` stands in addresses too */
+const COMMENT = /^[ \t]*(?:\/\/.*$|\/\*[\s\S]*?\*\/)/gm;
+
 function collectGaPropertyIds($: AuditContext['$'], rendered: string[]): string[] {
   const ids = new Set<string>();
 
@@ -17,7 +20,8 @@ function collectGaPropertyIds($: AuditContext['$'], rendered: string[]): string[
     // Structured data describes the page: `G-` there is part of a name
     if (/ld\+json/i.test(script.attribs['type'] ?? '')) return;
     const src = $(script).attr('src') ?? '';
-    const html = $(script).html() ?? '';
+    // An ID only a comment names measures nothing
+    const html = ($(script).html() ?? '').replace(COMMENT, '');
     const inline = firebaseAnalytics ? html : html.replace(FIREBASE_ID, '');
 
     for (const text of [src, inline]) {

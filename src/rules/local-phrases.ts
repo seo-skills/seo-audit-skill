@@ -35,6 +35,7 @@ export const ABOUT_LINK_TEXT: LinkText = {
   tr: [
     /^hakk(?:ı|i)(?:m(?:ı|i)z|m|n)da$/i,
     /^b(?:i|ı)z\s+k(?:i|ı)m(?:i|ı)z\s*\??$/i,
+    /^b(?:i|ı)z(?:i|ı)\s+tan(?:ı|i)(?:y(?:ı|i)n)?$/i,
     /^(?:b(?:i|ı)z(?:i|ı)m\s+)?h(?:i|ı)k(?:a|â)yem(?:i|ı)z$/i,
     // "About the company", said of a town hall, a foundation or a school
     /^(?:beled(?:i|ı)ye|kurum|(?:ş|s)(?:i|ı)rket|vak(?:ı|i)f|dernek|okul|(?:ü|u)n(?:i|ı)vers(?:i|ı)te)(?:m(?:i|ı|u|ü)z)?\s+hakk(?:ı|i)nda$/i,

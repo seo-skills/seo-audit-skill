@@ -14,5 +14,8 @@ describe('content-heading-unique', () => {
     const twins = (other: string) => `<div class="elementor-hidden-mobile"><h2>Our work</h2></div><div class="${other}"><h2>Our work</h2></div>`;
     expect((await run(twins('elementor-hidden-desktop elementor-hidden-laptop'))).status).toBe('pass');
     expect((await run(twins('elementor-widget'))).status).toBe('warn');
+    const views = (other: string) => `<div class="layout__desktop-view"><h2>Our work</h2></div><div class="${other}"><h2>Our work</h2></div>`;
+    expect((await run(views('layout__mobile-view'))).status).toBe('pass');
+    expect((await run(views('layout__desktop-view'))).status).toBe('warn');
   });
 });

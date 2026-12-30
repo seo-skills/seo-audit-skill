@@ -33,6 +33,9 @@ const ABOUT_PATTERNS = {
     /\/our[-_]?(story|team|mission)\/?$/i,
     /\/(?:biz-kimiz|(?:bizim-)?hikayemiz|kunye(?:miz)?|haqqimizda)\/?$/i,
     /\/meet[-_]?the[-_]?team\/?$/i,
+    // `/team` at the top of the site; `/pricing/team` is a plan
+    /^(?:https?:\/\/[^/]+)?(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/team\/?$/i,
+    /\/bizi-tani(?:yin)?\/?$/i,
     /\/(?:hakki(?:miz|m|n)da|(?:ue?ber|over)-(?:uns|ons|mich|mij)|a-propos(?:-de-(?:nous|moi))?|qui-(?:sommes-nous|suis-je)|sobre(?:-(?:nosotros|nos|mi|mim))?|quienes-somos|quien-soy|quem-(?:somos|sou)|chi-(?:siamo|sono)|derbare-me(?:-de)?)\/?$/i,
   ],
 };
@@ -52,12 +55,12 @@ const MIN_NAME = 4;
  * Whether a link's text is "About" and the name of this site: "About Example" where
  * the site calls itself "Example" or "Example Project", "About Jane" on
  * janedoe.com, "Example Hakkında" in Turkish. "About this documentation" and
- * "About cookies" are about something else.
+ * "About cookies" are about something else. "Örnek Kimdir?" asks who the site is.
  */
 function namesThisSite(context: AuditContext, text: string): boolean {
   // A host name has no accents: "Örnek Hakkında" is about ornek.com
   const words = (value: string): string => foldAccents(value).toLowerCase().replace(/ı/g, 'i').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  const [, after, before] = /^(?:about\s+(.+)|(.+?)\s+(?:hakk[ıi]nda|who\s*\??))$/is.exec(foldAccents(text)) ?? [];
+  const [, after, before] = /^(?:about\s+(.+)|(.+?)\s+(?:hakk[ıi]nda|k[ıi]md[ıi]r\s*\??|who\s*\??))$/is.exec(foldAccents(text)) ?? [];
   const name = words(after ?? before ?? '');
   if (name.length < MIN_NAME) return false;
   const own = words(context.$('meta[property="og:site_name" i]').attr('content') ?? '');

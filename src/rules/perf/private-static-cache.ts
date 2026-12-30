@@ -18,8 +18,9 @@ const MAX_LISTED = 5;
  *
  * Only the site's own files are judged: another site's pixel or embed is
  * often private on purpose, and its headers are not the site's to change.
- * A Google tag served from the site's own tag server is written for each
- * request and is no static file either.
+ * A Google tag served from the site's own tag server, or through a path of the
+ * site (`/metrics/?id=GTM-…`), is written for each request and is no static
+ * file either.
  * A file also sent `no-store` is left out: then no cache may keep it at
  * all, a deliberate choice that perf-asset-cache-policy does not judge
  * either.
@@ -46,7 +47,7 @@ export const privateStaticCacheRule = defineRule({
     const staticFiles = assets.filter(
       (a) => STATIC_TYPES.has(a.resourceType) && isSuccess(a) && sameSite(a.url, context.url)
     );
-    const tagServers = tagServerOrigins(assets);
+    const tagServers = tagServerOrigins(assets, (context.rendered$ ?? context.$)('script#gtm-loader[src]').attr('src'), context.url);
     const privateFiles = staticFiles.filter((a) => isOwnPrivateStaticFile(context.url, a, tagServers));
     const details: Record<string, unknown> = {
       staticFiles: staticFiles.length,

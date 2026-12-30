@@ -6,6 +6,7 @@ import { document } from '../images/test-page.js';
 import { domSizeRule } from './dom-size.js';
 import { duplicateJsRule } from './duplicate-js.js';
 import { imageEncodingRule } from './image-encoding.js';
+import { privateStaticCacheRule } from './private-static-cache.js';
 import { videoForAnimationsRule } from './video-for-animations.js';
 
 const PAGE = 'https://shop.test/';
@@ -57,5 +58,20 @@ describe('perf-image-encoding', () => {
     expect(status).toBe('warn');
     expect(message).toContain('1 of them comes from another domain (img.test)');
     expect(run(imageEncodingRule, '', { assets: [heavy('https://cdn.shop.test/a.jpg')] }).message).not.toContain('another domain');
+  });
+});
+
+describe('perf-private-static-cache', () => {
+  const secret = (url: string) => asset(url, 'script', { 'cache-control': 'private, max-age=900' });
+  const judge = (html: string, ...urls: string[]) => run(privateStaticCacheRule, html, { assets: urls.map(secret) }).details?.['privateFiles'];
+
+  it('takes scripts under the path a Google tag comes from for the tag\'s', () => {
+    expect(judge('', 'https://shop.test/metrics/?id=GTM-AB12', 'https://shop.test/metrics/LMOM0eQ')).toBe(0);
+    expect(judge('<script id="gtm-loader" src="/metrics/"></script>', 'https://shop.test/metrics/', 'https://shop.test/metrics/Bk9A9')).toBe(0);
+  });
+
+  it('keeps files with a name, other paths and a tag at the root', () => {
+    expect(judge('', 'https://shop.test/metrics/?id=GTM-AB12', 'https://shop.test/metrics/app.js', 'https://shop.test/chunk/a1')).toBe(2);
+    expect(judge('', 'https://shop.test/gtm?id=GTM-AB12', 'https://shop.test/chunk/a1')).toBe(1);
   });
 });

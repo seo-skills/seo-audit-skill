@@ -239,21 +239,38 @@ export function isPrivateCache(asset: AssetInfo): boolean {
 /** A Google tag container or tag asked for by its ID: `?id=GTM-MW3R8V` */
 const GOOGLE_TAG_ID = /[?&]id=(?:GTM|GT|G|AW|DC)-[A-Z0-9]+(?:[&#]|$)/i;
 
-/** The origins that answered one of the page's requests for a Google tag: with a server-side container, the site's own */
-export function tagServerOrigins(assets: AssetInfo[]): ReadonlySet<string> {
-  return new Set(assets.filter((a) => a.resourceType === 'script' && GOOGLE_TAG_ID.test(a.url)).map((a) => originOf(a.url)));
+/**
+ * Where the page's requests for a Google tag went: with a server-side
+ * container, an origin of the site, and the folder on it when the tag comes
+ * through a path of the site's own address (`https://shop.test/metrics/`).
+ *
+ * @param loader - The `src` of a script the page calls its tag loader, whose address may hold no ID
+ */
+export function tagServerOrigins(assets: AssetInfo[], loader?: string, pageUrl?: string): ReadonlySet<string> {
+  const urls = assets.filter((a) => a.resourceType === 'script' && GOOGLE_TAG_ID.test(a.url)).map((a) => a.url);
+  const places = new Set(urls.map(originOf));
+  if (loader !== undefined && URL.canParse(loader, pageUrl)) urls.push(new URL(loader, pageUrl).href);
+  for (const url of urls) {
+    if (!URL.canParse(url)) continue;
+    const folder = new URL(url).pathname.replace(/[^/]*$/, '');
+    if (folder !== '/') places.add(originOf(url) + folder);
+  }
+  return places;
 }
 
 /**
  * A script a tag server writes for each request, not a file: one asked for by
  * a Google tag's ID, or one without a file name on a host of its own that
- * serves such tags. Google sends them `private` from its own hosts too.
+ * or in a folder that serves such tags. Google sends them `private` from its own hosts too.
  */
 function isGeneratedTag(pageUrl: string, asset: AssetInfo, tagServers?: ReadonlySet<string>): boolean {
   if (asset.resourceType !== 'script') return false;
   if (GOOGLE_TAG_ID.test(asset.url)) return true;
+  const [path] = asset.url.split(/[?#]/) as [string];
+  if (/\.[a-z0-9]{2,5}$/i.test(path)) return false;
   const origin = originOf(asset.url);
-  return origin !== originOf(pageUrl) && tagServers?.has(origin) === true && !/\.[a-z0-9]{2,5}$/i.test(asset.url.split(/[?#]/)[0]);
+  if (origin !== originOf(pageUrl) && tagServers?.has(origin) === true) return true;
+  return [...(tagServers ?? [])].some((place) => place.endsWith('/') && path.startsWith(place));
 }
 
 /**

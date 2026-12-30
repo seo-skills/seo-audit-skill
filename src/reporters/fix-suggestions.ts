@@ -283,7 +283,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'js-h1-modified': 'Avoid JavaScript that modifies H1 after page load; include final H1 in server-rendered HTML',
   'js-rendered-content': 'Ensure main content is in server-rendered HTML; JavaScript-only content may not be indexed reliably',
   'js-rendered-links': 'Include navigation links in server-rendered HTML; JavaScript-only links may not be discovered by crawlers',
-  'js-blocked-resources': 'Unblock JavaScript and CSS files in robots.txt so search engines can render your pages correctly',
+  'js-blocked-resources': 'Allow the scripts that write content in robots.txt, so that search engines see what they draw; a script that only counts visits can stay blocked',
   'js-ssr-check': 'Implement server-side rendering (SSR) or static generation for important content pages',
   'js-console-errors': 'Fix uncaught JavaScript errors; a halted script never writes the content or tags it was responsible for. For what the page\'s Content-Security-Policy stopped, allow the host in the directive named, or take its tag or embed off the page',
   'js-document-write': 'Replace document.write() with DOM manipulation methods; it blocks the HTML parser and harms rendering',

@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { renderedAnotherPage } from './utils/refresh-page.js';
-import { bodyText } from '../content/utils/visible-text.js';
+import { textLength } from './utils/page-parts.js';
 
 /**
  * Rule: Rendered Content Check
@@ -9,6 +9,7 @@ import { bodyText } from '../content/utils/visible-text.js';
  * Checks if significant page content is only present after JavaScript rendering.
  * Pages that rely heavily on client-side rendering may not be properly indexed
  * by search engines that do not execute JavaScript or have delayed rendering.
+ * A cookie dialog and what the rendered page keeps hidden are no content.
  */
 export const renderedContentRule = defineRule({
   id: 'js-rendered-content',
@@ -29,8 +30,8 @@ export const renderedContentRule = defineRule({
     const elsewhere = renderedAnotherPage('js-rendered-content', context);
     if (elsewhere) return elsewhere;
 
-    const rawLen = bodyText(context.$).length;
-    const renderedLen = bodyText(rendered$).length;
+    const rawLen = textLength(context.$, false);
+    const renderedLen = textLength(rendered$, true);
 
     const details = {
       rawContentLength: rawLen,

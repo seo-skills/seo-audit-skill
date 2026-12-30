@@ -100,7 +100,7 @@ describe('url-uppercase', () => {
   });
 
   it('offers no lowercase form of an identifier', async () => {
-    expect(await fix('/news/TzM5U7mAX3VN')).toContain('TzM5U7mAX3VN looks like an identifier');
+    expect(await fix('/news/TzM5U7mAX3VN')).toContain('an identifier, as TzM5U7mAX3VN seems to be');
     expect(await fix('/About/Our-Team')).toBe('Change URL to lowercase: /about/our-team');
   });
 });

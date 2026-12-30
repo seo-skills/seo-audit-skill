@@ -2,7 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { lowerCaseAddress, pathText, uppercaseLetters } from '../url-text.js';
 import { isHreflangCode } from '../i18n/language-tag.js';
-import { agree, counted } from '../count.js';
+import { counted } from '../count.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
@@ -30,7 +30,7 @@ function advice(context: AuditContext, segments: string[]): string {
   }
   const ids = segments.flatMap(identifiersIn);
   if (ids.length > 0) {
-    return `${ids.join(', ')} ${agree(ids.length, 'looks like an identifier', 'look like identifiers')}, in which the case of a letter may count: keep this address, and build new ones from lowercase letters and digits`;
+    return `The case of a letter may count in an identifier, as ${ids.join(', ')} seems to be: keep this address, and build new ones from lowercase letters and digits`;
   }
   return `Change URL to lowercase: ${segments.map((segment) => (isLocaleSegment(segment) ? segment : lowerCaseAddress(segment))).join('/')}`;
 }

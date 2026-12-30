@@ -74,7 +74,7 @@ export const structuredDataOrganizationRule = defineRule({
     // Useful on the homepage, and free to leave out
     const optional: string[] = [];
     const own = orgs.filter((org) => !isAffiliation(org));
-    if (own.length > 0 && isHomepageUrl(finalUrlOf(context))) {
+    if (own.length > 0 && isHomepageUrl(finalUrlOf(context), context.$)) {
       optional.push(...OPTIONAL.filter((field) => !own.some((org) => hasField(org, field))));
       const missing = RECOMMENDED.filter((field) => !own.some((org) => hasField(org, field)));
       if (missing.length > 0) warnings.push(`the homepage's Organization has no ${missing.join(' or ')}`);

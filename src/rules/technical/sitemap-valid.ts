@@ -188,7 +188,7 @@ export const sitemapValidRule = defineRule({
     }
 
     // They read a feed that robots.txt names as well, by rules of its own
-    if (reading.xml && named.urls.includes(validatedUrl) && /<(?:rss|feed|rdf:RDF)[\s>]/i.test(reading.xml) && !/<(?:urlset|sitemapindex)[\s>]/i.test(reading.xml)) {
+    if (reading.xml && named.urls.includes(validatedUrl) && /<(?:rss|feed|rdf:RDF)[\s>][\s\S]*<(?:channel|item|entry)[\s>]/i.test(reading.xml) && !/<(?:urlset|sitemapindex)[\s>]/i.test(reading.xml)) {
       return notMeasured('technical-sitemap-valid', 'The sitemap robots.txt names is an RSS or Atom feed, whose structure is not checked', { url: validatedUrl, isFeed: true }, 'not-applicable');
     }
 

@@ -3377,12 +3377,17 @@ the reports finding by finding:
 - `a11y-button-name` is not measured where a script writes the button's name.
   `a11y-color-contrast` no longer takes a gradient of `var()` colours for an
   image. `a11y-label-name-mismatch` leaves out a section number such as
-  "[ 01 ]". `a11y-skip-link` names a skip link that comes after the menu, in more
+  "[ 01 ]" or "[ 12 ]". `a11y-skip-link` names a skip link that comes after the menu, in more
   wordings, and `a11y-iframe-title` tells an `<iframe>` that is an unescaped word
   of the text.
 - `content-title-pixel-width` and `content-description-pixel-width` reckon with
   kerning.
-- `content-article-links` does not count share buttons as links of an article.
+- `images-broken` asks an image that timed out once more, and does not pass a
+  page while an image got no answer. `images-size` and `links-redirect-chains`
+  say how many images or links could not be checked.
+- `content-article-links` counts links to other hosts of the page's own domain
+  apart from links to other sites, and does not count share buttons as links of
+  an article.
   `content-keyword-stuffing` gives the words of the title and the H1 the
   allowance of the topic. `content-heading-unique` and `a11y-heading-order` read
   the text of a heading's image.

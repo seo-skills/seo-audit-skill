@@ -517,6 +517,23 @@ describe('what an image answer means', () => {
     expect(page.broken.map((info) => info.url)).toEqual(['https://gone.test/b.png']);
   });
 
+  it('asks an image that timed out once more, and passes no page over one left without an answer', async () => {
+    const timeout = () => Object.assign(new Error('timed out'), { name: 'TimeoutError' });
+    const tries = new Map<string, number>();
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      const path = new URL(String(input)).pathname;
+      tries.set(path, (tries.get(path) ?? 0) + 1);
+      if (path === '/silent.png' || (path === '/late.png' && tries.get(path) === 1)) throw timeout();
+      return new Response(null, { status: path === '/late.png' ? 404 : 200, headers: { 'content-length': '10' } });
+    }));
+    const look = async (...names: string[]) => {
+      const images = names.map((name) => ({ src: `https://cdn.test/${name}.png` }));
+      return pageImages(await checkImages(service(), [{ images }], budget), images);
+    };
+    expect(await look('fine', 'late')).toMatchObject({ checked: 2, unanswered: 0, broken: [{ status: 404 }] });
+    expect(await look('fine', 'silent')).toMatchObject({ checked: 1, unverified: 1, unanswered: 1, broken: [] });
+  });
+
   it('asks with GET for a weight no file of the width asked for can have, and only for that', async () => {
     const requests: string[] = [];
     const accepts = new Set<string | null>();

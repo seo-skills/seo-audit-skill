@@ -92,7 +92,7 @@ export const altLengthRule = defineRule({
     if (excessiveCount > 0) {
       return fail(
         'images-alt-length',
-        `Found ${counted(excessiveCount, 'image')} with excessively long alt text (over ${MAX_EXCESSIVE} chars)`,
+        `Found ${counted(excessiveCount, 'image')} with excessively long alt text (over ${MAX_EXCESSIVE} chars; the longest has ${issues[0]!.length})`,
         {
           totalImagesWithAlt: imagesWithAlt.length,
           excessiveCount,

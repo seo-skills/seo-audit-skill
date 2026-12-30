@@ -91,6 +91,8 @@ export const redirectChainsRule = defineRule({
     // ask, the first 20 are followed hop by hop
     const asked = new Set(uniqueUrls.slice(0, SAMPLE));
     let sampleSize = 0;
+    /** Links that got no answer, or a refusal: whether they redirect is not known */
+    let unanswered = 0;
 
     const found: Array<{
       url: string;
@@ -104,13 +106,19 @@ export const redirectChainsRule = defineRule({
 
     for (const url of uniqueUrls) {
       const observed = observedRedirectEnd(context.site, url);
-      if (observed === null) continue;
+      if (observed === null) {
+        unanswered++;
+        continue;
+      }
       if (observed === undefined && !asked.has(url)) {
         // links-broken-internal asks for every link's status once per run; where
         // that request ended says whether the link redirects, but not how often
         try {
           const info = await urlServiceFor(context).status(url);
-          if (info.status === 0 || info.rateLimited) continue;
+          if (info.status === 0 || info.rateLimited) {
+            unanswered++;
+            continue;
+          }
           sampleSize++;
           if (endsBroken(info.status)) continue;
           if (withoutHash(info.finalUrl) !== withoutHash(url)) {
@@ -151,12 +159,13 @@ export const redirectChainsRule = defineRule({
     const redirectingLinks: typeof found = [];
     for (const link of found) if (!(await endsForThisVisit(context, link.url, link.finalUrl))) redirectingLinks.push(link);
     const forThisVisit = found.length - redirectingLinks.length;
-    const visit = forThisVisit > 0 && { redirectedForThisVisit: forThisVisit };
+    const visit = { ...(forThisVisit > 0 && { redirectedForThisVisit: forThisVisit }), ...(unanswered > 0 && { unansweredCount: unanswered }) };
+    const unread = unanswered > 0 ? `; ${unanswered} more could not be checked` : '';
 
     if (loopingLinks.length > 0) {
       return fail(
         'links-redirect-chains',
-        `Found ${counted(loopingLinks.length, 'link')} into a redirect loop`,
+        `Found ${counted(loopingLinks.length, 'link')} into a redirect loop${unread}`,
         {
           totalChecked: sampleSize,
           totalInternalLinks: uniqueUrls.length,
@@ -174,8 +183,8 @@ export const redirectChainsRule = defineRule({
       return pass(
         'links-redirect-chains',
         forThisVisit > 0
-          ? `No internal link of the ${sampleSize} checked goes to an address that moved; ${forThisVisit} led to a sign-in, a share form, a page of the visitor's own or the visitor's language`
-          : `${every(sampleSize, 'internal link')} checked ${sampleSize === 1 ? 'resolves' : 'resolve'} directly`,
+          ? `No internal link of the ${sampleSize} checked goes to an address that moved; ${forThisVisit} led to a sign-in, a share form, a page of the visitor's own or the visitor's language${unread}`
+          : `${every(sampleSize, 'internal link')} checked ${sampleSize === 1 ? 'resolves' : 'resolve'} directly${unread}`,
         {
           ...visit,
           totalChecked: sampleSize,
@@ -192,7 +201,7 @@ export const redirectChainsRule = defineRule({
     if (longChains.length > 0) {
       return fail(
         'links-redirect-chains',
-        `Found ${counted(longChains.length, 'link')} with 3+ redirect hops`,
+        `Found ${counted(longChains.length, 'link')} with 3+ redirect hops${unread}`,
         {
           totalChecked: sampleSize,
           totalInternalLinks: uniqueUrls.length,
@@ -213,7 +222,7 @@ export const redirectChainsRule = defineRule({
     // Warn for 1-2 redirect hops
     return warn(
       'links-redirect-chains',
-      `Found ${counted(shortChains.length, 'link')} with 1-2 redirect hops`,
+      `Found ${counted(shortChains.length, 'link')} with 1-2 redirect hops${unread}`,
       {
         totalChecked: sampleSize,
         totalInternalLinks: uniqueUrls.length,

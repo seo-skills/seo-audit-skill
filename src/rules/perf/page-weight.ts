@@ -137,9 +137,11 @@ export const pageWeightRule = defineRule({
         warning: formatBytes(THRESHOLDS.warning),
       },
     };
+    // 102,407 bytes read "100KB", which is the limit it is over
+    const over = [THRESHOLDS.good, THRESHOLDS.warning].some((limit) => transfer.bytes > limit && formatBytes(transfer.bytes) === formatBytes(limit)) ? 'just over ' : '';
     const size = estimatedBy === undefined
-      ? `HTML document is ${formatBytes(transfer.bytes)} compressed, ${formatBytes(htmlBytes)} uncompressed`
-      : `HTML document is an estimated ${formatBytes(transfer.bytes)} compressed (${estimatedBy}, not measured on the network), ${formatBytes(htmlBytes)} uncompressed`;
+      ? `HTML document is ${over}${formatBytes(transfer.bytes)} compressed, ${formatBytes(htmlBytes)} uncompressed`
+      : `HTML document is an estimated ${over}${formatBytes(transfer.bytes)} compressed (${estimatedBy}, not measured on the network), ${formatBytes(htmlBytes)} uncompressed`;
 
     if (transfer.bytes > THRESHOLDS.warning) {
       return fail(

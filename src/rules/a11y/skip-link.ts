@@ -191,11 +191,17 @@ export const skipLinkRule = defineRule({
       return $(NAVIGATION).toArray().some((nav) => (spans.get(nav)?.order ?? -1) > from && $(nav).find(FOCUSABLE).length > 0);
     };
     // One that says what it is can come after a long bar at the top, as long as there is a menu left to skip
-    for (const [index, el] of focusable.slice(0, MANY_STOPS).entries()) {
+    for (const [index, el] of focusable.entries()) {
       if (index >= FIRST_FOCUSABLE_NAMED && !saysSkip(el)) continue;
       const $el = $(el);
       const href = $el.attr('href')?.trim() ?? '';
       if (el.name !== 'a') continue;
+      // Further on, one that does lead to the content is there, and too late to help
+      if (index >= MANY_STOPS) {
+        const target = late || missesContent ? undefined : targetOf($, fragmentHere(href, context));
+        if (target && leadsToContent($, el, target, true, (page ??= layout($)))) late = { text: nameOf(el), href, stopsBefore: index };
+        continue;
+      }
       const fragment = fragmentHere(href, context);
       if (fragment && says(el, [TO_THE_MENU])) {
         toMenu ??= { text: nameOf(el), href };

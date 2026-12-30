@@ -504,3 +504,27 @@ describe("the accounts on an author's page without a main element", () => {
     expect((await judge(socialProfilesRule, `${page}<footer><a href="https://x.com/shop">X</a></footer>`, at)).details?.profileCount).toBe(1);
   });
 });
+
+describe('a skip link past a long menu', () => {
+  it('is named, however many stops come before it', async () => {
+    const menu = Array.from({ length: 30 }, (_, i) => `<a href="/p${i}">Page ${i}</a>`).join('');
+    const page = (text: string, href: string) => `<header><nav>${menu}</nav></header><main><a href="${href}">${text}</a><div id="body"><h1>Handbook</h1><p>${words(200)}</p></div></main>`;
+    expect((await judge(skipLinkRule, page('Skip to the handbook', '#body'))).message).toContain('30 stops');
+    expect((await judge(skipLinkRule, page('Skip to the handbook', '#nowhere'))).message).toContain('No skip link');
+  });
+});
+
+describe('a section number in brackets', () => {
+  it('is no part of the label, whatever its value', async () => {
+    const link = (name: string) => `<a href="#faq" aria-label="${name}"><span>[ 12 ]</span> <span>Questions</span></a>`;
+    expect((await judge(labelNameMismatchRule, link('Questions · Open section index'))).status).toBe('pass');
+    expect((await judge(labelNameMismatchRule, link('Open section index'))).status).toBe('warn');
+  });
+});
+
+describe('a link of an article to a subdomain', () => {
+  it('leads to no other site', async () => {
+    const page = `<article><p>${words(200)} <a href="https://app.example.com/a">app</a> <a href="https://shop.test/b">shop</a></p></article>`;
+    expect((await judge(articleLinksRule, page)).details).toMatchObject({ totalLinks: 2, externalLinks: 1, ownSubdomainLinks: 1 });
+  });
+});

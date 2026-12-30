@@ -8,6 +8,7 @@ import { nodesAbove } from './utils/nesting.js';
 import { SHARES } from '../share-links.js';
 import { counted } from '../count.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { registrableDomain } from '../../crawler/scope.js';
 
 /**
  * Thresholds for link density (links per 100 words)
@@ -43,12 +44,15 @@ function proseBlocks($: CheerioAPI): Element[] {
 interface ContentLink {
   el: Element;
   isInternal: boolean;
+  /** On another host of the page's own domain, such as `app.example.com` */
+  isOwnDomain: boolean;
   isCard: boolean;
 }
 
 /** http(s) links outside the elements extractMainContent drops, to other pages: "Back to top" is not one */
 function contentLinks({ $, isInternalHost }: AuditContext, pageUrl: string, baseUrl: string): ContentLink[] {
-  const host = new URL(pageUrl).host;
+  const { host, hostname } = new URL(pageUrl);
+  const domain = registrableDomain(hostname);
   const found: ContentLink[] = [];
   $('body a[href]').each((_, el) => {
     const href = ($(el).attr('href') ?? '').trim();
@@ -60,7 +64,9 @@ function contentLinks({ $, isInternalHost }: AuditContext, pageUrl: string, base
       if (target.protocol !== 'http:' && target.protocol !== 'https:') return;
       // A share button leads to no page about the subject
       if (target.host !== host && SHARES.test(target.href)) return;
-      found.push({ el, isInternal: target.host === host || isInternalHost?.(target.host) === true, isCard: $(el).find(CARD).length > 0 });
+      const isInternal = target.host === host || isInternalHost?.(target.host) === true;
+      const isOwnDomain = !isInternal && domain !== null && registrableDomain(target.hostname) === domain;
+      found.push({ el, isInternal, isOwnDomain, isCard: $(el).find(CARD).length > 0 });
     } catch {
       // Malformed href: not a link a reader can follow
     }
@@ -120,7 +126,8 @@ export const articleLinksRule = defineRule({
     const links = contentLinks(context, finalUrlOf(context), baseUrlOf(context));
     const totalLinks = links.length;
     const internalLinks = links.filter((l) => l.isInternal).length;
-    const externalLinks = totalLinks - internalLinks;
+    const ownSubdomainLinks = links.filter((l) => l.isOwnDomain).length;
+    const externalLinks = totalLinks - internalLinks - ownSubdomainLinks;
 
     // Calculate density (links per 100 words)
     const linksPer100Words = (totalLinks / proseWords) * 100;
@@ -137,6 +144,7 @@ export const articleLinksRule = defineRule({
       totalLinks,
       internalLinks,
       externalLinks,
+      ...(ownSubdomainLinks > 0 && { ownSubdomainLinks }),
       linksPer100Words: parseFloat(linksPer100Words.toFixed(2)),
       ...(cardLinks > 0 && { cardLinks, textLinksPer100Words: parseFloat(textLinksPer100Words.toFixed(2)) }),
       thresholds: {

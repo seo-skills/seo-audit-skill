@@ -54,9 +54,10 @@ export const iframeTitleRule = defineRule({
     }
 
     if (untitled.length > 0) {
+      const swallowed = swallowing > 0 ? `; ${counted(swallowing, 'frame has', 'frames have')} no address and ${agree(swallowing, 'holds', 'hold')} text, which no visitor sees` : '';
       return fail(
         'a11y-iframe-title',
-        `${untitled.length} of ${counted(total, 'frame')} ${agree(untitled.length, 'has', 'have')} no title`,
+        `${untitled.length} of ${counted(total, 'frame')} ${agree(untitled.length, 'has', 'have')} no title${swallowed}`,
         {
           ...details,
           ...(swallowing > 0 && {

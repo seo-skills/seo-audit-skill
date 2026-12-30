@@ -385,6 +385,27 @@ export async function checkImages(
       await Promise.all(Array.from({ length: FIRST_LANES }, lane));
     })
   );
+  /**
+   * The images that timed out, asked once more, one at a time per host: a
+   * broken one is found on the second try. A host that never answered, or
+   * stays silent again, is left alone.
+   */
+  const askSilentAgain = async () => {
+    const answering = new Set([...results.values()].filter((info) => info.status > 0).map((info) => new URL(info.url).host));
+    const silent = [...results].filter(([, info]) => info.failure === 'timeout').map(([target]) => target);
+    await Promise.all(
+      [...byHost(silent)].map(async ([host, own]) => {
+        if (!answering.has(host)) return;
+        for (const target of own) {
+          if (budget.signal?.aborted || refusedBy.has(host) || (budget.deadline !== undefined && Date.now() >= budget.deadline)) return;
+          const info = await service.statusAgain(target);
+          results.set(target, info);
+          if (info.rateLimited) refusedBy.add(host);
+          if (info.status === 0) return;
+        }
+      })
+    );
+  };
   const window = new Window(budget, firsts);
   try {
     await Promise.all([
@@ -400,6 +421,7 @@ export async function checkImages(
         return info;
       }, answered),
     ]);
+    await askSilentAgain();
     // The size is asked for once more, or a second crawl within the cache's
     // lifetime would no longer see the heavy images the first one reported
     const unsized = [...results].filter(([, info]) => isUnsized(info)).map(([target]) => target);
@@ -578,6 +600,8 @@ export interface PageImages {
   notChecked: number;
   /** Images whose server refused, or did not answer in time */
   unverified: number;
+  /** Of those, the ones no server answered for: whether they load is not known */
+  unanswered: number;
   /** One answer for each image that does not load: its `src`, or else the file screens load in its place */
   broken: UrlInfo[];
   /** The bytes the server states for each image's `src` */
@@ -622,7 +646,7 @@ const isUnread = (info: UrlInfo | undefined): boolean => !info || info.failure =
 export function pageImages(check: ImageCheck, images: ReadonlyArray<ImageRef>): PageImages {
   const shown = shownFiles(images);
   const page: PageImages = {
-    total: shown.size, checked: 0, notChecked: 0, unverified: 0, broken: [],
+    total: shown.size, checked: 0, notChecked: 0, unverified: 0, unanswered: 0, broken: [],
     stated: new Map(), sizes: new Map(), imageOf: new Map(), sizeNotChecked: 0, narrowerNotChecked: 0, loadedNotChecked: 0, sizeNotStated: 0, loadedGone: 0, unsized: 0, sizeNotAsked: 0,
   };
   const broken = new Set<string>();
@@ -637,7 +661,10 @@ export function pageImages(check: ImageCheck, images: ReadonlyArray<ImageRef>): 
       broken.add(dead.url);
       if (dead !== own && !shown.has(dead.url)) page.imageOf.set(dead.url, target);
     } else if (isUnread(own)) page.notChecked++;
-    else if (asked.some((info) => !isUnread(info) && info!.verdict !== 'ok')) page.unverified++;
+    else if (asked.some((info) => !isUnread(info) && info!.verdict !== 'ok')) {
+      page.unverified++;
+      if (asked.some((info) => info && !isUnread(info) && info.status === 0)) page.unanswered++;
+    }
     else page.checked++;
 
     const unasked = !isUnread(own) && asked.some(isUnread);

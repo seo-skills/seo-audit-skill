@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { fullAddressText } from '../url-text.js';
-import { NOT_SHOWN, searchAddress } from './search-address.js';
+import { NOT_SHOWN, shownAddress } from './search-address.js';
 
 /**
  * Threshold for acceptable URL length
@@ -23,7 +23,8 @@ const URL_LENGTH_WARN = 200;
  * Counted as the address reads: `ü` is one character, though a request sends
  * it as six (`%C3%BC`). A Cyrillic address of 60 letters is not a long one.
  *
- * Judged is the address a search result shows, the canonical; `length` stays
+ * Judged is the address a search result shows, the canonical, or
+ * where a redirect leads; `length` stays
  * the length of the URL itself.
  */
 export const lengthRule = defineRule({
@@ -36,14 +37,14 @@ export const lengthRule = defineRule({
   run: async (context: AuditContext) => {
     const { url } = context;
     const ownLength = [...fullAddressText(url)].length;
-    const address = searchAddress(context);
+    const { address, subject = 'URL' } = shownAddress(context) ?? {};
     const length = address === undefined ? ownLength : [...fullAddressText(address)].length;
-    const subject = address !== undefined && address !== url ? 'Canonical URL' : 'URL';
 
     const details = {
       url,
       length: ownLength,
       ...(subject === 'Canonical URL' && { canonicalUrl: address, canonicalLength: length }),
+      ...(subject === 'Final URL' && { finalUrl: address, finalLength: length }),
       ...(ownLength !== url.length && { encodedLength: url.length }),
       maxRecommended: URL_LENGTH_GOOD,
       maxAcceptable: URL_LENGTH_WARN,

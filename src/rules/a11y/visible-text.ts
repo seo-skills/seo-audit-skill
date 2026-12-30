@@ -123,6 +123,29 @@ export function hiddenByClass($: CheerioAPI, el: Element): 'stated' | 'named' | 
   return named ? 'named' : null;
 }
 
+/** What a button, a link or a script's attribute opens, by its id */
+const openedIds = oncePerDocument(($: CheerioAPI): Set<string> => {
+  const ids = $('[aria-controls], [popovertarget], [data-target], [data-bs-target], a[href^="#"]')
+    .toArray()
+    .flatMap(({ attribs }) => ['aria-controls', 'popovertarget', 'data-target', 'data-bs-target', 'href'].flatMap((name) => (attribs[name] ?? '').split(/\s+/)));
+  return new Set(ids.map((id) => id.replace(/^#/, '')).filter(Boolean));
+});
+const DIALOG = 'dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"], .modal';
+
+/**
+ * Whether a hidden element waits in a part that opens: a closed window, menu
+ * or answer, itself hidden, that a control of the page names. A visitor meets
+ * what it holds, only later; what `!important` in the page's CSS or a
+ * `<template>` keeps away is not such a part.
+ */
+export function waitsToOpen($: CheerioAPI, el: Element): boolean {
+  if (inTemplate(el) || hiddenByClass($, el) === 'stated') return false;
+  return [el, ...$(el).parents().toArray()].some((node) => {
+    const isHidden = $(node).is(`[aria-hidden="true"], ${NOT_ON_PAGE}`) || namedHidden($, node) !== null;
+    return isHidden && ($(node).is(DIALOG) || openedIds($).has(node.attribs['id'] ?? ''));
+  });
+}
+
 /** Whether no screen draws the element itself, by the page's own `<style>`, its inline style or a framework's class names */
 export function neverDrawn($: CheerioAPI, el: Element): boolean {
   return isDrawn($, el, 'phone') === false && isDrawn($, el, 'laptop') === false;

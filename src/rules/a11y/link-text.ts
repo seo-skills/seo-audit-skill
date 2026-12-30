@@ -2,7 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { withStreamedParts } from '../../pages/streamed.js';
 import { countedUnder, defineRule, pass, warn, fail } from '../define-rule.js';
 import { genericTextFits, isGenericLinkText } from '../generic-link-text.js';
-import { isOffPage, hiddenByClass, isInvisibleOnly, linkName, shownText } from './visible-text.js';
+import { isOffPage, hiddenByClass, isInvisibleOnly, linkName, shownText, waitsToOpen } from './visible-text.js';
 import { agree, counted } from '../count.js';
 
 interface GenericLink {
@@ -63,8 +63,10 @@ export const linkTextRule = defineRule({
 
     $('a[href]').each((_, el) => {
       const $el = $(el);
-      // Nobody hears a link that is off the page, or the one in a player's fallback text
-      if ($el.closest('[aria-hidden="true"], video, audio').length > 0 || isOffPage($, el) || hiddenByClass($, el)) return;
+      // Nobody hears a link that stays off the page, or the one in a player's fallback text
+      if ($el.closest('video, audio').length > 0) return;
+      const isHidden = $el.closest('[aria-hidden="true"]').length > 0 || isOffPage($, el) || hiddenByClass($, el) !== null;
+      if (isHidden && !waitsToOpen($, el)) return;
       const href = $el.attr('href') || '';
       const name = linkName($, el);
       const text = name.toLowerCase();
@@ -82,7 +84,7 @@ export const linkTextRule = defineRule({
         // Text that draws nothing looks like a name in the source and is none
         if (!text && isInvisibleOnly(shownText($, el))) {
           genericLinks.push({ text: '', href: href.slice(0, 50), issue: INVISIBLE_ONLY });
-        } else if (!text) {
+        } else if (!text && !isHidden) {
           unnamed++;
         }
         return;

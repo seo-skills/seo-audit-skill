@@ -1,7 +1,7 @@
-import { readPagination } from '../../pages/indexability.js';
+import { pagesOfOneList, readPagination } from '../../pages/indexability.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
-import { noPageHere } from '../../site/groups.js';
+import { canonicalElsewhere, noPageHere } from '../../site/groups.js';
 import { linkingPageCount } from '../../site/redirect-aliases.js';
 import { annotationTargets } from './site-page-utils.js';
 import { counted } from '../count.js';
@@ -25,7 +25,8 @@ export const paginationIsolatedRule = defineRule({
     if (missing !== undefined) return notMeasured('crawl-pagination-isolated', `Not judged: ${missing}`, undefined, 'not-compared');
 
     const url = site.normalize(context.url);
-    const label = readPagination(context)?.label;
+    const pagination = readPagination(context);
+    const label = pagination?.label;
     // rel=next/prev targets the crawl found, and how many it fetched within max_pages
     const targets = annotationTargets(site, 'pagination');
     const paginationTargets = targets && { paginationTargets: targets };
@@ -44,6 +45,17 @@ export const paginationIsolatedRule = defineRule({
     }
 
     if (!site.inboundLinksByUrl.get(url)?.size) {
+      // `/list?page=1` that names `/list` is the list again; the links belong there
+      const list = pagination?.pageNumber === 1 ? canonicalElsewhere(site, context.url) : undefined;
+      if (list !== undefined && pagesOfOneList(context.url, list)) {
+        return pass('crawl-pagination-isolated', `The first page of the list under another address: its canonical ${list} is the one to link to`, {
+          isPaginated: true,
+          matchedPattern: label,
+          inboundLinkCount: 0,
+          canonical: list,
+          ...paginationTargets,
+        });
+      }
       return fail(
         'crawl-pagination-isolated',
         `Paginated URL (${label}) has no incoming internal links`,

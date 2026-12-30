@@ -50,7 +50,7 @@ export const paginationNoindexRule = defineRule({
         {
           ...details,
           impact: 'Noindexing paginated pages prevents content discovery and can break pagination series',
-          recommendation: 'Remove noindex from paginated pages; use rel="canonical" to consolidate signals instead',
+          recommendation: 'Remove noindex and give each page a self-referencing canonical',
         }
       );
     }

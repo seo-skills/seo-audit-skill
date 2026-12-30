@@ -134,11 +134,10 @@ describe('sitemap URLs the crawl did not reach', () => {
       redirects: [{ url: `${base}/moved`, statusCode: 301 }],
       sitemapChecks: { enabled: true, eligible: 3, cap: 10, checked: 3, notChecked: 0, judgedByCheckOnly: 3 },
     });
-    // Statuses, not pages: the crawl still has two pages, and the three stay orphans
+    // Statuses, not pages: the crawl still has two pages, and what no page
+    // links to stays an orphan. /moved leads to /a, which is linked
     expect(result.crawledPages).toBe(2);
-    expect(rule(result, 'crawl-sitemap-orphan-urls')?.details?.['orphanUrls']).toEqual(
-      expect.arrayContaining([`${base}/gone`, `${base}/moved`, `${base}/fine`])
-    );
+    expect(rule(result, 'crawl-sitemap-orphan-urls')?.details?.['orphanUrls']).toEqual([`${base}/gone`, `${base}/fine`]);
     // One first response each: the redirect is not followed, the 200 not downloaded
     expect(requestsFor('/fine')).toEqual(['HEAD /fine']);
     expect(requestsFor('/moved')).toEqual(['HEAD /moved']);

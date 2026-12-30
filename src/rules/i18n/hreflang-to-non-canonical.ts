@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { withUpperCaseEscapes } from '../url-text.js';
 
 /**
  * Rule: Hreflang to Non-Canonical URL
@@ -78,11 +79,11 @@ export const hreflangToNonCanonicalRule = defineRule({
         // Check if this hreflang entry points to the current page
         if (
           hrefUrl.host === currentUrl.host &&
-          hrefUrl.pathname === currentUrl.pathname
+          withUpperCaseEscapes(hrefUrl.pathname) === withUpperCaseEscapes(currentUrl.pathname)
         ) {
           // This is a self-reference -- check if it matches canonical
-          const normalizedHref = hrefUrl.origin + hrefUrl.pathname;
-          const normalizedCanonical = canonicalUrl.origin + canonicalUrl.pathname;
+          const normalizedHref = withUpperCaseEscapes(hrefUrl.origin + hrefUrl.pathname);
+          const normalizedCanonical = withUpperCaseEscapes(canonicalUrl.origin + canonicalUrl.pathname);
 
           if (normalizedHref !== normalizedCanonical) {
             mismatches.push({ hreflang, href });

@@ -45,6 +45,18 @@ export function pageStatus(info: Pick<SitePageInfo, 'statusCode'> & { rateLimite
 }
 
 /**
+ * Whether the server turned the crawl's request down: bot protection, or a 401,
+ * 403 or 429. A visitor and a search engine may get the page all the same, so
+ * a check may say it could not verify the URL, and not that the URL is broken.
+ */
+export function refusedToCrawl(info: Pick<SitePageInfo, 'statusCode'> & { botProtected?: boolean }): boolean {
+  return info.botProtected === true || isRefusal(info.statusCode);
+}
+
+/** A status that refuses the one who asks and says nothing about the page */
+export const isRefusal = (status: number): boolean => status === 401 || status === 403 || status === 429;
+
+/**
  * Why there is no page here to improve: the URL answered with an error, or the
  * crawl never learned what it answers. `undefined` for a page, and for a URL
  * the crawl has no record of.

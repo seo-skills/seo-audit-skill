@@ -1,7 +1,9 @@
-import type { AuditContext, DiscoverySource } from '../../types.js';
-import { noPageHere, oncePerCrawl } from '../../site/groups.js';
+import type { AuditContext, DiscoverySource, RuleResult } from '../../types.js';
+import { canonicalElsewhere, noPageHere, oncePerCrawl } from '../../site/groups.js';
 import { linkingPageCount, linksInFrom } from '../../site/redirect-aliases.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { asFarAsRead } from '../links/partial-crawl.js';
+import { getOwnPageInfo } from './site-page-utils.js';
 
 const SOURCE_LABELS: Record<DiscoverySource, string> = {
   link: 'an internal link',
@@ -46,6 +48,20 @@ const isolatedUrls = oncePerCrawl((site): ReadonlySet<string> => {
   return isolatedPropagated;
 });
 
+/** A page to which too few links lead, unless it does not ask to be found, or the crawl did not read enough to know */
+function isolated(context: AuditContext, message: string, details: Record<string, unknown>): RuleResult {
+  const { url, site } = context;
+  // Links help a page to be found in search, which this one asks not to be
+  if (getOwnPageInfo(context)?.noindex) {
+    return notMeasured('crawl-isolated-url', 'Not judged: the page is noindex, so links to it have nothing to lift in search', undefined, 'not-applicable');
+  }
+  const canonical = site && canonicalElsewhere(site, url);
+  if (canonical !== undefined) {
+    return notMeasured('crawl-isolated-url', `Not judged: the page names ${canonical} as its canonical, so that is the page to link to`, undefined, 'not-applicable');
+  }
+  return asFarAsRead(context, fail('crawl-isolated-url', message, details));
+}
+
 export const crawlIsolatedUrlRule = defineRule({
   id: 'crawl-isolated-url',
   name: 'Isolated URL',
@@ -87,9 +103,9 @@ export const crawlIsolatedUrlRule = defineRule({
       const foundVia = REPORTABLE_SOURCES.filter((s) => sources.has(s)).map(
         (s) => SOURCE_LABELS[s]
       );
-      return fail(
-        'crawl-isolated-url',
-        `URL is isolated: it can only be found via ${foundVia.join(' and ') || 'non-link sources'}`,
+      return isolated(
+        context,
+        `URL is isolated: no internal link leads to it; the crawl found it via ${foundVia.join(' and ') || 'non-link sources'}`,
         {
           isolationKind: 'no-inbound-links',
           discoverySources: [...sources],
@@ -107,7 +123,7 @@ export const crawlIsolatedUrlRule = defineRule({
       // The link graph leaves out a page's links to itself; how the crawl found the URL counts them
       if (context.links.some((link) => link.isInternal && site.normalize(link.href) === url)) {
         const foundVia = REPORTABLE_SOURCES.filter((s) => sources.has(s)).map((s) => SOURCE_LABELS[s]);
-        return fail('crawl-isolated-url', 'URL is isolated: the only page that links to it is the page itself', {
+        return isolated(context, 'URL is isolated: the only page that links to it is the page itself', {
           isolationKind: 'no-inbound-links',
           selfLinkOnly: true,
           discoverySources: [...sources],
@@ -133,15 +149,15 @@ export const crawlIsolatedUrlRule = defineRule({
         linkerInfos.length > 0 &&
         linkerInfos.every((info) => info && info.noindex && !info.nofollow)
       ) {
-        return fail(
-          'crawl-isolated-url',
-          `URL is only reachable through ${named.length === 1 ? 'a noindex,follow page' : 'noindex,follow pages'}: ${named.slice(0, 3).join(', ')}`,
+        return isolated(
+          context,
+          `The only links to this URL come from ${named.length === 1 ? 'a noindex,follow page' : 'noindex,follow pages'}: ${named.slice(0, 3).join(', ')}`,
           {
             isolationKind: 'noindex-follow-only',
             discoverySources: [...sources],
             inboundLinkers: named,
             impact:
-              'Once the noindex linking pages drop out of the index, search engines lose the only path to this URL.',
+              'Once the noindex linking pages drop out of the index, search engines lose the only links to this URL.',
             recommendation:
               'Link to this page from at least one indexable page so the discovery path survives.',
           }
@@ -157,8 +173,8 @@ export const crawlIsolatedUrlRule = defineRule({
       }
     }
     if (allLinkersIsolated) {
-      return fail(
-        'crawl-isolated-url',
+      return isolated(
+        context,
         `URL is only linked from other isolated URLs: ${named.slice(0, 3).join(', ')}`,
         {
           isolationKind: 'isolated-linkers-only',

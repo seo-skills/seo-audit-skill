@@ -2,7 +2,8 @@ import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { sitemapUnread } from '../sitemap-text.js';
 import { pageOutcome } from '../../site/groups.js';
-import { crawledKeyOf, homeOf, siteAddress } from '../../site/address-scheme.js';
+import { landingKey } from '../../site/redirect-aliases.js';
+import { crawledKeyOf, homeOf, siteAddress, sitemapCheckOf } from '../../site/address-scheme.js';
 import { describeSitemapGaps } from '../../crawler/sitemap.js';
 import { counted } from '../count.js';
 import { MAX_UNREAD_SHARE, unreadPages } from './unread-pages.js';
@@ -13,6 +14,8 @@ interface OrphanAnalysis {
   orphanUrls: string[];
   /** Unlinked too, but the crawl got an error there: nothing to link to */
   deadCount: number;
+  /** On hosts this crawl did not read, so what links to them is not known */
+  outsideCount: number;
 }
 
 /**
@@ -27,7 +30,7 @@ const analyses = new WeakMap<SiteContext, { sitemapUrls: string[]; analysis: Orp
  * answer: it used to grow page by page, and the first page of a crawl saw
  * almost every sitemap URL as an orphan.
  */
-function analyse(site: SiteContext, sitemapUrls: string[]): OrphanAnalysis {
+function analyse(site: SiteContext, sitemapUrls: string[], isInternalHost: AuditContext['isInternalHost']): OrphanAnalysis {
   const cached = analyses.get(site);
   if (cached && cached.sitemapUrls === sitemapUrls) return cached.analysis;
 
@@ -43,21 +46,31 @@ function analyse(site: SiteContext, sitemapUrls: string[]): OrphanAnalysis {
   const reachedAddresses = new Set([...reached].map((url) => siteAddress(url, home)));
   /** Address → the URL as the sitemap has it */
   const listed = new Map<string, string>();
+  const outside = new Set<string>();
+  const homeHost = new URL(home).hostname;
   for (const url of sitemapUrls) {
     try {
       const key = site.normalize(url);
       const address = siteAddress(key, home);
-      if (!listed.has(address)) listed.set(address, key);
+      const { hostname, host } = new URL(address);
+      if (hostname !== homeHost && !isInternalHost?.(host)) outside.add(address);
+      else if (!listed.has(address)) listed.set(address, key);
     } catch {
       // A malformed sitemap URL is sitemap-valid's finding, not an orphan
     }
   }
-  const unlinked = [...listed].filter(([address]) => !reachedAddresses.has(address)).map(([, url]) => url);
+  // The links may go to the address a listed one redirects to; that it does is crawl-sitemap-non-200's finding
+  const leadsToReached = (url: string): boolean => {
+    const key = crawledKeyOf(site, url);
+    const location = (site.formStatus?.get(url) ?? sitemapCheckOf(site, url)?.answer)?.location;
+    return [landingKey(site, key), ...(location === undefined ? [] : [landingKey(site, location)])].some((target) => target !== key && reachedAddresses.has(siteAddress(target, home)));
+  };
+  const unlinked = [...listed].filter(([address, url]) => !reachedAddresses.has(address) && !leadsToReached(url)).map(([, url]) => url);
   const orphanUrls = unlinked.filter((url) => {
     const info = site.pages?.get(crawledKeyOf(site, url));
     return !info || pageOutcome(info) !== 'error';
   });
-  const analysis = { reachedCount: reached.size, sitemapCount: listed.size, orphanUrls, deadCount: unlinked.length - orphanUrls.length };
+  const analysis = { reachedCount: reached.size, sitemapCount: listed.size, orphanUrls, deadCount: unlinked.length - orphanUrls.length, outsideCount: outside.size };
   analyses.set(site, { sitemapUrls, analysis });
   return analysis;
 }
@@ -94,7 +107,7 @@ export const sitemapOrphanUrlsRule = defineRule({
       });
     }
 
-    const { reachedCount, sitemapCount, orphanUrls, deadCount } = analyse(context.site, sitemapUrls);
+    const { reachedCount, sitemapCount, orphanUrls, deadCount, outsideCount } = analyse(context.site, sitemapUrls, context.isInternalHost);
     // A partial sitemap can still show real orphans; it cannot show there are none
     const partial = context.sitemapComplete === false ? describeSitemapGaps(context.sitemapGaps ?? []) : '';
     const details = {
@@ -103,8 +116,20 @@ export const sitemapOrphanUrlsRule = defineRule({
       orphanCount: orphanUrls.length,
       orphanUrls: orphanUrls.slice(0, 10),
       ...(deadCount > 0 && { unlinkedErrorUrls: deadCount }),
+      ...(outsideCount > 0 && { outsideCrawlCount: outsideCount }),
       ...(partial && { sitemapIncomplete: partial }),
     };
+    if (sitemapCount === 0) {
+      return notMeasured(
+        'crawl-sitemap-orphan-urls',
+        outsideCount > 0
+          ? `All ${counted(outsideCount, 'sitemap URL')} ${outsideCount === 1 ? 'is' : 'are'} on hosts this crawl did not read, so what links to them is not known`
+          : 'The sitemap lists no address that can be read',
+        details,
+        'not-compared'
+      );
+    }
+    const outsideText = outsideCount > 0 ? `; ${counted(outsideCount, 'more is', 'more are')} on hosts this crawl did not read` : '';
 
     // A crawl that left linked pages unread cannot prove a URL unlinked: the
     // link may be on one of them. The list is still worth reading, so it is
@@ -124,7 +149,7 @@ export const sitemapOrphanUrlsRule = defineRule({
       return {
         ...warn(
           'crawl-sitemap-orphan-urls',
-          `${counted(orphanUrls.length, 'sitemap URL is', 'sitemap URLs are')} not linked from the ${context.site.pageCount} pages read so far; ${unread} linked pages were not read and may link to ${orphanUrls.length === 1 ? 'it' : 'them'}, so this does not count against the score until a larger crawl confirms it`,
+          `${counted(orphanUrls.length, 'sitemap URL is', 'sitemap URLs are')} not linked from the ${context.site.pageCount} pages read so far; ${unread} linked pages were not read and may link to ${orphanUrls.length === 1 ? 'it' : 'them'}, so this does not count against the score until a larger crawl confirms it${outsideText}`,
           { ...details, unreadPages: unread }
         ),
         advisory: true,
@@ -136,7 +161,8 @@ export const sitemapOrphanUrlsRule = defineRule({
       return warn(
         'crawl-sitemap-orphan-urls',
         `${counted(orphanUrls.length, 'sitemap URL')} (${orphanPercent}%) ${orphanUrls.length === 1 ? 'is' : 'are'} not linked from any page that links from the start page lead to` +
-          (partial ? `; the sitemap was read in part (${partial}), so there may be more` : ''),
+          (partial ? `; the sitemap was read in part (${partial}), so there may be more` : '') +
+          outsideText,
         {
           ...details,
           impact: 'Orphan pages lack internal links, reducing discoverability and crawl priority',
@@ -157,8 +183,8 @@ export const sitemapOrphanUrlsRule = defineRule({
     return pass(
       'crawl-sitemap-orphan-urls',
       deadCount > 0
-        ? `All sitemap URLs that answer are linked from crawled pages; ${deadCount} more answered an error (see crawl-sitemap-non-200)`
-        : `All ${sitemapCount} sitemap URLs are linked from crawled pages`,
+        ? `All sitemap URLs that answer are linked from crawled pages; ${deadCount} more answered an error (see crawl-sitemap-non-200)${outsideText}`
+        : `All ${sitemapCount} sitemap URLs are linked from crawled pages${outsideText}`,
       details
     );
   },

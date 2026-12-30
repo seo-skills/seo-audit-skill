@@ -1,6 +1,7 @@
 import type { AuditContext, SitemapEntry } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { counted } from '../count.js';
+import { describeSitemapGaps } from '../../crawler/sitemap.js';
 
 /**
  * Fraction of entries that must share one lastmod before it reads as
@@ -122,7 +123,19 @@ export const sitemapLastmodRule = defineRule({
       mostCommonDateCount: analysis.mostCommonCount,
     };
 
+    // The files that were read may all have been written on one day, and the
+    // others not: a date that is wrong in itself is wrong all the same
+    const partial = context.sitemapComplete === false;
+    const inPart = (seen: string) =>
+      notMeasured(
+        'crawl-sitemap-lastmod',
+        `${seen} in the sitemap files read, but not every file was read${context.sitemapGaps?.length ? ` (${describeSitemapGaps(context.sitemapGaps)})` : ''}, so it cannot be said of the whole sitemap`,
+        details,
+        'could-not-verify'
+      );
+
     if (analysis.withLastmod === 0) {
+      if (partial) return inPart(`None of the ${analysis.total} URLs has a <lastmod>`);
       return warn(
         'crawl-sitemap-lastmod',
         `No sitemap entries declare <lastmod> (${analysis.total} URLs)`,
@@ -155,6 +168,7 @@ export const sitemapLastmodRule = defineRule({
 
     const ratio = analysis.withLastmod > 0 ? analysis.mostCommonCount / analysis.withLastmod : 0;
     if (analysis.withLastmod >= MIN_ENTRIES_TO_JUDGE && ratio >= IDENTICAL_RATIO_THRESHOLD) {
+      if (partial) return inPart(`${analysis.mostCommonCount} of ${analysis.withLastmod} URLs share the same <lastmod> (${analysis.mostCommonDate})`);
       return warn(
         'crawl-sitemap-lastmod',
         `${analysis.mostCommonCount} of ${analysis.withLastmod} URLs share the same <lastmod> (${analysis.mostCommonDate}), which looks generated rather than genuine`,

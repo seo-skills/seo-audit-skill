@@ -360,6 +360,21 @@ describe('i18n Rules', () => {
       expect(result.details?.errorCount).toBe(1);
     });
 
+    it('names the statuses, and does not call a target broken that turned the crawl away', async () => {
+      const head = '<html><head><link rel="alternate" hreflang="fr" href="https://example.com/fr/"><link rel="alternate" hreflang="de" href="https://example.com/de/"></head></html>';
+      type Answer = { statusCode: number; botProtected?: boolean };
+      const judge = (fr: Answer, de: Answer) =>
+        hreflangToBrokenRule.run(createContext(head, 'https://example.com/en/', {}, makeSiteWithPages({ 'https://example.com/fr/': fr, 'https://example.com/de/': de })));
+      expect(await judge({ statusCode: 403 }, { statusCode: 200 })).toMatchObject({
+        status: 'not-measured',
+        reason: 'could-not-verify',
+        message: '1 hreflang target refused the crawl (HTTP 403), which does not say what visitors get',
+      });
+      expect((await judge({ statusCode: 503, botProtected: true }, { statusCode: 429 })).status).toBe('not-measured');
+      expect(await judge({ statusCode: 403 }, { statusCode: 404 })).toMatchObject({ status: 'fail', message: 'Found 1 broken hreflang URL (HTTP 404)', details: { errorCount: 1 } });
+      expect((await judge({ statusCode: 502 }, { statusCode: 404 })).message).toBe('Found 2 broken hreflang URLs (HTTP 404, 502)');
+    });
+
     it('does not judge a crawled hreflang target that timed out (statusCode 0)', async () => {
       const site = makeSiteWithPages({
         'https://example.com/fr/': { statusCode: 0 },

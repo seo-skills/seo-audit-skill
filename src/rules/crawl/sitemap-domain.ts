@@ -1,7 +1,9 @@
 import { oncePerList } from '../../site/groups.js';
-import type { AuditContext } from '../../types.js';
+import type { AuditContext, SitemapEntry } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
-import { readSitemap } from '../sitemap-text.js';
+import { readSitemap, sitemapUnread } from '../sitemap-text.js';
+import { describeSitemapGaps } from '../../crawler/sitemap.js';
+import { bareHost, registrableDomain } from '../../crawler/scope.js';
 import { readRobotsTxt, robotsTxtUrlOf, siteOriginOf } from '../../crawler/robots.js';
 import { notToldFromLoopback } from '../loopback.js';
 import { onOwnHost, siteAddress } from '../../site/address-scheme.js';
@@ -23,18 +25,52 @@ function getHostname(url: string): string | null {
 
 const MAX_LISTED = 10;
 
-/** The hosts a sitemap names, each with how many URLs and the first of them, once for all the pages of a run */
-const hostsOf = oncePerList((sitemapUrls: string[], _: undefined) => {
-  const hosts = new Map<string, { count: number; first: Array<{ url: string; at: number }> }>();
+type NamedHosts = Map<string, { count: number; first: Array<{ url: string; at: number }> }>;
+
+/** The hosts already read for a list of addresses, by the site's own host */
+const readFor = oncePerList((_: string[], __: Map<string, string[]> | undefined) => new Map<string, { others: NamedHosts; besideCount: number }>());
+
+/**
+ * The hosts a site's sitemaps name, each with how many URLs and the first of
+ * them, once for all the pages of a run. Left out and only counted is what
+ * stands there rightly beside the site's own host: a file on
+ * `music.example.com` lists the pages of that host, and an entry that gives a
+ * page of this site as one of its language versions belongs to the set. Only
+ * hosts of the site's own domain have such files.
+ */
+function hostsOf(context: AuditContext, sitemapUrls: string[], home: string): { others: NamedHosts; besideCount: number } {
+  const byHome = readFor(sitemapUrls, context.sitemapUrlSources);
+  const known = byHome.get(home);
+  if (known) return known;
+
+  const domain = registrableDomain(home);
+  const own = bareHost(home);
+  const entries: SitemapEntry[] | undefined = context.sitemapEntries?.length === sitemapUrls.length ? context.sitemapEntries : undefined;
+  const hostOf = (url: string): string => bareHost(getHostname(url) ?? '');
+  const standsThereRightly = (url: string, at: number, hostname: string): boolean => {
+    const host = bareHost(hostname);
+    if (host === own) return false;
+    if (domain !== null && registrableDomain(hostname) === domain && (context.sitemapUrlSources?.get(url) ?? []).some((file) => hostOf(file) === host)) return true;
+    return (entries?.[at]?.alternates ?? []).some(({ href }) => hostOf(href) === own);
+  };
+
+  const others: NamedHosts = new Map();
+  let besideCount = 0;
   sitemapUrls.forEach((url, at) => {
     const hostname = getHostname(url);
     if (!hostname) return;
-    let host = hosts.get(hostname);
-    if (!host) hosts.set(hostname, (host = { count: 0, first: [] }));
+    if (standsThereRightly(url, at, hostname)) {
+      besideCount++;
+      return;
+    }
+    let host = others.get(hostname);
+    if (!host) others.set(hostname, (host = { count: 0, first: [] }));
     if (++host.count <= MAX_LISTED) host.first.push({ url, at });
   });
-  return hosts;
-});
+  const named = { others, besideCount };
+  byHome.set(home, named);
+  return named;
+}
 
 /** The addresses a sitemap lists on the other form of the site's host, with or without `www.`, once for all the pages of a run */
 const twinHostOf = oncePerList((sitemapUrls: string[], origin: string) => {
@@ -126,7 +162,9 @@ function isSitemapIndex(content: string): boolean {
  * Rule: Sitemap Domain Validation
  *
  * Validates that all URLs in the sitemap belong to the expected domain.
- * Search engines will ignore URLs that don't match the sitemap's domain.
+ * Search engines will ignore URLs that don't match the sitemap's domain. That is
+ * the domain of the file that lists them: a site whose robots.txt also names the
+ * sitemap of its subdomain lists that host's pages there rightly.
  * An https site whose sitemap lists its http:// addresses is warned here, once:
  * the checks that compare the sitemap with the crawl read the two as one. So is
  * a site on `www.example.com` whose sitemap lists `example.com`, or the other
@@ -173,7 +211,7 @@ export const sitemapDomainRule = defineRule({
       // pages: "All 10 sitemap URLs" on developer.mozilla.org's 67,325.
       sitemapUrls = context.sitemapUrls;
       isIndex = context.sitemapIsIndex ?? false;
-      fetchedSitemapUrl = context.sitemapDocuments?.[0]?.url ?? sitemapUrl;
+      fetchedSitemapUrl = context.sitemapContentUrl ?? context.sitemapDocuments?.[0]?.url ?? sitemapUrl;
     } else {
       // Try to fetch sitemap
       let sitemapContent: string | null = null;
@@ -218,6 +256,17 @@ export const sitemapDomainRule = defineRule({
     }
 
     if (sitemapUrls.length === 0) {
+      const gaps = context.sitemapGaps ?? [];
+      if (gaps.length > 0) {
+        const unanswered = sitemapUnread('crawl-sitemap-domain', context);
+        if (unanswered) return unanswered;
+        const why = `No page URL could be read from the sitemap: ${describeSitemapGaps(gaps)}`;
+        const unreadable = { sitemapUrl: gaps.flatMap((gap) => ('url' in gap ? [gap.url] : []))[0] ?? fetchedSitemapUrl, isSitemapIndex: isIndex, gaps: gaps.slice(0, MAX_LISTED) };
+        // A feed is a sitemap to search engines; that this audit does not read one is no fault of the site
+        return gaps.every((gap) => gap.kind === 'feed' || gap.kind === 'unread')
+          ? notMeasured('crawl-sitemap-domain', why, unreadable, 'could-not-verify')
+          : warn('crawl-sitemap-domain', why, unreadable);
+      }
       return warn(
         'crawl-sitemap-domain',
         isIndex ? 'Sitemap index contains no sitemap URLs' : 'Sitemap contains no page URLs',
@@ -226,7 +275,8 @@ export const sitemapDomainRule = defineRule({
     }
 
     // Check each URL's domain
-    const foreign = [...hostsOf(sitemapUrls, undefined)].filter(
+    const { others, besideCount } = hostsOf(context, sitemapUrls, expectedHostname);
+    const foreign = [...others].filter(
       ([hostname]) => !acceptableHostnames.has(hostname) && !context.isInternalHost?.(hostname)
     );
     const invalidCount = foreign.reduce((sum, [, { count }]) => sum + count, 0);
@@ -246,6 +296,7 @@ export const sitemapDomainRule = defineRule({
       totalUrls: sitemapUrls.length,
       expectedHostnames: Array.from(acceptableHostnames),
       invalidCount,
+      ...(besideCount > 0 && { ownSitemapHostCount: besideCount }),
       invalidDomainUrls: foreign
         .flatMap(([hostname, { first }]) => first.map(({ url, at }) => ({ url, hostname, at })))
         .sort((a, b) => a.at - b.at)
@@ -266,7 +317,9 @@ export const sitemapDomainRule = defineRule({
     if (invalidCount === 0) {
       return pass(
         'crawl-sitemap-domain',
-        `All ${sitemapUrls.length} sitemap URLs belong to the expected domain`,
+        besideCount > 0
+          ? `All ${sitemapUrls.length} sitemap URLs belong to the expected domain, ${besideCount} of them to that of the sitemap or language set they are listed in`
+          : `All ${sitemapUrls.length} sitemap URLs belong to the expected domain`,
         details
       );
     }

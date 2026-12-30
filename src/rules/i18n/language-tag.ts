@@ -43,7 +43,7 @@ const LANGUAGE_NAMES = new Intl.DisplayNames(['en'], { type: 'language', fallbac
  * a country code stand in for a language, as in `hreflang="GB"`, which the
  * old case-sensitive patterns rejected only because it was upper case.
  */
-function isTwoLetterLanguage(code: string): boolean {
+export function isTwoLetterLanguage(code: string): boolean {
   return LANGUAGE_NAMES.of(code.toLowerCase()) !== undefined;
 }
 
@@ -87,6 +87,9 @@ const COUNTRY_CODES = new Set(
     'UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW XK'
   ).split(' ')
 );
+
+/** Whether two letters are a country's ISO 3166-1 code, in any case */
+export const isCountryCode = (code: string): boolean => COUNTRY_CODES.has(code.toUpperCase());
 
 /** Codes people write for a country whose ISO code is a different one */
 const MISTAKEN_FOR: Record<string, string> = {

@@ -6,7 +6,10 @@ import { counted } from '../count.js';
 import { isVisitorUrl } from '../visitor-url.js';
 
 /**
- * Schema types that should typically be indexed for rich results
+ * Types that describe the page itself and give it a rich result, which noindex
+ * takes away. `Organization` and `Person` are printed on every page of a site
+ * and give the page none; Google shows no result for `HowTo` any more, nor one
+ * for `FAQPage`.
  */
 const RICH_RESULT_TYPES = [
   'Article',
@@ -15,11 +18,7 @@ const RICH_RESULT_TYPES = [
   'Product',
   'Recipe',
   'Event',
-  'FAQPage',
-  'HowTo',
   'LocalBusiness',
-  'Organization',
-  'Person',
   'Review',
   'VideoObject',
   'Course',
@@ -87,7 +86,8 @@ export const schemaNoindexConflictRule = defineRule({
     const schemaTypes = extractSchemaTypes($);
 
     // Filter to only rich result types
-    const richResultTypes = schemaTypes.filter((type) =>
+    // Each type once: a list page names Product for every item on it
+    const richResultTypes = [...new Set(schemaTypes)].filter((type) =>
       RICH_RESULT_TYPES.some((richType) => type === richType || type.endsWith('/' + richType))
     );
 
@@ -127,7 +127,7 @@ export const schemaNoindexConflictRule = defineRule({
         schemaTypes,
         richResultTypes,
         impact: 'Search engines cannot display rich results for noindexed pages',
-        recommendation: 'Remove noindex to allow rich results, or remove schema markup if page should stay hidden',
+        recommendation: 'First check whether the noindex is meant. If the page should be found in search, remove it; if not, nothing is lost and the markup may stay or go',
       }
     );
   },

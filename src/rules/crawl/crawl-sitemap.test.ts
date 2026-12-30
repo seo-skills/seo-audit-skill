@@ -97,11 +97,26 @@ describe('sitemapNon200Rule', () => {
     expect(result.details?.serverErrorCount).toBe(1);
   });
 
-  it('counts 403s among the 4xx failures', async () => {
-    const site = makeSite({ [HIDDEN]: { statusCode: 403 } });
-    const result = await sitemapNon200Rule.run(ctx({ site, sitemapUrls: [HIDDEN] }));
-    expect(result.status).toBe('fail');
-    expect(result.details?.forbiddenCount).toBe(1);
+  it('does not call a URL that refused the crawl broken, and counts it beside the others', async () => {
+    const refused = makeSite({ [HIDDEN]: { statusCode: 403 } });
+    expect(await sitemapNon200Rule.run(ctx({ site: refused, sitemapUrls: [HIDDEN] }))).toMatchObject({
+      status: 'not-measured',
+      reason: 'could-not-verify',
+      message: '1 sitemap URL refused the crawl (HTTP 403) and could not be verified',
+    });
+
+    // A block page may come with another status; what the crawl saw in it decides
+    const blocked = makeSite({ [OK]: {}, [HIDDEN]: { statusCode: 400, botProtected: true } });
+    const part = await sitemapNon200Rule.run(ctx({ site: blocked, sitemapUrls: [OK, HIDDEN] }));
+    expect(part).toMatchObject({ status: 'not-measured', details: { refusedCount: 1, forbiddenCount: 1, clientErrorCount: 0 } });
+    expect(part.message).toContain('the other 1 read returns a success status');
+
+    const mixed = makeSite({ [HIDDEN]: { statusCode: 403 }, [GONE]: { statusCode: 404 } });
+    const failed = await sitemapNon200Rule.run(ctx({ site: mixed, sitemapUrls: [HIDDEN, GONE, SLOW] }));
+    expect(failed).toMatchObject({ status: 'fail', details: { clientErrorCount: 1, refusedCount: 1 } });
+    expect(failed.message).toBe(
+      '1 sitemap URL returns an error status (1 4xx); 1 sitemap URL refused the crawl (HTTP 403) and could not be verified; 1 more listed URL was neither crawled nor checked'
+    );
   });
 
   it('warns on redirected and timed-out sitemap URLs', async () => {

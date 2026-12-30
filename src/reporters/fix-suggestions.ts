@@ -255,7 +255,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'content-heading-length': 'Keep headings concise (under 70 characters) and descriptive',
   'content-heading-unique': 'Use unique headings that differ from page title and each other',
   'content-text-html-ratio': 'Increase text-to-HTML ratio; reduce unnecessary markup, inline styles, and scripts',
-  'content-title-same-as-h1': 'Differentiate title tag from H1; use the title for search display and H1 for on-page context',
+  'content-title-same-as-h1': 'Differentiate title tag from H1; use the title for search display and H1 for on-page context, and name the subject in both',
   'content-title-pixel-width': 'Keep title under ~580px pixel width to avoid truncation in Google search results',
   'content-description-pixel-width': 'Keep meta description under ~920px pixel width to avoid truncation in search results',
   'content-duplicate-exact': 'Remove or consolidate pages with identical content; use canonical tags for intentional duplicates',

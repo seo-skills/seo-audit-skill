@@ -1147,7 +1147,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Increase visible text content relative to HTML markup. Remove unnecessary code.
 
 #### content-title-same-as-h1
-- **Fix:** Differentiate the title tag and H1. Title for SERPs, H1 for on-page context.
+- **Fix:** Differentiate the title tag and H1. Title for SERPs, H1 for on-page context. Where the first H1 is a logo and another names the subject, add the subject to the title.
 
 #### content-title-pixel-width / content-description-pixel-width
 - **Thresholds:** a description over 920px of 14px Arial warns and over 990px fails. Google publishes no limit.

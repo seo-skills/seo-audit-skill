@@ -1,6 +1,9 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { pageStatus } from '../../site/groups.js';
+import { isNoindex } from '../../pages/indexability.js';
+import { urlServiceFor } from '../../net/url-service.js';
 import { knownRedirect } from '../known-redirect.js';
 
 /**
@@ -9,10 +12,27 @@ import { knownRedirect } from '../known-redirect.js';
 function normalizeUrl(url: string): string {
   try {
     const parsed = new URL(url);
+    // `?a=1&b=2` and `?b=2&a=1` are one address
+    parsed.searchParams.sort();
     return parsed.href.replace(/\/$/, '').toLowerCase();
   } catch {
     return url.replace(/\/$/, '').toLowerCase();
   }
+}
+
+/** Whether the run already saw an address answer with an error; false when nobody asked it */
+async function knownError(context: AuditContext, url: string): Promise<boolean> {
+  const { site } = context;
+  const info = site?.pages?.get(site.normalize(url));
+  const { first, end } = await urlServiceFor(context).known(url);
+  const asked = [first, end].find((answer) => answer !== undefined && !answer.rateLimited);
+  return ((info && pageStatus(info)) ?? asked?.status ?? 0) >= 400;
+}
+
+/** Whether this page's own address is kept out of the index, so no canonical should name it */
+function isKeptOut(context: AuditContext): boolean {
+  const { site } = context;
+  return isNoindex(context) || site?.pages?.get(site.normalize(finalUrlOf(context)))?.disallowed === true;
 }
 
 /**
@@ -106,8 +126,12 @@ export const canonicalLoopRule = defineRule({
           selfReferencing: false,
           canonicalRedirectsTo: redirect.finalUrl,
           recommendation: back
-            ? `Point the canonical at this page's own URL (${url}).`
-            : `Point the canonical at ${redirect.finalUrl}, or at this page if it should rank on its own.`,
+            ? isKeptOut(context)
+              ? `Serve the page at ${canonicalUrl.href} without redirecting: the address it redirects to is noindex or blocked by robots.txt.`
+              : `Point the canonical at this page's own URL (${url}).`
+            : (await knownError(context, redirect.finalUrl))
+              ? `Point the canonical at this page: ${redirect.finalUrl} answers with an error.`
+              : `Point the canonical at ${redirect.finalUrl}, or at this page if it should rank on its own.`,
         }
       );
     }

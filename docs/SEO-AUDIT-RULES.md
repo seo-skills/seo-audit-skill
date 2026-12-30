@@ -147,7 +147,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Fix:** Summarize the page in a sentence or two and put what matters first
 
 #### core-canonical-present
-- **What it checks:** `<link rel="canonical" href="...">` exists
+- **What it checks:** `<link rel="canonical" href="...">` exists, or the HTTP `Link` header names a canonical. A tag with an empty `href` fails
 - **Fix:** Add a self-referencing canonical URL on every page
 
 #### core-canonical-valid
@@ -157,11 +157,11 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Fix:** Add `<meta name="viewport" content="width=device-width, initial-scale=1">`
 
 #### core-favicon-present
-- **What it checks:** A `<link rel="icon">` or `<link rel="shortcut icon">` with a non-empty `href`. A missing element, or one with an empty `href`, fails. `apple-touch-icon` alone does not count.
+- **What it checks:** A `<link rel="icon">` or `<link rel="shortcut icon">` with a non-empty `href`. A missing element, or one with an empty `href`, fails. `apple-touch-icon` alone does not count, and the message says so.
 - **Recommended formats:** .ico (legacy), .svg (modern); add apple-touch-icon for iOS alongside them.
 
 #### core-h1-present / core-h1-single
-- **Empty H1:** an H1 whose text is only zero-width characters, as a loading placeholder writes it, is empty.
+- **Empty H1:** an H1 whose text is only zero-width characters, as a loading placeholder writes it, is empty. The first H1 with text counts, so an empty one before it does not fail the page. When every H1 is empty and a script writes the text (`v-html`, `v-text`), the rule is not measured without a render.
 - **Fix:** Add exactly one descriptive `<h1>` per page representing the main topic. Convert extra H1s to H2.
 
 #### core-canonical-header
@@ -169,7 +169,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Fix:** Use HTML canonical only; reserve Link header for non-HTML resources (PDFs)
 
 #### core-nosnippet
-- **Detects:** `nosnippet`, `max-snippet:0` in robots and googlebot meta tags and the X-Robots-Tag header. `max-snippet:-1` means no limit and passes. A directive the header addresses to another crawler (`otherbot: nosnippet`) is not Google's and is left alone.
+- **Detects:** `nosnippet`, `max-snippet:0` in robots and googlebot meta tags and the X-Robots-Tag header. `max-snippet:-1` means no limit and passes. A directive the header addresses to another crawler (`otherbot: nosnippet`) is not Google's and is left alone. A noindex page has no search result, so it is not measured.
 - **Fix:** Remove nosnippet unless needed for sensitive content
 
 #### core-robots-meta
@@ -177,15 +177,15 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Fix:** Remove restrictive directives unless intentionally blocking search engines
 
 #### core-title-unique
-- **What it checks:** Duplicate titles across crawled pages, compared without case or extra whitespace. Every page of a group warns. A page with no title is `core-title-present`'s finding. A URL that only redirects is not compared: it is an address of the page it leads to, and that page is compared once. The same holds for the duplicate content, description, H1 and share-text checks. Two pages of which one names the other in hreflang are one page in two languages or regions, and may share a title; `content-duplicate-description` reads descriptions the same way. A single-page audit reports it not measured.
-- **Fix:** Create unique titles using pattern "Page Topic | Brand Name"
+- **What it checks:** Duplicate titles across crawled pages, compared without case or extra whitespace. Every page of a group warns. A page with no title is `core-title-present`'s finding. A URL that only redirects is not compared: it is an address of the page it leads to, and that page is compared once. The same holds for the duplicate content, description, H1 and share-text checks. Two pages of which one names the other in hreflang are one page in two languages or regions, and may share a title; `content-duplicate-description` reads descriptions the same way. An address that redirects is matched under the page it leads to. When an inline script writes the title and the page was not rendered, the message says that the served title was compared. A single-page audit reports it not measured.
+- **Fix:** Create unique titles using pattern "Page Topic | Brand Name". The finding says so when the pages are second addresses of one page (`/guide` and `/guide.html`), which need a redirect or a canonical, or are in other languages, which need hreflang
 
 #### core-canonical-conflicting
 - **What it checks:** The HTML `<link rel="canonical">` and the canonical in the HTTP `Link` header point to different URLs (each resolved against the page URL, then compared lowercase, without a trailing slash, so a relative tag and an absolute header for the same URL agree). The sitemap is not consulted. Only one source present passes. This rule carries the score for the mismatch; `core-canonical-header` notes it without scoring.
 - **Fix:** Ensure all canonical signals agree on the same URL
 
 #### core-canonical-to-homepage
-- **What it checks:** Non-homepage pages with canonical pointing to the homepage
+- **What it checks:** Non-homepage pages with canonical pointing to the homepage of the same site. A canonical on another site, or with a query, names no homepage of this one. `/index`, `/index.php` and `/default.aspx` are the homepage too, and so is a page the crawl read the homepage's text on
 - **Fix:** Set self-referencing canonical on each page
 
 #### core-canonical-http-mismatch
@@ -193,11 +193,11 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Fix:** Serve the page over HTTPS, redirect its `http://` address there, and name the `https://` address as the canonical. An `https://` canonical on a page still served over `http://` is right: move the page, not the canonical
 
 #### core-canonical-loop
-- **What it checks:** Whether the canonical points to a URL other than this page (compared lowercase, without a trailing slash). Such a page is canonicalized: search engines index the named URL instead. That is right for a duplicate and wrong for a page that should rank, so the rule is an advisory note and never moves the score. When the canonical is known to redirect, the message says where: back to this page, or to another URL. `crawl-canonical-loop` follows real loops in a crawl. The id is kept so existing config still applies.
+- **What it checks:** Whether the canonical points to a URL other than this page (compared lowercase, without a trailing slash, whatever the order of the query parameters). Such a page is canonicalized: search engines index the named URL instead. That is right for a duplicate and wrong for a page that should rank, so the rule is an advisory note and never moves the score. When the canonical is known to redirect, the message says where: back to this page, or to another URL. It does not suggest an address that answers with an error, is noindex or is blocked by robots.txt. `crawl-canonical-loop` follows real loops in a crawl. The id is kept so existing config still applies.
 - **Fix:** If this page should be indexed, point its canonical at itself; if it is a duplicate, nothing to do
 
 #### core-canonical-to-noindex
-- **What it checks:** This page carries `noindex` (robots or googlebot meta tag, or X-Robots-Tag) and its canonical points to a different URL, so the two signals conflict. A self-referencing canonical passes. The target page is not fetched; `crawl-canonical-to-noindex` checks targets in a crawl.
+- **What it checks:** This page carries `noindex` (robots or googlebot meta tag, or X-Robots-Tag) and its canonical points to a different URL, so the two signals conflict. A self-referencing canonical passes, also when it lists the query parameters in another order. The target page is not fetched; `crawl-canonical-to-noindex` checks targets in a crawl.
 - **Fix:** Remove the noindex so the canonical can take effect, or remove the canonical and keep noindex if the page should stay out of the index
 
 #### core-canonical-outside-head

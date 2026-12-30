@@ -9,6 +9,8 @@ import { isNoindex } from '../../pages/indexability.js';
 function normalizeUrl(url: string): string {
   try {
     const parsed = new URL(url);
+    // `?a=1&b=2` and `?b=2&a=1` are one address
+    parsed.searchParams.sort();
     return parsed.href.replace(/\/$/, '').toLowerCase();
   } catch {
     return url.replace(/\/$/, '').toLowerCase();

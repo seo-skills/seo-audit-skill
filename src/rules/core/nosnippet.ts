@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
-import { googleRobotsText } from '../../pages/indexability.js';
+import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { googleRobotsText, isNoindex } from '../../pages/indexability.js';
 
 /**
  * Rule: Detect nosnippet directive that blocks search engine snippets
@@ -25,6 +25,10 @@ export const nosnippetRule = defineRule({
   category: 'core',
   weight: 7,
   run: async (context: AuditContext) => {
+    if (isNoindex(context)) {
+      return notMeasured('core-nosnippet', 'The page is noindex, so it has no search result to show a snippet in', { noindex: true }, 'not-applicable');
+    }
+
     const issues: string[] = [];
     const directives: string[] = [];
 

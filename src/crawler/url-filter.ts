@@ -168,8 +168,9 @@ export class UrlFilter {
       // Get normalized href
       let normalized = urlObj.href;
 
-      // Remove trailing slash (except for root)
-      if (normalized.endsWith('/') && urlObj.pathname !== '/') {
+      // Remove trailing slash (except for root). `/a//` is another address than
+      // `/a/`, and cut to it the key would change when it is normalized again
+      if (normalized.endsWith('/') && !normalized.endsWith('//') && urlObj.pathname !== '/') {
         normalized = normalized.slice(0, -1);
       }
 

@@ -1151,6 +1151,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 
 #### content-title-pixel-width / content-description-pixel-width
 - **Thresholds:** a description over 920px of 14px Arial warns and over 990px fails. Google publishes no limit.
+- **Not judged:** the title of a `noindex` page, which no search result shows.
 - **Fix:** Keep title under ~580px and description under ~920px to avoid SERP truncation.
 
 #### content-duplicate-exact / content-duplicate-near

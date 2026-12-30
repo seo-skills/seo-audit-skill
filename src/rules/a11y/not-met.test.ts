@@ -7,6 +7,7 @@ import { createTestContext } from '../../testing/test-context.js';
 import type { AuditRule } from '../../types.js';
 import { ariaHiddenFocusableRule } from './aria-hidden-focusable.js';
 import { iframeTitleRule } from './iframe-title.js';
+import { videoCaptionsRule } from './video-captions.js';
 
 type Case = [what: string, rule: AuditRule, html: string, status: string, message?: RegExp];
 
@@ -40,5 +41,20 @@ describe('frames', () => {
     ['an invisible one', iframeTitleRule, '<iframe src="https://example.com/likes" style="visibility: hidden"></iframe>', 'pass'],
     ['one that waits in a closed window', iframeTitleRule, '<div class="modal" style="display:none"><iframe src="https://video.example/1"></iframe></div>', 'fail'],
     ['a visible one beside a hidden one', iframeTitleRule, '<iframe hidden src="/a"></iframe><iframe src="https://video.example/1"></iframe>', 'fail', /^1 of 1 frame /],
+  ]);
+});
+
+describe('recordings', () => {
+  const audio = '<audio controls src="/1.mp3"></audio>';
+  check([
+    ['a player no file is named for', videoCaptionsRule, '<audio controls><source src=""></audio>', 'not-measured', /names no file/],
+    ['the same beside a real recording', videoCaptionsRule, '<video controls></video><video controls src="/talk.mp4"></video>', 'fail', /^1 video element /],
+    ['a file a lazy loader names', videoCaptionsRule, '<video controls data-src="/talk.mp4"></video>', 'fail'],
+    ['a muted loop a visitor starts', videoCaptionsRule, '<video controls muted loop src="/demo.mp4"></video>', 'pass'],
+    ['a muted video with controls', videoCaptionsRule, '<video controls muted src="/talk.mp4"></video>', 'fail'],
+    ["a platform's video in a player", videoCaptionsRule, '<video controls><source src="https://www.youtube.com/watch?v=1" type="video/youtube"></video>', 'not-measured', /embedded player/],
+    ['a transcript under its heading', videoCaptionsRule, `<main><div>${audio}</div><h2>Full transcript</h2><p>Hello.</p></main>`, 'pass'],
+    ['a transcript of one of two recordings', videoCaptionsRule, `<main><div>${audio}</div><div>${audio}</div><h2>Transcript</h2></main>`, 'warn', /^2 audio/],
+    ['a heading about transcripts', videoCaptionsRule, `<main><div>${audio}</div><h2>Why you should publish your transcript</h2></main>`, 'warn'],
   ]);
 });

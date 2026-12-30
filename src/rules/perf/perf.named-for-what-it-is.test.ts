@@ -1,0 +1,28 @@
+/** Findings that named the wrong thing, or gave advice that does not fit it, each beside the case it must not hide */
+import { describe, expect, it } from 'vitest';
+import type { AssetInfo, AuditContext } from '../../types.js';
+import { createTestContext } from '../../testing/test-context.js';
+import { document } from '../images/test-page.js';
+import { domSizeRule } from './dom-size.js';
+import { videoForAnimationsRule } from './video-for-animations.js';
+
+const PAGE = 'https://shop.test/';
+const run = (rule: { run: (context: AuditContext) => unknown }, html: string, extra: Partial<AuditContext> = {}) =>
+  rule.run(createTestContext(html, { url: PAGE, ...extra })) as Awaited<ReturnType<typeof domSizeRule.run>>;
+const asset = (url: string, resourceType: string, headers: Record<string, string> = {}): AssetInfo =>
+  ({ url, resourceType, statusCode: 200, headers, redirectChain: [], redirectLoop: false }) as AssetInfo;
+
+describe('perf-video-for-animations', () => {
+  it.each([
+    ['a JPEG made of a GIF', '<img src="https://img.test/a.gif?fm=jpg&w=900" alt="">', 'pass'],
+    ['a baseline JPEG made of a GIF', '<img src="https://img.test/a.gif?format=baseline-jpeg&s=1" alt="">', 'pass'],
+    ['a video made of a GIF', `<div style="background-image:url('https://img.test/a.gif?fm=mp4')"></div>`, 'pass'],
+    ['a stand-in of 10 by 10', '<img src="https://img.test/f/1200x750/globe.gif/m/10x10" alt="">', 'pass'],
+    ['a spacer', '<img src="/Spacer.gif" width="1" height="6" alt="">', 'pass'],
+    ['a GIF', '<img src="https://img.test/f/1200x750/globe.gif" alt="">', 'warn'],
+    ['a GIF the service resizes', '<img src="https://img.test/a.gif?w=900&q=80" alt="">', 'warn'],
+    ['a GIF in a background', `<div style="background-image:url('/a.gif')"></div>`, 'warn'],
+  ])('%s', (_, html, status) => {
+    expect(run(videoForAnimationsRule, '', document(html)).status).toBe(status);
+  });
+});

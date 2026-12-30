@@ -82,10 +82,10 @@ export function imageFormat(address: string): string {
   const url = parse(address);
   if (!url) return '';
   const asked =
-    /(?:^|[/,;])(?:format[:=,_]|f_)(auto|avif|webp|png|jpe?g|gif)(?=$|[/,;])/i.exec(url.pathname)?.[1] ??
-    ['format', 'fm', 'f', 'output'].map((name) => url.searchParams.get(name)).find((value) => value && /^(?:auto|avif|webp|png|jpe?g|gif)$/i.test(value)) ??
+    /(?:^|[/,;])(?:format[:=,_]|f_)(auto|avif|webp|png|(?:baseline-)?jpe?g|gif)(?=$|[/,;])/i.exec(url.pathname)?.[1] ??
+    ['format', 'fm', 'f', 'output'].map((name) => url.searchParams.get(name)).find((value) => value && /^(?:auto|avif|webp|png|(?:baseline-)?jpe?g|gif|mp4|webm)$/i.test(value)) ??
     (/(?:^|,)format(?:,|$)/.test(url.searchParams.get('auto') ?? '') ? 'auto' : undefined);
-  if (asked) return asked.toLowerCase();
+  if (asked) return asked.toLowerCase().replace('baseline-', '');
   const own = /\.([a-z0-9]{2,5})$/i.exec(imageFileName(address))?.[1]?.toLowerCase() ?? '';
   // They convert photos and leave vector files alone
   return NEGOTIATES.test(url.pathname) && own !== 'svg' ? 'auto' : own;

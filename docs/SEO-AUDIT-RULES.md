@@ -390,7 +390,7 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Move inline scripts, styles and embedded data out of the HTML, or split very long pages
 
 #### perf-video-for-animations
-- **What it checks:** GIF images referenced by `<img>`, `<source type="image/gif">` or an inline `style`. A GIF behind an image service (`/_next/image?url=…`) counts too; such a service may convert a still one, so the message calls it likely animated, not certainly. Any GIF warns; the rule cannot tell whether it is animated. A file named in several places of the page counts once, and `gifPlaces` gives the places.
+- **What it checks:** GIF images referenced by `<img>`, `<source type="image/gif">` or an inline `style`. A GIF behind an image service (`/_next/image?url=…`) counts too; such a service may convert a still one, so the message calls it likely animated, not certainly. An address that asks for another format (`fm=jpg`, `format=baseline-jpeg`, `fm=mp4`), a blurred stand-in (`/m/10x10`) and a spacer of 2 px or less on a side are no GIF to replace. Any GIF warns; the rule cannot tell whether it is animated. A file named in several places of the page counts once, and `gifPlaces` gives the places.
 - **Fix:** Convert animated GIFs to `<video>` elements (up to 90% smaller)
 
 ---

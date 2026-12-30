@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { agree, counted } from '../count.js';
 import { imageFormat, originalImage } from '../../crawler/image-proxy.js';
+import { isTinyCopy } from '../../crawler/image-source.js';
 
 /**
  * Maximum number of GIF URLs to include in details
@@ -10,12 +11,17 @@ const MAX_URLS_IN_DETAILS = 5;
 
 const GIF = /\.gif(\?|$)/i;
 
-/**
- * Whether an image service was given a GIF: `/_next/image?url=%2Fa.gif`. One
- * whose address asks for another format sends that.
- */
-const isServedGif = (src: string): boolean =>
-  !GIF.test(src) && GIF.test(originalImage(src)) && ['gif', 'auto'].includes(imageFormat(src));
+/** A blurred copy a few pixels wide, shown until the file is there: `…/globe.gif/m/10x10` */
+const isStandIn = (src: string): boolean => isTinyCopy(src) || /\/m\/\d{1,2}x\d{1,2}(?:[/?#]|$)/.test(src);
+
+/** Whether an address names a GIF and gives one: a service whose address asks for another format (`fm=jpg`) sends that */
+const isGif = (src: string): boolean => (GIF.test(src) || GIF.test(originalImage(src))) && ['gif', 'auto', ''].includes(imageFormat(src)) && !isStandIn(src);
+
+/** Whether an image service was given a GIF: `/_next/image?url=%2Fa.gif` */
+const isServedGif = (src: string): boolean => !GIF.test(src) && isGif(src);
+
+/** Written as a spacer or a counter: no more than 2 px on a side */
+const isSpacer = ({ width, height }: { width?: string; height?: string }): boolean => [width, height].some((side) => side !== undefined && parseInt(side, 10) <= 2);
 
 /**
  * Rule: Check if page uses GIF images (should use video or WebP)
@@ -27,7 +33,9 @@ const isServedGif = (src: string): boolean =>
  *
  * An image service hides the GIF's name in its own address. Next.js sends an
  * animated source on in its own format and converts a still one (Next.js docs,
- * "Image Component"), and which it is the address does not say.
+ * "Image Component"), and which it is the address does not say. An address
+ * that asks for a JPEG or an MP4 made of the GIF, a blurred stand-in and a
+ * spacer are no GIF to replace.
  *
  * A file the page shows in several places is one to replace, and counts once.
  */
@@ -46,9 +54,9 @@ export const videoForAnimationsRule = defineRule({
 
     // Check images from context (already extracted by the auditor)
     for (const image of images) {
-      if (!image.src) continue;
+      if (!image.src || !isGif(image.src) || isSpacer(image)) continue;
       if (isServedGif(image.src)) served.add(image.src);
-      if (served.has(image.src) || GIF.test(image.src)) addPlace(image.src);
+      addPlace(image.src);
     }
 
     // Also check <source> elements and any images not captured in context.images
@@ -63,7 +71,7 @@ export const videoForAnimationsRule = defineRule({
       const matches = style.match(/url\s*\(\s*['"]?([^'")]+\.gif[^'")]*)/gi) || [];
       for (const match of matches) {
         const urlMatch = match.match(/url\s*\(\s*['"]?([^'")\s]+)/i);
-        if (urlMatch?.[1]) addPlace(urlMatch[1]);
+        if (urlMatch?.[1] && isGif(urlMatch[1])) addPlace(urlMatch[1]);
       }
     });
 

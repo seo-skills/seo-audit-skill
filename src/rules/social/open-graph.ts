@@ -1,4 +1,6 @@
 import type { CheerioAPI } from 'cheerio';
+import type { AuditContext } from '../../types.js';
+import { sharedInBody } from '../htmlval/head-source.js';
 
 /**
  * Which attribute declared an Open Graph tag.
@@ -58,3 +60,13 @@ export const NO_OPEN_GRAPH_TAGS = 'No Open Graph tags in <head>; social-og-title
 export function nameAttributeMessage(label: string, key: string): string {
   return `${label} is present but declared as <meta name="${key}">; the Open Graph protocol specifies <meta property="${key}">`;
 }
+
+/** Whether Next.js streamed this page (`self.__next_f.push(…)`): it may write the page's metadata after `</head>` */
+export const isNextStream = (context: Pick<AuditContext, 'html'>): boolean => context.html.includes('self.__next_f');
+
+/** Why a tag in `<body>` of such a page is no proof that a share preview misses it (nextjs.org, generateMetadata, "Streaming metadata") */
+export const STREAMED_METADATA =
+  'Next.js streams metadata into <body> for browsers and sends it in <head> to the preview readers it knows, so this answer does not show what they get';
+
+/** Whether a share tag stands only in `<body>` because the page was streamed */
+export const isStreamedTag = (context: Pick<AuditContext, 'html' | '$'>, key: string): boolean => isNextStream(context) && sharedInBody(context, key);

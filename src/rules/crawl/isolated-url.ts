@@ -3,7 +3,7 @@ import { canonicalElsewhere, noPageHere, oncePerCrawl } from '../../site/groups.
 import { linkingPageCount, linksInFrom } from '../../site/redirect-aliases.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { linkingPages } from '../links/inbound.js';
-import { asFarAsRead } from '../links/partial-crawl.js';
+import { asFarAsRead, folderAdvice } from '../links/partial-crawl.js';
 import { getOwnPageInfo } from './site-page-utils.js';
 
 const SOURCE_LABELS: Record<DiscoverySource, string> = {
@@ -122,8 +122,7 @@ export const crawlIsolatedUrlRule = defineRule({
           foundVia,
           impact:
             'Without internal anchor links, search engines may never discover this page, and it receives no internal link equity.',
-          recommendation:
-            'Link to this page from ordinary anchors on relevant, indexable pages; do not rely on canonicals, redirects or the sitemap for discovery.',
+          recommendation: `Link to this page from ordinary anchors on relevant, indexable pages; do not rely on canonicals, redirects or the sitemap for discovery.${folderAdvice(context)}`,
         }
       );
     }
@@ -133,13 +132,13 @@ export const crawlIsolatedUrlRule = defineRule({
       // The link graph leaves out a page's links to itself; how the crawl found the URL counts them
       if (context.links.some((link) => link.isInternal && site.normalize(link.href) === url)) {
         const foundVia = REPORTABLE_SOURCES.filter((s) => sources.has(s)).map((s) => SOURCE_LABELS[s]);
-        return isolated(context, 'URL is isolated: no other page links to it', {
+        return isolated(context, 'URL is isolated: no other page of the crawl links to it', {
           isolationKind: 'no-inbound-links',
           selfLinkOnly: true,
           discoverySources: [...sources],
           foundVia,
           impact: 'Without internal anchor links from other pages, search engines may never discover this page, and it receives no internal link equity.',
-          recommendation: 'Link to this page from ordinary anchors on other relevant, indexable pages.',
+          recommendation: `Link to this page from ordinary anchors on other relevant, indexable pages.${folderAdvice(context)}`,
         });
       }
       return notMeasured(

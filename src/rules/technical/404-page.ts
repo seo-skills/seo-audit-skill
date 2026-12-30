@@ -185,10 +185,13 @@ export const fourOhFourPageRule = defineRule({
     let testUrl = `${baseUrl}${testPath}`;
 
     try {
-      let result = await getText(context, testUrl);
-      // A server error may be over at the next request. Another address is
+      let result = await getText(context, testUrl).catch((error: unknown) => {
+        rethrowIfAborted(error, context.signal);
+        return null;
+      });
+      // A server error or a silence may be over at the next request. Another address is
       // asked, so that every page of a crawl reads the one second answer
-      if (result.statusCode >= 500) {
+      if (result === null || result.statusCode >= 500) {
         testUrl += '-2';
         result = await getText(context, testUrl);
       }

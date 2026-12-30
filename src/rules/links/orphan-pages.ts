@@ -3,7 +3,7 @@ import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { formsNaming } from '../../site/canonical-forms.js';
 import { canonicalElsewhere, noPageHere, oncePerCrawl, pageOutcome } from '../../site/groups.js';
 import { addressesOf, landingKey, linkingPageCount, redirectsTo } from '../../site/redirect-aliases.js';
-import { asFarAsRead } from './partial-crawl.js';
+import { asFarAsRead, folderAdvice } from './partial-crawl.js';
 import { counted } from '../count.js';
 
 /** The crawled pages by their main content, where they have any */
@@ -156,6 +156,7 @@ export const orphanPagesRule = defineRule({
           ...(others.length > 0 && { otherPagesNamingThisCanonical: others.length, examplePagesNamingThisCanonical: others.slice(0, 5) }),
           impact:
             'Crawlers find pages by following links. An orphan is discoverable only via the sitemap or an external link, receives no internal link equity, and is easily missed during site changes.',
+          recommendation: `Link to this page from a relevant page.${folderAdvice(context)}`,
         }
       ));
     }

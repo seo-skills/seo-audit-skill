@@ -76,8 +76,9 @@ function isAuthorLink($: CheerioAPI, link: Cheerio<Element>): boolean {
  * the name of the site (`@SmashingMagazineVideos` on smashingmagazine.com). A
  * link in the text to somebody else's account is none of the site's.
  */
-function isOwnAccount($: CheerioAPI, link: Cheerio<Element>, site: string | undefined): boolean {
-  if (/(?:^|\s)me(?:\s|$)/i.test(link.attr('rel') ?? '')) return true;
+function isOwnAccount($: CheerioAPI, link: Cheerio<Element>, site: string | undefined, onAuthorPage: boolean): boolean {
+  // On an author's page `rel="me"` speaks for the author
+  if (!onAuthorPage && /(?:^|\s)me(?:\s|$)/i.test(link.attr('rel') ?? '')) return true;
   if ($('main, article, [role="main"]').length > 0 && link.closest('main, article, [role="main"]').length === 0) return true;
   const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   const name = letters(site ?? '');
@@ -152,7 +153,7 @@ export const socialProfilesRule = defineRule({
     }
     // The content of an author's page is about that person, but for an account named after the site
     const isAuthors = (link: Cheerio<Element>): boolean =>
-      isAuthorLink($, link) || (onAuthorPage && link.closest('header, footer, nav').filter((_, frame) => $(frame).closest('main, article').length === 0).length === 0 && !isOwnAccount($, link, site));
+      isAuthorLink($, link) || (onAuthorPage && link.closest('header, footer, nav').filter((_, frame) => $(frame).closest('main, article').length === 0).length === 0 && !isOwnAccount($, link, site, true));
 
     // Check links in header/footer (common locations for social links)
     const socialLinkContainers = [
@@ -198,7 +199,7 @@ export const socialProfilesRule = defineRule({
       const href = link.attr('href') || '';
       const { isProfile, platform } = isProfileLink(href);
       if (!isProfile || !platform || platforms.has(platform)) return;
-      if (isAuthors(link) || !isOwnAccount($, link, site)) return;
+      if (isAuthors(link) || !isOwnAccount($, link, site, onAuthorPage)) return;
       platforms.add(platform);
       detectedProfiles.push({ platform, url: href });
     });

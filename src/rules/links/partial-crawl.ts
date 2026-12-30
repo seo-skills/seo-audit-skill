@@ -37,3 +37,18 @@ export function asFarAsRead(context: AuditContext, finding: RuleResult): RuleRes
     advisory: true,
   };
 }
+
+/**
+ * What to add to the advice for a page without links: the page of its folder
+ * (`/help/account` for `/help/account/add-a-member`), where the crawl met no
+ * link to that one either. It may list this page, and is then the one to link.
+ */
+export function folderAdvice({ url, site }: AuditContext): string {
+  if (!site?.pages || !URL.canParse(url)) return '';
+  const { origin, pathname } = new URL(url);
+  const folder = pathname.replace(/\/$/, '').split('/').slice(0, -1).join('/');
+  if (folder === '') return '';
+  const forms = [`${origin}${folder}`, `${origin}${folder}/`];
+  if (forms.some((form) => site.pages!.has(site.normalize(form)))) return '';
+  return ` The crawl met no link to ${forms[0]} either: where that page exists and lists this one, link to it.`;
+}

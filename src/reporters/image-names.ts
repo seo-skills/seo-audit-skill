@@ -24,12 +24,13 @@ export function imageNames({ ruleId, details }: Pick<RuleResult, 'ruleId' | 'det
     return entries.flatMap((entry: unknown) => {
       if (typeof entry === 'string') return [shortened(entry)];
       if (entry === null || typeof entry !== 'object') return [];
-      const { src, url, snippet, alt, sizeKB, status, count, loadedFor, missing, drawn } = entry as Record<string, unknown>;
+      const { src, url, snippet, alt, sizeKB, status, count, loadedFor, missing, drawn, length } = entry as Record<string, unknown>;
       const address = src ?? url;
       const name = typeof address === 'string' ? shortened(originalImage(address)) : typeof snippet === 'string' ? snippet.replace(/\s+/g, ' ') : null;
       if (!name) return [];
       const read = [
         typeof alt === 'string' ? `alt="${alt}"` : '',
+        typeof length === 'number' ? `${length} characters` : '',
         sizeKB !== undefined ? `${sizeKB} KB` : '',
         typeof status === 'number' && status > 0 ? `HTTP ${status}` : '',
         typeof loadedFor === 'string' ? `loaded for ${shortened(originalImage(loadedFor))}` : '',

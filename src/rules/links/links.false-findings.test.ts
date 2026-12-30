@@ -186,7 +186,7 @@ describe('links-external-valid: a server error is not a page that is gone', () =
     const error = await judge(500);
     expect(error).toMatchObject({ status: 'warn', details: { brokenLinks: [{ reason: 'HTTP 500 (server error)' }] } });
     expect(error.details!.recommendation).not.toContain('no longer exist');
-    expect((await judge(404)).details!.recommendation).toBe('Update or remove links to pages that no longer exist.');
+    expect((await judge(404)).details!.recommendation).toBe('Update or remove links to pages that do not exist.');
   });
 });
 

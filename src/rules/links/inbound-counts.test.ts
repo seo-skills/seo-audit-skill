@@ -95,10 +95,10 @@ describe('the inbound rules', () => {
   });
 
   it('say how many links arrive through a redirect, where those are judged too', () => {
-    expect(of('links-weak-inbound', '/hub')).toMatchObject({ status: 'warn', message: 'Only one page links here with a followed internal link', details: { followed: 4, throughRedirects: 3 } });
+    expect(of('links-weak-inbound', '/hub')).toMatchObject({ status: 'warn', message: 'Only one page of the crawl links here with a followed internal link', details: { followed: 4, throughRedirects: 3 } });
     expect(of('links-weak-inbound', '/leaf').details).not.toHaveProperty('throughRedirects');
     // Linked by its old name alone: the one link there is names another address, which is worth saying
-    expect(of('links-weak-inbound', '/only')).toMatchObject({ status: 'warn', message: 'Only one page links here with a followed internal link, through a URL that redirects here', details: { followed: 1, throughRedirects: 1 } });
+    expect(of('links-weak-inbound', '/only')).toMatchObject({ status: 'warn', message: 'Only one page of the crawl links here with a followed internal link, through a URL that redirects here', details: { followed: 1, throughRedirects: 1 } });
   });
 
   it('do not take a page for one canonicalised elsewhere because of a URL that redirects to it', () => {

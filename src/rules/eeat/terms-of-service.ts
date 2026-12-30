@@ -170,7 +170,7 @@ export const termsOfServiceRule = defineRule({
         details: {
           hasTermsOfService: false,
           siteType: likelyNeedsToS,
-          recommendation: 'Add a link to your terms of service in the footer of every page',
+          recommendation: 'Add a link to your terms of service on every page, for example in the footer',
         },
       };
     }

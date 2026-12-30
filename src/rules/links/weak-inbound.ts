@@ -4,7 +4,7 @@ import { pageNumberInUrl } from '../../pages/indexability.js';
 import { canonicalElsewhere, noPageHere } from '../../site/groups.js';
 import { redirectsTo } from '../../site/redirect-aliases.js';
 import { getOwnPageInfo } from '../crawl/site-page-utils.js';
-import { asFarAsRead } from './partial-crawl.js';
+import { asFarAsRead, folderAdvice } from './partial-crawl.js';
 import { getInboundEdges, linkingPages, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
 
 /**
@@ -83,12 +83,12 @@ export const weakInboundRule = defineRule({
     }
 
     const redirected = throughRedirects === followed.length ? ', through a URL that redirects here' : '';
-    const finding = warn('links-weak-inbound', `Only one page links here with a followed internal link${redirected}`, {
+    const finding = warn('links-weak-inbound', `Only one page of the crawl links here with a followed internal link${redirected}`, {
       from: linking[0].from,
       anchor: followed[0].anchor,
       followed: followed.length,
       ...through,
-      recommendation: 'Add a followed internal link from another relevant page.',
+      recommendation: `Add a followed internal link from another relevant page.${folderAdvice(context)}`,
     });
     return asFarAsRead(context, finding);
   },

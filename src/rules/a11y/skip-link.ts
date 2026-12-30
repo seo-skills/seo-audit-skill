@@ -19,6 +19,7 @@ const SKIP_WORDS = [
   /^skip\s+to\s+the\s+(?!(?:\w+\s+)?(?:footer|search|menu|nav\w*)\b)[\w-]+(?:\s+[\w-]+)?$/, // "Skip to the handbook"
   /icerige\s+(gec|atla|git)/, // Turkish
   /(zum|zu\s+den)\s+(haupt)?inhalt/, // German
+  /^(?:direkt\s+)?(?:zum|zur|zu\s+den)\s+(?!(?:fuss|footer|suche|menu|navigation|anfang|seitenanfang)\w*\s)[\w-]+\s+springen$/, // "Zum Handbuch springen"
   /(aller|passer|acceder)\s+(directement\s+)?au\s+contenu/, // French
   /(saltar|ir|pasar)\s+(directamente\s+)?al\s+contenido/, // Spanish
   /(vai|salta|passa)\s+(direttamente\s+)?al\s+contenuto/, // Italian

@@ -2,6 +2,8 @@ import type { AuditContext } from '../../types.js';
 import { inTemplate } from '../../crawler/image-source.js';
 import { withStreamedParts } from '../../pages/streamed.js';
 import { isInvisible, isOffPage } from './visible-text.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isSignInUrl } from '../visitor-url.js';
 import { countedUnder, defineRule, pass, warn } from '../define-rule.js';
 
 interface LandmarkInfo {
@@ -63,6 +65,8 @@ export const landmarkRegionsRule = defineRule({
 
     const landmarks: Record<string, LandmarkInfo> = {};
     const missing: string[] = [];
+    // A sign-in page is often its form alone, without the site's menu, header and footer
+    const formAlone = isSignInUrl(finalUrlOf(context));
     const warnings: string[] = [];
     let unlabelledNavs = 0;
 
@@ -80,7 +84,7 @@ export const landmarkRegionsRule = defineRule({
     // Check for navigation landmark
     const navElements = $('nav, [role="navigation"]');
     if (navElements.length === 0) {
-      missing.push('navigation');
+      if (!formAlone) missing.push('navigation');
     } else {
       landmarks.navigation = { type: 'navigation', count: navElements.length };
       // Multiple navs are okay, but should have labels
@@ -120,8 +124,9 @@ export const landmarkRegionsRule = defineRule({
         landmarks[type] = { type, count: own.length };
         continue;
       }
-      missing.push(name);
       const inside = $(`${tag}:not([role])`).first().closest(SECTIONING);
+      if (formAlone && inside.length === 0) continue;
+      missing.push(name);
       if (inside.length === 0) continue;
       misplaced.push(`the <${tag}> is inside ${describe(inside)}, so it is not the page's own`);
       // The heading of the text is where it belongs: it is the site's bar that lacks an element
@@ -146,7 +151,7 @@ export const landmarkRegionsRule = defineRule({
 
     // Determine result
     if (missing.length === 0 && warnings.length === 0) {
-      return pass('a11y-landmark-regions', 'All essential landmark regions present', {
+      return pass('a11y-landmark-regions', formAlone && !(landmarks.navigation && landmarks.banner && landmarks.contentinfo) ? 'The sign-in page has <main>; a menu, a header and a footer are not asked of it' : 'All essential landmark regions present', {
         landmarks,
         recommendation: 'Consider adding role="search" to search forms',
       });

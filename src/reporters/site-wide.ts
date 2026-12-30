@@ -11,6 +11,9 @@ import { isSiteFinding } from '../audit/site-findings.js';
 /** Below this many pages, "every page" says little */
 const MIN_PAGES = 5;
 
+/** These pass no page while one of its links or images gave no answer, so the pages they warn on are never all they looked at */
+const NEEDS_EVERY_ANSWER = new Set(['links-external-redirect', 'links-external-valid', 'links-redirect-chains', 'images-size', 'images-broken']);
+
 export type SiteWide = 'site' | 'host' | 'every-page';
 
 export interface PageCounts {
@@ -23,7 +26,7 @@ export interface PageCounts {
 export function siteWideKind({ ruleId, affectedPages, measuredPages }: PageCounts): SiteWide | null {
   if (affectedPages <= 1) return null;
   if (isSiteFinding(ruleId)) return affectedPages >= measuredPages ? 'site' : 'host';
-  return measuredPages >= MIN_PAGES && affectedPages >= measuredPages ? 'every-page' : null;
+  return !NEEDS_EVERY_ANSWER.has(ruleId) && measuredPages >= MIN_PAGES && affectedPages >= measuredPages ? 'every-page' : null;
 }
 
 export const SITE_WIDE_LABEL: Record<SiteWide, string> = {

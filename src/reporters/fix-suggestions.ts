@@ -374,7 +374,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'eeat-disclaimers': 'If the page gives medical, financial or legal advice, add the matching disclaimer',
   'eeat-editorial-policy': 'Link the editorial policy from every article; if the site has none, publish one on content standards and review process',
   'eeat-physical-address': 'Add business address using Schema.org PostalAddress for local trust signals',
-  'eeat-privacy-policy': 'Add privacy policy link in footer of every page; document data collection practices',
+  'eeat-privacy-policy': 'Link the privacy policy on every page, for example in the footer; document data collection practices',
   'eeat-terms-of-service': 'Add ToS link in footer (especially for e-commerce, SaaS, and UGC platforms)',
   'eeat-trust-signals': 'Add customer reviews, certifications, security badges, or media mentions',
   'eeat-ymyl-detection': 'Strengthen E-E-A-T signals on YMYL pages (health, finance, legal) with expert authors and citations',

@@ -191,7 +191,7 @@ export const privacyPolicyRule = defineRule({
       message: 'No privacy policy link found - important for trust and legal compliance',
       details: {
         hasPrivacyPolicy: false,
-        recommendation: 'Add a link to your privacy policy in the footer of every page',
+        recommendation: 'Add a link to your privacy policy on every page, for example in the footer',
       },
     };
   },

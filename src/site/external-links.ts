@@ -8,6 +8,7 @@
  */
 import type { ExternalLinkCheck, ExternalLinksExtras, LinkInfo, UrlInfo, UrlRequester } from '../types.js';
 import { registrableDomain } from '../crawler/scope.js';
+import { endsAsGone, endsAtErrorPage } from '../net/error-destination.js';
 import { PASSING_ERRORS, RequestAbandonedError } from '../net/url-service.js';
 
 export type { ExternalLinksExtras } from '../types.js';
@@ -60,7 +61,9 @@ function domainOf(url: string): string {
  * answered 500, 502 or 504, or did not answer in time, is asked once more after the others. A server error
  * that is left is "could not verify" on another owner's site: walls against
  * bots answer that too, and visitors may well get the page. On a host of the
- * audited domain it is the site's own failure, and stays broken.
+ * audited domain it is the site's own failure, and stays broken. A target that
+ * redirects to an error page answering 200 could not be verified either; one
+ * whose last address says the page is gone is broken.
  */
 export async function checkExternalLinks(
   service: UrlRequester,
@@ -135,6 +138,8 @@ export async function checkExternalLinks(
   }
   for (const [target, info] of results) {
     if (info.verdict === 'broken' && info.status >= 500 && !own.has(domainOf(target))) results.set(target, { ...info, verdict: 'blocked' });
+    // Answered 200, by a page that is not the one asked for
+    else if (info.verdict === 'ok' && endsAtErrorPage(target, info.finalUrl)) results.set(target, { ...info, verdict: endsAsGone(target, info.finalUrl) ? 'broken' : 'blocked' });
   }
   return { enabled: true, results, notChecked, outOfTime, linkedFrom };
 }
@@ -145,6 +150,7 @@ export function unverifiedReason(info: Pick<UrlInfo, 'status' | 'failure' | 'rat
   if (info.status === 503) return 'unavailable (HTTP 503)';
   if (info.rateLimited) return `rate-limited (HTTP ${info.status})`;
   if (info.status >= 500 && info.status <= 599) return `server error (HTTP ${info.status})`;
+  if (info.status >= 200 && info.status < 300) return 'led to an error page or a bot check';
   if (info.status) return `refused (HTTP ${info.status})`;
   if (info.failure === 'timeout') return 'timed out';
   if (info.failure === 'redirect-loop') return 'redirects without end';
@@ -166,6 +172,7 @@ export function notCheckedReason(check: ExternalLinkCheck, target: string): stri
 
 /** What a broken target answered */
 export function brokenReason(info: Pick<UrlInfo, 'status' | 'failure'>): string {
+  if (info.status >= 200 && info.status < 300) return 'redirects to a page that says it was not found';
   if (info.status) return info.status >= 500 ? `HTTP ${info.status} (server error)` : `HTTP ${info.status}`;
   if (info.failure === 'dns') return 'domain does not resolve';
   if (info.failure === 'refused') return 'connection refused';

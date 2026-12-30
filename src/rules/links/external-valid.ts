@@ -118,7 +118,7 @@ export const externalValidRule = defineRule({
       return warn(ID, `Found ${counted(broken.length, 'broken external link')} out of ${verified} checked${suffix}`, {
         ...details,
         recommendation: [
-          ...(broken.some((link) => link.statusCode < 500) ? ['Update or remove links to pages that no longer exist.'] : []),
+          ...(broken.some((link) => link.statusCode < 500) ? ['Update or remove links to pages that do not exist.'] : []),
           ...(broken.some((link) => link.statusCode >= 500)
             ? ['Where the server answers with an error (5xx), the page may still exist: open the link later, and update or remove it if the error stays.']
             : []),

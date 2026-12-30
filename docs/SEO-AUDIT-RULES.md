@@ -1601,7 +1601,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 #### eeat-privacy-policy / eeat-terms-of-service
 - **What counts:** The link's words, or an address that names the page. A bare "privacy" or "terms" counts at the start or end of a part of the address, and not in a section of articles (`/docs/Web/Privacy`) unless the footer links it. In such a section the link's words alone do not count either, and an address that begins with "how-to", or lists the posts of a tag (`/tag/privacy`), never does. A privacy policy on another site counts when the footer links it. Where no link names them and the footer has one page for all legal texts ("Legal", "Legal and Privacy", "Aviso legal", "Sözleşmeler"), they are not measured.
 - **Who needs terms:** A page with signs of a shop, a login or sign-up, or comments and reviews of visitors. Code on show, an icon, the subjects of a post in its class names, "Sign Up" inside a headline, a newsletter, a caption named `image-comment`, "No comments", and a link that buys or signs up on another site are no such signs.
-- **Fix:** Add privacy policy and terms of service links in the footer of every page.
+- **Fix:** Link the privacy policy and the terms of service on every page, for example in the footer.
 
 #### eeat-trust-signals
 - **Always passes.** Lists the trust signal types found (security, business, review, media, payment and professional badges, review schema, and customer counts) and recommends more when fewer than three types appear.

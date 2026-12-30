@@ -54,10 +54,14 @@ export function isSignInUrl(url: string): boolean {
   return segments.some((segment) => SIGN_IN.test(segment)) || isAuthWithReturn(url, segments);
 }
 
+/** One path segment that names a help center: `/help/account` lists the articles about accounts */
+const HELP = /^(?:help|help-?cent(?:er|re)|docs|documentation|knowledge-?base|yardim|hilfe|aide|ayuda|ajuda)$/i;
+
 /** Whether a URL ends on a page of the visitor's own, the sign-in form included. An article below one (`/account/how-to-close`) is none */
 export function isVisitorUrl(url: string): boolean {
-  const last = segmentsOf(url).at(-1);
-  return last !== undefined && (SIGN_IN.test(last) || OWN_PAGE.test(last));
+  const segments = segmentsOf(url);
+  const last = segments.at(-1);
+  return last !== undefined && (SIGN_IN.test(last) || (OWN_PAGE.test(last) && !segments.slice(0, -1).some((segment) => HELP.test(segment))));
 }
 
 /** Whether opening a URL does something instead of showing a page: `?add-to-cart=740`, `?share=mastodon` */

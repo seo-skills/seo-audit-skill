@@ -3415,6 +3415,22 @@ the reports finding by finding:
   `crawl-sitemap-orphan-urls`, `schema-required-fields`, `url-stop-words`,
   `geo-semantic-html` and `geo-content-structure`.
 
+- `links-external-valid` no longer counts a link as reachable when it ends at an
+  error page that answers 200: such a link could not be verified, and one whose
+  last address says "not found" is broken. `links-external-redirect` says when a
+  link that ends at a home page has probably lost its page.
+- `links-orphan-pages`, `links-weak-inbound` and `crawl-isolated-url` speak of
+  the pages of the crawl, and name the page of the folder when no link leads to
+  that one either.
+- `technical-404-page` asks once more when the first request got no answer.
+- `a11y-landmark-regions` asks a sign-in page for `<main>` only. A help page
+  such as `/help/account` is no longer taken for the visitor's own account.
+- `a11y-skip-link` knows more German wordings, `social-profiles` leaves an
+  author's `rel="me"` links to the author, and long alt texts are listed with
+  their length.
+- A report no longer says "on every page checked" of a check that passes no page
+  while a link or an image gave no answer.
+
 Corrections from a check of 300 findings on another set of sites:
 
 - `content-hidden-text` leaves out a closed panel that holds the menu and its

@@ -45,6 +45,15 @@ describe('crawl-blocked-images', () => {
     expect(result.message).not.toMatch(/\b3\b/);
   });
 
+  it('leaves out an image of one pixel, which counts visits, but not an SVG whose size nobody read', async () => {
+    const sized = (src: string, width: string, height: string) => ({ ...image(src), width, height });
+    const run = (...images: ImageInfo[]) => blockedImagesRule.run(createContext(images, ROBOTS_BLOCKING_IMAGES));
+    expect((await run(sized('/images/count', '1', '1'), sized('/images/none.gif', '0', '0'))).status).toBe('pass');
+    expect((await run(sized('/images/logo.svg', '1', '1'))).status).toBe('fail');
+    expect((await run(sized('/images/line.gif', '1', '40'))).status).toBe('fail');
+    expect((await run(image('/images/count'))).status).toBe('fail');
+  });
+
   it('does not judge a staging site, whose robots.txt blocks crawlers on purpose', async () => {
     const result = await blockedImagesRule.run({ ...createContext([image('/images/hero.jpg')], ROBOTS_BLOCKING_IMAGES), staging: true });
     expect(result).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });

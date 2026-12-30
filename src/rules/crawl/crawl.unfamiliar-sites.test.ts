@@ -37,6 +37,18 @@ describe('crawl-blocked-resources', () => {
   });
 });
 
+describe('crawl-blocked-resources: files a page does not load', () => {
+  const judge = (rule: string) => blockedResourcesRule.run(createTestContext('', { robotsTxtContent: `User-agent: *\nDisallow: ${rule}` }));
+
+  it.each(['/cdn/wpm/*.js', '/wp-content/uploads/*.pdf$', '/assets/*.zip$'])('passes %s', async (rule) => {
+    expect((await judge(rule)).status).toBe('pass');
+  });
+
+  it.each(['/cdn/*.js', '/wp-content/uploads/*.css$', '/wp-content/uploads/*.pdf', '/assets/*'])('still reports %s', async (rule) => {
+    expect((await judge(rule)).status).toBe('warn');
+  });
+});
+
 describe('crawl-blocked-resources, by the name of a folder', () => {
   const judge = (rule: string) => blockedResourcesRule.run(createTestContext('', { robotsTxtContent: `User-agent: *\nDisallow: ${rule}` }));
 

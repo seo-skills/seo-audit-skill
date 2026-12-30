@@ -1899,6 +1899,7 @@ Validates HTML document structure, DOCTYPE, charset, and common markup issues.
 | `htmlval-body-structure` | Document Structure | 5 (advisory) | fail | Raw source: a second `<body>`, a `<body>` before `<html>`, or content between `<html>` and `<head>` |
 
 #### htmlval-missing-doctype
+- **What it checks:** A DOCTYPE before anything but white space, a byte order mark and comments, which HTML allows there.
 - **Fix:** Add `<!DOCTYPE html>` as the first line of every HTML document.
 
 #### htmlval-missing-charset

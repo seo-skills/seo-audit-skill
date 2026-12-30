@@ -9,7 +9,7 @@ import { checksCutShort } from '../../crawler/sitemap-checks.js';
 import { siteAddress } from '../../site/address-scheme.js';
 import { counted } from '../count.js';
 import { withUpperCaseEscapes } from '../url-text.js';
-import { decodeXml } from '../../crawler/sitemap.js';
+import { decodeXml, parseTextSitemap } from '../../crawler/sitemap.js';
 import { isTrackingParam } from '../url/tracking-params.js';
 
 const RULE_ID = 'crawl-noindex-in-sitemap';
@@ -50,10 +50,13 @@ function normalizeUrl(url: string, home: string): string {
 }
 
 /**
- * Extracts URLs from sitemap XML content
+ * Extracts URLs from sitemap XML content, or from a plain text sitemap
  */
 function extractUrlsFromSitemap(content: string): string[] {
   const urls: string[] = [];
+
+  const text = parseTextSitemap(content);
+  if (text) return text;
 
   // Match <loc>...</loc> tags
   const locRegex = /<loc>\s*([^<]+)\s*<\/loc>/gi;

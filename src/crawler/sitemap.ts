@@ -197,6 +197,26 @@ export function parseSitemapIndex(xml: string): string[] {
 }
 
 /**
+ * The URLs of a plain text sitemap: one absolute address on every line, and
+ * nothing else. Null for any other text.
+ */
+export function parseTextSitemap(text: string): string[] | null {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r\n|\r|\n/).map((line) => line.trim()).filter(Boolean);
+  return lines.length > 0 && lines.every((line) => /^https?:\/\/\S+$/i.test(line) && URL.canParse(line)) ? lines : null;
+}
+
+const MEDIA = ['image', 'news', 'video'] as const;
+
+/** The extension every `<url>` of a sitemap carries, when they all do */
+function mediaOf(xml: string): (typeof MEDIA)[number] | undefined {
+  // Most sitemaps have none, and no need to be cut in blocks again
+  const candidates = MEDIA.filter((name) => xml.includes(`<${name}:`));
+  if (candidates.length === 0) return undefined;
+  const blocks = xml.match(/<url[\s>][\s\S]*?<\/url>/gi) ?? [];
+  return blocks.length === 0 ? undefined : candidates.find((name) => blocks.every((block) => block.includes(`<${name}:`)));
+}
+
+/**
  * Every sitemap URL declared in robots.txt.
  *
  * The previous implementation used a non-global match and kept only the first,
@@ -274,16 +294,19 @@ export async function fetchSitemap(
   const collectEntries = (documentUrl: string, xml: string): void => {
     // An HTML page or an error body at the sitemap's URL lists nothing, and
     // says nothing about what the real sitemap would have listed
-    if (!/<urlset[\s>]/i.test(xml)) {
-      gaps.push({ kind: 'invalid', url: documentUrl });
+    const text = /<urlset[\s>]/i.test(xml) ? null : parseTextSitemap(xml);
+    if (!text && !/<urlset[\s>]/i.test(xml)) {
+      gaps.push({ kind: /<(?:rss|feed|rdf:RDF)[\s>]/i.test(xml) ? 'feed' : 'invalid', url: documentUrl });
       return;
     }
-    const parsed = parseSitemapEntries(xml);
+    const parsed = text ? text.map((loc): SitemapEntry => ({ loc })) : parseSitemapEntries(xml);
+    const media = text ? undefined : mediaOf(xml);
     documents.push({
       url: documentUrl,
       urlCount: parsed.length,
       bytes: Buffer.byteLength(xml, 'utf8'),
       isIndex: false,
+      ...(media && { media }),
     });
     for (const entry of parsed) {
       entries.push(entry);
@@ -323,7 +346,8 @@ export async function fetchSitemap(
       documents.push({ url: start, urlCount: 0, bytes: Buffer.byteLength(xml, 'utf8'), isIndex: true });
       const children = parseSitemapIndex(xml);
       for (const child of children) {
-        if (seen.has(child)) continue;
+        // One robots.txt names as well is read as such, an index with its own files too
+        if (seen.has(child) || startingPoints.includes(child)) continue;
         if (childBudget <= 0 || entries.length >= MAX_URLS) {
           skippedSitemaps++;
           gaps.push({ kind: 'unread', url: child });
@@ -387,6 +411,7 @@ export function describeSitemapGaps(gaps: SitemapGap[]): string {
   const parts = [
     count('fetch-failed') > 0 ? `${sitemaps(count('fetch-failed'))} could not be fetched` : '',
     count('invalid') > 0 ? `${sitemaps(count('invalid'))} could not be parsed` : '',
+    count('feed') > 0 ? `${count('feed')} RSS or Atom ${count('feed') === 1 ? 'feed was' : 'feeds were'} not read` : '',
     count('unread') > 0 ? `${sitemaps(count('unread'))} were not read (limit reached)` : '',
     count('truncated') > 0 ? 'URLs past 50,000 were dropped' : '',
   ];

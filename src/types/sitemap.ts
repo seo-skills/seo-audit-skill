@@ -42,6 +42,11 @@ export interface SitemapDocument {
   bytes: number;
   /** Whether it is a sitemap index */
   isIndex: boolean;
+  /**
+   * Set when every entry carries this extension: an image, news or video
+   * sitemap, which names pages another sitemap lists already
+   */
+  media?: 'image' | 'news' | 'video';
 }
 
 /**
@@ -86,6 +91,8 @@ export type SitemapGap =
   | { kind: 'fetch-failed'; url: string; status?: number }
   /** Fetched, but neither a urlset nor a sitemap index */
   | { kind: 'invalid'; url: string }
+  /** An RSS or Atom feed: search engines take one for a sitemap, and the audit does not read it */
+  | { kind: 'feed'; url: string }
   /** More than 50,000 URLs: the rest were dropped */
   | { kind: 'truncated'; limit: number }
   /** Declared but never read, because a limit was reached first */

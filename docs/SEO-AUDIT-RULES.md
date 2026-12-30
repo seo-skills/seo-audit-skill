@@ -1953,9 +1953,9 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 | `geo-content-signals` | Content-Signal Policy | 6 | warn | robots.txt Content-Signal syntax and contradictions with training-crawler blocks |
 | `geo-noai-signals` | AI Opt-Out Directives | 1 (advisory) | pass only | Reports noai and noimageai without scoring them down |
 | `geo-agents-md` | AGENTS.md | 2 | warn | An AGENTS.md file exists and is not an HTML fallback |
-| `geo-well-known` | Well-Known Agent Manifest | 1 | warn | An MCP or agent-card file exists under .well-known, or the page's `Link` header names one (`rel="agent-card"`, `rel="mcp-server-card"`) |
+| `geo-well-known` | Well-Known Agent Manifest | 1 | warn | An MCP or agent-card file exists under .well-known (`mcp.json`, `mcp/server-card.json`, `agent-card.json`, `agent.json`), or the page's `Link` header names one (`rel="agent-card"`, `rel="mcp-server-card"`) |
 | `geo-rsl-license` | Robots License Target | 4 | warn | A robots.txt License URL resolves to a license document |
-| `geo-markdown-response` | Markdown Response | 2 | warn | The origin serves Markdown for / |
+| `geo-markdown-response` | Markdown Response | 2 | warn | The origin serves Markdown for /. Not measured when the site does not answer the two requests or refuses one (403, 429, 5xx) |
 | `geo-markdown-page` | Markdown For This URL | 1 | warn | A non-root URL has a Markdown representation |
 | `geo-pay-per-crawl` | Pay-Per-Crawl Response | 3 | warn | An HTTP 402 response includes payment terms |
 
@@ -1987,8 +1987,9 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 - **Pass either way.** Lists `noai` and `noimageai` from robots meta tags and `X-Robots-Tag`. Declaring them is not a penalty.
 
 #### geo-markdown-page
-- **What it checks:** Two requests per page, one with `Accept: text/markdown` and one for the page's path with a `.md` suffix. A crawl asks at most `max_pages` (50) pages, the fewest clicks from the start page first, then by URL; the other pages are not measured (`could-not-verify`). Raise `max_pages` to ask more.
+- **What it checks:** Two requests per page, one with `Accept: text/markdown` and one for the page's path with a `.md` suffix, or for the page's own version that its `<link rel="alternate" type="text/markdown">` names. A crawl asks at most `max_pages` (50) pages, the fewest clicks from the start page first, then by URL; the other pages are not measured (`could-not-verify`). Raise `max_pages` to ask more.
 - **Warn:** A URL other than `/` has neither an `Accept: text/markdown` response nor a sibling `.md` document. `/` is covered by `geo-markdown-response`.
+- **Not measured (`could-not-verify`):** The site did not answer, or answered 403, 429 or 5xx. A page that names its own version then passes; a link to another file, such as `/llms.txt`, is not a version of the page.
 
 #### geo-pay-per-crawl
 - **Warn:** The response status is 402 and none of `Pay`, `Crawler-Price`, `X-Crawler-Price`, `Payment-Required` (x402), or a `Link` header containing `payment` is set. Any other status passes.

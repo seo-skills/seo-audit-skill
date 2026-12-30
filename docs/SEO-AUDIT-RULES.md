@@ -1180,8 +1180,8 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Give each page a distinct H1 that describes its specific content
 
 #### content-mojibake
-- **Fail:** Visible text contains a UTF-8 sequence decoded as Latin-1 or Windows-1252, such as a curly apostrophe shown as `â€™`.
-- **Fix:** Re-save the source as UTF-8 and serve `charset=utf-8`.
+- **Fail:** Visible text contains a UTF-8 sequence decoded as Latin-1 or Windows-1252, such as a curly apostrophe shown as `â€™`, or the replacement character `U+FFFD`. That character alone beside words about it (`U+FFFD`, "replacement character") is shown on purpose. `samples` start near the corrupted spot.
+- **Fix:** Re-save the source as UTF-8 and serve `charset=utf-8`. Where the sign stands before "...", the text was cut inside a letter: count characters, not bytes.
 
 #### content-unrendered-markup
 - **Warn:** Literal Markdown (`**bold**`, `[label](url)`) outside `code` and `pre`. Blanks to fill in (`___`) and masked names (`A***`), footnote marks after a word (`19:15**`) and names in code (`__DIR__`, `file__a1B__.js`) are not Markdown. On a page that names Markdown, marks after "for example" or the like are an example.

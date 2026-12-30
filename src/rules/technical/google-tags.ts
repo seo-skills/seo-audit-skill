@@ -14,6 +14,16 @@ export function renderedGoogleTags(context: AuditContext): string[] {
     .map((el) => rendered$(el).attr('src') ?? '');
 }
 
+/**
+ * A Google Analytics 4 ID: ten random letters and digits. `G-III` is too short
+ * and `G-TIMELESS` has no digit: names of products. One ID in twenty-five has no
+ * digit either, and is known by its place: the whole of a string, or an `id=`.
+ */
+export const GA4_ID = String.raw`(?<![\p{L}\p{N}_-])G-(?:(?=[A-Z]*\d)[A-Z0-9]{8,}|(?<=(?:\bid=|["'])G-)(?!X{10})[A-Z]{10}(?=["'\\&]|$))(?![\p{L}\p{N}_-])`;
+
+/** An address written in the page's text, repeated in a script as markup: a code sample */
+const SHOWN_ADDRESS = /&(?:quot|apos|#0*3[49]);(?:https?:)?\/\/[^\s&"'<]*/gi;
+
 /** Data blocks, which a browser does not run: JSON-LD, `__NEXT_DATA__` */
 const JSON_TYPE = /^\s*application\/(?:[\w.-]+\+)?json\b/i;
 /** The page's own content, streamed to the framework's script a push at a time */
@@ -38,7 +48,7 @@ export function tagCode($: CheerioAPI, { calledOnly = false }: { calledOnly?: bo
     if (!('attribs' in el)) return;
     for (const [name, value] of Object.entries(el.attribs)) if (/^on[a-z]+$/.test(name)) parts.push(value);
   });
-  return parts.join('\n');
+  return parts.join('\n').replace(SHOWN_ADDRESS, '');
 }
 
 /**

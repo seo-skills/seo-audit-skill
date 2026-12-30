@@ -172,7 +172,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'technical-timeout': 'Reduce page response time; optimize server, enable caching, or increase timeout thresholds',
   'technical-bad-content-type': 'Set correct Content-Type header matching actual content (text/html for pages, application/json for APIs)',
   'technical-duplicate-ga': 'Verify all Google Analytics properties are intentional; remove duplicate or legacy tracking codes',
-  'technical-consent-mode': 'Call gtag consent default with ad_storage, ad_user_data, and ad_personalization before the Google tag',
+  'technical-consent-mode': 'Call gtag consent default with ad_storage, ad_user_data, and ad_personalization before the Google tag; remove Universal Analytics, which processes no data any more',
   'technical-duplicate-gtm': 'Verify all GTM containers are intentional; consolidate into a single container where possible',
   'technical-empty-html': 'Investigate why the server returns no HTML content; restore it or serve a 404/410 if it should not exist',
   'technical-form-get-method': 'Set method="post" on the form, so that it keeps the data out of the URL when its script does not run',

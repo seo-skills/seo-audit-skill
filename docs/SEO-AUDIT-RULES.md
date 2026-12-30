@@ -468,6 +468,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 
 #### links-localhost / links-local-file
 - **On a development server:** a page audited at a loopback address (`localhost`, `*.localhost`, 127.0.0.0/8, 0.0.0.0, ::1) links to itself with every link, so `links-localhost` is not measured there. The names of this computer count as one host. A link from it to another port of this computer (`http://localhost:5173/app.js` on a page at port 3000) still fails.
+- **Warns only** when every one found is an `<a>` whose text is the address itself, as in a tutorial: it may be the reader's own server.
 - **What they check:** `links-localhost` parses each link and matches its host (localhost, `*.localhost`, 127.0.0.0/8, 0.0.0.0, ::1) and the common development ports; a port counts on a private address, a name no public DNS answers for (`web`, `nas.local`) or the page's own domain at a port the page is not on, since another public host may serve anything on 8080. Relative links stay on the page's own host and are skipped, and a word such as "localhost" in a path does not count. `links-local-file` flags only references that name a file on someone's own machine or network: `file:` URLs in any case, Windows drive paths (`C:\`, `D:/`) and Windows network paths (`\\host\share`, read from the raw attribute). Site routes such as `/home/` or `/Users/` pass.
 - **Fix:** Remove development links (localhost, 127.0.0.1, file://) before deploying to production.
 
@@ -480,7 +481,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Use proper `<a href="...">` links instead of `onclick` handlers for navigation.
 
 #### links-whitespace-href
-- **What it checks:** An href of nothing but whitespace, which leads back to the page itself, warns. Whitespace around an address is stripped by every browser before it is read, so it is listed as advisory.
+- **What it checks:** An href of nothing but whitespace, which leads back to the page itself, warns. Whitespace around an address is stripped by every browser before it is read, so it is listed as advisory. A no-break space is not stripped: it becomes part of the address and breaks the link, so that warns. Text or markup where the address belongs is named as such.
 - **Fix:** Trim whitespace from href attribute values.
 
 #### links-malformed-href
@@ -488,7 +489,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Write each link as a full URL or a path, with forward slashes
 
 #### links-non-http-protocol
-- **What it checks:** Anchor hrefs whose scheme is not `http:`, `https:`, `tel:`, `mailto:` or `javascript:`, such as `ftp:`, `file:`, `intent:`, `chrome:` or `data:`. Browsers hand these to external handlers. links-tel-mailto validates `tel:` and `mailto:` links, and links-invalid covers `javascript:` and misspelt `http(s)` schemes (`ttps://`, `httpshttps://`)
+- **What it checks:** Anchor hrefs whose scheme is not `http:`, `https:`, `tel:`, `mailto:` or `javascript:`, such as `ftp:`, `file:`, `intent:`, `chrome:` or `data:`. Browsers hand these to external handlers. links-tel-mailto validates `tel:` and `mailto:` links, and links-invalid covers `javascript:` and misspelt `http(s)` schemes (`ttps://`, `httpshttps://`). A phone number behind an unknown scheme (`te:+90 …`) is named as `tel:` mistyped
 - **Fix:** Prefer HTTP(S) URLs unless the non-HTTP protocol is intentional
 
 #### links-inbound-all-nofollow / links-inbound-mixed-follow

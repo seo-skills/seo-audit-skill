@@ -9,18 +9,23 @@ import { createTestSite } from '../../testing/test-context.js';
 import type { AuditContext, AuditRule, InboundEdge, RuleResult, SiteContext, UrlInfo } from '../../types.js';
 import { brokenInternalRule } from './broken-internal.js';
 import { invalidLinksRule } from './invalid-links.js';
+import { anchorTextRule } from './anchor-text.js';
 import { avoidableRedirectRule } from './avoidable-redirect.js';
 import { brokenFragmentRule } from './broken-fragment.js';
 import { deadEndPagesRule } from './dead-end-pages.js';
 import { externalRedirectRule } from './external-redirect.js';
+import { httpsDowngradeRule } from './https-downgrade.js';
 import { inboundAllNofollowRule } from './inbound-all-nofollow.js';
 import { inboundLowQualityRule } from './inbound-low-quality.js';
 import { internalPresentRule } from './internal-present.js';
+import { localhostRule } from './localhost.js';
 import { nofollowAppropriateRule } from './nofollow-appropriate.js';
 import { nofollowInternalRule } from './nofollow-internal.js';
+import { nonHttpProtocolRule } from './non-http-protocol.js';
 import { onclickRule } from './onclick.js';
 import { orphanPagesRule } from './orphan-pages.js';
 import { redirectChainsRule } from './redirect-chains.js';
+import { whitespaceHrefRule } from './whitespace-href.js';
 
 const PAGE = 'https://shop.test/list';
 
@@ -216,6 +221,18 @@ describe('links into a page', () => {
   });
 });
 
+describe('links-localhost: an address shown to the reader', () => {
+  it.each([
+    ['<a href="http://localhost:8000">http://localhost:8000</a>', 'warn'],
+    ['<a href="http://localhost:5173">localhost:5173</a>', 'warn'],
+    ['<a href="http://localhost:8000">Our shop</a>', 'fail'],
+    ['<a href="http://localhost:8000">http://localhost:8000</a><a href="http://localhost:8000">Shop</a>', 'fail'],
+    ['<a href="http://localhost:8000">http://localhost:8000</a><script src="http://localhost:3000/a.js"></script>', 'fail'],
+  ])('%s: %s', async (html, status) => {
+    expect((await run(localhostRule, page(html))).status).toBe(status);
+  });
+});
+
 describe('links-nofollow-appropriate: "sponsored" as a label', () => {
   const judge = async (text: string) => (await run(nofollowAppropriateRule, page(`<a href="https://other.example/">${text}</a>`))).status;
 
@@ -246,5 +263,33 @@ describe('links-onclick: reading the address is not leaving the page', () => {
     ['code in a timeout', "setTimeout(&quot;location.href='/funding'&quot;, 0)", 'fail'],
   ])('%s', async (_, onclick, status) => {
     expect((await run(onclickRule, page(`<button onclick="${onclick}">x</button>`))).status).toBe(status);
+  });
+});
+
+describe('the words said about an address', () => {
+  it('links-anchor-text reads a heading without the "#" that links to it', async () => {
+    const html = '<h2 id="site"><a href="#site">#</a> site</h2><a href="#site">site</a>';
+    expect((await run(anchorTextRule, page(html))).status).toBe('pass');
+  });
+
+  it('links-https-downgrade leaves out a device on the reader\'s own network', async () => {
+    expect((await run(httpsDowngradeRule, page('<a href="http://192.168.16.1/">setup</a>'))).status).toBe('pass');
+    expect(await run(httpsDowngradeRule, page('<a href="http://192.168.16.1/">setup</a><a href="http://other.example/">x</a>'))).toMatchObject({ status: 'warn', details: { httpLinkCount: 1 } });
+  });
+
+  it('links-non-http-protocol knows tel: mistyped', async () => {
+    expect(await run(nonHttpProtocolRule, page('<a href="te:+0 212 371 71 10">call</a>'))).toMatchObject({ status: 'warn', message: expect.stringContaining('"tel:" mistyped'), details: { mistypedTel: 1 } });
+    for (const href of ['sms:+902125551020', 'ftp://files.test/1234567', 'te:12']) {
+      expect((await run(nonHttpProtocolRule, page(`<a href="${href}">x</a>`))).message).toMatch(/non-HTTP protocol/);
+    }
+  });
+
+  it('links-whitespace-href tells the spaces a browser strips from those it keeps', async () => {
+    const plain = await run(whitespaceHrefRule, page('<a href=" /a ">a</a>'));
+    expect(plain).toMatchObject({ status: 'warn', advisory: true, message: expect.stringContaining('browsers strip') });
+    const kept = await run(whitespaceHrefRule, page('<a href="/a\u00a0">a</a>'));
+    expect(kept).toMatchObject({ status: 'warn', message: expect.stringContaining('no-break space') });
+    expect(kept.advisory).toBeUndefined();
+    expect(await run(whitespaceHrefRule, page('<a href=" Silver Falcon">a</a>'))).toMatchObject({ advisory: true, message: expect.stringContaining('where the address belongs') });
   });
 });

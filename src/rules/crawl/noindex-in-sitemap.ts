@@ -9,6 +9,8 @@ import { checksCutShort } from '../../crawler/sitemap-checks.js';
 import { siteAddress } from '../../site/address-scheme.js';
 import { counted } from '../count.js';
 import { withUpperCaseEscapes } from '../url-text.js';
+import { decodeXml } from '../../crawler/sitemap.js';
+import { isTrackingParam } from '../url/tracking-params.js';
 
 const RULE_ID = 'crawl-noindex-in-sitemap';
 
@@ -25,19 +27,23 @@ function getBaseUrl(url: string): string {
 }
 
 /**
- * Normalize URL for comparison
+ * Normalize URL for comparison. The query stays, in one order: `/?s=word` is
+ * a search page, and the sitemap that lists `/` does not list it. Only
+ * parameters that name where a visit came from are left out.
  *
  * @param home - An address of the site: its host with and without www. is one
  */
 function normalizeUrl(url: string, home: string): string {
   try {
     const urlObj = new URL(url);
-    // Normalize: http read as https, lowercase host, remove trailing slash, remove query params for comparison
+    // Normalize: http read as https, lowercase host, remove trailing slash
     let path = urlObj.pathname;
     if (path.length > 1 && path.endsWith('/')) {
       path = path.slice(0, -1);
     }
-    return siteAddress(withUpperCaseEscapes(`${urlObj.protocol}//${urlObj.host.toLowerCase()}${path}`), home);
+    for (const name of [...urlObj.searchParams.keys()]) if (isTrackingParam(name)) urlObj.searchParams.delete(name);
+    urlObj.searchParams.sort();
+    return siteAddress(withUpperCaseEscapes(`${urlObj.protocol}//${urlObj.host.toLowerCase()}${path}${urlObj.search}`), home);
   } catch {
     return url.toLowerCase().replace(/\/$/, '');
   }
@@ -54,7 +60,7 @@ function extractUrlsFromSitemap(content: string): string[] {
   let match;
 
   while ((match = locRegex.exec(content)) !== null) {
-    const url = match[1].trim();
+    const url = decodeXml(match[1].trim());
     if (url) {
       urls.push(url);
     }

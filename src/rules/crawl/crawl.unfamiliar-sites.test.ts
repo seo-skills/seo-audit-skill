@@ -249,6 +249,19 @@ describe('crawl-noindex-in-sitemap', () => {
   it('still fails a noindex page the sitemap lists', async () => {
     expect((await judge(() => ({ status: 200, bytes: `<urlset><url><loc>${URL_}</loc></url></urlset>` }))).status).toBe('fail');
   });
+
+  it('reads the query as part of the address', async () => {
+    const listing = (page: string, ...locs: string[]) => {
+      const bytes = Buffer.from(`<urlset>${locs.map((loc) => `<url><loc>https://shop.test${loc}</loc></url>`).join('')}</urlset>`);
+      const get = async (url: string) => ({ url, finalUrl: url, status: 200, headers: {}, contentType: null, contentLength: null, bytes });
+      const robotsTxt = { url: 'https://shop.test/robots.txt', origin: 'https://shop.test', status: 200, outcome: 'ok', content: '' } as AuditContext['robotsTxt'];
+      return noindexInSitemapRule.run(createTestContext('<meta name="robots" content="noindex">', { url: `https://shop.test${page}`, robotsTxt, urls: { get } as unknown as AuditContext['urls'] }));
+    };
+    expect((await listing('/?s=roses', '/')).status).toBe('pass');
+    expect((await listing('/roses/', '/roses/?age=kids')).status).toBe('pass');
+    expect((await listing('/list?b=2&a=1&utm_source=mail', '/list?a=1&amp;b=2')).status).toBe('fail');
+    expect((await listing('/roses?gclid=x', '/roses/')).status).toBe('fail');
+  });
 });
 
 describe('the crawl rules that compare pages', () => {

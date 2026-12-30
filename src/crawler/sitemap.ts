@@ -91,7 +91,7 @@ function tagText(fragment: string, tag: string): string | undefined {
 }
 
 /** Resolve the five predefined XML entities plus numeric references */
-function decodeXml(value: string): string {
+export function decodeXml(value: string): string {
   return value
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
     .replace(/&lt;/g, '<')

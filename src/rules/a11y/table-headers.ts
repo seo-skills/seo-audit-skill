@@ -3,7 +3,8 @@ import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { counted } from '../count.js';
-import { isPagerTable } from './pager-table.js';
+import { visibleText } from './visible-text.js';
+import { isLayoutTable, own } from './pager-table.js';
 
 const SCOPES = new Set(['col', 'row', 'colgroup', 'rowgroup']);
 
@@ -15,20 +16,24 @@ const SCOPES = new Set(['col', 'row', 'colgroup', 'rowgroup']);
  * column headers change part of the way down (WAI tutorials, "Irregular
  * headers" and "Multi-level headers"; WCAG techniques H43 and H63).
  */
-function scopeIsEnough($: CheerioAPI, $table: Cheerio<Element>): boolean {
+function scopeIsEnough($: CheerioAPI, $table: Cheerio<Element>): true | 'no scope' | 'headers start again' {
   let sawData = false;
+  let again = false;
   for (const row of own($, $table, 'tr').toArray()) {
-    const headers = $(row).children('th').toArray();
-    if (headers.some((th) => !SCOPES.has($(th).attr('scope')?.toLowerCase() ?? ''))) return false;
-    if (sawData && headers.some((th) => /^col/i.test($(th).attr('scope') ?? ''))) return false;
+    const headers = $(row).children('th').toArray().filter((th) => !isEmptyCorner($, th));
+    if (headers.some((th) => !SCOPES.has($(th).attr('scope')?.toLowerCase() ?? ''))) return 'no scope';
+    if (sawData && headers.some((th) => /^col/i.test($(th).attr('scope') ?? ''))) again = true;
     if ($(row).children('td').toArray().some((td) => $(td).text().trim() !== '')) sawData = true;
   }
-  return true;
+  return again ? 'headers start again' : true;
 }
 
-/** What of a table is its own: the cells of a table inside one of its cells are that table's */
-const own = ($: CheerioAPI, $table: Cheerio<Element>, selector: string): Cheerio<Element> =>
-  $table.find(selector).filter((_, el) => $(el).closest('table').is($table)) as Cheerio<Element>;
+/** The empty cell where the row of headers and the column of headers meet: it heads nothing, so it needs no scope */
+const isEmptyCorner = ($: CheerioAPI, th: Element): boolean =>
+  $(th).prevAll('td, th').length === 0 && visibleText($(th).text()) === '' && $(th).find('img, svg').length === 0;
+
+/** Whether a cell takes more than one row or column; `colspan="1"` is what every cell has, and `rowspan="0"` runs to the end of its group */
+const spans = (cell: Element): boolean => Number(cell.attribs['colspan'] ?? 1) > 1 || /^\s*(?:0|[2-9]|[1-9]\d+)\s*$/.test(cell.attribs['rowspan'] ?? '');
 
 interface TableIssue {
   /** Table identifier */
@@ -50,7 +55,8 @@ interface TableIssue {
  * - Data tables should have <th> elements for headers
  * - <th> should have scope when a table has both row and column headers
  * - Tables with spans should have a scope on every header, or id/headers attributes
- * - Layout tables should use role="presentation"
+ * - Layout tables should use role="presentation"; one that holds other tables
+ *   and has no header or caption is taken for one
  */
 export const tableHeadersRule = defineRule({
   id: 'a11y-table-headers',
@@ -67,17 +73,12 @@ export const tableHeadersRule = defineRule({
     $('table').each((index, el) => {
       const $table = $(el);
 
-      // Check if marked as layout table
-      const role = $table.attr('role');
-      const isLayoutTable =
-        role === 'presentation' || role === 'none' || $table.hasClass('layout') || isPagerTable($table);
-
       // Get table dimensions
       const rows = own($, $table, 'tr').length;
       const cols = own($, $table, 'tr').first().children('td, th').length;
 
       // Skip very small tables or layout tables
-      if (isLayoutTable) {
+      if (isLayoutTable($, $table)) {
         tables.push({ hasHeaders: true, isLayout: true });
         return;
       }
@@ -109,7 +110,7 @@ export const tableHeadersRule = defineRule({
 
       $headers.each((_, th) => {
         const $th = $(th);
-        if (!SCOPES.has($th.attr('scope')?.toLowerCase() ?? '')) {
+        if (!SCOPES.has($th.attr('scope')?.toLowerCase() ?? '') && !isEmptyCorner($, th)) {
           headersWithoutScope++;
         }
       });
@@ -127,16 +128,26 @@ export const tableHeadersRule = defineRule({
         });
       }
 
-      // Check for complex tables needing id/headers
-      const hasComplexStructure = own($, $table, '[colspan], [rowspan]').length > 0;
+      // Check for complex tables needing id/headers. Headers in one row or one
+      // column reach every cell beside a body cell that spans several
+      const spanning = own($, $table, 'td, th').toArray().filter(spans);
+      const inFirstColumn = own($, $table, 'tr').toArray().filter((row) => $(row).children('td, th').first().is('th')).length;
+      const oneLine = $headers.length === inFirstRow || $headers.length === inFirstColumn;
+      const isComplex = spanning.length > 0 && !(oneLine && spanning.every((cell) => cell.name === 'td'));
 
-      if (hasComplexStructure && !own($, $table, '[headers]').length && !scopeIsEnough($, $table)) {
-        issues.push({
-          table: tableId,
-          issue: 'Complex table (colspan/rowspan) needs a scope on every header, or id/headers attributes',
-          rows,
-          cols,
-        });
+      if (isComplex && !own($, $table, '[headers]').length) {
+        const enough = scopeIsEnough($, $table);
+        if (enough !== true) {
+          issues.push({
+            table: tableId,
+            issue:
+              enough === 'no scope'
+                ? 'Complex table (colspan/rowspan) needs a scope on every header, or id/headers attributes'
+                : 'Column headers start again below the data, where the first ones still reach: tie the cells to them with id/headers attributes, or split the table',
+            rows,
+            cols,
+          });
+        }
       }
     });
 

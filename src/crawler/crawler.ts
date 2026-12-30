@@ -8,7 +8,7 @@ import { throwIfAborted, rethrowIfAborted, AuditError } from '../shared/errors.j
 import type { SitePageInfo, SiteContext } from '../types.js';
 import { CrawlUrlFilter, type UrlFilter } from './url-filter.js';
 import type { RobotsSnapshot } from './robots.js';
-import { requestFailureWords } from '../net/failure-words.js';
+import { isHeadersOverflow, requestFailureWords } from '../net/failure-words.js';
 import { failureOf, type RequestPace } from '../net/url-service.js';
 import { parkPage } from './park.js';
 import { OldGenerationWatch, processOldGenerationLimit } from './heap.js';
@@ -512,7 +512,9 @@ export class Crawler {
         }
         this.answers.observe(url, { status: 0, failure, finalStatus: 0 });
         this.settle(key, { url, context: emptyContext(url), error: requestFailureWords(error) }, false, true);
-        this.pacing.noteFailure(host);
+        // An answer larger than is read still is one: the host works
+        if (failure === 'too-large' || isHeadersOverflow(error)) this.pacing.noteSuccess(host, asked);
+        else this.pacing.noteFailure(host);
         return;
       }
 

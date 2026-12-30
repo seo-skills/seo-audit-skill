@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Rule changes
+
+### Fixed
+
+- **Pages with long response headers are read.** Answers with more than 16 KB of
+  headers, such as a long Content-Security-Policy, failed with "more response
+  headers than are accepted" although every browser shows them. The limit is now
+  256 KB, what browsers read.
+- **Links to installers and archives are not crawled as pages** (`.pkg`, `.msi`,
+  `.exe`, `.dmg`, `.tgz` and others), and an answer too large to read no longer
+  counts toward giving its host up: a download page could end a crawl early.
+
 ## [9.0.0] - 2026-12-30
 
 Everything since 8.1.0, the last version on npm. A version 8.1.1 was tagged

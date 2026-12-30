@@ -14,7 +14,9 @@ import type { PageQueue } from './page-queue.js';
 
 const NON_HTML_EXTENSIONS = [
   '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx',
-  '.zip', '.rar', '.tar', '.gz',
+  '.zip', '.rar', '.tar', '.gz', '.tgz', '.bz2', '.xz', '.7z',
+  // Installers and disk images: a download page links one per system, each tens of megabytes
+  '.exe', '.msi', '.pkg', '.dmg', '.deb', '.rpm', '.apk', '.iso',
   '.jpg', '.jpeg', '.png', '.gif', '.svg', '.webp', '.ico',
   '.mp3', '.mp4', '.avi', '.mov', '.wmv',
   '.css', '.js', '.json', '.xml',

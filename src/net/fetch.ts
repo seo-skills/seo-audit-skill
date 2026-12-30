@@ -32,7 +32,7 @@ import { deliverError } from './deliver-error.js';
 import { KeptConnections, MAX_SENDS } from './head-connections.js';
 import { HopWatcher, type OnAnswer } from './hop-watcher.js';
 import { bodyReadError } from './failure-words.js';
-import { dispatchThrough, proxyFor, proxySettings, type ProxySettings } from './proxy.js';
+import { MAX_RESPONSE_HEADER_BYTES, dispatchThrough, proxyFor, proxySettings, type ProxySettings } from './proxy.js';
 
 type LookupCallback = (err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void;
 
@@ -148,6 +148,7 @@ function agentFor(policy: NetPolicy): Agent {
   const guarded = guardedLookupFor(pinnedAddresses);
   const base = buildConnector({ lookup: guarded as never });
   const agent = new Agent({
+    maxHeaderSize: MAX_RESPONSE_HEADER_BYTES,
     connect: (options, callback) => {
       const port = options.port || (options.protocol === 'https:' ? '443' : '80');
       let lookup: Lookup;
@@ -181,7 +182,7 @@ let openAgent: Agent | undefined;
  * {@link netFetch}.
  */
 export function networkDispatcher(policy: NetPolicy): Dispatcher {
-  const direct = () => (policy.blockPrivate ? agentFor(policy) : (openAgent ??= new Agent()));
+  const direct = () => (policy.blockPrivate ? agentFor(policy) : (openAgent ??= new Agent({ maxHeaderSize: MAX_RESPONSE_HEADER_BYTES })));
   const proxies = proxySettings();
   return proxies ? new ProxyRouter(policy, proxies, direct) : direct();
 }
@@ -296,8 +297,8 @@ export function countRequests<T>(tally: RequestTally, fn: () => T): T {
 /**
  * `fetch`, under the current run's network policy.
  *
- * With no blocking policy and no proxy this is the platform `fetch`,
- * unchanged. Under a policy,
+ * With no blocking policy and no proxy this is the platform `fetch`, which
+ * only reads longer response headers. Under a policy,
  * a refused destination rejects like a network error, with a
  * {@link PrivateAddressError} as its cause. A run that replays recordings
  * (`replay.ts`) is answered from them instead.
@@ -318,7 +319,8 @@ export async function netFetch(input: string | URL, init?: RequestInit, onAnswer
   }
   if (!policy.blockPrivate) {
     // A caller with a dispatcher of its own (the update check) keeps it
-    if ((init as { dispatcher?: unknown } | undefined)?.dispatcher || !proxySettings()) return globalThis.fetch(input, init);
+    if ((init as { dispatcher?: unknown } | undefined)?.dispatcher) return globalThis.fetch(input, init);
+    if (!proxySettings()) return globalThis.fetch(input, { ...init, dispatcher: networkDispatcher(policy) } as RequestInit);
   }
 
   // The platform fetch with a guarded dispatcher, rather than undici's own

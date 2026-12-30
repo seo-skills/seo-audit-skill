@@ -81,6 +81,22 @@ export const DISCLOSURE_TEXT: LinkText = {
   ],
 };
 
+/** How a page says that it informs and does not advise, on health, money or law; matched as written */
+export const DISCLAIMER_TEXT: LinkText = {
+  de: [/(?:ersetzt|ersetzen)\s+(?:nicht|kein(?:e|en)?)\s+.{0,40}(?:beratung|diagnose|arzt|ärzt|behandlung)/i, /keine\s+(?:anlage|rechts|steuer|finanz)beratung/i],
+  es: [/no\s+(?:sustituye|reemplaza|constituye)\s+.{0,40}(?:consejo|asesoramiento|diagnóstico|consulta|recomendación)/i],
+  fr: [/ne\s+(?:remplace(?:nt)?|constitue(?:nt)?|se\s+substitue(?:nt)?)\s+(?:pas|en\s+aucun\s+cas)\s+.{0,40}(?:conseil|avis|consultation|diagnostic)/i],
+  it: [/non\s+(?:sostituisc(?:e|ono)|costituisc(?:e|ono))\s+.{0,40}(?:parere|consulenza|consiglio|diagnosi|consulto)/i],
+  nl: [/(?:vervangt|vervangen|is|vormt)\s+geen\s+.{0,40}advies/i],
+  pt: [/não\s+(?:substitu(?:i|em)|constitu(?:i|em))\s+.{0,40}(?:conselho|aconselhamento|consulta|diagnóstico|recomendação)/i],
+  tr: [
+    /(?:tavsiye|reçete|öneri|teşhis|danışmanlık)(?:si|sı)?\s+niteliği(?:nde)?\s+(?:taşıma|değil)/i,
+    /(?:yatırım|hukuki|tıbbi|finansal)\s+(?:tavsiye|danışmanlık)(?:si|sı|ğı)?\s+(?:değil|içermez|yerine\s+geçmez)/i,
+    /(?:doktor|hekim|uzman)(?:unuz)?a\s+(?:danış|başvur)/i,
+    /bilgilendirme\s+amaçl(?:ı|i)d(?:ı|i)r/i,
+  ],
+};
+
 /**
  * Text of a link to the privacy policy, matched with its accents removed (see
  * `foldAccents`). Folding keeps the dotless ı, so [ıi] stands for it; an

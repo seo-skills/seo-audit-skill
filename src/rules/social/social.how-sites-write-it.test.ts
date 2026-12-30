@@ -1,7 +1,8 @@
 /** Share tags, profiles and buttons in the forms sites write them */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createTestContext } from '../../testing/test-context.js';
+import { createTestContext, createTestSite } from '../../testing/test-context.js';
 import { getFixSuggestion } from '../../reporters/fix-suggestions.js';
+import { duplicateOgRule } from './duplicate-og.js';
 import { png } from './image-fixtures.js';
 import { socialMetaMultipleRule } from './meta-multiple.js';
 import { ogImageSizeRule } from './og-image-size.js';
@@ -93,5 +94,23 @@ describe('social-share-buttons', () => {
     for (const body of ['<div data-selector="shareholder-list"><a href="/a">A</a></div>', '<button data-enable-share="0">Menu</button>', '<div data-share-count="3"><a href="/a">A</a></div>', '<a href="https://www.facebook.com/share/19vRfPzFEt/">Me</a>']) {
       expect([body, await status(body)]).toEqual([body, 'warn']);
     }
+  });
+});
+
+describe('social-duplicate-og', () => {
+  const alternates = (paths: string[]) => paths.map((path) => `<link rel="alternate" hreflang="en-${path.slice(1, 3)}" href="https://shop.test${path}">`).join('');
+  const shop = (path: string, head = '') => ({ url: `https://shop.test${path}`, html: `<html lang="en"><head><meta property="og:title" content="Cases">${head}</head><body>${path}</body></html>` });
+
+  it('leaves out versions for another region, and a slash written twice', async () => {
+    const regions = ['/au/cases', '/ca/cases'];
+    const { contexts } = await createTestSite(regions.map((path) => shop(path, alternates(regions))));
+    for (const context of contexts.values()) expect((await duplicateOgRule.run(context)).status).toBe('pass');
+    const slashes = await createTestSite([shop('/cases'), shop('//cases')]);
+    for (const context of slashes.contexts.values()) expect((await duplicateOgRule.run(context)).status).toBe('pass');
+  });
+
+  it('still reports two pages that do not name each other', async () => {
+    const { contexts } = await createTestSite([shop('/au/cases', alternates(['/au/cases'])), shop('/ca/cases')]);
+    for (const context of contexts.values()) expect((await duplicateOgRule.run(context)).status).toBe('warn');
   });
 });

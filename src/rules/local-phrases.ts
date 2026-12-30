@@ -148,12 +148,13 @@ export const COOKIE_SETTINGS_TEXT: LinkText = {
 
 /** Text of a link to the terms of service, matched like {@link PRIVACY_LINK_TEXT} */
 export const TERMS_LINK_TEXT: LinkText = {
-  de: [/nutzungsbedingungen/i],
-  fr: [/conditions\s*d'utilisation/i],
-  es: [/terminos\s*(y\s*condiciones|de\s*servicio)/i],
-  it: [/termini\s*(di\s*servizio|e\s*condizioni)/i],
-  pt: [/termos\s*(de\s*(servico|uso)|e\s*condicoes)/i],
-  nl: [/algemene\s*voorwaarden/i, /gebruiksvoorwaarden/i],
+  // One link for both texts ("Privacy & terms") names the terms second
+  de: [/nutzungsbedingungen/i, /datenschutz\s*(?:&|und)\s*(?:agb|bedingungen)\b/i],
+  fr: [/conditions\s*d'utilisation/i, /confidentialite\s*(?:&|et)\s*conditions/i],
+  es: [/terminos\s*(y\s*condiciones|de\s*servicio)/i, /privacidad\s*(?:&|y)\s*(?:terminos|condiciones)/i],
+  it: [/termini\s*(di\s*servizio|e\s*condizioni)/i, /privacy\s*(?:&|e)\s*(?:termini|condizioni)/i],
+  pt: [/termos\s*(de\s*(servico|uso)|e\s*condicoes)/i, /privacidade\s*(?:&|e)\s*(?:termos|condicoes)/i],
+  nl: [/algemene\s*voorwaarden/i, /gebruiksvoorwaarden/i, /privacy\s*(?:&|en)\s*voorwaarden/i],
   tr: [
     /kullan[ıi]m\s*(kosullar[ıi]|sartlar[ıi]|sozlesmesi)/i,
     /hizmet\s*(kosullar[ıi]|sartlar[ıi]|sozlesmesi)/i,

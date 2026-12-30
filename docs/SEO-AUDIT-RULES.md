@@ -1528,7 +1528,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 | `eeat-nap-consistency` | NAP Consistency | 4 | warn | One organization name keeps a single phone number and address across the crawl's JSON-LD (requires --crawl) |
 
 #### eeat-about-page
-- **What it checks:** A link of the site's own to an about page, by its text or its address: a company's ("About us", "Hakkımızda") or one person's ("About me", "Hakkımda", "Über mich"), in nine languages, or by the site's own name ("About Example"). The link may lead to another host of the same domain, as a documentation's does. Where a script builds the page, the HTML holds no link and no browser rendered it, this rule, `eeat-contact-page`, `eeat-privacy-policy` and `eeat-terms-of-service` are not measured.
+- **What it checks:** A link of the site's own to an about page, by its text or its address: a company's ("About us", "Hakkımızda") or one person's ("About me", "Hakkımda", "Über mich"), in nine languages, or by the site's own name ("About Example"). The name is read as a screen reader reads it, so an `aria-label` or a picture's alt text counts, and so does the heading of a menu ("Corporate") that opens such links. The link may lead to another host of the same domain, as a documentation's does. Where a script builds the page, the HTML holds no link and no browser rendered it, this rule, `eeat-contact-page`, `eeat-privacy-policy` and `eeat-terms-of-service` are not measured. Neither are they on a page that a bot protection service sent in place of the site's own.
 - **Fix:** Link your "About" page from the navigation or footer. If the site has none, add one that explains who you are and your expertise.
 
 #### eeat-affiliate-disclosure
@@ -1539,7 +1539,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 #### eeat-author-byline / eeat-author-expertise
 - **What counts as an article:** Article markup, `og:type` article with a publication time on a page made like one article (not a homepage or a listing), an entry of a blog or news section, an entry of a guides, learn, resources or insights section, or a page with one H1, three or more H2s and 700 words or more in paragraphs of running text. Legal texts, price lists, tools and homepages do not count. `eeat-content-dates` uses the same test; other pages are not measured. An author who is the publisher itself is not asked for credentials.
 - **What counts as expertise:** Credentials, a bio in any of the page's author elements, a job title, social profiles, or the author's own page on this site, named in the author markup or linked with `rel="author"`. An author given by `@id` alone is read from the node that declares it. The writers of customers' reviews are not the page's authors.
-- **What counts as a byline:** Article markup's author, `rel="author"`, a meta author tag, an element named byline or author, a "Posted on ... by ..." line right under the H1, and a credit to a group in the text ("by MDN contributors").
+- **What counts as a byline:** Article markup's author, `rel="author"`, a meta author tag, an element named byline or author, a name between the H1 and the text of the article (after "by", or beside the author's picture and the date), and a credit to a group in the text ("by MDN contributors").
 - **Fix:** Add visible author name with link to bio page. Include credentials, professional background, and social links.
 
 #### eeat-citations
@@ -1547,15 +1547,16 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 - **Fix:** Link each claim to the source it rests on: the maker's documentation, a standard, a study, official statistics.
 
 #### eeat-contact-page
-- **What it checks:** A link to a contact page of this site or of another host of its domain, or contact methods on the page itself. An e-mail address Cloudflare hid in the served HTML counts as one. A phone number in the text counts when it is written as one: in groups, with a country code, or after a word such as "phone"; in developer documentation it is an example, and does not. A form that is only a text box (a chat, a prompt) is no contact form.
+- **What it checks:** A link to a contact page of this site or of another host of its domain, or contact methods on the page itself. An e-mail address Cloudflare hid in the served HTML counts as one. A phone number in the text counts when it is written as one: in groups, with a country code, or after a word such as "phone"; in developer documentation it is an example, and does not. A form that is only a text box (a chat, a prompt) is no contact form. A link is read by its accessible name, in ten languages, and a button that opens the contact form or chat counts by what it says.
 - **Fix:** Link your contact page. If the site has none, add one with email, phone, contact form, and/or physical address.
 
 #### eeat-content-dates
-- **Visible dates:** The text of an element whose class names a date counts in figures (2022-05-31, 31.05.2022) or with the month in words, before or after the day, in any script ("May 31, 2022", "31 Mayıs 2022", "31 de mayo de 2022").
+- **Visible dates:** The text of an element whose class names a date counts in figures (2022-05-31, 31.05.2022) or with the month in words, before or after the day, in any script ("May 31, 2022", "31 Mayıs 2022", "31 de mayo de 2022"), and so does a date alone in a line under the H1. Where a date is shown and no markup states it, the finding names it.
 - **Last-Modified:** Counts only when it is more than a day older than the answer; a server that builds pages on request sends the current time.
 - **Fix:** Add `datePublished` and `dateModified` to Article schema, or use `<time>` elements.
 
 #### eeat-disclaimers
+- **What counts as advice:** Two different words of one subject (health, finance, law) in the page's own text, or a calculator of one. Documentation, lists of pages, customer stories and templates are no advice. Where the words stand only in the text and not in the title or headings, or the page's language is none of the eight whose disclaimers are known, the rule is not measured.
 - **News:** A page marked NewsArticle is asked for a disclaimer on health, not on law or finance: a report on a trial advises nobody.
 - **Fix:** If the page gives medical, financial or legal advice, add the matching disclaimer.
 
@@ -1570,8 +1571,8 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 - **Fix:** Add business address using Schema.org PostalAddress in Organization or LocalBusiness schema.
 
 #### eeat-privacy-policy / eeat-terms-of-service
-- **What counts:** The link's words, or an address that names the page. A bare "privacy" or "terms" counts at the start or end of a part of the address, and not in a section of articles (`/docs/Web/Privacy`) unless the footer links it. In such a section the link's words alone do not count either, and an address that begins with "how-to" never does. A privacy policy on another site counts when the footer links it. Where no link names them and the footer has one page for all legal texts ("Legal", "Legal and Privacy", "Aviso legal", "Sözleşmeler"), they are not measured.
-- **Who needs terms:** A page with signs of a shop, a login or sign-up, or comments and reviews of visitors. Code on show, an icon, the subjects of a post in its class names, and "Sign Up" inside a headline are no such signs.
+- **What counts:** The link's words, or an address that names the page. A bare "privacy" or "terms" counts at the start or end of a part of the address, and not in a section of articles (`/docs/Web/Privacy`) unless the footer links it. In such a section the link's words alone do not count either, and an address that begins with "how-to", or lists the posts of a tag (`/tag/privacy`), never does. A privacy policy on another site counts when the footer links it. Where no link names them and the footer has one page for all legal texts ("Legal", "Legal and Privacy", "Aviso legal", "Sözleşmeler"), they are not measured.
+- **Who needs terms:** A page with signs of a shop, a login or sign-up, or comments and reviews of visitors. Code on show, an icon, the subjects of a post in its class names, "Sign Up" inside a headline, a newsletter, a caption named `image-comment`, "No comments", and a link that buys or signs up on another site are no such signs.
 - **Fix:** Add privacy policy and terms of service links in the footer of every page.
 
 #### eeat-trust-signals

@@ -21,6 +21,7 @@ const PRIVACY_PATTERNS = {
     /privacy\s*notice/i,
     /privacy\s*statement/i,
     /data\s*protection/i,
+    /\bprivacy\s*(?:&|and)\s*terms\b/i,
     /^\s*data\s*privacy\b/i,
     // "Protection and Processing of Personal Data", "Information Text Regarding Personal Data"
     /\b(?:protection|processing|information|notice|policy|clarification)\b[^.?!]{0,30}\bpersonal\s*data\b/i,

@@ -29,7 +29,7 @@ export const isTinyCopy = (url: string): boolean => TINY_COPY.test(url);
 /**
  * Every URL in a srcset, without its width or density descriptor. Parsed as
  * WHATWG HTML's "parse a srcset attribute" does: a URL runs to the next
- * whitespace and keeps any comma inside it (image CDNs write
+ * whitespace of ASCII (a file name may hold a no-break space) and keeps any comma inside it (image CDNs write
  * `w_800,c_fill`); a comma ends a candidate only at the end of a URL or
  * after its descriptor.
  */
@@ -44,9 +44,9 @@ export function srcsetCandidates(srcset: string | undefined): Array<{ url: strin
   let at = 0;
   while (at < srcset.length) {
     // Separators before the candidate
-    while (at < srcset.length && /[\s,]/.test(srcset[at])) at++;
+    while (at < srcset.length && /[ \t\n\f\r,]/.test(srcset[at])) at++;
     const start = at;
-    const end = srcset.slice(start).search(/\s/);
+    const end = srcset.slice(start).search(/[ \t\n\f\r]/);
     at = end === -1 ? srcset.length : start + end;
     let url = srcset.slice(start, at);
     let descriptor = '';

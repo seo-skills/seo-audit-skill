@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AssetInfo, AuditContext } from '../../types.js';
 import { createTestContext } from '../../testing/test-context.js';
+import { assetCachePolicyRule } from './asset-cache-policy.js';
 import { cssFileSizeRule } from './css-file-size.js';
 import { jsFileSizeRule } from './js-file-size.js';
 import { legacyJavascriptRule } from './legacy-javascript.js';
@@ -88,5 +89,30 @@ describe('perf-text-compression', () => {
   it('asks nothing of a response with next to nothing to save', () => {
     expect(run(textCompressionRule, 'google-site-verification: google1.html', { headers: {} }).status).toBe('pass');
     expect(run(textCompressionRule, `<p>${'Text. '.repeat(1000)}</p>`, { headers: {} }).status).toBe('warn');
+  });
+});
+
+describe('perf-asset-cache-policy', () => {
+  const judge = (...assets: AssetInfo[]) => run(assetCachePolicyRule, '', { assets });
+
+  it('takes another domain\'s measuring request for no file', () => {
+    expect(judge(asset('https://ads.test/collect?v=1', 'image'), asset('https://ads.test/pixel/?id=1', 'image'), asset('https://ads.test/sync_cookie_image?x=1', 'image'))).toMatchObject({
+      status: 'pass',
+      details: { staticAssetCount: 0, measurementRequests: 3 },
+    });
+  });
+
+  it.each([
+    ['an outside script', asset('https://ads.test/tr/config?v=1', 'script')],
+    ['a picture with a file name', asset('https://img.test/pixel/shoe.jpg?w=100', 'image')],
+    ['a picture with no measuring word', asset('https://img.test/photo/1a2b?w=100', 'image')],
+    ['the site\'s own address', asset('https://shop.test/pixel/?id=1', 'image')],
+  ])('keeps %s', (_, one) => {
+    expect(judge(one).status).toBe('warn');
+  });
+
+  it('lists the site\'s own files first', () => {
+    const { details } = judge(asset('https://widget.test/w.js', 'script'), asset('https://shop.test/a.js', 'script', { 'cache-control': 'max-age=60' }));
+    expect(details!['offenders']).toEqual(['https://shop.test/a.js', 'https://widget.test/w.js']);
   });
 });

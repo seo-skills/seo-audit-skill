@@ -53,7 +53,7 @@ export const validLangElementRule = defineRule({
 
     const problems = [
       { found: invalid, said: agree(invalid.length, 'is not valid BCP 47', 'are not valid BCP 47') },
-      { found: privateUse, said: agree(privateUse.length, 'is a private tag that names no language, so take it off', 'are private tags that name no language, so take them off') },
+      { found: privateUse, said: `${agree(privateUse.length, 'is', 'are')} for private use and ${agree(privateUse.length, 'names', 'name')} no language: remove ${agree(privateUse.length, 'it', 'them')}` },
     ].filter(({ found }) => found.length > 0);
     if (problems.length > 0) {
       return warn(

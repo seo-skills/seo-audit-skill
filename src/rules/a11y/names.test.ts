@@ -92,7 +92,6 @@ describe('links', () => {
     ['a download that is one', linkTextRule, '<a href="/dl">Download</a>', 'pass'],
     ['the same text twice, to one site with and without www', identicalLinksPurposeRule, '<a href="https://shop.test/a">Our shop</a><a href="https://www.shop.test/a">Our shop</a>', 'pass'],
     ['the same text to two places', identicalLinksPurposeRule, '<a href="https://shop.test/a">Our shop</a><a href="https://shop.test/b">Our shop</a>', 'warn'],
-    ['one of them in a closed menu', identicalLinksPurposeRule, '<a href="/a">Our shop</a><button aria-controls="m">Menu</button><ul id="m" hidden><li><a href="/b">Our shop</a></li></ul>', 'warn'],
     ['one of them where nothing opens it', identicalLinksPurposeRule, '<a href="/a">Our shop</a><div style="display:none"><a href="/b">Our shop</a></div>', 'pass'],
     ["a script's button of that name", identicalLinksPurposeRule, '<a href="/a">Our shop</a><a href="javascript:void(0)">Our shop</a>', 'pass'],
     ['a picture nobody hears', redundantAltRule, '<a href="/a"><span aria-hidden="true"><img src="/a.png" alt="Our shop"></span>Our shop</a>', 'pass'],

@@ -180,7 +180,15 @@ export const skipLinkRule = defineRule({
     /** The first link that says it skips and does not reach the content */
     let missesContent: { text: string; href: string } | undefined;
     let toMenu: { text: string; href: string } | undefined;
+    /** One that reaches the content, but stands past the menu it was to skip */
+    let late: { text: string; href: string; stopsBefore: number } | undefined;
     let page: ReturnType<typeof layout> | undefined;
+    const hasMenuAfter = (el: Element) => {
+      page ??= layout($);
+      const { spans } = page;
+      const from = spans.get(el)?.order ?? Infinity;
+      return $(NAVIGATION).toArray().some((nav) => (spans.get(nav)?.order ?? -1) > from && $(nav).find(FOCUSABLE).length > 0);
+    };
     // One that says what it is can come after a long bar at the top, as long as there is a menu left to skip
     for (const [index, el] of focusable.slice(0, MANY_STOPS).entries()) {
       if (index >= FIRST_FOCUSABLE_NAMED && !saysSkip(el)) continue;
@@ -208,6 +216,11 @@ export const skipLinkRule = defineRule({
       page ??= layout($);
       if (!leadsToContent($, el, target, named, page)) {
         if (saysSkip(el)) missesContent ??= { text: nameOf(el), href };
+        continue;
+      }
+
+      if (index >= FIRST_FOCUSABLE_NAMED && !hasMenuAfter(el)) {
+        late ??= { text: nameOf(el), href, stopsBefore: index };
         continue;
       }
 
@@ -280,20 +293,24 @@ export const skipLinkRule = defineRule({
       'a11y-skip-link',
       missesContent
         ? `The skip link "${missesContent.text}" (${missesContent.href}) does not lead to the main content`
+        : late
+        ? `The skip link "${late.text}" (${late.href}) comes after the menu, ${late.stopsBefore} stops of the Tab key into the page`
         : toMenu
         ? `The skip link "${toMenu.text}" (${toMenu.href}) leads to the menu, and none leads to the main content`
         : 'No skip link found for keyboard navigation',
       {
         hasMainLandmark,
-        ...((missesContent ?? toMenu) && { skipLink: missesContent ?? toMenu }),
+        ...((missesContent ?? late ?? toMenu) && { skipLink: missesContent ?? late ?? toMenu }),
         recommendation: missesContent
           ? `Mend the link that is there instead of adding a second one: point it at an element with that id ${hasMainLandmark ? 'on or just inside <main>' : 'where the main content starts'}, past the navigation`
+          : late
+          ? 'Move the skip link that is there to the top of the page, before the menu'
           : hasMainLandmark
           ? sidebarStops > 0
             ? 'Add a skip link pointing past the navigation inside your <main> element, to where the content starts'
             : 'Add a skip link pointing to your <main> element'
           : 'Add <main> landmark and a skip link at the top of the page',
-        ...(!missesContent && { example: '<a href="#main" class="skip-link">Skip to content</a>' }),
+        ...(!missesContent && !late && { example: '<a href="#main" class="skip-link">Skip to content</a>' }),
       }
     );
   },

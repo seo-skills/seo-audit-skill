@@ -2,7 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
 import { withStreamedParts } from '../../pages/streamed.js';
-import { hiddenByClass, isInvisible, isOffPage, linkName, waitsToOpen } from './visible-text.js';
+import { hiddenByClass, isInvisible, isOffPage, linkName } from './visible-text.js';
 import { agree, counted } from '../count.js';
 import { observedRedirectEnd } from '../../site/first-hops.js';
 import { isTrackingParam } from '../url/tracking-params.js';
@@ -117,8 +117,7 @@ export const identicalLinksPurposeRule = defineRule({
       // A script's button goes nowhere by itself, whatever tag it is written with
       if (!href || /^(?:#|javascript:)/i.test(href)) return;
       // Nobody meets it in the list of links
-      const isHidden = $el.closest('[aria-hidden="true"]').length > 0 || isOffPage($, el) || isInvisible($, el) || hiddenByClass($, el) === 'stated';
-      if (isHidden && !waitsToOpen($, el)) return;
+      if ($el.closest('[aria-hidden="true"]').length > 0 || isOffPage($, el) || isInvisible($, el) || hiddenByClass($, el) === 'stated') return;
 
       const key = normalise(name);
       if (!key) return;

@@ -116,7 +116,7 @@ export const formLabelsRule = defineRule({
     if (unlabeledInputs.length === 0 && labelledByScript > 0) {
       return notMeasured(
         'a11y-form-labels',
-        `${counted(labelledByScript, 'form input')} ${agree(labelledByScript, 'has a label', 'have labels')} a script writes; what ${agree(labelledByScript, 'it says', 'they say')} needs a rendered check`,
+        `${counted(labelledByScript, 'form input')} ${agree(labelledByScript, 'has', 'have')} a label only a script writes; what ${agree(labelledByScript, 'it says', 'they say')} needs a rendered check`,
         { labelledByScript, totalInputs: labeledCount.total },
         'needs-render'
       );

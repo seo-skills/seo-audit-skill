@@ -41,6 +41,7 @@ describe('skip links', () => {
   const bar = nav(11).replace(/nav>/g, 'div>');
   check([
     ['one after a bar of links', skipLinkRule, `${bar}<a href="#main">Skip to content</a>${nav()}${content}`, 'pass'],
+    ['one after the menu it was to skip', skipLinkRule, `${nav()}<a href="#main">Skip to content</a>${content}`, 'warn', /comes after the menu, \d+ stops/],
     ['an entry of the menu that far in', skipLinkRule, `${bar}<a href="#main">Overview</a>${nav()}${content}`, 'warn', /^No skip link/],
     ['a button', skipLinkRule, `<button>Skip to content</button>${nav()}${content}`, 'not-measured', /is a button/],
     ['one that leads to the menu', skipLinkRule, `<a href="#menu">Jump to navigation</a><div id="menu">${nav()}</div>${content}`, 'warn', /leads to the menu/],
@@ -63,7 +64,7 @@ describe('lists and roles', () => {
 
 describe('language tags', () => {
   check([
-    ['a private tag', validLangElementRule, '<p lang="x-unicode">A</p>', 'warn', /private tag/],
+    ['a private tag', validLangElementRule, '<p lang="x-unicode">A</p>', 'warn', /private use/],
     ['one that is not a tag', validLangElementRule, '<p lang="english_us">A</p>', 'warn', /not valid BCP 47/],
     ['the same language, once with its country', xmlLangMismatchRule, '<html lang="en" xml:lang="en-US"><body></body></html>', 'pass'],
     ['two languages', xmlLangMismatchRule, '<html lang="en" xml:lang="tr"><body></body></html>', 'warn'],

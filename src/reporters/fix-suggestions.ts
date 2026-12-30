@@ -297,7 +297,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'a11y-heading-order': 'Use proper heading hierarchy (H1→H2→H3); never skip levels',
   'a11y-landmark-regions': 'Add the missing <main>, <nav>, <header> or <footer> landmark elements, with the site\'s top bar in a <header> and its footer beside <main>, not inside it (an article\'s own <header> stays); where a page has several <nav> elements, give each its own aria-label',
   'a11y-link-text': 'Use descriptive link text instead of "click here" or "read more"',
-  'a11y-skip-link': 'Add a skip-to-content link at the top of the page for keyboard users, or correct the target of the one that is there: it has to lead past the navigation, to the main content',
+  'a11y-skip-link': 'Add a skip-to-content link at the top of the page for keyboard users, or correct the one that is there: it has to come before the menu and lead past the navigation, to the main content',
   'a11y-table-headers': 'Add <th scope="col/row"> to data table headers, and scope="colgroup/rowgroup" to one that spans several',
   'a11y-touch-targets':
     'Make each tap target at least 24x24 CSS pixels at a phone\'s width, or leave room so it does not crowd its neighbours; 44x44 is easier to hit',

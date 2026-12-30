@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, warn, notMeasured } from '../define-rule.js';
 import { axeVerdict } from './axe-rules.js';
 import { counted } from '../count.js';
+import { FOR_SCREEN_READERS, NOT_ON_PAGE, hiddenByClass, isInvisible, isOffPage, shownText, visibleText } from './visible-text.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 
@@ -64,7 +65,7 @@ export const colorContrastRule = defineRule({
       const colorMatch = style.match(/(?:^|;)\s*color\s*:\s*([^;]+)/i);
       const bgMatch = style.match(/background(?:-color)?\s*:\s*([^;]+)/i);
 
-      if (colorMatch && bgMatch) {
+      if (colorMatch && bgMatch && seenText($, el as Element) !== '') {
         const color = colorMatch[1].trim().toLowerCase();
         const bg = bgMatch[1].trim().toLowerCase();
 
@@ -91,10 +92,10 @@ export const colorContrastRule = defineRule({
       if (colorMatch) {
         const color = colorMatch[1].trim().toLowerCase();
         const behind = isLightGray(color) ? inlineBackground($, el as Element) : null;
-        const text = parseColor(color);
+        const text = colorOf(color);
         // On a dark block light grey is the readable choice: 4.5:1 is enough for text of any size
         if (isLightGray(color) && !(behind && text && contrastRatio(text, behind) >= 4.5)) {
-          const text = $el.text().trim();
+          const text = seenText($, el as Element);
           if (text.length > 0 && text.length < 100) {
             issues.push({
               element: `Text: "${text.slice(0, 30)}..."`,
@@ -109,11 +110,11 @@ export const colorContrastRule = defineRule({
     $('[style*="background-image"]').each((_, el) => {
       const $el = $(el);
       const style = $el.attr('style') || '';
-      const text = $el.text().trim();
+      const text = seenText($, el as Element);
 
       // A gradient is drawn from colours, and `none` draws nothing
       const image = /background-image\s*:([^;]*(?:\([^)]*\)[^;]*)*)/i.exec(style)?.[1] ?? '';
-      const drawn = image.trim().toLowerCase() === 'none' || (/gradient\(/i.test(image) && !/(?:url|image-set|var|element|cross-fade|paint)\(/i.test(image));
+      const drawn = /^(?:none|initial|unset|revert|revert-layer)?$/i.test(image.replace(/!\s*important/i, '').trim()) || (/gradient\(/i.test(image) && !/(?:url|image-set|var|element|cross-fade|paint)\(/i.test(image));
 
       if (text.length > 0 && !drawn && !style.includes('background-color') && !WP_BACKGROUND.test($el.attr('class') ?? '')) {
         const tag = el.tagName?.toLowerCase() || 'element';
@@ -142,12 +143,24 @@ export const colorContrastRule = defineRule({
   },
 });
 
+/** Never drawn as words: what hides its text, and the name a drawing or a media element gives to a screen reader */
+const NOT_SEEN = `noscript, script, style, template, svg title, svg desc, video, audio, object, option, ${NOT_ON_PAGE}, ${FOR_SCREEN_READERS}`;
+/** The old way to put a picture in the place of words: they are pushed off the page */
+const PUSHED_AWAY = /(?:^|;)\s*text-indent\s*:\s*-\d{3,}/i;
+
+/** The text of an element that has a colour on the page; '' for one with no words, or whose words nobody sees */
+function seenText($: CheerioAPI, el: Element): string {
+  if ($(el).closest(NOT_SEEN).length > 0 || isOffPage($, el) || isInvisible($, el) || hiddenByClass($, el) === 'stated') return '';
+  if ([el, ...$(el).parents().toArray()].some((node) => PUSHED_AWAY.test(node.attribs['style'] ?? ''))) return '';
+  return visibleText(shownText($, el, NOT_SEEN));
+}
+
 /**
  * Check if two colors are a known low-contrast pair
  */
 function isLowContrastPair(color: string, bg: string): boolean {
-  const a = parseColor(color);
-  const z = parseColor(bg);
+  const a = colorOf(color);
+  const z = colorOf(bg);
   // 3:1 is the floor for large text; under it no text size passes
   if (a && z) return contrastRatio(a, z) < 3;
 
@@ -200,22 +213,27 @@ function isLightGray(color: string): boolean {
 
 const OPAQUE_NAMES: Record<string, [number, number, number]> = { black: [0, 0, 0], white: [255, 255, 255] };
 
+/** A colour as numbers, `white` and `black` among them */
+const colorOf = (value: string): [number, number, number] | null => OPAQUE_NAMES[value.trim().toLowerCase()] ?? parseColor(value);
+
 /** Colour values that let what is behind an element show through */
 const SEE_THROUGH = /^(?:none|transparent|initial|unset|rgba\([^)]*,\s*0?\.?0+\s*\))$/i;
 
 /**
  * The background an element's text stands on, when the markup says it: the
  * nearest inline colour, or a table's `bgcolor`. Null when nothing says it,
- * and when a class on the way could set another one.
+ * and when a class on the way could set another one. The classes a highlighter
+ * puts on the lines and words of a `<pre>` do not count: what it draws behind
+ * the code is on the `<pre>` itself.
  */
 function inlineBackground($: CheerioAPI, el: Element): [number, number, number] | null {
   for (const node of [el, ...$(el).parents().toArray()] as Element[]) {
     const stated = (node.attribs['style'] ?? '').match(/(?:^|;)\s*background(?:-color)?\s*:\s*([^;]+)/gi)?.at(-1);
     const value = stated?.slice(stated.indexOf(':') + 1).replace(/!important/i, '').trim();
     if (/background-image/i.test(node.attribs['style'] ?? '')) return null;
-    if (value && !SEE_THROUGH.test(value)) return OPAQUE_NAMES[value.toLowerCase()] ?? parseColor(value);
+    if (value && !SEE_THROUGH.test(value)) return colorOf(value);
     if (value) continue;
-    if (node.attribs['class']?.trim()) return null;
+    if (node.attribs['class']?.trim() && !((node.name === 'span' || node.name === 'code') && $(node).closest('pre').length > 0)) return null;
     if (node.attribs['bgcolor']) return parseColor(node.attribs['bgcolor']);
   }
   return null;

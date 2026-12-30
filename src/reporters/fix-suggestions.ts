@@ -448,7 +448,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'htmlval-noscript-in-head': 'Move <noscript> content from <head> to <body>; <noscript> in <head> can cause parsing issues',
   'htmlval-multiple-heads': 'Remove duplicate <head> elements; HTML documents must have exactly one <head>',
   'htmlval-size-limit': 'Reduce the HTML document to well below 2MB, where Googlebot stops reading; what comes after that may not be indexed',
-  'htmlval-lorem-ipsum': 'Replace placeholder "Lorem ipsum" text with actual content before publishing',
+  'htmlval-lorem-ipsum': 'Replace placeholder "Lorem ipsum" text with actual content before publishing; leave it where the page shows it as an example',
   'htmlval-multiple-titles': 'Remove duplicate <title> tags; HTML documents must have exactly one <title> in <head>',
   'htmlval-multiple-descriptions': 'Remove duplicate meta description tags; use only one <meta name="description"> per page',
   'htmlval-base-url': 'Use at most one <base> element, with a valid, non-empty href or a target alone; relative links resolve against it',

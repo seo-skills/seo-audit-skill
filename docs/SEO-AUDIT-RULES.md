@@ -1891,7 +1891,7 @@ Validates HTML document structure, DOCTYPE, charset, and common markup issues.
 | `htmlval-noscript-in-head` | Noscript in Head | 5 | warn | Warns when a `<noscript>` in `<head>` contains elements other than `<link>`, `<style>` and `<meta>` |
 | `htmlval-multiple-heads` | Single Head Element | 10 | fail | Detects multiple `<head>` elements |
 | `htmlval-size-limit` | HTML Document Size | 8 | warn/fail | Warns over 1.5 MB of HTML and fails over 2 MB, where Googlebot stops reading |
-| `htmlval-lorem-ipsum` | No Placeholder Text | 5 | fail | Detects placeholder lorem ipsum text |
+| `htmlval-lorem-ipsum` | No Placeholder Text | 5 | fail | Placeholder text left in the page: the words of lorem ipsum, or a heading or box that says only its name |
 | `htmlval-multiple-titles` | Single Title Element | 12 | fail | Detects multiple `<title>` tags |
 | `htmlval-multiple-descriptions` | Single Meta Description | 10 | fail | Detects multiple meta description tags |
 | `htmlval-title-outside-head` | Title Element Inside Head | 12 | fail | Detects `<title>` elements placed outside of `<head>` |
@@ -1920,6 +1920,7 @@ Validates HTML document structure, DOCTYPE, charset, and common markup issues.
 - **Fix:** Reduce HTML size by removing inline data, externalizing scripts/styles, paginating content.
 
 #### htmlval-lorem-ipsum
+- **What it checks:** The words of the filler ("lorem ipsum dolor sit"), or a heading, paragraph or box that says only its name. A sentence about lorem ipsum, a link or tag called so, and a name under a comment pass.
 - **Fix:** Replace placeholder "Lorem ipsum" text with real content before publishing.
 
 #### htmlval-multiple-titles / htmlval-multiple-descriptions

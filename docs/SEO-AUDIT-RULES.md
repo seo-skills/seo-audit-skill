@@ -1193,7 +1193,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Render the template and remove author notes. Lorem ipsum stays on `htmlval-lorem-ipsum`.
 
 #### content-stale-copyright
-- **Warn:** A copyright year in the footer (`<footer>`, `role=contentinfo` or a box named footer) is behind the current year. A range uses its end year. No footer copyright passes.
+- **Warn:** A copyright year in the footer (`<footer>`, `role=contentinfo` or a box named footer) is behind the current year. A range uses its end year, and one that ends in "present" or "today" (in seven languages) ends this year. No footer copyright passes.
 
 #### content-date-agreement
 - **Warn:** `datePublished`, a `<time datetime>`, and a `/20xx/` path disagree on the year. `dateModified` and a `<time>` marked as an update ("Updated May 25, 2022") are not compared, nor is a `<time>` that goes with a lower heading than the H1, such as the date of a related post, one in a box named `related`, or any on a list of pages without an H1. A `PublicationIssue` may come out in the year before the one in its address. One source passes.

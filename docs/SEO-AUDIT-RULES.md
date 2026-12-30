@@ -1163,7 +1163,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Use an HTML validator, and start with the nesting errors.
 
 #### content-meta-in-body
-- **What it checks:** `<meta>` and icon links written in `<body>`; a `<title>` there is `htmlval-title-outside-head`'s finding. Microdata `<meta itemprop>` and RDFa `<meta property>` inside a `typeof` or `vocab` element are structured data and pass. Position is read from the source: tags written in `<head>` after an element that closes it early are noted in `details.afterHeadBreak` and left to `htmlval-invalid-head`. A canonical in `<body>` is `core-canonical-outside-head`'s finding, and an `og:*` or `twitter:*` tag in `<body>` is missing for the share-preview rules (`social-tags-in-body` names it), so neither is counted here.
+- **What it checks:** `<meta>` and icon links written in `<body>`; a `<title>` there is `htmlval-title-outside-head`'s finding. Microdata `<meta itemprop>` and RDFa `<meta property>` inside a `typeof` or `vocab` element are structured data and pass. Position is read from the source: tags written in `<head>` after an element that closes it early are noted in `details.afterHeadBreak` and left to `htmlval-invalid-head`. `initial-scale=1` and `initial-scale=1.0` are one value. A canonical in `<body>` is `core-canonical-outside-head`'s finding, and an `og:*` or `twitter:*` tag in `<body>` is missing for the share-preview rules (`social-tags-in-body` names it), so neither is counted here.
 - **Fix:** Move document `<meta>` and `<title>` tags to `<head>`.
 
 #### content-mime-type

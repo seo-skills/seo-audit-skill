@@ -8,7 +8,8 @@ import { movedFromHeadNote, outsideHead } from '../htmlval/head-source.js';
 
 /**
  * What an element says, for finding its twin: the kind and name in any case,
- * the content as written but for the spaces around its separators.
+ * the content as written but for the spaces around its separators and the
+ * zeros of "1.0".
  */
 function said({ name, attribs }: Element, base: string): string {
   if (name === 'link') {
@@ -16,7 +17,7 @@ function said({ name, attribs }: Element, base: string): string {
     return `icon ${href && URL.canParse(href, base) ? new URL(href, base).href : href}`;
   }
   const kind = ['name', 'http-equiv', 'charset'].find((attribute) => attribs[attribute] !== undefined) ?? '';
-  const content = (attribs['content'] ?? '').replace(/\s+/g, ' ').replace(/ ?([,;=]) ?/g, '$1').trim();
+  const content = (attribs['content'] ?? '').replace(/\s+/g, ' ').replace(/ ?([,;=]) ?/g, '$1').replace(/(?<==)(\d+)\.0+(?=$|[,;])/g, '$1').trim();
   return `${kind} ${(attribs[kind] ?? '').trim().toLowerCase()} ${content}`;
 }
 

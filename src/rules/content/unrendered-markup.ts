@@ -5,12 +5,16 @@ import { defineRule, pass, warn } from '../define-rule.js';
 import { GIVES_EXAMPLE } from './utils/example-words.js';
 import { bodyText, collectVisibleText } from './utils/visible-text.js';
 
+/** A letter or digit of a script that puts spaces between words; Chinese or Japanese has none before a bold word */
+const WORD = String.raw`(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー])[\p{L}\p{N}]`;
+
 /** Markdown that reached the reader as characters instead of formatting. */
 const MARKDOWN = [
   // Two marks and no third: `A*** B***` is a masked name, `___ at ___` two blanks to fill in
-  /(?<!\*)\*\*(?!\*)[^*\n]{1,120}(?<!\*)\*\*(?!\*)/,
-  // Not a Python name such as __init__ or __version__
-  /(?<!_)__(?!_|[a-z0-9]+__)[^_\n]{1,120}(?<!_)__(?!_)/,
+  // Not two that both stand after a word: "19:15**, 19:45**" are footnotes, "F**k" is masked
+  new RegExp(String.raw`(?<!\*|${WORD})\*\*(?!\*)[^*\n]{1,120}\*\*(?!\*)|(?<=${WORD})\*\*(?!\*)[^*\n]{0,119}[^*\n\s\p{L}\p{N}]\*\*(?!\*)`, 'u'),
+  // Not a name in code such as __init__, __DIR__ or __{key}__, nor a part of one: file__a1B__.js
+  /(?<![\p{L}\p{N}_])__(?![_\s]|(?:[a-z0-9]+|[A-Z0-9]+|\{[^{}\n]*\})__)[^_\n]{1,120}(?<!\s)__(?![\p{L}\p{N}_])/u,
   // Three are bold italics where they hold the words between them, with no letter or space on the wrong side
   /(?<![\p{L}\p{N}*:])\*{3}(?![\s*])[^*\n]{0,120}\p{L}[^*\n]{0,120}(?<!\s)\*{3}(?![\p{L}\p{N}*])/u,
   /(?<![\p{L}\p{N}_:])_{3}(?![\s_])[^_\n]{0,120}\p{L}[^_\n]{0,120}(?<!\s)_{3}(?![\p{L}\p{N}_])/u,

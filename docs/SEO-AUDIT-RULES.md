@@ -1184,7 +1184,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Re-save the source as UTF-8 and serve `charset=utf-8`.
 
 #### content-unrendered-markup
-- **Warn:** Literal Markdown (`**bold**`, `[label](url)`) outside `code` and `pre`. Blanks to fill in (`___`) and masked names (`A***`) are not Markdown. On a page that names Markdown, marks after "for example" or the like are an example.
+- **Warn:** Literal Markdown (`**bold**`, `[label](url)`) outside `code` and `pre`. Blanks to fill in (`___`) and masked names (`A***`), footnote marks after a word (`19:15**`) and names in code (`__DIR__`, `file__a1B__.js`) are not Markdown. On a page that names Markdown, marks after "for example" or the like are an example.
 - **Fix:** Render the field to HTML before publishing.
 
 #### content-placeholder-text

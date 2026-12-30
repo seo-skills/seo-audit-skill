@@ -66,11 +66,11 @@ and Search Console data is not part of the audit yet.
 
 - **418 SEO Audit Rules** across 20 categories
 - **Desktop App** - Visual audit dashboard with real-time progress, interactive results, score history, and light/dark theme
-- **CLI Tool** - Single page & crawl mode with 5 output formats
+- **CLI Tool** - Single page & crawl mode with 6 output formats
 - **Core Web Vitals** - LCP, CLS, FCP, TTFB, INP measurement via Playwright
 - **JavaScript Rendering Analysis** - Compare raw vs rendered DOM for SPA/CSR sites
 - **Per-Asset Checks** - Cache policy, text compression, image sizing, and redirect chains for every subresource loaded during render
-- **5 Output Formats** - Console, JSON, HTML, Markdown, and LLM-optimized XML
+- **6 Output Formats** - Console, JSON, NDJSON, HTML, Markdown, and LLM-optimized XML
 - **Actionable Reports** - Every rule ships a specific fix suggestion; unmeasurable checks report as "not measured" instead of fake passes
 - **AI/GEO Readiness** - Check semantic HTML, AI bot access, and llms.txt
 - **Redirect Chain Detection** - Loops, broken redirects, meta/JS redirects

@@ -113,8 +113,8 @@ export const PRIVACY_LINK_TEXT: LinkText = {
   // KVKK is the law that requires the "aydınlatma metni", the notice a
   // Turkish site links for privacy
   tr: [
-    /gizlilik\s*(politikas[ıi]|bildirimi|sozlesmesi)/i,
-    /kisisel\s*verilerin\s*korunmas[ıi]/i,
+    /gizlilik\s*(politikas[ıi]|bildirimi|sozlesmesi|merkezi)/i,
+    /kisisel\s*veri(?:ler(?:in(?:in)?)?)?\s*(?:korunmas[ıi]|islenmesi|politikas[ıi])/i,
     /ayd[ıi]nlatma\s*metni/i,
     /\bkvkk\b/i,
   ],
@@ -128,7 +128,7 @@ export const LEGAL_LINK_TEXT: LinkText = {
   de: [/^rechtliche(?:s|\s+hinweise|\s+informationen)$/i],
   fr: [/^(?:mentions|informations)\s+legales$/i],
   es: [/^(?:aviso|informacion)\s+legal$/i],
-  it: [/^(?:note|informazioni)\s+legali$/i],
+  it: [/^(?:note|informazioni|basi)\s+legali$/i],
   pt: [/^(?:aviso|informacao)\s+legal$/i, /^informacoes\s+legais$/i],
   nl: [/^juridische?(?:\s+(?:informatie|kennisgeving|en\s+privacy))?$/i],
   // "Sözleşmeler", the contracts: where a Turkish shop lists its terms and notices

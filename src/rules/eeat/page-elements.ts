@@ -74,6 +74,9 @@ export function linksNeedRender(context: AuditContext): boolean {
   return context.$('a[href]').length === 0 && isUnrenderedScriptShell(context);
 }
 
+/** What a rule says of a page a protection service sent: it holds none of the site's links */
+export const NOT_THE_SITE = 'A bot protection page answered in place of this page, so its links are not known';
+
 /** Where a comment or a review is written, and the comments themselves */
 export const REPLIES = '#respond, #comments, .comment-respond, .comment-form, .comments-area, .comment-list, form[action*="comment"], form[id*="comment"], form[class*="comment"], form[id*="review"], form[class*="review"]';
 

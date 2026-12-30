@@ -3,7 +3,8 @@ import { defineRule, notMeasured, pass } from '../define-rule.js';
 import { CONTACT_LINK_TEXT, everyLanguage, readsAs } from '../local-phrases.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
-import { leadsToAnotherSite, linksNeedRender, namedWith, REPLIES } from './page-elements.js';
+import { isBotProtection } from '../../pages/bot-protection.js';
+import { NOT_THE_SITE, leadsToAnotherSite, linksNeedRender, namedWith, REPLIES } from './page-elements.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isDocumentationUrl } from '../content/page-kind.js';
 import { linkName } from '../a11y/visible-text.js';
@@ -220,6 +221,10 @@ export const contactPageRule = defineRule({
           links: foundLinks.slice(0, 3),
         },
       };
+    }
+
+    if (isBotProtection(context)) {
+      return notMeasured('eeat-contact-page', NOT_THE_SITE, { hasContactPage: false }, 'could-not-verify');
     }
 
     if (linksNeedRender(context)) {

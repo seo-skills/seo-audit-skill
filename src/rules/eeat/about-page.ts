@@ -1,7 +1,8 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, notMeasured } from '../define-rule.js';
 import { ABOUT_LINK_TEXT, everyLanguage, readsAs } from '../local-phrases.js';
-import { leadsToAnotherSite, leadsToOwnSite, linksNeedRender } from './page-elements.js';
+import { isBotProtection } from '../../pages/bot-protection.js';
+import { NOT_THE_SITE, leadsToAnotherSite, leadsToOwnSite, linksNeedRender } from './page-elements.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { finalUrlOf } from '../../crawler/url-filter.js';
@@ -146,6 +147,10 @@ export const aboutPageRule = defineRule({
           links: foundLinks.slice(0, 3),
         },
       };
+    }
+
+    if (isBotProtection(context)) {
+      return notMeasured('eeat-about-page', NOT_THE_SITE, { hasAboutPage: false }, 'could-not-verify');
     }
 
     if (linksNeedRender(context)) {

@@ -39,7 +39,8 @@ export const twitterAttributeRule = defineRule({
     // Only tags written in <head> count
     const $ = headTags$(context);
     const withName = $('meta[name^="twitter:" i]').length;
-    const withProperty = $('meta[property^="twitter:" i]')
+    // One that carries both attributes is found by either
+    const withProperty = $('meta[property^="twitter:" i]:not([name^="twitter:" i])')
       .map((_, el) => ($(el).attr('property') ?? '').toLowerCase())
       .get();
     if (withName + withProperty.length === 0) {

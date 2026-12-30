@@ -3,6 +3,7 @@ import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import { extractMainContent, countWords } from './utils/text-extractor.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isVisitorUrl } from '../visitor-url.js';
+import { withStreamedParts } from '../../pages/streamed.js';
 import { forwardsTo, textIsInScript } from './utils/unread-page.js';
 
 /**
@@ -26,7 +27,8 @@ export const wordCountRule = defineRule({
   category: 'content',
   weight: 4,
   run: async (context: AuditContext) => {
-    const { $ } = context;
+    // React sends slow parts last, and a script puts them where they belong
+    const $ = withStreamedParts(context.$);
 
     // Extract main content (excludes nav, footer, scripts, etc.)
     const served = countWords(extractMainContent($));

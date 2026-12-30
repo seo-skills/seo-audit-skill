@@ -1118,7 +1118,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 | `content-title-pattern` | Title Template | 3 | warn | The title keeps the suffix most of the site uses (requires --crawl) |
 
 #### content-word-count
-- **Pass:** >= 300 words. **Warn:** 100-299 (thin). **Fail:** < 100 (extremely thin). A visitor's own page (basket, sign-in, lost password, favourites) with less than 300 is not measured, and neither is the empty shell of an application that was not rendered. A menu of all pages inside `<main>`, before the title, and the content of a `<template>` are not counted. Words of scripts without spaces, such as Chinese, are found by the segmenter of the runtime.
+- **Pass:** >= 300 words. **Warn:** 100-299 (thin). **Fail:** < 100 (extremely thin). A visitor's own page (basket, sign-in, lost password, favourites) with less than 300 is not measured, and neither is the empty shell of an application that was not rendered. A menu of all pages inside `<main>`, before the title, and the content of a `<template>` are not counted. Text a framework streams in after the frame of the page is counted where its script puts it. Words of scripts without spaces, such as Chinese, are found by the segmenter of the runtime.
 - **Fix:** Expand content to 300+ words; 500+ for standard pages, 1000+ for articles.
 
 #### content-reading-level

@@ -9,6 +9,7 @@ import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import type { HydratedAudit } from '../storage/types.js';
 import { countPages, explorePages, findPages, placeOfPage, hasPageRows, hostCounts, urlCounts, urlHost, measuredFields, readPages, type UrlCounts } from '../storage/audits-db/page-explorer.js';
 import { PAGE_VIEWS, resolvePageQuery, type PageField, type PageQuery, type PageRows } from '../storage/audits-db/page-explorer-model.js';
+import { adviceText, isOlderThanAdvice } from '../reporters/own-advice.js';
 import { getPageByUrl, getPageFindings, getPageMetrics, METRICS, type MetricInfo, type PageFinding, type StoredPageRow } from '../storage/audits-db/pages.js';
 import { hasOlderInlinks } from '../storage/audits-db/page-aliases.js';
 import { getOldPageFindings } from '../storage/audits-db/finding-pages.js';
@@ -302,6 +303,8 @@ export function getPageDetail(db: AuditsDatabase, auditId: string, asked: string
     issues.push(...old.findings);
     passed = { count: old.checks - issues.length, unknown: 0 };
   }
+
+  if (isOlderThanAdvice(audit.engineVersion)) for (const issue of issues) if (adviceText(issue.details)) issue.adviceDiffers = 'older';
 
   // A crawl of several hosts stores the files of the one it started on
   const files = db.getSiteFiles(audit.id);

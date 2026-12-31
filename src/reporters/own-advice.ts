@@ -4,9 +4,17 @@
  * check's general text (`fix-suggestions.ts`), except where it says less.
  *
  * Read here and nowhere else, so every report, the dashboard and MCP agree. It
- * is read from the details, so audits stored before have it too. Pure and
- * small: `ui/` imports it as well.
+ * is read from the details. An audit of a version before 9.1 keeps its general
+ * text: its checks gave advice that has been corrected since, and no report
+ * printed it as the fix. Pure and small: `ui/` imports it as well.
  */
+import { compareVersions, isValidVersion } from '../update/version.js';
+
+/** The first version whose checks write their advice to be read as the fix */
+const ADVICE_SINCE = '9.1.0';
+
+/** Whether a stored audit is from before that, or does not say what made it */
+export const isOlderThanAdvice = (engineVersion: string | null | undefined): boolean => !isValidVersion(engineVersion) || compareVersions(engineVersion, ADVICE_SINCE) < 0;
 
 /** Checks whose general text says all that their own does, and more: a second way out, or a case the own text is silent about */
 const GENERAL_SAYS_MORE = new Set([
@@ -47,7 +55,6 @@ const SAYS_LITTLE: Record<string, RegExp> = {
   'crawl-sitemap-domain': /^Review and remove cross-domain URLs from the sitemap$/,
   'links-excessive': /^Consider reducing links/,
   'schema-present': /^JSON-LD is recommended over/,
-  'security-ssl-expiry': /^Renew the certificate now$/,
 };
 
 /** Fewer words are a value, as in `strict-origin-when-cross-origin`, and not advice */

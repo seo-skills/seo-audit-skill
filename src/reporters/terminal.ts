@@ -22,7 +22,7 @@ import { notMeasuredGroups, notMeasuredReason } from './not-measured.js';
 import type { OverridePriority } from '../types.js';
 import { addWording, copiesIn, copiesNote, findingKey, mostCommonFirst, pagesNamingAnother, reportRank, wordingNote, type Finding, type Wording } from './findings.js';
 import { NAMED_IMAGES, imageNames } from './image-names.js';
-import { adviceSpread, type AdviceDiffers } from './fix-kinds.js';
+import { adviceSpread, givesWay, type AdviceDiffers } from './fix-kinds.js';
 import { getFixSuggestion } from './fix-suggestions.js';
 import { ADVICE_FIELDS, ownAdvice } from './own-advice.js';
 import { advisoryFindings, measuredPages, pagesOfResult, ruleTallies } from '../scoring/rule-tally.js';
@@ -246,7 +246,7 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
       issue.message = most.message;
       const adviceDiffers = adviceSpread(issue.ruleId, listed.get(issue)!.pageDetails) ?? issue.adviceDiffers;
       const finding = { ...issue, details: most.details, adviceDiffers };
-      issue.advice = isNotMeasured(issue) ? (adviceDiffers ? null : ownAdvice(finding)) : getFixSuggestion(issue.ruleId, finding);
+      issue.advice = isNotMeasured(issue) ? (givesWay(finding) ? null : ownAdvice(finding)) : getFixSuggestion(issue.ruleId, finding);
       issue.pages = [...new Set([most, ...others].flatMap((wording) => wording.pages))];
       if (others.length > 0) issue.others = others;
       if (most.numbersVary) issue.numbersVary = true;

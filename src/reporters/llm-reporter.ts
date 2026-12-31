@@ -31,6 +31,7 @@ import { printedDetails } from './details.js';
 import { brokenInternalSection } from './internal-links-section.js';
 import { LISTED_ENTRIES, addressEntry, commandForList, countOfList, cutText, isAddress, listsAddresses, wholeAddress } from './listed-addresses.js';
 import { WHERE_COMMANDS_WORK, brokenLinksCommand, nextSteps } from './next-steps.js';
+import { siteParts } from './fix-quotes.js';
 import { getFixSuggestion } from './fix-suggestions.js';
 import { BLOCKERS_NOTE, crawlBlockers } from './crawl-blockers.js';
 import { fixFirst, roundPoints } from './fix-first.js';
@@ -110,23 +111,15 @@ export function wrapUntrusted(text: string, nonce: string): string {
   return `<untrusted-${nonce}>${escapeXml(cleaned)}</untrusted-${nonce}>`;
 }
 
-/** What a check's own advice may quote of the site: a text in quotation marks, and an address. The value of an attribute (`alt=""`) is ours */
-const QUOTED = /="(?!https?:)[^"]*"|(["“‘`]|https?:\/\/(?!example\.com\b))/gi;
-
-/**
- * How to fix something, for the inside of a `<fix>`.
- *
- * The advice is ours, and a check may name the site's own headings and addresses
- * in it. From the first of them to the end of the last is marked as site text: a
- * heading can hold quotation marks too, so no quoted piece is taken to end before.
- */
+/** How to fix something, for the inside of a `<fix>`: our words, with each address or text of the site in it marked as site text */
 export function fixMarkup(ruleId: string, fix: string, nonce: string): string {
-  const start = fix === getFixSuggestion(ruleId) ? undefined : [...fix.matchAll(QUOTED)].find((match) => match[1])?.index;
-  if (start === undefined) return escapeXml(stripInvisible(fix));
-  const lastQuote = Math.max(...['"', '”', '’', '`'].map((mark) => fix.lastIndexOf(mark))) + 1;
-  const lastAddress = Math.max(0, ...[...fix.matchAll(/https?:\/\/[^\s"“”<>]+/gi)].map((match) => match.index + match[0].replace(/[.,;:)]+$/, '').length));
-  const end = Math.max(lastQuote, lastAddress);
-  return `${escapeXml(stripInvisible(fix.slice(0, start)))}${wrapUntrusted(fix.slice(start, end), nonce)}${escapeXml(stripInvisible(fix.slice(end)))}`;
+  let written = 0;
+  let out = '';
+  for (const { start, end } of siteParts(ruleId, fix)) {
+    out += escapeXml(stripInvisible(fix.slice(written, start))) + wrapUntrusted(fix.slice(start, end), nonce);
+    written = end;
+  }
+  return out + escapeXml(stripInvisible(fix.slice(written)));
 }
 
 /** Characters of a finding's details, its addresses not counted: those are printed whole */

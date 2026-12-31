@@ -14,6 +14,7 @@ import { collectFindings, type Finding } from '../reporters/findings.js';
 import { byFixOrder } from '../reporters/fix-brief.js';
 import { crawlBlockers } from '../reporters/crawl-blockers.js';
 import { CAPPED_POINTS, roundPoints } from '../reporters/fix-first.js';
+import { quotedBySite } from '../reporters/fix-quotes.js';
 import { getFixSuggestion } from '../reporters/fix-suggestions.js';
 import { countOfList } from '../reporters/listed-addresses.js';
 import { isIgnoredByConfig } from '../rules/overrides.js';
@@ -78,6 +79,9 @@ function row(f: Finding, about: string | undefined, rule: RuleSummary | undefine
   const pages = f.pages.slice(0, 20);
   const all = unmeasured ? notMeasured : f.pageCount;
   const notKept = shortLists(f, about);
+  // Advice on a problem nobody measured would read as one that was found
+  const fix = unmeasured ? null : getFixSuggestion(f.ruleId, { ...f, ...(!onePage && { failedPages: failed, warnedPages: warned }) });
+  const quoted = fix === null ? [] : quotedBySite(f.ruleId, fix);
   return {
     ruleId: f.ruleId,
     category: f.categoryId,
@@ -92,8 +96,8 @@ function row(f: Finding, about: string | undefined, rule: RuleSummary | undefine
     ...(rule && { failedPages: failed, warnedPages: warned }),
     ...(notMeasured > 0 && { notMeasuredPages: notMeasured }),
     ...(pages.length < all && { pagesTruncated: true }),
-    // Advice on a problem nobody measured would read as one that was found
-    ...(!unmeasured && { fix: getFixSuggestion(f.ruleId, { ...f, ...(!onePage && { failedPages: failed, warnedPages: warned }) }) }),
+    ...(fix !== null && { fix }),
+    ...(quoted.length > 0 && { fixQuotes: quoted }),
     ...(about !== undefined && { detailsOf: about }),
     ...(details && { details }),
     ...(cut && { detailsCut: cut }),

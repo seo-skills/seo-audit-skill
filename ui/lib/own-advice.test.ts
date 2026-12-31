@@ -47,11 +47,15 @@ const terminal = (result: AuditResult): string => {
 };
 
 /** @param advice - What the check says on each page, in crawl order */
-function crawl(...advice: string[]) {
+const crawl = (...advice: string[]) => crawlBy(undefined, ...advice);
+
+/** @param version - The version that stored the audit, where it is not this one */
+function crawlBy(version: string | null | undefined, ...advice: string[]) {
   const live = makeAuditResult(SITE, {
     crawl: { [RULE]: advice.map((recommendation, i) => ({ pageUrl: `${SITE}p${i}`, status: 'warn' as const, message: 'A target does not annotate this page in return', details: { hreflangCount: 2, recommendation } })) },
   });
   const id = saveAuditToDatabase(live, { db }).auditId;
+  if (version !== undefined) db.getDb().prepare('UPDATE audits SET engine_version = ? WHERE audit_id = ?').run(version, id);
   const detail = getAuditDetail(db, id)!;
   const rule = detail.result.categoryResults[0]!.results[0] as RuleSummary;
   const fix = fixOf('crawl', rule, detail.ruleMetadata[RULE])!;
@@ -129,6 +133,24 @@ describe('a check that says what to do on these very pages', () => {
     expect(page(`${SITE}p1`).MCP).toBe(RETURN);
   });
 
+  it('is left out where an older version stored it: its advice has been corrected since', () => {
+    const old = 'Point every tag somewhere else, as version 9.0 said.';
+    for (const version of ['9.0.0', '8.1.1', null]) {
+      const { whole, page, rule } = crawlBy(version, old, old);
+      expect(rule.adviceDiffers).toBe('older');
+      const said = { ...whole, ...page(`${SITE}p1`) };
+      for (const [where, text] of Object.entries(said)) {
+        // Read from the run itself, not from the store
+        if (where.startsWith('live ')) continue;
+        // Cut into a headline and the rest by some, so by its last sentence
+        expect(text, `${version} ${where}`).toContain('correct it or remove it instead of adding a tag back');
+        // The details still hold what was stored
+        if (!where.endsWith('LLM')) expect(text, `${version} ${where}`).not.toContain(old);
+      }
+    }
+    for (const [where, text] of Object.entries(crawlBy('9.1.0', old, old).whole)) expect(text, where).toContain(old);
+  });
+
   it('keeps the field in the JSON of the audit', () => {
     const { rule } = crawl(moved('a'), RETURN);
     expect(rule.details!['recommendation']).toBe(moved('a'));
@@ -137,8 +159,9 @@ describe('a check that says what to do on these very pages', () => {
 
 it('reads the advice of an audit stored before schema 10 the same way', () => {
   const raw = db.getDb();
-  const seed = (id: string, ...advice: Array<string | null>) => {
-    raw.prepare("INSERT INTO audits (audit_id, domain, start_url, overall_score, status, completed_at) VALUES (?, 'old.test', 'https://old.test/', 70, 'completed', CURRENT_TIMESTAMP)").run(id);
+  const seed = (id: string, ...advice: Array<string | null>) => seedBy('9.1.0', id, ...advice);
+  const seedBy = (version: string | null, id: string, ...advice: Array<string | null>) => {
+    raw.prepare("INSERT INTO audits (audit_id, domain, start_url, overall_score, status, engine_version, completed_at) VALUES (?, 'old.test', 'https://old.test/', 70, 'completed', ?, CURRENT_TIMESTAMP)").run(id, version);
     const audit = (raw.prepare('SELECT id FROM audits WHERE audit_id = ?').get(id) as { id: number }).id;
     const add = raw.prepare("INSERT INTO audit_results (audit_id, category_id, rule_id, rule_name, page_url, page_url_hash, status, score, message, details_json, weight) VALUES (?, 'crawl', ?, 'Reciprocity', ?, ?, 'warn', 50, 'm', ?, ?)");
     advice.forEach((recommendation, i) => add.run(audit, RULE, `https://old.test/${i}`, String(i), recommendation && JSON.stringify({ recommendation }), 6));
@@ -149,4 +172,7 @@ it('reads the advice of an audit stored before schema 10 the same way', () => {
   expect(seed('2026-01-01-old001', moved('a'), moved('a'))).toBeUndefined();
   expect(seed('2026-01-01-old002', moved('a'), moved('b'))).toBe('address');
   expect(seed('2026-01-01-old003', moved('a'), null)).toBe('kind');
+  expect(seedBy('9.0.0', '2026-01-01-old004', moved('a'), moved('a'))).toBe('older');
+  expect(seedBy(null, '2026-01-01-old005', moved('a'), moved('a'))).toBe('older');
+  expect(seedBy('9.0.0', '2026-01-01-old006', null)).toBeUndefined();
 });

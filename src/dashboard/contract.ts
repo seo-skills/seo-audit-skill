@@ -133,7 +133,8 @@ export interface RuleSummary extends RuleResult {
   /**
    * Set when the check gave its pages different advice, so `recommendation` in
    * `details` is one page's: `address` when only what it names differs, `kind`
-   * when there is something else to do. Absent for one advice, or none.
+   * when there is something else to do; `older` when the audit is from before
+   * 9.1, whose advice may since have been corrected. Absent for one advice, or none.
    */
   adviceDiffers?: AdviceDiffers;
 }

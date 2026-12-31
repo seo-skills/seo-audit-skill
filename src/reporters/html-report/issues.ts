@@ -7,7 +7,7 @@ import type { RuleSummary } from '../../dashboard/contract.js';
 import { rulePriority } from '../../rules/priority.js';
 import { getCategoryById } from '../../categories/index.js';
 import { imageNames } from '../image-names.js';
-import { adviceSpread, fixForKind, type AdviceDiffers } from '../fix-kinds.js';
+import { adviceSpread, fixForKind, type AdviceDiffers, givesWay } from '../fix-kinds.js';
 import { getFixSuggestion } from '../fix-suggestions.js';
 import { ownAdvice } from '../own-advice.js';
 import { normalizeMessage, type Finding } from '../findings.js';
@@ -175,7 +175,7 @@ export function aggregateIssuesByRule(
     for (const [group, details] of pageDetails) {
       const adviceDiffers = adviceSpread(group.ruleId, details) ?? group.adviceDiffers;
       // `kindFix` is already empty where the pages have findings of several kinds
-      group.advice = (adviceDiffers ? null : ownAdvice({ ruleId: group.ruleId, details: details[0] })) ?? (group.kindFix || getFixSuggestion(group.ruleId));
+      group.advice = (givesWay({ ruleId: group.ruleId, adviceDiffers }) ? null : ownAdvice({ ruleId: group.ruleId, details: details[0] })) ?? (group.kindFix || getFixSuggestion(group.ruleId));
     }
 
     // Passing pages are counted, not listed: their group comes from the

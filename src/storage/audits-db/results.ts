@@ -11,6 +11,7 @@ import type {
   StoredRuleSummary,
 } from '../types.js';
 import { adviceSpread, type AdviceDiffers } from '../../reporters/fix-kinds.js';
+import { adviceText, isOlderThanAdvice } from '../../reporters/own-advice.js';
 import { CONTRAST_RULE, contrastPairsOf, pairsAcrossPages } from '../../shared/contrast-pairs.js';
 import { hashUrl } from '../utils/hash.js';
 import { parseSqliteUtc } from '../sqlite-time.js';
@@ -393,10 +394,12 @@ export const RULE_SUMMARY_SAMPLE_PAGES = PASS_SAMPLES;
  */
 export function getRuleSummaries(db: Database.Database, auditId: number): StoredRuleSummary[] {
   const summaries = hasRuleCounts(db, auditId) ? summariesFromCounts(db, auditId) : summariesFromRows(db, auditId);
-  if (!summaries.some(({ affectedPages }) => affectedPages > 1)) return summaries;
-  const spreads = adviceSpreads(db, auditId);
+  const older = isOlderThanAdvice(db.prepare('SELECT engine_version FROM audits WHERE id = ?').pluck().get(auditId) as string | null | undefined);
+  const many = summaries.some(({ affectedPages }) => affectedPages > 1);
+  if (!many && !older) return summaries;
+  const spreads = many ? adviceSpreads(db, auditId) : new Map<string, AdviceDiffers>();
   return summaries.map((summary) => {
-    const adviceDiffers = spreads.get(summary.ruleId);
+    const adviceDiffers = spreads.get(summary.ruleId) ?? (older && adviceText(summary.details) ? 'older' : undefined);
     return adviceDiffers ? { ...summary, adviceDiffers } : summary;
   });
 }

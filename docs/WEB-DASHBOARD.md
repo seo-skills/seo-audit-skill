@@ -1100,7 +1100,8 @@ both are null with no `change`.
   that was not measured. `adviceDiffers` is there when the rule gave its pages
   different advice, so that `recommendation` in `details` is one page's:
   `address` when only what it names differs, `kind` when there is something else
-  to do.
+  to do. It is `older` for an audit from before 9.1, whose advice may have been
+  corrected since.
 - `ruleMetadata`: `{ "<ruleId>": { name, description, fix } }`.
 - `resume`: only on an interrupted crawl that can go on, `{ pages, command }`:
   how many pages it has, and the `seomator audit` command that continues it.

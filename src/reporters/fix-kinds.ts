@@ -28,8 +28,12 @@ export interface KindedFinding {
   adviceDiffers?: AdviceDiffers | undefined;
 }
 
-/** How the advice of a check differs over its pages: in what it names, or in what there is to do */
-export type AdviceDiffers = 'address' | 'kind';
+/**
+ * Why the advice in a finding's details is not what to do about it: over its
+ * pages the advice differs in what it names, or in what there is to do; or the
+ * audit is `older` than the advice we stand by.
+ */
+export type AdviceDiffers = 'address' | 'kind' | 'older';
 
 type Details = Record<string, unknown>;
 const number = (value: unknown): number => (typeof value === 'number' ? value : 0);
@@ -173,13 +177,16 @@ export function fixForKind({ ruleId, message = '', details, failedPages, warnedP
   return KINDS[ruleId]?.(details, message) ?? null;
 }
 
+/** Whether the advice in the details is not the finding's. What the image checks say was printed before 9.1 as well, and still holds */
+export const givesWay = ({ ruleId, adviceDiffers }: KindedFinding): boolean => adviceDiffers !== undefined && !(adviceDiffers === 'older' && ruleId.startsWith('images-'));
+
 /**
  * What to do about this very finding: the check's own advice, else the text for
  * its kind; null where only the general text fits. A finding over many pages has
  * the check's own advice only when it gave the same on each of them.
  */
 export function fixForFinding(finding: KindedFinding): string | null {
-  return (finding.adviceDiffers ? null : ownAdvice(finding)) ?? fixForKind(finding);
+  return (givesWay(finding) ? null : ownAdvice(finding)) ?? fixForKind(finding);
 }
 
 /** How the advice of one check differs over the pages it was given on; undefined where it is one advice, or there is none */
@@ -202,7 +209,7 @@ export function fixForAudit(results: ReadonlyArray<KindedFinding & { status: str
   const found = results.filter(({ status }) => status === 'fail' || status === 'warn');
   if (found.length === 0) return null;
   const adviceDiffers = adviceSpread(found[0]!.ruleId, found.map(({ details }) => details)) ?? found.find((one) => one.adviceDiffers)?.adviceDiffers;
-  const own = adviceDiffers ? null : ownAdvice(found[0]!);
+  const own = givesWay({ ruleId: found[0]!.ruleId, adviceDiffers }) ? null : ownAdvice(found[0]!);
   if (own) return own;
   const texts = new Set(found.map((one) => fixForKind({ ...one, adviceDiffers })));
   return texts.size === 1 && new Set(found.map(({ status }) => status)).size === 1 ? [...texts][0]! : null;

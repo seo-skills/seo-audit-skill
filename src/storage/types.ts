@@ -481,7 +481,7 @@ export interface StoredRuleSummary {
   samplePages: Array<{ pageUrl: string; status: RuleResultStatus; message: string }>;
   /** The colours behind a contrast finding on all its pages; absent for other rules and in audits stored before they were kept */
   contrastPairs?: SitePair[];
-  /** Set when the check gave its pages different advice, so that in `details` is one page's */
+  /** Set when the advice in `details` is not that of the finding: one page's, or an older version's */
   adviceDiffers?: AdviceDiffers;
   /** From an advisory rule: reported, not counted in the score */
   advisory: boolean;

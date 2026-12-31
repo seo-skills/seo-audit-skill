@@ -118,10 +118,35 @@ describe('a measurement that changed', () => {
   });
 });
 
+describe('the counts of a rule', () => {
+  it('are named in the table, with the part whose HTML is the same beside them and the totals last', async () => {
+    const { out } = await cli();
+    const cells = (id: string) => out.split('\n').find((line) => line.startsWith('│') && line.includes(id))!.split('│').slice(1, -1).map((cell) => cell.trim());
+    expect(cells('Rule ')).toEqual(['Rule', 'Resolved', 'Appeared', 'Same HTML*', 'Unmeasured', 'New/redirects/errors*', 'Gone/not crawled*', 'Before, after*']);
+    expect(cells(WORDS)).toEqual([WORDS, '3', '–', '3 resolved', '–', '–', '–', '5, 2']);
+    expect(cells(STUFFED)).toEqual([STUFFED, '–', '1', '1 appeared', '–', '–', '–', '0, 1']);
+    expect(cells(HEADER)).toEqual([HEADER, '4', '–', '–', '–', '–', '–', '4, 0']);
+    expect(out).toContain('The difference is no number of fixes');
+  });
+
+  it('are said in words before the totals, in JSON and over MCP', async () => {
+    const json = JSON.parse((await cli({ json: true })).out).changes.issues;
+    const { changes } = await call({});
+    for (const issues of [json, changes.issues]) {
+      const rule = issues.find((one: any) => one.ruleId === WORDS);
+      expect(rule.summary).toBe('3 resolved (3 with the same HTML: measured differently, not fixed), 0 appeared, 2 still there. Pages with the issue: 5 before, 2 after.');
+      expect(Object.keys(rule).indexOf('summary')).toBeLessThan(Object.keys(rule).indexOf('before'));
+    }
+    expect((await call({ ruleIds: [HEADER] })).byRule[0].issue.summary).toMatch(/^4 resolved, 0 appeared\./);
+    const { tools } = await mcp.listTools();
+    expect(tools.find(({ name }) => name === 'compare_audits')!.description).toMatch(/their difference is no number of fixes/);
+  });
+});
+
 describe('several rules in one call', () => {
   it('lists each under its own heading, with its own counts and pages', async () => {
     const { out } = await cli({ rule: `${WORDS}, ${HEADER},${WORDS}` });
-    const [words, header] = [out.lastIndexOf(`${WORDS} 5 pages → 2 pages: 0 appeared, 3 resolved, 2 still there`), out.lastIndexOf(`${HEADER} 4 pages → 0 pages`)];
+    const [words, header] = [out.lastIndexOf(`${WORDS} 3 resolved (3 with the same HTML: measured differently, not fixed), 0 appeared, 2 still there. Pages with the issue: 5 before, 2 after.`), out.lastIndexOf(`${HEADER} 4 resolved, 0 appeared. Pages`)];
     expect(words).toBeGreaterThan(-1);
     expect(header).toBeGreaterThan(words);
 

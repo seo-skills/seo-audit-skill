@@ -60,6 +60,7 @@ import {
   type SiteFindingChange,
   type SiteFindingFate,
   type SiteFindingSide,
+  issueSummary,
 } from './crawl-diff-model.js';
 import { addressChanges, namesAddresses, uncheckedBefore, type AddressChanges } from './address-diff.js';
 import { getAuditById } from './audits.js';
@@ -669,8 +670,13 @@ export class CrawlDiff {
     this.rules = rows.map(({ now_ref, n, about_site, ...row }) => {
       const before = row.before ?? 0;
       const after = row.after ?? 0;
-      return {
-        ...(row as unknown as RuleIssueChange),
+      const { ruleId, ruleName, categoryId, ...counts } = row as unknown as RuleIssueChange;
+      const rule: RuleIssueChange = {
+        ruleId,
+        ruleName,
+        categoryId,
+        summary: '',
+        ...counts,
         advisory: row.advisory === 1,
         before,
         after,
@@ -680,6 +686,8 @@ export class CrawlDiff {
         ...(this.measured().rules.has(row.ruleId) && { sameHtml: this.measured().rules.get(row.ruleId)! }),
         ...(about_site && { site: true as const }),
       };
+      rule.summary = issueSummary(rule);
+      return rule;
     });
     return this.rules;
   }

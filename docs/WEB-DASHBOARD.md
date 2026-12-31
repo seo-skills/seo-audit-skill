@@ -1139,7 +1139,8 @@ It leaves `comparable` and the exit codes as they are.
 
 `compare/changes`: `pageFacts` (false when an audit has no page data stored),
 `pages: { before, after, both, changed, kinds }`, `issues` and `site`. Each issue
-is a rule with `before` and `after` (pages affected), `appeared`, `onNewPages`,
+is a rule with `summary` (what became of it in words, each part by its name), `before` and `after`
+(pages affected; the difference is no number of fixes, since pages not measured, gone or not crawled are in it), `appeared`, `onNewPages`,
 `onBrokenPages`, `resolved`, `onGonePages`, `onErrorPages`, `onUnseenPages`, `notMeasuredNow`,
 `newlyMeasured`, `stayed`, `worse` and `lighter`. The checks for broken links,
 images and fragments also have `addresses` when `stayed` is not 0: whether those pages

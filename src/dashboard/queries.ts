@@ -14,6 +14,7 @@ import type { ScoreTrendPoint } from '../storage/audits-db/comparisons.js';
 import { auditStandings, kindTrends, trendKey } from '../storage/audits-db/audit-kinds.js';
 import { categories as categoryDefinitions } from '../categories/index.js';
 import { storedFacts } from './origin.js';
+import { TODAYS_LIST } from '../reporters/interrupted.js';
 import { askedRules } from '../audit/rule-selection.js';
 import { SITE_RULES } from '../audit/site-rules.js';
 import { getRuleById } from '../rules/registry.js';
@@ -132,7 +133,7 @@ function interruptedCrawl(audit: HydratedAudit, stored: Array<{ ruleId: string }
   const recorded = audit.askedRules;
   // A rule that reads its page alone runs on each page as it comes. One without a result did not wait for the end: that version did not have it
   const asked = recorded ?? askedRules(audit.run).filter((id) => ran.has(id) || SITE_RULES.has(id));
-  return { pages: audit.pagesAudited, rulesAsked: recorded ? recorded.length : null, skippedRules: asked.filter((id) => !ran.has(id)).sort() };
+  return { pages: audit.pagesAudited, rulesAsked: recorded ? recorded.length : null, rulesRan: ran.size, ...(!recorded && { skippedRulesNote: TODAYS_LIST }), skippedRules: asked.filter((id) => !ran.has(id)).sort() };
 }
 
 /** How an interrupted crawl can go on, when the pages it fetched are still here */

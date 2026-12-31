@@ -1529,7 +1529,7 @@ Validates Open Graph, Twitter Cards, and social sharing metadata.
 - **Fix:** Add share buttons for Facebook, Twitter/X, LinkedIn. 2+ platforms recommended.
 
 #### social-profiles
-- **What it checks:** Links to accounts in the header, footer, navigation and social blocks, `sameAs` in structured data (the page's own nodes, and whom its `WebSite` names as publisher, wherever that node stands), and other links that are the site's own: `rel="me"`, outside the page's main content, or with the site's name in the account. The accounts in an author's bio are the author's and do not count.
+- **What it checks:** Links to accounts in the header, footer, navigation and social blocks, `sameAs` in structured data (the page's own nodes, and whom its `WebSite` names as publisher, wherever that node stands, with the `contactPoint` of either), and other links that are the site's own: `rel="me"`, outside the page's main content, or with the site's name in the account. The accounts in an author's bio are the author's and do not count. A visitor's own page (basket, sign-in) without any is not measured.
 - **Fix:** Add profile links in header/footer. Include in Organization schema `sameAs`. 3+ profiles recommended.
 
 ---

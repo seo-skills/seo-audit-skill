@@ -5,7 +5,7 @@ import { pageStatus } from '../../site/groups.js';
 import { redirectsTo } from '../../site/redirect-aliases.js';
 import { incomingHreflang } from '../crawl/site-page-utils.js';
 import { isTrackingParam } from '../url/tracking-params.js';
-import { isCountryCode, languageName } from './language-tag.js';
+import { hasNoHreflangCode, isCountryCode, isHreflangCode, isTwoLetterLanguage, languageName, meansLanguage } from './language-tag.js';
 
 /** Bokmål (`nb`) and Nynorsk (`nn`) are both Norwegian (`no`), and not each other */
 const NORWEGIAN = new Set(['nb', 'nn']);
@@ -41,8 +41,8 @@ function codesFromOthers(context: AuditContext): Map<string, string> {
   return codes;
 }
 
-/** `eu` is Basque and `se` is Northern Sami: a code without a region that somebody may have taken for one */
-const readsAsRegion = (code: string): boolean => code === 'eu' || isCountryCode(code);
+/** `eu` is Basque, `uk` Ukrainian and `se` Northern Sami: a code without a region that somebody may have taken for one */
+const readsAsRegion = (code: string): boolean => code === 'eu' || code === 'uk' || isCountryCode(code);
 
 /**
  * Rule: Hreflang Lang Mismatch
@@ -58,7 +58,8 @@ const readsAsRegion = (code: string): boolean => code === 'eu' || isCountryCode(
  * hreflang "en" and vice versa.
  *
  * A page that does not list itself is held to the codes other pages of the
- * crawl give it, and warns when none of them is its language.
+ * crawl give it, and warns when none of them is its language. Codes that name no
+ * language (`cn`, `us`) are left to i18n-hreflang-incoming-invalid.
  */
 export const hreflangLangMismatchRule = defineRule({
   id: 'i18n-hreflang-lang-mismatch',
@@ -80,9 +81,12 @@ export const hreflangLangMismatchRule = defineRule({
       if (!htmlLang) return null;
       const codes = codesFromOthers(context);
       const primary = primaryOf(htmlLang);
-      if (codes.size === 0 || [...codes.keys()].some((code) => sameLanguage(primary, primaryOf(code)))) return null;
-      const [code, source] = [...codes][0]!;
+      if (hasNoHreflangCode(primary) || [...codes.keys()].some((code) => sameLanguage(primary, primaryOf(code)))) return null;
+      const valid = [...codes].filter(([code]) => isHreflangCode(code));
+      if (valid.length === 0 || valid.some(([code]) => meansLanguage(primary, primaryOf(code)))) return null;
+      const [code, source] = valid[0]!;
       const name = languageName(primaryOf(code));
+      const langIsCode = primary.length === 2 && isTwoLetterLanguage(primary);
       return warn(
         'i18n-hreflang-lang-mismatch',
         `Other pages give this page the hreflang “${code}”${name ? ` (“${name}”)` : ''}, but its HTML lang is “${htmlLang}”; first, ${source}`,
@@ -95,7 +99,7 @@ export const hreflangLangMismatchRule = defineRule({
           hasSelfReference: false,
           incomingCodes: [...codes.keys()],
           source,
-          recommendation: `If the page is in “${primary}”, change hreflang="${code}" to a code that starts with "${primary}" on every page that links to it, and add the same entry to the page itself. If it is not, correct its html lang.${
+          recommendation: !langIsCode ? `Correct the html lang: “${htmlLang}” is not written with a two-letter language code (ISO 639-1). If the page is in ${name ?? `“${code}”`}, write lang="${primaryOf(code)}"; the hreflang is then right.` : `If the page is in “${primary}”, change hreflang="${code}" to a code that starts with "${primary}" on every page that links to it, and add the same entry to the page itself. If it is not, correct its html lang.${
             readsAsRegion(code) ? ` hreflang="${code}" names a language${name ? `, ${name}` : ''}, and never a region: for a region, write the language and a country, as in "en-GB", one entry for each country, or "${primary}" alone.` : ''
           }`,
         }

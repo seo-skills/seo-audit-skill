@@ -1,6 +1,7 @@
 /** A page that does not list itself: what other pages call it is held against its lang */
 import { expect, it } from 'vitest';
 import { createTestContext, createTestSite } from '../../testing/test-context.js';
+import { hreflangIncomingInvalidRule } from './hreflang-incoming-invalid.js';
 import { hreflangLangMismatchRule } from './hreflang-lang-mismatch.js';
 
 const HOST = 'https://example.com';
@@ -33,6 +34,42 @@ it.each([
   ['its own entry is right, whatever others say', [page('/p', 'en', { en: '/p' }), us]],
 ])('passes when %s', async (_what, pages) => {
   expect((await run(...pages)).status).toBe('pass');
+});
+
+it.each([
+  ['cn', 'zh-CN'],
+  ['jp', 'ja'],
+  ['cz', 'cs'],
+  ['us', 'en'],
+])('leaves %s, which names no language, to the rule about invalid codes', async (code, lang) => {
+  const { contexts } = await createTestSite([page('/p', lang), page('/us', 'de', { [code]: '/p' })]);
+  const context = contexts.get(`${HOST}/p`)!;
+  expect((await hreflangLangMismatchRule.run(context)).status).toBe('pass');
+  expect((await hreflangIncomingInvalidRule.run(context)).status).toBe('fail');
+});
+
+it('tells of a wrong code beside one that names no language', async () => {
+  const result = await run(page('/p', 'en'), page('/us', 'de', { us: '/p', eu: '/p' }));
+  expect(result).toMatchObject({ status: 'warn', details: { hreflangLang: 'eu' } });
+});
+
+it.each([
+  ['eng', 'en'],
+  ['english', 'en-gb'],
+  ['deutsch', 'de'],
+  ['ger', 'de'],
+  ['yue', 'zh-HK'],
+  // Swiss German has no two-letter code, so no hreflang can name it
+  ['gsw', 'de-CH'],
+])('takes lang="%s" beside hreflang="%s" for no mismatch', async (lang, code) => {
+  expect((await run(page('/p', lang), page('/us', 'fr', { [code]: '/p' }))).status).toBe('pass');
+});
+
+it.each(['deu', 'german', 'cn'])('asks to correct the lang "%s", and not the hreflang', async (lang) => {
+  const result = await run(page('/p', lang), page('/us', 'fr', { en: '/p' }));
+  expect(result.status).toBe('warn');
+  expect(result.details!.recommendation).toContain('Correct the html lang');
+  expect(result.details!.recommendation).not.toContain('change hreflang');
 });
 
 it('says what it always did of a page on its own', async () => {

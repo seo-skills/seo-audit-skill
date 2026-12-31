@@ -56,6 +56,27 @@ export function languageName(code: string): string | undefined {
   }
 }
 
+/** Languages with a code of their own that hreflang can only call `zh` */
+const CHINESE = new Set(['cmn', 'yue']);
+
+/** What a primary subtag calls its language, in lower case: `english` of `en`, `eng` and `english` */
+const tongueOf = (primary: string): string => (CHINESE.has(primary) ? 'chinese' : (languageName(primary) ?? primary).toLowerCase());
+
+/** Whether an `<html lang>` written in another way (`eng`, `english`, `deutsch`) means the language of an ISO 639-1 code */
+export function meansLanguage(written: string, code: string): boolean {
+  return tongueOf(written) === tongueOf(code) || new Intl.DisplayNames([code], { type: 'language' }).of(code)?.toLowerCase() === written;
+}
+
+let namesOfCodes: Set<string> | undefined;
+
+/** Whether a tag names a language that ISO 639-1 has no code for (`gsw`), so no hreflang can match it */
+export function hasNoHreflangCode(primary: string): boolean {
+  if (primary.length !== 3 || languageName(primary) === undefined) return false;
+  const letters = [...'abcdefghijklmnopqrstuvwxyz'];
+  namesOfCodes ??= new Set(letters.flatMap((a) => letters.map((b) => tongueOf(a + b))));
+  return !namesOfCodes.has(tongueOf(primary));
+}
+
 /** A well-formed BCP 47 tag whose two-letter primary language, if it has one, exists */
 export function isLanguageTag(tag: string): boolean {
   if (!LANGUAGE_TAG.test(tag)) return false;

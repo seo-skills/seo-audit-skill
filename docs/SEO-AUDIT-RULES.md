@@ -1048,7 +1048,8 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 - **Nested nodes:** A node inside another (`mainEntity`) is held to its type when it describes its thing. What a page is `about` is held to it only when it has the page's own name: a guide to connecting with an app has no price or rating of that app to give. One with only a name, a URL and an image points at something described elsewhere, and the subject of a review is not checked. JSON-LD that does not parse is `schema-valid`'s finding alone.
 
 #### schema-article
-- **Required (missing fails):** headline. **Recommended (missing warns):** author, datePublished, dateModified, image, the properties Google lists. An `author` given as a plain string instead of a Person or Organization warns.
+- **Required (missing fails):** headline. **Recommended (missing warns):** author, datePublished, dateModified, image, the properties Google lists. An `author` given as a plain string instead of a Person or Organization warns, and so does an author with a `@type` and no `name`; one given by `@id` alone is not judged.
+- **Dates:** `datePublished` and `dateModified` that are not ISO 8601 warn (`06/07/2026`, `2026-6-22T14:36:1Z`). Only the date is judged, so `2026-07-04 15:54:28` passes. The rendered page's dates count when there is one; without it, a page whose inline script may rewrite the dates in its JSON-LD is not judged.
 - **Whose articles:** The page's own. An entry of a list, a translation (`workTranslation`, `translationOfWork`) or a bare `@id` that names an article of another page is not judged, and neither is a section of the article (`hasPart` with an address that has a fragment).
 
 #### schema-article-missing
@@ -1056,7 +1057,8 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 
 #### schema-breadcrumb
 - **What it checks:** Pages two or more levels below the homepage, or below a language's front page such as `/de` or `/gb/en/` when the page's `lang` names that language: `/de/preise` is as close to it as `/pricing` is to `/`.
-- **Fix:** Add BreadcrumbList with at least 2 itemListElement items.
+- **Warn:** In JSON-LD, an item without a `name`, an item other than the last without `item`, and positions that do not start at 1. The items may stand in any order. A list without positions, and an item given by an `@id` this page does not describe, are not judged.
+- **Fix:** Add BreadcrumbList with at least 2 itemListElement items, numbered from 1.
 
 #### schema-faq
 - **What it accepts:** A list in `mainEntity`, or one Question without a list. A Question or an Answer given by `@id` is read where the page's JSON-LD declares it.
@@ -1072,11 +1074,11 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 - **Fix:** Give each Organization a `name` (or `legalName`), and the homepage's a `url` and an absolute `logo` URL.
 
 #### schema-product
-- **What it checks:** A name and one of offers, review and aggregateRating (Google, "Product snippet"); an offer without an image warns, since a merchant listing needs one; an `AggregateOffer` does not, since merchant listings take none. A ProductGroup needs a name, and its variants the rest. A product that is only named (itemReviewed, isRelatedTo, isPartOf) is not judged.
+- **What it checks:** A name and one of offers, review and aggregateRating (Google, "Product snippet"); an offer without an image warns, since a merchant listing needs one; an `AggregateOffer` does not, since merchant listings take none. A ProductGroup needs a name, and its variants the rest. Two or more variants with one `sku` warn, unless a GTIN tells all of them apart; a variant without a sku does not. A product that is only named (itemReviewed, isRelatedTo, isPartOf) is not judged.
 - **Fix:** Include name, image and offers with price and priceCurrency (`lowPrice` and priceCurrency on an AggregateOffer). Missing sku, gtin, brand or reviews are listed in the details and do not warn.
 
 #### schema-review
-- **Warn:** A `ratingValue` outside `worstRating` to `bestRating` (1 to 5 where the markup gives none), or written with a decimal comma. "60%" and "6/10" carry their own scale.
+- **Warn:** A `ratingValue` outside `worstRating` to `bestRating` (1 to 5 where the markup gives none), or written with a decimal comma. "60%" and "6/10" carry their own scale. A `datePublished` that is not ISO 8601, read as in `schema-article`.
 - **Fix:** Include author, and reviewRating with ratingValue. A review that stands alone also needs itemReviewed; one inside the thing it reviews does not.
 
 #### schema-video

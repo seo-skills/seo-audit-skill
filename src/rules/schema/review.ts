@@ -2,7 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
 import { markupItems } from './markup-items.js';
-import { extractJsonLdScripts, extractTypedItems, hasField, type TypedItem } from './utils.js';
+import { dateProblems, extractJsonLdScripts, extractTypedItems, hasField, type MarkupPage, type TypedItem } from './utils.js';
 
 /** The Review objects that are the `review` of another typed item */
 function nestedReviews(items: TypedItem[]): Set<unknown> {
@@ -36,6 +36,16 @@ function ratingProblem(rating: Record<string, unknown>): string | null {
   return `ratingValue ${value} is outside its scale of ${worst} to ${best}${bestRating === undefined && value > best ? ' (add bestRating if the scale is another)' : ''}`;
 }
 
+const isRated = (item: TypedItem) => item.type === 'Review' || item.type === 'AggregateRating';
+
+/** Every item of the syntax that holds the page's ratings: JSON-LD speaks first, as in `findItemsByType` */
+function itemsWithRatings(page: MarkupPage): TypedItem[] {
+  const inJsonLd = extractJsonLdScripts(page.$).flatMap((script) => extractTypedItems(script));
+  return inJsonLd.some(isRated) ? inJsonLd : markupItems(page.$, baseUrlOf(page));
+}
+
+const reviewsIn = (items: TypedItem[]) => items.filter((item) => item.type === 'Review');
+
 /**
  * Rule: Review Schema
  *
@@ -48,12 +58,8 @@ export const structuredDataReviewRule = defineRule({
   category: 'schema',
   weight: 10,
   run: (context: AuditContext) => {
-    const { $ } = context;
-    const inJsonLd = extractJsonLdScripts($).flatMap((script) => extractTypedItems(script));
-    const isRated = (item: TypedItem) => item.type === 'Review' || item.type === 'AggregateRating';
-    // JSON-LD speaks first, as in `findItemsByType`
-    const items = inJsonLd.some(isRated) ? inJsonLd : markupItems($, baseUrlOf(context));
-    const reviews = items.filter((item) => item.type === 'Review');
+    const items = itemsWithRatings(context);
+    const reviews = reviewsIn(items);
     const aggregateRatings = items.filter((item) => item.type === 'AggregateRating');
 
     if (reviews.length === 0 && aggregateRatings.length === 0) {
@@ -104,7 +110,8 @@ export const structuredDataReviewRule = defineRule({
       }
     }
 
-    warnings.push(...scaleProblems);
+    const valueProblems = [...scaleProblems, ...dateProblems(context, ['datePublished'], (page) => reviewsIn(itemsWithRatings(page)))];
+    warnings.push(...valueProblems);
 
     if (issues.length > 0) {
       return fail('schema-review', issues.slice(0, 3).join('; '), {
@@ -116,7 +123,7 @@ export const structuredDataReviewRule = defineRule({
     }
 
     if (warnings.length > 0) {
-      return warn('schema-review', scaleProblems.size > 0 ? [...scaleProblems].slice(0, 3).join('; ') : 'Review schema valid with suggestions', {
+      return warn('schema-review', valueProblems.length > 0 ? valueProblems.slice(0, 3).join('; ') : 'Review schema valid with suggestions', {
         reviewCount: reviews.length,
         aggregateRatingCount: aggregateRatings.length,
         warnings,

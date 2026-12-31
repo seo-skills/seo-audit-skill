@@ -1,7 +1,8 @@
+import type { CheerioAPI } from 'cheerio';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
-import { findItemsByType, getMissingFields, hasField, isReference, type TypedItem } from './utils.js';
+import { dateProblems, findItemsByType, getMissingFields, hasField, isReference, wholeNode, type MarkupPage, type TypedItem } from './utils.js';
 import { every } from '../count.js';
 
 const ARTICLE_TYPES = [
@@ -37,7 +38,7 @@ function isSection(article: TypedItem): boolean {
  * a translation, a section, a bare reference. That article's own page carries its dates
  * and its image.
  */
-function isOfAnotherPage(article: TypedItem, context: AuditContext): boolean {
+function isOfAnotherPage(article: TypedItem, context: MarkupPage): boolean {
   if (isReference(article)) return true;
   if (!article.within) return false;
   // What the page is about, whatever address it gives
@@ -51,12 +52,19 @@ function isOfAnotherPage(article: TypedItem, context: AuditContext): boolean {
   return named !== undefined && named !== pageKey(finalUrlOf(context), base) && named !== pageKey(context.url, base);
 }
 
+/** Whether an author is described and not named. One given by `@id` alone may be described on a page of its own */
+function isNameless($: CheerioAPI, author: unknown): boolean {
+  if (typeof author !== 'object' || author === null || !('@type' in author)) return false;
+  return !hasField(wholeNode($, { type: '', data: author as Record<string, unknown>, fields: [] }), 'name');
+}
+
 /**
  * Rule: Validate Article schema structured data
  *
  * Checks for proper implementation of Article-type schemas including:
  * - Recommended fields: headline, author, datePublished, dateModified, image
- * - Author format: should be Person/Organization object, not plain string
+ * - Author format: should be Person/Organization object with a name, not plain string
+ * - Dates: written as ISO 8601
  */
 export const structuredDataArticleRule = defineRule({
   id: 'schema-article',
@@ -96,6 +104,8 @@ export const structuredDataArticleRule = defineRule({
             `${articleType}: author should be a Person or Organization object, not a plain string`
           );
         }
+        // Google, "Article structured data": author.name is "The name of the author"
+        if ([author].flat().some((one) => isNameless(context.$, one))) warnings.push(`${articleType}: author has no name (add "name" to it)`);
       }
 
       // Check recommended fields
@@ -106,6 +116,9 @@ export const structuredDataArticleRule = defineRule({
         );
       }
     }
+
+    const ownArticles = (page: MarkupPage) => findItemsByType(page, ARTICLE_TYPES).filter((article) => !isOfAnotherPage(article, page));
+    warnings.push(...dateProblems(context, ['datePublished', 'dateModified'], ownArticles));
 
     if (warnings.length > 0) {
       return warn(

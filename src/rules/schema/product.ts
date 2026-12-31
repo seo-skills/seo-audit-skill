@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { findItemsByType, getMissingFields, hasField, isReference, type TypedItem } from './utils.js';
+import type { CheerioAPI } from 'cheerio';
+import { findItemsByType, getMissingFields, hasField, isFilled, isReference, resolveNode, type TypedItem } from './utils.js';
 import { counted } from '../count.js';
 
 const PRODUCT_TYPES = ['Product', 'ProductGroup'];
@@ -35,6 +36,33 @@ function given(product: TypedItem, field: string): boolean {
   return product.within?.key === 'hasVariant' && hasField({ ...product, data: product.within.data }, field);
 }
 
+const GTINS = ['gtin', 'gtin8', 'gtin12', 'gtin13', 'gtin14'];
+
+/**
+ * The sku that several variants of a group carry, when no GTIN tells them apart.
+ * Google, "Product variant structured data": "Each variant must have a unique ID
+ * in its corresponding structured data markup". A variant written twice is one.
+ */
+function sharedSku($: CheerioAPI, group: TypedItem): string | undefined {
+  const variants: Record<string, unknown>[] = [];
+  const seen = new Set<string>();
+  for (const value of [group.data.hasVariant].flat()) {
+    const variant = resolveNode($, value);
+    if (!variant) continue;
+    const { name, size, color, '@id': id } = variant;
+    // Some shops name the size in the name alone ("Shoe - Brown / 39")
+    const keys = [
+      ...(isFilled(id) ? [`@id ${String(id)}`] : []),
+      [name, size, color].some(isFilled) ? JSON.stringify([name, size, color]) : JSON.stringify(variant),
+    ];
+    if (!keys.some((key) => seen.has(key))) variants.push(variant);
+    for (const key of keys) seen.add(key);
+  }
+  const given = (field: string) => variants.filter((variant) => isFilled(variant[field])).map((variant) => String(variant[field]).trim());
+  if (GTINS.some((field) => new Set(given(field)).size === variants.length)) return undefined;
+  return given('sku').find((sku, i, all) => all.indexOf(sku) !== i);
+}
+
 /**
  * Rule: Product Schema
  *
@@ -43,7 +71,7 @@ function given(product: TypedItem, field: string): boolean {
  * and aggregateRating. "Merchant listing": offers and an image as well, so an
  * offer without an image is a warning; an AggregateOffer is for a product
  * snippet only, which needs no image. "Product variants": a ProductGroup
- * needs a name; its variants carry the rest.
+ * needs a name; its variants carry the rest, each with an ID of its own.
  */
 export const structuredDataProductRule = defineRule({
   id: 'schema-product',
@@ -76,6 +104,9 @@ export const structuredDataProductRule = defineRule({
       if (hasField(product, 'offers') && ![product.data.offers].flat().every(isAggregateOffer) && !given(product, 'image')) {
         warnings.push('no image, which a merchant listing needs');
       }
+
+      const sku = product.type === 'ProductGroup' ? sharedSku(context.$, product) : undefined;
+      if (sku !== undefined) warnings.push(`variants share one sku (“${sku}”), give each its own sku or gtin`);
 
       // Validate offers
       if (hasField(product, 'offers')) {

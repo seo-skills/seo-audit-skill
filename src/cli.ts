@@ -32,6 +32,7 @@ import {
   runDiff,
   runPages,
   runLinks,
+  runSchema,
   runFolders,
   runDuplicates,
   runSelfDoctor,
@@ -343,6 +344,19 @@ program
   .option('-o, --output <path>', 'Write to a file')
   .option('--list-fields', 'Show every column, filter and view', false)
   .action(runPages);
+
+// Structured data of one page
+program
+  .command('schema <url>')
+  .description("Show a page's structured data as a tree, with what schema.org or Google's rich result documentation finds wrong in it (from a stored audit)")
+  .option('--audit <id>', "Audit to read, or a site for its latest one (default: the latest of the URL's own site)")
+  .option('--rendered', 'Read the page as the browser rendered it, on an audit made with --render', false)
+  .option('--issues', 'Only the issues, without the tree', false)
+  .option('--source <name>', 'Only the issues of one of them: schema.org, google', (v) => parseEnum(v, 'source', ['schema.org', 'google'] as const))
+  .option('--format <format>', 'Output format: table, json, csv (one row per issue)', (v) => parseEnum(v, 'format', ['table', 'json', 'csv'] as const), 'table')
+  .option('--delimiter <name>', 'CSV delimiter: comma, semicolon (Excel with a decimal comma, as in Turkish), tab', (v) => parseEnum(v, 'delimiter', ['comma', 'semicolon', 'tab'] as const), 'comma')
+  .option('-o, --output <path>', 'Write to a file')
+  .action(runSchema);
 
 // Link lists
 program

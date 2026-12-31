@@ -24,6 +24,7 @@ const words = (text: string | undefined): string[] => (text ? text.split(' ') : 
 
 export class Vocabulary {
   readonly version: string;
+  readonly released: string;
   readonly license: string;
   private readonly parents = new Map<string, string[]>();
   private readonly properties = new Map<string, SchemaProperty>();
@@ -37,6 +38,7 @@ export class Vocabulary {
 
   constructor(data: typeof SCHEMA_ORG) {
     this.version = data.version;
+    this.released = data.released;
     this.license = data.license;
     for (const [name, parents] of linesOf(data.types)) {
       this.parents.set(name, words(parents));

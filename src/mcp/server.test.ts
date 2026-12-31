@@ -116,6 +116,7 @@ describe('seomator-audit MCP server', () => {
       'get_issue_history',
       'get_issues_by_folder',
       'get_links',
+      'get_structured_data',
       'list_audits',
       'list_rules',
     ]);
@@ -662,6 +663,8 @@ describe('seomator-audit MCP server', () => {
     expect((await call(client, 'get_issue_history', { id: auditId })).json).toMatchObject({ audits: [{ auditId, since: null }], rules: [{ ruleId: 'core-title-unique', warn: [3], checked: [3] }] });
     expect((await call(client, 'get_duplicate_groups', { id: auditId, kind: 'title' })).json).toMatchObject({ auditId, kinds: expect.any(Array) });
 
+    expect((await call(client, 'get_structured_data', { id: auditId, url: pages[0] })).json).toMatchObject({ stored: false, message: expect.any(String), issues: [] });
+    expect((await call(client, 'get_structured_data', { id: '2020-01-01-aaaaaa', url: pages[0] })).json).toMatchObject({ code: 'audit-not-found' });
     expect((await call(client, 'get_issues_by_folder', { id: auditId, folder: '/shop' })).json).toMatchObject({ code: 'usage' });
     expect((await call(client, 'get_duplicate_groups', { id: '2020-01-01-aaaaaa' })).json).toMatchObject({ code: 'audit-not-found' });
   });

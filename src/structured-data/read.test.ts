@@ -1,7 +1,7 @@
 import { load } from 'cheerio';
 import { describe, expect, it } from 'vitest';
 import { schemaTypes, type SchemaEntry, type SchemaItem } from './model.js';
-import { readStructuredData } from './read.js';
+import { readStructuredData, schemaTypesOf } from './read.js';
 
 const PAGE = 'https://example.com/shop/mug';
 const jsonLd = (data: unknown): string => `<script type="application/ld+json">${typeof data === 'string' ? data : JSON.stringify(data)}</script>`;
@@ -83,4 +83,16 @@ describe('microdata and RDFa', () => {
     const html = '<div id="a" itemprop="about" itemscope itemtype="https://schema.org/Thing" itemref="a"><b itemprop="name">Loop</b></div>';
     expect(() => read(html)).not.toThrow();
   });
+});
+
+it('shows an RDFa property of another vocabulary, unchecked', () => {
+  const [item] = items('<div vocab="https://schema.org/" typeof="Person"><b property="name">Ada</b><i property="foaf:nick">ada</i></div>');
+  expect(item!.fields.map(({ written, term }) => [written, term])).toEqual([['name', 'name'], ['foaf:nick', null]]);
+});
+
+it('names the types of a page once each, the ones inside others too', () => {
+  const offer = { '@type': 'Offer', price: 1 };
+  const html = jsonLd({ '@context': 'https://schema.org', '@graph': [{ '@type': 'Product', offers: [offer, offer] }, { '@type': 'Product' }] });
+  expect(schemaTypesOf(load(html), PAGE)).toBe('Product, Offer');
+  expect(schemaTypesOf(load('<p>Text</p>'), PAGE)).toBe('');
 });

@@ -3,13 +3,14 @@
  * from the HTML the audit kept. The dashboard and the desktop app both ask
  * here, so nothing of a page is parsed in a window.
  */
-import * as cheerio from 'cheerio';
+import type { CheerioAPI } from 'cheerio';
 import { documentBaseUrl, extractImages } from '../crawler/fetcher.js';
 import { missingHtml, readStoredPage, spellings, type PageDocument } from '../diff/stored.js';
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import type { HtmlRemovalReason } from '../storage/html-store.js';
 import { getPageByUrl } from '../storage/audits-db/pages.js';
 import { parseHtml } from '../pages/parse-html.js';
+import { readStructuredData } from '../structured-data/read.js';
 
 export interface PageImage {
   /** Resolved as a browser does */
@@ -75,8 +76,9 @@ export function getPageContents(db: AuditsDatabase, auditId: string, url: string
   const page = spellings(url).map((form) => getPageByUrl(db.getDb(), audit.id, form)).find(Boolean);
   const $ = parseHtml(stored.html);
   // The list the checks and the crawl's image count are made from
-  const images = extractImages($, documentBaseUrl($, page?.finalUrl ?? stored.url));
-  const items = structuredItems($);
+  const baseUrl = documentBaseUrl($, page?.finalUrl ?? stored.url);
+  const images = extractImages($, baseUrl);
+  const items = structuredItems($, baseUrl);
   return {
     url: stored.url,
     document,
@@ -100,52 +102,18 @@ export function getPageContents(db: AuditsDatabase, auditId: string, url: string
 
 /** `https://schema.org/Product` as people say it */
 const shortType = (type: string): string => type.replace(/^https?:\/\/(?:www\.)?schema\.org\//i, '').replace(/^schema:/i, '');
-const words = (text: string | undefined): string[] => (text ?? '').split(/\s+/).filter(Boolean);
 
-function structuredItems($: cheerio.CheerioAPI): StructuredItem[] {
-  const items: StructuredItem[] = [];
-  $('script[type="application/ld+json"]').each((_, element) => {
-    const text = ($(element).html() ?? '').trim();
-    if (!text) return;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch (error) {
-      items.push({ format: 'json-ld', types: [], fields: [], source: text.slice(0, MAX_SOURCE), error: error instanceof Error ? error.message : 'It is not valid JSON.' });
-      return;
-    }
-    for (const node of nodesOf(parsed)) {
-      const type = node['@type'];
-      items.push({
-        format: 'json-ld',
-        types: (Array.isArray(type) ? type : [type]).filter((one): one is string => typeof one === 'string').map(shortType),
-        fields: Object.keys(node).filter((key) => !key.startsWith('@')),
-        source: JSON.stringify(node, null, 2).slice(0, MAX_SOURCE),
-        error: null,
-      });
-    }
-  });
-  const marked = (format: 'microdata' | 'rdfa', scope: string, property: string, typeOf: string) =>
-    $(`[${scope}]:not([${property}])`).each((_, element) => {
-      const $el = $(element);
-      const fields = $el
-        .find(`[${property}]`)
-        .filter((_, field) => $(field).parent().closest(`[${scope}]`).is($el))
-        .map((_, field) => words($(field).attr(property)))
-        .get();
-      items.push({ format, types: words($el.attr(typeOf)).map(shortType), fields: [...new Set(fields)], source: null, error: null });
-    });
-  marked('microdata', 'itemscope', 'itemprop', 'itemtype');
-  marked('rdfa', 'typeof', 'property', 'typeof');
-  return items;
-}
-
-/** The nodes of a JSON-LD document: of a list, and of a `@graph`, each its own */
-function nodesOf(data: unknown): Array<Record<string, unknown>> {
-  if (Array.isArray(data)) return data.flatMap(nodesOf);
-  if (typeof data !== 'object' || data === null) return [];
-  const node = data as Record<string, unknown>;
-  if (!Array.isArray(node['@graph'])) return [node];
-  const { '@graph': graph, '@context': _, ...rest } = node;
-  return [...(rest['@type'] ? [rest] : []), ...nodesOf(graph)];
+/** The top level of the tree that `page-schema.ts` gives in full, so that both count the same items */
+function structuredItems($: CheerioAPI, baseUrl: string): StructuredItem[] {
+  return readStructuredData($, baseUrl).map((entry) =>
+    entry.kind === 'unread'
+      ? { format: 'json-ld', types: [], fields: [], source: entry.source.slice(0, MAX_SOURCE), error: entry.error }
+      : {
+          format: entry.item.format,
+          types: entry.item.types.map(({ written }) => shortType(written)),
+          fields: entry.item.fields.map(({ written }) => written),
+          source: entry.source?.slice(0, MAX_SOURCE) ?? null,
+          error: null,
+        }
+  );
 }

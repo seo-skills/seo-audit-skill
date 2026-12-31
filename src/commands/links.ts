@@ -50,7 +50,7 @@ function withPart(url: string, part: 'protocol' | 'host', value: string): string
 const otherScheme = (url: string): string => withPart(url, 'protocol', url.startsWith('https:') ? 'http:' : 'https:');
 
 /** The URL as typed. Without a scheme it may be either: the audited site's own first, else https. */
-function typedUrls(target: string, audit: HydratedAudit | null): string[] {
+export function typedUrls(target: string, audit: HydratedAudit | null): string[] {
   if (target.includes('://')) return [target];
   const urls = [`https://${target}`, `http://${target}`];
   return audit?.startUrl.startsWith('http:') ? urls.reverse() : urls;
@@ -61,7 +61,7 @@ function typedUrls(target: string, audit: HydratedAudit | null): string[] {
  * scheme, or on the site's port when it was typed without one. A site is
  * found by a name that needs neither, and so is a page of it.
  */
-function nearUrls(target: string, audit: HydratedAudit): string[] {
+export function nearUrls(target: string, audit: HydratedAudit): string[] {
   const either = typedUrls(target, audit).flatMap((url) => [url, otherScheme(url)]);
   const portless = either.filter((url) => URL.canParse(url) && new URL(url).port === '' && audit.domain.startsWith(`${new URL(url).hostname}:`));
   return [...either, ...portless.map((url) => withPart(url, 'host', audit.domain))];

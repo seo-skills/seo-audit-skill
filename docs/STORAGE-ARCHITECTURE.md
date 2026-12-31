@@ -163,6 +163,7 @@ One row per URL a run requested, in crawl order. `id` is the page's identity wit
 | `status_code`, `first_status` | INTEGER | Status of the last response, and of the first: a 301 where the last is the 200 it led to. NULL when there was none. |
 | `redirects`, `redirect_target`, `final_url` | INTEGER, TEXT, TEXT | Redirects followed; where the first one pointed (NULL without any); and where they ended, which is the URL itself without any. |
 | `error` | TEXT | Why there is no page, when there is none. |
+| `schema_types` | TEXT | The schema.org types in the page's structured data, nested ones too: `Product, Offer`. Empty: the page has none. NULL: stored before the column, or not read. |
 | `content_type`, `lang`, `page_kind` | TEXT | From the response header, the `<html lang>`, and the page's schema and markup. |
 | `depth` | INTEGER | Clicks from the start page along followed links; a redirect is no click. NULL when none lead there. |
 | `indexability`, `indexability_reason` | TEXT | `indexable`, `noindex`, `blocked` (robots.txt), `canonicalised`, `redirect`, `error` or `not-a-page`, and why in words. |
@@ -432,6 +433,7 @@ There is no version table. Opening the database runs `CREATE TABLE IF NOT EXISTS
 | `audits.links_state`, `audits.link_counts` | TEXT, INTEGER |
 | `audit_pages.redirect_target`, `audit_pages.in_sitemap` | TEXT, INTEGER |
 | `audit_pages.render_state`, the six vitals, `audit_pages.dom_nodes` | TEXT, REAL, INTEGER |
+| `audit_pages.schema_types` | TEXT |
 
 8.0 also creates two tables, each deleted with its audit through `ON DELETE CASCADE`: `audit_link_scores` (`audit_id`, `url` TEXT, `score` REAL), one row per crawled page with its internal Link Score, and `audit_custom_values` (`audit_id`, `extraction` TEXT, `url` TEXT, `position` INTEGER, `value` TEXT), one row per value a `[[custom.extract]]` pulled, in page order.
 

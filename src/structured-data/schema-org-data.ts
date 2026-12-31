@@ -12,6 +12,8 @@ export const SCHEMA_ORG = {
   released: '2026-09-15',
   source: 'https://github.com/schemaorg/schemaorg/blob/v30.1/data/releases/30.1/schemaorg-all-https.jsonld',
   license: 'CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3.0/',
+  // Said again as data: a build drops the comment above
+  notice: 'Schema.org vocabulary, by the sponsors and contributors of Schema.org. Changed: only the names of the terms and their relations are kept, in another format. This data stays under its own license.',
   /** `Type:Parent Parent`, a line each */
   types: `3DModel:MediaObject
 AMRadioChannel:RadioChannel

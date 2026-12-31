@@ -55,6 +55,7 @@ export type {
 } from '../../src/storage/audits-db/crawl-diff-model.js';
 
 export type { PageContentsDto, PageImage, StructuredItem } from '../../src/dashboard/page-contents.js';
+export type { PageSchemaDto } from '../../src/dashboard/page-schema.js';
 export type { AuditPagesDto, PageDetailDto, PageHistoryRow, PageNumber, PagePlaceDto, PagesOverviewDto } from '../../src/dashboard/pages.js';
 export type { PageQuery, PageRow, PageValue } from '../../src/storage/audits-db/page-explorer-model.js';
 export type { AuditLinksDto, BrokenLinksDto } from '../../src/dashboard/links.js';
@@ -220,6 +221,7 @@ export const IPC_CHANNELS = {
   DB_PAGE_PLACE: 'db:page-place',
   /** The images and structured data in a page's stored HTML */
   DB_PAGE_CONTENTS: 'db:page-contents',
+  DB_PAGE_SCHEMA: 'db:page-schema',
   /** A page's links as CSV, through a save dialog */
   DB_EXPORT_LINKS: 'db:export-links',
   DB_EXPORT_PAGES: 'db:export-pages',

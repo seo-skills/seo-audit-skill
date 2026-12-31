@@ -106,6 +106,8 @@ export const typeName = (item: Pick<SchemaItem, 'types'>): string => item.types.
 export interface IssueCounts {
   'schema.org': number;
   google: number;
+  /** Scripts that are not JSON, which neither of the two can read */
+  unread: number;
 }
 
 /** The issues of one item's own rows, not of the items in it */
@@ -121,11 +123,51 @@ export function* itemsIn(item: SchemaItem): Generator<SchemaItem> {
   for (const field of item.fields) for (const value of field.values) if (value.kind === 'item') yield* itemsIn(value.item);
 }
 
-/** What is wrong in some items and in everything inside them, one for each issue shown. Notes are not counted. */
-export function countIssues(items: Iterable<SchemaItem>): IssueCounts {
-  const total: IssueCounts = { 'schema.org': 0, google: 0 };
-  for (const top of items) {
-    for (const item of itemsIn(top)) for (const issue of issuesOf(item)) if (issue.level !== 'note') total[issue.source]++;
+/** What is wrong on a page, one for each issue shown. Notes are not counted. */
+export function countIssues(entries: Iterable<SchemaEntry>): IssueCounts {
+  const total: IssueCounts = { 'schema.org': 0, google: 0, unread: 0 };
+  for (const entry of entries) {
+    if (entry.kind === 'unread') total.unread++;
+    else for (const item of itemsIn(entry.item)) for (const issue of issuesOf(item)) if (issue.level !== 'note') total[issue.source]++;
   }
   return total;
+}
+
+/** One issue with its place, for a flat list */
+export interface IssueRow {
+  /** From the top of the page's data: `Product > offers > Offer` */
+  place: string;
+  format: SchemaFormat;
+  type: string;
+  /** Empty when it is about the item as a whole */
+  field: string;
+  level: IssueLevel;
+  /** Null for a script that is not JSON */
+  source: IssueSource | null;
+  message: string;
+  result: string | null;
+  documentation: string | null;
+}
+
+/** Every issue of a page in the order of its data, notes too */
+export function issueRows(entries: Iterable<SchemaEntry>): IssueRow[] {
+  const rows: IssueRow[] = [];
+  const visit = (item: SchemaItem, above: string): void => {
+    const type = typeName(item) || '(no type)';
+    const place = above + type;
+    const add = (field: string, issue: SchemaIssue): void => {
+      rows.push({ place, format: item.format, type, field, level: issue.level, source: issue.source, message: issue.message, result: issue.feature ?? null, documentation: issue.url });
+    };
+    for (const issue of item.issues) add('', issue);
+    for (const { names, issue } of item.missing) add(names.join(' or '), issue);
+    for (const field of item.fields) {
+      for (const issue of field.issues) add(field.written, issue);
+      for (const value of field.values) if (value.kind === 'item') visit(value.item, `${place} > ${field.written} > `);
+    }
+  };
+  for (const entry of entries) {
+    if (entry.kind === 'item') visit(entry.item, '');
+    else rows.push({ place: 'script', format: 'json-ld', type: '', field: '', level: 'error', source: null, message: `Not valid JSON: ${entry.error}`, result: null, documentation: null });
+  }
+  return rows;
 }

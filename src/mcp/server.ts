@@ -43,6 +43,8 @@ import { collectFindings } from '../reporters/findings.js';
 import { renderLlmReport } from '../reporters/llm-reporter.js';
 import { getAuditsDatabase, getGlobalDir, resumeCommand } from '../storage/index.js';
 import { compareStored } from '../dashboard/comparison.js';
+import { getPageSchema } from '../dashboard/page-schema.js';
+import { issueRows } from '../structured-data/model.js';
 import { getAuditDetail, listAudits } from '../dashboard/queries.js';
 import { listAuditLinks, listBrokenLinks } from '../dashboard/links.js';
 import { LINK_CHECKS, LINK_RELS, LINK_SCOPES, LINK_TYPES } from '../storage/audits-db/links-model.js';
@@ -908,6 +910,41 @@ export function createMcpServer(options: McpServerOptions): McpServer {
           memberOffset: memberOffset ?? 0,
         })
       )
+  );
+
+  server.registerTool(
+    'get_structured_data',
+    {
+      title: 'Structured data of a page',
+      description:
+        "What a page's JSON-LD, microdata and RDFa hold, and every issue with it by schema.org and by Google's rich result documentation, from the HTML a stored audit kept. " +
+        'level note is no mistake and is not counted. stored false means the HTML is not there. ' +
+        UNTRUSTED,
+      inputSchema: input({
+        id: z.string(),
+        url: z.string(),
+        rendered: z.boolean().optional().describe('Read the page as the browser rendered it'),
+        limit: z.number().int().min(1).max(500).optional().describe('Most issues (default 100)'),
+        offset: z.number().int().min(0).optional(),
+      }),
+    },
+    async ({ id, url, rendered, limit, offset }) => {
+      const page = await getPageSchema(getAuditsDatabase(), id, url, rendered ? 'rendered' : 'source').catch((error: unknown) => error);
+      return readStored(id, () => {
+        if (page instanceof Error) throw page;
+        const read = page as Awaited<ReturnType<typeof getPageSchema>>;
+        if (!read) return null;
+        const { entries, ...rest } = read;
+        const rows = issueRows(entries);
+        const from = offset ?? 0;
+        return {
+          ...rest,
+          items: entries.slice(0, 100).map((entry) => (entry.kind === 'item' ? { format: entry.item.format, types: entry.item.types.map(({ written }) => written), fields: entry.item.fields.map(({ written }) => written) } : { format: 'json-ld', error: entry.error })),
+          issueTotal: rows.length,
+          issues: rows.slice(from, from + (limit ?? 100)),
+        };
+      });
+    }
   );
 
   server.registerTool(

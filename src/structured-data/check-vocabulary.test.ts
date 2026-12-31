@@ -46,7 +46,7 @@ describe('names', () => {
 
   it('notes a replaced term and does not count it', () => {
     const [item] = found({ '@type': 'Person', name: 'Ada', colleagues: 'Bo' });
-    expect(countIssues([item!])).toEqual({ 'schema.org': 0, google: 0 });
+    expect(countIssues([{ kind: 'item', item: item!, source: null }])).toEqual({ 'schema.org': 0, google: 0, unread: 0 });
     expect(said({ '@type': 'Person', name: 'Ada', colleagues: 'Bo' })).toEqual(['Person: note: schema.org has replaced this property with colleague']);
   });
 });
@@ -89,6 +89,6 @@ describe('values', () => {
   it('is one row for a property, however many of its values are wrong', () => {
     const [item] = found({ '@type': 'Event', startDate: ['soon', 'later', '2026-01-01'] });
     expect(issuesOf(item!)).toMatchObject([{ code: 'wrong-value', times: 2 }]);
-    expect(countIssues([item!])['schema.org']).toBe(1);
+    expect(countIssues([{ kind: 'item', item: item!, source: null }])['schema.org']).toBe(1);
   });
 });

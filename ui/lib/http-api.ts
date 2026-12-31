@@ -42,6 +42,7 @@ import type {
   PageContentsDto,
   PageDetailDto,
   PageHtmlDto,
+  PageSchemaDto,
   PagePlaceDto,
   PageQuery,
   PagesOverviewDto,
@@ -255,6 +256,9 @@ export const httpApi = {
 
   getPageContents: (auditId: string, url: string, document?: DbPageHtmlArgs['document']) =>
     orNull(request<PageContentsDto>(`${auditPath(auditId)}/page/contents${queryString({ url, document })}`)),
+
+  getPageSchema: (auditId: string, url: string, document?: DbPageHtmlArgs['document']) =>
+    orNull(request<PageSchemaDto>(`${auditPath(auditId)}/page/structured-data${queryString({ url, document })}`)),
 
   exportLinks: async (auditId: string, url: string, { self, viaRedirects, repeated, limit: _, offset: __, ...query }: LinkQuery, delimiter: CsvDelimiterName): Promise<void> => {
     window.location.href = `${auditPath(auditId)}/links.csv${queryString({ url, ...query, self: self ? 1 : undefined, viaRedirects: viaRedirects ? 1 : undefined, repeated: repeated ? 1 : undefined, delimiter })}`;

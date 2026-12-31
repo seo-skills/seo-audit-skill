@@ -8,11 +8,13 @@
  */
 import type { CheerioAPI } from 'cheerio';
 import { pageMarkup, type PageMarkup } from '../rules/schema/markup-items.js';
-import type { SchemaEntry, SchemaField, SchemaFormat, SchemaIssue, SchemaItem, SchemaTerm, SchemaValue } from './model.js';
+import { itemsIn, schemaTypes, type SchemaEntry, type SchemaField, type SchemaFormat, type SchemaIssue, type SchemaItem, type SchemaTerm, type SchemaValue } from './model.js';
 
 /** Items read from one page: a listing marks up a few hundred, and a page made to be slow has millions */
-const MAX_ITEMS = 5000;
+export const MAX_ITEMS = 5000;
 const MAX_DEPTH = 40;
+/** Types named for one page */
+const MAX_TYPES = 40;
 
 /** `Product` of `https://schema.org/Product`; the sections of schema.org have hosts of their own (`pending.schema.org`) */
 export function schemaOrgName(address: string): string | null {
@@ -202,9 +204,8 @@ export function readStructuredData($: CheerioAPI, baseUrl: string): SchemaEntry[
     const ours = types.some(({ term }) => term);
     const item = newItem(one.syntax, types, one.id, ours);
     holding.add(one.data);
-    for (const [name, value] of Object.entries(one.data)) {
-      if (name.startsWith('@')) continue;
-      const field = fieldOf(name, /^https?:/i.test(name) ? schemaOrgName(name) : ours && !name.includes(':') ? name : null);
+    const add = (name: string, term: string | null, value: unknown): void => {
+      const field = fieldOf(name, term);
       for (const part of [value].flat()) {
         const inner = markup.byData.get(part);
         if (!inner) field.values.push({ kind: 'text', text: String(part) });
@@ -212,7 +213,11 @@ export function readStructuredData($: CheerioAPI, baseUrl: string): SchemaEntry[
         else if (!holding.has(part) && left > 0 && holding.size < MAX_DEPTH) field.values.push({ kind: 'item', item: markupItem(inner) });
       }
       item.fields.push(field);
+    };
+    for (const [name, value] of Object.entries(one.data)) {
+      if (!name.startsWith('@')) add(name, /^https?:/i.test(name) ? schemaOrgName(name) : ours && !name.includes(':') ? name : null, value);
     }
+    for (const [name, value] of Object.entries(one.others.data)) add(name, null, value);
     holding.delete(one.data);
     // The markup reader finds texts last; a reader wants an item's name before what it holds
     const holdsItem = (field: SchemaField): number => Number(field.values.some(({ kind }) => kind === 'item'));
@@ -221,4 +226,13 @@ export function readStructuredData($: CheerioAPI, baseUrl: string): SchemaEntry[
   };
   for (const one of markup.top) if (left > 0) entries.push({ kind: 'item', item: markupItem(one), source: null });
   return entries;
+}
+
+/** The schema.org types of a page's data, nested ones too, in the order they come: `Product, Offer` */
+export function schemaTypesOf($: CheerioAPI, baseUrl: string): string {
+  const types = new Set<string>();
+  for (const entry of readStructuredData($, baseUrl)) {
+    if (entry.kind === 'item') for (const item of itemsIn(entry.item)) for (const type of schemaTypes(item)) if (type.length < 60) types.add(type);
+  }
+  return [...types].slice(0, MAX_TYPES).join(', ');
 }

@@ -19,6 +19,7 @@ import { fileSize } from './html-answer.js';
 import { isBotProtection } from '../pages/bot-protection.js';
 import type { PageRenderResult, CrawledPage } from './crawl-types.js';
 import { parseHtml } from '../pages/parse-html.js';
+import { schemaTypesOf } from '../structured-data/read.js';
 
 /**
  * Put a render's results on a page's context: the rendered DOM, diagnostics,
@@ -210,6 +211,7 @@ export function buildSitePageInfo(
     page.url
   );
   if (schemaNodes.length > 0) info.schemaNodes = schemaNodes;
+  info.schemaTypes = schemaTypesOf($, baseUrlOf(page.context));
 
   return info;
 }

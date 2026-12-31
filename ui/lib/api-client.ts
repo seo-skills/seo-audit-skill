@@ -8,7 +8,7 @@
 
 import { getAPI as getElectronAPI } from './ipc-client.js';
 import { httpApi, httpRuns, subscribeToRun } from './http-api.js';
-import type { AppInfoIpc, ProjectSettingsDto, UpdateStatusDto, AuditHtmlDto, AuditLinksDto, AuditPagesDto, BrokenLinksDto, CsvDelimiterName, PageContentsDto, PageDetailDto, PagePlaceDto, PageQuery, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditStartResult, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, LinkQuery, LinkTargetQuery, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, ReportFormat, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions, AuditDuplicatesDto, AuditFoldersDto, DbRuleHistoryArgs, DuplicateQuery, FolderQuery, HistoryExportQuery, RuleHistoryDto, ComparisonCsvKind } from '../../electron/shared/ipc-types.js';
+import type { AppInfoIpc, ProjectSettingsDto, UpdateStatusDto, AuditHtmlDto, AuditLinksDto, AuditPagesDto, BrokenLinksDto, CsvDelimiterName, PageContentsDto, PageDetailDto, PagePlaceDto, PageQuery, PageSchemaDto, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditStartResult, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, LinkQuery, LinkTargetQuery, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, ReportFormat, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions, AuditDuplicatesDto, AuditFoldersDto, DbRuleHistoryArgs, DuplicateQuery, FolderQuery, HistoryExportQuery, RuleHistoryDto, ComparisonCsvKind } from '../../electron/shared/ipc-types.js';
 
 
 export type Host = 'electron' | 'web';
@@ -48,6 +48,8 @@ export interface DashboardReads {
   getPagePlace(auditId: string, url: string, query?: PageQuery): Promise<PagePlaceDto | null>;
   /** The images and structured data in a page's stored HTML; `stored: false` says why there is none to read */
   getPageContents(auditId: string, url: string, document?: DbPageHtmlArgs['document']): Promise<PageContentsDto | null>;
+  /** A page's structured data as a tree, its issues on the fields they are about */
+  getPageSchema(auditId: string, url: string, document?: DbPageHtmlArgs['document']): Promise<PageSchemaDto | null>;
   /** Save the links of a page that match as CSV */
   exportLinks(auditId: string, url: string, query: LinkQuery, delimiter: CsvDelimiterName): Promise<void>;
   /** Save every matching page as CSV: a download in the browser, a save dialog in the desktop app */
@@ -170,6 +172,7 @@ export function getReads(): DashboardReads {
     getPageDetail: (auditId, url) => electron.getPageDetail(auditId, url),
     getPagePlace: (auditId, url, query) => electron.getPagePlace(auditId, url, query),
     getPageContents: (auditId, url, document) => electron.getPageContents(auditId, url, document),
+    getPageSchema: (auditId, url, document) => electron.getPageSchema(auditId, url, document),
     exportLinks: async (auditId, url, query, delimiter) => {
       await electron.exportLinks(auditId, url, query, delimiter);
     },

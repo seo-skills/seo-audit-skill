@@ -141,6 +141,8 @@ const NOW = store(db, {
 const LATER = store(db, { site: S, day: 18, pages: [[S], [HUB, { ...hubNow, title: 'Hub, later' }]], rules: outcomes({ core: { 'core-title-length': [[S, 'pass'], [HUB, 'pass']] } }), html: { [HUB]: { source: html(`<h1>The hub</h1>${text1200('later')}`) } } });
 const day = (n: number) => formatDate(startOf(n));
 
+const comparing = (n: number) => [...document.querySelectorAll<HTMLElement>('button')].find((one) => /^Compare with .*Choose another crawl$/.test(one.getAttribute('aria-label') ?? '') && one.getAttribute('aria-label')!.includes(`the crawl of ${day(n)}.`));
+
 const here = () => new URLSearchParams(window.location.search);
 const address = (url: string, section?: string, more: Record<string, string> = {}, audit = NOW) => `/audits/${audit}/pages?${new URLSearchParams({ page: url, ...(section && { section }), ...more })}`;
 const clean = (element: Element | null | undefined) => element?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
@@ -963,7 +965,9 @@ describe('Source', () => {
     await click([...document.querySelectorAll<HTMLElement>('[role^=menuitem]')][0]!);
     await until(() => about()?.includes('208 removed'));
     expect(shown()).toEqual({ against: LATER });
-    await click(control(`Compared with ${day(18)}. Choose another crawl`)!);
+    // What the button shows is within its name, for whoever says it aloud
+    expect(comparing(18)!.getAttribute('aria-label')).toContain(clean(comparing(18)!));
+    await click(comparing(18)!);
     expect([...document.querySelectorAll('[role^=menuitem]')].map((one) => one.getAttribute('aria-checked'))).toEqual(['true', 'false']);
   });
 
@@ -1045,7 +1049,7 @@ describe('Source', () => {
   it('is set against the last audit before that has the HTML, and not the first', async () => {
     await open(address(HUB, 'source', {}, LATER));
     await until(about);
-    expect(control(`Compared with ${day(16)}. Choose another crawl`)).toBeTruthy();
+    expect(comparing(16)).toBeTruthy();
   });
 
   it('says so when the HTML could not be copied', async () => {
@@ -1111,4 +1115,52 @@ it('a page this audit does not have says so, and leads to the audit that has it'
   await open(address(HUB, undefined, { against: BEFORE }, GAP));
   const link = await until(() => linkTo('Look for it in the other audit'));
   expect([new URL(link.getAttribute('href')!, S).pathname, $('.panel-tab[aria-current]')!.textContent]).toEqual([`/audits/${BEFORE}/pages`, 'Changes']);
+});
+
+it('passes over with Tab what of the list is under the panel, for as long as it is beside the list', async () => {
+  const real = Element.prototype.getBoundingClientRect;
+  const rects = Element.prototype.getClientRects;
+  const box = (left: number, right: number) => ({ left, right, top: 0, bottom: 9, width: right - left, height: 9 }) as DOMRect;
+  Element.prototype.getBoundingClientRect = function () {
+    return this.classList.contains('page-panel') ? box(400, 1440) : this.id === 'under' ? box(600, 700) : box(0, 100);
+  };
+  Element.prototype.getClientRects = () => [box(0, 1)] as never;
+  try {
+    await open(address(HUB, 'overview'));
+    await until(() => $('.panel-content'));
+    const under = Object.assign(document.createElement('button'), { id: 'under' });
+    $('#screen')!.append(under);
+    const tab = () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+      under.focus();
+      return document.activeElement!;
+    };
+    expect($('.page-panel')!.contains(tab())).toBe(true);
+    await click(control('Expand to the whole window')!);
+    // Then the whole list is out of reach, and nothing is left to pass over
+    expect($('#screen')!.hasAttribute('inert')).toBe(true);
+    expect(tab().id).toBe('under');
+  } finally {
+    Object.assign(Element.prototype, { getBoundingClientRect: real, getClientRects: rects });
+  }
+});
+
+it('on a phone puts out of reach what comes behind it later too, and gives all of it back', async () => {
+  page.narrow = true;
+  await open(address(HUB, 'overview'));
+  await until(() => $('.panel-content'));
+  const late = Object.assign(document.createElement('nav'), { className: 'audit-rail' });
+  $('#main')!.append(late);
+  await until(() => late.hasAttribute('inert'));
+  await press('Escape');
+  await until(() => !$('.page-panel'));
+  expect([late.hasAttribute('inert'), $('#screen')!.hasAttribute('inert')]).toEqual([false, false]);
+});
+
+it('closed over a list without the page, gives the focus to the name of the screen', async () => {
+  await open(`${address(HUB, 'overview')}&q=nothing-like-it`);
+  await until(() => $('.panel-content') && $('#screen h1'));
+  await press('Escape');
+  await until(() => !$('.page-panel'));
+  expect(document.activeElement).toBe($('#screen h1'));
 });

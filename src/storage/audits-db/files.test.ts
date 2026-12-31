@@ -198,6 +198,8 @@ describe('the report on the files', () => {
     const { charts } = filesReport(auditId, null, 2);
     for (const { id, bars, total, unit } of charts.filter(({ kind, unit }) => kind !== 'ranking' && unit === 'files')) expect(bars.reduce((sum, { value }) => sum + value, 0), id + unit).toBe(total);
     const largest = charts.find(({ id }) => id === 'largest')!;
+    // Red as the list's own "Broken" is, and as a page that answers 4xx
+    expect(charts.find(({ id }) => id === 'status')!.bars.filter(({ tone }) => tone !== 'neutral').map(({ id, tone }) => [id, tone])).toEqual([['4xx', 'fail']]);
     expect(largest).toMatchObject({ unit: 'bytes', total: 3, more: 1, bars: [{ value: 2_097_152 }, { value: 300_000 }] });
     expect(names((largest.bars[0]!.target as { query: FileQuery }).query)).toEqual(['big.jpg']);
     expect(charts.find(({ id }) => id === 'hosts')).toMatchObject({ bars: [{ label: 'shop.test', value: 6 }, { label: 'cdn.other.test', value: 1 }] });

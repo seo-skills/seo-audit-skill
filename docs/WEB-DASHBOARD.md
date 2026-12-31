@@ -273,6 +273,8 @@ list stays as it was behind it. The sections, on the panel's left:
 - **Copy link** copies the address of the page, its section and the list.
 - The button with two arrows gives the panel the whole window; press it again to
   put it back beside the list. The dashboard remembers which you chose.
+- **Tab** goes through what is in view beside the panel, then the panel, and passes over
+  what the panel covers.
 - **Esc** closes the panel, and focus returns to the row. Back does too, or goes to
   the page you were on before.
 

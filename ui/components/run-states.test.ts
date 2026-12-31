@@ -62,6 +62,9 @@ describe('a run in progress', () => {
     expect(html).toContain('1,200');
     const found = html.slice(html.indexOf('Found so far'), html.indexOf('Full log'));
     expect([...found.matchAll(/Said (\d)/g)].map(([, n]) => n)).toEqual(['4', '3', '2']);
+    // An issue is called what the fix queue calls it, not by the name of the check that is right
+    const named = progress({ ...run, recentProblems: [{ ...problem(5), ruleName: 'Privacy Policy', issueName: 'Link the privacy policy' }] } as never);
+    expect(named).toContain('title="Privacy Policy">Link the privacy policy</span>');
     // One page has no pages to count
     expect(progress({ ...run, args: args({ crawl: false }), crawl: null } as never)).not.toContain('Read so far');
   });

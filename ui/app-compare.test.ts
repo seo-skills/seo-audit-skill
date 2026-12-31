@@ -157,7 +157,7 @@ describe('the closed rows of a comparison', () => {
   it('keep the filters in the address, each with a way out of it', async () => {
     await open(`/compare/${pair}?rule=${RULE}&issue=resolved`);
     await until(() => rows() === 2);
-    await click([...document.querySelectorAll<HTMLElement>('#changed-pages button')].find((one) => one.getAttribute('aria-label')?.includes('not only:'))!);
+    await click([...document.querySelectorAll<HTMLElement>('#changed-pages button')].find((one) => one.getAttribute('aria-label')?.includes('not only these'))!);
     await until(() => !window.location.search.includes('issue='));
     expect(window.location.search).toContain(`rule=${RULE}`);
   });

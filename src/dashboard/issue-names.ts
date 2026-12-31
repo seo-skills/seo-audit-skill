@@ -6,7 +6,7 @@
  * It goes beside `ruleName`, which stays what it was, as `issueName`.
  */
 import { headlineOf } from '../reporters/fix-brief.js';
-import { RULES_WITH_KINDS, fixForKind } from '../reporters/fix-kinds.js';
+import { RULES_WITH_KINDS, fixForKind, type KindedFinding } from '../reporters/fix-kinds.js';
 import { getFixSuggestion } from '../reporters/fix-suggestions.js';
 import { getRuleById } from '../rules/registry.js';
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
@@ -38,6 +38,9 @@ export function issueNames(db: AuditsDatabase, ...audits: number[]): NameIssue {
   };
   return ({ ruleId, ruleName }) => headlineOf(kindOf(ruleId) ?? getFixSuggestion(ruleId), getRuleById(ruleId)?.name ?? ruleName);
 }
+
+/** The same for one finding, while its audit still runs */
+export const nameOfResult = (finding: KindedFinding, ruleName: string): string => headlineOf(fixForKind(finding) ?? getFixSuggestion(finding.ruleId), ruleName);
 
 export const withIssueNames = <T extends { ruleId: string; ruleName: string }>(rows: readonly T[], name: NameIssue): Array<T & { issueName: string }> => rows.map((row) => ({ ...row, issueName: name(row) }));
 

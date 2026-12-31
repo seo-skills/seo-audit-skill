@@ -140,12 +140,8 @@ const NAME = { letter: 7.2, shape: 18, least: 72, address: 250, most: 440 };
 /** As wide as the longest name, within limits */
 const nameWidth = (labels: readonly string[], most: number) => Math.round(Math.min(most, Math.max(NAME.least, ...labels.map((label) => label.length * NAME.letter + NAME.shape))));
 
-const KB = 1024;
-/** The parts write whole numbers: a size is in KB there, with its change as the table has it */
-const inKb = (value: number) => (value > 0 ? Math.max(1, Math.round(value / KB)) : 0);
-
 function Drawing({ auditId, chart, compared, whole, wide, height }: Reader & { chart: Chart; whole: boolean; wide: boolean; height: number }) {
-  const unit = chart.unit === 'bytes' ? (['KB', 'KB'] as const) : UNITS[chart.unit];
+  const unit = UNITS[chart.unit];
   const parts = partsOf(auditId, chart, compared);
   // What is not there and was not there is in the table
   const some = parts.filter(({ value }, i) => value > 0 || (compared && chart.bars[i]!.previous));
@@ -173,7 +169,7 @@ function Drawing({ auditId, chart, compared, whole, wide, height }: Reader & { c
   const shown = chart.kind === 'parts' ? some : parts;
   const bars = shown.map((part): BarPart => ({
     ...part,
-    ...(chart.unit === 'bytes' && { value: inKb(part.value) }),
+    ...(chart.unit === 'bytes' && { said: amount(part.value, 'bytes') }),
     ...(isAddress(part.label) && { name: <UrlText url={part.label} /> }),
   }));
   const most = wide ? NAME.most : NAME.address;

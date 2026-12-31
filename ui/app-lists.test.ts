@@ -613,7 +613,7 @@ describe('a comparison with a crawl that went further', () => {
     const before = audited(site, urls, () => false);
     pair = `${audited(site, [...urls, ...more], (url) => url.endsWith('about'))}/${before}`;
   });
-  const LABEL = 'Export these pages';
+  const LABEL = 'Export CSV of these pages';
   const pages = () => [...document.querySelectorAll('#changed-pages-table [data-page]')].map((one) => one.getAttribute('data-page'));
 
   it('lists what changed before the URLs that are only new, and saves it in that order', async () => {

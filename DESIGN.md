@@ -422,7 +422,8 @@ width: with little room its two buttons have arrows for words.
 comes from the right, below the toolbar, as wide as the window less 400px
 (760px to 1120px), with a `line-strong` edge and the shadow of things that float.
 There is no scrim: the list stays readable, scrolls, and a click on another row
-changes the page. Header: title, then one mono line (URL · status · indexability ·
+changes the page. Tab goes over what is wholly under the panel: a control with the
+focus is always in view. Header: title, then one mono line (URL · status · indexability ·
 audited when); right: place in the list, previous, Next page, Copy link, expand,
 close. Under it, a 204px list of sections with their counts, and the section.
 Expanded, it covers the window, "← Pages" stands at its left, and the choice is

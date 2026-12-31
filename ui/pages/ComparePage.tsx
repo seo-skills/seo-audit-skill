@@ -25,7 +25,7 @@ import { CategoryPoints } from '../components/compare/CategoryPoints.js';
 import { ChangedPages, LIST_PARAMS } from '../components/compare/ChangedPages.js';
 import { CheckChanges, checksAnswer } from '../components/compare/CheckChanges.js';
 import { IssueChanges } from '../components/compare/IssueChanges.js';
-import { MEASURED, Measured, MeasuredNote, measuredAnswer, measuredOf, measuredRules, onlyMeasured, onlyMeasurementMoved, ONLY_MEASURED } from '../components/compare/Measured.js';
+import { MEASURED, Measured, MeasuredNote, measuredAnswer, measuredOf, measuredPart, measuredRules, onlyMeasured, onlyMeasurementMoved, ONLY_MEASURED } from '../components/compare/Measured.js';
 import { PagesBar } from '../components/compare/PagesBar.js';
 import { RobotsChanges, SitemapChanges, robotsAnswer, sitemapAnswer } from '../components/compare/SiteFiles.js';
 import { SITE_FINDINGS, SiteFindings, siteFindingsAnswer } from '../components/compare/SiteFindings.js';
@@ -325,7 +325,7 @@ export function ChangeCounts({ changes: { issues, pages, siteFindings }, more, m
             {' '}on <ToPages search={`?kind=issues-${of}`}>{count(on)} {on === 1 ? 'page' : 'pages'}</ToPages>
           </>
         )}
-        {by.measured > 0 && `, ${onlyMeasured(by) ? (n === 1 ? 'only' : 'all only') : `${count(by.measured)} of them only`} measured differently`}
+        {measuredPart(by) && `, ${measuredPart(by)}`}
       </li>
     );
   };

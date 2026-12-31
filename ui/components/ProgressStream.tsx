@@ -17,7 +17,7 @@ import type { RunState } from '../../electron/shared/ipc-types.js';
 import { pageLabel } from '../../src/pages/page-label.js';
 import { runTiming, formatDuration } from '../lib/eta.js';
 import { Agent } from './Logo.js';
-import { CATEGORY_NAMES } from '../lib/fixes.js';
+import { CATEGORY_NAMES, issueNameOf } from '../lib/fixes.js';
 import { runProgress } from '../lib/run-progress.js';
 import { crawlDelay, rateLimit } from '../lib/run-waits.js';
 import { StatusShape } from './Status.js';
@@ -42,7 +42,7 @@ function Event({ event, page }: { event: RunState['recentRules'][number] & { adv
         <StatusShape status={event.advisory ? 'advisory' : event.status} />
       </span>
       <span className="min-w-0 [overflow-wrap:anywhere]">
-        <span className="font-medium">{event.ruleName}</span>{' '}
+        <span className="font-medium" title={event.ruleName}>{issueNameOf(event)}</span>{' '}
         <span className="text-[var(--color-text-secondary)]">{event.message}</span>
         {page && <span className="figure text-xs text-[var(--color-text-muted)]"> {page}</span>}
       </span>

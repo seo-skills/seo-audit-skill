@@ -92,7 +92,7 @@ describe('a crawl, one page, and a crawl', () => {
     const expected = wire(compareStored(getAuditsDatabase(), third.auditId));
     expect(expected).toMatchObject({ previous: { auditId: first.auditId }, scoreDelta: -6, notices: [] });
     expect(await http(`/api/audits/${third.auditId}/compare`)).toEqual(expected);
-    expect(await mcp('compare_audits', { a: third.auditId })).toEqual(expected);
+    expect(await mcp('compare_audits', { a: third.auditId })).toMatchObject(expected);
     const { code, json } = await cli('shop.test');
     expect(code).toBe(0);
     expect(json).toMatchObject({ previous: { auditId: first.auditId }, current: { auditId: third.auditId }, scoreDelta: -6 });

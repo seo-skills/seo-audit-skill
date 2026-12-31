@@ -340,6 +340,7 @@ export class Auditor {
         site,
         inSitemap: site.discoverySourceByUrl?.get(site.normalize(page.url))?.has('sitemap') === true,
       });
+    let filesNotAsked = 0;
     const allCategoryResults = await scorer
       .finish(
         onSite,
@@ -350,7 +351,9 @@ export class Auditor {
           settle: async () => {
             for (const page of crawledPages) if (page.offHost || page.notHtml) run.records.recordPage(describe(page), [], page);
             await run.records.settleLinks(site, onSite.find((page) => page.context?.externalLinks)?.context.externalLinks, run.urls);
-            run.records.settleFiles(onSite.find((page) => page.context?.fileCheck)?.context.fileCheck);
+            const files = onSite.find((page) => page.context?.fileCheck)?.context.fileCheck;
+            filesNotAsked = files?.pastLimit ?? 0;
+            run.records.settleFiles(files);
           },
         },
         (page) => {
@@ -364,7 +367,7 @@ export class Auditor {
     // pages behind it, it moved the score by a point (see score-caps.ts).
     const timestamp = new Date().toISOString();
     const report = crawler.getReport();
-    const coverage = crawlCoverage(crawled, onSite, report, { maxPages, sitemapCap, shellPages: run.shellPages });
+    const coverage = crawlCoverage(crawled, onSite, report, { maxPages, sitemapCap, shellPages: run.shellPages, filesNotAsked });
     const built = buildAuditResult(
       stripUserinfo(url),
       allCategoryResults,

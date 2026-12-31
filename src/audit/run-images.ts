@@ -8,6 +8,7 @@ import { countRequests, type RequestTally } from '../net/fetch.js';
 import type { UrlInfo, UrlService } from '../net/url-service.js';
 import { getRuleById } from '../rules/registry.js';
 import { checkImages, EarlyImageChecks, SINGLE_PAGE_IMAGE_BUDGET_MS, type ImageBudget } from '../site/image-checks.js';
+import type { Heard } from '../site/file-words.js';
 import type { ResolvedAuditorOptions } from './auditor-options.js';
 import type { CheckProgress } from './check-progress.js';
 import type { RuleSelection } from './rule-selection.js';
@@ -37,6 +38,8 @@ export class RunImages {
   limits: ImageLimits = {};
   /** The requests made during the crawl */
   readonly earlyRequests: RequestTally = { requests: 0 };
+  /** How far the requests got that were dropped at the time limit */
+  readonly heard: Heard = new Map();
   private early?: EarlyImageChecks;
 
   constructor(
@@ -55,6 +58,7 @@ export class RunImages {
       maxPerPage: options.maxPerPage,
       maxUrls: options.maxUrls,
       srcOnly: options.srcOnly,
+      heard: this.heard,
       hostDelayMs: this.options.perHostDelayMs,
       ...(this.options.signal && { signal: this.options.signal }),
     });
@@ -86,6 +90,7 @@ export class RunImages {
         maxPerPage: options.maxPerPage,
         maxUrls: options.maxUrls,
         srcOnly: options.srcOnly,
+        heard: this.heard,
         budgetMs: crawl ? options.maxSeconds * 1000 : SINGLE_PAGE_IMAGE_BUDGET_MS,
         ...(deadline !== undefined && { deadline }),
         hostDelayMs,

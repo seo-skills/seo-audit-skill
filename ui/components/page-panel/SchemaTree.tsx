@@ -1,12 +1,14 @@
 /** A page's structured data as a tree of items: each issue on the row of the field it is about, with whose rule it is */
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { itemsIn, issuesOf, typeName, type IssueLevel, type IssueSource, type SchemaEntry, type SchemaField, type SchemaIssue, type SchemaItem, type SchemaValue } from '../../../src/structured-data/model.js';
 import type { PageSchemaDto } from '../../../electron/shared/ipc-types.js';
 import { safeHref } from '../../lib/format.js';
+import { schemaJson } from '../../lib/schema-json.js';
 import { count } from '../compare/words.js';
 import { Segmented } from '../Segmented.js';
 import { StatusShape, type StatusKind } from '../Status.js';
+import { Pick } from './Links.js';
 import { Muted, Sentence } from './parts.js';
 
 type Which = 'all' | IssueSource;
@@ -21,34 +23,57 @@ const SHAPES: Record<IssueLevel, StatusKind> = { error: 'fail', warning: 'warn',
 const shows = (which: Which) => (issue: SchemaIssue): boolean => which === 'all' || issue.source === which;
 
 interface Found {
-  /** Errors and warnings. A note is not counted, and still has to be findable. */
+  /** Errors and warnings */
   wrong: number;
+  /** No issues, and still to be found */
+  notes: number;
   worst: IssueLevel | null;
 }
 
 /** What is said of an item and of everything in it */
 function foundIn(item: SchemaItem, which: Which): Found {
   const levels = [...itemsIn(item)].flatMap((one) => issuesOf(one).filter(shows(which)).map(({ level }) => level));
-  return { wrong: levels.filter((level) => level !== 'note').length, worst: (['error', 'warning', 'note'] as const).find((level) => levels.includes(level)) ?? null };
+  const notes = levels.filter((level) => level === 'note').length;
+  return { wrong: levels.length - notes, notes, worst: (['error', 'warning', 'note'] as const).find((level) => levels.includes(level)) ?? null };
+}
+
+const worstIn = (entry: SchemaEntry, which: Which): IssueLevel | null => (entry.kind === 'unread' ? (which === 'all' ? 'error' : null) : foundIn(entry.item, which).worst);
+const isProblem = (level: IssueLevel | null): boolean => level === 'error' || level === 'warning';
+
+/** The shape for a whole page's structured data; null when nothing in it is wrong */
+export function worstShape({ entries }: { entries: PageSchemaDto['entries'] }): 'fail' | 'warn' | null {
+  const levels = entries.map((entry) => worstIn(entry, 'all'));
+  return levels.includes('error') ? 'fail' : levels.includes('warning') ? 'warn' : null;
 }
 
 export function SchemaTree({ page }: { page: PageSchemaDto }) {
   const [which, setWhich] = useState<Which>('all');
+  const [only, setOnly] = useState<'all' | 'problem'>('all');
   const { counts, checkedAgainst, entries } = page;
-  const listed = which === 'all' ? entries : entries.filter((entry) => entry.kind === 'item' && foundIn(entry.item, which).worst !== null);
+  // One source's rules list what it says something of; a script no one can read is about neither
+  const under = which === 'all' ? entries : entries.filter((entry) => worstIn(entry, which) !== null);
+  const wrong = under.filter((entry) => isProblem(worstIn(entry, which)));
+  const listed = only === 'problem' ? wrong : under;
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <Segmented
-          label="Whose rules"
-          value={which}
+          label="Which items"
+          value={only}
           options={[
-            { value: 'all', label: `All issues ${count(counts['schema.org'] + counts.google + counts.unread)}` },
-            { value: 'schema.org', label: `Schema.org ${count(counts['schema.org'])}` },
-            { value: 'google', label: `Google ${count(counts.google)}` },
+            { value: 'all', label: `All ${count(under.length)}` },
+            { value: 'problem', label: `With a problem ${count(wrong.length)}` },
           ]}
-          onChange={setWhich}
+          onChange={setOnly}
         />
+        <Pick
+          label="Whose rules"
+          any={`All issues ${count(counts['schema.org'] + counts.google + counts.unread)}`}
+          value={which === 'all' ? undefined : which}
+          options={{ 'schema.org': `Schema.org ${count(counts['schema.org'])}`, google: `Google ${count(counts.google)}` }}
+          onPick={(next) => setWhich((next as IssueSource | null) ?? 'all')}
+        />
+        {entries.some(({ kind }) => kind === 'item') && <CopyJson entries={entries} />}
       </div>
       <div className="mb-3">
         <Sentence>
@@ -56,10 +81,10 @@ export function SchemaTree({ page }: { page: PageSchemaDto }) {
         </Sentence>
       </div>
       {listed.length === 0 ? (
-        <Sentence>{which === 'google' ? 'Nothing Google requires is missing.' : 'Nothing here goes against schema.org.'}</Sentence>
+        <Sentence>{which === 'google' ? 'Nothing Google requires is missing.' : which === 'schema.org' ? 'Nothing here goes against schema.org.' : 'Nothing here has a problem.'}</Sentence>
       ) : (
         <div className="schema-tree">
-          <Shown all={listed}>{(entry, i) => <Entry key={`${which} ${i}`} entry={entry} which={which} />}</Shown>
+          <Shown all={listed}>{(entry, i) => <Entry key={`${which} ${only} ${i}`} entry={entry} which={which} />}</Shown>
         </div>
       )}
       <p className="mt-4 text-xs text-[var(--color-text-muted)] max-w-[80ch]">
@@ -68,6 +93,29 @@ export function SchemaTree({ page }: { page: PageSchemaDto }) {
         <Out href="https://developers.google.com/search/docs/appearance/structured-data/search-gallery">Google Search Central</Out> as of {checkedAgainst.googleReadOn}. A circle marks a note: no mistake, and not counted.
       </p>
     </>
+  );
+}
+
+function CopyJson({ entries }: { entries: readonly SchemaEntry[] }) {
+  const [said, setSaid] = useState<string | null>(null);
+  useEffect(() => {
+    if (!said) return;
+    const timer = window.setTimeout(() => setSaid(null), 1500);
+    return () => window.clearTimeout(timer);
+  }, [said]);
+  const unread = entries.filter(({ kind }) => kind === 'unread').length;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(schemaJson(entries));
+      setSaid('Copied');
+    } catch {
+      setSaid('Copy failed');
+    }
+  };
+  return (
+    <button type="button" className="btn btn-ghost ml-auto" title={unread > 0 ? `Without ${count(unread)} that cannot be read` : 'Every item of the page'} onClick={() => void copy()}>
+      <span aria-live="polite">{said ?? 'Copy as JSON'}</span>
+    </button>
   );
 }
 
@@ -108,11 +156,11 @@ function Fold({ open: first, head, className, children }: { open: boolean; head:
   );
 }
 
-function Tally({ found: { wrong, worst } }: { found: Found }) {
+function Tally({ found: { wrong, notes, worst } }: { found: Found }) {
   return (
     <span className="status schema-tally">
       <StatusShape status={worst ? SHAPES[worst] : 'pass'} />
-      <span>{wrong > 0 ? `${count(wrong)} ${wrong === 1 ? 'issue' : 'issues'}` : worst ? 'Note' : 'No issues'}</span>
+      <span>{wrong > 0 ? `${count(wrong)} ${wrong === 1 ? 'issue' : 'issues'}` : notes > 0 ? `${count(notes)} ${notes === 1 ? 'note' : 'notes'}` : 'No issues'}</span>
     </span>
   );
 }
@@ -127,7 +175,7 @@ function Entry({ entry, which }: { entry: SchemaEntry; which: Which }) {
           <>
             <span className="font-semibold">A script that cannot be read</span>
             <span className="schema-format">JSON-LD</span>
-            <Tally found={{ wrong: 1, worst: 'error' }} />
+            <Tally found={{ wrong: 1, notes: 0, worst: 'error' }} />
           </>
         )}
       >

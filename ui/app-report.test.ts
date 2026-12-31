@@ -53,14 +53,11 @@ it('has nothing to tell of the first audit, or of one scored as the audit before
   }
 });
 
-it('leads to each section the report has, with the focus', async () => {
+it('has no row for what the audit has none of', async () => {
   await open(`/audits/${same}`);
-  const nav = await until(() => $('nav[aria-label="Sections of this report"]'));
-  await until(() => nav.querySelector('a'));
-  expect([...nav.querySelectorAll('a')].map((link) => link.textContent)).toContain('All checks');
-  expect(nav.textContent).not.toContain('Custom checks');
-  await click(control('All checks', nav)!);
-  expect(document.activeElement!.id).toBe('all-checks');
+  await until(() => $('#all-checks'));
+  expect($('#custom-checks')).toBeNull();
+  expect($('#did-not-run')).toBeNull();
 });
 
 it('puts the cursor in the address on /, and leaves the key alone in a field', async () => {

@@ -3,6 +3,7 @@
 import { countFiles, FILE_CHECKS, FILE_FILTERS, FILE_KINDS, FILE_SCOPES, FILE_SORTS, type FileCheckFilter, type FileQuery, type FileScope } from '../../src/storage/audits-db/files-model.js';
 import { bytesText } from '../../src/shared/bytes.js';
 import type { FileCell, FileKind, FileRow } from '../../electron/shared/ipc-types.js';
+import type { ChartPart } from '../components/charts/index.js';
 import type { StatusKind } from '../components/Status.js';
 import { count } from '../components/compare/words.js';
 import { readableUrl } from './url-display.js';
@@ -20,8 +21,8 @@ export const FILE_CHECK_WORDS: Record<FileCheckFilter, { label: string; shape: S
   ok: { label: 'Works', shape: 'pass', hint: 'It answered with the file' },
   broken: { label: 'Broken', shape: 'fail', hint: 'Not there, a server error, or a host that does not exist' },
   redirect: { label: 'Redirects', shape: null, hint: 'The address the pages use redirects; also counted under what the end of it answers' },
-  unverified: { label: 'Not verified', shape: 'not-measured', hint: 'No clear answer: it refused the audit, or did not answer in time' },
-  'not-checked': { label: 'Not checked', shape: 'not-measured', hint: 'The audit did not ask for it' },
+  unverified: { label: 'Asked, no answer', shape: 'not-measured', hint: 'The audit asked for it, and it refused, asked to wait, was silent or did not finish' },
+  'not-checked': { label: 'Not asked', shape: 'not-measured', hint: 'The audit did not ask for it' },
 };
 
 const SCOPE_WORDS: Record<FileScope, string> = { own: 'This site', other: 'Other sites' };
@@ -49,9 +50,25 @@ export const kindChoices = (cells: readonly FileCell[], { check, scope }: Chosen
 
 /** What came of them. One that no file has is left out, unless it is the one chosen. */
 export const checkChoices = (cells: readonly FileCell[], { kind, check, scope }: Chosen): Array<Choice<FileCheckFilter>> => [
-  { value: null, label: 'All', files: countFiles(cells, { kind, scope }) },
+  { value: null, label: 'Any answer', files: countFiles(cells, { kind, scope }) },
   ...FILE_CHECKS.map((one) => ({ value: one, label: FILE_CHECK_WORDS[one].label, files: countFiles(cells, { kind, check: one, scope }) })).filter(({ value, files }) => files > 0 || value === check),
 ];
+
+/**
+ * The files by what came of them, for the bar: each file is in one part, so
+ * those that redirect, which are also counted at their end, have none. A part's
+ * link keeps the kind and the place, which its number was counted under.
+ */
+export function checkParts(params: URLSearchParams, cells: readonly FileCell[], { kind, scope }: Chosen): ChartPart[] {
+  return (['ok', 'not-checked', 'unverified', 'broken'] as const).flatMap((check) => {
+    const files = countFiles(cells, { kind, check, scope });
+    if (files === 0) return [];
+    const next = new URLSearchParams(params);
+    for (const name of [...FILE_FILTERS, 'from', 'open']) if (name !== 'kind' && name !== 'scope') next.delete(name);
+    next.set('check', check);
+    return [{ id: check, label: FILE_CHECK_WORDS[check].label, value: files, tone: check === 'broken' ? ('fail' as const) : ('neutral' as const), to: `?${next}` }];
+  });
+}
 
 export const scopeChoices = (cells: readonly FileCell[], { kind, check }: Chosen): Array<Choice<FileScope>> => [
   { value: null, label: 'Any site', files: countFiles(cells, { kind, check }) },
@@ -90,8 +107,9 @@ export function extraFilters({ file, status, format, host, bytes, pages }: FileQ
 }
 
 /** A file's size, and what is sent of it when the server packs it; null when neither is known */
-export function sizeWords({ bytes, transferBytes }: Pick<FileRow, 'bytes' | 'transferBytes'>): { size: string; note: string | null } | null {
+export function sizeWords({ bytes, bytesAtLeast, transferBytes }: Pick<FileRow, 'bytes' | 'bytesAtLeast' | 'transferBytes'>): { size: string; note: string | null } | null {
   if (bytes === null) return transferBytes === null ? null : { size: bytesText(transferBytes), note: 'as sent' };
+  if (bytesAtLeast) return { size: `at least ${bytesText(bytes)}`, note: null };
   // A few bytes of framing are no compression
   return { size: bytesText(bytes), note: transferBytes !== null && transferBytes < bytes * 0.95 ? `${bytesText(transferBytes)} sent` : null };
 }

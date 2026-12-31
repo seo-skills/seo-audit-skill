@@ -1,6 +1,7 @@
 import type { AuditContext, FileAnswer, FileKind, PageFile } from '../../types.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { pageFiles } from '../../site/page-files.js';
+import { resourceRequests } from '../../site/resource-requests.js';
 import { agree, counted } from '../count.js';
 import { leadsToAnotherSite } from '../eeat/page-elements.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
@@ -97,12 +98,14 @@ export const resourceOnceRule = defineRule({
     if (!answers) return notMeasured(ID, 'This run did not ask for the files of its pages', undefined, 'not-applicable');
 
     const secure = finalUrlOf(context).startsWith('https:');
-    const chained = new Set((context.assets ?? []).filter((a) => a.redirectLoop || a.redirectChain.length >= 2).flatMap((a) => a.redirectChain[0]?.url ?? a.url));
+    const chained = new Set(resourceRequests(context.assets ?? []).flatMap(({ url, loop, asset }) => (loop || asset.redirectChain.length >= 2 ? [url] : [])));
     const known: Array<PageFile & { answer: FileAnswer }> = [];
     let unknown = 0;
     for (const file of pageFiles(context)) {
       if (file.rendered) continue;
       const answer = answers.get(file.url);
+      // A size of an image that no screen loads: left alone, not a gap
+      if (file.unasked && (!answer || answer.check === 'not-checked')) continue;
       if (answer?.check !== 'ok' || answer.redirects === null) unknown++;
       else known.push({ ...file, answer });
     }

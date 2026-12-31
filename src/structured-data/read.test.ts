@@ -44,6 +44,61 @@ describe('JSON-LD names', () => {
     expect(items(jsonLd({ '@context': 'https://example.com/context.json', '@type': 'Thing', anything: 1 }))[0]).toMatchObject({ checked: false, issues: [] });
   });
 
+  const under = (context: unknown, data: object): SchemaItem => items(jsonLd({ '@context': ['https://schema.org', context], '@type': 'Product', ...data }))[0]!;
+  const held = (item: SchemaItem, name: string): SchemaItem[] => item.fields.filter(({ term }) => term === name).flatMap(({ values }) => values.flatMap((value) => (value.kind === 'item' ? [value.item] : [])));
+
+  it('reads the languages of a text as values, not as properties', () => {
+    const item = under({ name: { '@id': 'schema:name', '@container': '@language' } }, { name: { en: 'Mug', tr: ['Kupa', 'Bardak'], '@none': 'M' } });
+    expect([terms(item), text(item, 'name')]).toEqual([['name'], ['Mug', 'Kupa', 'Bardak', 'M']]);
+  });
+
+  it('reads a map by index, by type and by @id', () => {
+    const byIndex = under({ review: { '@id': 'schema:review', '@container': ['@index', '@set'] } }, { review: { first: { '@type': 'Review', author: 'Ada' }, second: [{ '@type': 'Review' }] } });
+    expect(held(byIndex, 'review').map(schemaTypes)).toEqual([['Review'], ['Review']]);
+    const byType = under({ brand: { '@id': 'schema:brand', '@container': '@type' } }, { brand: { Organization: { name: 'Ada' }, Brand: [{ name: 'Bo' }] } });
+    expect(held(byType, 'brand').map(schemaTypes)).toEqual([['Organization'], ['Brand']]);
+    const byId = under({ offers: { '@id': 'schema:offers', '@container': '@id' } }, { offers: { '#one': { '@type': 'Offer', price: 1 } } });
+    expect(held(byId, 'offers').map(({ id, fields }) => [id, fields.length])).toEqual([[`${PAGE}#one`, 1]]);
+  });
+
+  it('keeps a JSON value whole', () => {
+    expect(text(under({ data: { '@id': 'schema:description', '@type': '@json' } }, { data: { any: [1] } }), 'description')).toEqual(['{"any":[1]}']);
+    expect(text(under({}, { description: { '@type': '@json', '@value': { any: 1 } } }), 'description')).toEqual(['{"any":1}']);
+  });
+
+  it('knows the names a term or a type brings for its own inside, and there alone', () => {
+    const item = under({ maker: { '@id': 'schema:manufacturer', '@context': { fullName: 'schema:name' } } }, { maker: { '@type': 'Person', fullName: 'Ada' }, fullName: 'x' });
+    expect(terms(held(item, 'manufacturer')[0]!)).toEqual(['name']);
+    expect(terms(item)).toEqual(['manufacturer', 'fullName']);
+    const typed = under({ Person: { '@id': 'schema:Person', '@context': { fullName: 'schema:name' } } }, { brand: { '@type': 'Person', fullName: 'Ada', knows: { '@type': 'Thing', fullName: 'Bo' } } });
+    const [person] = held(typed, 'brand');
+    expect([terms(person!), terms(held(person!, 'knows')[0]!)]).toEqual([['name', 'knows'], ['fullName']]);
+  });
+
+  it('reads a term the page turns around, a nested group and the nodes beside', () => {
+    const item = under({ partOf: { '@reverse': 'schema:hasPart' } }, { partOf: { '@type': 'WebPage' }, '@nest': { sku: '1' } });
+    expect(item.fields.map(({ term, reversed }) => [term, reversed])).toEqual([['hasPart', true], ['sku', false]]);
+    expect(items(jsonLd({ '@context': 'https://schema.org', '@type': 'Product', '@included': [{ '@type': 'Person', name: 'Ada' }] })).map(schemaTypes)).toEqual([['Product'], ['Person']]);
+  });
+
+  it('starts an @id from the page, or from @base', () => {
+    expect(items(jsonLd([{ '@context': 'https://schema.org', '@type': 'Thing', '@id': '#p' }, { '@context': ['https://schema.org', { '@base': 'https://example.com/a/' }], '@type': 'Thing', '@id': 'b' }])).map(({ id }) => id)).toEqual([`${PAGE}#p`, 'https://example.com/a/b']);
+  });
+
+  it('takes an empty @id for no pointer at all', () => {
+    expect(items(jsonLd({ '@context': 'https://schema.org', '@type': 'WebPage', author: { '@id': '' } }))[0]!.fields[0]!.values).toEqual([{ kind: 'reference', id: '' }]);
+  });
+
+  it('takes a text for a pointer only when the page has the item', () => {
+    const context = ['https://schema.org', { brand: { '@id': 'schema:brand', '@type': '@id' } }];
+    const [a, b] = items(jsonLd({ '@context': context, '@graph': [{ '@type': 'Product', brand: '#ada' }, { '@type': 'Product', brand: '#bo' }, { '@type': 'Brand', '@id': '#ada' }] }));
+    expect([a!.fields[0]!.values, b!.fields[0]!.values]).toMatchObject([[{ kind: 'reference', id: `${PAGE}#ada` }], [{ kind: 'text', text: '#bo' }]]);
+  });
+
+  it.each(['application/ld+json; charset=utf-8', ' Application/LD+JSON '])('reads a script of type "%s"', (type) => {
+    expect(items(`<script type="${type}">{"@context":"https://schema.org","@type":"Product"}</script>`).map(schemaTypes)).toEqual([['Product']]);
+  });
+
   it('says once for a script that it has no @context', () => {
     const issues = items(jsonLd([{ '@type': 'Product', name: 'Mug' }, { '@type': 'Product', name: 'Cup' }])).map((item) => item.issues.map(({ code }) => code));
     expect(issues).toEqual([['no-context'], []]);
@@ -51,8 +106,8 @@ describe('JSON-LD names', () => {
 
   it('gives each node of a @graph an entry of its own', () => {
     const found = items(jsonLd({ '@context': 'https://schema.org', '@graph': [{ '@type': 'WebSite', '@id': '#site' }, { '@type': 'WebPage', isPartOf: { '@id': '#site' } }] }));
-    expect(found.map((item) => [item.id, schemaTypes(item)])).toEqual([['#site', ['WebSite']], [null, ['WebPage']]]);
-    expect(found[1]!.fields[0]!.values).toEqual([{ kind: 'reference', id: '#site' }]);
+    expect(found.map((item) => [item.id, schemaTypes(item)])).toEqual([[`${PAGE}#site`, ['WebSite']], [null, ['WebPage']]]);
+    expect(found[1]!.fields[0]!.values).toEqual([{ kind: 'reference', id: `${PAGE}#site` }]);
   });
 
   it('reads @reverse, lists, typed values and the -input of an action', () => {

@@ -57,7 +57,7 @@ export async function askForPage(run: CheckRun, context: AuditContext, rules: Ru
       }),
       run.images.ask(run.urls, [context], false, progress),
     ]);
-    await run.files.ask(run.urls, [context], false, run.images.limits, progress);
+    await run.files.ask(run.urls, [context], false, run.images.limits, progress, run.images.heard);
   });
 }
 
@@ -89,7 +89,7 @@ export async function askForCrawl(run: CheckRun, audited: AuditContext[], rules:
           })
         : undefined,
     ]);
-    if (audited.some((context) => !context.fileCheck)) await run.phases.time('fileChecks', () => run.files.ask(run.urls, audited, true, run.images.limits, progress));
+    if (audited.some((context) => !context.fileCheck)) await run.phases.time('fileChecks', () => run.files.ask(run.urls, audited, true, run.images.limits, progress, run.images.heard));
   });
 }
 

@@ -30,6 +30,9 @@ export type TreeRow =
   | (Row & { type: 'loading'; folder: string })
   | (Row & { type: 'error'; folder: string; message: string });
 
+/** Null when none of its pages could be checked */
+export const failsPerPage = ({ fails, checkedPages }: Pick<FolderRow, 'fails' | 'checkedPages'>): number | null => (checkedPages === 0 ? null : fails / checkedPages);
+
 /** What is known of the folders below one; null when they were not asked for */
 function belowOf(row: FolderRow, below: ReadonlyMap<string, Below>): Below | null {
   const read = below.get(folderKey(row));

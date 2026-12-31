@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { uninspectedRows } from '../../site/resources.js';
+import { resourceRequests } from '../../site/resource-requests.js';
 import { defineRule, pass, fail, renderRecordMissing } from '../define-rule.js';
 import { agree, counted } from '../count.js';
 
@@ -24,7 +25,7 @@ export const resourceBrokenRedirectRule = defineRule({
       );
     }
 
-    const redirected = assets.filter((asset) => asset.redirectChain.length > 0);
+    const redirected = resourceRequests(assets).flatMap(({ asset }) => (asset.redirectChain.length > 0 ? [asset] : []));
     const broken = redirected.filter((asset) => asset.statusCode >= 400);
 
     if (broken.length === 0) {

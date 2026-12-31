@@ -67,14 +67,20 @@ const historyQuery = (query: URLSearchParams): RuleHistoryQuery => ({
   limit: intParam(query, 'limit', { min: 1, max: 50, fallback: 10 }),
 });
 
-/** The values are checked where the query is run */
-const fileQuery = (query: URLSearchParams): FileQuery => ({
+const FILE_PARAMS: readonly string[] = [...FILE_FILTERS, 'sort', 'limit', 'offset', 'uses', 'usesOffset', 'delimiter'];
+
+/** The values are checked where the query is run. A name that does not exist is refused: left out, it would answer with every file. */
+function fileQuery(query: URLSearchParams): FileQuery {
+  const wrong = [...query.keys()].find((name) => !FILE_PARAMS.includes(name));
+  if (wrong !== undefined) throw new ApiError(400, 'invalid-option', `"${wrong}" is not a parameter of this list.`, { details: { option: wrong, allowed: FILE_PARAMS } });
+  return {
   ...(Object.fromEntries([...FILE_FILTERS, 'sort'].flatMap((name) => (query.get(name) ? [[name, query.get(name)!]] : []))) as FileQuery),
   limit: intParam(query, 'limit', { min: 1, max: 1000, fallback: 100 }),
   offset: intParam(query, 'offset', { min: 0, max: 10_000_000, fallback: 0 }),
   uses: intParam(query, 'uses', { min: 0, max: 1000, fallback: 10 }),
   usesOffset: intParam(query, 'usesOffset', { min: 0, max: 10_000_000, fallback: 0 }),
-});
+  };
+}
 
 export function createSiteViewRoutes(deps: { db: () => AuditsDatabase }): Route[] {
   const found = <T>(value: T | null, what: string): T => {

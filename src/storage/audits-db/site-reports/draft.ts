@@ -30,6 +30,7 @@ export type BarDraft = {
   label: string;
   tone?: ReportTone;
   total?: number;
+  atLeast?: true;
   /** Left out when it is 0: what hardly any audit has, there so that the parts add up */
   rare?: boolean;
 } & Known;
@@ -159,7 +160,7 @@ function settle(source: ReportSource, id: ReportSectionId, draft: SectionDraft):
   const targetOf = (count: Count): ReportTarget | null => ('filters' in count ? { view: 'pages', filters: [...count.filters] } : (count.target ?? null));
   const barOf = (bar: BarDraft) => {
     const value = place(bar);
-    return (): ReportBar => ({ id: bar.id, label: bar.label, value: value()!, previous: null, tone: bar.tone ?? 'neutral', target: targetOf(bar), ...(bar.total !== undefined && { total: bar.total }) });
+    return (): ReportBar => ({ id: bar.id, label: bar.label, value: value()!, previous: null, tone: bar.tone ?? 'neutral', target: targetOf(bar), ...(bar.total !== undefined && { total: bar.total }), ...(bar.atLeast && { atLeast: true as const }) });
   };
 
   const figures = draft.figures.map((figure) => ({ figure, value: place(figure) }));

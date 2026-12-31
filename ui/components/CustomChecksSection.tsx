@@ -1,9 +1,10 @@
 /**
- * The team's own checks from seomator.toml: per-page assertions and the
- * values each extraction pulled. Shown last, and never scored.
+ * The team's own checks from seomator.toml, in a closed row: per-page
+ * assertions and the values each extraction pulled. Never scored.
  */
 import type { AuditResult } from '../../src/types.js';
 import { customResults, customSearchRows } from '../../src/reporters/custom-section.js';
+import { ClosedRow } from './charts/index.js';
 
 const OUTCOME_COLOR = {
   pass: 'var(--color-text-muted)',
@@ -17,11 +18,13 @@ export function CustomChecksSection({ result }: { result: AuditResult }) {
   const custom = customResults(result);
   if (!custom) return null;
   const rows = customSearchRows(custom);
+  const failing = rows.filter(({ outcome }) => outcome === 'fail' || outcome === 'warn').length;
+  const answer = [
+    rows.length > 0 && `${rows.length} ${rows.length === 1 ? 'search' : 'searches'}, ${failing === 0 ? 'none' : failing} not as expected`,
+    custom.extractions.length > 0 && `${custom.extractions.length} ${custom.extractions.length === 1 ? 'extraction' : 'extractions'}`,
+  ].filter(Boolean).join(' · ');
   return (
-    <section id="custom-checks" className="pt-10 scroll-mt-4">
-      <h2 className="text-xl leading-7 font-semibold tracking-[-0.01em]" style={{ color: 'var(--color-text)' }}>
-        Custom checks
-      </h2>
+    <ClosedRow id="custom-checks" title="Your own checks" answer={answer}>
       <p className="text-xs mb-3" style={{ color: 'var(--color-text-muted)' }}>
         From seomator.toml. Not scored.
       </p>
@@ -72,6 +75,6 @@ export function CustomChecksSection({ result }: { result: AuditResult }) {
           )}
         </div>
       ))}
-    </section>
+    </ClosedRow>
   );
 }

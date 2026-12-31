@@ -3,7 +3,7 @@
  * shared by the command, the API and the UI, so it imports nothing that needs
  * Node.
  */
-import type { FileKind, FileVerdict } from '../../types/files.js';
+import type { FileKind, FileSource, FileVerdict } from '../../types/files.js';
 import { PageQueryError } from './page-explorer-model.js';
 import { statusRange } from './links-model.js';
 
@@ -50,6 +50,8 @@ export interface FileRow {
   /** As the pages ask for it, without its fragment */
   url: string;
   kind: FileKind;
+  /** Where the first page that uses it names it; null in an audit stored before this was kept */
+  source: FileSource | null;
   format: string | null;
   own: boolean;
   check: FileVerdict;
@@ -57,10 +59,12 @@ export interface FileRow {
   status: number | null;
   /** The file's size: of what a server compresses, the size after decompression. Null when not known. */
   bytes: number | null;
+  /** The file is larger than `bytes`: reading stopped there, and its server states no size */
+  bytesAtLeast: boolean;
   /** Bytes the server sends for it */
   transferBytes: number | null;
   redirectsTo: string | null;
-  /** 0 without any; null when not known */
+  /** 0 without any; null when not known, as in a loop */
   redirects: number | null;
   redirectStatus: number | null;
   /** Why it is broken, unverified or not checked */
@@ -108,6 +112,19 @@ export function checkFileQuery(query: FileQuery): void {
   if (query.bytes && query.bytes !== 'none') rangeOf('bytes', query.bytes);
   if (query.pages) rangeOf('pages', query.pages);
 }
+
+/** Where a page names a file, in words */
+export const FILE_SOURCES: Record<FileSource, string> = {
+  img: 'an image tag',
+  srcset: 'a size in srcset',
+  poster: 'a video poster',
+  input: 'an image button',
+  svg: 'a drawing (svg)',
+  noscript: 'the content without scripts (noscript)',
+  script: 'a script tag',
+  link: 'a stylesheet link',
+  browser: 'a script or a stylesheet, seen by the browser',
+};
 
 /** What the filters of a list are called in an address and in the API: the same names everywhere */
 export const FILE_FILTERS = ['kind', 'check', 'scope', 'search', 'file', 'status', 'format', 'host', 'bytes', 'pages'] as const satisfies ReadonlyArray<keyof FileQuery>;

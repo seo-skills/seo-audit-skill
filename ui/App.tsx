@@ -14,7 +14,6 @@ import { Header } from './components/Header.js';
 import { JumpLink } from './components/JumpLink.js';
 import { PageError } from './components/PageError.js';
 import { copyWholeUrls } from './lib/copy-urls.js';
-import { pagesHref } from './lib/page-links.js';
 import { RouteEffects } from './lib/navigation.js';
 import { movedPageAddress, type OLD_PAGE_VIEWS } from './lib/panel-address.js';
 import { HomePage } from './pages/HomePage.js';
@@ -27,6 +26,7 @@ import { FoldersPage } from './pages/FoldersPage.js';
 import { DuplicatesPage } from './pages/DuplicatesPage.js';
 import { FilesPage } from './pages/FilesPage.js';
 import { IssueHistoryPage } from './pages/IssueHistoryPage.js';
+import { IssuePage } from './pages/IssuePage.js';
 import { RunPage } from './pages/RunPage.js';
 import { getHost } from './lib/api-client.js';
 import { useRunFeed } from './hooks/useAudit.js';
@@ -63,7 +63,7 @@ export function App() {
           <Route path="/audits/:id/page/html" element={<MovedPage from="html" />} />
           <Route path="/audits/:id/page/diff" element={<MovedPage from="diff" />} />
 
-          <Route path="/audits/:id/issues/:ruleId" element={<IssueRoute />} />
+          <Route path="/audits/:id/issues/:ruleId" element={<IssuePage />} />
           <Route path="/audits/:id/links" element={<LinksPage />} />
           <Route path="/audits/:id/folders" element={<FoldersPage />} />
           <Route path="/audits/:id/duplicates" element={<DuplicatesPage />} />
@@ -106,12 +106,6 @@ function SkipLinks() {
       )}
     </>
   );
-}
-
-/** An issue has no screen of its own yet: its address leads to its pages */
-function IssueRoute() {
-  const { id = '', ruleId = '' } = useParams();
-  return <Navigate to={pagesHref(id, `issue=${ruleId}`)} replace />;
 }
 
 function NotFound() {

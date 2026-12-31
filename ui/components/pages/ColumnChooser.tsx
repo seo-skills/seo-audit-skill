@@ -8,23 +8,28 @@ export function ColumnChooser({
   columns,
   fields,
   isDefault,
+  whole,
+  onWhole,
   onChange,
 }: {
   columns: readonly string[];
   /** Fields at least one page has a value for */
   fields: ReadonlySet<string>;
   isDefault: boolean;
+  /** Each address in full, on as many lines as it needs */
+  whole?: boolean;
+  onWhole?: (whole: boolean) => void;
   /** Null for the usual columns */
   onChange: (columns: string[] | null) => void;
 }) {
   return (
     <Popover label="Choose columns" button={<>Columns <span className="figure text-[var(--color-text-muted)]">{columns.length}</span></>} width={460}>
-      {() => <ColumnList columns={columns} fields={fields} isDefault={isDefault} onChange={onChange} />}
+      {() => <ColumnList columns={columns} fields={fields} isDefault={isDefault} whole={whole} onWhole={onWhole} onChange={onChange} />}
     </Popover>
   );
 }
 
-export function ColumnList({ columns, fields, isDefault, onChange }: Parameters<typeof ColumnChooser>[0]) {
+export function ColumnList({ columns, fields, isDefault, whole = false, onWhole, onChange }: Parameters<typeof ColumnChooser>[0]) {
   const [text, setText] = useState('');
   const wanted = text.trim().toLowerCase();
   const matching = PAGE_FIELDS.filter((field) => !wanted || `${field.label} ${field.hint ?? ''} ${field.name}`.toLowerCase().includes(wanted));
@@ -37,7 +42,13 @@ export function ColumnList({ columns, fields, isDefault, onChange }: Parameters<
           Reset
         </button>
       </div>
-      <div className="mt-3 max-h-[min(420px,50vh)] overflow-y-auto space-y-4">
+      {onWhole && (
+        <label className="mt-2 flex items-center gap-2 min-h-7 px-1 text-[13px] rounded-[4px] cursor-pointer hover:bg-[var(--color-bg-hover)]" title="Each address in full, on as many lines as it needs">
+          <input type="checkbox" className="accent-[var(--color-accent)]" checked={whole} onChange={(event) => onWhole(event.target.checked)} />
+          Whole addresses
+        </label>
+      )}
+      <div className="mt-2 max-h-[min(420px,50vh)] overflow-y-auto space-y-4">
         {matching.length === 0 && <p className="text-[13px] text-[var(--color-text-muted)]">No column has that name.</p>}
         {PAGE_FIELD_GROUPS.map((group) => {
           const inGroup = matching.filter((field) => field.group === group);
@@ -61,6 +72,7 @@ export function ColumnList({ columns, fields, isDefault, onChange }: Parameters<
                       onChange={() => toggle(field.name)}
                     />
                     {field.label}
+                    {field.name === 'title' && !columns.includes('title') && <span className="ml-auto text-[var(--color-text-muted)]">under the address</span>}
                     {empty && <span className="ml-auto">no values</span>}
                   </label>
                 );

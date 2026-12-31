@@ -10,7 +10,7 @@
  * `missing` when this version stored it without them; NULL when an older one did.
  */
 import type Database from 'better-sqlite3';
-import type { FileKind } from '../../types.js';
+import type { FileKind, FileSource } from '../../types.js';
 import type { AuditFiles, StoredFile } from '../../site/file-records.js';
 
 export type FilesState = 'complete' | 'partial' | 'missing';
@@ -34,14 +34,14 @@ export class FileStore {
     this.statements = {
       // The no-op update makes RETURNING answer for a row that exists
       file: db.prepare(`
-        INSERT INTO audit_files (audit_id, url, kind, own) VALUES (?, ?, ?, ?)
+        INSERT INTO audit_files (audit_id, url, kind, source, own) VALUES (?, ?, ?, ?, ?)
         ON CONFLICT(audit_id, url) DO UPDATE SET kind = kind
         RETURNING id
       `),
       use: db.prepare('INSERT OR IGNORE INTO audit_file_uses (file_id, page_id) VALUES (?, ?)'),
       settle: db.prepare(`
         UPDATE audit_files
-        SET format = @format, verdict = @check, status = @status, bytes = @bytes, transfer_bytes = @transferBytes,
+        SET format = @format, verdict = @check, status = @status, bytes = @bytes, bytes_at_least = @atLeast, transfer_bytes = @transferBytes,
             redirects_to = @redirectsTo, redirects = @redirects, redirect_status = @redirectStatus, reason = @reason
         WHERE audit_id = @audit AND url = @url
       `),
@@ -49,11 +49,11 @@ export class FileStore {
   }
 
   /** Store the files of one page. Call it once per page, inside a transaction. */
-  writePage(pageId: number, files: ReadonlyArray<{ url: string; kind: FileKind; own: boolean }>): void {
-    for (const { url, kind, own } of files) {
+  writePage(pageId: number, files: ReadonlyArray<{ url: string; kind: FileKind; source?: FileSource; own: boolean }>): void {
+    for (const { url, kind, source, own } of files) {
       let id = this.files.get(url);
       if (id === undefined) {
-        ({ id } = this.statements.file.get(this.auditId, url, kind, own ? 1 : 0) as { id: number });
+        ({ id } = this.statements.file.get(this.auditId, url, kind, source ?? null, own ? 1 : 0) as { id: number });
         if (this.files.size >= REMEMBERED) this.files.clear();
         this.files.set(url, id);
       }
@@ -63,8 +63,8 @@ export class FileStore {
 
   /** Store what the run learned about each file */
   settle(files: readonly StoredFile[]): void {
-    for (const { url, format, check, status, bytes, transferBytes, redirectsTo, redirects, redirectStatus, reason } of files) {
-      this.statements.settle.run({ audit: this.auditId, url, format, check, status, bytes, transferBytes, redirectsTo, redirects, redirectStatus, reason });
+    for (const { url, format, check, status, bytes, bytesAtLeast, transferBytes, redirectsTo, redirects, redirectStatus, reason } of files) {
+      this.statements.settle.run({ audit: this.auditId, url, format, check, status, bytes, atLeast: bytesAtLeast ? 1 : null, transferBytes, redirectsTo, redirects, redirectStatus, reason });
     }
   }
 

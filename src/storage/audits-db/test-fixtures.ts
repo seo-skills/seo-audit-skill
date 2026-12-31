@@ -6,7 +6,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { AuditsDatabase } from './index.js';
 import { buildCategoryResult } from '../../scoring/scoring.js';
-import type { AuditResult, RuleResult, RuleStatus } from '../../types.js';
+import type { AuditResult, FileSource, RuleResult, RuleStatus } from '../../types.js';
 import type { PageLink } from '../../site/page-links.js';
 import type { PageRecord } from '../../site/page-record.js';
 import type { AuditFiles, StoredFile } from '../../site/file-records.js';
@@ -134,6 +134,8 @@ export function asBeforeRedirectRows(db: AuditsDatabase, auditId: string): strin
   return auditId;
 }
 
+const SOURCES: Record<string, FileSource> = { 'gone.png': 'poster' };
+
 /**
  * Files of `site`'s first four pages, by the positions they are used on: one of
  * everything a list of files can say.
@@ -151,7 +153,7 @@ export function filesOf(site: string): AuditFiles {
     [[1, 3], 'script', { ...none, url: cdn, format: 'js', check: 'unverified', status: 403, redirects: 0, reason: 'Answers bots with a 403' }],
     [[0], 'script', { ...none, url: `${site}private/hidden.js`, format: 'js', check: 'not-checked', reason: 'not asked: robots.txt disallows it' }],
   ];
-  const pages = [0, 1, 2, 3].map((at) => [at, list.filter(([on]) => on.includes(at)).map(([, kind, { url }]) => ({ url, kind, own: url !== cdn }))] as const);
+  const pages = [0, 1, 2, 3].map((at) => [at, list.filter(([on]) => on.includes(at)).map(([, kind, { url }]) => ({ url, kind, source: SOURCES[url.replace(site, '')] ?? ({ image: 'img', script: 'script', style: 'link' } as const)[kind], own: url !== cdn }))] as const);
   return { pages: new Map(pages), files: list.map(([, , file]) => file), leftOut: 0 };
 }
 

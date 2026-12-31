@@ -25,6 +25,8 @@ const HTML = `<html><head><base href="/assets/">
 
 let auditId: string;
 let bare: string;
+/** A page with more items than are read */
+let long: string;
 let server: Server;
 beforeAll(async () => {
   bare = saveLinkedAudit(db, SITE);
@@ -32,6 +34,11 @@ beforeAll(async () => {
   const recorder = HtmlRecorder.begin(db.html, { save: true, rendered: true, crawlsPerSite: 5, maxBytes: 1024 ** 3 }, { auditId, url: SITE, crawl: true })!;
   recorder.add(SITE, () => ({ source: HTML, rendered: '<img src="z.png" alt="Z">' }));
   recorder.finish();
+  long = saveLinkedAudit(db, SITE);
+  const things = Array.from({ length: 5001 }, () => ({ '@type': 'Thing', name: 'x' }));
+  const more = HtmlRecorder.begin(db.html, { save: true, rendered: true, crawlsPerSite: 5, maxBytes: 1024 ** 3 }, { auditId: long, url: SITE, crawl: true })!;
+  more.add(SITE, () => ({ source: `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': things })}</script>` }));
+  more.finish();
   const deps = { db: () => db };
   ({ server } = createServer({ routes: [...createPageRoutes(deps), ...createLinkRoutes(deps)], token: 'token' }));
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
@@ -92,6 +99,11 @@ describe('the structured data of a stored page', () => {
     const rows = issueRows(page.entries).filter(({ level }) => level !== 'note');
     expect(rows).toHaveLength(page.counts['schema.org'] + page.counts.google + page.counts.unread);
     expect(page.counts.unread).toBe(1);
+  });
+
+  it('says how many items were read when there are more, and nothing when all were', async () => {
+    expect(await getPageSchema(db, long, SITE)).toMatchObject({ stored: true, cutAt: 5000, total: 5000 });
+    expect((await getPageSchema(db, auditId, SITE))!.cutAt).toBeNull();
   });
 
   it('says when the HTML is not there', async () => {

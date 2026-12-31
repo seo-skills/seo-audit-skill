@@ -62,7 +62,7 @@ export function IssueHistoryPage() {
 
   return (
     <AuditScreen auditId={id} view="history" title={rule ? `History of ${rule.ruleName}` : 'Issue history'} head={head} action={exporting}>
-      <div className="flex flex-wrap items-center gap-2 mb-4">
+      <div className="list-tools">
         <CheckPicker checks={head.data?.checks ?? []} check={check} category={params.get('category')} every="Every check" onPick={pick} />
         {!check && <SearchField value={params.get('q') ?? ''} onChange={(q) => setParams({ q, from: null })} placeholder="Find a check" label="Find a check by name or id" />}
         {check && (
@@ -127,7 +127,7 @@ export function CheckHistory({ auditId, history, readings, ruleId, by }: { audit
         <HistoryChart readings={readings} by={by} />
         {breaks.length > 0 && (
           <p className="mt-2 text-[13px] text-[var(--color-text-muted)]">
-            The line breaks where two audits do not compare: {breaks.map(({ audit }) => `${formatDate(audit.startedAt, history.audits.map((one) => one.startedAt))} (${whyApart(audit)})`).join('; ')}.
+            From these audits on the numbers do not compare with those before: {breaks.map(({ audit }) => `${formatDate(audit.startedAt, history.audits.map((one) => one.startedAt))} (${whyApart(audit)})`).join('; ')}.
           </p>
         )}
       </section>
@@ -137,7 +137,7 @@ export function CheckHistory({ auditId, history, readings, ruleId, by }: { audit
       {links.length > 0 && (
         <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
           {links.map(({ to, label }) => (
-            <Link key={to} to={to} className="underline underline-offset-[3px]">
+            <Link key={to} to={to} className="inline-block min-h-6 leading-6 underline underline-offset-[3px]">
               {label}
             </Link>
           ))}

@@ -147,3 +147,19 @@ describe('soft-404 on hostile input', () => {
     expect(performance.now() - started).toBeLessThan(5000);
   });
 });
+
+describe('a phrase about a case', () => {
+  const notes = (text: string) => page('Release 1.10', 20, text, '1.10');
+
+  it('is not the page speaking of itself', async () => {
+    expect(await status(notes('Fixed a regression when the cache dir does not exist.'))).toBe('pass');
+    expect(await status(notes('Changed the exit code of the check command if the lock file does not exist'))).toBe('pass');
+  });
+
+  it('does not hide the same words said outright', async () => {
+    expect(await status(notes('This product is no longer available.'))).toBe('fail');
+    expect(await status(notes('The page you requested could not be found.'))).toBe('fail');
+    expect(await status(notes('If you typed the address, the page could not be found.'))).toBe('fail');
+    expect(await status(notes('Tell us when a file does not exist. This file does not exist.'))).toBe('fail');
+  });
+});

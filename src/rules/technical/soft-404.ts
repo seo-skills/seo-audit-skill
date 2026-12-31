@@ -147,15 +147,25 @@ function phrasePattern(phrase: string): RegExp {
 const BODY_PATTERNS = BODY_PHRASES.map((phrase) => [phrase, phrasePattern(phrase)] as const);
 const LOCAL_BODY_PATTERNS = LOCAL.flatMap(({ body }) => body.map((phrase) => [phrase, phrasePattern(fold(phrase))] as const));
 
+/** What starts a clause that only names a case: "fixed a crash when the cache dir does not exist" */
+const CONDITION = /(?<![\p{L}\p{N}])(?:when|if|whether|unless)\s/u;
+
+/** Whether an English phrase is said outright somewhere, not only of a case */
+function isStated(text: string, pattern: RegExp): boolean {
+  return [...text.matchAll(new RegExp(pattern, 'gu'))].some(({ index }) => {
+    const clause = text.slice(0, index).split(/[.!?,;:]\s/).at(-1)!;
+    return !CONDITION.test(clause);
+  });
+}
+
 /** The body phrase found on word boundaries, or null */
 export function errorShapedBody(text: string, extraPhrases: readonly string[] = []): string | null {
   const normalized = normalize(text);
-  const patterns = [
-    ...BODY_PATTERNS,
-    ...extraPhrases.map((phrase) => [phrase, phrasePattern(normalize(phrase))] as const),
-  ];
-  for (const [phrase, pattern] of patterns) {
-    if (pattern.test(normalized)) return phrase;
+  for (const [phrase, pattern] of BODY_PATTERNS) {
+    if (isStated(normalized, pattern)) return phrase;
+  }
+  for (const phrase of extraPhrases) {
+    if (phrasePattern(normalize(phrase)).test(normalized)) return phrase;
   }
   const folded = fold(normalized);
   for (const [phrase, pattern] of LOCAL_BODY_PATTERNS) {

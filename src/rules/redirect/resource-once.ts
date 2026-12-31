@@ -1,7 +1,8 @@
-import type { AuditContext, FileAnswer, FileKind, PageFile } from '../../types.js';
+import type { AuditContext, FileAnswer, PageFile } from '../../types.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { pageFiles } from '../../site/page-files.js';
 import { agree, counted } from '../count.js';
+import { leadsToAnotherSite } from '../eeat/page-elements.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 
 const ID = 'redirect-resource-once';
@@ -34,8 +35,10 @@ const extensionOf = (url: string): string | undefined => /\.([a-z0-9]{2,5})$/i.e
  * chosen for the one who asks, or is not the file: a home page in place of an
  * image is not an address to write there.
  */
-function shouldNameTarget(url: string, kind: FileKind, target: string, answer: FileAnswer): boolean {
+function shouldNameTarget(context: AuditContext, { url, kind }: PageFile, target: string, answer: FileAnswer): boolean {
   if (isPage(answer.contentType) || SIGNED.test(target)) return false;
+  // Another company's service, not a file: a favicon or font API sends each request to a machine of its choice
+  if (extensionOf(url) === undefined && leadsToAnotherSite(context, url)) return false;
   if (answer.contentType === null && extensionOf(url) !== undefined && extensionOf(target) === undefined) return false;
   // An unversioned address its owner points at the newest version: naming that one would pin it
   if (!VERSION.test(url) && VERSION.test(target) && kind !== 'image') return false;
@@ -79,10 +82,11 @@ export const resourceOnceRule = defineRule({
       if (answer?.check !== 'ok' || answer.redirects === null) unknown++;
       else known.push({ ...file, answer });
     }
-    const moved = known.flatMap(({ url, kind, answer }) => {
+    const moved = known.flatMap((file) => {
+      const { url, kind, answer } = file;
       const { redirects, redirectStatus, redirectsTo } = answer;
       if (redirects !== 1 || redirectsTo === null || !MOVED_FOR_GOOD.has(redirectStatus)) return [];
-      if (chained.has(url) || (secure && url.startsWith('http:')) || !shouldNameTarget(url, kind, redirectsTo, answer)) return [];
+      if (chained.has(url) || (secure && url.startsWith('http:')) || !shouldNameTarget(context, file, redirectsTo, answer)) return [];
       return [{ url, kind, redirectsTo, redirectStatus }];
     });
 

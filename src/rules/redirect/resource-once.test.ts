@@ -54,6 +54,7 @@ describe('redirect-resource-once', () => {
     ['a signed target', 'https://cdn.shop.test/a.png', 'https://files.shop.test/a.png?X-Amz-Signature=abc', {}],
     ['a web page in place of the image', 'https://blog.shop.test/a.png', 'https://shop.test/blog', { contentType: 'text/html; charset=utf-8' }],
     ['a target that is no file, when its type is not known', 'https://i.shop.test/abc.png', 'https://shop.test/abc', {}],
+    ["another company's service, which names no file", 'https://icons.shop.test/s2/favicons?domain=a.test&f=.png', 'https://t0.icons.test/v2?domain=a.test', { contentType: 'image/png' }],
     ['another format of the same image', `${SITE}/a.png`, `${SITE}/a.webp`, {}],
     ['http on an https page, which security-mixed-content names', 'http://example.com/a.png', 'https://example.com/a.png', {}],
     ['a file that does not load', `${SITE}/a.js`, `${SITE}/b.js`, { check: 'broken', status: 404 }],

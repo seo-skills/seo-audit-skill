@@ -239,6 +239,9 @@ function summarize(outcome: RunOutcome) {
         }),
         ...(result.coverage.robotsTxtProblem && { robotsTxtProblem: result.coverage.robotsTxtProblem }),
         ...(result.coverage.sitemapProblems && { sitemapProblems: result.coverage.sitemapProblems }),
+        ...(result.coverage.sitemapsNotRead && { sitemapsNotRead: result.coverage.sitemapsNotRead }),
+        ...(result.coverage.sitemapUrlLimit && { sitemapUrlLimit: result.coverage.sitemapUrlLimit }),
+        ...(result.coverage.shellPages && { shellPages: result.coverage.shellPages }),
       },
     }),
     ...(result.scoreCap && { scoreCap: result.scoreCap }),
@@ -393,7 +396,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
           .min(1)
           .max(86400)
           .optional()
-          .describe('Stop requesting pages after this many seconds and score what was fetched (default 3600). Link checks and scoring come after it and are not limited'),
+          .describe('Stop requesting pages after this many seconds and score what was fetched (default 3600). Link checks and scoring come after it and are not limited, except that checks of a site that spaces its requests (Crawl-delay, HTTP 429) get at most as long again'),
         checkSitemapUrls: z
           .boolean()
           .optional()

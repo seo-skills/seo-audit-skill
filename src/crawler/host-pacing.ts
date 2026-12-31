@@ -29,6 +29,8 @@ export interface HostState {
   eased: boolean;
   /** Pages in a row that ended rate-limited or 5xx */
   consecutiveFailures: number;
+  /** Pages it answered in this run */
+  answers: number;
   /** Given up: no further requests */
   abandoned: boolean;
   /** Page slots this host has taken */
@@ -100,6 +102,7 @@ export class HostPacing {
         answersToEase: ANSWERS_TO_EASE,
         eased: false,
         consecutiveFailures: 0,
+        answers: 0,
         abandoned: false,
         pages: 0,
         crawlDelayMs: 0,
@@ -189,6 +192,11 @@ export class HostPacing {
     return this.state(hostOf(url)).consecutiveFailures === 0 && this.countAttempt(url) === 1;
   }
 
+  /** Whether this URL had a second request, or a rate limit that asked for one */
+  wasAskedAgain(url: string): boolean {
+    return this.attempts.has(url);
+  }
+
   /** Count a page that ended badly against its host, and give the host up past the limit */
   noteFailure(host: string): void {
     const state = this.state(host);
@@ -208,7 +216,9 @@ export class HostPacing {
     state.consecutiveFailures = 0;
     state.consecutiveBackoffs = 0;
     state.unavailableUrls.clear();
-    if (asked) this.ease(state);
+    if (!asked) return;
+    state.answers++;
+    this.ease(state);
   }
 
   /** Count an answer toward taking the added delay off again */
@@ -276,6 +286,7 @@ export class HostPacing {
    */
   readonly pace: RequestPace = {
     gapMs: (url) => this.restGapMs(this.paceHost(url)),
+    endsAt: () => this.restEndsAt(),
     pause: (url, until, status) => {
       const host = this.paceHost(url);
       const state = this.state(host);
@@ -309,9 +320,8 @@ export class HostPacing {
       const gap = this.restGapMs(host);
       if (gap > 0) {
         const start = Math.max(Date.now(), this.nextHostSlot.get(host) ?? 0);
-        // The time limit is the pages'. What follows them may take as long again
-        const { deadline } = this.options;
-        if (deadline !== undefined && start >= deadline + (deadline - this.startedAt)) return false;
+        const endsAt = this.restEndsAt();
+        if (endsAt !== undefined && start >= endsAt) return false;
         this.nextHostSlot.set(host, start + gap);
         await this.sleep(start - Date.now(), stop);
       }
@@ -328,6 +338,12 @@ export class HostPacing {
    */
   releaseRest(): void {
     this.endPages();
+  }
+
+  /** The time limit is the pages'. What follows them may take as long again */
+  private restEndsAt(): number | undefined {
+    const { deadline } = this.options;
+    return deadline === undefined ? undefined : deadline + (deadline - this.startedAt);
   }
 
   /** Whose queue a URL waits in: the site's own for its `www.` form, bare name and other scheme */

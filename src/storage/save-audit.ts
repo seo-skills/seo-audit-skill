@@ -324,6 +324,9 @@ function storedCoverageDetail(coverage: AuditResult['coverage']): Record<string,
     detail['robotsTxtProblem'] = { url: stripUserinfo(coverage.robotsTxtProblem.url), problem: coverage.robotsTxtProblem.problem };
   }
   if (coverage.sitemapProblems?.length) detail['sitemapProblems'] = coverage.sitemapProblems;
+  if (coverage.sitemapsNotRead) detail['sitemapsNotRead'] = coverage.sitemapsNotRead;
+  if (coverage.sitemapUrlLimit) detail['sitemapUrlLimit'] = coverage.sitemapUrlLimit;
+  if (coverage.shellPages) detail['shellPages'] = coverage.shellPages;
   if (coverage.finalUrls && Object.keys(coverage.finalUrls).length > 0) {
     detail['finalUrls'] = Object.fromEntries(
       Object.entries(coverage.finalUrls).map(([requested, served]) => [stripUserinfo(requested), stripUserinfo(served)])

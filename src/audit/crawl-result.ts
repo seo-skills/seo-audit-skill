@@ -11,7 +11,7 @@ import { renderCoverage } from '../render/time-limit.js';
 import { computeLinkScores, linkScoreSummary } from '../site/link-score.js';
 import { summarizeResources } from '../site/resources.js';
 import type { AuditRun } from './audit-run.js';
-import { answerCounts, robotsCoverage, sitemapCoverage, unreadSitemaps } from './coverage-counts.js';
+import { answerCounts, robotsCoverage, sitemapCoverage, sitemapLimits, unreadSitemaps } from './coverage-counts.js';
 import type { CrawledSite } from './site-crawl.js';
 
 /** How many hosts of the domain left out of a crawl its coverage lists */
@@ -34,7 +34,7 @@ export function crawlCoverage(
   { crawledPages, robots, site, sitemapData, hostSites }: CrawledSite,
   onSite: CrawledPage[],
   report: CrawlReport,
-  { maxPages, sitemapCap }: { maxPages: number; sitemapCap: number }
+  { maxPages, sitemapCap, shellPages }: { maxPages: number; sitemapCap: number; shellPages: number }
 ) {
   const failed = onSite.filter((page) => page.error && !page.rateLimited).length;
   const finalUrls: Record<string, string> = {};
@@ -44,6 +44,7 @@ export function crawlCoverage(
   }
   const { redirectedPages, judged } = splitRedirects(onSite, site);
   const redirectsJudged = answerCounts(judged).redirected ?? 0;
+  const sitemaps = hostSites ? [...hostSites.values()].map((host) => host.sitemap) : [sitemapData];
   return {
     pages: onSite.map((p) => stripUserinfo(p.url)),
     detail: 'per-page' as const,
@@ -65,7 +66,9 @@ export function crawlCoverage(
       robotsBlockedSample: report.robotsBlockedSample ?? [],
     }),
     ...robotsCoverage(robots),
-    ...unreadSitemaps(hostSites ? [...hostSites.values()].map((host) => host.sitemap) : [sitemapData]),
+    ...unreadSitemaps(sitemaps),
+    ...sitemapLimits(sitemaps),
+    ...(shellPages > 0 && { shellPages }),
     ...renderCoverage(judged.map((page) => page.context)),
     ...(Object.keys(finalUrls).length > 0 && { finalUrls }),
     ...((report.formChecksEligible ?? 0) > 0 && {

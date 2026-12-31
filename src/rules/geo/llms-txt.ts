@@ -4,6 +4,8 @@ import { siteOriginOf } from '../../crawler/robots.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 import { looksLikeHtml, probeOnce } from './probe.js';
 import { counted } from '../count.js';
+import { noAnswer } from '../no-answer.js';
+import { turnedAwayWords, turnsAuditAway } from '../turned-away.js';
 import { linkHeaderLinks } from '../../pages/indexability.js';
 
 /**
@@ -116,6 +118,9 @@ export const llmsTxtRule = defineRule({
       // address with its own HTML and a 200
       const target = targets.find((url) => origin !== null && url.startsWith(`${origin}/`));
       const answer = target ? await probeOnce(context, target, {}) : null;
+      if (target && answer && (await turnsAuditAway(context, answer.status))) {
+        return noAnswer('geo-llms-txt', target, turnedAwayWords(answer.status), details);
+      }
       if (target && answer && (answer.status >= 400 || (answer.status === 200 && looksLikeHtml(answer)))) {
         return warn(
           'geo-llms-txt',
@@ -136,6 +141,10 @@ export const llmsTxtRule = defineRule({
     }
     if (origin && !file) {
       return notMeasured('geo-llms-txt', `${origin}/llms.txt did not answer, and the page does not reference one`, details, 'could-not-verify');
+    }
+
+    if (file && (await turnsAuditAway(context, file.status))) {
+      return noAnswer('geo-llms-txt', `${origin}/llms.txt`, turnedAwayWords(file.status), details);
     }
 
     return warn(

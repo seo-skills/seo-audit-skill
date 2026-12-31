@@ -4,7 +4,7 @@ import chalk from 'chalk';
 import type { CategoryResult, RuleResult, RuleStatus } from '../types.js';
 import type { RunStep } from '../audit/auditor-options.js';
 import type { LinkCheckProgress } from '../audit/check-progress.js';
-import { checkCounts, givenUpWords, waitReason } from '../audit/check-words.js';
+import { aboutTime, checkCounts, givenUpWords, timeWords, waitReason } from '../audit/check-words.js';
 import type { CrawlProgress, StatusCheckProgress } from '../crawler/crawler.js';
 import { getCategoryById } from '../categories/index.js';
 import { getRuleCount } from '../rules/registry.js';
@@ -354,15 +354,23 @@ export class ProgressReporter {
    */
   onLinkChecks(progress: LinkCheckProgress): void {
     const now = Date.now();
+    const { timeLeft } = progress;
+    const time = timeLeft && `${aboutTime(timeLeft.ms)} left`;
     const counts = checkCounts(progress);
+    const checking = `checking ${counts}${time ? `, ${time}` : ''}`;
     const [wait, ...others] = progress.waits;
     const left = wait?.until ? `, ${Math.max(0, Math.ceil((wait.until - now) / 1000))} s left` : '';
     const waiting = wait && `${waitReason(wait)}${left}${others.length > 0 ? ` (and ${others.length} more)` : ''}`;
     const bar = this.progressBar ?? this.crawlBar;
     // The wait first: the end of a long line is cut at the terminal's width
-    if (bar) bar.update({ url: waiting ? `${waiting} | ${counts}` : `checking ${counts}` });
-    else if (this.spinner) this.spinner.text = chalk.yellow(waiting ? `${waiting} | ${counts}` : `checking ${counts}`);
-    if ((bar || this.spinner) && isTerminal()) return;
+    const live = waiting ? `${waiting} | ${time ? `${time}, ` : ''}${counts}` : checking;
+    if (bar) bar.update({ url: live });
+    else if (this.spinner) this.spinner.text = chalk.yellow(live);
+    if ((bar || this.spinner) && isTerminal()) {
+      if (timeLeft && !this.checksSaid.has('time')) this.note(chalk.dim(`  ${timeWords(timeLeft)}`));
+      if (timeLeft) this.checksSaid.add('time');
+      return;
+    }
 
     const lines: string[] = [];
     const sayOnce = (key: string, line: string) => {
@@ -373,11 +381,12 @@ export class ProgressReporter {
       const seconds = each.until ? `, ${Math.max(0, Math.ceil((each.until - now) / 1000))} s` : '';
       sayOnce(`${each.host} ${each.reason}`, `waiting: ${waitReason(each)}${seconds}`);
     }
+    if (timeLeft) sayOnce('time', timeWords(timeLeft));
     for (const host of progress.givenUp) sayOnce(`${host.host} given up`, givenUpWords(host));
     this.checkLineAt ||= now;
     if (now - this.checkLineAt >= CHECK_LINE_EVERY_MS && !progress.done) {
       this.checkLineAt = now;
-      lines.push(`checking ${counts}${waiting ? `; ${waiting}` : ''}`);
+      lines.push(`${checking}${waiting ? `; ${waiting}` : ''}`);
     }
     for (const line of lines) process.stderr.write(`${chalk.dim(`  ${line}`)}\n`);
   }

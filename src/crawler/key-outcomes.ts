@@ -35,6 +35,8 @@ export interface KeyRecord {
   result?: number;
   /** The standing result answered 2xx */
   ok?: boolean;
+  /** The next result replaces the standing one even when it is no 2xx */
+  replaceNext?: boolean;
 }
 
 export class KeyOutcomes {
@@ -89,10 +91,18 @@ export class KeyOutcomes {
     this.record(key).state = 'queued';
   }
 
+  /** The form its result stands for is asked again: the newer answer is the one to report */
+  askAgain(key: string): void {
+    const record = this.record(key);
+    record.state = 'queued';
+    record.replaceNext = true;
+  }
+
   /**
    * A content fetch ended. Places its result: a key's first result is kept
    * at `resultIndex` of the crawl's results; a later one replaces it only
-   * when it answered 2xx and the standing one did not.
+   * when it answered 2xx and the standing one did not, or when the same form
+   * was asked again.
    *
    * @param push - adds a new result and returns its index
    * @param replace - puts a result at an index
@@ -109,10 +119,11 @@ export class KeyOutcomes {
     if (record.result === undefined) {
       record.result = place.push();
       record.ok = ok;
-    } else if (ok && !record.ok) {
+    } else if ((ok && !record.ok) || record.replaceNext) {
       place.replace(record.result);
-      record.ok = true;
+      record.ok = ok;
     }
+    record.replaceNext = false;
     if (record.ok) {
       record.state = 'audited';
       return null;

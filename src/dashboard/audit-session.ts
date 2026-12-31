@@ -14,7 +14,7 @@
 import { Auditor, runProfileOf, type AuditorOptions } from '../audit/auditor.js';
 import { hostPatternProblem } from '../crawler/scope.js';
 import type { LinkCheckProgress } from '../audit/check-progress.js';
-import { checkCounts } from '../audit/check-words.js';
+import { aboutTime, checkCounts } from '../audit/check-words.js';
 import { countedChecks, type StatusCheckProgress } from '../crawler/crawler.js';
 import type { HostWait } from '../types.js';
 import { resolveBrowserRender } from '../audit/browser-render.js';
@@ -950,7 +950,7 @@ export class AuditSession {
         }
         const [wait] = linkChecks.waits;
         this.patch({
-          activity: `Checking ${checkCounts(linkChecks)}`,
+          activity: `Checking ${checkCounts(linkChecks)}${linkChecks.timeLeft ? `, ${aboutTime(linkChecks.timeLeft.ms)} left` : ''}`,
           waiting: wait && { ...wait, until: new Date(wait.until ?? this.now().getTime()).toISOString() },
           linkChecks,
         });

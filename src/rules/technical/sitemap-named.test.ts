@@ -109,3 +109,21 @@ describe('/sitemap.xml', () => {
     expect(nothing.exists).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
   });
 });
+
+describe('a sitemap the audit read', () => {
+  const read = { sitemapDocuments: [{ url: DEFAULT, urlCount: 1, bytes: 200, isIndex: false }] };
+
+  it('is there, whatever a later request is told, and is not asked for again', async () => {
+    const { exists, askedByExists } = await judge({ [DEFAULT]: 403 }, read);
+    expect(exists).toMatchObject({ status: 'pass', details: { foundSitemaps: [DEFAULT] } });
+    expect(askedByExists).not.toContain(DEFAULT);
+    expect((await judge({ ...robots(NAMED), [NAMED]: 403 }, { sitemapDocuments: [{ ...read.sitemapDocuments[0]!, url: NAMED }] })).exists.status).toBe('pass');
+  });
+
+  it('is asked for when the audit read none there: a 404 and a 403 are reported as before', async () => {
+    expect((await judge({ [DEFAULT]: 404 })).exists.status).toBe('fail');
+    expect((await judge({ [DEFAULT]: 403 })).exists.status).toBe('fail');
+    // Reading another file says nothing of the one robots.txt names
+    expect((await judge({ ...robots(NAMED), [NAMED]: 403, [DEFAULT]: 404 }, { sitemapDocuments: [{ ...read.sitemapDocuments[0]!, url: `${ORIGIN}/other.xml` }] })).exists.status).toBe('warn');
+  });
+});

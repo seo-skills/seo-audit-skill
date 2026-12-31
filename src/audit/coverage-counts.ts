@@ -2,10 +2,11 @@
  * The counts of an audit’s `coverage`: how the crawl found pages, what they
  * answered, and what robots.txt and the sitemaps left open.
  */
-import type { SiteContext, SitemapFetchResult, AuditCoverage } from '../types.js';
+import type { AuditContext, SiteContext, SitemapFetchResult, AuditCoverage } from '../types.js';
 import type { CrawledPage } from '../crawler/index.js';
 import { isBotProtection } from '../pages/bot-protection.js';
 import { isErrorPage } from '../pages/error-pages.js';
+import { isBareShell } from '../pages/script-shell.js';
 import { crawledKeyOf } from '../site/address-scheme.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
 import type { RobotsSnapshot } from '../crawler/robots.js';
@@ -58,6 +59,19 @@ const SITEMAP_PROBLEMS = 10;
 export function unreadSitemaps(sitemaps: SitemapFetchResult[]): Pick<AuditCoverage, 'sitemapProblems'> {
   const problems = sitemaps.flatMap(({ gaps }) => unansweredSitemaps(gaps)).map(({ url, problem }) => ({ url: stripUserinfo(url), problem }));
   return problems.length > 0 ? { sitemapProblems: problems.slice(0, SITEMAP_PROBLEMS) } : {};
+}
+
+/** The coverage clause for what this program's own limits left of the sitemaps, which is no problem of theirs */
+export function sitemapLimits(sitemaps: SitemapFetchResult[]): Pick<AuditCoverage, 'sitemapsNotRead' | 'sitemapUrlLimit'> {
+  const gaps = sitemaps.flatMap((sitemap) => sitemap.gaps ?? []);
+  const notRead = new Set(gaps.flatMap((gap) => (gap.kind === 'unread' ? [gap.url] : []))).size;
+  const cut = gaps.find((gap) => gap.kind === 'truncated');
+  return { ...(notRead > 0 && { sitemapsNotRead: notRead }), ...(cut && { sitemapUrlLimit: cut.limit }) };
+}
+
+/** Whether a page was scored without what its body holds: a shell a script fills, in a run that rendered nothing. Asked while the page is open */
+export function isUnreadShell(context: AuditContext): boolean {
+  return !context.renderProblem && !isErrorPage(context) && !isBotProtection(context) && isBareShell(context);
 }
 
 /** How many of the URLs bot protection answered for a coverage names */

@@ -47,4 +47,11 @@ describe('classifyError for connection failures (ISSUE-028)', () => {
     expect(classifyError(fetchFailed('ENOTFOUND', 'getaddrinfo ENOTFOUND nowhere.test')).code).toBe('dns');
     expect(classifyError(fetchFailed('UND_ERR_CONNECT_TIMEOUT', 'Connect Timeout Error')).code).toBe('timeout');
   });
+
+  it('sends the reader of a connection that never came about to the network, not to --timeout, which does not move its limit', () => {
+    const connect = classifyError(fetchFailed('UND_ERR_CONNECT_TIMEOUT', 'Connect Timeout Error'));
+    expect(connect.hint).toMatch(/firewall.*try again/);
+    expect(connect.hint).not.toContain('--timeout');
+    expect(classifyError(fetchFailed('UND_ERR_HEADERS_TIMEOUT', 'Headers Timeout Error')).hint).toContain('raise --timeout');
+  });
 });

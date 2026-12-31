@@ -28,7 +28,10 @@ export const sitemapExistsRule = defineRule({
     const htmlPages: string[] = [];
     /** The first place that gave no answer: a sitemap may be there */
     let silent: { url: string; why: unknown } | undefined;
+    // What the run read as a sitemap is there, whatever a later request is told
+    const read = new Set([context.sitemapContentUrl, ...(context.sitemapDocuments ?? []).map((document) => document.url)]);
     const isThere = async (url: string): Promise<boolean> => {
+      if (read.has(url)) return true;
       try {
         const { status, failure } = await urlServiceFor(context).status(url);
         // A name that does not resolve or a closed port is an answer about the site

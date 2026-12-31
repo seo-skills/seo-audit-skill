@@ -25,6 +25,8 @@ export interface AuditRun {
   /** The run's external link report, for `extras.externalLinks` */
   externalLinks?: ExternalLinksExtras;
   siteFiles?: SiteFiles;
+  /** Pages scored so far that are a shell a script fills, unrendered */
+  shellPages: number;
 }
 
 /** @param urls - Left out for the state of an auditor that has not run yet */
@@ -36,5 +38,6 @@ export function newAuditRun(options: ResolvedAuditorOptions, rules: RuleSelectio
     phases: new PhaseClock(),
     images: new RunImages(rules, options),
     records: new RunRecords(options),
+    shellPages: 0,
   };
 }

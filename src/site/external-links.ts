@@ -171,10 +171,10 @@ export function notCheckedReason(check: ExternalLinkCheck, target: string): stri
 }
 
 /** What a broken target answered */
-export function brokenReason(info: Pick<UrlInfo, 'status' | 'failure'>): string {
+export function brokenReason(info: Pick<UrlInfo, 'status' | 'failure' | 'missingHost'>): string {
   if (info.status >= 200 && info.status < 300) return 'redirects to a page that says it was not found';
   if (info.status) return info.status >= 500 ? `HTTP ${info.status} (server error)` : `HTTP ${info.status}`;
-  if (info.failure === 'dns') return 'domain does not resolve';
+  if (info.failure === 'dns') return info.missingHost ? `redirects to ${info.missingHost}, whose domain does not resolve` : 'domain does not resolve';
   if (info.failure === 'refused') return 'connection refused';
   return 'no response';
 }

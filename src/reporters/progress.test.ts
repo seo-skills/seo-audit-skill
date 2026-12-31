@@ -162,6 +162,27 @@ describe('the checks of links and images', () => {
       expect.stringContaining('checking own links 12 of 500, images 3 of 9'),
     ]);
   });
+
+  it('say about how long the checks take when the site spaces its requests, again as the pace changes, and name the limit once', () => {
+    const written = captureOutput();
+    vi.useFakeTimers({ now: 1_000, toFake: ['Date'] });
+    try {
+      const progress = new ProgressReporter({ json: true });
+      const told = { parts, waits: [], givenUp: [], done: false };
+      progress.onLinkChecks({ ...told, timeLeft: { ms: 9_498_000, limited: false } });
+      vi.setSystemTime(62_000);
+      progress.onLinkChecks({ ...told, timeLeft: { ms: 100_000, limited: false } });
+      vi.setSystemTime(123_000);
+      progress.onLinkChecks(told);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(written.map((line) => line.replace(/\x1b\[\d+m/g, '').trim())).toEqual([
+      "the site's links and images take about 2 h 40 min at this pace; --max-duration <s> gives them at most as long as the pages",
+      'checking own links 12 of 500, images 3 of 9, about 2 min left',
+      'checking own links 12 of 500, images 3 of 9',
+    ]);
+  });
 });
 
 describe('the parts of a run', () => {

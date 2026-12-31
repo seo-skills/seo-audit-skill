@@ -523,6 +523,8 @@ there, with the same meaning. New fields:
 | `gate.skipped` | `fail_ci` rules that passed only because the run did not ask for their reading. Always present, usually empty |
 | `coverage.loops`, `robotsBlocked` (first 50 URLs in `robotsBlockedSample`), `robotsTxtProblem` (`{ url, problem }`), `finalUrls` | Redirect loops, internal links robots.txt kept the crawl from, a robots.txt that could not be read, and the URL that served each requested URL. Present only when set |
 | `coverage.sitemapProblems` (`[{ url, problem }]`, the first 10) | Sitemaps that gave no answer, a 429 or a 5xx: pages only they list were not crawled. Present only when set |
+| `coverage.sitemapsNotRead`, `coverage.sitemapUrlLimit` | Sitemaps left unread by the limits of 10 files of sitemap indexes and 50,000 URLs a host, and the number of URLs they were cut at. Present only when set |
+| `coverage.shellPages` | Pages that are a shell a script fills, scored without a render. Present only above zero |
 | `coverage.formChecks`, `formChecksEligible` | The other forms pages linked an audited page in, and how many were checked |
 | `coverage.sitemapEligible`, `sitemapChecked`, `sitemapCap`, `sitemapNotChecked`; `run.checkSitemapUrls` | The sitemap URLs the crawl did not reach, and whether it checked them. `compare` reads two crawls that differ in it as measured differently |
 | `coverage.sitemapPages`; `run.crawlSitemapUrls` | How many pages came from the sitemap alone, and whether the crawl audited such pages |

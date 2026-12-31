@@ -18,6 +18,12 @@ export class FirstAnswers {
     this.byUrl = new Map();
   }
 
+  /** Forget that a URL gave no answer, once it was asked again: that request's outcome is recorded next */
+  forget(url: string): void {
+    this.byUrl.delete(url);
+    this.urlService?.forgetFirstHop(url);
+  }
+
   has(url: string): boolean {
     return this.byUrl.has(url);
   }

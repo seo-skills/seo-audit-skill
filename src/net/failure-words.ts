@@ -94,7 +94,8 @@ function reasonOf(error: unknown): Reason | undefined {
   return last;
 }
 
-const codeOf = (error: unknown): string => reasonOf(error)?.code ?? '';
+/** The code that says why, from anywhere in an error's cause chain; '' without one */
+export const codeOf = (error: unknown): string => reasonOf(error)?.code ?? '';
 
 /** Whether the server did answer, with more response headers than are read */
 export const isHeadersOverflow = (error: unknown): boolean => codeOf(error) === 'UND_ERR_HEADERS_OVERFLOW';

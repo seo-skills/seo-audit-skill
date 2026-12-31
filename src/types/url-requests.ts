@@ -67,6 +67,8 @@ export interface UrlInfo {
   /** Still 429 or 503 after the retries: could not verify, never broken */
   rateLimited?: boolean;
   failure?: UrlFailure;
+  /** With `failure: 'dns'`, the name without an address, when a redirect led to it: the URL's own host was found */
+  missingHost?: string;
   /** Answered from the persisted link cache, not the network: a status and a final URL, no headers and no size */
   cached?: boolean;
 }
@@ -86,6 +88,13 @@ export interface HostWait {
   gapMs?: number;
 }
 
+/** How long the requests still to make take at the gap their host asks for now */
+export interface PacedTime {
+  ms: number;
+  /** The run's time limit comes first, and `ms` ends there */
+  limited: boolean;
+}
+
 /**
  * When the hosts of a crawl may be asked again: the crawl's own turns, which
  * its pages wait for too, so pages, link checks and rule requests to one
@@ -94,6 +103,8 @@ export interface HostWait {
 export interface RequestPace {
   /** The gap a host asks for between two requests, in ms; 0 for a host that asks for none */
   gapMs(url: string): number;
+  /** When a host that asks for a gap is asked no more (epoch ms); undefined without a time limit */
+  endsAt?(): number | undefined;
   /** Wait, holding nothing, while the pages have the host to themselves (a crawl with a time limit) */
   ready(url: string, stop?: AbortSignal): Promise<void>;
   /** Wait for a turn; false when the run's time limit comes first */
@@ -178,6 +189,8 @@ export interface UrlRequester {
     url: string,
     seen: { status: number; location?: string; failure?: UrlFailure; rateLimited?: boolean; headers?: Record<string, string> }
   ): void;
+  /** Forget what a URL answered first, when it was asked again */
+  forgetFirstHop(url: string): void;
   /** The URL to ask when a question is about the origin and not about one page */
   originUrl(url: string): string;
   /** Request a URL once per run, whoever asks; `signal` stops one caller's wait */

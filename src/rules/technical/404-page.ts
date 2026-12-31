@@ -5,6 +5,7 @@ import { siteOriginOf } from '../../crawler/robots.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
 import { isBotProtection } from '../../pages/bot-protection.js';
 import { noAnswer } from '../no-answer.js';
+import { turnedAwayWords, turnsAuditAway } from '../turned-away.js';
 
 /**
  * Generates a random non-existent path for testing 404 responses
@@ -207,6 +208,7 @@ export const fourOhFourPageRule = defineRule({
       if (isBotProtection(result)) {
         return noAnswer('technical-404-page', testUrl, `HTTP ${statusCode}, bot protection stopped this audit`, { statusCode, botProtection: true });
       }
+      if (await turnsAuditAway(context, statusCode)) return noAnswer('technical-404-page', testUrl, turnedAwayWords(statusCode), { statusCode });
 
       // Check status code
       if (statusCode !== 404) {

@@ -158,8 +158,8 @@ async function askOwnLinks(
       }
     }
   }
-  let checked = 0;
-  progress.begin('own-links', targets.size, () => checked);
+  const left = new Set(targets);
+  progress.begin('own-links', targets.size, () => targets.size - left.size, () => left);
   const askAll = async (hrefs: ReadonlySet<string>, inHand: number, ask: (href: string) => Promise<UrlInfo>, onAnswer: (href: string, info: UrlInfo) => void) => {
     const waiting = hrefs.values();
     const worker = async () => {
@@ -175,7 +175,7 @@ async function askOwnLinks(
     await Promise.all(Array.from({ length: Math.min(inHand, hrefs.size) }, worker));
   };
   const unanswered = new Set<string>();
-  await askAll(targets, LINKS_IN_HAND, (href) => (failedInCrawl.has(href) ? urls!.get(href, { method: 'GET' }) : urls!.status(href)).finally(() => checked++), (href, { failure, status }) => {
+  await askAll(targets, LINKS_IN_HAND, (href) => (failedInCrawl.has(href) ? urls!.get(href, { method: 'GET' }) : urls!.status(href)).finally(() => left.delete(href)), (href, { failure, status }) => {
     if (failure === 'timeout' || failure === 'network') unanswered.add(href);
     // One the crawl saw fail has had its second try
     else if (PASSING_ERRORS.has(status) && !failedInCrawl.has(href)) unanswered.add(href);

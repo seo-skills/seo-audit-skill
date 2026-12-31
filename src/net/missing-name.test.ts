@@ -8,6 +8,7 @@ vi.mock('node:dns/promises', async (original) => ({
   },
 }));
 
+import { brokenReason } from '../site/external-links.js';
 import { UrlService } from './url-service.js';
 
 const failWith = (code: string) => resolve4.mockRejectedValue(Object.assign(new Error(code), { code }));
@@ -45,6 +46,17 @@ describe('a host name the system did not find', () => {
     systemDoesNotFind('docs.example.org');
     resolve4.mockResolvedValue(['192.0.2.1']);
     expect((await new UrlService().status('https://docs.example.org/page')).verdict).toBe('unknown');
+  });
+
+  it('is named when a redirect led to it, and not when it is the URL\'s own', async () => {
+    systemDoesNotFind('gone.example.net');
+    failWith('ENOTFOUND');
+    const redirected = await new UrlService().status('https://go.example.org/cms');
+    expect(redirected).toMatchObject({ status: 0, finalUrl: 'https://go.example.org/cms', failure: 'dns', missingHost: 'gone.example.net' });
+    expect(brokenReason(redirected)).toBe('redirects to gone.example.net, whose domain does not resolve');
+    const own = await new UrlService().status('https://gone.example.net/cms');
+    expect(own.missingHost).toBeUndefined();
+    expect(brokenReason(own)).toBe('domain does not resolve');
   });
 
   it('is asked about once, however many pages of the host are linked', async () => {

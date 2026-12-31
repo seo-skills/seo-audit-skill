@@ -1,6 +1,8 @@
 /**
  * How many rows each list of an audit has, in one read, for the menu beside
- * its screens. Each number is the total the list opens with.
+ * its screens. Each number is the total the list opens with. Every screen of
+ * an audit asks for them, and one that is completed does not change, so its
+ * numbers are counted once; those of a running one are counted each time.
  */
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import { duplicateGroups } from '../storage/audits-db/duplicate-groups.js';
@@ -21,8 +23,21 @@ export interface MenuCounts {
   fixes: number | null;
 }
 
+/** By audit id, which is never given twice */
+const counted = new WeakMap<AuditsDatabase, Map<string, MenuCounts>>();
+
 /** An audit's lists, counted; null when there is no such audit */
 export function getMenuCounts(db: AuditsDatabase, auditId: string): MenuCounts | null {
+  // Asked for first: another process may have deleted the audit since
+  if (db.getAudit(auditId)?.status !== 'completed') return countLists(db, auditId);
+  const known = counted.get(db) ?? new Map<string, MenuCounts>();
+  counted.set(db, known);
+  const counts = known.get(auditId) ?? countLists(db, auditId);
+  if (counts) known.set(auditId, counts);
+  return counts;
+}
+
+function countLists(db: AuditsDatabase, auditId: string): MenuCounts | null {
   const detail = getAuditDetail(db, auditId);
   if (!detail) return null;
   const { audit, result } = detail;

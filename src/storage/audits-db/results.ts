@@ -394,6 +394,35 @@ export function getRuleSummaries(db: Database.Database, auditId: number): Stored
   return hasRuleCounts(db, auditId) ? summariesFromCounts(db, auditId) : summariesFromRows(db, auditId);
 }
 
+/** Of audits that ended, whose reasons do not change any more: by `audits.audit_id`, which no later audit takes over */
+const knownReasons = new WeakMap<Database.Database, Map<string, ReadonlyMap<number, string | null>>>();
+
+/**
+ * Why each rule took no reading, by `audit_rules.id`: the last by name where
+ * its pages differ. Read page by page, as the findings are stored: rule by
+ * rule, a crawl of 10,000 pages went through the whole file once per rule.
+ */
+function largestReasons(db: Database.Database, auditId: number): ReadonlyMap<number, string | null> {
+  const audit = db.prepare('SELECT audit_id AS name, status FROM audits WHERE id = ?').get(auditId) as { name: string; status: string } | undefined;
+  const known = knownReasons.get(db) ?? new Map<string, ReadonlyMap<number, string | null>>();
+  knownReasons.set(db, known);
+  const before = audit && known.get(audit.name);
+  if (before) return before;
+  const rows = db
+    .prepare(
+      `SELECT rule, MAX(reason) FROM (
+         SELECT DISTINCT f.rule_ref AS rule, f.reason FROM audit_pages p
+         CROSS JOIN audit_findings f INDEXED BY idx_findings_page ON f.page_id = p.id
+         WHERE p.audit_id = ? AND f.status = 'not-measured'
+       ) GROUP BY rule`
+    )
+    .raw()
+    .all(auditId) as Array<[number, string | null]>;
+  const reasons = new Map(rows);
+  if (audit?.status === 'completed') known.set(audit.name, reasons);
+  return reasons;
+}
+
 /** The counts are stored; the sample pages come off an index, a few per rule */
 function summariesFromCounts(db: Database.Database, auditId: number): StoredRuleSummary[] {
   const rules = db.prepare('SELECT * FROM audit_rules WHERE audit_id = ? ORDER BY position, id').all(auditId) as DbAuditRule[];
@@ -403,7 +432,7 @@ function summariesFromCounts(db: Database.Database, auditId: number): StoredRule
     WHERE f.rule_ref = ? AND f.status = ?
     ORDER BY f.position LIMIT ?
   `);
-  const largestReason = db.prepare("SELECT MAX(reason) AS reason FROM audit_findings WHERE rule_ref = ? AND status = 'not-measured'");
+  const reasons = rules.some((rule) => rule.not_measured_pages > 0) ? largestReasons(db, auditId) : new Map<number, string | null>();
 
   const detailsOfPages = db.prepare("SELECT details_json FROM audit_findings WHERE rule_ref = ? AND status IN ('fail', 'warn') ORDER BY position").pluck();
 
@@ -453,7 +482,7 @@ function summariesFromCounts(db: Database.Database, auditId: number): StoredRule
       failedPages: rule.fail_pages,
       notMeasured,
       advisory: rule.advisory === 1,
-      reason: rule.not_measured_pages > 0 ? (largestReason.get(rule.id) as { reason: string | null }).reason : null,
+      reason: reasons.get(rule.id) ?? null,
       samplePages: samples.map((sample) => ({ pageUrl: sample.url, status: sample.status, message: sample.message })),
       ...(contrastPairs.length > 0 && { contrastPairs }),
     };

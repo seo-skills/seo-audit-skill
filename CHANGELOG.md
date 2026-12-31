@@ -5,6 +5,927 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [9.1.0] - 2026-12-31
+
+An audit is easier to read as a whole: an Overview with charts, lists of every
+link and every file, and structured data checked field by field. The rules were
+run on more than a hundred sites they had not been tuned on, and what turned
+out wrong there is corrected.
+
+The scoring model is still 11 and the JSON schema still 10. Scores of the same
+site may move, mostly up.
+
+### Highlights
+
+- **Overview**: a crawl in numbers and charts, from status codes to AI search,
+  each with the change since the crawl before it and a link to the list it was
+  counted from. Also as `seomator reports`.
+- **All links**: every link of an audit in one list, by link, by linked URL or
+  by link text.
+- **All files**: the images, scripts and stylesheets a site uses, with status,
+  size and the pages that use them. Also as `seomator files`.
+- **Structured data is checked against schema.org** and against the fields
+  Google's rich results require, with each issue on its field. Also as
+  `seomator schema <url>`.
+- **Simpler screens**: a report opens on the score, where the points went and
+  what to fix first. Each issue has a screen of its own, and an audit has one
+  menu.
+- **Compare gives a truer answer.** It holds a crawl against a crawl, finds a
+  new broken link on a page that already had one, and says when a page did not
+  change but its measurement did.
+- **Stored audits answer more questions for agents.** Reports say what to fix
+  first and which command reads the rest, `seomator report --url` gives
+  everything found on one page, three MCP tools are new, and the agent skill is
+  a third of its length.
+- **Fewer wrong findings**, in every category. The corrections are listed by
+  rule below.
+- **7 new rules**, all advisory: 425 in all, none removed.
+
+### Worth knowing before you update
+
+- **`compare` picks its baseline differently.** It takes the last completed
+  audit of the same kind: a crawl for a crawl, one page for one page. It passes
+  over an earlier crawl that read less than half the pages of the latest one,
+  and at least 5 fewer, and names it. An earlier audit you name with `--from`
+  or `--against` is compared as before.
+- **A CI job that audits one page and compares it with a stored crawl now exits
+  2** (`nothing-to-compare`), and so does the reverse. 9.0.0 compared the two.
+  Audit the same way in both places, or name the baseline with `--from`. The
+  error prints the command with the ids. See [Gate on what
+  changed](docs/ci-gates.md#gate-on-what-changed).
+- **`compare --fail-on-new-issues` exits 1 for a new broken address** (link,
+  image or fragment) on a page that already had one. 9.0.0 passed it.
+- **When every earlier crawl read far fewer pages**, `--fail-on-regression` and
+  `--fail-on-new-issues` read only the pages in both crawls. They leave out the
+  score and the checks that judge a page by the rest of the crawl, such as
+  duplicate titles and orphan pages, and the output lists those checks. With no
+  page in both, the exit code is 2.
+- **Two audits of one page each, of different pages, fail no gate.** `compare`
+  says that they are not like-for-like.
+- **The issue table of `compare` has other columns**: resolved, appeared, same
+  HTML, not measured, new or gone pages, and the totals before and after last.
+  Scripts should read `--json`.
+- **Use an audit made with 9.1.0 as the baseline of your gates.** An audit made
+  with 9.0.0 has the same scoring model, so it is compared, and the corrected
+  rules can show as changes of the site.
+- **Rule changes that can lower a score:** `schema-product` warns when variants
+  of a product share a `sku` and have no GTIN, ISBN or MPN of their own;
+  `schema-breadcrumb`, `schema-article` and `schema-review` check more fields;
+  `links-whitespace-href` counts a no-break space in an address;
+  `geo-content-structure` no longer takes a layout table for data;
+  `links-tel-mailto` reports `mailto://`; `i18n-hreflang-lang-mismatch` checks
+  more pages.
+- **`eeat-disclaimers` is advisory now.** It is still reported and no longer
+  moves a score.
+- **A crawl makes more requests.** It asks for each script and stylesheet once,
+  and for images named outside an image tag, after the pages are read. All of
+  them together get 30 seconds, or half of the time the pages took when that is
+  more, and they end with `--max-duration`.
+- **`--render` is the main name of the browser render** in messages and help.
+  `--cwv` still works.
+- **Fails and warnings on screen and in the tables of `pages` and `folders`
+  count what the score counts**, with advisory ones beside them
+  (`4 +3 advisory`). In CSV files **Fails** and **Warnings** keep their place
+  and meaning, and four new columns are at the end: Scored fails, Scored
+  warnings, Advisory fails and Advisory warnings.
+- **The file list refuses a parameter it does not know**, over HTTP
+  (`invalid-option`) and in the MCP tool `get_audit_files`, instead of
+  answering with every file. An MCP cursor that cannot be read or is past the
+  end is an error too.
+
+### Added
+
+#### Overview, links and files
+
+- **Overview** of a crawl, in the dashboard and the desktop app: pages,
+  indexability, links, redirects, content, duplicates, social tags, languages,
+  speed, files and AI search. It opens with one row for each section. A section
+  opens on at most three charts, and the other rows are closed and give their
+  answer in a sentence. Every chart can be shown as a table.
+- `seomator reports [target]` gives the same numbers as a table, JSON or CSV.
+  Also `GET /api/audits/:id/reports`, `reports.csv` and the MCP tool
+  `get_site_reports`. A number the audit did not measure is "not known", not 0.
+- It also covers robots directives, redirect types by clicks from the start
+  page, hreflang codes, HTML compression, when pages say they were last
+  changed, where broken links lead, the hosts of a crawl and the pages by Link
+  Score.
+- **All links** can be filtered by scope, check result, type, rel, placement
+  and status, searched, sorted and saved as CSV.
+- `seomator links <audit> --all` lists the links of a whole site.
+  `--list targets` and `--list anchors` group them, and `--target`, `--anchor`
+  and `--without-anchor` narrow them. Also `GET /api/audits/:id/links/all`,
+  `links/all.csv` and the MCP tool `get_links`.
+- **All files** and `seomator files [target]` list each file with its status,
+  size, redirect, the pages that use it and where they name it, such as
+  `srcset`, a video poster or `<noscript>`. Also `GET /api/audits/:id/files`,
+  `files.csv` and the MCP tool `get_audit_files`. Audits stored before this say
+  that the list was not stored.
+- The list says when it is not complete: `coverage.filesNotAsked` counts files
+  that were not requested, and `coverage.filesNotListed` those past the 500
+  resources a render records. A host that gives no answer to 3 files in a row
+  is left alone. One that answers 429 gets a pause and a second chance.
+
+#### Structured data
+
+- The page panel shows a page's structured data as a tree: JSON-LD, microdata
+  and RDFa, checked against the schema.org 30.1 vocabulary and the fields
+  Google's rich results require. Each issue links to the documentation. The
+  tree can be narrowed to items with a problem and copied as JSON.
+- `seomator schema <url>` (table, JSON, CSV),
+  `GET /api/audits/:id/page/structured-data` and the MCP tool
+  `get_structured_data`.
+- The page list has a `schema_types` column and filter.
+
+#### Reports and stored audits
+
+- `seomator report <audit|site> --url <page>` prints everything a stored audit
+  found on one page: every fail, warning and check that was not measured, with
+  how to fix it, the page's status and whether it can be indexed.
+- `seomator report` prints a stored audit as Markdown, HTML or the LLM report,
+  takes a site's name for its latest finished audit, and writes to a file with
+  `-o`.
+- The LLM, Markdown and JSON reports list what to fix first: the ten rules
+  worth the most score points, with their pages and fix, in the order of the
+  dashboard (`fixFirst` in JSON).
+- Reports name what stands in the way of crawling or indexing the site,
+  whatever its points: a noindex or disallowed start page, a robots.txt that
+  answers 5xx or 429, and a sitemap that is missing or cannot be read
+  (`crawlBlockers` in JSON). The dashboard shows it above the fixes.
+- Reports name their audit, the SEOmator version, how much of the site was read
+  and the commands that read the rest (`origin` in JSON). An audit that is not
+  stored has the version only.
+- The Markdown and LLM reports list the broken internal links of the whole site
+  by target, with the pages that link to them.
+- `links`, `pages`, `files`, `folders` and `duplicates` say how much of the
+  site the audit read when nothing matches (`scope` in JSON).
+- `seomator pages` can filter by `protocol`, `media_type`, `canonical_to`,
+  `robots`, `hreflang`, `compression`, `modified_on` and `modified_days`, and
+  has the view `scored-failing`. `--view redirects` says when links lead to
+  more redirecting addresses than the crawl requested (`linkedRedirects` in
+  JSON).
+- The coverage says how many pages were read as an empty shell that a script
+  fills (`coverage.shellPages`), and which sitemaps were left unread at the
+  program's own limits (`coverage.sitemapsNotRead`,
+  `coverage.sitemapUrlLimit`).
+- `seomator serve --audit` accepts `--render`, as `audit` does.
+
+#### Compare
+
+- `compare` lists the addresses that are broken now and those that no longer
+  are, on pages that had broken links, images or fragments before too. In the
+  terminal, `--json`, CSV, the dashboard and the desktop app, under the new
+  kind `issues-addresses`. An audit now stores every broken image and fragment
+  of a page. For an older one that kept only the first few, `compare` says what
+  is certain and what is not.
+- `compare` says when a page did not change and its measurement did: values and
+  issues that differ though the HTML is the same are counted apart (`sameHtml`,
+  notice `measurement-changed`).
+- `compare --rule` takes several rules, separated by commas, and lists the
+  pages of each.
+- `compare` warns when one crawl read far fewer pages than the other, and
+  prints the command for a pair closer in size when the site has one.
+
+#### Dashboard and desktop app
+
+- An issue's screen: what it is worth, how to fix it, where it is on the site,
+  how it went crawl by crawl, and every page with it. For broken links it shows
+  where the first link of each page leads, and its text.
+- History has a **Change** column, marks audits of one page and can list one
+  row per site with its score line.
+- New audit lists the last five sites under the form. One click audits a site
+  again with the settings of its last run. It opens the form first when that
+  run ignored the site's crawl-delay.
+- The run screen shows what the pages answered so far and the last three
+  problems.
+- `GET /api/audits/:id/counts` returns how many pages, links, files, duplicate
+  groups and fixes an audit has. API answers have `issueName` beside
+  `ruleName`.
+
+#### MCP
+
+- `get_findings` gives every fail and warning its fix, its details and the
+  points it is worth. `sort: "points"` lists the largest first, and `ruleId`
+  with `pageLimit` and `pageOffset` lists every page of a rule. It says when a
+  list is a sample, when a rule did not run or was hidden by the config, and
+  when the audit was interrupted.
+- `compare_audits` lists every rule whose pages changed, and the changed pages,
+  a slice at a time. `url` gives every difference of one page; `ruleId`,
+  `ruleIds`, `issue` and `changed` narrow the lists, and `betterPair` names two
+  audits that compare better.
+- `get_audit` says which audit its report is of, how much of the site was read,
+  and which tools read the rest.
+
+#### New rules
+
+All seven are advisory: they are reported and do not change the score.
+
+- `schema-vocabulary-terms`, `schema-vocabulary-values` and
+  `schema-vocabulary-usage`: names schema.org does not have, values it cannot
+  read, and properties used on the wrong type.
+- `schema-google-required`: fields a Google rich result requires, where no
+  other rule checks them.
+- `i18n-hreflang-x-default-missing`: a site has pages in two or more languages
+  and names no `x-default`.
+- `redirect-resource-once`: files a page asks for at an address that
+  permanently redirects once, with the address to use instead.
+- `technical-robots-txt-redirects`: robots.txt redirects in a loop or more than
+  five times, which Google treats as a missing file.
+
+### Changed
+
+#### Screens
+
+- The screens of an audit share a menu at the left, with the number of rows of
+  each list. The site's name at its top opens the site's other audits.
+- The report shows the score crawl by crawl and leads to the pages that got
+  better or worse. What is asked for less often is in closed rows.
+- All pages, All links, All files and Duplicate groups have a bar that shows
+  what the list is made of. A click on a part lists it. The filters are in one
+  row, so the table starts higher.
+- All pages shows a page's title under its address. By folder shows the fails
+  for each page of a folder. Issue history has a column for each audit and a
+  dashed box for one that did not measure the check.
+- The page panel opens on four numbers, what to fix first, the page's issues
+  audit by audit and where the links to it stand. Its facts open below and stay
+  open from page to page.
+- Compare shows each issue with resolved and new pages side by side. Every
+  number opens the list of its pages.
+- An issue has the same name on every screen. A page opened from an issue stays
+  in that issue.
+- Audits that found files among their pages say so:
+  `169 URLs: 76 pages, 93 files`.
+- A change between two crawls that read very different numbers of pages, or one
+  that only the measurement moved, is no longer green or red. The number stays,
+  with the reason (`coverageDiffers` in the API). A value that is not known is
+  a dash; a 0 was counted.
+- An audit records its time limit, whether it ignored the crawl-delay and
+  whether it checked external links again. **Run again** starts with them.
+- New audit asks for a local or private address typed without a scheme over
+  http.
+- The HTML report opens on the score, where the points went and the first ten
+  fixes. The rest is in closed rows, which links, filters and printing open. It
+  names its audit and the SEOmator version.
+
+#### Command line and reports
+
+- A site is found with or without `www.` when only the other form is stored.
+  The command says which one it read.
+- The Markdown report says how to fix every failure and warning, prints rule
+  ids as code, and shows the first five entries of a long list in a finding's
+  details.
+- The advice for ten image and performance rules fits what was found.
+- Reports say when the numbers in a message are those of the first of several
+  pages, and how many of a finding's pages name another URL as their canonical.
+  "Found N failing checks" counts each rule once, and no report says "on every
+  page checked" of a check while a link or image gave no answer.
+- The Markdown report counts the pages and elements of each colour pair with
+  too little contrast. The JSON has the colours in `violations[].colors`.
+- The agent skill answers from stored audits, names the command for each
+  question, and says what to do when `seomator` is another program. Flags and
+  MCP tools are in `references/commands.md`.
+
+#### Crawling
+
+- Pages that gave no answer in a short break of the connection are asked once
+  more when the crawl is over, if the site answers again. A start page that
+  gives no answer is asked once more before the run ends.
+- While a site spaces the link and image checks, the progress line says about
+  how long they still take.
+- `links-external-valid` checks the other hosts of the audited domain first and
+  then one link of each page in turn, so a long directory of links no longer
+  uses up the time. A link that did not answer in time is asked once more, and
+  the report says when the time limit left links out.
+
+### Fixed
+
+- **A leaked key is masked everywhere in a report.** `security-leaked-secrets`
+  masked the key itself and showed it whole in the text around it. Audits
+  stored before this still hold that text.
+- **A page with a large embedded file no longer stalls the audit.** The search
+  for leaked keys took more than 20 minutes on one page of 6 MB.
+- **Pages with long response headers are read.** Answers with more than 16 KB
+  of headers failed, although every browser shows them. The limit is now 256
+  KB.
+- **Links to installers and archives are not crawled as pages** (`.pkg`,
+  `.msi`, `.exe`, `.dmg`, `.tgz` and others), and an answer too large to read
+  no longer counts toward giving its host up. A download page could end a crawl
+  early.
+- **A link or image is no longer called broken because the DNS server of your
+  own machine failed.** It is reported as not verified.
+- The pages of more bot protection services are known, also when sent with
+  status 200, 202 or 400. They are not judged as pages of the site.
+- An answer that is only JSON is no longer audited as a page when the server
+  labels it `text/html`.
+- What stands inside an inert `<template>` is no longer read as a link of the
+  page. This moves every rule that counts links.
+- What React streams after the rest of the page is read where it ends up.
+- Plain text sitemaps are read, and so is a sitemap index that robots.txt names
+  and another index lists too.
+- Cancelling a crawl during a pause after HTTP 429 or 503 took as long as the
+  pause. It now ends at once.
+- Sitemap URLs whose check was cut by `--max-duration` while the host asked to
+  wait are counted as not checked.
+- A connection timeout no longer advises raising `--timeout`, which does not
+  move that limit.
+- `links-broken-internal` kept only the first 10 broken links of a page. It now
+  keeps all of them.
+- The LLM report cut addresses in the middle. They are now whole, and a long
+  list says how many it leaves out and which command has them.
+- The Markdown and HTML reports name the external links that could not be
+  verified, with the reason. They only counted them.
+- Advisory findings of a stored audit were counted by check, and are now
+  counted by page.
+- Lists of pages with the same title, description, H1 or text, and lists of
+  linking pages, give the address that was crawled, with its slash at the end.
+  Link Score is shown for those pages too.
+- The number of checks an interrupted crawl did not run is that of the version
+  that ran it. Older audits did not record it, so none is given
+  (`skippedRulesNote`).
+- A crawl that was cut short after its first page is shown as a crawl, and no
+  longer as an audit of one page.
+- `compare --trend` no longer shows a difference between a crawl and an audit
+  of one page, and says what each score is of.
+- `seomator diff` finds a page whose site is stored with or without `www.`
+- An audit without a link list is no longer said to be of "an older version"
+  when it has the version that is running.
+- The page panel no longer says that a page's content was edited when its HTML
+  is the same in both audits.
+- The HTML report no longer scrolls sideways on wide tables, and the chosen
+  filter is readable in the dark theme.
+- All pages no longer leaves empty space under the table in a narrow window.
+  Reports of very large crawls open faster.
+- MCP `get_findings` with `url` returns everything stored for that page. It
+  looked at a few sample pages of each rule and could answer 0 for a page with
+  problems. A page the audit does not have is `page-not-found`.
+- MCP `compare_audits` left out a rule that improved or got worse on many pages
+  when its worst status stayed the same.
+- Page details of audits stored before 9.0.0 show which findings are advisory
+  and why a check was not measured.
+
+### Rule changes
+
+#### Several rules
+
+- A page that asks to stay out of search (`noindex`) is no longer judged by
+  `content-description-pixel-width`, `content-word-count`,
+  `content-thin-vs-site`, `schema-present`, `schema-breadcrumb`,
+  `core-description-length`, `content-keyword-stuffing` and
+  `links-chrome-inbound`, nor warned by `geo-content-structure` and
+  `geo-semantic-html`. With `--staging` it still is.
+  `content-title-pixel-width` and `core-nosnippet` do not judge it either.
+- What counts as an article is read more carefully, for every rule that asks
+  (bylines, dates, share buttons, Article markup and others). Category lists,
+  documentation, software guides, short "About" pages, help centers, shop pages
+  marked as articles by an app, and the start page of a government service are
+  no longer asked for an author or a date.
+- The empty shell of an application that was not rendered is not judged by
+  `content-word-count`, `geo-content-structure` and `geo-semantic-html`. It
+  counts as a shell only when something says that a script writes the page. A
+  shell whose links all lead to other sites is not said to lack a contact page,
+  an about page or a privacy policy.
+- The text of an accordion or tab panel closed with `aria-hidden` counts as the
+  page's own, as one closed with `hidden` did. Tooltips that are hidden until
+  asked for do not. The rules that read the main text also count a page that
+  keeps all of it in a box named for a sidebar, and text that a framework
+  streams in.
+- A search result page (`/?s=words`) is no longer judged as the homepage. A
+  two-letter address such as `/ai` is a homepage only where the page says it is
+  written for that country.
+- Sign-in, account and basket pages are known in more languages, and are not
+  asked for an about or contact page.
+- Google's site ownership file is not asked for a title, an icon, an H1 or the
+  other parts of a page for readers.
+- A hidden part of a page is no longer judged as if a visitor met it: the
+  accessibility rules read `hidden`, inline styles and the page's own
+  `<style>`. What only an external stylesheet hides is still reported. Rules
+  that read sizes and positions from a page's CSS also read nested CSS, and no
+  longer apply CSS of a shadow root to the rest of the page.
+- A server error, a rate limit or a missing answer no longer counts as a
+  missing file: `geo-llms-txt`, `geo-agents-md`, `geo-well-known`,
+  `geo-rsl-license`, `geo-ai-bot-access`, `geo-markdown-page` and
+  `geo-markdown-response` are not measured then. A robots.txt refused with a
+  403 is no longer described as missing.
+- Clearer messages and advice in many rules, among them `perf-js-file-size`,
+  `perf-lazy-above-fold`, `perf-cache-policy`, `content-text-html-ratio`,
+  `images-size`, `images-picture-element`, `redirect-type`,
+  `schema-required-fields`, `url-stop-words`, `geo-semantic-html` and
+  `geo-content-structure`.
+
+#### Links
+
+- `links-broken-internal` asks a link that answered 500, 502 or 504 once more
+  before it reports it, and says "leads to a server error" when that is what it
+  found. It lists links that redirect in a loop apart (`loopingLinks`).
+- `links-external-valid` no longer counts a link as reachable when it ends at
+  an error page that answers 200. A broken link whose redirect leads to a dead
+  domain names that domain, not the one linked. A redirect without end is
+  called that, not "no response", and one to a host kept for a bot check
+  (`captcha.`) could not be verified.
+- `links-external-redirect` leaves out share buttons, sign-in forms, app and
+  map links, a home page that sends each visitor to the one for their country,
+  an address for the newest version (`/stable/`), and links that end at a 404,
+  which `links-external-valid` reports. It says when a link that ends at a home
+  page, or at the section above it, may have lost its page. A link to the
+  site's own other name (with or without `www.`) is named as that. A link whose
+  site refused the check is in `refusedLinks` and is not called an error.
+- `links-redirect-chains` leaves out share buttons, sign-in and account pages,
+  and links that end at an error, which `links-broken-internal` names. So does
+  `links-avoidable-redirect` for broken links. The advice says when the page
+  may be gone, or when a section moved to its own host.
+- `links-broken-fragment` leaves to the script a route (`#/portal`), a link
+  with a data attribute of its own and a fragment a script selects by its
+  address. It says that a target a script adds later is seen only with
+  `--render`.
+- A link in the header of a card or an article counts as a link in the content,
+  so `links-chrome-inbound` reports less. It also leaves out legal pages and
+  the numbered pages of a Webflow list, and gives the number of linking pages.
+- `links-orphan-pages`, `links-weak-inbound`, `links-inbound-low-quality`,
+  `links-inbound-all-nofollow` and `crawl-isolated-url` say how many linked
+  pages were not read. When that is over a tenth, the finding is advisory. They
+  speak of the pages of the crawl, not of the whole site.
+- `links-orphan-pages` names the address at which the same content is linked,
+  and asks for a redirect or a canonical to it. A page without links in is also
+  told about the page of its folder.
+- `links-weak-inbound` leaves out later pages of a list and internal search
+  results, which `url-internal-search` reports.
+- `links-inbound-low-quality` counts a source whose canonical is its own `www.`
+  or `https` form, or the linked page itself, as passing its link on, and
+  leaves out sources that answered with an error. `links-inbound-anchor-text`
+  accepts the letter of an A to Z index.
+- `links-dead-end-pages` and `links-internal-present` ask for no links on a
+  site verification file, a bot protection page, a feed sent as `text/html`, a
+  page that sends its visitors straight on, or a sign-in form that answered in
+  place of the page. They are not measured when the only internal links stand
+  in a `<template>`.
+- `links-nofollow-internal` leaves out share buttons, links that also carry
+  `sponsored`, and empty hidden links. `links-nofollow-appropriate` takes
+  "sponsored" for a paid label only where it stands as one, not within a
+  sentence or the name of an office.
+- `links-tel-mailto` accepts short numbers of 3 to 6 digits (`tel:1100`) and
+  spaces a browser strips, and reports `mailto://`. `links-non-http-protocol`
+  names `te:+90…` as a mistyped `tel:`, and leaves out files a page offers as a
+  download from its own address (`data:`).
+- `links-onclick` reports only code that sets the address on the click, not a
+  button that reads it.
+- `links-whitespace-href` tells a no-break space, which browsers keep as part
+  of the address, from the spaces they strip. A link with one is broken, so it
+  counts toward the score.
+- `links-invalid` no longer reports the first line of a table of contents
+  ("Overview", to `#`), and finds an address that holds a tag.
+- `links-anchor-text` accepts an entry of a table of contents that repeats its
+  heading, and the name of a field in a reference.
+- `links-localhost` warns instead of failing when every link found shows its
+  own address, as in a tutorial. `links-https-downgrade` leaves out devices on
+  the reader's own network (`192.168.x.x`).
+
+#### Redirects
+
+- `redirect-javascript` reads the conditions around a script redirect: the
+  page's own address, an empty value, a page shown in a frame, an early
+  `return`, a named cookie or stored value, or Internet Explorer. It passes one
+  that a first visit never meets. One for phones, or for a visitor without a
+  cookie, still warns.
+- `redirect-type` and `links-redirect-chains` know `/auth/?next=…` as a sign-in
+  form. `redirect-type` no longer asks for a 301 where a language version is
+  sent to another or an inner address is sent to the home page. It still warns.
+- `redirect-case-normalization` blames the canonical tag when the canonical's
+  own spelling redirects to the served page.
+- `redirect-broken` is not measured when bot protection answered at the end.
+
+#### Crawling, sitemaps and canonicals
+
+- `crawl-isolated-url` follows a link through an address that redirects to the
+  page, or to another form whose canonical names it, on the whole way from the
+  start page. It is not measured for a page that is noindex or names another
+  page as its canonical.
+- `crawl-sitemap-non-200` does not call a sitemap URL broken when the server
+  refused the crawl (401, 403, 429 or a bot protection page). They are counted
+  in `refusedCount`; 404, 410 and 5xx still fail. The message says how many
+  listed URLs were neither crawled nor checked.
+- `crawl-sitemap-domain` holds each address against the host of the file that
+  lists it, so the sitemap of a subdomain that robots.txt names is no list of
+  foreign addresses. It accepts an entry whose hreflang links name the site,
+  and names an address that lacks the slash after the domain.
+- `crawl-sitemap-url-limit` passes a file with 50,000 URLs when the series it
+  belongs to goes on in a file with room left. It is not measured when reading
+  stopped at 50,000 addresses with sitemap files left unread.
+- `crawl-sitemap-orphan-urls` leaves out addresses on hosts the crawl did not
+  read, and gives their number. An address that redirects to a linked page
+  counts as linked.
+- `crawl-sitemap-cross-duplicates` no longer reports pages that an image, news
+  or video sitemap lists beside the plain one.
+- `crawl-sitemap-lastmod` is not measured when a sitemap was read in part and
+  the only finding is that the dates are all the same or all missing.
+- `crawl-noindex-in-sitemap` and `crawl-sitemap-date-drift` compare the whole
+  address with its query, so `/?s=word` is no longer taken for the home page.
+  `crawl-sitemap-date-drift` does not take the dates of a list's entries for
+  the date of the page.
+- `crawl-sitemap-non-canonical` no longer reports an address whose page names
+  exactly that address, reads no canonical from an error page, and counts an
+  address listed in several forms once.
+- `crawl-indexable-not-in-sitemap` names another address with the same content
+  (`sameContentAt`) and leaves out the numbered pages of a Webflow list.
+  `crawl-sitemap-in-robotstxt` advises creating a sitemap first where the site
+  has none.
+- `crawl-schema-noindex-conflict` counts only types that give the page itself a
+  rich result, each once. `Organization`, `Person`, `FAQPage` and `HowTo` no
+  longer make a conflict.
+- `crawl-pagination-canonical` judges page 2 and later only, and knows a list
+  that counts its pages from 0. A page 2 that names page 1 still fails. It and
+  `crawl-pagination-orphaned` no longer take a product or article that kept
+  `?page=2`, or a WordPress `?p=` address, for a page of a list.
+  `crawl-pagination-isolated` asks for no links to `?page=1` when its canonical
+  is the list.
+- `crawl-canonical-redirect` fails when the canonical redirects to an address
+  that answers 4xx or 5xx, and is not measured when an address refuses the
+  request or gives no answer.
+- `crawl-canonical-chain` and `crawl-canonical-to-noindex` say when the
+  canonical target answers with an error. They advised pointing the canonical
+  at the error page.
+- `crawl-canonical-form-drift` holds only the site's own canonicals against
+  each other. A canonical that names the other `www.` form or a subdomain is
+  reported on the page that carries it, not on every page. A site that both
+  forms serve, each page naming itself, still warns on every page.
+- `core-canonical-loop` and `core-canonical-to-noindex` take addresses that
+  differ only in the order of their query parameters for one page.
+- `core-canonical-present` accepts a canonical in the HTTP `Link` header.
+  `core-canonical-to-homepage` leaves out another site's homepage and copies of
+  this site's own.
+- `crawl-hreflang-to-noindex` and `crawl-hreflang-reciprocity` read only
+  hreflang targets that answered with a page. Where a target redirects, the
+  advice is to correct the tag on this page.
+- `crawl-blocked-images` leaves out counting pixels, but not a logo written one
+  pixel large that has an alt text. `crawl-blocked-resources` leaves out
+  Shopify's folder of web pixels and rules for other file types.
+
+#### Titles, headings and technical checks
+
+- `core-h1-present` reads the first H1 with text, and is not measured without a
+  render when a script writes the text.
+- `core-title-unique` no longer compares a page with its own address or its
+  language versions. `core-title-length` counts a long German, Dutch or Nordic
+  compound as two words.
+- `technical-robots-txt-valid` accepts a file with only `Sitemap` lines, a
+  `User-agent` without rules, and records of other tools such as `Agentmap`. A
+  misspelled directive still warns.
+- `technical-robots-txt-exists` is not measured for a rate limit or a bot
+  protection page. A server error on robots.txt stays a failure, because
+  crawlers then stay away from the whole site.
+- `technical-sitemap-valid` accepts a plain text sitemap, and does not judge an
+  RSS or Atom feed by the structure of a sitemap. `technical-sitemap-exists` no
+  longer warns about a sitemap the audit itself read, and is not measured when
+  the server answers with an error or bot protection answers.
+- `technical-404-page` asks a second time when the first request gave no answer
+  or a server error. It is not measured when a proxy keeps answering 502 or
+  higher, or the site has begun to refuse the audit. A page is called the
+  server's default only when it carries the server's own words.
+- `technical-soft-404` no longer takes "when the file does not exist" in a text
+  for the page saying that it is gone.
+- `technical-www-redirect` no longer reads the canonical of another site as
+  this site's choice, and names the host when one of the two names leads
+  somewhere else.
+- `technical-duplicate-ga` counts only real Google Analytics IDs that the page
+  uses, and `technical-duplicate-gtm` no longer counts the ID of a Google
+  Optimize experiment.
+- `technical-consent-mode` no longer takes a connection hint, a product name or
+  a code sample for a Google tag. It is not measured where a tag may exist that
+  the HTML does not show. A page with only Universal Analytics is told to
+  remove it, since it processes no data any more.
+- `technical-form-get-method` leaves out forms that the browser cannot send.
+  `technical-amp-pairing` passes an AMP page that names the same canonical as
+  the page it belongs to. `technical-url-structure` fails only an underscore
+  between two letters or digits, as `url-underscores` does.
+- `htmlval-missing-charset` accepts a charset declared outside `<head>` within
+  the first 1,024 bytes, where browsers read it. `htmlval-missing-doctype`
+  allows a comment before the DOCTYPE.
+- `htmlval-invalid-head` no longer takes an apostrophe in a value for the start
+  of another, nor reports elements inside comments. `htmlval-lorem-ipsum`
+  passes a sentence, a link or a tag about lorem ipsum.
+
+#### Security
+
+- `security-leaked-secrets` counts a key only where one can start, and no empty
+  example or `example.com` login. A payment test key warns instead of failing.
+- `security-x-frame-options` and the HSTS rules read a header that was sent
+  twice as browsers do. `security-referrer-policy` uses the last value it
+  knows, as a browser does.
+- `security-csp` says when the policy is in a `<meta>` tag.
+  `security-trusted-types` says when the policy is report-only and so blocks
+  nothing.
+- `security-cookie-flags` leaves out cookies the server is deleting.
+  `security-obfuscated-script` reads only scripts that run.
+
+#### Structured data and social tags
+
+- `schema-breadcrumb` warns when a JSON-LD breadcrumb item has no name, an item
+  other than the last has no address, or the positions do not start at 1.
+- `schema-article` warns when an author has a type and no name. It asks no
+  date, author or image of the sections of an article. `schema-article` and
+  `schema-review` warn about dates that are not ISO 8601, such as `06/07/2026`.
+- `schema-article-missing` is not measured on a page with Recipe markup of its
+  own.
+- `schema-product` warns when variants of one product share a `sku` and have no
+  GTIN, ISBN or MPN of their own. It no longer judges the subscription an
+  article is part of, knows every value of schema.org's ItemAvailability, and
+  asks no image of a product with only an `AggregateOffer`.
+- `schema-faq` reads a Question or an Answer that the page names by `@id`.
+- `schema-rating-scope` finds a rating the page writes in another form: 4.80 as
+  "4.8", 4.23 as "4,2" or 3.0 as "3 out of 5".
+- `schema-organization` reads the nodes of one `@id` as one organization.
+  `schema-entity-split` is reported on the pages that publish the name, not on
+  every page. `schema-entity-dangling` no longer takes the page's own address
+  in `mainEntityOfPage` for an `@id`. `schema-entity-id` names the property
+  that holds the node.
+- `schema-main-entity-page` accepts the address a page reached by a query gives
+  in `og:url`.
+- `schema-website-search` no longer takes an address with parameters (`/?p=12`)
+  for the homepage, unless its canonical is the homepage or the homepage
+  redirects there.
+- `schema-present` says when the only structured data is RDFa of another
+  vocabulary than schema.org.
+- `social-og-title` and `social-twitter-card` are not measured when Next.js
+  streamed the tag into `<body>`. `social-tags-in-body` names the tags to
+  delete because the head has them.
+- `social-duplicate-og` leaves out a page's versions for other regions of one
+  language. `social-meta-multiple` lets `og:see_also` have several values.
+  `social-twitter-attribute` names only the tags that `name=` does not declare.
+- `social-og-image-size` asks for a larger image when the real one is under
+  200x200. `social-og-image-reachable` names the 1.91:1 shape it checks.
+- `social-profiles` knows LinkedIn pages linked by a tab or with a point in the
+  name, Bluesky accounts linked by id and the `sameAs` of a `contactPoint`. It
+  tells an author's profiles from the site's, and no longer takes a share link
+  for a profile. A basket or sign-in page without any profile is not measured.
+- `social-share-buttons` finds buttons a script finds by a `data-` attribute,
+  and does not judge documentation.
+
+#### URLs
+
+- `url-repetitive-path` reads two equal numbers as two numbers: `/05/05/` is a
+  date. A repeated word still fails.
+- `url-slug-keywords` takes the last part of an address for a name when the
+  title or H1 uses it (`/iso27001` for "ISO 27001"), and passes the archive of
+  a month or a day. Plain numbers and UUIDs are still reported.
+- `url-length`, `url-parameters` and `url-slug-keywords` judge the address a
+  redirect leads to when the page has no canonical. The advice of `url-length`
+  names the 200 characters the rule fails above.
+- `url-parameters` allows a `?` inside an address carried as a value.
+  `url-internal-search` takes one letter outside a search path
+  (`/authors?keyword=R`) for an entry of an index.
+- `url-stop-words` keeps "to-do" and "a-to-z", and suggests its shorter address
+  for new pages only. `url-uppercase` suggests no lowercase form of an
+  identifier.
+
+#### Content
+
+- `content-hidden-text` no longer reports menus, the JSON a tracker reads, the
+  source of a code box, a custom property such as `--card-display: none`, a
+  class that a `<noscript>` style shows, or sections that an inline script
+  opens on a click. The message counts every hidden block.
+- `content-thin-vs-site` names no word count to write. Search results, filters,
+  category pages and later pages of a list no longer raise the usual length,
+  and a page whose canonical names another is not compared.
+- `content-word-count` does not judge contact and demo pages.
+- `content-placeholder-text` passes template syntax that a page explains or
+  quotes, and syntax a script fills in before anyone sees it.
+- `content-article-links` looks for too many links in the paragraphs, so tags,
+  share buttons and lists beside an article no longer count. Links to other
+  hosts of the page's own domain are counted apart.
+- `content-title-pattern` asks a title for the suffix of its own language and
+  section, accepts a section where no more than half of the titles end in the
+  site's name, and takes a Turkish name in capitals and in small letters for
+  one name.
+- `content-title-pixel-width` and `content-description-pixel-width` reckon with
+  kerning.
+- `content-duplicate-near` no longer reports versions of a page for other
+  regions of one language that hreflang links. It lists them in
+  `regionalVersions`. A version that was not translated still fails.
+- `content-duplicate-exact` does not call pages copies when their HTML holds
+  nothing but the menu and the footer and their titles differ.
+  `content-duplicate-h1` says when the page has another H1, and advises by the
+  cause.
+- `content-date-agreement` leaves out dates of related posts and of a list's
+  entries, and lets a magazine's first issue of a year come out in the year
+  before. `content-stale-copyright` reads "2018-present" as this year.
+- `content-mojibake` finds "Â" and "Ã" before a no-break space, passes a
+  replacement character shown beside words about it, shows the corrupted part
+  of a long text, and names each text once.
+- `content-heading-unique` counts a heading once when a page builder made
+  copies for a phone and a desktop. It, `content-heading-length` and
+  `a11y-heading-order` read the words of a heading: not a style sheet or a
+  `<template>`, but the text of its image where that applies.
+- `content-heading-hierarchy` names the heading a page starts with.
+  `content-title-same-as-h1` names the other H1 to add to the title where the
+  first is only the logo.
+- `content-keyword-stuffing` no longer reads style sheets between the products
+  of a list as text, and allows more for the words of the title and the H1.
+- `content-unrendered-markup` no longer takes footnote marks, masked words or
+  names in code (`__DIR__`) for Markdown. `content-meta-in-body` warns of a
+  copy, and no longer of a lost signal, where `<body>` repeats a viewport with
+  `1` in place of `1.0`. `content-broken-html` tells an image with an empty
+  `src` from one without.
+
+#### Trust (E-E-A-T)
+
+- `eeat-about-page` and `eeat-contact-page` read a link by its accessible name
+  and know these pages by more names and in more languages. A link to another
+  site's "About" page no longer counts. `eeat-contact-page` reads an e-mail
+  address written as "name [at] example.com".
+- `eeat-author-byline` and `eeat-content-dates` read the line under the title,
+  where most sites print the author and the date without markup, and Dublin
+  Core dates. They ask nothing of a license agreement or a donation form.
+- `eeat-author-expertise` no longer judges an author line without a name, or
+  one that names a team, the agency that built the site, a slogan or a "Press
+  Release" label. It reads a job title that stands under the name.
+- `eeat-disclaimers` needs two different words of a subject, or a calculator,
+  before it asks for a disclaimer, and knows disclaimers in eight languages.
+- `eeat-affiliate-disclosure` counts a link as an affiliate's only where its
+  address says so. A link that is only marked `rel="sponsored"` is called a
+  sponsored link, and one that wears its own "Sponsor" badge is accepted. The
+  site's own address in another country is no partner's.
+- `eeat-privacy-policy` knows more names of the page and no longer accepts a
+  list of posts tagged "privacy". `eeat-terms-of-service` asks for terms where
+  visitors can buy, sign up or write.
+- `eeat-physical-address` knows Turkish, German and Dutch addresses and one
+  written whole in `streetAddress`, and asks no address of a page whose
+  products are all sold on other sites. `eeat-nap-consistency` reads "US" and
+  "USA" as one country, and takes two shops of one name with an `@id` each for
+  two places.
+- `eeat-citations` counts only the links inside the page's main text and knows
+  more research institutes and authorities. `eeat-editorial-policy` does not
+  read code samples.
+
+#### AI search and JavaScript
+
+- `geo-schema-drift` compares both texts as a reader sees them, and only the
+  markup about the page itself.
+- `geo-content-structure` counts a table as structured data only when it has
+  headers or a caption. Old pages that use tables for layout can go from a
+  warning to an error.
+- `geo-semantic-html` proposes `<article>` only on a page that reads as an
+  article.
+- `geo-content-signals` accepts `use=immediate`, `use=reference` and
+  `use=full`. `geo-well-known` also looks for
+  `/.well-known/mcp/server-card.json`.
+- The js rules that read the render are not measured when a bot protection
+  service answers the browser in place of the page.
+- `js-ssr-check` no longer calls a short page with a main and a link an empty
+  root. `js-console-errors` says what React's hydration errors do.
+- `js-rendered-content` and `js-rendered-links` leave cookie dialogs out, and
+  text that the rendered page hides.
+- `js-failed-requests` no longer fails a page for Google's ads or for Google
+  Analytics sent through the site's own address, and counts a request the
+  browser dropped as cancelled.
+- `js-document-write` no longer counts a fallback for scripts from a CDN, or a
+  call that writes a new document. `js-blocked-resources` leaves out scripts
+  that draw nothing.
+
+#### Languages
+
+- `i18n-hreflang-lang-mismatch` also checks, in a crawl, a page that does not
+  list itself: it warns when no hreflang code other pages give it is its
+  language, such as `eu` (Basque) for a page in English. Codes that name no
+  language stay with `i18n-hreflang-incoming-invalid`. It reads `pt_BR` as
+  `pt-BR` and an address with its parameters.
+- `i18n-hreflang-to-broken` names the statuses, and does not call a target
+  broken that refused the request. `i18n-hreflang-to-non-canonical` takes `%ea`
+  and `%EA` for the same letter.
+- The advice of `i18n-lang-attribute`, `i18n-hreflang-region`,
+  `i18n-hreflang-to-redirect`, `crawl-indexability-conflict` and
+  `crawl-pagination-noindex` fits what was found.
+
+#### Accessibility
+
+- `a11y-color-contrast` names the colours, the ratio measured and the one
+  needed. It leaves out text nobody sees, and looks for the background in
+  inline styles, the page's own `<style>` and common utility classes. Light
+  gray text whose background only an external stylesheet can set is not
+  measured.
+- `a11y-focus-visible` accepts an underline, a focus style set through a
+  parent, a ring drawn on the box around one field (`:focus-within`) and a
+  focus shown by a script.
+- Names that a script writes are not measured without a rendered page, instead
+  of being called empty: `a11y-empty-heading`, `a11y-aria-labels`,
+  `a11y-button-name` and `a11y-form-labels`.
+- `a11y-label-name-mismatch` accepts "X" on a button named "Close", leaves out
+  a section number such as "[ 01 ]", and no longer says that a card whose name
+  holds its heading breaks voice control.
+- `a11y-link-text` leaves out links nobody reaches, the site's own name, and a
+  "Download" that leads to the download page. An `aria-label` that only says
+  "Read more" now counts.
+- `a11y-identical-links-purpose` leaves out `javascript:` addresses, links in
+  hidden parts, and addresses that differ only in `www.` or in the letter case
+  of an email address.
+- `a11y-table-headers` and `a11y-table-caption` tell a table that lays out the
+  page, or a grid of pictures, from one that holds data.
+- `a11y-aria-hidden-focusable` leaves a closed modal, popup or lightbox to a
+  rendered check. An open one still fails.
+- `a11y-video-captions` leaves out silent loops and recordings with a
+  transcript on the page, and does not judge a player that names no file.
+- `a11y-form-multiple-labels` no longer takes two fields that share an id for
+  one field with two labels. `a11y-duplicate-id` warns instead of failing when
+  only `aria-describedby` points at the ID and every copy has the same text.
+- `a11y-skip-link` knows more wordings, does not measure a button that says it
+  skips, and names a link that leads to the menu or comes after it.
+- `a11y-landmark-regions` asks a sign-in, registration or lost-password page
+  for `<main>` only. `a11y-iframe-title` asks no title of a frame with
+  `display:none`, and tells an `<iframe>` that is an unescaped word of the
+  text.
+- `a11y-autocomplete` accepts `username` on the email field of a sign-in form.
+  `a11y-list-structure` accepts `<style>` and a `<slot>` in a list.
+  `a11y-aria-required` follows `aria-owns`. `a11y-aria-valid` counts deprecated
+  roles apart from invalid ones in its message.
+- `a11y-presentation-role-conflict` leaves out elements in a hidden part.
+  `a11y-main-landmark` and `a11y-landmark-regions` no longer count the copy
+  that a streamed part of the page replaces.
+- `a11y-touch-targets` measures the picture inside a link, not the line of text
+  around it. `a11y-redundant-alt` no longer counts pictures a screen reader
+  skips. `a11y-xml-lang-mismatch` sees no conflict between `en` and `en-US`.
+  `a11y-valid-lang-element` says that a code such as `x-unicode` is for private
+  use.
+- The axe rules are not measured on the page a protection service shows in
+  place of the site.
+
+#### Mobile
+
+- `mobile-interstitials` no longer reports a dialog that starts closed, a
+  loading screen the page replaces, the box a page scrolls in, a consent window
+  marked only by a `data-` attribute, or a window named a disclaimer that
+  offers nothing and has no field.
+- `mobile-horizontal-scroll` leaves out wide boxes that a parent clips or a
+  table shrinks, and a page without a device-width viewport, which the viewport
+  rules report.
+- `mobile-font-size` takes 9pt for the 12 pixels it is, leaves out text a phone
+  does not show, and lets an `!important` size in the page's own CSS win over a
+  small inline one. `mobile-image-maps` leaves out a `<map>` without an area.
+
+#### Images
+
+- `images-lazy-loading` judges an image by the slot it is drawn in. A
+  placeholder, a spinner and icons without a size no longer push the main image
+  below the fold.
+- `images-modern-format` does not name the format of a Shopify image from its
+  address, or of an image nobody asked for where its host sent WebP or AVIF for
+  all the others.
+- `images-background-seo` does not count a background on an `<img>` or
+  `<picture>`, a video player's cover, or a tiny or blurred copy of a picture.
+  When every background stands outside the page's content, the rule warns at
+  most.
+- `images-alt-quality` accepts the site's own name as the alt text of its logo,
+  a word the title repeats, and several product names that start alike. It now
+  finds "Product image" and "Product 1 Image". `images-alt-length` lists the
+  longest first, with their length.
+- `images-alt-present` counts apart the fallback image inside a `<video>` and
+  other images no browser draws. `images-figure-captions` leaves out a loading
+  icon, a figure in a link with words of its own, and a hidden copy of a
+  figure.
+- `images-broken` asks an image that timed out once more, no longer cuts an
+  address in `srcset` at a no-break space, and leaves out an `<img>` whose
+  `src` a framework has yet to fill in. It does not pass a page while an image
+  got no answer; neither do `images-size` and `links-redirect-chains`.
+- `images-dimensions` sees the place that a parent's padding in percent holds
+  for its one image. `images-responsive` knows `data-widths`.
+- `images-filename-quality` reads `14923_mini.jpg` as a numbered name.
+  `images-loaded-not-shown` does not count a `data:` image as downloaded, nor
+  the largest painted image as never shown.
+
+#### Performance
+
+- `perf-response-time` asks a page slower than 800 ms again before it says so,
+  and once more when it is still slow. It and `technical-timeout` do not judge
+  a slow page that could not be asked again when other pages show that the
+  audit's own network was slow.
+- `perf-download-weight` finds scripts and stylesheets over 2 MB, the most
+  Googlebot reads of a file, without a render too.
+- `perf-page-weight` uses the compressed size a page was sent in instead of an
+  estimate, and names the form fields or embedded images that make a page
+  heavy.
+- `perf-lazy-above-fold` takes a large image above the H1 that loads at once
+  for the hero, leaves out an image the page preloads, and does not score a
+  lazy image drawn at 100px or less that is not the LCP element.
+- `perf-font-loading` asks for `font-display` only of a font that is
+  downloaded, and counts a preload in the `Link` header.
+- `perf-css-file-size` counts only the stylesheets a screen loads.
+  `perf-text-compression` asks for no compression of a response of 2 KB or
+  less.
+- `perf-asset-cache-policy` leaves out measuring requests such as `/collect`,
+  lists the site's own files first, and is not measured when every file kept
+  too briefly is one the CDN adds. `perf-private-static-cache` does not take
+  Google tag scripts for static files. `perf-cache-policy` gives a page the
+  same answer whether Vercel sent it from its cache or from the origin.
+- `perf-image-encoding` does not judge the pictures of ad servers.
+- `perf-legacy-javascript` does not call Angular's `polyfills` file legacy.
+  `perf-duplicate-js` does not take `jquery_browser.js` for a second jQuery.
+  `perf-minify-js` reads no comment inside the page data of Next.js, Remix or
+  SvelteKit, and `perf-js-file-size` calls that data by its name.
+- `perf-video-for-animations` reads the real format in an address that ends in
+  `.gif`, and leaves out placeholders.
+- `perf-cls-unsized-image` does not blame a layout shift on an image too low to
+  cause it. `perf-dom-size` does not name a hidden list as the widest element.
+  `perf-lcp-hints` says when the address of the largest image stands in a style
+  of the HTML.
+- `perf-unused-css` and `perf-unused-js` give the unused share as measured.
+  `perf-minify-css` and `perf-minify-js` say when a file is another domain's.
+
 ## [9.0.0] - 2026-12-30
 
 Everything since 8.1.0, the last version on npm. A version 8.1.1 was tagged
@@ -29,9 +950,7 @@ steps during development; only the last step ships.
 - **A crawl can cover a whole domain** (`--include-subdomains`, off by default)
   and audits the pages only the sitemap lists (on by default).
 - **Fewer false alarms.** Findings from crawls of fifteen live sites were checked
-  against the pages themselves, and thresholds against public sources. The
-  rules were then run on more than a hundred sites they had not been tuned on,
-  and what turned out wrong there is corrected.
+  against the pages themselves, and thresholds against public sources.
 - **20 new rules**, all but one advisory: 418 rules in all, none removed.
 - **A render measures more**: which element is the LCP and why it is slow, what
   the largest layout shift moved, what the page downloaded, and how a phone
@@ -2863,730 +3782,6 @@ scoring model stays 11.
   have an empty heading that was missed, and 1 page has 11 links without a name. On the 15 other
   pages with an empty heading the count is the one axe-core gave for the rendered page.
 
-#### Checked on more than a hundred other sites
-
-Fewer wrong findings. The rules were run on more than a hundred sites they had
-not been tuned on, and what turned out wrong there is corrected. Scores of the
-same site may move, mostly up.
-
-- `eeat-about-page` knows `/team` at the top of a site, and in Turkish "Bizi
-  Tanıyın" and "Kimdir?" after the site's name.
-- `eeat-content-dates` reads Dublin Core dates (`dcterms.modified`,
-  `DC.date.issued`), as governments and libraries write them.
-- `eeat-author-byline` and `eeat-content-dates` ask nothing of a license
-  agreement or a donation form.
-- `redirect-javascript` no longer takes a text named `location` whose
-  characters are replaced for the page's address.
-- `technical-duplicate-ga` does not count an ID that only a comment names.
-- `a11y-focus-visible` accepts a focus ring drawn on the box around one field
-  (`:focus-within`). `a11y-aria-labels` is not measured where an inline script
-  writes a link's text.
-- `content-heading-unique` counts a heading once when a `desktop-view` and a
-  `mobile-view` block both hold it.
-- `social-profiles` no longer takes `twitter.com/home?status=` for a profile;
-  `social-share-buttons` counts it as a share link.
-- `eeat-disclaimers` is advisory: it is still reported and no longer moves a
-  score. Whether a page gives advice or only names a subject is for a person to
-  judge.
-- `eeat-physical-address` finds a Turkish address without a street word ("34000
-  Merkez/Örnek") and one written whole in `streetAddress`.
-- `eeat-affiliate-disclosure` accepts a paid link that wears its own "Sponsor"
-  badge. `eeat-author-expertise` no longer judges an author line without a name.
-- The rules for articles leave out the start page of a government service, a
-  short page of a Shopify shop that an app marks Article, and a category whose
-  `ItemList` is the page itself.
-- `redirect-type` and `links-redirect-chains` know `/auth/?next=…` as a sign-in
-  form. `geo-content-structure` does not judge a sign-in form or a basket.
-- `content-word-count` and the other rules that read the main text count the
-  content of a page that keeps all of it in a box named for a sidebar.
-- `content-hidden-text` leaves out sections that an inline script opens on a
-  click on the heading before them.
-- `a11y-label-name-mismatch` accepts "X" on a button named "Close".
-  `a11y-color-contrast` knows Bootstrap's background classes as a fallback.
-- `links-inbound-anchor-text` accepts the letter of an A to Z index.
-- `images-responsive` knows the widths lazysizes chooses from (`data-widths`).
-  `images-modern-format` no longer counts an image nobody asked for as an old
-  format where its host sent WebP or AVIF for every one that was asked.
-- Better advice: `crawl-sitemap-domain` names an address that lacks the slash
-  after the domain, `perf-page-weight` the form fields or embedded images that
-  make a page heavy, `social-tags-in-body` the tags to delete because the head
-  has them, and `links-redirect-chains` a section that moved to its own host.
-- `links-external-redirect` is not measured for a link that only lost its last
-  slash before the site refused the check. One such profile link in a footer hid
-  the links that had moved.
-- `crawl-sitemap-url-limit` passes a file with 50,000 URLs when the series it
-  belongs to goes on in a file with room left.
-- The pages of more bot protection services are known, and one sent with status
-  202 or 400 too. They are not judged as pages of the site, so they no longer
-  add missing titles, icons and 4xx errors.
-- `technical-robots-txt-valid` accepts a file with only `Sitemap` lines, a
-  `User-agent` without rules, and records of other tools such as `Agentmap`. A
-  misspelled directive still warns, and rules above the first `User-agent` are
-  still reported.
-- `technical-sitemap-valid` accepts a plain text sitemap with one address on
-  each line, and does not judge an RSS or Atom feed that robots.txt names by
-  the structure of a sitemap.
-- `technical-sitemap-exists` and `technical-404-page` are not measured when a
-  proxy keeps answering 502 or higher, or bot protection answers.
-  `technical-404-page` asks a second time first. A 500 that stays still warns.
-- `technical-www-redirect` no longer reads the canonical of another site as
-  this site's `www` choice, and names the host when one of the two names leads
-  somewhere else.
-- `technical-duplicate-ga` counts only real Google Analytics IDs, not names
-  such as `G-III`, and a Firebase app's ID only with Firebase Analytics. Both
-  it and `technical-consent-mode` say "not measured" where a tag may exist that
-  the HTML does not show, such as a Tag Manager container without `--render`.
-- `technical-consent-mode` no longer takes a connection hint, a product name or
-  a code sample for a Google tag. A page with only Universal Analytics is told
-  to remove it, since it processes no data any more.
-- `technical-form-get-method` leaves out forms that the browser cannot send,
-  and says that the finding holds unless a script takes over.
-- `technical-amp-pairing` passes an AMP page that names the same canonical as
-  the page it belongs to.
-- `security-leaked-secrets` counts a key only where one can start, and no empty
-  example or `example.com` login. A payment test key warns instead of failing.
-- `security-x-frame-options` and the HSTS rules read a header that was sent
-  twice as browsers do. `security-csp` says when the policy is in a `<meta>`
-  tag. `security-cookie-flags` leaves out cookies the server is deleting.
-  `security-obfuscated-script` reads only scripts that run.
-- `core-canonical-present` accepts a canonical in the HTTP `Link` header.
-  `core-canonical-to-homepage` leaves out another site's homepage and copies of
-  this site's own.
-- `core-h1-present` reads the first H1 with text, and is not measured without a
-  render when a script writes the text.
-- `core-title-unique` no longer compares a page with its own address or its
-  language versions, and its advice fits copies such as `/page` and
-  `/page.html`.
-- `core-nosnippet` is not measured on a `noindex` page.
-- What stands inside an inert `<template>` is no longer read as a link of the
-  page: a browser never shows it. This moves every rule that counts links. A
-  pattern such as `${url}` in a template was the only broken link on most pages
-  of a news site: `links-broken-internal` went from 349 to 76 findings there.
-- A link in the header of a card or an article counts as a link in the content.
-  Only the header, footer and navigation of the site itself count as such.
-  `links-chrome-inbound` went from 1,758 to 1,394 findings on 30 recorded
-  crawls; on four of them, 39, 149, 130 and 29 became 1, 3, 2 and 4.
-- `links-broken-internal` asks a link that answered 500, 502 or 504 once more
-  before it reports it, and says "leads to a server error" instead of "broken"
-  when that is what it found.
-- `redirect-javascript` reads the conditions around a script redirect: the
-  page's own address, an empty value, a page shown in a frame, an early
-  `return`. On the pages sampled of nine sites, 362 findings became 81; on one
-  site a frame-breaking script accounted for all 429.
-- `links-external-redirect` no longer reports a share button, a sign-in form,
-  an app link or a map link, whose answer differs with every visit. A link to
-  the site's own other name (with or without `www.`) is named as that. 12,717
-  findings became 10,926 on 30 crawls.
-- `links-redirect-chains` leaves out share buttons, sign-in and account pages,
-  and links that end at a 404, a 410 or a server error, which
-  `links-broken-internal` names. Where an inner address ends at the home page,
-  the advice is to find the page it means. 8,929 findings became 8,573; on one
-  shop 214 became 8. `links-avoidable-redirect` leaves out the same broken
-  links.
-- `links-broken-fragment` leaves to the script a route (`#/portal`), a link
-  with a data attribute of its own, and a fragment a script selects by its
-  address. 1,095 findings became 435 on 30 crawls.
-- `links-nofollow-internal` leaves out share buttons, links that also carry
-  `sponsored`, and empty hidden links. 996 findings became 593.
-- `links-nofollow-appropriate` takes "sponsored" for a paid label only where it
-  stands as one, not within a sentence ("state-sponsored") or in the name of an
-  office. 82 findings became 2 on the pages sampled.
-- `links-tel-mailto` accepts short numbers of 3 to 6 digits (`tel:1100`) and
-  spaces a browser strips, and reports `mailto://`, which it used to pass. One
-  university's 668 findings went; one news site gained 738 real ones.
-- `links-onclick` reports only code that sets the address on the click. A "copy
-  link" button that reads `location.href` is no longer one.
-- `links-inbound-low-quality` counts a source whose canonical is its own `www.`
-  or `https` form, or the linked page itself, as passing its link on, and
-  leaves out sources that answered with an error. 75 findings became 13.
-- `links-inbound-low-quality`, `links-inbound-all-nofollow` and
-  `links-orphan-pages` say how many linked pages were not read. When that is
-  over a tenth, the finding is advisory.
-- `links-dead-end-pages` and `links-internal-present` are not measured on a
-  site verification file or on a page of bot protection. `redirect-broken` is
-  not measured when bot protection answered at the end.
-- `links-localhost` warns instead of failing when every one found is a link
-  that shows its own address, as in a tutorial.
-- `links-whitespace-href` tells a no-break space, which browsers keep as part
-  of the address, from the spaces they strip. A link with one is broken, so it
-  now counts toward the score.
-- `crawl-isolated-url` is not measured for a page that is noindex or names
-  another page as its canonical, since links have nothing to lift there. When
-  the crawl left more than a tenth of the linked pages unread, the finding says
-  how many and does not count against the score, as `links-weak-inbound` does.
-  It no longer calls the sitemap the only way to a page.
-- `crawl-sitemap-non-200` does not call a sitemap URL broken when the server
-  refused the crawl (401, 403, 429, or a bot protection page). Such URLs are
-  counted apart in `refusedCount`, which replaces `forbiddenCount`; 404, 410
-  and 5xx still fail. The message says how many listed URLs were neither
-  crawled nor checked.
-- `crawl-schema-noindex-conflict` counts only types that give the page itself a
-  rich result. `Organization` and `Person`, which many sites print on every
-  page, and `FAQPage` and `HowTo`, for which Google shows no result any more,
-  no longer make a conflict. Each type counts once, and the advice asks first
-  whether the noindex is meant.
-- `crawl-pagination-canonical` judges page 2 and later only. The first page of
-  a list may name the list without its page number or filter, and a later page
-  may name itself without other parameters. A page 2 that names page 1 fails as
-  before.
-- `crawl-canonical-redirect` fails when the canonical redirects to an address
-  that answers 4xx or 5xx, and is not measured when an address refuses the
-  request or gives no answer. Where the canonical leads to a file, a noindex or
-  disallowed page, or another site, the advice is the page's own address.
-- `crawl-canonical-form-drift` holds only the site's own canonicals against
-  each other. Error pages and canonicals on another domain take no part, and a
-  canonical on a subdomain is reported on the page that carries it, not on
-  every page.
-- `crawl-sitemap-cross-duplicates` no longer reports pages that an image, news
-  or video sitemap lists beside the plain one.
-- `crawl-sitemap-orphan-urls` leaves out addresses on hosts the crawl did not
-  read, and gives their number. An address that redirects to a linked page
-  counts as linked.
-- `crawl-sitemap-lastmod` is not measured when a sitemap was read in part and
-  the only finding is that the dates are all the same or all missing. Invalid
-  and future dates are reported as before.
-- `schema-faq` reads a Question or an Answer that the page names by `@id` where
-  its JSON-LD declares it. Such FAQ markup failed as "@type missing": 171 of
-  179 failing pages on three live sites were valid. An `@id` nothing declares,
-  and an empty question or answer, still fail.
-- `schema-product` no longer judges the subscription or series an article is
-  part of (`isPartOf`), knows every value of schema.org's ItemAvailability
-  (`Discontinued`, `SoldOut` and six more), and asks no image of a product with
-  only an `AggregateOffer`, which merchant listings do not take.
-- `schema-rating-scope` finds a rating the page writes in another form: 4.80 as
-  "4.8", 4.23 as "4,2", 3.0 as "3 out of 5" or in a rating's box. 639 of 660
-  warnings on three live sites were false.
-- `schema-organization` reads the nodes of one `@id` as one organization, so a
-  second script that only adds `sameAs` is no longer an organization without a
-  name.
-- `schema-article` asks no date, author or image of the sections of an article
-  (`hasPart` with an address that has a fragment).
-- `schema-article-missing` is not measured on a page with Recipe markup of its
-  own.
-- `schema-entity-split` is reported on the pages that publish the name, not on
-  every page of the crawl, and leaves out pages whose canonical is on another
-  host. Compare now lists it page by page, like the other rules about `@id`s.
-- `schema-entity-dangling` no longer takes the page's own address, or one of
-  another site, in `mainEntityOfPage` for an `@id` that something must declare.
-- `schema-main-entity-page` accepts the address a page reached by a query
-  (`/?profile=ada`) gives in `og:url`, and calls no address canonical on a page
-  that has no canonical.
-- `schema-website-search` does not take a noindex address with a query under
-  `/` for the homepage.
-- `social-og-title` and `social-twitter-card` are not measured when Next.js
-  streamed the tag into `<body>`: it writes the tags in `<head>` for the
-  preview readers it knows, so the answer read here does not show what they
-  get. `social-tags-in-body` says so too. Elsewhere a tag in `<body>` is still
-  missing.
-- `social-duplicate-og` leaves out a page's versions for other regions, which
-  name each other in hreflang and share a language, and the same address with a
-  slash written twice.
-- `social-share-buttons` finds buttons a script finds by a `data-` attribute,
-  and no longer counts `facebook.com/share/…`, the short address of a profile
-  or post.
-- `social-profiles` counts a LinkedIn company page linked by one of its tabs
-  (`/home`, `/about`) and a Bluesky account linked by its id (`did:plc:…`).
-- `social-meta-multiple` lets `og:see_also` have several values.
-- `social-twitter-attribute` names only the tags that `name=` does not declare.
-- `url-repetitive-path` reads two equal numbers as two numbers: `/05/05/` is a
-  date, `/60/0/0` an id and its page. A repeated word still fails, and the
-  advice allows for two things of one name.
-- `url-slug-keywords` takes the last part of an address for a name when the
-  title or H1 uses it (`/es2019`, `/t10x`, `/iso27001` for "ISO 27001"), and
-  passes the archive of a month or a day when they name its year. Plain
-  numbers, UUIDs and `/product-12345` are still reported.
-- `url-length`, `url-parameters` and `url-slug-keywords` judge the address a
-  redirect leads to when the page has no canonical, not the one that redirects.
-- `url-parameters` allows a `?` inside an address carried as a value
-  (`return_to=/news?page=2`). Two queries joined by a `?` still warn.
-- `url-internal-search` takes one letter outside a search path
-  (`/authors?keyword=R`) for an entry of an index, and advises noindex when the
-  canonical is the search page itself.
-- `url-stop-words` keeps "to-do" and "a-to-z".
-- `content-hidden-text` no longer reports a phone's menu outside the header,
-  the JSON a tracker reads, the source of a code box, a property of the site's
-  own such as `--card-display: none`, or a class that a `<noscript>` style
-  shows. The message counts every hidden block, not the first three, and the
-  advice is to check that a visitor can open the text; where the block holds
-  the page's structured data it says not to delete it.
-- `content-thin-vs-site` names no word count to write. Search results, filters,
-  category pages and later pages of a list no longer raise the usual length, a
-  page whose canonical names another is not compared, and neither are `/404`, a
-  section with later pages of its own, or an empty page that sends its reader
-  on. Text in a box named `sidebar` that holds most of the page is counted.
-- `content-placeholder-text` passes template syntax that a page explains
-  ("Available tags:", a code box, a quoted "[object Object]") and syntax a
-  script fills in before anyone sees it (`v-if`, `ng-show`, `display:none`).
-- `content-article-links` looks for too many links in the paragraphs, so tags,
-  share buttons and lists beside an article no longer count, and it leaves
-  readers' comments out of the length.
-- `content-title-pattern` asks a title for the suffix of its own language, and
-  a suffix that only one section has, such as a podcast's, of that section
-  alone.
-- `content-title-pixel-width` does not judge a `noindex` page, whose title no
-  search result shows.
-- `content-duplicate-exact` does not call pages copies when their HTML holds
-  nothing but the menu and the footer and their titles differ.
-- `content-duplicate-h1` says when the page has another H1, and its advice
-  depends on the cause: one page at two addresses, a logo as the first H1, or
-  an untranslated heading.
-- `content-date-agreement` leaves out dates in a box of related posts and on a
-  list, and lets a magazine's first issue of a year come out in the year
-  before.
-- `content-mojibake` passes a replacement character shown beside words about
-  it, shows the corrupted part of a long text, and says where a teaser was cut
-  inside a letter.
-- `content-unrendered-markup` no longer takes footnote marks (`19:15**`),
-  masked words or names in code (`__DIR__`) for Markdown.
-- `content-stale-copyright` reads "2018-present" and the like as this year.
-- `content-heading-unique` does not count a heading in a `<template>`, or a
-  page builder's copies for a phone and a desktop.
-- `content-heading-length` does not count an icon's style sheet, and does not
-  measure headings in a `<template>` or with `{{ }}` in them.
-- `content-word-count` counts text that a framework streams in where its script
-  puts it, and is not measured on a page whose empty `<main>` a script fills.
-  `content-thin-vs-site`, `content-duplicate-near` and `geo-content-structure`
-  read the same sign.
-- `htmlval-lorem-ipsum` reports the filler's own words, or its name where that
-  is all a heading or a box says; a sentence, a link or a tag about lorem ipsum
-  passes.
-- What counts as an article is read more carefully, for every rule that asks
-  (bylines, dates, share buttons, Article markup, link density and others). A
-  category's list under `/blog/` was taken for an article when its name was not
-  English ("kategori", "kategorie", "all-articles"), when it stated
-  `CollectionPage`, or when it linked further pages of itself. So were the
-  documentation of a blog, the guides of a software project, and short "About"
-  pages that carry `og:type` "article" on every page. None of them is asked for
-  an author or a date any more.
-- A search result page (`/?s=words`) is no longer judged as the homepage, and a
-  two-letter address that is only a country's code (`/ai`) is a homepage only
-  where the page says it is written for that country.
-- `eeat-about-page` and `eeat-contact-page` read a link by its accessible name,
-  know the names of these pages in more languages (Arabic and Azerbaijani are
-  new), and count the heading of a menu and a button that opens the contact
-  form. A link to another site's "About" page no longer counts for the audited
-  one.
-- `eeat-author-byline` and `eeat-content-dates` read the line under the title,
-  where most sites print the author and the date without markup. Where a date
-  is shown but not marked up, the finding says which one.
-- `eeat-disclaimers` needs two different words of a subject, or a calculator,
-  before it asks for a disclaimer, reads the page's own text without its menus,
-  and knows disclaimers in eight languages. A module called "crypto" or a
-  studio called "Remedy" is not advice.
-- `eeat-affiliate-disclosure` counts a link as an affiliate's only where its
-  address says so: the host of a network, a shop address with the partner's
-  tag, or a parameter that names a partner. Article numbers (`pid=`, `tag=`),
-  `ref=sidebar` and plain Amazon links no longer count. A link that is only
-  marked `rel="sponsored"` is called a sponsored link.
-- `eeat-privacy-policy` knows "Data Privacy", "Protection of Personal Data",
-  "Gizlilik Merkezi" and similar names, and no longer accepts a list of posts
-  tagged "privacy". Pages that bot protection sent are not measured.
-- `eeat-terms-of-service` asks for terms where visitors can buy, sign up or
-  write, and no longer because of a class name such as `image-comment` or a
-  link to another shop. "Privacy & terms" on one link counts.
-- `geo-schema-drift` compares both texts as a reader sees them (character
-  references, apostrophes, "İ" and "i"), and only the markup about the page
-  itself: not the breadcrumbs, a menu entry, a list or a node whose address is
-  another page.
-- `eeat-author-expertise` no longer takes the agency that built the site, a
-  slogan in the author tag, a "Press Release" label or the authors of listed
-  posts for the page's author, and reads a job title that stands under the
-  name.
-- `eeat-citations` leaves out a button that opens a chat with the company or
-  saves the page to a reading app, and counts only the links inside the page's
-  main text.
-- `eeat-nap-consistency` reads "US" and "USA" as one country, and takes two
-  shops of one name that have an `@id` each for two places.
-- `eeat-physical-address` knows Turkish, German and Dutch addresses, reads an
-  imprint whole, and no longer asks a page for an address when all its products
-  are sold on other sites.
-- `geo-content-signals` accepts `use=immediate`, `use=reference` and
-  `use=full`, which Cloudflare writes, and names a repeated mistake once.
-- `geo-content-structure` counts a table as structured data only when it has
-  headers or a caption. Old pages that use tables for layout can go from a
-  warning to an error.
-- `geo-semantic-html` and `geo-content-structure` are not measured on a bot
-  protection page.
-- When a bot protection service answers the browser with its check in place of
-  the page, the js rules that read the render are not measured. They used to
-  say that a script had removed the title, the H1 and the canonical.
-- `js-ssr-check` no longer calls a short page with a main and a link an empty
-  root, and says that only the content is missing when the server sent the
-  frame and the heading.
-- `js-console-errors` says what React's hydration errors (#418, #423, #425) do:
-  the page is drawn again, and nothing is missing from it.
-- `js-rendered-content` and `js-rendered-links` leave cookie dialogs out of
-  both documents; text that the rendered page hides with an inline `display:
-  none` is no longer counted as content a script added.
-- `js-failed-requests` no longer fails a page for a file of Google's ads
-  (`/pagead/`) or for Google Analytics sent through the site's own address as
-  `/g/c`. A request the browser dropped with the kind "other" is counted as
-  cancelled.
-- `js-document-write` no longer counts ASP.NET's own fallback for the scripts
-  it loads from a CDN, or a call that writes a new document from a function
-  after `document.open()`.
-- `js-blocked-resources` leaves out scripts that draw nothing (`/cdn-cgi/`, a
-  shop's checkout preload), and no longer says that every blocked script breaks
-  the page.
-- `geo-markdown-page` and `geo-markdown-response` are not measured when the
-  site did not answer or refused the request (403, 429, 5xx). A page that names
-  its own Markdown version then passes.
-- `geo-well-known` also looks for `/.well-known/mcp/server-card.json`.
-- A hidden part of a page is no longer judged as if a visitor met it. The
-  accessibility rules read `hidden`, inline styles, the page's own `<style>`
-  and inert `<template>`s: `a11y-form-labels` 1,900 to 1,825,
-  `a11y-label-name-mismatch` 928 to 864, `a11y-aria-hidden-focusable` 492 to
-  414, `a11y-button-name` 1,752 to 1,701, `a11y-presentation-role-conflict` 52
-  to 17. A frame with `display:none` needs no title (`a11y-iframe-title` 3,188
-  to 2,942). What only an external stylesheet hides is still reported.
-- What React streams after the rest of the page is read where it ends up.
-  `a11y-heading-order` finds 31 skipped levels it used to miss on two live
-  sites; `a11y-duplicate-id`, `a11y-main-landmark` and `a11y-landmark-regions`
-  no longer count the copy it replaces.
-- A name that a framework's script writes (`v-html`, `x-text`) is not measured
-  without a rendered page, instead of being called empty: `a11y-empty-heading`
-  619 to 584, and `a11y-aria-labels`, `a11y-button-name` and
-  `a11y-form-labels`.
-- `a11y-color-contrast` leaves out text nobody sees, and looks for the
-  background in inline styles and the page's own `<style>`: 624 to 459. Light
-  gray text whose background only an external stylesheet can set is not
-  measured: with the stylesheets of eight live sites at hand, 20 of 21 such
-  warnings were false. Text on a background image still warns, and says that
-  the stylesheets were not read.
-- `a11y-focus-visible` accepts an underline and a focus style set through a
-  parent, and does not claim more than the page's own CSS shows: 345 to 307.
-- `a11y-link-text` leaves out a link in a template, in a player's fallback text
-  or in a part nothing opens, the site's own name, and a "Download" that leads
-  to the download page. A link in a closed window or answer that a control
-  opens still counts, and so does now an `aria-label` that only says "Read
-  more". 2,234 to 2,088.
-- `a11y-identical-links-purpose` leaves out `javascript:` addresses, links in
-  hidden parts, and addresses that differ in `www.` or in the letter case of an
-  email address: 3,736 to 3,475.
-- `a11y-table-headers` and `a11y-table-caption` tell a table that lays out the
-  page from one that holds data, and count the rows of an inner table as its
-  own: 503 to 440, and 1,073 to 1,041.
-- `a11y-video-captions` leaves out silent loops and recordings with a
-  transcript on the page, and does not judge a player that names no file: 248
-  to 166.
-- `a11y-form-multiple-labels` no longer takes two fields that share an id for
-  one field with two labels: 244 to 105.
-- `a11y-list-structure` accepts `<style>` and a `<slot>` in a list: 1,022 to
-  948. `a11y-aria-required` follows `aria-owns`: 160 to 148.
-- `a11y-skip-link` does not measure a button that says it skips, and names a
-  link that leads to the menu or comes after it instead of saying there is
-  none.
-- `a11y-autocomplete` accepts `username` on the email field of a sign-in form:
-  661 to 606.
-- `mobile-horizontal-scroll` leaves out wide boxes that a parent clips or a
-  table shrinks. A theme's picture boxes (`wp-caption`, `wp-video`) are not
-  measured, and the message gives the width they are written with. 271 to 136.
-- `mobile-interstitials` no longer reports a dialog that starts closed: 40 to
-  0.
-- `mobile-font-size` takes 9pt for the 12 pixels it is, and leaves out text a
-  phone does not show and a body size no text uses: 170 to 130.
-- `a11y-touch-targets` measures the picture inside a link, not the line of text
-  around it, and waits for one that has not loaded.
-- `images-background-seo` does not count a background on an `<img>` or
-  `<picture>`, a video player's cover, or a 1x1 or blurred copy of a picture.
-  When every background stands outside the page's content, the rule warns at
-  most. In the sample it fell from 819 pages to 271.
-- `images-lazy-loading` judges an image by the slot it is drawn in. A lazy
-  loader's placeholder file, a spinner and icons without a size no longer push
-  the main image below the fold, and `sizes` counts before the file's own
-  pixels. Footer images below a long text are now found on pages with few
-  images. 1,201 pages became 985, with 16 new ones.
-- `images-modern-format` does not name the format of a Shopify image from its
-  address, since the server picks WebP or AVIF for each browser. Such an image
-  is not measured until its server has answered. A placeholder named `load.svg`
-  no longer stands for the photo behind it. 593 pages became 147; the rest are
-  not measured.
-- `images-alt-quality` accepts the site's own name as the alt text of its logo,
-  a word the title itself repeats, and repeated articles and prepositions. It
-  now finds "Product image" and "Product 1 Image". 292 pages became 183, with
-  35 new ones.
-- `images-alt-present` counts apart the fallback image inside a `<video>` and a
-  hidden 0 by 0 record of a slide, which no browser draws. 86 pages became 15.
-- `images-figure-captions` leaves out a loading icon beside a described image,
-  a figure in a link or button with words of its own, and a hidden copy of a
-  figure. 261 pages became 61.
-- `perf-lazy-above-fold` takes a large image above the H1 that loads at once
-  for the hero, so the first image after the H1 may be lazy. Images in a dialog
-  and small portraits are no hero. 334 pages became 153.
-- `perf-font-loading` asks for `font-display` only of a font that is
-  downloaded, not of a `local()` fallback or a face with no `src`. It says when
-  a face has `font-display: auto`, and counts a preload in the `Link` header.
-  596 pages became 535, and the count was corrected on most of the rest.
-- `perf-css-file-size` counts only the stylesheets a screen loads: no print
-  styles, disabled links or fonts linked as stylesheets. A style that `onload`
-  turns on later still counts. 207 pages became 140.
-- `perf-text-compression` asks for no compression of a response of 2 KB or
-  less, the limit the asset rule already had.
-- `perf-asset-cache-policy` leaves out measuring requests such as `/collect`
-  and `/pixel`, lists the site's own files first, and no longer says that a
-  file on another domain is not the site's.
-- `perf-image-encoding` counts the pictures of ad servers apart and does not
-  judge them. For a heavy file on another domain it names the domain.
-- `perf-private-static-cache` does not take Google tag scripts served through
-  the site's own path for static files. 47 pages became 23.
-
-- `crawl-pagination-canonical` knows a list that counts its pages from 0 by the
-  numbers in its pager too, so its `?page=1` is judged as the second page.
-- `links-chrome-inbound` takes the pages of a Webflow list
-  (`?935c2264_page=8`) for pages of a list.
-- `url-slug-keywords` leaves out the file by which Google Search Console knows
-  the owner of a site.
-- `content-placeholder-text` passes template syntax that a sentence quotes, and
-  `links-broken-fragment` leaves a link with a `data-href` to the script that
-  loads it.
-- `content-article-links` reads a short post by its `<article>` where the page
-  has no `<main>`, and no longer counts the links around it.
-- `i18n-hreflang-lang-mismatch` no longer compares `/?setLang=en` with the code
-  of the address without the parameter when hreflang names an English address.
-
-Corrections from complete crawls of seven more sites, whose maintainers checked
-the reports finding by finding:
-
-- A page that asks to stay out of search (`noindex`) is no longer judged by
-  `content-description-pixel-width`, `content-word-count`,
-  `content-thin-vs-site`, `schema-present`, `schema-breadcrumb`,
-  `core-description-length`, `content-keyword-stuffing` and
-  `links-chrome-inbound`. With `--staging` it still is.
-- Sign-in, account and basket pages are not asked for an about or contact page,
-  nor for semantic elements. `content-word-count` does not judge contact and
-  demo pages.
-- `perf-page-weight` measures the compressed size a page was sent in instead of
-  estimating it.
-- `perf-response-time` asks a page slower than 800 ms again before it says so,
-  twice when it is still slow, since the first request may have waited for the
-  connection. It and `technical-timeout` do not judge a slow page that could not
-  be asked again when the other pages show that the audit's own network was slow.
-- `geo-agents-md` does not judge a site that gave no answer, or whose cached
-  "not found" page could not be told from a file.
-- `links-external-valid` checks the other hosts of the audited domain first and
-  then one link of each page in turn, so that a long directory of links no
-  longer uses up the time. A link that did not answer in time is asked once
-  more, and the report says when the time limit left links out.
-- `crawl-isolated-url` follows a link through an address that redirects to the
-  page. It and the other rules on links to a page say when a page that gave no
-  answer may hold the missing link.
-- `links-weak-inbound` leaves out later pages of a list, and
-  `links-chrome-inbound` legal pages; the second now also gives the number of
-  linking pages.
-- `content-title-pattern` accepts a section, such as a blog, where no more than
-  half of the titles end in the site's name.
-- `links-anchor-text` accepts an entry of a table of contents that repeats its
-  heading, and the name of a field in a reference.
-- `a11y-button-name` is not measured where a script writes the button's name.
-  `a11y-color-contrast` no longer takes a gradient of `var()` colours for an
-  image. `a11y-label-name-mismatch` leaves out a section number such as
-  "[ 01 ]" or "[ 12 ]". `a11y-skip-link` names a skip link that comes after the menu, in more
-  wordings, and `a11y-iframe-title` tells an `<iframe>` that is an unescaped word
-  of the text.
-- `content-title-pixel-width` and `content-description-pixel-width` reckon with
-  kerning.
-- `images-broken` asks an image that timed out once more, and does not pass a
-  page while an image got no answer. Neither do `images-size` and
-  `links-redirect-chains`, and `links-external-valid` names the links it did not
-  check.
-- `content-article-links` counts links to other hosts of the page's own domain
-  apart from links to other sites, and does not count share buttons as links of
-  an article.
-  `content-keyword-stuffing` gives the words of the title and the H1 the
-  allowance of the topic. `content-heading-unique` and `a11y-heading-order` read
-  the text of a heading's image.
-- Tooltips that are hidden until asked for are not part of a page's content.
-- `eeat-disclaimers` passes a page whose headline is about software or
-  marketing for a field. `eeat-citations` knows four research institutes and the
-  United Kingdom's data protection authority. `eeat-editorial-policy` does not
-  read code samples. `social-profiles` tells an author's profiles from the
-  site's.
-- `images-alt-quality` accepts several product names that start alike.
-  `images-alt-length` lists the longest first. `links-non-http-protocol` leaves
-  out files a page offers as a download from its own address (`data:`).
-  `links-invalid` finds an address that holds a tag. `core-title-length` counts a
-  long German, Dutch or Nordic compound as two words.
-- Reports say when the numbers shown are those of the first page of several,
-  how many of a finding's pages name another URL as their canonical, and that
-  the category table counts one check on one page. "Found N failing checks"
-  counts each rule once.
-- Clearer messages and advice in `perf-js-file-size`, `perf-lazy-above-fold`,
-  `perf-cache-policy`, `content-text-html-ratio`, `images-size`, `redirect-type`,
-  `crawl-sitemap-orphan-urls`, `schema-required-fields`, `url-stop-words`,
-  `geo-semantic-html` and `geo-content-structure`.
-
-- `links-external-valid` no longer counts a link as reachable when it ends at an
-  error page that answers 200: such a link could not be verified, and one whose
-  last address says "not found" is broken. `links-external-redirect` says when a
-  link that ends at a home page, or at the section above it, may have lost its
-  page. It leaves a redirect that ends at a 404 to `links-external-valid`,
-  instead of advising to link to the address that is gone, and leaves out a home
-  page that sends each visitor to the one for their country, and an address for
-  the newest version (`/stable/`). A redirect to a
-  host kept for a bot check (`unblock.`, `captcha.`) could not be verified.
-- A link or image is no longer called broken because the DNS server of the
-  machine running the audit failed. "Does not resolve" is said only when a DNS
-  server answers that the name has no address; otherwise the link could not be
-  verified.
-- `links-orphan-pages`, `links-weak-inbound` and `crawl-isolated-url` speak of
-  the pages of the crawl, and name the page of the folder when no link leads to
-  that one either.
-- `perf-cache-policy` gives a page the same answer whether Vercel sent it from its
-  cache, with an emptied `Cache-Control`, or from the origin.
-- `technical-404-page` asks once more when the first request got no answer.
-- `a11y-landmark-regions` asks a sign-in, registration or lost-password page for
-  `<main>` only. A help page such as `/help/account` is no longer taken for the
-  visitor's own account.
-- `a11y-skip-link` knows more German wordings, `social-profiles` leaves an
-  author's `rel="me"` links to the author, and long alt texts are listed with
-  their length.
-- A report no longer says "on every page checked" of a check that passes no page
-  while a link or an image gave no answer.
-
-Corrections from a check of 300 findings on another set of sites:
-
-- `content-hidden-text` leaves out a closed panel that holds the menu and its
-  button.
-- `content-date-agreement` and `crawl-sitemap-date-drift` do not take the dates
-  of a list's entries for the date of the page.
-- `crawl-noindex-in-sitemap` tells an address that only forwards to the same
-  address with a slash from the one the sitemap lists.
-- `a11y-focus-visible` accepts a focus shown by a script, or by the box around
-  the one control in it. `a11y-color-contrast` falls back on the background
-  colour a utility class names behind an image.
-- `perf-lazy-above-fold` leaves out an image the page preloads, and
-  `perf-video-for-animations` a GIF that stands in while an image loads.
-- `eeat-affiliate-disclosure` does not take the site's own address in another
-  country for a partner's.
-- The contact page is known by its Hungarian and Indonesian names and in more
-  Spanish wordings, "Legal policies" as a link to the policies, and
-  `/kullanici-girisi` as a sign-in page.
-- `mobile-interstitials` accepts a consent window marked only by a `data-`
-  attribute, and `social-share-buttons` does not judge documentation.
-- Better advice in `images-picture-element` and, for a section that moved to a
-  site of its own, in `links-redirect-chains`.
-
-Findings that say what to change, and score only what a site can gain from:
-
-- `a11y-color-contrast` names the colours, the ratio measured and the one needed
-  (`violations[].colors` in the JSON), and the Markdown report counts the pages
-  and elements of each pair over the whole site.
-- The Markdown report prints the first five entries of a long list in a
-  finding's details, one a line, where it cut their JSON at 100 characters. It
-  prints advice whole, and says that the JSON report lists every page.
-- `perf-asset-cache-policy` is not measured when every file kept too briefly is
-  one the CDN adds, whose header the site cannot set, and takes a tag manager's
-  report of its run (`/a?id=…`) for a measurement.
-- `perf-lazy-above-fold` does not score a lazy image drawn at 100px or less that
-  is not the LCP element, such as an avatar in a menu.
-- `a11y-duplicate-id` warns instead of failing when only `aria-describedby`
-  points at the ID and every copy has the same text.
-- `links-external-redirect` lists a link whose site refused the check in
-  `refusedLinks`, and no longer says that it led to an error page.
-- A page of a site whose start page links nowhere no longer loses points for
-  having no links in while many pages the crawl found were left unread; the
-  finding says how many.
-- `crawl-isolated-url` follows a link to an address that redirects to the page,
-  or to another form whose canonical names it, on the whole way from the start
-  page, also where isolated pages link to the page directly.
-- The advice for a page without links no longer says that the crawl met no link
-  to the page of its folder when it met one and did not read that page.
-- `links-dead-end-pages` and `links-internal-present` do not ask for links on a
-  page that sends its visitors straight on with a refresh of no delay.
-- Nor on an RSS or Atom feed sent as `text/html`.
-- Nor where a sign-in form answered in place of the page.
-- `links-broken-internal` lists the links that redirect in a loop apart from
-  those that gave no answer (`loopingLinks`), and names the rule that reports
-  them.
-- `crawl-canonical-form-drift` reports a canonical that names the site with or
-  without `www.`, unlike the page it is on, on that page alone. A site that both
-  forms serve, each page naming itself, still warns on every page.
-- `redirect-javascript` passes a redirect that a first visit never meets: one
-  that asks for a named cookie or stored value, or for Internet Explorer. One
-  for a visitor without the cookie, or for phones, still warns.
-- Where an hreflang target redirects, `crawl-hreflang-reciprocity` advises
-  correcting the tag on this page, not adding one there.
-- `crawl-sitemap-in-robotstxt` advises creating a sitemap first where the site
-  has none.
-- `crawl-indexable-not-in-sitemap` names another address with the same content
-  (`sameContentAt`) and advises choosing one.
-- It leaves out the numbered pages of a Webflow list.
-- `links-broken-fragment` says that a target a script adds later is seen only
-  with `--render`.
-- `links-redirect-chains` says that the page may be gone where a link ends at
-  the section above it, as `links-external-redirect` does.
-- `technical-url-structure` fails only an underscore between two letters or
-  digits, as `url-underscores` does.
-- The advice of `url-length` names the 200 characters the rule fails above, not
-  2048.
-- The coverage says how many pages were read as an empty shell that a script
-  fills (`coverage.shellPages`), and to run again with `--render`.
-- The coverage names the sitemaps left unread at the program's own limits
-  (`coverage.sitemapsNotRead`, `coverage.sitemapUrlLimit`).
-- `technical-sitemap-exists` no longer warns about a sitemap the audit itself
-  read.
-- `technical-404-page` and `geo-llms-txt` are not measured when the site has
-  begun to refuse this audit, start page included.
-- Slow pages are timed again from both ends of the crawl, so a slow connection
-  late in a crawl is noticed.
-- A broken external link whose redirect leads to a dead domain names that
-  domain, not the one linked.
-- While a site spaces the link and image checks, the progress line says about
-  how long they still take.
-- Pages that gave no answer in a short break of the connection are asked once
-  more when the crawl is over, if the site answers again.
-- A start page that gives no answer is asked once more before the run ends, and
-  a connection timeout no longer advises raising `--timeout`.
-- `security-referrer-policy` reads a header with several values as a browser
-  does: the last one it knows applies, so "no-referrer-when-downgrade,
-  same-origin" is no longer called invalid.
-- `a11y-label-name-mismatch` no longer says that a card whose name holds its
-  heading breaks voice control; it says that the name omits the rest of the
-  text.
-- `technical-duplicate-gtm` does not count the ID of a Google Optimize
-  experiment (`ga('require', 'GTM-…')`) as a second container.
-- `technical-consent-mode` is not measured on a page with a Tag Manager
-  container beside Universal Analytics code alone, and says that this code has
-  processed no data since July 2024.
-- `security-trusted-types` says when the Content-Security-Policy is report-only
-  and so blocks nothing.
-- `mobile-horizontal-scroll` leaves a page without a device-width viewport to
-  the viewport rules when it reads the HTML only, as it did with a phone layout.
-- `a11y-link-text` accepts "Download" on a link to `/downloads/`, as it did for
-  `/download` and `/dl`.
-- `mobile-font-size` lets an `!important` size in the page's own CSS win over a
-  small inline one.
-- `a11y-form-labels` does not call a field unlabelled when an attribute gives a
-  script its label (`:aria-label`, `data-i18n="[aria-label]…"`); the rendered
-  page decides when there is one.
-- The image rules leave out an `<img>` whose `src` a framework has yet to fill
-  in (`{{item.image}}` inside `ng-repeat`, `v-for` and the like), so
-  `images-broken` no longer reports it.
-- `mobile-interstitials` no longer reports a loading screen that the HTML's own
-  stream replaces.
-- `mobile-interstitials` does not take the box a page scrolls in, with its main
-  content or title and at least half of its text, for an overlay, unless main
-  content stands outside it.
-- `a11y-aria-hidden-focusable` leaves a closed modal, popup or lightbox to a
-  rendered check, as it does a tooltip; an open `<dialog>`, or a window whose
-  class, `data-state` or inline `display` says it is open, still fails.
-- `content-duplicate-near` no longer reports versions of a page for other
-  regions of one language (`en` and `en-SG`) that hreflang links; it lists them
-  in `regionalVersions`. A version that was not translated still fails.
-- `i18n-hreflang-lang-mismatch` also checks, in a crawl, a page that does not
-  list itself: it warns when no hreflang code other pages give it is its
-  language, such as `eu` (Basque) for a page in English. Codes that name no
-  language stay with `i18n-hreflang-incoming-invalid`, and `eng` or `english`
-  counts as `en`.
-- `schema-breadcrumb` warns when a JSON-LD breadcrumb item has no name, an item
-  other than the last has no address, or the positions do not start at 1.
-- `schema-article` warns when an author has a type and no name.
-- `schema-product` warns when variants of one product share a `sku` and have no
-  GTIN, ISBN or MPN of their own. Shops whose sizes all carry the model's sku
-  will see this on most product pages, and a lower score.
-- `schema-article` and `schema-review` warn about dates that are not ISO 8601,
-  such as `06/07/2026`. The rendered page's dates count when there is one.
-
 ### Security
 
 - **A browser render can be held to the private-address check, and over MCP it
@@ -3623,157 +3818,6 @@ Findings that say what to change, and score only what a site can gain from:
 
 ### Fixed
 
-- **The Markdown and HTML reports name the external links that could not be
-  verified**, with the reason and how many pages link to each. Before, they only
-  counted them. A link that redirects to itself says "redirects without end" and
-  no longer "no response".
-- **A leaked key is masked everywhere in a report.** `security-leaked-secrets`
-  masked the key itself and showed it whole in the text around it. Audits stored
-  before this still hold that text.
-- `crawl-blocked-images` counts an image written one pixel large when it has an
-  alt text: a script or the stylesheet gives such a logo its size.
-- `links-internal-present` and `links-dead-end-pages` say "not measured" when the
-  only internal links stand in a `<template>` that a script may draw.
-- `content-title-pattern` takes a Turkish name in capitals and in small letters
-  for one name.
-- `a11y-autocomplete`, `a11y-form-labels`, `a11y-focus-visible` and
-  `links-anchor-text` read the parts React streams in last. They took them for
-  hidden, and passed a sign-in form they had not looked at.
-- `content-mojibake` finds "Â" and "Ã" before a no-break space, which is how a
-  corrupted no-break space and "à" look.
-- **A page with a large embedded file no longer stalls the audit.** The search
-  for leaked keys took more than 20 minutes on one page of 6 MB; it now takes a
-  moment.
-- Addresses that differ only in the order of their query parameters are one
-  page to `core-canonical-loop` and `core-canonical-to-noindex`, and the advice
-  no longer names a target that is an error or `noindex`.
-- Google's site ownership file is not asked for a title, an icon, an H1 or the
-  other parts of a page for readers.
-- A 404 page is called the server's default page only when it carries the
-  server's own words.
-- `links-invalid` no longer reports the first line of a table of contents
-  ("Overview", to `#`): 191 findings on one documentation site.
-- `links-https-downgrade` leaves out devices on the reader's own network
-  (`192.168.x.x`), and its counts no longer include what is in a `<template>`.
-- `links-anchor-text` compares a link with the heading it leads to without the
-  heading's own "#" link: 10 findings became 5 on one documentation site.
-- `links-orphan-pages` names the address at which the same content is linked
-  (93 of 128 on one site), and asks for a redirect or a canonical to it.
-- `links-non-http-protocol` names `te:+90…` as a mistyped `tel:` instead of
-  asking for an HTTP address.
-- `redirect-type` no longer asks for a 301 where a language version is sent to
-  another or an inner address is sent to the home page. It warns as before,
-  with advice that fits.
-- `redirect-case-normalization` blames the canonical tag when the canonical's
-  own spelling redirects to the served page.
-- Plain text sitemaps are read, and so is a sitemap index that robots.txt names
-  and another index lists too. An RSS or Atom feed is said to be not read, not
-  broken.
-- `crawl-sitemap-domain` holds each address against the host of the file that
-  lists it, so the sitemap of a subdomain that robots.txt names is no list of
-  foreign addresses. It also accepts an entry whose hreflang links name the
-  site, and says "could not be read" where it said "contains no page URLs".
-- `crawl-noindex-in-sitemap` and `crawl-sitemap-date-drift` compare the whole
-  address with its query, so `/?s=word` is no longer taken for the home page in
-  the sitemap. Only tracking parameters are left out.
-- `crawl-sitemap-non-canonical` no longer reports an address whose page names
-  exactly that address, reads no canonical from an error page, and counts an
-  address listed in several forms once.
-- `crawl-canonical-chain` and `crawl-canonical-to-noindex` say that the
-  canonical target answers with an error, where they advised pointing the
-  canonical at the error page or removing its noindex.
-- `crawl-hreflang-to-noindex` and `crawl-hreflang-reciprocity` read only
-  hreflang targets that answered with a page. `i18n-hreflang-to-broken` names
-  the statuses, and does not call a target broken that refused the request.
-- `i18n-hreflang-lang-mismatch` reads the address with its parameters, and
-  `pt_BR` as `pt-BR`. `i18n-hreflang-to-non-canonical` takes `%ea` and `%EA`
-  for the same letter.
-- `crawl-pagination-orphaned` and `crawl-pagination-canonical` no longer take a
-  product or article that kept `?page=2` from the list it was opened from for a
-  page of a list, nor a WordPress `?p=` address. `crawl-pagination-isolated`
-  asks for no links to `?page=1` when its canonical is the list.
-- `crawl-blocked-images` leaves out counting pixels of one pixel.
-  `crawl-blocked-resources` leaves out Shopify's folder of web pixels and rules
-  for other file types, such as `/wp-content/uploads/*.pdf$`.
-- The advice of `i18n-lang-attribute`, `i18n-hreflang-region`,
-  `i18n-hreflang-to-redirect`, `crawl-indexability-conflict` and
-  `crawl-pagination-noindex` fits what was found: it names the page's own
-  language, a code written country first, or the need to lift the robots.txt
-  block before a noindex can be read.
-- `schema-present` says when the only structured data is RDFa of another
-  vocabulary than schema.org, such as the `foaf:Image` a content management
-  system writes on every image. The verdict is still a warning.
-- `schema-entity-id` names the property that holds the node without an `@id`
-  ("Organization in parentOrganization"), gives its name in the details, and
-  advises on the types it found.
-- `social-og-image-size` asks for a larger image when the real one is under
-  200x200, and no longer for the declaration of its size.
-- The advice of `social-og-image-reachable` names the 1.91:1 shape the rule
-  checks.
-- `url-uppercase` points links and canonicals to the lowercase address where
-  the server already redirects there, and suggests no lowercase form of an
-  identifier such as `TzM5U7mAX3VN`.
-- `url-stop-words` suggests its shorter address for new pages only, and says to
-  leave a published one as it is.
-- `content-keyword-stuffing` read the style sheets between the products of a
-  list as text, and the names on a picture of them.
-- `htmlval-invalid-head` took an apostrophe in a value (`content='Joe's'`) for
-  the start of another and reported elements inside comments. The other checks
-  that read the source share the fix.
-- `htmlval-missing-doctype` failed a page with a comment before its DOCTYPE,
-  which HTML allows.
-- `content-meta-in-body` said signals were lost where `<body>` repeats a
-  viewport with `1` in place of `1.0`; it now warns of a copy.
-- `content-heading-hierarchy` names the heading a page starts with.
-- `content-title-same-as-h1` names the other H1 to add to the title where the
-  first is only the logo.
-- `content-broken-html` tells an image with an empty `src` from one without.
-- The axe rules are not measured on the page a protection service shows in
-  place of the site.
-- `mobile-image-maps` leaves out a `<map>` without an area, and
-  `a11y-xml-lang-mismatch` no longer sees a conflict between `en` and `en-US`.
-- `a11y-valid-lang-element` says that a code such as `x-unicode` is for private
-  use and names no language, instead of calling it malformed.
-- `a11y-redundant-alt` no longer counts pictures a screen reader skips.
-- `images-broken` no longer cuts an address in `srcset` at a no-break space,
-  which made it ask for half an address and report that as broken.
-- `images-dimensions` sees the place that a parent's padding in percent holds
-  for its one image, and says that a height is in percent where it said it was
-  missing.
-- `images-filename-quality` reads `14923_mini.jpg` as a numbered name, and no
-  longer takes a folder after a doubled slash for another domain.
-- `images-loaded-not-shown` does not count a `data:` image as downloaded, nor
-  the image painted as the largest element as never shown. 137 pages became
-  114.
-- `perf-legacy-javascript` does not call Angular's `polyfills` file legacy: it
-  holds zone.js, which the application cannot run without. Nor does it report a
-  module of that name. All 140 sampled pages were wrong.
-- `perf-video-for-animations` reads `fm=jpg`, `format=baseline-jpeg` and
-  `fm=mp4` in an address that ends in `.gif`, and leaves out blurred stand-ins
-  and spacers. 171 pages became 25.
-- `perf-duplicate-js` does not take `jquery_browser.js`, a small plugin, for a
-  second jQuery. All 140 sampled pages were wrong.
-- `perf-minify-js` reads no comment inside the page data of Next.js, Remix or
-  SvelteKit, and `perf-js-file-size` calls that data by its name and does not
-  advise moving it to a file. All 34 pages of `perf-minify-js` in the sample
-  were wrong.
-- `perf-cls-unsized-image` does not blame a layout shift on an image too low to
-  cause it, and `perf-dom-size` does not name a hidden list as the widest
-  element.
-- `perf-lcp-hints` says that the address of the largest image stands in a style
-  of the HTML, where it said the HTML did not have it, and names the file
-  behind a placeholder.
-- `perf-unused-css` and `perf-unused-js` give the unused share as measured in
-  place of "mostly unused". `perf-page-weight` advises splitting a page whose
-  length is what weighs. `perf-minify-css` and `perf-minify-js` say when a file
-  is another domain's.
-- **Pages with long response headers are read.** Answers with more than 16 KB of
-  headers, such as a long Content-Security-Policy, failed with "more response
-  headers than are accepted" although every browser shows them. The limit is now
-  256 KB, what browsers read.
-- **Links to installers and archives are not crawled as pages** (`.pkg`, `.msi`,
-  `.exe`, `.dmg`, `.tgz` and others), and an answer too large to read no longer
-  counts toward giving its host up: a download page could end a crawl early.
 - **An install no longer fails where the SQLite module cannot be compiled**, as on
   Node.js 20 without Python and a C++ compiler. Audits run and print their report;
   `self doctor` says why they are not stored and what to do.

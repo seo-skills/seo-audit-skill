@@ -247,8 +247,8 @@ describe('sitemap URLs the crawl did not reach', () => {
     expect(result.coverage?.sitemapChecked).toBeGreaterThanOrEqual(1);
   }, 30000);
 
-  it('stops a check waiting out a 429 at the time limit, and counts it as not checked', async () => {
-    for (const i of [0, 1]) routes[`/busy/${i}`] = { status: 429, headers: { 'retry-after': '10' } };
+  it.each([429, 503])('stops a check waiting out a %i at the time limit, and counts it as not checked', async (status) => {
+    for (const i of [0, 1]) routes[`/busy/${i}`] = { status, headers: { 'retry-after': '10' } };
     sitemaps['/sitemap.xml'] = urlset(['/busy/0', '/busy/1']);
     const limitMs = 3000;
     const startedAt = Date.now();

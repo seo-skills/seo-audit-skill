@@ -12,6 +12,9 @@ const query = (params: Record<string, string | undefined>): string => {
 export const pageHref = (auditId: string, url: string, at: { section?: SectionId; check?: string } = {}): string =>
   `/audits/${auditId}/pages?${query({ page: url, section: at.section ?? (at.check ? 'issues' : undefined), check: at.check })}`;
 
+/** One page of an issue, over the issue's own pages: the next page is the next with it, and closing leads to the issue */
+export const issuePageHref = (auditId: string, ruleId: string, url: string): string => `/audits/${auditId}/issues/${encodeURIComponent(ruleId)}?${query({ page: url })}`;
+
 export const pageHtmlHref = (auditId: string, url: string): string => `/audits/${auditId}/pages?${query({ page: url, section: 'source', against: 'none', source: 'html' })}`;
 
 /** Without `against`: the last crawl before it that has the page's HTML */

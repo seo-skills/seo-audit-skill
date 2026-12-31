@@ -9,6 +9,9 @@ import { Notice, ReadProblem, ScreenHead } from '../components/site-views/AuditS
 import { useParams } from 'react-router-dom';
 import { getReads } from '../lib/api-client.js';
 import { useAsync } from '../lib/hooks.js';
+import { issueNameOf } from '../lib/fixes.js';
+import { rowUnit, urlsWords } from '../lib/url-counts.js';
+import { amount } from '../components/charts/index.js';
 import { useAddress } from '../lib/useAddress.js';
 import { formatDate } from '../lib/format.js';
 import { PER_PAGE, filterWords, listedColumns, pageListState } from '../lib/page-list.js';
@@ -85,7 +88,7 @@ function PageList({ auditId, overview }: { auditId: string; overview: PagesOverv
   /** Any change but a move through the list starts it over */
   const set = (next: Parameters<typeof setParams>[0]) => setParams({ from: null, ...next });
 
-  const rules = new Map(overview.rules.map((rule) => [rule.ruleId, rule.ruleName]));
+  const rules = new Map(overview.rules.map((rule) => [rule.ruleId, issueNameOf(rule)]));
   const fields = new Set(overview.fields);
   const counts = new Map(overview.views.map((one) => [one.id, one.count]));
   const rows = listed.data?.rows ?? [];
@@ -104,6 +107,8 @@ function PageList({ auditId, overview }: { auditId: string; overview: PagesOverv
           place: (url) => getReads().getPagePlace(auditId, url, whole),
         }
   );
+  const viewWords = `${view.id === 'all' ? 'All' : screenLabel(view)} ${count(counts.get(view.id) ?? 0)}`;
+  const unit = rowUnit(overview.urls);
   const narrowed = view.id !== 'all' || query.filters.length > 0 || Boolean(query.search);
 
   const pager = { offset: query.offset, shown: rows.length, total, size: PER_PAGE, top: LIST, onMove: (to: number) => setParams({ from: to > 0 ? String(to) : null }) };
@@ -113,7 +118,7 @@ function PageList({ auditId, overview }: { auditId: string; overview: PagesOverv
       <ScreenHead
         title="All pages"
         domain={overview.audit.domain}
-        facts={`${formatDate(overview.audit.startedAt)} · ${count(overview.total)} ${overview.total === 1 ? 'URL' : 'URLs'}`}
+        facts={`${formatDate(overview.audit.startedAt)} · ${urlsWords(overview.urls ?? { total: overview.total, files: 0 })}`}
         action={<ExportCsv label="Export CSV of these pages" disabled={Boolean(problem) || total === 0} save={(delimiter) => getReads().exportPages(auditId, whole, delimiter)} />}
       />
       {overview.notice && <Notice>{overview.notice}</Notice>}
@@ -121,13 +126,13 @@ function PageList({ auditId, overview }: { auditId: string; overview: PagesOverv
       <div id={LIST} className="list-tools">
         <SearchField value={query.search ?? ''} onChange={(q) => set({ q })} placeholder="Find in URL or title" label="Find pages by URL or title" />
         <Menu
-          label={`View: ${screenLabel(view)}`}
+          label={`View ${viewWords}`}
           align="left"
           button={
             <>
               View{' '}
               <span className="figure font-normal text-[var(--color-text-muted)]">
-                {view.id === 'all' ? 'All' : screenLabel(view)} {count(counts.get(view.id) ?? 0)}
+                {viewWords}
               </span>
               <Caret />
             </>
@@ -167,7 +172,7 @@ function PageList({ auditId, overview }: { auditId: string; overview: PagesOverv
 
       {/* The heading has the number of all pages, so only a narrowed list says its own */}
       <p className={narrowed ? 'mb-3 text-[13px] text-[var(--color-text-secondary)]' : 'sr-only'} aria-live="polite">
-        {!problem && listed.data && `${count(total)} ${total === 1 ? 'page' : 'pages'}${narrowed ? ` of ${count(overview.total)}` : ''}${view.id === 'all' ? '' : `. ${view.hint}.`}`}
+        {!problem && listed.data && `${narrowed ? `${count(total)} of ${amount(overview.total, unit)}` : amount(total, unit)}${view.id === 'all' ? '' : `. ${view.hint}.`}`}
       </p>
 
       {problem || listed.error ? (

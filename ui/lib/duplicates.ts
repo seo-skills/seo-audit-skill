@@ -6,6 +6,9 @@ import type { ChartPart } from '../components/charts/index.js';
 import type { StatusKind } from '../components/Status.js';
 import { count } from '../components/compare/words.js';
 
+/** "133 groups, 33 of them open", for the menu and the list alike */
+export const groupsWords = (all: number, open: number): string => `${count(all)} ${all === 1 ? 'group' : 'groups'}, ${open === all ? (all === 1 ? 'open' : 'all open') : `${count(open)} of them open`}`;
+
 export const GROUPS_PER_PAGE = 50;
 export const MEMBERS_PER_PAGE = 25;
 

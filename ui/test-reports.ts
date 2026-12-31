@@ -40,6 +40,7 @@ export const SHOP_REPORTS: SiteReportsDto = {
   notCompared: null,
   notice: null,
   coverageDiffers: false,
+  urls: { total: sum(STATUS), files: 0 },
   sections: [
     section(
       'pages',

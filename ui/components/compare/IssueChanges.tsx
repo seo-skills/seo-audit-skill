@@ -17,6 +17,7 @@ import { measuredOf, onlyMeasured } from './Measured.js';
 import { ToPages } from './ToPages.js';
 import { Section, count } from './words.js';
 import './compare.css';
+import { issueNameOf } from '../../lib/fixes.js';
 
 const FIRST = 12;
 
@@ -97,7 +98,7 @@ function Issue({ rule, most, muted }: { rule: RuleIssueChange; most: number; mut
       <button type="button" className="moved-row" aria-expanded={open} aria-controls={open ? detail : undefined} onClick={() => setOpen(!open)}>
         <span className="moved-name">
           <span className="min-w-0">
-            <span className={`block [overflow-wrap:anywhere] ${picked ? 'font-semibold' : 'font-medium'}`}>{rule.ruleName}</span>
+            <span className={`block [overflow-wrap:anywhere] ${picked ? 'font-semibold' : 'font-medium'}`} title={`${rule.ruleName} · ${rule.ruleId}`}>{issueNameOf(rule)}</span>
             {notes.length > 0 && <span className="block text-xs text-[var(--color-text-muted)]">{notes.join(' · ')}</span>}
           </span>
         </span>

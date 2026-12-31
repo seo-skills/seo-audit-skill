@@ -122,7 +122,9 @@ it('a fix beside it stays green, with the part that is none, and what is not kno
   expect(text('.moved-row')).toContain('some resolved only measured differently');
   expect($('.moved [data-way="better"]')).toBeTruthy();
   expect($('#measured-differently summary')!.textContent).toContain('1 page; not known on 1 page');
-  expect(text('.moved-row')!.match(/\d+/g)).toHaveLength(2);
+  // The name of an issue can have a number of its own
+  expect($('.moved-name .text-xs')!.textContent).not.toMatch(/\d/);
+  expect(document.querySelectorAll('.moved-row:first-child .chart-side .figure')).toHaveLength(2);
   await click($('.moved-row')!);
   expect(text('.moved-detail')).toContain('1 of them with the same HTML: measured differently, not fixed');
   expect(text('.moved-detail')).toContain('On 1 page it is not known whether the page changed or the measurement.');

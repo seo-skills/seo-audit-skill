@@ -259,7 +259,7 @@ describe('the page list', () => {
 
   it('starts over when it is narrowed', async () => {
     await open(`/audits/${id}/pages?from=100`);
-    await click(await until(() => control('View: All URLs')));
+    await click(await until(() => $<HTMLElement>('[aria-label^="View All "]')));
     await click([...document.querySelectorAll<HTMLElement>('[role=menuitemradio]')].find((one) => !one.dataset.label!.startsWith('All'))!);
     expect([here().has('from'), here().has('view')]).toEqual([false, true]);
   });
@@ -477,7 +477,7 @@ describe('the other views', () => {
     const all = await until(() => control('All 84 pages'));
     expect(new URL(all.getAttribute('href')!, SITE).searchParams.getAll('f')).toEqual([`issue=${RULE}`]);
     await click(all);
-    await until(() => text('#screen')?.includes('84 pages of 251'));
+    await until(() => text('#screen')?.includes('84 of 251 pages'));
   });
 
   it('keep what advisory checks found apart from the fails and warnings of a folder', async () => {

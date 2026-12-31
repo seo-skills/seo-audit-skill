@@ -5,6 +5,7 @@
  */
 
 import type { HistoryAudit, RuleHistoryDto, RuleHistoryRow } from '../../electron/shared/ipc-types.js';
+import { issueNameOf } from './fixes.js';
 
 export interface Reading {
   audit: HistoryAudit;
@@ -128,7 +129,7 @@ export function sortLines(lines: readonly HistoryLine[], sort: string): HistoryL
   const by = sort.replace(/^-/, '') as HistorySort;
   const sign = sort.startsWith('-') ? -1 : 1;
   const value = (line: HistoryLine): number | null => (by === 'before' ? (line.before?.affected ?? null) : by === 'change' ? line.change : by === 'share' ? line.now.share : line.now.affected);
-  const byName = (a: HistoryLine, b: HistoryLine) => a.rule.ruleName.localeCompare(b.rule.ruleName);
+  const byName = (a: HistoryLine, b: HistoryLine) => issueNameOf(a.rule).localeCompare(issueNameOf(b.rule));
   return [...lines].sort((a, b) => {
     if (by === 'name') return sign * byName(a, b);
     const [x, y] = [value(a), value(b)];

@@ -9,12 +9,15 @@
  */
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { matchesFind } from '../lib/fixes.js';
 
 export interface MenuItem {
   label: string;
   /** Tells apart items that share a label */
   id?: string;
   hint?: string;
+  /** What else the field finds it by, and its tip */
+  also?: string;
   danger?: boolean;
   disabled?: boolean;
   /** The current choice, for a menu that picks one of several */
@@ -56,7 +59,7 @@ export function Menu({
   const [open, setOpen] = useState(false);
   const [narrow, setNarrow] = useState('');
   const typed = useRef({ text: '', at: 0 });
-  const shown = narrow.trim() ? items.filter((item) => item.label.toLowerCase().includes(narrow.trim().toLowerCase())) : items;
+  const shown = narrow.trim() ? items.filter((item) => matchesFind(narrow, item.label, item.also)) : items;
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menuId = useId();
@@ -172,6 +175,7 @@ export function Menu({
               aria-checked={item.checked}
               disabled={item.disabled}
               data-label={item.label}
+              title={item.also}
               className="menu-item whitespace-nowrap disabled:opacity-45"
               style={item.danger ? { color: 'var(--color-fail)' } : undefined}
               onClick={() => {

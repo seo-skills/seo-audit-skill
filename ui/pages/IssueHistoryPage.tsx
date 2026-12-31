@@ -9,7 +9,7 @@ import { getReads } from '../lib/api-client.js';
 import { useAsync } from '../lib/hooks.js';
 import { useAddress } from '../lib/useAddress.js';
 import { formatDate } from '../lib/format.js';
-import { CATEGORY_NAMES } from '../lib/fixes.js';
+import { CATEGORY_NAMES, issueNameOf } from '../lib/fixes.js';
 import { percent } from '../lib/folder-tree.js';
 import { issueLinks } from '../components/site-views/IssueTrends.js';
 import { historyHref } from '../lib/site-view-links.js';
@@ -62,7 +62,7 @@ export function IssueHistoryPage() {
   );
 
   return (
-    <AuditScreen auditId={id} view="history" title={rule ? `History of ${rule.ruleName}` : 'Issue history'} head={head} action={exporting}>
+    <AuditScreen auditId={id} view="history" title={rule ? `Issue history: ${issueNameOf(rule)}` : 'Issue history'} head={head} action={exporting}>
       <div className="list-tools">
         <CheckPicker checks={head.data?.checks ?? []} check={check} category={params.get('category')} every="Every check" onPick={pick} />
         {!check && <SearchField value={params.get('q') ?? ''} onChange={(q) => setParams({ q, from: null })} placeholder="Find a check" label="Find a check by name or id" />}
@@ -235,7 +235,7 @@ const linesFor = (history: RuleHistoryDto, params: URLSearchParams): HistoryLine
   const find = (params.get('q') ?? '').trim().toLowerCase();
   const category = params.get('category');
   return sortLines(
-    historyLines(history).filter(({ rule }) => (!category || rule.categoryId === category) && (!find || rule.ruleName.toLowerCase().includes(find) || rule.ruleId.includes(find))),
+    historyLines(history).filter(({ rule }) => (!category || rule.categoryId === category) && (!find || [issueNameOf(rule), rule.ruleName, rule.ruleId].some((text) => text.toLowerCase().includes(find)))),
     params.get('sort') ?? '-now'
   );
 };
@@ -303,10 +303,10 @@ export function EveryCheck({ auditId, history, params, onChange }: { auditId: st
                   >
                     <td className="min-w-[220px]">
                       <Link to={historyHref(auditId, rule.ruleId)} className="font-medium hover:underline underline-offset-[3px]">
-                        {rule.ruleName}
+                        {issueNameOf(rule)}
                       </Link>
                       <span className="block figure text-xs text-[var(--color-text-muted)]">
-                        {rule.ruleId}
+                        {rule.ruleName} · {rule.ruleId}
                         {rule.advisory && ' · advisory'}
                       </span>
                     </td>

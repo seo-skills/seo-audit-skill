@@ -26,7 +26,7 @@ export function HostsCovered({ hosts, outOfScope, outOfScopeHosts, auditId }: Ho
       <h3 className="text-sm font-semibold mt-4 mb-2" style={{ color: 'var(--color-text)' }}>
         Hosts
       </h3>
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="tbl text-[13px]">
           <thead>
             <tr>

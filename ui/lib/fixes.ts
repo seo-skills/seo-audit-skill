@@ -11,7 +11,7 @@
 import type { AuditResult } from '../../src/types.js';
 import type { RuleMetadata, RuleSummary } from '../../src/dashboard/contract.js';
 import { formatRuleIdAsName } from './format.js';
-import { byFixOrder, splitFix } from '../../src/reporters/fix-brief.js';
+import { byFixOrder, headlineOf, splitFix } from '../../src/reporters/fix-brief.js';
 import { fixForKind } from '../../src/reporters/fix-kinds.js';
 import { categories } from '../../src/categories/index.js';
 
@@ -93,7 +93,9 @@ export function matchesFind(find: string, ...texts: Array<string | null | undefi
 /** One failing or warning check as something to fix; null for a check in any other state */
 export function fixOf(categoryId: string, rule: RuleSummary, meta: RuleMetadata | undefined): Fix | null {
   if (rule.status !== 'fail' && rule.status !== 'warn') return null;
-  const { headline, rest } = splitFix(fixForKind(rule) || meta?.fix || meta?.name || formatRuleIdAsName(rule.ruleId));
+  const text = fixForKind(rule) || meta?.fix;
+  const headline = headlineOf(text, meta?.name ?? formatRuleIdAsName(rule.ruleId));
+  const { rest } = splitFix(text ?? '');
   return {
     ruleId: rule.ruleId,
     categoryId,
@@ -118,6 +120,19 @@ export function fixOf(categoryId: string, rule: RuleSummary, meta: RuleMetadata 
     details: rule.details,
   };
 }
+
+/**
+ * What an issue is called, on every screen that is not the queue itself: the
+ * headline the server read of the fix, which the queue has too. An answer from
+ * before 9.1 has only the check's name.
+ */
+export const issueNameOf = ({ issueName, ruleName }: { issueName?: string; ruleName: string }): string => issueName ?? ruleName;
+
+/** The same for a finding that came whole, of a page or of an audit; a check without an issue keeps its name */
+export const nameOfFinding = (rule: Pick<RuleSummary, 'ruleId' | 'status' | 'message' | 'failedPages' | 'warnedPages'> & { details?: Record<string, unknown> | null }, meta: Pick<RuleMetadata, 'name' | 'fix'> | undefined): string => {
+  const name = meta?.name ?? formatRuleIdAsName(rule.ruleId);
+  return rule.status === 'fail' || rule.status === 'warn' ? headlineOf(fixForKind(rule) || meta?.fix, name) : name;
+};
 
 /**
  * Every scored failure and warning, most points first.

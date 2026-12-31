@@ -63,9 +63,9 @@ export interface CheckFilter {
   reason: string | null;
 }
 
-export function matchesCheck(check: RuleResult, filter: Omit<CheckFilter, 'state'>, name: string | undefined): boolean {
+export function matchesCheck(check: RuleResult, filter: Omit<CheckFilter, 'state'>, name: string | undefined, /** What it is called as an issue */ issue?: string): boolean {
   if (filter.reason && !(isNotMeasured(check) && reasonOf(check) === filter.reason)) return false;
-  return matchesFind(filter.find, name ?? formatRuleIdAsName(check.ruleId), check.ruleId, check.message);
+  return matchesFind(filter.find, name ?? formatRuleIdAsName(check.ruleId), issue, check.ruleId, check.message);
 }
 
 export const isFilterStatus = (value: string | null): value is FilterStatus =>

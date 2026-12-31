@@ -284,6 +284,16 @@ export function countPages(db: Database.Database, auditId: number, request: Page
   return query.pluck<number>(`SELECT COUNT(*) ${query.from}`)[0]!;
 }
 
+/** An audit's rows: every URL it requested, and those of them that answered with a file. The rest are its pages, which is what `pagesAudited` counts. */
+export interface UrlCounts {
+  total: number;
+  files: number;
+}
+
+/** Null when the audit kept no row per page */
+export const urlCounts = (db: Database.Database, auditId: number): UrlCounts | null =>
+  hasPageRows(db, auditId) ? { total: countPages(db, auditId, {}), files: countPages(db, auditId, { filters: ['state=not-html'] }) } : null;
+
 /** SQLite takes 2,000 columns; past a few hundred they are asked for in turns */
 const COUNTED_AT_ONCE = 250;
 

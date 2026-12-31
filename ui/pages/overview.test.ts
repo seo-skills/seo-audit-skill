@@ -98,7 +98,7 @@ describe('a number of the overview', () => {
     expect(changeOf(12, 3, 'fail')).toEqual({ short: '▲9', words: '9 more than before', color: 'var(--color-fail)' });
     expect(changeOf(1_000, 412_906, 'warn')).toEqual({ short: '▼411,906', words: '411,906 fewer than before', color: 'var(--color-pass)' });
     expect(changeOf(12, 3, 'neutral')!.color).toBe('var(--color-text-secondary)');
-    expect(changeOf(3, 3, 'fail')).toMatchObject({ short: '0', words: 'no change' });
+    expect(changeOf(3, 3, 'fail')).toMatchObject({ short: '', words: 'no change' });
     expect([changeOf(null, 3, 'fail'), changeOf(3, null, 'fail')]).toEqual([null, null]);
   });
 

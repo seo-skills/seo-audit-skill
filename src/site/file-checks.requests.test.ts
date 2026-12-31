@@ -283,7 +283,7 @@ describe('a host that answers 429', () => {
     expect(asked.at(-1)!.at - asked[5]!.at).toBeLessThan(2000);
   });
 
-  it('is asked for fewer at once from then on', async () => {
+  it('is asked for fewer at once, and rarely for more again when that is refused each time', async () => {
     let now = 0;
     instead = (_, res) => {
       if (now >= 2) return refuse(res, 0);
@@ -296,15 +296,18 @@ describe('a host that answers 429', () => {
     };
     const { check } = await run([many(40)], { budget: { budgetMs: 20_000 }, service: { ownConcurrency: 5 } });
     expect([...check.results.values()].filter((answer) => answer.check === 'ok')).toHaveLength(40);
-    // Three of the first five, and no more once two are asked for at a time
-    expect(paths()).toHaveLength(43);
+    // Three of the first five, then one for each step up, which come ever later
+    expect(paths().length).toBeGreaterThan(43);
+    expect(paths().length).toBeLessThanOrEqual(47);
   });
 
   it('gets a gap between two files when it refuses even one at a time', async () => {
     instead = (_, res) => asked.length === 3 && refuse(res, 0);
-    await run([many(6)], { budget: { budgetMs: 20_000 }, service: { ownConcurrency: 1 } });
-    expect(paths()).toHaveLength(7);
+    await run([many(20)], { budget: { budgetMs: 20_000 }, service: { ownConcurrency: 1 } });
+    expect(paths()).toHaveLength(21);
     for (const i of [4, 5, 6]) expect(asked[i]!.at - asked[i - 1]!.at).toBeGreaterThanOrEqual(180);
+    // Ten answers later it is gone
+    expect(asked.at(-1)!.at - asked[14]!.at).toBeLessThan(180);
   });
 
   it('is left alone when it refuses the file after the second pause too', async () => {
@@ -335,6 +338,37 @@ describe('a host that answers 429', () => {
     expect([...check.results.values()].filter((answer) => answer.check === 'ok')).toHaveLength(19);
     expect(of('/f0.js')).toMatchObject({ check: 'unverified', status: 429 });
     expect(paths().filter((path) => path === '/f0.js')).toHaveLength(3);
+  });
+
+  it('goes on at its pace when a few files are always refused', async () => {
+    const bad = new Set([3, 9, 15, 21, 27].map((i) => `/f${i}.js`));
+    instead = (req, res) => bad.has(req.url!) && refuse(res, 0);
+    const { check, of } = await run([many(200)], { budget: { budgetMs: 20_000 } });
+    expect([...check.results.values()].filter((answer) => answer.check === 'ok')).toHaveLength(195);
+    for (const path of bad) expect(of(path)).toMatchObject({ check: 'unverified', status: 429 });
+    expect(check.notAsked).toEqual({ pastLimit: 0, outOfTime: 0, hostStopped: 0 });
+    // Tried again soon, so that the pace it took is given back
+    expect(paths().lastIndexOf('/f9.js', 40)).toBeGreaterThan(paths().indexOf('/f9.js'));
+  });
+
+  it('is asked for a file it refused with nothing beside it', async () => {
+    let now = 0;
+    const beside: number[] = [];
+    instead = (req, res) => {
+      const first = !paths().slice(0, -1).includes(req.url!);
+      if (req.url === '/f3.js' && first) return refuse(res, 0);
+      if (!first) beside.push(now);
+      now++;
+      setTimeout(() => {
+        now--;
+        res.writeHead(200).end('ok');
+      }, 20 + (asked.length % 3) * 15);
+      return true;
+    };
+    // The pace is back at two at once before the file is asked for again
+    const { of } = await run([many(30)], { budget: { budgetMs: 20_000 }, service: { ownConcurrency: 5 } });
+    expect(of('/f3.js').check).toBe('ok');
+    expect(beside).toEqual([0]);
   });
 
   it('holds nothing up after the file checks', async () => {

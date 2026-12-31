@@ -57,6 +57,12 @@ export function splitFix(fix: string): { headline: string; rest: string } {
   return { headline: match[1]!, rest: rest.charAt(0).toUpperCase() + rest.slice(1) };
 }
 
+/** The fix text of a check that has none of its own: it says nothing about the issue */
+export const NO_OWN_FIX = 'Review and fix this issue based on SEO best practices';
+
+/** What an issue is called, for every screen: the headline of its fix, or the check's name where the fix says nothing of it */
+export const headlineOf = (fix: string | null | undefined, name: string): string => (fix && !fix.startsWith(NO_OWN_FIX) ? splitFix(fix).headline : name);
+
 /** What the score is missing: every fix's points added up */
 export function missingPoints(fixes: readonly PointedFix[]): number {
   return fixes.reduce((sum, fix) => sum + fix.points, 0);

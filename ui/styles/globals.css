@@ -378,7 +378,8 @@ input[type='number']::-webkit-outer-spin-button {
 
   /* A long table under a sticky header: below 920px the box scrolls
      sideways, and a header cannot stick to the window from inside one. */
-  .table-sticky { overflow-x: clip; }
+  /* It holds its own hidden words: what is absolute in a box that scrolls, and not placed by it, makes the page as long as all of its rows */
+  .table-sticky { position: relative; overflow-x: clip; }
   /* 1px under the bar: half of the collapsed top border is no part of the cell, and rows showed through it */
   .table-sticky > .tbl > thead th { position: sticky; top: calc(var(--sticky-top, var(--header-height)) - 1px); z-index: 2; background: var(--color-bg-elevated); box-shadow: inset 0 -1px 0 var(--color-border); border-bottom-color: transparent; }
   @media (max-width: 919px) {
@@ -459,7 +460,7 @@ input[type='number']::-webkit-outer-spin-button {
     .tbl-all-links td[data-label] > div { flex: 1; min-width: 0; }
   }
   /* More columns than fit: a box as high as the window, whose header and address column stay */
-  .table-boxed { max-height: calc(100dvh - var(--header-height) - 24px); overflow: auto; border: 1px solid var(--color-border); overscroll-behavior-x: contain; }
+  .table-boxed { position: relative; max-height: calc(100dvh - var(--header-height) - 24px); overflow: auto; border: 1px solid var(--color-border); overscroll-behavior-x: contain; }
   .table-boxed:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
   .table-boxed > .tbl { border: 0; }
   .table-boxed > .tbl > thead th { position: sticky; top: 0; z-index: 2; background: var(--color-bg-elevated); box-shadow: inset 0 -1px 0 var(--color-border); }
@@ -537,7 +538,7 @@ input[type='number']::-webkit-outer-spin-button {
     .panel-tab:not([aria-current]):hover { background: var(--color-bg-hover); }
   }
   /* A sticky header stops at the padding, so it is told to go over it */
-  .panel-content { --sticky-top: -18px; flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 20px 32px; }
+  .panel-content { --sticky-top: -18px; position: relative; flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 20px 32px; }
   /* The source viewer fills the panel and scrolls inside */
   .panel-content[data-section='source'] { padding: 0; overflow: hidden; }
   .panel-content:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }

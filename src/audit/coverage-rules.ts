@@ -11,6 +11,8 @@
  * fails when one is missing. The rules outside `SITE_RULES` read their page alone.
  */
 
+import { LINKS_FOLLOWED } from '../rules/links/link-targets.js';
+
 /** The answer can change with the number of pages read, and nothing else */
 export const COVERAGE_RULES: ReadonlySet<string> = new Set([
   // Held against the other pages
@@ -64,6 +66,9 @@ export const COVERAGE_RULES: ReadonlySet<string> = new Set([
   'crawl-sitemap-non-canonical',
   'crawl-sitemap-orphan-urls',
 ]);
+
+/** Of those, the ones that ask for a page's first links themselves: on a page with no more internal links the rest of the crawl decides nothing */
+export const FOLLOWED_LINKS: ReadonlyMap<string, number> = new Map([['links-redirect-chains', LINKS_FOLLOWED]]);
 
 /** The same answer for a page whatever else was read: these ask for the addresses the page names, or for a file of the site */
 export const ANY_COVERAGE_RULES: ReadonlySet<string> = new Set([

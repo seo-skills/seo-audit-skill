@@ -18,7 +18,7 @@ import { getSiteChanges } from '../storage/audits-db/site-diff.js';
 import { hasRuleCounts } from '../storage/audits-db/page-store.js';
 import { baselineOf, historyAudits, coverDifferently, isCrawl, readFarLess } from '../storage/audits-db/audit-kinds.js';
 import { ofDifferentPages, ofOnePage, sameHref } from '../storage/audits-db/one-page.js';
-import { COVERAGE_RULES } from '../audit/coverage-rules.js';
+import { COVERAGE_RULES, FOLLOWED_LINKS } from '../audit/coverage-rules.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
 import { issueNames, withIssueNames, type NameIssue } from './issue-names.js';
 import { endedWithoutPages, summaryOf } from './queries.js';
@@ -328,5 +328,10 @@ export function comparePage(db: AuditsDatabase, auditId: string, againstAuditId:
  * duplicate is read, whatever happened to the page.
  */
 export function sharedPagesOf(db: AuditsDatabase, current: HydratedAudit, previous: HydratedAudit): SharedPages | null {
-  return readFarLess(previous.pagesAudited, current.pagesAudited) ? db.crawlDiff(current.id, previous.id).sharedPages(COVERAGE_RULES) : null;
+  return readFarLess(previous.pagesAudited, current.pagesAudited) ? db.crawlDiff(current.id, previous.id).sharedPages(COVERAGE_RULES, FOLLOWED_LINKS) : null;
+}
+
+/** Checks that name a broken address known to be new on pages where the earlier audit had no answer of them */
+export function newlyBrokenOf(db: AuditsDatabase, current: HydratedAudit, previous: HydratedAudit): Array<{ ruleId: string; pages: number }> {
+  return db.crawlDiff(current.id, previous.id).newlyBroken();
 }

@@ -13,8 +13,8 @@ import { CHANGE_KINDS, isChangeKind, sameHtmlWords, type ChangeKind } from '../s
 import { getSiteRuleHistory } from '../dashboard/site-views.js';
 import { PageQueryError } from '../storage/audits-db/page-explorer-model.js';
 import { endedWithoutPages } from '../dashboard/queries.js';
-import { COVERAGE_RULES } from '../audit/coverage-rules.js';
-import { compareChangedPages, compareChanges, comparePage, compareStored, pairOf, sharedPagesOf } from '../dashboard/comparison.js';
+import { COVERAGE_RULES, FOLLOWED_LINKS } from '../audit/coverage-rules.js';
+import { compareChangedPages, compareChanges, comparePage, compareStored, newlyBrokenOf, pairOf, sharedPagesOf } from '../dashboard/comparison.js';
 import { sharesMinute } from '../shared/shared-minute.js';
 import type { HydratedAudit } from '../storage/types.js';
 import type { RuleChange } from '../storage/index.js';
@@ -574,6 +574,7 @@ export async function runCompare(
     const notComparable = !comparison.comparable;
     // With --json, stdout is the JSON document alone: a note goes to stderr for whoever reads the log
     const gated = options.failOnRegression || options.failOnNewIssues;
+    const onPages = (rules: ReadonlyArray<{ ruleId: string; pages: number }>) => rules.map(({ ruleId, pages }) => `${ruleId} on ${counted(pages, 'page')}`).join(', ');
     const note = (text: string) => (options.json ? console.error : console.log)(chalk.yellow(`  ${text}`));
     // Against a crawl that read far less, every other page looks new and the score is another site's
     const shared = gated && !named && !notComparable ? sharedPagesOf(db, current, previous) : null;
@@ -584,18 +585,21 @@ export async function runCompare(
     }
     if (shared) {
       const worse = [...new Set([...(options.failOnRegression ? shared.regressed : []), ...(options.failOnNewIssues ? shared.appeared : [])])];
-      note(`The earlier crawl read far less of the site, so the gate reads only the ${counted(shared.pages, 'page')} in both, without the score and the ${COVERAGE_RULES.size} checks that judge a page by the rest of the crawl: ${worse.length > 0 ? `worse in ${worse.join(', ')}` : shared.notCheckedBefore.length + shared.unknown.length > 0 ? 'nothing is known to be worse' : 'nothing is worse'}.`);
+      note(`The earlier crawl read far less of the site, so the gate reads only the ${counted(shared.pages, 'page')} in both, without the score and the checks that judge a page by the rest of the crawl: ${worse.length > 0 ? `worse in ${worse.join(', ')}` : shared.notCheckedBefore.length + shared.notCheckedNow.length + shared.unknown.length > 0 ? 'nothing is known to be worse' : 'nothing is worse'}.`);
       const more = (text: string) => (options.json ? console.error : console.log)(`    ${text}`);
-      const onPages = (rules: ReadonlyArray<{ ruleId: string; pages: number }>) => rules.map(({ ruleId, pages }) => `${ruleId} on ${counted(pages, 'page')}`).join(', ');
       if (shared.notCheckedBefore.length > 0) more(`Not checked before, so not known to be new: ${onPages(shared.notCheckedBefore)}`);
+      if (shared.notCheckedNow.length > 0) more(`Not all checked this time, so a new fault may not show: ${onPages(shared.notCheckedNow)}`);
       for (const { ruleId, pages, why } of shared.unknown) more(`Whether an address is newly broken cannot be told: ${ruleId} on ${counted(pages, 'page')}, ${why}`);
       if (shared.leftOut.length > 0) more(`Worse on these pages, and left out since more of the site was read: ${shared.leftOut.join(', ')}`);
-      more(`Checks left out: ${[...COVERAGE_RULES].sort().join(', ')}`);
+      more(`Checks left out: ${[...COVERAGE_RULES].sort().map((ruleId) => (FOLLOWED_LINKS.has(ruleId) ? `${ruleId} (on pages with over ${FOLLOWED_LINKS.get(ruleId)} internal links, or whose links are not stored)` : ruleId)).join(', ')}`);
       process.exitCode = worse.length > 0 ? 1 : 0;
       return;
     }
     const regressionFound = !notComparable && ((scoreDelta ?? 0) < 0 || regressed.length > 0);
-    const newIssues = !notComparable && changes.issues.some((rule) => !rule.advisory && rule.appeared + rule.onNewPages + rule.onBrokenPages + (rule.addresses?.pagesWithAdded ?? 0) > 0);
+    // Pages a check had no answer on count as measured now, not as appeared: a new broken address there is still new
+    const broken = options.failOnNewIssues && !notComparable ? newlyBrokenOf(db, current, previous) : [];
+    if (broken.length > 0) note(`Newly broken addresses on pages the earlier audit could not check in full: ${onPages(broken)}`);
+    const newIssues = broken.length > 0 || (!notComparable && changes.issues.some((rule) => !rule.advisory && rule.appeared + rule.onNewPages + rule.onBrokenPages + (rule.addresses?.pagesWithAdded ?? 0) > 0));
     if (gated && notComparable) {
       note(
           notices.some(({ code }) => code === 'different-pages')

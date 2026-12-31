@@ -5,6 +5,9 @@ function withoutFragment(url: string): string {
   return hash === -1 ? url : url.slice(0, hash);
 }
 
+/** Links of a page that `links-redirect-chains` follows itself; of those past them it knows only what the crawl met */
+export const LINKS_FOLLOWED = 20;
+
 /**
  * The distinct pages a page's internal links point to.
  *

@@ -87,6 +87,8 @@ export interface SharedPages {
   appeared: string[];
   /** Checks with an issue on pages where the earlier audit had no answer: it may have been there. Not in the two lists for these pages */
   notCheckedBefore: Array<{ ruleId: string; pages: number }>;
+  /** Checks with an answer on pages before, and now without one for all or part of the page: a new issue would not show */
+  notCheckedNow: Array<{ ruleId: string; pages: number }>;
   /** Checks that failed on a page before too, where whether an address is newly broken cannot be told */
   unknown: Array<{ ruleId: string; pages: number; why: string }>;
   /** Checks worse on those pages, and not read: they judge a page by the rest of the crawl, of which there is more now */

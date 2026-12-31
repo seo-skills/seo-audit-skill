@@ -3,7 +3,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { redirectChain, urlServiceFor } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
-import { endsBroken, internalLinkTargets } from './link-targets.js';
+import { LINKS_FOLLOWED, endsBroken, internalLinkTargets } from './link-targets.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { counted, every } from '../count.js';
 import { AT_SECTION_ADVICE, endsAtHome, endsAtSection } from './lost-page.js';
@@ -24,9 +24,6 @@ function adviceFor(links: ReadonlyArray<{ url: string; finalUrl: string }>): str
   const find = 'find the page the link means, or remove the link: an address that redirects to the home page has often lost its page or is mistyped';
   return lost === links.length ? find[0].toUpperCase() + find.slice(1) : `${UPDATE}. Where that is the home page, ${find}`;
 }
-
-/** Links asked about when the crawl has no record of them */
-const SAMPLE = 20;
 
 const withoutHash = (url: string): string => {
   try {
@@ -87,8 +84,8 @@ export const redirectChainsRule = defineRule({
     }
 
     // The crawl recorded what each linked URL answered. Of the links it did not
-    // ask, the first 20 are followed hop by hop
-    const asked = new Set(uniqueUrls.slice(0, SAMPLE));
+    // ask, the first LINKS_FOLLOWED are followed hop by hop
+    const asked = new Set(uniqueUrls.slice(0, LINKS_FOLLOWED));
     let sampleSize = 0;
     /** Links that got no answer, or a refusal: whether they redirect is not known */
     let unanswered = 0;

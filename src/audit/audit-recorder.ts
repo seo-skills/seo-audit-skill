@@ -8,6 +8,7 @@
  */
 import type { RuleResult, RuleTally } from '../types.js';
 import type { PageRecord } from '../site/page-record.js';
+import type { StoredFile, UsedFile } from '../site/file-records.js';
 import type { LinkTarget, PageLink } from '../site/page-links.js';
 
 /** One category's results for a page, with the category's counts so far */
@@ -34,14 +35,19 @@ export interface AuditRecorder {
    * added to them.
    *
    * `links` are the links the page carries, in document order, given with one
-   * of its calls only.
+   * of its calls only, as are `files`: the images, scripts and stylesheets it uses.
    */
-  page(page: PageRecord, categories: PageCategory[], links?: PageLink[]): void;
+  page(page: PageRecord, categories: PageCategory[], links?: PageLink[], files?: UsedFile[]): void;
   /**
    * Every distinct URL those links name, with what the run learned about it.
    * Called once, when the crawl is over and nothing more is asked.
    */
   linkTargets?(targets: LinkTarget[]): void;
+  /**
+   * Every distinct file of the pages, with what came of it. Called once, when
+   * nothing more is asked. `leftOut` were too many to list and are only counted.
+   */
+  files?(files: StoredFile[], leftOut: number): void;
   /**
    * A page's HTML, once per scored page, while its document is open. `read`
    * gives it: a recorder that keeps no HTML does not call it.

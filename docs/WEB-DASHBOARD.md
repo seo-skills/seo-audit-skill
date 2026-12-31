@@ -324,6 +324,24 @@ The search looks in URLs and in the text a group shares. **Export CSV** saves
 every page of the groups the filters keep. A note under the list says when a
 check counts more pages than its groups have: URLs that only redirect.
 
+## Look through images, scripts and stylesheets
+
+1. Click **Files** over a report. The files on the most pages come first.
+2. Pick a kind, what came of them, and whether they are on this site or another.
+   Each button counts the files its press lists.
+   - **Works**, **Broken**: what the address answers, after redirects.
+   - **Redirects**: the pages use an address that redirects to the file. It is
+     also counted under what the end of it answers.
+   - **Not verified**: the server refused the audit, or did not answer in time.
+   - **Not checked**: the audit did not ask; the row says why, such as
+     robots.txt or the limit of the checks.
+3. Click a column to sort. **Size** is after decompression, with what the server
+   sends under it when that is less.
+4. Open a file for the pages that use it.
+
+**Export CSV** saves every file the filters keep. An audit that rendered no page
+lists what its HTML names. An audit stored before this list existed says so.
+
 ## Compare two runs of a site
 
 1. Audit the same site at least twice. Audits from the dashboard and from the
@@ -695,7 +713,7 @@ The server sends no CORS headers.
 - Any path outside `/api` is a file from `dist/web`.
 - A path with no file extension that matches no file returns `index.html`. The
   UI's own paths are `/`, `/run`, `/audits/<auditId>`, `/audits/<auditId>/pages`,
-  `/audits/<auditId>/folders`, `/audits/<auditId>/duplicates`, `/audits/<auditId>/history`,
+  `/audits/<auditId>/folders`, `/audits/<auditId>/duplicates`, `/audits/<auditId>/files`, `/audits/<auditId>/history`,
   `/compare/<auditId>` and `/compare/<auditId>/<baselineAuditId>`. On the page
   list and on a comparison, `page=<url>` opens the page panel, with `section`,
   `against` (an audit id, or `none`) and `source` (`text`, `html` or `rendered`).
@@ -732,7 +750,7 @@ id.
 | `GET` | `/api/audits/:id/pages/overview` | | `200` `{ audit, stored, notice, total, views, rules, fields }`: pages per view, the checks to filter by, the fields with values |
 | `GET` | `/api/audits/:id/pages.csv` | those of `/pages` except `limit` and `offset`; `delimiter`: `comma` (default), `semicolon` or `tab` | `200` file download, every matching page |
 | `GET` | `/api/audits/:id/pages/place` | `url` (required); `filter`, `view`, `search` and `sort` of `/pages` | `200` `{ url, total, position, previous, next }`: where the page is in that list, from 0, and the pages beside it; `position` is null when the list does not have it |
-| `GET` | `/api/audits/:id/counts` | | `200` `{ auditId, pages, links, files, openDuplicateGroups, fixes }`: how many rows each list of the audit opens with. Null for a list the audit did not store, and for `files` in every audit so far |
+| `GET` | `/api/audits/:id/counts` | | `200` `{ auditId, pages, links, files, openDuplicateGroups, fixes }`: how many rows each list of the audit opens with. Null for a list the audit did not store |
 | `GET` | `/api/audits/:id/folders` | `folder` (`example.com/blog`), `depth` (1 to 20), `rule` and `category` (comma-separated), `affected` (`1`), `sort` (`affected`, `share`, `pages`, `fails`, `warnings`, `name`; `-` for the largest first), `limit` (1 to 500, default 50), `offset`, `rules` (0 to 50, default 5) | `200` [folders](#folders) |
 | `GET` | `/api/audits/:id/folders.csv` | `folder`, `rule`, `category`, `affected` and `sort` of `/folders`; `delimiter`: `comma` (default), `semicolon` or `tab` | `200` file download, every folder at every level |
 | `GET` | `/api/audits/:id/history` | `rule`, `category`, `affected` (`1`), `limit` (1 to 50 audits, default 10), `partial` (`0` leaves interrupted audits out), `all` (`1` takes crawls and single pages together) | `200` [issue history](#issue-history) up to this audit |
@@ -742,6 +760,8 @@ id.
 | `GET` | `/api/audits/:id/duplicates.csv` | `kind`, `state`, `search`, `url` and `group` of `/duplicates`; `delimiter` as above | `200` file download, every page of every matching group |
 | `GET` | `/api/audits/:id/reports` | `section` (`pages`, `indexability`, `links`, `redirects`, `content`, `duplicates`, `social`, `languages`, `speed`, `files`, `ai`; comma-separated, default all), `against` (an audit id, or `none`), `top` (rows of a ranking, 1 to 1000, default 10) | `200` [reports](#reports) |
 | `GET` | `/api/audits/:id/reports.csv` | those of `/reports`; `delimiter` as above | `200` file download, a row for each number |
+| `GET` | `/api/audits/:id/files` | `kind` (`image`, `script`, `style`), `check` (`ok`, `broken`, `redirect`, `unverified`, `not-checked`), `scope` (`own`, `other`), `search`, `file` (a whole URL), `status` (`404`, `4xx`, `none`), `format`, `host`, `bytes` and `pages` (`2-10`, `101-`), `sort` (`-pages` by default, `bytes`, `status`, `url`), `limit` (1 to 1000, default 100), `offset`, `uses` (pages per file, 0 to 1000, default 10), `usesOffset` | `200` [files](#files) |
+| `GET` | `/api/audits/:id/files.csv` | the filters and `sort` of `/files`; `delimiter` as above | `200` file download, every matching file |
 | `GET` | `/api/audits/:id/page` | `url` (required) | `200` [one page](#one-page) |
 | `GET` | `/api/audits/:id/page/contents` | `url` (required); `document`: `source` (default) or `rendered` | `200` `{ url, document, stored, message, removed, images: { total, inline, rows }, structured: { total, rows } }`, read from the stored HTML. `inline` counts images written into the HTML itself |
 | `GET` | `/api/audits/:id/page/structured-data` | `url` (required); `document`: `source` (default) or `rendered` | `200` `{ auditId, url, document, stored, message, removed, checkedAgainst, total, counts: { "schema.org", google, unread }, cutAt, entries }`. `entries` is the tree: items with their fields, the issues of each field, and the fields a Google result requires that are missing. `counts` is the number of issues in it that are not a `note`. `total` is `structured.total` of `/page/contents` |
@@ -1092,6 +1112,22 @@ A group has `id`, `kind`, `value` (the shared text), `size`, `competing`,
 statusCode, indexability, canonical, outside, inlinks, redirectsHere, similarity
 }`. `group=<id>` with `members` and `memberOffset` pages through one.
 
+### Files
+
+`GET /api/audits/:id/files`, `seomator files --format json`, `db:files` and the
+MCP tool `get_audit_files`. `cells` counts every file of the audit by `kind`,
+`check`, `redirected` and `own`, whatever the query asks for; `total` counts those
+that match, and `rows` has a slice of them. `stored` is false for an audit without a
+list, with the reason in `notice`. `complete` is false for a crawl that did not
+finish: its files are listed and none is checked. `rendered` says whether a browser
+loaded pages, and `leftOut` counts files of other sites past the 5,000 that are
+listed of those only a script or a style asked for.
+
+A row has `url`, `kind`, `format`, `own`, `check`, `status` (after redirects),
+`bytes` (after decompression), `transferBytes` (as sent), `redirectsTo`,
+`redirects`, `redirectStatus`, `reason`, `pages` and `usedOn`. What is not known is
+`null`, never 0.
+
 ### Reports
 
 `GET /api/audits/:id/reports`, `seomator reports --format json`, `db:site-reports`
@@ -1108,8 +1144,9 @@ A section this version does not read yet is left out.
   has none. `rows` splits the same bars by a second subject, such as status by
   clicks.
 - **`target`** is the list a number opens, and that list has exactly as many
-  rows. `{ view: "pages", filters }` takes the filters of `/pages`; `links` and
-  `duplicates` have a `query`. It is `null` when no list has those rows.
+  rows. `{ view: "pages", filters }` takes the filters of `/pages`; `links`,
+  `duplicates` and `files` have a `query`. A bar in `bytes` is a size, and leads
+  to its one file. It is `null` when no list has those rows.
 - **`tone`** is `warn` or `fail` only where a check of the audit says so. Ranges
   of words, widths, sizes and times are cut at the limits of the checks.
 - **`previous`** is the last completed audit of the same kind (crawl or single

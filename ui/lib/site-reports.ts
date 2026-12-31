@@ -3,6 +3,7 @@
  * for, where a number leads, how a change is said, and how charts share a row.
  */
 
+import { bytesText } from '../../src/shared/bytes.js';
 import { REPORT_SECTIONS, type ReportBar, type ReportChart, type ReportSectionId, type ReportTarget, type ReportTone, type ReportUnit, type SiteReportQuery } from '../../src/storage/audits-db/site-reports-model.js';
 import { count } from '../components/compare/words.js';
 import { pagesHref } from './page-links.js';
@@ -45,7 +46,11 @@ const UNITS: Record<ReportUnit, [one: string, many: string]> = {
   files: ['file', 'files'],
   groups: ['group', 'groups'],
   crawlers: ['crawler', 'crawlers'],
+  bytes: ['byte', 'bytes'],
 };
+
+/** A number as it is written in a cell: "1,204", and a size as "2.4 MB" */
+export const amount = (value: number, unit: ReportUnit): string => (unit === 'bytes' ? bytesText(value) : count(value));
 
 /** "1,204 pages" */
 export const counted = (value: number, unit: ReportUnit): string => `${count(value)} ${UNITS[unit][value === 1 ? 0 : 1]}`;
@@ -59,13 +64,13 @@ export interface Change {
 }
 
 /** A change from the audit before; null when either number is not known. Only what a check calls wrong can get better or worse. */
-export function changeOf(value: number | null, previous: number | null, tone: ReportTone): Change | null {
+export function changeOf(value: number | null, previous: number | null, tone: ReportTone, unit: ReportUnit = 'pages'): Change | null {
   if (value === null || previous === null) return null;
   const by = value - previous;
   if (by === 0) return { short: '0', words: 'no change', color: 'var(--color-text-muted)' };
   return {
-    short: `${by > 0 ? '▲' : '▼'}${count(Math.abs(by))}`,
-    words: `${count(Math.abs(by))} ${by > 0 ? 'more' : 'fewer'} than before`,
+    short: `${by > 0 ? '▲' : '▼'}${amount(Math.abs(by), unit)}`,
+    words: `${amount(Math.abs(by), unit)} ${by > 0 ? 'more' : 'fewer'} than before`,
     color: tone === 'neutral' ? 'var(--color-text-secondary)' : by > 0 ? 'var(--color-fail)' : 'var(--color-pass)',
   };
 }

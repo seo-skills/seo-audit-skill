@@ -1,7 +1,8 @@
 /** `seomator reports`: a stored audit in numbers and distributions */
 import chalk from 'chalk';
+import { bytesText } from '../shared/bytes.js';
 import { getSiteReports, reportSections, siteReportsCsv, type SiteReportsDto } from '../dashboard/site-reports.js';
-import type { ReportChart, ReportTone } from '../storage/audits-db/site-reports-model.js';
+import type { ReportChart, ReportTone, ReportUnit } from '../storage/audits-db/site-reports-model.js';
 import { count, cut, list, percent, printable, show, type ViewOptions } from './site-views.js';
 
 export interface ReportsOptions extends Omit<ViewOptions, 'limit' | 'offset'> {
@@ -32,9 +33,11 @@ const widthOf = (labels: readonly string[], least: number) => Math.min(LONGEST, 
 const BAR = 20;
 const colored = (tone: ReportTone, value: number, text: string) => (value === 0 || tone === 'neutral' ? text : tone === 'fail' ? chalk.red(text) : chalk.yellow(text));
 
-function change(value: number | null, previous: number | null): string {
+const amount = (value: number, unit: ReportUnit): string => (unit === 'bytes' ? bytesText(value) : count(value));
+
+function change(value: number | null, previous: number | null, unit: ReportUnit = 'pages'): string {
   if (value === null || previous === null || value === previous) return '';
-  return chalk.dim(` ${value > previous ? '+' : '-'}${count(Math.abs(value - previous))}`);
+  return chalk.dim(` ${value > previous ? '+' : '-'}${amount(Math.abs(value - previous), unit)}`);
 }
 
 function reportsTable({ domain, sections, previous, notCompared }: SiteReportsDto): string {
@@ -60,7 +63,7 @@ function chartLines(chart: ReportChart): string[] {
     const whole = shares ? (total ?? chart.total) : longest;
     const share = whole > 0 ? value / whole : 0;
     const bar = '█'.repeat(value === 0 ? 0 : Math.max(1, Math.round(share * BAR)));
-    lines.push(`    ${cut(printable(label), width).padEnd(width + 1)}${colored(tone, value, count(value).padStart(10))}${shares ? chalk.dim(percent(whole > 0 ? share : null).padStart(6)) : ''}  ${colored(tone, value, bar)}${change(value, previous)}`);
+    lines.push(`    ${cut(printable(label), width).padEnd(width + 1)}${colored(tone, value, amount(value, chart.unit).padStart(10))}${shares ? chalk.dim(percent(whole > 0 ? share : null).padStart(6)) : ''}  ${colored(tone, value, bar)}${change(value, previous, chart.unit)}`);
   }
   if (chart.more) lines.push(chalk.dim(`    …and ${count(chart.more)} more: --top shows more rows, --format csv takes it too.`));
   if (chart.rows?.length) {

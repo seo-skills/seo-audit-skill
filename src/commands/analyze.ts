@@ -366,6 +366,7 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
         const saved = saveAuditToDatabase(result, {
           pages: auditor.getPageRecords(),
           links: auditor.getPageLinks(),
+          files: auditor.getPageFiles(),
           projectName: crawl.project || config.project.name || 'default',
           config,
           source: 'cli',

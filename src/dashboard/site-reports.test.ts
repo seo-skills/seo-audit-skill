@@ -26,6 +26,9 @@ import { saveAuditToDatabase } from '../storage/save-audit.js';
 import type { AuditLinks, PageLink } from '../site/page-links.js';
 import type { PageRecord } from '../site/page-record.js';
 import { listAuditPages } from './pages.js';
+import { listAuditFiles } from './files.js';
+import { filesOf as usedFiles } from '../storage/audits-db/test-fixtures.js';
+import type { FileQuery } from '../storage/audits-db/files-model.js';
 import { createServer } from './server.js';
 import { createSiteReportRoutes } from './site-reports-api.js';
 import { getSiteReports, siteReportsCsv } from './site-reports.js';
@@ -112,7 +115,7 @@ let cleanup: () => void;
 
 function save(options: { pages?: PageRecord[] | null; links?: AuditLinks; files?: SiteFiles; rules?: RuleSpec; day?: number; status?: string } = {}): string {
   const { pages = PAGES, links = LINKS, files = filesOf(), rules = RULES, day = 10, status } = options;
-  const saved = saveAuditToDatabase(makeAuditResult(`${SHOP}/`, rules), { db, ...(pages && { pages, links }) });
+  const saved = saveAuditToDatabase(makeAuditResult(`${SHOP}/`, rules), { db, ...(pages && { pages, links, files: usedFiles(`${SHOP}/`) }) });
   const raw = db.getDb();
   raw.prepare('UPDATE audits SET started_at = ? WHERE id = ?').run(new Date(Date.UTC(2026, 0, day)).toISOString(), saved.id);
   if (status) raw.prepare('UPDATE audits SET status = ? WHERE id = ?').run(status, saved.id);
@@ -166,6 +169,7 @@ function rowsOf(id: string, to: ReportTarget): number {
     expect(list.total).toBe(linkRows(id, to.query));
     return list.total;
   }
+  if (to.view === 'files') return listAuditFiles(db, id, { ...(to.query as FileQuery), limit: -1 })!.rows.length;
   // The names the duplicates view reads from its address
   for (const key of Object.keys(to.query)) expect(['kind', 'state', 'q', 'url']).toContain(key);
   return listDuplicateGroups(db, id, { ...(to.query['kind'] && { kinds: [to.query['kind']] }), ...(to.query['state'] && { state: to.query['state'] }), limit: -1 } as DuplicateQuery)!.groups.length;
@@ -174,9 +178,10 @@ function rowsOf(id: string, to: ReportTarget): number {
 describe('a number', () => {
   it('is as many as the list it opens has rows', () => {
     const id = save();
-    let opened = { pages: 0, links: 0, duplicates: 0 };
+    let opened = { pages: 0, links: 0, duplicates: 0, files: 0 };
     const check = (where: string, one: ReportFigure | ReportBar) => {
-      if (!one.target) return;
+      // A size leads to its one file
+      if (!one.target || where === 'files/largest') return;
       opened = { ...opened, [one.target.view]: opened[one.target.view] + 1 };
       expect(rowsOf(id, one.target), `${where} ${one.id} ${JSON.stringify(one.target)}`).toBe(one.value);
     };
@@ -187,6 +192,7 @@ describe('a number', () => {
     expect(opened.pages).toBeGreaterThan(150);
     expect(opened.links).toBeGreaterThan(30);
     expect(opened.duplicates).toBeGreaterThan(5);
+    expect(opened.files).toBeGreaterThan(40);
   });
 
   it('is a part of its chart, and the parts add up', () => {
@@ -348,11 +354,12 @@ describe('what an audit does not hold', () => {
     try {
       for (const id of old.getDb().prepare('SELECT audit_id FROM audits').pluck().all() as string[]) {
         const reports = getSiteReports(old, id)!;
-        expect(reports.sections).toHaveLength(10);
+        expect(reports.sections).toHaveLength(11);
         const pages = section(reports, 'pages');
         expect(pages.figures.every(({ value }) => value === null)).toBe(true);
         expect(pages.charts).toEqual([]);
         for (const name of ['pages', 'speed', 'social'] as const) expect(section(reports, name).notes, name).toEqual(['This audit has no list of its pages, so their numbers are not known.']);
+        expect(section(reports, 'files')).toMatchObject({ charts: [], notes: [expect.stringContaining('were not stored')] });
       }
     } finally {
       old.close();

@@ -42,7 +42,7 @@ interface ParkedDocument {
 }
 
 /** The fields of a page that list what its document holds */
-const LIST_FIELDS = ['links', 'images', 'invalidLinks', 'specialLinks', 'figures', 'inlineSvgs', 'pictureElements'] as const;
+const LIST_FIELDS = ['links', 'images', 'files', 'invalidLinks', 'specialLinks', 'figures', 'inlineSvgs', 'pictureElements'] as const;
 type ListField = (typeof LIST_FIELDS)[number];
 
 /** A list with fewer entries stays as it is: compressed, it would save little */

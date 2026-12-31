@@ -9,6 +9,7 @@ import { buildCategoryResult } from '../../scoring/scoring.js';
 import type { AuditResult, RuleResult, RuleStatus } from '../../types.js';
 import type { PageLink } from '../../site/page-links.js';
 import type { PageRecord } from '../../site/page-record.js';
+import type { AuditFiles, StoredFile } from '../../site/file-records.js';
 import { saveAuditToDatabase } from '../save-audit.js';
 
 /** A database in a temporary folder of its own, which `cleanup()` removes */
@@ -84,14 +85,16 @@ export function simpleSpec(url: string, status: RuleStatus = 'pass'): RuleSpec {
   };
 }
 
+/** A page that answered, with nothing on it */
+const page = (position: number, url: string): PageRecord => ({
+  position, url, finalUrl: null, state: 'audited', statusCode: 200, firstStatus: 200, redirects: 0, redirectTarget: null, error: null,
+  contentType: 'text/html', depth: position, indexability: 'indexable', indexabilityReason: null, nofollow: false, title: url, description: null, h1: null,
+  canonical: null, lang: 'en', pageKind: null, wordCount: 1, responseMs: 1, sizeBytes: 1, images: 0, inlinks: 0, outlinks: 0, externalLinks: 0, inSitemap: null,
+  contentHash: null, mainHash: null, render: 'off', lcpMs: null, cls: null, inpMs: null, fcpMs: null, ttfbMs: null, tbtMs: null, domNodes: 1, metrics: {},
+});
+
 /** Store an audit of `site` and `site`a: the first links to the second, and both to `site`gone, which is broken */
 export function saveLinkedAudit(db: AuditsDatabase, site: string): string {
-  const page = (position: number, url: string): PageRecord => ({
-    position, url, finalUrl: null, state: 'audited', statusCode: 200, firstStatus: 200, redirects: 0, redirectTarget: null, error: null,
-    contentType: 'text/html', depth: position, indexability: 'indexable', indexabilityReason: null, nofollow: false, title: url, description: null, h1: null,
-    canonical: null, lang: 'en', pageKind: null, wordCount: 1, responseMs: 1, sizeBytes: 1, images: 0, inlinks: 0, outlinks: 0, externalLinks: 0, inSitemap: null,
-    contentHash: null, mainHash: null, render: 'off', lcpMs: null, cls: null, inpMs: null, fcpMs: null, ttfbMs: null, tbtMs: null, domNodes: 1, metrics: {},
-  });
   const link = (url: string, anchor: string): PageLink => ({ url, internal: true, type: 'link', anchor, nofollow: false, sponsored: false, ugc: false, navigation: false });
   const [second, gone] = [`${site}a`, `${site}gone`];
   const known = { internal: true, redirectsTo: null };
@@ -127,4 +130,30 @@ export function asBeforeRedirectRows(db: AuditsDatabase, auditId: string): strin
     raw.prepare("UPDATE audit_pages SET state = 'audited', indexability = 'indexable', indexability_reason = NULL WHERE id = ?").run(id);
   }
   return auditId;
+}
+
+/**
+ * Files of `site`'s first four pages, by the positions they are used on: one of
+ * everything a list of files can say.
+ */
+export function filesOf(site: string): AuditFiles {
+  const cdn = 'https://cdn.other.test/lib.js';
+  const none = { status: null, bytes: null, transferBytes: null, redirectsTo: null, redirects: null, redirectStatus: null, reason: null };
+  const loaded = { check: 'ok' as const, status: 200, redirectsTo: null, redirects: 0, redirectStatus: null, reason: null };
+  const list: Array<[on: number[], kind: 'image' | 'script' | 'style', file: StoredFile]> = [
+    [[0, 1, 2, 3], 'script', { ...loaded, url: `${site}app.js`, format: 'js', bytes: 300_000, transferBytes: 90_000 }],
+    [[0, 1, 2], 'style', { ...loaded, url: `${site}site.css`, format: 'css', bytes: 20_000, transferBytes: 20_000, redirectsTo: `${site}site.v2.css`, redirects: 1, redirectStatus: 301 }],
+    [[0, 1], 'image', { ...none, url: `${site}gone.png`, format: 'png', check: 'broken', status: 404, redirects: 0, reason: 'HTTP 404' }],
+    [[2], 'image', { ...loaded, url: `${site}big.jpg`, format: 'jpeg', bytes: 2_097_152, transferBytes: 2_097_152 }],
+    [[3], 'image', { ...loaded, url: `${site}%C3%A7anta.svg`, format: 'svg', bytes: null, transferBytes: 700 }],
+    [[1, 3], 'script', { ...none, url: cdn, format: 'js', check: 'unverified', status: 403, redirects: 0, reason: 'Answers bots with a 403' }],
+    [[0], 'script', { ...none, url: `${site}private/hidden.js`, format: 'js', check: 'not-checked', reason: 'not asked: robots.txt disallows it' }],
+  ];
+  const pages = [0, 1, 2, 3].map((at) => [at, list.filter(([on]) => on.includes(at)).map(([, kind, { url }]) => ({ url, kind, own: url !== cdn }))] as const);
+  return { pages: new Map(pages), files: list.map(([, , file]) => file), leftOut: 0 };
+}
+
+/** Store an audit of four pages and {@link filesOf} them */
+export function saveFilesAudit(db: AuditsDatabase, site: string, files: AuditFiles | undefined = filesOf(site)): string {
+  return saveAuditToDatabase(makeAuditResult(site, simpleSpec(site)), { db, pages: ['', 'a', 'b', 'c'].map((path, i) => page(i, site + path)), ...(files && { files }) }).auditId;
 }

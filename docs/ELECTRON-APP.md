@@ -367,6 +367,8 @@ store.setRunState ◄── 'audit:state' (the whole RunState) ◄─ session.su
   objects as `/api/audits/:id/folders`, `/history` and `/duplicates`.
   `db:export-folders`, `db:export-history` and `db:export-duplicates` ask where to
   save, then write the CSV of `folders.csv`, `history.csv` and `duplicates.csv`.
+- **Files.** `db:files` (`listFiles` in the preload) answers with the object of
+  `/api/audits/:id/files`. `db:export-files` saves the CSV of `files.csv`.
 - **Reports.** `db:site-reports` (`getSiteReports` in the preload) answers with
   the object of `/api/audits/:id/reports`, or null for an audit that is not
   stored. `db:export-site-reports` (`exportSiteReports`) saves the CSV of

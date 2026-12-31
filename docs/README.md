@@ -76,6 +76,7 @@ seomator links example.com --all                           # every link; --list 
 seomator schema https://example.com/mug        # a page's structured data and what is wrong in it
 seomator folders example.com                   # which folders the issues are in
 seomator duplicates example.com                # groups of duplicate pages
+seomator files example.com                     # images, scripts and stylesheets the pages use
 seomator reports example.com                   # the crawl in numbers and distributions
 seomator serve                                 # local dashboard on 127.0.0.1:7360
 seomator init -y                               # write a seomator.toml with defaults

@@ -33,6 +33,7 @@ import { auditorOptionsOf, runSettingsOf, type RunSettings } from '../config/run
 import { getUserAgent, setUserAgent } from '../crawler/user-agent.js';
 import type { HtmlPolicy } from '../storage/html-store.js';
 import type { PageHtml } from '../audit/audit-recorder.js';
+import type { AuditFiles } from '../site/file-records.js';
 import type { AuditLinks } from '../site/page-links.js';
 import { configuredHtmlPolicy } from '../config/storage-policy.js';
 import { generateId } from '../storage/utils/hash.js';
@@ -503,6 +504,7 @@ export class AuditSession {
   private retainedJournal: RunJournal | null = null;
   private retainedHtml: PageHtml | undefined;
   private retainedLinks: AuditLinks | undefined;
+  private retainedFiles: AuditFiles | undefined;
 
   readonly capabilities: Capabilities;
   private readonly options: Required<Pick<AuditSessionOptions, 'source'>> & AuditSessionOptions;
@@ -567,9 +569,10 @@ export class AuditSession {
     const site = this.retainedSite;
     const pageHtml = this.retainedHtml;
     const links = this.retainedLinks;
+    const files = this.retainedFiles;
     const saved = this.retainedWriter
       ? this.retainedWriter.complete(outcome.result, { pages, site })
-      : save(outcome.result, { ...this.retainedSave, pages, site, pageHtml, links });
+      : save(outcome.result, { ...this.retainedSave, pages, site, pageHtml, links, files });
     this.retainedJournal?.remove();
     this.retainedJournal = null;
 
@@ -591,6 +594,7 @@ export class AuditSession {
     this.retainedSite = undefined;
     this.retainedHtml = undefined;
     this.retainedLinks = undefined;
+    this.retainedFiles = undefined;
   }
 
   /** The engine options of a run asked for here: the host's, with the run's own choices over them */
@@ -1032,10 +1036,11 @@ export class AuditSession {
       const site = auditor.getSiteFiles?.();
       const pageHtml = args.crawl ? undefined : auditor.getPageHtml?.();
       const links = auditor.getPageLinks?.();
+      const files = auditor.getPageFiles?.();
       if (args.save) {
         this.patch({ phase: 'saving' });
         try {
-          outcome.saved = writer ? writer.complete(result, { pages, site }) : save(result, { ...plan.save, pages, site, pageHtml, links });
+          outcome.saved = writer ? writer.complete(result, { pages, site }) : save(result, { ...plan.save, pages, site, pageHtml, links, files });
           journal?.remove();
         } catch (error) {
           // A finished audit is worth showing even when it could not be
@@ -1051,6 +1056,7 @@ export class AuditSession {
       // Only a run whose save failed is saved again
       this.retainedHtml = outcome.saved ? undefined : pageHtml;
       this.retainedLinks = outcome.saved ? undefined : links;
+      this.retainedFiles = outcome.saved ? undefined : files;
       this.retainedWriter = writer;
       this.retainedJournal = outcome.saved ? null : journal;
       this.retainedUntil = this.now().getTime() + RUN_RETENTION_MS;

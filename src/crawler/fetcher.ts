@@ -20,6 +20,7 @@ import type {
 import { netFetch, readBodyCapped, MAX_PAGE_BYTES } from '../net/fetch.js';
 import type { AnswerWatch } from '../net/hop-watcher.js';
 import { isInSiteFrame, pageAnchors } from './page-anchors.js';
+import { linkedFiles } from '../site/page-files.js';
 import { imageAttribute, imageSource, inTemplate, pageImgs, srcsetUrls } from './image-source.js';
 import { loadedFiles } from './image-candidates.js';
 import { stripUserinfo } from './url-filter.js';
@@ -980,6 +981,7 @@ export function createAuditContext(
     cwv,
     links,
     images: extractImages($, baseUrl),
+    files: linkedFiles($, baseUrl),
     invalidLinks,
     specialLinks,
     figures: extractFigures($, baseUrl),

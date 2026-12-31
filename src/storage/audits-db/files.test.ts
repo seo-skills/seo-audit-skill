@@ -1,0 +1,163 @@
+/** An audit's files as they are stored, listed and counted, and what an audit without them says */
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { listAuditFiles } from '../../dashboard/files.js';
+import { AuditsDatabase } from './index.js';
+import { clearFiles, setFilesState } from './file-store.js';
+import { countFiles, FILE_CHECKS, FILE_KINDS, FILE_SCOPES, type FileQuery } from './files-model.js';
+import { siteReports } from './site-reports.js';
+import type { ReportBar, ReportFigure } from './site-reports-model.js';
+import { filesOf, makeAuditResult, saveFilesAudit, simpleSpec, tempDatabase } from './test-fixtures.js';
+import { saveAuditToDatabase } from '../save-audit.js';
+
+const SITE = 'https://shop.test/';
+let t: ReturnType<typeof tempDatabase>;
+let db: AuditsDatabase;
+let auditId: string;
+beforeEach(() => {
+  t = tempDatabase();
+  db = t.db;
+  auditId = saveFilesAudit(db, SITE);
+});
+afterEach(() => t.cleanup());
+
+const list = (query: FileQuery = {}, id = auditId) => listAuditFiles(db, id, query)!;
+const names = (query: FileQuery = {}) => list(query).rows.map(({ url }) => url.replace(SITE, ''));
+/** The reports' section on them, beside another audit's */
+const filesReport = (id = auditId, against: string | null = null, top = 10) => siteReports(db.getDb(), rowOf(id), { sections: ['files'], against, top }).sections[0]!;
+const rowOf = (id = auditId) => db.getAudit(id)!.id;
+const rows = (table: string) => db.getDb().prepare(`SELECT COUNT(*) FROM ${table}`).pluck().get() as number;
+
+describe('the files of an audit', () => {
+  it('are listed once each, with the pages that use them', () => {
+    const { rows: found, total, ...answer } = list();
+    expect(answer).toMatchObject({ stored: true, complete: true, notice: null, rendered: false, leftOut: 0 });
+    expect([total, found.map(({ pages }) => pages)]).toEqual([7, [4, 3, 2, 2, 1, 1, 1]]);
+    expect(found[1]).toEqual({
+      url: `${SITE}site.css`, kind: 'style', format: 'css', own: true, check: 'ok', status: 200, bytes: 20_000, transferBytes: 20_000,
+      redirectsTo: `${SITE}site.v2.css`, redirects: 1, redirectStatus: 301, reason: null, pages: 3,
+      usedOn: [{ url: SITE, status: 200 }, { url: `${SITE}a`, status: 200 }, { url: `${SITE}b`, status: 200 }],
+    });
+    expect(list({ file: `${SITE}app.js`, uses: 2, usesOffset: 1 }).rows[0]).toMatchObject({ pages: 4, usedOn: [{ url: `${SITE}a` }, { url: `${SITE}b` }] });
+    expect(list({ uses: 0 }).rows[0]).toMatchObject({ pages: 4, usedOn: [] });
+  });
+
+  it.each<[FileQuery, string[]]>([
+    [{ kind: 'image' }, ['gone.png', '%C3%A7anta.svg', 'big.jpg']],
+    [{ check: 'ok' }, ['app.js', 'site.css', '%C3%A7anta.svg', 'big.jpg']],
+    [{ check: 'broken' }, ['gone.png']],
+    [{ check: 'redirect' }, ['site.css']],
+    [{ check: 'unverified' }, ['https://cdn.other.test/lib.js']],
+    [{ check: 'not-checked' }, ['private/hidden.js']],
+    [{ scope: 'other' }, ['https://cdn.other.test/lib.js']],
+    [{ scope: 'own', kind: 'script' }, ['app.js', 'private/hidden.js']],
+    [{ search: 'APP' }, ['app.js']],
+    [{ status: '4xx' }, ['https://cdn.other.test/lib.js', 'gone.png']],
+    [{ status: '404' }, ['gone.png']],
+    [{ status: 'none' }, ['private/hidden.js']],
+    [{ format: 'css' }, ['site.css']],
+    [{ host: 'CDN.other.test' }, ['https://cdn.other.test/lib.js']],
+    [{ bytes: '20000-300000' }, ['app.js', 'site.css']],
+    [{ bytes: '300001-' }, ['big.jpg']],
+    [{ bytes: 'none', kind: 'image' }, ['gone.png', '%C3%A7anta.svg']],
+    [{ pages: '3-' }, ['app.js', 'site.css']],
+    [{ pages: '2-2' }, ['https://cdn.other.test/lib.js', 'gone.png']],
+  ])('are narrowed by %j', (query, expected) => {
+    expect(names(query)).toEqual(expected);
+    expect(list({ ...query, limit: 1 }).total).toBe(expected.length);
+  });
+
+  it('are sorted, what is not known last either way', () => {
+    expect(names({ sort: '-bytes' }).slice(0, 3)).toEqual(['big.jpg', 'app.js', 'site.css']);
+    expect(names({ sort: 'bytes' }).slice(0, 3)).toEqual(['site.css', 'app.js', 'big.jpg']);
+    expect(names({ sort: 'status' }).at(-1)).toBe('private/hidden.js');
+    expect(names({ sort: '-status' }).at(-1)).toBe('private/hidden.js');
+    expect(names({ sort: 'url', limit: 2, offset: 1 })).toEqual(['%C3%A7anta.svg', 'app.js']);
+  });
+
+  it('are counted by kind, check and scope as the list counts them', () => {
+    const { cells } = list();
+    for (const kind of [undefined, ...FILE_KINDS]) {
+      for (const check of [undefined, ...FILE_CHECKS]) {
+        for (const scope of [undefined, ...FILE_SCOPES]) expect(countFiles(cells, { kind, check, scope }), `${kind} ${check} ${scope}`).toBe(list({ ...(kind && { kind }), ...(check && { check }), ...(scope && { scope }) }).total);
+      }
+    }
+  });
+
+  it.each([{ kind: 'font' }, { check: 'fine' }, { scope: 'all' }, { sort: 'size' }, { status: 'x' }, { bytes: '9-1' }, { pages: '-' }] as unknown as FileQuery[])('are not narrowed by %j, which is refused', (query) => {
+    expect(() => list(query)).toThrow();
+  });
+});
+
+describe('an audit without its files', () => {
+  it('says so, and never that it has none', () => {
+    const without = saveAuditToDatabase(makeAuditResult(SITE, simpleSpec(SITE)), { db }).auditId;
+    expect(list({}, without)).toMatchObject({ stored: false, total: 0, cells: [], notice: expect.stringContaining('File list not stored for this audit') });
+    const report = filesReport(without);
+    expect(report.figures.every(({ value, target }) => value === null && target === null)).toBe(true);
+    expect([report.charts, report.notes.length]).toEqual([[], 1]);
+  });
+
+  it('is one of an older version, whose database opens as before', () => {
+    const file = `${t.file}.old`;
+    writeFileSync(file, gunzipSync(readFileSync(new URL('./fixtures/audits-8.1.0.db.gz', import.meta.url))));
+    const old = AuditsDatabase.open(file);
+    expect(listAuditFiles(old, '2026-12-25-43351b')).toMatchObject({ stored: false, notice: expect.stringMatching(/older version.*8\.1\.0/) });
+    old.close();
+  });
+
+  it('is a crawl that was cut short: its files are listed, and none is said to be checked', () => {
+    db.getDb().prepare("UPDATE audits SET status = 'interrupted' WHERE audit_id = ?").run(auditId);
+    db.getDb().prepare('UPDATE audit_files SET verdict = NULL, status = NULL').run();
+    setFilesState(db.getDb(), rowOf(), 'partial');
+    expect(list()).toMatchObject({ stored: true, complete: false, total: 7, notice: expect.stringContaining('was interrupted') });
+    expect(list({ check: 'not-checked' }).total).toBe(7);
+    const { figures, charts } = filesReport();
+    expect(figures.map(({ id, value }) => [id, value])).toEqual([['files', 7], ['images', 3], ['scripts', 3], ['styles', 1], ['broken', null], ['redirected', null], ['not-checked', null], ['own', 6]]);
+    expect(charts.map(({ id }) => id)).not.toContain('status');
+  });
+});
+
+it('the files go with their audit, and leave the others', () => {
+  const other = saveFilesAudit(db, 'https://other.test/');
+  const uses = rows('audit_file_uses');
+  db.deleteAudit(auditId);
+  expect([rows('audit_files'), rows('audit_file_uses')]).toEqual([7, uses / 2]);
+  clearFiles(db.getDb(), rowOf(other));
+  expect([rows('audit_files'), rows('audit_file_uses')]).toEqual([0, 0]);
+});
+
+describe('the report on the files', () => {
+  it('has as many files behind each number as the number says', () => {
+    const files = filesOf(SITE);
+    const before = saveFilesAudit(db, SITE, { ...files, files: files.files.map((file) => ({ ...file, check: 'ok' as const, status: 200, bytes: 5000, redirectsTo: null })) });
+    const report = filesReport(auditId, before);
+    const targets: Array<ReportFigure | ReportBar> = [...report.figures, ...report.charts.filter(({ unit }) => unit === 'files').flatMap(({ bars, rows: parts = [] }) => [...bars, ...parts.flatMap((part) => part.bars)])];
+    expect(targets.length).toBeGreaterThan(40);
+    for (const { label, value, previous, target } of targets) {
+      if (target?.view !== 'files') throw new Error(`${label} leads nowhere`);
+      expect(list(target.query as FileQuery).total, label).toBe(value);
+      expect(list(target.query as FileQuery, before).total, label).toBe(previous);
+    }
+    expect(report.figures.map(({ id, value, previous, tone }) => [id, value, previous, tone])).toEqual([
+      ['files', 7, 7, 'neutral'], ['images', 3, 3, 'neutral'], ['scripts', 3, 3, 'neutral'], ['styles', 1, 1, 'neutral'],
+      ['broken', 1, 0, 'fail'], ['redirected', 1, 0, 'neutral'], ['not-checked', 1, 0, 'neutral'], ['own', 6, 6, 'neutral'],
+    ]);
+  });
+
+  it('has charts whose parts add up, and leads from a large file to that file', () => {
+    const { charts } = filesReport(auditId, null, 2);
+    for (const { id, bars, total, unit } of charts.filter(({ kind, unit }) => kind !== 'ranking' && unit === 'files')) expect(bars.reduce((sum, { value }) => sum + value, 0), id + unit).toBe(total);
+    const largest = charts.find(({ id }) => id === 'largest')!;
+    expect(largest).toMatchObject({ unit: 'bytes', total: 3, more: 1, bars: [{ value: 2_097_152 }, { value: 300_000 }] });
+    expect(names((largest.bars[0]!.target as { query: FileQuery }).query)).toEqual(['big.jpg']);
+    expect(charts.find(({ id }) => id === 'hosts')).toMatchObject({ bars: [{ label: 'shop.test', value: 6 }, { label: 'cdn.other.test', value: 1 }] });
+    expect(charts.find(({ id }) => id === 'size-image')).toMatchObject({ total: 1, hint: expect.stringContaining('2 without a known size are left out') });
+  });
+
+  it('says nothing about the audit before when that one has no list', () => {
+    const before = saveAuditToDatabase(makeAuditResult(SITE, simpleSpec(SITE)), { db }).auditId;
+    expect(filesReport(auditId, before).figures.map(({ previous }) => previous)).toEqual(Array(8).fill(null));
+  });
+});

@@ -209,7 +209,7 @@ core(11%), perf(10%), links(8%), images(8%), security(8%), a11y(7%), technical(7
 2. `fetchSinglePage()` (`page-render.ts`) → HTTP fetch + Cheerio parse → `AuditContext`
 3. (Optional) `renderSinglePage()` (`page-render.ts`) → CWV metrics + rendered DOM
 4. `enrichContext()` → fetches robots.txt + sitemap once per audit
-5. `askForPage()` (`request-checks.ts`) → external links and images, then `RuleRunner.runCategories()` (`rule-runner.ts`) → each category's enabled rules
+5. `askForPage()` (`request-checks.ts`) → external links, images, then scripts and stylesheets (`run-files.ts`), then `RuleRunner.runCategories()` (`rule-runner.ts`) → each category's enabled rules
 6. `buildAuditResult()` → weighted scoring
 
 A crawl (`auditWithCrawl()`) scores in two parts. The crawler hands each 2xx

@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
-import { makeAuditResult, saveLinkedAudit, simpleSpec, tempDatabase } from '@core/storage/audits-db/test-fixtures.js';
+import { makeAuditResult, saveFilesAudit, saveLinkedAudit, simpleSpec, tempDatabase } from '@core/storage/audits-db/test-fixtures.js';
 import { saveAuditToDatabase } from '@core/storage/save-audit.js';
 import { listAllLinks } from '@core/dashboard/links.js';
 import { getMenuCounts } from '@core/dashboard/menu-counts.js';
@@ -11,7 +11,8 @@ import { getAuditDetail } from '@core/dashboard/queries.js';
 import { createServer } from '@core/dashboard/server.js';
 import { createSiteViewRoutes } from '@core/dashboard/site-views-api.js';
 import { getRuleHistory, getSiteRuleHistory, listAuditFolders, listDuplicateGroups } from '@core/dashboard/site-views.js';
-import type { DuplicateQuery, FolderQuery } from '../../electron/shared/ipc-types.js';
+import { listAuditFiles } from '@core/dashboard/files.js';
+import type { DuplicateQuery, FileQuery, FolderQuery } from '../../electron/shared/ipc-types.js';
 import { rankedFixes } from './fixes.js';
 import { httpApi } from './http-api.js';
 
@@ -55,12 +56,28 @@ it('for duplicate groups', async () => {
   for (const query of queries) expect(await httpApi.listDuplicates(auditId, query)).toEqual(listDuplicateGroups(db, auditId, query));
 });
 
+it('for files', async () => {
+  const id = saveFilesAudit(db, 'https://files.test/');
+  const queries: FileQuery[] = [
+    {}, { kind: 'script', check: 'unverified', scope: 'other', search: 'lib', status: '4xx', format: 'js', host: 'cdn.other.test', pages: '2-2', bytes: 'none', sort: '-url', limit: 5, offset: 0, uses: 1, usesOffset: 1 },
+    { file: 'https://files.test/%C3%A7anta.svg' },
+  ];
+  for (const query of queries) {
+    const answer = await httpApi.listFiles(id, query);
+    expect(answer).toEqual(listAuditFiles(db, id, query));
+    expect(answer!.total).toBeGreaterThan(0);
+  }
+  expect(await httpApi.listFiles('2020-01-01-aaaaaa')).toBeNull();
+  await expect(httpApi.listFiles(id, { bytes: 'big' })).rejects.toThrow('not a range of bytes');
+});
+
 it('for the menu: each number is what its list opens with', async () => {
   const linked = saveLinkedAudit(db, 'https://linked.test/');
   db.getDb().prepare("UPDATE audit_pages SET title = 'Same title' WHERE audit_id = ?").run(db.getAudit(linked)!.id);
   // Its fixture checks one page of the two
   db.getDb().prepare('UPDATE audits SET pages_audited = 2 WHERE audit_id = ?').run(linked);
-  for (const id of [auditId, linked]) {
+  const withFiles = saveFilesAudit(db, 'https://menu-files.test/');
+  for (const id of [auditId, linked, withFiles]) {
     const counts = getMenuCounts(db, id)!;
     expect(await httpApi.getMenuCounts(id)).toEqual(counts);
     const pages = listAuditPages(db, id)!;
@@ -71,12 +88,15 @@ it('for the menu: each number is what its list opens with', async () => {
     expect(counts.openDuplicateGroups).toBe(known ? listDuplicateGroups(db, id, { state: 'open' })!.total : null);
     const { result, ruleMetadata } = getAuditDetail(db, id)!;
     expect(counts.fixes).toBe(rankedFixes(result as never, ruleMetadata).length);
-    expect(counts.files).toBeNull();
+    const files = listAuditFiles(db, id)!;
+    expect(counts.files).toBe(files.stored ? files.total : null);
   }
+  expect(getMenuCounts(db, withFiles)!.files).toBe(7);
   expect(getMenuCounts(db, linked)).toMatchObject({ pages: 2, links: 3, openDuplicateGroups: 1 });
   // An audit whose results alone were kept has no list to count, which is not a list of nothing
   expect(getMenuCounts(db, saveAuditToDatabase(makeAuditResult('https://bare.test/', simpleSpec('https://bare.test/', 'fail')), { db }).auditId)).toMatchObject({
     links: null,
+    files: null,
     openDuplicateGroups: null,
     fixes: 1,
   });

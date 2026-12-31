@@ -23,7 +23,7 @@ import type { ResolvedAuditorOptions } from './auditor-options.js';
 import type { RuleSelection } from './rule-selection.js';
 
 type CheckOptions = Pick<ResolvedAuditorOptions, 'externalLinks' | 'onExternalLinks' | 'onLinkChecks' | 'onWaiting' | 'signal'>;
-type CheckRun = Pick<AuditRun, 'urls' | 'images' | 'phases' | 'externalLinks'>;
+type CheckRun = Pick<AuditRun, 'urls' | 'images' | 'files' | 'phases' | 'externalLinks'>;
 
 /**
  * Link checks started at a time. The run's request limits, far below this,
@@ -50,14 +50,15 @@ async function whileChecking(urls: UrlService | undefined, options: CheckOptions
 /** Ask the external links and the images of a page audited alone */
 export async function askForPage(run: CheckRun, context: AuditContext, rules: RuleSelection, options: CheckOptions): Promise<void> {
   const progress = new CheckProgress(run.urls, options.onLinkChecks);
-  await whileChecking(run.urls, options, progress, () =>
-    Promise.all([
+  await whileChecking(run.urls, options, progress, async () => {
+    await Promise.all([
       askExternalLinks(run.urls, [context], false, rules, options, progress).then((report) => {
         run.externalLinks = report;
       }),
       run.images.ask(run.urls, [context], false, progress),
-    ])
-  );
+    ]);
+    await run.files.ask(run.urls, [context], false, run.images.limits, progress);
+  });
 }
 
 /**
@@ -65,27 +66,31 @@ export async function askForPage(run: CheckRun, context: AuditContext, rules: Ru
  * pages. The site's link checks, the external ones and the images run side by
  * side, in the site's request pool and the external one, before any rule that
  * reads their answers. A crawl asked for images on other hosts while it
- * fetched pages.
+ * fetched pages. The scripts and stylesheets come last, so that they take no
+ * time from the images.
  */
 export async function askForCrawl(run: CheckRun, audited: AuditContext[], rules: RuleSelection, options: CheckOptions): Promise<void> {
   const progress = new CheckProgress(run.urls, options.onLinkChecks);
-  await whileChecking(run.urls, options, progress, () => Promise.all([
-    run.phases.time('ownLinkChecks', () => askOwnLinks(run.urls, audited, rules, options.signal, progress)),
-    askCanonicalTargets(run.urls, audited, rules, options.signal),
-    audited.some((context) => !context.externalLinks)
-      ? run.phases.time('externalChecks', async () => {
-          run.externalLinks = await askExternalLinks(run.urls, audited, true, rules, options, progress);
-        })
-      : undefined,
-    audited.some((context) => !context.imageCheck)
-      ? run.phases.time('imageChecks', () => run.images.ask(run.urls, audited, true, progress), {
-          ms: 0,
-          get requests() {
-            return run.images.earlyRequests.requests;
-          },
-        })
-      : undefined,
-  ]));
+  await whileChecking(run.urls, options, progress, async () => {
+    await Promise.all([
+      run.phases.time('ownLinkChecks', () => askOwnLinks(run.urls, audited, rules, options.signal, progress)),
+      askCanonicalTargets(run.urls, audited, rules, options.signal),
+      audited.some((context) => !context.externalLinks)
+        ? run.phases.time('externalChecks', async () => {
+            run.externalLinks = await askExternalLinks(run.urls, audited, true, rules, options, progress);
+          })
+        : undefined,
+      audited.some((context) => !context.imageCheck)
+        ? run.phases.time('imageChecks', () => run.images.ask(run.urls, audited, true, progress), {
+            ms: 0,
+            get requests() {
+              return run.images.earlyRequests.requests;
+            },
+          })
+        : undefined,
+    ]);
+    if (audited.some((context) => !context.fileCheck)) await run.phases.time('fileChecks', () => run.files.ask(run.urls, audited, true, run.images.limits, progress));
+  });
 }
 
 /**

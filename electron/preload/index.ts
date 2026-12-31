@@ -10,6 +10,7 @@ import { handlerError } from '../shared/ipc-error.js';
 import { IPC_CHANNELS } from '../shared/ipc-types.js';
 import type {
   AuditDuplicatesDto,
+  AuditFilesDto,
   MenuCounts,
   AuditFoldersDto,
   AuditHtmlDto,
@@ -38,6 +39,7 @@ import type {
   DbScoreTrendArgs,
   DomainSummary,
   DuplicateQuery,
+  FileQuery,
   SiteReportQuery,
   SiteReportsDto,
   FolderQuery,
@@ -145,13 +147,16 @@ export interface ElectronAPI {
   /** Pages that are duplicates of each other, as groups */
   getMenuCounts: (auditId: string) => Promise<MenuCounts | null>;
   listDuplicates: (auditId: string, query?: DuplicateQuery) => Promise<AuditDuplicatesDto | null>;
+  /** The images, scripts and stylesheets the pages use */
+  listFiles: (auditId: string, query?: FileQuery) => Promise<AuditFilesDto | null>;
   /** The audit in numbers and distributions, beside the crawl before it */
   getSiteReports: (auditId: string, query?: SiteReportQuery) => Promise<SiteReportsDto | null>;
   /** Those numbers as CSV, through a save dialog; null if cancelled */
   exportSiteReports: (auditId: string, query: SiteReportQuery, delimiter: CsvDelimiterName) => Promise<string | null>;
-  /** The whole folder tree, every page of every group, or a history of checks audit by audit, as CSV through a save dialog; null if cancelled */
+  /** The whole folder tree, every page of every group, every file, or a history of checks audit by audit, as CSV through a save dialog; null if cancelled */
   exportFolders: (auditId: string, query: FolderQuery, delimiter: CsvDelimiterName) => Promise<string | null>;
   exportDuplicates: (auditId: string, query: DuplicateQuery, delimiter: CsvDelimiterName) => Promise<string | null>;
+  exportFiles: (auditId: string, query: FileQuery, delimiter: CsvDelimiterName) => Promise<string | null>;
   exportHistory: (auditId: string, query: HistoryExportQuery, delimiter: CsvDelimiterName) => Promise<string | null>;
 
   // Build facts
@@ -239,11 +244,13 @@ const electronAPI: ElectronAPI = {
   getRuleHistory: (args) => invoke(IPC_CHANNELS.DB_RULE_HISTORY, args),
   getMenuCounts: (auditId) => invoke(IPC_CHANNELS.DB_MENU_COUNTS, auditId),
   listDuplicates: (auditId, query) => invoke(IPC_CHANNELS.DB_DUPLICATES, auditId, query),
+  listFiles: (auditId, query) => invoke(IPC_CHANNELS.DB_FILES, auditId, query),
   getSiteReports: (auditId, query) => invoke(IPC_CHANNELS.DB_SITE_REPORTS, auditId, query),
   exportSiteReports: (auditId, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_SITE_REPORTS, auditId, query, delimiter),
   exportFolders: (auditId, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_FOLDERS, auditId, query, delimiter),
   exportHistory: (auditId, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_HISTORY, auditId, query, delimiter),
   exportDuplicates: (auditId, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_DUPLICATES, auditId, query, delimiter),
+  exportFiles: (auditId, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_FILES, auditId, query, delimiter),
 
   // Build facts
   getAppInfo: () => invoke(IPC_CHANNELS.APP_GET_INFO),

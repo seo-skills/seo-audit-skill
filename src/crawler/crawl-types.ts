@@ -43,7 +43,16 @@ export interface CrawlProgress {
   maxPages: number;
   /** True on the final callback, after the queue has drained */
   done: boolean;
+  /** The `crawled` pages by status; they add up to it. Absent from a caller that does not count them */
+  byStatus?: StatusCounts;
 }
+
+/**
+ * Pages by what their address answered first: a redirect is a `3xx`, wherever
+ * it leads, and `none` is a page that gave no answer. `other` is a status that
+ * is none of these. The page list groups them the same way.
+ */
+export type StatusCounts = Record<'2xx' | '3xx' | '4xx' | '5xx' | 'none' | 'other', number>;
 
 /**
  * What a browser render contributes beyond the HTTP response.

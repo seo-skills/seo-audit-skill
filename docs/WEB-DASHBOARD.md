@@ -914,10 +914,12 @@ Failures: `400 invalid-option` with `details: { option, allowed, received }`;
 | `phase` | `starting`, `crawling`, `auditing`, `saving`, `done` | |
 | `startedAt`, `finishedAt` | ISO string or null | |
 | `crawl` | `{ crawled, total, discovered, maxPages, currentUrl, done }` or null | Page discovery; null without `crawl` |
+| `byStatus` | `{ 2xx, 3xx, 4xx, 5xx, none, other }` or null | The crawled pages by what their address answered first: a redirect counts as `3xx`, and `none` is a page that gave no answer. They add up to `crawl.crawled`. Null for one page and before the first answer. |
 | `pages` | `{ completed, total, currentUrl }` | Pages scored so far |
 | `firstPageAt`, `lastPageAt` | ISO string or null | When the first and the latest page finished scoring |
 | `categories` | `[{ categoryId, categoryName, score, passCount, warnCount, failCount, notMeasuredCount, pages }]` | One row per category, however many pages it was scored on |
 | `recentRules` | `[{ ruleId, ruleName, status, message }]` | The last 50 rule results |
+| `recentProblems` | `[{ ruleId, ruleName, status, message, pageUrl, advisory? }]` | The last 20 issues, newest last: `status` is `fail` or `warn`. `advisory` is `true` on one that is not scored. |
 | `activity` | string or null | What a phase without a moving count is doing, in words |
 | `waiting` | `{ host, reason, status, until }`, or absent | A host that answered `status` (such as 429) is asked again at `until`, an ISO time. `reason` is `rate-limited`. |
 | `crawlDelay` | `{ host, delayMs, projectedMs, checks }`, or absent | The pause between requests that robots.txt asks for, and how long the crawl may take with it. `checks` names the status checks counted in it. |

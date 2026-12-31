@@ -126,7 +126,7 @@ function settled(html: string): string {
     close.lastIndex = at;
     const end = close.exec(html)?.index;
     // A script that opens a comment and a script in it does not end at the first end tag
-    if (end === undefined || (name === 'script' && /<!--[^]*<script/i.test(html.slice(at, end)))) break;
+    if (end === undefined || (name === 'script' && /<!--[\s\S]*<script/i.test(html.slice(at, end)))) break;
     at = end;
   }
   return out + html.slice(copied);

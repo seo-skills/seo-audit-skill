@@ -110,3 +110,26 @@ describe('a11y-form-labels', () => {
     expect((await formLabelsRule.run(form('<div><input name="q"></div>'))).status).toBe('fail');
   });
 });
+
+describe('a panel closed with aria-hidden', () => {
+  it.each([
+    ['an accordion', '<div class="Faq_accordion"><div class="Faq_panel" role="region" aria-hidden="true"><p>Made of steel</p></div></div>'],
+    ['a tab set', '<div role="tabpanel" aria-hidden="true"><p>Made of steel</p></div>'],
+    ['a collapse', '<div class="collapse" aria-hidden="true"><p>Made of steel</p></div>'],
+  ])('is read in %s', (_, box) => {
+    expect(text(page(box))).toContain('Made of steel');
+  });
+
+  it.each([
+    ['an icon', '<div class="accordion"><span aria-hidden="true">Made of steel</span><div class="accordion-icon" aria-hidden="true">Made of steel</div></div>'],
+    ['a hidden box elsewhere', '<div class="teaser" aria-hidden="true"><p>Made of steel</p></div>'],
+    ['a menu of links', '<div class="collapse" aria-hidden="true"><a href="/a">Made of</a> <a href="/b">steel</a></div>'],
+    ['the menu in the navigation', '<nav><div class="collapse" aria-hidden="true"><p>Made of steel</p></div></nav>'],
+    ['the copy of a slide', '<div class="accordion"><div class="slick-cloned" aria-hidden="true"><p>Made of steel</p></div></div>'],
+    ['a window', '<div class="accordion"><div class="modal" aria-hidden="true"><p>Made of steel</p></div></div>'],
+    ['a drawing in an open tab', '<div role="tabpanel"><div class="demo" aria-hidden="true"><p>Made of steel</p></div></div>'],
+    ['a box where only the body is named for a collapse', '<section class="promo"><div aria-hidden="true"><p>Made of steel</p></div></section>'],
+  ])('leaves out %s', (_, box) => {
+    expect(text(page(box).replace('<body>', '<body class="sidebar-collapse">'))).not.toContain('Made of steel');
+  });
+});

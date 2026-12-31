@@ -2,12 +2,15 @@ import type { CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
 import { oncePerDocument } from '../../../pages/page-document.js';
 
-/** Elements that are not the page's main content: code, chrome, hidden copy */
-export const NON_CONTENT_SELECTOR =
+/** Elements that are not the page's main content: code and chrome */
+const CODE_AND_CHROME =
   'script, style, noscript, nav, footer, header, aside, ' +
   '[role="navigation"], [role="banner"], [role="contentinfo"], ' +
-  '[aria-hidden="true"], .nav, .navigation, .footer, .header, ' +
+  '.nav, .navigation, .footer, .header, ' +
   '[role="complementary"], .widget-area, #respond, .comment-respond, .comment-form';
+
+/** Those, and hidden copy */
+export const NON_CONTENT_SELECTOR = `${CODE_AND_CHROME}, [aria-hidden="true"]`;
 
 /** What a card, a table or an article calls its own last row, which is content */
 const OWN_FOOTER = /^(?:card|entry|article|post|product|item|modal|table|panel|quote|section|content)[-_]/;
@@ -42,6 +45,9 @@ const WINDOW = /(?:^|[-_])(?:banner|modal|dialog|pop-?up|popover|drawer|toast|co
 /** The panels of a tab set or an accordion: closed or not, they hold the page's own text */
 export const PANEL =
   '[role="tabpanel"], [class*="tab-pane"], [class*="tabpanel"], [class*="tab-content"], [class*="tab-group"], [class*="accordion"], [class*="collapse"], details';
+
+/** Those of them that name the whole set, with its panels inside */
+const PANEL_SET = '[class*="tab-content"], [class*="tab-group"], [class*="accordion"], [class*="collapse"]';
 
 /** What Vue, Angular and Alpine keep off the screen until their script has drawn it */
 export const CLOAK = '[v-cloak], [x-cloak], [ng-cloak], [data-ng-cloak], .ng-cloak';
@@ -124,6 +130,22 @@ function hiddenTooltips($: CheerioAPI): Element[] {
   return hidden.filter(({ attribs }) => attribs.role === 'tooltip' || describing.has(attribs.id!));
 }
 
+/** The copy of a slide that a carousel makes to run in a circle: `slick-cloned` */
+const SLIDE_COPY = '[class*="clone"]';
+
+/**
+ * Whether an `aria-hidden` box is a closed panel, whose text a click shows. An
+ * icon, a menu, a window and the copy of a slide are none, though they stand in one.
+ */
+function isClosedPanel($: CheerioAPI, el: Element): boolean {
+  if (!BLOCK.has(el.name) || el.name === 'button' || $(el).is(CODE_AND_CHROME)) return false;
+  const names = `${el.attribs.class ?? ''} ${el.attribs.id ?? ''}`.toLowerCase().split(/\s+/);
+  if (names.some((name) => WINDOW.test(name) || /icon/.test(name))) return false;
+  // Inside an open tab or a `<details>` such a box is a drawing or a second copy: only what lies in an accordion is its panel
+  if (!$(el).is(PANEL) && !$(el).parentsUntil('body').filter(PANEL).first().is(PANEL_SET)) return false;
+  return $(el).closest(`${CLOSED}, [role="dialog"], [role="alertdialog"], ${SLIDE_COPY}`).length === 0 && !isLinkList($, el);
+}
+
 /**
  * The elements that are not the page's own content: what
  * {@link NON_CONTENT_SELECTOR} matches, boxes that are closed or not drawn yet,
@@ -138,6 +160,7 @@ export const nonContentElements = oncePerDocument(($: CheerioAPI): ReadonlySet<A
   const dropped = new Set<AnyNode>($(NON_CONTENT_SELECTOR).get());
   // The header of an article or a section is its title and its first lines, not the site's
   for (const el of $('main header, [role="main"] header, article header').get() as Element[]) if (isOwnHeader($, el)) dropped.delete(el);
+  for (const el of $('[aria-hidden="true"]').get() as Element[]) if (isClosedPanel($, el)) dropped.delete(el);
   const inDropped = (el: AnyNode): boolean => {
     for (let at = el.parent; at; at = at.parent) if (dropped.has(at)) return true;
     return false;

@@ -102,7 +102,7 @@ export function Overview({
       {pair && <Changed panel={panel} comparison={comparison} pair={pair} history={history} source={detail.html.source} />}
       {page && (
         <ClosedRows>
-          <ClosedRow id="page-facts" title="The page" answer={factsAnswer(page)}>
+          <ClosedRow id="page-facts" title="The page" answer={factsAnswer(page)} stays>
             <Facts detail={detail} panel={panel} linksStored={linksStored} linksIn={linksIn} />
           </ClosedRow>
           {page.state === 'audited' && <Duplicates auditId={detail.audit.auditId} url={detail.url} />}

@@ -67,6 +67,8 @@ export interface UrlInfo {
   /** Still 429 or 503 after the retries: could not verify, never broken */
   rateLimited?: boolean;
   failure?: UrlFailure;
+  /** With `failure: 'dns'`, the name without an address, when a redirect led to it: the URL's own host was found */
+  missingHost?: string;
   /** Answered from the persisted link cache, not the network: a status and a final URL, no headers and no size */
   cached?: boolean;
 }

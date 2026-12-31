@@ -847,6 +847,7 @@ export class UrlService implements UrlRequester {
       const missing = failure === 'dns' ? nameNotFound(error) : undefined;
       if (missing !== undefined && !(await this.isMissing(missing))) failure = 'network';
       const info: UrlInfo = { url, status: 0, headers: {}, contentType: null, contentLength: null, finalUrl: url, verdict: verdictFor(0, failure), failure };
+      if (failure === 'dns' && missing !== undefined && missing !== new URL(url).hostname) info.missingHost = missing;
       const code = (error as { cause?: { code?: string } })?.cause?.code;
       if (waitingFor !== undefined && (failure === 'timeout' || (failure === 'network' && SILENT_CODES.has(code ?? '')))) {
         this.silences.set(info, new URL(waitingFor).host);

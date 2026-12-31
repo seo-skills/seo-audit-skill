@@ -137,7 +137,8 @@ Add `--allow-private` at the end for local and intranet sites.
 | `list_audits {domain?}` | Finding the audit id |
 | `get_findings {id, url}` | Everything on one page, with `fix` and `details` |
 | `get_findings {id, ruleId, pageLimit, pageOffset}` | Every page of a rule, in `rulePages`: 200 at a time, `nextPageOffset` has the next |
-| `get_findings {id, status?, cursor?}` | The ranked list. `pages` in it is a sample when `pagesTruncated` |
+| `get_findings {id, sort: "points"}` | What to fix first: most score points first |
+| `get_findings {id, status?, cursor?}` | The ranked list, each with its `points`. `pages` in it is a sample when `pagesTruncated` |
 | `get_audit {id, maxFindings?}` | The LLM report, and which audit it is |
 | `get_links {id, url?, direction?, list?}` | Broken links of the site; with `url`, the links to or on a page |
 | `compare_audits {a, b?, url?, ruleId?, issue?}` | What changed, `a` the newer. Without `b` it picks the baseline as `compare` does. `ruleId` with `issue: "resolved"` or `"appeared"` lists those pages; `betterPair` names two audits that compare better; `changes.addressesUnknown` is not "the same" |

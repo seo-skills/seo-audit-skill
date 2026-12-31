@@ -125,6 +125,8 @@ describe('the name of an issue', () => {
       await type($<HTMLInputElement>('[aria-label="Find a check by name or id"]')!, words);
       await until(() => rows('#history-table') === 1, words);
       expect(only()[0]).toContain(EXTERNAL);
+      // The file has what the screen has
+      expect([...new Set(csvColumn(await exported('Export CSV'), 'Rule ID'))]).toEqual([EXTERNAL]);
     }
   });
 
@@ -169,6 +171,13 @@ describe('a page opened from an issue', () => {
     await openFirst();
     await back();
     await backAtTheIssue('Back');
+  });
+
+  it('is where a page named in the full report opens', async () => {
+    await screen(`/audits/${id}#rule-${EXTERNAL}`, () => $(`a[href*="/issues/${EXTERNAL}?page="]`));
+    await click($(`a[href*="/issues/${EXTERNAL}?page="]`)!);
+    await until(() => place());
+    expect([window.location.pathname, place()![1]]).toEqual([issue(), '3']);
   });
 
   it('is opened by its address too, at the check, in the same list', async () => {

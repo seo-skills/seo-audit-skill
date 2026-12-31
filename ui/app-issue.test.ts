@@ -180,3 +180,11 @@ it('says so when the audit has no such check, or there is no such audit', async 
   expect(text('#main')).not.toContain('This audit has no such check');
   expect(text('h1')).toMatch(/not|no /i);
 });
+
+it('knows the place of a page that is past the rows on screen, among those with the issue', async () => {
+  // Of 60 pages 55 have it
+  const last = urls[54]!;
+  await issue(id, `core-title-present?page=${encodeURIComponent(last)}`);
+  await until(() => /\d+ of \d+/.test(text('.page-panel header') ?? text('.page-panel') ?? ''));
+  expect(text('.page-panel')).toContain('55 of 55');
+});

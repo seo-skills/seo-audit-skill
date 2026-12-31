@@ -40,6 +40,13 @@ describe('links-nofollow-appropriate: the word "sponsored"', () => {
     expect(await status(`<p>We have ${link} various conferences this year.</p>`)).toBe('pass');
   });
 
+  it('FIXED is no label where the sentence goes on in the next links', async () => {
+    const more = (text: string) => `<a href="https://other.example/">${text}</a>`;
+    expect(await status(`<p>We have ${link} ${more('various')} ${more('conferences')} in the past year.</p>`)).toBe('pass');
+    expect(await status(`<p>Acme ${link} ${more('read more')}</p>`)).toBe('warn');
+    expect(await status(`<p>Our guide ${link} ${more('by Acme')} this week</p>`)).toBe('warn');
+  });
+
   it.each([
     link,
     `<p>(${link})</p>`,

@@ -56,7 +56,11 @@ function isVerbInSentence(context: AuditContext, link: { href: string; text: str
     same.length > 0 &&
     same.every((el) => {
       const before = el.prev?.type === 'text' ? el.prev.data : '';
-      const after = el.next?.type === 'text' ? el.next.data : '';
+      const rest = $(el.parent!).contents().toArray();
+      const following = rest.slice(rest.indexOf(el) + 1);
+      const after = following.map((node) => $(node).text()).join('');
+      // Links beside each other are no sentence: some of it is the line's own text
+      if (!following.some((node) => node.type === 'text' && /\p{L}/u.test(node.data))) return false;
       return /(?<!\p{L})(?!(?:is|are|was|were|be|been|being)\s+$)\p{L}+\s+$/iu.test(before) && /^\s+(?!by\b)\p{Ll}/u.test(after);
     })
   );

@@ -25,6 +25,18 @@ describe('eeat-author-expertise: who is the author', () => {
     expect(await run('', `<meta name="author" content="${name}">`)).toMatchObject({ status: 'not-measured', reason: 'not-applicable', message: expect.stringContaining('not a person') });
   });
 
+  it('still passes a team with its own author page on the site', async () => {
+    const head = '<meta name="author" content="Editorial Team"><script type="application/ld+json">{"@type":"Article","author":{"@type":"Person","name":"Editorial Team","url":"https://www.sample.org/author/editorialteam"}}</script>';
+    expect((await run('', head)).status).toBe('pass');
+  });
+
+  it('FIXED reads the same team in the byline as no person', async () => {
+    const team = '<meta name="author" content="The Example Team">';
+    const byline = (name: string) => `<a class="post-author" href="/people"><img class="author-image" src="/a.png" alt=""><p class="author">${name}</p></a>`;
+    expect(await run(byline('The Example Team'), team)).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
+    expect((await run(byline('Ada Lovelace, The Example Team'), team)).status).toBe('warn');
+  });
+
   it('still asks a person named beside the team, or whose name only holds such a word', async () => {
     const team = '<meta name="author" content="The Example Team">';
     expect((await run('<div class="byline">By Ada Lovelace</div>', team)).status).toBe('warn');

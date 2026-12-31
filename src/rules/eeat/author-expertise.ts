@@ -369,7 +369,8 @@ export const authorExpertiseRule = defineRule({
 
     // Check if there's an author at all (from author-byline rule context)
     // A template's empty line for the author names nobody
-    const elementNamesAuthor = authorElements.some((el) => $(el).text().trim() !== '' || Boolean(el.attribs['content'] ?? el.attribs['href']) || $(el).find('img, svg, [content], a[href]').length > 0);
+    const namesSomebody = (el: Element): boolean => $(el).text().trim() !== '' || Boolean(el.attribs['content'] ?? el.attribs['href']) || $(el).find('img, svg, [content], a[href]').length > 0;
+    const elementNamesAuthor = authorElements.some(namesSomebody);
     const hasAnyAuthor = metaAuthor !== '' || elementNamesAuthor;
 
     // A reference page signed "Angular Team", a shop's list of products: nobody
@@ -386,10 +387,6 @@ export const authorExpertiseRule = defineRule({
     const publisher = publisherNames($, finalUrlOf(context));
     if (named.length > 0 && named.every((name) => isPublisher(name, publisher))) {
       return notMeasured('eeat-author-expertise', 'The author named is the publisher itself, not a person with credentials', undefined, 'not-applicable');
-    }
-
-    if (isUnit(metaAuthor) && !elementNamesAuthor && !personNamed) {
-      return notMeasured('eeat-author-expertise', `The author named, ${metaAuthor}, is a team or a department, not a person with credentials`, undefined, 'not-applicable');
     }
 
     const authorPage = hasAnyAuthor ? ownAuthorPage(context, personUrls) : null;
@@ -409,6 +406,10 @@ export const authorExpertiseRule = defineRule({
           recommendation: 'Consider adding more expertise indicators: credentials, detailed bio, social profiles',
         },
       };
+    }
+
+    if (isUnit(metaAuthor) && !authorElements.some((el) => namesSomebody(el) && nameKey($(el).text()) !== nameKey(metaAuthor)) && !personNamed) {
+      return notMeasured('eeat-author-expertise', `The author named, ${metaAuthor}, is a team or a department, not a person with credentials`, undefined, 'not-applicable');
     }
 
     if (hasAnyAuthor) {

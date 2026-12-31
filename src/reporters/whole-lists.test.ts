@@ -81,6 +81,18 @@ describe('the images of a finding', () => {
   });
 });
 
+describe('the external links that could not be verified', () => {
+  const kept = Array.from({ length: 500 }, (_, i) => ({ url: `https://shop.test/${i}`, status: 403, reason: 'refused (HTTP 403)', linkedFrom: [], linkedFromCount: 1 }));
+  const report = (couldNotVerify: number, unverifiedTargets: unknown[], more: Partial<AuditResult> = {}) =>
+    renderMarkdownReport(finding('core-title-length', {}, { extras: { externalLinks: { broken: 0, couldNotVerify, notChecked: 0, brokenTargets: [], unverifiedTargets } } as never, ...more }));
+
+  it('are counted past the 500 the JSON keeps, with the command that has them all', () => {
+    expect(report(537, kept, { origin })).toContain(`+487 more: \`seomator links ${origin.auditId} --all --list targets --check unverified --scope external --format json\``);
+    expect(report(537, kept)).toContain('+487 more, 450 of them in the JSON report.');
+    expect(report(60, kept.slice(0, 60))).toContain('+10 more in the JSON report.');
+  });
+});
+
 describe('a finding in the Markdown report', () => {
   it('has its rule id as it is, and how to fix it', () => {
     const markdown = renderMarkdownReport(finding('core-description-present', {}));

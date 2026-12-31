@@ -17,7 +17,7 @@ import { notMeasuredGroups } from './not-measured.js';
 import { scoreToVerdict } from '../scoring/verdict.js';
 import { getCategoryById } from '../categories/index.js';
 import { describePair } from '../shared/contrast-pairs.js';
-import { WHERE_COMMANDS_WORK, brokenLinksCommand, nextSteps } from './next-steps.js';
+import { WHERE_COMMANDS_WORK, brokenLinksCommand, nextSteps, unverifiedLinksCommand } from './next-steps.js';
 import { hasCategoryScore } from '../scoring/category-score.js';
 
 /**
@@ -235,10 +235,10 @@ function everyPage(origin: AuditOrigin | undefined): string {
 }
 
 /** The end of a table of links that was cut: how many are left, and where they are */
-function moreLinks(more: number, what: string, origin: AuditOrigin | undefined, scope: 'internal' | 'external'): string[] {
+function moreLinks(more: number, inJson: number, what: string, command: string | undefined): string[] {
   if (more <= 0) return [];
-  const command = brokenLinksCommand(origin, scope);
-  return [`+${more} more ${what}${command ? `: ${codeSpan(command)}` : ' in the JSON report.'}`, ''];
+  if (command) return [`+${more} more${what}: ${codeSpan(command)}`, ''];
+  return [`+${more} more${what}${inJson < more ? `, ${inJson} of them` : ''} in the JSON report.`, ''];
 }
 
 export function renderMarkdownReport(result: StoredAuditResult): string {
@@ -448,7 +448,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
       const from = pages.length > 0 ? `${pages.map(escapeMarkdown).join(', ')}${more > 0 ? `, +${more} more` : ''}` : 'no other page';
       lines.push(`| ${escapeMarkdown(url)} | ${escapeMarkdown(reason)} | ${from} |`);
     }
-    lines.push('', ...moreLinks(brokenInternal.moreTargets, 'broken targets', result.origin, 'internal'));
+    lines.push('', ...moreLinks(brokenInternal.moreTargets, brokenInternal.moreTargets, ' broken targets', brokenLinksCommand(result.origin, 'internal')));
   }
 
   const brokenExternal = brokenExternalSection(result, 50, 3);
@@ -462,7 +462,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
       lines.push(`| ${escapeMarkdown(target.url)} | ${escapeMarkdown(target.reason)} | ${target.pages.map(escapeMarkdown).join(', ')}${more} |`);
     }
     lines.push('');
-    lines.push(...moreLinks(brokenExternal.moreTargets, 'broken targets', result.origin, 'external'));
+    lines.push(...moreLinks(brokenExternal.moreTargets, brokenExternal.moreInJson, ' broken targets', brokenLinksCommand(result.origin, 'external')));
     if (brokenExternal.aside) lines.push(`Also: ${brokenExternal.aside}.`);
     lines.push('');
   }
@@ -473,7 +473,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
     lines.push('| Target | Reason | Pages |', '|--------|--------|-------|');
     for (const target of unverified.targets) lines.push(`| ${escapeMarkdown(target.url)} | ${escapeMarkdown(target.reason)} | ${target.linkedFromCount} |`);
     lines.push('');
-    if (unverified.moreTargets > 0) lines.push(`+${unverified.moreTargets} more in the JSON report.`, '');
+    lines.push(...moreLinks(unverified.moreTargets, unverified.moreInJson, '', unverifiedLinksCommand(result.origin)));
   }
 
   const custom = customResults(result);

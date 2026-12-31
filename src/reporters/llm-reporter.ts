@@ -271,7 +271,7 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
   const omittedLinks = (more: number, scope: 'internal' | 'external'): string => {
     if (more === 0) return '';
     const command = brokenLinksCommand(result.origin, scope);
-    return ` omitted="${more}"${command ? ` all="${escapeXml(command)}"` : ' note="--format json has every page\'s own"'}`;
+    return ` omitted="${more}"${command ? ` all="${escapeXml(command)}"` : ' note="--format json has more of them"'}`;
   };
 
   // The report is a summary: which audit it is of, and how to read the rest

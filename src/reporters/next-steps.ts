@@ -35,3 +35,8 @@ export function savedLine({ auditId, commands }: AuditOrigin): string {
 export function brokenLinksCommand(origin: AuditOrigin | undefined, scope: 'internal' | 'external'): string | undefined {
   return origin?.commands?.links && `seomator links ${origin.auditId} --broken --scope ${scope} --format json`;
 }
+
+/** Every external link whose check said neither that it works nor that it is gone: the JSON report keeps the first 500 */
+export function unverifiedLinksCommand(origin: AuditOrigin | undefined): string | undefined {
+  return origin?.commands?.links && `seomator links ${origin.auditId} --all --list targets --check unverified --scope external --format json`;
+}

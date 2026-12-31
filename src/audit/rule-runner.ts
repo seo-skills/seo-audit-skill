@@ -1,7 +1,7 @@
 /**
  * Runs rules over one page: category by category, telling the caller as it goes.
  */
-import type { AuditContext, AuditRule, CategoryResult, RuleResult } from '../types.js';
+import { ALL_ADDRESSES, type AuditContext, type AuditRule, type CategoryResult, type RuleResult } from '../types.js';
 import { redactUserinfo, redactUserinfoDeep, stripUserinfo } from '../crawler/url-filter.js';
 import { replayScope } from '../net/replay.js';
 import { isBotProtection } from '../pages/bot-protection.js';
@@ -211,6 +211,7 @@ export class RuleRunner {
         ruleId: rule.id,
         weight: result.weight ?? rule.weight,
         ...(rule.advisory && { advisory: true }),
+        ...(result[ALL_ADDRESSES] && { [ALL_ADDRESSES]: redactUserinfoDeep(result[ALL_ADDRESSES]) }),
         details: {
           ...redactUserinfoDeep(result.details),
           pageUrl: stripUserinfo(context.url),

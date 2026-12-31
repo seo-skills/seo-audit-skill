@@ -44,6 +44,7 @@ import { renderLlmReport } from '../reporters/llm-reporter.js';
 import { getAuditsDatabase, getGlobalDir, resumeCommand } from '../storage/index.js';
 import { compareStored } from '../dashboard/comparison.js';
 import { getAuditDetail, listAudits } from '../dashboard/queries.js';
+import { storedFindings } from './stored-findings.js';
 import { listAllLinks, listAuditLinks, listBrokenLinks } from '../dashboard/links.js';
 import { LINK_CHECKS, LINK_LISTS, LINK_PLACEMENTS, LINK_RELS, LINK_SCOPES, LINK_TYPES } from '../storage/audits-db/links-model.js';
 import { getSiteReports } from '../dashboard/site-reports.js';
@@ -701,53 +702,36 @@ export function createMcpServer(options: McpServerOptions): McpServer {
       title: 'Findings of a stored audit',
       description:
         'The ranked findings of a stored audit, filtered and paged: pass cursor from the previous page to continue. ' +
+        'Without url: one per rule, with a sample of its pages (pagesTruncated); message and details are those of the page in detailsOf. ruleId with pageLimit lists every page of a rule in rulePages. ' +
+        'With url: everything stored for that page; page-not-found when the audit does not have it. ' +
+        'not-measured is not a pass, and alsoOnSomePages names rules with pages of a status their finding does not show. fix says how to repair it; detailsCut names what details leaves out. ' +
         'advisory: true marks a finding that is reported but not counted in the score. ' +
         UNTRUSTED,
       inputSchema: input({
         id: z.string(),
         ruleId: z.string().optional(),
-        url: z.string().optional().describe('Only findings seen on this page'),
+        url: z.string().optional().describe('The findings of this page; with ruleId, their details in full'),
         status: z.enum(['fail', 'warn', 'not-measured']).optional(),
         limit: z.number().int().min(1).max(200).optional().describe('Default 50'),
         cursor: z.string().optional(),
+        pageLimit: z.number().int().min(1).max(200).optional().describe('With ruleId: list its pages, at most this many (default 50)'),
+        pageOffset: z.number().int().min(0).optional().describe('With ruleId: skip this many of its pages; nextPageOffset has the next'),
       }),
     },
-    async ({ id, ruleId, url, status, limit, cursor }) =>
+    async ({ id, ruleId, url, status, limit, cursor, pageLimit, pageOffset }) =>
       guarded(() => {
-        // A finding that needs a render says how to get one here. Its stored
-        // message says "add --render", a CLI flag; the message itself stays
-        // as stored.
-        const renderHint = 'Run the audit again with render: true, or with the option the message names, to take this reading.';
         const detail = getAuditDetail(getAuditsDatabase(), id);
         if (!detail) {
           return failure({ code: 'audit-not-found', message: `No stored audit with id ${id}.`, hint: 'Call list_audits for the ids.' });
         }
-        const all = collectFindings(detail.result).filter(
-          (f) =>
-            (!ruleId || f.ruleId === ruleId) &&
-            (!status || f.status === status) &&
-            (!url || f.pages.includes(url))
-        );
-        const offset = cursor ? Number.parseInt(cursor, 10) || 0 : 0;
-        const size = limit ?? 50;
-        const page = all.slice(offset, offset + size);
-        const next = offset + size < all.length ? String(offset + size) : null;
-        return ok({
-          total: all.length,
-          truncated: next !== null,
-          ...(next !== null && { cursor: next }),
-          findings: page.map((f) => ({
-            ruleId: f.ruleId,
-            category: f.categoryId,
-            status: f.status,
-            message: f.message,
-            pageCount: f.pageCount,
-            pages: f.pages.slice(0, 20),
-            priority: Math.round(f.priority * 100) / 100,
-            advisory: f.advisory,
-            ...((f.reason === 'needs-render' || f.reason === 'not-requested') && { reason: f.reason, hint: renderHint }),
-          })),
-          note: UNTRUSTED,
+        const answer = storedFindings(getAuditsDatabase(), detail, { ruleId, url, status, limit, cursor, pageLimit, pageOffset });
+        // Without indentation: fifty findings with their details are to fit an agent's limit for one answer
+        if (answer) return { content: [{ type: 'text', text: JSON.stringify({ ...answer, note: UNTRUSTED }) }] };
+        const unfinished = detail.audit.status === 'completed' ? '' : ` It is ${detail.audit.status}, and has only the pages it got to.`;
+        return failure({
+          code: 'page-not-found',
+          message: `Audit ${id} has no page ${stripUserinfo(url!)}, so nothing is known about it.${unfinished}`,
+          hint: `Give the address as the audit has it. \`seomator pages ${id} --search <text>\` lists its pages; get_links tells whether a page links to it.`,
         });
       })
   );

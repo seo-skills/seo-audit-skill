@@ -700,10 +700,11 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Remove `onpaste` handlers that call `preventDefault()` or `return false`.
 
 #### security-trusted-types
-- **Note:** Only graded on sites that already ship a CSP.
+- **Note:** Only graded on sites that already ship a CSP. A report-only policy is judged the same, and the message says that it blocks nothing.
 - **Fix:** Add `require-trusted-types-for 'script'` to the Content-Security-Policy.
 
 #### security-referrer-policy
+- **What it checks:** The policy a browser applies: of several values in the header, the last one it knows. A meta tag holds one value.
 - **Fix:** Add `Referrer-Policy: strict-origin-when-cross-origin`
 
 #### security-leaked-secrets

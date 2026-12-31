@@ -3,7 +3,7 @@ import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
 import { noAnswer } from '../no-answer.js';
 import { brokeDown } from './probe.js';
-import { readRobotsTxt, robotsTxtUrlOf } from '../../crawler/robots.js';
+import { noRulesWords, readRobotsTxt, robotsTxtUrlOf } from '../../crawler/robots.js';
 import { counted } from '../count.js';
 import { blockedBots as blockedOf } from './blocked-bots.js';
 
@@ -91,9 +91,11 @@ export const aiBotAccessRule = defineRule({
     const robotsTxtUrl = robotsTxtUrlOf(context);
 
     let robotsContent: string | null = null;
+    let status = 0;
 
     try {
       const result = await readRobotsTxt(context);
+      status = result.statusCode;
       if (result.statusCode === 200) {
         robotsContent = result.html;
       } else if (result.statusCode === 0 || brokeDown(result.statusCode)) {
@@ -107,10 +109,11 @@ export const aiBotAccessRule = defineRule({
     if (robotsContent === null) {
       return pass(
         'geo-ai-bot-access',
-        'The site has no robots.txt, so AI bots are not blocked',
+        `${noRulesWords(status)}, so AI bots are not blocked`,
         {
           robotsTxtUrl,
           robotsTxtAccessible: false,
+          statusCode: status,
           blockedBots: [],
           totalBotsChecked: AI_BOTS.length,
         }

@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { brokeDown, looksLikeHtml, probeOnce } from './probe.js';
-import { robotsTxtUrlOf } from '../../crawler/robots.js';
+import { noRulesWords, robotsTxtUrlOf } from '../../crawler/robots.js';
 
 function licenseUrls(robots: string, pageUrl: string): string[] {
   const urls: string[] = [];
@@ -26,7 +26,7 @@ function looksLikeLicense(body: string): boolean {
  * Rule: robots.txt License target
  *
  * Absence of a License line, or of robots.txt, is fine. A line whose target does not resolve,
- * or resolves to HTML, is a broken declaration; one whose server broke down is not judged.
+ * or resolves to HTML, is a broken declaration; one whose server broke down or gave no answer is not judged.
  */
 export const rslLicenseRule = defineRule({
   id: 'geo-rsl-license',
@@ -48,7 +48,7 @@ export const rslLicenseRule = defineRule({
 
     const urls = licenseUrls(content, robotsTxtUrlOf(context));
     if (urls.length === 0) {
-      return pass('geo-rsl-license', absent ? 'The site has no robots.txt, so no License directive' : 'robots.txt has no License directive', { urls: [] });
+      return pass('geo-rsl-license', absent ? `${noRulesWords(context.robotsTxt?.status)}, so no License directive` : 'robots.txt has no License directive', { urls: [] });
     }
 
     const broken: string[] = [];
@@ -56,6 +56,7 @@ export const rslLicenseRule = defineRule({
     for (const url of urls) {
       const result = await probeOnce(context, url, {});
       if (result && brokeDown(result.status)) open.push(`${url} (HTTP ${result.status})`);
+      else if (!result && URL.canParse(url) && /^https?:/i.test(url)) open.push(`${url} (no answer)`);
       else if (!result || result.status !== 200 || looksLikeHtml(result) || !looksLikeLicense(result.body)) {
         broken.push(url);
       }

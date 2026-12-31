@@ -2,10 +2,17 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 import { noAnswer } from '../no-answer.js';
 import { turnedAwayWords, turnsAuditAway } from '../turned-away.js';
-import { isBotProtection } from '../../pages/bot-protection.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
 import { isHtmlDocument } from '../../shared/html-document.js';
 import { readRobotsTxt, robotsTxtUrlOf } from '../../crawler/robots.js';
+
+/** Why a status other than 200 says nothing about the file, or null where it is a finding of technical-robots-txt-exists */
+export async function whyNotTold(context: AuditContext, { statusCode, botProtection }: { statusCode: number; botProtection?: boolean }): Promise<string | null> {
+  if (statusCode === 0) return 'no HTTP status';
+  if (statusCode === 429) return 'HTTP 429, too many requests';
+  if (botProtection) return `HTTP ${statusCode}, bot protection stopped this audit`;
+  return (await turnsAuditAway(context, statusCode)) ? turnedAwayWords(statusCode) : null;
+}
 
 /**
  * Rule: Check that /robots.txt exists and returns 200
@@ -25,7 +32,8 @@ export const robotsTxtExistsRule = defineRule({
     const robotsTxtUrl = robotsTxtUrlOf(context);
 
     try {
-      const { statusCode, html: body } = await readRobotsTxt(context);
+      const answer = await readRobotsTxt(context);
+      const { statusCode, html: body } = answer;
 
       if (statusCode === 200 && isHtmlDocument(body)) {
         return fail(
@@ -43,15 +51,8 @@ export const robotsTxtExistsRule = defineRule({
         );
       }
 
-      if (statusCode === 0) {
-        return noAnswer('technical-robots-txt-exists', robotsTxtUrl, 'no HTTP status', { statusCode });
-      }
-
-      if (statusCode === 429) return noAnswer('technical-robots-txt-exists', robotsTxtUrl, 'HTTP 429, too many requests', { statusCode });
-      if (isBotProtection({ statusCode, headers: {}, html: body })) {
-        return noAnswer('technical-robots-txt-exists', robotsTxtUrl, `HTTP ${statusCode}, bot protection stopped this audit`, { statusCode });
-      }
-      if (await turnsAuditAway(context, statusCode)) return noAnswer('technical-robots-txt-exists', robotsTxtUrl, turnedAwayWords(statusCode), { statusCode });
+      const why = await whyNotTold(context, answer);
+      if (why !== null) return noAnswer('technical-robots-txt-exists', robotsTxtUrl, why, { statusCode });
 
       if (statusCode >= 500) {
         return fail(

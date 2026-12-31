@@ -65,7 +65,9 @@ function metaAuthorOf($: CheerioAPI): string {
 /** How the name of a group ends that keeps a site or writes for it: "The Example Team", "Bilgi İşlem Web Takımı" */
 const UNIT = /(?:^|\s)(?:team|department|webmaster|tak[ıi]m[ıi]|ekibi|birimi|mudurlugu|daire baskanl[ıi]g[ıi])$/;
 /** Lower case as Turkish and as English write it: "TAKIMI" is "takımı", "WEBMASTER" is no "webmaster" with a dot more */
-const isUnit = (name: string): boolean => ['en', 'tr'].some((language) => UNIT.test(foldAccents(name.trim().toLocaleLowerCase(language))));
+const endsAsUnit = (name: string): boolean => ['en', 'tr'].some((language) => UNIT.test(foldAccents(name.trim().toLocaleLowerCase(language))));
+/** "Ada Lovelace, Marketing Department" is a person: every part has to be a unit */
+const isUnit = (name: string): boolean => name.trim() !== '' && name.split(/,|\s[-–—|/]\s/).filter((part) => part.trim() !== '').every(endsAsUnit);
 
 /** Whether a name is the publisher's: its own, "Example Blog", or "Example – the example company" */
 function isPublisher(name: string, publisher: Set<string>): boolean {
@@ -196,6 +198,8 @@ export const authorExpertiseRule = defineRule({
     const personUrls: string[] = [];
     /** Whether the markup names a person as author */
     let personNamed = false;
+    /** Names JSON-LD gives as author without saying of what: "author": "Ada Lovelace" */
+    const plainNames: string[] = [];
     const authorElements = $(authorSelectors.join(', ')).toArray().filter((el): el is Element => el.type === 'tag' && canNameAuthor($, el) && !LABEL.test($(el).text().trim()));
 
     for (const selector of authorSelectors) {
@@ -236,8 +240,13 @@ export const authorExpertiseRule = defineRule({
             if (!obj || typeof obj !== 'object') return;
             const record = obj as Record<string, unknown>;
 
-            for (const author of [record.author].flat().map((value) => resolveNode($, value))) {
+            const authors: unknown[] = [record.author].flat();
+            plainNames.push(...authors.filter((value) => typeof value === 'string'));
+
+            for (const author of authors.map((value) => resolveNode($, value))) {
               if (!author) continue;
+
+              if (author['@type'] === undefined && typeof author.name === 'string') plainNames.push(author.name);
 
               if ([author['@type']].flat().includes('Person') && typeof author.name === 'string' && author.name.trim() !== '' && !isUnit(author.name)) personNamed = true;
 
@@ -389,6 +398,7 @@ export const authorExpertiseRule = defineRule({
       return notMeasured('eeat-author-expertise', 'The author named is the publisher itself, not a person with credentials', undefined, 'not-applicable');
     }
 
+    const namesPerson = (name: string): boolean => nameKey(name) !== '' && !/^https?:|^\/|@/i.test(name.trim()) && !LABEL.test(name.trim()) && !isUnit(name) && !isPublisher(name, publisher);
     const authorPage = hasAnyAuthor ? ownAuthorPage(context, personUrls) : null;
     if (authorPage) {
       return {
@@ -408,7 +418,7 @@ export const authorExpertiseRule = defineRule({
       };
     }
 
-    if (isUnit(metaAuthor) && !authorElements.some((el) => namesSomebody(el) && nameKey($(el).text()) !== nameKey(metaAuthor)) && !personNamed) {
+    if (isUnit(metaAuthor) && !authorElements.some((el) => namesSomebody(el) && nameKey($(el).text()) !== nameKey(metaAuthor)) && !personNamed && !plainNames.some(namesPerson)) {
       return notMeasured('eeat-author-expertise', `The author named, ${metaAuthor}, is a team or a department, not a person with credentials`, undefined, 'not-applicable');
     }
 

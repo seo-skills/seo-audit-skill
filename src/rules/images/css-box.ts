@@ -15,6 +15,7 @@
 import type { CheerioAPI } from 'cheerio';
 import { isTag, type Element } from 'domhandler';
 import { statedSlot } from '../../crawler/image-candidates.js';
+import { drawnStyles, scopeOf, type StyleScope } from '../../pages/page-styles.js';
 import { ALWAYS, both, classDeclarations, frameworkNames, frameworksOf, type Property, type When } from './class-names.js';
 
 /**
@@ -39,6 +40,8 @@ interface SizeRule {
   declarations: Declaration[];
   specificity: number;
   order: number;
+  /** The shadow root the rule is written in, which it does not reach out of */
+  scope: StyleScope;
 }
 
 /** A page's rules that set a size or a position, by what the selector's last part asks of the element */
@@ -210,22 +213,23 @@ function specificityOf(selector: string): number {
 function sizeRules($: CheerioAPI): SizeRules {
   const rules: SizeRules = new Map();
   let order = 0;
-  $('style').each((_, el) => {
+  for (const el of drawnStyles($)) {
     const media = (el.attribs['media'] ?? '').trim().toLowerCase();
     const screens = media === '' ? ALWAYS : screensOf(media);
-    if (!screens || $(el).closest('noscript, template').length > 0) return;
+    if (!screens || $(el).closest('noscript').length > 0) continue;
+    const scope = scopeOf($, el);
     readRules($(el).text(), screens, (selectors, declarations, when) => {
       order++;
       for (const { text: selector, specificity } of selectors) {
         const key = selector && selector.length <= MAX_SELECTOR && keyOf(selector);
         if (!key) continue;
-        const rule = { selector, when, declarations, specificity, order };
+        const rule = { selector, when, declarations, specificity, order, scope };
         const known = rules.get(key);
         if (known) known.push(rule);
         else rules.set(key, [rule]);
       }
     });
-  });
+  }
   return rules;
 }
 
@@ -259,8 +263,10 @@ function appliedTo($: CheerioAPI, el: Element, style = el.attribs['style']): App
   const rules = rulesOf($);
   const names = classesOf(el);
   const keys = rules.size === 0 ? [] : [el.name, '*', ...names.map((name) => `.${name}`), ...(el.attribs['id'] ? [`#${el.attribs['id']}`] : [])];
+  const around = keys.length > 0 ? scopeOf($, el) : null;
   for (const key of new Set(keys)) {
-    for (const { selector, when, declarations, specificity, order } of rules.get(key) ?? []) {
+    for (const { selector, when, declarations, specificity, order, scope } of rules.get(key) ?? []) {
+      if (scope !== around) continue;
       if (selector !== key) {
         try {
           if (!$(el).is(selector)) continue;

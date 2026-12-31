@@ -1,4 +1,5 @@
 import type { CheerioAPI } from 'cheerio';
+import { cssByScope } from '../../pages/page-styles.js';
 import type { AnyNode, Element } from 'domhandler';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { isHidden, ownDeclarations, topLevelRules } from './markup.js';
@@ -129,7 +130,7 @@ export const fontSizeRule = defineRule({
       return written ? convertToPixels(written.value, written.unit) : null;
     };
     // A <style> rule for the whole page counts too, outside @media and the like
-    const css = topLevelRules($('style').toArray().map((el) => $(el).text()).join('\n'));
+    const css = topLevelRules(cssByScope($).get(null) ?? '');
     const fromCss = (pattern: RegExp) =>
       css.filter((rule) => rule.selectors.some((selector) => pattern.test(selector))).map((rule) => rule.body);
     const base =

@@ -37,6 +37,25 @@ describe('eeat-author-expertise: who is the author', () => {
     expect((await run(byline('Ada Lovelace, The Example Team'), team)).status).toBe('warn');
   });
 
+  it.each([
+    ['a name alone', '"Ada Lovelace"'],
+    ['a name without a type', '{"name":"Ada Lovelace"}'],
+    ['a list of them', '["Ada Lovelace"]'],
+  ])('FIXED asks the person JSON-LD gives as %s', async (_, author) => {
+    const head = (value: string) => `<meta name="author" content="The Example Team"><script type="application/ld+json">{"@type":"Article","author":${value}}</script>`;
+    expect((await run('', head(author))).status).toBe('warn');
+  });
+
+  it.each(['"The Example Team"', '"Sample"', '{"@type":"Organization","name":"Example Corp"}', '"https://www.sample.org/"'])('takes no team, publisher or address in JSON-LD for a person: %s', async (author) => {
+    const head = `<meta name="author" content="The Example Team"><script type="application/ld+json">{"@type":"Article","author":${author}}</script>`;
+    expect((await run('', head)).status).toBe('not-measured');
+  });
+
+  it('FIXED asks a person named with their department', async () => {
+    expect((await run('', '<meta name="author" content="Ada Lovelace, Marketing Department">')).status).toBe('warn');
+    expect((await run('', '<meta name="author" content="Ada Lovelace - Marketing Department">')).status).toBe('warn');
+  });
+
   it('still asks a person named beside the team, or whose name only holds such a word', async () => {
     const team = '<meta name="author" content="The Example Team">';
     expect((await run('<div class="byline">By Ada Lovelace</div>', team)).status).toBe('warn');

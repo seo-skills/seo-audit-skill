@@ -41,6 +41,9 @@ const REFUSAL =
  */
 const PROTECTION_STATUSES: ReadonlySet<number> = new Set([202, 400, 403, 405, 429, 503]);
 
+/** Whether an answer with this status can be such a page, so that its body is worth reading */
+export const canBeProtection = (status: number): boolean => PROTECTION_STATUSES.has(status);
+
 /**
  * Whether bot protection answered this audit in place of the site: the
  * status is then what our crawler was given, and says nothing about what

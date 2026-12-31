@@ -43,8 +43,12 @@ const SPONSORED_LABEL =
  * Whether a link whose whole text is "sponsored" stands within a sentence, as
  * its verb: "We have <a>sponsored</a> many events". A word of the sentence is on
  * both sides, in the link's own line of text. "This post is sponsored by" says
- * that the page is paid for, and a name beside the word may be who paid.
+ * that the page is paid for, and a name beside the word may be who paid. Before
+ * a noun it is a label too: "a <a>sponsored</a> post", "contains <a>sponsored</a> links".
  */
+const BEFORE_NOUN = /(?<!\p{L})(?:is|are|was|were|be|been|being|an?|the|this|these|our|your|some|any|all|no|contains?|includes?|with|of|for)\s+$/iu;
+const PAID_FOR = /^\s+(?:by|posts?|links?|contents?|articles?|reviews?|stor(?:y|ies)|placements?|ads?|adverts?|advertisements?|listings?|messages?|sections?|features?|partnerships?|products?|results?|videos?|episodes?)(?!\p{L})/iu;
+
 function isVerbInSentence(context: AuditContext, link: { href: string; text: string }): boolean {
   if (link.text.trim() !== 'sponsored') return false;
   const { $ } = context;
@@ -61,7 +65,7 @@ function isVerbInSentence(context: AuditContext, link: { href: string; text: str
       const after = following.map((node) => $(node).text()).join('');
       // Links beside each other are no sentence: some of it is the line's own text
       if (!following.some((node) => node.type === 'text' && /\p{L}/u.test(node.data))) return false;
-      return /(?<!\p{L})(?!(?:is|are|was|were|be|been|being)\s+$)\p{L}+\s+$/iu.test(before) && /^\s+(?!by\b)\p{Ll}/u.test(after);
+      return /\p{L}\s+$/u.test(before) && !BEFORE_NOUN.test(before) && /^\s+\p{Ll}/u.test(after) && !PAID_FOR.test(after);
     })
   );
 }

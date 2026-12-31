@@ -13,13 +13,13 @@ const run = (url: string, extra?: string) => Promise.all(rules.map((rule) => rul
 
 describe('an article of a help center', () => {
   it('needs no share buttons, sources or byline', async () => {
-    for (const url of ['https://example.com/help/articles/domain', 'https://support.example.com/domain']) {
+    for (const url of ['https://example.com/help/articles/domain', 'https://example.com/support/article/domain', 'https://support.example.com/domain', 'https://help.example.com/articles/domain']) {
       for (const result of await run(url)) expect(result, `${url} ${result.ruleId}`).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
     }
   });
 
   it('is not the post of a blog', async () => {
-    for (const url of ['https://example.com/blog/help-your-team', 'https://example.com/blog/domain', 'https://example.com/help']) {
+    for (const url of ['https://example.com/blog/help-your-team', 'https://example.com/blog/domain', 'https://example.com/help', 'https://example.com/blog/support/domain', 'https://example.com/news/help/domain', 'https://example.com/blog/category/support/domain', 'https://example.com/support/news/domain', 'https://example.com/articles/help/domain', 'https://help.example.com/blog/domain', 'https://support.example.com/news/domain']) {
       expect((await run(url)).map(({ status }) => status), url).toEqual(['warn', 'warn', 'warn']);
     }
   });

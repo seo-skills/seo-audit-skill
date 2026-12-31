@@ -217,11 +217,14 @@ export function isArticlePage($: CheerioAPI, url: string): boolean {
   return isEntryOfSection(url) && !isListInSection($, url);
 }
 
+/** Folders that hold a site's posts */
+const POSTS = /^(?:blog|news|articles|posts)$/i;
+
 /** Whether an address is one under `/blog/` or `/news/` that names no list. `/docs/contribute/blog/` documents a blog */
 function isEntryOfSection(url: string): boolean {
   try {
     const segments = segmentsOf(url);
-    const section = segments.findIndex((segment) => /^(?:blog|news|articles|posts)$/i.test(segment));
+    const section = segments.findIndex((segment) => POSTS.test(segment));
     if (section === -1 || segments.slice(0, section).some((segment) => DOCUMENTATION.test(segment))) return false;
     const rest = segments.slice(section + 1);
     return rest.length > 0 && !LISTING_IN_SECTION.test(rest[0]) && !rest.some((segment) => LISTING_SEGMENT.test(segment));
@@ -374,12 +377,17 @@ const HELP_SECTION = /^(?:help|support|help-?cent(?:er|re)|knowledge-?base|yardi
 /**
  * Whether an address is one of a help center: `support.example.com/x`,
  * `/help/articles/x`. The last part names the page itself: `/help` may be anything.
+ * A post is none, in a blog's folder on support or in the news of a help center.
  */
 export function isHelpUrl(url: string): boolean {
   try {
     const { hostname } = new URL(url);
-    if (registrableDomain(hostname) !== hostname && HELP_SECTION.test(hostname.split('.')[0])) return true;
-    return segmentsOf(url).slice(0, -1).some((segment) => HELP_SECTION.test(segment));
+    const onHelpHost = registrableDomain(hostname) !== hostname && HELP_SECTION.test(hostname.split('.')[0]);
+    const folders = segmentsOf(url).slice(0, -1);
+    const help = onHelpHost ? -1 : folders.findIndex((folder) => HELP_SECTION.test(folder));
+    if (!onHelpHost && help === -1) return false;
+    // The articles of a help center are what it is made of
+    return !folders.some((folder, i) => POSTS.test(folder) && !(i > help && /^articles$/i.test(folder)));
   } catch {
     return false;
   }

@@ -149,6 +149,11 @@ export interface RuleIssueChange {
   categoryId: string;
   /** Reported, never scored */
   advisory: boolean;
+  /**
+   * What became of the issue, in words: see {@link issueSummary}. Before the two
+   * totals, whose difference reads as a number of fixes and is not one.
+   */
+  summary?: string;
   /** Pages affected in each crawl */
   before: number;
   after: number;
@@ -254,13 +259,42 @@ export const addressesDiffer = ({ addresses }: Pick<PageIssueChange, 'addresses'
 export const addedCount = ({ added, addedUnnamed = 0 }: AddressChange): number => added.length + addedUnnamed;
 export const goneCount = ({ gone, goneUnnamed = 0 }: AddressChange): number => gone.length + goneUnnamed;
 
-const pagesOf = (n: number): string => `${n.toLocaleString('en-US')} ${n === 1 ? 'page' : 'pages'}`;
+const count = (n: number): string => n.toLocaleString('en-US');
+const pagesOf = (n: number): string => `${count(n)} ${n === 1 ? 'page' : 'pages'}`;
 
 /** What a rule's issue did on pages whose HTML is the same: "resolved on 8 pages"; null when it did nothing there */
 export function sameHtmlWords({ sameHtml }: Pick<RuleIssueChange, 'sameHtml'>): string | null {
   if (!sameHtml) return null;
   const parts = ([['resolved', sameHtml.resolved], ['appeared', sameHtml.appeared], ['changed severity', sameHtml.severity]] as const).filter(([, pages]) => pages > 0);
   return parts.length > 0 ? parts.map(([word, pages]) => `${word} on ${pagesOf(pages)}`).join(', ') : null;
+}
+
+/**
+ * Every part of a rule's change by its name, in one line: "79 resolved, 0
+ * appeared, 7 not measured now, 27 still there. Pages with the issue: 113 before,
+ * 27 after." Resolved and appeared are always there, a 0 too, and the parts add up
+ * to the two totals.
+ */
+export function issueSummary(rule: RuleIssueChange): string {
+  const same = (pages: number | undefined, meaning: string) => (pages ? ` (${count(pages)} with the same HTML: ${meaning})` : '');
+  const parts = [
+    `${count(rule.resolved)} resolved${same(rule.sameHtml?.resolved, 'measured differently, not fixed')}`,
+    `${count(rule.appeared)} appeared${same(rule.sameHtml?.appeared, 'measured differently, not new')}`,
+    ...(
+      [
+        [rule.notMeasuredNow, 'not measured now'],
+        [rule.newlyMeasured, 'not measured before'],
+        [rule.onNewPages, 'on new pages'],
+        [rule.onBrokenPages, 'on addresses that now redirect or answer an error'],
+        [rule.onGonePages, 'gone with a page that now redirects or answers an error'],
+        [rule.onErrorPages, 'read from an error or a redirect before'],
+        [rule.onUnseenPages, 'on pages not crawled this time'],
+        [rule.stayed, 'still there'],
+      ] as const
+    ).flatMap(([pages, words]) => (pages > 0 ? [`${count(pages)} ${words}`] : [])),
+  ];
+  const unknown = rule.sameHtml?.unknown ? ` Not known on ${pagesOf(rule.sameHtml.unknown)} whether the HTML is the same.` : '';
+  return `${parts.join(', ')}. Pages with the issue: ${count(rule.before)} before, ${count(rule.after)} after.${unknown}`;
 }
 
 /**

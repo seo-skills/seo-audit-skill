@@ -4,7 +4,7 @@
  */
 import chalk from 'chalk';
 import { createTable } from './table.js';
-import { CHANGE_KINDS, ISSUE_CHANGES, SITE_FINDING_FATES, OTHER_ADDRESSES, addressesDiffer, answerNow, issueCarried, issueChangeLabel, issueMoved, ownIssues, sameHtmlWords, type AddressChange, type ChangeKind, type FactChange, type PageChange, type PageComparison, type RuleIssueChange, type SiteFindingSide } from '../storage/audits-db/crawl-diff-model.js';
+import { CHANGE_KINDS, ISSUE_CHANGES, SITE_FINDING_FATES, OTHER_ADDRESSES, addressesDiffer, answerNow, issueCarried, issueChangeLabel, issueMoved, ownIssues, issueSummary, sameHtmlWords, type AddressChange, type ChangeKind, type FactChange, type PageChange, type PageComparison, type RuleIssueChange, type SiteFindingSide } from '../storage/audits-db/crawl-diff-model.js';
 import { sameWords } from '../rules/count.js';
 import type { CrawlChanges, StoredComparison } from '../dashboard/contract.js';
 
@@ -103,6 +103,12 @@ function measuredOf(rule: RuleIssueChange): string {
   return chalk.dim(`, of ${plural(all, 'page')} in all${unknown > 0 ? ` (not known on ${count(unknown)})` : ''}`);
 }
 
+/** The parts of a cell that are not 0, each with its name */
+function named(...parts: Array<[pages: number | undefined, name: string]>): string {
+  const shown = parts.flatMap(([pages, name]) => (pages ? [`${count(pages)} ${name}`] : []));
+  return shown.length > 0 ? shown.join('\n') : chalk.dim('–');
+}
+
 function printIssueTable(changes: CrawlChanges): void {
   // A single page says all of this in the lists above
   if (changes.pages.before <= 1 && changes.pages.after <= 1) return;
@@ -113,24 +119,28 @@ function printIssueTable(changes: CrawlChanges): void {
   if (moved.length + carried === 0) return;
   console.log(chalk.bold(`  Issues, page by page (${moved.length})`));
   const table = createTable({
-    head: ['Rule', 'Pages', 'Appeared', 'New/redirects/errors*', 'Resolved', 'Gone/not crawled*', 'Unmeasured'],
-    colAligns: ['left', 'right', 'right', 'right', 'right', 'right', 'right'],
+    head: ['Rule', 'Resolved', 'Appeared', 'Same HTML*', 'Unmeasured', 'New/redirects/errors*', 'Gone/not crawled*', 'Before, after*'],
+    colAligns: ['left', 'right', 'right', 'right', 'right', 'right', 'right', 'right'],
     style: { head: ['dim'] },
   });
   for (const rule of moved.slice(0, LISTED_ISSUES)) {
     table.push([
       `${rule.ruleId}${rule.advisory ? chalk.dim(' (advisory)') : ''}`,
-      `${count(rule.before)} → ${count(rule.after)}`,
+      // Green is for a fix: not when every page of it has the same HTML
+      cell(rule.resolved, rule.resolved > (rule.sameHtml?.resolved ?? 0) ? chalk.green : undefined),
       cell(rule.appeared, chalk.red),
+      named([rule.sameHtml?.resolved, 'resolved'], [rule.sameHtml?.appeared, 'appeared'], [rule.sameHtml?.severity, 'severity'], [rule.sameHtml?.unknown, 'not known']),
+      named([rule.notMeasuredNow, 'now'], [rule.newlyMeasured, 'before']),
       cell(rule.onNewPages + rule.onBrokenPages, chalk.red),
-      cell(rule.resolved, chalk.green),
       cell(rule.onGonePages + rule.onErrorPages + rule.onUnseenPages),
-      cell(rule.notMeasuredNow + rule.newlyMeasured),
+      chalk.dim(`${count(rule.before)}, ${count(rule.after)}`),
     ]);
   }
   if (moved.length > 0) console.log(table.toString());
   if (moved.length > LISTED_ISSUES) console.log(chalk.dim(`  …and ${moved.length - LISTED_ISSUES} more: --json lists them all`));
   if (carried > 0) console.log(chalk.dim(`  ${moved.length > 0 ? '…and ' : ''}${plural(carried, 'rule')} moved only because pages with the issue are new, gone, not crawled this time, or were an error or a redirect before`));
+  console.log(chalk.dim('  * Same HTML: of the pages resolved and appeared, those whose HTML is the same in both audits. They were measured differently, and neither fixed nor broken. Not known: the HTML is not stored in both, or was not compared.'));
+  console.log(chalk.dim('  * Before, after: all pages with the issue in each audit. The difference is no number of fixes: pages not measured, gone or not crawled are in it.'));
   console.log(chalk.dim('  * New/redirects/errors: a new URL, or a page whose address now redirects or answers an error. Gone/not crawled: not fixes, and neither is an issue read from an error page that works now.'));
   console.log();
 }
@@ -226,9 +236,7 @@ export interface RulePages extends Listed {
 }
 
 function ruleLine(issue: RuleIssueChange | null): string {
-  if (!issue) return 'no page has this issue in either audit';
-  const { before, after, appeared, resolved, stayed } = issue;
-  return `${plural(before, 'page')} → ${plural(after, 'page')}: ${count(appeared)} appeared, ${count(resolved)} resolved, ${count(stayed)} still there`;
+  return issue ? issueSummary(issue) : 'no page has this issue in either audit';
 }
 
 function printListed(listed: Listed, asked: readonly string[]): void {

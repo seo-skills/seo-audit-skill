@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { formatDate, safeHref } from '../../lib/format.js';
 import { splitFix } from '../../lib/fixes.js';
+import { fixForKind } from '../../../src/reporters/fix-kinds.js';
 import { htmlGone } from '../../lib/page-html.js';
 import type { PageRead } from '../../lib/usePageRead.js';
 import { StatusShape, type StatusKind } from '../Status.js';
@@ -77,7 +78,7 @@ export function Overview({
             <table className="tbl text-[13px]">
               <tbody>
                 {first.map((issue) => {
-                  const fix = ruleMetadata[issue.ruleId]?.fix;
+                  const fix = fixForKind(issue) ?? ruleMetadata[issue.ruleId]?.fix;
                   return (
                     <tr key={issue.ruleId}>
                       <td className="panel-first w-[34px] pr-0! align-top">

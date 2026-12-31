@@ -12,6 +12,7 @@ import type { AuditResult } from '../../src/types.js';
 import type { RuleMetadata, RuleSummary } from '../../src/dashboard/contract.js';
 import { formatRuleIdAsName } from './format.js';
 import { splitFix } from '../../src/reporters/fix-brief.js';
+import { fixForKind } from '../../src/reporters/fix-kinds.js';
 import { categories } from '../../src/categories/index.js';
 import { overridePriorityFactor } from '../../src/rules/overrides.js';
 
@@ -93,7 +94,7 @@ export function matchesFind(find: string, ...texts: Array<string | null | undefi
 /** One failing or warning check as something to fix; null for a check in any other state */
 export function fixOf(categoryId: string, rule: RuleSummary, meta: RuleMetadata | undefined): Fix | null {
   if (rule.status !== 'fail' && rule.status !== 'warn') return null;
-  const { headline, rest } = splitFix(meta?.fix || meta?.name || formatRuleIdAsName(rule.ruleId));
+  const { headline, rest } = splitFix(fixForKind(rule) || meta?.fix || meta?.name || formatRuleIdAsName(rule.ruleId));
   return {
     ruleId: rule.ruleId,
     categoryId,

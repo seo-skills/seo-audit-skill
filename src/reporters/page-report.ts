@@ -82,7 +82,7 @@ export function pageReport({ audit }: AuditDetail, { found, findings, hidden, no
         status: finding.status,
         advisory: finding.advisory,
         message: finding.message,
-        ...(finding.status !== 'not-measured' && { fix: imageAdvice(finding) ?? getFixSuggestion(finding.ruleId) }),
+        ...(finding.status !== 'not-measured' && { fix: imageAdvice(finding) ?? getFixSuggestion(finding.ruleId, finding) }),
         ...(finding.reason && { reason: finding.reason }),
         ...(action && { action }),
         pageCount: finding.pageCount,
@@ -219,7 +219,7 @@ export function renderPageTerminal(report: PageReport, { findings }: PageFinding
       lines.push(`  ${mark[status]} ${finding.ruleId}: ${plain(finding.message)}${finding.advisory ? chalk.dim(' [advisory: not scored]') : ''}`);
       const names = imageNames(finding, true);
       lines.push(...names.map((name) => `      ${plain(name)}`));
-      const todo = status === 'not-measured' ? actionFor(finding) : `Fix: ${imageAdvice(finding) ?? getFixSuggestion(finding.ruleId)}`;
+      const todo = status === 'not-measured' ? actionFor(finding) : `Fix: ${imageAdvice(finding) ?? getFixSuggestion(finding.ruleId, finding)}`;
       if (todo) lines.push(chalk.dim(`      ${plain(todo)}`));
     }
   }

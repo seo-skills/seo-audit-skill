@@ -59,7 +59,7 @@ function shortLists({ ruleId, details = {} }: Finding, about: string | undefined
 }
 
 /** One finding as it is sent; `whole` leaves its details as they are stored */
-function row(f: Finding, about: string | undefined, rule: RuleSummary | undefined, whole: boolean) {
+function row(f: Finding, about: string | undefined, rule: RuleSummary | undefined, whole: boolean, onePage: boolean) {
   const unmeasured = f.status === 'not-measured';
   const { details, cut } = shortened(f.details, about, whole);
   const failed = rule?.failedPages ?? 0;
@@ -81,7 +81,7 @@ function row(f: Finding, about: string | undefined, rule: RuleSummary | undefine
     ...(notMeasured > 0 && { notMeasuredPages: notMeasured }),
     ...(pages.length < all && { pagesTruncated: true }),
     // Advice on a problem nobody measured would read as one that was found
-    ...(!unmeasured && { fix: imageAdvice(f) ?? getFixSuggestion(f.ruleId) }),
+    ...(!unmeasured && { fix: imageAdvice(f) ?? getFixSuggestion(f.ruleId, { ...f, ...(!onePage && { failedPages: failed, warnedPages: warned }) }) }),
     ...(about !== undefined && { detailsOf: about }),
     ...(details && { details }),
     ...(cut && { detailsCut: cut }),
@@ -206,7 +206,7 @@ export function storedFindings(db: AuditsDatabase, detail: AuditDetail, query: F
   withinList('cursor', offset, findings.length);
   const size = query.limit ?? 50;
   const next = offset + size < findings.length ? String(offset + size) : null;
-  const rows = findings.slice(offset, offset + size).map((f) => row(f, about(f), rules.get(f.ruleId), query.ruleId !== undefined));
+  const rows = findings.slice(offset, offset + size).map((f) => row(f, about(f), rules.get(f.ruleId), query.ruleId !== undefined, query.url !== undefined));
   return {
     total: findings.length,
     truncated: next !== null,

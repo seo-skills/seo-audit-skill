@@ -60,5 +60,5 @@ export function imageAdvice(result: Pick<RuleResult, 'ruleId' | 'details' | 'sta
   if (!result.ruleId.startsWith('images-')) return null;
   const own = result.details?.['suggestion'] ?? result.details?.['recommendation'];
   if (typeof own === 'string' && own) return own;
-  return isNotMeasured(result) ? null : getFixSuggestion(result.ruleId);
+  return isNotMeasured(result) ? null : getFixSuggestion(result.ruleId, result);
 }

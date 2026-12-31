@@ -820,7 +820,7 @@ id.
 | `GET` | `/api/audits/:id/html/lines` | `url` (required); `view`; `document`; `rich`: `1`, for whole lines with block kinds and links; `search`; `from`; `count` (1 to 5000, default 1000) | `200` `{ auditId, url, kind, hash, rawBytes, storedBytes, view, total, from, lines }`, or `{ unavailable }` with the reason |
 | `GET` | `/api/audits/:id/html/diff` | `url` (required); `against`: an audit id; `view`: `text` (default) or `html`; `raw`: `1`; `rich`: `1`; `whole`: `1`, for every row of the page, unfolded and uncut; `document`; `context` (0 to 100000, default 3); `maxRows` (0 to 1000000, default 5000; 0 for all); `from` and `rows`: only that slice of rows (`rows` 1 to 5000, default 500), to unfold a gap | `200` [page diff](#page-diff) |
 | `GET` | `/api/audits/:id/compare/changes` | `against` (optional), `urls`: sitemap URLs listed (0 to 50000, default 100) | `200` [changes](#changes) |
-| `GET` | `/api/audits/:id/compare/pages` | `against`, `kind` (comma-separated), `not` (kinds to leave out, comma-separated), `last` (kinds to list after all others, comma-separated), `rule`, `issue`, `search`, `unchanged` (`1` for every page), `limit` (1 to 200, default 100), `offset` | `200` `{ total, pages }`, see [Changes](#changes) |
+| `GET` | `/api/audits/:id/compare/pages` | `against`, `kind` (comma-separated), `not` (kinds to leave out, comma-separated), `last` (kinds to list after all others, comma-separated), `rule` (one or more, comma-separated), `issue`, `html` (`same` for [pages whose HTML is the same](#pages-whose-html-is-the-same)), `search`, `unchanged` (`1` for every page), `limit` (1 to 200, default 100), `offset` | `200` `{ total, pages }`, see [Changes](#changes) |
 | `GET` | `/api/audits/:id/compare/csv` | `rows`: `issues` (default) or `pages`; `against`; `delimiter`: `comma` (default), `semicolon` or `tab`; with `rows=pages`, the filters of `compare/pages` | `200` file download, every row |
 | `GET` | `/api/audits/:id/compare/page` | `url` (required), `against` | `200` one page in full |
 | `GET` | `/api/domains` | | `200` [domain summaries](#domain-summary) |
@@ -1087,6 +1087,9 @@ when the newer of the two has an earlier audit that it does compare with. `other
 says that two audits of one page asked for it by two addresses, which differ in the
 scheme, `www.`, the last slash or the fragment, or of which one redirects to the other:
 they are compared as one page. In a crawl every address is a page of its own.
+`measurement-changed` says that values or issues differ on pages whose HTML does not:
+the page did not change; the measurement did, with SEOmator's version or its settings.
+It leaves `comparable` and the exit codes as they are.
 
 ### Changes
 
@@ -1113,6 +1116,27 @@ on one that is still there and names other broken addresses). A `kind` is one of
 `issue`, with `rule`, is one of `appeared`, `new-page`, `broken-page`,
 `resolved`, `gone`, `was-error`, `not-seen`, `not-measured-now`, `measured-now`, `worse`,
 `lighter`, `stayed`.
+
+#### Pages whose HTML is the same
+
+`sameHtml` marks what differs though the HTML of the page does not. "The same" is what
+`seomator diff --html` calls the same: apart from the tokens and build ids that change on every
+request. Status, content type and indexability must be the same too.
+
+- `compare/changes` has `sameHtml: { pages, values, unknown }`: the pages with such a
+  difference, the values that differ (`[{ name, label, pages }]`), and the pages where it is
+  not known. An issue has `sameHtml: { appeared, resolved, severity, unknown }`, each a part of
+  the count beside it. A `resolved` page counted there was not fixed.
+- `compare/pages` has `sameHtml: true` on the page and on each fact, metric and issue it is true of.
+  `html=same` lists only those pages.
+- `compare/page` has `html`: `same`, `changed`, or absent when it is not known.
+
+It is not known when the HTML of one of the audits is not stored, or when one of them rendered
+the page and the other did not. A comparison also stops reading at 120 MB of
+HTML; pages past that are not known, and `compare/page` still answers for one of them.
+Only rules that read nothing but the page's HTML have the field. A rule that reads a header,
+the response time, a link's answer, robots.txt, the date or the rest of the site can change
+with the HTML the same.
 
 ### Page list
 

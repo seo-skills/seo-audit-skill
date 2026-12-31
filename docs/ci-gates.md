@@ -398,8 +398,12 @@ reverse: a crawl that suddenly reads far fewer pages than the last may be a
 site that broke, so it is compared with the last.
 
 When every earlier crawl read that little, the last one is used, and the gates
-read only the pages both crawls have. They leave out the score and the checks
-that need the whole crawl, such as duplicate titles. With no page in both, the exit is 2.
+read only the pages both crawls have. They leave out the score and the checks that
+judge a page by the rest of the crawl, such as duplicate titles, orphan pages and
+click depth. The output lists the checks left out. A broken link or image on
+a page of both does fail the gate, since its answer does not depend on how much was read.
+Where the earlier crawl met an address and got no answer, the output says "not checked
+before", and the gate passes. With no page in both, the exit is 2.
 
 ## Check the config before the audit
 

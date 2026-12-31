@@ -10,6 +10,7 @@ import { getReads } from '../lib/api-client.js';
 import { useAsync } from '../lib/hooks.js';
 import { folderKey } from '../lib/folder-tree.js';
 import { pagesHref } from '../lib/page-links.js';
+import { readableUrl } from '../lib/url-display.js';
 import { foldersHref } from '../lib/site-view-links.js';
 import { PAGES, type BarPart, type ChartTone } from './charts/index.js';
 import { BarsOrList } from './BarsOrList.js';
@@ -25,7 +26,7 @@ export function whereParts({ folders }: Pick<AuditFoldersDto, 'folders'>, auditI
   const rows = within.length > 0 ? within : folders;
   const parts = rows.map((row): BarPart => ({
     id: folderKey(row),
-    label: within.length > 0 ? row.path : row.host,
+    label: readableUrl(within.length > 0 ? row.path : row.host),
     value: row.affectedPages,
     tone,
     to: pagesHref(auditId, `folder=${folderKey(row)}`, issue),

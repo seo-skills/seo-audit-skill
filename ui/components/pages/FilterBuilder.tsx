@@ -15,6 +15,7 @@ import {
 } from '../../../src/storage/audits-db/page-explorer-model.js';
 import type { PagesOverviewDto } from '../../../electron/shared/ipc-types.js';
 import { Popover } from '../Popover.js';
+import { issueNameOf } from '../../lib/fixes.js';
 
 const isStatus = (name: string) => name === 'status' || name === 'final_status';
 const RULE_NAMES = Object.keys(RULE_FILTERS) as Array<keyof typeof RULE_FILTERS>;
@@ -120,8 +121,8 @@ export function FilterForm({ rules, fields, hosts = [], onAdd }: FilterFormProps
             {rules
               .filter((rule) => ruleCount(rule) > 0)
               .map((rule) => (
-                <option key={rule.ruleId} value={rule.ruleId}>
-                  {rule.ruleName} ({ruleCount(rule).toLocaleString('en-US')})
+                <option key={rule.ruleId} value={rule.ruleId} title={rule.ruleName}>
+                  {issueNameOf(rule)} ({ruleCount(rule).toLocaleString('en-US')})
                 </option>
               ))}
           </select>

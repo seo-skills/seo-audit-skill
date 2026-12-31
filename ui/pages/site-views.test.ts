@@ -132,7 +132,7 @@ describe('the folder tree', () => {
     expect(worthPlacing(wide).map(({ ruleId }) => ruleId)).toEqual([RULE]);
     expect(draw(createElement(Counted, { auditId: id, checks: wide, check: null, category: null, onPick: nothing }))).toContain('nearly every folder has an issue');
     const picked = draw(createElement(Counted, { auditId: id, checks: wide, check: RULE, category: null, onPick: nothing }));
-    expect(text(picked)).toContain('has an issue on 40 of the 100 pages it measured');
+    expect(text(picked)).toContain(': an issue on 40 of the 100 pages it measured');
     expect(picked).toContain(`href="${historyHref(id, RULE)}"`);
   });
 });
@@ -317,7 +317,7 @@ describe('duplicate groups', () => {
 
   it('says a state in words, and where a canonical points', () => {
     const words = text(page(answer));
-    expect(words).toContain('3 groups , open ones first'.replace(' ,', ','));
+    expect(words).toContain('3 groups, 2 of them open, open ones first'.replace(' ,', ','));
     expect(words).toContain('Settled by a canonical');
     expect(words).toContain(`→ ${SHOP}/main`);
     expect(words).toContain('all can be indexed');

@@ -70,7 +70,7 @@ describe('the bar over the pages', () => {
       await open(list(more));
       await parts();
       await click($(`.list-bar [data-part="${name}"] a`)!);
-      await until(() => here().has('f') && text('#screen')!.includes(`${value} ${value === 1 ? 'page' : 'pages'} of ${PAGES.length}`));
+      await until(() => here().has('f') && text('#screen')!.includes(`${value} of ${PAGES.length} pages`));
       expect([name, rows()]).toEqual([name, value]);
       // The bar is of the whole audit still, and drawn by the same
       expect([key().length, here().get('bar') ?? '']).toEqual([found.length, more.split('=')[1] ?? '']);

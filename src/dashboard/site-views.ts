@@ -11,12 +11,13 @@ import type { HydratedAudit } from '../storage/types.js';
 import { CSV_BOM, csvRecord, type CsvDelimiter, type CsvDelimiterName } from '../shared/csv.js';
 import { duplicateGroups, type DuplicateAnswer } from '../storage/audits-db/duplicate-groups.js';
 import { folderTree, type FolderAnswer } from '../storage/audits-db/folders.js';
-import { hasPageRows } from '../storage/audits-db/page-explorer.js';
+import { hasPageRows, urlCounts, type UrlCounts } from '../storage/audits-db/page-explorer.js';
 import { chooseBaseline } from '../storage/audits-db/audit-kinds.js';
 import { checkedUrls, historyAudits, isCrawl, pageOverlap, ruleHistory } from '../storage/audits-db/rule-history.js';
 import { scoringVersionOf } from '../storage/audits-db/scoring-model.js';
 import { DUPLICATE_STATES, type DuplicateQuery, type FolderQuery, type FolderRow, type RuleHistoryQuery, type RuleHistoryRow } from '../storage/audits-db/site-views-model.js';
 import { comparabilityOf, type Comparability } from './comparison.js';
+import { issueNames, withFolderIssueNames, withIssueNames } from './issue-names.js';
 import { inlinksNotice } from './pages.js';
 import { endedWithoutPages } from './queries.js';
 
@@ -35,6 +36,8 @@ export const sentences = (...parts: Array<string | null>): string | null => part
 export interface AuditFoldersDto extends FolderAnswer {
   auditId: string;
   notice: string | null;
+  /** The URLs of the audit, as pages and files: a folder's `pages` counts both. Null without a list of pages. */
+  urls: UrlCounts | null;
 }
 
 /**
@@ -45,7 +48,14 @@ export interface AuditFoldersDto extends FolderAnswer {
 export function listAuditFolders(db: AuditsDatabase, auditId: string, query: FolderQuery = {}): AuditFoldersDto | null {
   const audit = db.getAudit(auditId);
   if (!audit) return null;
-  const answer = folderTree(db.getDb(), audit.id, query);
+  const tree = folderTree(db.getDb(), audit.id, query);
+  const name = issueNames(db, audit.id);
+  const answer = {
+    ...tree,
+    parent: tree.parent && withFolderIssueNames(tree.parent, name),
+    folders: tree.folders.map((folder) => withFolderIssueNames(folder, name)),
+    urls: urlCounts(db.getDb(), audit.id),
+  };
   const without = endedWithoutPages(audit);
   if (without) return { auditId, notice: `${without}, so there are no folders to list.`, ...answer };
   return {
@@ -143,7 +153,8 @@ export function getRuleHistory(db: AuditsDatabase, auditId: string, query: RuleH
   if (!asked) return null;
   const raw = db.getDb();
   const { ids, leftOut } = historyAudits(raw, asked.id, query);
-  const rules = ruleHistory(raw, ids, query);
+  // The audit on the screen first; a check it does not have is called by what the ones before found
+  const rules = withIssueNames(ruleHistory(raw, ids, query), issueNames(db, ...[...ids].reverse()));
 
   /** The completed ones so far, the last first */
   const earlier: Array<{ audit: HydratedAudit; urls: Set<string> }> = [];
@@ -183,7 +194,7 @@ export function getSiteRuleHistory(db: AuditsDatabase, domain: string, query: Ru
 /**
  * One record per check and audit, the newest audit of a check first. A number
  * an audit does not have stays empty: 0 would say that nothing was wrong.
- * `search` is text in a check's name or id, as the screen narrows by it.
+ * `search` is text in a check's name, its id or the name of its issue, as the screen narrows by it.
  */
 export function ruleHistoryCsv({ audits, rules }: RuleHistoryDto, delimiter: CsvDelimiter = ',', search = ''): string {
   const head = ['Check', 'Rule ID', 'Category', 'Advisory', 'Audit', 'Started', 'Status', 'Pages in the audit', 'Pages checked', 'Pages with an issue', 'Fail', 'Warn', 'Share', 'Held against', 'Difference', 'Comparable', 'Engine'];
@@ -193,7 +204,7 @@ export function ruleHistoryCsv({ audits, rules }: RuleHistoryDto, delimiter: Csv
     CSV_BOM +
     csvRecord(head, delimiter) +
     rules
-      .filter((rule) => !find || rule.ruleName.toLowerCase().includes(find) || rule.ruleId.includes(find))
+      .filter((rule) => !find || [rule.issueName, rule.ruleName, rule.ruleId].some((text) => text?.toLowerCase().includes(find)))
       .flatMap((rule) => {
         const affected = (index: number): number | null => {
           const [fail, warn] = [rule.fail[index] ?? null, rule.warn[index] ?? null];

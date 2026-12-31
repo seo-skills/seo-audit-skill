@@ -21,6 +21,7 @@ import { ExportRows } from './ExportRows.js';
 import { PAGES_OF } from './PagesBar.js';
 import { Addresses, FactValue, count, metricValue, pagePlace } from './words.js';
 import { usePanel, usePanelList } from '../page-panel/usePanel.js';
+import { issueNameOf } from '../../lib/fixes.js';
 
 const PER_PAGE = 50;
 
@@ -110,7 +111,8 @@ export function ChangedPages({ changes, pageLimits }: { changes: CrawlChanges; /
     },
   });
   const rows = listed.data?.pages ?? [];
-  const ruleName = changes.issues.find((issue) => issue.ruleId === rule)?.ruleName ?? rule;
+  const chosen = changes.issues.find((issue) => issue.ruleId === rule);
+  const ruleName = chosen ? issueNameOf(chosen) : rule;
   const toggle = (kind: ChangeKind) =>
     // A kind is asked for among all the pages, not within a part of them
     set({ urls: part ? null : urls, kind: (kinds.includes(kind) ? kinds.filter((k) => k !== kind) : [...kinds, kind]).join(',') });

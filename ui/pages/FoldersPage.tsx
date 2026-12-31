@@ -13,11 +13,12 @@ import { Link, useParams } from 'react-router-dom';
 import { getReads } from '../lib/api-client.js';
 import { readableUrl } from '../lib/url-display.js';
 import { useAsync } from '../lib/hooks.js';
+import { rowUnit, urlsWords, type UrlCounts } from '../lib/url-counts.js';
 import { useAddress } from '../lib/useAddress.js';
 import { useEntryState } from '../lib/useEntryState.js';
 import { pagesHref } from '../lib/page-links.js';
 import { historyHref } from '../lib/site-view-links.js';
-import { CATEGORY_NAMES } from '../lib/fixes.js';
+import { CATEGORY_NAMES, issueNameOf } from '../lib/fixes.js';
 import { FOLDERS_PER_LIST, folderAddress, folderKey, failsPerPage, foldersToRead, nextFolderSort, percent, treeRows, type Below, type FolderColumn, type TreeRow } from '../lib/folder-tree.js';
 import type { AuditFoldersDto, FolderQuery, FolderRow } from '../../electron/shared/ipc-types.js';
 import { AuditScreen, Notice, ReadProblem, useAuditHead, type AuditCheck } from '../components/site-views/AuditScreen.js';
@@ -78,6 +79,7 @@ export function FoldersPage() {
       </div>
 
       <Counted auditId={id} checks={checks} check={check} category={category} onPick={(ruleId) => set({ check: ruleId, category: null, sort: null })} />
+      {answer?.urls && answer.urls.files > 0 && <Notice>These folders have {urlsWords(answer.urls)}. A file is in no check, so in no issue either.</Notice>}
       {answer?.notice && <Notice>{answer.notice}</Notice>}
 
       {read.error ? (
@@ -107,6 +109,7 @@ export function FoldersPage() {
             sort={sort}
             one={check !== null}
             issue={check ? [check] : category ? withIssue(checks).filter((one) => one.categoryId === category).map(({ ruleId }) => ruleId) : []}
+            urls={answer.urls}
             busy={read.loading}
             onSort={(column) => set({ sort: nextFolderSort(column, sort) })}
             onToggle={(row) => setToggled((old) => ({ ...old, [folderKey(row)]: !isOpen(row) }))}
@@ -169,7 +172,7 @@ export function Counted({ auditId, checks, check, category, onPick }: { auditId:
     return (
       <p className="mb-4 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[13px] text-[var(--color-text-secondary)]">
         <span>
-          {picked.ruleName} has an issue on {count(pages)} of the {count(picked.checked)} {picked.checked === 1 ? 'page' : 'pages'} it measured{picked.advisory && '. It is advisory, and moves no score'}.
+          <span title={picked.ruleName}>{issueNameOf(picked)}</span>: an issue on {count(pages)} of the {count(picked.checked)} {picked.checked === 1 ? 'page' : 'pages'} it measured{picked.advisory && '. It is advisory, and moves no score'}.
         </span>
         {pages > 0 && (
           <Link to={pagesHref(auditId, `issue=${picked.ruleId}`)} className="inline-block min-h-6 leading-6 underline underline-offset-[3px]">
@@ -190,8 +193,8 @@ export function Counted({ auditId, checks, check, category, onPick }: { auditId:
           {category ? `Every check of ${CATEGORY_NAMES[category] ?? category} is counted.` : 'Every check is counted, so nearly every folder has an issue.'} See where one is:
         </span>
         {suggested.map((one) => (
-          <button key={one.ruleId} type="button" className="btn" title={`On ${count(one.fail + one.warn)} of ${count(one.checked)} pages`} onClick={() => onPick(one.ruleId)}>
-            {one.ruleName}
+          <button key={one.ruleId} type="button" className="btn" title={`${one.ruleName}: on ${count(one.fail + one.warn)} of ${count(one.checked)} pages`} onClick={() => onPick(one.ruleId)}>
+            {issueNameOf(one)}
             <span className="figure opacity-70">{count(one.fail + one.warn)}</span>
           </button>
         ))}
@@ -211,6 +214,7 @@ export function FolderTable({
   sort,
   one,
   issue,
+  urls,
   busy = false,
   onSort,
   onToggle,
@@ -224,6 +228,8 @@ export function FolderTable({
   one: boolean;
   /** The checks counted, for the way to a folder's pages; none is every check */
   issue: readonly string[];
+  /** What the crawl asked for: the first column counts files too */
+  urls?: UrlCounts | null;
   busy?: boolean;
   onSort: (column: FolderColumn) => void;
   onToggle: (row: FolderRow) => void;
@@ -242,7 +248,7 @@ export function FolderTable({
         <thead>
           <tr>
             {head('name', 'Folder')}
-            {head('pages', 'Pages')}
+            {head('pages', rowUnit(urls)[1] === 'URLs' ? 'URLs' : 'Pages', urls && urls.files > 0 ? urlsWords(urls) : undefined)}
             {head('affected', 'With an issue', 'Pages with a fail or a warning, an advisory one too')}
             {head('share', 'Share', 'Of the pages that were checked')}
             {head('scored_fails', <><Shape status="fail" />Fails</>, one ? undefined : EACH)}
@@ -348,7 +354,7 @@ function Folder({
           ) : (
             <span className="w-8 shrink-0" />
           )}
-          <Link to={pagesHref(auditId, ...filters)} title={`The pages of ${key}${filters.length > 1 ? ' with this issue' : ''}`} className={`row-link-target font-mono text-xs leading-5 hover:underline underline-offset-[3px] [overflow-wrap:anywhere] ${row.level === 0 ? 'font-semibold' : ''}`}>
+          <Link to={pagesHref(auditId, ...filters)} title={`The pages of ${readableUrl(key)}${filters.length > 1 ? ' with this issue' : ''}`} className={`row-link-target font-mono text-xs leading-5 hover:underline underline-offset-[3px] [overflow-wrap:anywhere] ${row.level === 0 ? 'font-semibold' : ''}`}>
             {name}
           </Link>
         </span>
@@ -386,8 +392,8 @@ function Folder({
         <td className="max-w-[320px]">
           <span className="flex flex-wrap gap-x-3 gap-y-0.5">
             {row.topRules.slice(0, 2).map((rule) => (
-              <button key={rule.ruleId} type="button" className="text-left hover:underline underline-offset-[3px]" title={`Count ${rule.ruleName} alone`} onClick={() => onPick(rule.ruleId)}>
-                {rule.ruleName} <span className="figure text-[var(--color-text-muted)]">{count(rule.failPages + rule.warnPages)}</span>
+              <button key={rule.ruleId} type="button" className="folder-check text-left hover:underline underline-offset-[3px]" title={`Count this check alone: ${rule.ruleName}`} onClick={() => onPick(rule.ruleId)}>
+                {issueNameOf(rule)} <span className="figure text-[var(--color-text-muted)]">{count(rule.failPages + rule.warnPages)}</span>
               </button>
             ))}
           </span>

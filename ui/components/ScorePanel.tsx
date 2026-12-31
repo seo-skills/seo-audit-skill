@@ -27,6 +27,7 @@ import { RowLink } from './ReportHead.js';
 import { PAGES, TrendLine, amount, type TrendPoint } from './charts/index.js';
 import { PARTIAL_SCORE, checksNotRun } from '../../src/reporters/interrupted.js';
 import { capHeadline, nextGradeLine, type Fix } from '../lib/fixes.js';
+import { rowUnit } from '../lib/url-counts.js';
 import { describeScoringModelChange } from '../../src/storage/audits-db/scoring-model.js';
 import './report.css';
 
@@ -159,6 +160,8 @@ export function ScorePanel({ result, auditId, missing, crawl, comparison, change
 /** Green and red are for two audits that measure the same; across scoring models, settings or crawls of very different size the change is not the site's alone */
 function Moved({ comparison }: { comparison: StoredComparison }) {
   if (comparison.scoreDelta === null) return null;
+  // A lone 0 beside the grade reads as one more number
+  if (comparison.scoreDelta === 0) return <span className="sr-only" data-moved="">no change in score</span>;
   return (
     <span className="figure text-base" data-moved="">
       <ScoreMoved change={comparison.scoreDelta} unlike={pairUnlikeWhy(comparison)} />
@@ -170,14 +173,14 @@ function Moved({ comparison }: { comparison: StoredComparison }) {
 function Since({ comparison, changes, auditId, crawl }: { comparison: StoredComparison; changes: CrawlChanges | null; auditId: string; crawl: boolean }) {
   const { previous, current, scoreDelta, scoringModelChanged, scoringVersions } = comparison;
   const kinds = changes?.pages.kinds;
-  // The list has files that are not pages too, and then its number is not one of pages
-  const files = (changes?.pages.after ?? 0) > current.pagesAudited;
+  // The list compares every URL of a crawl, and its files are none of the pages the heading counts
+  const [one, many] = rowUnit(changes && { total: changes.pages.after, files: changes.pages.after - current.pagesAudited });
   const checks = { better: comparison.rules.improved.filter((rule) => rule.fixed !== false).length, worse: comparison.rules.regressed.length };
   const lines = crawl
     ? kinds && [
         { to: '?kind=issues-resolved', n: kinds['issues-resolved'], one: 'page with an issue resolved', many: 'pages with an issue resolved', mark: '▼', color: 'var(--color-pass)' },
         { to: '?kind=issues-appeared', n: kinds['issues-appeared'], one: 'with a new issue', many: 'with a new issue', mark: '▲', color: 'var(--color-fail)' },
-        ...(kinds.new > 0 ? [{ to: '?kind=new', n: kinds.new, one: files ? 'new URL' : 'new page', many: files ? 'new URLs' : 'new pages', mark: '', color: 'inherit' }] : []),
+        ...(kinds.new > 0 ? [{ to: '?kind=new', n: kinds.new, one: `new ${one}`, many: `new ${many}`, mark: '', color: 'inherit' }] : []),
       ]
     : // On one page the checks say it: a list of one page would be 1 for any number of them
       [

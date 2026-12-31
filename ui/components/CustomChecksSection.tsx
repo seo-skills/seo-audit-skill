@@ -56,7 +56,7 @@ export function CustomChecksSection({ result }: { result: AuditResult }) {
               values from {extraction.pages.length} page{extraction.pages.length === 1 ? '' : 's'}
             </span>
           </p>
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full text-xs mt-1">
               <tbody>
                 {extraction.pages.slice(0, 50).map((page) => (

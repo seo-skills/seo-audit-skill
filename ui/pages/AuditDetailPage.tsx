@@ -47,6 +47,7 @@ import { Status } from '../components/Status.js';
 import { CATEGORY_NAMES, missingPoints, rankedFixes } from '../lib/fixes.js';
 import { completionLabel, crawlMore, reasonInfo, renderHint, RUN_AGAIN, RUN_AGAIN_HINT, rerunHref, runSummary } from '../lib/audit-state.js';
 import { issueHref } from '../lib/site-view-links.js';
+import { nameOfFinding } from '../lib/fixes.js';
 
 const EXPORT_FORMATS = [
   { format: 'html', label: 'HTML report', hint: '.html' },
@@ -153,7 +154,7 @@ function Report() {
     const state = search.get('checks');
     if (state !== null && state !== checkState(place.rule)) search.delete('checks');
     if (search.get('reason') !== null) search.delete('reason');
-    if (!matchesCheck(place.rule, { find: search.get('find') ?? '', reason: null }, detail.data?.ruleMetadata[place.rule.ruleId]?.name)) search.delete('find');
+    if (!matchesCheck(place.rule, { find: search.get('find') ?? '', reason: null }, detail.data?.ruleMetadata[place.rule.ruleId]?.name, nameOfFinding(place.rule, detail.data?.ruleMetadata[place.rule.ruleId]))) search.delete('find');
     if (search.toString() !== new URLSearchParams(location.search).toString()) void navigate({ search: search.toString(), hash: location.hash }, { replace: true, preventScrollReset: true, state: location.state });
   }, [place, left, location, navigate, setSections, detail.data]);
 
@@ -315,7 +316,7 @@ function Report() {
   const checks = result.categoryResults.map((category) => ({ category, checks: checksOf(category) }));
   const found = checks.map((entry) => ({
     ...entry,
-    checks: entry.checks.filter((check) => matchesCheck(check, { find, reason: gapReason }, ruleMetadata[check.ruleId]?.name)),
+    checks: entry.checks.filter((check) => matchesCheck(check, { find, reason: gapReason }, ruleMetadata[check.ruleId]?.name, nameOfFinding(check, ruleMetadata[check.ruleId]))),
   }));
   // Of what was searched for, so a tab's number is the number of checks under it
   const foundChecks = found.flatMap((entry) => entry.checks);

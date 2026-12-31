@@ -1,6 +1,7 @@
 /** Each check by its worst result on the site: what regressed, improved, came or went */
 
 import type { RuleChange, StoredComparison } from '../../../electron/shared/ipc-types.js';
+import { issueNameOf } from '../../lib/fixes.js';
 
 type Rules = StoredComparison['rules'];
 
@@ -75,7 +76,7 @@ function RuleChangeList({
         {changes.map((change) => (
           <li key={change.ruleId} className="px-3 py-2 border-b border-[var(--color-border)] last:border-b-0">
             <div className="flex items-baseline gap-x-3 gap-y-1 flex-wrap">
-              <span className="font-medium">{change.ruleName}</span>
+              <span className="font-medium" title={change.ruleName}>{issueNameOf(change)}</span>
               <code className="text-xs text-[var(--color-text-muted)]">{change.ruleId}</code>
               <span className="text-xs text-[var(--color-text-muted)]">
                 {change.from ?? '—'} → {change.to ?? '—'}

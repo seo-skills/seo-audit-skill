@@ -48,7 +48,7 @@ export function ColumnList({ columns, fields, isDefault, whole = false, onWhole,
           Whole addresses
         </label>
       )}
-      <div className="mt-2 max-h-[min(420px,50vh)] overflow-y-auto space-y-4">
+      <div className="relative mt-2 max-h-[min(420px,50vh)] overflow-y-auto space-y-4">
         {matching.length === 0 && <p className="text-[13px] text-[var(--color-text-muted)]">No column has that name.</p>}
         {PAGE_FIELD_GROUPS.map((group) => {
           const inGroup = matching.filter((field) => field.group === group);

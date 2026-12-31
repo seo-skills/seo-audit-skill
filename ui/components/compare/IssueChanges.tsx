@@ -15,6 +15,7 @@ import { ExportRows } from './ExportRows.js';
 import { ToPages } from './ToPages.js';
 import { Section, count } from './words.js';
 import './compare.css';
+import { issueNameOf } from '../../lib/fixes.js';
 
 const FIRST = 12;
 
@@ -76,8 +77,8 @@ function Issue({ rule, most, muted }: { rule: RuleIssueChange; most: number; mut
       <button type="button" className="moved-row" aria-expanded={open} aria-controls={open ? detail : undefined} onClick={() => setOpen(!open)}>
         <span className="moved-name">
           <span className="min-w-0">
-            <span className={`block [overflow-wrap:anywhere] ${picked ? 'font-semibold' : 'font-medium'}`}>{rule.ruleName}</span>
-            <span className="block text-xs text-[var(--color-text-muted)]">
+            <span className={`block [overflow-wrap:anywhere] ${picked ? 'font-semibold' : 'font-medium'}`}>{issueNameOf(rule)}</span>
+            <span className="block text-xs text-[var(--color-text-muted)]" title={`${rule.ruleName} · ${rule.ruleId}`}>
               <span className="figure">
                 {count(rule.before)} → {count(rule.after)}
               </span>{' '}

@@ -84,6 +84,8 @@ export interface FolderQuery {
 export interface FolderRule {
   ruleId: string;
   ruleName: string;
+  /** What it is called as an issue: the headline of its fix. The dashboard's reads add it. */
+  issueName?: string;
   categoryId: string;
   /** Reported, never scored */
   advisory: boolean;
@@ -149,6 +151,8 @@ export interface RuleHistoryQuery {
 export interface RuleHistoryRow {
   ruleId: string;
   ruleName: string;
+  /** As in {@link FolderRule} */
+  issueName?: string;
   categoryId: string;
   advisory: boolean;
   /** Pages it failed on; null where it measured no page or did not run */

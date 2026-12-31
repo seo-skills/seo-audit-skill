@@ -12,6 +12,8 @@ import type { HydratedAuditResult, RuleResultStatus, StoredRuleSummary } from '.
 export interface RuleChange {
   ruleId: string;
   ruleName: string;
+  /** What it is called as an issue: the headline of its fix. The dashboard's reads add it. */
+  issueName?: string;
   categoryId: string;
   /** Worst measured status before; null when the rule was not in the previous audit */
   from: RuleResultStatus | null;

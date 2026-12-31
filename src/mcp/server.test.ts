@@ -624,7 +624,7 @@ describe('seomator-audit MCP server', () => {
       }).auditId;
     });
 
-    it('in the message, since details do not reach an agent', async () => {
+    it('in the message, not in its details alone', async () => {
       const found = (await call(await connect(), 'get_findings', { id: auditId })).json!['findings'] as Array<{ ruleId: string; message: string }>;
       const message = (id: string) => found.find((f) => f.ruleId === id)?.message ?? '';
       expect(message('cwv-lcp')).toContain('main>img.hero');

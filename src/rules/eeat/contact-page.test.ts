@@ -12,6 +12,15 @@ describe('the link to the contact page', () => {
     }
   });
 
+  it('is known where a word joins it to another page', async () => {
+    for (const text of ['Mentions légales et contact', 'Impressum und Kontakt', 'Aviso legal y contacto', 'Ajuda e contato', 'Hulp en contact', 'Yardım ve İletişim', 'Pomoc i kontakt', 'Pomoc a kontakt', 'Hjälp och kontakt', 'Kontakt und Anfahrt', 'Support and contact', 'Contact us and support', 'Contact et accès']) {
+      expect(await status(`<a href="/p/12">${text}</a>`), text).toBe('pass');
+    }
+    for (const text of ['Contact and lens care', 'Contact a friend', 'Request a contact', 'Kontaktgrill und Pfanne', 'News, press and contact', 'Kontakt, Pfanne und Grill', 'Restez en contact', 'Mantente en contacto']) {
+      expect(await status(`<a href="/p/12">${text}</a>`), text).toBe('warn');
+    }
+  });
+
   it('is known by its address: a section, a language, a form', async () => {
     for (const path of ['/contact/sales', '/en-gb/contact/sales', '/contact-en', '/contact-eu_de', '/iletisim-formu', '/ar/iletisim-3/']) {
       expect(await status(`<a href="${path}">Write</a>`), path).toBe('pass');

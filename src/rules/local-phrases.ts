@@ -8,7 +8,7 @@ import { foldAccents } from './eeat/fold-accents.js';
  * Add a language here, not in a rule.
  */
 
-export type LocalLanguage = 'ar' | 'az' | 'de' | 'es' | 'fr' | 'hu' | 'id' | 'it' | 'ku' | 'nl' | 'pt' | 'tr';
+export type LocalLanguage = 'ar' | 'az' | 'de' | 'es' | 'fr' | 'hu' | 'id' | 'it' | 'ku' | 'nl' | 'pt' | 'sv' | 'tr';
 
 type LinkText = Partial<Record<LocalLanguage, RegExp[]>>;
 
@@ -49,6 +49,31 @@ export const ABOUT_LINK_TEXT: LinkText = {
   pt: [/^(?:quem\s+(?:somos|sou)|sobre\s+(?:n(?:ó|o)s|mim))$/i],
   nl: [/^over\s+(?:ons|mij)$/i],
   ku: [/^derbar(?:ê|e)\s+me(?:\s+de)?$/i],
+  // Danish and Norwegian write "om os" and "om oss"
+  sv: [/^om\s+(?:oss?|mig|meg)$/i],
+};
+
+/**
+ * The same link where the site writes its own name in it: "Über Example",
+ * "Example hakkında". The group is the name. Matched without accents; a rule
+ * has to compare the name, as "Over privacy" is about something else.
+ */
+export const ABOUT_NAME_TEXT: LinkText = {
+  // An address writes "ueber"
+  de: [/^ue?ber\s+(?:(?:die|das|den)\s+)?(.+)$/i, /^wer\s+ist\s+(.+?)\s*\??$/i],
+  fr: [/^a\s+propos\s+(?:de\s+(?:la\s+|l['’]\s*)?|du\s+|des\s+|d['’]\s*)(.+)$/i, /^qui\s+est\s+(.+?)\s*\??$/i],
+  es: [/^(?:sobre|acerca\s+de)\s+(?:(?:el|la|los|las)\s+)?(.+)$/i, /^¿?\s*quien\s+es\s+(.+?)\s*\??$/i],
+  // Not bare: "Control" ends the same way
+  hu: [/^az?\s+(.+?)-?r[oe]l$/i, /^(.+?)-r[oe]l$/i],
+  id: [/^tentang\s+(.+)$/i],
+  it: [/^(?:informazioni\s+)?su(?:l|lla|ll['’])?\s+(.+)$/i, /^chi\s+e\s+(.+?)\s*\??$/i],
+  tr: [/^(.+?)\s+(?:hakk[ıi]nda|k[ıi]md[ıi]r\s*\??)$/i],
+  ar: [/^(?:نبذة\s+)?(?:عن|حول)\s+(.+)$/],
+  az: [/^(.+?)\s+haqq[ıi]nda$/i],
+  pt: [/^sobre\s+(?:[oa]s?\s+)?(.+)$/i, /^quem\s+e\s+(.+?)\s*\??$/i],
+  nl: [/^over\s+(?:(?:de|het)\s+)?(.+)$/i],
+  ku: [/^derbare\s+(.+?)(?:\s+de)?$/i],
+  sv: [/^om\s+(.+)$/i],
 };
 
 /**
@@ -181,7 +206,7 @@ export interface MissingPagePhrases {
  * A body phrase names the page ("sayfa bulunamadı") or says that something is
  * gone for good; "bulunamadı" alone is also what a search without results says.
  */
-export const MISSING_PAGE: Record<Exclude<LocalLanguage, 'ar' | 'az' | 'hu' | 'id' | 'ku'>, MissingPagePhrases> = {
+export const MISSING_PAGE: Record<Exclude<LocalLanguage, 'ar' | 'az' | 'hu' | 'id' | 'ku' | 'sv'>, MissingPagePhrases> = {
   de: {
     heading: [
       'nicht gefunden',
@@ -347,6 +372,29 @@ export const MISSING_PAGE: Record<Exclude<LocalLanguage, 'ar' | 'az' | 'hu' | 'i
 export function readsAs(text: string, patterns: readonly RegExp[]): boolean {
   const plain = foldAccents(text);
   return patterns.some((pattern) => pattern.test(text) || pattern.test(plain));
+}
+
+/** What stands between two names in one link: "Hilfe & Kontakt", "Mentions légales et contact" */
+const JOINER = /\s*[/&|+,]\s*|\s+(?:and|und|et|en|och|og|ve|v(?:ə|e)|(?:é|e)s|dan|(?:û|u)|y|e|i|a)\s+|\s+و\s*(?=\p{L})/giu;
+
+/** French, Spanish and Portuguese ask a reader to stay "en contact", for a newsletter or an account elsewhere */
+const STAY = /(?:^|\s)(?:rest(?:e|er|ez|ons)|manten\w*|sig\w+)$/i;
+
+/**
+ * Whether a link names a page by a text that joins two names, one of them this:
+ * "Legal notice and contact". The English "contact" may describe what follows
+ * "and" ("Contact and lens care"), and "a" and "i" are English words too
+ * ("Contact a friend"), so there it is not read.
+ */
+export function joinsName(text: string, patterns: readonly RegExp[]): boolean {
+  const joiners = [...text.matchAll(JOINER)];
+  if (joiners.length !== 1) return false;
+  const [{ 0: joiner, index }] = joiners;
+  const parts = [text.slice(0, index), text.slice(index + joiner.length)];
+  const english = /^\s+[ai]\s+$/i.test(joiner) ? parts : /^\s+and\s+$/i.test(joiner) ? [parts[0]!] : [];
+  if (english.some((part) => /^contact$/i.test(part.trim()))) return false;
+  if (/^\s+en\s+$/i.test(joiner) && STAY.test(foldAccents(parts[0]!))) return false;
+  return parts.some((part) => readsAs(part, patterns));
 }
 
 /** The patterns of every language in one list */

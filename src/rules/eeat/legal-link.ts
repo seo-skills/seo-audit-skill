@@ -1,10 +1,15 @@
 import type { AuditContext } from '../../types.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
-import { LEGAL_LINK_TEXT, everyLanguage } from '../local-phrases.js';
+import { CONTACT_LINK_TEXT, LEGAL_LINK_TEXT, everyLanguage, joinsName } from '../local-phrases.js';
 import { foldAccents } from './fold-accents.js';
 import { leadsToOwnSite } from './page-elements.js';
 
 const LEGAL_HUB = [/^legal(?:\s+(?:notices?|policies|information|info|documents?|cent(?:er|re)|hub|(?:and|&)\s+privacy))?$/i, ...everyLanguage(LEGAL_LINK_TEXT)];
+
+const CONTACT = [/^contact(?:\s*us)?$/i, ...everyLanguage(CONTACT_LINK_TEXT)];
+
+/** "Legal notice", alone or on one page with the contact: "Mentions légales et contact". Beside any other word "legal" may be a department */
+const namesHub = (text: string): boolean => LEGAL_HUB.some((pattern) => pattern.test(text)) || (joinsName(text, LEGAL_HUB) && joinsName(text, CONTACT));
 
 /** A URL's path without its closing slash, to tell a link to the page itself */
 export function pathOf(url: string, base: string): string | null {
@@ -25,7 +30,7 @@ export function legalHubLink(context: AuditContext): { href: string; text: strin
   const page = finalUrlOf(context);
   for (const el of $('a[href]').toArray()) {
     const text = $(el).text().replace(/\s+/g, ' ').trim();
-    if (!LEGAL_HUB.some((pattern) => pattern.test(foldAccents(text)))) continue;
+    if (!namesHub(foldAccents(text))) continue;
     if ($(el).closest('footer, [role="contentinfo"], [class*="footer" i], [id*="footer" i]').length === 0) continue;
     const href = $(el).attr('href') ?? '';
     if (leadsToOwnSite(context, href) === true && pathOf(href, page) !== pathOf(page, page)) return { href, text };

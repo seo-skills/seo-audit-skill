@@ -1,6 +1,6 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, notMeasured, pass } from '../define-rule.js';
-import { CONTACT_LINK_TEXT, everyLanguage, readsAs } from '../local-phrases.js';
+import { CONTACT_LINK_TEXT, everyLanguage, joinsName, readsAs } from '../local-phrases.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { isBotProtection } from '../../pages/bot-protection.js';
@@ -95,11 +95,9 @@ const PAYMENT_FIELD =
 /** An example address in a developer's code reaches no one */
 const IN_CODE = 'pre, code, samp, kbd';
 
-/** Whether a link's text names the contact page: alone, or beside another page ("About/Contact", "Hilfe & Kontakt") */
+/** Whether a link's text names the contact page: alone, or beside another page ("About/Contact", "Hilfe & Kontakt", "Mentions légales et contact") */
 function namesContact(text: string, names: readonly RegExp[] = CONTACT_PATTERNS.linkText): boolean {
-  if (readsAs(text, names)) return true;
-  const parts = text.split(/\s*[/&|+,]\s*/);
-  return parts.length === 2 && parts.some((part) => readsAs(part, CONTACT_NAMES));
+  return readsAs(text, names) || joinsName(text, CONTACT_NAMES);
 }
 
 /** Whether an address is the contact page's, by its path */

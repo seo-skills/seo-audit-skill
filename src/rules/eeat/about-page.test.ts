@@ -19,6 +19,25 @@ describe('eeat-about-page', () => {
     expect(await status(link('About Jane'), 'https://www.janedoe.com/')).toBe('pass');
   });
 
+  it('knows it in the other languages, with an article or a short name', async () => {
+    for (const text of ['Over Example', 'Om Example', 'Über Example', 'Über die Example', 'Wer ist Example?', 'À propos de Example', 'À propos d’Example', 'Sobre Example', 'Sobre a Example', 'Acerca de Example', '¿Quién es Example?', 'Informazioni su Example', "Chi è Example", 'Tentang Example', 'Az Example-ről', 'Derbarê Example de', 'Example haqqında', 'Om oss']) {
+      expect(await status(link(text)), text).toBe('pass');
+    }
+    expect(await status(link('Om KTX'), 'https://www.ktx.test/')).toBe('pass');
+    expect(await status(link('حول Example'))).toBe('pass');
+  });
+
+  it('takes no other subject for the site, in those languages either', async () => {
+    for (const text of ['Over RTMPS', 'Over privacy', 'Om exa', 'Sobre investimentos', 'Über Lampen', 'À propos des cookies', 'Examrol']) {
+      expect(await status(link(text)), text).toBe('warn');
+    }
+    expect(await status(link('Over Example', '#'))).toBe('warn');
+    const section = '<meta property="og:site_name" content="Investimentos | Example Bank">';
+    expect(await status(section + link('Sobre investimentos'))).toBe('warn');
+    expect(await status(section + link('Sobre o Example Bank'))).toBe('pass');
+    expect(await status(link('Control'), 'https://www.controls.test/')).toBe('warn');
+  });
+
   it('takes no link about a subject for one, in the navigation either', async () => {
     for (const text of ['Kampanya Hakkında', 'About cookies', 'About cgroup v2', "it's About Lamps", 'About this documentation']) {
       expect(await status(`<nav><ul><li><a href="/p/12">${text}</a></li></ul></nav>`), text).toBe('warn');
@@ -29,6 +48,10 @@ describe('eeat-about-page', () => {
 
   it('knows a page of the about section, and the heading of its menu', async () => {
     expect(await status('<nav><a href="/en/about/leadership">Leadership</a></nav>')).toBe('pass');
+    expect(await status('<nav><a href="/nl/over-example/vacatures">Vacatures</a></nav>')).toBe('pass');
+    expect(await status('<nav><a href="/de/ueber-example">Unternehmen</a></nav>')).toBe('pass');
+    expect(await status('<nav><a href="/nl/over-wonen/vacatures">Vacatures</a></nav>')).toBe('warn');
+    expect(await status('<footer><a href="/nl/over-example/vacatures">Vacatures</a></footer>')).toBe('warn');
     expect(await status('<nav><ul><li><a tabindex="0">About Example</a><ul><li><a href="/history">History</a></li></ul></li></ul></nav>')).toBe('pass');
     expect(await status('<nav><ul><li><a href="javascript:void(0)">About us</a></li></ul></nav>')).toBe('pass');
   });

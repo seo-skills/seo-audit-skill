@@ -63,14 +63,14 @@ export function listAuditFolders(db: AuditsDatabase, auditId: string, query: Fol
 export const flatFolders = (rows: readonly FolderRow[]): FolderRow[] => rows.flatMap((row) => [row, ...flatFolders(row.children ?? [])]);
 
 export function foldersCsv(answer: FolderAnswer, delimiter: CsvDelimiter = ','): string {
-  const head = ['Host', 'Folder', 'Level', 'Pages', 'Checked pages', 'Pages directly in it', 'Folders in it', 'Pages with an issue', 'Pages with fails', 'Pages with warnings', 'Fails', 'Warnings', 'Top checks'];
+  const head = ['Host', 'Folder', 'Level', 'Pages', 'Checked pages', 'Pages directly in it', 'Folders in it', 'Pages with an issue', 'Pages with fails', 'Pages with warnings', 'Fails', 'Advisory fails', 'Warnings', 'Advisory warnings', 'Fails with advisory', 'Warnings with advisory', 'Top checks'];
   return (
     CSV_BOM +
     csvRecord(head, delimiter) +
     flatFolders(answer.folders)
       .map((row) =>
         csvRecord(
-          [row.host, row.path, row.level, row.pages, row.checkedPages, row.directPages, row.folders, row.affectedPages, row.failPages, row.warnPages, row.fails, row.warnings,
+          [row.host, row.path, row.level, row.pages, row.checkedPages, row.directPages, row.folders, row.affectedPages, row.failPages, row.warnPages, row.scoredFails, row.advisoryFails, row.scoredWarnings, row.advisoryWarnings, row.fails, row.warnings,
             row.topRules.map((rule) => `${rule.ruleId} (${rule.failPages + rule.warnPages})`).join(', ')],
           delimiter
         )

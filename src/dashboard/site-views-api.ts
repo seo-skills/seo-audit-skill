@@ -107,7 +107,7 @@ export function createSiteViewRoutes(deps: { db: () => AuditsDatabase }): Route[
       method: 'GET',
       path: '/api/audits/:id/folders',
       purpose:
-        'Issues by folder: hosts, then path segments, with the top checks of each; ?folder=example.com/blog to open one, ?depth=, ?rule=, ?category=, ?affected=1, ?sort= (-affected, -share, -pages, -fails, -warnings, name), ?limit=, ?offset=, ?rules=<n> checks named',
+        'Issues by folder: hosts, then path segments, with the top checks of each; ?folder=example.com/blog to open one, ?depth=, ?rule=, ?category=, ?affected=1, ?sort= (-affected, -share, -pages, -scored_fails, -scored_warnings, -fails and -warnings with the advisory ones, name), ?limit=, ?offset=, ?rules=<n> checks named',
       handler: (context) => {
         const id = auditIdParam(context);
         const { query } = context;

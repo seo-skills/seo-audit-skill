@@ -218,8 +218,9 @@ list stays as it was behind it. The sections, on the panel's left:
 - **Esc** closes the panel, and focus returns to the row. Back does too, or goes to
   the page you were on before.
 
-Fails and warnings in the list include advisory results; the panel shows those
-beside its own counts (`4 +3 advisory`): in the menu, in **Overview** and in **Changes**. Audits stored before 9.0.0 have no link
+Fails and warnings are the ones that count for the score, in the list and in the
+panel. What advisory checks found stands beside them (`4 +3 advisory`). The
+columns **Fails with advisory** and **Warnings with advisory** have both together. Audits stored before 9.0.0 have no link
 lists: the panel then gives only how many pages link to it.
 
 **Read its HTML.** **Source** shows the page an audit kept, under three
@@ -286,8 +287,8 @@ Click a column's name to sort. **Only folders with an issue** leaves the clean
 ones out and says how many there were. **Export CSV** saves every folder at
 every level, not only the ones that are open.
 
-With every check counted, the fails and warnings include advisory checks, which
-are never scored. A line under the table says how many are theirs.
+Fails, warnings and fails a page are of the checks that count for the score.
+What advisory checks found stands beside them: `12 +4 advisory`.
 
 ## Follow an issue over audits
 
@@ -1115,7 +1116,9 @@ cuts every list, `offset` moves through the outermost.
 
 A row has `host`, `path`, `name`, `level`, `pages`, `checkedPages`,
 `directPages`, `folders` (directly below), `affectedPages`, `failPages`,
-`warnPages`, `fails`, `warnings`, `topRules` (`[{ ruleId, ruleName, categoryId,
+`warnPages`, `scoredFails`, `scoredWarnings`, `advisoryFails`,
+`advisoryWarnings`, `fails` and `warnings` (scored and advisory together),
+`topRules` (`[{ ruleId, ruleName, categoryId,
 advisory, failPages, warnPages }]`) and `children`. `children` is `null` when
 that level was not asked for: open it with `folder`. `unmeasured` names the
 checks asked for that took no reading, where no issue does not mean none.

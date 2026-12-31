@@ -20,18 +20,22 @@ interface Row {
   depth: number;
 }
 
+/** What is added up over a folder's pages */
+const COUNTED = ['affectedPages', 'scoredFails', 'scoredWarnings', 'advisoryFails', 'advisoryWarnings'] as const;
+type Counted = (typeof COUNTED)[number];
+
 export type TreeRow =
   | (Row & { type: 'folder'; row: FolderRow; expandable: boolean; open: boolean })
   /** The pages of a folder that are in none below it. Counts are null while a part of the list is not read. */
-  | (Row & { type: 'here'; pages: number; counts: Pick<FolderRow, 'affectedPages' | 'fails' | 'warnings'> | null })
+  | (Row & { type: 'here'; pages: number; counts: Pick<FolderRow, Counted> | null })
   /** Folders a filter leaves out because nothing in them is affected */
   | (Row & { type: 'clean'; folders: number })
   | (Row & { type: 'more'; folder: string; shown: number; total: number })
   | (Row & { type: 'loading'; folder: string })
   | (Row & { type: 'error'; folder: string; message: string });
 
-/** Null when none of its pages could be checked */
-export const failsPerPage = ({ fails, checkedPages }: Pick<FolderRow, 'fails' | 'checkedPages'>): number | null => (checkedPages === 0 ? null : fails / checkedPages);
+/** Fails that count for the score; null when none of its pages could be checked */
+export const failsPerPage = ({ scoredFails, checkedPages }: Pick<FolderRow, 'scoredFails' | 'checkedPages'>): number | null => (checkedPages === 0 ? null : scoredFails / checkedPages);
 
 /** What is known of the folders below one; null when they were not asked for */
 function belowOf(row: FolderRow, below: ReadonlyMap<string, Below>): Below | null {
@@ -70,8 +74,8 @@ export function treeRows(
     if (row.directPages > 0) {
       // Every page is in one folder of a level, so what the folders below do not
       // have is here; a clean one that is left out has no issue to take away.
-      const minus = (of: 'affectedPages' | 'fails' | 'warnings') => known.rows.reduce((left, one) => left - one[of], row[of]);
-      const counts = whole ? { affectedPages: minus('affectedPages'), fails: minus('fails'), warnings: minus('warnings') } : null;
+      const minus = (of: Counted) => known.rows.reduce((left, one) => left - one[of], row[of]);
+      const counts = whole ? (Object.fromEntries(COUNTED.map((of) => [of, minus(of)])) as Record<Counted, number>) : null;
       if (!affected || counts === null || counts.affectedPages > 0) rest.push({ type: 'here', key: `${key} here`, pages: row.directPages, counts, depth: inside });
     }
     return [own, ...treeRows(known.rows, below, isOpen, affected, inside), ...rest];
@@ -81,7 +85,7 @@ export function treeRows(
 /** The first slice of every open folder that is on the screen and not read yet */
 export const foldersToRead = (rows: readonly TreeRow[]): string[] => rows.flatMap((row) => (row.type === 'loading' ? [row.folder] : []));
 
-export type FolderColumn = 'name' | 'pages' | 'affected' | 'share' | 'fails' | 'warnings';
+export type FolderColumn = 'name' | 'pages' | 'affected' | 'share' | 'scored_fails' | 'scored_warnings';
 
 /** The order after a press on a header: the largest first, names from A, then the other way round */
 export function nextFolderSort(column: FolderColumn, current: string): string {

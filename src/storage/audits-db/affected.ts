@@ -14,6 +14,9 @@ export interface AuditedPage {
   checked: boolean;
   fails: number;
   warnings: number;
+  /** Of those, what advisory checks found */
+  advisoryFails: number;
+  advisoryWarnings: number;
 }
 
 export interface AuditRule {
@@ -45,7 +48,7 @@ function fromFindings(db: Database.Database, auditId: number): AffectedPages {
   const rows = db.prepare('SELECT position, url, state, fail_count, warn_count FROM audit_pages WHERE audit_id = ? ORDER BY position').raw();
   for (const [position, url, state, fails, warnings] of rows.all(auditId) as Array<[number, string, string, number, number]>) {
     indexOf.set(position, pages.length);
-    pages.push({ url, checked: state === 'audited' || state === 'redirect' || state === 'redirect-loop', fails, warnings });
+    pages.push({ url, checked: state === 'audited' || state === 'redirect' || state === 'redirect-loop', fails, warnings, advisoryFails: 0, advisoryWarnings: 0 });
   }
   const refs = new Map<string, number>();
   const rules = (
@@ -61,6 +64,18 @@ function fromFindings(db: Database.Database, auditId: number): AffectedPages {
   });
   // `position` is the page's, and in the index: the findings with their details are not read
   const positions = db.prepare('SELECT position FROM audit_findings WHERE rule_ref = ? AND status = ?').pluck();
+  // Counted as the pages' own counts are, one for each finding
+  for (const rule of rules) {
+    if (!rule.advisory) continue;
+    const each = (status: 'fail' | 'warn', add: (page: AuditedPage) => void) => {
+      for (const position of positions.all(refs.get(rule.ruleId)!, status) as number[]) {
+        const page = pages[indexOf.get(position) ?? -1];
+        if (page) add(page);
+      }
+    };
+    each('fail', (page) => page.advisoryFails++);
+    each('warn', (page) => page.advisoryWarnings++);
+  }
   return {
     pages,
     rules,
@@ -113,21 +128,28 @@ function fromResults(db: Database.Database, auditId: number): AffectedPages {
   const indexOf = new Map<string, number>();
   const pages = resultPages(db, auditId).map((url, index): AuditedPage => {
     indexOf.set(url, index);
-    return { url, checked: true, fails: 0, warnings: 0 };
+    return { url, checked: true, fails: 0, warnings: 0, advisoryFails: 0, advisoryWarnings: 0 };
   });
+  const rules = resultRules(db, auditId);
+  const advisory = new Set(rules.filter((rule) => rule.advisory).map(({ ruleId }) => ruleId));
   // Read once: asked for a check at a time, SQLite goes through every failed row for each
   const found = new Map<string, Record<'fail' | 'warn', number[]>>();
   const rows = db.prepare(`SELECT rule_id, page_url, status FROM audit_results WHERE audit_id = ? AND status IN ('fail', 'warn') AND ${MEASURED}`).raw();
   for (const [ruleId, url, status] of rows.all(auditId) as Array<[string, string, 'fail' | 'warn']>) {
     const page = indexOf.get(url);
     if (page === undefined) continue;
-    if (status === 'fail') pages[page]!.fails++;
-    else pages[page]!.warnings++;
+    count(pages[page]!, status, advisory.has(ruleId));
     let rule = found.get(ruleId);
     if (!rule) found.set(ruleId, (rule = { fail: [], warn: [] }));
     rule[status].push(page);
   }
-  return { pages, rules: resultRules(db, auditId), on: once(pages.length, (rule, status) => found.get(rule.ruleId)?.[status] ?? []) };
+  return { pages, rules, on: once(pages.length, (rule, status) => found.get(rule.ruleId)?.[status] ?? []) };
+}
+
+/** One more finding of a page */
+export function count(page: AuditedPage, status: 'fail' | 'warn', advisory: boolean): void {
+  page[status === 'fail' ? 'fails' : 'warnings']++;
+  if (advisory) page[status === 'fail' ? 'advisoryFails' : 'advisoryWarnings']++;
 }
 
 /** A check can report a page twice; it counts once, at its worst */

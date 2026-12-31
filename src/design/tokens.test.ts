@@ -76,6 +76,12 @@ describe('token contrast', () => {
       }
     });
 
+    it(`tells the first two parts of a chart from the page and from each other in the ${themeName} theme`, () => {
+      const against = (fg: string, bg: string) => contrast(theme[fg as keyof typeof theme], theme[bg as keyof typeof theme], backdrop as [number, number, number]);
+      for (const part of ['color-chart-1', 'color-chart-2']) expect(against(part, 'color-bg'), part).toBeGreaterThanOrEqual(3);
+      expect(against('color-chart-1', 'color-chart-2')).toBeGreaterThanOrEqual(1.9);
+    });
+
     it(`keeps the brand's deliberate low-contrast pairs above their floor in the ${themeName} theme`, () => {
       for (const { fg, bg, floor } of BRAND_PAIRS) {
         const ratio = contrast(theme[fg as keyof typeof theme], theme[bg as keyof typeof theme], backdrop as [number, number, number]);

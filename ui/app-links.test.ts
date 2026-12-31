@@ -5,7 +5,7 @@ import { listAllLinks } from '../src/dashboard/links.js';
 import { tempDatabase } from '../src/storage/audits-db/test-fixtures.js';
 import { linksHref } from './lib/site-view-links.js';
 import { forgetEntries } from './lib/entry-store.js';
-import { $, back, choose, click, close, control, csvColumn, failing, open, page, settle, text, type, until, useApp } from './test-app.js';
+import { $, back, choose, click, close, control, csvColumn, failing, open, page, settle, text, type, until, useApp, inMenu } from './test-app.js';
 import { surfaces } from './test-desktop.js';
 import { linkTarget, pageLink, store } from './test-site.js';
 
@@ -55,7 +55,7 @@ const ready = () => until(() => $('[aria-busy=false]#all-links') ?? null);
 describe('the links of an audit', () => {
   it('are reached from the audit, and counted as they are listed', async () => {
     await open(`/audits/${id}/pages`);
-    await click(await until(() => control('Links', $('[aria-label="Views of this audit"]') ?? undefined)));
+    await click(await until(() => inMenu('All links')));
     await until(() => $('#all-links'));
     expect(text('#screen')).toContain('The audit has 118 links on 3 pages to 115 URLs: 117 to this site, 1 to others. 1 is nofollow. Not counted: 1 link of a page to itself and 1 canonical.');
     expect(rows()).toHaveLength(100);

@@ -37,6 +37,8 @@ export async function saved(label: string, db: Database, format = 'CSV'): Promis
   let written: Promise<unknown> = Promise.resolve();
   const through = (channel: string) => (...args: unknown[]) => (written = handlers.get(channel)!({}, ...structuredClone(args)));
   window.electronAPI = {
+    // The menu beside the screen reads, too
+    listAudits: async () => [], getMenuCounts: async () => null,
     exportHistory: through(IPC_CHANNELS.DB_EXPORT_HISTORY), exportFolders: through(IPC_CHANNELS.DB_EXPORT_FOLDERS),
     exportDuplicates: through(IPC_CHANNELS.DB_EXPORT_DUPLICATES), exportLinks: through(IPC_CHANNELS.DB_EXPORT_LINKS),
     exportFiles: through(IPC_CHANNELS.DB_EXPORT_FILES),

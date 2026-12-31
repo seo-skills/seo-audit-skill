@@ -13,16 +13,14 @@ import { pagesHref } from '../lib/page-links.js';
 import { isThisRun, runProgress } from '../lib/run-progress.js';
 import { useAuditStore } from '../stores/audit-store.js';
 import { Agent } from './Logo.js';
+import { AuditBar } from './site-views/AuditNav.js';
 
 export function RunningAudit({ audit, more, children }: { audit: AuditMetaDto; more: ReactNode; children?: ReactNode }) {
   const run = useAuditStore((state) => state.run);
   const here = isThisRun(run, audit.auditId);
   return (
-    <div className="max-w-[var(--content-max-width)] mx-auto px-4 md:px-6">
-      <div className="flex flex-wrap items-center gap-2 py-4">
-        <Link to={`/?domain=${encodeURIComponent(audit.domain)}`} className="text-[13px] text-[var(--color-text-muted)] hover:text-[var(--color-text)] mr-auto">
-          ← {audit.domain} history
-        </Link>
+    <div className="audit-page">
+      <AuditBar auditId={audit.auditId} domain={audit.domain} current="report" crawl={audit.crawl}>
         {audit.pagesAudited > 0 && (
           <Link to={pagesHref(audit.auditId)} className="btn btn-ghost">
             Pages so far
@@ -34,7 +32,7 @@ export function RunningAudit({ audit, more, children }: { audit: AuditMetaDto; m
             Watch this run
           </Link>
         )}
-      </div>
+      </AuditBar>
       {children}
       <header className="pt-1 pb-10">
         <h1 data-title={`${audit.domain} · running`} className="text-xl leading-7 font-semibold [overflow-wrap:anywhere]">

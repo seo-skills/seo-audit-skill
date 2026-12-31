@@ -54,11 +54,11 @@ export function PagesPage() {
 
 function PagesScreen({ auditId, overview }: { auditId: string; overview: PagesOverviewDto | null }) {
   if (!overview) {
-    return <p className="max-w-[var(--content-max-width)] mx-auto p-6 text-sm text-[var(--color-text-muted)]">Reading the pages…</p>;
+    return <p className="audit-page text-sm text-[var(--color-text-muted)]">Reading the pages…</p>;
   }
   const { audit, stored, notice } = overview;
   return (
-    <div className="px-4 md:px-6 pb-10">
+    <div className="audit-page is-wide">
       <AuditBar auditId={auditId} domain={audit.domain} current="pages" crawl={audit.pagesAudited !== 1} />
       {stored ? (
         <PageList auditId={auditId} overview={overview} />

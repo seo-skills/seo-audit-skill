@@ -31,13 +31,15 @@ beforeEach(() => {
 afterEach(close);
 
 const at = (more = '') => `/audits/${crawl}/overview${more}`;
+/** In the menu; a section's own content may link by the same name */
+const sectionLink = (label: string) => { const nav = $('[aria-label="Sections of the overview"]'); return nav && control(label, nav); };
 const heading = () => text('#report-section h2');
 
 it('opens on the pages, and goes through the sections in the address', async () => {
   await open(at());
   await until(() => heading() && document.title.includes('shop.test'));
   expect([text('#screen h1'), heading(), document.title]).toEqual(['Overview', 'Pages', 'Overview · shop.test · SEOmator']);
-  await click(control('Indexability')!);
+  await click(await until(() => sectionLink('Indexability')));
   await until(() => heading() === 'Indexability');
   expect(window.location.search).toBe('?section=indexability');
   expect(text('[aria-label="Sections of the overview"] [aria-current]')).toBe('Indexability');
@@ -52,7 +54,7 @@ it('never shows one section under the name of another while it reads', async () 
   await until(heading);
   let come = (_: SiteReportsDto | null) => {};
   read.mockImplementationOnce(() => new Promise((done) => (come = done)));
-  await click(control('Content')!);
+  await click(await until(() => sectionLink('Content')));
   expect(text('#report-section')).toBe('Reading content…');
   come(await answer(crawl, { sections: ['content'] }));
   await until(() => heading() === 'Content');
@@ -72,7 +74,7 @@ it('keeps the audit it is compared with from section to section', async () => {
   await open(at('?against=none'));
   await until(heading);
   expect(text('#report-section')).toContain('Not compared with another audit.');
-  await click(control('Redirects')!);
+  await click(await until(() => sectionLink('Redirects')));
   await until(() => heading() === 'Redirects');
   expect(read.mock.lastCall![1]).toEqual({ sections: ['redirects'], against: null });
   await click(control('Compare with the crawl before it')!);

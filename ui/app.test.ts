@@ -9,7 +9,7 @@ import type { PageRecord } from '../src/site/page-record.js';
 import { listAuditLinks } from '../src/dashboard/links.js';
 import { formatDate } from './lib/format.js';
 import { forgetEntries } from './lib/entry-store.js';
-import { $, back, click, close, control, failing, forward, open, page, press, settle, text, until, useApp } from './test-app.js';
+import { $, back, click, close, control, failing, forward, open, page, press, settle, text, until, useApp, inMenu } from './test-app.js';
 
 const SITE = 'https://shop.test/';
 const { db, cleanup } = tempDatabase();
@@ -260,7 +260,7 @@ describe('Back', () => {
     window.scrollTo({ top });
     // As long as the last return takes to let go of the scroll
     await settle();
-    await click(control('Report')!);
+    await click(await until(() => inMenu('Report')));
     await until(() => $('#fix-queue'));
   }
   /** Something that was read apart is on the screen */
@@ -274,7 +274,7 @@ describe('Back', () => {
     const link = await until(() => row(`${SITE}p050`));
     window.scrollTo({ top: 1700 });
     link.focus();
-    await click(control('Report')!);
+    await click(await until(() => inMenu('Report')));
     await until(() => $('#fix-queue'));
     expect(window.scrollY).toBe(0);
     await back();
@@ -288,7 +288,7 @@ describe('Back', () => {
     await open(list());
     await until(() => row(`${SITE}p050`));
     window.scrollTo({ top: 3000 });
-    await click(control('Report')!);
+    await click(await until(() => inMenu('Report')));
     await until(() => $('#fix-queue'));
     page.height = 1000;
     await back();
@@ -304,7 +304,7 @@ describe('Back', () => {
     await open(list());
     await until(() => row(`${SITE}p050`));
     window.scrollTo({ top: 1700 });
-    await click(control('Report')!);
+    await click(await until(() => inMenu('Report')));
     await until(() => $('#fix-queue'));
     await back();
     await until(() => window.scrollY === 1700);
@@ -411,7 +411,7 @@ describe('Back', () => {
     // The harness calls the listeners of `popstate` as Chrome does: the router's could come first, and its screen with it
     it('does so for a screen that was left with the browser\'s own Back and Forward, too', async () => {
       await open(`/audits/${second}`);
-      await click(await until(() => control('Pages')));
+      await click(await until(() => inMenu('All pages')));
       await until(() => row(`${SITE}p050`));
       // The start of a screen has let go of the scroll
       await settle();
@@ -459,7 +459,7 @@ describe('Back', () => {
       window.scrollTo({ top: 1700 });
       const was = named(held).getBoundingClientRect().top;
       // The menu's links are in the bar, this one is on the report itself
-      await click(pressed ? named('Compare with previous') : control('Pages')!);
+      await click(pressed ? named('Compare with previous') : inMenu('All pages')!);
       await until(() => !$('#fix-queue'));
       // Something came in above what held the place, and under everything else
       for (const name of Object.keys(stands)) if (stands[name]! >= places[held]!) stands[name]! += 157;
@@ -477,7 +477,7 @@ describe('Back', () => {
     const category = [...document.querySelectorAll<HTMLElement>('#screen button[aria-expanded]')].find((one) => !one.id.startsWith('fix-') && one.textContent!.includes('Core'))!;
     await click(category);
     expect(category.getAttribute('aria-expanded')).toBe('true');
-    await click(control('Pages')!);
+    await click(inMenu('All pages')!);
     await until(() => $('.tbl-pages'));
     await back();
     await until(() => $('#fix-core-h1-present'));
@@ -591,18 +591,18 @@ describe('what cannot be shown', () => {
   });
 });
 
-it('every screen of an audit has the same bar: the way to its site, and its views', async () => {
-  const views = 'Report Overview Pages Links By folder Duplicates Files Issue history';
-  for (const [path, current] of [['', 'Report'], ['/overview', 'Overview'], ['/pages', 'Pages'], ['/links', 'Links'], ['/folders', 'By folder'], ['/duplicates', 'Duplicates'], ['/files', 'Files'], ['/history', 'Issue history']] as const) {
-    await open(`/audits/${second}${path}`);
-    const bar = await until(() => [...document.querySelectorAll('nav[aria-label="Views of this audit"]')].find((one) => one.parentElement!.textContent!.includes('shop.test history')));
-    expect([...bar.children].map((one) => one.textContent).join(' ')).toBe(views);
-    expect(bar.querySelector('[aria-current]')!.textContent).toBe(current);
+it('every screen of an audit has the same menu, with the screen it is on, and the way to the audits of its site', async () => {
+  const views = ['Report', 'Overview', 'All pages', 'All links', 'All files', 'By folder', 'Duplicate groups', 'Issue history', 'Compare'];
+  const paths = ['', '/overview', '/pages', '/links', '/files', '/folders', '/duplicates', '/history'].map((path) => `/audits/${second}${path}`);
+  for (const [i, path] of [...paths, `/compare/${second}/${first}`].entries()) {
+    await open(path);
+    await until(() => inMenu('Report'));
+    expect([...document.querySelectorAll('.audit-menu-item > :first-child')].map((one) => one.textContent)).toEqual(views);
+    expect([...document.querySelectorAll('.audit-menu [aria-current=page] > :first-child')].map((one) => one.textContent)).toEqual([views[i]]);
   }
-  await open(`/compare/${second}/${first}`);
-  const bar = await until(() => $('nav[aria-label="Views of this audit"]'));
-  expect(bar.querySelector('[aria-current]')).toBeNull();
-  expect(text('#screen')).toContain('← shop.test history');
+  await click($('.audit-site')!);
+  await click(control('All audits of this site')!);
+  expect(window.location.search).toBe('?domain=shop.test');
 });
 
 it('a list longer than a screenful can be paged from both of its ends, and exported from its heading', async () => {

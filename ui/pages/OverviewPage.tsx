@@ -1,11 +1,10 @@
 /**
  * A crawl in numbers and distributions, one subject at a time: its pages,
  * their indexability, links, redirects and so on. Every number leads to the
- * list it was counted from. The section, the audit compared with and the
+ * list it was counted from. The sections are in the audit's menu. The section, the audit compared with and the
  * length of the rankings are in the address.
  */
 
-import { useEffect, useRef } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { REPORT_SECTIONS, type ReportSection, type ReportSectionId } from '../../src/storage/audits-db/site-reports-model.js';
 import type { SiteReportsDto } from '../../electron/shared/ipc-types.js';
@@ -14,7 +13,7 @@ import { formatDate } from '../lib/format.js';
 import { useAsync } from '../lib/hooks.js';
 import { STAY } from '../lib/navigation.js';
 import { overviewHref } from '../lib/site-view-links.js';
-import { LONG_RANKING, SECTION_IDS, overviewAddress, wideCharts } from '../lib/site-reports.js';
+import { LONG_RANKING, overviewAddress, wideCharts } from '../lib/site-reports.js';
 import { useAddress } from '../lib/useAddress.js';
 import { ExportCsv } from '../components/ExportCsv.js';
 import { AuditScreen, Notice, ReadProblem, useAuditHead } from '../components/site-views/AuditScreen.js';
@@ -33,7 +32,6 @@ export function OverviewPage() {
   const asked = `${id} ${section} ${against}`;
   const read = useAsync(async () => ({ asked, reports: await getReads().getSiteReports(id, query) }), [asked, query.top]);
   const answer = read.data?.asked === asked ? read.data.reports : undefined;
-  const top = useRef<HTMLDivElement>(null);
 
   return (
     <AuditScreen
@@ -43,17 +41,7 @@ export function OverviewPage() {
       head={head}
       action={<ExportCsv label={`Export CSV of ${REPORT_SECTIONS[section]}`} disabled={!answer} save={(delimiter) => getReads().exportSiteReports(id, query, delimiter)} />}
     >
-      <div ref={top} className="report-layout">
-        <SectionNav
-          auditId={id}
-          current={section}
-          against={against}
-          onPick={() => {
-            // From far down a long section, the next one starts at its own top
-            if (top.current && top.current.getBoundingClientRect().top < 0) top.current.scrollIntoView({ behavior: 'instant', block: 'start' });
-          }}
-        />
-        <div id={SECTION} className="min-w-0" aria-busy={read.loading}>
+      <div id={SECTION} className="min-w-0" aria-busy={read.loading}>
           {read.error && !read.loading ? (
             <ReadProblem action={against ? 'Compare with the crawl before it' : 'Try again'} onAction={against ? () => setParams({ against: null }) : read.reload}>
               The overview could not be read: {read.error}
@@ -65,27 +53,8 @@ export function OverviewPage() {
           ) : (
             <Overview reports={answer} section={section} against={against} onMore={long ? undefined : () => setParams({ top: String(LONG_RANKING) })} />
           )}
-        </div>
       </div>
     </AuditScreen>
-  );
-}
-
-export function SectionNav({ auditId, current, against, onPick }: { auditId: string; current: ReportSectionId; against: string | null; onPick?: () => void }) {
-  const nav = useRef<HTMLElement>(null);
-  // On a phone they run sideways, and the one shown can be out of sight
-  useEffect(() => {
-    const here = nav.current?.querySelector<HTMLElement>('[aria-current]');
-    if (here && current && nav.current!.scrollWidth > nav.current!.clientWidth) nav.current!.scrollLeft = here.offsetLeft - (nav.current!.clientWidth - here.offsetWidth) / 2;
-  }, [current]);
-  return (
-    <nav ref={nav} aria-label="Sections of the overview" className="report-nav">
-      {SECTION_IDS.map((id) => (
-        <Link key={id} to={overviewHref(auditId, { section: id, against: against ?? undefined })} state={STAY} preventScrollReset aria-current={id === current ? 'page' : undefined} className="panel-tab" onClick={onPick}>
-          {REPORT_SECTIONS[id]}
-        </Link>
-      ))}
-    </nav>
   );
 }
 

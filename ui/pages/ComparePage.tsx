@@ -82,7 +82,7 @@ export function ComparisonView({
   if (!comparison.data) {
     if (comparison.loading) {
       return (
-        <div className="max-w-[var(--content-max-width)] mx-auto p-6 text-sm" style={{ color: 'var(--color-text-muted)' }}>
+        <div className="audit-page text-sm" style={{ color: 'var(--color-text-muted)' }}>
           Comparing…
         </div>
       );
@@ -103,8 +103,8 @@ export function ComparisonView({
   const unseen = rules.improved.filter((change) => change.fixed === false);
 
   return (
-    <div className="max-w-[var(--content-max-width)] mx-auto px-4 md:px-6 pb-10">
-      <AuditBar auditId={current.auditId} domain={current.domain} current={null} crawl={current.pagesAudited !== 1}>
+    <div className="audit-page">
+      <AuditBar auditId={current.auditId} domain={current.domain} current="compare" crawl={current.pagesAudited !== 1}>
         <RunAgain auditId={current.auditId} startUrl={current.startUrl} />
       </AuditBar>
 

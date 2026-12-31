@@ -175,6 +175,9 @@ export const text = (selector: string) => $(selector)?.textContent?.replace(/\s+
 export const control = (name: string, within: ParentNode = document) =>
   [...within.querySelectorAll<HTMLElement>('a, button, [role^=menuitem]')].find((one) => one.getAttribute('aria-label') === name || one.textContent?.replace(/\s+/g, ' ').trim() === name);
 
+/** A screen in the audit's menu, by its name; how many rows it has stands beside the name */
+export const inMenu = (label: string) => [...document.querySelectorAll<HTMLElement>('[aria-label="Views of this audit"] .audit-menu-item')].find((one) => one.firstElementChild!.textContent === label);
+
 const mouse = (kind: string, on: Element) => on.dispatchEvent(new MouseEvent(kind, { bubbles: true, cancelable: true }));
 /** What a browser does for a press, in its order. Safari gives a button or a link no focus, but what had it loses it. */
 export const click = (target: HTMLElement, { safari = false } = {}) =>

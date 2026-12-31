@@ -94,6 +94,8 @@ describe('pages and files', () => {
     expect(await screen(`/audits/${withFile}`, () => text('#screen')?.includes(' new '))).toContain('2 new URLs');
     const without = crawl(7, [page(''), page('a'), page('b'), page('d')], 4);
     expect(await screen(`/audits/${without}`, () => text('#screen')?.includes(' new '))).toContain('1 new page');
+    // The score is what it was: a 0 beside the grade would not say of what
+    expect([text('[data-moved]'), $('[data-moved]')!.className]).toEqual(['no change in score', 'sr-only']);
   });
 
   it('keeps `pages` what it was in the answer the menu reads, with the parts beside it', () => {

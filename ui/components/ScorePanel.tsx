@@ -160,6 +160,8 @@ export function ScorePanel({ result, auditId, missing, crawl, comparison, change
 /** Green and red are for two audits that measure the same; across scoring models, settings or crawls of very different size the change is not the site's alone */
 function Moved({ comparison }: { comparison: StoredComparison }) {
   if (comparison.scoreDelta === null) return null;
+  // A lone 0 beside the grade reads as one more number
+  if (comparison.scoreDelta === 0) return <span className="sr-only" data-moved="">no change in score</span>;
   return (
     <span className="figure text-base" data-moved="">
       <ScoreMoved change={comparison.scoreDelta} unlike={pairUnlikeWhy(comparison)} />

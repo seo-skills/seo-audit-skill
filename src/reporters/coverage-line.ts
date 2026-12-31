@@ -29,9 +29,9 @@ export function coverageLine(result: StoredAuditResult): string | null {
     const { limit, notCrawled } = coverage.pageLimit;
     parts.push(`Page limit: stopped at ${count(limit)} URLs (max_pages); ${count(notCrawled)} more found and not crawled`);
   }
-  if (coverage.loops) parts.push(`Redirect loops: ${coverage.loops}`);
+  if (coverage.loops) parts.push(`Redirect loops: ${count(coverage.loops)}`);
   if (coverage.offHost) {
-    parts.push(`Off-site redirects: ${coverage.offHost} linked ${coverage.offHost === 1 ? 'URL' : 'URLs'} not scored`);
+    parts.push(`Off-site redirects: ${count(coverage.offHost)} linked ${coverage.offHost === 1 ? 'URL' : 'URLs'} not scored`);
   }
   if (coverage.notHtml) parts.push(filesClause(coverage));
   if (coverage.filesNotAsked) {

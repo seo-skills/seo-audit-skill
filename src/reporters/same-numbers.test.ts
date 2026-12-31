@@ -106,7 +106,7 @@ function fromTerminal(result: AuditResult): Numbers {
     const name = getCategoryById(category.categoryId)!.name;
     const heading = new RegExp(`^${name} \\((.*)\\)$`, 'm').exec(text)![1]!;
     expect(num(/(\d+) errors/.exec(heading)?.[1])).toBe(category.failCount);
-    expect(num(/(\d+) warnings/.exec(heading)?.[1])).toBe(category.warnCount);
+    expect(num(/([\d,]+) warnings?/.exec(heading)?.[1])).toBe(category.warnCount);
   }
   return {
     score: num(/Health Score: (\d+)\/100/.exec(text)?.[1]),
@@ -166,7 +166,7 @@ function fromHtml(result: AuditResult): Numbers {
   const facts = Object.fromEntries([...text.matchAll(/<dt>([^<]+)<\/dt><dd>(\d+)<\/dd>/g)].map((m) => [m[1]!, num(m[2])]));
   // Rules, each counted once by its worst page
   expect(facts).toMatchObject({ 'Failing rules': 2, 'Warning rules': 1, 'Passing rules': 1, 'Not measured': 1, 'Advisory, not scored': 1, Total: 6 });
-  const section = /id="category-(\w+)">[\s\S]*?class="category-score"[^>]*>(\d+)\/100[\s\S]*?(\d+) passed[\s\S]*?(\d+) warnings[\s\S]*?(\d+) failed<\/span>\s*(?:<span class="category-stat not-measured">(\d+))?/g;
+  const section = /id="category-(\w+)">[\s\S]*?class="category-score"[^>]*>(\d+)\/100[\s\S]*?(\d+) passed[\s\S]*?([\d,]+) warnings?[\s\S]*?(\d+) failed<\/span>\s*(?:<span class="category-stat not-measured">(\d+))?/g;
   return {
     score: num(/class="score-value"[^>]*>(\d+)</.exec(text)?.[1]),
     pages: num(/<span>(\d+) pages<\/span>/.exec(text)?.[1] ?? '1'),

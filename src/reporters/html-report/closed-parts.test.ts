@@ -67,7 +67,7 @@ it('opens the categories that have what is asked for', () => {
 
 it('has no green for a pass, and no colour for a count of nothing', () => {
   const section = document.querySelector('#category-links')!;
-  expect(section.querySelector('.category-stats')!.textContent).toMatch(/1 passed\s+1 warnings\s+0 failed/);
+  expect(section.querySelector('.category-stats')!.textContent).toMatch(/1 passed\s+1 warning\s+0 failed/);
   expect(section.querySelector('.category-stat.fail')).toBeNull();
   const used = generateStyles().replace(/--[\w-]+:[^;]+;/g, '');
   expect(used).not.toContain('var(--color-info');
@@ -88,4 +88,15 @@ it('keeps the counts, the previews and the heading outline of the page in a clos
   expect(row.open).toBe(false);
   for (const kept of ['321', '7%', 'A shop', 'Sells things', 'A shop, shared', 'Welcome in']) expect(row.textContent).toContain(kept);
   expect(document.querySelector('.contents a[href="#page"]')).not.toBeNull();
+});
+
+it('writes its counts as the app does: one warning, 6,762 passed, 1,200 pages', () => {
+  const pages = Array.from({ length: 1200 }, (_, i) => `https://shop.test/${i}`);
+  const [core, ...others] = result.categoryResults;
+  const large = renderHtmlReport({ ...result, crawledPages: 1200, coverage: { pages, detail: 'aggregated' }, categoryResults: [{ ...core!, passCount: 6762, warnCount: 1, failCount: 1034 }, ...others] });
+  expect(large).toContain('>6,762 passed<');
+  expect(large).toContain('>1 warning<');
+  expect(large).toContain('>1,034 failed<');
+  expect(large).toContain('<span>1,200 pages</span>');
+  expect(large).toContain('<summary>1,200 pages audited</summary>');
 });

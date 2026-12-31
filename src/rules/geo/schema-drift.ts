@@ -198,6 +198,11 @@ export const schemaDriftRule = defineRule({
     const metaDescription = comparable($('meta[name="description" i]').attr('content') || '');
 
     const checks: DriftCheck[] = [];
+    // The writer stands in a node of their own and in the article's `author`: one name to correct, not two
+    const check = (field: string, value: string, foundOnPage: boolean): void => {
+      const schemaValue = value.substring(0, 100);
+      if (!checks.some((known) => known.field === field && known.schemaValue === schemaValue)) checks.push({ field, schemaValue, foundOnPage });
+    };
     let hasNameDrift = false;
     const authors = authorIds(schemas);
 
@@ -213,11 +218,7 @@ export const schemaDriftRule = defineRule({
 
       if (nameValue) {
         const found = textAppearsIn(nameValue, visibleText);
-        checks.push({
-          field: isAuthor ? 'author.name' : 'name/headline',
-          schemaValue: nameValue.substring(0, 100),
-          foundOnPage: found,
-        });
+        check(isAuthor ? 'author.name' : 'name/headline', nameValue, found);
         if (!found && !isAuthor) {
           hasNameDrift = true;
         }
@@ -229,22 +230,13 @@ export const schemaDriftRule = defineRule({
         // Check against both visible text and meta description
         const foundInBody = textAppearsIn(descValue, visibleText);
         const foundInMeta = textAppearsIn(descValue, metaDescription);
-        checks.push({
-          field: 'description',
-          schemaValue: descValue.substring(0, 100),
-          foundOnPage: foundInBody || foundInMeta,
-        });
+        check('description', descValue, foundInBody || foundInMeta);
       }
 
       // Check author name
       const authorValue = ofAnother ? null : extractStringValue(schema.author);
       if (authorValue) {
-        const found = textAppearsIn(authorValue, visibleText);
-        checks.push({
-          field: 'author.name',
-          schemaValue: authorValue.substring(0, 100),
-          foundOnPage: found,
-        });
+        check('author.name', authorValue, textAppearsIn(authorValue, visibleText));
       }
     }
 

@@ -1,15 +1,13 @@
 import type { CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
-import { namesConsentWindow } from '../../../pages/consent-window.js';
+import { isConsentWindow } from '../../../pages/consent-window.js';
 
 /** The outermost elements of the cookie dialogs, which a script adds to the page and which are none of its content */
 export function cookieDialogs($: CheerioAPI): Set<AnyNode> {
   const named = $('body [id], body [class]')
     .toArray()
     .filter((el): el is Element => el.type === 'tag')
-    .filter((el) => [el.attribs['id'] ?? '', ...(el.attribs['class'] ?? '').split(/\s+/)].some((name) => namesConsentWindow(name)))
-    // A class on the box around the whole page says what is open, not what the box is
-    .filter((el) => $(el).find('main, [role="main"], h1').length === 0);
+    .filter((el) => isConsentWindow($, el));
   return new Set<AnyNode>(named);
 }
 

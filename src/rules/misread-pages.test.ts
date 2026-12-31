@@ -138,6 +138,28 @@ describe('text on a background image', () => {
   });
 });
 
+describe('content in boxes named for a header', () => {
+  const PAGE = `<p>${words(200)}</p>`;
+  const count = async (body: string) => (await judge(wordCountRule, body)).details?.wordCount;
+
+  it('counts the title and the first lines of a part of the page', async () => {
+    for (const box of ['class="header"', 'id="header"', 'class="intro header"']) {
+      const part = `<div ${box}><h2>Read</h2><p>${words(40)}</p></div>`;
+      expect(await count(`<main><h1>Post</h1>${part}${PAGE}</main>`), box).toBe(242);
+      expect(await count(`<h1>Post</h1><article>${part}${PAGE}</article>`), box).toBe(242);
+      // Beside the page's own content it is the site's
+      expect(await count(`<div ${box}><p>${words(40)}</p></div><main><h1>Post</h1>${PAGE}</main>`), box).toBe(201);
+    }
+  });
+
+  it('still leaves out the menu, the header of the site, the footer and the label of a code box', async () => {
+    const menu = '<a href="/a">One</a> <a href="/b">Two</a> <a href="/c">Three</a>';
+    for (const box of [`<div class="header">${menu}</div>`, `<div class="site-header"><p>${words(40)}</p></div>`, `<div class="header nav"><p>${words(40)}</p></div>`, `<div class="header navigation-scroll"><p>${words(40)}</p></div>`, `<div class="header" aria-hidden="true"><p>${words(40)}</p></div>`, `<div class="footer"><p>${words(40)}</p></div>`, `<figure><figcaption class="header">${words(40)}</figcaption><pre></pre></figure>`]) {
+      expect(await count(`<main><h1>Post</h1>${box}${PAGE}</main>`), box).toBe(201);
+    }
+  });
+});
+
 describe('content in boxes named for a sidebar', () => {
   const cardOf = (count: number) => `<li class="x_sidebar_item"><h3>Title of it</h3><p>${words(count)}</p></li>`;
   const card = cardOf(12);

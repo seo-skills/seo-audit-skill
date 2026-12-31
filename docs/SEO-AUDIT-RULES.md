@@ -1205,7 +1205,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Give each page a distinct H1 that describes its specific content. Where the addresses show one page, redirect or name a canonical instead
 
 #### content-mojibake
-- **Fail:** Visible text contains a UTF-8 sequence decoded as Latin-1 or Windows-1252, such as a curly apostrophe shown as `â€™`, or the replacement character `U+FFFD`. That character alone beside words about it (`U+FFFD`, "replacement character") is shown on purpose. `samples` start near the corrupted spot.
+- **Fail:** Visible text contains a UTF-8 sequence decoded as Latin-1 or Windows-1252, such as a curly apostrophe shown as `â€™`, or the replacement character `U+FFFD`. That character alone beside words about it (`U+FFFD`, "replacement character") is shown on purpose. `samples` start near the corrupted spot, and name a text that repeats once.
 - **Fix:** Re-save the source as UTF-8 and serve `charset=utf-8`. Where the sign stands before "...", the text was cut inside a letter: count characters, not bytes.
 
 #### content-unrendered-markup

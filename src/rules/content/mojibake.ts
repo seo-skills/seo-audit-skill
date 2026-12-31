@@ -93,7 +93,10 @@ export const mojibakeRule = defineRule({
       if (at === Infinity) continue;
       if (!CUT.test(chunk.slice(at))) onlyCut = false;
       const from = at < SAMPLE_LENGTH - BEFORE ? 0 : at - BEFORE;
-      samples.push(chunk.slice(from, from + SAMPLE_LENGTH).trim());
+      const sample = chunk.slice(from, from + SAMPLE_LENGTH).trim();
+      // A name in a menu and in the text is one text to correct
+      if (samples.includes(sample)) continue;
+      samples.push(sample);
       if (samples.length >= SAMPLE_LIMIT) break;
     }
 

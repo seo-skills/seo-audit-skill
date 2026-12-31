@@ -459,7 +459,7 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
           : '';
       const everywhere = siteWideKind({ ruleId: issue.rule, affectedPages: issue.pageCount, measuredPages: issue.measuredPages });
       lines.push(
-        `${t2}<issue severity="${issue.severity}" rule="${issue.rule}" cat="${issue.cat}"${scope}${everywhere ? ` everywhere="${everywhere}"` : ''}${issue.advisory ? ' advisory="true"' : ''} points="${roundPoints(pointsOf.get(issue.rule) ?? 0)}">${nl}`
+        `${t2}<issue severity="${issue.severity}" rule="${issue.rule}" cat="${issue.cat}"${scope}${everywhere ? ` everywhere="${everywhere}"` : ''} points="${roundPoints(pointsOf.get(issue.rule) ?? 0)}"${issue.advisory ? ' advisory="true"' : ''}>${nl}`
       );
       if (issue.pages.length > 0) {
         // URLs are the audit's own, not site-authored text, so they are plain.

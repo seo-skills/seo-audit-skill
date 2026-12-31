@@ -25,6 +25,8 @@ export interface AuditOrigin {
   engineVersion: string | null;
   /** Absent when the audit is not stored (`--no-save`, or it could not be written) */
   auditId?: string;
+  /** A crawl of a site, or an audit of the one page named: a crawl can have read one page too */
+  crawl?: boolean;
   /** The completed audit of the same site before this one */
   previousAuditId?: string;
   /** Present with `auditId` alone: there is nothing to run for an audit that is not stored */

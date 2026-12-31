@@ -103,7 +103,7 @@ describe('what to fix first', () => {
       expect(llmList(xml)).toEqual(fixFirst(result).fixes.map((fix) => [fix.ruleId, roundPoints(fix.points), fix.status, fix.pages, fix.measuredPages]));
       expect(/<issue severity="(\w+)"/.exec(xml)![1]).toBe('critical');
       const points = new Map(rankedFixes(stored, detail.ruleMetadata).map((fix) => [fix.ruleId, roundPoints(fix.points)]));
-      const issues = [...xml.matchAll(/<issue severity="\w+" rule="([^"]+)"[^>]* points="([^"]+)">/g)];
+      const issues = [...xml.matchAll(/<issue severity="\w+" rule="([^"]+)"[^>]* points="([^"]+)"/g)];
       expect(issues.length).toBeGreaterThanOrEqual(5);
       for (const [, rule, worth] of issues) expect(Number(worth), rule).toBe(points.get(rule!) ?? 0);
     }

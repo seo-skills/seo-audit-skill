@@ -62,7 +62,7 @@ import {
   type SiteFindingSide,
   issueSummary,
 } from './crawl-diff-model.js';
-import { addressChanges, namesAddresses, uncheckedBefore, type AddressChanges } from './address-diff.js';
+import { addressChanges, brokenBefore, linksAtMost, namesAddresses, openNow, type AddressChanges } from './address-diff.js';
 import { getAuditById } from './audits.js';
 import { looseKey, ofOnePage } from './one-page.js';
 import { hasRuleCounts } from './page-store.js';
@@ -693,14 +693,25 @@ export class CrawlDiff {
   }
 
   /**
+   * Checks that had no answer on pages before, and now name a broken address
+   * there that is known to be new. Such a page is `measured-now`, not `appeared`.
+   */
+  newlyBroken(): Array<{ ruleId: string; pages: number }> {
+    return [...brokenBefore(this.db, this.tables, this.now, this.was).knownNew].map(([ruleId, pages]) => ({ ruleId, pages: pages.size }));
+  }
+
+  /**
    * What got worse on the pages both crawls read, by the checks that count.
    *
    * @param coverage - Rules that judge a page by the rest of the crawl: no verdict, only named where they got worse
+   * @param followed - Of those, the ones that ask for so many links of a page themselves: a page with no more is judged
    */
-  sharedPages(coverage: ReadonlySet<string>): SharedPages {
+  sharedPages(coverage: ReadonlySet<string>, followed: ReadonlyMap<string, number> = new Map()): SharedPages {
     const pages = this.db.prepare(`SELECT COUNT(*) FROM ${this.tables}_pages WHERE was_scored AND now_scored`).pluck().get() as number;
-    const open = uncheckedBefore(this.db, this.tables, this.now, this.was);
-    const rules = new Map<string, { now: number; was: number; appeared: number; notChecked: number }>();
+    const { unchecked, knownNew } = brokenBefore(this.db, this.tables, this.now, this.was);
+    const atMost = linksAtMost(this.db, this.tables, this.now, this.was);
+    interface Tally { now: number; was: number; appeared: number; notChecked: number }
+    const [judged, leftOut] = [new Map<string, Tally>(), new Map<string, Tally>()];
     const rows = this.db
       .prepare(
         `SELECT r.rule_id AS ruleId, i.pid, i.change, COALESCE(i.now, 0) AS now, COALESCE(i.was, 0) AS was
@@ -711,28 +722,49 @@ export class CrawlDiff {
       )
       .all() as Array<{ ruleId: string; pid: number; change: IssueChange; now: number; was: number }>;
     for (const { ruleId, pid, change, now, was } of rows) {
+      const most = followed.get(ruleId);
+      const rules = !coverage.has(ruleId) || (most !== undefined && atMost(pid, most)) ? judged : leftOut;
       const rule = rules.get(ruleId) ?? { now: 0, was: 0, appeared: 0, notChecked: 0 };
       rules.set(ruleId, rule);
+      const isNew = change === 'measured-now' ? knownNew.get(ruleId)?.has(pid) === true : change === 'appeared' || change === 'broken-page';
       // Not measured before, or with links nobody had an answer of: there is nothing it is worse than
-      if (change === 'measured-now' || open.get(ruleId)?.has(pid)) {
+      if ((change === 'measured-now' && !isNew) || unchecked.get(ruleId)?.has(pid)) {
         rule.notChecked++;
         continue;
       }
       rule.now = Math.max(rule.now, now);
       rule.was = Math.max(rule.was, was);
-      if (change === 'appeared' || change === 'broken-page') rule.appeared++;
+      if (isNew) rule.appeared++;
     }
-    const all = [...rules].map(([ruleId, rule]) => ({ ruleId, ...rule, addresses: this.ruleAddresses(ruleId).addresses }));
-    const isNew = ({ appeared, addresses }: (typeof all)[number]) => appeared > 0 || (addresses?.pagesWithAdded ?? 0) > 0;
-    const counted = all.filter(({ ruleId }) => !coverage.has(ruleId));
+    const listed = (rules: ReadonlyMap<string, Tally>) => [...rules].map(([ruleId, rule]) => ({ ruleId, ...rule, addresses: this.ruleAddresses(ruleId).addresses }));
+    const counted = listed(judged);
+    const isNew = ({ appeared, addresses }: (typeof counted)[number]) => appeared > 0 || (addresses?.pagesWithAdded ?? 0) > 0;
     return {
       pages,
       regressed: counted.filter(({ now, was }) => now > was).map(({ ruleId }) => ruleId),
       appeared: counted.filter(isNew).map(({ ruleId }) => ruleId),
       notCheckedBefore: counted.filter(({ notChecked }) => notChecked > 0).map(({ ruleId, notChecked }) => ({ ruleId, pages: notChecked })),
+      notCheckedNow: this.notCheckedNow().filter(({ ruleId }) => !coverage.has(ruleId)),
       unknown: counted.flatMap(({ ruleId, addresses }) => (addresses && addresses.pagesUnknown > 0 ? [{ ruleId, pages: addresses.pagesUnknown, why: addresses.whyUnknown! }] : [])),
-      leftOut: all.filter((rule) => coverage.has(rule.ruleId) && (rule.now > rule.was || isNew(rule))).map(({ ruleId }) => ruleId),
+      leftOut: listed(leftOut).filter((rule) => rule.now > rule.was || isNew(rule)).map(({ ruleId }) => ruleId),
     };
+  }
+
+  /** Checks with an answer on a page of both crawls before, and now with none, or with addresses of the page left open */
+  private notCheckedNow(): Array<{ ruleId: string; pages: number }> {
+    const rules = new Map<string, Set<number>>([...openNow(this.db, this.tables, this.now, this.was)]);
+    const lost = this.db
+      .prepare(
+        `SELECT DISTINCT r.rule_id AS ruleId, p.pid
+         FROM ${this.tables}_rules r CROSS JOIN audit_findings f ON f.rule_ref = r.now_ref AND f.status = 'not-measured' CROSS JOIN ${this.tables}_pages p ON p.now_id = f.page_id
+         WHERE NOT r.advisory AND p.was_self AND p.now_self
+           AND NOT EXISTS (SELECT 1 FROM audit_findings o WHERE o.rule_ref = r.now_ref AND o.page_id = p.now_id AND o.status IN ('fail', 'warn'))
+           AND (r.was_quiet OR EXISTS (SELECT 1 FROM audit_findings o WHERE o.rule_ref = r.was_ref AND o.page_id = p.was_id AND o.status IN ('fail', 'warn')))
+           AND NOT EXISTS (SELECT 1 FROM audit_findings o WHERE o.rule_ref = r.was_ref AND o.page_id = p.was_id AND o.status = 'not-measured')`
+      )
+      .all() as Array<{ ruleId: string; pid: number }>;
+    for (const { ruleId, pid } of lost) rules.set(ruleId, (rules.get(ruleId) ?? new Set()).add(pid));
+    return [...rules].map(([ruleId, pages]) => ({ ruleId, pages: pages.size })).sort((a, b) => a.ruleId.localeCompare(b.ruleId));
   }
 
   /** What differs on pages whose HTML is the same in both audits */

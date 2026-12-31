@@ -1176,9 +1176,12 @@ on one that is still there and names other broken addresses). A `kind` is one of
 
 #### Pages whose HTML is the same
 
-`sameHtml` marks what differs though the HTML of the page does not. "The same" is what
-`seomator diff --html` calls the same: apart from the tokens and build ids that change on every
-request. Status, content type and indexability must be the same too.
+`sameHtml` marks what differs though the HTML of the page does not. "The same" is byte for
+byte, apart from values every request writes anew: a `nonce` attribute, a form token in a
+hidden field or `<meta>` named as one, and an email address that a proxy hides with another
+key. That is stricter than `seomator diff --html`, which also leaves out hashes, ids and
+spacing. Where only those differ, the page counts as changed. For `security-leaked-secrets`
+every byte must be the same. Status, content type and indexability must be the same too.
 
 - `compare/changes` has `sameHtml: { pages, values, unknown }`: the pages with such a
   difference, the values that differ (`[{ name, label, pages }]`), and the pages where it is

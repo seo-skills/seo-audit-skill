@@ -95,50 +95,119 @@ export function addressChanges(db: Database.Database, t: string, now: Side, was:
   return changes;
 }
 
-/** One page where the issue appeared: the check passed there before */
-type AppearedPage = Pick<StayedPage, 'pid' | 'now_id' | 'was_id'>;
+/** One page that has the issue now and did not have it before, or had no answer */
+type FreshPage = Pick<StayedPage, 'pid' | 'now_id' | 'was_id' | 'own'> & { change: 'appeared' | 'measured-now' };
 
-/**
- * Pages where a check passed and now names broken addresses, none of which is
- * known to be new: the earlier crawl met each on the page and got no verdict (a
- * check passes with links that refused it), or did not store which it met.
- */
-export function uncheckedBefore(db: Database.Database, t: string, now: Side, was: Side): Map<string, Set<number>> {
+/** By rule id, pages (`pid`) */
+type PagesOfRules = ReadonlyMap<string, ReadonlySet<number>>;
+
+export interface BrokenBefore {
+  /**
+   * Pages where a check passed and now names broken addresses, none of which is
+   * known to be new: the earlier crawl met each on the page and got no verdict (a
+   * check passes with links that refused it), or did not store which it met.
+   */
+  unchecked: PagesOfRules;
+  /**
+   * Pages where a check had no answer, and now names a broken address that is
+   * known to be new: it was not on the page, or it worked. One link that refused
+   * the earlier crawl says nothing of the others.
+   */
+  knownNew: PagesOfRules;
+}
+
+/** What the earlier crawl knew of the broken addresses a check names now, on pages where it named none */
+export function brokenBefore(db: Database.Database, t: string, now: Side, was: Side): BrokenBefore {
   const pages = db.prepare(
-    `SELECT p.pid, p.now_id, p.was_id FROM ${t}_issues i JOIN ${t}_rules r ON r.n = i.n JOIN ${t}_pages p ON p.pid = i.pid
-     WHERE r.rule_id = ? AND i.change = 'appeared' ORDER BY p.pid`
+    `SELECT p.pid, p.now_id, p.was_id, p.now_self AND p.was_self AS own, i.change FROM ${t}_issues i JOIN ${t}_rules r ON r.n = i.n JOIN ${t}_pages p ON p.pid = i.pid
+     WHERE r.rule_id = ? AND i.change IN ('appeared', 'measured-now') ORDER BY p.pid`
   );
-  const state = db.prepare('SELECT links_state AS links, files_state AS files FROM audits WHERE id = ?');
-  const has = state.get(was.id) as { links: string | null; files: string | null } | undefined;
-  const found = new Map<string, Set<number>>();
-  const collect = (ruleId: string, unchecked: (page: AppearedPage) => boolean) => {
-    const pids = (pages.all(ruleId) as AppearedPage[]).filter(unchecked).map(({ pid }) => pid);
-    if (pids.length > 0) found.set(ruleId, new Set(pids));
+  const has = statesOf(db, was);
+  const [unchecked, knownNew] = [new Map<string, Set<number>>(), new Map<string, Set<number>>()];
+  /** @param isNew - Whether one of the addresses is known to be new; null when the page names none that can be read */
+  const collect = (ruleId: string, isNew: (page: FreshPage) => boolean | null, whenUnnamed: boolean) => {
+    for (const page of pages.all(ruleId) as FreshPage[]) {
+      const known = isNew(page);
+      const into = page.change === 'appeared' ? (known === false || (known === null && whenUnnamed)) && unchecked : page.own && known === true && knownNew;
+      if (into) into.set(ruleId, (into.get(ruleId) ?? new Set()).add(page.pid));
+    }
   };
 
-  const inText = `l.type IN (${LINK_TYPES.indexOf('link')}, ${LINK_TYPES.indexOf('image')})`;
-  const linksOf = `FROM audit_link_edges e JOIN audit_links l ON l.id = e.link_id JOIN audit_link_targets t ON t.id = l.target_id WHERE e.page_id = ? AND ${inText}`;
-  const brokenLinks = db.prepare(`SELECT DISTINCT t.url ${linksOf} AND t.verdict = 'broken' AND t.internal = ? AND t.reason IS NOT '${LOOP}'`).pluck();
-  const linkBefore = db.prepare(`SELECT t.verdict ${linksOf} AND t.url = ? LIMIT 1`).pluck();
+  const brokenLinks = db.prepare(`SELECT DISTINCT t.url ${LINKS_OF} AND t.verdict = 'broken' AND t.internal = ? AND t.reason IS NOT '${LOOP}'`).pluck();
+  const linkBefore = db.prepare(`SELECT t.verdict ${LINKS_OF} AND t.url = ? LIMIT 1`).pluck();
   for (const [ruleId, rule] of Object.entries(ADDRESS_RULES)) {
     if (!('internal' in rule)) continue;
+    // Without the links: internal ones all had a verdict where the check passed, external ones need not have
     collect(ruleId, (page) => {
-      // Without the links: internal ones all had a verdict where the check passed, external ones need not have
-      if (has?.links !== 'complete') return rule.internal === 0;
-      const broken = brokenLinks.all(page.now_id, rule.internal) as string[];
-      return broken.length > 0 && broken.every((url) => isOpen(linkBefore.get(page.was_id, url)));
-    });
+      const broken = has.links ? (brokenLinks.all(page.now_id, rule.internal) as string[]) : [];
+      return broken.length === 0 ? null : broken.some((url) => !isOpen(linkBefore.get(page.was_id, url)));
+    }, !has.links && rule.internal === 0);
   }
 
   const image = ADDRESS_RULES['images-broken'];
   const details = detailsReader(db, 'images-broken', now);
   const fileBefore = db.prepare('SELECT f.verdict FROM audit_file_uses u JOIN audit_files f ON f.id = u.file_id WHERE u.page_id = ? AND f.url = ? LIMIT 1').pluck();
   collect('images-broken', (page) => {
-    if (has?.files !== 'complete') return true;
-    const broken = listOf(image, details({ ...page, url: '', own: 1 }, page.now_id), (value) => value);
-    return !broken?.whole || [...broken.values.keys()].every((url) => isOpen(fileBefore.get(page.was_id, url)));
-  });
+    const broken = has.files ? listOf(image, details({ ...page, url: '' }, page.now_id), (value) => value) : null;
+    return broken && [...broken.values.keys()].some((url) => !isOpen(fileBefore.get(page.was_id, url)));
+  }, true);
+  return { unchecked, knownNew };
+}
+
+/**
+ * Pages of both crawls where the later one got no verdict on an address that is
+ * new on the page or worked before: broken or not, the check does not say.
+ */
+export function openNow(db: Database.Database, t: string, now: Side, was: Side): Map<string, Set<number>> {
+  const found = new Map<string, Set<number>>();
+  const [nowHas, wasHas] = [statesOf(db, now), statesOf(db, was)];
+  const add = (ruleId: string, pids: unknown[]) => void (pids.length > 0 && found.set(ruleId, new Set(pids as number[])));
+  const own = 'p.now_self AND p.was_self AND p.now_id IS NOT NULL AND p.was_id IS NOT NULL';
+  if (nowHas.links && wasHas.links) {
+    const links = db.prepare(
+      `SELECT DISTINCT p.pid FROM ${t}_pages p CROSS JOIN audit_link_edges e ON e.page_id = p.now_id CROSS JOIN audit_links l ON l.id = e.link_id CROSS JOIN audit_link_targets t ON t.id = l.target_id
+       WHERE ${own} AND ${IN_TEXT} AND t.internal = ? AND t.verdict IN ('unverified', 'not-checked')
+         AND COALESCE((SELECT o.verdict FROM audit_link_targets o WHERE o.audit_id = ? AND o.url = t.url
+           AND EXISTS (SELECT 1 FROM audit_link_edges oe JOIN audit_links ol ON ol.id = oe.link_id WHERE oe.page_id = p.was_id AND ol.target_id = o.id)), 'ok') = 'ok'`
+    ).pluck();
+    for (const [ruleId, rule] of Object.entries(ADDRESS_RULES)) if ('internal' in rule) add(ruleId, links.all(rule.internal, was.id));
+  }
+  if (nowHas.files && wasHas.files) {
+    const images = db.prepare(
+      `SELECT DISTINCT p.pid FROM ${t}_pages p CROSS JOIN audit_file_uses u ON u.page_id = p.now_id CROSS JOIN audit_files f ON f.id = u.file_id
+       WHERE ${own} AND f.kind = 'image' AND f.verdict IN ('unverified', 'not-checked')
+         AND COALESCE((SELECT o.verdict FROM audit_files o JOIN audit_file_uses ou ON ou.file_id = o.id AND ou.page_id = p.was_id WHERE o.audit_id = ? AND o.url = f.url), 'ok') = 'ok'`
+    ).pluck();
+    add('images-broken', images.all(was.id));
+  }
   return found;
+}
+
+const IN_TEXT = `l.type IN (${LINK_TYPES.indexOf('link')}, ${LINK_TYPES.indexOf('image')})`;
+const LINKS_OF = `FROM audit_link_edges e JOIN audit_links l ON l.id = e.link_id JOIN audit_link_targets t ON t.id = l.target_id WHERE e.page_id = ? AND ${IN_TEXT}`;
+
+/** Whether an audit kept every link and every file */
+function statesOf(db: Database.Database, { id }: Side): { links: boolean; files: boolean } {
+  const row = db.prepare('SELECT links_state AS links, files_state AS files FROM audits WHERE id = ?').get(id) as { links: string | null; files: string | null } | undefined;
+  return { links: row?.links === 'complete', files: row?.files === 'complete' };
+}
+
+/** Whether a page has at most so many internal links in both crawls, itself not counted; false when either did not store them */
+export function linksAtMost(db: Database.Database, t: string, now: Side, was: Side): (pid: number, most: number) => boolean {
+  if (![now, was].every((side) => statesOf(db, side).links)) return () => false;
+  const page = db.prepare(`SELECT now_id, was_id FROM ${t}_pages WHERE pid = ?`);
+  const urls = db.prepare(`SELECT DISTINCT t.url ${LINKS_OF} AND t.internal = 1`).pluck();
+  const ofPage = db.prepare('SELECT COALESCE(final_url, url) FROM audit_pages WHERE id = ?').pluck();
+  const plain = (url: string) => url.split('#')[0]!;
+  return (pid, most) => {
+    const { now_id, was_id } = page.get(pid) as { now_id: number | null; was_id: number | null };
+    return [now_id, was_id].every((id) => {
+      if (id === null) return false;
+      const targets = new Set((urls.all(id) as string[]).map(plain));
+      targets.delete(plain(ofPage.get(id) as string));
+      return targets.size <= most;
+    });
+  };
 }
 
 /** Met and not settled; `undefined` is an address the page did not have */

@@ -402,8 +402,14 @@ read only the pages both crawls have. They leave out the score and the checks th
 judge a page by the rest of the crawl, such as duplicate titles, orphan pages and
 click depth. The output lists the checks left out. A broken link or image on
 a page of both does fail the gate, since its answer does not depend on how much was read.
+A link that redirects fails it too, on a page with at most 20 internal links in both
+crawls; on a page with more, `links-redirect-chains` is only named.
 Where the earlier crawl met an address and got no answer, the output says "not checked
-before", and the gate passes. With no page in both, the exit is 2.
+before", and the gate passes. Another broken address on that page still fails it when
+it was not there before, or worked. "Not all checked this time" names the checks that
+had an answer before and now have none for part of a page, such as images past the
+request budget. The gate passes, and does not say that nothing is worse. With no page
+in both, the exit is 2.
 
 ## Check the config before the audit
 

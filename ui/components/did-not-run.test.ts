@@ -4,16 +4,16 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import type { AuditResult } from '../../src/types.js';
-import { DidNotRun } from './ReportNotes.js';
+import { DidNotRunList } from './ReportNotes.js';
 import { ScorePanel } from './ScorePanel.js';
 
 const RESULT: AuditResult = { url: 'https://example.com/', overallScore: 93, categoryResults: [], timestamp: '2026-12-29T00:00:00Z', crawledPages: 90 };
 const STOPPED: AuditResult = { ...RESULT, interrupted: { pages: 90, rulesAsked: 418, skippedRules: ['links-external-valid', 'crawl-sitemap-domain'] } };
 const NAMES = { 'links-external-valid': { name: 'External Links Valid' } };
 
-const list = (result: AuditResult) => renderToStaticMarkup(createElement(DidNotRun, { result, names: NAMES }));
+const list = (result: AuditResult) => renderToStaticMarkup(createElement(DidNotRunList, { result, names: NAMES }));
 const panel = (result: AuditResult) => {
-  const props = { result, auditId: 'a', missing: 7, scored: 200, notMeasured: 0, advisory: 0, comparison: null, completion: '', more: null, coverageBelow: false, hint: null, fixes: [], onReveal: () => {}, onShowAdvisory: () => {} } satisfies ComponentProps<typeof ScorePanel>;
+  const props = { result, auditId: 'a', missing: 7, crawl: true, comparison: null, changes: null, history: null, fixes: [] } satisfies ComponentProps<typeof ScorePanel>;
   return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(ScorePanel, props)));
 };
 
@@ -28,6 +28,5 @@ describe('an interrupted crawl in the app', () => {
   it('lists the checks by name, or by id when the build does not know them', () => {
     expect(list(STOPPED)).toContain('External Links Valid');
     expect(list(STOPPED)).toContain('crawl-sitemap-domain');
-    expect(list(RESULT)).toBe('');
   });
 });

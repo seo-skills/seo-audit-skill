@@ -97,7 +97,8 @@ describe('the fix queue', () => {
     const html = queue('/audits/id?find=depth&open=links-depth');
     expect(html).not.toContain('Fix A');
     expect(html).toContain('aria-expanded="true"');
-    expect(html).toContain('All 3 pages, with what we saw on each');
+    expect(html).toContain('Open the issue: all 3 pages');
+    expect(html).toContain('href="/audits/id?issue=links-depth"');
   });
 });
 

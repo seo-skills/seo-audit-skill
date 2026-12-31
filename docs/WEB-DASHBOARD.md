@@ -349,7 +349,7 @@ lists what its HTML names. An audit stored before this list existed says so.
 1. Audit the same site at least twice. Audits from the dashboard and from the
    CLI go into the same history.
 2. In **History**, open the newer audit.
-3. Click **Compare with previous**. It compares the audit with the last completed
+3. Click **Compare** in the menu of an audit. It compares the audit with the last completed
    audit of the same kind before it: a crawl with a crawl, one page with one page.
    With none, the page says "Nothing to compare yet" and offers the site's other
    audits. To compare any other two, pick them in the

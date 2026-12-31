@@ -2,7 +2,7 @@ import type { CheerioAPI } from 'cheerio';
 import type { AuditContext } from '../../types.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import type { AnyNode } from 'domhandler';
-import { isArticlePage, isDocumentationUrl } from '../content/page-kind.js';
+import { isArticlePage, isDocumentationUrl, isHelpUrl } from '../content/page-kind.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
 /**
@@ -160,8 +160,9 @@ export const shareButtonsRule = defineRule({
       );
     }
 
-    // Only one platform detected
-    if (platformCount === 1) {
+    // Only one platform detected; a page of a help center needs none at all
+    const isHelp = isHelpUrl(finalUrlOf(context));
+    if (platformCount === 1 && !isHelp) {
       return warn(
         'social-share-buttons',
         `Only found share button for ${platforms[0]}. Consider adding more platforms (Facebook, Twitter/X, LinkedIn)`,
@@ -174,8 +175,9 @@ export const shareButtonsRule = defineRule({
       );
     }
 
-    if (!isArticlePage($, finalUrlOf(context)) || isWordPressPage($) || isDocumentationUrl(finalUrlOf(context))) {
-      return notMeasured('social-share-buttons', 'Not an article, so it needs no share buttons', { hasShareButtons: false }, 'not-applicable');
+    const isArticle = isArticlePage($, finalUrlOf(context)) && !isWordPressPage($) && !isDocumentationUrl(finalUrlOf(context));
+    if (!isArticle || isHelp) {
+      return notMeasured('social-share-buttons', `${isArticle ? 'A page of a help center' : 'Not an article'}, so it needs no share buttons`, { hasShareButtons: platformCount > 0 }, 'not-applicable');
     }
 
     if (widget === 'unclear') {

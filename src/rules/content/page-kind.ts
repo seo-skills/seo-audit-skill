@@ -1,5 +1,6 @@
 import type { CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
+import { registrableDomain } from '../../crawler/scope.js';
 import { oncePerDocument } from '../../pages/page-document.js';
 import { extractJsonLdScripts } from '../schema/utils.js';
 import { inMainContent, isLinkIndex, linkShare } from './utils/text-extractor.js';
@@ -369,6 +370,20 @@ function proseBeside($: CheerioAPI, cards: ReadonlySet<Element>): number {
 
 /** Sections that explain a product to those who use it: nobody asks who wrote them */
 const HELP_SECTION = /^(?:help|support|help-?cent(?:er|re)|knowledge-?base|yardim|destek|hilfe|ayuda|aide)$/i;
+
+/**
+ * Whether an address is one of a help center: `support.example.com/x`,
+ * `/help/articles/x`. The last part names the page itself: `/help` may be anything.
+ */
+export function isHelpUrl(url: string): boolean {
+  try {
+    const { hostname } = new URL(url);
+    if (registrableDomain(hostname) !== hostname && HELP_SECTION.test(hostname.split('.')[0])) return true;
+    return segmentsOf(url).slice(0, -1).some((segment) => HELP_SECTION.test(segment));
+  } catch {
+    return false;
+  }
+}
 
 /** Sections that hold articles beside courses, tools and downloads */
 const GUIDE_SECTION = /^(?:guides?|learn|resources|insights)$/i;

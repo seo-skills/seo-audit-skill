@@ -29,6 +29,8 @@ export interface HostState {
   eased: boolean;
   /** Pages in a row that ended rate-limited or 5xx */
   consecutiveFailures: number;
+  /** Pages it answered in this run */
+  answers: number;
   /** Given up: no further requests */
   abandoned: boolean;
   /** Page slots this host has taken */
@@ -100,6 +102,7 @@ export class HostPacing {
         answersToEase: ANSWERS_TO_EASE,
         eased: false,
         consecutiveFailures: 0,
+        answers: 0,
         abandoned: false,
         pages: 0,
         crawlDelayMs: 0,
@@ -189,6 +192,11 @@ export class HostPacing {
     return this.state(hostOf(url)).consecutiveFailures === 0 && this.countAttempt(url) === 1;
   }
 
+  /** Whether this URL had a second request, or a rate limit that asked for one */
+  wasAskedAgain(url: string): boolean {
+    return this.attempts.has(url);
+  }
+
   /** Count a page that ended badly against its host, and give the host up past the limit */
   noteFailure(host: string): void {
     const state = this.state(host);
@@ -208,7 +216,9 @@ export class HostPacing {
     state.consecutiveFailures = 0;
     state.consecutiveBackoffs = 0;
     state.unavailableUrls.clear();
-    if (asked) this.ease(state);
+    if (!asked) return;
+    state.answers++;
+    this.ease(state);
   }
 
   /** Count an answer toward taking the added delay off again */

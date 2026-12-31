@@ -189,6 +189,8 @@ export interface UrlRequester {
     url: string,
     seen: { status: number; location?: string; failure?: UrlFailure; rateLimited?: boolean; headers?: Record<string, string> }
   ): void;
+  /** Forget what a URL answered first, when it was asked again */
+  forgetFirstHop(url: string): void;
   /** The URL to ask when a question is about the origin and not about one page */
   originUrl(url: string): string;
   /** Request a URL once per run, whoever asks; `signal` stops one caller's wait */

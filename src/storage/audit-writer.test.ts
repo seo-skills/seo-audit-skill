@@ -282,6 +282,9 @@ describe('a crawl continued after it was cut short', () => {
   beforeAll(() => void server.on('request', listen));
   afterAll(() => void server.off('request', listen));
 
+  /** Pages whose next requests get no answer, and how many */
+  const silent = new Map<string, number>();
+
   /** Crawl, stopping once `stopAt` pages are fetched */
   async function run(writer: AuditWriter, journal: RunJournal, stopAt?: number, extra: object = {}) {
     const controller = new AbortController();
@@ -290,7 +293,12 @@ describe('a crawl continued after it was cut short', () => {
       has: (url) => journal.has(url),
       render: (url, load) => journal.render(url, load),
       page: async (url, load) => {
-        const answer = await journal.page(url, load);
+        const answer = await journal.page(url, async () => {
+          const left = silent.get(new URL(url).pathname) ?? 0;
+          if (left === 0) return load();
+          silent.set(new URL(url).pathname, left - 1);
+          throw new TypeError('fetch failed', { cause: Object.assign(new Error('reset'), { code: 'ECONNRESET' }) });
+        });
         if (++fetched === stopAt) setTimeout(() => controller.abort(), 0);
         return answer;
       },
@@ -345,6 +353,39 @@ describe('a crawl continued after it was cut short', () => {
       return JSON.parse(all) as unknown;
     };
     expect(facts(first.auditId)).toEqual(facts(straight.auditId));
+  }, 60_000);
+
+  it('keeps the pages it read again after a short break of the connection, in their places', async () => {
+    const { db } = open();
+    const first = AuditWriter.begin(base, { db });
+    let journal = RunJournal.create(db, first.auditId, {})!;
+    // Page 5 fails its second request too, so 6, 7 and 8 have theirs only after its last page
+    for (const [path, times] of [['/p/5', 2], ['/p/6', 1], ['/p/7', 1], ['/p/8', 1]] as const) silent.set(path, times);
+    asked = [];
+    await expect(run(first, journal, 13)).rejects.toThrow();
+    // Cut short once the first of them was read; the next may be on its way
+    expect(asked.slice(11, 13)).toEqual(['/p/14', '/p/6']);
+    // The connection is well when the crawl goes on
+    silent.clear();
+    first.interrupt(true);
+    journal.close();
+
+    const found = findInterrupted(db, base)!;
+    journal = found.journal;
+    const writer = AuditWriter.resume(found, { db })!;
+    const { id } = writer.complete(await run(writer, journal));
+    journal.remove();
+    expect(db.listPages(id).total).toBe(16);
+
+    // As a crawl whose connection never broke, page by page and rule by rule
+    const straight = AuditWriter.begin(base, { db });
+    straight.complete(await new Auditor({ ...options, recorder: straight }).auditWithCrawl(base, 16, 1));
+    const facts = (auditId: string) =>
+      JSON.stringify(readable(db, auditId))
+        .replace(/nonexistent-page-\w+/g, 'nonexistent-page')
+        .replace(/"response(?:TimeMs|Time|Ms)":\d+/g, '"response":0')
+        .replace(/(response time is|first byte was) \d+ms/g, '$1');
+    expect(JSON.parse(facts(first.auditId))).toEqual(JSON.parse(facts(straight.auditId)));
   }, 60_000);
 
   it('waits for no delay before a page it already has', async () => {

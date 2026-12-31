@@ -155,6 +155,11 @@ fetch instead of scoring it.
   and no rule reports it as broken or missing; it counts against coverage
   instead. If it is the start page, the run stops with error code
   `rate-limited` and exit 2. A single-page `audit` retries the same way.
+- **A page that gives no answer** (a timeout, a broken connection) is asked for
+  once more after a second. When several fail in a row, only the first is; the
+  others are asked once more when the rest of the crawl is over, if their host
+  has answered since. No page is asked a third time, and none after the time
+  limit.
 - **A host that keeps failing.** After 10 pages in a row end rate-limited or
   5xx, the crawl stops asking that host. Its queued pages are reported as not
   fetched.

@@ -435,6 +435,11 @@ export class UrlService implements UrlRequester {
     this.memo.set(key, Promise.resolve(info));
   }
 
+  /** Forget what a URL answered first: a page that gave no answer was asked again, and its new answer is recorded next */
+  forgetFirstHop(url: string): void {
+    this.memo.delete(memoKey(url, { followRedirects: false }));
+  }
+
   /**
    * The URL to ask when a question is about the origin and not about one
    * page: does http lead to https, do www. and the bare name lead to one

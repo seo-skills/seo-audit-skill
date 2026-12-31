@@ -48,7 +48,6 @@ describe('redirect-resource-once', () => {
   it.each([
     ['a temporary redirect (session, signed link)', `${SITE}/a.js`, `${SITE}/b.js`, { redirectStatus: 302 }],
     ['a redirect of unknown kind', `${SITE}/a.js`, `${SITE}/b.js`, { redirectStatus: null }],
-    ['a count that is not known', `${SITE}/a.js`, `${SITE}/b.js`, { redirects: null }],
     ['the newest version on a package CDN', 'https://cdn.shop.test/lib@latest/x.js', 'https://cdn.shop.test/lib@4.2.1/x.js', {}],
     ['an unversioned name for the newest version', 'https://cdn.shop.test/lib/x.js', 'https://cdn.shop.test/lib@4.2.1/x.js', {}],
     ['a target named after its content', `${SITE}/widget.js`, `${SITE}/widget.0f3a9c1d.js`, {}],
@@ -99,6 +98,17 @@ describe('redirect-resource-once', () => {
     const unasked = answer(`${SITE}/a.js`, null, { check: 'not-checked', status: null, redirects: null });
     expect(await run(page([unasked]))).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
     const partly = await run(page([unasked, answer(`${SITE}/fine.js`, null)]));
-    expect(partly).toMatchObject({ status: 'pass', details: { filesChecked: 1, filesNotKnown: 1 } });
+    expect(partly).toMatchObject({ status: 'not-measured', reason: 'could-not-verify', details: { filesChecked: 1, filesNotKnown: 1 } });
+    expect(partly.message).toContain('Not checked: 1 file of this page');
+    expect(partly.message).toContain('Of the 1 file that did, none has permanently moved');
+    // One that redirects, nobody knows how often
+    expect((await run(page([answer(`${SITE}/a.js`, `${SITE}/b.js`, { redirects: null }), answer(`${SITE}/fine.js`, null)]))).status).toBe('not-measured');
+    // Nothing answered but that it is not there
+    const gone = answer(`${SITE}/a.js`, null, { check: 'broken', status: 404 });
+    expect((await run(page([gone]))).status).toBe('not-measured');
+    expect((await run(page([gone, answer(`${SITE}/fine.js`, null)]))).status).toBe('pass');
+    // What was found stands, whatever is not known
+    const found = await run(page([unasked, answer(`${SITE}/old.js`, `${SITE}/js/new.js`)]));
+    expect(found).toMatchObject({ status: 'warn', details: { filesNotKnown: 1 } });
   });
 });

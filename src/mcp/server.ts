@@ -46,6 +46,8 @@ import { compareStored } from '../dashboard/comparison.js';
 import { getAuditDetail, listAudits } from '../dashboard/queries.js';
 import { listAuditLinks, listBrokenLinks } from '../dashboard/links.js';
 import { LINK_CHECKS, LINK_RELS, LINK_SCOPES, LINK_TYPES } from '../storage/audits-db/links-model.js';
+import { getSiteReports } from '../dashboard/site-reports.js';
+import { REPORT_SECTIONS, type ReportSectionId } from '../storage/audits-db/site-reports-model.js';
 import { getRuleHistory, listAuditFolders, listDuplicateGroups } from '../dashboard/site-views.js';
 import { PageQueryError } from '../storage/audits-db/page-explorer-model.js';
 import { proxyFor, proxyLabel, proxySettings } from '../net/proxy.js';
@@ -907,6 +909,27 @@ export function createMcpServer(options: McpServerOptions): McpServer {
           members: members ?? (group ? 50 : 5),
           memberOffset: memberOffset ?? 0,
         })
+      )
+  );
+
+  server.registerTool(
+    'get_site_reports',
+    {
+      title: 'A stored audit in numbers',
+      description:
+        'The crawl in numbers and distributions, one section per subject, beside the completed crawl before it: status codes, indexability, links, redirects, titles and descriptions, duplicates, social tags, languages, speed, AI crawlers. ' +
+        'Null is not known, not zero. A target names the filters that list what was counted. Ask for the sections you need: all of them are long. ' +
+        UNTRUSTED,
+      inputSchema: input({
+        id: z.string(),
+        sections: z.array(z.enum(Object.keys(REPORT_SECTIONS) as [ReportSectionId, ...ReportSectionId[]])).optional().describe('Default: all'),
+        against: z.string().optional().describe('Compare with this audit id; none for no comparison'),
+        top: z.number().int().min(1).max(50).optional().describe('Rows of a ranking (default 5)'),
+      }),
+    },
+    async ({ id, sections, against, top }) =>
+      readStored(id, () =>
+        getSiteReports(getAuditsDatabase(), id, { ...(sections && { sections }), ...(against && { against: against === 'none' ? null : against }), top: top ?? 5 })
       )
   );
 

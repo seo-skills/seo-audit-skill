@@ -51,6 +51,21 @@ describe('a run in progress', () => {
     expect(progress({ ...slow, phase: 'auditing' })).not.toContain('One request every');
   });
 
+  it('says what the pages answered, and the last three problems before the whole log', () => {
+    const problem = (n: number) => ({ ruleId: `core-${n}`, name: `Check ${n}`, status: 'fail', message: `Said ${n}`, pageUrl: `https://x.test/p${n}` });
+    const run = running({
+      phase: 'crawling', args: args({}), byStatus: { '2xx': 1200, '3xx': 30, '4xx': 4, '5xx': 0, other: 0, none: 0 }, recentProblems: [1, 2, 3, 4].map(problem), recentRules: [1, 2, 3, 4].map(problem),
+      crawl: { crawled: 1234, total: 3000, discovered: 3000, maxPages: 10_000, currentUrl: 'https://x.test/a', done: false },
+    } as never);
+    const html = progress(run);
+    expect(html).toContain('Read so far');
+    expect(html).toContain('1,200');
+    const found = html.slice(html.indexOf('Found so far'), html.indexOf('Full log'));
+    expect([...found.matchAll(/Said (\d)/g)].map(([, n]) => n)).toEqual(['4', '3', '2']);
+    // One page has no pages to count
+    expect(progress({ ...run, args: args({ crawl: false }), crawl: null } as never)).not.toContain('Read so far');
+  });
+
   it('counts one page in the categories asked for', () => {
     const html = progress(running({ phase: 'auditing', args: args({ crawl: false, categories: ['core', 'links'] }), categories: [category('core')] }));
     expect(html).toContain('1 of 2 categories');

@@ -52,7 +52,7 @@ export class AuditWriter implements AuditRecorder {
   /** What came of every linked URL; written with the end of the run */
   private targets: LinkTarget[] | undefined;
   /** What came of every file; written with it */
-  private settledFiles: { files: StoredFile[]; leftOut: number } | undefined;
+  private settledFiles: { files: StoredFile[]; leftOut: number; uncounted: number } | undefined;
   private timer: NodeJS.Timeout | undefined;
   private readonly heartbeat: NodeJS.Timeout;
   private closed = false;
@@ -129,8 +129,8 @@ export class AuditWriter implements AuditRecorder {
     this.targets = targets;
   }
 
-  files(files: StoredFile[], leftOut: number): void {
-    this.settledFiles = { files, leftOut };
+  files(files: StoredFile[], leftOut: number, uncounted = 0): void {
+    this.settledFiles = { files, leftOut, uncounted };
   }
 
   html(url: string, read: () => PageHtml): void {
@@ -205,7 +205,7 @@ export class AuditWriter implements AuditRecorder {
             }
             if (this.settledFiles) {
               this.store.files.settle(this.settledFiles.files);
-              setFilesState(this.db.getDb(), this.id, 'complete', this.settledFiles.leftOut);
+              setFilesState(this.db.getDb(), this.id, 'complete', this.settledFiles.leftOut, this.settledFiles.uncounted);
             }
             return finishAudit(this.db, this.id, this.auditId, result, all);
           })

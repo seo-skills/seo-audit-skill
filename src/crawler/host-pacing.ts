@@ -325,7 +325,11 @@ export class HostPacing {
         this.nextHostSlot.set(host, start + gap);
         await this.sleep(start - Date.now(), stop);
       }
-      while (state.pausedUntil > Date.now() && !stop?.aborted) await this.sleep(state.pausedUntil - Date.now(), stop);
+      // A cancelled run no longer sleeps: without the check this would spin until the pause is over
+      while (state.pausedUntil > Date.now() && !stop?.aborted) {
+        throwIfAborted(this.options.signal);
+        await this.sleep(state.pausedUntil - Date.now(), stop);
+      }
       throwIfAborted(this.options.signal);
       return true;
     },

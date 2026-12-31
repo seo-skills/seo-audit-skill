@@ -37,6 +37,8 @@ export interface UrlRequest {
   countBody?: number;
   /** Told 0 when a request goes out and the status when its answer comes, so a caller that gives up knows how far it got; not part of the memo key */
   heard?: (status: number) => void;
+  /** When the caller stops waiting (epoch ms). A host that refuses and asks for a pause past it is not waited for; not part of the memo key */
+  until?: number;
   /** This request's timeout in ms, instead of the service's; not part of the memo key */
   timeoutMs?: number;
   /** Say how long the answer took (`responseMs`), on a request of its own: 2 asks a second time. Part of the memo key */

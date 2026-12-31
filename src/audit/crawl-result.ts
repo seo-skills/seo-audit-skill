@@ -2,6 +2,7 @@
  * What a finished crawl's result says beside its category scores: what the
  * crawl covered, and the metrics that change no score.
  */
+import type { FilesNotAsked } from '../site/file-words.js';
 import type { AuditCoverage, AuditResult } from '../types.js';
 import type { CrawledPage } from '../crawler/index.js';
 import type { CrawlReport } from '../crawler/crawl-types.js';
@@ -34,7 +35,7 @@ export function crawlCoverage(
   { crawledPages, robots, site, sitemapData, hostSites }: CrawledSite,
   onSite: CrawledPage[],
   report: CrawlReport,
-  { maxPages, sitemapCap, shellPages, filesNotAsked = 0 }: { maxPages: number; sitemapCap: number; shellPages: number; filesNotAsked?: number }
+  { maxPages, sitemapCap, shellPages, fileGaps = {} }: { maxPages: number; sitemapCap: number; shellPages: number; fileGaps?: FileGaps }
 ) {
   const failed = onSite.filter((page) => page.error && !page.rateLimited).length;
   const finalUrls: Record<string, string> = {};
@@ -61,7 +62,7 @@ export function crawlCoverage(
     ...((report.loops ?? 0) > 0 && { loops: report.loops }),
     ...((report.offHost ?? 0) > 0 && { offHost: report.offHost, offHostSample: report.offHostSample ?? [] }),
     ...((report.notHtml ?? 0) > 0 && { notHtml: report.notHtml, notHtmlSample: report.notHtmlSample ?? [] }),
-    ...(filesNotAsked > 0 && { filesNotAsked }),
+    ...fileCoverage(fileGaps),
     ...((report.robotsBlocked ?? 0) > 0 && {
       robotsBlocked: report.robotsBlocked,
       robotsBlockedSample: report.robotsBlockedSample ?? [],
@@ -122,4 +123,12 @@ export function crawlExtras(
       phases: run.phases.readings(),
     },
   };
+}
+
+/** Files of the pages a crawl did not ask for, and those a render could not list */
+export type FileGaps = Partial<FilesNotAsked> & { notListed?: number };
+
+function fileCoverage({ pastLimit = 0, outOfTime = 0, hostStopped = 0, notListed = 0 }: FileGaps): Pick<AuditCoverage, 'filesNotAsked' | 'filesHostStopped' | 'filesNotListed'> {
+  const filesNotAsked = pastLimit + outOfTime + hostStopped;
+  return { ...(filesNotAsked > 0 && { filesNotAsked }), ...(hostStopped > 0 && { filesHostStopped: hostStopped }), ...(notListed > 0 && { filesNotListed: notListed }) };
 }

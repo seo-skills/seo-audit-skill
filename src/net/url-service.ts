@@ -709,6 +709,8 @@ export class UrlService implements UrlRequester {
       refusal = { ...info, rateLimited: true, verdict: 'blocked' };
       this.patience.refused(by, info.finalUrl, info.status, asked, this.isSite(info.finalUrl));
       if (attempt > MAX_RATE_LIMIT_RETRIES || this.patience.isOver(by)) return refusal;
+      // No pause is noted either: whoever asks this host next has its own time
+      if (request.until !== undefined && now + asked > request.until) return refusal;
       // Refusals of requests that were under way together are one pause
       if (pausedUntil <= now) this.patience.paused(by, wait);
       const until = Math.max(pausedUntil, now + wait);

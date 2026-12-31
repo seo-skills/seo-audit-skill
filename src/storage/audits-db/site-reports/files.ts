@@ -5,8 +5,8 @@
  */
 import { bytesText } from '../../../shared/bytes.js';
 import type { FileKind } from '../../../types.js';
-import { MAX_COUNTED_BYTES, pastLimitNote } from '../../../site/file-words.js';
-import { fileConditions, filesLeftOut, filesPastLimit, getFilesState, wasRendered } from '../files.js';
+import { MAX_COUNTED_BYTES, notAskedNotes, uncountedNote } from '../../../site/file-words.js';
+import { fileConditions, filesLeftOut, filesNotAsked, filesUncounted, getFilesState, wasRendered } from '../files.js';
 import { FILE_KINDS, type FileQuery } from '../files-model.js';
 import { extend } from '../page-explorer.js';
 import type { ReportTarget, ReportTone } from '../site-reports-model.js';
@@ -109,7 +109,8 @@ export function filesSection(source: ReportSource): SectionDraft {
   const notes = [
     !settled && 'This crawl did not finish: the files of the pages it stored are counted, and what came of each is not known.',
     !wasRendered(db, auditId) && 'No browser loaded these pages: files that only a script or a stylesheet asks for, such as background images, are not among them.',
-    pastLimitNote(filesPastLimit(db, auditId)),
+    ...notAskedNotes(filesNotAsked(db, auditId)),
+    uncountedNote(filesUncounted(db, auditId)),
     leftOut > 0 && `${leftOut.toLocaleString('en-US')} more files of other sites, asked for by scripts, were too many to list.`,
   ];
   const total = counts.files({});

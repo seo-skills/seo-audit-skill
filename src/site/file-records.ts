@@ -33,6 +33,8 @@ export interface AuditFiles {
   files: readonly StoredFile[];
   /** Files past {@link MAX_FOREIGN_FILES} */
   leftOut: number;
+  /** Files a browser loaded past the rows it keeps of one page, once per page: their addresses are not known */
+  uncounted?: number;
 }
 
 /**
@@ -74,10 +76,12 @@ export class FileRecords {
   private readonly used = new Map<string, PageFile>();
   private readonly leftOut = new Set<string>();
   private foreign = 0;
+  private uncounted = 0;
 
   /** The files of one page */
   take(context: AuditContext): UsedFile[] {
     const site = finalUrlOf(context);
+    this.uncounted += context.resourceLedger?.droppedFiles ?? 0;
     return pageFiles(context).flatMap((file) => {
       const own = sameSite(file.url, site);
       if (!this.used.has(file.url)) {
@@ -95,7 +99,7 @@ export class FileRecords {
   }
 
   /** What came of each, once nothing more is asked */
-  settle(check: FileCheck | undefined): { files: StoredFile[]; leftOut: number } {
+  settle(check: FileCheck | undefined): { files: StoredFile[]; leftOut: number; uncounted: number } {
     const files = [...this.used.values()].map(({ url }): StoredFile => {
       const known = check?.results.get(url);
       const { contentType, ...answer } = known ?? {
@@ -103,6 +107,6 @@ export class FileRecords {
       };
       return { ...answer, url: plain(url), redirectsTo: answer.redirectsTo && plain(answer.redirectsTo), format: formatOf({ url, check: answer.check, contentType }) };
     });
-    return { files, leftOut: this.leftOut.size };
+    return { files, leftOut: this.leftOut.size, uncounted: this.uncounted };
   }
 }

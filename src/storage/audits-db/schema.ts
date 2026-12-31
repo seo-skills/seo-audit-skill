@@ -414,6 +414,7 @@ export function initializeAuditsSchema(db: Database.Database): void {
   // The same of its pages' files, and how many were too many to list
   ensureColumn(db, 'audits', 'files_state', 'TEXT');
   ensureColumn(db, 'audits', 'files_left_out', 'INTEGER');
+  ensureColumn(db, 'audits', 'files_uncounted', 'INTEGER');
   // Where a page names a file, and whether its size is only a minimum; NULL: not stored
   ensureColumn(db, 'audit_files', 'source', 'TEXT');
   ensureColumn(db, 'audit_files', 'bytes_at_least', 'INTEGER');

@@ -6,10 +6,12 @@
  * neither knows is requested, once however many pages use it: scripts,
  * stylesheets, and the images that are no `<img>`.
  *
- * They are asked as the image checks ask theirs. On the hosts the crawl read,
- * the first {@link ALWAYS_CHECKED} files of each page are asked whatever the
- * budget, as fast as the host's request slots and its Crawl-delay let them. The
- * rest, and files on other hosts, are spaced and stop with the budget.
+ * All of them together have one time limit. On the hosts the crawl read they
+ * are asked as fast as the host's request slots and its Crawl-delay let them,
+ * the first {@link ALWAYS_CHECKED} of each page before the others; on other
+ * hosts they are spaced. A host that gives no answer to
+ * {@link FAILURES_IN_A_ROW} files in a row is left alone, so that a broken
+ * one costs seconds and not the whole limit.
  *
  * A request is a GET, and its body is counted as it arrives. A HEAD would
  * be lighter, but most servers state no length for a file they compress, so a
@@ -19,25 +21,43 @@
 import type { FileAnswer, FileCheck, ImageCheck, PageFile, UrlInfo, UrlRequester } from '../types.js';
 import { REDIRECTS, RequestAbandonedError, verdictFor } from '../net/url-service.js';
 import { brokenReason, unverifiedReason } from './external-links.js';
-import { cutShortReason, HOST_REFUSED, listen, MAX_COUNTED_BYTES, NOT_ASKED, OUT_OF_BUDGET, type Heard } from './file-words.js';
+import { cutShortReason, FAILURES_IN_A_ROW, HOST_STOPPED, listen, MAX_COUNTED_BYTES, NOT_ASKED, OUT_OF_BUDGET, OUT_OF_TIME, type Heard } from './file-words.js';
 import { ALWAYS_CHECKED, askWithin, byHost, FIRST_LANES, isBrokenImage, Window, type ImageBudget } from './image-checks.js';
 import { browserFiles, pageFiles } from './page-files.js';
 import type { ResourceRequest } from './resource-requests.js';
 import { decodedSize, isCompressed, isSuccess } from './resources.js';
 
-/** What limits the requests: the options of the image checks */
-export type FileBudget = Pick<ImageBudget, 'maxPerPage' | 'maxUrls' | 'budgetMs' | 'deadline' | 'hostDelayMs' | 'signal' | 'onStart'>;
+/** What limits the requests: the options of the image checks, and a time limit for all of them together */
+export type FileBudget = Pick<ImageBudget, 'maxPerPage' | 'maxUrls' | 'budgetMs' | 'deadline' | 'hostDelayMs' | 'signal' | 'onStart'> & {
+  /** Most time for one request, its body included (default: the service's own) */
+  requestMs?: number;
+};
 
 type FilePage = Parameters<typeof pageFiles>[0];
 
-/** Most redirects followed, as `fetch` and browsers do */
-const MAX_REDIRECTS = 20;
+/** Most redirects followed for one file: each is a request of its own */
+const MAX_REDIRECTS = 5;
+/** Addresses of one form in a chain that say it makes a new one each time */
+const SAME_FORM = 5;
 
 /** Why a loop's file is not said to work; the browser's word for it and the list's are one */
 const LOOP = 'redirects in a loop';
+const NEW_EACH_TIME = 'redirects in a loop, to a new address each time';
+const TOO_MANY = `redirects more than ${MAX_REDIRECTS} times, so where it ends is not known`;
 
-/** Failures that mean no request was made */
-const NEVER_ASKED: ReadonlySet<string | undefined> = new Set(['replay-miss', 'time-limit', 'host-refused', 'host-silent']);
+/** An address without what a counter or a token changes in it: `/a/7?t=3` and `/a/8?t=4` are one form */
+function formOf(address: string): string {
+  const { origin, pathname, searchParams } = new URL(address);
+  return `${origin}${pathname.replace(/[0-9a-f]{8,}|\d+/gi, '#')}?${[...searchParams.keys()].sort().join('&')}`;
+}
+
+/** Failures that mean no request was made, and why in the list's words; null where the failure has its own */
+const NEVER_ASKED: ReadonlyMap<string | undefined, string | null> = new Map([
+  ['replay-miss', null],
+  ['time-limit', OUT_OF_TIME],
+  ['host-refused', HOST_STOPPED],
+  ['host-silent', HOST_STOPPED],
+]);
 
 const unknownAnswer = (url: string, reason: string): FileAnswer => ({
   url, check: 'not-checked', status: null, bytes: null, transferBytes: null, contentType: null, redirectsTo: null, redirects: null, redirectStatus: null, reason,
@@ -47,7 +67,7 @@ const withoutFragment = (url: string): string => url.split('#', 1)[0]!;
 
 /** What a request learned about a file */
 export function answerOfInfo({ url, kind }: PageFile, info: UrlInfo): FileAnswer {
-  if (NEVER_ASKED.has(info.failure)) return unknownAnswer(url, unverifiedReason(info));
+  if (NEVER_ASKED.has(info.failure)) return unknownAnswer(url, NEVER_ASKED.get(info.failure) ?? unverifiedReason(info));
   const broken = kind === 'image' ? isBrokenImage(info) : info.verdict === 'broken';
   // A redirect that was not followed names no address: there is no file behind it
   const leadsNowhere = REDIRECTS.has(info.status);
@@ -217,8 +237,8 @@ export async function checkFiles(pages: ReadonlyArray<FilePage>, images: ImageCh
     else if (rest.length < budget.maxUrls) rest.push(file);
   }
   if (first.length + rest.length > 0) await request(first, rest, images, ask, results);
-  const pastLimit = [...results.values()].filter(({ reason }) => reason === OUT_OF_BUDGET).length;
-  return { results, pastLimit };
+  const leftFor = (why: string) => [...results.values()].filter(({ reason }) => reason === why).length;
+  return { results, notAsked: { pastLimit: leftFor(OUT_OF_BUDGET), outOfTime: leftFor(OUT_OF_TIME), hostStopped: leftFor(HOST_STOPPED) } };
 }
 
 /** An image the image checks have no answer for: past their limits, or dropped at them */
@@ -228,49 +248,100 @@ function imageNotRead(url: string, images: ImageCheck | undefined, heard: Heard 
   return status === undefined ? unknownAnswer(url, OUT_OF_BUDGET) : droppedAnswer(url, status);
 }
 
-/** A request that went out and was dropped at the time limit: asked, with what is known of it */
+/** A request that went out and was dropped: asked, with what is known of it */
 const droppedAnswer = (url: string, status: number): FileAnswer => ({ ...unknownAnswer(url, cutShortReason(status)), check: 'unverified', status: status || null });
 
+/** No answer to go by: silence, a refusal, a server error, or a body that did not end. A host that does not exist says so at once */
+const isFailure = ({ status, failure, bodyCut }: UrlInfo): boolean => (status === 0 ? failure !== 'dns' && failure !== 'refused' : isRefusal(status) || bodyCut === true);
+const isRefusal = (status: number): boolean => status === 429 || status >= 500;
+
+/** Which hosts still answer, counted by file and in a row */
+class HostWatch {
+  private readonly failures = new Map<string, Set<string>>();
+  private readonly stops = new Map<string, AbortController>();
+  /** Hosts left alone */
+  readonly stopped = new Set<string>();
+
+  constructor(private readonly over: AbortSignal) {}
+
+  /** Ends with the time limit, and when the host is left alone */
+  signal(host: string): AbortSignal {
+    let stop = this.stops.get(host);
+    if (!stop) this.stops.set(host, (stop = new AbortController()));
+    return AbortSignal.any([this.over, stop.signal]);
+  }
+
+  answered(host: string): void {
+    this.failures.delete(host);
+  }
+
+  failed(host: string, file: string): void {
+    const files = this.failures.get(host) ?? new Set();
+    this.failures.set(host, files.add(file));
+    if (files.size < FAILURES_IN_A_ROW) return;
+    this.stopped.add(host);
+    this.stops.get(host)?.abort();
+  }
+}
+
 async function request(first: PageFile[], rest: PageFile[], images: ImageCheck | undefined, ask: FileRequests, results: Map<string, FileAnswer>): Promise<void> {
-  const { budget } = ask;
+  const { budget, service } = ask;
   const files = new Map([...first, ...rest].map((file) => [file.url, file]));
   const left = new Set(files.keys());
   budget.onStart?.(files.size, () => files.size - left.size, () => [...left]);
-  // A host that still refuses after its retries is left alone, as the image checks left it
-  const refusedBy = new Set([...(images?.results.values() ?? [])].filter((info) => info.rateLimited).map((info) => new URL(info.url).host));
-  const heard: Heard = new Map();
-  const one = async (url: string, stop?: AbortSignal, turn?: () => Promise<void>): Promise<UrlInfo> => {
-    const info = await follow(files.get(url)!, ask, heard, results, stop, turn);
+  const until = Math.min(Date.now() + budget.budgetMs, budget.deadline ?? Infinity);
+  const window = new Window(budget, Promise.resolve());
+  const watch = new HostWatch(window.signal);
+  // A host that still refused the images after their retries is left alone
+  for (const info of images?.results.values() ?? []) if (info.rateLimited) watch.stopped.add(new URL(info.url).host);
+  const run: Run = { ...ask, watch, until, heard: new Map(), results, requests: first.length + budget.maxUrls };
+  const one = async (url: string, turn?: () => Promise<void>): Promise<UrlInfo> => {
+    const info = await follow(files.get(url)!, run, turn);
     left.delete(url);
     return info;
   };
 
-  const firsts = Promise.all(
-    [...byHost(first.map(({ url }) => url))].map(async ([host, own]) => {
-      const lane = async () => {
-        for (let url = own.shift(); url !== undefined && !refusedBy.has(host); url = own.shift()) if ((await one(url)).rateLimited) refusedBy.add(host);
-      };
-      await Promise.all(Array.from({ length: FIRST_LANES }, lane));
-    })
-  );
-  const window = new Window(budget, firsts);
+  /** The site's own files: no space between them but what the host asks for */
+  const inLanes = ([host, own]: [string, string[]]) => {
+    const lane = async () => {
+      while (!window.signal.aborted && !watch.stopped.has(host) && run.requests > 0) {
+        const url = own.shift();
+        if (url === undefined) return;
+        await one(url).catch((error: unknown) => {
+          if (!(error instanceof RequestAbandonedError)) throw error;
+        });
+      }
+    };
+    return Promise.all(Array.from({ length: FIRST_LANES }, lane));
+  };
+  const spaced = rest.filter(({ url }) => !service.isSite(url)).map(({ url }) => url);
+  const fast = [...first, ...rest.filter(({ url }) => service.isSite(url))].map(({ url }) => url);
   try {
-    await Promise.all([firsts, askWithin(rest.map(({ url }) => url), window, refusedBy, budget, one)]);
+    await Promise.all([...[...byHost(fast)].map(inLanes), askWithin(spaced, window, watch.stopped, budget, (url, _stop, turn) => one(url, turn))]);
   } finally {
     window.close();
   }
-  for (const url of left) if (refusedBy.has(new URL(url).host) && results.get(url)!.reason === OUT_OF_BUDGET) results.set(url, unknownAnswer(url, HOST_REFUSED));
+  for (const url of left) {
+    if (results.get(url)!.reason !== OUT_OF_BUDGET) continue;
+    if (watch.stopped.has(new URL(url).host)) results.set(url, unknownAnswer(url, HOST_STOPPED));
+    else if (run.requests > 0) results.set(url, unknownAnswer(url, OUT_OF_TIME));
+  }
 }
 
-/** Ask for one file, redirect by redirect, and note its answer. One dropped at the time limit is noted with what was heard until then. */
-async function follow(
-  file: PageFile,
-  { service, refuse }: FileRequests,
-  heard: Heard,
-  results: Map<string, FileAnswer>,
-  stop?: AbortSignal,
-  turn?: () => Promise<void>
-): Promise<UrlInfo> {
+/** What the requests of one run share */
+interface Run extends FileRequests {
+  watch: HostWatch;
+  /** When nothing is waited for any more (epoch ms) */
+  until: number;
+  heard: Heard;
+  results: Map<string, FileAnswer>;
+  /** Requests that may still be made, those for the targets of redirects included */
+  requests: number;
+}
+
+/** Ask for one file, redirect by redirect, and note its answer. One that is dropped is noted with what was heard until then. */
+async function follow(file: PageFile, run: Run, turn?: () => Promise<void>): Promise<UrlInfo> {
+  const { service, refuse, budget, watch, until, heard, results } = run;
   const { url } = file;
   const passed = new Set([url]);
   let current = url;
@@ -279,29 +350,57 @@ async function follow(
   const unverified = (reason: string): FileAnswer => ({ ...unknownAnswer(url, reason), check: 'unverified', ...redirected() });
   try {
     for (;;) {
-      const info = await service.get(current, { method: 'GET', followRedirects: false, countBody: MAX_COUNTED_BYTES, heard: listen(heard, current) }, stop);
+      const { host } = new URL(current);
+      const note = listen(heard, current);
+      const asked = current;
+      run.requests--;
+      const info = await service.get(
+        current,
+        {
+          method: 'GET', followRedirects: false, countBody: MAX_COUNTED_BYTES, until,
+          ...(budget.requestMs !== undefined && { timeoutMs: budget.requestMs }),
+          heard: (status) => {
+            note(status);
+            // Counted when heard: the retries of three refused files would wait for minutes
+            if (isRefusal(status)) watch.failed(host, asked);
+          },
+        },
+        watch.signal(host)
+      );
+      if (isFailure(info)) watch.failed(host, current);
+      else if (info.status !== 0) watch.answered(host);
       if (!REDIRECTS.has(info.status) || info.location === undefined) {
         const redirects = passed.size - 1;
         const end: UrlInfo = { ...info, url, finalUrl: current, ...(redirects > 0 && { redirects, redirectStatus: redirectStatus! }) };
         if (redirects > 0 && info.failure === 'dns') end.missingHost = new URL(current).hostname;
         results.set(url, answerOfInfo(file, end));
         // Another host's refusal says nothing about the one that redirects there
-        return new URL(current).host === new URL(url).host ? end : { ...end, rateLimited: false };
+        return host === new URL(url).host ? end : { ...end, rateLimited: false };
       }
       redirectStatus ??= info.status;
       const next = withoutFragment(info.location);
-      const refused = refuse?.(next) ?? null;
-      if (passed.has(next) || passed.size > MAX_REDIRECTS) {
-        results.set(url, { ...unverified(passed.has(next) ? LOOP : 'redirects without end'), redirectsTo: null });
+      const form = formOf(next);
+      const endless =
+        passed.has(next) ? LOOP
+        : [...passed].filter((address) => formOf(address) === form).length + 1 >= SAME_FORM ? NEW_EACH_TIME
+        : passed.size > MAX_REDIRECTS ? TOO_MANY
+        : null;
+      if (endless) {
+        results.set(url, { ...unverified(endless), redirectsTo: null });
         return info;
       }
-      if (refused) {
-        current = next;
-        results.set(url, unverified(`redirects to an address that was ${refused}`));
+      current = next;
+      const refused = refuse?.(next) ?? null;
+      const unasked =
+        refused ? `redirects to an address that was ${refused}`
+        : watch.stopped.has(new URL(next).host) ? 'redirects to a host that stopped answering'
+        : run.requests <= 0 ? 'redirects, and no request was left within max_urls to follow it'
+        : null;
+      if (unasked) {
+        results.set(url, unverified(unasked));
         return info;
       }
       passed.add(next);
-      current = next;
       await turn?.();
     }
   } catch (error) {

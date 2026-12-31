@@ -111,6 +111,19 @@ describe('a 429 to a link check', () => {
   });
 });
 
+describe('a cancelled run', () => {
+  it('ends the wait for a pause at once', async () => {
+    const run = new AbortController();
+    const made = pacing({ signal: run.signal });
+    made.pace.pause(URL_A, Date.now() + 1_500, 503);
+    setTimeout(() => run.abort(), 20);
+    const started = Date.now();
+    await expect(made.pace.turn(URL_A)).rejects.toThrow();
+    // It used to go round without sleeping until the pause was over
+    expect(Date.now() - started).toBeLessThan(700);
+  });
+});
+
 describe('giving a host up', () => {
   it('after the limit of failed pages in a row, not before, and not when one answered between', () => {
     const made = pacing();

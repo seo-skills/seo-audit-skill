@@ -108,7 +108,7 @@ it('a size read only in part, and files past the limit, are said to be so', asyn
   });
   const { out } = await files({}, id);
   expect(out).toContain('at least 10 MB');
-  expect(out).toContain('1 file was not asked for, being past the limit of the file checks: raise max_seconds');
+  expect(out).toContain('1 file was not asked for, being past the limits of the checks: raise max_urls');
   expect(out).toContain('a video poster');
   expect(await (await get(`${id}/files.csv`)).text()).toMatch(/big\.jpg,.*,10485760,.*,yes,img/);
 });

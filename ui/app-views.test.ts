@@ -4,7 +4,7 @@
  * word, row and control as a reader gets them, and every file in both apps.
  */
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { tempDatabase, type PageOutcome } from '../src/storage/audits-db/test-fixtures.js';
+import { filesOf, tempDatabase, type PageOutcome } from '../src/storage/audits-db/test-fixtures.js';
 import { forgetEntries } from './lib/entry-store.js';
 import { formatDate } from './lib/format.js';
 import { surfaces, offered } from './test-desktop.js';
@@ -87,6 +87,9 @@ const L = 'https://long.test/';
 const FULL = Array.from({ length: 121 }, (_, i) => `${L}big/f${String(i).padStart(3, '0')}/p`);
 const LONG_PAGES = [L, `${L}big/own`, ...FULL];
 const LONG = store(db, { site: L, day: 16, pages: LONG_PAGES.map((url): [string] => [url]), rules: checks(LONG_PAGES, { [TITLE]: { fail: [`${L}big/own`, ...FULL.filter((_, i) => i % 2 === 0)] } }) });
+
+const F = 'https://files.test/';
+const USED = store(db, { site: F, day: 16, pages: ['', 'a', 'b', 'c'].map((path): [string] => [F + path]), rules: checks([F], { [TITLE]: {} }), used: filesOf(F) });
 
 // ─── The history of issues ──────────────────────────────────────────────────
 
@@ -419,13 +422,13 @@ describe('issues by folder', () => {
   it('has a place in the bar of the audit, and a way up to the audits of the site', async () => {
     await show();
     expect([...document.querySelectorAll('[aria-label="Views of this audit"] a')].map((one) => [one.textContent, path(one), one.getAttribute('aria-current')])).toEqual([
-      ['Report', `/audits/${FOLDERS}`, null], ['Pages', `/audits/${FOLDERS}/pages`, null], ['By folder', `/audits/${FOLDERS}/folders`, 'page'], ['Duplicates', `/audits/${FOLDERS}/duplicates`, null], ['Issue history', `/audits/${FOLDERS}/history`, null],
+      ['Report', `/audits/${FOLDERS}`, null], ['Pages', `/audits/${FOLDERS}/pages`, null], ['By folder', `/audits/${FOLDERS}/folders`, 'page'], ['Duplicates', `/audits/${FOLDERS}/duplicates`, null], ['Files', `/audits/${FOLDERS}/files`, null], ['Issue history', `/audits/${FOLDERS}/history`, null],
     ]);
     expect(path(control('← views.test history'))).toBe('/?domain=views.test');
     // One page is in one folder and a duplicate of nothing
     await open(`/audits/${ALONE}/history`);
     await read('audits');
-    expect([...document.querySelectorAll('[aria-label="Views of this audit"] a')].map((one) => one.textContent)).toEqual(['Report', 'Pages', 'Issue history']);
+    expect([...document.querySelectorAll('[aria-label="Views of this audit"] a')].map((one) => one.textContent)).toEqual(['Report', 'Pages', 'Files', 'Issue history']);
     await open('/audits/2020-01-01-aaaaaa/folders');
     await until(() => /not (stored|found)|no such|no longer/i.test(document.body.textContent!));
     expect($('[aria-label="Views of this audit"]')).toBeNull();
@@ -862,5 +865,112 @@ describe('groups of duplicates', () => {
     await open(`/audits/${DUPLICATES}/pages?page=${encodeURIComponent(to('settled/a'))}`);
     await until(() => control('Same meta description as 1 other page'));
     expect($('.page-panel')!.textContent).toContain('One and the same');
+  });
+});
+
+describe('the files of the pages', () => {
+  const EXPORT = 'Export CSV of these files';
+  const [KIND, CHECK, SCOPE] = ['Kind of file', 'What came of them', 'Where they are'];
+  const show = async (more = '', auditId = USED) => {
+    await open(`/audits/${auditId}/files${more}`);
+    await read('files');
+  };
+  const buttons = (name: string) => [...label(name).querySelectorAll<HTMLElement>('button')];
+  const counts = (name: string) => buttons(name).map((one) => one.textContent);
+  const button = (name: string, starts: string) => buttons(name).find((one) => one.textContent!.startsWith(starts))!;
+  const files = () => table('files').filter((row) => row.length === 6).map((row) => row.slice(0, 5));
+  const opener = (nth: number) => document.querySelectorAll<HTMLElement>('#files [aria-expanded]')[nth]!;
+  const pages = () => [...document.querySelectorAll('#files table tbody tr')].map(cellsOf);
+
+  const ALL = [
+    ['https://files.test/app.js↗', 'Script', 'Works 200', '293 KB87.9 KB sent', '4'],
+    ['https://files.test/site.css↗redirects (301) to https://files.test/site.v2.css', 'Stylesheet', 'Works 200', '19.5 KB', '3'],
+    ['https://cdn.other.test/lib.js↗', 'Script', 'Not verified 403Answers bots with a 403', '–', '2'],
+    ['https://files.test/gone.png↗', 'Image · PNG', 'Broken 404', '–', '2'],
+    ['https://files.test/çanta.svg↗', 'Image · SVG', 'Works 200', '700 Bas sent', '1'],
+    ['https://files.test/big.jpg↗', 'Image · JPEG', 'Works 200', '2 MB', '1'],
+    ['https://files.test/private/hidden.js↗', 'Script', 'Not checkednot asked: robots.txt disallows it', '–', '1'],
+  ];
+
+  it('are listed with what each answers, its size and how many pages use it', async () => {
+    await show();
+    expect([text('#screen h1'), files()]).toEqual(['Images, scripts and styles', ALL]);
+    expect(counts(KIND)).toEqual(['Every kind7', 'Images3', 'Scripts3', 'Stylesheets1']);
+    expect(counts(CHECK)).toEqual(['All7', 'Works4', 'Broken1', 'Redirects1', 'Not verified1', 'Not checked1']);
+    expect(counts(SCOPE)).toEqual(['Any site7', 'This site6', 'Other sites1']);
+    expect(screen()).toContain('No browser loaded these pages.');
+  });
+
+  it('are narrowed by each control, and a count is how many files its press lists', async () => {
+    for (const name of [KIND, CHECK, SCOPE]) {
+      await show();
+      for (const words of counts(name)) {
+        const [, starts, many] = /^(.*?)(\d+)$/.exec(words!)!;
+        await click(button(name, starts!));
+        await until(() => files().length === Number(many));
+        expect(button(name, starts!).getAttribute('aria-pressed')).toBe('true');
+      }
+    }
+    await show('?kind=script&check=broken');
+    expect([files(), screen().includes('No file matches.')]).toEqual([[], true]);
+    await click(control('Show every file')!);
+    await until(() => files().length === 7);
+    expect(here()).toBe('');
+  });
+
+  it('show the filters a number of a report came with, and each can be taken off', async () => {
+    await show('?kind=image&bytes=1048576-&pages=1-1');
+    expect(files()).toEqual([ALL[5]]);
+    // The counts are of every file, so not beside a filter they do not know
+    expect(counts(KIND)).toEqual(['Every kind', 'Images', 'Scripts', 'Stylesheets']);
+    await click(control('Remove the filter: 1 MB or more')!);
+    await until(() => here() === '?kind=image&pages=1-1' && files().length === 2);
+    await click(control('Remove the filter: used on 1 page')!);
+    await until(() => files().length === 3);
+    expect(counts(KIND)[1]).toBe('Images3');
+  });
+
+  it('are sorted by a press on a column, the largest first', async () => {
+    await show();
+    await click(headOf('files', 'Size'));
+    await until(() => here() === '?sort=-bytes' && files()[0]![0]!.includes('big.jpg'));
+    await click(headOf('files', 'Size'));
+    await until(() => here() === '?sort=bytes' && files()[0]![0]!.includes('site.css'));
+    await click(headOf('files', 'File'));
+    await until(() => here() === '?sort=url' && files()[0]![0]!.includes('cdn.other.test'));
+  });
+
+  it('open to the pages that use them, which lead to the page', async () => {
+    await show();
+    await click(opener(3));
+    await until(() => pages().length === 2);
+    expect(pages()).toEqual([['https://files.test/', '200'], ['https://files.test/a', '200']]);
+    expect(path(document.querySelectorAll('#files table a')[1])).toBe(`/audits/${USED}/pages?page=https://files.test/a`);
+    // One file of a report's ranking stands open
+    await show('?file=https%3A%2F%2Ffiles.test%2Fapp.js');
+    await until(() => pages().length === 4);
+    await click(opener(0));
+    await until(() => files().length === 7);
+  });
+
+  it('are exported as they are narrowed, on both surfaces', async () => {
+    for (const [, save] of surfaces(db)) {
+      await show('?check=broken');
+      expect(csvColumn(await save(EXPORT), 'URL')).toEqual(['https://files.test/gone.png']);
+      await show();
+      expect(csvColumn(await save(EXPORT), 'URL')).toHaveLength(7);
+    }
+  });
+
+  it('say when they are not stored, and what could not be read', async () => {
+    await show('', FOLDERS);
+    expect(screen()).toContain('File list not stored for this audit');
+    expect($('#files')).toBeNull();
+    failing.path = /files/;
+    await show();
+    expect(text('#screen [role=alert]')).toMatch(/^The files could not be read: database is locked/);
+    failing.path = null;
+    await click(control('Try again')!);
+    await until(() => files().length === 7);
   });
 });

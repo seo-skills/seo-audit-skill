@@ -1,14 +1,14 @@
 /**
  * The views of one audit, side by side in its bar: the report, its pages, its
- * issues by folder, its duplicate groups and each issue over the site's audits.
+ * issues by folder, its duplicate groups, the files they use and each issue over the site's audits.
  */
 
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { pagesHref } from '../../lib/page-links.js';
-import { duplicatesHref, foldersHref, historyHref } from '../../lib/site-view-links.js';
+import { duplicatesHref, filesHref, foldersHref, historyHref } from '../../lib/site-view-links.js';
 
-export type AuditView = 'report' | 'pages' | 'folders' | 'duplicates' | 'history';
+export type AuditView = 'report' | 'pages' | 'folders' | 'duplicates' | 'files' | 'history';
 
 const VIEWS: ReadonlyArray<{ view: AuditView; label: string; to: (auditId: string) => string; crawl?: true }> = [
   { view: 'report', label: 'Report', to: (id) => `/audits/${id}` },
@@ -16,6 +16,7 @@ const VIEWS: ReadonlyArray<{ view: AuditView; label: string; to: (auditId: strin
   // One page is in one folder, and a duplicate of nothing
   { view: 'folders', label: 'By folder', to: (id) => foldersHref(id), crawl: true },
   { view: 'duplicates', label: 'Duplicates', to: (id) => duplicatesHref(id), crawl: true },
+  { view: 'files', label: 'Files', to: (id) => filesHref(id) },
   { view: 'history', label: 'Issue history', to: (id) => historyHref(id) },
 ];
 

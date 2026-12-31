@@ -2,12 +2,13 @@
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
-import { makeAuditResult, tempDatabase } from '@core/storage/audits-db/test-fixtures.js';
+import { makeAuditResult, saveFilesAudit, tempDatabase } from '@core/storage/audits-db/test-fixtures.js';
 import { saveAuditToDatabase } from '@core/storage/save-audit.js';
 import { createServer } from '@core/dashboard/server.js';
 import { createSiteViewRoutes } from '@core/dashboard/site-views-api.js';
 import { getRuleHistory, getSiteRuleHistory, listAuditFolders, listDuplicateGroups } from '@core/dashboard/site-views.js';
-import type { DuplicateQuery, FolderQuery } from '../../electron/shared/ipc-types.js';
+import { listAuditFiles } from '@core/dashboard/files.js';
+import type { DuplicateQuery, FileQuery, FolderQuery } from '../../electron/shared/ipc-types.js';
 import { httpApi } from './http-api.js';
 
 const { db, cleanup } = tempDatabase();
@@ -48,4 +49,19 @@ it('for a history, by audit and by site', async () => {
 it('for duplicate groups', async () => {
   const queries: DuplicateQuery[] = [{}, { kinds: ['title', 'h1'], state: 'open', search: 'blog', limit: 5, offset: 0, members: 1, memberOffset: 1 }, { url: PAGES[1]! }];
   for (const query of queries) expect(await httpApi.listDuplicates(auditId, query)).toEqual(listDuplicateGroups(db, auditId, query));
+});
+
+it('for files', async () => {
+  const id = saveFilesAudit(db, 'https://files.test/');
+  const queries: FileQuery[] = [
+    {}, { kind: 'script', check: 'unverified', scope: 'other', search: 'lib', status: '4xx', format: 'js', host: 'cdn.other.test', pages: '2-2', bytes: 'none', sort: '-url', limit: 5, offset: 0, uses: 1, usesOffset: 1 },
+    { file: 'https://files.test/%C3%A7anta.svg' },
+  ];
+  for (const query of queries) {
+    const answer = await httpApi.listFiles(id, query);
+    expect(answer).toEqual(listAuditFiles(db, id, query));
+    expect(answer!.total).toBeGreaterThan(0);
+  }
+  expect(await httpApi.listFiles('2020-01-01-aaaaaa')).toBeNull();
+  await expect(httpApi.listFiles(id, { bytes: 'big' })).rejects.toThrow('not a range of bytes');
 });

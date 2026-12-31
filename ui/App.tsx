@@ -21,6 +21,7 @@ import { PagesPage } from './pages/PagesPage.js';
 
 import { FoldersPage } from './pages/FoldersPage.js';
 import { DuplicatesPage } from './pages/DuplicatesPage.js';
+import { FilesPage } from './pages/FilesPage.js';
 import { IssueHistoryPage } from './pages/IssueHistoryPage.js';
 import { RunPage } from './pages/RunPage.js';
 import { getHost } from './lib/api-client.js';
@@ -60,6 +61,7 @@ export function App() {
 
           <Route path="/audits/:id/folders" element={<FoldersPage />} />
           <Route path="/audits/:id/duplicates" element={<DuplicatesPage />} />
+          <Route path="/audits/:id/files" element={<FilesPage />} />
           <Route path="/audits/:id/history" element={<IssueHistoryPage />} />
           <Route path="/compare/:id" element={<ComparePage />} />
           <Route path="/compare/:id/:against" element={<ComparePage />} />

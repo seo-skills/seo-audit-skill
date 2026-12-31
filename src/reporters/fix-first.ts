@@ -12,6 +12,7 @@ import type { RuleSummary } from '../dashboard/contract.js';
 import { pointsByRule } from '../rules/points.js';
 import { rulePriority } from '../rules/priority.js';
 import { isSummaryRow, measuredPages, ruleTallies } from '../scoring/rule-tally.js';
+import { crawlBlockers } from './crawl-blockers.js';
 import { byFixOrder, type RankedFix } from './fix-brief.js';
 import { getFixSuggestion } from './fix-suggestions.js';
 
@@ -77,11 +78,12 @@ export function fixFirst(result: AuditResult, limit = FIX_FIRST_LIMIT): FixFirst
   };
 }
 
-/** The result as the JSON reports write it: with the list, before the long parts. An audit that read no page has no list, which is not an empty one */
+/** The result as the JSON reports write it: with what blocks crawling and this list, before the long parts. An audit that read no page has no list, which is not an empty one */
 export function withFixFirst<T extends StoredAuditResult>(result: T): T {
   if (!hasScore(result)) return result;
   const { categoryResults, ...head } = result;
-  return { ...head, fixFirst: fixFirst(result), categoryResults } as T;
+  const blockers = crawlBlockers(result);
+  return { ...head, ...(blockers.length > 0 && { crawlBlockers: blockers }), fixFirst: fixFirst(result), categoryResults } as T;
 }
 
 /** Points as a number to read: two decimals, and never 0 for a fix that is worth something */

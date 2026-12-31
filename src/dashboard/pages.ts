@@ -21,6 +21,7 @@ import { listPageVersions, missingHtml, spellings } from '../diff/stored.js';
 import { CSV_BOM, csvRecord, type CsvDelimiter, type CsvDelimiterName } from '../shared/csv.js';
 import type { HtmlRemovalReason } from '../storage/html-store.js';
 import { getVersion } from '../version.js';
+import { listAllLinks } from './links.js';
 import { storedBy } from './read-scope.js';
 import { buildRuleMetadata, endedWithoutPages, summaryOf } from './queries.js';
 import type { AuditSummaryDto, RuleMetadata } from './contract.js';
@@ -51,7 +52,41 @@ export interface AuditPagesDto extends PageRows {
   /** False for an audit that kept no row per page; `notice` says why */
   stored: boolean;
   notice: string | null;
+  /** Set on a list of the URLs that redirect, when links lead to others the crawl did not request */
+  linkedRedirects?: LinkedRedirects;
 }
+
+/**
+ * The site's own addresses that redirect and that the audit knows only from its
+ * links. A crawl checks where a link leads without always requesting it as a
+ * page, so a list of pages alone reads as "these are all the redirects".
+ */
+export interface LinkedRedirects {
+  /** Internal linked URLs that redirect, those the crawl requested included */
+  total: number;
+  /** Of them, not a page of this audit that redirects */
+  notListed: number;
+  /** Lists all of `total` */
+  command: string;
+}
+
+/** Whether a query asks for the URLs that redirect: the view of that name, or a filter that says `redirects>0` or `redirects>=1` */
+const asksForRedirects = (query: PageQuery): boolean =>
+  resolvePageQuery(query).filters.some(
+    (filter) => filter.kind === 'field' && filter.field.name === 'redirects' && ((filter.op === '>' && filter.values[0] === '0') || (filter.op === '>=' && filter.values[0] === '1'))
+  );
+
+function linkedRedirects(db: AuditsDatabase, audit: HydratedAudit): LinkedRedirects | null {
+  const { rows, total } = listAllLinks(db, audit.auditId, { list: 'targets', check: 'redirect', scope: 'internal', limit: -1 })!;
+  if (total === 0) return null;
+  const listed = new Set(db.getDb().prepare('SELECT url FROM audit_pages WHERE audit_id = ? AND redirects > 0').pluck().all(audit.id) as string[]);
+  const notListed = rows.filter((row) => 'target' in row && !listed.has(row.target.url)).length;
+  return notListed === 0 ? null : { total, notListed, command: `seomator links ${audit.auditId} --all --list targets --check redirect --scope internal` };
+}
+
+/** "Links on the site also lead to 23 …": what the list of pages leaves out, for the terminal and beside a CSV */
+export const linkedRedirectsText = ({ total, notListed, command }: LinkedRedirects): string =>
+  `This list has the URLs the crawl requested. Links on the site also lead to ${notListed.toLocaleString('en-US')} internal ${notListed === 1 ? 'address that redirects and is' : 'addresses that redirect and are'} not in this list. All ${total.toLocaleString('en-US')} linked ones: ${command}`;
 
 /**
  * An audit's pages, filtered, sorted and cut to a slice; null when there is no such audit
@@ -63,7 +98,8 @@ export function listAuditPages(db: AuditsDatabase, auditId: string, query: PageQ
   if (!audit) return null;
   const stored = hasPageRows(db.getDb(), audit.id);
   const pages = explorePages(db.getDb(), audit.id, query);
-  return { auditId, stored, notice: pagesNotice(db, audit, stored) ?? (stored ? typesNotice(db, audit.id, query) : null), ...pages };
+  const linked = stored && asksForRedirects(query) ? linkedRedirects(db, audit) : null;
+  return { auditId, stored, notice: pagesNotice(db, audit, stored) ?? (stored ? typesNotice(db, audit.id, query) : null), ...(linked && { linkedRedirects: linked }), ...pages };
 }
 
 /** An audit from before the types of structured data were stored has no page with a Product as far as it knows, which is not "none" */

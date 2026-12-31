@@ -691,7 +691,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     {
       title: 'Read a stored audit',
       description:
-        'A stored audit as the LLM report: scores, caps, what to fix first by score points, and ranked findings. A second text, JSON, says which audit it is: id, date, version, how much of the site it read, and the tools that read the rest. ' + UNTRUSTED,
+        'A stored audit as the LLM report: scores, caps, what blocks crawling or indexing, what to fix first by score points, and ranked findings. A second text, JSON, says which audit it is: id, date, version, how much of the site it read, and the tools that read the rest. ' + UNTRUSTED,
       inputSchema: input({
         id: z.string().describe('Audit id from audit_url, audit_status or list_audits'),
         maxFindings: z.number().int().min(1).max(500).optional().describe('Most findings to include (default 50)'),
@@ -723,6 +723,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         'not-measured is not a pass, and alsoOnSomePages names rules with pages of a status their finding does not show. fix says how to repair it; detailsCut names what details leaves out. ' +
         'advisory: true marks a finding that is reported but not counted in the score. ' +
         'points: what the score gains when the rule passes on every page; null when it was not measured. sort "points" answers what to fix first. ' +
+        'crawlBlockers, present when there are any, stand in the way of crawling or indexing whatever their points: name them too. ' +
         UNTRUSTED,
       inputSchema: input({
         id: z.string(),

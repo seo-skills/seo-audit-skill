@@ -18,6 +18,8 @@ import { saveAuditToDatabase } from '../storage/save-audit.js';
 import type { PageRecord } from '../site/page-record.js';
 import { csvRecord } from '../shared/csv.js';
 import type { PagesOptions } from '../commands/pages.js';
+import type { PageLink } from '../site/page-links.js';
+import { listAllLinks } from './links.js';
 import { createServer } from './server.js';
 import { createPageRoutes } from './pages-api.js';
 import { getPageDetail, getPagesOverview, listAuditPages, pagesCsv } from './pages.js';
@@ -304,6 +306,33 @@ describe('the command and the API', () => {
     expect(out).toContain('1 page');
     expect((await cli(auditId, { format: 'table' })).out).toContain('Views (--view): non-indexable 4');
     expect((await cli(undefined, { listFields: true, format: 'table' })).out).toContain('word_count');
+  });
+
+  it('say that links lead to other addresses that redirect, how many, and what lists them', async () => {
+    const site = 'https://linked.test/';
+    const link = (url: string): PageLink => ({ url, internal: true, type: 'link', anchor: 'x', nofollow: false, sponsored: false, ugc: false, navigation: false });
+    const target = (url: string, page: number | null, redirectsTo: string | null, internal = true) => ({ url, internal, page, check: 'ok' as const, status: 200, reason: null, redirectsTo });
+    const at = (position: number, url: string, facts: Partial<PageRecord> = {}) => ({ ...record(position, '', facts), url });
+    const save = (targets: ReturnType<typeof target>[]) =>
+      saveAuditToDatabase(makeAuditResult(site, { core: { 'core-title-present': [{ pageUrl: site, status: 'pass' }] } }), {
+        db,
+        pages: [at(0, site), at(1, `${site}old`, { state: 'redirect', firstStatus: 301, redirects: 1, redirectTarget: site, finalUrl: site })],
+        links: { pages: new Map([[0, targets.map(({ url, internal }) => ({ ...link(url), internal }))]]), targets },
+      }).auditId;
+    const listed = target(`${site}old`, 1, site);
+    const id = save([listed, target(`${site}older`, null, site), target(`${site}oldest`, null, site), target(`${site}fine`, null, null), target('https://other.test/', null, 'https://other.test/en', false)]);
+
+    const command = `seomator links ${id} --all --list targets --check redirect --scope internal`;
+    expect(JSON.parse((await cli(id, { view: 'redirects' })).out)).toMatchObject({ total: 1, linkedRedirects: { total: 3, notListed: 2, command } });
+    expect(listAllLinks(db, id, { list: 'targets', check: 'redirect', scope: 'internal' })!.total).toBe(3);
+    const said = `lead to 2 internal addresses that redirect and are not in this list. All 3 linked ones: ${command}`;
+    expect((await cli(id, { view: 'redirects', format: 'table' })).out).toContain(said);
+    expect((await cli(id, { filter: ['redirects>0'], format: 'csv' })).err).toContain(said);
+    // Not a question about redirects
+    for (const query of [{}, { filters: ['redirects=0'] }, { view: 'errors' }]) expect(listAuditPages(db, id, query)).not.toHaveProperty('linkedRedirects');
+    // The list has them all, or the audit has no links
+    expect(listAuditPages(db, save([listed]), { view: 'redirects' })).not.toHaveProperty('linkedRedirects');
+    expect(listAuditPages(db, auditId, { view: 'redirects' })).not.toHaveProperty('linkedRedirects');
   });
 
   it('refuse what cannot be answered, in the same words', async () => {

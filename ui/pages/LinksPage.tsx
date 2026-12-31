@@ -204,7 +204,7 @@ export function LinksView({ auditId, answer, domain, busy = false }: { auditId: 
 
 const CheckTab = ({ label, n, on, onPick }: { label: string; n: number; on: boolean; onPick: () => void }) => (
   <button type="button" aria-pressed={on} className={`segment gap-1.5 ${on ? 'segment-active' : ''}`} onClick={onPick}>
-    {label}
+    {label}{' '}
     <span className="figure opacity-70">{count(n)}</span>
   </button>
 );

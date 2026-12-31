@@ -25,7 +25,7 @@ import { compareChangedPages, compareChanges, comparePage, compareStored } from 
 import { IPC_CHANNELS } from '../shared/ipc-types.js';
 import { registerDbHandlers } from './db-bridge.js';
 import { registerPageHandlers } from './pages-bridge.js';
-import { listAuditLinks, listBrokenLinks } from '@core/dashboard/links.js';
+import { listAllLinks, listAuditLinks, listBrokenLinks } from '@core/dashboard/links.js';
 import { registerSiteViewHandlers } from './site-views-bridge.js';
 import { duplicatesCsv, foldersCsv, getRuleHistory, getSiteRuleHistory, ruleHistoryCsv, listAuditFolders, listDuplicateGroups } from '@core/dashboard/site-views.js';
 
@@ -83,6 +83,9 @@ describe('links over IPC', () => {
     expect(invoke(IPC_CHANNELS.DB_LIST_LINKS, id, `${SITE}a`)).toMatchObject({ stored: true, total: 1, rows: [{ anchor: 'Second' }] });
     expect(invoke(IPC_CHANNELS.DB_BROKEN_LINKS, id)).toEqual(listBrokenLinks(db, id));
     expect(invoke(IPC_CHANNELS.DB_BROKEN_LINKS, id)).toMatchObject({ total: 1, rows: [{ pages: 2 }] });
+    for (const all of [{}, { list: 'targets', check: 'broken' }, { list: 'anchors', limit: 1 }] as const) expect(invoke(IPC_CHANNELS.DB_ALL_LINKS, id, all)).toEqual(listAllLinks(db, id, all));
+    expect(invoke(IPC_CHANNELS.DB_ALL_LINKS, id)).toMatchObject({ total: 3 });
+    expect(invoke(IPC_CHANNELS.DB_ALL_LINKS, 'nope')).toBeNull();
     // Stored without its links, and an audit that does not exist
     expect(invoke(IPC_CHANNELS.DB_LIST_LINKS, ids[0], SITE)).toMatchObject({ stored: false, total: 0, counts: null });
     expect(invoke(IPC_CHANNELS.DB_BROKEN_LINKS, 'nope')).toBeNull();

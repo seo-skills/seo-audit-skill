@@ -644,6 +644,11 @@ describe('seomator-audit MCP server', () => {
     expect((await call(client, 'get_links', { id, url: `${site}never` })).json).toMatchObject({ code: 'page-not-found' });
     expect((await call(client, 'get_links', { id: 'nope' })).json).toMatchObject({ code: 'audit-not-found' });
     expect((await call(client, 'get_links', { id, rel: 'ugc' })).json).toMatchObject({ code: 'usage' });
+    // The whole audit, as links, URLs or texts
+    expect((await call(client, 'get_links', { id, list: 'links', target: `${site}gone`, limit: 1 })).json).toMatchObject({ total: 2, truncated: true, cursor: '1', rows: [{ anchor: 'Gone' }] });
+    expect((await call(client, 'get_links', { id, list: 'targets', check: 'broken' })).json).toMatchObject({ total: 1, rows: [{ target: { url: `${site}gone` }, links: 2, pages: 2 }] });
+    expect((await call(client, 'get_links', { id, list: 'anchors', sort: 'anchor' })).json).toMatchObject({ total: 3, rows: [{ anchor: 'Gone' }, { anchor: 'Gone too' }, { anchor: 'Second' }] });
+    for (const asked of [{ anchor: 'Gone' }, { list: 'links', url: site }, { list: 'links', sort: 'pages' }]) expect((await call(client, 'get_links', { id, ...asked })).json, JSON.stringify(asked)).toMatchObject({ code: 'usage' });
   });
 
   it('tells the folders, the history and the duplicates of a stored audit, and what is wrong with a question', async () => {

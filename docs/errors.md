@@ -67,6 +67,7 @@ From `compare`, `report`, `pages`, `links`, `folders`, `duplicates`, `diff`,
 | `nothing-to-compare` | The site has no earlier audit of the same kind: it has one audit, or its others are crawls and this one is of a single page, or the other way round | Run the command in the hint: it names the two audits with `--from` and `--to`. Or audit the site again the way the earlier audit ran. See [Gate on what changed](./ci-gates.md#gate-on-what-changed) |
 | `audit-not-complete` | One side of a comparison is running or was interrupted | Compare another, or pass `--allow-partial` |
 | `other-site` | The audit named with `--to` is of another site | `seomator report --list` |
+| `no-page-html` | The HTML of this page was not stored, so its structured data cannot be read | Audit the site again |
 | `page-not-found` | The audit does not have this page | Give the full URL as crawled |
 | `no-page-data` | The audit kept no page records; the message says why | Audit the site again |
 | `links-not-stored` | The audit kept no links; the message says why | Audit the site again |

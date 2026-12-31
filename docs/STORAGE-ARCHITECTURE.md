@@ -764,6 +764,7 @@ The package root (`@seomator/seo-audit`) exports these storage functions and typ
 | `listAuditPages`, `getPagesOverview`, `getPageDetail`, `pagesCsv` | `(db, auditId, query)`: the page list behind `seomator pages`, the dashboard and the desktop app, from `src/dashboard/pages.ts`. `query` is `{ filters?, view?, search?, columns?, sort?, limit?, offset? }`; `PAGE_FIELDS` and `PAGE_VIEWS` list what it accepts, and a bad one throws `PageQueryError`. `getPageDetail(db, auditId, url)` is one page in full. |
 | `listAuditLinks`, `listBrokenLinks`, `linksCsv` | `(db, auditId, url, query)` and `(db, auditId, query)`, from `src/dashboard/links.ts`: the [link lists](./WEB-DASHBOARD.md#link-lists) behind `seomator links`, the dashboard, the desktop app and MCP. A bad query throws `PageQueryError`. |
 | `listAuditFolders`, `getRuleHistory`, `getSiteRuleHistory`, `listDuplicateGroups` | `(db, auditId, query?)`, or a domain for `getSiteRuleHistory`: issues by folder, an issue's history and duplicate groups, from `src/dashboard/site-views.ts`. See [Folders, histories and duplicates](#folders-histories-and-duplicates). |
+| `getSiteReports`, `siteReportsCsv` | `(db, auditId, { sections?, against?, top? })`, from `src/dashboard/site-reports.ts`: the audit in numbers and distributions. Read from the tables above when asked for; nothing is stored for it. See [Reports](./WEB-DASHBOARD.md#reports). |
 | `AuditRunOptions`, `AuditSource` | Types for `run_json` and `source`. |
 
 ### Reading pages

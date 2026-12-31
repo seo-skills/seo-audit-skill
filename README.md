@@ -557,6 +557,25 @@ table says how many were left out.
 For an audit stored by 8.1.0 or earlier the groups come from what its checks
 reported, their state is `unknown`, and a kind it did not store says so.
 
+### `seomator reports [target]`
+
+A stored audit in numbers and distributions, with the change since the crawl
+before it: status codes, indexability, links, redirects, titles and
+descriptions, duplicates, social tags, languages, speed, and which AI crawlers
+robots.txt lets in.
+
+```bash
+seomator reports example.com                               # every section
+seomator reports example.com --section links,redirects     # only these
+seomator reports example.com --against <audit-id>          # or none, for no comparison
+seomator reports example.com --top 50                      # longer rankings
+seomator reports example.com --format csv -o reports.csv   # a row per number
+```
+
+A number the audit does not hold is "not known", with the reason, and not 0. In
+JSON and CSV each number has the filters that list what it counted, for
+`seomator pages --filter`.
+
 ### `seomator db`
 
 Database management.

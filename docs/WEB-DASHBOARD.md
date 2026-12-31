@@ -720,6 +720,8 @@ id.
 | `GET` | `/api/domains/:domain/history` | those of `/api/audits/:id/history` | `200` the same, up to the latest completed audit |
 | `GET` | `/api/audits/:id/duplicates` | `kind` (`content`, `near`, `title`, `description`, `h1`; comma-separated), `state` (`open`, `canonicalised`, `not-competing`, `unknown`), `search`, `url`, `group`, `limit` (1 to 500, default 50), `offset`, `members` (1 to 1000 per group, default 10), `memberOffset` | `200` [duplicate groups](#duplicate-groups) |
 | `GET` | `/api/audits/:id/duplicates.csv` | `kind`, `state`, `search`, `url` and `group` of `/duplicates`; `delimiter` as above | `200` file download, every page of every matching group |
+| `GET` | `/api/audits/:id/reports` | `section` (`pages`, `indexability`, `links`, `redirects`, `content`, `duplicates`, `social`, `languages`, `speed`, `files`, `ai`; comma-separated, default all), `against` (an audit id, or `none`), `top` (rows of a ranking, 1 to 1000, default 10) | `200` [reports](#reports) |
+| `GET` | `/api/audits/:id/reports.csv` | those of `/reports`; `delimiter` as above | `200` file download, a row for each number |
 | `GET` | `/api/audits/:id/page` | `url` (required) | `200` [one page](#one-page) |
 | `GET` | `/api/audits/:id/page/contents` | `url` (required); `document`: `source` (default) or `rendered` | `200` `{ url, document, stored, message, removed, images: { total, inline, rows }, structured: { total, rows } }`, read from the stored HTML. `inline` counts images written into the HTML itself |
 | `GET` | `/api/audits/:id/links` | `url` (required); `direction`: `in` (default) or `out`; `type`, `rel`, `scope`, `check`, `status`, `placement`, `search`, `self`, `viaRedirects`, `repeated`, `sort`, `limit` (1 to 1000, default 100), `offset` | `200` [link list](#link-lists) |
@@ -770,6 +772,8 @@ Route details:
   `"stored": false`.
 - `folders`, `history` and `duplicates`: a folder, check, category, order or
   group that does not exist is `400 invalid-option`.
+- `GET /api/audits/:id/reports`: a section that does not exist, or an `against`
+  that is not stored, is `400 invalid-option`.
 - `GET /api/audits/:id/html`: `state` is `stored`, `partial`, `removed` or
   `not-stored`; `message` says in a sentence what is missing and why. `versions`
   lists the audits that have the page, newest first, as `{ auditId, startedAt,
@@ -1056,6 +1060,34 @@ A group has `id`, `kind`, `value` (the shared text), `size`, `competing`,
 `state`, `canonicalTarget`, `identical` and `members`, a slice of `{ url,
 statusCode, indexability, canonical, outside, inlinks, redirectsHere, similarity
 }`. `group=<id>` with `members` and `memberOffset` pages through one.
+
+### Reports
+
+`GET /api/audits/:id/reports`, `seomator reports --format json`, `db:site-reports`
+and the MCP tool `get_site_reports` give the audit in numbers and distributions.
+`sections` has one entry per subject, `{ id, title, figures, charts, notes }`.
+A section this version does not read yet is left out.
+
+- **Figures** are single numbers: `{ id, label, unit, value, previous, tone,
+  target }`. `value` is `null` when the audit does not hold it, never 0, and
+  `notes` says why.
+- **Charts** have `bars` and a `kind`. `parts` and `buckets` add up to `total`.
+  `ranking` has the largest first, and `more` counts the rows left out. In
+  `coverage`, each bar is a share of its own `total`, or of the chart's when it
+  has none. `rows` splits the same bars by a second subject, such as status by
+  clicks.
+- **`target`** is the list a number opens, and that list has exactly as many
+  rows. `{ view: "pages", filters }` takes the filters of `/pages`; `links` and
+  `duplicates` have a `query`. It is `null` when no list has those rows.
+- **`tone`** is `warn` or `fail` only where a check of the audit says so. Ranges
+  of words, widths, sizes and times are cut at the limits of the checks.
+- **`previous`** is the last completed audit of the same kind (crawl or single
+  page) before this one, and each number has its value there. A crawl that did
+  not finish is compared with none unless `against` names an audit. `notice`
+  says when the two ran with other options.
+
+Links are the `<a>` links from one page to another address: not links of a page
+to itself, and a page is read once, whatever redirects to it.
 
 ### One page
 

@@ -74,6 +74,7 @@ seomator pages example.com --view non-indexable            # list, filter or exp
 seomator links example.com --broken                        # broken links, and the pages that carry them
 seomator folders example.com                   # which folders the issues are in
 seomator duplicates example.com                # groups of duplicate pages
+seomator reports example.com                   # the crawl in numbers and distributions
 seomator serve                                 # local dashboard on 127.0.0.1:7360
 seomator init -y                               # write a seomator.toml with defaults
 ```

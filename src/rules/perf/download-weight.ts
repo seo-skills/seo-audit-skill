@@ -1,6 +1,7 @@
-import type { AuditContext, ResourceTypeTotals } from '../../types.js';
+import type { AuditContext, ResourceTypeTotals, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, notMeasured, notRecorded } from '../define-rule.js';
 import { decodedSize, GOOGLEBOT_FILE_LIMIT_BYTES, GOOGLEBOT_LIMITED_TYPES, isSuccess, seenByLedger } from '../../site/resources.js';
+import { pageFiles } from '../../site/page-files.js';
 import { agree, counted } from '../count.js';
 
 /**
@@ -20,6 +21,47 @@ const MAX_LISTED = 5;
 const kib = (bytes: number): string => `${Math.round(bytes / 1024).toLocaleString('en-US')} KiB`;
 const mb = (bytes: number): string => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
+/** The files past the point where Googlebot stops reading, largest first, in a clause */
+function oversizedClause(files: ReadonlyArray<{ url: string; size: number }>): string {
+  const listed = files.slice(0, MAX_LISTED).map((f) => `${f.url} (${mb(f.size)})`);
+  const more = files.length > MAX_LISTED ? `, and ${files.length - MAX_LISTED} more` : '';
+  return `${counted(files.length, 'file')} ${agree(files.length, 'is', 'are')} over 2 MB decoded, past the point where Googlebot stops reading: ${listed.join(', ')}${more}`;
+}
+
+const largestFirst = (a: { size: number }, b: { size: number }): number => b.size - a.size;
+
+/**
+ * Without the browser's count: the scripts and stylesheets the run asked for
+ * itself have a size too, so the one that is too large is still found. What the
+ * whole page downloads stays unknown, so there is no pass. The HTML's own size
+ * is `htmlval-size-limit`'s, which reads it on every page.
+ */
+function withoutLedger(context: AuditContext): RuleResult {
+  const answers = context.fileCheck?.results;
+  const sized = answers
+    ? pageFiles(context).flatMap(({ url, kind }) => {
+        const answer = kind === 'image' ? undefined : answers.get(url);
+        return answer?.check === 'ok' && answer.bytes !== null ? [{ url, size: answer.bytes }] : [];
+      })
+    : [];
+  const oversized = sized.filter((f) => f.size > GOOGLEBOT_FILE_LIMIT_BYTES).sort(largestFirst);
+  const details = {
+    filesChecked: sized.length,
+    thresholds: { fileDecodedBytes: GOOGLEBOT_FILE_LIMIT_BYTES },
+    ...(oversized.length > 0 && { oversized: oversized.map((f) => ({ url: f.url, decodedBytes: f.size })) }),
+  };
+  if (oversized.length > 0) return warn('perf-download-weight', oversizedClause(oversized), details);
+
+  const checked =
+    sized.length === 0 ? '' : `. Of the ${counted(sized.length, 'script or stylesheet', 'scripts and stylesheets')} whose size is known, none is over 2 MB decoded`;
+  const known = sized.length === 0 ? undefined : details;
+  if (context.renderedHtml !== undefined) return notMeasured('perf-download-weight', `${notRecorded('request sizes')}${checked}`, known, 'unsupported');
+  const { renderProblem } = context;
+  return renderProblem
+    ? notMeasured('perf-download-weight', `${renderProblem.message}${checked}`, known, 'could-not-verify')
+    : notMeasured('perf-download-weight', `What the page downloads in all needs a browser render: rerun with --render${checked}`, known, 'needs-render');
+}
+
 /**
  * Rule: Download size (advisory)
  *
@@ -34,6 +76,9 @@ const mb = (bytes: number): string => `${(bytes / (1024 * 1024)).toFixed(1)} MB`
  * hop's response as a row of its own, and a hop has no body. Files loaded
  * by a web worker or inside a frame from another site are outside the
  * network count (see `seenByLedger`): they are left out and counted.
+ *
+ * A page that was not rendered is still judged by the 2 MB limit, from the
+ * sizes the run read itself: `withoutLedger`.
  */
 export const downloadWeightRule = defineRule({
   id: 'perf-download-weight',
@@ -43,17 +88,9 @@ export const downloadWeightRule = defineRule({
   category: 'perf',
   weight: 3,
   advisory: true,
-  requiresRender: true,
   run: (context: AuditContext) => {
     const ledger = context.resourceLedger;
-    if (!ledger) {
-      return notMeasured(
-        'perf-download-weight',
-        notRecorded('request sizes'),
-        undefined,
-        'unsupported'
-      );
-    }
+    if (!ledger) return withoutLedger(context);
 
     const byType: Record<string, ResourceTypeTotals> = {};
     for (const type of BROKEN_OUT) {
@@ -70,8 +107,8 @@ export const downloadWeightRule = defineRule({
       ...delivered.filter(seenByLedger).map((a) => ({ url: a.url, size: decodedSize(a) })),
     ];
     const oversized = files
-      .filter((f) => f.size !== null && f.size > GOOGLEBOT_FILE_LIMIT_BYTES)
-      .sort((a, b) => b.size! - a.size!);
+      .filter((f): f is { url: string; size: number } => f.size !== null && f.size > GOOGLEBOT_FILE_LIMIT_BYTES)
+      .sort(largestFirst);
     const unsized = files.filter((f) => f.size === null);
 
     const details: Record<string, unknown> = {
@@ -96,11 +133,7 @@ export const downloadWeightRule = defineRule({
       );
     }
     if (oversized.length > 0) {
-      const listed = oversized.slice(0, MAX_LISTED).map((f) => `${f.url} (${mb(f.size!)})`);
-      const more = oversized.length > MAX_LISTED ? `, and ${oversized.length - MAX_LISTED} more` : '';
-      problems.push(
-        `${counted(oversized.length, 'file')} ${agree(oversized.length, 'is', 'are')} over 2 MB decoded, past the point where Googlebot stops reading: ${listed.join(', ')}${more}`
-      );
+      problems.push(oversizedClause(oversized));
     }
     if (problems.length > 0) {
       const text = problems.join('; ');

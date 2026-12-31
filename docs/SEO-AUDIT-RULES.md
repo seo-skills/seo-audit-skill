@@ -2,7 +2,7 @@
 
 > **Type:** Reference
 
-This is the catalog of every check SEOmator runs: **418 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
+This is the catalog of every check SEOmator runs: **421 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
 
 ## How to read this reference
 
@@ -267,7 +267,7 @@ Core Web Vitals measurements and static performance optimization hints.
 | `perf-unused-css` | Unused CSS | 5 (advisory) | warn/fail | Needs `--cwv`. CSS no element on the page uses, by stylesheet, with the same thresholds; the message gives the amount and its share of the file |
 | `perf-lcp-subparts` | Slowest Part of LCP | 3 (advisory) | warn | Needs `--cwv`. When LCP is 2.5s or more and one sub-part (time to first byte, load delay, load time, render delay) is over 500ms, names the largest |
 | `perf-cls-unsized-image` | Layout Shift From an Unsized Image | 3 (advisory) | warn | Needs `--cwv`. When CLS is 0.1 or more, warns if an image without width and height, placed before the elements the largest shift moved, finished loading just before it |
-| `perf-download-weight` | Download Size | 3 (advisory) | warn | Needs `--cwv`. Warns when the page downloads over 4,000 KiB in all, or when the page or one of its scripts or stylesheets is over 2 MB decoded (Googlebot reads the first 2 MB of each file); files loaded by a web worker or in a frame from another site are not counted, and a counted file whose decoded size was not reported leaves it not measured |
+| `perf-download-weight` | Download Size | 3 (advisory) | warn | The total needs `--cwv`. Warns when the page downloads over 4,000 KiB in all, or, without a render too, when the page or one of its scripts or stylesheets is over 2 MB decoded (Googlebot reads the first 2 MB of each file); files loaded by a web worker or in a frame from another site are not counted, and a counted file whose decoded size was not reported leaves it not measured |
 | `perf-private-static-cache` | Shared Caching of Static Files | 3 (advisory) | warn | Needs `--cwv`. Warns when the site's own stylesheets, scripts, images or fonts are sent with `Cache-Control: private`, which no CDN or proxy may store; other sites' files and responses also sent `no-store` are left out |
 | `perf-preconnect-unused` | Unused Preconnect Hints | 3 (advisory) | warn | Needs `--cwv`. Warns when a `rel=preconnect` hint names an origin the render never requested |
 | `perf-asset-cache-policy` | Static Asset Cache Policy | 6 | warn | Per-asset check: static CSS/JS/image/font/media responses can be reused from cache for at least 30 days, by `Cache-Control` max-age or else `Expires` minus `Date`; files sent with `no-cache`, `no-store`, `must-revalidate` or `private` are not judged, except files with a content hash in the name sent with `no-cache` or `must-revalidate` (requires render; not measured without --cwv) |
@@ -342,7 +342,7 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Add `width` and `height` attributes, or a CSS `aspect-ratio`, to the image named
 
 #### perf-download-weight
-- **What it checks:** The requests the render made, counted by the browser's network layer before any cap on stored rows: warns when the transfer total is over 4,000 KiB (the median Lighthouse's `total-byte-weight` scores against), or when the page's HTML or one of its scripts or stylesheets is over 2 MB once decoded, since Googlebot stops reading a file there (Google Search Central, "Googlebot"; images and video have their own crawlers and limits). Details break the totals out by scripts, stylesheets, fonts and images. Only delivered files (2xx) are judged, so a redirect hop is not. Requests made inside a frame from another site, or by a web worker, run in a separate browser target the render's network count does not see: they are not in the totals, and their scripts and stylesheets are left out of the 2 MB check and counted in `details.uncountedFiles`. A script or stylesheet the count saw but did not size (still arriving when the page was read) cannot be cleared, so the rule is then not measured (`could-not-verify`). Advisory: warns at most.
+- **What it checks:** The requests the render made, counted by the browser's network layer before any cap on stored rows: warns when the transfer total is over 4,000 KiB (the median Lighthouse's `total-byte-weight` scores against), or when the page's HTML or one of its scripts or stylesheets is over 2 MB once decoded, since Googlebot stops reading a file there (Google Search Central, "Googlebot"; images and video have their own crawlers and limits). Details break the totals out by scripts, stylesheets, fonts and images. Only delivered files (2xx) are judged, so a redirect hop is not. Requests made inside a frame from another site, or by a web worker, run in a separate browser target the render's network count does not see: they are not in the totals, and their scripts and stylesheets are left out of the 2 MB check and counted in `details.uncountedFiles`. A script or stylesheet the count saw but did not size (still arriving when the page was read) cannot be cleared, so the rule is then not measured (`could-not-verify`). Without a render, the scripts and stylesheets the run asked for itself are held to the same 2 MB, and one over it warns; with none over it the rule stays not measured, since what the page downloads in all is not known. Advisory: warns at most.
 - **Fix:** Compress and resize images, split or drop unused JavaScript, and keep the HTML and each script or stylesheet under 2 MB decoded
 
 #### perf-private-static-cache
@@ -752,7 +752,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 
 <a id="technical"></a>
 
-### Technical SEO (19 rules)
+### Technical SEO (20 rules)
 
 Validates robots.txt, sitemap, status codes, URL structure, and analytics tag setup.
 
@@ -1722,7 +1722,7 @@ These rules read the address as written, not its percent-encoding: `/t%C3%BCrk%C
 
 <a id="redirect"></a>
 
-### Redirects (11 rules)
+### Redirects (12 rules)
 
 Validates redirect implementation, types, and common redirect issues.
 
@@ -1741,6 +1741,7 @@ In a crawl, `redirect-broken`, `redirect-loop` and `redirect-type` are the only 
 | `redirect-resource-broken` | No Broken Resource Redirects | 12 | fail | Redirected page resources resolve to a 4xx/5xx status (requires render; not measured without --cwv) |
 | `redirect-resource-loop` | No Resource Redirect Loops | 12 | fail | Page resources caught in a redirect loop and never resolve (requires render; not measured without --cwv) |
 | `redirect-resource-chain` | No Resource Redirect Chains | 8 | warn | Page resources resolve through multi-hop redirect chains (requires render; not measured without --cwv) |
+| `redirect-resource-once` | File Addresses Without a Redirect | 1 (advisory) | warn | Images, scripts and stylesheets whose address in the HTML has permanently moved, one redirect away |
 
 #### redirect-meta-refresh
 - **What it checks:** The first `<meta http-equiv="refresh">`, matched in any letter case, read as browsers read its `content` (a delay, then `;`, `,` or ASCII whitespace, then an optional `url=`; a no-break space is not whitespace there). An instant redirect (delay 0 with a URL) warns: Google treats it as a permanent redirect, though a server-side one is preferred. A redirect after a delay fails: Google treats it as temporary, and WCAG 2.2 F40 lists a timed redirect as a Level A failure. A refresh without a URL reloads the page and fails (WCAG F41). Neither failure applies to a delay over 72,000 seconds (20 hours), as in WCAG's test procedures and axe-core: such a reload passes, and such a redirect warns, since Google still treats it as temporary. Content that does not start with a delay is ignored by browsers and passes.
@@ -1788,6 +1789,11 @@ In a crawl, `redirect-broken`, `redirect-loop` and `redirect-type` are the only 
 #### redirect-resource-chain
 - **What it checks:** Page resources that resolve through redirect chains of 2 or more hops. Each extra hop adds latency. A single hop (http to https, trailing-slash normalisation) passes, and redirect-resource-loop reports looping resources instead. Not measured without `--cwv`
 - **Fix:** Point resource URLs directly at the final destination. A file on another site whose address is not in the HTML (`notInHtml`) is asked for by a script or a style sheet: change it there if that is yours, and remove or delay the tag if it is another company's
+
+#### redirect-resource-once
+- **What it checks:** The images, scripts and stylesheets the page's HTML names, without a render too: a file whose address answers 301 or 308 and is there one redirect later. [Chrome's guidance](https://developer.chrome.com/docs/lighthouse/performance/redirects) is to point at the current location, since the extra trip can delay the file by hundreds of milliseconds.
+- **Not reported:** a temporary redirect (302, 303, 307), because [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4) tells a client to keep using that address (a CDN's `latest`, a signed link, a file behind a session); an unversioned script or stylesheet that leads to a versioned one; a signed target; a target that is a web page or another format of the same image; an address only a script asks for. Two redirects or more are `redirect-resource-chain`'s, a file that does not load `redirect-resource-broken`'s, and an `http://` file on an HTTPS page `security-mixed-content`'s. A file the run did not ask for, or whose number of redirects it does not know, is counted in `details.filesNotKnown`.
+- **Fix:** Write the address each file has now in the HTML.
 
 The three resource redirect rules read the first 500 resources a render recorded per page. When a page loaded more, the rest are counted in the render's totals but not inspected, and a pass says so ("among the first 500 resources (N more were counted, not inspected)", `details.rowsNotInspected`).
 
@@ -1848,7 +1854,7 @@ Mobile-friendliness checks for font size, viewport, and responsive layout.
 
 <a id="i18n"></a>
 
-### Internationalization (14 rules)
+### Internationalization (15 rules)
 
 Checks language declarations and multi-language hreflang implementation.
 

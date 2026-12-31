@@ -410,6 +410,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'redirect-case-normalization': 'Ensure URLs are case-normalized; redirect mixed-case URLs to the canonical version, and write the canonical in the case the server serves',
   'redirect-resource-broken': 'Update resource URLs to point directly at a working destination instead of a broken redirect',
   'redirect-resource-chain': 'Update resource URLs to point directly at the final destination, skipping redirect hops; for files that another company\'s script asks for, remove the tags you do not need',
+  'redirect-resource-once': 'Write the address the file has now in the HTML, so the browser does not ask twice',
   'redirect-resource-loop': 'Fix the resource redirect target so the chain resolves to a final resource instead of looping',
 
   // ============ Mobile (12 rules) ============

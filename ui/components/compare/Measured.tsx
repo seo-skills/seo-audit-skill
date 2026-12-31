@@ -6,7 +6,7 @@
  */
 
 import { RENDERED_HTML_RULES, SERVED_HTML_RULES } from '../../../src/audit/html-rules.js';
-import { MEASUREMENT_CHANGED, addressesDiffer, issueCarried, issueMoved, ownIssues, sameHtmlWords, type PageComparison, type RuleIssueChange } from '../../../src/storage/audits-db/crawl-diff-model.js';
+import { MEASUREMENT_CHANGED, addressesDiffer, issueCarried, issueMoved, ownIssues, sameHtmlWords, type IssueChange, type PageComparison, type RuleIssueChange } from '../../../src/storage/audits-db/crawl-diff-model.js';
 import type { CrawlChanges } from '../../../electron/shared/ipc-types.js';
 import { issueNameOf } from '../../lib/fixes.js';
 import { ToPages } from './ToPages.js';
@@ -67,7 +67,7 @@ const FROM_HTML: ReadonlySet<string> = new Set(['title', 'description', 'h1', 'w
  */
 export function measuredOnPage(page: PageComparison): 'all' | 'some' | 'unknown' | null {
   const facts = page.facts.filter(({ state }) => state === 'changed');
-  const issues = ownIssues(page.issues).filter((issue) => issue.change !== 'stayed' || addressesDiffer(issue));
+  const issues = ownIssues(page.issues).filter((issue) => !UNMEASURED.has(issue.change) && (issue.change !== 'stayed' || addressesDiffer(issue)));
   const metrics = page.metrics.filter(({ state }) => state === 'changed');
   const moved = [...facts, ...issues, ...metrics];
   if (page.html === 'same') {
@@ -81,7 +81,10 @@ export function measuredOnPage(page: PageComparison): 'all' | 'some' | 'unknown'
   return read ? 'unknown' : null;
 }
 
-const MOVED: ReadonlySet<string> = new Set(['appeared', 'resolved', 'worse', 'lighter']);
+/** Nothing of the page moved where a check gave no answer in one of the two */
+const UNMEASURED: ReadonlySet<IssueChange> = new Set(['not-measured-now', 'measured-now']);
+
+const MOVED: ReadonlySet<IssueChange> = new Set(['appeared', 'resolved', 'worse', 'lighter']);
 
 /** That, in a sentence for the view of one page; null when there is nothing to say */
 export function measuredSentence(page: PageComparison): string | null {
@@ -89,7 +92,7 @@ export function measuredSentence(page: PageComparison): string | null {
   if (measured === null) return null;
   if (measured === 'unknown') return 'It is not known whether the page changed or the measurement: the HTML of the two audits was not compared.';
   const said = `${MEASUREMENT_CHANGED.charAt(0).toUpperCase()}${MEASUREMENT_CHANGED.slice(1)}`;
-  return measured === 'all' ? `${said}.` : `Where the HTML is the same, ${MEASUREMENT_CHANGED}.`;
+  return measured === 'all' ? `${said}.` : `The HTML is the same in both audits. For what is read from it alone, ${MEASUREMENT_CHANGED}.`;
 }
 
 /** The one sentence at the top; its number is the length of the list it opens */

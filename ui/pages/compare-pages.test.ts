@@ -131,8 +131,10 @@ describe('one page in full', () => {
     expect(measuredOnPage(full({ html: 'same', facts: [{ ...title, sameHtml: true }] }))).toBe('all');
     expect(measuredOnPage(full({ html: 'same', facts: [{ ...title, sameHtml: true }, sitemap] }))).toBe('some');
     expect(measuredOnPage(full({ html: 'same', facts: [sitemap] }))).toBeNull();
+    // A check without an answer this time is no change beside it
+    expect(measuredOnPage(full({ html: 'same', facts: [{ ...title, sameHtml: true }], issues: [issue({ change: 'not-measured-now', before: 'warn', after: 'not-measured' }), issue({ ruleId: 'core-y', change: 'measured-now', before: 'not-measured', after: 'warn' })] }))).toBe('all');
     const html = view({ html: 'same', facts: [{ ...title, sameHtml: true }, sitemap], metrics: [{ metric: 'images', label: 'Images', unit: 'count', before: 1, after: 9, state: 'changed', sameHtml: true }] as unknown as PageComparison['metrics'] });
-    expect(html).toContain('Where the HTML is the same, the page did not change; the measurement did.');
+    expect(html).toContain('The HTML is the same in both audits. For what is read from it alone, the page did not change; the measurement did.');
     expect(html).toContain('<td>HTML the same</td>');
     // A group with one real fix in it is a fix
     const resolved = issue({ change: 'resolved', before: 'fail', sameHtml: true });

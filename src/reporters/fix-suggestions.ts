@@ -158,7 +158,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'security-brand-impersonation': 'Point Sign in with Google, Microsoft, or Apple at that brand, your own site or the sign-in service you use',
 
   // ============ Technical SEO (17 rules) ============
-  'technical-robots-txt-exists': 'Serve a plain-text robots.txt at the site root with User-agent and sitemap directives',
+  'technical-robots-txt-exists': 'Serve a plain-text robots.txt at the site root with User-agent and sitemap directives; where /robots.txt answers a server error (5xx), fix that error first',
   'technical-robots-txt-valid': 'Correct the lines the finding names in robots.txt; put a User-agent line above Allow and Disallow rules',
   'technical-robots-txt-redirects': 'Serve robots.txt at the site root with status 200, or redirect to it once; end a redirect loop',
   'technical-sitemap-exists': 'Create an XML sitemap and name it in robots.txt',
@@ -310,7 +310,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'a11y-zoom-disabled': 'Let users zoom: take user-scalable=no and maximum-scale=1 out of the viewport tag',
   'a11y-accesskey-unique': 'Assign each accesskey value to only one element; duplicate accesskeys are ambiguous',
   'a11y-aria-hidden-focusable': 'Remove aria-hidden from elements containing focusable content, or make that content unfocusable',
-  'a11y-aria-valid': 'Fix invalid ARIA roles and misspelled aria-* attributes; use valid WAI-ARIA, digital publishing (doc-*) or graphics (graphics-*) roles, names and values',
+  'a11y-aria-valid': 'Fix invalid ARIA roles and misspelled aria-* attributes, and replace deprecated roles (directory, doc-biblioentry, doc-endnote) with list or listitem markup; use valid WAI-ARIA, digital publishing (doc-*) or graphics (graphics-*) roles, names and values',
   'a11y-duplicate-id': 'Make every id attribute unique; duplicate IDs break ARIA references and label associations',
   'a11y-empty-heading': 'Remove empty headings or give them accessible text content',
   'a11y-form-multiple-labels': 'Associate each form control with a single label; remove the extra label, or point it at the control it belongs to',

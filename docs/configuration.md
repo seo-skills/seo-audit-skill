@@ -183,7 +183,7 @@ fetch instead of scoring it.
   A redirect to a page the crawl has under no other address is judged as that page;
   the line then says how many are (`coverage.redirectsJudged`).
 - **What bot protection answered.** A 403, 429 or 503 with a protection service's page is
-  no reading of the site. The coverage line counts such URLs apart: `Bot protection: 19
+  no reading of the site, and neither is a firewall's "Request Rejected" page sent with 200. The coverage line counts such URLs apart: `Bot protection: 19
   URLs were answered by a protection page, so what the site serves there was not
   measured`. JSON has `coverage.botProtected` and the first 50 in `botProtectedSample`.
 - **What was not read.** Pages whose HTML is a shell that a script fills are counted when

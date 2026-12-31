@@ -22,8 +22,8 @@ const kib = (bytes: number): string => `${Math.round(bytes / 1024).toLocaleStrin
 const mb = (bytes: number): string => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
 /** The files past the point where Googlebot stops reading, largest first, in a clause */
-function oversizedClause(files: ReadonlyArray<{ url: string; size: number }>): string {
-  const listed = files.slice(0, MAX_LISTED).map((f) => `${f.url} (${mb(f.size)})`);
+function oversizedClause(files: ReadonlyArray<{ url: string; size: number; atLeast?: boolean }>): string {
+  const listed = files.slice(0, MAX_LISTED).map((f) => `${f.url} (${f.atLeast ? 'at least ' : ''}${mb(f.size)})`);
   const more = files.length > MAX_LISTED ? `, and ${files.length - MAX_LISTED} more` : '';
   return `${counted(files.length, 'file')} ${agree(files.length, 'is', 'are')} over 2 MB decoded, past the point where Googlebot stops reading: ${listed.join(', ')}${more}`;
 }
@@ -41,14 +41,14 @@ function withoutLedger(context: AuditContext): RuleResult {
   const sized = answers
     ? pageFiles(context).flatMap(({ url, kind }) => {
         const answer = kind === 'image' ? undefined : answers.get(url);
-        return answer?.check === 'ok' && answer.bytes !== null ? [{ url, size: answer.bytes }] : [];
+        return answer?.check === 'ok' && answer.bytes !== null ? [{ url, size: answer.bytes, ...(answer.bytesAtLeast && { atLeast: true }) }] : [];
       })
     : [];
   const oversized = sized.filter((f) => f.size > GOOGLEBOT_FILE_LIMIT_BYTES).sort(largestFirst);
   const details = {
     filesChecked: sized.length,
     thresholds: { fileDecodedBytes: GOOGLEBOT_FILE_LIMIT_BYTES },
-    ...(oversized.length > 0 && { oversized: oversized.map((f) => ({ url: f.url, decodedBytes: f.size })) }),
+    ...(oversized.length > 0 && { oversized: oversized.map((f) => ({ url: f.url, decodedBytes: f.size, ...(f.atLeast && { atLeast: true }) })) }),
   };
   if (oversized.length > 0) return warn('perf-download-weight', oversizedClause(oversized), details);
 

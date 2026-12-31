@@ -842,6 +842,7 @@ export class UrlService implements UrlRequester {
     let redirectStatus: number | undefined;
     let redirects = 0;
     const sent = performance.now();
+    request.heard?.(0);
     try {
       const response = await netFetch(
         url,
@@ -857,15 +858,18 @@ export class UrlService implements UrlRequester {
         }
       );
       const responseMs = Math.round(performance.now() - sent);
+      request.heard?.(response.status);
       const kept = keptHeaders(response.headers);
       let bytes: Uint8Array | undefined;
       let bodyBytes: number | undefined;
+      let bodyCut = false as boolean;
       if (request.needBytes === 'all') bytes = await readBodyCapped(response, request.maxBytes ?? MAX_PAGE_BYTES);
       else if (typeof request.needBytes === 'number') bytes = await readBytesPrefix(response, request.needBytes);
       else if (request.countBody !== undefined) {
         bodyBytes = await countBodyBytes(response, request.countBody).catch((error: unknown) => {
           // The status stands; only the size is not known
           if (this.options.signal?.aborted || signal?.aborted) throw error;
+          bodyCut = true;
           return undefined;
         });
       } else await response.body?.cancel().catch(() => {});
@@ -881,7 +885,9 @@ export class UrlService implements UrlRequester {
         ...(request.timed && { responseMs }),
         ...(kept['location'] && { location: new URL(kept['location'], url).href }),
         ...(bytes && { bytes }),
-        ...(bodyBytes !== undefined && { bodyBytes }),
+        ...(bodyBytes !== undefined && { bodyBytes: Math.min(bodyBytes, request.countBody!) }),
+        ...(bodyBytes !== undefined && bodyBytes > request.countBody! && { bodyCapped: true as const }),
+        ...(bodyCut && { bodyCut: true as const }),
         verdict: verdictFor(response.status),
       };
     } catch (error) {
@@ -890,7 +896,7 @@ export class UrlService implements UrlRequester {
       let failure = failureOf(error, timer.timedOut());
       const missing = failure === 'dns' ? nameNotFound(error) : undefined;
       if (missing !== undefined && !(await this.isMissing(missing))) failure = 'network';
-      const info: UrlInfo = { url, status: 0, headers: {}, contentType: null, contentLength: null, finalUrl: url, verdict: verdictFor(0, failure), failure };
+      const info: UrlInfo = { url, status: 0, headers: {}, contentType: null, contentLength: null, finalUrl: url, verdict: verdictFor(0, failure), failure, ...(redirectStatus !== undefined && { redirectStatus }) };
       if (failure === 'dns' && missing !== undefined && missing !== new URL(url).hostname) info.missingHost = missing;
       const code = (error as { cause?: { code?: string } })?.cause?.code;
       if (waitingFor !== undefined && (failure === 'timeout' || (failure === 'network' && SILENT_CODES.has(code ?? '')))) {

@@ -389,6 +389,11 @@ export interface AuditCoverage {
   notHtml?: number;
   /** The first 50 of those, in crawl order */
   notHtmlSample?: NotHtmlAnswer[];
+  /**
+   * Images, scripts and stylesheets the pages use that were not asked for,
+   * being past the limits of the checks. Not a gap in the pages.
+   */
+  filesNotAsked?: number;
   /** Internal URLs found as links and not crawled because robots.txt disallows them */
   robotsBlocked?: number;
   /** The first 50 of those, in the order the crawl found them */

@@ -8,16 +8,19 @@ import { useParams } from 'react-router-dom';
 import { getReads } from '../lib/api-client.js';
 import { useAsync } from '../lib/hooks.js';
 import { useAddress } from '../lib/useAddress.js';
-import { checkChoices, extraFilters, FILE_CHECK_WORDS, FILES_PER_PAGE, filesAddress, kindChoices, scopeChoices } from '../lib/files.js';
+import { checkChoices, checkParts, extraFilters, FILE_CHECK_WORDS, FILES_PER_PAGE, filesAddress, kindChoices, scopeChoices } from '../lib/files.js';
 import { pastLimitNote } from '../../src/site/file-words.js';
 import type { AuditFilesDto } from '../../electron/shared/ipc-types.js';
 import { AuditScreen, Notice, ReadProblem, useAuditHead } from '../components/site-views/AuditScreen.js';
 import { FileTable } from '../components/site-views/FileTable.js';
+import { ListBar } from '../components/site-views/ListBar.js';
+import { Pick } from '../components/page-panel/Links.js';
 import { ExportCsv } from '../components/ExportCsv.js';
-import { Paged } from '../components/Pager.js';
+import { Pager } from '../components/Pager.js';
 import { SearchField } from '../components/SearchField.js';
-import { StatusShape } from '../components/Status.js';
 import { count } from '../components/compare/words.js';
+
+const FILES = ['file', 'files'] as const;
 
 export function FilesPage() {
   const { id = '' } = useParams();
@@ -30,7 +33,7 @@ export function FilesPage() {
     <AuditScreen
       auditId={id}
       view="files"
-      title="Images, scripts and styles"
+      title="All files"
       head={head}
       action={<ExportCsv label="Export CSV of these files" disabled={!read.data || read.data.total === 0} save={(delimiter) => getReads().exportFiles(id, query, delimiter)} />}
     >
@@ -62,56 +65,17 @@ export function Files({ answer, busy = false }: { answer: AuditFilesDto; busy?: 
   const counted = !query.search && extra.length === 0;
   const narrowed = !counted || Boolean(query.kind || query.check || query.scope);
 
+  const pager = { offset, shown: answer.rows.length, total: answer.total, size: FILES_PER_PAGE, top: 'files', onMove: (from: number) => set({ from: from ? String(from) : null }) };
+
   return (
     <>
-      <div className="flex flex-wrap gap-1.5 mb-3" role="group" aria-label="Kind of file">
-        {kindChoices(answer.cells, query).map(({ value, label, files }) => {
-          const on = value === (query.kind ?? null);
-          return (
-            <button
-              key={label}
-              type="button"
-              aria-pressed={on}
-              className="btn"
-              style={on ? { backgroundColor: 'var(--color-accent)', borderColor: 'var(--color-accent)', color: 'var(--color-on-accent)' } : undefined}
-              onClick={() => set({ kind: value })}
-            >
-              {label}
-              {counted && <span className="figure opacity-70">{count(files)}</span>}
-            </button>
-          );
-        })}
-      </div>
-      <div className="flex flex-wrap items-center gap-2 mb-3">
-        <div className="segmented flex-wrap" role="group" aria-label="What came of them">
-          {checkChoices(answer.cells, query).map(({ value, label, files }) => {
-            const on = value === (query.check ?? null);
-            const shape = value && FILE_CHECK_WORDS[value].shape;
-            return (
-              <button key={label} type="button" aria-pressed={on} title={value ? FILE_CHECK_WORDS[value].hint : undefined} className={`segment gap-1.5 ${on ? 'segment-active' : ''}`} onClick={() => set({ check: value })}>
-                {shape && (
-                  <span className="status" aria-hidden="true">
-                    <StatusShape status={shape} />
-                  </span>
-                )}
-                {label}
-                {counted && <span className="figure opacity-70">{count(files)}</span>}
-              </button>
-            );
-          })}
-        </div>
-        <div className="segmented flex-wrap" role="group" aria-label="Where they are">
-          {scopeChoices(answer.cells, query).map(({ value, label, files }) => {
-            const on = value === (query.scope ?? null);
-            return (
-              <button key={label} type="button" aria-pressed={on} title={value === 'own' ? 'On the audited site or a subdomain of it' : undefined} className={`segment gap-1.5 ${on ? 'segment-active' : ''}`} onClick={() => set({ scope: value })}>
-                {label}
-                {counted && <span className="figure opacity-70">{count(files)}</span>}
-              </button>
-            );
-          })}
-        </div>
+      <ListBar label="Files by what came of them" unit={FILES} parts={checkParts(params, answer.cells, query)} />
+      <div className="list-tools">
         <SearchField value={query.search ?? ''} onChange={(search) => set({ search })} placeholder="Find in URL" label="Find files by URL" />
+        <Choices label="Kind of file" choices={kindChoices(answer.cells, query)} value={query.kind} counted={counted} onPick={(kind) => set({ kind })} />
+        <Choices label="What came of them" choices={checkChoices(answer.cells, query)} value={query.check} counted={counted} onPick={(check) => set({ check })} />
+        <Choices label="Where they are" choices={scopeChoices(answer.cells, query)} value={query.scope} counted={counted} onPick={(scope) => set({ scope })} />
+        {answer.rows.length > 0 && <Pager {...pager} />}
       </div>
       {extra.length > 0 && (
         <div className="flex flex-wrap gap-1.5 mb-3">
@@ -126,8 +90,10 @@ export function Files({ answer, busy = false }: { answer: AuditFilesDto; busy?: 
       {answer.notice && <Notice>{answer.notice}</Notice>}
       {answer.pastLimit > 0 && <Notice>{pastLimitNote(answer.pastLimit)}</Notice>}
 
-      <p className="mb-2 text-[13px] text-[var(--color-text-secondary)]" aria-live="polite">
+      {/* All of them are counted in the bar and by the pager */}
+      <p className={narrowed ? 'mb-3 text-[13px] text-[var(--color-text-secondary)]' : 'sr-only'} aria-live="polite">
         {count(answer.total)} {answer.total === 1 ? 'file' : 'files'}
+        {query.check && `. ${FILE_CHECK_WORDS[query.check].hint}.`}
       </p>
       {answer.rows.length === 0 ? (
         <p className="tbl p-4 text-[13px] text-[var(--color-text-secondary)]">
@@ -139,7 +105,7 @@ export function Files({ answer, busy = false }: { answer: AuditFilesDto; busy?: 
           )}
         </p>
       ) : (
-        <Paged offset={offset} shown={answer.rows.length} total={answer.total} size={FILES_PER_PAGE} top="files" onMove={(from) => set({ from: from ? String(from) : null })}>
+        <>
           <FileTable
             auditId={answer.auditId}
             files={answer.rows}
@@ -150,7 +116,8 @@ export function Files({ answer, busy = false }: { answer: AuditFilesDto; busy?: 
             onOpen={(next) => setParams(next === null && query.file ? { open: null, file: null } : { open: next })}
             busy={busy}
           />
-        </Paged>
+          <Pager {...pager} />
+        </>
       )}
       <div className="mt-3 space-y-1 text-[13px] text-[var(--color-text-muted)] max-w-[80ch]">
         {!answer.rendered && <p>No browser loaded these pages. Files that only a script or a stylesheet asks for, such as background images, are not listed.</p>}
@@ -158,4 +125,10 @@ export function Files({ answer, busy = false }: { answer: AuditFilesDto; busy?: 
       </div>
     </>
   );
+}
+
+/** One of the filters the counts know: its first choice is all of them */
+function Choices<T extends string>({ label, choices, value, counted, onPick }: { label: string; choices: ReadonlyArray<{ value: T | null; label: string; files: number }>; value: T | undefined; counted: boolean; onPick: (value: T | null) => void }) {
+  const named = (one: { label: string; files: number }) => (counted ? `${one.label} ${count(one.files)}` : one.label);
+  return <Pick label={label} any={named(choices[0]!)} value={value} options={Object.fromEntries(choices.slice(1).map((one) => [one.value, named(one)]))} onPick={(next) => onPick(next as T | null)} />;
 }

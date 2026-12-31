@@ -1,0 +1,20 @@
+/*
+ * What the page panel has beyond its frame, which is in globals.css. Unlayered,
+ * to be over the parts it lays out; colours only from tokens.
+ */
+
+.panel-cells .label { display: flex; align-items: center; gap: 7px; }
+.panel-cells .label svg, .panel-tab svg, .panel-first svg { flex: none; width: 10px; height: 10px; }
+
+/* Two small charts beside each other, by the room the panel has and not the window */
+.panel-charts { container-type: inline-size; }
+.panel-charts > div { display: grid; gap: 0 40px; }
+.panel-charts section { min-width: 0; margin-bottom: 28px; }
+.panel-charts .chart-columns > li { max-width: 72px; }
+@container (min-width: 560px) {
+  .panel-charts > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+
+/* Links and folds inside a sentence, with room to press them */
+.schema-said a, .schema-tree + p a, .panel-again { display: inline-block; min-height: 24px; line-height: 24px; }
+.schema-tree summary { min-height: 24px; line-height: 24px; }

@@ -13,7 +13,7 @@ import { groupIssues } from './Issues.js';
 import { linkQueryOf, linkSentence } from './Links.js';
 import { PanelHeader, auditPair, sourceAgainst } from './PagePanel.js';
 import { neighboursIn, nextEntry, type PanelList } from './usePanel.js';
-import { drawSection, readAll } from './test-panel.js';
+import { drawFacts, drawSection, readAll } from './test-panel.js';
 
 const SITE = 'https://shop.test/';
 const { db, cleanup } = tempDatabase();
@@ -191,7 +191,7 @@ describe('the sections', () => {
     const overview = say(second, 'overview');
     expect(overview).toContain(`All ${counts.changes} changes`);
     expect(counts.changes).toBeGreaterThan(1);
-    expect(overview).toMatch(/Title The old shop.*H1 Old/);
+    expect(overview).toMatch(/itle.*h1.* changed\./i);
     expect(say(second, 'changes')).toContain('The old shop');
   });
 
@@ -265,7 +265,7 @@ it('a URL that redirects says so, in every section, and sends the reader to the 
     const said = words(html);
     expect(said).toContain('Only the redirect was checked here; the page it ends at has the rest.');
     expect(html).toContain(encodeURIComponent(`${SITE}new`));
-    expect(said).toContain('Title none of its own: it redirects');
+    expect(words(drawFacts(t.db, now, SITE))).toContain('Title none of its own: it redirects');
     expect(said).not.toMatch(/gave no answer|Everything below is of the page it ends at|in the audit compared with/);
     const changes = words(drawSection(t.db, now, SITE, 'changes', `against=${was}`));
     expect(changes).toContain(`The address now redirects to ${SITE}new`);

@@ -179,27 +179,27 @@ describe('issues by folder', () => {
 
   it('has every number of a folder, of the folders in it, and of the pages in none', async () => {
     await show();
-    expect([text('#screen h1'), text('#screen h1 + *')]).toEqual(['Issues by folder', `views.test · ${day(16)} · 24 pages`]);
+    expect([text('#screen h1'), text('#screen h1 + *')]).toEqual(['By folder', `views.test · ${day(16)} · 24 pages`]);
     // Two hosts: neither is opened on its own
     expect(table('folder-table')).toEqual([
-      ['views.test', '22', '8', '44%', '5', '7', `${TITLE} 5${H1} 4`],
-      ['help.views.test', '2', '2', '100%', '2', '3', `${ADVICE} 2${H1} 2`],
+      ['views.test', '22', '8', '44%', '5', '7', '0.3', `${TITLE} 5${H1} 4`],
+      ['help.views.test', '2', '2', '100%', '2', '3', '1.0', `${ADVICE} 2${H1} 2`],
     ]);
     await click(opener('views.test/')!);
     await click(opener('views.test/shop')!);
     expect(await until(() => !names().includes('Reading its folders…') && table('folder-table'))).toEqual([
-      ['views.test', '22', '8', '44%', '5', '7', `${TITLE} 5${H1} 4`],
-      ['/shop', '7', '4', '57%', '2', '3', `${H1} 3${TITLE} 2`],
-      ['/shoes', '3', '2', '67%', '2', '1', `${TITLE} 2${H1} 1`],
-      ['/hats', '2', '1', '50%', '0', '1', `${H1} 1`],
-      ['Directly here', '2', '1', '', '0', '1', ''],
-      ['/news', '6', '3', '75%', '3', '0', `${TITLE} 3`],
-      ['/clean', '5', '0', '0%', '0', '0', ''],
+      ['views.test', '22', '8', '44%', '5', '7', '0.3', `${TITLE} 5${H1} 4`],
+      ['/shop', '7', '4', '57%', '2', '3', '0.3', `${H1} 3${TITLE} 2`],
+      ['/shoes', '3', '2', '67%', '2', '1', '0.7', `${TITLE} 2${H1} 1`],
+      ['/hats', '2', '1', '50%', '0', '1', '0', `${H1} 1`],
+      ['Directly here', '2', '1', '', '0', '1', '', ''],
+      ['/news', '6', '3', '75%', '3', '0', '0.8', `${TITLE} 3`],
+      ['/clean', '5', '0', '0%', '0', '0', '0', ''],
       // Of what was not fetched nothing is known, which is not that nothing is wrong
-      ['/down', '2', '0', '–', '0', '0', ''],
-      ['/café', '1', '1', '100%', '0', '4', `${H1} 1${CANONICAL} 1`],
-      ['Directly here', '1', '0', '', '0', '0', ''],
-      ['help.views.test', '2', '2', '100%', '2', '3', `${ADVICE} 2${H1} 2`],
+      ['/down', '2', '0', '–', '0', '0', '–', ''],
+      ['/café', '1', '1', '100%', '0', '4', '0', `${H1} 1${CANONICAL} 1`],
+      ['Directly here', '1', '0', '', '0', '0', '', ''],
+      ['help.views.test', '2', '2', '100%', '2', '3', '1.0', `${ADVICE} 2${H1} 2`],
     ]);
     expect(['views.test', '/shop', '/shoes', '/clean'].map((name) => link(name)!.closest('td')!.style.paddingLeft)).toEqual(['12px', '34px', '56px', '34px']);
     expect([opener('views.test/shop')!.getAttribute('aria-expanded'), opener('views.test/shop')!.getAttribute('aria-label'), opener('views.test/clean')]).toEqual(['true', 'Folders in https://views.test/shop'.replace('https://', ''), null]);
@@ -242,7 +242,7 @@ describe('issues by folder', () => {
 
   it.each<[string, string, string[][]]>([
     ['a check', `?check=${H1}`, [['views.test', '22', '4', '22%', '0', '4'], ['help.views.test', '2', '2', '100%', '0', '2']]],
-    ['a category', '?category=links', [['help.views.test', '2', '1', '50%', '1', '0', `${DEPTH} 1`], ['views.test', '22', '1', '6%', '0', '1', `${DEPTH} 1`]]],
+    ['a category', '?category=links', [['help.views.test', '2', '1', '50%', '1', '0', '0.5', `${DEPTH} 1`], ['views.test', '22', '1', '6%', '0', '1', '0', `${DEPTH} 1`]]],
     ['a check, those with an issue alone, by name', `?check=${TITLE}&affected=1&sort=-name`, [['views.test', '22', '5', '28%', '5', '0']]],
   ])('counts %s alone, on the screen and in both files', async (_by, narrowed, expected) => {
     await show(narrowed);
@@ -382,13 +382,13 @@ describe('issues by folder', () => {
     await click(opener('long.test/big')!);
     const below = () => names().filter((name) => /^\/f\d/.test(name));
     await until(() => below().length === 50);
-    expect(table('folder-table').slice(-3)).toEqual([['Show more of its 121 folders'], ['Directly here', '1', '–', '', '–', '–', ''], ['Directly here', '1', '0', '', '0', '0', '']]);
+    expect(table('folder-table').slice(-3)).toEqual([['Show more of its 121 folders'], ['Directly here', '1', '–', '', '–', '–', '', ''], ['Directly here', '1', '0', '', '0', '0', '', '']]);
     await click(control('Show more of its 121 folders')!);
     await until(() => below().length === 100);
     await click(control('Show more of its 121 folders')!);
     await until(() => below().length === 121);
     expect(below()).toEqual(FULL.map((url) => `/${url.split('/')[4]}`));
-    expect(table('folder-table').at(-2)).toEqual(['Directly here', '1', '1', '', '1', '0', '']);
+    expect(table('folder-table').at(-2)).toEqual(['Directly here', '1', '1', '', '1', '0', '', '']);
     await show('?sort=-name&affected=1', LONG);
     await click(opener('long.test/big')!);
     await until(() => below().length === 50);
@@ -606,32 +606,26 @@ describe('the history of one check', () => {
     ]);
   });
 
-  it('draws it: a scale, a mark an audit, a line where they compare, and says all of it aloud', async () => {
+  it('draws it: a column an audit, the fails and the warnings each on their own, and no number where there is none', async () => {
     await show(TITLE);
-    const scale = () => [...document.querySelectorAll('[aria-label=Chart] svg > g > text')].map((one) => one.textContent);
-    const legend = () => [...document.querySelectorAll('[aria-label=Chart] > div .status, [aria-label=Chart] > div > *')].map((one) => one.textContent).filter((one, i, all) => all.indexOf(one) === i);
-    expect(scale()).toEqual(['0', '2', '4']);
-    expect(legend()).toEqual(['Pages that fail', 'Pages with a warning', 'Interrupted audit: a part of the site']);
-    expect([...document.querySelectorAll('.history-point')].map((one) => [path(one), one.getAttribute('aria-label')!.replace(/^.*?M: /, '')])).toEqual([
-      [`/audits/${T1}`, '1 fail, 1 warning, 33% of 6 pages checked'], [`/audits/${T2}`, '1 fail, 0 warnings, 33% of 3 pages checked. Interrupted after 3 pages'],
-      [`/audits/${T3}`, '2 fails, 1 warning, 38% of 8 pages checked'], [`/audits/${T4}`, '3 fails, 1 warning, 40% of 10 pages checked'],
-    ]);
-    expect([document.querySelectorAll('[data-line=fail]').length, document.querySelectorAll('[data-mark=fail]').length, document.querySelectorAll('[data-partial=fail]').length, document.querySelectorAll('[data-apart]').length]).toEqual([1, 3, 1, 1]);
-    expect(screen()).toContain(`The line breaks where two audits do not compare: ${day(14)} (Core Web Vitals: false → true).`);
-    const height = (series: string) => [...document.querySelectorAll(`[data-mark=${series}] rect:first-child`)].map((one) => Number(one.getAttribute('y')));
-    const pages = height('fail');
-    expect(pages[0]).toBeGreaterThan(pages[1]!);
-    expect(pages[1]).toBeGreaterThan(pages[2]!);
+    const drawn = (series: string) => [...document.querySelectorAll(`[data-series=${series}] .chart-columns > li`)].map((one) => [path(one.querySelector('a')), one.querySelector('a')!.getAttribute('aria-label')]);
+    const legend = () => [...document.querySelectorAll('[aria-label=Chart] .status')].map((one) => one.textContent);
+    expect(legend()).toEqual(['Pages that fail', 'Pages with a warning', '“part”: an interrupted audit, which read a part of the site']);
+    expect(drawn('fail')).toEqual([[`/audits/${T1}`, 'Nov 10: 1 page'], [`/audits/${T2}`, 'Nov 12 part: 1 page'], [`/audits/${T3}`, 'Nov 14: 2 pages'], [`/audits/${T4}`, 'Nov 16: 3 pages']]);
+    // A 0 that was measured is written
+    expect(drawn('warn').map(([, label]) => label)).toEqual(['Nov 10: 1 page', 'Nov 12 part: 0 pages', 'Nov 14: 1 page', 'Nov 16: 1 page']);
+    expect(screen()).toContain(`From these audits on the numbers do not compare with those before: ${day(14)} (Core Web Vitals: false → true).`);
     // By its share it is another drawing, kept in the address
+    const SHARES = ['16.7', '33.3', '25', '30'].map((share) => `${share} % of the pages checked`);
     await click(control('Share of pages checked')!);
-    expect([here(), scale(), $('[aria-label=Chart] svg[role=group]')!.getAttribute('aria-label')]).toEqual([`?check=${TITLE}&by=share`, ['0%', '20%', '40%'], 'Share of the pages checked with this issue, audit by audit']);
-    expect(height('fail')).not.toEqual(pages);
+    expect([here(), drawn('fail').map(([, label]) => label!.split(': ')[1]), legend()[0]]).toEqual([`?check=${TITLE}&by=share`, SHARES, 'Share of the pages checked that fail']);
     await show(TITLE, '&by=share');
-    expect(scale()).toEqual(['0%', '20%', '40%']);
+    expect(drawn('fail').map(([, label]) => label!.split(': ')[1])).toEqual(SHARES);
     await click(control('Pages', $('[role=group][aria-label=Count], [role=radiogroup][aria-label=Count]')!)!);
     expect(here()).toBe(`?check=${TITLE}`);
     await show(DEPTH);
-    expect([legend()[0], document.querySelectorAll('[data-gap]').length, document.querySelectorAll('[data-mark=fail]').length]).toEqual(['Pages with a warning', 2, 0]);
+    // One that only warns has no row of fails; an audit that did not run it has no number
+    expect([legend()[0], drawn('fail'), drawn('warn').map(([, label]) => label!.split(': ')[1])]).toEqual(['Pages with a warning', [], ['not measured', 'not measured', '7 pages', '2 pages']]);
   });
 
   it('leads to where the issue is, and to its groups when it is one of duplicates', async () => {
@@ -645,7 +639,7 @@ describe('the history of one check', () => {
     expect(screen()).toContain('This is the first stored crawl of twins.test. The next one gives it a history.');
     await show(TITLE, '', ALONE);
     expect([control('Where is this?'), screen().includes('This is the first stored single-page audit of trend.test. The next one gives it a history.')]).toEqual([undefined, true]);
-    expect($('.history-point')!.getAttribute('aria-label')).toMatch(/1 fail, 0 warnings, 100% of 1 page checked$/);
+    expect([...document.querySelectorAll('[aria-label=Chart] a')].map((one) => one.getAttribute('aria-label'))).toEqual(['Nov 8: 1 page']);
   });
 
   it('is saved alone, and says what could not be read', async () => {
@@ -676,10 +670,11 @@ describe('groups of duplicates', () => {
     await open(`/audits/${DUPLICATES}/duplicates${more}`);
     await read('groups');
   };
-  const buttons = (name: string) => [...label(name).querySelectorAll<HTMLElement>('button')];
-  const counts = (name: string) => buttons(name).map((one) => one.textContent);
-  const chosen = (name: string) => buttons(name).filter((one) => one.getAttribute('aria-pressed') === 'true').map((one) => one.textContent);
-  const button = (name: string, starts: string) => buttons(name).find((one) => one.textContent!.startsWith(starts))!;
+  const field = (name: string) => label(name) as unknown as HTMLSelectElement;
+  const counts = (name: string) => [...field(name).options].map((one) => one.text);
+  const chosen = (name: string) => field(name).selectedOptions[0]!.text;
+  const pick = (name: string, starts: string) => choose(field(name), [...field(name).options].find((one) => one.text.startsWith(starts))!.value);
+  const bar = () => [...document.querySelectorAll<HTMLElement>('.list-bar .chart-key > li')].map((one) => [one.dataset.part!, Number(one.querySelector('.font-medium')!.textContent)] as const);
   const groups = () => table('groups').filter((row) => row.length === 5).map((row) => row.slice(0, 4));
   const opener = (nth: number) => document.querySelectorAll<HTMLElement>('#groups [aria-expanded]')[nth]!;
   const members = () => [...document.querySelectorAll('#groups table tbody tr')].map(cellsOf);
@@ -699,47 +694,61 @@ describe('groups of duplicates', () => {
 
   it('are listed with what they share, how many they are and whether there is something to do', async () => {
     await show();
-    expect([text('#screen h1'), groups()]).toEqual(['Duplicate pages', ALL]);
+    expect([text('#screen h1'), groups()]).toEqual(['Duplicate groups', ALL]);
     expect(screen()).toContain('9 groups, open ones first');
     const states = [...document.querySelectorAll<HTMLElement>('#groups > tbody > tr > td:nth-child(4)')].map((cell) => [cell.querySelector('.status')!.textContent, cell.title]);
     const [open, settled, quiet, unknown] = [['Open', 'Two or more of its pages can be indexed'], ['Settled by a canonical', 'Every page names the same canonical'], ['Not competing', 'At most one of its pages can be indexed'], ['Not known', 'The audit did not store what would tell']];
     expect(states).toEqual([open, open, open, open, open, open, unknown, settled, quiet]);
-    expect(counts(KIND)).toEqual(['Every kind9', 'Same content2', 'Similar content2', 'Same title2', 'Same meta description1', 'Same H12']);
-    expect(counts(STATE)).toEqual(['All9', 'Open6', 'Settled by a canonical1', 'Not competing1', 'Not known1']);
-    expect([chosen(KIND), chosen(STATE)]).toEqual([['Every kind9'], ['All9']]);
-    expect(buttons(STATE).map((one) => one.title)).toEqual(['', 'Two or more of its pages can be indexed', 'Every page names the same canonical', 'At most one of its pages can be indexed', 'The audit did not store what would tell']);
+    expect(counts(KIND)).toEqual(['Every kind 9', 'Same content 2', 'Similar content 2', 'Same title 2', 'Same meta description 1', 'Same H1 2']);
+    expect(counts(STATE)).toEqual(['Any state 9', 'Open 6', 'Settled by a canonical 1', 'Not competing 1', 'Not known 1']);
+    expect([chosen(KIND), chosen(STATE)]).toEqual(['Every kind 9', 'Any state 9']);
     expect(text('#screen details')).toBe('Why this check counts more pages than the groups havecore-title-unique also counts 2 URLs that only redirect, and 1 page whose only double is such a URL.None of those is in a group: a URL that redirects is the page it leads to, not a double of it.');
   });
 
   it('are narrowed by kind and by state, and each count is of what the other leaves', async () => {
     await show('?from=1&open=x');
-    await click(button(KIND, 'Same H1'));
+    await pick(KIND, 'Same H1');
     await until(() => here() === '?kind=h1' && groups().length === 2);
     expect(groups()).toEqual([ALL[6], ALL[8]]);
-    expect([counts(STATE), chosen(KIND), $('#screen details')]).toEqual([['All2', 'Not competing1', 'Not known1'], ['Same H12'], null]);
-    await click(button(STATE, 'Not competing'));
+    expect([counts(STATE), chosen(KIND), $('#screen details')]).toEqual([['Any state 2', 'Not competing 1', 'Not known 1'], 'Same H1 2', null]);
+    await pick(STATE, 'Not competing');
     await until(() => here() === '?kind=h1&state=not-competing' && groups().length === 1);
-    expect([groups(), screen().includes('1 groupWhat'), counts(KIND)]).toEqual([[ALL[8]], true, ['Every kind1', 'Same content0', 'Similar content0', 'Same title0', 'Same meta description0', 'Same H11']]);
-    await click(button(KIND, 'Every kind'));
-    await click(button(STATE, 'Settled'));
+    expect([groups(), screen().includes('1 group. At most one of its pages can be indexed.What'), counts(KIND)]).toEqual([[ALL[8]], true, ['Every kind 1', 'Same content 0', 'Similar content 0', 'Same title 0', 'Same meta description 0', 'Same H1 1']]);
+    await pick(KIND, 'Every kind');
+    await pick(STATE, 'Settled');
     await until(() => here() === '?state=canonicalised' && groups()[0]?.[3] === 'Settled by a canonical');
     expect(groups()).toEqual([ALL[7]]);
-    await click(button(STATE, 'All'));
+    await pick(STATE, 'Any state');
     await until(() => here() === '' && groups().length === 9);
+  });
+
+  it('are as many in each state as the bar says, and Back undoes it', async () => {
+    for (const [narrowed, kept] of [['', []], ['?kind=h1', ['kind']], ['?kind=title&q=HATS', ['kind']]] as const) {
+      await show(narrowed);
+      const found = bar();
+      expect(found.reduce((sum, [, n]) => sum + n, 0)).toBe(narrowed ? 2 : 9);
+      for (const [state, n] of found) {
+        await click($(`.list-bar [data-part="${state}"] a`)!);
+        await until(() => new URLSearchParams(here()).get('state') === state && $('[aria-busy=false] > #groups') && screen().includes(`${n} group${n === 1 ? '' : 's'}. `));
+        expect([groups().length, [...new URLSearchParams(here()).keys()], bar()]).toEqual([n, [...kept, 'state'], found]);
+        await back();
+        await until(() => here() === narrowed);
+      }
+    }
   });
 
   it('are found by a URL or by what they share, wherever the list was, and all listed again on request', async () => {
     await show('?from=1&kind=title');
-    const field = () => label('Find groups by a URL or by the text they share') as HTMLInputElement;
-    await type(field(), 'HATS');
+    const search = () => label('Find groups by a URL or by the text they share') as HTMLInputElement;
+    await type(search(), 'HATS');
     await until(() => here() === '?kind=title&q=HATS' && groups()[0]?.[1] === 'Shoes & hats');
     // The counts are of the audit, so not beside a search
-    expect([counts(KIND)[1], counts(STATE)[0], groups()]).toEqual(['Same content', 'All', [ALL[0]]]);
-    await type(field(), '/near/b');
+    expect([counts(KIND)[1], counts(STATE)[0], groups()]).toEqual(['Same content', 'Any state', [ALL[0]]]);
+    await type(search(), '/near/b');
     await until(() => screen().includes('0 groupsNo group matches. Show every group'));
     await click(control('Show every group')!);
     await until(() => here() === '' && groups().length === 9);
-    await type(field(), '/near/b');
+    await type(search(), '/near/b');
     await until(() => groups().length === 1);
     expect(groups()).toEqual([ALL[2]]);
     await show('?from=50');
@@ -753,7 +762,7 @@ describe('groups of duplicates', () => {
       await show(`?url=${encodeURIComponent(url)}`);
       expect(groups()).toEqual([ALL[1]]);
       const chip = control(`Remove the filter: groups with ${url}`)!;
-      expect([chip.textContent, chip.title, counts(STATE)[0]]).toEqual([`With ${url}×`, url, 'All']);
+      expect([chip.textContent, chip.title, counts(STATE)[0]]).toEqual([`With ${url}×`, url, 'Any state']);
       await click(chip);
       await until(() => here() === '' && groups().length === 9);
     }
@@ -849,7 +858,7 @@ describe('groups of duplicates', () => {
     // Each kind the audit cannot tell says why; the numbers beside the others stay
     await open(`/audits/${T4}/duplicates`);
     await read('groups');
-    expect(counts(KIND)[2]).toBe('Similar content–');
+    expect(counts(KIND)[2]).toBe('Similar content –');
     expect(screen()).toContain('Similar content: Not stored for this audit: it did not run content-duplicate-near.');
     await open(`/audits/${ALONE}/duplicates`);
     await read('groups');
@@ -859,11 +868,17 @@ describe('groups of duplicates', () => {
 
   it('are named on the panel of each page in one, and open from there', async () => {
     await open(`/audits/${DUPLICATES}/pages?page=${encodeURIComponent(TWIN[2]!)}`);
+    const row = () => $('#page-duplicates summary');
+    // The closed row says it too
+    await until(() => row()?.textContent?.includes('Same content as 2 other pages'));
+    await click(row()!);
     const named = await until(() => [...document.querySelectorAll<HTMLElement>('.page-panel a')].find((one) => one.textContent === 'Same content as 2 other pages'));
     expect(path(named)).toMatch(new RegExp(`^/audits/${DUPLICATES}/duplicates\\?url=${TWIN[2]}&open=content-`));
     await click(named);
     await until(() => members().length === 3);
     await open(`/audits/${DUPLICATES}/pages?page=${encodeURIComponent(to('settled/a'))}`);
+    await until(() => row()?.textContent?.includes('Same meta description as 1 other page'));
+    await click(row()!);
     await until(() => control('Same meta description as 1 other page'));
     expect($('.page-panel')!.textContent).toContain('One and the same');
   });
@@ -876,9 +891,8 @@ describe('the files of the pages', () => {
     await open(`/audits/${auditId}/files${more}`);
     await read('files');
   };
-  const buttons = (name: string) => [...label(name).querySelectorAll<HTMLElement>('button')];
-  const counts = (name: string) => buttons(name).map((one) => one.textContent);
-  const button = (name: string, starts: string) => buttons(name).find((one) => one.textContent!.startsWith(starts))!;
+  const choices = (name: string) => [...label(name).querySelectorAll('option')];
+  const counts = (name: string) => choices(name).map((one) => one.textContent);
   const files = () => table('files').filter((row) => row.length === 6).map((row) => row.slice(0, 5));
   const opener = (nth: number) => document.querySelectorAll<HTMLElement>('#files [aria-expanded]')[nth]!;
   const pages = () => [...document.querySelectorAll('#files table tbody tr')].map(cellsOf);
@@ -895,10 +909,10 @@ describe('the files of the pages', () => {
 
   it('are listed with what each answers, its size and how many pages use it', async () => {
     await show();
-    expect([text('#screen h1'), files()]).toEqual(['Images, scripts and styles', ALL]);
-    expect(counts(KIND)).toEqual(['Every kind7', 'Images3', 'Scripts3', 'Stylesheets1']);
-    expect(counts(CHECK)).toEqual(['All7', 'Works4', 'Broken1', 'Redirects1', 'Asked, no answer1', 'Not asked1']);
-    expect(counts(SCOPE)).toEqual(['Any site7', 'This site6', 'Other sites1']);
+    expect([text('#screen h1'), files()]).toEqual(['All files', ALL]);
+    expect(counts(KIND)).toEqual(['Every kind 7', 'Images 3', 'Scripts 3', 'Stylesheets 1']);
+    expect(counts(CHECK)).toEqual(['Any answer 7', 'Works 4', 'Broken 1', 'Redirects 1', 'Asked, no answer 1', 'Not asked 1']);
+    expect(counts(SCOPE)).toEqual(['Any site 7', 'This site 6', 'Other sites 1']);
     expect(screen()).toContain('No browser loaded these pages.');
   });
 
@@ -906,10 +920,9 @@ describe('the files of the pages', () => {
     for (const name of [KIND, CHECK, SCOPE]) {
       await show();
       for (const words of counts(name)) {
-        const [, starts, many] = /^(.*?)(\d+)$/.exec(words!)!;
-        await click(button(name, starts!));
-        await until(() => files().length === Number(many));
-        expect(button(name, starts!).getAttribute('aria-pressed')).toBe('true');
+        const many = Number(/ (\d+)$/.exec(words!)![1]);
+        await choose(label(name) as HTMLSelectElement, choices(name).find((one) => one.textContent === words)!.value);
+        await until(() => files().length === many);
       }
     }
     await show('?kind=script&check=broken');
@@ -917,6 +930,20 @@ describe('the files of the pages', () => {
     await click(control('Show every file')!);
     await until(() => files().length === 7);
     expect(here()).toBe('');
+  });
+
+  it('are drawn by what came of them; a part lists as many as it says, and Back takes it off', async () => {
+    const parts = () => [...document.querySelectorAll<HTMLElement>('.list-bar .chart-key-part')];
+    await show('?scope=own&bytes=1-&open=x');
+    expect(parts().map((one) => one.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['Works 4 67%', 'Not asked 1 17%', 'Fails: Broken 1 17%']);
+    for (const at of [0, 1, 2]) {
+      const many = Number(parts()[at]!.querySelector('.figure')!.textContent);
+      await click(parts()[at]!);
+      await until(() => files().length === many && here().includes('check='));
+      expect([here().includes('scope=own'), here().includes('bytes')]).toEqual([true, false]);
+      await back();
+      await until(() => here().includes('bytes'));
+    }
   });
 
   it('show the filters a number of a report came with, and each can be taken off', async () => {
@@ -928,7 +955,7 @@ describe('the files of the pages', () => {
     await until(() => here() === '?kind=image&pages=1-1' && files().length === 2);
     await click(control('Remove the filter: used on 1 page')!);
     await until(() => files().length === 3);
-    expect(counts(KIND)[1]).toBe('Images3');
+    expect(counts(KIND)[1]).toBe('Images 3');
   });
 
   it('are sorted by a press on a column, the largest first', async () => {

@@ -9,7 +9,7 @@ import { saveAuditToDatabase } from '../src/storage/save-audit.js';
 import { makeAuditResult, saveLinkedAudit, tempDatabase } from '../src/storage/audits-db/test-fixtures.js';
 import { forgetEntries } from './lib/entry-store.js';
 import { hashUrl } from '../src/storage/utils/hash.js';
-import { $, click, close, control, csvColumn, exported, failing, open, page, press, settle, text, type, until, useApp } from './test-app.js';
+import { $, choose, click, close, control, csvColumn, exported, failing, open, page, press, settle, text, type, until, useApp } from './test-app.js';
 import { surfaces } from './test-desktop.js';
 
 vi.mock('electron', async () => (await import('./test-desktop.js')).electron);
@@ -70,6 +70,11 @@ function audited(site: string, urls: readonly string[], fail: (url: string) => b
   const outcomes = urls.map((pageUrl) => ({ pageUrl, status: fail(pageUrl) ? ('fail' as const) : ('pass' as const) }));
   return saveAuditToDatabase(makeAuditResult(site, { core: { [RULE]: outcomes } }), { db, pages: urls.map((url, i) => record(i, url, title(url))) }).auditId;
 }
+/** The whole-address choice, in the menu of the columns */
+const wholeAddresses = async () => {
+  await click(await until(() => [...document.querySelectorAll<HTMLElement>('#screen button')].find((one) => /^Columns/.test(one.textContent!))));
+  return until(() => $<HTMLInputElement>('label[title^="Each address"] input'));
+};
 const move = async (name: 'Next' | 'Previous') => click(await until(() => control(name)));
 
 const here = () => new URLSearchParams(window.location.search);
@@ -254,14 +259,15 @@ describe('the page list', () => {
 
   it('starts over when it is narrowed', async () => {
     await open(`/audits/${id}/pages?from=100`);
-    await click(await until(() => [...document.querySelectorAll<HTMLElement>('#screen [aria-label=Views] button')].find((one) => !one.textContent!.startsWith('All'))));
-    expect(here().has('from')).toBe(false);
+    await click(await until(() => control('View: All URLs')));
+    await click([...document.querySelectorAll<HTMLElement>('[role=menuitemradio]')].find((one) => !one.dataset.label!.startsWith('All'))!);
+    expect([here().has('from'), here().has('view')]).toEqual([false, true]);
   });
 
   it('shows whole addresses on request, and keeps that in the address', async () => {
     await open(`/audits/${id}/pages`);
-    const box = await until(() => $<HTMLInputElement>('label[title^="Each address"] input'));
     await until(() => $('.tbl-pages'));
+    const box = await wholeAddresses();
     expect($('.urls-whole')).toBeNull();
     await click(box);
     expect(here().get('wrap')).toBe('1');
@@ -274,7 +280,7 @@ describe('the page list', () => {
   it('stays where it is in the list when its addresses are written out', async () => {
     await open(`/audits/${id}/pages?from=100`);
     await until(() => text('#screen')!.includes('101–200 of 251'));
-    await click($<HTMLInputElement>('label[title^="Each address"] input')!);
+    await click(await wholeAddresses());
     await until(() => $('.urls-whole'));
     expect(here().get('from')).toBe('100');
     expect(text('#screen')).toContain('101–200 of 251');
@@ -340,8 +346,7 @@ describe('the page list', () => {
     // Where the press is what was wanted: the list is moved by it or not at all, and never by the number too
     it.each<[string, () => HTMLElement | undefined | null, () => unknown]>([
       ['a row', () => $('.tbl-pages tbody tr:nth-child(4) .cursor-pointer, .tbl-pages tbody tr.cursor-pointer:nth-child(4)'), () => $('.page-panel')],
-      ['a label', () => $('label[title^="Each address"]'), () => $('.urls-whole')],
-      ['a checkbox', () => $('label[title^="Each address"] input'), () => $('.urls-whole')],
+      ['a choice of the bar', () => control('Depth'), () => here().get('bar') === 'depth'],
       ['a link', () => $(`#screen a[data-page], #screen [data-page]`), () => $('.page-panel')],
       ['a button', () => [...document.querySelectorAll<HTMLElement>('#screen button')].find((one) => /^Columns/.test(one.textContent!)), () => $('[aria-expanded=true]')],
     ])('is let go of by a press on %s, in Chrome and in Safari', async (_what, target, done) => {
@@ -354,6 +359,32 @@ describe('the page list', () => {
         expect([text('#screen')!.includes('101–200 of 251'), here().get('from'), field().value]).toEqual([true, '100', '2']);
         close();
         localStorage.clear();
+      }
+    });
+
+    it.each([['a label', ''], ['a checkbox', ' input']])('is let go of by a press on %s, in Chrome and in Safari', async (_what, part) => {
+      const site = `https://${part ? 'box' : 'label'}.test/`;
+      const urls = Array.from({ length: 260 }, (_, i) => (i ? `${site}p${i}` : site));
+      const { auditId } = saveAuditToDatabase(makeAuditResult(site, { core: { [RULE]: [{ pageUrl: site, status: 'fail' as const }] } }), {
+        db,
+        pages: urls.map((url, i) => record(i, url, url)),
+        // The start page links to itself too, which is a choice beside the filters of its links
+        links: { pages: new Map(urls.map((_, i) => [i, [link(site)]])), targets: [{ url: site, internal: true, page: 0, check: 'ok', status: 200, redirectsTo: null, reason: null }] },
+      });
+      const typed = () => $<HTMLInputElement>('.panel-content input[name=page]')!;
+      const itself = () => [...document.querySelectorAll<HTMLElement>('.panel-content label')].find((one) => one.textContent!.includes('to itself'));
+      for (const safari of [false, true]) {
+        await open(`/audits/${auditId}/pages?page=${encodeURIComponent(site)}&section=links-in&l.from=100`);
+        const target = await until(itself);
+        await until(typed);
+        await act(async () => typed().focus());
+        typed().value = '3';
+        await click((part ? target.querySelector<HTMLElement>(part.trim()) : target)!, { safari });
+        await until(() => here().get('l.self') === '1');
+        await settle();
+        // The choice starts the list over; the number typed went nowhere
+        expect([here().has('l.from'), typed().value]).toEqual([false, '1']);
+        close();
       }
     });
 
@@ -452,7 +483,7 @@ describe('the other views', () => {
   it('say how much of the fails and warnings of a folder is advisory', async () => {
     await open(`/audits/${id}/folders`);
     const row = await until(() => [...document.querySelectorAll('#folder-table tbody tr')].find((one) => one.textContent!.startsWith('shop.test')));
-    expect([...row.querySelectorAll('td.num')].slice(-2).map((one) => one.textContent)).toEqual(['84', '167']);
+    expect([...row.querySelectorAll('td.num')].slice(-3).map((one) => one.textContent)).toEqual(['84', '167', '0.3']);
     // The checks are a read of their own, which can come after the folders
     await until(() => text('#screen')!.includes('Advisory checks, which are never scored, are counted too: 0 of the fails and 167 of the warnings are theirs.'));
     await open(`/audits/${id}/folders?category=core`);
@@ -471,7 +502,7 @@ describe('the other views', () => {
     // The link opens the same group
     await open(`/audits/${id}/duplicates?from=50&open=${encodeURIComponent(opened!)}`);
     await until(() => $('#groups [aria-expanded=true]'));
-    await click(await until(() => [...document.querySelectorAll<HTMLElement>('[aria-label="What is the same"] button')].find((one) => one.textContent!.startsWith('Same title'))));
+    await choose($<HTMLSelectElement>('[aria-label="What is the same"]')!, 'title');
     expect([here().get('kind'), here().has('from'), here().has('open')]).toEqual(['title', false, false]);
   });
 
@@ -499,12 +530,12 @@ describe('the other views', () => {
   it('keep the groups of the state that is chosen', async () => {
     await open(`/audits/${id}/duplicates?kind=title`);
     await until(() => text('#screen')!.includes('125 groups'));
-    const state = (name: string) => [...document.querySelectorAll<HTMLElement>('[role=group][aria-label=State] button')].find((one) => one.textContent!.startsWith(name))!;
-    await click(state('Settled by a canonical'));
+    const state = () => $<HTMLSelectElement>('[aria-label=State]')!;
+    await choose(state(), 'canonicalised');
     await until(() => text('#screen')!.includes('1 group'));
     expect([...document.querySelectorAll('#groups [aria-expanded]')].map((one) => one.textContent)).toEqual([expect.stringContaining('Title 2')]);
-    expect(state('Settled by a canonical').getAttribute('aria-pressed')).toBe('true');
-    await click(state('Open'));
+    expect(state().selectedOptions[0]!.text).toMatch(/^Settled by a canonical/);
+    await choose(state(), 'open');
     await until(() => text('#screen')!.includes('124 groups'));
   });
 });

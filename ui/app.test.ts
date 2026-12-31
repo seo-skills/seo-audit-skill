@@ -132,6 +132,8 @@ describe('the page panel', () => {
     expect(countOf('Links in')).toBe(String(counts!.links));
     const cell = [...document.querySelectorAll('.panel-cells > div')].find((one) => one.firstElementChild!.textContent === 'Links in')!;
     expect(cell.querySelector('dd')!.textContent).toContain(`${counts!.links} from ${counts!.pages} pages`);
+    await click($('#page-facts summary')!);
+    await until(() => $('[aria-label="The page"]'));
     expect($('.panel-content')!.textContent).toContain(`${counts!.links} links from ${counts!.pages} pages.`);
 
     await click(tab('Links in')!);

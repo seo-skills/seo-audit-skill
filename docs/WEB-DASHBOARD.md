@@ -170,24 +170,26 @@ up in **History** and in `seomator compare <domain>`.
    window, the row under the toolbar opens it). The menu has every screen of the
    audit, with the number of rows of its lists, and the site's name at its top opens
    the site's other audits. The list has every URL the crawl requested.
-2. Pick a ready-made view, such as **Non-indexable**, **Redirects**, **Not in
-   sitemap**, **Thin content** or **Duplicate titles**. Each button counts its
-   pages; a view with none is left out.
+   The bar over it shows what those pages are made of, by status, by what search
+   does with them or by depth. Click a part for its pages; Back undoes it.
+2. Pick a ready-made view in the **View** menu, such as **Non-indexable**,
+   **Redirects**, **Not in sitemap**, **Thin content** or **Duplicate titles**. Each
+   has the number of its pages; a view with none is left out.
    An address is shown with its letters, `/çanta` for `/%C3%A7anta`, and a long one
    is cut where it is like the others. Point at it or move to it with the keyboard for the
    whole address; copying gives the address as it is, whole. A search finds it either way.
    Two rows never read the same: an address that no cut tells from another is written
-   out over several lines. **Whole addresses** writes them all out.
+   out over several lines. **Whole addresses** in the **Columns** menu writes them all out.
 3. Narrow it with **Add filter**: any number or fact stored about a page, or the
-   pages a check fails or warns on. Filters add up. In a crawl of several hosts, a
-   menu beside the views keeps one host's pages. **Columns** picks what the
+   pages a check fails or warns on. Filters add up. In a crawl of several hosts, its
+   **Host** keeps one host's pages. **Columns** picks what the
    table shows, and a click on a column's name sorts by it.
 4. **Export** saves every page the filters keep, not only the ones on screen,
    with the columns chosen, as CSV or tab-separated text (a `.tsv` file). **CSV for Excel in
    Turkish** separates with semicolons and writes a decimal comma.
 
-**Previous** and **Next** go through a long list, here and on every other screen; to
-go further, type a number after **Page** and press Enter.
+The arrows over and under a long list go through it, here and on every other screen; to
+go further, type a page number between them and press Enter.
 
 The view, filters, columns and order are in the address, so a link opens the
 same list. In a crawl's report, **All N pages, with what we saw on each** under a fix and **Every
@@ -198,12 +200,12 @@ list stays as it was behind it. The sections, on the panel's left:
 
 | Section | What it has |
 |---|---|
-| **Overview** | Fails, warnings, links to the page and its response time (LCP when it was measured); what changed since the audit before; what to fix first; status, redirects, indexability and why, robots.txt, sitemap, title, description, H1 and canonical |
+| **Overview** | Fails, warnings, links to the page and when its main content appears (its response time when no browser measured that); what to fix first; its issues audit by audit; where the links to it stand; what changed since the audit before, in a sentence. **The page** opens to status, redirects, indexability and why, robots.txt, sitemap, title, description, H1 and canonical, **Duplicates of this page** to the groups it is in |
 | **Issues** | Fails first, then warnings, the check that weighs most on top. Advisory results and checks that were not measured are listed apart |
 | **Changes** | What is different from the audit before, or from any audit under **Compare with**. A page that audit does not have is **New in this audit**: nothing is counted as a change, and its issues are listed |
 | **Links in**, **Links out** | Every link to the page and on it (the canonicals and redirects among them are counted in the list, and named in the sentence over it), with its anchor text, rel, kind and status; filters, a search and **Export CSV** |
-| **Images** | What the stored HTML has. Without stored HTML the section says so |
-| **Structured data** | Every item of the page's JSON-LD, microdata and RDFa as a tree. An issue is on the row of its field, a missing field has a row of its own, and each says whether it is schema.org's or Google's, with a link to where that is written. Items with an issue come open. The filter has the issues of one of the two. A circle is a note: no mistake, and in no count |
+| **Images** | What the stored HTML has. Without stored HTML the menu has a dashed square beside it, and the section says why and links to a new audit |
+| **Structured data** | Every item of the page's JSON-LD, microdata and RDFa as a tree. An issue is on the row of its field, a missing field has a row of its own, and each says whether it is schema.org's or Google's, with a link to where that is written. Items with an issue come open. **With a problem** leaves out the rest, and the menu beside it has the issues of one of the two. **Copy as JSON** copies every item, whichever way the page wrote it. The square in the panel's menu is that of the worst issue. A circle is a note: no mistake, and in no count |
 | **Measurements** | Every number measured, beside the limit the check uses |
 | **Source** | The stored HTML or the text a visitor reads, as served or as rendered, alone or beside another audit's |
 | **History** | The page in the site's last audits |
@@ -256,17 +258,19 @@ from a link, with what the checks said and a note of what is missing.
 1. Click **All links** in the menu of an audit. The list has every link of every page:
    the page it is on, where it leads, its text, what the linked URL answered, whether
    it is in the content or the navigation, and its rel.
+   The bar over it shows what came of the check; click a part for its links.
 2. Pick what to list them as. **Linked URLs** has each URL once, **Anchor texts** each
    text once, both with how many links and pages. Click one of those numbers for the
    links it counts.
-3. Narrow it with the tabs (**Broken**, **Redirects**, **Not verified**, ...), the menus
-   and the search. The filters stay when you list the links as something else.
+3. Narrow it with the search, the menu of what came of the check (**Broken**,
+   **Redirects**, **Not verified**, ...) and **Filters**. Each filter in use is named over
+   the list, with a button that takes it off. The filters stay when you list the links as something else.
 4. Click a page for its panel. A linked URL opens there too when the audit has its page.
 5. **Export CSV** saves every row the filters keep.
 
 A page's links to itself, canonicals and redirects are not counted as links; the
 sentence over the list says how many there are, and a checkbox or **Canonical** and
-**Redirect** in the menu of kinds list them.
+**Redirect** in the menu of kinds, both under **Filters**, list them.
 
 ## Find where an issue is
 
@@ -274,7 +278,7 @@ sentence over the list says how many there are, and a checkbox or **Canonical** 
    over a crawl's report and choose a check. With every check counted nearly every
    page has an issue, so the screen offers checks that are on a part of the site.
 2. The table has a row per host: its pages, the pages with an issue and their
-   share of the pages checked, fails and warnings. Open a row with its arrow for
+   share of the pages checked, fails and warnings, and the fails for each page. Open a row with its arrow for
    the folders in it. **Directly here** counts the pages that are in no folder below.
 3. Click a folder for its pages, filtered to the check.
 
@@ -283,7 +287,7 @@ ones out and says how many there were. **Export CSV** saves every folder at
 every level, not only the ones that are open.
 
 With every check counted, the fails and warnings include advisory checks, which
-are never scored. A line over the table says how many are theirs.
+are never scored. A line under the table says how many are theirs.
 
 ## Follow an issue over audits
 
@@ -291,15 +295,15 @@ A site with two or more audits has a small line beside each fix and check: the
 pages with that issue in the last 10 audits. Click it, or **Its history** under
 the fix, for the chart.
 
-- The chart shows the pages that fail and warn in each audit, or their share of
-  the pages checked. Click an audit to open it.
-- An audit that did not run the check, or could measure no page, leaves a gap. It
+- A chart has a column for each audit: the pages that fail, and beside it the pages
+  with a warning, or their share of the pages checked. Click a column to open its audit.
+- An audit that did not run the check, or could measure no page, has a dashed box. It
   is not 0.
-- An interrupted audit has a dashed mark beside the line. No later audit is held
+- An interrupted audit is marked **part** under its column. No later audit is held
   against it.
-- The line passes over a crawl that read less than half the pages of the next one.
-- The line breaks at a dashed rule where two audits ran with other settings or
-  another scoring model.
+- The small line passes over a crawl that read less than half the pages of the next one.
+- The small line breaks, and a sentence says from which audit on, where two audits
+  ran with other settings or another scoring model.
 - **Audit by audit** gives the numbers, and how many pages of the audit before
   were not checked this time. Fewer pages with an issue is not proof of a fix:
   **Compare** tells which pages were resolved and which were not crawled.
@@ -314,6 +318,7 @@ have is empty, not 0.
 
 1. Click **Duplicate groups** in the menu of a crawl. Groups that still need work come
    first.
+   The bar over them shows how many are in each state; click a part for its groups.
 2. Pick what is the same: content, similar content, title, meta description or
    H1. Then pick a state:
    - **Open**: two or more of the pages can be indexed.
@@ -331,7 +336,8 @@ check counts more pages than its groups have: URLs that only redirect.
 
 1. Click **All files** in the menu of an audit. The files on the most pages come first.
 2. Pick a kind, what came of them, and whether they are on this site or another.
-   Each button counts the files its press lists.
+   Each choice has the number of files it lists, and the bar over them shows what
+   came of them all.
    - **Works**, **Broken**: what the address answers, after redirects.
    - **Redirects**: the pages use an address that redirects to the file. It is
      also counted under what the end of it answers.

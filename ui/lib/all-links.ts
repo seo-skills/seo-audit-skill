@@ -1,6 +1,9 @@
 /** What the address of an audit's links asks for, and the words the screen says it in */
 
-import { LINK_CHECKS, LINK_LISTS, LINK_LIST_SORTS, LINK_PLACEMENTS, LINK_RELS, LINK_SCOPES, LINK_TYPES, statusRange, type AllLinksCounts, type AllLinksQuery, type LinkList } from '../../src/storage/audits-db/links-model.js';
+import { LINK_CHECKS, LINK_LISTS, LINK_LIST_SORTS, LINK_PLACEMENTS, LINK_RELS, LINK_SCOPES, LINK_TYPES, statusRange, type AllLinksCounts, type AllLinksQuery, type LinkCheck, type LinkList } from '../../src/storage/audits-db/links-model.js';
+import type { ChartPart } from '../components/charts/index.js';
+import { withoutPanel } from './panel-address.js';
+import { CHECK_WORDS } from '../components/page-panel/Links.js';
 import { count } from '../components/compare/words.js';
 
 export const LINKS_PER_PAGE = 100;
@@ -54,6 +57,23 @@ export function nextLinkSort(column: string, current: string | undefined): strin
 }
 
 export const plural = (n: number, one: string): string => `${count(n)} ${n === 1 ? one : `${one}s`}`;
+
+/**
+ * The rows of the list by what came of the check, each a link to them under
+ * the filters there are. Every row is in one of these; one that redirects is
+ * in one of them too, so that is a filter and no part.
+ */
+export function checkParts(params: URLSearchParams, query: AllLinksQuery, checks: Record<LinkCheck, number>): ChartPart[] {
+  return (['ok', 'unverified', 'not-checked', 'broken'] as const)
+    .filter((check) => checks[check] > 0)
+    .map((check) => {
+      const next = withoutPanel(params);
+      next.delete('from');
+      next.set('check', check);
+      // As the checks have it: a broken link of the site fails, one to another site is a warning
+      return { id: check, label: CHECK_WORDS[check], value: checks[check], tone: check !== 'broken' ? 'neutral' : query.scope === 'external' ? 'warn' : 'fail', to: `?${next}` };
+    });
+}
 
 /** What the audit has, in a sentence or two, and what the list leaves out */
 export function countSentences(counts: AllLinksCounts, { self = false, repeated = false }: AllLinksQuery = {}): string {

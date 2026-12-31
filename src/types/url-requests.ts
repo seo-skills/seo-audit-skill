@@ -88,6 +88,13 @@ export interface HostWait {
   gapMs?: number;
 }
 
+/** How long the requests still to make take at the gap their host asks for now */
+export interface PacedTime {
+  ms: number;
+  /** The run's time limit comes first, and `ms` ends there */
+  limited: boolean;
+}
+
 /**
  * When the hosts of a crawl may be asked again: the crawl's own turns, which
  * its pages wait for too, so pages, link checks and rule requests to one
@@ -96,6 +103,8 @@ export interface HostWait {
 export interface RequestPace {
   /** The gap a host asks for between two requests, in ms; 0 for a host that asks for none */
   gapMs(url: string): number;
+  /** When a host that asks for a gap is asked no more (epoch ms); undefined without a time limit */
+  endsAt?(): number | undefined;
   /** Wait, holding nothing, while the pages have the host to themselves (a crawl with a time limit) */
   ready(url: string, stop?: AbortSignal): Promise<void>;
   /** Wait for a turn; false when the run's time limit comes first */

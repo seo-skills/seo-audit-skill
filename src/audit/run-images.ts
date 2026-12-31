@@ -83,7 +83,7 @@ export class RunImages {
         budgetMs: crawl ? options.maxSeconds * 1000 : SINGLE_PAGE_IMAGE_BUDGET_MS,
         ...(deadline !== undefined && { deadline }),
         hostDelayMs,
-        onStart: (total, checked) => progress?.begin('images', total, checked),
+        onStart: (total, checked, left) => progress?.begin('images', total, checked, left),
         ...(this.options.signal && { signal: this.options.signal }),
       },
       known

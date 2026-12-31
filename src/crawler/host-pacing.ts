@@ -276,6 +276,7 @@ export class HostPacing {
    */
   readonly pace: RequestPace = {
     gapMs: (url) => this.restGapMs(this.paceHost(url)),
+    endsAt: () => this.restEndsAt(),
     pause: (url, until, status) => {
       const host = this.paceHost(url);
       const state = this.state(host);
@@ -309,9 +310,8 @@ export class HostPacing {
       const gap = this.restGapMs(host);
       if (gap > 0) {
         const start = Math.max(Date.now(), this.nextHostSlot.get(host) ?? 0);
-        // The time limit is the pages'. What follows them may take as long again
-        const { deadline } = this.options;
-        if (deadline !== undefined && start >= deadline + (deadline - this.startedAt)) return false;
+        const endsAt = this.restEndsAt();
+        if (endsAt !== undefined && start >= endsAt) return false;
         this.nextHostSlot.set(host, start + gap);
         await this.sleep(start - Date.now(), stop);
       }
@@ -328,6 +328,12 @@ export class HostPacing {
    */
   releaseRest(): void {
     this.endPages();
+  }
+
+  /** The time limit is the pages'. What follows them may take as long again */
+  private restEndsAt(): number | undefined {
+    const { deadline } = this.options;
+    return deadline === undefined ? undefined : deadline + (deadline - this.startedAt);
   }
 
   /** Whose queue a URL waits in: the site's own for its `www.` form, bare name and other scheme */

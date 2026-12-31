@@ -24,7 +24,7 @@ import { endsAtErrorPage } from './error-destination.js';
 import { isMissingName, nameNotFound } from './missing-name.js';
 import { HostPatience, type GivenUpHost, type GivenUpReason } from './host-patience.js';
 import { proxyFailure, proxyFor, proxySettings } from './proxy.js';
-import type { HostWait, RequestPace, TlsReading, UrlFailure, UrlInfo, UrlRequest, UrlRequester, UrlVerdict } from '../types.js';
+import type { HostWait, PacedTime, RequestPace, TlsReading, UrlFailure, UrlInfo, UrlRequest, UrlRequester, UrlVerdict } from '../types.js';
 
 export type { RequestPace, UrlFailure, UrlInfo } from '../types.js';
 
@@ -290,6 +290,34 @@ export class UrlService implements UrlRequester {
         const gapMs = this.pace?.gapMs(url) ?? 0;
         return gapMs >= SHOWN_GAP_MS ? [{ host, reason: 'pace', gapMs }] : [];
       });
+  }
+
+  /**
+   * About how long asking `urls` takes, one request each: the hosts that ask
+   * for a gap run side by side, so it is the time of the one that takes
+   * longest. Undefined when none of them asks for a gap.
+   */
+  pacedTime(urls: Iterable<string>): PacedTime | undefined {
+    const pace = this.pace;
+    if (!pace) return undefined;
+    const byHost = new Map<string, { url: string; requests: number }>();
+    for (const url of urls) {
+      const { host } = new URL(url);
+      const seen = byHost.get(host);
+      if (seen) seen.requests++;
+      else byHost.set(host, { url, requests: 1 });
+    }
+    // The site's `www.` form and its bare name wait in one queue
+    const byQueue = new Map<string, number>();
+    for (const [host, { url, requests }] of byHost) {
+      if (this.patience.isOver(host)) continue;
+      const queue = this.isOwn(url) ? '' : host;
+      byQueue.set(queue, (byQueue.get(queue) ?? 0) + requests * pace.gapMs(url));
+    }
+    const ms = Math.max(0, ...byQueue.values());
+    if (ms === 0) return undefined;
+    const left = Math.max(0, (pace.endsAt?.() ?? Infinity) - Date.now());
+    return { ms: Math.min(ms, left), limited: ms > left };
   }
 
   /**

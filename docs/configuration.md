@@ -161,6 +161,8 @@ fetch instead of scoring it.
 - **Crawl-delay** sets a minimum gap between all requests of the run to the
   host, its link, image and rule checks included. Pages keep the larger of it
   and `per_host_delay_ms`. See `respect_crawl_delay` above.
+  When such a gap spaces the link and image checks, the progress line says about
+  how long they still take: `checking own links 12 of 3,790, about 2 h 40 min left`.
 - **Coverage.** Every report shows how many of the attempted pages were
   measured, for example `Measured 3 of 4 pages · 1 rate-limited`. A run that
   skipped pages ends `completed-with-gaps` in JSON (`completionState`). To fail

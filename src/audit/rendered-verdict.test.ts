@@ -248,6 +248,26 @@ describe('a render that proves nothing', () => {
     expect((await audit('a11y-form-labels', page(field), page(`<div aria-hidden="true">${field}</div>${dialog}`))).status).toBe('fail');
   });
 
+  it('is one with less than half of the text, though no paragraph is missing', async () => {
+    const list = `<ul>${'<li>A lamp made by hand</li>'.repeat(60)}</ul>`;
+    const link = (name: string) => `<p>All lamps</p><a href="/cart">${name}</a>`;
+    expect((await audit('a11y-aria-labels', page(list + link('<svg></svg>')), page(link('Cart')))).status).toBe('warn');
+    expect((await audit('a11y-aria-labels', page(list + link('<svg></svg>')), page(list + link('Cart')))).status).toBe('pass');
+  });
+
+  it('is one where a closed part holds a fault that has no address', async () => {
+    const part = (attributes: string) => `<main>${TEXT}<div class="panel"${attributes}><form><input type="text"></form></div></main>`;
+    expect((await audit('a11y-form-labels', page(part('')), page(part(' style="display:none"')))).status).toBe('fail');
+  });
+
+  it('counts the page a script put into a dialog, and a name the served page has', async () => {
+    const app = `<div role="dialog" id="app"><main>${TEXT}${PRIVACY}</main></div>`;
+    expect((await audit('eeat-privacy-policy', page(TEXT), page(app))).status).toBe('pass');
+    const table = (name: string, i: number) => `<table${name}><tr><th>Lamp</th><th>Price</th></tr><tr><td>Blue ${i}</td><td>20</td></tr></table>`;
+    const grid = ' aria-label="Data grid"';
+    expect((await audit('a11y-table-caption', page(TEXT + table(grid, 1) + table('', 2)), page(TEXT + table(grid, 1) + table(grid, 2)))).status).toBe('pass');
+  });
+
   it('has figures read from the browser', async () => {
     const figure = (alt: string) => page(`${TEXT}<figure><img src="/a.jpg" alt="${alt}"></figure>`);
     expect((await audit('images-figure-captions', figure(''), figure('A blue desk lamp'))).status).toBe('pass');

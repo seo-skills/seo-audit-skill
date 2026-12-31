@@ -81,6 +81,21 @@ describe('pages and files', () => {
     expect(text('body')).toContain('6 pages');
   });
 
+  it('calls what is new in a crawl URLs where files are among it', async () => {
+    const grown = 'https://grown.test/';
+    const crawl = (day: number, urls: Array<[string, object]>, audited: number) => {
+      const auditId = store(db, { site: grown, day, pages: urls, rules: { core: { [TITLE]: [{ pageUrl: grown, status: 'pass' }] } } });
+      db.getDb().prepare('UPDATE audits SET pages_audited = ? WHERE audit_id = ?').run(audited, auditId);
+      return auditId;
+    };
+    const page = (name: string): [string, object] => [grown + name, {}], file = (name: string): [string, object] => [grown + name, { state: 'not-html', contentType: 'application/pdf' }];
+    crawl(3, [page(''), page('a')], 2);
+    const withFile = crawl(5, [page(''), page('a'), page('b'), file('c.pdf')], 3);
+    expect(await screen(`/audits/${withFile}`, () => text('#screen')?.includes(' new '))).toContain('2 new URLs');
+    const without = crawl(7, [page(''), page('a'), page('b'), page('d')], 4);
+    expect(await screen(`/audits/${without}`, () => text('#screen')?.includes(' new '))).toContain('1 new page');
+  });
+
   it('keeps `pages` what it was in the answer the menu reads, with the parts beside it', () => {
     expect(getMenuCounts(db, id)).toMatchObject({ pages: 9, urls: { total: 9, files: 3 }, openDuplicateGroups: 1, duplicateGroups: 1 });
   });

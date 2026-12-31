@@ -27,6 +27,7 @@ import { RowLink } from './ReportHead.js';
 import { PAGES, TrendLine, amount, type TrendPoint } from './charts/index.js';
 import { PARTIAL_SCORE, checksNotRun } from '../../src/reporters/interrupted.js';
 import { capHeadline, nextGradeLine, type Fix } from '../lib/fixes.js';
+import { rowUnit } from '../lib/url-counts.js';
 import { describeScoringModelChange } from '../../src/storage/audits-db/scoring-model.js';
 import './report.css';
 
@@ -170,12 +171,14 @@ function Moved({ comparison }: { comparison: StoredComparison }) {
 function Since({ comparison, changes, auditId, crawl }: { comparison: StoredComparison; changes: CrawlChanges | null; auditId: string; crawl: boolean }) {
   const { previous, current, scoreDelta, scoringModelChanged, scoringVersions } = comparison;
   const kinds = changes?.pages.kinds;
+  // The list compares every URL of a crawl, and its files are none of the pages the heading counts
+  const [one, many] = rowUnit(changes && { total: changes.pages.after, files: changes.pages.after - current.pagesAudited });
   const checks = { better: comparison.rules.improved.filter((rule) => rule.fixed !== false).length, worse: comparison.rules.regressed.length };
   const lines = crawl
     ? kinds && [
         { to: '?kind=issues-resolved', n: kinds['issues-resolved'], one: 'page with an issue resolved', many: 'pages with an issue resolved', mark: '▼', color: 'var(--color-pass)' },
         { to: '?kind=issues-appeared', n: kinds['issues-appeared'], one: 'with a new issue', many: 'with a new issue', mark: '▲', color: 'var(--color-fail)' },
-        ...(kinds.new > 0 ? [{ to: '?kind=new', n: kinds.new, one: 'new page', many: 'new pages', mark: '', color: 'inherit' }] : []),
+        ...(kinds.new > 0 ? [{ to: '?kind=new', n: kinds.new, one: `new ${one}`, many: `new ${many}`, mark: '', color: 'inherit' }] : []),
       ]
     : // On one page the checks say it: a list of one page would be 1 for any number of them
       [

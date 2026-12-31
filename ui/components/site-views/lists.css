@@ -24,6 +24,22 @@
 
 @media (max-width: 767px) {
   .list-tools > .field[type='search'] { width: 100%; }
+  .list-tools > select { flex: 1 1 140px; min-width: 0; max-width: none; }
   .list-tools > .pager { flex-basis: 100%; max-width: none; }
   .list-tools .pager-range { margin-left: 0; margin-right: auto; }
+}
+
+/* Ways on from what is counted: one line, which a phone moves sideways */
+.list-offers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; font-size: 13px; line-height: 20px; color: var(--color-text-secondary); }
+@media (max-width: 767px) {
+  .list-offers { flex-wrap: nowrap; overflow-x: auto; margin-inline: -16px; padding: 3px 16px; }
+  .list-offers > * { flex: none; }
+  .list-offers > span { flex: 0 1 200px; min-width: 200px; }
+}
+
+/* The history of a check: its fails and its warnings beside each other, where there is room */
+.history-columns { display: grid; gap: 20px 32px; }
+.history-columns .chart-columns > li { max-width: 96px; }
+@media (min-width: 1100px) {
+  .history-columns[data-several] { grid-template-columns: 1fr 1fr; }
 }

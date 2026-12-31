@@ -2,6 +2,7 @@
 
 import { DUPLICATE_KINDS, DUPLICATE_STATES } from '../../src/storage/audits-db/site-views-model.js';
 import type { DuplicateGroup, DuplicateKind, DuplicateKindSummary, DuplicateMember, DuplicateState } from '../../electron/shared/ipc-types.js';
+import type { ChartPart } from '../components/charts/index.js';
 import type { StatusKind } from '../components/Status.js';
 import { count } from '../components/compare/words.js';
 
@@ -57,6 +58,17 @@ export function stateCounts(kinds: readonly DuplicateKindSummary[], kind: Duplic
     { state: null, label: 'All', groups: sum(null) },
     ...(Object.keys(STATE_WORDS) as DuplicateState[]).map((state) => ({ state, label: STATE_WORDS[state].label, groups: sum(state) })).filter(({ state, groups }) => groups > 0 || state === chosen),
   ];
+}
+
+/** The groups of the kind chosen by their state, each a link to them. The counts are of the audit, so a search or a page asked about goes. */
+export function stateParts(params: URLSearchParams, kinds: readonly DuplicateKindSummary[], kind: DuplicateKind | null): ChartPart[] {
+  return stateCounts(kinds, kind, null).flatMap(({ state, label, groups }) => {
+    if (state === null) return [];
+    const next = new URLSearchParams(params);
+    for (const key of ['q', 'url', 'from', 'open']) next.delete(key);
+    next.set('state', state);
+    return [{ id: state, label, value: groups, tone: state === 'open' ? ('warn' as const) : ('neutral' as const), to: `?${next}` }];
+  });
 }
 
 /** Why a check's page count is higher than its groups' */

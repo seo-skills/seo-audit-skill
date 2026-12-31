@@ -175,21 +175,20 @@ describe('the history of an issue', () => {
     expect(times(small, 'data-partial')).toBe(1);
     expect(times(small, 'NaN')).toBe(0);
     const chart = draw(createElement(HistoryChart, { readings, by: 'pages' }));
-    expect(times(chart, 'data-gap')).toBe(1);
-    expect(times(chart, 'data-partial="fail"')).toBe(1);
+    expect(times(chart, 'chart-unknown')).toBe(1);
+    expect(text(chart).match(/\d part\b/g)).toHaveLength(1);
     // Every audit is a way to its report, the one without a reading too
     for (const id of ids) expect(chart).toContain(`href="/audits/${id}"`);
-    expect(times(chart, 'data-mark="fail"')).toBe(4);
-    expect(chart).toContain('this audit did not run the check');
+    expect([times(chart, 'data-tone="fail"'), times(chart, 'data-tone="warn"')]).toEqual([5, 0]);
+    expect(chart).toContain('not measured');
     expect(chart).not.toContain('NaN');
   });
 
-  it('breaks the line at other settings, not at an interrupted audit', () => {
+  it('says where other settings make another measure, not at an interrupted audit', () => {
     const material = readings.map(({ audit }) => apart(audit));
     expect(material[1]).toBe(false);
-    expect(times(draw(createElement(HistoryChart, { readings, by: 'pages' })), 'data-apart')).toBe(material.filter(Boolean).length);
     const html = draw(createElement(CheckHistory, { auditId: ids.at(-1)!, history, readings, ruleId: RULE, by: 'pages' }));
-    if (material.some(Boolean)) expect(html).toContain('The line breaks where two audits do not compare');
+    if (material.some(Boolean)) expect(html).toContain('From these audits on the numbers do not compare with those before');
     expect(joined(readings)).toEqual(material[4] ? [[0], [3], [4, 5]] : [[0], [3, 4, 5]]);
   });
 
@@ -308,12 +307,12 @@ describe('duplicate groups', () => {
     expect(duplicatesAddress(new URLSearchParams('kind=body&state=toString')).query).toEqual({});
     expect(duplicatesHref('now', { url: `${SHOP}/?a=1&b=2`, open: 'g' })).toBe('/audits/now/duplicates?url=https%3A%2F%2Fshop.test%2F%3Fa%3D1%26b%3D2&open=g');
     const html = page(answer, '/?kind=title&state=open&url=https://shop.test/a');
-    expect(html).toMatch(/aria-pressed="true"[^>]*>Same title/);
-    expect(html).toMatch(/aria-pressed="true"[^>]*>Open/);
+    expect(html).toMatch(/selected=""[^>]*>Same title/);
+    expect(html).toMatch(/selected=""[^>]*>Open/);
     expect(html).toContain('Remove the filter: groups with https://shop.test/a');
     // Counts are of the whole audit: none beside a list of one page's groups
-    expect(html).toMatch(/>Same title<\/button>/);
-    expect(page(answer, '/?kind=title')).toMatch(/>Same title<span[^>]*>2</);
+    expect(html).toMatch(/>Same title<\/option>/);
+    expect(page(answer, '/?kind=title')).toMatch(/>Same title 2</);
   });
 
   it('says a state in words, and where a canonical points', () => {

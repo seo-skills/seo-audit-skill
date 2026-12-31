@@ -1,7 +1,7 @@
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
-import { isUnrenderedScriptShell } from '../../pages/script-shell.js';
+import { isUnrenderedScriptShell, isWrittenByApplication } from '../../pages/script-shell.js';
 import { hasOwnLink } from '../../pages/site-links.js';
 
 export { leadsToAnotherSite, leadsToOwnSite } from '../../pages/site-links.js';
@@ -44,11 +44,12 @@ export function shopParts($: CheerioAPI, word: string): Element[] {
 
 /**
  * Whether the page's links are not known: it is the shell a script fills, no
- * browser rendered it, and it holds no link of the site yet. A short page the server
+ * browser rendered it, and it holds no link of the site yet. Where it has links to
+ * other sites, something must say that a script writes the rest. A short page the server
  * wrote, such as a login form, has links of its own, and they are all it has.
  */
 export function linksNeedRender(context: AuditContext): boolean {
-  return isUnrenderedScriptShell(context) && !hasOwnLink(context);
+  return isUnrenderedScriptShell(context) && !hasOwnLink(context) && (context.$('a[href]').length === 0 || isWrittenByApplication(context));
 }
 
 /** What a rule says of a page a protection service sent: it holds none of the site's links */

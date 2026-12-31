@@ -81,3 +81,54 @@ describe('a page whose body is a frame', () => {
     expect(words).toMatchObject({ status: 'fail', details: { recommendation: expect.stringContaining('Expand content') } });
   });
 });
+
+describe('a page that no application writes', () => {
+  const COUNTERS = '<script src="https://www.googletagmanager.com/gtag/js?id=G-X"></script><script>window.dataLayer=[];function gtag(){dataLayer.push(arguments)}</script>';
+  const picture = '<img src="/opening.jpg" width="800" height="600" alt="">';
+
+  it('fails when it is empty, whatever counts its visits, asks for consent or adds a chat', async () => {
+    for (const script of [
+      COUNTERS,
+      '<script src="/js/jquery-3.7.1.min.js"></script>',
+      '<script src="https://cdn.cookiebot.com/main.js"></script>',
+      '<script src="https://widget.intercom.io/app.js"></script>',
+      "<script>window.location.href = 'https://example.com'</script>",
+    ]) {
+      const [words, ...structure] = await results(`<div id="section-main"></div>${script}`);
+      expect(words, script).toMatchObject({ status: 'fail', details: { recommendation: expect.stringContaining('its body has no text, heading, picture or frame') } });
+      expect(structure.map(({ status }) => status), script).toEqual(['fail', 'fail']);
+    }
+  });
+
+  it('fails when it is a picture or a map of links, and the advice says so', async () => {
+    const map = '<img src="/years.png" usemap="#years"><map name="years"><area href="/2024" coords="0,0,9,9" alt="2024"></map>';
+    for (const body of [picture, map, picture.replace('<img', '<img class="lazyloading"')]) {
+      for (const script of ['<script src="/menu.js"></script>', SCRIPT]) {
+        const [words, ...structure] = await results(`${body}${script}`);
+        expect(words, body + script).toMatchObject({ status: 'fail', details: { recommendation: expect.stringContaining('what it shows is 1 picture.') } });
+        expect(structure.map(({ status }) => status), body + script).toEqual(['fail', 'fail']);
+      }
+    }
+  });
+
+  it('fails when it has a short text beside its script', async () => {
+    expect(await statuses(`<p>Opening soon</p>${SCRIPT}`)).toEqual(['fail', 'fail', 'fail']);
+  });
+});
+
+describe('a page that an application writes', () => {
+  it('is not measured, by any of the signs', async () => {
+    const none = ['not-measured', 'not-measured', 'not-measured'];
+    for (const body of [
+      '<div id="shell"></div><script src="https://cdn.shop.test/khaki/runtime.eb17785b.js"></script>',
+      '<shop-root></shop-root><script type="module" src="/main-KCCUAHTY.js"></script>',
+      '<div hidden></div><script src="/_next/static/chunks/0c0t4h3.js"></script>',
+      '<script>(self.__next_f=self.__next_f||[]).push([1,"a"])</script>',
+      '<noscript>Please enable JavaScript to continue.</noscript><div></div><script src="/x.js"></script>',
+      `<div class="page-loader"><img src="/logo.png"></div><p>Loading...</p>${SCRIPT}`,
+      `<div id="box"><div class="splash-loader"><svg width="256" height="256"></svg><p>You may need to turn off your ad blocker</p></div></div>${SCRIPT}`,
+      '<div id="root"><script>start()</script></div><script src="/scripts/react-dom.production.min.js"></script>',
+      `<div style="display:none"><img src="/old.png">Your browser is old</div>${SCRIPT}`,
+    ]) expect(await statuses(body), body).toEqual(none);
+  });
+});

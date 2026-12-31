@@ -14,6 +14,12 @@ describe('a shell whose links all lead to other sites', () => {
     for (const rule of [contactPageRule, aboutPageRule]) expect(await rule.run(shell(BROWSERS)), rule.id).toMatchObject({ status: 'not-measured', reason: 'needs-render' });
   });
 
+  it('is no shell when nothing says that a script writes it: a list of profiles with a visit counter', async () => {
+    const context = createTestContext(`<html><body>${BROWSERS}<script src="https://www.googletagmanager.com/gtag/js?id=G-X"></script></body></html>`, { url: 'https://www.example.com/' });
+    expect(isBareShell(context)).toBe(false);
+    for (const rule of [contactPageRule, aboutPageRule]) expect((await rule.run(context)).status, rule.id).toBe('warn');
+  });
+
   it('is judged with one link of the site, by any address', async () => {
     for (const href of ['/shoes', 'https://example.com/shoes', 'https://help.example.com/', '#content', 'mailto:shop@example.com', 'tel:+905000000000']) {
       const context = shell(`${BROWSERS}<a href="${href}">Go</a>`);

@@ -7,8 +7,10 @@
  */
 import type { CheerioAPI } from 'cheerio';
 import type { AuditContext } from '../types.js';
+import { counted } from '../rules/count.js';
 import { bodyText } from '../rules/content/utils/visible-text.js';
 import { refreshTarget } from '../rules/js/utils/refresh-page.js';
+import { framedHost, hasOwnText, isAddOnHost, picturesSeen, webAddress } from './shown-parts.js';
 import { hasOwnLink } from './site-links.js';
 
 /** Common root element selectors used by client-side rendering frameworks */
@@ -101,10 +103,56 @@ export const NOT_KNOWN_OF_SHELL: ReadonlySet<string> = new Set([
   'social-profiles',
 ]);
 
+/** The file an application is built into, as its bundler names it (`main.4f2a.js`, `runtime.js`, `index-DLR2uDEy.js`), or the library that draws it */
+const BUNDLE_FILE = /^(?:react-dom|vue|angular|main|app|index|runtime|bundle|client|entry|polyfills|webpack|turbopack|vendors?|chunk|framework)(?:[.~_-][\w.~-]*)?\.m?js$/i;
+/** The folder a framework serves its files from */
+const BUNDLE_FOLDER = /\/(?:_next\/static|_nuxt|_app\/immutable)\//;
+/** What a framework's own inline scripts hold of the page they are to draw */
+const FRAMEWORK_DATA = /\b(?:__next_f|__NEXT_DATA__|__NUXT__|__remixContext|__sveltekit_\w+|webpackJsonp|webpackChunk\w*)\b/;
+
+/** Whether the page loads the script an application is built into, not only what counts visits, shows a banner or opens a chat */
+function loadsApplication(context: AuditContext): boolean {
+  return context.$('script').toArray().some((el) => {
+    if (!isRunnableType(el.attribs['type'])) return el.attribs['id'] === '__NEXT_DATA__';
+    if (el.attribs['src'] === undefined) return FRAMEWORK_DATA.test(context.$(el).text());
+    const address = webAddress(context, el.attribs['src']);
+    if (!address || isAddOnHost(address.hostname)) return false;
+    return BUNDLE_FOLDER.test(address.pathname) || BUNDLE_FILE.test(address.pathname.split('/').pop()!);
+  });
+}
+
+/**
+ * Whether something says that a script writes this page: the empty root of an
+ * application, or a body that shows nothing beside a request for JavaScript or
+ * an application's own script. A page that is a picture, a map of links or a
+ * frame shows what it has, and an empty one with a visit counter stays empty.
+ */
+export function isWrittenByApplication(context: AuditContext): boolean {
+  const { emptyRoot, noscriptMessage } = shellSigns(context.$);
+  if (emptyRoot !== null) return true;
+  if (noscriptMessage === null && !loadsApplication(context)) return false;
+  return !hasOwnText(context) && picturesSeen(context) === 0 && framedHost(context) === null;
+}
+
+const HEADINGS_AND_MAIN = 'h1, h2, h3, h4, h5, h6, main, [role="main"]';
+
 /**
  * Whether nothing of the page's body is there to judge: an unrendered shell
- * without a heading or a link of the site's own.
+ * without a heading or a link of the site's own, which an application writes.
  */
 export function isBareShell(context: AuditContext): boolean {
-  return context.$('h1, h2, h3, h4, h5, h6, main, [role="main"]').length === 0 && isUnrenderedScriptShell(context) && !hasOwnLink(context);
+  return context.$(HEADINGS_AND_MAIN).length === 0 && isUnrenderedScriptShell(context) && !hasOwnLink(context) && isWrittenByApplication(context);
+}
+
+/**
+ * What a page without a heading shows in place of text, for the advice to name
+ * it, or null: a page with text, or a rendered one, is advised as any other.
+ */
+export function shownInsteadOfText(context: AuditContext): string | null {
+  if (context.rendered$ || context.$(HEADINGS_AND_MAIN).length > 0 || context.$(FORM_FIELDS).length > 0 || hasOwnText(context)) return null;
+  const host = framedHost(context);
+  if (host !== null) return `what it shows is in an iframe from ${host}. Add a heading and a text about it`;
+  const pictures = picturesSeen(context);
+  if (pictures > 0) return `what it shows is ${counted(pictures, 'picture')}. Add a heading, and write what they say as text`;
+  return context.$('body a[href]').length > 0 ? null : 'its body has no text, heading, picture or frame in the HTML. Put the content there, or remove the page';
 }

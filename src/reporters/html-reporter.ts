@@ -19,6 +19,7 @@ import {
   renderBrokenExternal,
   renderLinkScores,
   renderCustomChecks,
+  renderCrawlBlockers,
   renderDidNotRun,
   renderNotMeasured,
 } from './html-report/sections.js';
@@ -400,10 +401,12 @@ export function renderHtmlReport(result: StoredAuditResult): string {
 
   const pointsStrip = renderPointsStrip(result.categoryResults, issuePoints);
   const snapshot = renderPageSnapshot(result.page, result.url);
+  const blockers = renderCrawlBlockers(result);
   const sections = [renderNotMeasured(result), renderDidNotRun(result), renderBrokenExternal(result), renderLinkScores(result), renderCustomChecks(result), renderReadMore(result)].filter(Boolean);
   const contents: Array<[id: string, label: string, count?: number]> = [
     ['score', 'Score'],
     ...(pointsStrip ? [['points', 'Where the points went'] as [string, string]] : []),
+    ...(blockers ? [['crawl-blockers', 'Blockers'] as [string, string]] : []),
     ...(failures.length + warnings.length > 0 ? [['fixes', 'Fixes', rankedIssues.length] as [string, string, number]] : []),
     ...(snapshot ? [['page', 'The page'] as [string, string]] : []),
     ['all-checks', 'All checks', ruleCounts.total],
@@ -498,6 +501,8 @@ export function renderHtmlReport(result: StoredAuditResult): string {
       </div>
 
       ${pointsStrip}
+
+      ${blockers}
 
       ${failures.length + warnings.length > 0 ? `
       <!-- Issues Summary Table -->

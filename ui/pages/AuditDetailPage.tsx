@@ -21,6 +21,7 @@ import { startFailure } from '../hooks/useAudit.js';
 import { PageError, readFailure } from '../components/PageError.js';
 import { ClosedRow, ClosedRows, openRow } from '../components/charts/index.js';
 import { ReportHead, RowLink } from '../components/ReportHead.js';
+import { CrawlBlockers } from '../components/CrawlBlockers.js';
 import { CrawlInBrief } from '../components/CrawlInBrief.js';
 import { coversSeveralHosts } from '../../src/pages/page-label.js';
 import type { AuditDetail } from '../../src/dashboard/contract.js';
@@ -448,6 +449,8 @@ function Report() {
           }}
         />
       )}
+
+      <CrawlBlockers result={result} auditId={audit.auditId} />
 
       <FixQueue
         fixes={fixes}

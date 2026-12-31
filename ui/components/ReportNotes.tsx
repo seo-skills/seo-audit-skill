@@ -65,12 +65,15 @@ export function MeasurementGaps({ result, hint, onShow }: { result: AuditResult;
   );
 }
 
+/** An older audit did not record which checks it was asked for: what is listed is then today's checks without a result, and no count of its own */
+const countKnown = ({ interrupted }: AuditResult): boolean => interrupted?.rulesAsked !== null && !interrupted?.skippedRulesNote;
+
 /** Nothing for a run that reached its end */
 export function DidNotRun({ result, names }: { result: AuditResult; names: Names }) {
   const skipped = result.interrupted?.skippedRules ?? [];
   if (skipped.length === 0) return null;
   return (
-    <ClosedRow id="did-not-run" title="Did not run" answer={`The crawl was interrupted before ${times(skipped.length, 'check', 'checks')}`}>
+    <ClosedRow id="did-not-run" title="Did not run" answer={`The crawl was interrupted before ${countKnown(result) ? times(skipped.length, 'check', 'checks') : 'the checks that need the whole site'}`}>
       <DidNotRunList result={result} names={names} />
     </ClosedRow>
   );
@@ -82,7 +85,9 @@ export function DidNotRunList({ result, names }: { result: AuditResult; names: N
   return (
     <>
       <p className="mb-3 text-[13px] text-[var(--color-text-secondary)] max-w-[72ch]">
-        The crawl was interrupted before {skipped.length === 1 ? 'this check, which needs' : `these ${skipped.length} checks, which need`} the whole site.
+        {countKnown(result)
+          ? `The crawl was interrupted before ${skipped.length === 1 ? 'this check, which needs' : `these ${skipped.length} checks, which need`} the whole site.`
+          : `The crawl was interrupted before the checks that need the whole site. ${result.interrupted?.skippedRulesNote ?? ''}`}
       </p>
       <ul className="sm:columns-2 lg:columns-3 gap-x-8 text-[13px]">
         {skipped.map((ruleId) => (

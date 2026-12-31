@@ -5,7 +5,7 @@ import { SITE_WIDE_LABEL, siteWideKind } from './site-wide.js';
 import { advisoryPart, advisoryReadings } from '../scoring/rule-tally.js';
 import { collectFindings, copiesNote, splitNote, wordingNote, type Finding, type Wording } from './findings.js';
 import { formatPoints } from './fix-brief.js';
-import { crawlBlockers } from './crawl-blockers.js';
+import { BLOCKERS_NOTE, crawlBlockers } from './crawl-blockers.js';
 import { fixFirst } from './fix-first.js';
 import { getFixSuggestion } from './fix-suggestions.js';
 import { brokenInternalSection } from './internal-links-section.js';
@@ -312,7 +312,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
   const blockers = crawlBlockers(result);
   if (blockers.length > 0) {
     lines.push('## Crawling and Indexing Blockers', '');
-    lines.push('These stand in the way of crawling or indexing the site, whatever their points.', '');
+    lines.push(BLOCKERS_NOTE, '');
     for (const { ruleId, message, effect, fix } of blockers) {
       lines.push(`- **${escapeMarkdown(message)}** (${codeSpan(ruleId)}). ${escapeMarkdown(effect)}.`, `  - **How to fix:** ${escapeMarkdown(fix)}`);
     }

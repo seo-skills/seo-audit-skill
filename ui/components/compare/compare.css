@@ -1,0 +1,42 @@
+/*
+ * The Compare screen (DESIGN.md, Compare). Colours only from tokens.
+ * Unlayered: these classes stand on elements that take no utility that says
+ * the same.
+ */
+.compare-link { display: inline-block; min-height: 24px; line-height: 24px; text-decoration: underline; text-decoration-color: var(--color-border-control); text-underline-offset: 3px; }
+.compare-scores { font-size: 56px; line-height: 60px; font-weight: 600; letter-spacing: -0.03em; }
+.compare-delta { font-size: 24px; letter-spacing: 0; }
+.compare-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; }
+.compare-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; font-size: 14px; line-height: 24px; }
+.compare-line > li:not(:last-child)::after { content: '·'; margin-left: 10px; color: var(--color-text-muted); }
+
+/* ── One issue, two ways from a line, and what is behind its numbers ── */
+.moved-head, .moved-row { display: grid; grid-template-columns: minmax(180px, 34%) 1fr 1fr; width: 100%; }
+.moved-head > :nth-child(2) { padding-right: 10px; text-align: right; }
+.moved-head > :nth-child(3) { padding-left: 10px; }
+.moved-head { padding-bottom: 4px; }
+.moved > li { border-top: 1px solid var(--color-border); }
+.moved > li:last-child { border-bottom: 1px solid var(--color-border); }
+.moved-row { align-items: center; min-height: 48px; text-align: left; cursor: pointer; }
+.moved-row:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+.moved-name { display: flex; gap: 10px; min-width: 0; padding: 6px 12px 6px 0; font-size: 13px; line-height: 18px; }
+.moved-name::before { content: ''; flex: none; width: 6px; height: 6px; margin: 5px 0 0 4px; border: solid var(--color-text-muted); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+[aria-expanded='true'] > .moved-name::before { transform: rotate(45deg); }
+.moved-more { padding: 0 0 8px 20px; font-size: 12px; line-height: 18px; color: var(--color-text-secondary); overflow-wrap: anywhere; }
+.moved-detail { padding: 2px 0 14px 20px; font-size: 13px; line-height: 20px; }
+.moved-numbers { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; align-items: baseline; justify-content: start; }
+.moved-numbers > dt { text-align: right; }
+
+@media (hover: hover) and (pointer: fine) {
+  .compare-link:hover { text-decoration-color: currentColor; }
+  .moved-row:hover { background: var(--color-bg-hover); }
+}
+@media (max-width: 919px) {
+  .compare-columns { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
+@media (max-width: 639px) {
+  .compare-scores { font-size: 44px; line-height: 48px; }
+  .moved-head, .moved-row { grid-template-columns: 1fr 1fr; }
+  .moved-head > :first-child { display: none; }
+  .moved-name { grid-column: 1 / -1; }
+}

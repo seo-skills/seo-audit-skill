@@ -6,26 +6,34 @@
  * pages changed, how, and what became of each issue on them.
  */
 
-import { useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { getReads } from '../lib/api-client.js';
 import { useAsync, type AsyncState } from '../lib/hooks.js';
-import { STAY, jumpTo } from '../lib/navigation.js';
 import { rerunHref } from '../lib/audit-state.js';
-import { AuditBar } from '../components/site-views/AuditNav.js';
+import { formatDate, getScoreColor } from '../lib/format.js';
+import { MODEL_CHANGED } from '../lib/score-change.js';
+import { ownIssues } from '../../src/storage/audits-db/crawl-diff-model.js';
 import { nothingAudited } from '../components/NothingAudited.js';
 import { PageError, readFailure } from '../components/PageError.js';
 import { ScoringModelNote } from '../components/ScoringModelNote.js';
-import { formatDate, getScoreColor } from '../lib/format.js';
 import { Status } from '../components/Status.js';
+import { ClosedRow, ClosedRows, openRow } from '../components/charts/index.js';
 import { AuditPickers, PickEarlier } from '../components/compare/AuditPickers.js';
-import { CHANGED_PAGES, ChangedPages } from '../components/compare/ChangedPages.js';
+import { CategoryPoints } from '../components/compare/CategoryPoints.js';
+import { ChangedPages, LIST_PARAMS } from '../components/compare/ChangedPages.js';
+import { CheckChanges, checksAnswer } from '../components/compare/CheckChanges.js';
 import { IssueChanges } from '../components/compare/IssueChanges.js';
+import { PagesBar } from '../components/compare/PagesBar.js';
+import { RobotsChanges, SitemapChanges, robotsAnswer, sitemapAnswer } from '../components/compare/SiteFiles.js';
+import { SITE_FINDINGS, SiteFindings, siteFindingsAnswer } from '../components/compare/SiteFindings.js';
+import { CHANGED_PAGES, ToPages } from '../components/compare/ToPages.js';
+import { count } from '../components/compare/words.js';
 import { PanelHost } from '../components/page-panel/PagePanel.js';
-import { SiteFiles } from '../components/compare/SiteFiles.js';
-import { SITE_FINDINGS, SiteFindings } from '../components/compare/SiteFindings.js';
-import { Section, count } from '../components/compare/words.js';
-import type { AuditSummaryDto, CrawlChanges, RuleChange, StoredComparison } from '../../electron/shared/ipc-types.js';
+import { AuditHead } from '../components/shell/AuditHead.js';
+import { useAuditMenu } from '../components/shell/AuditShell.js';
+import '../components/compare/compare.css';
+import type { AuditSummaryDto, CrawlChanges, StoredComparison } from '../../electron/shared/ipc-types.js';
 
 export function ComparePage() {
   const { id = '', against } = useParams();
@@ -94,32 +102,61 @@ export function ComparisonView({
     return <PageError kind="not-found" title="These two cannot be compared" message="Choose a stored audit of the same domain to compare against." links={back} />;
   }
 
-  const { current, previous, scoreDelta, categoryDeltas, engineChanged, scoringModelChanged, comparable, notices, rules } = comparison.data;
+  return <Comparison comparison={comparison.data} />;
+}
+
+/** Why the numbers of a pair are not a site getting better or worse; null for a pair that compares */
+function unlike({ comparable, scoringModelChanged, notices, runDifferences }: StoredComparison): string | null {
+  const said = new Set(notices.map(({ code }) => code));
+  if (said.has('different-kind')) return 'one of the two is an audit of one page and the other a crawl';
+  if (said.has('different-site')) return 'the two are of different sites';
+  if (said.has('different-pages')) return 'the two are of different pages';
+  if (scoringModelChanged) return MODEL_CHANGED;
+  if (runDifferences.some(({ material }) => material)) return 'the two were not measured the same way';
+  return comparable ? null : 'one of the two covers part of the site';
+}
+
+const PAIR = { crawls: 'two crawls', pages: 'two audits of one page', mixed: 'one page and a crawl' } as const;
+
+function Comparison({ comparison }: { comparison: StoredComparison }) {
+  const { current, previous, scoreDelta, engineChanged, scoringModelChanged, notices, rules } = comparison;
   // The scoring model has a note of its own, which says what it means
-  const runDifferences = comparison.data.runDifferences.filter((difference) => !scoringModelChanged || difference.option !== 'scoring model');
-  const moved = categoryDeltas.filter((delta) => delta.delta !== 0);
-  const fixed = rules.improved.filter((change) => change.fixed !== false);
+  const runDifferences = comparison.runDifferences.filter((difference) => !scoringModelChanged || difference.option !== 'scoring model');
   const empty = [previous, current].filter(nothingAudited);
-  const unseen = rules.improved.filter((change) => change.fixed === false);
+  const why = unlike(comparison);
+  // How much was read moves a score, and not what became of an issue on the pages of both
+  const scoreMuted = why !== null || notices.some(({ code }) => code === 'different-coverage');
+  const pair = PAIR[current.crawl !== previous.crawl ? 'mixed' : current.crawl ? 'crawls' : 'pages'];
+  // Read here, so the counts can stand beside the scores
+  const changes = useAsync(
+    () => (empty.length > 0 ? Promise.resolve(null) : getReads().compareChanges(current.auditId, previous.auditId)),
+    [current.auditId, previous.auditId, empty.length]
+  );
+  useAuditMenu({ auditId: current.auditId, domain: current.domain, current: 'compare', crawl: current.pagesAudited !== 1 });
 
   return (
     <div className="audit-page">
-      <AuditBar auditId={current.auditId} domain={current.domain} current="compare" crawl={current.pagesAudited !== 1}>
-        <RunAgain auditId={current.auditId} startUrl={current.startUrl} />
-      </AuditBar>
+      <AuditHead
+        title="Compare"
+        domain={current.domain}
+        facts={`${pair}, ${count(previous.pagesAudited)} and ${count(current.pagesAudited)} pages, ${comparison.runDifferences.length === 0 ? 'same settings' : 'not the same settings'}`}
+        action={<RunAgain auditId={current.auditId} startUrl={current.startUrl} />}
+      />
 
-      <header className="pt-1">
-        <h1 data-title={`Compare ${current.domain}`} className="text-xl leading-7 font-semibold">Compare two audits of {current.domain}</h1>
-        <div className="mt-3">
-          <AuditPickers current={current} previous={previous} />
-        </div>
-        <div className="flex items-baseline gap-3 mt-4 figure">
-          <Score audit={previous} />
-          <span className="text-[var(--color-text-muted)]">→</span>
-          <Score audit={current} />
-          {/* Across a change of scoring model the deltas are partly the model's,
-              so they lose the colour that reads as better or worse */}
-          {empty.length === 0 && scoreDelta !== null && <Delta value={scoreDelta} muted={scoringModelChanged || !comparable} />}
+      <header className="border-t border-[var(--color-border)] pt-4">
+        <AuditPickers current={current} previous={previous} />
+        <div className="flex flex-wrap items-center gap-x-10 gap-y-3 mt-4">
+          <div className="flex items-baseline gap-3 compare-scores">
+            <Score audit={previous} earlier />
+            <span className="text-base font-normal tracking-normal text-[var(--color-text-muted)]">→</span>
+            <Score audit={current} />
+            {/* Across a change of scoring model, or between two kinds of audit, the change is not the
+                site's, so it loses the colour that reads as better or worse */}
+            {empty.length === 0 && scoreDelta !== null && (
+              <span className="compare-delta"><Delta value={scoreDelta} muted={scoreMuted} /></span>
+            )}
+          </div>
+          {changes.data && <ChangeCounts changes={changes.data} muted={why !== null} />}
         </div>
         {empty.length > 0 && (
           <p className="mt-2 text-[13px] text-[var(--color-text-secondary)] max-w-[70ch]">
@@ -131,7 +168,12 @@ export function ComparisonView({
 
         {empty.length === 0 && (
           <>
-            <ScoringModelNote comparison={comparison.data} />
+            {why !== null && (
+              <p className="mt-3 text-[13px] text-[var(--color-text-secondary)] max-w-[70ch]">
+                No number here is green or red as better or worse, because {why}.
+              </p>
+            )}
+            <ScoringModelNote comparison={comparison} />
 
             {/* A model change names the engines too, so this note would repeat it */}
             {engineChanged && !scoringModelChanged && (
@@ -166,11 +208,13 @@ export function ComparisonView({
                 <ul className="space-y-1">
                   {notices.map((notice) => (
                     <li key={notice.message}>
-                      {notice.material && <Status status="warn" word="Not like for like" />} {notice.message}
+                      {notice.material && <Status status="warn" word="Not like for like" />}{' '}
+                      {/* The commands are told to name it; here it is picked */}
+                      {notice.code === 'passed-over' ? notice.message.replace(/ Name it to compare/, ' Choose it under Before to compare') : notice.message}
                       {notice.instead && (
                         <>
                           {' '}
-                          <Link to={`/compare/${notice.instead.current}/${notice.instead.previous}`} className="underline underline-offset-[3px]">
+                          <Link to={`/compare/${notice.instead.current}/${notice.instead.previous}`} className="compare-link">
                             Compare those two
                           </Link>
                         </>
@@ -184,142 +228,110 @@ export function ComparisonView({
         )}
       </header>
 
-      {/* What got worse first, then the pages it is on */}
       {empty.length === 0 && (
-        <PageChanges
-          auditId={current.auditId}
-          previousAuditId={previous.auditId}
-          pageLimits={runDifferences.find(({ option }) => option === 'page limit')}
-        >
-          <Section title="Checks that changed" note="Each check by its worst result on the site. A check that still fails somewhere is not listed, however many pages moved: those are counted above.">
-            <div className="space-y-6">
-              <RuleChangeList title="Regressed" tone="fail" changes={rules.regressed} />
-              <RuleChangeList title="Improved" tone="pass" changes={fixed} earlier />
-              <RuleChangeList
-                title="Not seen this time, not fixed"
-                tone="muted"
-                changes={unseen}
-                earlier
-                note="The pages that had these are gone, were not crawled or were not measured this time."
-              />
-              <RuleChangeList title="New in this audit" tone="muted" changes={rules.added} />
-              <RuleChangeList title="No longer measured" tone="muted" changes={rules.removed} note="Neither fixed nor worse." />
-              {rules.regressed.length === 0 && rules.improved.length === 0 && rules.added.length === 0 && rules.removed.length === 0 && (
-                <p className="text-[13px] text-[var(--color-text-muted)]">No rule changed status between these two audits.</p>
-              )}
-            </div>
-          </Section>
-
-          {moved.length > 0 && (
-            <Section title="Categories that moved">
-              <table className="tbl text-[13px] max-w-[640px]" aria-label="Categories that moved">
-                <thead>
-                  <tr>
-                    <th scope="col">Category</th>
-                    <th scope="col" className="num">Before</th>
-                    <th scope="col" className="num">After</th>
-                    <th scope="col" className="num">Change</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {moved
-                    .slice()
-                    .sort((a, b) => a.delta - b.delta)
-                    .map((delta) => (
-                      <tr key={delta.categoryId}>
-                        <td>{delta.categoryName}</td>
-                        <td className="num figure">{delta.previousScore}</td>
-                        <td className="num figure">{delta.currentScore}</td>
-                        <td className="num figure">
-                          <Delta value={delta.delta} muted={scoringModelChanged || !comparable} />
-                        </td>
-                      </tr>
-                    ))}
-                </tbody>
-              </table>
-            </Section>
+        <>
+          {changes.data ? (
+            <IssueChanges changes={changes.data} muted={why !== null} />
+          ) : changes.error ? (
+            <p role="alert" className="mt-10 text-[13px]" style={{ color: 'var(--color-fail)' }}>
+              The page changes could not be read: {changes.error}{' '}
+              <button type="button" className="compare-link" onClick={changes.reload}>
+                Try again
+              </button>
+            </p>
+          ) : (
+            <p className="mt-10 text-[13px] text-[var(--color-text-muted)]">Comparing the pages…</p>
           )}
-        </PageChanges>
+          <div className="compare-columns">
+            <CategoryPoints comparison={comparison} muted={scoreMuted} />
+            {changes.data && <PagesBar changes={changes.data} earlier={previous.startedAt} />}
+          </div>
+          <div className="mt-10">
+            <ClosedRows>
+              <ClosedRow id="checks-that-changed" title="Checks that changed" answer={checksAnswer(rules)}>
+                <CheckChanges rules={rules} muted={why !== null} />
+              </ClosedRow>
+              {changes.data && <PageRows changes={changes.data} pageLimits={runDifferences.find(({ option }) => option === 'page limit')} />}
+            </ClosedRows>
+          </div>
+        </>
       )}
     </div>
   );
 }
 
-/**
- * The page-level half, read by itself: it is the larger read, and the scores
- * need not wait for it. `children` is what the first read already has, shown
- * between the issues and the pages they are on.
- */
-function PageChanges({ auditId, previousAuditId, pageLimits, children }: { auditId: string; previousAuditId: string; pageLimits?: PageLimits; children: ReactNode }) {
-  const changes = useAsync(() => getReads().compareChanges(auditId, previousAuditId), [auditId, previousAuditId]);
-  if (changes.data) {
-    return (
-      <PageChangesView changes={changes.data} pageLimits={pageLimits}>
-        {children}
-      </PageChangesView>
-    );
-  }
+/** The rows that are drawn from the page-level read, the larger one: the scores do not wait for it */
+function PageRows({ changes, pageLimits }: { changes: CrawlChanges; pageLimits?: { previous: string; current: string } }) {
+  const [params] = useSearchParams();
+  // An address that filters the list is a link to it, from here or from another screen. One that opens a page has the
+  // list open behind the panel, which goes through it, and the panel keeps the focus.
+  const filters = LIST_PARAMS.map((name) => params.get(name) ?? '').join('|');
+  const paged = params.has('page');
+  useEffect(() => {
+    const row = document.getElementById(CHANGED_PAGES) as HTMLDetailsElement | null;
+    if (!row || row.open) return;
+    if (paged) row.open = true;
+    else if (/[^|]/.test(filters)) openRow(CHANGED_PAGES);
+  }, [filters, paged]);
+  const { pages, site, siteFindings, pageFacts } = changes;
   return (
     <>
-      {changes.error ? (
-        <p role="alert" className="mt-10 text-[13px]" style={{ color: 'var(--color-fail)' }}>
-          The page changes could not be read: {changes.error}{' '}
-          <button type="button" className="underline underline-offset-[3px]" onClick={changes.reload}>
-            Try again
-          </button>
-        </p>
-      ) : (
-        <p className="mt-10 text-[13px] text-[var(--color-text-muted)]">Comparing the pages…</p>
+      <ClosedRow id={CHANGED_PAGES} title="Pages that changed" answer={`${count(pages.changed)} ${pages.changed === 1 ? 'URL' : 'URLs'}`}>
+        <ChangedPages changes={changes} pageLimits={pageLimits} />
+      </ClosedRow>
+      {siteFindings.length > 0 && (
+        <ClosedRow id={SITE_FINDINGS} title="Site findings" answer={siteFindingsAnswer(changes)}>
+          <SiteFindings changes={changes} />
+        </ClosedRow>
       )}
-      {children}
+      {pageFacts && (
+        <>
+          <ClosedRow id="robots-txt" title="robots.txt" answer={robotsAnswer(site)}>
+            <RobotsChanges site={site} />
+          </ClosedRow>
+          <ClosedRow id="sitemaps" title="Sitemaps" answer={sitemapAnswer(site)}>
+            <SitemapChanges site={site} />
+          </ClosedRow>
+        </>
+      )}
     </>
   );
 }
 
-type PageLimits = { previous: string; current: string };
-
-export function PageChangesView({ changes, pageLimits, children }: { changes: CrawlChanges; pageLimits?: PageLimits; children?: ReactNode }) {
-  return (
-    <>
-      <ChangeCounts changes={changes} />
-      <SiteFindings changes={changes} />
-      <IssueChanges changes={changes} />
-      {children}
-      <ChangedPages changes={changes} pageLimits={pageLimits} />
-      {changes.pageFacts && <SiteFiles site={changes.site} />}
-    </>
-  );
-}
-
-/** What there is to read below, in one line; each number leads to its pages */
-function ChangeCounts({ changes: { pages, siteFindings } }: { changes: CrawlChanges }) {
-  const { kinds } = pages;
-  const lines = [
-    { kind: 'issues-appeared', words: ['page with an issue that appeared', 'pages with an issue that appeared'] },
-    { kind: 'issues-resolved', words: ['page with an issue resolved', 'pages with an issue resolved'] },
-    { kind: 'gone', words: ['URL that is no longer a page', 'URLs that are no longer pages'] },
-    { kind: 'new', words: ['new URL', 'new URLs'] },
-    { kind: 'not-seen', words: ['URL not crawled this time', 'URLs not crawled this time'] },
-  ] as const;
-  const shown = lines.filter(({ kind }) => kinds[kind] > 0);
+/** What there is to read below, in one line; a number of pages leads to them */
+export function ChangeCounts({ changes: { issues, pages, siteFindings }, muted }: { changes: CrawlChanges; muted: boolean }) {
+  const own = ownIssues(issues);
+  const sum = (of: 'resolved' | 'appeared') => own.reduce((all, rule) => all + rule[of], 0);
+  const more = pages.after - pages.before;
   const site = (['appeared', 'resolved'] as const).map((fate) => ({ fate, n: siteFindings.filter(({ change }) => change === fate).length })).filter(({ n }) => n > 0);
-  if (shown.length + site.length === 0) return null;
+  const issueLine = (of: 'resolved' | 'appeared', words: string, color: string) => {
+    const [n, on] = [sum(of), pages.kinds[`issues-${of}`]];
+    return (
+      <li>
+        <span className="figure font-medium" style={n > 0 && !muted ? { color } : undefined}>{count(n)}</span> {n === 1 && of === 'resolved' ? 'page issue resolved' : words}
+        {on > 0 && (
+          <>
+            {' '}on <ToPages search={`?kind=issues-${of}`}>{count(on)} {on === 1 ? 'page' : 'pages'}</ToPages>
+          </>
+        )}
+      </li>
+    );
+  };
   return (
-    <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-1 text-[13px]" aria-label="What changed, in numbers">
+    <ul className="compare-line" aria-label="What changed, in numbers">
+      {issueLine('resolved', 'page issues resolved', 'var(--color-pass)')}
+      {issueLine('appeared', 'new', 'var(--color-fail)')}
+      <li>{more === 0 ? 'as many pages as before' : <><span className="figure font-medium">{count(Math.abs(more))}</span> {more > 0 ? 'more' : 'fewer'} {Math.abs(more) === 1 ? 'page' : 'pages'}</>}</li>
+      {pages.kinds.gone > 0 && (
+        <li>
+          <ToPages search="?kind=gone">{count(pages.kinds.gone)} {pages.kinds.gone === 1 ? 'URL that is no longer a page' : 'URLs that are no longer pages'}</ToPages>
+        </li>
+      )}
       {site.map(({ fate, n }) => (
         <li key={fate}>
-          <button type="button" onClick={() => jumpTo(SITE_FINDINGS)} className="underline-offset-[3px] hover:underline">
-            <span className="figure font-medium">{count(n)}</span>{' '}
-            <span className="text-[var(--color-text-secondary)]">{`${n === 1 ? 'site finding' : 'site findings'} ${fate === 'appeared' ? 'that appeared' : 'resolved'}`}</span>
+          <button type="button" className="compare-link" onClick={() => openRow(SITE_FINDINGS)}>
+            {count(n)} {n === 1 ? 'site finding' : 'site findings'} {fate === 'appeared' ? 'that appeared' : 'resolved'}
           </button>
-        </li>
-      ))}
-      {shown.map(({ kind, words }) => (
-        <li key={kind}>
-          <Link to={{ search: `?kind=${kind}` }} state={STAY} onClick={(event) => !event.metaKey && !event.ctrlKey && !event.shiftKey && jumpTo(CHANGED_PAGES)} className="underline-offset-[3px] hover:underline">
-            <span className="figure font-medium">{count(kinds[kind])}</span>{' '}
-            <span className="text-[var(--color-text-secondary)]">{words[kinds[kind] === 1 ? 0 : 1]}</span>
-          </Link>
         </li>
       ))}
     </ul>
@@ -382,13 +394,11 @@ function NothingToCompare({ auditId }: { auditId?: string }) {
 /** A setting that is on or off, in the run form's words rather than JavaScript's */
 const settingValue = (value: string): string => (value === 'true' ? 'on' : value === 'false' ? 'off' : value);
 
-const Score = ({ audit }: { audit: AuditSummaryDto }) =>
+const Score = ({ audit, earlier = false }: { audit: AuditSummaryDto; /** The one the other is held against, so not the one to read first */ earlier?: boolean }) =>
   nothingAudited(audit) ? (
-    <span className="text-3xl font-medium text-[var(--color-text-muted)]" aria-label="no score">–</span>
+    <span className="text-[var(--color-text-muted)]" aria-label="no score">–</span>
   ) : (
-    <span className="text-3xl font-medium" style={{ color: getScoreColor(audit.overallScore) }}>
-      {audit.overallScore}
-    </span>
+    <span style={{ color: earlier ? 'var(--color-text-secondary)' : getScoreColor(audit.overallScore) }}>{audit.overallScore}</span>
   );
 
 /** A score change; `muted` drops the better/worse colour when the change is not the site's alone */
@@ -399,53 +409,5 @@ export function Delta({ value, muted = false }: { value: number; muted?: boolean
     <span style={{ color: muted ? 'var(--color-text-muted)' : up ? 'var(--color-pass)' : 'var(--color-fail)' }}>
       {up ? '▲' : '▼'} {Math.abs(value)}
     </span>
-  );
-}
-
-function RuleChangeList({
-  title,
-  tone,
-  changes,
-  note,
-  earlier = false,
-}: {
-  title: string;
-  tone: 'pass' | 'fail' | 'muted';
-  changes: RuleChange[];
-  note?: string;
-  /** The messages are what the earlier audit found, so they are said to be */
-  earlier?: boolean;
-}) {
-  if (changes.length === 0) return null;
-
-  const color = tone === 'pass' ? 'var(--color-pass)' : tone === 'fail' ? 'var(--color-fail)' : 'var(--color-text)';
-
-  return (
-    <div>
-      <h3 className="text-sm font-semibold" style={{ color }}>
-        {title} ({changes.length})
-      </h3>
-      {note && <p className="text-[13px] text-[var(--color-text-secondary)]">{note}</p>}
-      <ul className="tbl mt-2 text-[13px]">
-        {changes.map((change) => (
-          <li key={change.ruleId} className="px-3 py-2 border-b border-[var(--color-border)] last:border-b-0">
-            <div className="flex items-baseline gap-x-3 gap-y-1 flex-wrap">
-              <span className="font-medium">{change.ruleName}</span>
-              <code className="text-xs text-[var(--color-text-muted)]">{change.ruleId}</code>
-              <span className="text-xs text-[var(--color-text-muted)]">
-                {change.from ?? '—'} → {change.to ?? '—'}
-                {change.totalPages > 1 && change.affectedPages > 0 && ` · ${change.affectedPages} of ${change.totalPages} pages`}
-              </span>
-            </div>
-            {(change.whyNotMeasured ?? change.message) && (
-              <p className="mt-0.5 text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">
-                {earlier && !change.whyNotMeasured && <span className="text-[var(--color-text-muted)]">Before: </span>}
-                {change.whyNotMeasured ?? change.message}
-              </p>
-            )}
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }

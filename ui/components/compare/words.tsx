@@ -82,10 +82,13 @@ export function pagePlace(page: PageComparison | PageChange): { text: string; br
   return null;
 }
 
-export function Section({ id, title, note, children }: { /** Where a jump on the page lands */ id?: string; title: ReactNode; note?: ReactNode; children: ReactNode }) {
+export function Section({ id, title, aside, note, plain = false, children }: { /** Where a jump on the page lands */ id?: string; title: ReactNode; /** Beside the title */ aside?: ReactNode; note?: ReactNode; /** Without a line over it */ plain?: boolean; children: ReactNode }) {
   return (
-    <section id={id} className="border-t border-[var(--color-border)] pt-6 mt-10">
-      <h2 className="text-xl leading-7 font-semibold tracking-[-0.01em]">{title}</h2>
+    <section id={id} className={plain ? 'mt-10 min-w-0' : 'border-t border-[var(--color-border)] pt-6 mt-10'}>
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <h2 className="text-xl leading-7 font-semibold tracking-[-0.01em]">{title}</h2>
+        {aside && <span className="text-sm text-[var(--color-text-secondary)]">{aside}</span>}
+      </div>
       {note && <p className="mt-1 text-[13px] text-[var(--color-text-secondary)] max-w-[80ch]">{note}</p>}
       <div className="mt-4">{children}</div>
     </section>

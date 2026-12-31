@@ -10,7 +10,8 @@ import { ComparisonView } from './ComparePage.js';
 import { PageComparisonView, changeCount, changeSum } from '../components/page-panel/Changes.js';
 import { PageRow } from '../components/compare/ChangedPages.js';
 import { IssueChanges } from '../components/compare/IssueChanges.js';
-import { SiteFiles } from '../components/compare/SiteFiles.js';
+import { robotsAnswer, sitemapAnswer } from '../components/compare/SiteFiles.js';
+import { CheckChanges, checksAnswer } from '../components/compare/CheckChanges.js';
 import type { CrawlChanges, StoredComparison } from '../../src/dashboard/contract.js';
 import type { RuleChange } from '../../src/storage/audits-db/rule-diff.js';
 import type { PageChange, PageComparison, PageIssueRow, RuleIssueChange } from '../../src/storage/audits-db/crawl-diff-model.js';
@@ -156,12 +157,12 @@ describe('one page in full', () => {
 
 it('says why robots.txt was not compared', () => {
   const none = { total: 0, urls: [] };
-  const html = draw(createElement(SiteFiles, { site: {
+  const site = {
     robots: { state: 'not-compared', why: 'the later crawl could not read it (HTTP 503)', lines: [], linesAdded: 0, linesRemoved: 0 },
     sitemap: { state: 'compared', before: 2, after: 2, added: none, removed: none },
-  } }));
-  expect(html).toContain('Not compared: the later crawl could not read it (HTTP 503).');
-  expect(html).toContain('the same URLs');
+  } as const;
+  expect(robotsAnswer(site as never)).toBe('Not compared: the later crawl could not read it (HTTP 503).');
+  expect(sitemapAnswer(site as never)).toBe('2 → 2 URLs, the same URLs');
 });
 
 it('keeps a check whose pages were not seen out of Improved', () => {
@@ -175,8 +176,11 @@ it('keeps a check whose pages were not seen out of Improved', () => {
     rules: { regressed: [], improved: [change({ fixed: false })], added: [], removed: [] },
   } as unknown as StoredComparison;
   const html = draw(createElement(ComparisonView, { comparison: { data, error: null, serverGone: false, stale: false, loading: false, reload: () => {} } }));
-  expect(html).toContain('Not seen this time, not fixed (1)');
-  expect(html).not.toContain('Improved (');
+  expect(html).toContain('1 check: 1 not seen this time');
+  const lists = draw(createElement(CheckChanges, { rules: data.rules, muted: false }));
+  expect(lists).toContain('Not seen this time, not fixed (1)');
+  expect(lists).not.toContain('Improved (');
+  expect(checksAnswer({ ...data.rules, improved: [] })).toBe('none');
   expect(html).toContain('page limit');
   expect(html).toContain('The later audit was interrupted.');
 });

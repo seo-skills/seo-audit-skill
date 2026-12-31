@@ -2,6 +2,7 @@ import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { CONSENT_SERVICES } from '../../pages/consent-code.js';
+import { namesConsentWindow } from '../../pages/consent-window.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
 import { defineRule, notMeasured } from '../define-rule.js';
 import { COOKIE_SETTINGS_TEXT, everyLanguage } from '../local-phrases.js';
@@ -236,7 +237,7 @@ export const cookieConsentRule = defineRule({
         const combined = namesOf($, el);
         if (combined === '') return;
         const platform = CONSENT_PATTERNS.platforms.find((name) => combined.includes(name));
-        const element = platform ?? CONSENT_PATTERNS.elements.map((pattern) => combined.match(pattern)?.[0]).find(Boolean);
+        const element = platform ?? (CONSENT_PATTERNS.elements.map((pattern) => combined.match(pattern)?.[0]).find(Boolean) ?? combined.split(/\s+/).find(namesConsentWindow));
         // WordPress asks a commenter whether to remember their name: `comment-form-cookies-consent`
         if (element && $(el).closest(REPLIES).length === 0) detected.push(`Element: ${element}`);
       });

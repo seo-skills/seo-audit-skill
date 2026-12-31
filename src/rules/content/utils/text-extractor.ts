@@ -1,5 +1,6 @@
 import type { CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
+import { namesConsentWindow } from '../../../pages/consent-window.js';
 import { oncePerDocument } from '../../../pages/page-document.js';
 
 /** Elements that are not the page's main content: code and chrome */
@@ -29,9 +30,6 @@ function namesMenuOrFooter(name: string): boolean {
   if (/^(?:push|mobile|mega|side|hamburger)[-_]?menu(?:$|[-_])|^off-?canvas(?:$|[-_])/.test(name)) return true;
   return (/^footer(?:$|[-_])|[-_]footer$/.test(name)) && !OWN_FOOTER.test(name);
 }
-
-/** The banner that asks about cookies, which a script adds to the rendered page */
-const COOKIE_BANNER = /(?:cookie|consent)s?[-_]?(?:banner|bar|popup|pop-up|notice|modal|dialog|consent)|^onetrust|^cookiebot/;
 
 /**
  * Windows and forms that are off the page until a click or a script asks for
@@ -210,7 +208,7 @@ export const nonContentElements = oncePerDocument(($: CheerioAPI): ReadonlySet<A
     // The id of a heading or a link is made from its words: "footer-card"
     if (/^(?:h[1-6]|p|a|main)$/.test(el.name)) continue;
     const names = `${el.attribs.class ?? ''} ${el.attribs.id ?? ''}`.toLowerCase().split(/\s+/);
-    const banner = names.some((name) => COOKIE_BANNER.test(name));
+    const banner = names.some(namesConsentWindow);
     const furniture = banner || names.some(namesMenuOrFooter);
     if (!furniture && !names.some(namesSidebar)) continue;
     if (dropped.has(el) || inDropped(el) || $(el).find('main, [role="main"], h1').length > 0) continue;

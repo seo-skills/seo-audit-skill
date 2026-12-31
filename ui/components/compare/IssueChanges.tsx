@@ -1,105 +1,51 @@
 /**
- * Every rule whose issue came, went or changed, counted page by page; one leads to its pages in the
- * list below. Only
- * "Resolved" is green: a page that is gone, was not crawled or was not measured
- * has fixed nothing.
+ * Every rule whose issue came, went or changed on the pages both audits read:
+ * what was resolved to the left, what is new to the right. A row opens to all
+ * its numbers, and each number leads to its pages. Only "Resolved" is green: a
+ * page that is gone, was not crawled or was not measured has fixed nothing, and
+ * a pair that does not compare has no colour at all.
  */
 
-import { Link, useSearchParams } from 'react-router-dom';
-import { STAY, jumpTo } from '../../lib/navigation.js';
+import type { CSSProperties, ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useEntryState } from '../../lib/useEntryState.js';
-import { issueCarried, issueMoved, ownIssues } from '../../../src/storage/audits-db/crawl-diff-model.js';
+import { issueCarried, issueMoved, ownIssues, type IssueChange, type RuleIssueChange } from '../../../src/storage/audits-db/crawl-diff-model.js';
 import type { CrawlChanges } from '../../../electron/shared/ipc-types.js';
-import { CHANGED_PAGES, Figure } from './ChangedPages.js';
 import { ExportRows } from './ExportRows.js';
+import { ToPages } from './ToPages.js';
 import { Section, count } from './words.js';
+import './compare.css';
 
 const FIRST = 12;
 
-export function IssueChanges({ changes }: { changes: CrawlChanges }) {
+export function IssueChanges({ changes, muted = false }: { changes: CrawlChanges; /** The two do not compare */ muted?: boolean }) {
   const [all, setAll] = useEntryState('issues-all', false);
   const [carriedToo, setCarriedToo] = useEntryState('issues-carried', false);
-  const picked = useSearchParams()[0].get('rule');
-  // What is about the site stands above, once; the export has it here too
+  // What is about the site has a row of its own; the export has it here too
   const issues = ownIssues(changes.issues);
   const carried = issues.filter(issueCarried);
   const moved = issues.filter((rule) => issueMoved(rule) || (carriedToo && issueCarried(rule)));
   const rows = all ? moved : moved.slice(0, FIRST);
+  // One scale for all, so that a row does not grow when the list is cut
+  const most = Math.max(1, ...moved.flatMap(({ resolved, appeared }) => [resolved, appeared]));
 
   return (
-    <Section
-      id="issue-changes"
-      title="Issues, page by page"
-      note="Pages each check warns or fails on. Resolved means the page was crawled again and now passes. A page that is gone, was not crawled or was not measured this time counts as neither better nor worse."
-    >
+    <Section id="issue-changes" plain title="Issues that moved" aside="Pages crawled both times, worst first">
       {rows.length === 0 ? (
         <p className="text-[13px] text-[var(--color-text-muted)]">No issue came or went on a page of both audits.</p>
       ) : (
-        <div className="table-sticky">
-          <table className="tbl text-[13px] min-w-[860px]">
-            <thead>
-              <tr>
-                <th scope="col">Issue</th>
-                <th scope="col" className="num">Pages</th>
-                <th scope="col" className="num" title="On a page of both audits, only now">Appeared</th>
-                <th scope="col" className="num" title="On a URL the earlier audit did not have, or a page whose address now redirects or answers an error">New, redirects or errors</th>
-                <th scope="col" className="num" title="A page of both audits that had it and now passes">Resolved</th>
-                <th scope="col" className="num" title="Had it, and is no longer a page or was not crawled this time; or had it only as an error page or redirect, and is a page now. None of these is a fix">Gone or not crawled</th>
-                <th scope="col" className="num" title="The check took no reading in one of the audits">Not measured</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((rule) => (
-                <tr key={rule.ruleId} className={`row-link hover:bg-[var(--color-bg-hover)] ${rule.ruleId === picked ? 'bg-[var(--color-bg-hover)]' : ''}`}>
-                  <td>
-                    <Link
-                      to={{ search: `?rule=${encodeURIComponent(rule.ruleId)}&all=1` }}
-                      state={STAY}
-                      onClick={(event) => {
-                        // The pages are in the list below: go to it, or a click here looks like nothing happened
-                        if (!event.metaKey && !event.ctrlKey && !event.shiftKey) jumpTo(CHANGED_PAGES);
-                      }}
-                      aria-current={rule.ruleId === picked || undefined}
-                      className={`row-link-target underline-offset-[3px] hover:underline ${rule.ruleId === picked ? 'font-semibold' : ''}`}
-                      title="Show these pages in the list below"
-                    >
-                      {rule.ruleName}
-                    </Link>
-                    <span className="block font-mono text-xs text-[var(--color-text-muted)]">
-                      {rule.ruleId}
-                      {rule.advisory && ' · advisory'}
-                      {rule.worse > 0 && ` · now fails on ${count(rule.worse)}`}
-                      {rule.lighter > 0 && ` · now only warns on ${count(rule.lighter)}`}
-                    </span>
-                    {rule.addresses && rule.addresses.pages > 0 && (
-                      <span className="block text-xs text-[var(--color-text-secondary)]">
-                        Not the same addresses on {count(rule.addresses.pages)} {rule.addresses.pages === 1 ? 'page' : 'pages'} that had it before too: {count(rule.addresses.added)} broken now, {count(rule.addresses.gone)} no longer
-                        {(rule.addresses.addedUnnamed ?? 0) > 0 && `, and at least ${count(rule.addresses.addedUnnamed!)} more broken now, not stored which`}
-                        {(rule.addresses.goneUnnamed ?? 0) > 0 && `, and at least ${count(rule.addresses.goneUnnamed!)} more no longer, not stored which`}
-                      </span>
-                    )}
-                    {rule.addresses?.whyUnknown && (
-                      <span className="block text-xs text-[var(--color-text-muted)]">
-                        Addresses not known to be the same on {count(rule.addresses.pagesUnknown)} {rule.addresses.pagesUnknown === 1 ? 'page' : 'pages'}: {rule.addresses.whyUnknown}
-                      </span>
-                    )}
-                    {rule.whyNotMeasured && (
-                      <span className="block text-xs text-[var(--color-text-muted)]">Not measured this time: {rule.whyNotMeasured}</span>
-                    )}
-                  </td>
-                  <td className="num figure">
-                    {count(rule.before)} → {count(rule.after)}
-                  </td>
-                  <Figure value={rule.appeared} color="var(--color-fail)" />
-                  <Figure value={rule.onNewPages + rule.onBrokenPages} color="var(--color-fail)" />
-                  <Figure value={rule.resolved} color="var(--color-pass)" />
-                  <Figure value={rule.onGonePages + rule.onErrorPages + rule.onUnseenPages} />
-                  <Figure value={rule.notMeasuredNow + rule.newlyMeasured} />
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <div aria-hidden="true" className="moved-head label">
+            <span />
+            <span>Resolved</span>
+            <span>New</span>
+          </div>
+          <ul className="moved" aria-label="Issues that moved">
+            {rows.map((rule) => (
+              <Issue key={rule.ruleId} rule={rule} most={most} muted={muted} />
+            ))}
+          </ul>
+        </>
       )}
       <div className="flex flex-wrap gap-2 mt-3">
         {changes.issues.some((rule) => issueMoved(rule) || issueCarried(rule)) && <ExportRows changes={changes} rows="issues" label="Export every issue that changed" />}
@@ -115,5 +61,113 @@ export function IssueChanges({ changes }: { changes: CrawlChanges }) {
         )}
       </div>
     </Section>
+  );
+}
+
+const pagesWord = (n: number) => (n === 1 ? 'page' : 'pages');
+
+function Issue({ rule, most, muted }: { rule: RuleIssueChange; most: number; muted: boolean }) {
+  const picked = useSearchParams()[0].get('rule') === rule.ruleId;
+  const [open, setOpen] = useEntryState(`issue-${rule.ruleId}`, false);
+  const { addresses } = rule;
+  const detail = `moved-${rule.ruleId}`;
+  return (
+    <li aria-current={picked || undefined}>
+      <button type="button" className="moved-row" aria-expanded={open} aria-controls={open ? detail : undefined} onClick={() => setOpen(!open)}>
+        <span className="moved-name">
+          <span className="min-w-0">
+            <span className={`block [overflow-wrap:anywhere] ${picked ? 'font-semibold' : 'font-medium'}`}>{rule.ruleName}</span>
+            <span className="block text-xs text-[var(--color-text-muted)]">
+              <span className="figure">
+                {count(rule.before)} → {count(rule.after)}
+              </span>{' '}
+              {pagesWord(rule.after)}
+              {rule.advisory && ' · advisory'}
+              {rule.worse > 0 && ` · now fails on ${count(rule.worse)}`}
+              {rule.lighter > 0 && ` · now only warns on ${count(rule.lighter)}`}
+              {rule.notMeasuredNow > 0 && ` · not measured this time on ${count(rule.notMeasuredNow)}`}
+            </span>
+          </span>
+        </span>
+        <Side words="Resolved" value={rule.resolved} most={most} color="var(--color-pass)" muted={muted} left />
+        <Side words="New" value={rule.appeared} most={most} color="var(--color-fail)" muted={muted} />
+      </button>
+      {((addresses && (addresses.pages > 0 || addresses.whyUnknown)) || rule.whyNotMeasured) && (
+        <div className="moved-more">
+          {addresses && addresses.pages > 0 && (
+            <p>
+              Not the same addresses on {count(addresses.pages)} {pagesWord(addresses.pages)} that had it before too: {count(addresses.added)} broken now, {count(addresses.gone)} no longer
+              {(addresses.addedUnnamed ?? 0) > 0 && `, and at least ${count(addresses.addedUnnamed!)} more broken now, not stored which`}
+              {(addresses.goneUnnamed ?? 0) > 0 && `, and at least ${count(addresses.goneUnnamed!)} more no longer, not stored which`}
+            </p>
+          )}
+          {addresses?.whyUnknown && (
+            <p>
+              Addresses not known to be the same on {count(addresses.pagesUnknown)} {pagesWord(addresses.pagesUnknown)}: {addresses.whyUnknown}
+            </p>
+          )}
+          {rule.whyNotMeasured && <p>Not measured this time: {rule.whyNotMeasured}</p>}
+        </div>
+      )}
+      {open && (
+        <div id={detail} className="moved-detail">
+          <Numbers rule={rule} />
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** Its bar is drawn towards the line between the two; the longest leaves room for its number */
+function Side({ words, value, most, color, muted, left = false }: { words: string; value: number; most: number; color: string; muted: boolean; left?: boolean }) {
+  const ink = muted ? undefined : color;
+  return (
+    <span className="chart-side" data-side={left ? 'left' : 'right'}>
+      <span className={`figure text-[13px] ${value ? 'font-medium' : 'text-[var(--color-text-muted)]'}`} style={value && ink ? { color: ink } : undefined}>
+        <span className="sr-only">{words}: </span>
+        {count(value)}
+      </span>
+      {value > 0 && <span aria-hidden="true" className="chart-side-bar" data-way={muted ? 'muted' : left ? 'better' : 'worse'} style={{ '--part': value / most } as CSSProperties} />}
+    </span>
+  );
+}
+
+/** What became of the issue, page by page, in words that say no more than is known */
+function Numbers({ rule }: { rule: RuleIssueChange }) {
+  const lines: Array<[change: IssueChange, value: number, words: ReactNode]> = [
+    ['resolved', rule.resolved, 'resolved: crawled again, and passes now'],
+    ['appeared', rule.appeared, 'new: did not have it before'],
+    ['worse', rule.worse, 'warned before, and fails now'],
+    ['lighter', rule.lighter, 'failed before, and only warns now'],
+    ['stayed', rule.stayed - rule.worse - rule.lighter, 'still there'],
+    ['new-page', rule.onNewPages, 'on a URL the earlier audit did not have'],
+    ['broken-page', rule.onBrokenPages, 'on an address that now redirects or answers an error'],
+    ['gone', rule.onGonePages, 'had it, and the address now redirects or answers an error: not a fix'],
+    ['was-error', rule.onErrorPages, 'had it only as an error page or a redirect: not a fix'],
+    ['not-seen', rule.onUnseenPages, 'had it, and was not crawled this time: not a fix'],
+    ['not-measured-now', rule.notMeasuredNow, 'had it, and was not measured this time'],
+    ['measured-now', rule.newlyMeasured, 'has it, and was not measured before'],
+  ];
+  const id = encodeURIComponent(rule.ruleId);
+  return (
+    <>
+      <dl className="moved-numbers">
+        {lines
+          .filter(([, value]) => value > 0)
+          .map(([change, value, words]) => (
+            <div key={change} className="contents">
+              <dt>
+                <ToPages search={`?rule=${id}&issue=${change}`}>
+                  <span className="figure font-medium">{count(value)}</span> {pagesWord(value)}
+                </ToPages>
+              </dt>
+              <dd className="text-[var(--color-text-secondary)]">{words}</dd>
+            </div>
+          ))}
+      </dl>
+      <p className="mt-1">
+        <ToPages search={`?rule=${id}&all=1`}>All its pages</ToPages> <span className="ml-2 font-mono text-xs text-[var(--color-text-muted)]">{rule.ruleId}</span>
+      </p>
+    </>
   );
 }

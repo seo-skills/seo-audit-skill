@@ -1,11 +1,13 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
+import { counted } from '../count.js';
 import { extractMainContent, countWords } from './utils/text-extractor.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { staysOutOfSearch } from '../../pages/indexability.js';
 import { isContactOrDemoUrl, isVisitorUrl } from '../visitor-url.js';
+import { shownInsteadOfText } from '../../pages/script-shell.js';
 import { withStreamedParts } from '../../pages/streamed.js';
-import { forwardsTo, textIsInScript } from './utils/unread-page.js';
+import { forwardsTo, isUnread } from './utils/unread-page.js';
 
 /**
  * Thresholds for word count
@@ -49,7 +51,7 @@ export const wordCountRule = defineRule({
     const rendered = served < THIN_CONTENT_THRESHOLD && context.rendered$ ? countWords(extractMainContent(context.rendered$)) : 0;
     const wordCount = Math.max(served, rendered);
 
-    if (wordCount < THIN_CONTENT_THRESHOLD && !context.rendered$ && textIsInScript($)) {
+    if (wordCount < THIN_CONTENT_THRESHOLD && isUnread(context, $)) {
       return notMeasured(
         'content-word-count',
         `Not judged: a script writes this page's text, and the HTML holds ${served} words; audit it with rendering to count them`,
@@ -77,6 +79,7 @@ export const wordCountRule = defineRule({
     };
 
     if (wordCount < EXTREMELY_THIN_THRESHOLD) {
+      const shown = shownInsteadOfText(context);
       return fail(
         'content-word-count',
         `Extremely thin content: ${wordCount} words (minimum ${EXTREMELY_THIN_THRESHOLD} recommended)`,
@@ -84,7 +87,9 @@ export const wordCountRule = defineRule({
           ...details,
           impact: 'Pages with very little content rarely rank well and may be seen as low quality',
           recommendation:
-            'Expand content to at least 300 words, or consider consolidating with other pages',
+            shown === null
+              ? 'Expand content to at least 300 words, or consider consolidating with other pages'
+              : `The page itself holds ${counted(wordCount, 'word')}: ${shown}`,
         }
       );
     }

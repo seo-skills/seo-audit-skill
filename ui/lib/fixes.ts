@@ -11,10 +11,9 @@
 import type { AuditResult } from '../../src/types.js';
 import type { RuleMetadata, RuleSummary } from '../../src/dashboard/contract.js';
 import { formatRuleIdAsName } from './format.js';
-import { splitFix } from '../../src/reporters/fix-brief.js';
+import { byFixOrder, splitFix } from '../../src/reporters/fix-brief.js';
 import { fixForKind } from '../../src/reporters/fix-kinds.js';
 import { categories } from '../../src/categories/index.js';
-import { overridePriorityFactor } from '../../src/rules/overrides.js';
 
 export {
   agentLine,
@@ -140,11 +139,5 @@ export function rankedFixes(
       return fixOf(category.categoryId, rule, ruleMetadata?.[rule.ruleId]) ?? [];
     })
   );
-  // Overrides scale the points-only sort key, not the points printed or the
-  // score. The server's priority breaks ties and orders an older payload that
-  // sent no points; the rule id makes the order total.
-  const rank = (fix: Fix) => fix.points * overridePriorityFactor(fix.override);
-  return fixes.sort(
-    (a, b) => rank(b) - rank(a) || b.priority - a.priority || a.ruleId.localeCompare(b.ruleId)
-  );
+  return fixes.sort(byFixOrder);
 }

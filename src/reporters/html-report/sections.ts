@@ -7,6 +7,7 @@ import type { AuditResult, LinkScoreSummary, PageSnapshot, StoredAuditResult } f
 import { agentLine } from '../fix-brief.js';
 import { brokenExternalSection, unverifiedExternalSection } from '../external-links-section.js';
 import { customResults, customSearchRows } from '../custom-section.js';
+import { WHERE_COMMANDS_WORK, nextSteps } from '../next-steps.js';
 import { notMeasuredGroups } from '../not-measured.js';
 import { getRuleById } from '../../rules/registry.js';
 import type { AggregatedIssue } from './issues.js';
@@ -122,6 +123,36 @@ export function renderPageSnapshot(page: PageSnapshot | undefined, url: string):
           ${outline}
         </section>
       </div>`
+  );
+}
+
+/**
+ * "Audit 2026-10-15-abc123 · SEOmator 9.1.0 · crawl of 359 pages": which audit
+ * the file is of, for whoever it was sent to
+ */
+export function sourceLine(result: StoredAuditResult): string {
+  const { engineVersion, auditId } = result.origin ?? {};
+  const pages = `${result.crawledPages.toLocaleString('en-US')} ${result.crawledPages === 1 ? 'page' : 'pages'}`;
+  const crawl = result.origin?.crawl ?? result.run?.crawl ?? result.crawledPages > 1;
+  const parts = [
+    auditId && `Audit ${auditId}`,
+    engineVersion && `SEOmator ${engineVersion}`,
+    crawl ? `${result.interrupted ? 'interrupted ' : ''}crawl of ${pages}` : result.crawledPages > 0 && 'audit of one page, not of the site',
+  ].filter(Boolean);
+  return `<p class="score-coverage" id="source">${escapeHtml(parts.join(' · '))}</p>`;
+}
+
+/** The commands that read the rest of a stored audit; empty for one that is not stored */
+export function renderReadMore(result: StoredAuditResult): string {
+  const steps = nextSteps(result.origin);
+  if (steps.length === 0) return '';
+  const { previousAuditId } = result.origin!;
+  const rows = steps.map(({ what, command }) => `<tr><td>${escapeHtml(what)}</td><td><code>${escapeHtml(command)}</code></td></tr>`).join('');
+  return closedRow(
+    'read-more',
+    'Read more',
+    'Read more of this audit',
+    `<p>Commands that print what this file leaves out. ${WHERE_COMMANDS_WORK}${previousAuditId ? ` The audit before this one is ${escapeHtml(previousAuditId)}.` : ''}</p>${table(['What', 'Command'], rows)}`
   );
 }
 
@@ -254,6 +285,7 @@ export function renderNoPages(result: StoredAuditResult): string {
     <h1>${escapeHtml(result.url)}</h1>
     <p>${new Date(result.timestamp).toLocaleString()}</p>
     <p><strong>No pages were audited, so there is no score.</strong></p>
+    ${sourceLine(result)}
   </main>
 </body>
 </html>`;

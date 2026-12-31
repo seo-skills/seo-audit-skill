@@ -117,7 +117,7 @@ export const hreflangXDefaultMissingRule = defineRule({
       }
       missing = crawl.missing.size;
       listing = crawl.listing;
-      pages = listedUrls([...crawl.missing]).urls.map((page) => addressOf(site, page));
+      pages = listedUrls(site, [...crawl.missing]).urls;
     } else {
       // Google shows none of its versions for it, so nobody needs a fallback; a crawl leaves it out too
       if (staysOutOfSearch(context)) return pass(ID, 'This page is noindex, so a search engine picks no language version of it');

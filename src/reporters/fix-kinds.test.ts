@@ -10,6 +10,7 @@ import { buildCategoryResult } from '../scoring/scoring.js';
 import { createTestContext } from '../testing/test-context.js';
 import type { AssetInfo, AuditContext, AuditResult, RuleResult } from '../types.js';
 import { splitFix } from './fix-brief.js';
+import { fixFirst } from './fix-first.js';
 import { RULES_WITH_KINDS, fixForKind } from './fix-kinds.js';
 import { FIX_SUGGESTIONS, getFixSuggestion } from './fix-suggestions.js';
 import { renderHtmlReport } from './html-reporter.js';
@@ -91,6 +92,17 @@ describe('the text for the kind of finding', () => {
       expect(getFixSuggestion(ruleId), ruleId).toBe(FIX_SUGGESTIONS[ruleId]);
       expect(getFixSuggestion(ruleId, { message: '' }), ruleId).toBe(FIX_SUGGESTIONS[ruleId]);
     }
+  });
+
+  it('is the text of a whole audit only where all its pages have that kind', async () => {
+    const [large, bmp] = await Promise.all([LARGE, BMP].map((asset) => run('perf-image-encoding', '', { assets: [asset] })));
+    const first = (...results: RuleResult[]) => fixFirst({ url: PAGE, overallScore: 80, crawledPages: 2, timestamp: '', categoryResults: [buildCategoryResult('perf', results)] }).fixes[0]!.fix;
+    expect(first(large!, large!)).toBe(getFixSuggestion('perf-image-encoding', large));
+    expect(first(large!, bmp!)).toBe(getFixSuggestion('perf-image-encoding'));
+    // Of one status and of two kinds
+    const [server, late] = await Promise.all(['ttfb', 'loadDelay'].map((part) => run('perf-lcp-subparts', '', slowBy(part))));
+    expect(server!.status).toBe(late!.status);
+    expect(first(server!, late!)).toBe(getFixSuggestion('perf-lcp-subparts'));
   });
 });
 

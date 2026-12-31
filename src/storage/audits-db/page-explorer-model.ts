@@ -23,7 +23,10 @@ export interface PageField {
   /** Stable name, for commands and addresses */
   name: string;
   type: PageFieldType;
+  /** In a CSV heading, a terminal and `--list-fields`. Scripts read files by it: it keeps its meaning. */
   label: string;
+  /** On the screen, where it differs: there the plain word is for the count that makes the score */
+  screenLabel?: string;
   /** What the label cannot say in a column's width */
   hint?: string;
   group: PageFieldGroup;
@@ -157,12 +160,12 @@ const FIELDS: PageField[] = [
   { name: 'content_hash', type: 'text', label: 'Content hash', hint: 'Equal on pages with the same content', group: 'Content' },
   { name: 'link_score', type: 'number', unit: 'score', label: 'Link Score', hint: 'How much of the site’s internal links lead here, 0 to 100', group: 'Links and URL' },
   { name: 'finding', type: 'text', label: 'What we saw', hint: 'What the checks filtered by said on this page: set with an issue=, fail=, warn= or not_measured= filter', group: 'Issues' },
-  { name: 'scored_fails', type: 'number', label: 'Fails', hint: 'Checks that failed on this page and count for the score', group: 'Issues' },
-  { name: 'scored_warnings', type: 'number', label: 'Warnings', hint: 'Checks that warned on this page and count for the score', group: 'Issues' },
+  { name: 'scored_fails', type: 'number', label: 'Scored fails', screenLabel: 'Fails', hint: 'Checks that failed on this page and count for the score', group: 'Issues' },
+  { name: 'scored_warnings', type: 'number', label: 'Scored warnings', screenLabel: 'Warnings', hint: 'Checks that warned on this page and count for the score', group: 'Issues' },
   { name: 'advisory_fails', type: 'number', label: 'Advisory fails', hint: 'Advisory checks that failed on this page: reported, never scored', group: 'Issues' },
   { name: 'advisory_warnings', type: 'number', label: 'Advisory warnings', hint: 'Advisory checks that warned on this page: reported, never scored', group: 'Issues' },
-  { name: 'fails', type: 'number', label: 'Fails with advisory', hint: 'Every check that failed on this page, advisory ones too', group: 'Issues' },
-  { name: 'warnings', type: 'number', label: 'Warnings with advisory', hint: 'Every check that warned on this page, advisory ones too', group: 'Issues' },
+  { name: 'fails', type: 'number', label: 'Fails', screenLabel: 'Fails with advisory', hint: 'Every check that failed on this page, advisory ones too', group: 'Issues' },
+  { name: 'warnings', type: 'number', label: 'Warnings', screenLabel: 'Warnings with advisory', hint: 'Every check that warned on this page, advisory ones too', group: 'Issues' },
   { name: 'unmeasured', type: 'number', label: 'Not measured', hint: 'Checks that took no reading on this page', group: 'Issues' },
   ...metricFields,
 ];
@@ -172,16 +175,18 @@ export const PAGE_FIELDS: readonly PageField[] = GROUPS.flatMap((group) => FIELD
 
 const byName = new Map(FIELDS.map((field) => [field.name, field]));
 export const pageField = (name: string): PageField | undefined => byName.get(name);
+export const screenLabel = ({ label, screenLabel: own }: Pick<PageField, 'label' | 'screenLabel'>): string => own ?? label;
 
 /** The counts that make the score, each with the one that is written beside it: `4 +2 advisory` */
 export const ADVISORY_BESIDE: Readonly<Record<string, string>> = { scored_fails: 'advisory_fails', scored_warnings: 'advisory_warnings' };
-/** The sums of both. They were the only counts once, so data keeps them; a list a person reads does not show them unasked. */
-const SUMS = ['fails', 'warnings'];
+/** The sums of both, and what a list a person reads has in their place */
+const SCORED: Readonly<Record<string, string>> = { fails: 'scored_fails', warnings: 'scored_warnings' };
 
 export const DEFAULT_COLUMNS: readonly string[] = [
-  'url', 'status', 'indexability', 'title', 'word_count', 'depth', 'inlinks', 'in_sitemap',
-  'scored_fails', 'advisory_fails', 'scored_warnings', 'advisory_warnings', 'response_ms', ...SUMS,
+  'url', 'status', 'indexability', 'title', 'word_count', 'depth', 'inlinks', 'in_sitemap', 'fails', 'warnings', 'response_ms',
 ];
+/** After every other column, so a script that reads a file by position still finds the older ones */
+const APART: readonly string[] = Object.entries(ADVISORY_BESIDE).flat();
 
 /** Filters on a check: what it said on the page */
 export const RULE_FILTERS = {
@@ -306,13 +311,15 @@ export function describePageFilter(filter: PageFilter): string {
   if (filter.kind === 'folder') return `In ${filter.values[0]}`;
   const { field, op, values } = filter;
   const words = values.map((value) => field.choices?.find((choice) => choice.value === value)?.label ?? value);
-  return [field.label, PAGE_OPERATORS[op], words.join(' or ')].filter(Boolean).join(' ');
+  return [screenLabel(field), PAGE_OPERATORS[op], words.join(' or ')].filter(Boolean).join(' ');
 }
 
 /** Ready-made filters */
 export interface PageView {
   id: string;
   label: string;
+  /** As of a field */
+  screenLabel?: string;
   filters: readonly string[];
   /** Which pages it holds, in a sentence */
   hint: string;
@@ -341,7 +348,8 @@ export const PAGE_VIEWS: readonly PageView[] = [
   { id: 'no-inlinks', label: 'No links to it', filters: ['inlinks=0', INDEXABLE], hint: 'Indexable pages that no crawled page links to at their own address' },
   { id: 'slow', label: 'Slow to answer', filters: ['response_ms>800'], hint: 'URLs that took more than 800 ms to answer', sort: '-response_ms' },
   { id: 'slow-lcp', label: 'Slow LCP', filters: ['lcp_ms>2500'], hint: 'Pages whose largest content took more than 2.5 s to show', sort: '-lcp_ms', columns: ['lcp_ms'] },
-  { id: 'failing', label: 'With failures', filters: ['scored_fails>0'], hint: 'Pages with a failed check that counts for the score', sort: '-scored_fails' },
+  { id: 'scored-failing', label: 'With scored failures', screenLabel: 'With failures', filters: ['scored_fails>0'], hint: 'Pages with a failed check that counts for the score', sort: '-scored_fails' },
+  { id: 'failing', label: 'With failures', screenLabel: 'With failures, advisory too', filters: ['fails>0'], hint: 'Pages with a failed check, advisory ones too', sort: '-fails' },
 ];
 
 export interface PageQuery {
@@ -382,13 +390,12 @@ export interface ResolvedPageQuery {
 
 /** The columns a view shows when none are chosen */
 export function viewColumns(view: PageView | undefined): string[] {
-  return [...new Set([...DEFAULT_COLUMNS, ...(view?.columns ?? [])])];
+  return [...new Set([...DEFAULT_COLUMNS, ...(view?.columns ?? []), ...APART])];
 }
 
 /** The same for a list a person reads: an advisory count stands beside its scored one, in no column of its own */
 export function listColumns(view: PageView | undefined): string[] {
-  const beside = Object.values(ADVISORY_BESIDE);
-  return viewColumns(view).filter((name) => !SUMS.includes(name) && !beside.includes(name));
+  return viewColumns(view).filter((name) => !APART.includes(name)).map((name) => SCORED[name] ?? name);
 }
 
 /** The advisory counts to read with these columns and write beside them */

@@ -40,8 +40,12 @@ This page has two parts: four tasks, then the [Reference](#reference) for every
    Stopping cancels any audit in progress and deletes `serve.json`.
 
 **Verification.** The **History** view lists your stored audits, newest first. **Site** keeps the
-audits of one site and draws its score over time. The count beside the title
-says how many of the stored audits are listed; **Show 50 older** adds more. A crawl that was stopped,
+audits of one site and draws its score over time. **Audits** and **Sites** beside the title
+say how many there are of each: **Audits** has a row for each audit, and **Sites**
+(`/?view=sites`) one for each site, with its last score and the line that led to it.
+**Show 50 older** adds more audits. **Change** is from the audit **Compare** would take: a crawl
+against a crawl, and an audit marked **One page** against another of one page. A dash
+means there is nothing to say, for example no earlier audit; a 0 was counted. A crawl that was stopped,
 failed or killed is listed as "Interrupted", with the pages it had, and its report
 says beside the score which checks did not run; one that is
 going on is listed as "Running", with a page count that keeps up. With no audits it says "No audits yet",
@@ -90,7 +94,9 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:7360/
 
    **⋯**, at the right of the toolbar, shows the project settings the run reads and the same run as a `seomator audit` command.
 5. Click **Run audit**. A crawl shows pages being discovered, then each page as
-   it is scored. You can leave the screen: the bar at the top counts the run on
+   it is scored. **Read so far** counts the pages by what they answered, **Found so
+   far** has the last three problems, and **Full log** the last 50 checks, whatever they
+   found. You can leave the screen: the bar at the top counts the run on
    every other one (**Running 23 / 60**) and leads back to it. **Stop** ends the run. The pages scored until then are kept as an
    interrupted audit, and **Open what was audited** opens it. **Resume** there, or on
    the audit's page, goes on with the crawl without fetching its pages again.
@@ -98,6 +104,13 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:7360/
    that page opens the form with the options that audit was run with: a one-page
    audit stays one page. When the page limit stopped the crawl, the page says how many
    more were found, and **Crawl up to 10,000 pages** opens the form with that limit.
+
+### Audit a site again
+
+Under the form, **Audit again** lists the last five sites. A click starts the run at
+once, with the settings of that site's last run. A run that recorded none starts with the
+form's defaults, and its row says so. When the last run used project settings that this
+one would not apply, the click opens the form instead, which names them.
 
 ### Use a project's settings
 
@@ -222,7 +235,10 @@ list stays as it was behind it. The sections, on the panel's left:
 
 Fails and warnings are the ones that count for the score, in the list and in the
 panel. What advisory checks found stands beside them (`4 +3 advisory`). The
-columns **Fails with advisory** and **Warnings with advisory** have both together. Audits stored before 9.0.0 have no link
+columns **Fails with advisory** and **Warnings with advisory** have both together.
+In a CSV file, **Fails** and **Warnings** are still those sums, as in every version
+before; the numbers on the screen are its columns **Scored fails** and **Scored warnings**.
+Audits stored before 9.0.0 have no link
 lists: the panel then gives only how many pages link to it.
 
 **Read its HTML.** **Source** shows the page an audit kept, under three
@@ -290,7 +306,9 @@ ones out and says how many there were. **Export CSV** saves every folder at
 every level, not only the ones that are open.
 
 Fails, warnings and fails a page are of the checks that count for the score.
-What advisory checks found stands beside them: `12 +4 advisory`.
+What advisory checks found stands beside them: `12 +4 advisory`. In the CSV file
+they are **Scored fails** and **Scored warnings**; **Fails** and **Warnings** there
+include advisory results.
 
 ## Follow an issue over audits
 
@@ -373,31 +391,38 @@ existed says so.
    With none, the page says "Nothing to compare yet" and offers the site's other
    audits. To compare any other two, pick them in the
    **Before** and **After** menus.
-4. Read the result, from the top: the score before and after, and how many pages
-   changed in which way.
+4. Read the result, from the top: the score before and after, how many issues were
+   resolved and how many are new, and what makes the two differ besides the site: other
+   settings, another scoring model, a crawl that read far more or far fewer pages, or an earlier
+   crawl that was passed over, with the reason. When the two are not alike, for example
+   one page and a crawl, no number is green or red, and the page says why.
 
-   **Site findings** has what came, went or stayed about the sitemap, robots.txt and
-   other things the site has one of, once each, with the URLs it names. The checks
-   behind them give every page the same answer, so no page below counts as changed
-   for one. The link under each leads to the pages it is stored on.
+   **Issues that moved** has the checks whose issue came or went on the pages of both
+   audits: resolved to the left, new to the right, and under the name the pages
+   with it before and after, so a fix of some of its pages shows as `113 → 27 pages`. Click a check for all its
+   numbers; each leads to its pages. A check that is still there can name another broken
+   link or image than before. The row then says how many addresses are broken now and how
+   many no longer are, and the page counts as changed.
 
-   **Issues, page by page** counts the pages each check warns or fails on. Click a
-   check to go to its pages in the list below, each saying what became of that
-   issue there. **Checks that changed** has the rules under **Regressed**,
-   **Improved**, **New in this audit** and **No longer measured**, and
-   **Categories that moved** their scores.
+   **Points by category** shows how the score of each category moved; **Show the
+   scores** has the scores themselves. **Pages** divides the pages of the later audit
+   into the same, changed and new, and counts those not crawled this time.
 
-   A check that is still there can name another broken link or image than before. The
-   row then says how many addresses are broken now and how many no longer are, and the
-   page counts as changed.
+   The rows under these are closed, each with its answer beside its name:
 
-   **Pages that changed** lists one row per URL with each value before and after.
-   **Only changed** is on by default; the buttons under it keep one or more kinds
-   of change, and the field filters by URL. When more than 20 URLs are new, or
-   were not crawled this time, they come after the pages that changed; **Leave them
-   out** takes them off the list. Click a row for everything on that page: it opens in
-   the [page panel](#browse-the-pages-of-an-audit), at **Changes**. **robots.txt and sitemaps** shows the changed lines
-   and the URLs added and removed.
+   - **Checks that changed** has the checks under **Regressed**, **Improved**, **Not seen
+     this time, not fixed**, **New in this audit** and **No longer measured**.
+   - **Pages that changed** lists one row per URL with each value before and after.
+     **Only changed** is on by default; the buttons under it keep one or more kinds of
+     change, and the field filters by URL. When more than 20 URLs are new, or were not
+     crawled this time, they come after the pages that changed; **Leave them out** takes
+     them off the list. Click a row for everything on that page: it opens in the [page
+     panel](#browse-the-pages-of-an-audit), at **Changes**.
+   - **Site findings** has what came, went or stayed about the sitemap, robots.txt and
+     other things the site has one of, once each, with the URLs it names. The checks
+     behind them give every page the same answer, so no page counts as changed for one.
+     The link under each leads to the pages it is stored on.
+   - **robots.txt** shows the changed lines, and **Sitemaps** the URLs added and removed.
 
 5. **Export CSV** over either list saves all of its rows, with the filters the
    page list has. **Run again** opens the form with the later audit's settings.
@@ -743,6 +768,9 @@ The server sends no CORS headers.
   `/compare/<auditId>` and `/compare/<auditId>/<baselineAuditId>`. On the page
   list and on a comparison, `page=<url>` opens the page panel, with `section`,
   `against` (an audit id, or `none`) and `source` (`text`, `html` or `rendered`).
+  `/` takes `domain=<domain>` or `view=sites`. A comparison opens its list of pages for
+  `kind`, `rule`, `issue` (what became of that rule's issue, for example `resolved`),
+  `urls` (`both` for the changed pages of both audits, `same`, or `changed`), `q`, `all=1` and `from`.
   Addresses from before the panel, `/audits/<auditId>/page?url=<page>` (and
   `/page/html`, `/page/diff`) and `/compare/<auditId>/<baselineAuditId>/page?url=<page>`,
   lead to it.

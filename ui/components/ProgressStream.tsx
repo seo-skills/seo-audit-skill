@@ -4,7 +4,8 @@
  * The agent is `crawling` — the one loop in the product, and only while a run
  * is live — beside one sentence that says what it is doing. The phase is the
  * headline, a 2px orange line shows the work done, and the right column is the
- * run's scope and Stop. Nothing is ranked yet: the fix queue appears once,
+ * run's scope and Stop. Under the line: how the pages read so far answered, the
+ * last three problems, and every event of late in a closed row. Nothing is ranked yet: the fix queue appears once,
  * complete, when the run ends, so rows never re-sort under the reader.
  *
  * Driven by the run state streamed from the server or the main process, so a
@@ -20,7 +21,34 @@ import { CATEGORY_NAMES } from '../lib/fixes.js';
 import { runProgress } from '../lib/run-progress.js';
 import { crawlDelay, rateLimit } from '../lib/run-waits.js';
 import { StatusShape } from './Status.js';
+import { ClosedRow, ClosedRows, Distribution, PAGES, type ChartTone } from './charts/index.js';
 import { hasCategoryScore } from '@core/scoring/category-score.js';
+
+/** In the order and the colours of the report's own chart */
+const STATUS_PARTS: ReadonlyArray<{ id: keyof NonNullable<RunState['byStatus']>; label: string; tone: ChartTone }> = [
+  { id: '2xx', label: '2xx', tone: 'neutral' },
+  { id: '3xx', label: '3xx', tone: 'neutral' },
+  { id: 'other', label: 'Other', tone: 'neutral' },
+  { id: '4xx', label: '4xx', tone: 'fail' },
+  { id: '5xx', label: '5xx', tone: 'fail' },
+  { id: 'none', label: 'No answer', tone: 'fail' },
+];
+
+/** What one check found, on one page */
+function Event({ event, page }: { event: RunState['recentRules'][number] & { advisory?: true }; page: string | null }) {
+  return (
+    <li className="flex items-baseline gap-3 px-3 py-2.5 [&+li]:border-t border-[var(--color-border)] text-[13px] min-w-0">
+      <span className="status shrink-0 translate-y-[1px]">
+        <StatusShape status={event.advisory ? 'advisory' : event.status} />
+      </span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        <span className="font-medium">{event.ruleName}</span>{' '}
+        <span className="text-[var(--color-text-secondary)]">{event.message}</span>
+        {page && <span className="figure text-xs text-[var(--color-text-muted)]"> {page}</span>}
+      </span>
+    </li>
+  );
+}
 
 interface ProgressStreamProps {
   run: RunState;
@@ -91,6 +119,10 @@ export function ProgressStream({ run, onStop, onRestartWithoutDelay }: ProgressS
           ? 'Scoring the pages.'
           : 'Starting the run.';
 
+  const read = run.byStatus && STATUS_PARTS.map(({ id, label, tone }) => ({ id, label, tone, value: run.byStatus![id], to: null })).filter(({ value }) => value > 0);
+  // The last three, the newest first
+  const found = run.recentProblems.slice(-3).reverse();
+
   return (
     <div className="grid lg:grid-cols-[8fr_4fr] min-h-[440px]">
       <div className="py-10 lg:pr-12 min-w-0">
@@ -146,27 +178,44 @@ export function ProgressStream({ run, onStop, onRestartWithoutDelay }: ProgressS
           </div>
         )}
 
-        {run.recentRules.length > 0 && (
-          <div className="mt-8">
-            <div className="label mb-2">Latest</div>
-            <ul>
-              {run.recentRules.slice(0, 3).map((rule, i) => (
-                <li key={`${rule.ruleId}-${i}`} className="flex items-baseline gap-3 py-1.5 border-t border-[var(--color-border)] text-[13px] min-w-0">
-                  <span className="status shrink-0 translate-y-[1px]">
-                    <StatusShape status={rule.status} />
-                  </span>
-                  <span className="font-medium shrink-0">{rule.ruleName}</span>
-                  <span className="truncate text-[var(--color-text-muted)]">{rule.message}</span>
-                </li>
+        {multiPage && read !== null && (
+          <section aria-labelledby="read-so-far" className="mt-8">
+            <h2 id="read-so-far" className="mb-2 text-sm font-semibold">Read so far</h2>
+            {/* No links: the lists are of a stored audit, and this one is not finished */}
+            <Distribution label="Pages read so far, by status" unit={PAGES} parts={read} height={24} />
+          </section>
+        )}
+
+        {found.length > 0 && (
+          <section aria-labelledby="found-so-far" className="mt-8">
+            <h2 id="found-so-far" className="text-sm font-semibold">Found so far</h2>
+            <p className="mb-2 text-sm text-[var(--color-text-secondary)]">Not a ranking. The fix queue comes when the run ends.</p>
+            <ul className="border border-[var(--color-border)] bg-[var(--color-bg-elevated)]">
+              {found.map((problem, i) => (
+                <Event key={`${problem.ruleId}-${problem.pageUrl}-${i}`} event={problem} page={multiPage && problem.pageUrl ? pageLabel(problem.pageUrl, severalHosts, { query: true }) : null} />
               ))}
             </ul>
+          </section>
+        )}
+
+        {run.recentRules.length > 0 && (
+          <div className="mt-6">
+            <ClosedRows>
+              <ClosedRow id="full-log" title="Full log" answer={run.recentRules.length === 1 ? 'the last check, whatever it found' : `the last ${run.recentRules.length} checks, whatever they found`}>
+                <ul>
+                  {[...run.recentRules].reverse().map((rule, i) => (
+                    <Event key={i} event={rule} page={null} />
+                  ))}
+                </ul>
+              </ClosedRow>
+            </ClosedRows>
           </div>
         )}
 
         {/* In a crawl these would be the scores of its first page alone */}
         {!multiPage && (
           <div className="mt-8">
-            <div className="label mb-2">Categories</div>
+            <h2 className="mb-2 text-sm font-semibold">Categories</h2>
             <ul className="grid grid-cols-2 gap-x-6">
               {categories.map((id) => {
                 const score = scores.get(id);
@@ -189,12 +238,12 @@ export function ProgressStream({ run, onStop, onRestartWithoutDelay }: ProgressS
       </div>
 
       <aside aria-label="This run" className="py-10 lg:pl-8 border-t lg:border-t-0 lg:border-l border-[var(--color-border)] min-w-0">
-        <div className="label">This run</div>
+        <h2 className="text-sm font-semibold">This run</h2>
         <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-[13px]">
           <dt className="text-[var(--color-text-muted)]">Site</dt>
           <dd className="figure text-right truncate">{host}</dd>
           <dt className="text-[var(--color-text-muted)]">Pages</dt>
-          <dd className="figure text-right">{multiPage ? `up to ${args?.maxPages ?? '—'}` : '1'}</dd>
+          <dd className="figure text-right">{multiPage ? args?.maxPages ? `up to ${args.maxPages.toLocaleString('en-US')}` : 'no limit named' : '1'}</dd>
           <dt className="text-[var(--color-text-muted)]">Browser render</dt>
           <dd className="text-right">{args?.measureCwv ? 'On' : 'Off'}</dd>
           <dt className="text-[var(--color-text-muted)]">Categories</dt>

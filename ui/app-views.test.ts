@@ -251,7 +251,7 @@ describe('issues by folder', () => {
       await show(narrowed);
       const file = await save(EXPORT);
       const column = (name: string) => csvColumn(file, name).filter((_, i) => csvColumn(file, 'Level')[i] === '0');
-      expect(column('Host').map((host, i) => [host, column('Pages')[i], column('Pages with an issue')[i], column('Fails')[i], column('Warnings')[i]])).toEqual(expected.map(([name, pages, issue, , fails, warnings]) => [name, pages, issue, fails, warnings]));
+      expect(column('Host').map((host, i) => [host, column('Pages')[i], column('Pages with an issue')[i], column('Scored fails')[i], column('Scored warnings')[i]])).toEqual(expected.map(([name, pages, issue, , fails, warnings]) => [name, pages, issue, fails, warnings]));
     }
   });
 
@@ -260,16 +260,16 @@ describe('issues by folder', () => {
       await show();
       const rows = (await save(EXPORT)).replace('\uFEFF', '').trimEnd().split('\r\n');
       expect(rows).toEqual([
-        'Host,Folder,Level,Pages,Checked pages,Pages directly in it,Folders in it,Pages with an issue,Pages with fails,Pages with warnings,Fails,Advisory fails,Warnings,Advisory warnings,Fails with advisory,Warnings with advisory,Top checks',
-        `views.test,/,0,22,18,1,5,8,5,4,5,0,6,1,5,7,"${TITLE} (5), ${H1} (4), ${CANONICAL} (1), ${DEPTH} (1), ${ADVICE} (1)"`,
-        `views.test,/shop,1,7,7,2,2,4,2,3,2,0,3,0,2,3,"${H1} (3), ${TITLE} (2)"`,
-        `views.test,/shop/shoes,2,3,3,3,0,2,2,1,2,0,1,0,2,1,"${TITLE} (2), ${H1} (1)"`,
-        `views.test,/shop/hats,2,2,2,2,0,1,0,1,0,0,1,0,0,1,${H1} (1)`,
-        `views.test,/news,1,6,4,6,0,3,3,0,3,0,0,0,3,0,${TITLE} (3)`,
-        'views.test,/clean,1,5,5,5,0,0,0,0,0,0,0,0,0,0,',
-        'views.test,/down,1,2,0,2,0,0,0,0,0,0,0,0,0,0,',
-        `views.test,/caf%C3%A9,1,1,1,1,0,1,0,1,0,0,3,1,0,4,"${H1} (1), ${CANONICAL} (1), ${DEPTH} (1), ${ADVICE} (1)"`,
-        `help.views.test,/,0,2,2,2,0,2,1,2,1,1,2,1,2,3,"${ADVICE} (2), ${H1} (2), ${DEPTH} (1)"`,
+        'Host,Folder,Level,Pages,Checked pages,Pages directly in it,Folders in it,Pages with an issue,Pages with fails,Pages with warnings,Fails,Warnings,Top checks,Scored fails,Advisory fails,Scored warnings,Advisory warnings',
+        `views.test,/,0,22,18,1,5,8,5,4,5,7,"${TITLE} (5), ${H1} (4), ${CANONICAL} (1), ${DEPTH} (1), ${ADVICE} (1)",5,0,6,1`,
+        `views.test,/shop,1,7,7,2,2,4,2,3,2,3,"${H1} (3), ${TITLE} (2)",2,0,3,0`,
+        `views.test,/shop/shoes,2,3,3,3,0,2,2,1,2,1,"${TITLE} (2), ${H1} (1)",2,0,1,0`,
+        `views.test,/shop/hats,2,2,2,2,0,1,0,1,0,1,${H1} (1),0,0,1,0`,
+        `views.test,/news,1,6,4,6,0,3,3,0,3,0,${TITLE} (3),3,0,0,0`,
+        'views.test,/clean,1,5,5,5,0,0,0,0,0,0,,0,0,0,0',
+        'views.test,/down,1,2,0,2,0,0,0,0,0,0,,0,0,0,0',
+        `views.test,/caf%C3%A9,1,1,1,1,0,1,0,1,0,4,"${H1} (1), ${CANONICAL} (1), ${DEPTH} (1), ${ADVICE} (1)",0,0,3,1`,
+        `help.views.test,/,0,2,2,2,0,2,1,2,2,3,"${ADVICE} (2), ${H1} (2), ${DEPTH} (1)",1,1,2,1`,
       ]);
     }
   });

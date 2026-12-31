@@ -9,8 +9,10 @@ import type { RuleSummary } from '../../electron/shared/ipc-types.js';
 import { storedFindings } from '../../src/mcp/stored-findings.js';
 import { makeAuditResult, tempDatabase } from '../../src/storage/audits-db/test-fixtures.js';
 import { saveAuditToDatabase } from '../../src/storage/save-audit.js';
+import { fixFirst } from '../../src/reporters/fix-first.js';
 import { RuleCard } from '../components/RuleCard.js';
 import { drawSection } from '../components/page-panel/test-panel.js';
+import type { AuditResult } from '../../src/types.js';
 import { fixOf } from './fixes.js';
 
 const SITE = 'https://shop.test/';
@@ -36,6 +38,7 @@ it('says what to do about the kind of finding, on every screen', () => {
   const id = crawl(0);
   const { detail, rule, meta } = summary(id);
   expect(fixOf('perf', rule, meta)!.headline).toBe(OWN);
+  expect(fixFirst(detail.result as AuditResult).fixes.map(({ fix }) => fix)).toEqual([expect.stringContaining(OWN)]);
   const html = [
     renderToStaticMarkup(createElement(MemoryRouter, null, createElement(RuleCard, { rule, metadata: meta }))),
     drawSection(db, id, `${SITE}a`, 'overview'),
@@ -54,6 +57,7 @@ it('speaks of every kind where pages of the crawl differ, and of its own on each
   expect(fixOf('perf', rule, meta)!.headline).toContain('Replace BMP/TIFF');
   expect(storedFindings(db, detail, {})!.findings[0]!.fix).toContain('Replace BMP/TIFF');
   expect(storedFindings(db, detail, { url: `${SITE}a` })!.findings[0]!.fix).toContain(OWN);
+  expect(fixFirst(detail.result as AuditResult).fixes[0]!.fix).toContain('Replace BMP/TIFF');
   expect(drawSection(db, id, SITE, 'overview')).toContain('Replace BMP/TIFF');
   expect(drawSection(db, id, `${SITE}a`, 'overview')).toContain(OWN);
 });

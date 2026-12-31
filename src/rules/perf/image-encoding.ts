@@ -30,7 +30,7 @@ function encodedSize(asset: AssetInfo): number | null {
 }
 
 /** Hosts that serve nothing but the pictures of adverts: who runs the site neither picks nor can change them */
-const AD_SERVERS = /(?:^|\.)(?:googlesyndication\.com|doubleclick\.net|2mdn\.net|adnxs\.com|criteo\.net)$/i;
+export const AD_SERVERS = /(?:^|\.)(?:googlesyndication\.com|doubleclick\.net|2mdn\.net|adnxs\.com|criteo\.net)$/i;
 const hostOf = (url: string): string => (URL.canParse(url) ? new URL(url).hostname : '');
 const isAdvert = ({ url }: AssetInfo): boolean => AD_SERVERS.test(hostOf(url));
 

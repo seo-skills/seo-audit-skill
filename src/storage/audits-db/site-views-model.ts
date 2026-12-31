@@ -51,10 +51,10 @@ export const FOLDER_SORTS = {
   affected: 'Pages with an issue',
   share: 'Share of checked pages with an issue',
   pages: 'Pages',
-  scored_fails: 'Fails',
-  scored_warnings: 'Warnings',
-  fails: 'Fails with advisory',
-  warnings: 'Warnings with advisory',
+  scored_fails: 'Scored fails',
+  scored_warnings: 'Scored warnings',
+  fails: 'Fails',
+  warnings: 'Warnings',
   name: 'Name',
 } as const;
 export type FolderSort = keyof typeof FOLDER_SORTS;

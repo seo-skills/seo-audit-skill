@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { Link, type LinkProps } from 'react-router-dom';
-import { ADVISORY_BESIDE, pageField, type PageField } from '../../../src/storage/audits-db/page-explorer-model.js';
+import { ADVISORY_BESIDE, pageField, screenLabel, type PageField } from '../../../src/storage/audits-db/page-explorer-model.js';
 import type { PageRow } from '../../../electron/shared/ipc-types.js';
 import { nextSort, pageValue, type PageListState } from '../../lib/page-list.js';
 import type { Panel } from '../page-panel/usePanel.js';
@@ -21,9 +21,10 @@ const SHAPES: Record<string, 'fail' | 'warn'> = { scored_fails: 'fail', fails: '
 const METERED = new Set(['scored_fails', 'fails']);
 
 /** A column of short values is as wide as the longest word of its heading, or as such a value */
-export function columnWidth({ name, type, label }: PageField): number {
+export function columnWidth(field: PageField): number {
+  const { name, type } = field;
   if (type === 'text') return TEXT_WIDTH[name] ?? (URL_FIELDS.has(name) ? 220 : ANY_TEXT);
-  const word = Math.max(...label.split(' ').map((part) => part.length));
+  const word = Math.max(...screenLabel(field).split(' ').map((part) => part.length));
   const shape = SHAPES[name] ? 14 : 0;
   // 7.3px a letter in the headings, their padding, the order's arrow; the fails have a bar beside them
   return Math.max(METERED.has(name) ? 104 : name === 'in_sitemap' ? 84 : type === 'choice' ? 132 : 68, Math.ceil(word * 7.3) + 28 + shape);
@@ -102,7 +103,7 @@ export function PageTable({
                 <th key={field.name} scope="col" className={field.type === 'number' ? 'num' : undefined} aria-sort={sorted || bySortedTitle ? (sort!.descending ? 'descending' : 'ascending') : undefined}>
                   <button type="button" className="tbl-sort" title={field.hint} onClick={() => onSort(nextSort(field, sort))}>
                     {SHAPES[field.name] && <Shape status={SHAPES[field.name]!} />}
-                    {field.label}
+                    {screenLabel(field)}
                     {sorted && <span aria-hidden="true">{sort.descending ? '↓' : '↑'}</span>}
                   </button>
                   {under && (

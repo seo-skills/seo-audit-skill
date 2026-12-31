@@ -20,6 +20,8 @@ import { judgeAgainstRobots } from '../crawler/robots.js';
 import { listPageVersions, missingHtml, spellings } from '../diff/stored.js';
 import { CSV_BOM, csvRecord, type CsvDelimiter, type CsvDelimiterName } from '../shared/csv.js';
 import type { HtmlRemovalReason } from '../storage/html-store.js';
+import { getVersion } from '../version.js';
+import { storedBy } from './read-scope.js';
 import { buildRuleMetadata, endedWithoutPages, summaryOf } from './queries.js';
 import type { AuditSummaryDto, RuleMetadata } from './contract.js';
 
@@ -36,7 +38,7 @@ function pagesNotice(db: AuditsDatabase, audit: HydratedAudit, stored: boolean):
     if (without) return `${without}, so there are no pages to list.`;
     return audit.status === 'running'
       ? 'This audit has only just started and has stored no page yet.'
-      : `This audit has no list of pages${audit.engineVersion ? `: it was stored by SEOmator ${audit.engineVersion}, which kept only the results of its checks` : ', only the results of its checks'}. Audit the site again to get one.`;
+      : `This audit has no list of pages${audit.engineVersion ? `: it was stored by ${audit.engineVersion === getVersion() ? storedBy(audit.engineVersion) : `SEOmator ${audit.engineVersion}`}, which kept only the results of its checks` : ', only the results of its checks'}. Audit the site again to get one.`;
   }
   if (audit.status === 'completed') return inlinksNotice(db, audit);
   const how = audit.status === 'running' ? 'is still running' : audit.status === 'interrupted' ? 'was interrupted' : 'failed';

@@ -40,8 +40,6 @@
 /* The history of a check: its fails and its warnings beside each other, where there is room */
 .history-part .status { white-space: normal; }
 .history-columns { display: grid; gap: 20px 32px; }
-/* The words for a screen reader scroll with the chart: outside it they made the page wider than the screen */
-.history-columns .chart-columns { position: relative; }
 .history-columns .chart-columns > li { max-width: 96px; }
 @media (min-width: 1100px) {
   .history-columns[data-several] { grid-template-columns: 1fr 1fr; }

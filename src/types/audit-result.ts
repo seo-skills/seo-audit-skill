@@ -515,6 +515,31 @@ export interface InterruptedCrawl {
   skippedRules: string[];
 }
 
+/** One check to fix, as {@link FixFirst} lists it */
+export interface FixFirstEntry {
+  ruleId: string;
+  categoryId: string;
+  /** Its worst: a rule that failed one page and warned on others is a `fail` */
+  status: 'fail' | 'warn';
+  /** Score points the audit gains when the rule passes on every page */
+  points: number;
+  /** Pages it failed or warned on, of the pages it was measured on */
+  pages: number;
+  measuredPages: number;
+  fix: string;
+}
+
+/** What to fix first: the checks worth the most score points, in the dashboard's order */
+export interface FixFirst {
+  /** Checks that failed or warned and count toward the score; `fixes` has the first of them */
+  total: number;
+  /** What the score is short of 100, before any cap: the points of all of them, those the config hides included */
+  missingPoints: number;
+  /** Set while a cap holds the score */
+  note?: string;
+  fixes: FixFirstEntry[];
+}
+
 export interface AuditResult {
   /** See {@link AUDIT_SCHEMA_VERSION}. Absent on payloads from 3.5.0 and earlier. */
   schemaVersion?: number;
@@ -542,6 +567,8 @@ export interface AuditResult {
    * links. Absent, which is not the same as none, when it has no such list.
    */
   brokenInternalLinks?: BrokenInternalLinks;
+  /** Set in the JSON reports alone, which have no other list in this order */
+  fixFirst?: FixFirst;
   /** URL that was audited */
   url: string;
   /** Overall score (0-100), after any {@link AuditResult.scoreCap} */
@@ -635,7 +662,7 @@ export interface AuditExtras {
   overrides?: Record<string, RuleOverrideMark>;
   /** Broken external link targets with the pages that link to each */
   externalLinks?: ExternalLinksExtras;
-  /** Internal Link Score, 0 to 100, by normalised page URL (crawls only) */
+  /** Internal Link Score, 0 to 100, by the page's address as the crawl asked for it (crawls only) */
   linkScores?: Record<string, number>;
   /** The ten best-linked pages and the ten weakest indexable ones */
   linkScoreSummary?: LinkScoreSummary;

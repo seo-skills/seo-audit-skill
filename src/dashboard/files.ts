@@ -12,6 +12,7 @@ import { fileCells, filesLeftOut, filesPastLimit, getFilesState, readFiles, wasR
 import { checkFileQuery, FILE_FILTERS, type FileCell, type FileQuery, type FileRow } from '../storage/audits-db/files-model.js';
 import type { HydratedAudit } from '../storage/types.js';
 import { endedWithoutPages } from './queries.js';
+import { storedBy } from './read-scope.js';
 
 /** `GET /api/audits/:id/files`, the desktop app's `db:files`, and `seomator files --format json` */
 export interface AuditFilesDto {
@@ -36,10 +37,7 @@ export interface AuditFilesDto {
 
 /** Why an audit has no whole list of its files; null when it has one */
 export function filesNotice(audit: Pick<HydratedAudit, 'engineVersion' | 'status' | 'pagesAudited'>, state: FilesState | null): string | null {
-  if (state === null) {
-    const by = audit.engineVersion ? ` (SEOmator ${audit.engineVersion})` : '';
-    return `File list not stored for this audit: it was stored by an older version${by}. Audit the site again to get one.`;
-  }
+  if (state === null) return `File list not stored for this audit: it was stored by ${storedBy(audit.engineVersion)}. Audit the site again to get one.`;
   if (state === 'missing') return 'File list not stored for this audit: its pages could not be written while it ran, or it was imported without them. Audit the site again to get one.';
   if (state === 'complete') return null;
   const without = endedWithoutPages(audit);

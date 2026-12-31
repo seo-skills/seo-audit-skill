@@ -35,6 +35,12 @@ const styleOf = (selector: string) => {
   return style;
 };
 
+describe('columns', () => {
+  it('keep the words for a screen reader inside their scroll box, or a phone scrolls sideways', () => {
+    expect(styleOf('.chart-columns')).toMatchObject({ 'overflow-x': 'auto', position: 'relative' });
+  });
+});
+
 describe('a distribution', () => {
   const drawn = (parts: ChartPart[], more = {}) => draw(createElement(Distribution, { label: 'Pages by status', unit: PAGES, parts, ...more }));
 

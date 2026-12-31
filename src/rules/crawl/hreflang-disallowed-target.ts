@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { addressOf } from '../../site/groups.js';
 import { getOwnPageInfo, incomingHreflang } from './site-page-utils.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { judgeRobotsTargets, STAGING_NOT_APPLICABLE, TARGET_AGENT } from '../../crawler/robots.js';
@@ -75,7 +76,7 @@ export const hreflangDisallowedTargetRule = defineRule({
         'crawl-hreflang-disallowed-target',
         `Page is disallowed by robots.txt but ${counted(referring.length, 'crawled page')} ${referring.length === 1 ? 'points' : 'point'} hreflang annotations at it`,
         {
-          referringPages: referring.slice(0, 10),
+          referringPages: referring.slice(0, 10).map((source) => addressOf(site, source)),
           referringCount: referring.length,
           impact:
             'Crawlers cannot fetch this page, so its hreflang return tags are never seen and the cluster may be ignored.',

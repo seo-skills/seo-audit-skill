@@ -2,7 +2,7 @@ import type { AuditContext, RuleOptionValues } from '../../types.js';
 import { defineRule, pass, fail, readRuleOptions } from '../define-rule.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
 import { isArticlePage } from '../content/page-kind.js';
-import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
+import { bodyBlocks, bodyText as visibleBodyText } from '../content/utils/visible-text.js';
 import { foldAccents } from '../eeat/fold-accents.js';
 import { MISSING_PAGE } from '../local-phrases.js';
 
@@ -147,15 +147,22 @@ function phrasePattern(phrase: string): RegExp {
 const BODY_PATTERNS = BODY_PHRASES.map((phrase) => [phrase, phrasePattern(phrase)] as const);
 const LOCAL_BODY_PATTERNS = LOCAL.flatMap(({ body }) => body.map((phrase) => [phrase, phrasePattern(fold(phrase))] as const));
 
-/** The body phrase found on word boundaries, or null */
-export function errorShapedBody(text: string, extraPhrases: readonly string[] = []): string | null {
+/** A clause that only names a case, to its end: "fixed a crash when the cache dir does not exist" */
+const CONDITION = /(?<![\p{L}\p{N}])(?:when|if|whether|unless)\s.*?(?=[.!?,;:]\s|\s[\u2013\u2014-]\s|$)/gisu;
+
+/**
+ * The body phrase found on word boundaries, or null
+ *
+ * @param blocks - The text by paragraph and list item: a condition ends with its own, full stop or not
+ */
+export function errorShapedBody(text: string, extraPhrases: readonly string[] = [], blocks: readonly string[] = [text]): string | null {
   const normalized = normalize(text);
-  const patterns = [
-    ...BODY_PATTERNS,
-    ...extraPhrases.map((phrase) => [phrase, phrasePattern(normalize(phrase))] as const),
-  ];
-  for (const [phrase, pattern] of patterns) {
-    if (pattern.test(normalized)) return phrase;
+  const outright = normalize(blocks.map((block) => block.replace(CONDITION, ' | ')).join(''));
+  for (const [phrase, pattern] of BODY_PATTERNS) {
+    if (pattern.test(outright)) return phrase;
+  }
+  for (const phrase of extraPhrases) {
+    if (phrasePattern(normalize(phrase)).test(normalized)) return phrase;
   }
   const folded = fold(normalized);
   for (const [phrase, pattern] of LOCAL_BODY_PATTERNS) {
@@ -257,7 +264,7 @@ export const soft404Rule = defineRule({
     }
 
     if (wordCount < maxWordsBody) {
-      const bodyMatch = errorShapedBody(bodyText, extraBody);
+      const bodyMatch = errorShapedBody(bodyText, extraBody, bodyBlocks($));
       if (bodyMatch) indicators.push(`the text says "${bodyMatch}"`);
     }
 

@@ -2,12 +2,15 @@ import type { CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
 import { oncePerDocument } from '../../../pages/page-document.js';
 
-/** Elements that are not the page's main content: code, chrome, hidden copy */
-export const NON_CONTENT_SELECTOR =
+/** Elements that are not the page's main content: code and chrome */
+const CODE_AND_CHROME =
   'script, style, noscript, nav, footer, header, aside, ' +
   '[role="navigation"], [role="banner"], [role="contentinfo"], ' +
-  '[aria-hidden="true"], .nav, .navigation, .footer, .header, ' +
+  '.nav, .navigation, .footer, .header, ' +
   '[role="complementary"], .widget-area, #respond, .comment-respond, .comment-form';
+
+/** Those, and hidden copy */
+export const NON_CONTENT_SELECTOR = `${CODE_AND_CHROME}, [aria-hidden="true"]`;
 
 /** What a card, a table or an article calls its own last row, which is content */
 const OWN_FOOTER = /^(?:card|entry|article|post|product|item|modal|table|panel|quote|section|content)[-_]/;
@@ -42,6 +45,11 @@ const WINDOW = /(?:^|[-_])(?:banner|modal|dialog|pop-?up|popover|drawer|toast|co
 /** The panels of a tab set or an accordion: closed or not, they hold the page's own text */
 export const PANEL =
   '[role="tabpanel"], [class*="tab-pane"], [class*="tabpanel"], [class*="tab-content"], [class*="tab-group"], [class*="accordion"], [class*="collapse"], details';
+
+/** Those of them that name the whole set, with its panels inside; `border-collapse` is the look of a table, `sidebar-collapse` of a page */
+const PANEL_SET = '[class*="tab-content"], [class*="tab-group"], [class*="accordion"], [class*="collapse"]:not([class*="border-collapse"], [class*="sidebar-collapse"])';
+/** What names one panel */
+const ONE_PANEL = '[role="tabpanel"], [class*="tab-pane"], [class*="tabpanel"], details';
 
 /** What Vue, Angular and Alpine keep off the screen until their script has drawn it */
 export const CLOAK = '[v-cloak], [x-cloak], [ng-cloak], [data-ng-cloak], .ng-cloak';
@@ -124,6 +132,47 @@ function hiddenTooltips($: CheerioAPI): Element[] {
   return hidden.filter(({ attribs }) => attribs.role === 'tooltip' || describing.has(attribs.id!));
 }
 
+/** The copy of a slide that a carousel makes to run in a circle: `slick-cloned`, `swiper-slide-duplicate` */
+const SLIDE_COPY = '[class*="clone"], [class*="duplicate"]';
+
+const namesOf = (el: Element): string[] => `${el.attribs.class ?? ''} ${el.attribs.id ?? ''}`.toLowerCase().split(/\s+/);
+
+/** Whether a set of panels stands in a window, such as the choices of a cookie notice. A box around the page's title is none, and neither is a `link-banner` in its text */
+const inWindow = ($: CheerioAPI, set: Element): boolean =>
+  ($(set).parentsUntil('body').get() as Element[]).some(
+    (box) => namesOf(box).some((name) => WINDOW.test(name.replace(/banner/g, ''))) && !$(box).is('main') && $(box).find('main, [role="main"], h1').length === 0
+  );
+
+/** Whether most of what a panel says is a form's: of the forms for each subject a visitor opens one, and their labels are no text */
+function isFormPanel($: CheerioAPI, el: Element): boolean {
+  const code = new Set<AnyNode>($(el).find('script, style, noscript').get());
+  return wordsIn(textOf($(el).find('form').get(), code)) > wordsIn(textOf([el], code)) / 2;
+}
+
+/**
+ * The boxes `aria-hidden` closes that are the panels of an accordion or a tab
+ * set, whose text a click shows. An icon, a menu, a window, a form, the copy of
+ * a slide or of a title are none, though they stand in one.
+ */
+function closedPanels($: CheerioAPI): Element[] {
+  /** What each set shows while its panels are closed */
+  const shown = new Map<Element, string>();
+  const plain = (text: string): string => ` ${text.replace(/\s+/g, ' ').trim()} `;
+  return ($('[aria-hidden="true"]').get() as Element[]).filter((el) => {
+    if (!BLOCK.has(el.name) || el.name === 'button' || $(el).is(CODE_AND_CHROME)) return false;
+    if (namesOf(el).some((name) => WINDOW.test(name) || /icon/.test(name))) return false;
+    const around = $(el).parentsUntil('body').filter(`${PANEL_SET}, ${ONE_PANEL}`).get() as Element[];
+    // Inside an open tab or a `<details>` such a box is a drawing or a second copy: only what lies in an accordion is its panel
+    if (!$(el).is(`${PANEL_SET}, ${ONE_PANEL}`) && !(around.length > 0 && $(around[0]).is(PANEL_SET))) return false;
+    if ($(el).closest(`${CLOSED}, [role="dialog"], [role="alertdialog"], ${SLIDE_COPY}`).length > 0) return false;
+    if (inWindow($, around.at(-1) ?? el) || isLinkList($, el) || isFormPanel($, el)) return false;
+    if (around.length === 0) return true;
+    const set = around[0];
+    if (!shown.has(set)) shown.set(set, plain(textOf([set], new Set<AnyNode>($(set).find('script, style, noscript, [aria-hidden="true"]').get()))));
+    return !shown.get(set)!.includes(plain(writtenText($, el)));
+  });
+}
+
 /**
  * The elements that are not the page's own content: what
  * {@link NON_CONTENT_SELECTOR} matches, boxes that are closed or not drawn yet,
@@ -138,6 +187,7 @@ export const nonContentElements = oncePerDocument(($: CheerioAPI): ReadonlySet<A
   const dropped = new Set<AnyNode>($(NON_CONTENT_SELECTOR).get());
   // The header of an article or a section is its title and its first lines, not the site's
   for (const el of $('main header, [role="main"] header, article header').get() as Element[]) if (isOwnHeader($, el)) dropped.delete(el);
+  for (const el of closedPanels($)) dropped.delete(el);
   const inDropped = (el: AnyNode): boolean => {
     for (let at = el.parent; at; at = at.parent) if (dropped.has(at)) return true;
     return false;
@@ -200,7 +250,7 @@ export function inMainContent($: CheerioAPI, el: AnyNode): boolean {
 }
 
 /** Elements a browser puts on a line or in a cell of their own */
-const BLOCK = new Set(
+export const BLOCK = new Set(
   ('address article aside blockquote br button dd details dialog div dl dt fieldset figcaption figure footer form ' +
     'h1 h2 h3 h4 h5 h6 header hr li main nav ol option p pre section summary table tbody td tfoot th thead tr ul').split(' ')
 );

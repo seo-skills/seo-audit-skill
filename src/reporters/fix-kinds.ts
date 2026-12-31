@@ -118,3 +118,10 @@ export function fixForKind({ ruleId, message = '', details, failedPages, warnedP
   if (!details || (failedPages && warnedPages)) return null;
   return KINDS[ruleId]?.(details, message) ?? null;
 }
+
+/** The same for a whole audit, from the results of one check: null where its pages differ in status or in kind */
+export function fixForAudit(results: ReadonlyArray<KindedFinding & { status: string }>): string | null {
+  const found = results.filter(({ status }) => status === 'fail' || status === 'warn');
+  const texts = new Set(found.map(fixForKind));
+  return texts.size === 1 && new Set(found.map(({ status }) => status)).size === 1 ? [...texts][0]! : null;
+}

@@ -3,7 +3,8 @@ import { CSV_DELIMITERS, type CsvDelimiterName } from '../shared/csv.js';
 import { writeOutput } from '../shared/write-file.js';
 import { csvHeading, getPagesOverview, listAuditPages, pagesCsv, type AuditPagesDto } from '../dashboard/pages.js';
 import { getAuditsDatabase, closeAuditsDatabase } from '../storage/index.js';
-import { findSite, otherPorts } from '../storage/site.js';
+import { readScope } from '../dashboard/read-scope.js';
+import { findSite, openedInstead, otherPorts } from '../storage/site.js';
 import {
   PAGE_FIELDS,
   PAGE_VIEWS,
@@ -60,6 +61,8 @@ export async function runPages(target: string | undefined, options: PagesOptions
     const site = findSite(db, target);
     const audit = db.getAudit(target) ?? db.getLatestAudit(site.domain);
     if (!audit) return failed('audit-not-found', `No stored audit or site "${target}".`, otherPorts(site) ?? 'List them: seomator report --list');
+    const instead = openedInstead(site);
+    if (instead && audit.domain === site.domain) console.error(chalk.dim(instead));
 
     const query: PageQuery = {
       filters: options.filter,
@@ -82,9 +85,10 @@ export async function runPages(target: string | undefined, options: PagesOptions
     }
 
     if (options.format === 'csv') {
-      const { notice, stored } = listAuditPages(db, audit.auditId, { ...query, limit: 1 })!;
+      const { notice, stored, total } = listAuditPages(db, audit.auditId, { ...query, limit: 1 })!;
       if (!stored) return failed('no-page-data', notice!);
       if (notice) console.error(chalk.yellow(notice));
+      if (total === 0) console.error(chalk.yellow(readScope(audit)));
       const pieces = pagesCsv(db, audit, query, CSV_DELIMITERS[options.delimiter]);
       if (options.output) {
         writeOutput(options.output, pieces);
@@ -96,14 +100,15 @@ export async function runPages(target: string | undefined, options: PagesOptions
     }
 
     const answer = listAuditPages(db, audit.auditId, query)!;
+    const scope = answer.total === 0 ? readScope(audit) : null;
     if (json) {
-      const text = JSON.stringify(answer, null, 2);
+      const text = JSON.stringify(scope ? { ...answer, scope } : answer, null, 2);
       if (options.output) writeOutput(options.output, `${text}\n`);
       else console.log(text);
       return;
     }
     if (!answer.stored) return failed('no-page-data', answer.notice!);
-    const text = render(answer, query, `${audit.domain} · ${audit.auditId}`, beside);
+    const text = [render(answer, query, `${audit.domain} · ${audit.auditId}`, beside), ...(scope ? [scope] : [])].join('\n');
     if (options.output) writeOutput(options.output, `${text}\n`);
     else {
       console.log(text);

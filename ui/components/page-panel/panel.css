@@ -10,7 +10,6 @@
 .panel-charts { container-type: inline-size; }
 .panel-charts > div { display: grid; gap: 0 40px; }
 .panel-charts section { min-width: 0; margin-bottom: 28px; }
-.panel-charts .chart-columns { position: relative; }
 .panel-charts .chart-columns > li { max-width: 72px; }
 @container (min-width: 560px) {
   .panel-charts > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }

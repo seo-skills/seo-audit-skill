@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { canonicalElsewhere, noPageHere } from '../../site/groups.js';
+import { addressOf, canonicalElsewhere, noPageHere } from '../../site/groups.js';
 import { redirectsTo } from '../../site/redirect-aliases.js';
 import { counted } from '../count.js';
 import { getOwnPageInfo } from '../crawl/site-page-utils.js';
@@ -43,7 +43,7 @@ export const unreachablePagesRule = defineRule({
     if (reached(url)) return pass(ID, 'Links lead to this page from the start page or its host\'s home page');
 
     const page = redirectsTo(site, url);
-    if (page !== undefined) return notMeasured(ID, `Not judged: redirects to ${page}, where links to this URL count`, undefined, 'not-compared');
+    if (page !== undefined) return notMeasured(ID, `Not judged: redirects to ${addressOf(site, page)}, where links to this URL count`, undefined, 'not-compared');
     if (getOwnPageInfo(context)?.noindex) {
       return notMeasured(ID, 'Not judged: the page is noindex, so search does not need a way to it', undefined, 'not-applicable');
     }
@@ -71,7 +71,7 @@ export const unreachablePagesRule = defineRule({
       ID,
       'No click path leads here from the start page: only pages that cannot be reached either link to this one',
       {
-        linkedFrom: linking.slice(0, 5),
+        linkedFrom: linking.slice(0, 5).map((from) => addressOf(site, from)),
         linkingPages: linking.length,
         ...(sources.length > 0 && { foundThrough: sources }),
         ...(!context.rendered$ && { note: 'Links that a script adds, such as a language menu, are seen only with --render' }),

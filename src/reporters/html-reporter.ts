@@ -13,6 +13,8 @@ import { PARTIAL_SCORE, interruptedLine } from './interrupted.js';
 import {
   renderNoPages,
   renderPageSnapshot,
+  renderReadMore,
+  sourceLine,
   queueIntroHtml,
   renderBrokenExternal,
   renderLinkScores,
@@ -397,7 +399,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
 
   const pointsStrip = renderPointsStrip(result.categoryResults, issuePoints);
   const snapshot = renderPageSnapshot(result.page, result.url);
-  const sections = [renderNotMeasured(result), renderDidNotRun(result), renderBrokenExternal(result), renderLinkScores(result), renderCustomChecks(result)].filter(Boolean);
+  const sections = [renderNotMeasured(result), renderDidNotRun(result), renderBrokenExternal(result), renderLinkScores(result), renderCustomChecks(result), renderReadMore(result)].filter(Boolean);
   const contents: Array<[id: string, label: string, count?: number]> = [
     ['score', 'Score'],
     ...(pointsStrip ? [['points', 'Where the points went'] as [string, string]] : []),
@@ -490,6 +492,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
             <dt>Total</dt><dd>${ruleCounts.total}</dd>
           </dl>
           ${coverageNote ? `<p class="score-coverage">${escapeHtml(coverageNote)}</p>` : ''}
+          ${sourceLine(result)}
         </div>
       </div>
 

@@ -74,6 +74,9 @@ describe("the page list's address", () => {
     const table = (columns: string[]) => words(draw(createElement(PageTable, { columns, rows: [row], sort: null, onSort: () => {}, panel: { to: (url: string) => ({ to: url }), open: () => {}, address: null } as never })));
     expect(table(['url', 'scored_fails', 'scored_warnings'])).toMatch(/ 0 \+4 advisory .*18 $/);
     expect(table(['url', 'scored_fails', 'advisory_fails'])).not.toContain('+4');
+    // The plain word is for the count that makes the score; the sum says that it is one
+    expect(table(['url', 'scored_fails', 'fails'])).toMatch(/ Fails .*Fails with advisory /);
+    expect(table(['url', 'scored_fails', 'fails'])).not.toContain('Scored');
   });
 
   it('carries the pages of one check', () => {

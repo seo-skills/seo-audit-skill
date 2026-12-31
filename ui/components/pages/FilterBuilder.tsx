@@ -10,6 +10,7 @@ import {
   operatorsOf,
   pageField,
   parsePageFilter,
+  screenLabel,
   type PageOperator,
 } from '../../../src/storage/audits-db/page-explorer-model.js';
 import type { PagesOverviewDto } from '../../../electron/shared/ipc-types.js';
@@ -94,7 +95,7 @@ export function FilterForm({ rules, fields, hosts = [], onAdd }: FilterFormProps
             <optgroup key={group} label={group}>
               {PAGE_FIELDS.filter((one) => one.group === group).map((one) => (
                 <option key={one.name} value={one.name}>
-                  {one.label}
+                  {screenLabel(one)}
                   {fields.has(one.name) ? '' : ' (no values)'}
                 </option>
               ))}

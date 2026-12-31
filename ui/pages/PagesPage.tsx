@@ -12,7 +12,7 @@ import { useAsync } from '../lib/hooks.js';
 import { useAddress } from '../lib/useAddress.js';
 import { formatDate } from '../lib/format.js';
 import { PER_PAGE, filterWords, listedColumns, pageListState } from '../lib/page-list.js';
-import { PAGE_VIEWS } from '../../src/storage/audits-db/page-explorer-model.js';
+import { PAGE_VIEWS, screenLabel } from '../../src/storage/audits-db/page-explorer-model.js';
 import { NoPages, nothingAudited } from '../components/NothingAudited.js';
 import { PageError, readFailure } from '../components/PageError.js';
 import { Pager } from '../components/Pager.js';
@@ -121,20 +121,20 @@ function PageList({ auditId, overview }: { auditId: string; overview: PagesOverv
       <div id={LIST} className="list-tools">
         <SearchField value={query.search ?? ''} onChange={(q) => set({ q })} placeholder="Find in URL or title" label="Find pages by URL or title" />
         <Menu
-          label={`View: ${view.label}`}
+          label={`View: ${screenLabel(view)}`}
           align="left"
           button={
             <>
               View{' '}
               <span className="figure font-normal text-[var(--color-text-muted)]">
-                {view.id === 'all' ? 'All' : view.label} {count(counts.get(view.id) ?? 0)}
+                {view.id === 'all' ? 'All' : screenLabel(view)} {count(counts.get(view.id) ?? 0)}
               </span>
               <Caret />
             </>
           }
           // A view that holds every page, or none, narrows nothing
           items={PAGE_VIEWS.filter(({ id }) => id === view.id || id === 'all' || ((counts.get(id) ?? 0) > 0 && counts.get(id) !== overview.total)).map((one) => ({
-            label: one.label,
+            label: screenLabel(one),
             hint: count(counts.get(one.id) ?? 0),
             checked: one.id === view.id,
             onSelect: () => set({ view: one.id === 'all' ? null : one.id, sort: null, ...(one.id === 'all' && { f: null, q: null }) }),

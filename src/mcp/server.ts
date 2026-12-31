@@ -691,7 +691,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     {
       title: 'Read a stored audit',
       description:
-        'A stored audit as the LLM report: scores, caps and ranked findings. A second text, JSON, says which audit it is: id, date, version, how much of the site it read, and the tools that read the rest. ' + UNTRUSTED,
+        'A stored audit as the LLM report: scores, caps, what to fix first by score points, and ranked findings. A second text, JSON, says which audit it is: id, date, version, how much of the site it read, and the tools that read the rest. ' + UNTRUSTED,
       inputSchema: input({
         id: z.string().describe('Audit id from audit_url, audit_status or list_audits'),
         maxFindings: z.number().int().min(1).max(500).optional().describe('Most findings to include (default 50)'),
@@ -722,6 +722,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         'With url: everything stored for that page; page-not-found when the audit does not have it. ' +
         'not-measured is not a pass, and alsoOnSomePages names rules with pages of a status their finding does not show. fix says how to repair it; detailsCut names what details leaves out. ' +
         'advisory: true marks a finding that is reported but not counted in the score. ' +
+        'points: what the score gains when the rule passes on every page; null when it was not measured. sort "points" answers what to fix first. ' +
         UNTRUSTED,
       inputSchema: input({
         id: z.string(),
@@ -729,18 +730,19 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         url: z.string().optional().describe('The findings of this page; with ruleId, their details in full'),
         status: z.enum(['fail', 'warn', 'not-measured']).optional(),
         limit: z.number().int().min(1).max(200).optional().describe('Default 50'),
-        cursor: z.string().optional(),
+        cursor: z.string().optional().describe('From the previous answer; pass the same sort and filters with it'),
+        sort: z.enum(['points']).optional().describe('Most score points first, the order of the dashboard. Default: failures, then warnings, by priority'),
         pageLimit: z.number().int().min(1).max(200).optional().describe('With ruleId: list its pages, at most this many (default 50)'),
         pageOffset: z.number().int().min(0).optional().describe('With ruleId: skip this many of its pages; nextPageOffset has the next'),
       }),
     },
-    async ({ id, ruleId, url, status, limit, cursor, pageLimit, pageOffset }) =>
+    async ({ id, ruleId, url, status, limit, cursor, sort, pageLimit, pageOffset }) =>
       guarded(() => {
         const detail = getAuditDetail(getAuditsDatabase(), id);
         if (!detail) {
           return failure({ code: 'audit-not-found', message: `No stored audit with id ${id}.`, hint: 'Call list_audits for the ids.' });
         }
-        const answer = storedFindings(getAuditsDatabase(), detail, { ruleId, url, status, limit, cursor, pageLimit, pageOffset });
+        const answer = storedFindings(getAuditsDatabase(), detail, { ruleId, url, status, limit, cursor, sort, pageLimit, pageOffset });
         // Without indentation: fifty findings with their details are to fit an agent's limit for one answer
         if (answer) return { content: [{ type: 'text', text: JSON.stringify({ ...answer, note: UNTRUSTED }) }] };
         const unfinished = detail.audit.status === 'completed' ? '' : ` It is ${detail.audit.status}, and has only the pages it got to.`;

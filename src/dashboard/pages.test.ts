@@ -289,7 +289,14 @@ describe('the command and the API', () => {
     const names = ['scored_fails', 'advisory_fails', 'scored_warnings', 'advisory_warnings', 'fails', 'warnings'];
     const answer = (await (await get(`/api/audits/${auditId}/pages?limit=1000`)).json()) as { rows: Array<Record<string, unknown>> };
     const sheet = parse((await cli(auditId, { format: 'csv' })).out, { bom: true, columns: true }) as Array<Record<string, string>>;
-    const labels = ['Fails', 'Advisory fails', 'Warnings', 'Advisory warnings', 'Fails with advisory', 'Warnings with advisory'];
+    const labels = ['Scored fails', 'Advisory fails', 'Scored warnings', 'Advisory warnings', 'Fails', 'Warnings'];
+    // Scripts read these files: the older headings keep their place and their meaning, and what is new comes after
+    const heads = 'URL,Status,Indexability,Title,Words,Depth,Inlinks,In sitemap,Fails,Warnings,Response time (ms)';
+    const added = 'Scored fails,Advisory fails,Scored warnings,Advisory warnings';
+    const first = async (options: Parameters<typeof cli>[1]) => (await cli(auditId, { format: 'csv', ...options })).out.replace('\uFEFF', '').split('\r\n')[0];
+    expect(await first({})).toBe(`${heads},${added}`);
+    expect(await first({ view: 'slow-lcp' })).toBe(`${heads},LCP (ms),${added}`);
+    expect(await first({ columns: 'url,fails,warnings,scored_fails' })).toBe('URL,Fails,Warnings,Scored fails');
     for (const [url, expected] of Object.entries(counted)) {
       expect(names.map((name) => answer.rows.find((row) => row.url === SITE + url)![name]), url).toEqual(expected);
       expect(labels.map((label) => Number(sheet.find((row) => row.URL === SITE + url)![label])), url).toEqual(expected);
@@ -303,7 +310,7 @@ describe('the command and the API', () => {
     // A filter opens as many rows as it counts; the older names mean what they did
     expect([filtered('scored_warnings>0'), filtered('advisory_warnings>0'), filtered('warnings>0')]).toEqual([[], ['gone', 'slow'], ['gone', 'slow']]);
     db.getDb().prepare("UPDATE audit_rules SET advisory = rule_id = 'core-title-present'").run();
-    expect([filtered('scored_fails>0'), filtered('fails>0'), listAuditPages(db, auditId, { view: 'failing' })!.rows, getPagesOverview(db, auditId)!.views.find(({ id }) => id === 'failing')!.count]).toEqual([[], ['gone', 'slow'], [], 0]);
+    expect([filtered('scored_fails>0'), filtered('fails>0'), ...['scored-failing', 'failing'].flatMap((view) => [listAuditPages(db, auditId, { view, columns: ['url'] })!.rows.length, getPagesOverview(db, auditId)!.views.find(({ id }) => id === view)!.count])]).toEqual([[], ['gone', 'slow'], 0, 0, 2, 2]);
     expect(listAuditPages(db, auditId, { sort: '-scored_warnings', columns: ['url'], limit: 2 })!.rows.map(({ url }) => url)).toEqual([`${SITE}gone`, `${SITE}slow`]);
   });
 

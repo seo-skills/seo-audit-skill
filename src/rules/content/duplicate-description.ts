@@ -68,7 +68,7 @@ export const duplicateDescriptionRule = defineRule({
     const others = (duplicatesOf(site, url, 'description', eligibility) ?? []).filter((other) => !areAlternates(site, url, other));
 
     if (others.length > 0) {
-      const listed = listedUrls(others);
+      const listed = listedUrls(site, others);
       return warn(
         'content-duplicate-description',
         `Duplicate description found on ${others.length + 1} pages`,

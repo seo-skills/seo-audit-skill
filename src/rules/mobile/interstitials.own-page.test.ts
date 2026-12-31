@@ -34,6 +34,8 @@ describe('mobile-interstitials, a box over the screen that holds the page', () =
   it.each([
     ['a greeting with a title over a long page', `${layer('<h1>Welcome</h1><p>Join our list</p>')}<div>${TEXT}</div>`],
     ['a window beside the main content', `<main>${TEXT}</main>${layer(`<h2>Offer</h2>${TEXT.repeat(2)}`)}`],
+    ['a titled window beside the main content of a short page', `<main><h2>Our wines</h2></main>${layer('<h1>Join our list</h1><p>Get ten percent off your first order.</p>')}`],
+    ['the same beside role="main"', `<div role="main"><h2>Our wines</h2></div>${layer('<h1>Join our list</h1><p>Get ten percent off your first order.</p>')}`],
     ['a dialog on a page with little text', `<div id="app"></div>${layer('<h1>Are you over 18?</h1><p>Enter</p>', 'role="dialog"')}`],
     ['a newsletter window on a page with little text', `<div id="app"></div>${layer('<h1>Join us</h1><form><input></form>', 'id="newsletter"')}`],
     ['a title over a page kept hidden', `${layer('<h1>Are you over 18?</h1>')}<div style="display:none">${TEXT}</div>`],

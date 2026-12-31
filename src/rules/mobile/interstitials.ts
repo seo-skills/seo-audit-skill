@@ -46,13 +46,15 @@ const NOT_TEXT = 'script, style, noscript, template';
 
 /**
  * Whether a box over the screen is the page itself, which scrolls inside it:
- * it holds the main content or the title, and half the text or more. A window
+ * it holds the main content or the title, and half the text or more, and no
+ * main content stands outside it. A window
  * is never that, however little stands behind it.
  */
 function holdsThePage($: CheerioAPI, el: Element): boolean {
   const { class: className = '', id = '', role } = el.attribs;
   if (el.name === 'dialog' || role === 'dialog' || role === 'alertdialog' || el.attribs['aria-modal'] === 'true' || POPUP_NAME.test(`${className} ${id}`)) return false;
   if ($(el).find('main, [role="main"], h1').length === 0) return false;
+  if ($('main, [role="main"]').toArray().some((main) => main !== el && $(main).closest(el).length === 0)) return false;
   const length = (text: string): number => text.replace(/\s+/g, '').length;
   // Hidden text counts for the page and not for the box
   const box = $(el).clone();

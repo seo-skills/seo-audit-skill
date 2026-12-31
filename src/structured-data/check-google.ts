@@ -10,7 +10,7 @@
  * there is a warning that says just that. An item that only points at a thing
  * described elsewhere is asked for nothing.
  */
-import { GOOGLE_FEATURES, RATED_TYPES, RETIRED, REVIEW_SNIPPET, SITE_NAME, type Condition, type GoogleFeature } from './google-features.js';
+import { GOOGLE_FEATURES, PRODUCTS, RATED_TYPES, RETIRED, REVIEW_SNIPPET, SITE_NAME, type Condition, type GoogleFeature } from './google-features.js';
 import { itemsIn, schemaTypes, type SchemaEntry, type SchemaField, type SchemaIssue, type SchemaItem, type SchemaValue } from './model.js';
 import type { Vocabulary } from './vocabulary.js';
 
@@ -33,6 +33,8 @@ const DOCUMENTED = new Set(['mainEntity', 'itemListElement', 'deliveryTime', 'pr
 const POINTER = new Set(['name', 'url', 'sameAs', 'logo', 'image']);
 
 const NOT_SAID = 'Its documentation does not say whether it reads an item in this place';
+const NOT_FOR_FREE = 'Google shows a merchant listing only for a price above 0';
+const FREE_AMONG_PAID = `${NOT_FOR_FREE}. Its documentation does not say what that means for a free offer beside paid ones`;
 /** Where a business is described; anywhere else, as a publisher or a seller, it is only named and owes no address */
 const DESCRIBES_BUSINESS = new Set(['mainEntity', 'about', 'department', 'subOrganization', 'hasPart', 'itemListElement', 'item']);
 /** Where `schema-required-fields` does not look, and `schema-product` */
@@ -302,6 +304,17 @@ export function checkGoogle(entries: readonly SchemaEntry[], { vocabulary, url: 
     source: 'google', level: standing === 'unsure' ? 'note' : 'warning', code: 'wrong-value', message, feature: feature.name, url: feature.url, ...(scoredBy && { scoredBy }),
   });
 
+  /** What a price of 0 is to the products that have the offer: one of several prices, all there is, or null for an app, which is to say 0 */
+  const freeOffer = (offer: SchemaItem): 'mixed' | 'free' | null => {
+    const isPaid = (one: SchemaItem): boolean => ['price', 'priceSpecification.price'].some((path) => graph.at(one, path).some((value) => isText(value) && Number(value.text) > 0));
+    const products = graph.heldBy(offer).flatMap(({ item, property }) => (property === 'offers' && isOf(item, PRODUCTS) ? [item] : []));
+    // "If the app is available without payment, set offers.price to 0"
+    const sold = products.filter((product) => !graph.same(product).some((one) => isOf(one, ['SoftwareApplication'])));
+    if (sold.length === 0) return null;
+    const others = (product: SchemaItem): SchemaItem[] => graph.values(product, 'offers').flatMap((value) => graph.targets(value)).filter((one) => !graph.same(offer).includes(one));
+    return sold.every((product) => others(product).some(isPaid)) ? 'mixed' : 'free';
+  };
+
   const checkBreadcrumb = (feature: GoogleFeature, item: SchemaItem, standing: Standing): void => {
     const steps = graph.values(item, 'itemListElement').flatMap((value) => graph.targets(value)).filter((step) => isOf(step, ['ListItem']));
     if (steps.length === 1) fieldNamed(item, 'itemListElement')?.issues.push(wrongValue(feature, 'Google needs at least two steps', standing, 'schema-breadcrumb'));
@@ -362,7 +375,8 @@ export function checkGoogle(entries: readonly SchemaEntry[], { vocabulary, url: 
         }
         const price = [item, ...graph.values(item, 'priceSpecification').flatMap((value) => graph.targets(value))].flatMap((one) => fieldNamed(one, 'price') ?? [])[0];
         if (price && price.values.length > 0 && price.values.every((value) => isText(value) && !isEmpty(value) && Number(value.text) === 0)) {
-          price.issues.push(wrongValue(feature, 'Google shows a merchant listing only for a price above 0', standing));
+          const free = freeOffer(item);
+          if (free) price.issues.push(wrongValue(feature, free === 'mixed' ? FREE_AMONG_PAID : NOT_FOR_FREE, free === 'mixed' ? 'unsure' : standing));
         }
       }
     }

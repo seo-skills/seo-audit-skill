@@ -121,6 +121,9 @@ function loadsApplication(context: AuditContext): boolean {
   });
 }
 
+/** Whether an application's root, short of text, was filled by the server all the same: with a main region, a field to search in or a picture */
+export const isFilledRoot = ($: CheerioAPI, root: string): boolean => $(root).find(`main, [role="main"], ${FORM_FIELDS}`).length > 0 || picturesSeen($, root) > 0;
+
 /**
  * Whether something says that a script writes this page: the empty root of an
  * application, or a body that shows nothing beside a request for JavaScript or
@@ -129,9 +132,9 @@ function loadsApplication(context: AuditContext): boolean {
  */
 export function isWrittenByApplication(context: AuditContext): boolean {
   const { emptyRoot, noscriptMessage } = shellSigns(context.$);
-  if (emptyRoot !== null) return true;
+  if (emptyRoot !== null && !isFilledRoot(context.$, emptyRoot)) return true;
   if (noscriptMessage === null && !loadsApplication(context)) return false;
-  return !hasOwnText(context) && picturesSeen(context) === 0 && framedHost(context) === null;
+  return !hasOwnText(context) && picturesSeen(context.$) === 0 && framedHost(context) === null;
 }
 
 const HEADINGS_AND_MAIN = 'h1, h2, h3, h4, h5, h6, main, [role="main"]';
@@ -152,7 +155,7 @@ export function shownInsteadOfText(context: AuditContext): string | null {
   if (context.rendered$ || context.$(HEADINGS_AND_MAIN).length > 0 || context.$(FORM_FIELDS).length > 0 || hasOwnText(context)) return null;
   const host = framedHost(context);
   if (host !== null) return `what it shows is in an iframe from ${host}. Add a heading and a text about it`;
-  const pictures = picturesSeen(context);
+  const pictures = picturesSeen(context.$);
   if (pictures > 0) return `what it shows is ${counted(pictures, 'picture')}. Add a heading, and write what they say as text`;
   return context.$('body a[href]').length > 0 ? null : 'its body has no text, heading, picture or frame in the HTML. Put the content there, or remove the page';
 }

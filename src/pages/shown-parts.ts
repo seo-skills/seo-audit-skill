@@ -54,8 +54,8 @@ function isLoader($: CheerioAPI, el: Element): boolean {
 }
 
 /** How many pictures a visitor sees, without those that turn while the page loads */
-export const picturesSeen = ({ $ }: AuditContext): number =>
-  $('body').find('img, svg, video, canvas, object, embed').toArray().filter((el) => $(el).parent().closest('svg, video, object').length === 0 && !isLoader($, el) && isSeen($, el)).length;
+export const picturesSeen = ($: CheerioAPI, within = 'body'): number =>
+  $(within).find('img, svg, video, canvas, object, embed').toArray().filter((el) => $(el).parent().closest('svg, video, object').length === 0 && !isLoader($, el) && isSeen($, el)).length;
 
 const NOT_PAGE_TEXT = `script, style, noscript, template, title, a[href], ${NOT_DRAWN}`;
 const LOADING_TEXT = /^(?:loading|please wait|just a moment|yükleniyor|lütfen bekleyin|wird geladen|cargando|chargement)(?!\p{L})/iu;

@@ -35,6 +35,14 @@ describe('the empty root of an application', () => {
     expect((await results(`${skip}<div id="app"></div>${SCRIPT}`))[0]).toMatchObject({ status: 'not-measured', reason: 'needs-render' });
   });
 
+  it('is not empty with the search form the server wrote, or a picture', async () => {
+    const search = '<main><form><label>Find a room<input name="q"></label></form></main>';
+    expect(inScript(`${skip}<div id="app">${search}</div>${SCRIPT}`)).toBe(false);
+    expect((await results(`${skip}<div id="app">${search}</div>${SCRIPT}`))[0].status).toBe('fail');
+    expect(inScript(`${skip}<div id="app"><img src="/room.jpg" width="800" height="600"></div>${SCRIPT}`)).toBe(false);
+    expect(inScript(`${skip}<div id="app"><i class="spin"></i><h4>Loading application...</h4></div>${SCRIPT}`)).toBe(true);
+  });
+
   it('says nothing beside a text, without a script, or in the footer', () => {
     expect(inScript(`<p>${'word '.repeat(120)}</p><div id="app"></div>${SCRIPT}`)).toBe(false);
     expect(inScript(`${skip}<div id="app"></div>`)).toBe(false);

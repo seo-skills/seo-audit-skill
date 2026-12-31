@@ -4,7 +4,7 @@ import type { AuditContext } from '../../../types.js';
 import { oncePerDocument } from '../../../pages/page-document.js';
 import { instantRefreshTarget } from '../../../pages/refresh-pages.js';
 import { parseHtml } from '../../../pages/parse-html.js';
-import { isBareShell, shellSigns } from '../../../pages/script-shell.js';
+import { isBareShell, isFilledRoot, shellSigns } from '../../../pages/script-shell.js';
 import { countWords, extractMainContent, inMainContent, writtenText } from './text-extractor.js';
 
 /** A refresh this quick is a redirect: nobody reads the page */
@@ -104,7 +104,7 @@ export const textIsInScript = oncePerDocument(($: CheerioAPI): boolean => {
   if (own >= LITTLE_TEXT) return false;
   if ($(CLIENT_TEMPLATE).length > 0) return true;
   const { emptyRoot, runsScripts } = shellSigns($);
-  if (emptyRoot !== null && runsScripts && inMainContent($, $(emptyRoot).get(0)!)) return true;
+  if (emptyRoot !== null && runsScripts && inMainContent($, $(emptyRoot).get(0)!) && (own === 0 || !isFilledRoot($, emptyRoot))) return true;
   if (wordsInAttributes($) > Math.max(own, 50)) return true;
   if (runsScripts) {
     if (hasEmptyMain($)) return true;

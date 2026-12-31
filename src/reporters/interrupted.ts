@@ -32,6 +32,8 @@ export function checksNotRun({ rulesAsked, skippedRules }: InterruptedCrawl): st
   const subjects = SUBJECTS.filter(([, rules]) => skippedRules.some((id) => rules.test(id))).map(([name]) => name);
   const named = subjects.slice(0, NAMED_SUBJECTS).join(', ');
   const covered = skippedRules.every((id) => SUBJECTS.slice(0, NAMED_SUBJECTS).some(([, rules]) => rules.test(id)));
+  // How many there were then is not known, and today's number is another version's
+  if (rulesAsked === null) return `the checks that need the whole site did not run${named ? ` (${named}${covered ? '' : ' and others'})` : ''}; how many is not recorded`;
   return `${count(skippedRules.length)} of ${count(rulesAsked)} checks did not run${named ? ` (${named}${covered ? '' : ' and others'})` : ''}`;
 }
 

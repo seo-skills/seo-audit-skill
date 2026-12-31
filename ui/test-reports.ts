@@ -39,6 +39,7 @@ export const SHOP_REPORTS: SiteReportsDto = {
   previous: { auditId: '2026-12-24-shop00', domain: 'shop.test', startedAt: '2026-12-24T09:05:00.000Z' },
   notCompared: null,
   notice: null,
+  coverageDiffers: false,
   sections: [
     section(
       'pages',

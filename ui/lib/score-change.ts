@@ -1,6 +1,6 @@
 /** How a score moved since the audit before, and the runs of a trend that one scoring model scored */
 
-import type { AuditSummaryDto, ScoreTrendPointDto } from '../../electron/shared/ipc-types.js';
+import type { AuditSummaryDto, ScoreTrendPointDto, StoredComparison } from '../../electron/shared/ipc-types.js';
 import { scoringModelChanges } from '../../src/storage/audits-db/scoring-model.js';
 import type { ChartChange } from '../components/charts/index.js';
 
@@ -25,6 +25,12 @@ export const COVERAGE_DIFFERS = 'one of the two crawls read less than half as ma
 export function unlikeWhy({ change, scoringModelChanged, coverageDiffers }: Pick<AuditSummaryDto, 'change' | 'scoringModelChanged' | 'coverageDiffers'>): string | null {
   if (change === null) return null;
   return [scoringModelChanged && MODEL_CHANGED, coverageDiffers && COVERAGE_DIFFERS].filter(Boolean).join(', and ') || null;
+}
+
+/** The same of the two audits of a comparison, which can be any two */
+export function pairUnlikeWhy({ scoringModelChanged, comparable, notices }: Pick<StoredComparison, 'scoringModelChanged' | 'comparable' | 'notices'>): string | null {
+  const why = [scoringModelChanged && MODEL_CHANGED, notices.some(({ code }) => code === 'different-coverage') && COVERAGE_DIFFERS].filter(Boolean).join(', and ');
+  return why || (comparable ? null : 'the two audits were not measured the same way');
 }
 
 /** The indexes of a trend a line may join: it breaks where the scoring model changed */

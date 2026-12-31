@@ -1234,6 +1234,9 @@ A section this version does not read yet is left out.
   to its one file. It is `null` when no list has those rows.
 - **`tone`** is `warn` or `fail` only where a check of the audit says so. Ranges
   of words, widths, sizes and times are cut at the limits of the checks.
+- **`coverageDiffers`** is true when one of the two crawls read less than half as
+  many pages as the other. A change is then also one of how much was read, so the
+  dashboard shows it without green or red. It is `null` with no audit before.
 - **`previous`** is the last completed audit of the same kind (crawl or single
   page) before this one, and each number has its value there. A crawl that did
   not finish is compared with none unless `against` names an audit, and

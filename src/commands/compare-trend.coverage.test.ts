@@ -1,4 +1,4 @@
-// `compare --trend` puts no colour on a change between crawls of very different size, and says against how many pages it is
+// `compare` and `compare --trend` put no colour on a change between crawls of very different size, and says against how many pages it is
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import chalk from 'chalk';
 import { mkdtempSync } from 'node:fs';
@@ -28,8 +28,8 @@ afterEach(() => {
   else process.env['SEOMATOR_HOME'] = before.home;
 });
 
-function audited(day: number, score: number, pages: number) {
-  const { auditId } = saveAuditToDatabase(makeAuditResult(SITE, simpleSpec(SITE), score), { run });
+function audited(day: number, score: number, pages: number, status: 'pass' | 'fail' = 'pass') {
+  const { auditId } = saveAuditToDatabase(makeAuditResult(SITE, simpleSpec(SITE, status), score), { run });
   getAuditsDatabase().getDb().prepare('UPDATE audits SET started_at = ?, pages_audited = ? WHERE audit_id = ?').run(`2026-12-0${day}T10:00:00.000Z`, pages, auditId);
 }
 
@@ -40,8 +40,22 @@ it('has a colour between crawls alike in size, and none when either read far les
   audited(4, 83, 1);
   await runCompare('trend.test', { json: false, trend: true, failOnRegression: false });
   const [, grown, alike, shrunk] = lines.filter((line) => line.includes('crawl, '));
-  expect(grown).toContain(chalk.dim('  ▲ +4, against a crawl of 1 page'));
+  expect(grown).toContain(chalk.dim('▲ +4, against a crawl of 1 page'));
   expect(alike).toContain(chalk.green('+2'));
   expect(alike).not.toContain('against a crawl');
-  expect(shrunk).toContain(chalk.dim('  ▼ -3, against a crawl of 41 pages'));
+  expect(shrunk).toContain(chalk.dim('▼ -3, against a crawl of 41 pages'));
+});
+
+it('says the same of the two audits it compares, and keeps the numbers', async () => {
+  audited(1, 80, 40, 'fail');
+  audited(2, 84, 41);
+  const compare = () => runCompare('trend.test', { json: false, trend: false, failOnRegression: false });
+  const overall = () => lines.filter((line) => line.includes('Overall')).at(-1);
+  await compare();
+  expect(overall()).toBe(`  Overall  80 → 84  ${chalk.green('▲')} ${chalk.green('+4')}`);
+  expect(lines.join('\n')).toContain(chalk.green('+100'));
+  audited(3, 87, 1, 'fail');
+  await compare();
+  expect(overall()).toBe(`  Overall  84 → 87  ${chalk.dim('▲ +3, against a crawl of 41 pages')}`);
+  expect(lines.join('\n')).toContain(chalk.dim('-100'));
 });

@@ -105,7 +105,9 @@ describe('the audit compared with', () => {
     expect(listAudits(db).find(({ auditId }) => auditId === now)!.change).toBe(-5);
     expect(listDomains(db)[0]!.scoreDelta).toBe(-5);
     expect(db.getComparison(db.getAudit(now)!.id)!.previousAuditId).toBe(db.getAudit(whole)!.id);
-    expect(getSiteReports(db, now)).toMatchObject({ previous: { auditId: whole }, notice: expect.stringContaining(`Passed over ${cut}`) });
+    expect(getSiteReports(db, now)).toMatchObject({ previous: { auditId: whole }, notice: expect.stringContaining(`Passed over ${cut}`), coverageDiffers: false });
+    expect(getSiteReports(db, now, { against: cut })!.coverageDiffers).toBe(true);
+    expect(getSiteReports(db, now, { against: null })!.coverageDiffers).toBeNull();
   });
 
   it('is never passed over for being larger: a site that fell to one page is held against all it had', () => {

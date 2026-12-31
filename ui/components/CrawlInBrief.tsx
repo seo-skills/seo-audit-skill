@@ -9,7 +9,7 @@ import { Link } from 'react-router-dom';
 import type { SiteReportsDto } from '../../electron/shared/ipc-types.js';
 import { getReads } from '../lib/api-client.js';
 import { useAsync } from '../lib/hooks.js';
-import { changeOf, linkOf } from '../lib/site-reports.js';
+import { changeOf, comparedOf, linkOf, unlikeHint } from '../lib/site-reports.js';
 import { overviewHref } from '../lib/site-view-links.js';
 import { Distribution, PAGES, type ChartPart } from './charts/index.js';
 import './report.css';
@@ -24,7 +24,7 @@ function partsOf(reports: SiteReportsDto, id: string): { total: number; parts: C
     value: bar.value,
     tone: bar.tone,
     to: linkOf(reports.auditId, bar),
-    ...(reports.previous && { change: changeOf(bar.value, bar.previous, bar.tone) }),
+    ...(reports.previous && { change: changeOf(bar.value, bar.previous, bar.tone, 'pages', comparedOf(reports)) }),
   }));
   // A class that never was there says nothing
   return { total: chart.total, parts: parts.filter((part, index) => part.value !== 0 || (chart.bars[index]!.previous ?? 0) > 0) };
@@ -43,7 +43,7 @@ export function CrawlInBrief({ auditId, children }: { auditId: string; /** How t
         </Link>
       </div>
       {(status || found) && (
-        <div className="grid gap-x-12 gap-y-5 min-[1100px]:grid-cols-2">
+        <div className="grid gap-x-12 gap-y-5 min-[1100px]:grid-cols-2" title={read.data ? unlikeHint(comparedOf(read.data)) : undefined}>
           {status && (
             <div className="min-w-0">
               <h3 className="mb-2 text-sm font-semibold">

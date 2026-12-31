@@ -8,7 +8,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { ReportBar, ReportChart as Chart, ReportTone } from '../../../src/storage/audits-db/site-reports-model.js';
-import { UNITS, amount, changeOf, counted, fillsOf, isAddress, isShare, lengthOf, linkOf, shareOf } from '../../lib/site-reports.js';
+import { UNITS, amount, changeOf, counted, fillsOf, isAddress, isShare, lengthOf, linkOf, shareOf, unlikeHint, type Compared } from '../../lib/site-reports.js';
 import { apart, partsOf, sameEverywhere, sameSentence, type Placed } from '../../lib/overview-view.js';
 import { percent } from '../../lib/folder-tree.js';
 import { readableUrl } from '../../lib/url-display.js';
@@ -29,7 +29,7 @@ const SHORT_HINT = 60;
 export interface Reader {
   auditId: string;
   /** There is an audit before to differ from */
-  compared: boolean;
+  compared: Compared;
   /** Reads longer rankings; left out when there are none longer */
   onMore?: () => void;
 }
@@ -42,8 +42,9 @@ export function PlacedChart({ auditId, compared, onMore, placed, wide = false, f
   // Beside its chart a hint is a few words; the table has all of them
   const hint = table ? [charts[0]!.hint, ...hints].filter(Boolean).join(' ') : placed.hint && placed.hint.length <= SHORT_HINT && said.length === 0 ? placed.hint : null;
   const drawable = charts.some((chart) => chart.bars.some(({ value, previous }) => value > 0 || previous));
+  const judged = charts.some((chart) => chart.bars.some(({ tone, previous }) => tone !== 'neutral' && previous !== null));
   return (
-    <section data-chart={id} aria-labelledby={title} className={`min-w-0 ${wide ? 'report-wide' : ''}`}>
+    <section data-chart={id} aria-labelledby={title} title={judged ? unlikeHint(compared) : undefined} className={`min-w-0 ${wide ? 'report-wide' : ''}`}>
       <div className="overview-head">
         <Heading id={title} className={named ? 'text-sm leading-6 font-semibold' : 'sr-only'}>
           {placed.title}
@@ -187,7 +188,7 @@ function Drawing({ auditId, chart, compared, whole, wide, height }: Reader & { c
 }
 
 /** Every number of a chart, for whoever reads tables or wants the ones that are 0 */
-export function ReportTable({ auditId, chart, compared, title }: { auditId: string; chart: Chart; compared: boolean; /** The id of its heading */ title: string }) {
+export function ReportTable({ auditId, chart, compared, title }: { auditId: string; chart: Chart; compared: Compared; /** The id of its heading */ title: string }) {
   return chart.rows?.length ? <StackTable auditId={auditId} chart={chart} compared={compared} title={title} /> : <BarTable auditId={auditId} chart={chart} compared={compared} title={title} />;
 }
 
@@ -208,7 +209,7 @@ function Name({ to, bar, children }: { to: string | null; bar: ReportBar; childr
   );
 }
 
-function BarTable({ auditId, chart, compared, title }: { auditId: string; chart: Chart; compared: boolean; title: string }) {
+function BarTable({ auditId, chart, compared, title }: { auditId: string; chart: Chart; compared: Compared; title: string }) {
   const shares = chart.kind !== 'ranking' && chart.total > 0;
   const changes = compared && chart.bars.some(({ previous }) => previous !== null);
   const addresses = chart.bars.filter(({ label }) => isAddress(label)).map(({ label }) => label);
@@ -244,7 +245,7 @@ function BarTable({ auditId, chart, compared, title }: { auditId: string; chart:
       <tbody>
         {chart.bars.map((bar) => {
           const to = linkOf(auditId, bar);
-          const change = changeOf(bar.value, bar.previous, bar.tone, chart.unit);
+          const change = changeOf(bar.value, bar.previous, bar.tone, chart.unit, compared);
           return (
             <tr key={bar.id} data-bar={bar.id} className={to ? 'row-link' : undefined}>
               <th scope="row">
@@ -281,7 +282,7 @@ const Unknown = () => (
 );
 
 /** The same parts for each value of a second subject: a bar as long as the row's share of the longest, its parts beside it as columns */
-function StackTable({ auditId, chart, compared, title }: { auditId: string; chart: Chart; compared: boolean; title: string }) {
+function StackTable({ auditId, chart, compared, title }: { auditId: string; chart: Chart; compared: Compared; title: string }) {
   const fills = fillsOf(chart.bars);
   const rows = chart.rows!;
   const longest = Math.max(...rows.map(({ total }) => total));
@@ -346,7 +347,7 @@ function StackTable({ auditId, chart, compared, title }: { auditId: string; char
             <td aria-hidden="true" className="report-stack-bar" />
             <td className="num figure">{count(chart.total)}</td>
             {chart.bars.map((bar) => {
-              const change = compared ? changeOf(bar.value, bar.previous, bar.tone) : null;
+              const change = compared ? changeOf(bar.value, bar.previous, bar.tone, 'pages', compared) : null;
               return (
                 <td key={bar.id} className="num figure">
                   <Cell auditId={auditId} bar={bar} of="All" />

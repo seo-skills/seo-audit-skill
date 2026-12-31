@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { saveAuditToDatabase } from '../src/storage/save-audit.js';
 import { makeAuditResult, tempDatabase } from '../src/storage/audits-db/test-fixtures.js';
 import type { AuditRunOptions } from '../src/types.js';
-import { againOptions } from './components/AuditAgain.js';
+import { againNote, againOptions } from './components/AuditAgain.js';
 import { forgetEntries } from './lib/entry-store.js';
 import { DEFAULTS } from './lib/run-options.js';
 import { $, click, close, open, text, until, useApp } from './test-app.js';
@@ -27,6 +27,8 @@ let crawled: string;
 let onePage: string;
 let firstPage: string;
 let stopped: string;
+let small: string;
+let large: string;
 beforeAll(() => {
   audited('shop.test', 1, 70, true);
   firstPage = audited('shop.test', 2, 95, false);
@@ -34,6 +36,15 @@ beforeAll(() => {
   onePage = audited('shop.test', 4, 93, false);
   stopped = audited('shop.test', 5, 0, true, 'interrupted');
   audited('x.test', 1, 88, true);
+  // Held against each other for want of another: 1 page, then 40, and 1 again
+  const sized = (day: number, score: number, pages: number) => {
+    const auditId = audited('example.com', day, score, true);
+    db.getDb().prepare('UPDATE audits SET pages_audited = ? WHERE audit_id = ?').run(pages, auditId);
+    return auditId;
+  };
+  sized(1, 90, 1);
+  large = sized(2, 95, 40);
+  small = sized(3, 97, 1);
 });
 beforeEach(() => {
   localStorage.clear();
@@ -54,6 +65,23 @@ describe('the history', () => {
     expect(row(crawled)!.textContent).not.toContain('One page');
   });
 
+  it('has no colour for a change between crawls of very different size, whichever read less, and says why', async () => {
+    await open('/');
+    await until(() => row(small));
+    const why = /one of the two crawls read less than half as many pages as the other/;
+    for (const [auditId, moved] of [[large, '▲5'], [small, '▲2']] as const) {
+      expect(cell(auditId, 'change').textContent).toContain(moved);
+      expect(cell(auditId, 'change').textContent).toMatch(why);
+      expect(cell(auditId, 'change').innerHTML).not.toMatch(/color-(pass|fail)/);
+    }
+    expect(cell(crawled, 'change').innerHTML).toContain('--color-pass');
+    expect(cell(crawled, 'change').textContent).not.toMatch(why);
+    await open('/?view=sites');
+    const site = await until(() => [...document.querySelectorAll('.tbl-sites tbody tr')].find((one) => one.textContent!.includes('example.com')));
+    expect(site.querySelector('[data-cell="change"]')!.textContent).toMatch(why);
+    expect(site.querySelector('[data-cell="change"]')!.innerHTML).not.toMatch(/color-(pass|fail)/);
+  });
+
   it('has a dash with words for what is not known, and 0 for what is none', async () => {
     await open('/');
     await until(() => row(stopped));
@@ -65,10 +93,10 @@ describe('the history', () => {
 
   it('counts the audits and the sites it lists, by an address of its own', async () => {
     await open('/');
-    await click(await until(() => [...document.querySelectorAll<HTMLElement>('#screen button, #screen a')].find((one) => one.textContent === 'Sites 2')));
+    await click(await until(() => [...document.querySelectorAll<HTMLElement>('#screen button, #screen a')].find((one) => one.textContent === 'Sites 3')));
     await until(() => $('.tbl-sites tbody tr'));
     expect(window.location.search).toBe('?view=sites');
-    expect(document.querySelectorAll('.tbl-sites tbody tr')).toHaveLength(2);
+    expect(document.querySelectorAll('.tbl-sites tbody tr')).toHaveLength(3);
     // The stopped one is in the site's list too, so it counts
     const shop = [...document.querySelectorAll('.tbl-sites tbody tr')].find((one) => one.textContent!.includes('shop.test'))!;
     const audits = shop.querySelector('[data-cell="audits"]')!;
@@ -85,6 +113,34 @@ describe('audit again', () => {
   it('starts with the settings of the last run, wherever they are stored', () => {
     const options = againOptions(detail(settings({ maxPages: 42, categories: ['core'], concurrency: 7 })));
     expect(options).toMatchObject({ crawl: true, maxPages: 42, categories: ['core'], concurrency: 7 });
+  });
+
+  it('starts with the crawl-delay, the time limit and the link checks of the last run', () => {
+    const last = settings({ ignoreCrawlDelay: false, maxDuration: 1800, refresh: true });
+    expect(againOptions(detail(last))).toMatchObject({ ignoreCrawlDelay: false, maxDuration: 1800, refresh: true });
+    expect(againNote(detail(last))).toBeNull();
+    expect(againOptions(detail(settings({ ignoreCrawlDelay: false, maxDuration: null, refresh: false }))).maxDuration).toBe(0);
+    expect(againNote(detail(settings({ ignoreCrawlDelay: false, maxDuration: null, refresh: false })))).toContain('no time limit');
+  });
+
+  it('says what an older run did not record', () => {
+    expect(againNote(detail(settings({})))).toBe('Crawl-delay, time limit and checking links again were not recorded: these start at the defaults');
+    expect(againNote(detail(settings({ crawl: false })))).toBe('Checking links again was not recorded: starts at the default');
+    expect(againNote(detail(undefined))).toContain('settings were not recorded');
+  });
+
+  it('leads to the form, with the choice in sight, after a run that ignored the crawl-delay', async () => {
+    const last = settings({ ignoreCrawlDelay: true, maxDuration: 600, refresh: false });
+    const { auditId } = saveAuditToDatabase(makeAuditResult('https://delay.test/', { core: { 'core-title-length': [{ pageUrl: 'https://delay.test/', status: 'pass' }] } }), { db, run: last });
+    await open('/run');
+    const again = await until(() => [...document.querySelectorAll<HTMLButtonElement>('.again-row')].find((one) => one.title && one.textContent!.includes('delay.test')));
+    expect(again.textContent).toContain('opens the form');
+    await click(again);
+    await until(() => window.location.search.includes('ignoreCrawlDelay=1'));
+    const box = await until(() => [...document.querySelectorAll('label')].find((one) => one.textContent!.includes("Ignore the site's crawl-delay"))?.querySelector('input'));
+    expect(box.checked).toBe(true);
+    expect(box.closest('[hidden], details:not([open])')).toBeNull();
+    expect(window.location.search).toContain(`again=${auditId}`);
   });
 
   it('starts with the defaults without a record, one page as one page', () => {

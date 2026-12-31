@@ -3,7 +3,7 @@ import { SHARES } from '../share-links.js';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, notMeasured } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
-import { isArticlePage, isDocumentationUrl, isHomepageUrl } from '../content/page-kind.js';
+import { isArticlePage, isDocumentationUrl, isHelpUrl, isHomepageUrl } from '../content/page-kind.js';
 import { extractJsonLdScripts, extractTypedItems } from '../schema/utils.js';
 import { inMainContent, isLinkIndex } from '../content/utils/text-extractor.js';
 import { counted } from '../count.js';
@@ -265,6 +265,9 @@ export const citationsRule = defineRule({
       );
     }
     if (externalLinkCount > 0 && isArticlePage($, pageUrl) && !isHomepageUrl(pageUrl) && !isLinkIndex($)) {
+      if (isHelpUrl(pageUrl)) {
+        return notMeasured('eeat-citations', 'A page of a help center explains the product itself, so it needs no outside source', { citationCount: 0, externalLinkCount, hasCitationMarkup, hasReferencesSection }, 'not-applicable');
+      }
       return {
         ruleId: 'eeat-citations',
         status: 'warn',

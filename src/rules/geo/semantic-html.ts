@@ -4,7 +4,9 @@ import { counted } from '../count.js';
 import { isBotProtection } from '../../pages/bot-protection.js';
 import { isVisitorUrl } from '../visitor-url.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
-import { forwardsTo } from '../content/utils/unread-page.js';
+import { awaitsScript, forwardsTo } from '../content/utils/unread-page.js';
+import { readsAsArticle } from '../content/page-kind.js';
+import { staysOutOfSearch } from '../../pages/indexability.js';
 
 /**
  * Semantic HTML5 elements that help AI systems understand content structure.
@@ -77,9 +79,9 @@ export const semanticHtmlRule = defineRule({
 
     // Determine which recommended elements are missing
     for (const element of RECOMMENDED_ELEMENTS) {
-      if (!found.includes(element)) {
-        missing.push(element);
-      }
+      // A landing page or a list has no article to mark up
+      if (found.includes(element) || (element === 'article' && !readsAsArticle($, finalUrlOf(context)))) continue;
+      missing.push(element);
     }
 
     const distinctCount = found.length;
@@ -104,6 +106,14 @@ export const semanticHtmlRule = defineRule({
       return notMeasured('geo-semantic-html', "Not judged: a visitor's own page, such as a sign-in or a basket, holds nothing for an AI system to read", details, 'not-applicable');
     }
 
+    if (awaitsScript(context)) {
+      return notMeasured('geo-semantic-html', "Not judged: a script writes this page's content; audit it with rendering to read its structure", details, 'needs-render');
+    }
+
+    if (staysOutOfSearch(context)) {
+      return notMeasured('geo-semantic-html', 'Not judged: the page is noindex, so AI answers built on search do not show it', details, 'not-applicable');
+    }
+
     if (distinctCount >= 3) {
       return warn(
         'geo-semantic-html',
@@ -118,7 +128,7 @@ export const semanticHtmlRule = defineRule({
       {
         ...details,
         recommendation:
-          'Add semantic elements like <main>, <article>, <header>, <footer>, and <nav> to help AI understand your content structure',
+          `Add semantic elements like <main>, ${missing.includes('article') ? '<article>, ' : ''}<header>, <footer>, and <nav> to help AI understand your content structure`,
       }
     );
   },

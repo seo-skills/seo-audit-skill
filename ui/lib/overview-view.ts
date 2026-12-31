@@ -8,7 +8,7 @@
 import { shareText, type ChartPart } from '../components/charts/model.js';
 import type { ReportBar, ReportChart, ReportFigure, ReportSection, ReportSectionId, ReportTarget, ReportUnit } from '../../src/storage/audits-db/site-reports-model.js';
 import { readableUrl } from '../../src/shared/readable-url.js';
-import { UNITS, amount, changeOf, counted, isAddress, linkOf } from './site-reports.js';
+import { UNITS, amount, changeOf, counted, isAddress, linkOf, type Compared } from './site-reports.js';
 
 /** Open at first, in this order: at most three. Some are made here, from the engine's numbers (`MADE`). */
 export const LEAD: Partial<Record<ReportSectionId, readonly string[]>> = {
@@ -291,7 +291,7 @@ export function answerOf(row: Row): string {
 }
 
 /** What the drawing parts take, from the engine's bars */
-export function partsOf(auditId: string, chart: Pick<ReportChart, 'unit' | 'bars'>, compared: boolean): Array<ChartPart & { value: number }> {
+export function partsOf(auditId: string, chart: Pick<ReportChart, 'unit' | 'bars'>, compared: Compared): Array<ChartPart & { value: number }> {
   const changes = compared && chart.bars.some(({ previous }) => previous !== null);
   return chart.bars.map((bar) => ({
     id: bar.id,
@@ -299,7 +299,7 @@ export function partsOf(auditId: string, chart: Pick<ReportChart, 'unit' | 'bars
     value: bar.value,
     tone: bar.tone,
     to: linkOf(auditId, bar),
-    ...(changes && { change: changeOf(bar.value, bar.previous, bar.tone, chart.unit) }),
+    ...(changes && { change: changeOf(bar.value, bar.previous, bar.tone, chart.unit, compared) }),
     ...(bar.total !== undefined && { total: bar.total }),
   }));
 }

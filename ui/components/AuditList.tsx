@@ -5,7 +5,7 @@
 import { Link } from 'react-router-dom';
 import type { AuditSummaryDto } from '../../electron/shared/ipc-types.js';
 import { formatDate, getScoreColor } from '../lib/format.js';
-import { MODEL_CHANGED, scoreChange } from '../lib/score-change.js';
+import { scoreChange, unlikeWhy } from '../lib/score-change.js';
 import { ChangeMark } from './charts/index.js';
 import { nothingAudited } from './NothingAudited.js';
 import { Status, StatusShape } from './Status.js';
@@ -39,7 +39,8 @@ export function AuditList({ audits, loading, linkTo }: AuditListProps) {
     );
   }
 
-  const modelChanged = audits.some((audit) => audit.scoringModelChanged && audit.change !== null);
+  const moved = audits.filter(({ change }) => change !== null);
+  const grey = [moved.some((audit) => audit.scoringModelChanged) && 'across a new scoring model', moved.some((audit) => audit.coverageDiffers) && 'between crawls that read very different numbers of pages'].filter(Boolean);
   return (
     // A ledger (DESIGN.md): ink counts, and colour on the score only when it is
     // under 80 and on a change that says better or worse. On a phone each row
@@ -104,7 +105,7 @@ export function AuditList({ audits, loading, linkTo }: AuditListProps) {
                     {score === null ? <Unknown words="no score" /> : Math.round(score)}
                   </td>
                   <td data-cell="change" className="num figure">
-                    <ScoreMoved change={audit.change ?? null} modelChanged={audit.scoringModelChanged === true} />
+                    <ScoreMoved change={audit.change ?? null} unlike={unlikeWhy(audit)} />
                   </td>
                   <td data-cell="pages" data-unit={audit.pagesAudited === 1 && !progress ? 'page' : 'pages'} className="num figure">
                     {progress?.unit === 'pages' ? progress.short : audit.pagesAudited.toLocaleString('en-US')}
@@ -119,7 +120,7 @@ export function AuditList({ audits, loading, linkTo }: AuditListProps) {
       </div>
       <p className="mt-2 text-[13px] text-[var(--color-text-secondary)]">
         A change is from the crawl before it, the one Compare takes. One-page audits are compared with one-page audits.
-        {modelChanged && ' A grey change is across a new scoring model, so it is not the site\'s alone.'}
+        {grey.length > 0 && ` A grey ▲ or ▼ is ${grey.join(' or ')}, so it is not the site's alone.`}
       </p>
     </>
   );
@@ -134,10 +135,11 @@ export const Unknown = ({ words }: { words: string }) => (
 );
 
 /** A change of score; one that is not the site's alone stands in grey and says why */
-export function ScoreMoved({ change, modelChanged, why = MODEL_CHANGED }: { change: number | null; modelChanged: boolean; why?: string }) {
+export function ScoreMoved({ change, unlike }: { change: number | null; unlike: string | null }) {
+  const why = change === null ? null : unlike;
   return (
-    <span title={modelChanged && change !== null ? `${why.charAt(0).toUpperCase()}${why.slice(1)}` : undefined}>
-      <ChangeMark change={scoreChange(change, modelChanged ? why : null)} />
+    <span title={why ? `${why.charAt(0).toUpperCase()}${why.slice(1)}` : undefined}>
+      <ChangeMark change={scoreChange(change, why)} />
     </span>
   );
 }

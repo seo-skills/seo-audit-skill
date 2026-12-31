@@ -12,7 +12,7 @@ import { getReads } from '../lib/api-client.js';
 import { useAsync, type AsyncState } from '../lib/hooks.js';
 import { rerunHref } from '../lib/audit-state.js';
 import { formatDate, getScoreColor } from '../lib/format.js';
-import { MODEL_CHANGED } from '../lib/score-change.js';
+import { MODEL_CHANGED, pairUnlikeWhy } from '../lib/score-change.js';
 import { ownIssues } from '../../src/storage/audits-db/crawl-diff-model.js';
 import { nothingAudited } from '../components/NothingAudited.js';
 import { PageError, readFailure } from '../components/PageError.js';
@@ -153,7 +153,7 @@ function Comparison({ comparison }: { comparison: StoredComparison }) {
             {/* Across a change of scoring model, or between two kinds of audit, the change is not the
                 site's, so it loses the colour that reads as better or worse */}
             {empty.length === 0 && scoreDelta !== null && (
-              <span className="compare-delta"><Delta value={scoreDelta} muted={scoreMuted} /></span>
+              <span className="compare-delta"><Delta value={scoreDelta} muted={scoreMuted} why={scoreMuted ? (why ?? pairUnlikeWhy(comparison)) : null} /></span>
             )}
           </div>
           {changes.data && <ChangeCounts changes={changes.data} muted={why !== null} />}
@@ -402,12 +402,13 @@ const Score = ({ audit, earlier = false }: { audit: AuditSummaryDto; /** The one
   );
 
 /** A score change; `muted` drops the better/worse colour when the change is not the site's alone */
-export function Delta({ value, muted = false }: { value: number; muted?: boolean }) {
+export function Delta({ value, muted = false, why = null }: { value: number; muted?: boolean; /** Why it is muted */ why?: string | null }) {
   if (value === 0) return <span style={{ color: 'var(--color-text-muted)' }}>no change</span>;
   const up = value > 0;
   return (
-    <span style={{ color: muted ? 'var(--color-text-muted)' : up ? 'var(--color-pass)' : 'var(--color-fail)' }}>
+    <span style={{ color: muted ? 'var(--color-text-muted)' : up ? 'var(--color-pass)' : 'var(--color-fail)' }} title={why ? `${why.charAt(0).toUpperCase()}${why.slice(1)}` : undefined}>
       {up ? '▲' : '▼'} {Math.abs(value)}
+      {why && <span className="sr-only">, but {why}</span>}
     </span>
   );
 }

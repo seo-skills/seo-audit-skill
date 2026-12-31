@@ -104,7 +104,7 @@ export function pageEligibility(site: SiteContext, url: string, options: Eligibi
   if (outcome === 'error') return { eligible: false, reason: `the page returned HTTP ${info.statusCode}` };
 
   const page = redirectsTo(site, key);
-  if (page !== undefined) return { eligible: false, reason: `redirects to ${page}` };
+  if (page !== undefined) return { eligible: false, reason: `redirects to ${addressOf(site, page)}` };
 
   if (!options.includeNonIndexable) {
     if (info.noindex) return { eligible: false, reason: 'noindex' };
@@ -368,7 +368,7 @@ export function eligibilityFrom(options: RuleOptionValues): EligibilityOptions {
   };
 }
 
-/** A capped list of URLs for a finding's details, with the total */
-export function listedUrls(urls: string[]): { urls: string[]; total: number } {
-  return { urls: urls.slice(0, MAX_LISTED_URLS), total: urls.length };
+/** A capped list of pages for a finding's details, from their keys: each at the address the crawl asked for, with the total */
+export function listedUrls(site: SiteContext, keys: readonly string[]): { urls: string[]; total: number } {
+  return { urls: keys.slice(0, MAX_LISTED_URLS).map((key) => addressOf(site, key)), total: keys.length };
 }

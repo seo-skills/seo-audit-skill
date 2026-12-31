@@ -6,7 +6,7 @@
  * 0. A metric, not a rule: it changes no score and no ranking.
  */
 import type { LinkScoreSummary, SiteContext } from '../types.js';
-import { pageEligibility } from './groups.js';
+import { addressOf, pageEligibility } from './groups.js';
 
 const DAMPING = 0.85;
 const TOLERANCE = 1e-6;
@@ -125,9 +125,10 @@ export function linkScoreSummary(site: SiteContext, scores: Map<string, number>,
   const best = ranked[0]?.score ?? 0;
   const shown = new Set(top.map((page) => page.url));
   const weak = ranked.filter(({ url, score }) => score < best && !shown.has(url) && pageEligibility(site, url).eligible);
+  const listed = (pages: typeof ranked) => pages.map(({ url, score }) => ({ url: addressOf(site, url), score }));
   return {
     pages: ranked.length,
-    top,
-    lowestIndexable: weak.slice(-size).reverse(),
+    top: listed(top),
+    lowestIndexable: listed(weak.slice(-size).reverse()),
   };
 }

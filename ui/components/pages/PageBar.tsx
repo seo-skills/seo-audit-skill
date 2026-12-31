@@ -3,6 +3,7 @@
 import { getReads } from '../../lib/api-client.js';
 import { useAsync } from '../../lib/hooks.js';
 import { PAGE_BARS, filteredBy, pageBarOf, pageBarParts, type PageBar as Bar } from '../../lib/page-bars.js';
+import { comparedOf, unlikeHint } from '../../lib/site-reports.js';
 import type { useAddress } from '../../lib/useAddress.js';
 import { PAGES } from '../charts/index.js';
 import { ListBar } from '../site-views/ListBar.js';
@@ -18,6 +19,7 @@ export function PageBar({ auditId, address: [params, setParams], ready }: { audi
       label={LABELS[bar]}
       unit={PAGES}
       parts={parts}
+      hint={read.data && parts?.some(({ change }) => change) ? unlikeHint(comparedOf(read.data)) : undefined}
       by={{
         label: 'Draw the bar by',
         value: bar,

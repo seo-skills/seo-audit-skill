@@ -1,5 +1,5 @@
 import type { AuditContext, DiscoverySource, RuleResult, SiteContext } from '../../types.js';
-import { canonicalElsewhere, noPageHere, oncePerCrawl } from '../../site/groups.js';
+import { addressOf, canonicalElsewhere, noPageHere, oncePerCrawl } from '../../site/groups.js';
 import { landingKey, linkingPageCount, linksInFrom } from '../../site/redirect-aliases.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { linkingPages, linksToForms } from '../links/inbound.js';
@@ -64,7 +64,8 @@ function isolated(context: AuditContext, message: string, details: Record<string
 }
 
 /** A page that only isolated pages link to */
-function isolatedLinkersOnly(context: AuditContext, linkers: string[], sources: ReadonlySet<DiscoverySource>): RuleResult {
+function isolatedLinkersOnly(context: AuditContext, site: SiteContext, keys: string[], sources: ReadonlySet<DiscoverySource>): RuleResult {
+  const linkers = keys.map((key) => addressOf(site, key));
   return isolated(
     context,
     `URL is only linked from other isolated URLs: ${linkers.slice(0, 3).join(', ')}`,
@@ -141,7 +142,7 @@ function throughOtherAddress(context: AuditContext, site: SiteContext, url: stri
   const reached = reachedByOtherAddress(site, url, sources);
   if (reached) return reached;
   const linkers = [...new Set([...linkingPages(site, url).keys(), ...linksToForms(site, url).from])];
-  return linkers.length > 0 ? isolatedLinkersOnly(context, linkers, sources) : undefined;
+  return linkers.length > 0 ? isolatedLinkersOnly(context, site, linkers, sources) : undefined;
 }
 
 export const crawlIsolatedUrlRule = defineRule({
@@ -236,11 +237,11 @@ export const crawlIsolatedUrlRule = defineRule({
       ) {
         return isolated(
           context,
-          `The only links to this URL come from ${named.length === 1 ? 'a noindex,follow page' : 'noindex,follow pages'}: ${named.slice(0, 3).join(', ')}`,
+          `The only links to this URL come from ${named.length === 1 ? 'a noindex,follow page' : 'noindex,follow pages'}: ${named.slice(0, 3).map((key) => addressOf(site, key)).join(', ')}`,
           {
             isolationKind: 'noindex-follow-only',
             discoverySources: [...sources],
-            inboundLinkers: named,
+            inboundLinkers: named.map((key) => addressOf(site, key)),
             impact:
               'Once the noindex linking pages drop out of the index, search engines lose the only links to this URL.',
             recommendation:
@@ -258,7 +259,7 @@ export const crawlIsolatedUrlRule = defineRule({
       }
     }
     if (allLinkersIsolated) {
-      return reachedByOtherAddress(site, url, sources) ?? isolatedLinkersOnly(context, named, sources);
+      return reachedByOtherAddress(site, url, sources) ?? isolatedLinkersOnly(context, site, named, sources);
     }
 
     return pass('crawl-isolated-url', 'URL is reachable through internal links', {

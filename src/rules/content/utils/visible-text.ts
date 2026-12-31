@@ -1,7 +1,7 @@
 import type { CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
 import { oncePerDocument } from '../../../pages/page-document.js';
-import { UNDRAWN } from './text-extractor.js';
+import { BLOCK, UNDRAWN } from './text-extractor.js';
 
 /** Elements whose text is not page copy a visitor reads. */
 const SKIP = new Set(['script', 'style', 'noscript', 'textarea', 'svg', 'template', 'pre', 'code']);
@@ -56,8 +56,16 @@ const NOT_RENDERED = new Set(['script', 'style', 'noscript']);
  * @param $ - Parsed page
  * @returns The rendered text of <body>
  */
-export const bodyText = oncePerDocument(($: CheerioAPI): string => {
-  const parts: string[] = [];
+export const bodyText = oncePerDocument(($: CheerioAPI): string => bodyBlocks($).join('').replace(/\s+/g, ' ').trim());
+
+/** The same text as it is written, cut where a block element (a paragraph, a list item, a line break) starts or ends */
+export const bodyBlocks = oncePerDocument(($: CheerioAPI): readonly string[] => {
+  const blocks: string[] = [];
+  let parts: string[] = [];
+  const cut = (): void => {
+    if (parts.length > 0) blocks.push(parts.join(''));
+    parts = [];
+  };
 
   const walk = (node: AnyNode): void => {
     if (node.type === 'text') {
@@ -70,10 +78,14 @@ export const bodyText = oncePerDocument(($: CheerioAPI): string => {
       if (tag === 'template' && node.attribs['shadowrootmode'] === undefined) return;
     }
     if ('children' in node) {
+      const block = 'name' in node && BLOCK.has(node.name);
+      if (block) cut();
       for (const child of node.children) walk(child);
+      if (block) cut();
     }
   };
 
   for (const body of $('body').get()) walk(body);
-  return parts.join('').replace(/\s+/g, ' ').trim();
+  cut();
+  return blocks;
 });

@@ -41,7 +41,7 @@ export const SPARKLINE_POINTS = 10;
 export const TREND_POINTS = 7;
 
 function toMeta(db: AuditsDatabase, audit: HydratedAudit): AuditMetaDto {
-  const { crawl, change, scoringModelChanged } = auditStandings(db.getDb(), audit.domain).get(audit.id)!;
+  const { crawl, change, scoringModelChanged, coverageDiffers } = auditStandings(db.getDb(), audit.domain).get(audit.id)!;
   return {
     id: audit.id,
     auditId: audit.auditId,
@@ -61,6 +61,7 @@ function toMeta(db: AuditsDatabase, audit: HydratedAudit): AuditMetaDto {
     crawl,
     change,
     scoringModelChanged,
+    coverageDiffers,
     totalRules: audit.totalRules,
     run: audit.run,
   };

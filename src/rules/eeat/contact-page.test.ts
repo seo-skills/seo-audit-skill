@@ -58,3 +58,17 @@ it('does not ask the contact page to link itself', async () => {
   expect(empty.status).toBe('warn');
   expect(empty.message).toContain('shows no contact method');
 });
+
+describe('an address written so that robots do not read it', () => {
+  it('is an e-mail address', async () => {
+    for (const text of ['mail [at] shop.test', 'jane (at) example (dot) com', 'jane.doe{at}mail.example.com', 'jane[at]example[dot]co[dot]uk']) {
+      expect((await run(`<p>${text}</p>`)).message, text).toContain('email (visible)');
+    }
+  });
+
+  it('is not a word between two others, nor code', async () => {
+    for (const text of ['We meet at example.com', 'the list[at] of it', 'Call <code>list[at] example.com</code>', 'mail [at] shop. Then wait']) {
+      expect((await run(`<p>${text}</p>`)).message, text).toContain('shows no contact method');
+    }
+  });
+});

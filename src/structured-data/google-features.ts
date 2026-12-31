@@ -67,7 +67,7 @@ const POSTS = ['DiscussionForumPosting', 'SocialMediaPosting'];
 const SAID_OF_A_POST = ['author.url', 'comment', 'commentCount', 'creativeWorkStatus', 'dateModified', 'digitalSourceType', 'image', 'interactionStatistic', 'sharedContent', 'url', 'video'];
 const SAID_OF_AN_ANSWER = ['author', 'author.url', 'comment', 'commentCount', 'dateModified', 'datePublished', 'digitalSourceType', 'image', 'video'];
 const RATING = ['aggregateRating', 'review'];
-const PRODUCTS = ['Product', 'ProductGroup'];
+export const PRODUCTS = ['Product', 'ProductGroup'];
 
 export const GOOGLE_FEATURES: readonly GoogleFeature[] = [
   {

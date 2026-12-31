@@ -3,7 +3,7 @@
 import type { ReportBar, ReportChart, SiteReports } from '../../src/storage/audits-db/site-reports-model.js';
 import type { ChartPart, ChartTone } from '../components/charts/index.js';
 import { withoutPanel } from './panel-address.js';
-import { changeOf } from './site-reports.js';
+import { changeOf, comparedOf, type Compared } from './site-reports.js';
 
 export const PAGE_BARS = { status: 'Status', search: 'Search results', depth: 'Depth' } as const;
 export type PageBar = keyof typeof PAGE_BARS;
@@ -23,13 +23,13 @@ export function filteredBy(params: URLSearchParams, filters: readonly string[]):
 
 type Href = (filters: readonly string[]) => string;
 
-const partOf = ({ id, label, value, previous, tone, target }: ReportBar, compared: boolean, href: Href): ChartPart => ({
+const partOf = ({ id, label, value, previous, tone, target }: ReportBar, compared: Compared, href: Href): ChartPart => ({
   id,
   label,
   value,
   tone,
   to: value > 0 && target?.view === 'pages' ? href(target.filters) : null,
-  ...(compared && { change: changeOf(value, previous, tone) }),
+  ...(compared && { change: changeOf(value, previous, tone, 'pages', compared) }),
 });
 
 /** What is empty now and was before says nothing: a bar of what there is */
@@ -45,9 +45,9 @@ const DEPTHS: ReadonlyArray<{ id: string; label: string; filters: string[]; has:
 ];
 
 /** Undefined when the audit does not hold it */
-export function pageBarParts(reports: Pick<SiteReports, 'sections' | 'previous'>, bar: PageBar, href: Href): ChartPart[] | undefined {
+export function pageBarParts(reports: Pick<SiteReports, 'sections' | 'previous'> & { coverageDiffers?: boolean | null }, bar: PageBar, href: Href): ChartPart[] | undefined {
   const charts = new Map<string, ReportChart>(reports.sections.flatMap(({ charts: all }) => all.map((chart) => [chart.id, chart])));
-  const compared = reports.previous !== null;
+  const compared = comparedOf(reports);
   if (bar === 'status') return charts.get('status-by-depth')?.bars.filter(there).map((one) => partOf(one, compared, href));
   if (bar === 'depth') {
     const rows = charts.get('status-by-depth')?.rows;

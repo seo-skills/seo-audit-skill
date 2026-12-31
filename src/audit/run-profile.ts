@@ -36,6 +36,7 @@ export function buildRunProfile(
     ...(options.staging && { staging: true }),
     ...(ruleOptions && { ruleOptions }),
     timeout: options.timeout,
+    refresh: options.externalLinks.refresh === true,
     // A crawl's only: a single page never checks sitemap URLs
     ...(crawl && {
       checkSitemapUrls: options.checkSitemapUrls,
@@ -48,6 +49,9 @@ export function buildRunProfile(
         ...(options.maxPagesPerHost > 0 && { maxPagesPerHost: options.maxPagesPerHost }),
       }),
       ...(options.phoneLayout && options.measureCwv && { phoneLayout: true }),
+      // Said either way: absent is an audit from before they were recorded
+      ignoreCrawlDelay: !options.respectCrawlDelay,
+      maxDuration: options.maxDurationMs === undefined ? null : options.maxDurationMs / 1000,
     }),
   };
 }

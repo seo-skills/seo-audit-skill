@@ -110,9 +110,9 @@ export function close(): void {
 }
 
 /** Opens the app anew at an address, as a reload does */
-export async function open(address: string): Promise<void> {
+export async function open(address: string, /** What the screen before hands over */ state?: unknown): Promise<void> {
   close();
-  window.history.pushState(null, '', address);
+  window.history.pushState(state === undefined ? null : { usr: state }, '', address);
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
   await act(async () => root!.render(createElement(App)));

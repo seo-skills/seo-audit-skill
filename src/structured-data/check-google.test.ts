@@ -215,6 +215,24 @@ describe('what each result asks', () => {
   it('holds a price of 0 against a merchant listing', async () => {
     expect(await google({ ...PRODUCT, offers: { ...OFFER, price: '0.00' } })).toMatchObject([{ level: 'warning', message: 'Google shows a merchant listing only for a price above 0' }]);
   });
+  it('lets an app that is a product too cost 0', async () => {
+    const offers = { ...OFFER, price: 0 };
+    for (const type of [['SoftwareApplication', 'Product'], ['Product', 'MobileApplication'], ['Product', 'VideoGame', 'WebApplication']]) {
+      expect(await google({ ...PRODUCT, '@type': type, offers })).toEqual([]);
+    }
+    expect(await google([{ ...PRODUCT, '@id': '#p', offers }, { '@type': 'SoftwareApplication', '@id': '#p' }])).toEqual([]);
+    // Only the app is excused, not a product beside it
+    expect(await google([{ ...PRODUCT, offers }, { '@type': 'SoftwareApplication', name: 'App', offers }])).toMatchObject([{ level: 'warning' }]);
+  });
+  it('only notes a free plan among paid ones', async () => {
+    const free = { ...OFFER, price: '0' };
+    const mixed = [{ level: 'note', message: expect.stringContaining('does not say') }];
+    expect(await google({ ...PRODUCT, offers: [free, OFFER] })).toMatchObject(mixed);
+    expect(await google({ ...PRODUCT, offers: [free, { '@type': 'Offer', priceSpecification: { '@type': 'PriceSpecification', price: 39, priceCurrency: 'EUR' } }] })).toMatchObject(mixed);
+    expect(await google({ ...PRODUCT, offers: [free, { ...OFFER, price: '0.00' }] })).toMatchObject([{ level: 'warning' }, { level: 'warning' }]);
+    // The paid offer has to be the product's own
+    expect(await google([{ ...PRODUCT, offers: free }, { ...PRODUCT, offers: OFFER }])).toMatchObject([{ level: 'warning' }]);
+  });
   it('wants no image of a product that others sell', async () => {
     expect(await missing({ '@type': 'Product', name: 'Mug', offers: { '@type': 'AggregateOffer', lowPrice: 1, priceCurrency: 'EUR' } })).toEqual([]);
   });

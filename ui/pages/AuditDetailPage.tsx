@@ -32,6 +32,7 @@ import { ConfirmDelete } from '../components/ConfirmDelete.js';
 import { NothingAudited, nothingAudited } from '../components/NothingAudited.js';
 import { RunningAudit } from '../components/RunningAudit.js';
 import { formatDate } from '../lib/format.js';
+import { pairUnlikeWhy } from '../lib/score-change.js';
 import { SiteSection, hasSiteSection, siteAnswer } from '../components/SiteSection.js';
 import { CustomChecksSection } from '../components/CustomChecksSection.js';
 import { ScoringModelNews } from '../components/ScoringModelNews.js';
@@ -371,11 +372,11 @@ function Report() {
   const endedAbove = audit.status !== 'completed' || (!crawl && completion !== 'Completed.');
   // A run that just finished gets one reaction: delighted when the score went
   // up, alert when it found failures. Decided once the comparison has loaded.
-  // Across a new scoring model a higher score may be the model's doing, so it
-  // does not delight.
+  // Where the two are not alike, as across a new scoring model, a higher score
+  // need not be the site's doing, so it does not delight.
   const greet = !fromRun || comparison.loading
     ? undefined
-    : (comparison.data?.scoreDelta ?? 0) > 0 && !comparison.data?.scoringModelChanged
+    : comparison.data && (comparison.data.scoreDelta ?? 0) > 0 && pairUnlikeWhy(comparison.data) === null
       ? 'delighted'
       : fixes.some((fix) => fix.status === 'fail')
         ? 'alert'

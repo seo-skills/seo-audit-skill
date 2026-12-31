@@ -49,6 +49,8 @@ const CONTACT_PATTERNS = {
 const CONTACT_METHODS = {
   email: {
     pattern: /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/,
+    // Written for people and not for robots: "mail [at] example.com", "jane (at) example (dot) com"
+    obfuscated: /(?<![a-z0-9._%+-])[a-z0-9._%+-]+\s*(?:\[at\]|\(at\)|\{at\})\s*[a-z0-9-]+(?:(?:\.|\s*(?:\[dot\]|\(dot\))\s*)[a-z0-9-]+)*(?:\.|\s*(?:\[dot\]|\(dot\))\s*)[a-z]{2,}/gi,
     // Cloudflare rewrites an address in the served HTML, and its script turns it back for a reader
     selector: 'a[href^="mailto:"], a[href*="/cdn-cgi/l/email-protection"], .__cf_email__, [data-cfemail]',
   },
@@ -144,7 +146,8 @@ export const contactPageRule = defineRule({
       foundMethods.push('email');
     } else {
       const inCode = $(IN_CODE).text();
-      const addresses = visibleBodyText($).match(new RegExp(CONTACT_METHODS.email.pattern, 'g')) ?? [];
+      const shown = visibleBodyText($);
+      const addresses = [...(shown.match(new RegExp(CONTACT_METHODS.email.pattern, 'g')) ?? []), ...(shown.match(CONTACT_METHODS.email.obfuscated) ?? [])];
       if (addresses.some((address) => !inCode.includes(address))) {
         foundMethods.push('email (visible)');
       }

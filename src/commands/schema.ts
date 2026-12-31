@@ -3,7 +3,7 @@ import { getPageSchema, pageSchemaCsv, type PageSchemaDto } from '../dashboard/p
 import { CSV_DELIMITERS, type CsvDelimiterName } from '../shared/csv.js';
 import { writeOutput } from '../shared/write-file.js';
 import { getAuditsDatabase, closeAuditsDatabase } from '../storage/index.js';
-import { findSite, otherPorts } from '../storage/site.js';
+import { findSite, openedInstead, otherPorts } from '../storage/site.js';
 import { issueRows, typeName, type IssueCounts, type IssueLevel, type IssueSource, type SchemaEntry, type SchemaIssue, type SchemaItem, type SchemaValue } from '../structured-data/model.js';
 import { nearUrls } from './links.js';
 import { emitCommandError } from './machine-error.js';
@@ -33,6 +33,9 @@ export async function runSchema(target: string, options: SchemaOptions): Promise
     if (!audit) {
       return failed('audit-not-found', `No stored audit ${options.audit ? `"${options.audit}"` : `of "${target}"`}.`, otherPorts(site) ?? `Audit the page first: seomator audit ${target}`);
     }
+
+    const instead = openedInstead(site);
+    if (instead && audit.domain === site.domain) console.error(chalk.dim(instead));
 
     let answer: PageSchemaDto | null = null;
     for (const url of nearUrls(target, audit)) {

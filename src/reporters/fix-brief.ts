@@ -4,12 +4,34 @@
  * text split into a headline, the points format, the cap headlines, and the
  * agent's one sentence (DESIGN.md "The agent in the product").
  *
- * Pure and dependency-free: `ui/` imports it as it imports `coverage-line.ts`.
+ * Pure, with no rule registry behind it: `ui/` imports it as it imports
+ * `coverage-line.ts`.
  */
+import type { OverridePriority } from '../types.js';
+import { overridePriorityFactor } from '../rules/overrides.js';
 
 /** What the wording needs to know about a fix */
 export interface PointedFix {
   points: number;
+}
+
+/** What the place of a fix in the queue is read from */
+export interface RankedFix extends PointedFix {
+  ruleId: string;
+  priority: number;
+  override?: OverridePriority | undefined;
+}
+
+/**
+ * The order of the fix queue, for every surface that has one.
+ *
+ * Overrides scale the points-only sort key, not the points printed or the
+ * score. The server's priority breaks ties and orders an older payload that
+ * sent no points; the rule id makes the order total.
+ */
+export function byFixOrder(a: RankedFix, b: RankedFix): number {
+  const rank = (fix: RankedFix) => fix.points * overridePriorityFactor(fix.override);
+  return rank(b) - rank(a) || b.priority - a.priority || a.ruleId.localeCompare(b.ruleId);
 }
 
 /** What the wording needs to know about the audit */

@@ -175,6 +175,7 @@ const pageChangeParams = (query: PageChangeQuery) => ({
   last: query.lastKinds?.join(','),
   rule: query.ruleId,
   issue: query.issue,
+  html: query.sameHtml ? 'same' : undefined,
   search: query.search,
   unchanged: query.unchanged ? 1 : undefined,
 });

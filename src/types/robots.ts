@@ -35,4 +35,6 @@ export interface RobotsSnapshot {
   problem?: string;
   /** Redirects followed to the answer; absent when there were none, or when the reading did not count them */
   redirects?: number;
+  /** Bot protection answered in place of the site: the status is this audit's, and says nothing about the file */
+  botProtection?: true;
 }

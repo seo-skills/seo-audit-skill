@@ -12,7 +12,7 @@ import { forgetEntries } from './lib/entry-store.js';
 import { formatDate } from './lib/format.js';
 import { surfaces, offered } from './test-desktop.js';
 import { $, choose, click, close, control, csvColumn, exported, failing, open, page, press, text, type, until, useApp } from './test-app.js';
-import { linkTarget, pageLink, startOf, store } from './test-site.js';
+import { called, linkTarget, pageLink, startOf, store } from './test-site.js';
 
 vi.mock('electron', async () => (await import('./test-desktop.js')).electron);
 
@@ -311,7 +311,7 @@ describe('Overview', () => {
     await show(A, 'overview', counted);
     expect(leads(linkTo('See its source', block('New in this audit')!))).toEqual({ section: 'source', against: 'none' });
     await show(LEAD, 'overview', counted);
-    expect(clean(block(`Changed since ${day(12)}`)!.querySelector('p'))).toBe('Title changed. 1 number moved. The HTML of both audits is not stored, so the text cannot be set side by side.');
+    expect(clean(block(`Changed since ${day(12)}`)!.querySelector('p'))).toBe('Title changed. 1 number moved. The HTML of both audits is not stored, so the text cannot be set side by side. It is not known whether the page changed or the measurement: the HTML of the two audits was not compared.');
     expect(linkTo('All 2 changes')).toBeTruthy();
     // Against a later one it is not "since", and Before is still the older of the two
     await open(address(HUB, 'overview', { against: LATER }));
@@ -457,14 +457,14 @@ describe('Issues', () => {
   ])('opens at the check of the address: %s', async (check, within) => {
     await show(HUB, 'issues', () => within(), { check });
     const open = [...document.querySelectorAll('.panel-content button[aria-expanded=true]')].filter((one) => clean(one) === 'Less');
-    expect(open.map((one) => one.getAttribute('aria-label'))).toEqual([`Less about ${check}`]);
+    expect(open.map((one) => one.getAttribute('aria-label'))).toEqual([`Less about ${check === 'perf-unused-js' ? check : called(check)}`]);
     expect(within()!.contains(open[0]!)).toBe(true);
   });
 
   it('opens a card to its details, and leads from it to all the pages with the issue', async () => {
     await show(HUB, 'issues', () => block('Issues on this page'));
     expect(block('Issues on this page')!.querySelector('a')).toBeNull();
-    await click(control('More about links-depth')!);
+    await click(control(`More about ${called('links-depth')}`)!);
     const link = [...block('Issues on this page')!.querySelectorAll('a')].find((one) => one.getAttribute('href')!.includes('issue'));
     expect(new URL(link!.getAttribute('href')!, S).searchParams.getAll('f')).toEqual(['issue=links-depth']);
     expect(said()).not.toContain('Clicks: 7');
@@ -485,14 +485,14 @@ describe('Changes', () => {
     ]);
     expect(clean(block('The page'))).toContain('The main content was edited.Same in both: Status code, Meta description, H1, In sitemap');
     expect(groups()).toEqual({
-      'Appeared 1': ['perf-response-timeperf-response-timePasses→WarningIt took 950 ms'],
-      'Resolved 1': ['core-h1-presentcore-h1-presentFails→PassesHad no H1'],
-      'Not measured this time 2 +1 advisory': ['core-canonical-presentcore-canonical-presentWarning→Not runHad no canonical', 'perf-unused-jsperf-unused-jsWarning→Not measuredThe browser did not run', 'geo-semantic-htmlgeo-semantic-html · advisoryWarning→Not runNo main'],
-      'Not measured before 4 +1 advisory': ['perf-unused-cssperf-unused-cssNot measured→WarningMuch unused', 'links-depthlinks-depthNot run→FailsDeep', 'content-word-countcontent-word-countNot run→Warning250 words', 'legal-privacy-policylegal-privacy-policyNot run→FailsNo policy', 'geo-content-structuregeo-content-structure · advisoryNot run→FailsNo answer'],
-      'Now fails 1': ['core-title-lengthcore-title-lengthWarning→FailsOne word'],
-      'Now warns 1': ['perf-dom-sizeperf-dom-sizeFails→Warning900 nodes'],
+      'Appeared 1': [`${called('perf-response-time')}perf-response-timePasses→WarningIt took 950 ms`],
+      'Resolved 1': [`${called('core-h1-present')}core-h1-presentFails→PassesHad no H1`],
+      'Not measured this time 2 +1 advisory': [`${called('core-canonical-present')}core-canonical-presentWarning→Not runHad no canonical`, `${called('perf-unused-js')}perf-unused-jsWarning→Not measuredThe browser did not run`, `${called('geo-semantic-html')}geo-semantic-html · advisoryWarning→Not runNo main`],
+      'Not measured before 4 +1 advisory': [`${called('perf-unused-css')}perf-unused-cssNot measured→WarningMuch unused`, `${called('links-depth')}links-depthNot run→FailsDeep`, `${called('content-word-count')}content-word-countNot run→Warning250 words`, `${called('legal-privacy-policy')}legal-privacy-policyNot run→FailsNo policy`, `${called('geo-content-structure')}geo-content-structure · advisoryNot run→FailsNo answer`],
+      'Now fails 1': [`${called('core-title-length')}core-title-lengthWarning→FailsOne word`],
+      'Now warns 1': [`${called('perf-dom-size')}perf-dom-sizeFails→Warning900 nodes`],
       // The site has the file or not, whichever page is open: no change of this one
-      'About the site, not this page 1': ['geo-llms-txtgeo-llms-txt · advisoryStill thereNo llms.txt'],
+      'About the site, not this page 1': [`${called('geo-llms-txt')}geo-llms-txt · advisoryStill thereNo llms.txt`],
     });
     // The later audit's numbers are the ones the menu, the Issues section and Overview have
     expect(clean(block('Issues')!.querySelector('p'))).toBe('Issues found: 5 +2 advisory in the earlier audit, 7 +2 advisory in the later one. Advisory results are reported, and never part of the score.');
@@ -543,7 +543,7 @@ describe('Changes', () => {
   it('has what the one audit found on a page that only it has', async () => {
     await show(FRESH, 'changes', () => block('What this audit found on it'));
     expect(clean(block('New in this audit'))).toBe(`New in this auditThe audit of ${day(14)} did not request this address: the page is new, or that crawl did not reach it. There is nothing to compare it with. See the page’s source`);
-    expect([...block('What this audit found on it')!.querySelectorAll('li')].map(clean)).toEqual(['core-title-lengthcore-title-lengthFailsFresh and short']);
+    expect([...block('What this audit found on it')!.querySelectorAll('li')].map(clean)).toEqual([`${called('core-title-length')}core-title-lengthFailsFresh and short`]);
     await show(DEAD, 'changes', () => block('What this audit found on it'));
     expect(clean(block('What this audit found on it'))).toContain('No issue.');
     await open(address(HUB, 'changes', { against: BEFORE }, GAP));

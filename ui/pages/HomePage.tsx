@@ -153,11 +153,11 @@ export function HomePage() {
           )}
           {sites.length > 1 && (
             <Menu
-              label="Site"
+              label={`Site ${domain ?? 'All sites'}`}
               filter={sites.length > 10 ? 'Find a site' : undefined}
               button={
                 <>
-                  <span className="text-[var(--color-text-muted)]">Site</span>
+                  <span className="text-[var(--color-text-muted)]">Site</span>{' '}
                   <span>{domain ?? 'All sites'}</span>
                   <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">
                     <path d="M2 4l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.4" />

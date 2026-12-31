@@ -132,7 +132,7 @@ export const consoleErrorsRule = defineRule({
         'js-console-errors',
         context,
         'console messages',
-        'Rendered DOM not available - run with --cwv to capture JavaScript errors'
+        'Rendered DOM not available - run with --render to capture JavaScript errors'
       );
     }
 

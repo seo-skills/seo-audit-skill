@@ -11,7 +11,8 @@ import type { SiteReportsDto } from '../../../electron/shared/ipc-types.js';
 import { REPORT_SECTIONS, type ReportSection, type ReportSectionId, type SiteReportQuery } from '../../../src/storage/audits-db/site-reports-model.js';
 import { getReads } from '../../lib/api-client.js';
 import { glanceOf, isEmpty, named, partsOf, viewOf } from '../../lib/overview-view.js';
-import { SECTION_IDS, UNITS, changeOf, linkOf, type Compared } from '../../lib/site-reports.js';
+import { SECTION_IDS, UNITS, changeOf, countedInUrls, linkOf, type Compared } from '../../lib/site-reports.js';
+import { urlsWords, type UrlCounts } from '../../lib/url-counts.js';
 import { overviewHref } from '../../lib/site-view-links.js';
 import { Distribution } from '../charts/index.js';
 import { count } from '../compare/words.js';
@@ -46,7 +47,8 @@ export function useGlance(auditId: string, against: string | null, on: boolean):
       for (const id of SECTION_IDS) {
         const query: SiteReportQuery = { sections: [id], ...(against && { against: against === 'none' ? null : against }) };
         try {
-          const answer = await getReads().getSiteReports(auditId, query);
+          const found = await getReads().getSiteReports(auditId, query);
+          const answer = found && countedInUrls(found);
           if (left) return;
           if (!answer) return setState({ ...STARTED, asked, answer: null, loading: false });
           setState((old) => ({ ...old, answer: old.answer ?? answer, sections: { ...old.sections, [id]: answer.sections.find((one) => one.id === id) ?? null } }));
@@ -68,13 +70,13 @@ export function useGlance(auditId: string, against: string | null, on: boolean):
   return state.asked === asked ? { ...state, reload } : { ...STARTED, reload };
 }
 
-export function Glance({ auditId, against, compared, sections }: { auditId: string; /** Kept by the links to the sections */ against: string | null; compared: Compared; sections: Sections }) {
+export function Glance({ auditId, against, compared, sections, urls }: { auditId: string; /** What the crawl asked for */ urls?: UrlCounts | null; /** Kept by the links to the sections */ against: string | null; compared: Compared; sections: Sections }) {
   const depth = sections.pages && [...viewOf(sections.pages).lead, ...viewOf(sections.pages).same].find(({ id }) => id === 'status-by-depth');
   return (
     <>
       <ul className="glance" aria-label="Sections at a glance">
         {SECTION_IDS.map((id) => (
-          <GlanceRow key={id} id={id} auditId={auditId} against={against} compared={compared} section={sections[id]} />
+          <GlanceRow key={id} id={id} auditId={auditId} against={against} compared={compared} section={sections[id]} urls={urls} />
         ))}
       </ul>
       {depth && (
@@ -86,16 +88,17 @@ export function Glance({ auditId, against, compared, sections }: { auditId: stri
   );
 }
 
-function GlanceRow({ id, auditId, against, compared, section }: { id: ReportSectionId; auditId: string; against: string | null; compared: Compared; section: ReportSection | null | undefined }) {
+function GlanceRow({ id, auditId, against, compared, section, urls }: { id: ReportSectionId; urls?: UrlCounts | null; auditId: string; against: string | null; compared: Compared; section: ReportSection | null | undefined }) {
   const glance = section && glanceOf(section);
   const title = section?.title ?? REPORT_SECTIONS[id];
+  const subject = id === 'pages' && urls && glance?.subject ? urlsWords(urls) : glance?.subject;
   return (
     <li data-section={id} className="glance-row" aria-busy={section === undefined}>
       <div className="glance-name">
         <Link to={overviewHref(auditId, { section: id, against: against ?? undefined })} className="overview-name">
           {title}
         </Link>
-        <span className="block text-xs leading-4 text-[var(--color-text-secondary)]">{section === undefined ? 'Reading…' : (glance?.subject ?? 'Not in this audit')}</span>
+        <span className="block text-xs leading-4 text-[var(--color-text-secondary)]">{section === undefined ? 'Reading…' : (subject ?? 'Not in this audit')}</span>
       </div>
       <div className="glance-bar">
         {!glance ? (

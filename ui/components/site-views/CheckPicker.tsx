@@ -1,6 +1,6 @@
 /** Which check, or which category of checks, a view counts */
 
-import { CATEGORY_NAMES } from '../../lib/fixes.js';
+import { CATEGORY_NAMES, issueNameOf } from '../../lib/fixes.js';
 import { count } from '../compare/words.js';
 import { Menu } from '../Menu.js';
 import type { AuditCheck } from './AuditScreen.js';
@@ -38,16 +38,17 @@ export function CheckPicker({
 }) {
   const having = withIssue(checks);
   const categories = [...new Set(having.map(({ categoryId }) => categoryId))].sort((a, b) => (CATEGORY_NAMES[a] ?? a).localeCompare(CATEGORY_NAMES[b] ?? b));
-  const chosen = check ? (checks.find(({ ruleId }) => ruleId === check)?.ruleName ?? check) : (every ?? 'Choose a check');
+  const own = checks.find(({ ruleId }) => ruleId === check);
+  const chosen = check ? (own ? issueNameOf(own) : check) : (every ?? 'Choose a check');
   return (
     <>
       <Menu
-        label={`Check: ${chosen}`}
+        label={`Check ${chosen}`}
         align="left"
         filter="Find a check"
         button={
           <>
-            <span className="text-[var(--color-text-muted)]">Check</span>
+            <span className="text-[var(--color-text-muted)]">Check</span>{' '}
             <span className="truncate max-w-[260px] leading-normal">{chosen}</span>
             <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">
               <path d="M2 4l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.4" />
@@ -60,7 +61,8 @@ export function CheckPicker({
             .filter(({ categoryId }) => category === null || categoryId === category)
             .map((one) => ({
               id: one.ruleId,
-              label: one.ruleName,
+              label: issueNameOf(one),
+              also: `${one.ruleName} · ${one.ruleId}`,
               hint: count(onPages(one)),
               checked: one.ruleId === check,
               onSelect: () => onPick({ check: one.ruleId, category }),

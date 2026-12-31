@@ -30,7 +30,7 @@ import type { PageHtml } from './audit-recorder.js';
 import { newAuditRun, type AuditRun } from './audit-run.js';
 import { resolveAuditorOptions, type AuditorOptions, type ResolvedAuditorOptions, type RunStep } from './auditor-options.js';
 import { isUnreadShell, robotsCoverage } from './coverage-counts.js';
-import { crawlCoverage, crawlExtras } from './crawl-result.js';
+import { type FileGaps, crawlCoverage, crawlExtras } from './crawl-result.js';
 import type { PhaseReading } from './crawl-phases.js';
 import { applyCertificate, applyRobots, applySitemapData, htmlOf, readRobots, type SiteFiles } from './page-context.js';
 import { fetchSinglePage, renderSinglePage, type SinglePageRender } from './page-render.js';
@@ -340,7 +340,7 @@ export class Auditor {
         site,
         inSitemap: site.discoverySourceByUrl?.get(site.normalize(page.url))?.has('sitemap') === true,
       });
-    let filesNotAsked = 0;
+    let fileGaps: FileGaps = {};
     const allCategoryResults = await scorer
       .finish(
         onSite,
@@ -352,8 +352,7 @@ export class Auditor {
             for (const page of crawledPages) if (page.offHost || page.notHtml) run.records.recordPage(describe(page), [], page);
             await run.records.settleLinks(site, onSite.find((page) => page.context?.externalLinks)?.context.externalLinks, run.urls);
             const files = onSite.find((page) => page.context?.fileCheck)?.context.fileCheck;
-            filesNotAsked = files?.pastLimit ?? 0;
-            run.records.settleFiles(files);
+            fileGaps = { ...files?.notAsked, notListed: run.records.settleFiles(files) };
           },
         },
         (page) => {
@@ -367,7 +366,7 @@ export class Auditor {
     // pages behind it, it moved the score by a point (see score-caps.ts).
     const timestamp = new Date().toISOString();
     const report = crawler.getReport();
-    const coverage = crawlCoverage(crawled, onSite, report, { maxPages, sitemapCap, shellPages: run.shellPages, filesNotAsked });
+    const coverage = crawlCoverage(crawled, onSite, report, { maxPages, sitemapCap, shellPages: run.shellPages, fileGaps });
     const built = buildAuditResult(
       stripUserinfo(url),
       allCategoryResults,

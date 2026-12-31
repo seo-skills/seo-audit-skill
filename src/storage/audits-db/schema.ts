@@ -414,6 +414,7 @@ export function initializeAuditsSchema(db: Database.Database): void {
   // The same of its pages' files, and how many were too many to list
   ensureColumn(db, 'audits', 'files_state', 'TEXT');
   ensureColumn(db, 'audits', 'files_left_out', 'INTEGER');
+  ensureColumn(db, 'audits', 'files_uncounted', 'INTEGER');
   // Where a page names a file, and whether its size is only a minimum; NULL: not stored
   ensureColumn(db, 'audit_files', 'source', 'TEXT');
   ensureColumn(db, 'audit_files', 'bytes_at_least', 'INTEGER');
@@ -433,6 +434,10 @@ export function initializeAuditsSchema(db: Database.Database): void {
   ensureColumn(db, 'audit_pages', 'tbt_ms', 'REAL');
   ensureColumn(db, 'audit_pages', 'dom_nodes', 'INTEGER');
   ensureColumn(db, 'audit_pages', 'schema_types', 'TEXT');
+  ensureColumn(db, 'audit_pages', 'noindex', 'INTEGER');
+  ensureColumn(db, 'audit_pages', 'hreflang', 'TEXT');
+  ensureColumn(db, 'audit_pages', 'modified_on', 'TEXT');
+  ensureColumn(db, 'audit_pages', 'compression', 'TEXT');
   // NULL in a finding stored before the column: whether its details have them all shows in their own count
   ensureColumn(db, 'audit_findings', 'addresses_json', 'TEXT');
 

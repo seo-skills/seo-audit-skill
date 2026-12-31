@@ -2,6 +2,7 @@ import type { CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
 import { inTemplate } from '../../crawler/image-source.js';
 import { oncePerDocument } from '../../pages/page-document.js';
+import { cssByScope, scopeOf, type StyleScope } from '../../pages/page-styles.js';
 import { isDrawn } from '../images/css-box.js';
 import { topLevelRules } from '../mobile/markup.js';
 
@@ -64,21 +65,19 @@ export const FOR_SCREEN_READERS =
 /** Tailwind's `md:flex` and Bootstrap's `d-md-block`: a hidden element some screen or state does show */
 const SHOWN_SOMEWHERE = /(?:^|\s)(?:(?:[^\s:]+:)+!?(?:block|flex|grid|contents|table|flow-root|list-item|inline)(?:-\S+)?|d-(?:sm|md|lg|xl|xxl)-(?!none)\S+)(?=\s|$)/;
 
-const switchedOff = new WeakMap<CheerioAPI, Set<string>>();
-
 /** Class names the page's own `<style>` takes off the page for good: `.hidden{display:none!important}` */
-function offByCss($: CheerioAPI): Set<string> {
-  let names = switchedOff.get($);
-  if (!names) {
-    names = new Set();
-    for (const { selectors, body } of topLevelRules($('style').toArray().map((el) => $(el).text()).join('\n'))) {
+const offByCss = oncePerDocument(($: CheerioAPI): ReadonlyMap<StyleScope, ReadonlySet<string>> => {
+  const off = new Map<StyleScope, Set<string>>();
+  for (const [scope, css] of cssByScope($)) {
+    const names = new Set<string>();
+    for (const { selectors, body } of topLevelRules(css)) {
       if (!/(?:^|;)\s*display\s*:\s*none\s*!important/i.test(body)) continue;
       for (const selector of selectors) if (/^\.[\w-]+$/.test(selector)) names.add(selector.slice(1));
     }
-    switchedOff.set($, names);
+    if (names.size > 0) off.set(scope, names);
   }
-  return names;
-}
+  return off;
+});
 
 /** The same with `!` before the name, which wins over a plain `hidden` */
 const FORCED_SOMEWHERE = /(?:^|\s)(?:[^\s:]+:)*(?:!(?:block|flex|grid|contents|table|flow-root|list-item|inline)(?:-\S+)?|(?:block|flex|grid|contents|table|inline)!)(?=\s|$)/;
@@ -122,7 +121,8 @@ export function hiddenByClass($: CheerioAPI, el: Element): 'stated' | 'named' | 
   let named = false;
   for (const node of [el, ...$(el).parents().toArray()]) {
     const classes = node.attribs['class'] ?? '';
-    if (off.size > 0 && classes.split(/\s+/).some((name) => off.has(name))) return 'stated';
+    const names = off.size > 0 && classes !== '' ? off.get(scopeOf($, node)) : undefined;
+    if (names && classes.split(/\s+/).some((name) => names.has(name))) return 'stated';
     named ||= namedHidden($, node) !== null;
   }
   return named ? 'named' : null;

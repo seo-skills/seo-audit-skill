@@ -44,3 +44,5 @@
 @media (min-width: 1100px) {
   .history-columns[data-several] { grid-template-columns: 1fr 1fr; }
 }
+/* A finger needs 24px, and these stand two to a cell */
+.folder-check { min-height: 24px; }

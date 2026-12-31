@@ -19,6 +19,7 @@ import {
   renderBrokenExternal,
   renderLinkScores,
   renderCustomChecks,
+  renderCrawlBlockers,
   renderDidNotRun,
   renderNotMeasured,
 } from './html-report/sections.js';
@@ -27,6 +28,7 @@ import {
   shortUrlsOf,
   getScoreColor,
   escapeHtml,
+  number,
   encodePages,
   statusHtml,
   MAX_LISTED_PAGES,
@@ -158,7 +160,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
         ? '-'
         : issue.pageCount === 1
           ? `<span class="issue-row-url" title="${escapeHtml(issue.pages[0].url)}">${escapeHtml(getShortUrl(issue.pages[0].url))}</span>`
-          : `<span class="issue-row-url">${issue.pageCount} pages${everywhereNote(issue, ', ')}</span>`;
+          : `<span class="issue-row-url">${number(issue.pageCount)} pages${everywhereNote(issue, ', ')}</span>`;
 
       return `
       <tr class="issue-row" data-rule-id="${escapeHtml(issue.ruleId)}" data-status="${issue.status}" data-pages="${pageBits}">
@@ -192,7 +194,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
 
   // Generate URL filter options
   const urlFilterOptions = uniqueUrls.length > 1 && canFilterByPage
-    ? `<option value="all">All pages (${uniqueUrls.length})</option>
+    ? `<option value="all">All pages (${number(uniqueUrls.length)})</option>
        ${uniqueUrls.map(url => `<option value="${escapeHtml(url)}">${escapeHtml(getShortUrl(url))}</option>`).join('')}`
     : '';
 
@@ -201,7 +203,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
   // filtered on, so they are presented as the list they are.
   const pagesCovered = uniqueUrls.length > 1 && !canFilterByPage
     ? `<details class="pages-covered">
-         <summary>${uniqueUrls.length} pages audited</summary>
+         <summary>${number(uniqueUrls.length)} pages audited</summary>
          <ul>
            ${uniqueUrls.map(url => `<li><a href="${escapeHtml(url)}" target="_blank" rel="noopener">${escapeHtml(getShortUrl(url))}</a></li>`).join('')}
          </ul>
@@ -249,10 +251,10 @@ export function renderHtmlReport(result: StoredAuditResult): string {
     const rest = total - shown.length;
     return `
       <details class="pages-toggle">
-        <summary>${total} pages affected${splitNote(split)}</summary>
+        <summary>${number(total)} pages affected${splitNote(split)}</summary>
         <div class="pages-list">
           ${shown.map(p => `<a href="${escapeHtml(p.url)}" target="_blank" rel="noopener">${escapeHtml(getShortUrl(p.url))}</a>`).join('')}
-          ${rest > 0 ? `<span class="pages-more">and ${rest.toLocaleString()} more</span>` : ''}
+          ${rest > 0 ? `<span class="pages-more">and ${number(rest)} more</span>` : ''}
         </div>
       </details>
     `;
@@ -288,7 +290,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
       const fix = issue.advice ?? (issue.kindFix || getFixSuggestion(issue.ruleId));
       const names = [...(issue.images ?? [])];
       const imagesHtml = names.length > 0
-        ? `<div class="rule-description">Images:<br>${names.slice(0, NAMED_IMAGES).map(escapeHtml).join('<br>')}${names.length > NAMED_IMAGES ? `<br>... +${names.length - NAMED_IMAGES} more` : ''}</div>`
+        ? `<div class="rule-description">Images:<br>${names.slice(0, NAMED_IMAGES).map(escapeHtml).join('<br>')}${names.length > NAMED_IMAGES ? `<br>... +${number(names.length - NAMED_IMAGES)} more` : ''}</div>`
         : '';
       const statusIcon = STATUS_ICONS[issue.status];
       const pageBits = encodePages(issue.pages.map(p => p.url), pageIndexOf, uniqueUrls.length);
@@ -380,12 +382,12 @@ export function renderHtmlReport(result: StoredAuditResult): string {
             <span class="category-score" style="color: ${categoryColor}">${scored ? `${cat.score}/100` : 'Not measured'}</span>
           </span>
           <span class="category-stats">
-            <span class="category-stat">${cat.passCount} passed</span>
-            <span class="category-stat${cat.warnCount > 0 ? ' warn' : ''}">${cat.warnCount} warnings</span>
-            <span class="category-stat${cat.failCount > 0 ? ' fail' : ''}">${cat.failCount} failed</span>
+            <span class="category-stat">${number(cat.passCount)} passed</span>
+            <span class="category-stat${cat.warnCount > 0 ? ' warn' : ''}">${number(cat.warnCount)} ${cat.warnCount === 1 ? 'warning' : 'warnings'}</span>
+            <span class="category-stat${cat.failCount > 0 ? ' fail' : ''}">${number(cat.failCount)} failed</span>
             ${
               (cat.notMeasuredCount ?? 0) > 0
-                ? `<span class="category-stat not-measured">${cat.notMeasuredCount} not measured</span>`
+                ? `<span class="category-stat not-measured">${number(cat.notMeasuredCount ?? 0)} not measured</span>`
                 : ''
             }
           </span>
@@ -399,10 +401,12 @@ export function renderHtmlReport(result: StoredAuditResult): string {
 
   const pointsStrip = renderPointsStrip(result.categoryResults, issuePoints);
   const snapshot = renderPageSnapshot(result.page, result.url);
+  const blockers = renderCrawlBlockers(result);
   const sections = [renderNotMeasured(result), renderDidNotRun(result), renderBrokenExternal(result), renderLinkScores(result), renderCustomChecks(result), renderReadMore(result)].filter(Boolean);
   const contents: Array<[id: string, label: string, count?: number]> = [
     ['score', 'Score'],
     ...(pointsStrip ? [['points', 'Where the points went'] as [string, string]] : []),
+    ...(blockers ? [['crawl-blockers', 'Blockers'] as [string, string]] : []),
     ...(failures.length + warnings.length > 0 ? [['fixes', 'Fixes', rankedIssues.length] as [string, string, number]] : []),
     ...(snapshot ? [['page', 'The page'] as [string, string]] : []),
     ['all-checks', 'All checks', ruleCounts.total],
@@ -435,7 +439,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
         ${getIcon('pages')}
         <span>${
           isMultiPageReport
-            ? `${uniqueUrls.length} pages`
+            ? `${number(uniqueUrls.length)} pages`
             : escapeHtml(getShortUrl(result.url))
         }</span>
       </div>
@@ -455,7 +459,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
       <!-- Contents: the parts this report has, in their order -->
       <nav aria-label="Contents">
         <ul class="link-row contents">
-          ${contents.map(([id, label, count]) => `<li><a href="#${id}">${label}${count === undefined ? '' : ` <span class="link-row-count">${count}</span>`}</a></li>`).join('\n          ')}
+          ${contents.map(([id, label, count]) => `<li><a href="#${id}">${label}${count === undefined ? '' : ` <span class="link-row-count">${number(count)}</span>`}</a></li>`).join('\n          ')}
         </ul>
       </nav>
 
@@ -497,6 +501,8 @@ export function renderHtmlReport(result: StoredAuditResult): string {
       </div>
 
       ${pointsStrip}
+
+      ${blockers}
 
       ${failures.length + warnings.length > 0 ? `
       <!-- Issues Summary Table -->

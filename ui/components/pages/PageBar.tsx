@@ -4,8 +4,8 @@ import { getReads } from '../../lib/api-client.js';
 import { useAsync } from '../../lib/hooks.js';
 import { PAGE_BARS, filteredBy, pageBarOf, pageBarParts, type PageBar as Bar } from '../../lib/page-bars.js';
 import { comparedOf, unlikeHint } from '../../lib/site-reports.js';
+import { rowUnit } from '../../lib/url-counts.js';
 import type { useAddress } from '../../lib/useAddress.js';
-import { PAGES } from '../charts/index.js';
 import { ListBar } from '../site-views/ListBar.js';
 
 const LABELS: Record<Bar, string> = { status: 'Pages by status', search: 'Pages by whether a search can show them', depth: 'Pages by clicks from the start page' };
@@ -17,7 +17,7 @@ export function PageBar({ auditId, address: [params, setParams], ready }: { audi
   return (
     <ListBar
       label={LABELS[bar]}
-      unit={PAGES}
+      unit={rowUnit(read.data?.urls)}
       parts={parts}
       hint={read.data && parts?.some(({ change }) => change) ? unlikeHint(comparedOf(read.data)) : undefined}
       by={{

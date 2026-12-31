@@ -50,20 +50,20 @@ function record(position: number, url: string, facts: Partial<PageRecord> = {}):
     contentType: 'text/html; charset=utf-8', depth: 1, indexability: 'indexable', indexabilityReason: null, nofollow: false,
     title: `Title ${url}`, description: `About ${url}`, h1: `H1 ${url}`, canonical: url, lang: 'en', pageKind: null, wordCount: 400,
     responseMs: 100, sizeBytes: 60_000, images: 0, inlinks: 3, outlinks: 1, externalLinks: 0, inSitemap: true, contentHash: `c${url}`, mainHash: null,
-    render: 'off', lcpMs: null, cls: null, inpMs: null, fcpMs: null, ttfbMs: null, tbtMs: null, domNodes: null, metrics: { h1_count: 1, title_px: 300, title_length: 20, description_length: 90, description_px: 500, html_transfer_bytes: 9000 }, ...facts,
+    noindex: false, hreflangCodes: '', modifiedOn: '', compression: 'gzip', render: 'off', lcpMs: null, cls: null, inpMs: null, fcpMs: null, ttfbMs: null, tbtMs: null, domNodes: null, metrics: { h1_count: 1, title_px: 300, title_length: 20, description_length: 90, description_px: 500, html_transfer_bytes: 9000 }, ...facts,
   };
 }
-const NOTHING: Partial<PageRecord> = { title: null, description: null, h1: null, canonical: null, lang: null, wordCount: null, responseMs: null, sizeBytes: null, contentHash: null, contentType: null, outlinks: null, externalLinks: null, metrics: {} };
+const NOTHING: Partial<PageRecord> = { title: null, description: null, h1: null, canonical: null, lang: null, wordCount: null, responseMs: null, sizeBytes: null, contentHash: null, contentType: null, noindex: null, hreflangCodes: null, modifiedOn: null, compression: null, outlinks: null, externalLinks: null, metrics: {} };
 const redirect = (status: number, to: string, end = 200, hops = 1): Partial<PageRecord> => ({ ...NOTHING, state: 'redirect', indexability: 'redirect', firstStatus: status, statusCode: end, redirects: hops, redirectTarget: `${SHOP}${to}`, finalUrl: `${SHOP}${to}` });
 
 const PAGES: PageRecord[] = [
-  record(0, `${SHOP}/`, { depth: 0, inlinks: 0, inSitemap: false }),
+  record(0, `${SHOP}/`, { depth: 0, inlinks: 0, inSitemap: false, hreflangCodes: 'de, en, x-default', modifiedOn: '2026-01-10', compression: 'br' }),
   // Named with a slash and a campaign parameter: still its own address
-  record(1, `${SHOP}/a`, { canonical: `${SHOP}/a/?utm_source=x`, wordCount: 99, responseMs: 800, metrics: { h1_count: 2, title_px: 580, title_length: 60 } }),
-  record(2, `${SHOP}/b`, { title: 'Twin', wordCount: 100, responseMs: 801, contentHash: 'same', metrics: { h1_count: 1, title_px: 581 } }),
-  record(3, `${SHOP}/c`, { title: 'twin', wordCount: 300, responseMs: 1801, contentHash: 'same', canonical: `${SHOP}/b`, indexability: 'canonicalised', lang: 'de' }),
-  record(4, `${SHOP}/d`, { title: '', description: null, h1: null, wordCount: 2500, canonical: null, lang: '', inSitemap: false, depth: 12, metrics: {} }),
-  record(5, `${SHOP}/noindex`, { indexability: 'noindex', nofollow: true, canonical: `${SHOP}/b`, lang: 'en-GB' }),
+  record(1, `${SHOP}/a`, { canonical: `${SHOP}/a/?utm_source=x`, wordCount: 99, responseMs: 800, hreflangCodes: 'en-gb', modifiedOn: '2025-10-13', compression: 'zstd', metrics: { h1_count: 2, title_px: 580, title_length: 60 } }),
+  record(2, `${SHOP}/b`, { title: 'Twin', nofollow: true, modifiedOn: '2025-10-12', compression: 'none', wordCount: 100, responseMs: 801, contentHash: 'same', metrics: { h1_count: 1, title_px: 581 } }),
+  record(3, `${SHOP}/c`, { title: 'twin', wordCount: 300, responseMs: 1801, contentHash: 'same', canonical: `${SHOP}/b`, indexability: 'canonicalised', lang: 'de', noindex: true, hreflangCodes: 'de, en', modifiedOn: '2025-01-10' }),
+  record(4, `${SHOP}/d`, { title: '', description: null, h1: null, wordCount: 2500, canonical: null, lang: '', inSitemap: false, depth: 12, modifiedOn: '2025-01-09', metrics: {} }),
+  record(5, `${SHOP}/noindex`, { indexability: 'noindex', noindex: true, modifiedOn: '2026-01-12', nofollow: true, canonical: `${SHOP}/b`, lang: 'en-GB' }),
   record(6, `${SHOP}/file.pdf`, { ...NOTHING, state: 'not-html', indexability: 'not-a-page', contentType: 'application/PDF', responseMs: 10 }),
   record(7, `${SHOP}/old`, redirect(301, '/a')),
   record(8, `${SHOP}/older`, { ...redirect(302, '/a', 200, 2), inlinks: 9 }),
@@ -227,9 +227,41 @@ describe('the sections', () => {
   });
 
   it('say what keeps pages out of the index, and which page a canonical names', () => {
-    expect(figures(reports, 'indexability')).toMatchObject({ indexable: 5, 'not-indexable': 10, 'indexable-not-in-sitemap': 2, nofollow: 1 });
+    expect(figures(reports, 'indexability')).toMatchObject({ indexable: 5, 'not-indexable': 10, 'indexable-not-in-sitemap': 2, nofollow: 2, noindex: 2 });
     expect(bars(chart(reports, 'indexability', 'reasons'))).toEqual({ noindex: 1, canonicalised: 1, redirect: 3, error: 2, 'not-a-page': 3 });
     expect(bars(chart(reports, 'indexability', 'canonicals'))).toEqual({ self: 4, other: 2, none: 1 });
+  });
+
+  it('read noindex and nofollow together, also on a page that is out for another reason', () => {
+    expect(bars(chart(reports, 'indexability', 'robots'))).toEqual({ 'index-follow': 4, 'index-nofollow': 1, 'noindex-follow': 1, 'noindex-nofollow': 1 });
+    expect(chart(reports, 'indexability', 'robots').total).toBe(7);
+  });
+
+  it('count the pages that name each hreflang code, and each code once', () => {
+    expect(figures(reports, 'languages')).toMatchObject({ 'with-hreflang': 3, 'no-hreflang': 4, 'hreflang-codes': 4 });
+    const codes = chart(reports, 'languages', 'hreflang-codes');
+    // `en` is not `en-gb`
+    expect(codes.bars.map(({ id, value }) => [id, value])).toEqual([['de', 2], ['en', 2], ['en-gb', 1], ['x-default', 1]]);
+    expect(codes.bars[1]!.target).toEqual({ view: 'pages', filters: ['state=audited', 'redirects=0', 'status=2xx', 'hreflang=en'] });
+    expect(chart(read(reports.auditId, { top: 1 }), 'languages', 'hreflang-codes')).toMatchObject({ more: 3 });
+  });
+
+  it('tell how the HTML was compressed, and how long ago a page says it changed', () => {
+    expect(bars(chart(reports, 'speed', 'compression'))).toEqual({ br: 1, gzip: 4, zstd: 1, none: 1 });
+    expect(figures(reports, 'speed')['not-compressed']).toBe(1);
+    // The audit is of 2026-01-10: 89 days and 90, 365 days and 366, and a date to come
+    const ages = chart(reports, 'ai', 'modified');
+    expect(bars(ages)).toEqual({ 'under-3-months': 2, '3-12-months': 2, 'over-12-months': 1, future: 1, none: 1 });
+    expect(figures(reports, 'ai')['dated']).toBe(6);
+    // Told, never judged
+    expect(ages.bars.every(({ tone }) => tone === 'neutral')).toBe(true);
+  });
+
+  it('split the types of redirect by clicks', () => {
+    const types = chart(reports, 'redirects', 'types-by-depth');
+    expect(bars(types)).toEqual(bars(chart(reports, 'redirects', 'types')));
+    expect(types.rows!.map(({ id, total }) => [id, total])).toEqual([['1', 5]]);
+    expect(types.rows![0]!.bars.find(({ id }) => id === '302')).toMatchObject({ value: 2, target: { filters: ['redirects>0', 'depth=1', 'status=302'] } });
   });
 
   it('count each link on another page once, whatever redirects to that page', () => {
@@ -266,7 +298,7 @@ describe('the sections', () => {
       at('/over', { responseMs: 1800, lcpMs: 4000, cls: 0.3, inpMs: 501 }, 400_000),
     ].map((page, position) => ({ ...page, position }));
     const edges = read(save({ pages, links: { pages: new Map(), targets: [] }, rules: { core: { 'core-title-present': pages.map(({ url }) => ({ pageUrl: url, status: 'pass' as const })) } } }));
-    expect(figures(edges, 'speed')).toEqual({ slow: 2, large: 2, 'slow-lcp': 2, shifting: 2, 'slow-inp': 2 });
+    expect(figures(edges, 'speed')).toEqual({ slow: 2, large: 2, 'slow-lcp': 2, shifting: 2, 'slow-inp': 2, 'not-compressed': 0 });
     expect(bars(chart(edges, 'speed', 'response-time'))).toEqual({ '500-800': 1, '800-1800': 2 });
     expect(bars(chart(edges, 'speed', 'lcp'))).toEqual({ '1000-2500': 1, '2500-4000': 2 });
     expect(bars(chart(edges, 'speed', 'cls'))).toEqual({ '0-0.1': 1, '0.1-0.25': 1, '0.25+': 1 });
@@ -289,7 +321,7 @@ describe('the sections', () => {
   it('give the checks on share tags and hreflang with the pages they read', () => {
     expect(chart(reports, 'social', 'present').bars).toMatchObject([{ label: 'og:title', value: 6, total: 8 }, { label: 'og:image', value: 6, total: 7 }]);
     expect(figures(reports, 'social')).toEqual({ incomplete: 2, issues: 3 });
-    expect(figures(reports, 'languages')).toEqual({ 'with-language': 6, 'no-language': 1, 'hreflang-issues': 2 });
+    expect(figures(reports, 'languages')).toEqual({ 'with-language': 6, 'no-language': 1, 'hreflang-issues': 2, 'with-hreflang': 3, 'no-hreflang': 4, 'hreflang-codes': 4 });
     expect(bars(chart(reports, 'languages', 'languages'))).toEqual({ en: 4, de: 1, 'en-GB': 1 });
     expect(chart(reports, 'languages', 'hreflang').bars.map(({ id, tone, value }) => [id, tone, value])).toEqual([['i18n-hreflang-return-links', 'fail', 2], ['i18n-hreflang', 'warn', 1]]);
   });
@@ -308,7 +340,7 @@ describe('the sections', () => {
   it('read the stored robots.txt as each AI crawler would, for the host it is about', () => {
     const value = (kind: string, id: string) => chart(reports, 'ai', kind).bars.find((bar) => bar.id === id)!.value;
     const { citation, training } = AI_BOTS_BY_PURPOSE;
-    expect(figures(reports, 'ai')).toEqual({ 'search-allowed': citation.length - 1, 'search-blocked': 1, 'training-allowed': training.length - 1, 'training-blocked': 1 });
+    expect(figures(reports, 'ai')).toEqual({ 'search-allowed': citation.length - 1, 'search-blocked': 1, 'training-allowed': training.length - 1, 'training-blocked': 1, dated: 6 });
     expect(chart(reports, 'ai', 'search-crawlers').total).toBe(6);
     expect([value('search-crawlers', 'OAI-SearchBot'), value('search-crawlers', 'PerplexityBot'), value('training-crawlers', 'GPTBot')]).toEqual([5, 0, 0]);
   });
@@ -330,6 +362,22 @@ describe('what an audit does not hold', () => {
     for (const { figures: all } of reports.sections) for (const one of all) if (one.value === null) expect(one.target, one.id).toBeNull();
   });
 
+  it('is what the pages say of themselves, in an audit from before it was stored', () => {
+    const id = save({ pages: PAGES.map(({ noindex: _, hreflangCodes: _codes, modifiedOn: _day, compression: _how, ...page }) => page) });
+    const reports = read(id);
+    const of = { indexability: [['noindex'], 'robots'], languages: [['with-hreflang', 'no-hreflang', 'hreflang-codes'], 'hreflang-codes'], speed: [['not-compressed'], 'compression'], ai: [['dated'], 'modified'] } as const;
+    for (const [name, [unknown, missing]] of Object.entries(of) as Array<[keyof typeof of, (typeof of)[keyof typeof of]]>) {
+      for (const figure of unknown) expect(figures(reports, name)[figure], figure).toBeNull();
+      expect(chart(reports, name, missing)).toBeUndefined();
+      expect(section(reports, name).notes.filter((note) => note.includes('is not stored for this audit')), name).toHaveLength(1);
+    }
+    // Held against it, a number of now is new to know and not a rise from 0
+    const now = read(save({ day: 11 }));
+    expect(now.previous!.auditId).toBe(id);
+    expect(section(now, 'languages').figures.find((one) => one.id === 'with-hreflang')).toMatchObject({ value: 3, previous: null });
+    expect(chart(now, 'speed', 'compression').bars.every(({ previous }) => previous === null)).toBe(true);
+  });
+
   it('is every number of a crawl stopped before its first page, with a reason in each section', () => {
     const id = save({ pages: null, rules: {}, status: 'interrupted' });
     db.getDb().prepare("UPDATE audits SET links_state = 'partial', pages_audited = 0 WHERE audit_id = ?").run(id);
@@ -339,6 +387,13 @@ describe('what an audit does not hold', () => {
       expect(notes, name).not.toEqual([]);
     }
     expect(section(reports, 'links')).toMatchObject({ charts: [], notes: ['This audit stored no page, so its links are not known.'] });
+  });
+
+  it('tell a robots.txt that was refused from one that is not there', () => {
+    const notes = (status: number) => section(read(save({ files: filesOf({ outcome: 'absent', status, content: undefined }) })), 'ai').notes.join(' ');
+    expect(notes(403)).toContain('robots.txt answered HTTP 403, which crawlers take for a site without rules, so every crawler is let in.');
+    expect(notes(403)).not.toContain('has no robots.txt');
+    expect(notes(404)).toContain('The site has no robots.txt, so every crawler is let in.');
   });
 
   it('says when a sitemap was not read in full, and when there is no robots.txt', () => {

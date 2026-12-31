@@ -2,6 +2,8 @@
  * The files a run's pages use (images, scripts, stylesheets), and what came of
  * each.
  */
+import type { FilesNotAsked } from '../site/file-words.js';
+
 export type FileKind = 'image' | 'script' | 'style';
 
 /**
@@ -64,6 +66,6 @@ export interface FileAnswer {
 export interface FileCheck {
   /** File URL (no fragment) to what came of it */
   results: ReadonlyMap<string, FileAnswer>;
-  /** How many of them the limits of the checks left out */
-  pastLimit?: number;
+  /** How many of them no request was made for, by what held it back */
+  notAsked?: FilesNotAsked;
 }

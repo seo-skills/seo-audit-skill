@@ -10,10 +10,11 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { getReads } from '../lib/api-client.js';
 import { useAsync, type AsyncState } from '../lib/hooks.js';
-import { rerunHref } from '../lib/audit-state.js';
+import { RUN_AGAIN, RUN_AGAIN_HINT, rerunHref } from '../lib/audit-state.js';
 import { formatDate, getScoreColor } from '../lib/format.js';
 import { MODEL_CHANGED, pairUnlikeWhy } from '../lib/score-change.js';
 import { ownIssues } from '../../src/storage/audits-db/crawl-diff-model.js';
+import { settingsLead } from '../../src/storage/audits-db/run-profile.js';
 import { nothingAudited } from '../components/NothingAudited.js';
 import { PageError, readFailure } from '../components/PageError.js';
 import { ScoringModelNote } from '../components/ScoringModelNote.js';
@@ -24,6 +25,7 @@ import { CategoryPoints } from '../components/compare/CategoryPoints.js';
 import { ChangedPages, LIST_PARAMS } from '../components/compare/ChangedPages.js';
 import { CheckChanges, checksAnswer } from '../components/compare/CheckChanges.js';
 import { IssueChanges } from '../components/compare/IssueChanges.js';
+import { MEASURED, Measured, MeasuredNote, measuredAnswer, measuredOf, measuredRules, onlyMeasured, onlyMeasurementMoved, ONLY_MEASURED } from '../components/compare/Measured.js';
 import { PagesBar } from '../components/compare/PagesBar.js';
 import { RobotsChanges, SitemapChanges, robotsAnswer, sitemapAnswer } from '../components/compare/SiteFiles.js';
 import { SITE_FINDINGS, SiteFindings, siteFindingsAnswer } from '../components/compare/SiteFindings.js';
@@ -119,19 +121,23 @@ function unlike({ comparable, scoringModelChanged, notices, runDifferences }: St
 const PAIR = { crawls: 'two crawls', pages: 'two audits of one page', mixed: 'one page and a crawl' } as const;
 
 function Comparison({ comparison }: { comparison: StoredComparison }) {
-  const { current, previous, scoreDelta, engineChanged, scoringModelChanged, notices, rules } = comparison;
+  const { current, previous, scoreDelta, engineChanged, scoringModelChanged, rules } = comparison;
+  // What the measurement changed has its own sentence, with a link to the pages, and the rest of it in a closed row
+  const notices = comparison.notices.filter(({ code }) => code !== 'measurement-changed');
   // The scoring model has a note of its own, which says what it means
   const runDifferences = comparison.runDifferences.filter((difference) => !scoringModelChanged || difference.option !== 'scoring model');
   const empty = [previous, current].filter(nothingAudited);
   const why = unlike(comparison);
   // How much was read moves a score, and not what became of an issue on the pages of both
-  const scoreMuted = why !== null || notices.some(({ code }) => code === 'different-coverage');
   const pair = PAIR[current.crawl !== previous.crawl ? 'mixed' : current.crawl ? 'crawls' : 'pages'];
   // Read here, so the counts can stand beside the scores
   const changes = useAsync(
     () => (empty.length > 0 ? Promise.resolve(null) : getReads().compareChanges(current.auditId, previous.auditId)),
     [current.auditId, previous.auditId, empty.length]
   );
+  const measured = measuredRules(changes.data?.issues ?? []);
+  // Nor is a score the site's when only the measurement moved it
+  const scoreWhy = why ?? pairUnlikeWhy(comparison) ?? (changes.data && onlyMeasurementMoved(changes.data) ? ONLY_MEASURED : null);
   useAuditMenu({ auditId: current.auditId, domain: current.domain, current: 'compare', crawl: current.crawl });
 
   return (
@@ -153,10 +159,10 @@ function Comparison({ comparison }: { comparison: StoredComparison }) {
             {/* Across a change of scoring model, or between two kinds of audit, the change is not the
                 site's, so it loses the colour that reads as better or worse */}
             {empty.length === 0 && scoreDelta !== null && (
-              <span className="compare-delta"><Delta value={scoreDelta} muted={scoreMuted} why={scoreMuted ? (why ?? pairUnlikeWhy(comparison)) : null} /></span>
+              <span className="compare-delta"><Delta value={scoreDelta} muted={scoreWhy !== null} why={scoreWhy} /></span>
             )}
           </div>
-          {changes.data && <ChangeCounts changes={changes.data} muted={why !== null} />}
+          {changes.data && <ChangeCounts changes={changes.data} more={current.pagesAudited - previous.pagesAudited} muted={why !== null} />}
         </div>
         {empty.length > 0 && (
           <p className="mt-2 text-[13px] text-[var(--color-text-secondary)] max-w-[70ch]">
@@ -173,6 +179,7 @@ function Comparison({ comparison }: { comparison: StoredComparison }) {
                 No number here is green or red as better or worse, because {why}.
               </p>
             )}
+            {changes.data && <MeasuredNote changes={changes.data} />}
             <ScoringModelNote comparison={comparison} />
 
             {/* A model change names the engines too, so this note would repeat it */}
@@ -191,7 +198,7 @@ function Comparison({ comparison }: { comparison: StoredComparison }) {
                 {runDifferences.some((difference) => difference.material) ? (
                   <Status status="warn" word="Not measured the same way" />
                 ) : (
-                  <span className="text-[var(--color-text-secondary)]">These audits covered different amounts of the site</span>
+                  <span className="text-[var(--color-text-secondary)]">{settingsLead(previous.pagesAudited, current.pagesAudited)}</span>
                 )}
                 <ul className="mt-1 text-[var(--color-text-secondary)]">
                   {runDifferences.map((difference) => (
@@ -243,13 +250,13 @@ function Comparison({ comparison }: { comparison: StoredComparison }) {
             <p className="mt-10 text-[13px] text-[var(--color-text-muted)]">Comparing the pages…</p>
           )}
           <div className="compare-columns">
-            <CategoryPoints comparison={comparison} muted={scoreMuted} />
+            <CategoryPoints comparison={comparison} muted={scoreWhy !== null} />
             {changes.data && <PagesBar changes={changes.data} earlier={previous.startedAt} audited={current.pagesAudited} />}
           </div>
           <div className="mt-10">
             <ClosedRows>
-              <ClosedRow id="checks-that-changed" title="Checks that changed" answer={checksAnswer(rules)}>
-                <CheckChanges rules={rules} muted={why !== null} />
+              <ClosedRow id="checks-that-changed" title="Checks that changed" answer={checksAnswer(rules, measured)}>
+                <CheckChanges rules={rules} measured={measured} muted={why !== null} />
               </ClosedRow>
               {changes.data && <PageRows changes={changes.data} pageLimits={runDifferences.find(({ option }) => option === 'page limit')} />}
             </ClosedRows>
@@ -279,6 +286,11 @@ function PageRows({ changes, pageLimits }: { changes: CrawlChanges; pageLimits?:
       <ClosedRow id={CHANGED_PAGES} title="Pages that changed" answer={`${count(pages.changed)} ${pages.changed === 1 ? 'URL' : 'URLs'}`}>
         <ChangedPages changes={changes} pageLimits={pageLimits} />
       </ClosedRow>
+      {changes.sameHtml.pages + changes.sameHtml.unknown > 0 && (
+        <ClosedRow id={MEASURED} title="Measured differently" answer={measuredAnswer(changes)}>
+          <Measured changes={changes} />
+        </ClosedRow>
+      )}
       {siteFindings.length > 0 && (
         <ClosedRow id={SITE_FINDINGS} title="Site findings" answer={siteFindingsAnswer(changes)}>
           <SiteFindings changes={changes} />
@@ -299,21 +311,21 @@ function PageRows({ changes, pageLimits }: { changes: CrawlChanges; pageLimits?:
 }
 
 /** What there is to read below, in one line; a number of pages leads to them */
-export function ChangeCounts({ changes: { issues, pages, siteFindings }, muted }: { changes: CrawlChanges; muted: boolean }) {
+export function ChangeCounts({ changes: { issues, pages, siteFindings }, more, muted }: { changes: CrawlChanges; /** Pages the later audit has more than the earlier one, by the numbers above */ more: number; muted: boolean }) {
   const own = ownIssues(issues);
-  const sum = (of: 'resolved' | 'appeared') => own.reduce((all, rule) => all + rule[of], 0);
-  const more = pages.after - pages.before;
   const site = (['appeared', 'resolved'] as const).map((fate) => ({ fate, n: siteFindings.filter(({ change }) => change === fate).length })).filter(({ n }) => n > 0);
   const issueLine = (of: 'resolved' | 'appeared', words: string, color: string) => {
-    const [n, on] = [sum(of), pages.kinds[`issues-${of}`]];
+    const by = measuredOf(own, of);
+    const [n, on] = [by.all, pages.kinds[`issues-${of}`]];
     return (
       <li>
-        <span className="figure font-medium" style={n > 0 && !muted ? { color } : undefined}>{count(n)}</span> {n === 1 && of === 'resolved' ? 'page issue resolved' : words}
+        <span className="figure font-medium" style={n > 0 && !muted && !onlyMeasured(by) ? { color } : undefined}>{count(n)}</span> {n === 1 && of === 'resolved' ? 'page issue resolved' : words}
         {on > 0 && (
           <>
             {' '}on <ToPages search={`?kind=issues-${of}`}>{count(on)} {on === 1 ? 'page' : 'pages'}</ToPages>
           </>
         )}
+        {by.measured > 0 && `, ${onlyMeasured(by) ? (n === 1 ? 'only' : 'all only') : `${count(by.measured)} of them only`} measured differently`}
       </li>
     );
   };
@@ -338,7 +350,7 @@ export function ChangeCounts({ changes: { issues, pages, siteFindings }, muted }
   );
 }
 
-/** Runs the later audit again with its own settings, which are on the audit and not in the comparison */
+/** Opens the form with the later audit's own settings, which are on the audit and not in the comparison */
 function RunAgain({ auditId, startUrl }: { auditId: string; startUrl?: string }) {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
@@ -356,8 +368,8 @@ function RunAgain({ auditId, startUrl }: { auditId: string; startUrl?: string })
     void navigate(startUrl ? `/run?url=${encodeURIComponent(startUrl)}` : '/run');
   };
   return (
-    <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void go()}>
-      Run again
+    <button type="button" className="btn btn-primary" title={RUN_AGAIN_HINT} disabled={busy} onClick={() => void go()}>
+      {RUN_AGAIN}
     </button>
   );
 }

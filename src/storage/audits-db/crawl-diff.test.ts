@@ -282,3 +282,17 @@ describe('broken external links in two crawls', () => {
     expect(addresses({ [GONE]: 'broken' }, { 'https://elsewhere.test/b': 'broken' }, 3)).toEqual({ added: [], gone: [], unknown: 'the stored links do not match what the check counted' });
   });
 });
+
+it('names every part of what became of an issue, and the parts add up to the totals', () => {
+  const db = open();
+  const paths = ['fixed', 'stays', 'unmeasured', 'left'];
+  const status = (now: boolean) => (path: string) => outcome(path, path === 'stays' ? 'fail' : path === 'came' ? (now ? 'fail' : 'pass') : path === 'new' ? 'fail' : !now ? 'fail' : path === 'unmeasured' ? 'not-measured' : 'pass');
+  const [then, later] = [[...paths, 'came'], ['fixed', 'stays', 'unmeasured', 'came', 'new']];
+  const was = save(db, then.map((path, i) => record(i, path)), { 'core-title-present': then.map(status(false)) });
+  const now = save(db, later.map((path, i) => record(i, path)), { 'core-title-present': later.map(status(true)) });
+  const [rule] = db.crawlDiff(now.id, was.id).issues();
+  expect(rule!.summary).toBe('1 resolved, 1 appeared, 1 not measured now, 1 on new pages, 1 on pages not crawled this time, 1 still there. Pages with the issue: 4 before, 3 after. Not known on 2 pages whether the HTML is the same.');
+  const { before, after, resolved, appeared, stayed, notMeasuredNow, newlyMeasured, onNewPages, onBrokenPages, onGonePages, onErrorPages, onUnseenPages } = rule!;
+  expect(resolved + stayed + notMeasuredNow + onGonePages + onErrorPages + onUnseenPages).toBe(before);
+  expect(appeared + stayed + newlyMeasured + onNewPages + onBrokenPages).toBe(after);
+});

@@ -34,7 +34,7 @@ export function parityInputs(ruleId: string, context: AuditContext): ParityInput
         ruleId,
         failed
           ? `Mobile parity not measured: ${failed}`
-          : 'Mobile parity not measured - run with --cwv --mobile to render desktop and mobile and compare them',
+          : 'Mobile parity not measured - run with --render --mobile to render desktop and mobile and compare them',
         undefined,
         failed ? 'could-not-verify' : 'needs-render'
       ),

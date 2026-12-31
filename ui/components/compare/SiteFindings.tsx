@@ -11,6 +11,7 @@ import type { CrawlChanges } from '../../../electron/shared/ipc-types.js';
 import { Status } from '../Status.js';
 import { ToPages } from './ToPages.js';
 import { count } from './words.js';
+import { issueNameOf } from '../../lib/fixes.js';
 
 /** The section's place on the screen, for what jumps to it */
 export const SITE_FINDINGS = 'site-findings';
@@ -26,7 +27,7 @@ const stands = ({ change, differs }: SiteFindingChange): boolean => change === '
 
 /** For its closed row: how many changed, and which */
 export function siteFindingsAnswer({ siteFindings }: Pick<CrawlChanges, 'siteFindings'>): string {
-  const names = [...new Set(siteFindings.filter((finding) => !stands(finding)).map(({ ruleName }) => ruleName))];
+  const names = [...new Set(siteFindings.filter((finding) => !stands(finding)).map(issueNameOf))];
   const same = siteFindings.filter(stands).length;
   if (names.length === 0) return `none changed, ${count(same)} still there`;
   return `${count(siteFindings.length - same)} changed: ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${count(names.length - 3)} more` : ''}`;
@@ -90,7 +91,7 @@ function Finding({ finding, hosts }: { finding: SiteFindingChange; hosts: boolea
   return (
     <li className="px-3 py-2 border-b border-[var(--color-border)] last:border-b-0">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="font-medium">{finding.ruleName}</span>
+        <span className="font-medium" title={finding.ruleName}>{issueNameOf(finding)}</span>
         <code className="text-xs text-[var(--color-text-muted)]">
           {finding.ruleId}
           {finding.advisory && ' · advisory'}

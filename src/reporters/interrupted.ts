@@ -26,12 +26,18 @@ export function interruptedLine(result: Pick<StoredAuditResult, 'interrupted'>):
   return `Interrupted after ${count(pages)} ${pages === 1 ? 'page' : 'pages'}: ${checksNotRun(interrupted)}`;
 }
 
+/** Beside a list of skipped checks that the audit did not record */
+export const TODAYS_LIST =
+  "The audit did not record which checks it was asked for, so how many it skipped is not known. The list is of this version's checks that need the whole site and have no result in the audit: some may not have existed when it ran, so do not count it.";
+
 /** The part after "Interrupted after 93 pages: " */
-export function checksNotRun({ rulesAsked, skippedRules }: InterruptedCrawl): string {
+export function checksNotRun({ rulesAsked, rulesRan, skippedRules }: InterruptedCrawl): string {
   if (skippedRules.length === 0) return 'the score covers those pages, not the whole site';
   const subjects = SUBJECTS.filter(([, rules]) => skippedRules.some((id) => rules.test(id))).map(([name]) => name);
   const named = subjects.slice(0, NAMED_SUBJECTS).join(', ');
   const covered = skippedRules.every((id) => SUBJECTS.slice(0, NAMED_SUBJECTS).some(([, rules]) => rules.test(id)));
+  // How many there were then is not known, and today's number is another version's
+  if (rulesAsked === null) return `${rulesRan ? `${count(rulesRan)} checks ran, and ` : ''}the checks that need the whole site did not${rulesRan ? '' : ' run'}${named ? ` (${named}${covered ? '' : ' and others'})` : ''}; how many is not recorded`;
   return `${count(skippedRules.length)} of ${count(rulesAsked)} checks did not run${named ? ` (${named}${covered ? '' : ' and others'})` : ''}`;
 }
 

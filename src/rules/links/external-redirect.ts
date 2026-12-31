@@ -42,7 +42,7 @@ function namesNewestVersion(from: string, to: string): boolean {
 
 /** Where the networks take what a share button sends, whether or not the button filled in an address */
 const SHARE_FORM =
-  /^(?:[\w-]+\.)?(?:facebook\.com\/(?:sharer(?:\/|\.php|$)|share\.php|dialog\/share)|(?:twitter|x)\.com\/(?:share$|intent\/)|linkedin\.com\/(?:shareArticle$|sharing\/)|pinterest\.[a-z.]+\/pin\/create\/|reddit\.com\/submit$|tumblr\.com\/(?:share|widgets\/share)|t\.me\/share\/|telegram\.me\/share\/)/i;
+  /^(?:[\w-]+\.)?(?:facebook\.com\/(?:sharer(?:\/|\.php|$)|share\.php|share_channel(?:\/|$)|dialog\/share)|(?:twitter|x)\.com\/(?:share$|intent\/)|linkedin\.com\/(?:shareArticle$|sharing\/)|pinterest\.[a-z.]+\/pin\/create\/|reddit\.com\/submit$|tumblr\.com\/(?:share|widgets\/share)|t\.me\/share\/|telegram\.me\/share\/)/i;
 
 /** Whether two addresses are on one host, its `www.` form or bare name */
 function sameSite(a: string, b: string): boolean {
@@ -64,7 +64,8 @@ function carries(url: string, other: string): boolean {
 /**
  * Whether where a link ended is an answer to this one visit, not the link's new
  * address: the sign-in form that leads back to the link (`?return_to=`), the
- * form of a share button, or the same URL with parameters added (`?gi=ab12`).
+ * form of a share button, also where the button's own address (a blog's
+ * `/share-post?target=…`) leads to one filled in with this page, or the same URL with parameters added (`?gi=ab12`).
  */
 function endsForThisVisit(from: string, to: string, pageUrl: string): boolean {
   if (isSignInUrl(to) && !isSignInUrl(from)) return true;
@@ -72,8 +73,8 @@ function endsForThisVisit(from: string, to: string, pageUrl: string): boolean {
   if (SHARE_FORM.test(hostname + pathname)) return true;
   // A share button carries the page's address without what a visit added (`?ref=menu`)
   const page = pageUrl.split(/[?#]/)[0];
-  if (carries(from, page) && carries(to, page)) return true;
   const [asked, ended] = [new URL(from), new URL(to)];
+  if (carries(to, page) && (carries(from, page) || SHARE_FORM.test(ended.hostname + ended.pathname))) return true;
   if (asked.origin !== ended.origin || asked.pathname !== ended.pathname || asked.searchParams.size >= ended.searchParams.size) return false;
   return [...asked.searchParams].every(([name, value]) => ended.searchParams.getAll(name).includes(value));
 }

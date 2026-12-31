@@ -18,8 +18,8 @@ export type FilesState = 'complete' | 'partial' | 'missing';
 /** Most row ids remembered while a crawl is written; past it they are looked up again */
 const REMEMBERED = 50_000;
 
-export function setFilesState(db: Database.Database, auditId: number, state: FilesState, leftOut = 0): void {
-  db.prepare('UPDATE audits SET files_state = ?, files_left_out = ? WHERE id = ?').run(state, leftOut, auditId);
+export function setFilesState(db: Database.Database, auditId: number, state: FilesState, leftOut = 0, uncounted = 0): void {
+  db.prepare('UPDATE audits SET files_state = ?, files_left_out = ?, files_uncounted = ? WHERE id = ?').run(state, leftOut, uncounted, auditId);
 }
 
 export class FileStore {
@@ -84,7 +84,7 @@ export function writeAuditFiles(db: Database.Database, auditId: number, files: A
     if (pageId !== undefined) store.writePage(pageId, list);
   }
   store.settle(files.files);
-  setFilesState(db, auditId, 'complete', files.leftOut);
+  setFilesState(db, auditId, 'complete', files.leftOut, files.uncounted);
 }
 
 /** Remove an audit's files; their uses go with them */

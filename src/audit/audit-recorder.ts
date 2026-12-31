@@ -45,9 +45,9 @@ export interface AuditRecorder {
   linkTargets?(targets: LinkTarget[]): void;
   /**
    * Every distinct file of the pages, with what came of it. Called once, when
-   * nothing more is asked. `leftOut` were too many to list and are only counted.
+   * nothing more is asked. `leftOut` were too many to list and are only counted, `uncounted` past what a render records.
    */
-  files?(files: StoredFile[], leftOut: number): void;
+  files?(files: StoredFile[], leftOut: number, uncounted?: number): void;
   /**
    * A page's HTML, once per scored page, while its document is open. `read`
    * gives it: a recorder that keeps no HTML does not call it.

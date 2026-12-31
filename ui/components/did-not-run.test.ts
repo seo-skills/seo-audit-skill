@@ -4,11 +4,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import type { AuditResult } from '../../src/types.js';
-import { DidNotRunList } from './ReportNotes.js';
+import { TODAYS_LIST } from '../../src/reporters/interrupted.js';
+import { DidNotRun, DidNotRunList } from './ReportNotes.js';
 import { ScorePanel } from './ScorePanel.js';
 
 const RESULT: AuditResult = { url: 'https://example.com/', overallScore: 93, categoryResults: [], timestamp: '2026-12-29T00:00:00Z', crawledPages: 90 };
 const STOPPED: AuditResult = { ...RESULT, interrupted: { pages: 90, rulesAsked: 418, skippedRules: ['links-external-valid', 'crawl-sitemap-domain'] } };
+const OLD: AuditResult = { ...STOPPED, interrupted: { ...STOPPED.interrupted!, rulesAsked: null, skippedRulesNote: TODAYS_LIST } };
 const NAMES = { 'links-external-valid': { name: 'External Links Valid' } };
 
 const list = (result: AuditResult) => renderToStaticMarkup(createElement(DidNotRunList, { result, names: NAMES }));
@@ -23,6 +25,18 @@ describe('an interrupted crawl in the app', () => {
     expect(panel(STOPPED)).toContain('Interrupted');
     expect(panel(STOPPED)).toContain('2 of 418 checks did not run (broken links, sitemap)');
     expect(panel(RESULT)).not.toMatch(/Interrupted|did not run/);
+  });
+
+  it('gives no number of checks that an older audit did not record', () => {
+    const row = (result: AuditResult) => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(DidNotRun, { result, names: NAMES })));
+    expect(row(STOPPED)).toContain('interrupted before 2 checks');
+    expect(list(STOPPED)).toContain('before these 2 checks, which need the whole site.');
+    expect(row(OLD)).toContain('interrupted before the checks that need the whole site');
+    expect(list(OLD)).toContain('so how many it skipped is not known');
+    for (const said of [row(OLD), list(OLD)]) expect(said.replace(/<[^>]*>|&#x27;/g, ' ')).not.toMatch(/\d/);
+    expect(list(OLD)).toContain('External Links Valid');
+    expect(row(RESULT)).toBe('');
+    expect(panel(OLD)).toContain('>The checks that need the whole site did not run (broken links, sitemap); how many is not recorded.<');
   });
 
   it('lists the checks by name, or by id when the build does not know them', () => {

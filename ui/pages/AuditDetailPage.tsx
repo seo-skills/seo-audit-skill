@@ -21,6 +21,7 @@ import { startFailure } from '../hooks/useAudit.js';
 import { PageError, readFailure } from '../components/PageError.js';
 import { ClosedRow, ClosedRows, openRow } from '../components/charts/index.js';
 import { ReportHead, RowLink } from '../components/ReportHead.js';
+import { CrawlBlockers } from '../components/CrawlBlockers.js';
 import { CrawlInBrief } from '../components/CrawlInBrief.js';
 import { coversSeveralHosts } from '../../src/pages/page-label.js';
 import type { AuditDetail } from '../../src/dashboard/contract.js';
@@ -45,8 +46,9 @@ import { IssueTrends, useIssueHistory } from '../components/site-views/IssueTren
 import { Menu } from '../components/Menu.js';
 import { Status } from '../components/Status.js';
 import { CATEGORY_NAMES, missingPoints, rankedFixes } from '../lib/fixes.js';
-import { completionLabel, crawlMore, reasonInfo, renderHint, rerunHref, runSummary } from '../lib/audit-state.js';
+import { completionLabel, crawlMore, reasonInfo, renderHint, RUN_AGAIN, RUN_AGAIN_HINT, rerunHref, runSummary } from '../lib/audit-state.js';
 import { issueHref } from '../lib/site-view-links.js';
+import { nameOfFinding } from '../lib/fixes.js';
 
 const EXPORT_FORMATS = [
   { format: 'html', label: 'HTML report', hint: '.html' },
@@ -111,7 +113,7 @@ function Report() {
   );
   // The same two, page by page: slower on a large site, and the report does not wait for it
   const against = comparison.data?.previous.auditId;
-  const changes = useAsync(() => (against && comparison.data?.current.crawl ? reads.compareChanges(id, against) : Promise.resolve(null)), [id, against]);
+  const changes = useAsync(() => (against ? reads.compareChanges(id, against) : Promise.resolve(null)), [id, against]);
   // Every check over the site's audits, in one read. Asked for beside the report, not after it.
   const history = useIssueHistory(id, !running);
   const allFixes = useMemo(
@@ -153,7 +155,7 @@ function Report() {
     const state = search.get('checks');
     if (state !== null && state !== checkState(place.rule)) search.delete('checks');
     if (search.get('reason') !== null) search.delete('reason');
-    if (!matchesCheck(place.rule, { find: search.get('find') ?? '', reason: null }, detail.data?.ruleMetadata[place.rule.ruleId]?.name)) search.delete('find');
+    if (!matchesCheck(place.rule, { find: search.get('find') ?? '', reason: null }, detail.data?.ruleMetadata[place.rule.ruleId]?.name, nameOfFinding(place.rule, detail.data?.ruleMetadata[place.rule.ruleId]))) search.delete('find');
     if (search.toString() !== new URLSearchParams(location.search).toString()) void navigate({ search: search.toString(), hash: location.hash }, { replace: true, preventScrollReset: true, state: location.state });
   }, [place, left, location, navigate, setSections, detail.data]);
 
@@ -315,7 +317,7 @@ function Report() {
   const checks = result.categoryResults.map((category) => ({ category, checks: checksOf(category) }));
   const found = checks.map((entry) => ({
     ...entry,
-    checks: entry.checks.filter((check) => matchesCheck(check, { find, reason: gapReason }, ruleMetadata[check.ruleId]?.name)),
+    checks: entry.checks.filter((check) => matchesCheck(check, { find, reason: gapReason }, ruleMetadata[check.ruleId]?.name, nameOfFinding(check, ruleMetadata[check.ruleId]))),
   }));
   // Of what was searched for, so a tab's number is the number of checks under it
   const foundChecks = found.flatMap((entry) => entry.checks);
@@ -401,8 +403,8 @@ function Report() {
           <>
             {exports}
             {more}
-            <Link to={rerunHref(audit.startUrl, measured, false, audit.auditId)} className="btn btn-primary">
-              Run again
+            <Link to={rerunHref(audit.startUrl, measured, false, audit.auditId)} className="btn btn-primary" title={RUN_AGAIN_HINT}>
+              {RUN_AGAIN}
             </Link>
           </>
         }
@@ -447,6 +449,8 @@ function Report() {
           }}
         />
       )}
+
+      <CrawlBlockers result={result} auditId={audit.auditId} />
 
       <FixQueue
         fixes={fixes}

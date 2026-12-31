@@ -64,7 +64,7 @@ describe('the head', () => {
     expect(text('h1')).toBe('Report');
     expect(document.title).toContain('shop.test');
     expect(control('Compare with previous')).toBeUndefined();
-    expect([...document.querySelectorAll('#main .btn-primary')].map((one) => one.textContent)).toEqual(['Run again']);
+    expect([...document.querySelectorAll('#main .btn-primary')].map((one) => one.textContent)).toEqual(['Run again…']);
   });
 
   it('counts the pages that changed as Compare lists them', async () => {

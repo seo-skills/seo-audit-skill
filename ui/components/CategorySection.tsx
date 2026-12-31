@@ -7,7 +7,7 @@ import type { RuleMetadata } from '../../electron/shared/ipc-types.js';
 import { getScoreColor } from '../lib/format.js';
 import { CATEGORY_NAMES } from '../lib/fixes.js';
 import { checksOf, countChecks } from '../lib/checks.js';
-import { pageHref, pagesHref } from '../lib/page-links.js';
+import { issuePageHref, pageHref, pagesHref } from '../lib/page-links.js';
 import { RuleCard } from './RuleCard.js';
 import { Status } from './Status.js';
 import { ScoreMeter } from './ScoreMeter.js';
@@ -81,7 +81,7 @@ export function CategorySection({ category, checks, expanded, onToggle, ruleMeta
       {expanded && (
         <div className="border-t border-[var(--color-border)]">
           {checks.map((rule) => (
-            <RuleCard key={rule.ruleId} rule={rule} metadata={ruleMetadata?.[rule.ruleId]} showPage={multiPage} withHost={severalHosts} issueHref={issueHref?.(rule.ruleId)} pagesHref={auditId && pagesHref(auditId, `issue=${rule.ruleId}`)} pageHref={auditId ? (url) => pageHref(auditId, url, { check: rule.ruleId }) : undefined} />
+            <RuleCard key={rule.ruleId} rule={rule} metadata={ruleMetadata?.[rule.ruleId]} showPage={multiPage} withHost={severalHosts} issueHref={issueHref?.(rule.ruleId)} pagesHref={auditId && pagesHref(auditId, `issue=${rule.ruleId}`)} pageHref={auditId ? (url) => (multiPage && (rule.status === 'fail' || rule.status === 'warn') ? issuePageHref(auditId, rule.ruleId, url) : pageHref(auditId, url, { check: rule.ruleId })) : undefined} />
           ))}
         </div>
       )}

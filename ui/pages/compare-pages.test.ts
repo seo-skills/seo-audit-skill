@@ -9,7 +9,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { ComparisonView } from './ComparePage.js';
 import { PageComparisonView, changeCount, changeSum } from '../components/page-panel/Changes.js';
 import { PageRow } from '../components/compare/ChangedPages.js';
-import { IssueChanges } from '../components/compare/IssueChanges.js';
+import { IssueChanges, IssueNumbers } from '../components/compare/IssueChanges.js';
+import { measuredOnPage, onlyMeasurementMoved } from '../components/compare/Measured.js';
 import { robotsAnswer, sitemapAnswer } from '../components/compare/SiteFiles.js';
 import { CheckChanges, checksAnswer } from '../components/compare/CheckChanges.js';
 import type { CrawlChanges, StoredComparison } from '../../src/dashboard/contract.js';
@@ -60,6 +61,9 @@ const rule = (over: Partial<RuleIssueChange>): RuleIssueChange => ({
 });
 const issues = (...rules: RuleIssueChange[]) => draw(createElement(IssueChanges, { changes: { issues: rules } as CrawlChanges }));
 
+/** What a row opens to */
+const behind = (one: RuleIssueChange) => draw(createElement(IssueNumbers, { rule: one }));
+
 describe('an issue still there for other broken addresses', () => {
   const addresses = { added: ['https://x.test/new'], gone: ['https://x.test/old'] };
   it('is on the row of its page, the new address red and nothing green', () => {
@@ -78,23 +82,27 @@ describe('an issue still there for other broken addresses', () => {
     expect(changeCount(full({ addresses }))).toBe(1);
     expect(changeCount(full({ addresses: { added: [], gone: [] } }))).toBe(0);
     expect(draw(createElement(PageComparisonView, { page: full({ addresses }) }))).toContain('Still there, not the same addresses');
-    const html = issues(rule({ before: 3, after: 3, stayed: 3, addresses: { pages: 1, pagesWithAdded: 1, pagesUnknown: 0, added: 1, gone: 1, whyUnknown: null } }));
-    expect(html).toContain('Not the same addresses on 1 page that had it before too: 1 broken now, 1 no longer');
+    const same = rule({ before: 3, after: 3, stayed: 3, addresses: { pages: 1, pagesWithAdded: 1, pagesUnknown: 0, added: 1, gone: 1, whyUnknown: null } });
+    expect(issues(same)).toContain('>not the same addresses<');
+    expect(behind(same)).toContain('Not the same addresses on 1 page that had it before too: 1 broken now, 1 no longer');
   });
 
   it('says how many more there are of which an older audit kept no name', () => {
     const unnamed = { added: ['https://x.test/new'], gone: [], addedUnnamed: 2, unknown: 'the later audit did not keep all of the addresses' };
     const html = row({ kinds: ['issues-addresses'], issues: [{ ruleId: 'images-broken', change: 'stayed', before: 'fail', after: 'fail', addresses: unnamed }] });
     expect(html).toContain('Broken now: at least 2 more, which ones is not stored');
-    const listed = issues(rule({ before: 1, after: 1, stayed: 1, addresses: { pages: 1, pagesWithAdded: 1, pagesUnknown: 1, added: 1, gone: 0, addedUnnamed: 2, whyUnknown: unnamed.unknown } }));
+    const listed = behind(rule({ before: 1, after: 1, stayed: 1, addresses: { pages: 1, pagesWithAdded: 1, pagesUnknown: 1, added: 1, gone: 0, addedUnnamed: 2, whyUnknown: unnamed.unknown } }));
     expect(listed).toContain('and at least 2 more broken now, not stored which');
   });
 });
 
 describe('issues, page by page', () => {
   it('has nothing green for issues that were not seen or not measured', () => {
-    const html = issues(rule({ before: 9, notMeasuredNow: 4, onGonePages: 3, onUnseenPages: 2, whyNotMeasured: 'The answer is from an earlier check' }));
+    const unseen = rule({ before: 9, notMeasuredNow: 4, onGonePages: 3, onUnseenPages: 2, whyNotMeasured: 'The answer is from an earlier check' });
+    const html = issues(unseen) + behind(unseen);
     expect(html).not.toContain(GREEN);
+    expect(html).toContain('>some not measured this time<');
+    expect(issues(rule({ before: 4, notMeasuredNow: 4 }))).toContain('>not measured this time<');
     expect(html).toContain('Not measured this time: The answer is from an earlier check');
     expect(issues(rule({ before: 1, resolved: 1 }))).toContain(GREEN);
   });
@@ -114,6 +122,44 @@ describe('one page in full', () => {
     draw(createElement(PageComparisonView, {
       page: { url: 'https://x.test/a', presence: 'both', kinds: [], before: null, after: null, contentEdited: false, facts: [], metrics: [], issues: [], ...over },
     }));
+
+  const full = (over: Partial<PageComparison>) => ({ url: 'https://x.test/a', presence: 'both', kinds: [], before: null, after: null, contentEdited: false, facts: [], metrics: [], issues: [], ...over }) as PageComparison;
+  const title = { fact: 'title', label: 'Title', before: 'a', after: 'b', state: 'changed' } as const;
+
+  it('says of each what the same HTML explains, and of the rest nothing', () => {
+    const sitemap = { fact: 'sitemap', label: 'In the sitemap', before: 'yes', after: 'no', state: 'changed' } as unknown as PageComparison['facts'][number];
+    expect(measuredOnPage(full({ html: 'same', facts: [{ ...title, sameHtml: true }] }))).toBe('all');
+    expect(measuredOnPage(full({ html: 'same', facts: [{ ...title, sameHtml: true }, sitemap] }))).toBe('some');
+    expect(measuredOnPage(full({ html: 'same', facts: [sitemap] }))).toBeNull();
+    // A check without an answer this time is no change beside it
+    expect(measuredOnPage(full({ html: 'same', facts: [{ ...title, sameHtml: true }], issues: [issue({ change: 'not-measured-now', before: 'warn', after: 'not-measured' }), issue({ ruleId: 'core-y', change: 'measured-now', before: 'not-measured', after: 'warn' })] }))).toBe('all');
+    const html = view({ html: 'same', facts: [{ ...title, sameHtml: true }, sitemap], metrics: [{ metric: 'images', label: 'Images', unit: 'count', before: 1, after: 9, state: 'changed', sameHtml: true }] as unknown as PageComparison['metrics'] });
+    expect(html).toContain('The HTML is the same in both audits. For what is read from it alone, the page did not change; the measurement did.');
+    expect(html).toContain('<td>HTML the same</td>');
+    // A group with one real fix in it is a fix
+    const resolved = issue({ change: 'resolved', before: 'fail', sameHtml: true });
+    expect(view({ html: 'same', issues: [resolved] })).not.toContain(GREEN);
+    expect(view({ html: 'same', issues: [resolved, issue({ ruleId: 'core-y', change: 'resolved', before: 'fail' })] })).toContain(GREEN);
+  });
+
+  it('does not doubt a change that is known: another answer, or a page only one audit has', () => {
+    expect(measuredOnPage(full({ facts: [title] }))).toBe('unknown');
+    expect(measuredOnPage(full({ html: 'changed', facts: [title] }))).toBeNull();
+    expect(measuredOnPage(full({ presence: 'new', facts: [title] }))).toBeNull();
+    expect(measuredOnPage(full({ kinds: ['status'], facts: [title] }))).toBeNull();
+    // Edited words of an unknown page are said as before, beside the doubt
+    const html = view({ contentEdited: true, facts: [title] });
+    expect(html).toContain('The main content was edited.');
+    expect(html).toContain('It is not known whether the page changed');
+  });
+
+  it('leaves a score its colour where a page came or a site file changed too', () => {
+    const measured = rule({ before: 1, resolved: 1, sameHtml: { appeared: 0, resolved: 1, severity: 0, unknown: 0 } });
+    const crawl = (kinds: object, siteFindings: object[] = []) => ({ issues: [measured], pages: { kinds: { new: 0, gone: 0, 'not-seen': 0, ...kinds } }, siteFindings }) as unknown as CrawlChanges;
+    expect(onlyMeasurementMoved(crawl({}))).toBe(true);
+    expect(onlyMeasurementMoved(crawl({ new: 1 }))).toBe(false);
+    expect(onlyMeasurementMoved(crawl({}, [{ change: 'resolved' }]))).toBe(false);
+  });
 
   it('says what is not compared and why, and never that it is the same', () => {
     const html = view({

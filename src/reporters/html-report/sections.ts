@@ -4,6 +4,7 @@
  * no pages.
  */
 import type { AuditResult, LinkScoreSummary, PageSnapshot, StoredAuditResult } from '../../types.js';
+import { BLOCKERS_NOTE, crawlBlockers } from '../crawl-blockers.js';
 import { agentLine } from '../fix-brief.js';
 import { brokenExternalSection, unverifiedExternalSection } from '../external-links-section.js';
 import { customResults, customSearchRows } from '../custom-section.js';
@@ -12,7 +13,7 @@ import { notMeasuredGroups } from '../not-measured.js';
 import { getRuleById } from '../../rules/registry.js';
 import type { AggregatedIssue } from './issues.js';
 import { AGENT_EMBLEM, SEOMATOR_FAVICON } from './brand.js';
-import { escapeHtml, hostnameOf, shortUrlsOf } from './format.js';
+import { escapeHtml, hostnameOf, number, shortUrlsOf } from './format.js';
 import { generateStyles } from './styles.js';
 
 /**
@@ -47,12 +48,12 @@ export function renderPageSnapshot(page: PageSnapshot | undefined, url: string):
 
   const { metrics } = page;
   const metricCards = [
-    { value: metrics.wordCount.toLocaleString(), label: 'Words' },
-    { value: String(metrics.internalLinks), label: 'Internal Links' },
-    { value: String(metrics.externalLinks), label: 'External Links' },
-    { value: String(metrics.images), label: 'Images' },
+    { value: number(metrics.wordCount), label: 'Words' },
+    { value: number(metrics.internalLinks), label: 'Internal Links' },
+    { value: number(metrics.externalLinks), label: 'External Links' },
+    { value: number(metrics.images), label: 'Images' },
     { value: `${metrics.textRatio}%`, label: 'Text Ratio' },
-    { value: String(page.headings.length), label: 'Headings' },
+    { value: number(page.headings.length), label: 'Headings' },
   ]
     .map(
       (m) => `
@@ -132,7 +133,7 @@ export function renderPageSnapshot(page: PageSnapshot | undefined, url: string):
  */
 export function sourceLine(result: StoredAuditResult): string {
   const { engineVersion, auditId } = result.origin ?? {};
-  const pages = `${result.crawledPages.toLocaleString('en-US')} ${result.crawledPages === 1 ? 'page' : 'pages'}`;
+  const pages = `${number(result.crawledPages)} ${result.crawledPages === 1 ? 'page' : 'pages'}`;
   const crawl = result.origin?.crawl ?? result.run?.crawl ?? result.crawledPages > 1;
   const parts = [
     auditId && `Audit ${auditId}`,
@@ -180,13 +181,21 @@ export function renderNotMeasured(result: AuditResult): string {
   return closedRow('not-measured', 'Not measured', 'Not measured, by reason (no effect on the score)', table(['Reason', 'Checks', 'What to do'], rows));
 }
 
+/** What keeps the site from being crawled or indexed, over the fix queue; empty when nothing does */
+export function renderCrawlBlockers(result: AuditResult): string {
+  const blockers = crawlBlockers(result);
+  if (blockers.length === 0) return '';
+  const items = blockers.map(({ ruleId, message, effect, fix }) => `<li><strong>${escapeHtml(message)}</strong> <span class="rule-id">${escapeHtml(ruleId)}</span><br>${escapeHtml(effect)}. ${escapeHtml(fix)}.</li>`).join('');
+  return `<div class="blockers" id="crawl-blockers"><h2 class="block-title">Crawling and indexing blockers</h2><p class="block-note">${BLOCKERS_NOTE}</p><ul>${items}</ul></div>`;
+}
+
 /** The checks an interrupted crawl never got to; empty for a run that reached its end */
 export function renderDidNotRun({ interrupted }: AuditResult): string {
   if (!interrupted || interrupted.skippedRules.length === 0) return '';
   const rows = interrupted.skippedRules
     .map((ruleId) => `<tr class="issue-row"><td>${escapeHtml(getRuleById(ruleId)?.name ?? ruleId)}</td><td><span class="rule-id">${escapeHtml(ruleId)}</span></td></tr>`)
     .join('');
-  return closedRow('did-not-run', 'Did not run', `Did not run: the crawl was interrupted before these ${interrupted.skippedRules.length} checks`, table(['Check', 'Id'], rows));
+  return closedRow('did-not-run', 'Did not run', `Did not run: the crawl was interrupted before ${interrupted.rulesAsked === null ? 'the checks that need the whole site' : `these ${interrupted.skippedRules.length} checks`}`, `${interrupted.skippedRulesNote ? `<p>${escapeHtml(interrupted.skippedRulesNote)}</p>` : ''}${table(['Check', 'Id'], rows)}`);
 }
 
 /** The team's own searches and extractions, not scored */
@@ -197,7 +206,7 @@ export function renderCustomChecks(result: AuditResult): string {
   const searches = customSearchRows(custom)
     .map(
       (row) => `<tr class="issue-row"><td>${escapeHtml(row.name)}</td><td>${row.outcome}</td><td>${escapeHtml(row.summary)}${
-        row.failingPages.length > 0 ? `<br>${row.failingPages.slice(0, 10).map((p) => `<span class="issue-row-url" title="${escapeHtml(p)}">${escapeHtml(getShortUrl(p))}</span>`).join('<br>')}${row.failingPages.length > 10 ? `<br>and ${row.failingPages.length - 10} more; the JSON report lists every page` : ''}` : ''
+        row.failingPages.length > 0 ? `<br>${row.failingPages.slice(0, 10).map((p) => `<span class="issue-row-url" title="${escapeHtml(p)}">${escapeHtml(getShortUrl(p))}</span>`).join('<br>')}${row.failingPages.length > 10 ? `<br>and ${number(row.failingPages.length - 10)} more; the JSON report lists every page` : ''}` : ''
       }</td></tr>`
     )
     .join('');
@@ -240,7 +249,7 @@ export function renderBrokenExternal(result: AuditResult): string {
       (t) => `<tr class="issue-row">
             <td><span class="issue-row-url" title="${escapeHtml(t.url)}">${escapeHtml(t.url)}</span></td>
             <td>${escapeHtml(t.reason)}</td>
-            <td>${t.pages.map((p) => `<span class="issue-row-url" title="${escapeHtml(p)}">${escapeHtml(getShortUrl(p))}</span>`).join('<br>')}${t.morePages > 0 ? `<br>+${t.morePages} more` : ''}</td>
+            <td>${t.pages.map((p) => `<span class="issue-row-url" title="${escapeHtml(p)}">${escapeHtml(getShortUrl(p))}</span>`).join('<br>')}${t.morePages > 0 ? `<br>+${number(t.morePages)} more` : ''}</td>
           </tr>`
     )
     .join('');
@@ -248,8 +257,8 @@ export function renderBrokenExternal(result: AuditResult): string {
     closedRow(
       'broken-external-links',
       'Broken external links',
-      `Broken external links (${section.targets.length + section.moreTargets})`,
-      `${table(['Target', 'Answer', 'Linked from'], rows)}${section.moreTargets > 0 ? `<p>+${section.moreTargets} more in the JSON report.</p>` : ''}${section.aside ? `<p>Also: ${escapeHtml(section.aside)}.</p>` : ''}`
+      `Broken external links (${number(section.targets.length + section.moreTargets)})`,
+      `${table(['Target', 'Answer', 'Linked from'], rows)}${section.moreTargets > 0 ? `<p>+${number(section.moreTargets)} more in the JSON report.</p>` : ''}${section.aside ? `<p>Also: ${escapeHtml(section.aside)}.</p>` : ''}`
     ) + renderUnverifiedExternal(result)
   );
 }
@@ -259,13 +268,13 @@ function renderUnverifiedExternal(result: AuditResult): string {
   const section = unverifiedExternalSection(result, 100);
   if (!section) return '';
   const rows = section.targets
-    .map((t) => `<tr class="issue-row"><td><span class="issue-row-url" title="${escapeHtml(t.url)}">${escapeHtml(t.url)}</span></td><td>${escapeHtml(t.reason)}</td><td>${t.linkedFromCount}</td></tr>`)
+    .map((t) => `<tr class="issue-row"><td><span class="issue-row-url" title="${escapeHtml(t.url)}">${escapeHtml(t.url)}</span></td><td>${escapeHtml(t.reason)}</td><td>${number(t.linkedFromCount)}</td></tr>`)
     .join('');
   return closedRow(
     'unverified-external-links',
     'Links to check by hand',
-    `External links that could not be verified (${section.count})`,
-    `${table(['Target', 'Reason', 'Pages'], rows)}${section.moreTargets > 0 ? `<p>+${section.moreTargets} more in the JSON report.</p>` : ''}`
+    `External links that could not be verified (${number(section.count)})`,
+    `${table(['Target', 'Reason', 'Pages'], rows)}${section.moreTargets > 0 ? `<p>+${number(section.moreTargets)} more in the JSON report.</p>` : ''}`
   );
 }
 

@@ -96,13 +96,14 @@ export class RunRecords {
     if (this.keptLinks.size > 0) this.settledLinks = { pages: this.keptLinks, targets };
   }
 
-  /** Once nothing more is asked: what came of every file, for the recorder or for `files` */
-  settleFiles(check: FileCheck | undefined): void {
+  /** Once nothing more is asked: what came of every file, for the recorder or for `files`. Returns how many files of pages could not be listed */
+  settleFiles(check: FileCheck | undefined): number {
     const { recorder } = this.options;
-    if (!recorder?.files && this.keptFiles.size === 0) return;
+    if (!recorder?.files && this.keptFiles.size === 0) return 0;
     const settled = this.fileRecords.settle(check);
-    recorder?.files?.(settled.files, settled.leftOut);
+    recorder?.files?.(settled.files, settled.leftOut, settled.uncounted);
     if (this.keptFiles.size > 0) this.settledFiles = { pages: this.keptFiles, ...settled };
+    return settled.uncounted;
   }
 
   /** The files of a single-page audit, or of a crawl run with `keepLinks`; a recorder gets a crawl's instead */

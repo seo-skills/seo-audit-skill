@@ -33,6 +33,9 @@ const EXPRESSIONS: Record<string, string> = {
   indexability: "CASE WHEN p.redirects > 0 AND p.state = 'audited' THEN 'redirect' ELSE p.indexability END",
   indexability_reason:
     "CASE WHEN p.redirects > 0 AND p.state = 'audited' THEN 'redirects to ' || COALESCE(p.final_url, p.redirect_target) ELSE p.indexability_reason END",
+  // Read apart from `indexability`, which names the first thing that keeps a page out
+  robots: "CASE WHEN p.noindex IS NOT NULL THEN (CASE p.noindex WHEN 1 THEN 'noindex' ELSE 'index' END) || (CASE p.nofollow WHEN 1 THEN '-nofollow' ELSE '-follow' END) END",
+  modified_days: "CAST(julianday((SELECT date(started_at) FROM audits WHERE id = @audit)) - julianday(NULLIF(p.modified_on, '')) AS INTEGER)",
   fails: 'p.fail_count',
   warnings: 'p.warn_count',
   scored_fails: 'p.fail_count - COALESCE(unscored.fails, 0)',
@@ -174,6 +177,10 @@ class Query {
     const x = this.expression(field);
     if (op === ':empty') return field.type === 'text' ? `(${x} IS NULL OR trim(${x}) = '')` : `${x} IS NULL`;
     if (op === ':set') return field.type === 'text' ? `trim(${x}) <> ''` : `${x} IS NOT NULL`;
+    if (field.list && (op === '=' || op === '!=')) {
+      const has = `instr(', ' || COALESCE(${x}, '') || ', ', ${this.param(`, ${values[0]!.toLowerCase()}, `)})`;
+      return `${has} ${op === '=' ? '> 0' : '= 0'}`;
+    }
     if (field.type === 'text') {
       if (op === '=') return `${x} = ${this.param(values[0])}`;
       // A page without the text does not contain it, and is not it
@@ -283,6 +290,16 @@ export function countPages(db: Database.Database, auditId: number, request: Page
   if (search) query.search(search);
   return query.pluck<number>(`SELECT COUNT(*) ${query.from}`)[0]!;
 }
+
+/** An audit's rows: every URL it requested, and those of them that answered with a file. The rest are its pages, which is what `pagesAudited` counts. */
+export interface UrlCounts {
+  total: number;
+  files: number;
+}
+
+/** Null when the audit kept no row per page */
+export const urlCounts = (db: Database.Database, auditId: number): UrlCounts | null =>
+  hasPageRows(db, auditId) ? { total: countPages(db, auditId, {}), files: countPages(db, auditId, { filters: ['state=not-html'] }) } : null;
 
 /** SQLite takes 2,000 columns; past a few hundred they are asked for in turns */
 const COUNTED_AT_ONCE = 250;

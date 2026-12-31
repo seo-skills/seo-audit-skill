@@ -2,7 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { siteOriginOf } from '../../crawler/robots.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
-import { looksLikeHtml, probeOnce } from './probe.js';
+import { brokeDown, looksLikeHtml, probeOnce } from './probe.js';
 import { counted } from '../count.js';
 import { noAnswer } from '../no-answer.js';
 import { turnedAwayWords, turnsAuditAway } from '../turned-away.js';
@@ -26,7 +26,8 @@ import { linkHeaderLinks } from '../../pages/indexability.js';
  *
  * Without a reference it asks for /llms.txt, the path the convention names,
  * once per origin: a file that is there needs no link to be found. No other
- * address is tried, and the message names the one that was.
+ * address is tried, and the message names the one that was. A 429 or a 5xx
+ * says that the server could not answer, not that there is no file.
  *
  * Note: This is informational. llms.txt is an emerging standard and is
  * not yet required for good GEO.
@@ -121,6 +122,7 @@ export const llmsTxtRule = defineRule({
       if (target && answer && (await turnsAuditAway(context, answer.status))) {
         return noAnswer('geo-llms-txt', target, turnedAwayWords(answer.status), details);
       }
+      if (target && answer && brokeDown(answer.status)) return noAnswer('geo-llms-txt', target, `HTTP ${answer.status}`, details);
       if (target && answer && (answer.status >= 400 || (answer.status === 200 && looksLikeHtml(answer)))) {
         return warn(
           'geo-llms-txt',
@@ -146,6 +148,7 @@ export const llmsTxtRule = defineRule({
     if (file && (await turnsAuditAway(context, file.status))) {
       return noAnswer('geo-llms-txt', `${origin}/llms.txt`, turnedAwayWords(file.status), details);
     }
+    if (file && brokeDown(file.status)) return noAnswer('geo-llms-txt', `${origin}/llms.txt`, `HTTP ${file.status}`, details);
 
     return warn(
       'geo-llms-txt',

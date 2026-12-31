@@ -26,6 +26,8 @@ import { IssueWhere } from '../components/IssueWhere.js';
 import { NoPages, nothingAudited } from '../components/NothingAudited.js';
 import { PageError, readFailure } from '../components/PageError.js';
 import { Paged } from '../components/Pager.js';
+import { PanelHost } from '../components/page-panel/PagePanel.js';
+import { usePanel, usePanelList } from '../components/page-panel/usePanel.js';
 import { leftOutNote } from '../components/ScorePanel.js';
 import { SearchField } from '../components/SearchField.js';
 import { StatusShape, type StatusKind } from '../components/Status.js';
@@ -39,7 +41,7 @@ import { formatRuleIdAsName } from '../lib/format.js';
 import { CATEGORY_NAMES, fixOf, formatPoints, rankedFixes, type Fix } from '../lib/fixes.js';
 import { useAsync } from '../lib/hooks.js';
 import { before, passedOver, readingsOf } from '../lib/issue-history.js';
-import { pageHref, pagesHref } from '../lib/page-links.js';
+import { pagesHref } from '../lib/page-links.js';
 import { changeOf, type Change } from '../lib/site-reports.js';
 import { issueHref, linksHref, reportHref } from '../lib/site-view-links.js';
 import { useAddress } from '../lib/useAddress.js';
@@ -86,7 +88,15 @@ export function IssuePage() {
     );
   }
   // Another issue is another screen: its search and its place in the list start anew, and the heading takes the focus
-  return <Issue key={rule} auditId={id} detail={detail.data} categoryId={category.categoryId} rule={found} />;
+  const issue = <Issue key={rule} auditId={id} detail={detail.data} categoryId={category.categoryId} rule={found} />;
+  // A page opens over this list and not over all pages, so that the next one has the issue too and closing it is back here
+  return audit.crawl ? (
+    <PanelHost auditId={id} back="Issue" check={rule}>
+      {issue}
+    </PanelHost>
+  ) : (
+    issue
+  );
 }
 
 function Issue({ auditId, detail, categoryId, rule }: { auditId: string; detail: AuditDetail; categoryId: string; rule: RuleSummary }) {
@@ -411,6 +421,16 @@ function IssuePages({ auditId, ruleId, scope, total, withHost }: { auditId: stri
   const offset = Math.max(0, Number.parseInt(params.get('from') ?? '', 10) || 0);
   const read = useAsync(() => getReads().listPages(auditId, { filters: [`issue=${ruleId}`], columns: COLUMNS, limit: PER_PAGE, offset, ...(search && { search }) }), [auditId, ruleId, search, offset]);
   const rows = read.data?.rows ?? [];
+  const panel = usePanel();
+  const whole = { filters: [`issue=${ruleId}`], ...(search && { search }) };
+  usePanelList({
+    key: `${auditId} ${JSON.stringify(whole)}`,
+    urls: read.loading ? [] : rows.map(({ url }) => url),
+    offset,
+    total: read.data?.total ?? 0,
+    perPage: PER_PAGE,
+    place: (url) => getReads().getPagePlace(auditId, url, whole),
+  });
   const matches = read.data?.total ?? 0;
   const urls = rows.map(({ url }) => url);
   const links = useAsync(() => (scope && urls.length > 0 ? brokenLinksOf(auditId, scope, urls) : Promise.resolve(null)), [auditId, scope, urls.join(' ')]);
@@ -452,14 +472,14 @@ function IssuePages({ auditId, ruleId, scope, total, withHost }: { auditId: stri
                     <th>What we saw</th>
                     {leads && <th data-cell="leads">Leads to</th>}
                     {leads && <th data-cell="anchor">Link text</th>}
-                    <th className="num" data-cell="inlinks">Links in</th>
+                    <th className="num" data-cell="inlinks" title="Pages of the site with a link here. A page can have several; the panel counts them all.">Pages linking in</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((row) => (
-                    <tr key={row.url} className="row-link hover:bg-[var(--color-bg-hover)]">
+                    <tr key={row.url} aria-current={panel.address?.url === row.url || undefined} className="row-link hover:bg-[var(--color-bg-hover)]">
                       <td>
-                        <Link to={pageHref(auditId, row.url, { check: ruleId })} className="row-link-target block font-mono text-xs leading-5 underline-offset-[3px] hover:underline">
+                        <Link {...panel.to(row.url)} data-page={row.url} className="row-link-target block font-mono text-xs leading-5 underline-offset-[3px] hover:underline">
                           <UrlText url={row.url} />
                         </Link>
                       </td>
@@ -469,7 +489,7 @@ function IssuePages({ auditId, ruleId, scope, total, withHost }: { auditId: stri
                         </span>
                       </td>
                       {leads && <Leads auditId={auditId} links={leads.get(row.url)} scope={scope!} />}
-                      <td className="num figure" data-cell="inlinks">{typeof row.inlinks === 'number' ? number(row.inlinks) : '–'}<span className="issue-unit"> in</span></td>
+                      <td className="num figure" data-cell="inlinks">{typeof row.inlinks === 'number' ? number(row.inlinks) : '–'}<span className="issue-unit"> {row.inlinks === 1 ? 'page links' : 'pages link'} here</span></td>
                     </tr>
                   ))}
                 </tbody>

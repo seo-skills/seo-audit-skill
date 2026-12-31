@@ -24,6 +24,7 @@ import { hostPatternProblem } from '../../src/crawler/scope.js';
 import {
   DEFAULTS, HOUR, MOST_PAGES, MOST_TIME, TIME_LIMIT, cliCommand, coversHosts, loadOptions, rememberOption, renderCost, runArgs, timeLimit, wholeSitePlan, type RunFormOptions,
 } from '../lib/run-options.js';
+import { withScheme } from '../lib/typed-address.js';
 import { ToolbarActions } from './Header.js';
 import { Popover } from './Popover.js';
 import { ProjectInUse, ProjectSettings } from './ProjectSettings.js';
@@ -126,10 +127,7 @@ export function AuditRunner({
   // A link that brings the crawl-delay switched off shows it: it is asked of somebody's server, not carried along
   const [moreOpen, setMoreOpen] = useState(initialOptions?.ignoreCrawlDelay === true);
 
-  const trimmed = url.trim();
-  // "example.com" gets https; "ftp://example.com" is sent as typed, so the
-  // refusal names it instead of a host called "ftp"
-  const normalizedUrl = trimmed && !/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? `https://${trimmed}` : trimmed;
+  const normalizedUrl = withScheme(url);
 
   const toggleCategory = (id: string) => {
     const next = chosen.includes(id) ? chosen.filter((c) => c !== id) : [...chosen, id];

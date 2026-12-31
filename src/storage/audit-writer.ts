@@ -18,6 +18,7 @@ import type { PageRecord } from '../site/page-record.js';
 import type { StoredFile, UsedFile } from '../site/file-records.js';
 import type { LinkTarget, PageLink } from '../site/page-links.js';
 import type { AuditResult } from '../types.js';
+import { askedRules } from '../audit/rule-selection.js';
 import { getAuditsDatabase, type AuditsDatabase } from './audits-db/index.js';
 import { HtmlRecorder } from './html-recorder.js';
 import { PageStore, type PageBatchEntry } from './audits-db/page-store.js';
@@ -49,10 +50,12 @@ export class AuditWriter implements AuditRecorder {
   private readonly store: PageStore;
   private queue: PageBatchEntry[] = [];
   private pages = 0;
+  /** The row names the rules the run asks */
+  private rulesRecorded = false;
   /** What came of every linked URL; written with the end of the run */
   private targets: LinkTarget[] | undefined;
   /** What came of every file; written with it */
-  private settledFiles: { files: StoredFile[]; leftOut: number } | undefined;
+  private settledFiles: { files: StoredFile[]; leftOut: number; uncounted: number } | undefined;
   private timer: NodeJS.Timeout | undefined;
   private readonly heartbeat: NodeJS.Timeout;
   private closed = false;
@@ -129,8 +132,8 @@ export class AuditWriter implements AuditRecorder {
     this.targets = targets;
   }
 
-  files(files: StoredFile[], leftOut: number): void {
-    this.settledFiles = { files, leftOut };
+  files(files: StoredFile[], leftOut: number, uncounted = 0): void {
+    this.settledFiles = { files, leftOut, uncounted };
   }
 
   html(url: string, read: () => PageHtml): void {
@@ -162,18 +165,35 @@ export class AuditWriter implements AuditRecorder {
 
   private writeQueue(): void {
     const raw = this.db.getDb();
+    let recorded = false;
     try {
       raw
         .transaction(() => {
           if (!beat(raw, this.id)) throw new RowTakenError();
           this.store.write(this.queue);
+          recorded = this.recordRules();
         })
         .immediate();
       this.queue = [];
+      this.rulesRecorded ||= recorded;
     } catch (error) {
       this.store.forget();
       throw error;
     }
+  }
+
+  /**
+   * Which rules the run asks, beside its settings: an interrupted crawl is read
+   * by later versions, which have other rules. With the first pages, since the
+   * rules are loaded by then. A complete audit has a row for each, and
+   * `finishAudit` writes its settings without them.
+   */
+  private recordRules(): boolean {
+    if (this.rulesRecorded || !this.options.run || this.pages === 0) return false;
+    const ids = askedRules(this.options.run);
+    if (ids.length === 0) return false;
+    this.db.getDb().prepare("UPDATE audits SET run_json = json_set(run_json, '$.ruleIds', json(?)) WHERE id = ? AND run_json IS NOT NULL").run(JSON.stringify(ids), this.id);
+    return true;
   }
 
   /**
@@ -205,7 +225,7 @@ export class AuditWriter implements AuditRecorder {
             }
             if (this.settledFiles) {
               this.store.files.settle(this.settledFiles.files);
-              setFilesState(this.db.getDb(), this.id, 'complete', this.settledFiles.leftOut);
+              setFilesState(this.db.getDb(), this.id, 'complete', this.settledFiles.leftOut, this.settledFiles.uncounted);
             }
             return finishAudit(this.db, this.id, this.auditId, result, all);
           })

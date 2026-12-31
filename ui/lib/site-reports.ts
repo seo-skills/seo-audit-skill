@@ -19,6 +19,24 @@ export type OverviewPart = ReportSectionId | typeof GLANCE;
 /** The parts of the Overview in the order of the audit's menu, which draws them under it; `id` is what the address calls `section` */
 export const OVERVIEW_PARTS: ReadonlyArray<{ id: OverviewPart; label: string }> = [{ id: GLANCE, label: 'At a glance' }, ...SECTION_IDS.map((id) => ({ id, label: REPORT_SECTIONS[id] }))];
 
+/** The sections about every URL the crawl asked for, files among them */
+const OF_URLS: ReadonlySet<ReportSectionId> = new Set(['pages', 'indexability']);
+
+/**
+ * The answer with its charts counted in what they count. The engine calls all
+ * of it `pages`; in an audit with files a chart of 169 beside a heading of 76
+ * pages is one of URLs.
+ */
+export function countedInUrls<T extends Pick<SiteReportsDto, 'sections'> & Partial<Pick<SiteReportsDto, 'urls'>>>(reports: T): T {
+  const { urls } = reports;
+  if (!urls || urls.files === 0) return reports;
+  const sections = reports.sections.map((section) => ({
+    ...section,
+    charts: section.charts.map((chart) => (chart.unit === 'pages' && (OF_URLS.has(section.id) || chart.total > urls.total - urls.files) ? { ...chart, unit: 'urls' as const } : chart)),
+  }));
+  return { ...reports, sections };
+}
+
 /** Rows of a ranking after "Show more"; the first answer has the engine's default */
 export const LONG_RANKING = 50;
 
@@ -51,10 +69,12 @@ export const linkOf = (auditId: string, { value, target }: { value: number | nul
 
 export const UNITS: Record<ReportUnit, [one: string, many: string]> = {
   pages: ['page', 'pages'],
+  urls: ['URL', 'URLs'],
   links: ['link', 'links'],
   files: ['file', 'files'],
   groups: ['group', 'groups'],
   crawlers: ['crawler', 'crawlers'],
+  codes: ['code', 'codes'],
   bytes: ['byte', 'bytes'],
 };
 
@@ -73,7 +93,7 @@ export const comparedOf = ({ previous, coverageDiffers }: Pick<SiteReportsDto, '
 export const unlikeHint = (compared: Compared): string | undefined => (compared === 'unlike' ? `No change is green or red: ${COVERAGE_DIFFERS}` : undefined);
 
 export interface Change {
-  /** "▲12", "▼3", "0" */
+  /** "▲12", "▼3", and nothing for no change: a 0 after a number and its share reads as a third number */
   short: string;
   /** For a screen reader */
   words: string;
@@ -86,7 +106,7 @@ export interface Change {
 export function changeOf(value: number | null, previous: number | null, tone: ReportTone, unit: ReportUnit = 'pages', compared: Compared = true): Change | null {
   if (value === null || previous === null) return null;
   const by = value - previous;
-  if (by === 0) return { short: '0', words: 'no change', color: 'var(--color-text-muted)' };
+  if (by === 0) return { short: '', words: 'no change', color: 'var(--color-text-muted)' };
   const [short, words] = [`${by > 0 ? '▲' : '▼'}${amount(Math.abs(by), unit)}`, `${amount(Math.abs(by), unit)} ${by > 0 ? 'more' : 'fewer'} than before`];
   if (compared === 'unlike' && tone !== 'neutral') return { short, words: `${words}, but ${COVERAGE_DIFFERS}`, color: 'var(--color-text-muted)', why: unlikeHint(compared) };
   return {

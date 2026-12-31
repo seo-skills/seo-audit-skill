@@ -3,13 +3,15 @@
  * be found out whatever it does with the error, and the list that spares the
  * first attempt must match what the rules read.
  */
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import * as cheerio from 'cheerio';
 import type { AuditContext, AuditRule } from '../types.js';
 import { createAuditContext } from '../crawler/fetcher.js';
 import { getAllRules, getRuleById } from '../rules/registry.js';
 import { loadAllRules } from '../rules/loader.js';
 import { indexSelections } from '../pages/page-document.js';
+import { ANY_COVERAGE_RULES, COVERAGE_RULES } from './coverage-rules.js';
+import { RENDERED_HTML_RULES, SERVED_HTML_RULES } from './html-rules.js';
 import { SITE_FIELDS, SITE_RULES, pageOnlyViews } from './site-rules.js';
 
 /** A page with something for most rules to look at */
@@ -94,6 +96,13 @@ describe('the rules that wait for the crawl to end', () => {
     expect([...SITE_RULES].filter((id) => !found.has(id)).sort(), 'these read their page alone').toEqual([]);
   });
 
+  it('are each either judged by the rest of the crawl or not', () => {
+    const [coverage, any] = [[...COVERAGE_RULES], [...ANY_COVERAGE_RULES]];
+    expect([...SITE_RULES].filter((id) => !COVERAGE_RULES.has(id) && !ANY_COVERAGE_RULES.has(id)), 'add these to coverage-rules.ts').toEqual([]);
+    expect([...coverage, ...any].filter((id) => !SITE_RULES.has(id)), 'not in SITE_RULES').toEqual([]);
+    expect(coverage.filter((id) => ANY_COVERAGE_RULES.has(id)), 'in both').toEqual([]);
+  });
+
   it('has a slow page wait for its second timing, and no other page', async () => {
     const ids = ['perf-response-time', 'cwv-ttfb', 'cwv-lcp', 'cwv-fcp', 'perf-lcp-subparts', 'technical-timeout'];
     const waiting = async (responseTime: number, cwv: AuditContext['cwv']) => {
@@ -126,5 +135,63 @@ describe('the rules that wait for the crawl to end', () => {
     const context = contextOf('https://example.com/a', FULL);
     pageOnlyViews(context)();
     for (const field of SITE_FIELDS) expect(() => context[field]).not.toThrow();
+  });
+});
+
+/** What the served HTML gives a page. `statusCode` and what the page is taken for are the same wherever a comparison reads the list */
+const FROM_HTML = new Set(['url', 'finalUrl', 'baseUrl', 'html', '$', 'links', 'images', 'files', 'invalidLinks', 'specialLinks', 'figures', 'inlineSvgs', 'pictureElements', 'isInternalHost', 'statusCode', 'staging']);
+const FROM_DOM = new Set(['rendered$', 'renderedHtml']);
+/** `x-robots-tag` is in the page's indexability; the others only tell a bot wall from the page, and that has its own status */
+const HEADERS = new Set(['x-robots-tag', 'refresh', 'content-type', 'cf-mitigated', 'x-amzn-waf-action']);
+/** Read nothing else on these pages, and are still not decided by the HTML alone */
+const NOT_BY_HTML = [
+  'content-mime-type', 'core-nosnippet', 'core-obsolete-robots-directives', 'core-preview-directives', 'core-robots-directive-mismatch', 'core-robots-meta', 'core-unavailable-after',
+  'geo-noai-signals', 'images-lazy-loading', 'redirect-http-refresh', 'social-og-image-size', 'technical-4xx-non-404', 'technical-bad-content-type', 'technical-server-error',
+];
+
+/** The fields of the page a rule reads, and the headers as `header:name` */
+async function readsOf(rule: AuditRule, context: AuditContext): Promise<Set<string>> {
+  const reads = new Set<string>();
+  const headers = new Proxy(context.headers, {
+    get: (target, name) => (typeof name === 'string' && reads.add(`header:${name.toLowerCase()}`), Reflect.get(target, name)),
+    ownKeys: (target) => (reads.add('header:*'), Reflect.ownKeys(target)),
+  });
+  const view = new Proxy(context, {
+    get(target, name) {
+      if (name === 'headers') return headers;
+      if (typeof name === 'string') reads.add(name);
+      return Reflect.get(target, name);
+    },
+  });
+  try {
+    await rule.run(view);
+  } catch {
+    // Only what it read matters here
+  }
+  return reads;
+}
+
+describe('the rules a page\'s HTML decides alone', () => {
+  /** `header:*`: a check that reads the rendered DOM first copies all headers, to tell a bot wall */
+  const beside = (reads: Set<string>) => [...reads].filter((name) => !(name === 'header:*' && reads.has('rendered$')) && !FROM_HTML.has(name) && !FROM_DOM.has(name) && !(name.startsWith('header:') && HEADERS.has(name.slice(7))));
+
+  it('read nothing beside it, and every other rule does', async () => {
+    // The others may make requests, and this gives them the whole page to make them with
+    const rules = getAllRules().filter((rule) => !SITE_RULES.has(rule.id));
+    const request = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no requests here'));
+    const reads = new Map(rules.map((rule) => [rule.id, new Set<string>()]));
+    for (const [, url, html] of HTML) {
+      for (const rule of rules) for (const name of await readsOf(rule, contextOf(url, html))) reads.get(rule.id)!.add(name);
+    }
+    expect(request).not.toHaveBeenCalled();
+    request.mockRestore();
+    const listed = [...SERVED_HTML_RULES, ...RENDERED_HTML_RULES];
+    expect(listed.filter((id) => !getRuleById(id)), 'no such rule').toEqual([]);
+    expect(new Set(listed).size, 'listed twice').toBe(listed.length);
+    expect(listed.filter((id) => SITE_RULES.has(id)), 'these read the site').toEqual([]);
+    expect(listed.filter((id) => beside(reads.get(id)!).length > 0).map((id) => [id, beside(reads.get(id)!)]), 'these read more than the HTML').toEqual([]);
+    expect([...SERVED_HTML_RULES].filter((id) => [...FROM_DOM].some((name) => reads.get(id)!.has(name))), 'move these to RENDERED').toEqual([]);
+    const others = [...reads].filter(([id, read]) => !listed.includes(id) && beside(read).length === 0).map(([id]) => id);
+    expect(others.sort(), 'add these to html-rules.ts, or to NOT_BY_HTML').toEqual(NOT_BY_HTML);
   });
 });

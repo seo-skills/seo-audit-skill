@@ -1,6 +1,6 @@
 /** The social tags and languages sections, which say what the checks found */
 import type { BarDraft, ReportSource, RuleCount, SectionDraft } from './draft.js';
-import { HTML_PAGES, valueBars } from './parts.js';
+import { HTML_PAGES, notStored, valueBars } from './parts.js';
 
 const NO_RULES = (what: string) => `The ${what} checks did not run in this audit, or it did not keep their counts.`;
 
@@ -92,14 +92,20 @@ export function languagesSection(source: ReportSource): SectionDraft {
   const languages = source.values('lang', HTML_PAGES).map((row) => ({ ...row, value: String(row.value) })).filter(({ value }) => value.trim() !== '');
   const shown = source.ranked(languages);
   const hreflang = checksOf(source, (ruleId) => ruleId.includes('hreflang'));
+  const codes = source.has('hreflang') ? hreflangCodes(source) : null;
+  const named = source.ranked(codes ?? []);
   return {
     figures: [
       { id: 'with-language', label: 'Pages with a language', hint: 'The lang attribute of the HTML element', filters: [...HTML_PAGES, 'lang:set'] },
       { id: 'no-language', label: 'Pages without a language', tone: 'fail', filters: [...HTML_PAGES, 'lang:empty'] },
       { ...pagesWith('hreflang-issues', 'Pages with an hreflang issue', hreflang), hint: 'Failed or warned on by a check below' },
+      { id: 'with-hreflang', label: 'Pages with hreflang', hint: 'In the HTML or the HTTP header, not the sitemap', ...(codes ? { filters: [...HTML_PAGES, 'hreflang:set'] } : { value: null }) },
+      { id: 'no-hreflang', label: 'Pages without hreflang', ...(codes ? { filters: [...HTML_PAGES, 'hreflang:empty'] } : { value: null }) },
+      { id: 'hreflang-codes', label: 'Different hreflang codes', unit: 'codes', hint: 'x-default is one of them', value: codes?.length ?? null },
     ],
     charts: [
       { id: 'languages', title: 'Languages', hint: 'As the pages declare them', kind: 'ranking', of: [...HTML_PAGES, 'lang:set'], bars: valueBars('lang', HTML_PAGES, shown.rows), more: shown.more },
+      codes && { id: 'hreflang-codes', title: 'Hreflang codes', hint: 'Pages that name each code. A page can name several.', kind: 'ranking', of: [...HTML_PAGES, 'hreflang:set'], bars: valueBars('hreflang', HTML_PAGES, named.rows), more: named.more },
       hreflang.length > 0 && {
         id: 'hreflang',
         title: 'Pages with an hreflang problem, by check',
@@ -109,6 +115,13 @@ export function languagesSection(source: ReportSource): SectionDraft {
         bars: issueBars(hreflang),
       },
     ],
-    notes: [source.hasPages && hreflang.length === 0 && NO_RULES('hreflang')],
+    notes: [source.hasPages && hreflang.length === 0 && NO_RULES('hreflang'), source.hasPages && !codes && notStored('Which hreflang codes a page names')],
   };
+}
+
+/** Every hreflang code on the HTML pages, with how many name it: most first */
+function hreflangCodes(source: ReportSource): Array<{ value: string; count: number }> {
+  const pages = new Map<string, number>();
+  for (const { value, count } of source.values('hreflang', HTML_PAGES)) for (const code of String(value).split(', ')) pages.set(code, (pages.get(code) ?? 0) + count);
+  return [...pages].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count || (a.value < b.value ? -1 : 1));
 }

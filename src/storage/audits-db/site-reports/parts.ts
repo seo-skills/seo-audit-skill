@@ -10,6 +10,9 @@ export const HTML_PAGES = ['state=audited', 'redirects=0', 'status=2xx'] as cons
 /** What a search engine may show, so what its title and description are for */
 export const INDEXABLE = ['indexability=indexable'] as const;
 
+/** Why a number is missing that audits have only since a later version */
+export const notStored = (what: string): string => `${what} is not stored for this audit. An audit made now stores it.`;
+
 /** The bars, among these pages only */
 export const within = (base: readonly string[], bars: readonly PageBar[]): PageBar[] => bars.map((bar) => ({ ...bar, filters: [...base, ...bar.filters] }));
 

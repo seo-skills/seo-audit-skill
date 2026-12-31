@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { readRobotsTxt, robotsTxtUrlOf } from '../../crawler/robots.js';
+import { whyNotTold } from './robots-txt-exists.js';
 import { noAnswer } from '../no-answer.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
 import { counted } from '../count.js';
@@ -160,9 +161,12 @@ export const robotsTxtValidRule = defineRule({
       const result = await readRobotsTxt(context);
 
       if (result.statusCode !== 200) {
+        const why = await whyNotTold(context, result);
         return notMeasured(
           'technical-robots-txt-valid',
-          `robots.txt answered HTTP ${result.statusCode}, so there is no syntax to check; technical-robots-txt-exists reports it`,
+          why === null
+            ? `robots.txt answered HTTP ${result.statusCode}, so there is no syntax to check; technical-robots-txt-exists reports it`
+            : `There is no syntax to check: robots.txt was not read (${why})`,
           { url: robotsTxtUrl, statusCode: result.statusCode },
           'not-applicable'
         );

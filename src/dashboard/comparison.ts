@@ -9,7 +9,7 @@
  */
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import type { CrawlDiff } from '../storage/audits-db/crawl-diff.js';
-import type { PageChange, PageChangeQuery, PageComparison } from '../storage/audits-db/crawl-diff-model.js';
+import { measurementChanged, type PageChange, type PageChangeQuery, type PageComparison, type SharedPages } from '../storage/audits-db/crawl-diff-model.js';
 import type { HydratedAudit } from '../storage/types.js';
 import { diffRuleSummaries, type RuleChange, type RuleDiff } from '../storage/audits-db/rule-diff.js';
 import { compareRunProfiles, hasMaterialDifference } from '../storage/audits-db/run-profile.js';
@@ -17,9 +17,10 @@ import { scoringModelDiffers, scoringVersionOf } from '../storage/audits-db/scor
 import { getSiteChanges } from '../storage/audits-db/site-diff.js';
 import { hasRuleCounts } from '../storage/audits-db/page-store.js';
 import { baselineOf, historyAudits, coverDifferently, isCrawl, readFarLess } from '../storage/audits-db/audit-kinds.js';
-import { SITE_RULES } from '../audit/site-rules.js';
 import { ofDifferentPages, ofOnePage, sameHref } from '../storage/audits-db/one-page.js';
+import { COVERAGE_RULES } from '../audit/coverage-rules.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
+import { issueNames, withIssueNames, type NameIssue } from './issue-names.js';
 import { endedWithoutPages, summaryOf } from './queries.js';
 import type { ComparisonNotice, CrawlChanges, StoredComparison } from './contract.js';
 
@@ -204,10 +205,11 @@ function noticesOf(db: AuditsDatabase, { current, previous, passedOver }: Compar
  * whose failing page was not crawled this time has a better worst status and
  * nothing fixed.
  */
-function withPages(rules: RuleDiff, diff: CrawlDiff, unmeasured: Map<string, string>, notRun: string): RuleDiff {
+function withPages(rules: RuleDiff, diff: CrawlDiff, unmeasured: Map<string, string>, notRun: string, name: NameIssue): RuleDiff {
   const byRule = new Map(diff.issues().map((rule) => [rule.ruleId, rule]));
-  const add = (change: RuleChange): RuleChange => {
-    const pages = byRule.get(change.ruleId);
+  const add = (one: RuleChange): RuleChange => {
+    const pages = byRule.get(one.ruleId);
+    const change = { ...one, issueName: name(one) };
     return pages ? { ...change, pages } : change;
   };
   return {
@@ -253,6 +255,11 @@ export function compareStored(db: AuditsDatabase, auditId: string, againstAuditI
   if (!comparison) return null;
 
   const summaries = db.getRuleSummaries(current.id);
+  const diff = db.crawlDiff(current.id, previous.id);
+  const standing = comparabilityOf(db, current, previous, passedOver);
+  // Not material: the rest of the two compares, and the exit codes keep their meaning
+  const measured = measurementChanged({ sameHtml: diff.sameHtml(), issues: diff.issues() });
+  if (measured) standing.notices.push({ code: 'measurement-changed', material: false, message: measured });
   const unmeasured = new Map(summaries.filter((rule) => rule.notMeasured).map((rule) => [rule.ruleId, rule.message]));
 
   // An audit without a page has no scores: what its row holds is a 0 nobody measured
@@ -263,8 +270,8 @@ export function compareStored(db: AuditsDatabase, auditId: string, againstAuditI
     scoreDelta: scored ? comparison.scoreDelta : null,
     categoryDeltas: scored ? comparison.categoryDeltas : [],
     engineChanged: comparison.engineChanged,
-    ...comparabilityOf(db, current, previous, passedOver),
-    rules: withPages(diffRuleSummaries(db.getRuleSummaries(previous.id), summaries), db.crawlDiff(current.id, previous.id), unmeasured, endedWithoutPages(current) ? 'No page was audited in the later audit' : 'The later audit did not run this check'),
+    ...standing,
+    rules: withPages(diffRuleSummaries(db.getRuleSummaries(previous.id), summaries), diff, unmeasured, endedWithoutPages(current) ? 'No page was audited in the later audit' : 'The later audit did not run this check', issueNames(db, current.id, previous.id)),
   };
 }
 
@@ -282,13 +289,15 @@ export function compareChanges(
   if (!pair) return null;
   const { current, previous } = pair;
   const diff = db.crawlDiff(current.id, previous.id);
+  const name = issueNames(db, current.id, previous.id);
   return {
     currentAuditId: current.auditId,
     previousAuditId: previous.auditId,
     pageFacts: diff.hasFacts,
     pages: diff.counts(),
-    issues: diff.issues(),
-    siteFindings: diff.siteFindings(),
+    issues: withIssueNames(diff.issues(), name),
+    sameHtml: diff.sameHtml(),
+    siteFindings: withIssueNames(diff.siteFindings(), name),
     site: getSiteChanges(db.getDb(), current.id, previous.id, options.sitemapUrls),
   };
 }
@@ -307,25 +316,17 @@ export function compareChangedPages(
 /** Every difference on one page; null when neither audit, or neither crawl, has it */
 export function comparePage(db: AuditsDatabase, auditId: string, againstAuditId: string | undefined, url: string): PageComparison | null {
   const pair = pairOf(db, auditId, againstAuditId);
-  return pair && db.crawlDiff(pair.current.id, pair.previous.id).page(url);
-}
-
-/** What a gate reads of an audit whose only baseline read far less of the site */
-export interface SharedPages {
-  /** Pages both audits read */
-  pages: number;
-  /** Checks whose worst result on those pages got worse */
-  regressed: string[];
-  /** Checks with an issue on one of those pages that was not there */
-  appeared: string[];
+  const page = pair && db.crawlDiff(pair.current.id, pair.previous.id).page(url);
+  return page && { ...page, issues: withIssueNames(page.issues, issueNames(db, pair.current.id, pair.previous.id)) };
 }
 
 /**
  * The verdict on the pages both audits have, for a pair nobody asked for whose
  * baseline read far less; null for any other. The score is left out, since it is of all
- * the pages of each, and so is a check that needs the crawl: the home page has a
- * duplicate title once its duplicate is read, whatever happened to the page.
+ * the pages of each, and so is a check that judges a page by the rest of the
+ * crawl (`COVERAGE_RULES`): the home page has a duplicate title once its
+ * duplicate is read, whatever happened to the page.
  */
 export function sharedPagesOf(db: AuditsDatabase, current: HydratedAudit, previous: HydratedAudit): SharedPages | null {
-  return readFarLess(previous.pagesAudited, current.pagesAudited) ? db.crawlDiff(current.id, previous.id).sharedPages(SITE_RULES) : null;
+  return readFarLess(previous.pagesAudited, current.pagesAudited) ? db.crawlDiff(current.id, previous.id).sharedPages(COVERAGE_RULES) : null;
 }

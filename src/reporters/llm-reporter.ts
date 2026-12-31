@@ -32,6 +32,7 @@ import { brokenInternalSection } from './internal-links-section.js';
 import { LISTED_ENTRIES, addressEntry, commandForList, countOfList, cutText, isAddress, listsAddresses, wholeAddress } from './listed-addresses.js';
 import { WHERE_COMMANDS_WORK, brokenLinksCommand, nextSteps } from './next-steps.js';
 import { getFixSuggestion } from './fix-suggestions.js';
+import { BLOCKERS_NOTE, crawlBlockers } from './crawl-blockers.js';
 import { fixFirst, roundPoints } from './fix-first.js';
 import { pointsByRule } from '../rules/points.js';
 import { NAMED_IMAGES, imageAdvice, imageField, imageNames } from './image-names.js';
@@ -384,6 +385,20 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
   }
   lines.push(`${t1}</categories>${nl}`);
 
+  // Before the points, which say little of a site that search engines cannot read
+  const blockers = crawlBlockers(result);
+  if (blockers.length > 0) {
+    lines.push(`${t1}<crawl-blockers count="${blockers.length}" note="${BLOCKERS_NOTE}">${nl}`);
+    for (const { id, ruleId, message, effect, fix } of blockers) {
+      lines.push(`${t2}<blocker id="${escapeXml(id)}" rule="${ruleId}">${nl}`);
+      lines.push(`${t3}<msg>${wrapUntrusted(oneLine(message), nonce)}</msg>${nl}`);
+      lines.push(`${t3}<effect>${escapeXml(effect)}</effect>${nl}`);
+      lines.push(`${t3}<fix>${escapeXml(fix)}</fix>${nl}`);
+      lines.push(`${t2}</blocker>${nl}`);
+    }
+    lines.push(`${t1}</crawl-blockers>${nl}`);
+  }
+
   // The issues below come failures first. This is the other question, what
   // gives the most score back, answered before a reader has spent its context
   const first = fixFirst(result);
@@ -603,7 +618,8 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
 
   const skipped = result.interrupted?.skippedRules ?? [];
   if (skipped.length > 0) {
-    lines.push(`${t1}<did-not-run>${idList(skipped, nl)}</did-not-run>${nl}`);
+    const note = result.interrupted!.skippedRulesNote;
+    lines.push(`${t1}<did-not-run${note ? ` note="${escapeXml(note)}"` : ''}>${idList(skipped, nl)}</did-not-run>${nl}`);
   }
 
   if (passed.length > 0) {

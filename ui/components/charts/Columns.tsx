@@ -32,6 +32,8 @@ export function Columns({ label, columns, unit, tone = 'neutral', height = 92 }:
         return (
           <li key={id} data-column={id} className={index === columns.length - 1 ? 'is-last' : undefined}>
             <Mark to={to} className="chart-column" {...(to && { 'aria-label': `${when}: ${says}`, ...rove.item(linked.indexOf(index)) })} {...tip(when, says)}>
+              {/* Drawn under the column, and read before it, as the label has it */}
+              <span className="chart-column-name">{when}</span>{' '}
               <span className="chart-column-box">
                 {value === null ? (
                   <span className="chart-unknown h-full">
@@ -44,7 +46,6 @@ export function Columns({ label, columns, unit, tone = 'neutral', height = 92 }:
                   </>
                 )}
               </span>
-              <span className="chart-column-name">{when}</span>
             </Mark>
           </li>
         );

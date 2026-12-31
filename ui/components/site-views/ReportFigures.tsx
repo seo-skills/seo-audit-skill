@@ -49,7 +49,7 @@ export function Figure({ auditId, figure, compared, explained = false }: { audit
       ) : (
         <span>{says}</span>
       )}{' '}
-      {change && change.short !== '0' && (
+      {change?.short && (
         <span className="text-xs">
           <ChangeText change={change} />
         </span>

@@ -240,7 +240,11 @@ ${REPORT_FONT_FACES}
     .block { margin-bottom: 24px; }
     .block-title { font-size: 16px; line-height: 24px; font-weight: 600; }
     .block-note { font-size: 13px; line-height: 20px; color: var(--color-text-secondary); max-width: 90ch; margin-bottom: 12px; }
-    h2.block-title, .closed-row, .issues-summary, .block, .score-overview { scroll-margin-top: calc(var(--header-height) + 16px); }
+    .blockers { margin-bottom: 24px; }
+    .blockers ul { list-style: none; border-top: 1px solid var(--color-border); }
+    .blockers li { padding: 10px 0; border-bottom: 1px solid var(--color-border); font-size: 13px; line-height: 20px; color: var(--color-text-secondary); overflow-wrap: anywhere; break-inside: avoid; }
+    .blockers strong { font-size: 14px; font-weight: 500; color: var(--color-text); }
+    h2.block-title, .blockers, .closed-row, .issues-summary, .block, .score-overview { scroll-margin-top: calc(var(--header-height) + 16px); }
 
     /* ========================================
        Where the points went

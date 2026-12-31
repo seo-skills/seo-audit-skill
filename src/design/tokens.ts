@@ -155,7 +155,7 @@ export const DARK = {
   'color-text': '#ededed',
   'color-text-secondary': '#a1a1a1',
   // Zinc's #71717a was 3.63:1 on the elevated surface.
-  'color-text-muted': '#8b8b8b',
+  'color-text-muted': '#8f8f8f',
 
   'color-pass': '#34d399',
   'color-pass-bg': 'rgba(16, 185, 129, 0.12)',
@@ -243,6 +243,8 @@ export const TEXT_PAIRS: readonly TextPair[] = [
   { fg: 'color-text-secondary', bg: 'color-bg-elevated' },
   { fg: 'color-text-muted', bg: 'color-bg-elevated' },
   { fg: 'color-text-muted', bg: 'color-bg' },
+  // Under the pointer, and on a row or menu entry that is picked
+  { fg: 'color-text-muted', bg: 'color-bg-hover' },
   { fg: 'color-pass', bg: 'color-bg-elevated' },
   { fg: 'color-pass', bg: 'color-pass-bg' },
   { fg: 'color-warn', bg: 'color-bg-elevated' },

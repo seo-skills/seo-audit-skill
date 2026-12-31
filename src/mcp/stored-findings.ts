@@ -12,6 +12,7 @@ import type { AuditDetail, RuleSummary } from '../dashboard/contract.js';
 import { getRulePages } from '../dashboard/queries.js';
 import { collectFindings, type Finding } from '../reporters/findings.js';
 import { byFixOrder } from '../reporters/fix-brief.js';
+import { crawlBlockers } from '../reporters/crawl-blockers.js';
 import { CAPPED_POINTS, roundPoints } from '../reporters/fix-first.js';
 import { getFixSuggestion } from '../reporters/fix-suggestions.js';
 import { imageAdvice } from '../reporters/image-names.js';
@@ -40,6 +41,13 @@ const RENDER_HINT = 'Run the audit again with render: true, or with the option t
 /** Rules whose stored details name the first broken links alone; the link list has them all */
 const LINK_RULES: Record<string, 'internal' | 'external'> = { 'links-broken-internal': 'internal', 'links-external-valid': 'external' };
 
+/** Where the entries a finding left out are to be found */
+function restOf(ruleId: string, about: string | undefined): string {
+  if (ruleId === 'images-broken') return 'For all: get_audit_files with check "broken", where each file names the pages that use it.';
+  if (ruleId === 'links-broken-fragment') return `compare_audits with url "${about ?? "the page's address"}" names those that are new or gone since the audit before; for the others, read the page.`;
+  return 'For the others, read the page.';
+}
+
 const pagesOf = (n: number): string => `${n} ${n === 1 ? 'page' : 'pages'}`;
 
 const notMeasuredOn = (rule: RuleSummary | undefined): number => (rule ? rule.totalPages - rule.measuredPages : 0);
@@ -56,7 +64,7 @@ function shortLists({ ruleId, details = {} }: Finding, about: string | undefined
     const scope = field === 'brokenLinks' && about && LINK_RULES[ruleId];
     return scope
       ? [`${list.length} of ${count} broken links. For all: get_links with url "${about}", direction "out", check "broken" and scope "${scope}".`]
-      : [`${list.length} of ${count} in ${field}: the audit kept no more, so the others are not named anywhere.`];
+      : [`${list.length} of ${count} in ${field}: the finding holds no more. ${restOf(ruleId, about)}`];
   });
   return said.length > 0 ? said.join(' ') : null;
 }
@@ -181,6 +189,8 @@ function onSite(db: AuditsDatabase, detail: AuditDetail, query: FindingsQuery) {
   const rule = query.ruleId ? rules.get(query.ruleId) : undefined;
   const also = alsoOnSomePages(rules, query);
   const notice = [unfinished(detail), query.ruleId && findings.length === 0 && nothingFound(detail.audit.auditId, query.ruleId, rule)].filter(Boolean).join(' ');
+  // Of the site, so with its whole list, on the first page of it
+  const blockers = query.ruleId || query.cursor ? [] : crawlBlockers(detail.result);
   const wantsPages = query.pageLimit !== undefined || query.pageOffset !== undefined;
   return {
     findings,
@@ -189,6 +199,7 @@ function onSite(db: AuditsDatabase, detail: AuditDetail, query: FindingsQuery) {
     about: (f: Finding) => f.pages[0] ?? detail.result.url,
     extra: {
       ...(notice && { notice }),
+      ...(blockers.length > 0 && { crawlBlockers: blockers }),
       ...(also.length > 0 && { alsoOnSomePages: also }),
       ...(wantsPages && rule && !isIgnoredByConfig(rule) && { rulePages: rulePages(db, detail, rule, query) }),
     },

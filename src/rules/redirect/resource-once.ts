@@ -101,13 +101,17 @@ export const resourceOnceRule = defineRule({
     const chained = new Set(resourceRequests(context.assets ?? []).flatMap(({ url, loop, asset }) => (loop || asset.redirectChain.length >= 2 ? [url] : [])));
     const known: Array<PageFile & { answer: FileAnswer }> = [];
     let unknown = 0;
+    /** Of those, the ones that answered that they are not there: another rule's to report */
+    let broken = 0;
     for (const file of pageFiles(context)) {
       if (file.rendered) continue;
       const answer = answers.get(file.url);
       // A size of an image that no screen loads: left alone, not a gap
       if (file.unasked && (!answer || answer.check === 'not-checked')) continue;
-      if (answer?.check !== 'ok' || answer.redirects === null) unknown++;
-      else known.push({ ...file, answer });
+      if (answer?.check !== 'ok' || answer.redirects === null) {
+        unknown++;
+        if (answer?.check === 'broken') broken++;
+      } else known.push({ ...file, answer });
     }
     const moved = known.flatMap((file) => {
       const { url, kind, answer } = file;
@@ -120,7 +124,6 @@ export const resourceOnceRule = defineRule({
     // For redirect-resource-chain to judge; without a render nothing else says there are some
     const longer = known.filter(({ answer }) => answer.redirects! > 1).length;
     const details = { filesChecked: known.length, ...(longer > 0 && { redirectedMoreThanOnce: longer }), ...(unknown > 0 && { filesNotKnown: unknown }) };
-    const rest = unknown > 0 ? ` (${counted(unknown, 'more file')} could not be checked)` : '';
     if (moved.length > 0) {
       const one = moved[0]!;
       return warn(ID, `${counted(moved.length, 'file')} in the HTML ${agree(moved.length, 'has', 'have')} permanently moved, so a first visit asks for ${agree(moved.length, 'it', 'them')} twice: ${one.url} redirects to ${one.redirectsTo}`, {
@@ -130,7 +133,11 @@ export const resourceOnceRule = defineRule({
         recommendation: 'Write the address each file has now in the HTML',
       });
     }
-    if (known.length === 0 && unknown > 0) return notMeasured(ID, `Not checked: ${counted(unknown, 'file')} of this page gave no answer that says whether ${agree(unknown, 'it redirects', 'they redirect')}`, details, 'could-not-verify');
-    return pass(ID, known.length === 0 ? 'The HTML names no images, scripts or stylesheets' : `No file in the HTML has permanently moved to another address${rest}`, details);
+    // One unknown file is enough: it may be the one that moved
+    if (unknown > broken || (unknown > 0 && known.length === 0)) {
+      const checked = known.length === 0 ? '' : `. Of the ${counted(known.length, 'file')} that did, none has permanently moved`;
+      return notMeasured(ID, `Not checked: ${counted(unknown, 'file')} of this page gave no answer that says whether ${agree(unknown, 'it redirects', 'they redirect')}${checked}`, details, 'could-not-verify');
+    }
+    return pass(ID, known.length === 0 ? 'The HTML names no images, scripts or stylesheets' : `No file in the HTML has permanently moved to another address${unknown > 0 ? ` (${counted(unknown, 'more file')} ${agree(unknown, 'does', 'do')} not load)` : ''}`, details);
   },
 });

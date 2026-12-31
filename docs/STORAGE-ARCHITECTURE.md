@@ -113,7 +113,7 @@ One row per stored audit.
 | `writer_pid`, `writer_host`, `heartbeat_at` | INTEGER, TEXT, TEXT | | The process writing a crawl, its machine, and when it last wrote. NULL on audits written in one transaction. |
 | `links_state` | TEXT | | What the audit has of its [links](#tables-audit_link_targets-audit_links-and-audit_link_edges): `complete`; `partial` while a crawl runs and when it was cut short; `missing` when it was stored without them. NULL when an older version stored it. |
 | `link_counts` | INTEGER | | `1` when `audit_pages.inlinks` counts each linking page once. NULL when the audit was stored before that, and a page and each URL redirecting to it were counted separately; the readers say so. |
-| `files_state`, `files_left_out` | TEXT, INTEGER | | What the audit has of its [files](#tables-audit_files-and-audit_file_uses), in the words of `links_state`, and how many files of other sites were not listed. |
+| `files_state`, `files_left_out`, `files_uncounted` | TEXT, INTEGER, INTEGER | | What the audit has of its [files](#tables-audit_files-and-audit_file_uses), in the words of `links_state`, how many files of other sites were not listed, and how many files pages loaded past the 500 resources a render records of each. |
 | `source` | TEXT | | The surface that saved the audit: `cli`, `dashboard`, `desktop`, `mcp` or `api`. `saveAuditToDatabase()` writes `cli` when the caller passes no source. No SEOmator surface writes `api`. NULL on rows written before 3.4.0 and on migrated rows. |
 | `engine_version` | TEXT | | SEOmator version that wrote the row, read from `package.json`. NULL on rows written before 3.4.0 and on migrated rows. |
 | `run_json` | TEXT | | The run profile. See [The run profile](#the-run-profile-run_json). NULL on rows written before 3.4.0 and on migrated rows. |
@@ -169,6 +169,10 @@ One row per URL a run requested, in crawl order. `id` is the page's identity wit
 | `depth` | INTEGER | Clicks from the start page along followed links; a redirect is no click. NULL when none lead there. |
 | `indexability`, `indexability_reason` | TEXT | `indexable`, `noindex`, `blocked` (robots.txt), `canonicalised`, `redirect`, `error` or `not-a-page`, and why in words. |
 | `nofollow` | INTEGER | `1` when a robots directive says nofollow. |
+| `noindex` | INTEGER | `1` when a robots directive says noindex, also on a page that `indexability` gives another reason for. NULL: stored before the column, or no page. |
+| `hreflang` | TEXT | The hreflang codes in the page's HTML and `Link` header, in lower case: `de, en-gb`. Empty: none. NULL as above. |
+| `modified_on` | TEXT | The day the page itself says it was last changed: `2026-05-01`. Empty: it says none. NULL as above. |
+| `compression` | TEXT | How its HTML came compressed: `br`, `gzip`, `zstd`, `deflate`, `other` or `none`. NULL as above, or without response headers. |
 | `title`, `description`, `h1`, `canonical` | TEXT | From the served HTML. |
 | `word_count`, `response_ms`, `size_bytes`, `images` | INTEGER | Words of main content, time to the response, size of the HTML, images. |
 | `inlinks`, `outlinks`, `external_links` | INTEGER | Pages of the site with an `<a>` link here, each counted once whatever URLs redirect to it (see `audits.link_counts`); pages of the site linked from here; links to other sites. |
@@ -448,6 +452,7 @@ There is no version table. Opening the database runs `CREATE TABLE IF NOT EXISTS
 | `audit_pages.redirect_target`, `audit_pages.in_sitemap` | TEXT, INTEGER |
 | `audit_pages.render_state`, the six vitals, `audit_pages.dom_nodes` | TEXT, REAL, INTEGER |
 | `audit_pages.schema_types` | TEXT |
+| `audit_pages.noindex`, `audit_pages.hreflang`, `audit_pages.modified_on`, `audit_pages.compression` | INTEGER, TEXT, TEXT, TEXT |
 | `audit_findings.addresses_json` | TEXT |
 
 8.0 also creates two tables, each deleted with its audit through `ON DELETE CASCADE`: `audit_link_scores` (`audit_id`, `url` TEXT, `score` REAL), one row per crawled page with its internal Link Score, and `audit_custom_values` (`audit_id`, `extraction` TEXT, `url` TEXT, `position` INTEGER, `value` TEXT), one row per value a `[[custom.extract]]` pulled, in page order.
@@ -759,9 +764,9 @@ With a URL, prints the page's stored HTML to stdout, exactly as stored. Without 
 | `-o`, `--output <path>` | | Write to a file. |
 | `-j`, `--json` | `false` | The page with its hash and sizes, or the list, as JSON. |
 
-`seomator pages [target]` lists an audit's pages or writes them as CSV. See the [README](../README.md#seomator-pages-target).
+`seomator pages [target]` lists an audit's pages or writes them as CSV. See the [command reference](./cli-reference.md#seomator-pages-target).
 
-`seomator diff <url> [before] [after]` compares a page between two audits. See the [README](../README.md#seomator-diff-url-before-after).
+`seomator diff <url> [before] [after]` compares a page between two audits. See the [command reference](./cli-reference.md#seomator-diff-url-before-after).
 
 ### `seomator db restore`
 

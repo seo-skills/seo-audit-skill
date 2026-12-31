@@ -10,7 +10,7 @@ import { getReads } from '../lib/api-client.js';
 import { useAsync } from '../lib/hooks.js';
 import { readableUrl } from '../lib/url-display.js';
 import { useAddress } from '../lib/useAddress.js';
-import { GROUPS_PER_PAGE, STATE_WORDS, duplicatesAddress, kindCounts, reportedNotes, stateCounts, stateParts } from '../lib/duplicates.js';
+import { GROUPS_PER_PAGE, STATE_WORDS, duplicatesAddress, groupsWords, kindCounts, reportedNotes, stateCounts, stateParts } from '../lib/duplicates.js';
 import type { AuditDuplicatesDto } from '../../electron/shared/ipc-types.js';
 import { AuditScreen, Notice, ReadProblem, useAuditHead } from '../components/site-views/AuditScreen.js';
 import { GroupTable } from '../components/site-views/GroupTable.js';
@@ -118,9 +118,8 @@ export function Groups({ answer, busy = false }: { answer: AuditDuplicatesDto; b
         </Notice>
       ))}
 
-      {/* All of them are counted in the bar and by the pager */}
-      <p className={narrowed ? 'mb-3 text-[13px] text-[var(--color-text-secondary)]' : 'sr-only'} aria-live="polite">
-        {count(answer.total)} {answer.total === 1 ? 'group' : 'groups'}
+      <p className="mb-3 text-[13px] text-[var(--color-text-secondary)]" aria-live="polite">
+        {counted && state === null && answer.total > 0 ? groupsWords(answer.total, states.find((one) => one.state === 'open')?.groups ?? 0) : `${count(answer.total)} ${answer.total === 1 ? 'group' : 'groups'}`}
         {answer.total > 1 && state === null && ', open ones first'}
         {state !== null && `. ${STATE_WORDS[state].hint}.`}
       </p>

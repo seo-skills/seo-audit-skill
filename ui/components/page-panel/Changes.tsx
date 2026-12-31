@@ -9,6 +9,7 @@ import { Link } from 'react-router-dom';
 import { Status, type StatusKind } from '../Status.js';
 import { Menu } from '../Menu.js';
 import { Caret } from '../Caret.js';
+import { MEASURED_MARK, measuredSentence } from '../compare/Measured.js';
 import { Addresses, FactValue, count, metricValue, pagePlace } from '../compare/words.js';
 import { formatDate } from '../../lib/format.js';
 import { pageHref } from '../../lib/page-links.js';
@@ -17,6 +18,7 @@ import { ISSUE_CHANGES, OTHER_ADDRESSES, addressesDiffer, issueChangeLabel, ownI
 import type { PageHistoryRow } from '../../../electron/shared/ipc-types.js';
 import type { Panel } from './usePanel.js';
 import { Block, LINK, SectionLink, Sentence, TableBox, Tally, pending } from './parts.js';
+import { issueNameOf } from '../../lib/fixes.js';
 
 /** The two audits a page is compared in, the older one first */
 export interface AuditPair {
@@ -47,7 +49,7 @@ export function changeSum(page: PageComparison): string {
   const total = changeCount(page);
   if (total === 0) return 'No change in what these two audits both have of this page.';
   const said = (value: number) => (value === 0 ? 'none' : count(value));
-  const facts = page.facts.length === 0 ? 'the page itself not compared' : `${said(parts.page)} in the page itself`;
+  const facts = page.facts.length === 0 ? 'the page itself not compared' : `${said(parts.page)} in ${parts.page > 0 && page.html === 'same' ? 'what was read of the page' : 'the page itself'}`;
   return `${count(total)} ${total === 1 ? 'change' : 'changes'}: ${facts}, ${said(parts.issues)} in its issues, ${said(parts.numbers)} in its numbers.`;
 }
 
@@ -166,6 +168,7 @@ export function PageComparisonView({ page }: { page: PageComparison }) {
   const site = page.issues.filter((issue) => issue.site);
   const numbers = page.metrics.filter((metric) => metric.state !== 'same').sort((a, b) => ORDER[a.state] - ORDER[b.state]);
   const sameNumbers = page.metrics.length - numbers.length;
+  const measured = measuredSentence(page);
 
   return (
     <>
@@ -176,7 +179,10 @@ export function PageComparisonView({ page }: { page: PageComparison }) {
         </p>
       )}
 
-      <p className="mb-5 text-sm">{changeSum(page)}</p>
+      <p className="mb-5 text-sm">
+        {changeSum(page)}
+        {measured && <span className="block mt-1 text-[13px] text-[var(--color-text-secondary)] max-w-[80ch]">{measured}</span>}
+      </p>
 
       <Block title="The page">
         {page.facts.length === 0 ? (
@@ -200,14 +206,14 @@ export function PageComparisonView({ page }: { page: PageComparison }) {
                       <tr key={fact.fact}>
                         <th scope="row" className="normal-case! tracking-normal! font-sans! text-[13px]! text-[var(--color-text)]!">{fact.label}</th>
                         <td className="[overflow-wrap:anywhere]"><FactValue fact={fact} side="before" /></td>
-                        <td className="[overflow-wrap:anywhere]"><FactValue fact={fact} side="after" /></td>
+                        <td className="[overflow-wrap:anywhere]"><FactValue fact={fact} side="after" />{fact.sameHtml && MEASURED_MARK}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </TableBox>
             )}
-            {page.contentEdited && <p className="mt-3 text-[13px]">The main content was edited.</p>}
+            {page.contentEdited && <p className="mt-3 text-[13px]">{page.html === 'same' ? 'The main content was read differently, not edited.' : 'The main content was edited.'}</p>}
             {changed.length === 0 && !page.contentEdited && (
               <p className="text-[13px]">None of what both audits stored about the page changed.</p>
             )}
@@ -267,7 +273,7 @@ export function PageComparisonView({ page }: { page: PageComparison }) {
                       <td>{metric.label}</td>
                       <td className="num figure">{metricValue(metric.before, metric.unit)}</td>
                       <td className="num figure">{metricValue(metric.after, metric.unit)}</td>
-                      <td>{metric.why ?? ''}</td>
+                      <td>{metric.why ?? (metric.sameHtml ? 'HTML the same' : '')}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -292,7 +298,8 @@ const WORSE: readonly IssueChange[] = ['appeared', 'new-page', 'broken-page', 'w
 
 function IssueGroup({ change, label, issues, open = false }: { change: IssueChange; label: string; issues: PageIssueRow[]; /** Listed though the issue is still there */ open?: boolean }) {
   if (issues.length === 0) return null;
-  const color = change === 'resolved' ? 'var(--color-pass)' : WORSE.includes(change) ? 'var(--color-fail)' : 'var(--color-text)';
+  // Nothing was fixed or broken where only the measurement moved it
+  const color = issues.every(({ sameHtml }) => sameHtml) ? 'var(--color-text)' : change === 'resolved' ? 'var(--color-pass)' : WORSE.includes(change) ? 'var(--color-fail)' : 'var(--color-text)';
   const advisory = advisoryIn(issues);
   const number = <Tally scored={issues.length - advisory} advisory={advisory} />;
   const list = (
@@ -304,6 +311,7 @@ function IssueGroup({ change, label, issues, open = false }: { change: IssueChan
             <Side value={issue.before} change={change} side="before" />
             <span aria-hidden="true">→</span>
             <Side value={issue.after} change={change} side="after" />
+            {issue.sameHtml && MEASURED_MARK}
           </>
         )}
       />
@@ -335,7 +343,7 @@ function IssueList({ issues, aside }: { issues: readonly PageIssueRow[]; /** Wha
       {[...issues].sort((a, b) => Number(a.advisory) - Number(b.advisory)).map((issue) => (
         <li key={issue.ruleId} className="px-3 py-2 border-b border-[var(--color-border)] last:border-b-0">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <span className="font-medium">{issue.ruleName}</span>
+            <span className="font-medium" title={issue.ruleName}>{issueNameOf(issue)}</span>
             <code className="text-xs text-[var(--color-text-muted)]">
               {issue.ruleId}
               {issue.advisory && ' · advisory'}

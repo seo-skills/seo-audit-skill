@@ -173,7 +173,7 @@ it.each(SECTION_IDS)('says what is missing from %s of an audit that knows little
 });
 
 it('names a place for every chart it opens', () => {
-  const known = new Set(['status', 'broken-targets', 'tags', 'language', 'crawlers']);
+  const known = new Set(['status', 'broken-targets', 'tags', 'language', 'hreflang-use', 'crawlers']);
   for (const name of SECTION_IDS) {
     const has = new Set(sectionOf(crawl, name).charts.map(({ id }) => id));
     for (const id of LEAD[name]!) expect(has.has(id) || known.has(id), `${name}/${id}`).toBe(true);

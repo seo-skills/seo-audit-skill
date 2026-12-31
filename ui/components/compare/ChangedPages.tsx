@@ -18,9 +18,11 @@ import { SearchField } from '../SearchField.js';
 import { UrlWords } from '../UrlText.js';
 import { ReadProblem } from '../site-views/AuditScreen.js';
 import { ExportRows } from './ExportRows.js';
+import { MEASURED_MARK } from './Measured.js';
 import { PAGES_OF } from './PagesBar.js';
 import { Addresses, FactValue, count, metricValue, pagePlace } from './words.js';
 import { usePanel, usePanelList } from '../page-panel/usePanel.js';
+import { issueNameOf } from '../../lib/fixes.js';
 
 const PER_PAGE = 50;
 
@@ -31,7 +33,7 @@ const PARTS = { both: 'Changed, in both audits', same: 'The same in both audits'
 const isPart = (value: string | null): value is keyof typeof PARTS => value !== null && Object.hasOwn(PARTS, value);
 
 /** The parameters of the address that are this list's: with one of them the row is open */
-export const LIST_PARAMS = ['kind', 'rule', 'issue', 'q', 'all', 'from', 'urls'] as const;
+export const LIST_PARAMS = ['kind', 'rule', 'issue', 'html', 'q', 'all', 'from', 'urls'] as const;
 
 /** More of them than this go to the end of the list */
 const FEW = 20;
@@ -48,14 +50,16 @@ export function ChangedPages({ changes, pageLimits }: { changes: CrawlChanges; /
   const rule = params.get('rule') ?? '';
   // What became of that check's issue; it says nothing without the check
   const issue = rule ? ISSUE_CHANGES.find(({ change }) => change === params.get('issue')) : undefined;
+  // Where something differs though the HTML of the page does not
+  const sameHtml = params.get('html') === 'same';
   const search = params.get('q') ?? '';
   const all = params.get('all') === '1';
   const crowd = crowding(pages.kinds);
   // Asking for a kind, a check or a URL is asking for all of it
   // One part of the pages bar, for as long as no kind or check is asked for
   const urls = params.get('urls');
-  const part = kinds.length === 0 && !rule && !all && isPart(urls) ? urls : null;
-  const atEnd = part || all || kinds.length > 0 || rule || search ? [] : crowd;
+  const part = kinds.length === 0 && !rule && !sameHtml && !all && isPart(urls) ? urls : null;
+  const atEnd = part || all || kinds.length > 0 || rule || sameHtml || search ? [] : crowd;
   const leaveOut = atEnd.length > 0 && urls === 'changed';
   const offset = Math.max(0, Number.parseInt(params.get('from') ?? '0', 10) || 0);
 
@@ -78,6 +82,7 @@ export function ChangedPages({ changes, pageLimits }: { changes: CrawlChanges; /
     ...(atEnd.length > 0 && (leaveOut ? { notKinds: atEnd } : { lastKinds: atEnd })),
     ...(rule && { ruleId: rule }),
     ...(issue && { issue: issue.change }),
+    ...(sameHtml && { sameHtml }),
     ...(search && { search }),
     unchanged: all,
     ...(part && PAGES_OF[part]),
@@ -89,7 +94,7 @@ export function ChangedPages({ changes, pageLimits }: { changes: CrawlChanges; /
         limit: PER_PAGE,
         offset,
       }),
-    [currentAuditId, previousAuditId, kinds.join(), rule, issue, part, search, all, atEnd.join(), leaveOut, offset]
+    [currentAuditId, previousAuditId, kinds.join(), rule, issue, sameHtml, part, search, all, atEnd.join(), leaveOut, offset]
   );
   const total = listed.data?.total ?? 0;
   const panel = usePanel();
@@ -110,7 +115,8 @@ export function ChangedPages({ changes, pageLimits }: { changes: CrawlChanges; /
     },
   });
   const rows = listed.data?.pages ?? [];
-  const ruleName = changes.issues.find((issue) => issue.ruleId === rule)?.ruleName ?? rule;
+  const chosen = changes.issues.find((issue) => issue.ruleId === rule);
+  const ruleName = chosen ? issueNameOf(chosen) : rule;
   const toggle = (kind: ChangeKind) =>
     // A kind is asked for among all the pages, not within a part of them
     set({ urls: part ? null : urls, kind: (kinds.includes(kind) ? kinds.filter((k) => k !== kind) : [...kinds, kind]).join(',') });
@@ -145,6 +151,12 @@ export function ChangedPages({ changes, pageLimits }: { changes: CrawlChanges; /
         {issue && (
           <button type="button" className="btn" onClick={() => set({ issue: null })} aria-label={`Show all pages of ${ruleName}, not only: ${issue.label}`}>
             <span className="truncate max-w-[40ch]">{issue.label}</span>
+            <span aria-hidden="true">×</span>
+          </button>
+        )}
+        {sameHtml && (
+          <button type="button" className="btn" onClick={() => set({ html: null })} aria-label="Stop showing only pages measured differently">
+            <span>Same HTML, measured differently</span>
             <span aria-hidden="true">×</span>
           </button>
         )}
@@ -196,7 +208,7 @@ export function ChangedPages({ changes, pageLimits }: { changes: CrawlChanges; /
         </ReadProblem>
       ) : rows.length === 0 ? (
         <p className="tbl p-4 text-[13px] text-[var(--color-text-secondary)]">
-          {listed.loading ? 'Reading the pages…' : total > 0 ? 'The list ends before this place.' : kinds.length > 0 || rule || search || part ? 'No page matches these filters.' : 'No page changed between these two audits.'}
+          {listed.loading ? 'Reading the pages…' : total > 0 ? 'The list ends before this place.' : kinds.length > 0 || rule || sameHtml || search || part ? 'No page matches these filters.' : 'No page changed between these two audits.'}
           {!listed.loading && total > 0 && (
             <>
               {' '}
@@ -244,7 +256,9 @@ const ISSUE_COLORS: Partial<Record<IssueChange, string>> = {
 export function PageRow({ page, link, current = false, rule }: { page: PageChange; /** Opens it */ link: LinkProps; /** It is open in the panel */ current?: boolean; /** The check the list is filtered by: the row says what became of it here */ rule?: { id: string; name: string } }) {
   const issue = rule && page.issues.find(({ ruleId }) => ruleId === rule.id);
   const place = pagePlace(page);
-  const of = (...changes: string[]) => ownIssues(page.issues).filter((issue) => changes.includes(issue.change)).length;
+  const of = (change: IssueChange) => ownIssues(page.issues).filter((issue) => issue.change === change);
+  // No colour where only the measurement moved them
+  const color = (issues: PageChange['issues'], one: string) => (issues.every(({ sameHtml }) => sameHtml) ? undefined : one);
   const appeared = of('appeared');
   const resolved = of('resolved');
   const edited = page.kinds.includes('content') && !page.facts.some((fact) => fact.fact === 'words');
@@ -261,9 +275,10 @@ export function PageRow({ page, link, current = false, rule }: { page: PageChang
           {rule && (
             <li>
               <span className="text-[var(--color-text-muted)]">{rule.name}: </span>
-              <span className="font-medium" style={issue && ISSUE_COLORS[issue.change] ? { color: ISSUE_COLORS[issue.change] } : undefined}>
+              <span className="font-medium" style={issue && !issue.sameHtml && ISSUE_COLORS[issue.change] ? { color: ISSUE_COLORS[issue.change] } : undefined}>
                 {issueChangeLabel(issue?.change ?? 'stayed', page, issue)}
               </span>
+              {issue?.sameHtml && MEASURED_MARK}
             </li>
           )}
           {place && (
@@ -276,15 +291,17 @@ export function PageRow({ page, link, current = false, rule }: { page: PageChang
             <li key={fact.fact}>
               <span className="text-[var(--color-text-muted)]">{fact.label}: </span>
               <FactValue fact={fact} side="before" /> → <FactValue fact={fact} side="after" />
+              {fact.sameHtml && MEASURED_MARK}
             </li>
           ))}
-          {edited && <li>Main content edited</li>}
+          {edited && <li>{page.sameHtml ? 'Main content read differently, not edited' : 'Main content edited'}</li>}
           {page.metrics.map((metric) => (
             <li key={metric.metric}>
               <span className="text-[var(--color-text-muted)]">{metric.label}: </span>
               <span className="figure">
                 {metricValue(metric.before, metric.unit)} → {metricValue(metric.after, metric.unit)}
               </span>
+              {metric.sameHtml && MEASURED_MARK}
             </li>
           ))}
           {ownIssues(page.issues).filter(addressesDiffer).map(({ ruleId, addresses }) => (
@@ -300,8 +317,8 @@ export function PageRow({ page, link, current = false, rule }: { page: PageChang
           )}
         </ul>
       </td>
-      <Figure value={appeared} color="var(--color-fail)" />
-      <Figure value={resolved} color="var(--color-pass)" />
+      <Figure value={appeared.length} color={color(appeared, 'var(--color-fail)')} />
+      <Figure value={resolved.length} color={color(resolved, 'var(--color-pass)')} />
     </tr>
   );
 }

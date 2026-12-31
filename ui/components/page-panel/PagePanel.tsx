@@ -40,6 +40,7 @@ export function PanelHost({
   against,
   back,
   sectionFirst = 'overview',
+  check,
   children,
 }: {
   auditId: string;
@@ -49,6 +50,8 @@ export function PanelHost({
   back: string;
   /** What a page opens at when neither the address nor the list says */
   sectionFirst?: SectionId;
+  /** The check the whole list is about, where its address does not say so: a page opens at its result, and so does the next */
+  check?: string;
   children: ReactNode;
 }) {
   const panel = usePanel();
@@ -69,7 +72,7 @@ export function PanelHost({
   return (
     <PanelListContext.Provider value={setList}>
       {children}
-      {panel.address && <PagePanel panel={panel} auditId={auditId} against={against} back={back} sectionFirst={sectionFirst} list={list} />}
+      {panel.address && <PagePanel panel={panel} auditId={auditId} against={against} back={back} sectionFirst={sectionFirst} ofList={check} list={list} />}
     </PanelListContext.Provider>
   );
 }
@@ -143,7 +146,7 @@ export function sourceAgainst(auditId: string, detail: PageDetailDto | null, ask
 
 type PageLinks = { stored: boolean; in: LinkTotals | null; out: LinkTotals | null };
 
-function PagePanel({ panel, auditId, against, back, sectionFirst, list }: { panel: Panel; auditId: string; against?: string; back: string; sectionFirst: SectionId; list: PanelList | null }) {
+function PagePanel({ panel, auditId, against, back, sectionFirst, ofList, list }: { /** `check` of the host */ ofList?: string; panel: Panel; auditId: string; against?: string; back: string; sectionFirst: SectionId; list: PanelList | null }) {
   const { url, against: asked, source } = panel.address!;
   const page = `${auditId} ${url}`;
   const detail = usePageRead<PageDetailDto>(page, () => getReads().getPageDetail(auditId, url));
@@ -159,7 +162,7 @@ function PagePanel({ panel, auditId, against, back, sectionFirst, list }: { pane
     pair && known !== undefined && (known === null || !contents.loading) ? `${pair.after} ${pair.before} ${url}` : null,
     () => getReads().comparePage(pair!.after, pair!.before, url)
   );
-  const check = panel.address!.check ?? checkOfList(panel.params);
+  const check = panel.address!.check ?? ofList ?? checkOfList(panel.params);
   const checkHere = check && known?.issues.some((issue) => issue.ruleId === check) ? check : null;
   const section = panel.address!.section ?? (known === null && pair ? 'changes' : checkHere && sectionFirst === 'overview' ? 'issues' : sectionFirst);
   const schema = usePageRead<PageSchemaDto>(known && contents.data?.structured.total ? page : null, () => getReads().getPageSchema(auditId, url));

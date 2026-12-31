@@ -186,3 +186,8 @@ export function compareRunProfiles(
 export function hasMaterialDifference(differences: ProfileDifference[]): boolean {
   return differences.some((d) => d.material);
 }
+
+/** Said before differences of which none is material: only page counts that differ show that more or less of the site was read */
+export function settingsLead(previousPages: number, currentPages: number): string {
+  return previousPages === currentPages ? 'These audits ran with different settings' : 'These audits covered different amounts of the site';
+}

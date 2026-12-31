@@ -159,7 +159,7 @@ program
   // Still parses so existing scripts keep working; skipping the render is the default now.
   .addOption(new Option('--no-cwv').hideHelp())
   .option('--mobile', 'Also render at a mobile viewport and run mobile-first parity checks (single-page; implies --render)', false)
-  .option('--simulate-interaction', 'Click and scroll the page so INP can be measured (reported as synthetic; implies --cwv)', false)
+  .option('--simulate-interaction', 'Click and scroll the page so INP can be measured (reported as synthetic; implies --render)', false)
   .option('--staging', 'Audit a staging site: waive the noindex and robots.txt caps, and crawl past robots.txt', false)
   .option('-r, --refresh', 'Check every external link again instead of using the link cache', false)
   .option('--resume', 'With --crawl: continue the last interrupted crawl of this URL, without fetching its pages again', false)
@@ -174,7 +174,7 @@ program
   .option('--compact', 'With --format llm: the whole report on one line, as before 9.0', false)
   .option('--fail-under <n>', 'Exit 1 when the score is below n (default 70, or [ci] fail_under)', (v) => parseIntValue(v, 'fail-under', 0, 100))
   .option('--min-coverage <pct>', 'With --crawl: exit 1 when fewer than pct% of the attempted pages were measured', (v) => parseIntValue(v, 'min-coverage', 0, 100))
-  .option('--max-duration <s>', 'With --crawl: stop requesting pages after s seconds and score what was fetched. Link checks and scoring come after it and are not limited, except that checks of a site that spaces its requests (Crawl-delay, HTTP 429) get at most as long again', (v) => parseIntValue(v, 'max-duration', 1, 86400))
+  .option('--max-duration <s>', 'With --crawl: stop requesting pages after s seconds and score what was fetched. Scripts and stylesheets are not asked for after it. Link checks and scoring come after it and are not limited, except that checks of a site that spaces its requests (Crawl-delay, HTTP 429) get at most as long again', (v) => parseIntValue(v, 'max-duration', 1, 86400))
   .option('--ignore-crawl-delay', "With --crawl: do not honour the site's robots.txt Crawl-delay", false)
   .option('--no-check-sitemap-urls', 'With --crawl: do not check the status of sitemap URLs the crawl did not reach')
   .option('--no-crawl-sitemap-urls', 'With --crawl: only check the status of sitemap URLs no link led to, instead of auditing them with the page slots left over')
@@ -210,22 +210,23 @@ program
   .option('--audit <url>', 'Audit this URL as soon as the server starts', validateUrl)
   .option('--crawl', 'With --audit: crawl the site', false)
   .option('-m, --max-pages <n>', 'With --audit: max pages to crawl', (v) => parseIntValue(v, 'max-pages', 1, 10000))
-  .option('--cwv', 'With --audit: render in a browser for Core Web Vitals (slower)')
+  .option('--render', 'With --audit: render in a browser for Core Web Vitals and the other browser checks (slower)')
+  .option('--cwv', 'Same as --render')
   .addOption(new Option('--no-cwv').hideHelp())
   .option('-c, --categories <list>', 'With --audit: categories to run', parseCategories)
-  .option('--mobile', 'With --audit: also render at a mobile viewport (implies --cwv)', false)
-  .option('--simulate-interaction', 'With --audit: click and scroll so INP can be measured (implies --cwv)', false)
+  .option('--mobile', 'With --audit: also render at a mobile viewport (implies --render)', false)
+  .option('--simulate-interaction', 'With --audit: click and scroll so INP can be measured (implies --render)', false)
   .option('--no-check-sitemap-urls', 'With --audit --crawl: do not check the status of sitemap URLs the crawl did not reach')
   .option('--no-crawl-sitemap-urls', 'With --audit --crawl: only check the status of sitemap URLs no link led to, instead of auditing them')
   .option('--include-subdomains', "With --audit --crawl: crawl every host under the URL's domain")
   .option('--hosts <list>', 'With --audit --crawl: also crawl these hosts, comma-separated', parseHosts)
   .option('--exclude-hosts <list>', 'With --include-subdomains or --hosts: leave these hosts out, comma-separated', parseHosts)
   .option('--max-pages-per-host <n>', 'With --include-subdomains or --hosts: most pages one host may take (0: no limit of its own)', (v) => parseIntValue(v, 'max-pages-per-host', MAX_PAGES_PER_HOST_RANGE.min, MAX_PAGES_PER_HOST_RANGE.max))
-  .option('--phone-layout', "With --audit --crawl --cwv: also lay each page out at a phone's width")
+  .option('--phone-layout', "With --audit --crawl --render: also lay each page out at a phone's width")
   .action(async (options: ServeOptions) => {
     // Imported lazily so `seomator audit` does not pay for the server module.
     const { runServe } = await import('./commands/serve.js');
-    await runServe(options);
+    await runServe({ ...options, ...((options as { render?: boolean }).render && { cwv: true }) });
   });
 
 // Init command
@@ -303,7 +304,7 @@ program
   .option('--from <auditId>', 'The earlier audit (the same as --against)')
   .option('--to <auditId>', 'The later audit, instead of the latest one of the site')
   .option('--changed <kinds>', 'List only pages with these changes, comma-separated: title, status, indexability, issues-appeared, gone, new, …')
-  .option('--rule <ruleId>', 'List only pages this rule has an issue on, in either audit; with --trend, on how many pages it had one in each audit')
+  .option('--rule <ruleIds>', 'List only pages this rule has an issue on, in either audit; several, comma-separated, are listed one after another. With --trend, on how many pages each had one in each audit')
   .option('--page <url>', 'Everything that changed on one page')
   .option('--limit <n>', 'Most pages listed (default: 20; all with --json)')
   .option('--allow-partial', 'Compare an audit that was interrupted, with a warning', false)

@@ -4,7 +4,7 @@
  */
 import chalk from 'chalk';
 import { createTable } from './table.js';
-import { CHANGE_KINDS, ISSUE_CHANGES, SITE_FINDING_FATES, OTHER_ADDRESSES, addressesDiffer, answerNow, issueCarried, issueChangeLabel, issueMoved, ownIssues, type AddressChange, type ChangeKind, type FactChange, type PageChange, type PageComparison, type SiteFindingSide } from '../storage/audits-db/crawl-diff-model.js';
+import { CHANGE_KINDS, ISSUE_CHANGES, SITE_FINDING_FATES, OTHER_ADDRESSES, addressesDiffer, answerNow, issueCarried, issueChangeLabel, issueMoved, ownIssues, issueSummary, sameHtmlWords, type AddressChange, type ChangeKind, type FactChange, type PageChange, type PageComparison, type RuleIssueChange, type SiteFindingSide } from '../storage/audits-db/crawl-diff-model.js';
 import { sameWords } from '../rules/count.js';
 import type { CrawlChanges, StoredComparison } from '../dashboard/contract.js';
 
@@ -75,6 +75,38 @@ function printOtherAddresses(changes: CrawlChanges): void {
 export function printIssues(changes: CrawlChanges): void {
   printIssueTable(changes);
   printOtherAddresses(changes);
+  printSameHtml(changes);
+}
+
+/** Said after a value or an issue that differs on a page whose HTML does not */
+const SAME_HTML = 'the HTML is the same: the measurement changed';
+
+/** What came from the measurement and not from the pages; the counts above hold it too */
+function printSameHtml({ sameHtml, issues }: CrawlChanges): void {
+  const rules = issues.filter((rule) => sameHtmlWords(rule) !== null);
+  if (sameHtml.pages > 0) {
+    console.log(chalk.bold(`  The page did not change, the measurement did (${plural(sameHtml.pages, 'page')})`) + chalk.dim(' counted above too, and neither an edit nor a fix'));
+    for (const { label, pages } of sameHtml.values.slice(0, LISTED_ISSUES)) console.log(`    ${chalk.bold(label)} differs on ${plural(pages, 'page')}`);
+    for (const rule of rules.slice(0, LISTED_ISSUES)) console.log(`    ${chalk.bold(rule.ruleId)} ${sameHtmlWords(rule)}${measuredOf(rule)}`);
+    const more = Math.max(0, sameHtml.values.length - LISTED_ISSUES) + Math.max(0, rules.length - LISTED_ISSUES);
+    if (more > 0) console.log(chalk.dim(`    …and ${more} more: --json lists them all`));
+  }
+  if (sameHtml.unknown > 0) console.log(chalk.dim(`  Not known on ${plural(sameHtml.unknown, 'page')} whether the page changed or the measurement: the HTML of both audits is not stored, or was not compared.`));
+  if (sameHtml.pages + sameHtml.unknown > 0) console.log();
+}
+
+/** ", of 12 where it did": how much of the rule's own change that is */
+function measuredOf(rule: RuleIssueChange): string {
+  const all = rule.resolved + rule.appeared + rule.worse + rule.lighter;
+  const { resolved, appeared, severity, unknown } = rule.sameHtml!;
+  if (resolved + appeared + severity === all) return chalk.dim(', and on no other page');
+  return chalk.dim(`, of ${plural(all, 'page')} in all${unknown > 0 ? ` (not known on ${count(unknown)})` : ''}`);
+}
+
+/** The parts of a cell that are not 0, each with its name */
+function named(...parts: Array<[pages: number | undefined, name: string]>): string {
+  const shown = parts.flatMap(([pages, name]) => (pages ? [`${count(pages)} ${name}`] : []));
+  return shown.length > 0 ? shown.join('\n') : chalk.dim('–');
 }
 
 function printIssueTable(changes: CrawlChanges): void {
@@ -87,24 +119,28 @@ function printIssueTable(changes: CrawlChanges): void {
   if (moved.length + carried === 0) return;
   console.log(chalk.bold(`  Issues, page by page (${moved.length})`));
   const table = createTable({
-    head: ['Rule', 'Pages', 'Appeared', 'New/redirects/errors*', 'Resolved', 'Gone/not crawled*', 'Unmeasured'],
-    colAligns: ['left', 'right', 'right', 'right', 'right', 'right', 'right'],
+    head: ['Rule', 'Resolved', 'Appeared', 'Same HTML*', 'Unmeasured', 'New/redirects/errors*', 'Gone/not crawled*', 'Before, after*'],
+    colAligns: ['left', 'right', 'right', 'right', 'right', 'right', 'right', 'right'],
     style: { head: ['dim'] },
   });
   for (const rule of moved.slice(0, LISTED_ISSUES)) {
     table.push([
       `${rule.ruleId}${rule.advisory ? chalk.dim(' (advisory)') : ''}`,
-      `${count(rule.before)} → ${count(rule.after)}`,
+      // Green is for a fix: not when every page of it has the same HTML
+      cell(rule.resolved, rule.resolved > (rule.sameHtml?.resolved ?? 0) ? chalk.green : undefined),
       cell(rule.appeared, chalk.red),
+      named([rule.sameHtml?.resolved, 'resolved'], [rule.sameHtml?.appeared, 'appeared'], [rule.sameHtml?.severity, 'severity'], [rule.sameHtml?.unknown, 'not known']),
+      named([rule.notMeasuredNow, 'now'], [rule.newlyMeasured, 'before']),
       cell(rule.onNewPages + rule.onBrokenPages, chalk.red),
-      cell(rule.resolved, chalk.green),
       cell(rule.onGonePages + rule.onErrorPages + rule.onUnseenPages),
-      cell(rule.notMeasuredNow + rule.newlyMeasured),
+      chalk.dim(`${count(rule.before)}, ${count(rule.after)}`),
     ]);
   }
   if (moved.length > 0) console.log(table.toString());
   if (moved.length > LISTED_ISSUES) console.log(chalk.dim(`  …and ${moved.length - LISTED_ISSUES} more: --json lists them all`));
   if (carried > 0) console.log(chalk.dim(`  ${moved.length > 0 ? '…and ' : ''}${plural(carried, 'rule')} moved only because pages with the issue are new, gone, not crawled this time, or were an error or a redirect before`));
+  console.log(chalk.dim('  * Same HTML: of the pages resolved and appeared, those whose HTML is the same in both audits. They were measured differently, and neither fixed nor broken. Not known: the HTML is not stored in both, or was not compared.'));
+  console.log(chalk.dim('  * Before, after: all pages with the issue in each audit. The difference is no number of fixes: pages not measured, gone or not crawled are in it.'));
   console.log(chalk.dim('  * New/redirects/errors: a new URL, or a page whose address now redirects or answers an error. Gone/not crawled: not fixes, and neither is an issue read from an error page that works now.'));
   console.log();
 }
@@ -158,7 +194,7 @@ function gonePlace(page: PageChange | PageComparison): string {
   return now?.startsWith('redirects') ? chalk.yellow(text) : chalk.red(text);
 }
 
-function printChangedPage(page: PageChange, rule?: string): void {
+function printChangedPage(page: PageChange, asked: readonly string[]): void {
   const place =
     page.presence === 'new'
       ? ` ${chalk.dim(`new URL, ${page.statusAfter ?? 'no answer'}`)}`
@@ -171,14 +207,14 @@ function printChangedPage(page: PageChange, rule?: string): void {
             : '';
   console.log(`    ${chalk.bold(page.url)}${place}`);
   for (const fact of page.facts) {
-    console.log(`      ${fact.label}: ${chalk.dim(factValue(fact, 'before'))} → ${factValue(fact, 'after')}`);
+    console.log(`      ${fact.label}: ${chalk.dim(factValue(fact, 'before'))} → ${factValue(fact, 'after')}${fact.sameHtml ? chalk.dim(` (${SAME_HTML})`) : ''}`);
   }
-  if (page.kinds.includes('content') && !page.facts.some((fact) => fact.fact === 'words')) console.log('      Main content edited');
+  if (page.kinds.includes('content') && !page.facts.some((fact) => fact.fact === 'words')) console.log(`      Main content ${page.sameHtml ? 'read differently, not edited' : 'edited'}`);
   if (page.metrics.length > 0) {
-    console.log(`      ${page.metrics.slice(0, 6).map((m) => `${m.label}: ${number(m.before)} → ${number(m.after)}`).join('; ')}${page.metrics.length > 6 ? '; …' : ''}`);
+    console.log(`      ${page.metrics.slice(0, 6).map((m) => `${m.label}: ${number(m.before)} → ${number(m.after)}${m.sameHtml ? chalk.dim(' (HTML the same)') : ''}`).join('; ')}${page.metrics.length > 6 ? '; …' : ''}`);
   }
   for (const [change, paint] of [['appeared', chalk.red], ['broken-page', (text: string) => text], ['worse', chalk.red], ['resolved', chalk.green]] as const) {
-    const rules = page.issues.filter((issue) => issue.change === change && (!issue.site || issue.ruleId === rule)).map((issue) => issue.ruleId);
+    const rules = page.issues.filter((issue) => issue.change === change && (!issue.site || asked.includes(issue.ruleId))).map((issue) => `${issue.ruleId}${issue.sameHtml ? chalk.dim(' (HTML the same)') : ''}`);
     if (rules.length > 0) console.log(`      ${paint(words(change))}: ${rules.slice(0, 6).join(', ')}${rules.length > 6 ? ` and ${rules.length - 6} more` : ''}`);
   }
   for (const issue of page.issues) {
@@ -190,10 +226,31 @@ function printChangedPage(page: PageChange, rule?: string): void {
 
 const number = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 3 });
 
-export function printPages(changes: CrawlChanges, listed: { total: number; pages: PageChange[] }, filters: { kinds?: ChangeKind[]; ruleId?: string }): void {
+type Listed = { total: number; pages: PageChange[] };
+
+/** One of several rules asked for: its counts, and the pages that have its issue in either audit */
+export interface RulePages extends Listed {
+  ruleId: string;
+  /** null when no page has its issue in either audit */
+  issue: RuleIssueChange | null;
+}
+
+function ruleLine(issue: RuleIssueChange | null): string {
+  return issue ? issueSummary(issue) : 'no page has this issue in either audit';
+}
+
+function printListed(listed: Listed, asked: readonly string[]): void {
+  for (const page of listed.pages) printChangedPage(page, asked);
+  const left = listed.total - listed.pages.length;
+  if (left > 0) console.log(chalk.dim(`    …and ${count(left)} more: --limit ${listed.total}, --changed <kind> or --json`));
+  if (listed.total === 0) console.log(chalk.dim('    None with this filter.'));
+}
+
+/** @param rulePages - With `filters.ruleIds`, one entry for each, listed under its own heading */
+export function printPages(changes: CrawlChanges, listed: Listed, filters: { kinds?: ChangeKind[]; ruleId?: string; ruleIds?: string[] }, rulePages: readonly RulePages[] = []): void {
   const { pages } = changes;
   const kinds = CHANGE_KINDS.filter(({ kind }) => pages.kinds[kind] > 0);
-  if (kinds.length === 0 && !filters.kinds && !filters.ruleId) {
+  if (kinds.length === 0 && !filters.kinds && !filters.ruleId && !filters.ruleIds) {
     // A single page with nothing to report: "No rules changed status" said it
     if (pages.before <= 1 && pages.after <= 1) return;
     console.log(chalk.dim(changes.pageFacts ? `  No page changed (${plural(pages.both, 'page')} in both audits).` : '  No page gained or lost an issue.'));
@@ -203,10 +260,13 @@ export function printPages(changes: CrawlChanges, listed: { total: number; pages
   console.log(chalk.bold(`  Pages that changed (${count(pages.changed)})`) + chalk.dim(` ${count(pages.before)} URLs before, ${count(pages.after)} after, ${count(pages.both)} in both`));
   console.log(chalk.dim(`    ${kinds.map(({ kind }) => `${labelOf(kind)} ${count(pages.kinds[kind])}`).join(' · ')}`));
   console.log();
-  for (const page of listed.pages) printChangedPage(page, filters.ruleId);
-  const left = listed.total - listed.pages.length;
-  if (left > 0) console.log(chalk.dim(`    …and ${count(left)} more: --limit ${listed.total}, --changed <kind> or --json`));
-  if (listed.total === 0) console.log(chalk.dim('    None with this filter.'));
+  if (filters.ruleIds) {
+    for (const { ruleId, issue, ...pages } of rulePages) {
+      console.log(`  ${chalk.bold(ruleId)} ${chalk.dim(ruleLine(issue))}`);
+      printListed(pages, [ruleId]);
+      console.log();
+    }
+  } else printListed(listed, filters.ruleId ? [filters.ruleId] : []);
   if (listed.pages.length > 0) console.log(chalk.dim('\n  One page in full: seomator compare <domain> --page <url>'));
   console.log();
 }
@@ -227,9 +287,12 @@ export function printPage(page: PageComparison, comparison: Pick<StoredCompariso
   for (const fact of changed) {
     console.log(`  ${chalk.bold(fact.label)}`);
     console.log(`    ${chalk.dim('before')}  ${factValue(fact, 'before', 300)}`);
-    console.log(`    ${chalk.dim('after')}   ${factValue(fact, 'after', 300)}`);
+    console.log(`    ${chalk.dim('after')}   ${factValue(fact, 'after', 300)}${fact.sameHtml ? chalk.dim(' (HTML the same)') : ''}`);
   }
-  if (page.contentEdited) console.log(`  ${chalk.bold('Main content')} edited`);
+  if (page.html === 'same' && [...page.facts, ...page.metrics, ...page.issues].some(({ sameHtml }) => sameHtml)) {
+    console.log(`  ${chalk.bold('The HTML is the same in both audits')}: what is marked so below was measured differently, and was not edited`);
+  }
+  if (page.contentEdited) console.log(`  ${chalk.bold('Main content')} ${page.html === 'same' ? 'read differently, not edited' : 'edited'}`);
   if (same.length > 0) console.log(chalk.dim(`  Same in both: ${same.map((fact) => fact.label).join(', ')}`));
   for (const why of new Set(skipped.map((fact) => fact.why))) {
     console.log(chalk.dim(`  Not compared: ${skipped.filter((fact) => fact.why === why).map((fact) => fact.label).join(', ')} (${why})`));
@@ -241,7 +304,7 @@ export function printPage(page: PageComparison, comparison: Pick<StoredCompariso
     console.log(chalk.bold('  Numbers'));
     for (const metric of [...moved].sort((a, b) => Number(a.state === 'moved') - Number(b.state === 'moved'))) {
       const line = `    ${metric.label}: ${number(metric.before!)} → ${number(metric.after!)} ${metric.unit === 'count' ? '' : metric.unit}`.trimEnd();
-      console.log(metric.state === 'changed' ? line : chalk.dim(`${line} (${metric.why})`));
+      console.log(metric.state === 'changed' ? `${line}${metric.sameHtml ? chalk.dim(' (HTML the same)') : ''}` : chalk.dim(`${line} (${metric.why})`));
     }
   }
   const unmeasured = page.metrics.filter((metric) => metric.state === 'not-measured');
@@ -274,7 +337,7 @@ export function printPage(page: PageComparison, comparison: Pick<StoredCompariso
       continue;
     }
     for (const issue of issues) {
-      console.log(`    ${chalk.bold(issue.ruleId)} ${chalk.dim(`${issue.before ?? '–'} → ${issue.after ?? (change === 'resolved' ? 'pass' : '–')}`)}`);
+      console.log(`    ${chalk.bold(issue.ruleId)} ${chalk.dim(`${issue.before ?? '–'} → ${issue.after ?? (change === 'resolved' ? 'pass' : '–')}`)}${issue.sameHtml ? chalk.dim(' (HTML the same)') : ''}`);
       const message = issue.afterMessage ?? issue.beforeMessage;
       if (message) console.log(`      ${chalk.dim(clip(message, 160))}`);
       if (issue.addresses) printAddresses(issue.addresses, '      ', 50);

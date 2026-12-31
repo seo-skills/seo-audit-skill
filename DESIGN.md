@@ -201,7 +201,7 @@ a code editor, so neither theme is a costume; light is canonical because the
 HTML report is emailed and printed.
 
 **Who may be orange (the whole budget):** the agent emblem; its 2px progress
-line while a run is live; the one primary action on a screen ("Run again", "Run audit"); the agent's sentence, as
+line while a run is live; the one primary action on a screen ("Run again…", "Run audit"); the agent's sentence, as
 `agent-text`. Selection, focus, links, checkboxes and the active filter are ink.
 
 **Colour only where it's wrong:**
@@ -241,7 +241,7 @@ token test. The change the reader is at has an ink bar on its left edge.
 | line-control | `#8A8A8A` | `#707070` |
 | text | `#171717` | `#EDEDED` (15.3:1) |
 | text-secondary | `#525252` | `#A1A1A1` (6.9:1) |
-| text-muted | `#5E5E5E` | `#8B8B8B` (5.3:1) |
+| text-muted | `#5E5E5E` | `#8F8F8F` (5.5:1, 4.7:1 on a hovered row) |
 | fail | `#BE1212` | `#F87171` (6.5:1) |
 | warn | `#92400E` | `#FBBF24` (10.7:1) |
 | improved | `#167A34` | `#34D399` (9.3:1) |
@@ -292,7 +292,7 @@ is a table, a field or a menu, never a box around a section.
 **The report, top to bottom:**
 1. **Head.** The title "Report" (20px), then one mono meta line: URL · date and time · pages · rendered or not · engine version · checks. Right: Export ▾ (HTML, Markdown, JSON, LLM text), ⋯ (copy link, open data folder, then Delete), Run again (the orange). The site's name and Compare are in the menu.
 2. **Score**, split 5/6. Left: `82/100`, the grade word and the change, the meter with its grade notches, one sentence on the next grade (while a cap holds, the cap instead: "Holds the score", the fix that lifts it, its reason, the ceiling and the uncapped score), then "Since {date}": page issues resolved (green) and new (red). Right: the score of the last crawls as a line; it is left out with fewer than two audits of the same kind.
-3. **Where the points went.** The points strip (below), and "Show as a table".
+3. **Where the points went.** The points strip (below), and "Show as a table". When something stands in the way of crawling or indexing the site, whatever its points, it is listed under the strip and over the queue; otherwise nothing is there.
 4. **Fix queue** (rank · status · fix, with its category and what we saw on one line under it · pages as a bar of all pages, on a crawl only · trend over the last crawls · points), from 01, with no fix singled out above it. The docked agent (`focused`, 28px) introduces it with its one sentence. Eight rows, then "Show N more". A row opens in place to how to fix it, where most of it is, and "Open the issue: all N pages". Filter: All / Fails / Warnings.
 5. **The crawl**, on a crawl: status and indexability, one bar each, and the way to the Overview.
 6. **Closed rows**, each with its answer in one sentence: Not measured, Did not run, Advisory, Your own checks, All checks, Where the numbers come from. A row that is asked for by a link opens itself. Not measured gives reasons with counts: needs a crawl, needs a mobile render, does not apply, could not check. All checks has filters and search over every result, grouped by category; tabs and categories count checks, and on a crawl one sentence under the tabs says how many times the fails and warnings occur over all pages. Where the numbers come from says how the score, the points and caps are computed, and the engine and scoring versions.
@@ -352,8 +352,9 @@ pages read by status, and **Found so far** the last three problems, not the last
 three events; it says that it is no ranking. The full log keeps every event. The right column is the run's scope and Stop.
 The queue is not ranked live: it appears once, complete, when the run ends.
 
-Under the form, **Audit again**: the last five sites with their score; one click runs
-with the settings of the last run.
+Under the form, **Run again now**: the last five sites with their score; one click runs
+with the settings of the last run. **Run again…** on the report and on Compare opens the
+form with that audit's settings first; the dots and the "now" say which is which.
 
 **History:** one ledger table (site · when · score · change · pages · fails ·
 warnings) with ink counts and separators. The change is from the audit of the same
@@ -361,19 +362,25 @@ kind before it; an audit of one page says "One page". A crawl cut short after on
 was asked for makes the kind, not how many pages came. A **Site** menu in its header lists every
 site with its latest score and change. Picking a site narrows the table and
 opens that site's trend: crawls and one-page audits are two lines, on a scale that
-covers the scores, and each point is a link. Beside the menu, Audits / Sites: Sites is
+covers the scores, and each point is a link. A line needs two audits of one kind and leaves
+out a crawl that read too little of the site, as the report's own line does. Beside the menu, Audits / Sites: Sites is
 the same table with a row for each site, its last score, change and trend. Audits is
 the default. Under 640px a row has two lines, with every number in it. No row of site cards above the table (owner,
 2026-11-18: "i dont like the website list on top"), and no green or red count
 columns.
 
 **Compare:** what got worse comes first. The two scores and one line of counts,
-then the issues that moved, resolved to the left and new to the right of one line;
+then the issues that moved, resolved to the left and new to the right of one line, which
+are the only numbers of a row: what else is to know is said in words, and the row opens to
+every number;
 the points by category; the pages as one bar (same, changed, new), with those not
 found again beside it. Then closed rows with their answer: checks that changed, pages
 that changed, site findings, robots.txt, sitemaps. A click on an issue goes to its pages. New
 and not-crawled URLs are counted, and stand after the pages that changed when they
-would crowd them; a link leaves them out. **The audit before** is the last completed
+would crowd them; a link leaves them out. Where the HTML of a page is the same in both
+audits and what was read from it is not, one sentence at the top says that the measurement
+changed, a closed row names what, and a number that is all of that kind is neither green
+nor red. Pages where it is not known are counted apart. **The audit before** is the last completed
 audit of the same kind, crawl or one page. A pair of two kinds can be chosen; its
 changes are `text-muted` and it says why.
 
@@ -432,8 +439,9 @@ away.
 **The HTML report** has the report's order and its chart parts, no sidebar badges, and
 no green for a pass. It is closed by category; printing opens everything.
 
-**While a run is live** its segment in the toolbar reads "Running 23 / 60" with an
-orange dot, on every screen. A crawl shows no category scores until it is scored:
+**While a run is live** its segment in the toolbar reads "Running 23 of 60 found" with an
+orange dot, on every screen. The bar is measured against the pages found so far, which
+can move it back; the page limit counts only once more than that are found ("23 of 50 (limit)"). A crawl shows no category scores until it is scored:
 they would be the first page's.
 
 **Place and focus:** Back returns to the scroll position, the open rows and the

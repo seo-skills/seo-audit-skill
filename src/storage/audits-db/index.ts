@@ -462,7 +462,7 @@ export class AuditsDatabase {
 
   /** Per rule, how many pages came to have the issue and how many lost it */
   getRulePageChanges(currentAuditId: number, previousAuditId: number): RulePageChange[] {
-    return getRulePageChanges(this.db, currentAuditId, previousAuditId);
+    return getRulePageChanges(this.db, currentAuditId, previousAuditId, this.html);
   }
 
   /**
@@ -470,7 +470,7 @@ export class AuditsDatabase {
    * surface shows it. Worked out once per pair and kept for this connection.
    */
   crawlDiff(currentAuditId: number, previousAuditId: number): CrawlDiff {
-    return crawlDiff(this.db, currentAuditId, previousAuditId);
+    return crawlDiff(this.db, currentAuditId, previousAuditId, this.html);
   }
 
   /** Pages whose stored facts differ between two audits, with both values */

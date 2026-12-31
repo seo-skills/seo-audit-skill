@@ -17,7 +17,7 @@
 .strip-hole { display: block; box-sizing: border-box; background: var(--color-bg); }
 .strip-hole.is-fail { border-bottom: 1px solid var(--color-text); background: repeating-linear-gradient(135deg, var(--color-fail) 0 1.5px, transparent 1.5px 5px), var(--color-bg); }
 .strip-hole.is-warn { border-bottom: 1px solid var(--color-text); background: repeating-linear-gradient(135deg, var(--color-warn) 0 1.5px, transparent 1.5px 5px), var(--color-bg); }
-.strip-name { height: 20px; overflow: hidden; font-family: var(--font-mono); font-size: 11px; line-height: 20px; white-space: nowrap; color: var(--color-text-muted); }
+.strip-name { order: 1; height: 20px; overflow: hidden; font-family: var(--font-mono); font-size: 11px; line-height: 20px; white-space: nowrap; color: var(--color-text-muted); }
 .strip-col:is([aria-pressed='true'], [data-active='true']) > .strip-bar { outline: 2px solid var(--color-accent); }
 .strip-col[aria-pressed='true'] > .strip-name { font-weight: 600; color: var(--color-text); }
 .strip-col:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
@@ -79,7 +79,7 @@
 .issue-figures dd > small { font-size: 12px; font-weight: 400; }
 .issue-pages { table-layout: fixed; }
 .issue-pages th:first-child { width: 42%; }
-.issue-pages th:last-child { width: 104px; }
+.issue-pages th:last-child { width: 144px; }
 .issue-pages.has-links th:first-child { width: 26%; }
 .issue-pages.has-links th:nth-child(2) { width: 24%; }
 .issue-pages.has-links th:nth-child(4) { width: 17%; }

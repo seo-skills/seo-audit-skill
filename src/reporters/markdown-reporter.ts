@@ -5,6 +5,7 @@ import { SITE_WIDE_LABEL, siteWideKind } from './site-wide.js';
 import { advisoryPart, advisoryReadings } from '../scoring/rule-tally.js';
 import { collectFindings, copiesNote, splitNote, wordingNote, type Finding, type Wording } from './findings.js';
 import { formatPoints } from './fix-brief.js';
+import { BLOCKERS_NOTE, crawlBlockers } from './crawl-blockers.js';
 import { fixFirst } from './fix-first.js';
 import { getFixSuggestion } from './fix-suggestions.js';
 import { brokenInternalSection } from './internal-links-section.js';
@@ -308,6 +309,16 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
     lines.push('');
   }
 
+  const blockers = crawlBlockers(result);
+  if (blockers.length > 0) {
+    lines.push('## Crawling and Indexing Blockers', '');
+    lines.push(BLOCKERS_NOTE, '');
+    for (const { ruleId, message, effect, fix } of blockers) {
+      lines.push(`- **${escapeMarkdown(message)}** (${codeSpan(ruleId)}). ${escapeMarkdown(effect)}.`, `  - **How to fix:** ${escapeMarkdown(fix)}`);
+    }
+    lines.push('');
+  }
+
   // The lists below come failures first; this one is by what each fix gives back
   const first = fixFirst(result);
   if (first.fixes.length > 0) {
@@ -423,6 +434,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
 
   if (result.interrupted && result.interrupted.skippedRules.length > 0) {
     lines.push('## Did not run', '', 'The crawl was interrupted before these checks, which need the whole site.', '');
+    if (result.interrupted.skippedRulesNote) lines.push(result.interrupted.skippedRulesNote, '');
     for (const ruleId of result.interrupted.skippedRules) lines.push(`- ${codeSpan(ruleId)}`);
     lines.push('');
   }

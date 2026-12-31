@@ -83,7 +83,9 @@ describe("files the page's Link header names", () => {
   const at = (link: string) => page('<p>Text</p>', { headers: { link } });
 
   it.each([[llmsTxtRule, '</docs/llms.txt>; rel="llms-txt"'], [wellKnownAgentRule, '/docs/.well-known/agent-card.json']] as const)('are found where they are, not only at the root', async (rule, named) => {
-    answers.set('https://example.com/llms.txt', { status: 404, contentType: 'text/plain', body: '' });
+    for (const path of ['llms.txt', ...['mcp.json', 'mcp/server-card.json', 'agent-card.json', 'agent.json'].map((name) => `.well-known/${name}`)]) {
+      answers.set(`https://example.com/${path}`, { status: 404, contentType: 'text/plain', body: '' });
+    }
     const result = await rule.run(at(LINK));
     expect(result.status).toBe('pass');
     expect(JSON.stringify([result.message, result.details])).toContain(JSON.stringify(named).slice(1, -1));

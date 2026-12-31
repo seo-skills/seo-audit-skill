@@ -14,11 +14,11 @@ import { findInterrupted, RunJournal } from '../storage/run-journal.js';
 import { tempDatabase } from '../storage/audits-db/test-fixtures.js';
 import { saveAuditToDatabase } from '../storage/save-audit.js';
 import { coverageLine } from '../reporters/coverage-line.js';
-import type { AssetInfo, UrlInfo } from '../types.js';
+import type { AssetInfo, AuditContext, UrlInfo } from '../types.js';
 import { answerOfBrowser, answerOfInfo, checkFiles } from './file-checks.js';
 import { OUT_OF_BUDGET } from './file-words.js';
 import { resourceRequests } from './resource-requests.js';
-import { formatOf } from './file-records.js';
+import { FileRecords, formatOf } from './file-records.js';
 
 let server: http.Server;
 let base: string;
@@ -195,4 +195,12 @@ it('a stated length is not the size of a file that is sent compressed', () => {
 it('a format is what the server says of a file that loads, else its ending', () => {
   const of = (url: string, contentType: string | null, check: 'ok' | 'broken' = 'ok') => formatOf({ url: `https://shop.test/${url}`, contentType, check });
   expect([of('a.jpg', 'image/webp'), of('image?id=1', 'image/jpeg'), of('a.JPG', null), of('a.png', 'text/html', 'broken'), of('x.mjs', 'application/octet-stream'), of('load', 'text/plain')]).toEqual(['webp', 'jpeg', 'jpeg', 'png', 'js', null]);
+});
+
+it('files past the rows a render keeps of a page are counted, on every page', () => {
+  const records = new FileRecords();
+  const page = (path: string, droppedFiles?: number) =>
+    ({ url: `https://shop.test${path}`, finalUrl: `https://shop.test${path}`, images: [], files: [], resourceLedger: { rows: 500, droppedRows: 200, ...(droppedFiles && { droppedFiles }) } }) as unknown as AuditContext;
+  for (const context of [page('/', 120), page('/a', 4), page('/b')]) records.take(context);
+  expect(records.settle(undefined)).toMatchObject({ files: [], leftOut: 0, uncounted: 124 });
 });

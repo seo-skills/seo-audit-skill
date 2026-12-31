@@ -14,7 +14,9 @@ import type { ScoreTrendPoint } from '../storage/audits-db/comparisons.js';
 import { auditStandings, kindTrends, trendKey } from '../storage/audits-db/audit-kinds.js';
 import { categories as categoryDefinitions } from '../categories/index.js';
 import { storedFacts } from './origin.js';
-import { RuleSelection } from '../audit/rule-selection.js';
+import { TODAYS_LIST } from '../reporters/interrupted.js';
+import { askedRules } from '../audit/rule-selection.js';
+import { SITE_RULES } from '../audit/site-rules.js';
 import { getRuleById } from '../rules/registry.js';
 import { PASSED_MESSAGE } from '../scoring/rule-tally.js';
 import { REDIRECT_RULES } from '../pages/redirect-pages.js';
@@ -127,11 +129,11 @@ function unfinishedNotice(audit: HydratedAudit): string | null {
 /** What an interrupted crawl was asked for and did not get to; null for any other audit, and for one of no page */
 function interruptedCrawl(audit: HydratedAudit, stored: Array<{ ruleId: string }>): InterruptedCrawl | null {
   if (audit.status !== 'interrupted' || audit.pagesAudited === 0) return null;
-  const { categories = [], enableRules = [], disableRules = [] } = audit.run ?? {};
-  const selection = new RuleSelection({ categories, enableRules, disableRules, ruleOptions: {} });
-  const asked = selection.categories.flatMap((category) => selection.enabledIn(category.id)).map((rule) => rule.id);
   const ran = new Set(stored.map((rule) => rule.ruleId));
-  return { pages: audit.pagesAudited, rulesAsked: asked.length, skippedRules: asked.filter((id) => !ran.has(id)).sort() };
+  const recorded = audit.askedRules;
+  // A rule that reads its page alone runs on each page as it comes. One without a result did not wait for the end: that version did not have it
+  const asked = recorded ?? askedRules(audit.run).filter((id) => ran.has(id) || SITE_RULES.has(id));
+  return { pages: audit.pagesAudited, rulesAsked: recorded ? recorded.length : null, rulesRan: ran.size, ...(!recorded && { skippedRulesNote: TODAYS_LIST }), skippedRules: asked.filter((id) => !ran.has(id)).sort() };
 }
 
 /** How an interrupted crawl can go on, when the pages it fetched are still here */
@@ -556,7 +558,7 @@ function storedCoverageDetail(value: unknown): Partial<AuditCoverage> {
     detail.sitemapCap = number('sitemapCap', stored['sitemapEligible']);
     detail.sitemapNotChecked = number('sitemapNotChecked', 0);
   }
-  if (typeof stored['filesNotAsked'] === 'number') detail.filesNotAsked = stored['filesNotAsked'];
+  for (const name of ['filesNotAsked', 'filesHostStopped', 'filesNotListed'] as const) if (typeof stored[name] === 'number') detail[name] = stored[name];
   if (typeof stored['sitemapPages'] === 'number') detail.sitemapPages = stored['sitemapPages'];
   const hosts = hostRows<NonNullable<AuditCoverage['hosts']>[number]>(stored['hosts']);
   if (hosts) detail.hosts = hosts;

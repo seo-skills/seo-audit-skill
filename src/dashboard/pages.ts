@@ -7,7 +7,7 @@
  */
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import type { HydratedAudit } from '../storage/types.js';
-import { countPages, explorePages, findPages, placeOfPage, hasPageRows, hostCounts, urlHost, measuredFields, readPages } from '../storage/audits-db/page-explorer.js';
+import { countPages, explorePages, findPages, placeOfPage, hasPageRows, hostCounts, urlCounts, urlHost, measuredFields, readPages, type UrlCounts } from '../storage/audits-db/page-explorer.js';
 import { PAGE_VIEWS, resolvePageQuery, type PageField, type PageQuery, type PageRows } from '../storage/audits-db/page-explorer-model.js';
 import { getPageByUrl, getPageFindings, getPageMetrics, METRICS, type MetricInfo, type PageFinding, type StoredPageRow } from '../storage/audits-db/pages.js';
 import { hasOlderInlinks } from '../storage/audits-db/page-aliases.js';
@@ -21,7 +21,9 @@ import { listPageVersions, missingHtml, spellings } from '../diff/stored.js';
 import { CSV_BOM, csvRecord, type CsvDelimiter, type CsvDelimiterName } from '../shared/csv.js';
 import type { HtmlRemovalReason } from '../storage/html-store.js';
 import { getVersion } from '../version.js';
+import { listAllLinks } from './links.js';
 import { storedBy } from './read-scope.js';
+import { issueNames, withIssueNames } from './issue-names.js';
 import { buildRuleMetadata, endedWithoutPages, summaryOf } from './queries.js';
 import type { AuditSummaryDto, RuleMetadata } from './contract.js';
 
@@ -51,7 +53,41 @@ export interface AuditPagesDto extends PageRows {
   /** False for an audit that kept no row per page; `notice` says why */
   stored: boolean;
   notice: string | null;
+  /** Set on a list of the URLs that redirect, when links lead to others the crawl did not request */
+  linkedRedirects?: LinkedRedirects;
 }
+
+/**
+ * The site's own addresses that redirect and that the audit knows only from its
+ * links. A crawl checks where a link leads without always requesting it as a
+ * page, so a list of pages alone reads as "these are all the redirects".
+ */
+export interface LinkedRedirects {
+  /** Internal linked URLs that redirect, those the crawl requested included */
+  total: number;
+  /** Of them, not a page of this audit that redirects */
+  notListed: number;
+  /** Lists all of `total` */
+  command: string;
+}
+
+/** Whether a query asks for the URLs that redirect: the view of that name, or a filter that says `redirects>0` or `redirects>=1` */
+const asksForRedirects = (query: PageQuery): boolean =>
+  resolvePageQuery(query).filters.some(
+    (filter) => filter.kind === 'field' && filter.field.name === 'redirects' && ((filter.op === '>' && filter.values[0] === '0') || (filter.op === '>=' && filter.values[0] === '1'))
+  );
+
+function linkedRedirects(db: AuditsDatabase, audit: HydratedAudit): LinkedRedirects | null {
+  const { rows, total } = listAllLinks(db, audit.auditId, { list: 'targets', check: 'redirect', scope: 'internal', limit: -1 })!;
+  if (total === 0) return null;
+  const listed = new Set(db.getDb().prepare('SELECT url FROM audit_pages WHERE audit_id = ? AND redirects > 0').pluck().all(audit.id) as string[]);
+  const notListed = rows.filter((row) => 'target' in row && !listed.has(row.target.url)).length;
+  return notListed === 0 ? null : { total, notListed, command: `seomator links ${audit.auditId} --all --list targets --check redirect --scope internal` };
+}
+
+/** "Links on the site also lead to 23 …": what the list of pages leaves out, for the terminal and beside a CSV */
+export const linkedRedirectsText = ({ total, notListed, command }: LinkedRedirects): string =>
+  `This list has the URLs the crawl requested. Links on the site also lead to ${notListed.toLocaleString('en-US')} internal ${notListed === 1 ? 'address that redirects and is' : 'addresses that redirect and are'} not in this list. All ${total.toLocaleString('en-US')} linked ones: ${command}`;
 
 /**
  * An audit's pages, filtered, sorted and cut to a slice; null when there is no such audit
@@ -63,15 +99,28 @@ export function listAuditPages(db: AuditsDatabase, auditId: string, query: PageQ
   if (!audit) return null;
   const stored = hasPageRows(db.getDb(), audit.id);
   const pages = explorePages(db.getDb(), audit.id, query);
-  return { auditId, stored, notice: pagesNotice(db, audit, stored) ?? (stored ? typesNotice(db, audit.id, query) : null), ...pages };
+  const linked = stored && asksForRedirects(query) ? linkedRedirects(db, audit) : null;
+  return { auditId, stored, notice: pagesNotice(db, audit, stored) ?? (stored ? laterFieldsNotice(db, audit.id, query) : null), ...(linked && { linkedRedirects: linked }), ...pages };
 }
 
 /** An audit from before the types of structured data were stored has no page with a Product as far as it knows, which is not "none" */
-function typesNotice(db: AuditsDatabase, auditRef: number, { filters = [], columns = [], sort = '' }: PageQuery): string | null {
-  if (![...filters, ...columns, sort].some((part) => part.includes('schema_types'))) return null;
-  const known = db.getDb().prepare('SELECT 1 FROM audit_pages WHERE audit_id = ? AND schema_types IS NOT NULL LIMIT 1').get(auditRef);
-  return known ? null : 'This audit was stored without the types of its structured data. Audit the site again to list pages by them.';
+function laterFieldsNotice(db: AuditsDatabase, auditRef: number, { filters = [], columns = [], sort = '' }: PageQuery): string | null {
+  // The name stands first in all three; `title~robots` asks for no robots directives
+  const asked = new Set([...filters, ...columns, sort].map((part) => /^[\s-]*([a-z][a-z0-9_]*)/.exec(part)?.[1]));
+  const missing = LATER_FIELDS.filter(({ names }) => names.some((name) => asked.has(name)))
+    .filter(({ column }) => !db.getDb().prepare(`SELECT 1 FROM audit_pages WHERE audit_id = ? AND ${column} IS NOT NULL LIMIT 1`).get(auditRef))
+    .map(({ words }) => words);
+  return missing.length === 0 ? null : `This audit was stored without ${missing.join(' and ')}. Audit the site again to list pages by them.`;
 }
+
+/** Fields older audits do not have, and the column that tells */
+const LATER_FIELDS: ReadonlyArray<{ names: readonly string[]; column: string; words: string }> = [
+  { names: ['schema_types'], column: 'schema_types', words: 'the types of its structured data' },
+  { names: ['robots'], column: 'noindex', words: 'the robots directives of its pages' },
+  { names: ['compression'], column: 'compression', words: 'the compression of its pages' },
+  { names: ['hreflang'], column: 'hreflang', words: 'the hreflang codes of its pages' },
+  { names: ['modified_on', 'modified_days'], column: 'modified_on', words: 'the dates its pages give' },
+];
 
 /** `GET /api/audits/:id/pages/overview`, and the desktop app's `db:pages-overview`: what a page list can be asked */
 export interface PagesOverviewDto {
@@ -79,12 +128,14 @@ export interface PagesOverviewDto {
   stored: boolean;
   notice: string | null;
   total: number;
+  /** The same rows as pages and files; null without a list of pages */
+  urls: UrlCounts | null;
   /** Ready-made views and how many pages each holds, in the order they are listed */
   views: Array<{ id: string; count: number }>;
   /** The hosts its URLs are on, most first: one, unless the crawl covered several */
   hosts: Array<{ host: string; count: number }>;
   /** Checks that did not pass somewhere, most pages first */
-  rules: Array<{ ruleId: string; ruleName: string; fail: number; warn: number; notMeasured: number }>;
+  rules: Array<{ ruleId: string; ruleName: string; /** What it is called as an issue: the headline of its fix */ issueName: string; fail: number; warn: number; notMeasured: number }>;
   /** Fields at least one page has a value for */
   fields: string[];
 }
@@ -100,15 +151,19 @@ export function getPagesOverview(db: AuditsDatabase, auditId: string): PagesOver
     stored,
     notice: pagesNotice(db, audit, stored),
     total: views[0]!.count,
+    urls: urlCounts(raw, audit.id),
     views,
     hosts: stored ? hostCounts(raw, audit.id) : [],
-    rules: raw
+    rules: withIssueNames(
+      raw
       .prepare(
         `SELECT rule_id AS ruleId, rule_name AS ruleName, fail_pages AS fail, warn_pages AS warn, not_measured_pages AS notMeasured
          FROM audit_rules WHERE audit_id = ? AND fail_pages + warn_pages + not_measured_pages > 0
          ORDER BY fail_pages DESC, warn_pages DESC, rule_id`
       )
-      .all(audit.id) as PagesOverviewDto['rules'],
+      .all(audit.id) as Array<Omit<PagesOverviewDto['rules'][number], 'issueName'>>,
+      issueNames(db, audit.id)
+    ),
     fields: stored ? measuredFields(raw, audit.id) : [],
   };
 }

@@ -1,9 +1,15 @@
 /** The URLs that redirect: how, how often, where they end, and which the site still links to */
 import type { ReportSource, SectionDraft } from './draft.js';
-import { DEPTHS, statusClasses, within } from './parts.js';
+import { byDepth, DEPTHS, statusClasses, within } from './parts.js';
 
 const REDIRECTS = ['redirects>0'] as const;
 const TYPES: Record<string, string> = { 301: '301 permanent', 302: '302 temporary', 303: '303 see other', 307: '307 temporary', 308: '308 permanent' };
+
+const TYPE_BARS = [
+  ...Object.entries(TYPES).map(([id, label]) => ({ id, label, filters: [`status=${id}`] })),
+  { id: 'other', label: 'Another status', rare: true, filters: [`status!=${Object.keys(TYPES).join(',')}`] },
+  { id: 'none', label: 'Status not stored', rare: true, filters: ['status:empty'] },
+];
 
 export function redirectsSection(source: ReportSource): SectionDraft {
   const linked = source.has('inlinks') ? mostLinked(source) : null;
@@ -22,12 +28,9 @@ export function redirectsSection(source: ReportSource): SectionDraft {
         hint: 'The status of the first redirect',
         kind: 'parts',
         of: REDIRECTS,
-        bars: within(REDIRECTS, [
-          ...Object.entries(TYPES).map(([id, label]) => ({ id, label, filters: [`status=${id}`] })),
-          { id: 'other', label: 'Another status', rare: true, filters: [`status!=${Object.keys(TYPES).join(',')}`] },
-          { id: 'none', label: 'Status not stored', rare: true, filters: ['status:empty'] },
-        ]),
+        bars: within(REDIRECTS, TYPE_BARS),
       },
+      { id: 'types-by-depth', title: 'Types of redirect by clicks from the start page', hint: 'The status of the first redirect', kind: 'parts', ...byDepth(REDIRECTS, TYPE_BARS) },
       { id: 'final-status', title: 'Where redirects end', hint: 'The status of the last address', kind: 'parts', of: REDIRECTS, bars: within(REDIRECTS, statusClasses('final_status')) },
       {
         id: 'chain-length',

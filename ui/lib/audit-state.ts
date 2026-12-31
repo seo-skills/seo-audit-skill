@@ -117,6 +117,10 @@ export function advisoryCount(result: AuditResult): number {
   return allResults(result).filter((rule) => rule.advisory && !isNotMeasured(rule)).length;
 }
 
+/** The way back to the form with an audit's settings. The dots say that nothing starts yet, unlike "Run again now" under the form. */
+export const RUN_AGAIN = 'Run again…';
+export const RUN_AGAIN_HINT = "Opens the form with this audit's settings; nothing starts until you run it";
+
 /**
  * The run page link for "Run again", carrying the stored run options. What the
  * run left off is written as 0, so a choice the form remembers from another

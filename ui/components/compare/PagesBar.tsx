@@ -62,6 +62,9 @@ export async function pageParts({ before, after, both, kinds }: CrawlChanges['pa
   return { same, changed: changedList.total, added: kinds.new, unanswered, missing, sameListed: neverPages === 0 };
 }
 
+/** What the parts count when files are among them */
+const URLS = ['URL', 'URLs'] as const;
+
 /** The list with these filters. By its place, because a link of a chart is a visit of its own and would start at the top. */
 const listed = (filters: string) => `?${filters}#${CHANGED_PAGES}`;
 
@@ -85,7 +88,7 @@ export function PagesBar({ changes, earlier, audited }: { changes: CrawlChanges;
   return (
     <Section plain title="Pages">
       {bar ? (
-        <Distribution label="Pages of the later audit" unit={PAGES} height={24} parts={shown.map((part) => (part.value === 0 ? { ...part, to: null } : part))} />
+        <Distribution label={files > 0 ? 'URLs of the later audit' : 'Pages of the later audit'} unit={files > 0 ? URLS : PAGES} height={24} parts={shown.map((part) => (part.value === 0 ? { ...part, to: null } : part))} />
       ) : (
         <p className="text-[13px] text-[var(--color-text-secondary)]">
           {parts.loading ? 'Counting the pages…' : `${count(pages.before)} before, ${count(pages.after)} after, ${count(pages.both)} of them in both.`}

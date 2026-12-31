@@ -39,7 +39,7 @@ export const robotsTxtRedirectsRule = defineRule({
       );
     }
     if (robots.outcome === 'absent' && redirects > 0) {
-      return pass(ID, `${url} redirects ${counted(redirects, 'time')} and ends at HTTP ${robots.status}: there is no robots.txt, so no rules go unread`, { url, redirects });
+      return pass(ID, `${url} redirects ${counted(redirects, 'time')} and ends at HTTP ${robots.status}: ${robots.status === 404 || robots.status === 410 ? 'there is no robots.txt' : 'no robots.txt is given'}, so no rules go unread`, { url, redirects });
     }
     return pass(ID, redirects === 0 ? 'robots.txt is not redirected' : `robots.txt is reached after ${counted(redirects, 'redirect')}`, { url, redirects });
   },

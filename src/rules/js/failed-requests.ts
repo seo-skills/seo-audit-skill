@@ -239,7 +239,7 @@ export const failedRequestsRule = defineRule({
         'js-failed-requests',
         context,
         'failed requests',
-        'Rendered DOM not available - run with --cwv to capture failed resource requests'
+        'Rendered DOM not available - run with --render to capture failed resource requests'
       );
     }
 

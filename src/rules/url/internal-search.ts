@@ -36,7 +36,7 @@ const SEARCH_PATH_PATTERNS = [
 const isSearchPath = (url: URL): boolean => SEARCH_PATH_PATTERNS.some((pattern) => pattern.test(url.pathname));
 
 /** What makes a URL look like a search results page, or null when nothing does */
-function searchSigns(url: URL): { param: string | null; path: boolean } | null {
+export function searchSigns(url: URL): { param: string | null; path: boolean } | null {
   const path = isSearchPath(url);
   // One letter outside a search page is an entry of an index: `/authors?keyword=R`
   const param =

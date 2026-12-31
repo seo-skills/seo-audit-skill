@@ -13,6 +13,11 @@ import { saveAuditToDatabase } from '../src/storage/save-audit.js';
 import type { AuditRunOptions } from '../src/storage/types.js';
 import type { AuditsDatabase } from '../src/storage/audits-db/index.js';
 import { makeAuditResult, type RuleSpec } from '../src/storage/audits-db/test-fixtures.js';
+import { headlineOf } from '../src/reporters/fix-brief.js';
+import { getFixSuggestion } from '../src/reporters/fix-suggestions.js';
+
+/** What the fix queue calls a check's issue; the checks of these tests have their id as their name */
+export const called = (ruleId: string): string => headlineOf(getFixSuggestion(ruleId), ruleId);
 
 export const pageRecord = (position: number, url: string, more: Partial<PageRecord> = {}): PageRecord => ({
   position, url, finalUrl: null, state: 'audited', statusCode: 200, firstStatus: 200, redirects: 0, redirectTarget: null, error: null, contentType: 'text/html', depth: position ? 1 : 0,

@@ -6,13 +6,14 @@
  * crawl would happily fetch paths the site had asked crawlers to stay out of.
  */
 
-import { netFetch, readTextCapped, MAX_PAGE_BYTES } from '../net/fetch.js';
+import { netFetch, readTextCapped, readTextPrefix, MAX_PAGE_BYTES } from '../net/fetch.js';
 import { getUserAgent } from './user-agent.js';
 import { requestSignal } from '../net/request-signal.js';
 import { MAX_RATE_LIMIT_RETRIES } from './crawl-limits.js';
 import { parseRetryAfter } from './rate-limit.js';
 import { rethrowIfAborted, throwIfAborted, waitUnlessAborted } from '../shared/errors.js';
 import { failureOf, getText, REDIRECTS } from '../net/url-service.js';
+import { canBeProtection, isBotProtection } from '../pages/bot-protection.js';
 import type { RobotsSnapshot, RobotsTxtOutcome, UrlRequester } from '../types.js';
 
 export type { RobotsSnapshot, RobotsTxtOutcome } from '../types.js';
@@ -252,6 +253,20 @@ export const ENDLESS_REDIRECTS = 'endless redirects';
 /** The wait before a robots.txt that gave no answer is asked for a second time */
 const NO_ANSWER_WAIT_MS = 1_000;
 
+/** How much of a refusal is read: the page of a protection service names it near its start */
+const REFUSAL_BYTES = 64 * 1024;
+
+/** Whether a protection service sent this refusal. One whose page does not end in time is not known to be one, and the status stands */
+async function isProtected(response: Response, signal: AbortSignal | undefined): Promise<boolean> {
+  if (!canBeProtection(response.status)) return false;
+  try {
+    return isBotProtection({ statusCode: response.status, headers: Object.fromEntries(response.headers), html: await readTextPrefix(response, REFUSAL_BYTES) });
+  } catch (error) {
+    rethrowIfAborted(error, signal);
+    return false;
+  }
+}
+
 /** Options for {@link loadRobotsSnapshot} */
 export interface RobotsLoadOptions {
   /** Per request, in ms, body included (default 10 s) */
@@ -292,6 +307,7 @@ export async function loadRobotsSnapshot(siteUrl: string, options: RobotsLoadOpt
     let status: number;
     let retryAfter: string | null = null;
     let redirects = 0;
+    let botProtection = false;
     const onAnswer = (answered: number, headers: Headers): void => {
       if (REDIRECTS.has(answered) && headers.has('location')) redirects++;
     };
@@ -304,6 +320,7 @@ export async function loadRobotsSnapshot(siteUrl: string, options: RobotsLoadOpt
         return { url, origin, outcome: 'ok', status, content: await readTextCapped(response, MAX_PAGE_BYTES), ...(redirects > 0 && { redirects }) };
       }
       retryAfter = response.headers.get('retry-after');
+      if (status !== 429 || attempt >= retries) botProtection = await isProtected(response, signal);
       await response.body?.cancel().catch(() => {});
     } catch (error) {
       rethrowIfAborted(error, signal);
@@ -326,8 +343,9 @@ export async function loadRobotsSnapshot(siteUrl: string, options: RobotsLoadOpt
       await waitUnlessAborted(waitMs, signal);
       continue;
     }
-    if (status >= 400 && status < 500 && status !== 429) return { url, origin, outcome: 'absent', status, ...(redirects > 0 && { redirects }) };
-    return { url, origin, outcome: 'error', status, problem: `HTTP ${status}` };
+    const protection = botProtection ? { botProtection } : {};
+    if (status >= 400 && status < 500 && status !== 429) return { url, origin, outcome: 'absent', status, ...(redirects > 0 && { redirects }), ...protection };
+    return { url, origin, outcome: 'error', status, problem: `HTTP ${status}`, ...protection };
   }
 }
 
@@ -460,18 +478,27 @@ export function siteOriginOf(context: RobotsReader): string {
  * robots.txt the way `getText` answers for any URL: the run's reading when
  * the page carries it, so a rule never requests the file a second time;
  * otherwise requested through the run's request service, as for a rule run
- * on its own. Throws, as `getText` does, when nothing answered.
+ * on its own. `botProtection` says that a protection service answered in its
+ * place. Throws, as `getText` does, when nothing answered.
  */
-export async function readRobotsTxt(context: RobotsReader): Promise<{ statusCode: number; html: string }> {
+export async function readRobotsTxt(context: RobotsReader): Promise<{ statusCode: number; html: string; botProtection?: boolean }> {
   const snapshot = context.robotsTxt;
   if (!snapshot) {
     const result = await getText(context, robotsTxtUrlOf(context));
-    return { statusCode: result.statusCode, html: result.html };
+    return { statusCode: result.statusCode, html: result.html, ...(isBotProtection({ ...result, headers: result.headers ?? {} }) && { botProtection: true }) };
   }
   if (snapshot.problem === ENDLESS_REDIRECTS) throw new Error(endlessRedirectsMessage(snapshot.url));
   if (snapshot.status === null) throw new Error(`${snapshot.url} did not answer (${snapshot.problem ?? 'network error'})`);
-  return { statusCode: snapshot.status, html: snapshot.outcome === 'ok' ? (snapshot.content ?? '') : '' };
+  return { statusCode: snapshot.status, html: snapshot.outcome === 'ok' ? (snapshot.content ?? '') : '', ...(snapshot.botProtection && { botProtection: true }) };
 }
+
+/**
+ * How a passing rule says that no rules of a robots.txt hold: a 404 is a site
+ * without the file, any other 4xx one that would not give it, which crawlers
+ * treat alike (RFC 9309, 2.3.1.3).
+ */
+export const noRulesWords = (status: number | null | undefined): string =>
+  !status || status === 404 || status === 410 ? 'The site has no robots.txt' : `robots.txt answered HTTP ${status}, which crawlers take for a site without rules`;
 
 /** How a list of target URLs stands against the page's robots.txt */
 export type RobotsTargets =

@@ -1042,8 +1042,11 @@ pair asked for by id is a crawl and one page; it leaves `comparable` as it is.
 `different-pages` says that the two are audits of one page each and not of the same
 page: it makes `comparable` false. `different-coverage` says that one crawl read less
 than half the pages of the other, and at least 5 fewer; it leaves `comparable` as it
-is. Both have `instead: { previous, current, command }` when the site has two audits
-that do compare.
+is. Both have `instead: { previous, current, command }` when the newer of the two has an
+earlier audit that it does compare with. `other-address` says that two audits of one page
+asked for it by two addresses, which differ in the scheme, `www.`, the last slash or the
+fragment, or of which one redirects to the other: they are compared as one page. In a
+crawl every address is a page of its own.
 
 ### Changes
 
@@ -1057,12 +1060,15 @@ is a rule with `before` and `after` (pages affected), `appeared`, `onNewPages`,
 images and fragments also have `addresses` when `stayed` is not 0: whether those pages
 name the same addresses, as `pages` (with one added or gone), `pagesWithAdded`,
 `pagesUnknown`, `added` and `gone` (distinct addresses) and `whyUnknown`. An audit
-stored before 9.0 has no list of its links, so there it is unknown. `site.robots` has the diff as
+stored before 9.0 has no list of its links, so there it is unknown. One stored before 9.1
+kept 5 broken fragments and 10 broken images of a page. Where it counted more,
+`addedUnnamed` and `goneUnnamed` say how many more came or went at the least; which
+ones is not known. `site.robots` has the diff as
 `lines`; `site.sitemap` has `added` and `removed`, each `{ total, urls }`.
 
 `compare/pages`: each page has `url`, `presence`, `kinds`, `statusBefore`,
 `statusAfter`, `facts` and `metrics` (what changed, with `before` and `after`)
-and `issues` (`[{ ruleId, change, before, after }]`, with `addresses: { added, gone, unknown? }`
+and `issues` (`[{ ruleId, change, before, after }]`, with `addresses: { added, gone, addedUnnamed?, goneUnnamed?, unknown? }`
 on one that is still there and names other broken addresses). A `kind` is one of `gone`, `not-seen`, `new`, `status`, `redirect`, `indexability`, `canonical`, `title`, `description`, `h1`, `sitemap`, `words`, `content`, `vitals`, `numbers`, `issues-appeared`, `issues-resolved`, `issues-severity`, `issues-addresses`.
 `issue`, with `rule`, is one of `appeared`, `new-page`, `broken-page`,
 `resolved`, `gone`, `was-error`, `not-seen`, `not-measured-now`, `measured-now`, `worse`,

@@ -69,6 +69,10 @@ export interface AddressChange {
   added: string[];
   /** Broken before; now it works, or the page no longer has it */
   gone: string[];
+  /** At least this many more are broken now that were not: the check counted them and the audit did not keep which. Absent when 0 */
+  addedUnnamed?: number;
+  /** At least this many more are no longer broken. Absent when 0 */
+  goneUnnamed?: number;
   /** Why some or all of it cannot be told; absent when the two lists are the whole answer */
   unknown?: string;
 }
@@ -84,6 +88,9 @@ export interface RuleAddressChange {
   /** Distinct addresses */
   added: number;
   gone: number;
+  /** {@link AddressChange.addedUnnamed} and `goneUnnamed`, added up page by page. Absent when 0 */
+  addedUnnamed?: number;
+  goneUnnamed?: number;
   /** Why, for the first page that cannot be told; null when every page can */
   whyUnknown: string | null;
 }
@@ -198,7 +205,11 @@ export const ownIssues = <T extends { site?: true }>(issues: readonly T[]): T[] 
 export const OTHER_ADDRESSES = 'Still there, not the same addresses';
 
 /** Whether an issue that is still there names other addresses than before */
-export const addressesDiffer = ({ addresses }: Pick<PageIssueChange, 'addresses'>): boolean => addresses !== undefined && addresses.added.length + addresses.gone.length > 0;
+export const addressesDiffer = ({ addresses }: Pick<PageIssueChange, 'addresses'>): boolean => addresses !== undefined && addedCount(addresses) + goneCount(addresses) > 0;
+
+/** How many are known to have come, named or not */
+export const addedCount = ({ added, addedUnnamed = 0 }: AddressChange): number => added.length + addedUnnamed;
+export const goneCount = ({ gone, goneUnnamed = 0 }: AddressChange): number => gone.length + goneUnnamed;
 
 /** Whether the issue itself came, went or changed on some page, beyond pages coming and going with it */
 export const issueMoved = (rule: RuleIssueChange): boolean =>

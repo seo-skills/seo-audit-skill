@@ -547,6 +547,12 @@ export async function runCompare(
         )
       );
     }
+    const undecided = changes.issues.filter((rule) => !rule.advisory && (rule.addresses?.pagesUnknown ?? 0) > 0);
+    if (options.failOnNewIssues && !newIssues && !notComparable && undecided.length > 0) {
+      // A gate that passes must say what it could not look at
+      (options.json ? console.error : console.log)(chalk.yellow('  No new issue is known. On some pages that had an issue before, whether an address is newly broken cannot be told:'));
+      for (const { ruleId, addresses } of undecided) (options.json ? console.error : console.log)(`    ${ruleId}: ${counted(addresses!.pagesUnknown, 'page')}, ${addresses!.whyUnknown}`);
+    }
     process.exitCode = (options.failOnRegression && regressionFound) || (options.failOnNewIssues && newIssues) ? 1 : 0;
   } finally {
     closeAuditsDatabase();

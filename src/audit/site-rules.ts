@@ -92,6 +92,7 @@ export const SITE_RULES: ReadonlySet<string> = new Set<string>([
   'geo-well-known',
   'i18n-hreflang',
   'i18n-hreflang-incoming-invalid',
+  'i18n-hreflang-lang-mismatch',
   'i18n-hreflang-to-broken',
   'i18n-hreflang-to-redirect',
   'i18n-hreflang-x-default-missing',

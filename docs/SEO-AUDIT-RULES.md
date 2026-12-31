@@ -1117,7 +1117,7 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 
 #### schema-google-required
 - **What it checks:** JSON-LD, microdata and RDFa against the required fields in Google Search Central's page for each result. Nodes that share an `@id` are read as one item, a variant takes what its ProductGroup gives, and a text or a pointer off the page counts as given.
-- **Which items:** The top level of a page, its `mainEntity`, and the places Google's documentation names (`offers`, `review`, `video`). For an item in any other place, such as what a page is `about`, Google does not say whether it is read as a result: the page panel shows what it lacks as a note, and this rule leaves it out. So are results Google no longer shows (FAQ, how-to).
+- **Which items:** The top level of a page, its `mainEntity`, and the places Google's documentation names (`offers`, `review`, `video`). For an item in any other place, such as what a page is `about`, Google does not say whether it is read as a result: what it lacks is reported, and the finding says that. An item that only names a thing described elsewhere is asked for nothing: one in `mentions` or `itemReviewed`, one with no more than a name, an address and a picture, or one whose `@id` is on another page. Neither are results Google no longer shows (FAQ, how-to).
 - **Not said twice:** A field that `schema-product`, `schema-review`, `schema-video`, `schema-local-business`, `schema-breadcrumb`, `schema-website-search` or `schema-required-fields` judges stays with that rule.
 
 #### schema-vocabulary-terms / schema-vocabulary-usage / schema-vocabulary-values

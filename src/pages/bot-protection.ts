@@ -25,6 +25,14 @@ const PROTECTION_PAGE = new RegExp(
 const WAF_PAGE = /\bwindow\.gokuProps\s*=[\s\S]*\bawswaf\.com\/[^"'\s]*\/(?:challenge|captcha)\.js/;
 
 /**
+ * The refusal of an application firewall, which comes with 200 as well: the
+ * whole answer is this title, this sentence and a support ID. An article that
+ * quotes the sentence is a longer page.
+ */
+const REFUSAL =
+  /^\s*(?:<!doctype html[^>]*>\s*)?<html[^>]*>\s*<head>\s*<title>\s*Request Rejected\s*<\/title>\s*<\/head>\s*<body[^>]*>\s*The requested URL was rejected\. Please consult with your administrator\.\s*(?:<br\s*\/?>\s*)*Your support ID is:?\s*[\w-]+\s*(?:<br\s*\/?>\s*)*(?:<a\b[^>]*>[^<]*<\/a>\s*)?<\/body>\s*<\/html>\s*$/i;
+
+/**
  * The statuses such a page is sent with. 202 is a challenge and 405 a captcha
  * of AWS WAF ("How the AWS WAF CAPTCHA and Challenge rule actions work"), 400 and
  * 429 a script check.
@@ -37,11 +45,12 @@ const PROTECTION_STATUSES: ReadonlySet<number> = new Set([202, 400, 403, 405, 42
  * visitors or search engines get.
  *
  * Read from the service's own header or its page, never from the status or a
- * phrase alone. A site may carry the script of the same service on every page,
+ * phrase alone. Only a page known whole is one whatever its status. A site may carry the script of the same service on every page,
  * its own 403 included, so that script is no sign.
  */
 export function isBotProtection(context: Pick<AuditContext, 'statusCode' | 'headers' | 'html'>): boolean {
   const { statusCode, headers } = context;
+  if (REFUSAL.test(context.html)) return true;
   if (!PROTECTION_STATUSES.has(statusCode)) return false;
   if (headers['cf-mitigated'] === 'challenge' || /^(?:challenge|captcha)$/.test(headers['x-amzn-waf-action'] ?? '')) return true;
   return PROTECTION_PAGE.test(context.html) || WAF_PAGE.test(context.html);

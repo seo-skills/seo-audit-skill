@@ -63,6 +63,24 @@ describe('an answer of bot protection', () => {
     expect(counts).toEqual({ botProtected: 1, botProtectedSample: ['https://example.com/a'] });
   });
 
+  it('FIXED is known with 200 when the whole answer is a firewall refusal', async () => {
+    const refusal = "<html><head><title>Request Rejected</title></head><body>The requested URL was rejected. Please consult with your administrator.<br><br>Your support ID is: 1234567890123456789<br><br><a href='javascript:history.back();'>[Go Back]</a></body></html>";
+    expect(isBotProtection(at(refusal, 200))).toBe(true);
+    expect(isBotProtection(at(refusal, 403))).toBe(true);
+    await loadAllRules();
+    const options = { measureCwv: false, onCategoryStart() {}, onCategoryComplete() {}, onRuleComplete() {} };
+    const runner = new RuleRunner({ categories: [categories.find(({ id }) => id === 'core')!], enabledIn: getRulesByCategory, optionsFor: () => undefined } as unknown as RuleSelection, options);
+    expect(await runner.runCategories(at(refusal, 200), { kind: 'all' })).toEqual([]);
+    expect(answerCounts([{ url: 'https://example.com/a', context: at(refusal, 200) } as CrawledPage])).toEqual({ botProtected: 1, botProtectedSample: ['https://example.com/a'] });
+  });
+
+  it('is not an article about such a refusal, nor another short page', () => {
+    const sentence = 'The requested URL was rejected. Please consult with your administrator.';
+    expect(isBotProtection(at(`<html><head><title>Request Rejected</title></head><body><h1>What it means</h1><p>${sentence}</p><p>Your support ID is: 123</p></body></html>`, 200))).toBe(false);
+    expect(isBotProtection(at(`<html><head><title>Request Rejected</title></head><body>${sentence}</body></html>`, 200))).toBe(false);
+    expect(isBotProtection(at('<html><head><title>Request Rejected</title></head><body>We could not take your request.</body></html>', 200))).toBe(false);
+  });
+
   it('is told apart from a link written wrong, whose fix is the link', async () => {
     const wrong = createTestContext('<p>Forbidden</p>', { statusCode: 403, url: 'https://example.com/blog/%22https://example.com/offer' });
     const result = await fourXxNon404Rule.run(wrong);

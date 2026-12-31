@@ -9,6 +9,9 @@ import { pagesHref } from './page-links.js';
 
 export const SECTION_IDS = Object.keys(REPORT_SECTIONS) as ReportSectionId[];
 
+/** The parts of the Overview in the order of the audit's menu, which draws them under it; `id` is what the address calls `section` */
+export const OVERVIEW_PARTS: ReadonlyArray<{ id: ReportSectionId; label: string }> = SECTION_IDS.map((id) => ({ id, label: REPORT_SECTIONS[id] }));
+
 /** Rows of a ranking after "Show more"; the first answer has the engine's default */
 export const LONG_RANKING = 50;
 
@@ -39,7 +42,7 @@ export function targetHref(auditId: string, target: ReportTarget): string {
 /** Null for a number that opens nothing: it has no list, or the list would be empty */
 export const linkOf = (auditId: string, { value, target }: { value: number | null; target: ReportTarget | null }): string | null => (value && target ? targetHref(auditId, target) : null);
 
-const UNITS: Record<ReportUnit, [one: string, many: string]> = {
+export const UNITS: Record<ReportUnit, [one: string, many: string]> = {
   pages: ['page', 'pages'],
   links: ['link', 'links'],
   files: ['file', 'files'],

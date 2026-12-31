@@ -353,7 +353,7 @@ function PanelFrame({
 
   useEffect(() => {
     if (!host || !covers) return;
-    const behind = [document.getElementById('screen'), ...(narrow ? [document.querySelector<HTMLElement>('.toolbar'), document.querySelector<HTMLElement>('.skip-link')] : [])];
+    const behind = [document.getElementById('screen'), document.querySelector<HTMLElement>('.audit-rail'), ...(narrow ? [document.querySelector<HTMLElement>('.toolbar'), document.querySelector<HTMLElement>('.skip-link')] : [])];
     for (const one of behind) one?.setAttribute('inert', '');
     document.documentElement.style.overflow = 'hidden';
     return () => {

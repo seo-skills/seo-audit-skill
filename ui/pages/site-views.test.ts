@@ -20,7 +20,7 @@ import { folderAddress, folderKey, foldersToRead, nextFolderSort, percent, treeR
 import { apart, before, ceiling, historyLines, joined, readingsOf, sortLines, spoken } from '../lib/issue-history.js';
 import { duplicatesAddress, kindCounts, reportedNotes, stateCounts } from '../lib/duplicates.js';
 import { duplicatesHref, foldersHref, historyHref } from '../lib/site-view-links.js';
-import { AuditNav } from '../components/site-views/AuditNav.js';
+import { AuditMenu } from '../components/shell/AuditMenu.js';
 import { headOf } from '../components/site-views/AuditScreen.js';
 import { worthPlacing } from '../components/site-views/CheckPicker.js';
 import { MemberTable } from '../components/site-views/GroupTable.js';
@@ -274,9 +274,9 @@ describe('a check on the report', () => {
     expect(issueLinks({ auditId: 'now', crawl: true }, 'core-h1-present').map(({ label }) => label)).toEqual(['Where is this?', 'Its history']);
     expect(issueLinks({ auditId: 'now', crawl: false }, RULE).map(({ label }) => label)).toEqual(['Its history']);
     expect(issueLinks(null, RULE)).toEqual([]);
-    const nav = (isCrawl: boolean) => text(draw(createElement(AuditNav, { auditId: 'now', current: 'report', crawl: isCrawl }))).trim();
-    expect(nav(true)).toBe('Report Overview Pages Links By folder Duplicates Issue history');
-    expect(nav(false)).toBe('Report Pages Links Issue history');
+    const nav = (isCrawl: boolean) => text(draw(createElement(AuditMenu, { auditId: 'now', current: 'report', crawl: isCrawl }))).trim();
+    expect(nav(true)).toBe('Report Overview All pages All links By folder Duplicate groups Issue history Compare');
+    expect(nav(false)).toBe('Report All pages All links Issue history Compare');
   });
 });
 

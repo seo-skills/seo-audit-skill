@@ -17,7 +17,8 @@ const check = (cases: Case[]) =>
   });
 
 describe('wide boxes', () => {
-  const css = '<link rel="stylesheet" href="/a.css">';
+  const phone = '<meta name="viewport" content="width=device-width, initial-scale=1">';
+  const css = `${phone}<link rel="stylesheet" href="/a.css">`;
   const wide = '<div style="width:900px">A</div>';
   check([
     ['one nothing holds', horizontalScrollRule, `${css}${wide}`, 'warn', /cut off at its edge/],
@@ -26,7 +27,7 @@ describe('wide boxes', () => {
     ['one only <body> clips', horizontalScrollRule, `${css}<style>body{overflow-x:hidden}</style>${wide}`, 'warn'],
     ['one capped by its class', horizontalScrollRule, `${css}<div class="max-w-full" style="width:900px">A</div>`, 'not-measured'],
     ['the box around a picture', horizontalScrollRule, `${css}<div class="wp-caption" style="width:900px">A</div>`, 'not-measured', /^1 box WordPress puts .* 900px wide/],
-    ['the same on a page without CSS', horizontalScrollRule, '<div class="wp-caption" style="width:900px">A</div>', 'warn'],
+    ['the same on a page without CSS', horizontalScrollRule, `${phone}<div class="wp-caption" style="width:900px">A</div>`, 'warn'],
   ]);
 });
 

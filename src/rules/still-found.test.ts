@@ -27,6 +27,7 @@ const ld = (data: unknown) => doc('<p>Text</p>', `<script type="application/ld+j
 /** This many KB of text that compresses to about three quarters */
 const noise = (kb: number) => Array.from({ length: kb * 16 }, (_, i) => createHash('sha384').update(String(i)).digest('base64')).join('');
 const css = '<link rel="stylesheet" href="/a.css">';
+const phone = '<meta name="viewport" content="width=device-width, initial-scale=1">';
 const words = 'Text long enough to wrap on a phone. '.repeat(6);
 
 const letters = (i: number) => String.fromCharCode(97 + (i % 26), 97 + ((i * 7) % 26), 97 + ((i * 11) % 26));
@@ -46,12 +47,12 @@ const CASES: Case[] = [
   ['mobile-interstitials', 'a script that opens a dialog on load', doc('<script>document.addEventListener("DOMContentLoaded", () => { box.showModal(); });</script>'), 'warn'],
   ['mobile-interstitials', 'a payload that quotes such a script', doc('<script>self.__next_f.push([1,"DOMContentLoaded showModal()"])</script>'), 'pass'],
   ['mobile-interstitials', 'a popup only the rendered page has', doc('<p>Text</p>'), 'fail', { context: { rendered$: cheerio.load(doc('<div class="popup" style="position:fixed;top:0;bottom:0">Join</div>')) } }],
-  ['mobile-horizontal-scroll', 'a block fixed wider than a phone', doc('<div style="width:900px">Text</div>', css), 'warn'],
-  ['mobile-horizontal-scroll', 'a block of 420px', doc('<div style="width:420px">Text</div>', css), 'warn'],
-  ['mobile-horizontal-scroll', 'a table with a wide width attribute', doc('<table width="800"><tr><td>1</td></tr></table>', css), 'warn'],
-  ['mobile-horizontal-scroll', 'a wide image and iframe with no stylesheet', doc('<img src="/a.png" width="1200"><iframe src="/v" width="800"></iframe>'), 'warn'],
-  ['mobile-horizontal-scroll', 'the same image with a stylesheet', doc('<img src="/a.png" width="1200">', css), 'not-measured'],
-  ['mobile-horizontal-scroll', 'a long <pre> line with no stylesheet', doc(`<pre>${'x'.repeat(200)}</pre>`), 'warn'],
+  ['mobile-horizontal-scroll', 'a block fixed wider than a phone', doc('<div style="width:900px">Text</div>', phone + css), 'warn'],
+  ['mobile-horizontal-scroll', 'a block of 420px', doc('<div style="width:420px">Text</div>', phone + css), 'warn'],
+  ['mobile-horizontal-scroll', 'a table with a wide width attribute', doc('<table width="800"><tr><td>1</td></tr></table>', phone + css), 'warn'],
+  ['mobile-horizontal-scroll', 'a wide image and iframe with no stylesheet', doc('<img src="/a.png" width="1200"><iframe src="/v" width="800"></iframe>', phone), 'warn'],
+  ['mobile-horizontal-scroll', 'the same image with a stylesheet', doc('<img src="/a.png" width="1200">', phone + css), 'not-measured'],
+  ['mobile-horizontal-scroll', 'a long <pre> line with no stylesheet', doc(`<pre>${'x'.repeat(200)}</pre>`, phone), 'warn'],
   ['mobile-font-size', 'a base font size of 10px in the page CSS', doc('<p>Text</p>', '<style>body{font-size:10px}</style>'), 'fail'],
   ['mobile-font-size', 'the same size for print only', doc('<p>Text</p>', '<style>@media print{body{font-size:10px}}</style>'), 'not-measured'],
   ['mobile-font-size', 'most text under 12px', doc('<p style="font-size:9px">All of the text on this page</p>'), 'fail'],

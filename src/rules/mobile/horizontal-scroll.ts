@@ -46,6 +46,9 @@ function sharesWidth($: CheerioAPI, cell: Element): boolean {
   return /^[\d.]+%/.test(property(style, 'width') ?? width.trim());
 }
 
+/** Whether the viewport tag lays the page out as wide as the phone; one that gives only a scale does too */
+const fitsTheScreen = ($: CheerioAPI): boolean => /device-width|initial-scale/i.test($('meta[name="viewport" i]').attr('content') ?? '');
+
 const property = (style: string, name: string): string | undefined =>
   new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`, 'i').exec(style)?.[1].trim().toLowerCase();
 
@@ -80,7 +83,7 @@ const property = (style: string, name: string): string | undefined =>
  * and the message says so.
  * A page without a device-width viewport is laid out wider than the screen
  * and shown zoomed out, however wide its content; that is the viewport
- * rules' finding, so this rule only says so.
+ * rules' finding, so this rule only says so, with a render or without.
  */
 export const horizontalScrollRule = defineRule({
   id: 'mobile-horizontal-scroll',
@@ -158,6 +161,15 @@ export const horizontalScrollRule = defineRule({
         'mobile-horizontal-scroll',
         `${found} is known only once a phone lays it out: audit the page by itself with --mobile, or crawl with --render --phone-layout`,
         { totalIssues: 0, ...(mediaBoxes.length > 0 && { mediaBoxes: mediaBoxes.length, widestMediaBoxPx: Math.max(...mediaBoxes) }) },
+        'needs-render'
+      );
+    }
+
+    if (!fitsTheScreen($)) {
+      return notMeasured(
+        'mobile-horizontal-scroll',
+        'The page has no device-width viewport, so a phone lays it out wider than the screen and shows it zoomed out. Set one first (core-viewport-present and mobile-viewport-width report it), then check the width again',
+        { totalIssues: 0, wideElements: issues.length },
         'needs-render'
       );
     }

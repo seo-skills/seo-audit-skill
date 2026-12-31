@@ -43,6 +43,7 @@ describe('horizontalScrollRule', () => {
   it('does not call a page fine that it only read: the layout decides', async () => {
     const html = `
       <html>
+        <head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
         <body>
           <img src="test.jpg" style="max-width: 100%">
           <div style="width: 100%">Content</div>
@@ -57,6 +58,7 @@ describe('horizontalScrollRule', () => {
   it('should warn for fixed width elements exceeding mobile viewport', async () => {
     const html = `
       <html>
+        <head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
         <body>
           <div style="width: 800px">Too wide</div>
         </body>
@@ -68,7 +70,7 @@ describe('horizontalScrollRule', () => {
   });
 
   it('does not read image, video or iframe sizes, or 100vw, as overflow when a stylesheet may hold them in', async () => {
-    const context = createContext(`<html><head><link rel="stylesheet" href="/a.css"></head><body>
+    const context = createContext(`<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/a.css"></head><body>
       <img src="a.jpg" width="1200"><img src="b.jpg" width="900" style="width: 1024px"><img src="c.jpg" width="1000">
       <picture><source srcset="d.webp" width="1536"><img src="d.jpg" width="1536"></picture>
       <svg width="930"></svg><video width="1280"></video>
@@ -80,7 +82,7 @@ describe('horizontalScrollRule', () => {
   });
 
   it('leaves out a fixed width that something holds in', async () => {
-    const context = createContext(`<html><body>
+    const context = createContext(`<html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
       <div style="width: 1200px; max-width: 100%">held by max-width</div>
       <div style="overflow-x: auto"><table style="width: 900px"><tr><td>scrolls in its box</td></tr></table></div>
     </body></html>`);
@@ -88,7 +90,7 @@ describe('horizontalScrollRule', () => {
   });
 
   it('counts a wide table once and warns at most', async () => {
-    const context = createContext(`<html><body>
+    const context = createContext(`<html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
       <table style="width: 900px"><tr><td>a</td></tr></table>
       ${'<div style="width: 800px">wide</div>'.repeat(6)}
     </body></html>`);

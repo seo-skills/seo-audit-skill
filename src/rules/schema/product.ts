@@ -36,12 +36,15 @@ function given(product: TypedItem, field: string): boolean {
   return product.within?.key === 'hasVariant' && hasField({ ...product, data: product.within.data }, field);
 }
 
-const GTINS = ['gtin', 'gtin8', 'gtin12', 'gtin13', 'gtin14'];
+/** One kind of number, given under the name of its length; an ISBN is a GTIN too */
+const GTINS = ['gtin', 'gtin8', 'gtin12', 'gtin13', 'gtin14', 'isbn'];
 
 /**
- * The sku that several variants of a group carry, when no GTIN tells them apart.
+ * The sku that several variants of a group carry, when one of them has no GTIN,
+ * ISBN or MPN of its own either.
  * Google, "Product variant structured data": "Each variant must have a unique ID
- * in its corresponding structured data markup". A variant written twice is one.
+ * in its corresponding structured data markup (for example, using the sku or gtin
+ * properties)". A variant written twice is one.
  */
 function sharedSku($: CheerioAPI, group: TypedItem): string | undefined {
   const variants: Record<string, unknown>[] = [];
@@ -58,9 +61,15 @@ function sharedSku($: CheerioAPI, group: TypedItem): string | undefined {
     if (!keys.some((key) => seen.has(key))) variants.push(variant);
     for (const key of keys) seen.add(key);
   }
-  const given = (field: string) => variants.filter((variant) => isFilled(variant[field])).map((variant) => String(variant[field]).trim());
-  if (GTINS.some((field) => new Set(given(field)).size === variants.length)) return undefined;
-  return given('sku').find((sku, i, all) => all.indexOf(sku) !== i);
+  const text = (variant: Record<string, unknown>, field: string) => (isFilled(variant[field]) ? [String(variant[field]).trim()] : []);
+  const skus = variants.map((variant) => text(variant, 'sku')[0]);
+  const ids = variants.map((variant) => [
+    // 0012345678905 and 012345678905 are one GTIN
+    ...GTINS.flatMap((field) => text(variant, field)).map((gtin) => `gtin ${gtin.replace(/[\s-]/g, '').replace(/^0+/, '')}`),
+    ...text(variant, 'mpn').map((mpn) => `mpn ${mpn}`),
+  ]);
+  const hasOwnId = (i: number) => ids[i]!.some((id) => ids.every((others, j) => j === i || !others.includes(id)));
+  return skus.find((sku, i) => sku !== undefined && !hasOwnId(i) && skus.some((other, j) => j !== i && other === sku));
 }
 
 /**

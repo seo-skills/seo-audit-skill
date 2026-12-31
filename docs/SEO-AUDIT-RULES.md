@@ -1074,7 +1074,7 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 - **Fix:** Give each Organization a `name` (or `legalName`), and the homepage's a `url` and an absolute `logo` URL.
 
 #### schema-product
-- **What it checks:** A name and one of offers, review and aggregateRating (Google, "Product snippet"); an offer without an image warns, since a merchant listing needs one; an `AggregateOffer` does not, since merchant listings take none. A ProductGroup needs a name, and its variants the rest. Two or more variants with one `sku` warn, unless a GTIN tells all of them apart; a variant without a sku does not. A product that is only named (itemReviewed, isRelatedTo, isPartOf) is not judged.
+- **What it checks:** A name and one of offers, review and aggregateRating (Google, "Product snippet"); an offer without an image warns, since a merchant listing needs one; an `AggregateOffer` does not, since merchant listings take none. A ProductGroup needs a name, and its variants the rest. Two or more variants with one `sku` warn, unless each of them has a GTIN (of any length), an ISBN or an MPN of its own; a variant without a sku does not. A product that is only named (itemReviewed, isRelatedTo, isPartOf) is not judged.
 - **Fix:** Include name, image and offers with price and priceCurrency (`lowPrice` and priceCurrency on an AggregateOffer). Missing sku, gtin, brand or reviews are listed in the details and do not warn.
 
 #### schema-review

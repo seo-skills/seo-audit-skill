@@ -9,7 +9,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { getHost, getReads, getRuns } from '../lib/api-client.js';
 import { getAPI } from '../lib/ipc-client.js';
 import { useAsync, usePolling } from '../lib/hooks.js';
@@ -43,10 +43,9 @@ import { useAuditMenu } from '../components/shell/AuditShell.js';
 import { IssueTrends, useIssueHistory } from '../components/site-views/IssueTrends.js';
 import { Menu } from '../components/Menu.js';
 import { Status } from '../components/Status.js';
-import { CATEGORY_NAMES, issueScreenHref, missingPoints, rankedFixes } from '../lib/fixes.js';
+import { CATEGORY_NAMES, missingPoints, rankedFixes } from '../lib/fixes.js';
 import { completionLabel, crawlMore, reasonInfo, renderHint, rerunHref, runSummary } from '../lib/audit-state.js';
-
-import { IssuePage } from './IssuePage.js';
+import { issueHref } from '../lib/site-view-links.js';
 
 const EXPORT_FORMATS = [
   { format: 'html', label: 'HTML report', hint: '.html' },
@@ -64,10 +63,15 @@ const NO_SECTIONS: Record<string, boolean> = {};
 /** `audit.noPages` says there is no score; until this page has words for that, the sections below read a 0 */
 const resultOf = ({ result }: AuditDetail): AuditResult => ({ ...result, overallScore: result.overallScore ?? 0 });
 
-/** The report, or one of its issues while `?issue=` names it */
+/** The report. An issue was once `?issue=` on this address; it leads to the issue's own. */
 export function AuditDetailPage() {
+  const { id = '' } = useParams();
   const [params] = useSearchParams();
-  return params.get('issue') ? <IssuePage /> : <Report />;
+  const issue = params.get('issue');
+  if (!issue) return <Report />;
+  const rest = new URLSearchParams(params);
+  rest.delete('issue');
+  return <Navigate to={{ pathname: issueHref(id, issue), search: rest.toString() }} replace />;
 }
 
 function Report() {
@@ -510,7 +514,7 @@ function Report() {
                 multiPage={crawl}
                 severalHosts={severalHosts}
                 auditId={crawl ? audit.auditId : undefined}
-                issueHref={(ruleId) => issueScreenHref(audit.auditId, ruleId)}
+                issueHref={(ruleId) => issueHref(audit.auditId, ruleId)}
               />
             ))}
           </div>

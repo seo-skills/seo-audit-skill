@@ -11,7 +11,8 @@ import { useAsync } from '../lib/hooks.js';
 import { folderKey } from '../lib/folder-tree.js';
 import { pagesHref } from '../lib/page-links.js';
 import { foldersHref } from '../lib/site-view-links.js';
-import { Bars, PAGES, type BarPart, type ChartTone } from './charts/index.js';
+import { PAGES, type BarPart, type ChartTone } from './charts/index.js';
+import { BarsOrList } from './BarsOrList.js';
 
 /** Folders of a host that are read; a host with as many may have more */
 const LISTED = 50;
@@ -43,7 +44,7 @@ export function IssueWhere({ auditId, ruleId, total, tone, most, nameWidth }: { 
   const left = parts.length - most;
   return (
     <div aria-busy={read.loading} className="min-w-0">
-      {parts.length > 0 && <Bars label="Pages with it, by folder" kind="ranges" unit={PAGES} total={total} parts={parts.slice(0, most)} nameWidth={nameWidth} />}
+      {parts.length > 0 && <BarsOrList label="Pages with it, by folder" kind="ranges" unit={PAGES} total={total} parts={parts.slice(0, most)} nameWidth={nameWidth} />}
       <Link to={foldersHref(auditId, { check: ruleId })} className="report-hit report-link text-[13px]">
         Open by folder{left > 0 ? `, ${left} more` : ''}
       </Link>

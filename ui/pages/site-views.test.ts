@@ -256,7 +256,7 @@ describe('a check on the report', () => {
     const html = draw(within(queue, history), `/?open=${RULE}`);
     expect(html).toContain('>Trend</th>');
     expect(html).toContain('Pages, audit by audit: 4, 3');
-    for (const to of [`/audits/now?issue=${RULE}`, `/audits/now/folders?check=${RULE}`, `/audits/now/history?check=${RULE}`]) expect(html).toContain(`href="${to}"`);
+    for (const to of [`/audits/now/issues/${RULE}`, `/audits/now/folders?check=${RULE}`, `/audits/now/history?check=${RULE}`]) expect(html).toContain(`href="${to}"`);
     const card = draw(within(createElement(RuleCard, { rule: { ruleId: RULE, status: 'fail', message: 'x', score: 0 } as RuleResult, pagesHref: '/p' }), history));
     expect(card).toContain('Pages, audit by audit: 4, 3');
     expect(card).toContain('Where is this?');

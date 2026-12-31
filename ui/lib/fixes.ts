@@ -26,11 +26,6 @@ export {
   tied,
 } from '../../src/reporters/fix-brief.js';
 
-/**
- * The screen of one issue. `/audits/:id/issues/:ruleId` still leads to the
- * page list, so the report's own address opens it until that route does.
- */
-export const issueScreenHref = (auditId: string, ruleId: string): string => `/audits/${auditId}?issue=${encodeURIComponent(ruleId)}`;
 
 /** The registry's names, so a category reads the same here as in every report */
 export const CATEGORY_NAMES: Record<string, string> = Object.fromEntries(

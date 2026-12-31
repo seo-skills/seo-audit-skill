@@ -16,7 +16,7 @@ import type { CrawlChanges, StoredComparison } from '../../src/dashboard/contrac
 import type { RuleHistoryDto } from '../../electron/shared/ipc-types.js';
 import { sharesMinute } from '@core/shared/shared-minute.js';
 import { getScoreColor, getScoreLabel } from '../lib/format.js';
-import { apart, whyApart } from '../lib/issue-history.js';
+import { apart, passedOver, whyApart } from '../lib/issue-history.js';
 import { compareHref, reportHref } from '../lib/site-view-links.js';
 import { ScoreMeter } from './ScoreMeter.js';
 import { Status } from './Status.js';
@@ -57,9 +57,12 @@ function when(iso: string, reference: string): string {
 /**
  * The score of each audit of the site, this one last. An interrupted one has the
  * score of a part of the site, so only this audit's own is a point, joined to none.
+ * One that a later audit passed over is no point either: Compare holds nothing
+ * against it, and the line would fall or rise by how much was read.
  */
 export function scorePoints(history: Pick<RuleHistoryDto, 'audits'> | null, auditId: string): TrendPoint[] {
-  const audits = (history?.audits ?? []).filter((audit) => !audit.partial || audit.auditId === auditId);
+  const left = passedOver(history?.audits ?? []);
+  const audits = (history?.audits ?? []).filter((audit) => (!audit.partial || audit.auditId === auditId) && !left.has(audit.auditId));
   const last = audits.at(-1)?.startedAt ?? '';
   return audits.map((audit) => ({
     id: audit.auditId,
@@ -71,6 +74,17 @@ export function scorePoints(history: Pick<RuleHistoryDto, 'audits'> | null, audi
   }));
 }
 
+/** Which crawls the line leaves out for reading far less, or null */
+export function leftOutNote(history: Pick<RuleHistoryDto, 'audits'> | null): string | null {
+  const left = passedOver(history?.audits ?? []);
+  const audits = (history?.audits ?? []).filter(({ auditId }) => left.has(auditId));
+  if (audits.length === 0) return null;
+  const last = history!.audits.at(-1)!.startedAt;
+  const named = audits.slice(0, 2).map((audit) => `${when(audit.startedAt, last)} (${amount(audit.pages, PAGES)})`);
+  const more = audits.length - named.length;
+  return `Without ${named.join(', ')}${more > 0 ? ` and ${more} more` : ''}: read too little of the site`;
+}
+
 export function ScorePanel({ result, auditId, missing, crawl, comparison, changes, history, fixes, arriving }: ScorePanelProps) {
   const { interrupted, scoreCap: cap } = result;
   const binding = cap?.caps[0];
@@ -78,6 +92,7 @@ export function ScorePanel({ result, auditId, missing, crawl, comparison, change
   const exact = cap ? result.overallScore : 100 - missing;
   const points = scorePoints(history, auditId);
   const drawn = points.filter(({ value }) => value !== null).length > 1;
+  const leftOut = leftOutNote(history);
   const trend = `Score, last ${points.length} ${crawl ? 'crawls' : 'audits of one page'}`;
 
   return (
@@ -128,7 +143,10 @@ export function ScorePanel({ result, auditId, missing, crawl, comparison, change
       </div>
       {drawn && (
         <div className="min-w-0">
-          <div className="label mb-2">{trend}</div>
+          <div className="mb-2 flex flex-wrap items-baseline gap-x-4">
+            <span className="label">{trend}</span>
+            {leftOut && <span className="text-xs text-[var(--color-text-muted)]">{leftOut}</span>}
+          </div>
           <TrendLine label={trend} points={points} height={148} />
         </div>
       )}

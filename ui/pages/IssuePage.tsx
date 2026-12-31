@@ -7,16 +7,18 @@
  * counted by the same read that lists them, and the broken links by "All
  * links". An audit of one page has no pages to list, so it says what was seen.
  *
- * It takes the check from `/audits/:id/issues/:ruleId`, or from `?issue=` on the
- * report's own address.
+ * A check whose finding is a link has two columns more, from the list of all
+ * links: where the first of a page's links leads, and its text.
  */
 
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import type { AllLinksDto, AuditDetail, RuleHistoryDto } from '../../electron/shared/ipc-types.js';
+import type { LinkRow } from '../../src/storage/audits-db/links-model.js';
 import type { RuleSummary } from '../../src/dashboard/contract.js';
 import { coversSeveralHosts } from '../../src/pages/page-label.js';
 import { SITE_WIDE_HINT, siteWideKind } from '../../src/reporters/site-wide.js';
+import { BarsOrList } from '../components/BarsOrList.js';
 import { ExportCsv } from '../components/ExportCsv.js';
 import { CopyBrief } from '../components/CopyBrief.js';
 import { FixText } from '../components/FixText.js';
@@ -24,21 +26,22 @@ import { IssueWhere } from '../components/IssueWhere.js';
 import { NoPages, nothingAudited } from '../components/NothingAudited.js';
 import { PageError, readFailure } from '../components/PageError.js';
 import { Paged } from '../components/Pager.js';
+import { leftOutNote } from '../components/ScorePanel.js';
 import { SearchField } from '../components/SearchField.js';
 import { StatusShape, type StatusKind } from '../components/Status.js';
 import { UrlEnds, UrlList, UrlText } from '../components/UrlText.js';
-import { Bars, Columns, ChangeMark, PAGES, amount, number, shareText, type ChartChange, type ChartTone, type Column } from '../components/charts/index.js';
+import { Columns, ChangeMark, PAGES, amount, number, shareText, type ChartChange, type ChartTone, type Column } from '../components/charts/index.js';
 import { useAuditMenu } from '../components/shell/AuditShell.js';
 import { issueLinks, useIssueHistory } from '../components/site-views/IssueTrends.js';
 import { getReads } from '../lib/api-client.js';
 import { checkState } from '../lib/checks.js';
 import { formatRuleIdAsName } from '../lib/format.js';
-import { CATEGORY_NAMES, fixOf, formatPoints, issueScreenHref, rankedFixes, type Fix } from '../lib/fixes.js';
+import { CATEGORY_NAMES, fixOf, formatPoints, rankedFixes, type Fix } from '../lib/fixes.js';
 import { useAsync } from '../lib/hooks.js';
-import { before, readingsOf } from '../lib/issue-history.js';
+import { before, passedOver, readingsOf } from '../lib/issue-history.js';
 import { pageHref, pagesHref } from '../lib/page-links.js';
 import { changeOf } from '../lib/site-reports.js';
-import { linksHref, reportHref } from '../lib/site-view-links.js';
+import { issueHref, linksHref, reportHref } from '../lib/site-view-links.js';
 import { useAddress } from '../lib/useAddress.js';
 import '../components/report.css';
 
@@ -51,9 +54,7 @@ const MOST = 6;
 const LINK_RULES: Record<string, 'internal' | 'external'> = { 'links-broken-internal': 'internal', 'links-external-valid': 'external' };
 
 export function IssuePage() {
-  const { id = '', ruleId } = useParams();
-  const [params] = useSearchParams();
-  const rule = ruleId ?? params.get('issue') ?? '';
+  const { id = '', ruleId: rule = '' } = useParams();
   const detail = useAsync(() => getReads().getAuditDetail(id), [id]);
   const audit = detail.data?.audit;
   useAuditMenu({ auditId: id, domain: audit?.domain, current: 'report', crawl: audit && audit.pagesAudited !== 1 });
@@ -165,7 +166,7 @@ function Step({ to, auditId, label, path, named = false }: { to: Fix | undefined
   // At an end of the queue the button stays, so the other does not move under the pointer
   if (!to) return <button type="button" disabled aria-label={label} className={shape}>{inside}</button>;
   return (
-    <Link to={issueScreenHref(auditId, to.ruleId)} aria-label={`${label}: ${to.headline}`} title={to.headline} className={shape}>
+    <Link to={issueHref(auditId, to.ruleId)} aria-label={`${label}: ${to.headline}`} title={to.headline} className={shape}>
       {inside}
     </Link>
   );
@@ -188,9 +189,10 @@ function Found({ auditId, detail, fix, rule, crawl, history, capped }: { auditId
   const last = readings.length > 0 ? before(readings, readings.length - 1) : null;
   const change = last && !readings.at(-1)!.audit.partial ? changeOf(pages, last.affected, tone) : null;
   const dates = readings.map(({ audit }) => audit.startedAt);
+  const left = passedOver(readings.map(({ audit }) => audit));
   const columns = readings.flatMap(({ audit, affected }): Column[] =>
-    // An interrupted crawl read a part of the site: fewer pages there are not fewer pages with it
-    audit.partial && audit.auditId !== auditId ? [] : [{ id: audit.auditId, label: dayOf(audit.startedAt, dates), value: affected, to: audit.auditId === auditId || !affected ? null : issueScreenHref(audit.auditId, ruleId) }]
+    // An interrupted crawl, or one far shorter than the next, read a part of the site: fewer pages there are not fewer pages with it
+    (audit.partial && audit.auditId !== auditId) || left.has(audit.auditId) ? [] : [{ id: audit.auditId, label: dayOf(audit.startedAt, dates), value: affected, to: audit.auditId === auditId || !affected ? null : issueHref(audit.auditId, ruleId) }]
   );
   const wide = siteWideKind(fix);
   const where = crawl && pages > 0 && (
@@ -248,6 +250,7 @@ function Found({ auditId, detail, fix, rule, crawl, history, capped }: { auditId
                 <LastFirst key={columns.length}>
                   <Columns label="Pages with it, by crawl" columns={columns} unit={PAGES} tone={tone} />
                 </LastFirst>
+                {leftOutNote(history) && <p className="mt-2 text-xs text-[var(--color-text-muted)]">{leftOutNote(history)}</p>}
               </Part>
             )}
             {!targets && where}
@@ -261,7 +264,7 @@ function Found({ auditId, detail, fix, rule, crawl, history, capped }: { auditId
         {targets && where}
       </div>
 
-      {crawl && <IssuePages auditId={auditId} ruleId={ruleId} total={pages} withHost={coversSeveralHosts(detail.result)} />}
+      {crawl && <IssuePages auditId={auditId} ruleId={ruleId} scope={targets ? scope : undefined} total={pages} withHost={coversSeveralHosts(detail.result)} />}
     </>
   );
 }
@@ -321,7 +324,7 @@ function Ways({ auditId, ruleId, crawl }: { auditId: string; ruleId: string; /**
 function Targets({ auditId, answer, tone, scope }: { auditId: string; answer: Extract<AllLinksDto, { list: 'targets' }>; tone: ChartTone; scope: string }) {
   return (
     <>
-      <Bars
+      <BarsOrList
         label="Links by the broken address they lead to"
         kind="ranking"
         unit={['link', 'links']}
@@ -335,6 +338,35 @@ function Targets({ auditId, answer, tone, scope }: { auditId: string; answer: Ex
   );
 }
 
+/** Two cells: where the first broken link of a page leads, and its text */
+function Leads({ auditId, links, scope }: { auditId: string; links: PageLinks | undefined; scope: string }) {
+  if (!links) {
+    return (
+      <>
+        <td data-cell="leads" data-empty="">–</td>
+        <td data-cell="anchor" data-empty="">–</td>
+      </>
+    );
+  }
+  const { first: { target, anchor }, more } = links;
+  return (
+    <>
+      <td data-cell="leads">
+        <Link to={linksHref(auditId, { target: target.url })} title={target.url} className="flex min-h-6 min-w-0 items-center overflow-hidden font-mono text-xs underline-offset-[3px] hover:underline">
+          <UrlEnds url={shown(target.url, scope)} />
+        </Link>
+        <span className="figure text-xs text-[var(--color-text-muted)]">
+          {target.status ?? 'no answer'}
+          {more > 0 && ` · ${number(more)} more`}
+        </span>
+      </td>
+      <td data-cell="anchor">
+        <span className="line-clamp-2 [overflow-wrap:anywhere]">{anchor || <span className="text-[var(--color-text-muted)]">no text</span>}</span>
+      </td>
+    </>
+  );
+}
+
 /** The protocol says nothing on every row, nor does the site's own host */
 function shown(url: string, scope: string): string {
   if (!URL.canParse(url)) return url;
@@ -342,13 +374,47 @@ function shown(url: string, scope: string): string {
   return (scope === 'internal' ? '' : host) + pathname + search;
 }
 
-function IssuePages({ auditId, ruleId, total, withHost }: { auditId: string; ruleId: string; total: number; withHost: boolean }) {
+interface PageLinks {
+  /** The first of them, as the page has it */
+  first: LinkRow;
+  /** Other addresses with the finding on the page */
+  more: number;
+}
+
+/** Links one read can have, and how many reads a table may take */
+const [CHUNK, READS] = [1000, 10];
+
+/**
+ * The broken links of some pages. The list has no filter by several pages, so it
+ * is read from its start until it ends; both lists are in the order of the crawl.
+ * Of a list longer than all the reads, a page whose links may be cut is left out:
+ * no count is better than one that is too small. An address that redirects has
+ * the links of the page it leads to (`repeated`): it is a row of the table too.
+ */
+async function brokenLinksOf(auditId: string, scope: 'internal' | 'external', urls: readonly string[]): Promise<Map<string, PageLinks>> {
+  const wanted = new Set(urls);
+  const links = new Map<string, LinkRow[]>();
+  for (let read = 0; read < READS; read++) {
+    const answer = await getReads().listAllLinks(auditId, { list: 'links', scope, check: 'broken', repeated: true, limit: CHUNK, offset: read * CHUNK });
+    if (!answer?.stored || answer.list !== 'links') break;
+    for (const link of answer.rows) if (wanted.has(link.source.url)) links.set(link.source.url, [...(links.get(link.source.url) ?? []), link]);
+    if (answer.rows.length === 0 || (read + 1) * CHUNK >= answer.total) break;
+    if (read === READS - 1) links.delete(answer.rows.at(-1)!.source.url);
+  }
+  return new Map([...links].map(([url, rows]) => [url, { first: rows[0]!, more: new Set(rows.map(({ target }) => target.url)).size - 1 }]));
+}
+
+function IssuePages({ auditId, ruleId, scope, total, withHost }: { auditId: string; ruleId: string; /** The audit has the links this check judges, of this kind */ scope?: 'internal' | 'external'; total: number; withHost: boolean }) {
   const [params, setParams] = useAddress();
   const search = params.get('search') ?? '';
   const offset = Math.max(0, Number.parseInt(params.get('from') ?? '', 10) || 0);
   const read = useAsync(() => getReads().listPages(auditId, { filters: [`issue=${ruleId}`], columns: COLUMNS, limit: PER_PAGE, offset, ...(search && { search }) }), [auditId, ruleId, search, offset]);
   const rows = read.data?.rows ?? [];
   const matches = read.data?.total ?? 0;
+  const urls = rows.map(({ url }) => url);
+  const links = useAsync(() => (scope && urls.length > 0 ? brokenLinksOf(auditId, scope, urls) : Promise.resolve(null)), [auditId, scope, urls.join(' ')]);
+  // No columns for what could not be read, or is not known of any of them
+  const leads = links.data && links.data.size > 0 ? links.data : null;
   return (
     <section aria-labelledby="issue-pages-title" className="mt-9">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mb-3">
@@ -377,12 +443,14 @@ function IssuePages({ auditId, ruleId, total, withHost }: { auditId: string; rul
       ) : (
         <div id={TABLE} aria-busy={read.loading} className={`queue-start ${matches > PER_PAGE ? 'pt-3' : ''}`}>
           <Paged offset={offset} shown={rows.length} total={matches} size={PER_PAGE} top={TABLE} onMove={(to) => setParams({ from: to > 0 ? String(to) : null })}>
-            <UrlList urls={rows.map(({ url }) => url)} withHost={withHost} className="table-sticky">
-              <table className="tbl issue-pages text-[13px]">
+            <UrlList urls={urls} withHost={withHost} className="table-sticky">
+              <table className={`tbl issue-pages text-[13px] ${leads ? 'has-links' : ''}`}>
                 <thead>
                   <tr>
                     <th>Page</th>
                     <th>What we saw</th>
+                    {leads && <th data-cell="leads">Leads to</th>}
+                    {leads && <th data-cell="anchor">Link text</th>}
                     <th className="num" data-cell="inlinks">Links in</th>
                   </tr>
                 </thead>
@@ -399,6 +467,7 @@ function IssuePages({ auditId, ruleId, total, withHost }: { auditId: string; rul
                           {row.finding ?? '–'}
                         </span>
                       </td>
+                      {leads && <Leads auditId={auditId} links={leads.get(row.url)} scope={scope!} />}
                       <td className="num figure" data-cell="inlinks">{typeof row.inlinks === 'number' ? number(row.inlinks) : '–'}<span className="issue-unit"> in</span></td>
                     </tr>
                   ))}

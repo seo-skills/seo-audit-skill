@@ -27,7 +27,8 @@ import { FixText } from './FixText.js';
 import { IssueWhere } from './IssueWhere.js';
 import { Meter } from './charts/index.js';
 import { IssueTrend, useIssueTrends } from './site-views/IssueTrends.js';
-import { agentLine, formatPoints, issueScreenHref, matchesFind, missingPoints, type Fix } from '../lib/fixes.js';
+import { agentLine, formatPoints, matchesFind, missingPoints, type Fix } from '../lib/fixes.js';
+import { issueHref } from '../lib/site-view-links.js';
 import './report.css';
 
 /** Rows shown before "Show N more" */
@@ -266,7 +267,7 @@ function Opened({ fix, auditId, crawl }: { fix: Fix; auditId: string; crawl: boo
           {fix.messageFrom && 'On one page: '}
           {fix.message}
         </p>
-        <Link to={issueScreenHref(auditId, fix.ruleId)} className="btn mt-3">
+        <Link to={issueHref(auditId, fix.ruleId)} className="btn mt-3">
           {crawl ? (fix.affectedPages === 1 ? 'Open the issue and its page' : `Open the issue: all ${pages}`) : 'Open the issue'}
         </Link>
         {/* Its column is not there under 900px */}

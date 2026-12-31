@@ -44,14 +44,34 @@ export function whyApart({ since }: HistoryAudit): string {
 }
 
 /**
+ * The audits a later one was not held against, because they read far less of
+ * the site than it did: those between it and the one it is held against. The
+ * last audit decides first, then the one it is held against, and so on back.
+ */
+export function passedOver(audits: ReadonlyArray<Pick<HistoryAudit, 'auditId' | 'partial' | 'since'>>): Set<string> {
+  const found = new Set<string>();
+  let at = audits.length - 1;
+  while (at > 0) {
+    const against = audits[at]!.since?.auditId;
+    const to = against === undefined ? -1 : audits.findIndex(({ auditId }) => auditId === against);
+    if (to < 0 || to >= at) break;
+    for (const one of audits.slice(to + 1, at)) if (!one.partial) found.add(one.auditId);
+    at = to;
+  }
+  return found;
+}
+
+/**
  * The readings a line joins, as indexes. It breaks at a gap and where two
- * audits do not compare. An interrupted audit is in none: it read a part of
- * the site, so the line goes from the completed one before it to the next.
+ * audits do not compare. An interrupted audit is in none, nor is one that was
+ * passed over: each read a part of the site, so the line goes from the audit
+ * before it to the next.
  */
 export function joined(readings: readonly Reading[]): number[][] {
   const runs: number[][] = [[]];
+  const left = passedOver(readings.map(({ audit }) => audit));
   readings.forEach(({ audit, affected }, index) => {
-    if (audit.partial) return;
+    if (audit.partial || left.has(audit.auditId)) return;
     if (affected === null || apart(audit)) runs.push([]);
     if (affected !== null) runs.at(-1)!.push(index);
   });
@@ -68,8 +88,10 @@ export function before(readings: readonly Reading[], index: number): Reading | n
 const pages = (value: number | null) => (value === null ? 'no reading' : value.toLocaleString('en-US'));
 
 /** The sparkline read aloud */
-export const spoken = (readings: readonly Reading[]): string =>
-  readings.map(({ audit, affected }) => `${pages(affected)}${audit.partial ? ' (interrupted)' : ''}`).join(', ');
+export function spoken(readings: readonly Reading[]): string {
+  const left = passedOver(readings.map(({ audit }) => audit));
+  return readings.map(({ audit, affected }) => `${pages(affected)}${audit.partial ? ' (interrupted)' : left.has(audit.auditId) ? ' (read far less of the site)' : ''}`).join(', ');
+}
 
 /** The top of a scale: a round number over the most, and one whose half is a whole number of pages */
 export function ceiling(most: number): number {

@@ -9,7 +9,7 @@ import type { ChangeKind } from '../src/storage/audits-db/crawl-diff-model.js';
 import { httpApi } from './lib/http-api.js';
 import { forgetEntries } from './lib/entry-store.js';
 import { $, back, click, close, control, open, press, settle, text, until, useApp } from './test-app.js';
-import { pageRecord, store } from './test-site.js';
+import { pageRecord, startOf, store } from './test-site.js';
 
 const { db, cleanup } = tempDatabase();
 afterAll(cleanup);
@@ -88,6 +88,32 @@ describe('the head', () => {
     expect(score()).toContain('First crawl of this site');
     expect(score()).not.toMatch(/Score, last|Since/);
   });
+});
+
+it('is held against the last crawl that read as much, and says which one its lines leave out', async () => {
+  const site = 'https://cut.test/';
+  const paths = ['', ...'abcdefghijk'];
+  const crawl = (day: number, n: number, failing: number) =>
+    store(db, { site, day, pages: pagesOf(site, ...paths.slice(0, n)), rules: { core: { 'core-title-present': [...at(site, 'fail', ...paths.slice(0, failing)), ...at(site, 'pass', ...paths.slice(failing, n))] } },
+      run: { crawl: true, maxPages: 100, concurrency: 1, measureCwv: false, mobile: false, simulateInteraction: false, categories: [], timeout: 1000, scoringVersion: 11 } });
+  const [whole, cut, last] = [crawl(3, 12, 6), crawl(5, 1, 1), crawl(9, 12, 4)];
+  // As the reader's own settings write it
+  const day = (of: number) => new Date(startOf(of)).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  await report(`/audits/${last}`);
+  expect(score()).toContain('Score, last 2 crawls');
+  expect(score()).toContain(`Without ${day(5)} (1 page): read too little of the site`);
+  expect(score()).toContain(`Since ${day(3)}`);
+  expect($(`[aria-label="Score"] a[href$="${cut}"]`)).toBeNull();
+  // The line of the check goes past it too
+  expect($('.trend-link svg')!.getAttribute('aria-label')).toBe('Pages, audit by audit: 6, 1 (read far less of the site), 4');
+  expect($('.trend-link polyline')!.getAttribute('points')!.split(' ')).toHaveLength(2);
+  await open(`/audits/${last}/issues/core-title-present`);
+  const columns = await until(() => $('[aria-label="Pages with it, by crawl"]'));
+  expect(columns.querySelectorAll('li')).toHaveLength(2);
+  expect(columns.innerHTML).toContain(whole);
+  // Two fewer than the whole crawl, not three more than the cut one
+  expect($('.issue-figures')!.textContent).toContain('▼2');
+  expect(text('#main')).toContain(`Without ${day(5)} (1 page)`);
 });
 
 describe('the closed rows', () => {

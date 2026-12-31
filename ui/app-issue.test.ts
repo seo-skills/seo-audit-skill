@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 /** The screen of one issue: each of its numbers is the length of the list it opens */
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { BarsOrList } from './components/BarsOrList.js';
 import { listAllLinks } from '../src/dashboard/links.js';
 import { tempDatabase } from '../src/storage/audits-db/test-fixtures.js';
 import { forgetEntries } from './lib/entry-store.js';
@@ -24,6 +27,7 @@ const [gone, lost] = [`${SITE}gone`, `${SITE}lost`];
 let before: string;
 let id: string;
 let single: string;
+let unlinked: string;
 beforeAll(() => {
   const pages = urls.map((url): [string] => [url]);
   before = store(db, { site: SITE, day: 3, pages, rules: { core: { 'core-title-present': of(40, 'fail'), 'core-title-unique': of(2, 'fail') } } });
@@ -36,11 +40,13 @@ beforeAll(() => {
     links: { [urls[0]!]: [pageLink(gone, 'One'), pageLink(lost, 'Two')], [urls[1]!]: [pageLink(gone, 'Three'), pageLink(urls[2]!, 'Fine')] },
     targets: [linkTarget(gone, { check: 'broken', status: 404 }), linkTarget(lost, { check: 'broken', status: 404 }), linkTarget(urls[2]!)],
   });
+  unlinked = store(db, { site: 'https://old.test/', day: 5, pages: [['https://old.test/'], ['https://old.test/a']], rules: { links: { 'links-broken-internal': ['', 'a'].map((path) => ({ pageUrl: `https://old.test/${path}`, status: 'fail' })) } } });
+  db.getDb().prepare('UPDATE audits SET links_state = NULL WHERE audit_id = ?').run(unlinked);
   single = store(db, { site: 'https://single.test/', day: 5, pages: [['https://single.test/']], rules: { core: { 'core-title-present': [{ pageUrl: 'https://single.test/', status: 'fail' }] } } });
 });
 
 const issue = async (audit: string, ruleId: string) => {
-  await open(`/audits/${audit}?issue=${ruleId}`);
+  await open(`/audits/${audit}/issues/${ruleId}`);
   await until(() => text('h1'));
   await until(() => !$('#main')!.textContent!.includes('Reading the pages'));
   await settle();
@@ -80,7 +86,7 @@ it('says how many more pages have it than before, and leads to the same issue th
   await issue(id, 'core-title-present');
   await until(() => figure('Pages with it')!.textContent!.includes('15'));
   const earlier = await until(() => $<HTMLAnchorElement>(`[aria-label="Pages with it, by crawl"] a[href*="${before}"]`));
-  expect(earlier.getAttribute('href')).toBe(`/audits/${before}?issue=core-title-present`);
+  expect(earlier.getAttribute('href')).toBe(`/audits/${before}/issues/core-title-present`);
 });
 
 it('counts broken links and their addresses as the list of links does', async () => {
@@ -98,6 +104,38 @@ it('leads to the other views of the issue', async () => {
   for (const to of ['#rule-core-title-unique', '/pages?', '/duplicates?kind=title', '/folders?check=core-title-unique', '/history?check=core-title-unique']) expect(ways.some((way) => way.includes(to)), to).toBe(true);
 });
 
+it('lists numbers that are all the same without bars, and draws the others', async () => {
+  await issue(id, 'links-broken-internal');
+  await until(() => figure('Broken links'));
+  // Two links to one address and one to the other
+  expect($('[aria-label="Links by the broken address they lead to"]')!.querySelectorAll('.chart-track')).toHaveLength(2);
+  const even = await until(() => $('[aria-label="Pages with it, by folder"].even-rows'));
+  expect(even.querySelector('.chart-track')).toBeNull();
+  expect(even.textContent).toMatch(/2 pages.*100%/);
+  const drawn = (...values: number[]) =>
+    renderToStaticMarkup(createElement(BarsOrList, { label: 'Links', kind: 'ranking', unit: ['link', 'links'], parts: values.map((value, i) => ({ id: `${i}`, label: `Row ${i}`, value, tone: 'fail', to: null })) }));
+  expect(drawn(1, 1, 1)).not.toContain('chart-track');
+  expect(drawn(1, 1, 1).match(/<li/g)).toHaveLength(3);
+  expect(drawn(2, 1, 1).match(/chart-track/g)).toHaveLength(3);
+});
+
+it('says where the first broken link of a page leads, its text, and how many more there are', async () => {
+  await issue(id, 'links-broken-internal');
+  await until(() => $('.issue-pages th[data-cell=leads]'));
+  const cells = rows().map((row) => ['leads', 'anchor'].map((cell) => row.querySelector(`[data-cell=${cell}]`)!.textContent!.replace(/\s+/g, ' ').trim()));
+  expect(cells).toEqual([['/gone404 · 1 more', 'One'], ['/gone404', 'Three']]);
+  expect(rows()[0]!.querySelector('[data-cell=leads] a')!.getAttribute('href')).toBe(`/audits/${id}/links?target=${encodeURIComponent(gone)}`);
+});
+
+it('has no columns of links for another check, or where the audit kept no links', async () => {
+  await issue(id, 'core-robots-meta');
+  expect($('.issue-pages [data-cell=leads]')).toBeNull();
+  await issue(unlinked, 'links-broken-internal');
+  expect(rows()).toHaveLength(2);
+  expect($('.issue-pages [data-cell=leads]')).toBeNull();
+  expect(figure('Broken links')).toBeUndefined();
+});
+
 it('leads to the next issue of the queue, and stops at its ends', async () => {
   await open(`/audits/${id}`);
   await until(() => $('.queue'));
@@ -109,7 +147,7 @@ it('leads to the next issue of the queue, and stops at its ends', async () => {
   const first = text('h1');
   await click($('a[aria-label^="Next issue"]')!);
   await until(() => text('h1') !== first);
-  expect(window.location.search).toBe(`?issue=${queue[1]}`);
+  expect(window.location.pathname).toBe(`/audits/${id}/issues/${queue[1]}`);
   expect($<HTMLButtonElement>('button[aria-label="Next issue"]')!.disabled).toBe(true);
 });
 

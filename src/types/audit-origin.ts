@@ -5,8 +5,10 @@
 
 /** Commands that read more of one stored audit, ready to run on the computer that holds it */
 export interface OriginCommands {
-  /** Every finding on every page, as JSON */
+  /** Every finding on every page, as a JSON file: a crawl's can be tens of megabytes */
   findings: string;
+  /** Everything found on one page, as JSON: put its address, in quotes, where it says `PAGE_URL` */
+  page?: string;
   /**
    * Every page with an issue of one check, as CSV: put the check's id where it
    * says `RULE_ID`. Absent when the audit kept no list of pages.
@@ -31,3 +33,5 @@ export interface AuditOrigin {
 
 /** Where a command names the check to ask for */
 export const RULE_PLACEHOLDER = 'RULE_ID';
+/** Where a command names the page to ask for */
+export const PAGE_PLACEHOLDER = 'PAGE_URL';

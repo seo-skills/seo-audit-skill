@@ -7,12 +7,18 @@ import {
   getAuditsDatabase,
   closeAuditsDatabase,
 } from '../storage/index.js';
+import { getPageFindings } from '../dashboard/page-findings.js';
+import { getPagesOverview } from '../dashboard/pages.js';
 import { getAuditDetail, listAudits } from '../dashboard/queries.js';
 import { fullJson, summaryDocument } from '../dashboard/audit-json.js';
 import { renderHtmlReport, renderLlmError, renderLlmReport, renderMarkdownReport, renderTerminalReport, outputJsonReport } from '../reporters/index.js';
 import { streamJson } from '../reporters/json.js';
+import { pageReport, renderPageLlm, renderPageMarkdown, renderPageTerminal } from '../reporters/page-report.js';
+import { urlHost } from '../storage/audits-db/page-explorer.js';
+import { stripUserinfo } from '../crawler/url-filter.js';
 import { writeOutput } from '../shared/write-file.js';
 import { findSite, otherPorts } from '../storage/site.js';
+import type { AuditDetail } from '../dashboard/contract.js';
 import type { StoredAuditResult } from '../types.js';
 
 /** `table` is the terminal report; the others are documents, the same ones `audit --format` writes */
@@ -28,8 +34,20 @@ export interface ReportOptions {
   format: ReportFormat;
   /** With `json`: every finding of the audit, not one entry per check */
   allFindings?: boolean;
+  /** Everything found on this page, not the report of the whole audit */
+  url?: string;
   /** Write one audit's document to this file */
   output?: string;
+}
+
+/** A page as somebody types it: a path of the audited site, or an address without its scheme */
+function pageAddress(asked: string, startUrl: string): string {
+  if (asked.includes('://')) return asked;
+  try {
+    return asked.startsWith('/') ? new URL(asked, startUrl).href : new URL(`${new URL(startUrl).protocol}//${asked}`).href;
+  } catch {
+    return asked;
+  }
 }
 
 /** Local wall-clock rendering, the same as `compare` and the reports */
@@ -73,6 +91,36 @@ export async function runReport(query: string | undefined, options: ReportOption
     if (output) write([text, '\n']);
     else console.log(text);
   };
+  /** Everything the audit has on one page */
+  const printPage = (db: ReturnType<typeof getAuditsDatabase>, detail: AuditDetail, asked: string): void => {
+    const { auditId, startUrl, domain, status } = detail.audit;
+    const address = pageAddress(asked, startUrl);
+    const found = getPageFindings(db, detail, address);
+    if (!found) {
+      const host = urlHost(address);
+      const hosts = [domain, urlHost(startUrl), ...(getPagesOverview(db, auditId)?.hosts ?? []).map((one) => one.host)];
+      if (host && !hosts.includes(host)) {
+        const known = db.getAuditedDomains().includes(host);
+        return failed(
+          'other-site',
+          `${stripUserinfo(address)} is on ${host}, and audit ${auditId} is of ${domain}.`,
+          known ? `Ask that site's latest audit: seomator report ${host} with the same --url.` : `Name a page of ${domain}. There is no stored audit of ${host}.`
+        );
+      }
+      const unfinished = status === 'completed' ? '' : ` It is ${status}, and has only the pages it got to.`;
+      return failed('page-not-found', `Audit ${auditId} has no page ${stripUserinfo(address)}, so nothing is known about it.${unfinished}`, `Find its address as the audit has it: seomator pages ${auditId} --search TEXT`);
+    }
+    const report = pageReport(detail, found);
+    const { origin } = detail.result;
+    if (format === 'json') {
+      const pieces: string[] = [];
+      streamJson(report, (piece) => pieces.push(piece));
+      return write([...pieces, '\n']);
+    }
+    const text = format === 'llm' ? renderPageLlm(report, found, origin) : format === 'markdown' ? renderPageMarkdown(report, found, origin) : renderPageTerminal(report, found);
+    if (output) write([text, '\n']);
+    else console.log(text);
+  };
   const write = (pieces: Iterable<string>): void => {
     if (!output) {
       for (const piece of pieces) process.stdout.write(piece);
@@ -84,10 +132,15 @@ export async function runReport(query: string | undefined, options: ReportOption
 
   try {
     if (options.list || !query) {
+      if (options.url !== undefined) return failed('invalid-option', '--url needs the audit to read the page from.', 'Name an audit id, or a site for its latest audit: seomator report example.com --url https://example.com/pricing');
       const single = output ? '-o' : format !== 'table' && format !== 'json' ? `--format ${format}` : null;
       if (single) return failed('invalid-option', `${single} needs one audit.`, 'Name an audit id, or a site for its latest audit: seomator report example.com --format llm. List them: seomator report --list');
     } else if (output && format === 'table') {
       return failed('invalid-option', '-o needs a document to write.', `Add --format ${REPORT_FORMATS.slice(1).join(', ')}.`);
+    }
+
+    if (options.url !== undefined && (options.allFindings || format === 'html')) {
+      return failed('invalid-option', options.allFindings ? '--url and --all-findings do not go together: --url has every finding of its page.' : '--url has no HTML report.', 'Use --url with --format table, json, markdown or llm.');
     }
 
     if (options.allFindings && (options.format !== 'json' || options.list || !query)) {
@@ -210,11 +263,13 @@ export async function runReport(query: string | undefined, options: ReportOption
     }
     if (detail) {
       const found = detail;
+      if (options.url !== undefined) return printPage(db, found, options.url);
       print(found.result, () => (options.allFindings ? fullJson(db, found) : summaryDocument(found)));
       if (format === 'table') for (const warning of found.result.warnings ?? []) console.error(chalk.yellow(warning));
       return;
     }
 
+    if (options.url !== undefined) return failed('no-page-data', `Report ${query} is a legacy JSON report, which is not read page by page.`, 'Move it into the audits database with: seomator db migrate');
     const { url, overallScore, categoryResults, timestamp } = report!;
     const result = { url, overallScore, categoryResults, timestamp, crawledPages: 1 };
     print(result, () => result);

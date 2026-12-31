@@ -58,7 +58,7 @@ function getStatusIcon(status: string): string {
  * the audited site. Line breaks collapse to a space so a value cannot break
  * out of a table row, and control characters are dropped.
  */
-function escapeMarkdown(text: string | null | undefined): string {
+export function escapeMarkdown(text: string | null | undefined): string {
   if (text == null) return '';
   return text
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, '')
@@ -76,7 +76,7 @@ function escapeMarkdown(text: string | null | undefined): string {
  * literally. A fence longer than any run of backticks in the value keeps the
  * value from closing the span.
  */
-function codeSpan(text: string): string {
+export function codeSpan(text: string): string {
   const value = text
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, '')
     .replace(/\r\n|[\r\n]/g, ' ');
@@ -227,6 +227,12 @@ function otherWordings(finding: Finding): string[] {
   ];
 }
 
+/** What to change, how to fix it, and the details of a finding */
+export function findingLines(finding: Finding, origin: AuditOrigin | undefined): string[] {
+  const details = detailLines(finding, origin, '  ');
+  return [...pairLines(finding), ...(finding.status === 'not-measured' ? [] : fixLines(finding, origin)), ...(details.length > 0 ? ['- **Details:**', ...details] : [])];
+}
+
 /** Where a finding's other pages are: a stored audit's JSON is a summary too, and names five */
 function everyPage(origin: AuditOrigin | undefined): string {
   if (!origin?.commands) return 'the JSON report lists them all.';
@@ -360,11 +366,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
       lines.push(`- **Message${f.ofFirstPage ? ' (first page; others may differ)' : wordingNote(f.pageCount, f.others, f.numbersVary)}:** ${escapeMarkdown(f.message)}`);
       const where = pageAttribution(f);
       if (where) lines.push(where);
-      lines.push(...pairLines(f));
-      lines.push(...fixLines(f, result.origin));
-
-      const details = detailLines(f, result.origin, '  ');
-      if (details.length > 0) lines.push('- **Details:**', ...details);
+      lines.push(...findingLines(f, result.origin));
       lines.push(...otherWordings(f));
       lines.push('');
     }
@@ -385,11 +387,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
       lines.push(`- **Message${f.ofFirstPage ? ' (first page; others may differ)' : wordingNote(f.pageCount, f.others, f.numbersVary)}:** ${escapeMarkdown(f.message)}`);
       const where = pageAttribution(f);
       if (where) lines.push(where);
-      lines.push(...pairLines(f));
-      lines.push(...fixLines(f, result.origin));
-
-      const details = detailLines(f, result.origin, '  ');
-      if (details.length > 0) lines.push('- **Details:**', ...details);
+      lines.push(...findingLines(f, result.origin));
       lines.push(...otherWordings(f));
       lines.push('');
     }

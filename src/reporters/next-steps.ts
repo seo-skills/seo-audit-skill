@@ -3,7 +3,7 @@
  * a summary; without these, the only way on was to know the audit's id and the
  * commands by heart, or to audit the site again.
  */
-import { RULE_PLACEHOLDER, type AuditOrigin } from '../types.js';
+import { PAGE_PLACEHOLDER, RULE_PLACEHOLDER, type AuditOrigin } from '../types.js';
 
 export interface NextStep {
   what: string;
@@ -16,11 +16,12 @@ export const WHERE_COMMANDS_WORK = 'They read the stored audit, so they work on 
 export function nextSteps(origin: AuditOrigin | undefined): NextStep[] {
   const { commands } = origin ?? {};
   if (!commands) return [];
-  const { pages, links, findings, compare } = commands;
+  const { page, pages, links, findings, compare } = commands;
   return [
+    ...(page ? [{ what: `Everything found on one page; put its address, in quotes, for ${PAGE_PLACEHOLDER}`, command: page }] : []),
     ...(pages ? [{ what: `Every page with an issue of one check; put its id for ${RULE_PLACEHOLDER}`, command: pages }] : []),
     ...(links ? [{ what: 'Every broken link, with the pages that carry it', command: links }] : []),
-    { what: 'Every finding on every page', command: findings },
+    { what: 'Every finding on every page, written to a file', command: findings },
     ...(compare ? [{ what: 'What changed since the audit before', command: compare }] : []),
   ];
 }

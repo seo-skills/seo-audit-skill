@@ -291,6 +291,7 @@ program
     'table'
   )
   .option('-o, --output <path>', 'Write the report of one audit to a file; not with the table')
+  .option('--url <page>', 'Everything the audit found on this page, with how to fix it: every fail, warning and check not measured (table, json, markdown, llm)')
   .option('--all-findings', 'With --format json: every finding on every page, not one entry per check', false)
   .action(runReport);
 

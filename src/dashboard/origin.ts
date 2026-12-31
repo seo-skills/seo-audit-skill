@@ -11,7 +11,7 @@ import { getLinksState, readLinkTargets } from '../storage/audits-db/links.js';
 import { hasPageRows } from '../storage/audits-db/page-explorer.js';
 import type { HydratedAudit } from '../storage/types.js';
 import { REPORTED_PAGES, REPORTED_TARGETS } from '../reporters/internal-links-section.js';
-import { RULE_PLACEHOLDER, type AuditOrigin, type AuditResult } from '../types.js';
+import { PAGE_PLACEHOLDER, RULE_PLACEHOLDER, type AuditOrigin, type AuditResult } from '../types.js';
 
 /** What only the database knows of an audit and its reports show: where it comes from, and its broken internal links */
 export function storedFacts(db: AuditsDatabase, audit: HydratedAudit): Pick<AuditResult, 'origin' | 'brokenInternalLinks'> {
@@ -38,7 +38,8 @@ export function originOf(db: AuditsDatabase, audit: HydratedAudit): AuditOrigin 
     auditId,
     ...(previousAuditId && { previousAuditId }),
     commands: {
-      findings: `seomator report ${auditId} --format json --all-findings`,
+      findings: `seomator report ${auditId} --format json --all-findings -o ${auditId}-findings.json`,
+      page: `seomator report ${auditId} --url ${PAGE_PLACEHOLDER} --format json`,
       ...(hasPageRows(raw, id) && { pages: `seomator pages ${auditId} --filter issue=${RULE_PLACEHOLDER} --columns url --format csv` }),
       ...(links !== null && links !== 'missing' && { links: `seomator links ${auditId} --broken --format json` }),
       ...(previousAuditId && { compare: `seomator compare --from ${previousAuditId} --to ${auditId}` }),

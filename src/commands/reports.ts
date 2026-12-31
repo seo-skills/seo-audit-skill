@@ -26,6 +26,9 @@ export async function runReports(target: string | undefined, options: ReportsOpt
 }
 
 const LABEL = 48;
+/** A name of ours is written whole; one a site chose can be of any length */
+const LONGEST = 72;
+const widthOf = (labels: readonly string[], least: number) => Math.min(LONGEST, Math.max(least, ...labels.map((label) => printable(label).length)));
 const BAR = 20;
 const colored = (tone: ReportTone, value: number, text: string) => (value === 0 || tone === 'neutral' ? text : tone === 'fail' ? chalk.red(text) : chalk.yellow(text));
 
@@ -34,8 +37,9 @@ function change(value: number | null, previous: number | null): string {
   return chalk.dim(` ${value > previous ? '+' : '-'}${count(Math.abs(value - previous))}`);
 }
 
-function reportsTable({ sections, previous }: SiteReportsDto): string {
-  const lines = [chalk.dim(previous ? `Changes are since ${previous.auditId}.` : 'Compared with no other audit.')];
+function reportsTable({ domain, sections, previous, notCompared }: SiteReportsDto): string {
+  const since = previous && (previous.domain === domain ? `Changes are since ${previous.auditId}.` : `Changes are the difference from ${previous.auditId} of ${previous.domain}.`);
+  const lines = [chalk.dim(since ?? notCompared ?? '')];
   for (const { title, figures, charts, notes } of sections) {
     lines.push('', chalk.bold.underline(title));
     for (const note of notes) lines.push(chalk.dim(`  ${printable(note)}`));
@@ -49,18 +53,20 @@ function reportsTable({ sections, previous }: SiteReportsDto): string {
 
 function chartLines(chart: ReportChart): string[] {
   const shares = chart.kind !== 'ranking';
+  const width = shares ? widthOf(chart.bars.map(({ label }) => label), LABEL - 3) : LABEL - 3;
   const longest = Math.max(0, ...chart.bars.map(({ value }) => value));
   const lines = [`  ${chalk.bold(chart.title)}${shares ? chalk.dim(`  ${count(chart.total)} ${chart.unit}`) : ''}`];
   for (const { label, value, previous, tone, total } of chart.bars) {
     const whole = shares ? (total ?? chart.total) : longest;
     const share = whole > 0 ? value / whole : 0;
     const bar = '█'.repeat(value === 0 ? 0 : Math.max(1, Math.round(share * BAR)));
-    lines.push(`    ${cut(printable(label), LABEL - 3).padEnd(LABEL - 2)}${colored(tone, value, count(value).padStart(10))}${shares ? chalk.dim(percent(whole > 0 ? share : null).padStart(6)) : ''}  ${colored(tone, value, bar)}${change(value, previous)}`);
+    lines.push(`    ${cut(printable(label), width).padEnd(width + 1)}${colored(tone, value, count(value).padStart(10))}${shares ? chalk.dim(percent(whole > 0 ? share : null).padStart(6)) : ''}  ${colored(tone, value, bar)}${change(value, previous)}`);
   }
   if (chart.more) lines.push(chalk.dim(`    …and ${count(chart.more)} more: --top shows more rows, --format csv takes it too.`));
   if (chart.rows?.length) {
-    lines.push(chalk.dim(`    ${'by'.padEnd(LABEL - 22)}${['All', ...chart.bars.map(({ label }) => cut(label, 14))].map((head) => head.padStart(16)).join('')}`));
-    for (const row of chart.rows) lines.push(`    ${cut(printable(row.label), LABEL - 24).padEnd(LABEL - 22)}${[row.total, ...row.bars.map(({ value }) => value)].map((value) => count(value).padStart(16)).join('')}`);
+    const names = widthOf(chart.rows.map(({ label }) => label), LABEL - 24);
+    lines.push(chalk.dim(`    ${'by'.padEnd(names + 2)}${['All', ...chart.bars.map(({ label }) => cut(label, 14))].map((head) => head.padStart(16)).join('')}`));
+    for (const row of chart.rows) lines.push(`    ${cut(printable(row.label), names).padEnd(names + 2)}${[row.total, ...row.bars.map(({ value }) => value)].map((value) => count(value).padStart(16)).join('')}`);
   }
   return lines;
 }

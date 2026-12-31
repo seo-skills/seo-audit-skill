@@ -1102,8 +1102,14 @@ A section this version does not read yet is left out.
   of words, widths, sizes and times are cut at the limits of the checks.
 - **`previous`** is the last completed audit of the same kind (crawl or single
   page) before this one, and each number has its value there. A crawl that did
-  not finish is compared with none unless `against` names an audit. `notice`
-  says when the two ran with other options.
+  not finish is compared with none unless `against` names an audit, and
+  `notCompared` says why there is none. A number that one of the two audits did
+  not measure has `previous: null`: it did not rise from 0. The object
+  `previous` of the answer has the `auditId`, `domain` and `startedAt` of the
+  audit compared with. `notice` says when the two ran with other options, or
+  are of two sites.
+- **Checks** in `social` and `languages` have a `label` that names the problem on
+  the pages counted, not the name of the check. The `id` is the rule's.
 
 Links are the `<a>` links from one page to another address: not links of a page
 to itself, and a page is read once, whatever redirects to it.

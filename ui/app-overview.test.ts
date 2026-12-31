@@ -2,7 +2,7 @@
 /** The overview in the app: its place among an audit's views, its sections in the address, and what it says while and after a read */
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { tempDatabase } from '../src/storage/audits-db/test-fixtures.js';
-import type { SiteReportQuery, SiteReports } from '../src/storage/audits-db/site-reports-model.js';
+import type { SiteReportQuery, SiteReportsDto } from '../electron/shared/ipc-types.js';
 import { forgetEntries } from './lib/entry-store.js';
 import { httpApi } from './lib/http-api.js';
 import { SHOP_REPORTS } from './test-reports.js';
@@ -15,10 +15,11 @@ useApp(() => db);
 const S = 'https://shop.test/';
 const crawl = store(db, { site: S, day: 3, pages: [[S], [`${S}a`], [`${S}b`]], rules: { core: { 'core-h1-present': [{ pageUrl: S, status: 'pass' }] } } });
 
-const answer = async (auditId: string, { sections, against }: SiteReportQuery = {}): Promise<SiteReports | null> => ({
+const answer = async (auditId: string, { sections, against }: SiteReportQuery = {}): Promise<SiteReportsDto | null> => ({
   ...SHOP_REPORTS,
   auditId,
   previous: against === null ? null : SHOP_REPORTS.previous,
+  notCompared: against === null ? 'Not compared with another audit.' : null,
   sections: SHOP_REPORTS.sections.filter(({ id }) => sections?.includes(id)),
 });
 const read = vi.spyOn(httpApi, 'getSiteReports');
@@ -49,7 +50,7 @@ it('opens on the pages, and goes through the sections in the address', async () 
 it('never shows one section under the name of another while it reads', async () => {
   await open(at());
   await until(heading);
-  let come = (_: SiteReports | null) => {};
+  let come = (_: SiteReportsDto | null) => {};
   read.mockImplementationOnce(() => new Promise((done) => (come = done)));
   await click(control('Content')!);
   expect(text('#report-section')).toBe('Reading content…');
@@ -77,6 +78,13 @@ it('keeps the audit it is compared with from section to section', async () => {
   await click(control('Compare with the crawl before it')!);
   await until(() => text('#report-section')!.includes('Changes are since'));
   expect(window.location.search).toBe('?section=redirects');
+});
+
+it('shows what the answer says to know before reading its numbers', async () => {
+  read.mockImplementation(async (auditId, query) => ({ ...(await answer(auditId, query))!, notice: 'The audit compared with ran with other options.' }));
+  await open(at());
+  await until(heading);
+  expect(text('#report-section')).toContain('The audit compared with ran with other options.');
 });
 
 it('says what went wrong, and reads again', async () => {

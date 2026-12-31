@@ -33,6 +33,16 @@ function rivalsFor(site: SiteContext, own: { key: string; language: string; targ
   return rivals.size;
 }
 
+/** What to do where no return tag came back: an address that redirects is an old one, and the tag to correct is on this page */
+function returnAdvice(missing: ReadonlyArray<{ code: string; target: string; redirectsTo?: string }>): string {
+  const moved = missing.filter((entry) => entry.redirectsTo !== undefined);
+  const addReturn = 'Add reciprocal hreflang annotations on the target pages pointing back at this URL.';
+  const [first] = moved;
+  if (!first) return addReturn;
+  const correct = `Correct the annotation on this page: ${first.target} redirects to ${first.redirectsTo}, so give ${first.code} the current address of the translation, or remove the tag when there is none.`;
+  return moved.length === missing.length ? correct : `${correct} For the targets that do not redirect: ${addReturn[0]!.toLowerCase()}${addReturn.slice(1)}`;
+}
+
 export const hreflangReciprocityRule = defineRule({
   id: 'crawl-hreflang-reciprocity',
   name: 'Hreflang Reciprocity',
@@ -61,7 +71,7 @@ export const hreflangReciprocityRule = defineRule({
     const ownLanguage = languageOf(site, key, { hreflangOut: own, ...(language && { lang: language }) });
     const targets = new Set(Object.values(own).map((url) => site.normalize(url)));
     const ownCode = Object.keys(own).find((code) => code.toLowerCase() === language);
-    const missingReturn: Array<{ code: string; target: string; namesInstead?: string; sharedWith?: number; withoutParameters?: true }> = [];
+    const missingReturn: Array<{ code: string; target: string; namesInstead?: string; sharedWith?: number; withoutParameters?: true; redirectsTo?: string }> = [];
     let unknown = 0;
     // `/a?ref=1` whose canonical is `/a`: the set belongs to `/a`, and a return tag names that
     const canonical = resolveCanonical(context);
@@ -88,7 +98,9 @@ export const hreflangReciprocityRule = defineRule({
         const withoutParameters =
           !alias && ownLanguage === primary(code) && new URL(finalUrlOf(context)).search !== '' && withoutQuery(finalUrlOf(context)) === withoutQuery(targetUrl) && !targetUrl.includes('?');
         const sharedWith = alias || withoutParameters || ownLanguage === undefined ? 0 : rivalsFor(site, { key, language: ownLanguage, targets }, code, targetUrl);
-        missingReturn.push({ code, target: targetUrl, ...(alias && { namesInstead: alias }), ...(withoutParameters && { withoutParameters }), ...(sharedWith > 0 && { sharedWith }) });
+        const landing = landingKey(site, targetUrl);
+        const redirectsTo = landing === site.normalize(targetUrl) ? undefined : landing;
+        missingReturn.push({ code, target: targetUrl, ...(redirectsTo && { redirectsTo }), ...(alias && { namesInstead: alias }), ...(withoutParameters && { withoutParameters }), ...(sharedWith > 0 && { sharedWith }) });
       }
     }
 
@@ -126,7 +138,7 @@ export const hreflangReciprocityRule = defineRule({
               ? `Correct the annotation on this page: give ${bare.code} the address of this page with its parameters, or leave the set out of a copy that names another canonical. Do not add this address to ${bare.target}.`
               : shared
                 ? `Correct the annotation on this page: point ${shared.code} at the translation of this page, or leave it out when there is none. A tag back from ${shared.target} would not make it the counterpart.`
-                : 'Add reciprocal hreflang annotations on the target pages pointing back at this URL.',
+                : returnAdvice(missingReturn),
         }
       );
     }

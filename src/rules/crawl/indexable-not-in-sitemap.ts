@@ -1,10 +1,12 @@
 import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { sitemapUnread } from '../sitemap-text.js';
-import { pageEligibility } from '../../site/groups.js';
+import { duplicatesOf, pageEligibility } from '../../site/groups.js';
 import { landingKey } from '../../site/redirect-aliases.js';
 import { homeOf, siteAddress } from '../../site/address-scheme.js';
 import { describeSitemapGaps } from '../../crawler/sitemap.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isWebflowPage } from '../links/linked-by-design.js';
 
 const ID = 'crawl-indexable-not-in-sitemap';
 
@@ -62,15 +64,23 @@ export const indexableNotInSitemapRule = defineRule({
       return notMeasured(ID, `Not checked: ${eligible.reason}`, undefined, 'not-compared');
     }
 
+    if (isWebflowPage(finalUrlOf(context))) return notMeasured(ID, 'Not checked: a later page of a paginated series', undefined, 'not-compared');
+
     // Listed under the address that serves it, or the one asked for. A listing
     // under http://, or on the other form of the host, is crawl-sitemap-domain's finding
     const inSitemap = listed(site, sitemapUrls);
     if ([site.normalize(context.url), landingKey(site, context.url)].some((key) => inSitemap.has(siteAddress(key, homeOf(site))))) {
       return pass(ID, 'The page is listed in the sitemap');
     }
+    // A second address of one page: listing both would ask for the duplicate
+    const same = duplicatesOf(site, context.url, 'exactContent') ?? [];
     return warn(ID, 'An indexable page is missing from the sitemap', {
       url: context.url,
-      recommendation: 'Add the page to the XML sitemap, or noindex it if it should not be found.',
+      ...(same.length > 0 && { sameContentAt: same.slice(0, 5) }),
+      recommendation:
+        same.length > 0
+          ? `The same content is at ${same[0]}: choose one address, redirect or canonicalise the other to it, and list only that one in the XML sitemap.`
+          : 'Add the page to the XML sitemap, or noindex it if it should not be found.',
     });
   },
 });

@@ -45,20 +45,31 @@ function leadTo($: CheerioAPI, node: AnyNode): string {
   return words;
 }
 
+/** Languages that write bold and italics with these marks, or teach theirs beside Markdown's */
+const MARKUP_LANGUAGE = /\b(?:markdown|commonmark|asciidoc(?:tor)?|restructuredtext|mediawiki|wikitext)\b/i;
+
+/** Whether the marks and what they make of the same words stand side by side in a table, as a guide to a markup language shows them */
+function showsItsEffect($: CheerioAPI, node: AnyNode, mark: string): boolean {
+  const cell = $(node).closest('td, th');
+  const words = mark.replace(/^[*_]+|[*_]+$/g, '').trim();
+  return cell.siblings('td, th').find('strong, b, em, i').toArray().some((el) => $(el).text().trim() === words);
+}
+
 /**
- * The Markdown a page shows on purpose: the page names Markdown, and the words
- * that lead to the marks give an example.
+ * The Markdown a page shows on purpose: the page names Markdown or a language
+ * like it, and the words that lead to the marks give an example. Or its effect
+ * stands beside it.
  */
 function shownExamples($: CheerioAPI): Set<string> {
   const shown = new Set<string>();
-  if (!/\bmarkdown\b/i.test(bodyText($))) return shown;
+  const namesLanguage = MARKUP_LANGUAGE.test(bodyText($));
   const leftOver = new Set<string>();
   for (const el of $('body, body *').toArray()) {
     for (const node of el.children) {
       const mark = node.type === 'text' ? markdownIn(node.data) : undefined;
       if (node.type !== 'text' || mark === undefined) continue;
       const lead = `${leadTo($, node)} ${node.data.slice(0, node.data.indexOf(mark))}`;
-      (GIVES_EXAMPLE.test(lead) ? shown : leftOver).add(node.data);
+      ((namesLanguage && GIVES_EXAMPLE.test(lead)) || showsItsEffect($, node, mark) ? shown : leftOver).add(node.data);
     }
   }
   for (const text of leftOver) shown.delete(text);

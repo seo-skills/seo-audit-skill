@@ -104,6 +104,17 @@ describe('two audits of one page', () => {
     expect(status).toMatchObject({ state: 'not-compared', why: `asked for as ${A} and as ${A}/` });
   });
 
+  it('are no change when both redirect, each to its own form of the page', async () => {
+    const to = (url: string) => ({ finalUrl: url, firstStatus: 301, redirects: 1, redirectTarget: url });
+    const [before, after] = [one('http://shop.test/a', { images: ['/x.png'] }, to(`${A}/`)), one('http://www.shop.test/a', { images: ['/x.png'] }, to('https://www.shop.test/a/'))];
+    expect(pagesOf(after, before)).toMatchObject({ both: 1, changed: 0 });
+    const page = comparePage(getAuditsDatabase(), after, before, A.replace('https', 'http'))!;
+    expect(page.facts.find(({ fact }) => fact === 'title')).toMatchObject({ state: 'same' });
+    // Read at the page's own address in both, so its images can be compared
+    expect(page.issues.find(({ ruleId }) => ruleId === 'images-broken')!.addresses).toEqual({ added: [], gone: [] });
+    expect(await gate(before, after)).toBe(0);
+  });
+
   it('are read from an audit stored before 9.0 too', () => {
     const [before, after] = [one(A), one(`${A}/`)];
     const raw = getAuditsDatabase().getDb();

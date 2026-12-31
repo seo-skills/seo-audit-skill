@@ -218,6 +218,12 @@ export interface SitePageInfo {
   /** Final HTTP status of the page fetch; 0 when it failed or timed out */
   statusCode: number;
   /**
+   * The address the crawl asked for, where the page's key is another one: a key
+   * has no trailing slash, and a server may answer `/de/` and not `/de`. A
+   * finding names a page by `addressOf` (`site/groups.ts`), never by its key.
+   */
+  address?: string;
+  /**
    * Resolved absolute canonical: `link[rel=canonical]`, else the HTTP `Link`
    * header. Null when declared but unresolvable; undefined when the page
    * declares no canonical.

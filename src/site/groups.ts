@@ -44,6 +44,9 @@ export function pageStatus(info: Pick<SitePageInfo, 'statusCode'> & { rateLimite
   return pageOutcome(info) === 'unknown' ? null : info.statusCode;
 }
 
+/** The address of a page as the crawl asked for it, from its key: the one that opens it */
+export const addressOf = (site: SiteContext, key: string): string => site.pages?.get(key)?.address ?? key;
+
 /**
  * Whether the server turned the crawl's request down: bot protection, or a 401,
  * 403 or 429. A visitor and a search engine may get the page all the same, so

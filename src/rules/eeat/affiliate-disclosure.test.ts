@@ -61,6 +61,7 @@ describe('eeat-affiliate-disclosure: the signature of whoever built the site', (
     ['another site named beside the footer', 'https://sponsor.example/?utm_source=footer_www.notshoptest.com'],
     ['the footer and the site in two values', 'https://sponsor.example/?utm_source=shoptest.com&utm_medium=footer'],
     ['a page of its own', 'https://sponsor.example/offer?utm_source=footer_www.shoptest.com'],
+    ['a value that is no campaign', 'https://sponsor.example/?from=footer_www.shoptest.com'],
     ['the address of a network', 'https://www.awin1.com/?utm_source=footer_www.shoptest.com'],
   ])('still counts one with %s', async (_, href) => {
     expect((await run(link(href, 'rel="sponsored"'))).status).toBe('warn');

@@ -17,7 +17,7 @@ import {
   declaredLanguage,
 } from './utils/text-extractor.js';
 import { listsOtherPages, teaserCards } from './page-kind.js';
-import { finalUrlOf } from '../../crawler/url-filter.js';
+import { baseUrlOf, finalUrlOf, UrlFilter } from '../../crawler/url-filter.js';
 import { getKeywordWords } from './utils/stopwords.js';
 import { nodesAbove, nodesWithin, withDescendants } from './utils/nesting.js';
 
@@ -80,7 +80,7 @@ const wording = (text: string): string => text.replace(/\d+(?:[.,]\d+)*/g, '0').
  * Only a label is left out, a short text beside other text in its box. A list
  * item or a paragraph that says nothing but the repeated words is counted each time.
  */
-function repeatedLabels($: CheerioAPI): Set<AnyNode> {
+function repeatedLabels($: CheerioAPI, base: string): Set<AnyNode> {
   const dropped = nonContentElements($);
   const byText = new Map<string, AnyNode[]>();
   $('body span, body div, body button, body a, body strong, body b, body em, body small').each((_, el) => {
@@ -104,7 +104,7 @@ function repeatedLabels($: CheerioAPI): Set<AnyNode> {
       if (alike < 3 && wording($(box).text()) !== text) labels.add(el);
     }
   }
-  for (const el of repeatedLinkTexts($, dropped)) labels.add(el);
+  for (const el of repeatedLinkTexts($, dropped, base)) labels.add(el);
   return labels;
 }
 
@@ -113,7 +113,10 @@ function repeatedLabels($: CheerioAPI): Set<AnyNode> {
  * the first: "Read story" under each of 40 stories, in a paragraph or not. The
  * same words that lead to one address again and again are counted each time.
  */
-function repeatedLinkTexts($: CheerioAPI, dropped: ReadonlySet<AnyNode>): Element[] {
+function repeatedLinkTexts($: CheerioAPI, dropped: ReadonlySet<AnyNode>, base: string): Element[] {
+  // `/stories#p1` and `/stories?utm_content=2` are one page, as in a crawl
+  const pages = new UrlFilter();
+  const pageOf = ({ attribs: { href = '' } }: Element): string => (/^https?:/i.test(URL.canParse(href, base) ? new URL(href, base).href : '') ? pages.normalizeUrl(new URL(href, base).href) : '');
   const byText = new Map<string, Element[]>();
   for (const el of $('body a[href], body button').toArray()) {
     const text = wording($(el).text());
@@ -122,7 +125,7 @@ function repeatedLinkTexts($: CheerioAPI, dropped: ReadonlySet<AnyNode>): Elemen
     if (same) same.push(el);
     else byText.set(text, [el]);
   }
-  return [...byText.values()].filter((links) => new Set(links.map((el) => el.attribs['href'] ?? '')).size >= 3).flatMap((links) => links.slice(1));
+  return [...byText.values()].filter((links) => new Set(links.map(pageOf)).size >= 3).flatMap((links) => links.slice(1));
 }
 
 /**
@@ -142,7 +145,7 @@ function repeatedDescriptions($: CheerioAPI): Element[] {
 }
 
 /** A block this long is text, a shorter one a label */
-const TEXT_BLOCK_WORDS = 15;
+export const TEXT_BLOCK_WORDS = 15;
 
 /** The text of a listing outside its cards: the paragraphs a shop writes under its products */
 function textAboutTheList($: CheerioAPI, cards: ReadonlySet<Element>): string {
@@ -211,7 +214,7 @@ export const keywordStuffingRule = defineRule({
     const listing = listsOtherPages($, finalUrlOf(context), true);
     const cards = teaserCards($, finalUrlOf(context));
     const plain = (text: string): string => stripUrls(text).replace(DATE_LINE, ' ').replace(DURATION, ' ');
-    const besides = listing ? [] : [...repeatedLabels($), ...repeatedDescriptions($), ...cards];
+    const besides = listing ? [] : [...repeatedLabels($, baseUrlOf(context)), ...repeatedDescriptions($), ...cards];
     const allWords = tokenize(plain(listing ? textAboutTheList($, cards) : mainContentWithout($, NOT_WRITING, besides)));
 
     // The stopword list and the density thresholds are English: on another

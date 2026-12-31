@@ -17,6 +17,9 @@ const SAME: Array<[name: string, before: string, after: string]> = [
   ['a form token', TOKEN('a81fe09bc2d34e5f6071'), TOKEN('0c9d8e7f6a5b4c3d2e1f')],
   ['a token in a meta tag', page('', '<meta name="csrf-token" content="abc">'), page('', '<meta name="csrf-token" content="xyz">')],
   ['a nonce', page('<script nonce="abc123">var a;</script>'), page('<script nonce="xyz789">var a;</script>')],
+  ['a nonce with no quotes, among attributes on lines of their own', page('<script\n  async\n  nonce=abc123\n  src="/a.js?a=1&b=>2"></script>'), page('<script\n  async\n  nonce=xyz789\n  src="/a.js?a=1&b=>2"></script>')],
+  ['a token written value first, in single quotes', page("<input value='abc' TYPE='Hidden' name='csrf'/>"), page("<input value='xyz' TYPE='Hidden' name='csrf'/>")],
+  ['a nonce after a script, a comment and a bare <', page('<script>if (a<b) t="</p>"</script><!-- <p title=" --> 1 < 2 <i nonce="abc">x</i>'), page('<script>if (a<b) t="</p>"</script><!-- <p title=" --> 1 < 2 <i nonce="xyz">x</i>')],
   ['an address hidden with another key', mail('shop@lamps.test', 0x46), mail('shop@lamps.test', 0x77)],
 ];
 
@@ -37,6 +40,27 @@ const CHANGED: Array<[name: string, before: string, after: string]> = [
   ['a visible field with a token\'s name', page('<input name="csrf" value="a">'), page('<input name="csrf" value="b">')],
   ['a hidden field with another name', page('<input type="hidden" name="plan" value="a">'), page('<input type="hidden" name="plan" value="b">')],
   ['another hidden address', mail('shop@lamps.test', 0x46), mail('help@lamps.test', 0x77)],
+  ...['nonce=abc123', "nonce='abc123'", 'data-cfemail=4622272f2a'].flatMap((words): Array<[string, string, string]> => {
+    const other = words.replace(/abc123/, 'xyz789').replace(/4622272f2a/, '7716131e1b');
+    return [
+      [`${words} in a description`, page('', `<meta name="description" content="Old guide: ${words} here">`), page('', `<meta name="description" content="Old guide: ${other} here">`)],
+      [`${words} in the text`, page(`<p>Write ${words} here</p>`), page(`<p>Write ${other} here</p>`)],
+      [`${words} in a comment`, page(`<!-- <b> <i ${words}> -->`), page(`<!-- <b> <i ${other}> -->`)],
+      [`${words} in a style`, page(`<style>/* <i ${words}> */</style>`), page(`<style>/* <i ${other}> */</style>`)],
+      [`${words} in a title`, page('').replace('Lamps', `<i ${words}>`), page('').replace('Lamps', `<i ${other}>`)],
+      [`${words} in a text field`, page(`<textarea><i ${words}></textarea>`), page(`<textarea><i ${other}></textarea>`)],
+      [`${words} past a > in a value`, page(`<img alt="a > b <i ${words}> c">`), page(`<img alt="a > b <i ${other}> c">`)],
+      [`${words} in an end tag`, page(`<i>a</i ${words}>`), page(`<i>a</i ${other}>`)],
+      [`${words} after a quote that never closes`, `<p title="a><i ${words}>`, `<p title="a><i ${other}>`],
+      [`${words} in a script that a script in a comment keeps open`, page(`<script><!-- <script></script> <i ${words}> --></script>`), page(`<script><!-- <script></script> <i ${other}> --></script>`)],
+      [`${words} the second time a tag has it`, page(`<i nonce=n data-cfemail=0000 ${words}>`), page(`<i nonce=n data-cfemail=0000 ${other}>`)],
+    ];
+  }),
+  ['a description that names a token', page('', `<meta name="description" content="Old guide: name='csrf_token' is a field">`), page('', `<meta name="description" content="New guide: name='csrf_token' is a field">`)],
+  ['a description with the id of a token', page('', '<meta name="description" id="csrf" content="Old">'), page('', '<meta name="description" id="csrf" content="New">')],
+  ['a token that is a social title too', page('', '<meta name="csrf" property="og:title" content="Old">'), page('', '<meta name="csrf" property="og:title" content="New">')],
+  ['a field that says it is hidden in another attribute', page('<input title=" type=hidden" name="csrf" value="a">'), page('<input title=" type=hidden" name="csrf" value="b">')],
+  ['a hidden address in the text of a link', page('<a title="/cdn-cgi/l/email-protection#4622272f2a">a</a>'), page('<a title="/cdn-cgi/l/email-protection#7713161e1b">a</a>')],
   ['the version of a picture', page('<img src="/a.png?v=1" alt="A">'), page('<img src="/a.png?v=2" alt="A">')],
   ['class names a build generated', styled('sc-aXbYcZ', 'red'), styled('sc-qWeRtY', 'red')],
   ['a time that moved', page('<p>3 minutes ago</p>'), page('<p>4 minutes ago</p>')],

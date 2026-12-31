@@ -105,7 +105,7 @@ function valueProblem(value: SchemaValue, name: string, ranges: readonly string[
     const problem = textProblem(value.text, ranges, vocabulary);
     if (problem) return issue('warning', 'wrong-value', problem, termUrl(name));
     // "Use '.' (Unicode 'FULL STOP') rather than ',' to indicate a decimal point", and the currency has a property of its own
-    return PRICES.has(name) && !isNumber(String(value.text).trim()) && /\d/.test(String(value.text)) ? issue('warning', 'wrong-value', 'Not a plain number (1234.5): the currency goes in priceCurrency', termUrl(name)) : null;
+    return PRICES.has(name) && !isNumber(String(value.text).trim()) && /\d/.test(String(value.text)) ? issue('warning', 'wrong-value', 'Not a plain number (1234.5): a point before the decimals, and no other separator or symbol', termUrl(name)) : null;
   }
   let types: string[] | null;
   if (value.kind === 'item') {

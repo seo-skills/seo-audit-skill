@@ -13,7 +13,7 @@ import { pageHref } from '../../lib/page-links.js';
 import { SECTIONS, checkOfList, type SectionId } from '../../lib/panel-address.js';
 import { readableUrl } from '../../lib/url-display.js';
 import { usePageRead, type PageRead } from '../../lib/usePageRead.js';
-import type { PageContentsDto, PageDetailDto, PageHistoryRow } from '../../../electron/shared/ipc-types.js';
+import type { PageContentsDto, PageDetailDto, PageSchemaDto, PageHistoryRow } from '../../../electron/shared/ipc-types.js';
 import type { PageComparison } from '../../../src/storage/audits-db/crawl-diff-model.js';
 import { UrlEnds, UrlWords } from '../UrlText.js';
 import { count } from '../compare/words.js';
@@ -159,6 +159,7 @@ function PagePanel({ panel, auditId, against, back, sectionFirst, list }: { pane
   const check = panel.address!.check ?? checkOfList(panel.params);
   const checkHere = check && known?.issues.some((issue) => issue.ruleId === check) ? check : null;
   const section = panel.address!.section ?? (known === null && pair ? 'changes' : checkHere && sectionFirst === 'overview' ? 'issues' : sectionFirst);
+  const schema = usePageRead<PageSchemaDto>(known && section === 'structured-data' && contents.data?.structured.total ? page : null, () => getReads().getPageSchema(auditId, url));
   const neighbours = useNeighbours(list, url);
   const step = (to: string, by: number) => panel.open(to, { step: true, ...(neighbours?.position != null && list && { from: Math.floor((neighbours.position + by) / list.perPage) * list.perPage }) });
 
@@ -176,7 +177,7 @@ function PagePanel({ panel, auditId, against, back, sectionFirst, list }: { pane
       >
         {(expanded) => (
           <PanelSection
-            {...{ panel, auditId, url, section, detail, links, contents, comparison, pair, check: checkHere, expanded }}
+            {...{ panel, auditId, url, section, detail, links, contents, schema, comparison, pair, check: checkHere, expanded }}
             source={{ view: source, against: sourceAgainst(auditId, known ?? null, asked, against) }}
           />
         )}
@@ -193,6 +194,7 @@ export function PanelSection({
   detail,
   links,
   contents,
+  schema,
   comparison,
   pair,
   check,
@@ -206,6 +208,7 @@ export function PanelSection({
   detail: PageRead<PageDetailDto>;
   links: PageRead<PageLinks>;
   contents: PageRead<PageContentsDto>;
+  schema: PageRead<PageSchemaDto>;
   comparison: PageRead<PageComparison>;
   pair: AuditPair | null;
   check: string | null;
@@ -250,7 +253,7 @@ export function PanelSection({
     case 'images':
       return <Images read={contents} page={data.page} />;
     case 'structured-data':
-      return <StructuredData read={contents} />;
+      return <StructuredData read={contents} schema={schema} />;
     case 'measurements':
       return <Measurements numbers={data.numbers} state={data.page?.state ?? null} />;
     case 'source':

@@ -12,6 +12,7 @@ import { throwIfAborted } from '../shared/errors.js';
 import { pageRecord, type PageRecord } from '../site/page-record.js';
 import type { AuditRun } from './audit-run.js';
 import type { ResolvedAuditorOptions } from './auditor-options.js';
+import { isUnreadShell } from './coverage-counts.js';
 import { applyCertificate, applyRobots } from './page-context.js';
 import { askForCrawl } from './request-checks.js';
 import { ResultLedger } from './result-ledger.js';
@@ -170,6 +171,7 @@ export class PageScorer {
         onComputed: (ms) => this.run.phases.addPageRules(ms),
       });
       this.run.custom.runPage(context, index);
+      if (isUnreadShell(context)) this.run.shellPages++;
       // The start page is the first result; its cap reads the open document
       if (index === 0) facts.set(page, readPageFacts(context));
       this.run.records.keepResults(this.ledger, index, results, () =>
@@ -223,7 +225,10 @@ export class PageScorer {
           openPage(page.context);
           try {
             const results = await this.runner.runCategories(page.context, left ? { kind: 'site', left } : { kind: 'all' });
-            if (!left) this.run.custom.runPage(page.context, site.position(page));
+            if (!left) {
+              this.run.custom.runPage(page.context, site.position(page));
+              if (isUnreadShell(page.context)) this.run.shellPages++;
+            }
             afterPage?.(page);
             this.run.records.keepResults(this.ledger, site.position(page), results, () => site.describe(page), left ? undefined : page);
             if (!left && !this.awaitsVerdict.has(page.context)) this.run.records.recordHtml(page);

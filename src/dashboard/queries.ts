@@ -584,6 +584,10 @@ function storedCoverageDetail(value: unknown): Partial<AuditCoverage> {
     );
     if (problems.length > 0) detail.sitemapProblems = problems;
   }
+  for (const count of ['sitemapsNotRead', 'sitemapUrlLimit', 'shellPages'] as const) {
+    const value = stored[count];
+    if (typeof value === 'number') detail[count] = value;
+  }
   const finalUrls = stored['finalUrls'];
   if (finalUrls && typeof finalUrls === 'object' && !Array.isArray(finalUrls)) {
     detail.finalUrls = Object.fromEntries(

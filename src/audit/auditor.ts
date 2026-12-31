@@ -28,7 +28,7 @@ import { summarizeResources } from '../site/resources.js';
 import type { PageHtml } from './audit-recorder.js';
 import { newAuditRun, type AuditRun } from './audit-run.js';
 import { resolveAuditorOptions, type AuditorOptions, type ResolvedAuditorOptions, type RunStep } from './auditor-options.js';
-import { robotsCoverage } from './coverage-counts.js';
+import { isUnreadShell, robotsCoverage } from './coverage-counts.js';
 import { crawlCoverage, crawlExtras } from './crawl-result.js';
 import type { PhaseReading } from './crawl-phases.js';
 import { applyCertificate, applyRobots, applySitemapData, htmlOf, readRobots, type SiteFiles } from './page-context.js';
@@ -227,6 +227,7 @@ export class Auditor {
         ...(context.finalUrl !== undefined && { finalUrls: { [stripUserinfo(url)]: stripUserinfo(context.finalUrl) } }),
         ...robotsCoverage(context.robotsTxt),
         ...renderCoverage([context]),
+        ...(isUnreadShell(context) && { shellPages: 1 }),
       }
     );
     result.pageMetrics = run.records.metrics();
@@ -360,7 +361,7 @@ export class Auditor {
     // pages behind it, it moved the score by a point (see score-caps.ts).
     const timestamp = new Date().toISOString();
     const report = crawler.getReport();
-    const coverage = crawlCoverage(crawled, onSite, report, { maxPages, sitemapCap });
+    const coverage = crawlCoverage(crawled, onSite, report, { maxPages, sitemapCap, shellPages: run.shellPages });
     const built = buildAuditResult(
       stripUserinfo(url),
       allCategoryResults,

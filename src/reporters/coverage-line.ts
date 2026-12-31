@@ -10,7 +10,7 @@ import { MAX_SITEMAP_CHECKS } from '../crawler/sitemap-checks.js';
  * what the limit left out, URLs bot protection answered, loops, redirects off the host, files that are no page, URLs robots.txt kept out, other linked forms of a page checked,
  * sitemap URLs crawled and checked, the hosts of a crawl of several, the other
  * hosts of the domain a crawl left out, pages whose browser render did not finish and a
- * robots.txt that could not be read are said even
+ * robots.txt that could not be read, sitemaps over a limit and shells a script fills are said even
  * when every page was measured: each changes what the score covers.
  */
 export function coverageLine(result: StoredAuditResult): string | null {
@@ -44,6 +44,8 @@ export function coverageLine(result: StoredAuditResult): string | null {
   if (coverage.notRendered) parts.push(renderClause(coverage));
   if (coverage.robotsTxtProblem) parts.push(robotsProblemClause(coverage.robotsTxtProblem, Boolean(coverage.attempted)));
   if (coverage.sitemapProblems?.length) parts.push(sitemapProblemsClause(coverage.sitemapProblems));
+  if (coverage.sitemapsNotRead || coverage.sitemapUrlLimit) parts.push(sitemapLimitClause(coverage));
+  if (coverage.shellPages) parts.push(shellClause(coverage));
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
@@ -170,6 +172,23 @@ function sitemapProblemsClause([first, ...rest]: NonNullable<AuditCoverage['site
   const what = first.problem === 'no answer' ? 'did not answer' : `answered ${first.problem}`;
   const more = rest.length > 0 ? `, nor could ${count(rest.length)} more ${rest.length === 1 ? 'sitemap' : 'sitemaps'} be read` : '';
   return `Sitemap: ${first.url} ${what}${more}; pages only listed there were not crawled`;
+}
+
+/** "Sitemap limit: 48,969 sitemaps were not read and URLs past 50,000 were dropped, so pages only listed there may be missing" */
+function sitemapLimitClause({ sitemapsNotRead: notRead, sitemapUrlLimit: limit }: AuditCoverage): string {
+  const left = [
+    ...(notRead ? [`${count(notRead)} ${notRead === 1 ? 'sitemap was' : 'sitemaps were'} not read`] : []),
+    ...(limit ? [`URLs past ${count(limit)} were dropped`] : []),
+  ];
+  return `Sitemap limit: ${left.join(' and ')}, so pages only listed there may be missing`;
+}
+
+/** "11 of 11 pages are a shell that a script fills, so what they hold was not read: run again with --render" */
+function shellClause({ shellPages: shells = 0, measured, redirected = 0, redirectsJudged = 0, errorResponses = 0 }: AuditCoverage): string {
+  const what = (one: boolean) => `${one ? 'is' : 'are'} a shell that a script fills, so what ${one ? 'it holds' : 'they hold'} was not read: run again with --render`;
+  if (measured === undefined) return `The page ${what(true)}`;
+  const pages = Math.max(shells, measured - (redirected - redirectsJudged) - errorResponses);
+  return `${count(shells)} of ${count(pages)} ${pages === 1 ? 'page' : 'pages'} ${what(shells === 1)}`;
 }
 
 /** "robots.txt returned 503: crawled as if absent; robots checks not measured" */

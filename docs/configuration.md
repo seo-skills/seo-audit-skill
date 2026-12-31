@@ -178,6 +178,11 @@ fetch instead of scoring it.
   no reading of the site. The coverage line counts such URLs apart: `Bot protection: 19
   URLs were answered by a protection page, so what the site serves there was not
   measured`. JSON has `coverage.botProtected` and the first 50 in `botProtectedSample`.
+- **What was not read.** Pages whose HTML is a shell that a script fills are counted when
+  the run rendered nothing: `11 of 11 pages are a shell that a script fills, so what they
+  hold was not read: run again with --render` (`coverage.shellPages`). So are sitemaps past
+  this program's limits, 10 files of sitemap indexes and 50,000 URLs a host (`coverage.sitemapsNotRead`,
+  `sitemapUrlLimit`). Neither changes the score or `completionState`.
 - **What was out of scope.** A crawl of one host names the other hosts of its
   domain that its pages link to: `Not crawled (other hosts of this domain):
   support.example.com (962 pages link to it) and 4 more; include them with

@@ -421,6 +421,16 @@ export interface AuditCoverage {
    * `HTTP 503`. The first 10.
    */
   sitemapProblems?: Array<{ url: string; problem: string }>;
+  /** Sitemaps left unread because a crawl reads 10 files of sitemap indexes and 50,000 URLs a host: a limit of this program, no fault of the site */
+  sitemapsNotRead?: number;
+  /** Set when a host's sitemaps list more URLs than the crawl keeps: that limit. The URLs past it were dropped */
+  sitemapUrlLimit?: number;
+  /**
+   * Pages whose HTML is a shell a script fills, scored without a render: what
+   * their body holds was not read. Absent when none, when the pages were
+   * rendered, and in an audit stored before it was counted.
+   */
+  shellPages?: number;
   /**
    * Pages whose browser render did not finish: scored from their HTML, with
    * every check that needs the render not measured. A single page whose

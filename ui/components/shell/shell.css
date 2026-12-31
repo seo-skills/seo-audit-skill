@@ -15,7 +15,7 @@
 .audit-rail-body { display: flex; flex-direction: column; height: 100%; padding: 12px 8px 0; }
 .audit-site { display: block; width: 100%; padding: 6px 10px 10px; border-radius: 4px; text-align: left; cursor: pointer; }
 .audit-site-name { display: block; font-size: 14px; font-weight: 600; line-height: 20px; overflow-wrap: anywhere; }
-.audit-site-time { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 20px; color: var(--color-text-muted); }
+.audit-site-time { display: flex; align-items: center; gap: 6px; font-size: 11px; line-height: 20px; color: var(--color-text-muted); white-space: nowrap; }
 
 .audit-menu { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 24px; }
 .audit-menu-group + .audit-menu-group { margin-top: 8px; padding-top: 8px; position: relative; }

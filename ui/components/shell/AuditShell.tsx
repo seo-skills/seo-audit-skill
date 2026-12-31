@@ -122,7 +122,7 @@ function Rail({ domain, audit, audits, view, place, children }: { domain: string
     setOpen(false);
     button.current?.focus();
   }, []);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another place is what closes it
+  // Another place closes it
   useEffect(() => setOpen(false), [place]);
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     // The list of audits in it closes first

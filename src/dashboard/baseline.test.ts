@@ -109,7 +109,8 @@ describe('the audit compared with', () => {
   });
 
   it('is never passed over for being larger: a site that fell to one page is held against all it had', () => {
-    crawl(40);
+    // One of its own size, which would hide the fall
+    crawl(2);
     const before = crawl(359);
     const fallen = compareStored(getAuditsDatabase(), crawl(1))!;
     expect(fallen.previous.auditId).toBe(before);

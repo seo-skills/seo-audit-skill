@@ -77,6 +77,7 @@ export type {
 export type { ProjectSettingsDto } from '../../src/dashboard/project-settings.js';
 export type { CsvDelimiterName } from '../../src/shared/csv.js';
 
+export type { MenuCounts } from '../../src/dashboard/menu-counts.js';
 export type { AuditDuplicatesDto, AuditFoldersDto, HistoryAudit, RuleHistoryDto } from '../../src/dashboard/site-views.js';
 export type {
   DuplicateGroup,
@@ -237,6 +238,7 @@ export const IPC_CHANNELS = {
   DB_BROKEN_LINKS: 'db:broken-links',
   /** Every link of an audit, by link, linked URL or text */
   DB_ALL_LINKS: 'db:all-links',
+  DB_MENU_COUNTS: 'db:menu-counts',
   /** One of those lists as CSV, through a save dialog */
   DB_EXPORT_ALL_LINKS: 'db:export-all-links',
   DB_EXPORT_FOLDERS: 'db:export-folders',

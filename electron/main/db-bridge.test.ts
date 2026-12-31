@@ -27,6 +27,7 @@ import { registerDbHandlers } from './db-bridge.js';
 import { registerPageHandlers } from './pages-bridge.js';
 import { listAllLinks, listAuditLinks, listBrokenLinks } from '@core/dashboard/links.js';
 import { registerSiteViewHandlers } from './site-views-bridge.js';
+import { getMenuCounts } from '@core/dashboard/menu-counts.js';
 import { getSiteReports, siteReportsCsv } from '@core/dashboard/site-reports.js';
 import { duplicatesCsv, foldersCsv, getRuleHistory, getSiteRuleHistory, ruleHistoryCsv, listAuditFolders, listDuplicateGroups } from '@core/dashboard/site-views.js';
 
@@ -105,6 +106,13 @@ describe('links over IPC', () => {
 });
 
 describe('folders, histories and duplicates over IPC', () => {
+  it('counts the lists of the menu', () => {
+    const counts = invoke(IPC_CHANNELS.DB_MENU_COUNTS, ids[0]);
+    expect(counts).toEqual(getMenuCounts(AuditsDatabase.getInstance(), ids[0]!));
+    expect(counts).toMatchObject({ files: null, fixes: 1 });
+    expect(invoke(IPC_CHANNELS.DB_MENU_COUNTS, '2020-01-01-aaaaaa')).toBeNull();
+  });
+
   it('answer with what the shared queries return', () => {
     const db = AuditsDatabase.getInstance();
     const last = ids[1]!;

@@ -109,7 +109,7 @@ JSON and `crawlBlockers` in `get_findings`, and absent when none of these holds:
 | Id | Condition |
 |----|-----------|
 | `noindex`, `robots-disallowed` | The first two caps above: the page audited, or a crawl's start page |
-| `robots-txt-error` | robots.txt answers 5xx or 429. A 404 is no blocker: without the file everything may be crawled |
+| `robots-txt-error` | robots.txt answers 5xx. A 404 is no blocker: without the file everything may be crawled. A 429 can be meant for this audit alone, so it is under not measured |
 | `sitemap-not-found` | robots.txt or a sitemap index names a sitemap that is not served, or a web page answers in its place; the others may be fine, and the message names the one. Having no sitemap at all is no blocker |
 | `sitemap-unreadable` | A sitemap is there and cannot be read, or breaks off; the message names it. An empty one is no blocker |
 

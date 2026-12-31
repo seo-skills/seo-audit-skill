@@ -12,7 +12,7 @@
  * |------------------------|---------|
  * | `noindex`              | The cap of that name: the page audited, or a crawl's start page, is noindex for Google (https://developers.google.com/search/docs/crawling-indexing/block-indexing) |
  * | `robots-disallowed`    | The cap of that name: robots.txt keeps Googlebot from that page |
- * | `robots-txt-error`     | robots.txt answers 5xx or 429. Google then holds back from the whole site. A 404 is not one: no robots.txt allows everything (https://developers.google.com/search/docs/crawling-indexing/robots/robots_txt) |
+ * | `robots-txt-error`     | robots.txt answers 5xx. Google then holds back from the whole site. A 404 is not one: no robots.txt allows everything (https://developers.google.com/search/docs/crawling-indexing/robots/robots_txt). Nor is a 429: it can be meant for this audit alone, and is not measured. Audits of 9.0.0 and before stored it as a fail, and there it still is one |
  * | `sitemap-not-found`    | robots.txt, or a sitemap index, names a sitemap that is not there, or a web page answers in its place: one of several too. A site without any sitemap is not one: a sitemap is optional (https://developers.google.com/search/docs/crawling-indexing/sitemaps/overview) |
  * | `sitemap-unreadable`   | A sitemap is there and cannot be read: no sitemap, a damaged file, or XML that breaks off. One that is whole and empty can be read, and is not one |
  *
@@ -25,7 +25,7 @@
  */
 import { hasScore, type CrawlBlocker, type RuleResult, type StoredAuditResult } from '../types.js';
 import { isIgnoredByConfig } from '../rules/overrides.js';
-import { brokenSitemapsMessage, CUT_OFF, DAMAGED_GZIP, missingSitemapsMessage, NO_SITEMAP, WEB_PAGE, type BrokenSitemap, type MissingSitemap } from '../shared/sitemap-faults.js';
+import { brokenSitemapsMessage, CUT_OFF, DAMAGED_GZIP, missingSitemapsMessage, NESTED_INDEX, NO_SITEMAP, WEB_PAGE, type BrokenSitemap, type MissingSitemap } from '../shared/sitemap-faults.js';
 
 /** What the list is, in the words every report uses */
 export const BLOCKERS_NOTE = 'What search engines cannot crawl, index or read, whatever its points.';
@@ -42,6 +42,8 @@ interface RuleCondition {
   says: (result: RuleResult, audit: StoredAuditResult) => string | null;
   effect: string;
   fix: string;
+  /** Another fix, where that one does not suit what the result says */
+  fixOf?: (result: RuleResult) => string | null;
 }
 
 /** What the run read of the Sitemap: lines in robots.txt; undefined when that check did not run */
@@ -125,6 +127,7 @@ const RULES: readonly RuleCondition[] = [
     },
     effect: 'Search engines can miss the pages it lists',
     fix: 'Generate the sitemap again and check that it opens as valid XML',
+    fixOf: (result) => (brokenIn(result).every(({ problem }) => problem === NESTED_INDEX) ? 'List its sitemaps in the outer index, or name this one in robots.txt' : null),
   },
 ];
 
@@ -148,11 +151,11 @@ export function crawlBlockers(result: StoredAuditResult): CrawlBlocker[] {
     const about = Object.hasOwn(CAPS, id) ? CAPS[id] : undefined;
     return about ? [{ id, message: reason, ...about }] : [];
   });
-  const byRule = RULES.flatMap(({ id, ruleId, says, effect, fix }) => {
+  const byRule = RULES.flatMap(({ id, ruleId, says, effect, fix, fixOf }) => {
     for (const { results } of result.categoryResults) {
       for (const one of results) {
         const message = one.ruleId === ruleId && !isIgnoredByConfig(one) ? says(one, result) : null;
-        if (message !== null) return [{ id, ruleId, message, effect, fix }];
+        if (message !== null) return [{ id, ruleId, message, effect, fix: fixOf?.(one) ?? fix }];
       }
     }
     return [];

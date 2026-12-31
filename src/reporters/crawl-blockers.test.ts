@@ -15,6 +15,7 @@ import { indexabilityCaps } from '../scoring/score-caps.js';
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import { tempDatabase } from '../storage/audits-db/test-fixtures.js';
 import { saveAuditToDatabase } from '../storage/save-audit.js';
+import { NESTED_INDEX, type BrokenSitemap } from '../shared/sitemap-faults.js';
 import type { AuditResult, RuleResult } from '../types.js';
 import { crawlBlockers } from './crawl-blockers.js';
 import { fixFirst, withFixFirst } from './fix-first.js';
@@ -47,7 +48,8 @@ const ids = (result: AuditResult) => crawlBlockers(result).map(({ id }) => id);
 describe('the conditions', () => {
   it.each<[string, RuleResult, string[]]>([
     ['robots.txt answers 500', robots(500), ['robots-txt-error']],
-    ['robots.txt answers 429', robots(429), ['robots-txt-error']],
+    // Stored by 9.0.0 and before: the rule has said since that a 429 is not measured
+    ['robots.txt answered 429 in an older audit', robots(429), ['robots-txt-error']],
     // A search engine without robots.txt may crawl everything
     ['no robots.txt', robots(404), []],
     ['robots.txt refused', robots(403), []],
@@ -80,6 +82,17 @@ describe('the conditions', () => {
     expect(said(warn('technical-sitemap-valid', 'x', { url: MAP, urlCount: 9, issues: ['Missing closing </urlset> tag'], broken: [{ url: B, problem: 'y' }] }))).toMatch(/^2 sitemaps cannot be read: .*sitemap\.xml \(.*b\.xml \(y\)$/);
     const five = [1, 2, 3, 4, 5].map((n) => ({ url: `${URL}${n}.xml`, statusCode: 404 }));
     expect(said(warn('technical-sitemap-exists', 'x', { missing: five }))).toMatch(/names 5 sitemaps that are not served: .*3\.xml \(HTTP 404\) and 2 more$/);
+  });
+
+  it('give the fix for an index inside another, alone and beside a broken file', () => {
+    const fixOf = (...broken: BrokenSitemap[]) => crawlBlockers(crawl(warn('technical-sitemap-valid', 'x', { url: MAP, urlCount: 9, broken })))[0]?.fix;
+    const nested = { url: `${URL}b.xml`, problem: NESTED_INDEX };
+    expect(fixOf(nested)).toMatch(/^List its sitemaps in the outer index/);
+    expect(fixOf(nested, { url: `${URL}c.xml`, problem: 'y' })).toMatch(/^Generate the sitemap again/);
+  });
+
+  it('is empty for a sitemap that was refused to this audit', () => {
+    expect(ids(crawl(notMeasured('technical-sitemap-exists', 'x', { refused: [{ url: MAP, statusCode: 403 }] }, 'could-not-verify')))).toEqual([]);
   });
 
   it('read an audit of an older version by the places it looked at', () => {

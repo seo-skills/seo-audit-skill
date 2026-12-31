@@ -1,5 +1,6 @@
 import { gunzipSync } from 'node:zlib';
 import { getUserAgent } from './user-agent.js';
+import { robotsUrl } from './robots.js';
 import { rethrowIfAborted, throwIfAborted, waitUnlessAborted } from '../shared/errors.js';
 import { isHtmlDocument } from '../shared/html-document.js';
 import { isCutOff } from '../shared/sitemap-faults.js';
@@ -221,19 +222,19 @@ function mediaOf(xml: string): (typeof MEDIA)[number] | undefined {
 }
 
 /**
- * Every sitemap URL declared in robots.txt.
+ * Every sitemap URL declared in robots.txt, in its order, each once. A path
+ * alone is read against robots.txt's own address.
  *
  * The previous implementation used a non-global match and kept only the first,
  * silently truncating sites that split their sitemaps by section.
  */
-export function parseSitemapDeclarations(robotsTxtContent: string): string[] {
-  const declarations: string[] = [];
-  const regex = /^\s*Sitemap:\s*(\S+)\s*$/gim;
-  let match: RegExpExecArray | null;
-  while ((match = regex.exec(robotsTxtContent)) !== null) {
-    declarations.push(match[1].trim());
+export function parseSitemapDeclarations(robotsTxtContent: string, robotsTxtUrl: string): string[] {
+  const urls = new Set<string>();
+  for (const [, named] of robotsTxtContent.matchAll(/^[^\S\n]*sitemap:[^\S\n]*([^\s#]\S*)/gim)) {
+    if (URL.canParse(named)) urls.add(named);
+    else if (URL.canParse(named, robotsTxtUrl)) urls.add(new URL(named, robotsTxtUrl).href);
   }
-  return declarations;
+  return [...urls];
 }
 
 /**
@@ -269,7 +270,7 @@ export async function fetchSitemap(
     return empty;
   }
 
-  const declared = robotsTxtContent ? parseSitemapDeclarations(robotsTxtContent) : [];
+  const declared = robotsTxtContent ? parseSitemapDeclarations(robotsTxtContent, robotsUrl(origin)) : [];
   const startingPoints = declared.length > 0 ? declared : [`${origin}/sitemap.xml`];
 
   const entries: SitemapEntry[] = [];
@@ -300,6 +301,10 @@ export async function fetchSitemap(
     // says nothing about what the real sitemap would have listed
     const text = /<urlset[\s>]/i.test(xml) ? null : parseTextSitemap(xml);
     if (!text && !/<urlset[\s>]/i.test(xml)) {
+      if (isSitemapIndex(xml)) {
+        gaps.push({ kind: 'invalid', url: documentUrl, nested: true });
+        return;
+      }
       gaps.push(isHtmlDocument(xml) ? { kind: 'invalid', url: documentUrl, html: true } : { kind: /<(?:rss|feed|rdf:RDF)[\s>]/i.test(xml) ? 'feed' : 'invalid', url: documentUrl });
       return;
     }

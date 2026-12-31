@@ -8,7 +8,7 @@ import { noAnswer } from '../no-answer.js';
 import { urlServiceFor } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
 import { counted } from '../count.js';
-import { brokenSitemapsMessage, CUT_OFF, DAMAGED_GZIP, isCutOff, NO_SITEMAP, WEB_PAGE, type BrokenSitemap } from '../../shared/sitemap-faults.js';
+import { brokenSitemapsMessage, CUT_OFF, DAMAGED_GZIP, isCutOff, NESTED_INDEX, NO_SITEMAP, WEB_PAGE, type BrokenSitemap } from '../../shared/sitemap-faults.js';
 
 /** How much of a stray `&` a finding quotes */
 const QUOTED = 60;
@@ -143,7 +143,7 @@ function brokenOthers(context: AuditContext, judged: unknown): BrokenSitemap[] {
   for (const gap of context.sitemapGaps ?? []) {
     if (gap.kind === 'fetch-failed' && gap.damaged) broken.push({ url: gap.url, problem: DAMAGED_GZIP });
     // Where no sitemap was read, a web page is technical-sitemap-exists's to report
-    if (gap.kind === 'invalid' && (!gap.html || context.sitemapContent !== undefined)) broken.push({ url: gap.url, problem: gap.html ? WEB_PAGE : NO_SITEMAP });
+    if (gap.kind === 'invalid' && (!gap.html || context.sitemapContent !== undefined)) broken.push({ url: gap.url, problem: gap.html ? WEB_PAGE : gap.nested ? NESTED_INDEX : NO_SITEMAP });
   }
   return broken.filter(({ url }) => url !== judged);
 }

@@ -3,7 +3,7 @@ import { applySitemapData } from '../../audit/page-context.js';
 import { fetchSitemap } from '../../crawler/sitemap.js';
 import type { AuditContext, UrlInfo } from '../../types.js';
 import { namedBy } from '../../audit/site-findings.js';
-import { CUT_OFF, DAMAGED_GZIP } from '../../shared/sitemap-faults.js';
+import { CUT_OFF, DAMAGED_GZIP, NESTED_INDEX } from '../../shared/sitemap-faults.js';
 import { UrlService } from '../../net/url-service.js';
 import { createTestContext } from '../../testing/test-context.js';
 import { noindexInSitemapRule } from '../crawl/noindex-in-sitemap.js';
@@ -159,6 +159,33 @@ describe('one of several', () => {
     expect((await run({ [NAMED]: index }, [NAMED])).exists).toMatchObject({ status: 'warn', message: `A sitemap index names a sitemap that is not served: ${CHILD} (HTTP 404)` });
     expect((await run({ [NAMED]: index, [CHILD]: XML.slice(0, -20) }, [NAMED])).valid).toMatchObject({ status: 'warn', details: { broken: [{ url: CHILD }] } });
     expect((await run({ [NAMED]: index, [CHILD]: XML }, [NAMED])).exists.status).toBe('pass');
+  });
+
+  it('is an index that an index lists: that is said, and not that it is no index', async () => {
+    const list = (url: string) => `<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>${url}</loc></sitemap></sitemapindex>`;
+    const files = { [NAMED]: list(OTHER), [OTHER]: list(CHILD), [CHILD]: XML };
+    const { valid } = await run(files, [NAMED]);
+    expect(valid).toMatchObject({ status: 'warn', details: { broken: [{ url: OTHER, problem: NESTED_INDEX }] } });
+    expect(valid.message).not.toContain('neither XML');
+    // Named by robots.txt as well, it is read as any other
+    expect((await run(files, [NAMED, OTHER])).valid.status).toBe('pass');
+  });
+
+  it('that robots.txt names by its path is read as well', async () => {
+    const { valid } = await run({ [NAMED]: XML, [OTHER]: XML.slice(0, -20) }, [NAMED, '/other.xml']);
+    expect(valid).toMatchObject({ status: 'warn', details: { broken: [{ url: OTHER, problem: CUT_OFF }] } });
+  });
+
+  it('that is refused to this audit is not measured: neither missing nor broken', async () => {
+    const list = (...urls: string[]) => `<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((url) => `<sitemap><loc>${url}</loc></sitemap>`).join('')}</sitemapindex>`;
+    const { valid, exists } = await run({ [NAMED]: list(CHILD), [CHILD]: 403 }, [NAMED]);
+    expect(valid.status).toBe('pass');
+    expect(exists).toMatchObject({ status: 'not-measured', reason: 'could-not-verify', message: `Not checked: a sitemap that a sitemap index names could not be read: ${CHILD} (HTTP 403)` });
+    // Beside one that is certainly missing it is still named, apart
+    const both = (await run({ [NAMED]: list(CHILD, OTHER), [CHILD]: 403 }, [NAMED])).exists;
+    expect(both).toMatchObject({ status: 'warn', details: { missing: [{ url: OTHER }], refused: [{ url: CHILD }] } });
+    expect(both.message).toContain(`could not be read: ${CHILD} (HTTP 403)`);
+    for (const passing of [429, 503]) expect((await run({ [NAMED]: list(CHILD), [CHILD]: passing }, [NAMED])).exists.status).toBe('pass');
   });
 
   it('is empty and whole: that is said as such', async () => {

@@ -16,5 +16,5 @@
 }
 
 /* Links and folds inside a sentence, with room to press them */
-.schema-said a, .panel-again { display: inline-block; min-height: 24px; line-height: 24px; }
+.schema-said a, .schema-tree + p a, .panel-again { display: inline-block; min-height: 24px; line-height: 24px; }
 .schema-tree summary { min-height: 24px; line-height: 24px; }

@@ -178,7 +178,7 @@ describe('the checks of links and images', () => {
       vi.useRealTimers();
     }
     expect(written.map((line) => line.replace(/\x1b\[\d+m/g, '').trim())).toEqual([
-      "the site's links and images take about 2 h 40 min at this pace; --max-duration <s> limits a run",
+      "the site's links and images take about 2 h 40 min at this pace; --max-duration <s> gives them at most as long as the pages",
       'checking own links 12 of 500, images 3 of 9, about 2 min left',
       'checking own links 12 of 500, images 3 of 9',
     ]);

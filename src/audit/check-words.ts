@@ -32,7 +32,7 @@ export function aboutTime(ms: number): string {
 
 /** What the links and images left will take, and what ends them sooner */
 export const timeWords = ({ ms, limited }: PacedTime): string =>
-  `the site's links and images take ${aboutTime(ms)} at this pace${limited ? ', up to the time limit' : '; --max-duration <s> limits a run'}`;
+  `the site's links and images take ${aboutTime(ms)} at this pace${limited ? ', up to the time limit' : '; --max-duration <s> gives them at most as long as the pages'}`;
 
 export function givenUpWords({ host, reason, status }: LinkCheckProgress['givenUp'][number]): string {
   return `${host} ${reason === 'refused' ? `kept refusing requests (HTTP ${status})` : 'did not answer'}: its other links and images are not verified`;

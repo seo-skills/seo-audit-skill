@@ -223,7 +223,7 @@ export function inMainContent($: CheerioAPI, el: AnyNode): boolean {
 }
 
 /** Elements a browser puts on a line or in a cell of their own */
-const BLOCK = new Set(
+export const BLOCK = new Set(
   ('address article aside blockquote br button dd details dialog div dl dt fieldset figcaption figure footer form ' +
     'h1 h2 h3 h4 h5 h6 header hr li main nav ol option p pre section summary table tbody td tfoot th thead tr ul').split(' ')
 );

@@ -161,5 +161,14 @@ describe('a phrase about a case', () => {
     expect(await status(notes('The page you requested could not be found.'))).toBe('fail');
     expect(await status(notes('If you typed the address, the page could not be found.'))).toBe('fail');
     expect(await status(notes('Tell us when a file does not exist. This file does not exist.'))).toBe('fail');
+    expect(await status(notes('Not sure whether you typed it right \u2013 this page does not exist.'))).toBe('fail');
+  });
+
+  it('ends with its paragraph, list item or line, full stop or not', async () => {
+    const shop = (body: string) => status(`<html><head><title>Shop</title></head><body>${body}</body></html>`);
+    expect(await shop('<ul><li><a>When to see a doctor</a></li><li><a>Shoes</a></li></ul><p>The page you requested could not be found</p>')).toBe('fail');
+    expect(await shop('<h1>Oops</h1><p>Check if you typed it right</p><p>This page does not exist</p>')).toBe('fail');
+    expect(await shop('<p>Check if you typed it right<br>This page does not exist</p>')).toBe('fail');
+    expect(await shop('<ul><li>Fixed a crash when the <code>cache</code> dir does not exist</li></ul>')).toBe('pass');
   });
 });

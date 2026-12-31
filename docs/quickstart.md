@@ -217,7 +217,8 @@ seomator audit https://example.com --cwv
 seomator compare example.com
 ```
 
-`compare` matches the newest audit of example.com against the one before it:
+`compare` matches the newest audit of example.com against the one of the same kind before it,
+a crawl against a crawl and one page against one page:
 
 ```
 Comparing example.com

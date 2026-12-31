@@ -88,7 +88,7 @@ export function AuditDetailPage() {
   const running = status === 'running';
   usePolling(detail.reload, RUNNING_REFRESH_MS, running);
 
-  // Null for the first audit of a site: it has nothing to compare with, which
+  // Null for a site's first audit of its kind: it has nothing to compare with, which
   // is not an error. One that is still running is not compared: its few pages
   // read as a site that got worse.
   const comparison = useAsync(
@@ -375,7 +375,7 @@ export function AuditDetailPage() {
     <div className="max-w-[var(--content-max-width)] mx-auto px-4 md:px-6">
       <AuditBar auditId={audit.auditId} domain={audit.domain} current="report" crawl={crawl}>
         {comparison.data === null && !comparison.loading && !comparison.error ? (
-          <span className="px-3 text-[13px] text-[var(--color-text-muted)]">First audit of this site</span>
+          <span className="px-3 text-[13px] text-[var(--color-text-muted)]">{crawl ? 'First crawl of this site' : 'First one-page audit of this site'}</span>
         ) : (
           <Link to={`/compare/${audit.auditId}`} className="btn btn-ghost">
             Compare with previous

@@ -182,6 +182,10 @@ function unsavedMeta(session: AuditSession, runId: string): AuditMetaDto {
     status: 'completed',
     source: 'dashboard',
     engineVersion: getVersion(),
+    // Not stored, so nothing came before it
+    crawl: state.args?.crawl ?? (outcome?.result.crawledPages ?? 0) > 1,
+    change: null,
+    scoringModelChanged: null,
     totalRules: 0,
     run: state.args
       ? {

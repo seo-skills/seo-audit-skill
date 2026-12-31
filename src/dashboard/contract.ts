@@ -53,6 +53,16 @@ export interface AuditSummaryDto {
   source: AuditSource | null;
   /** null for audits stored before 3.4.0 */
   engineVersion: string | null;
+  /** A crawl, or an audit of one page */
+  crawl: boolean;
+  /**
+   * Score points since the last completed audit of the same kind, the one
+   * Compare picks; null without one, for an audit that is not completed, and
+   * when either audited no page
+   */
+  change: number | null;
+  /** True when `change` crosses a change of scoring model, so it is not the site's alone; null with no `change` */
+  scoringModelChanged: boolean | null;
 }
 
 /** Everything about the stored audit row itself, without its results */
@@ -141,7 +151,7 @@ export interface DomainSummary {
   domain: string;
   auditCount: number;
   latest: AuditSummaryDto;
-  /** Score movement since the previous audit; null when there is no previous one */
+  /** `latest.change`: since the last audit of the same kind; null when there is none */
   scoreDelta: number | null;
   /**
    * The scoring model behind each side of `scoreDelta` (null for an audit that
@@ -156,11 +166,13 @@ export interface DomainSummary {
   improvedRules: number | null;
   /** Up to the last ten scores, oldest first */
   sparkline: number[];
+  /** Up to the last seven audits of the latest one's kind, oldest first */
+  trend: ScoreTrendPointDto[];
 }
 
 /** Something to know before believing a difference between two audits */
 export interface ComparisonNotice {
-  code: 'same-audit' | 'different-site' | 'partial' | 'reversed' | 'page-limit' | 'not-all-fetched' | 'no-page-data';
+  code: 'same-audit' | 'different-site' | 'different-kind' | 'partial' | 'reversed' | 'page-limit' | 'not-all-fetched' | 'no-page-data';
   /** The two are then not like-for-like, whatever their settings */
   material: boolean;
   message: string;
@@ -211,7 +223,7 @@ export function scoreOf(audit: { overallScore: number; pagesAudited: number }): 
 }
 
 /** Serialize a storage summary for transport */
-export function toAuditSummaryDto(summary: AuditSummary): AuditSummaryDto {
+export function toAuditSummaryDto(summary: AuditSummary, standing: Pick<AuditSummaryDto, 'crawl' | 'change' | 'scoringModelChanged'>): AuditSummaryDto {
   return {
     id: summary.id,
     auditId: summary.auditId,
@@ -228,5 +240,8 @@ export function toAuditSummaryDto(summary: AuditSummary): AuditSummaryDto {
     status: summary.status,
     source: summary.source,
     engineVersion: summary.engineVersion,
+    crawl: standing.crawl,
+    change: standing.change,
+    scoringModelChanged: standing.scoringModelChanged,
   };
 }

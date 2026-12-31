@@ -85,7 +85,7 @@ export function getPagesOverview(db: AuditsDatabase, auditId: string): PagesOver
   const stored = hasPageRows(raw, audit.id);
   const views = PAGE_VIEWS.map(({ id }) => ({ id, count: stored ? countPages(raw, audit.id, { view: id }) : 0 }));
   return {
-    audit: summaryOf(audit),
+    audit: summaryOf(db, audit),
     stored,
     notice: pagesNotice(db, audit, stored),
     total: views[0]!.count,
@@ -253,7 +253,7 @@ export function getPageDetail(db: AuditsDatabase, auditId: string, asked: string
   const scores = raw.prepare('SELECT MAX(score) FROM audit_link_scores WHERE audit_id = ? AND url = ?').pluck();
 
   return {
-    audit: summaryOf(audit),
+    audit: summaryOf(db, audit),
     url,
     page,
     notice: page

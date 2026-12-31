@@ -11,6 +11,9 @@ import { getCategories } from './results.js';
 import { hasRuleCounts } from './page-store.js';
 import { parseSqliteUtc } from '../sqlite-time.js';
 import { scoringVersionOfStoredRun } from './scoring-model.js';
+import type { ScoreTrendPoint } from './audit-kinds.js';
+
+export type { ScoreTrendPoint };
 
 /**
  * Hydrate a comparison record
@@ -235,25 +238,6 @@ export function getComparisonsByDomain(
     .all(domain, limit) as DbAuditComparison[];
 
   return rows.map(hydrateComparison);
-}
-
-/**
- * One point of a domain's score history.
- */
-export interface ScoreTrendPoint {
-  auditId: string;
-  score: number;
-  date: Date;
-  /** null for audits stored before 3.4.0 */
-  engineVersion: string | null;
-  /**
-   * The scoring model that produced `score`; null when the audit does not
-   * record one (stored before 7.0.0; before 5.0.0 for `analyze`). See
-   * `scoring-model.ts`.
-   */
-  scoringVersion: number | null;
-  /** How many pages the score is of */
-  pagesAudited: number;
 }
 
 /**

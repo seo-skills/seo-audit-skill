@@ -165,7 +165,7 @@ export class AuditsDatabase {
   }
 
   /**
-   * Get the previous audit for comparison
+   * Get the previous completed audit of the same kind, for comparison
    */
   getPreviousAudit(domain: string, beforeAuditId: string): HydratedAudit | null {
     return audits.getPreviousAudit(this.db, domain, beforeAuditId);

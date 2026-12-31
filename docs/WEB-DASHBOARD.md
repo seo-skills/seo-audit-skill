@@ -328,9 +328,10 @@ check counts more pages than its groups have: URLs that only redirect.
 1. Audit the same site at least twice. Audits from the dashboard and from the
    CLI go into the same history.
 2. In **History**, open the newer audit.
-3. Click **Compare with previous** (a site's first audit has nothing to compare
-   with and says so). It compares the audit with the most recent
-   earlier audit of the same domain. To compare any other two, pick them in the
+3. Click **Compare with previous**. It compares the audit with the last completed
+   audit of the same kind before it: a crawl with a crawl, one page with one page.
+   With none, the page says "Nothing to compare yet" and offers the site's other
+   audits. To compare any other two, pick them in the
    **Before** and **After** menus.
 4. Read the result, from the top: the score before and after, and how many pages
    changed in which way.
@@ -781,9 +782,9 @@ Route details:
   with `Content-Type` `text/html`, `text/markdown`, `application/json` or
   `text/plain`. `json` is the audit detail, the same object
   `GET /api/audits/:id` returns.
-- `GET /api/audits/:id/compare`: without `against`, the baseline is the most
-  recent completed audit of the same domain that started earlier. `404
-  not-found` when there is none.
+- `GET /api/audits/:id/compare`: without `against`, the baseline is the last
+  completed audit of the same domain and kind that started earlier: a crawl for a
+  crawl, one page for one page. `200` with `null` when there is none.
 - `GET /api/audits/:id/pages` and `pages.csv`: a filter, view, column or order
   that does not exist is `400 invalid-option`, with the closest names in `hint`.
 - `GET /api/audits/:id/links`: `404 not-found` for a URL the audit neither
@@ -946,9 +947,13 @@ Failures: `400 invalid-option` with `details: { option, allowed, received }`;
 
 `id`, `auditId`, `domain`, `projectName`, `startUrl`, `overallScore`,
 `pagesAudited`, `passedCount`, `warningCount`, `failedCount`, `startedAt`,
-`completedAt`, `status`, `source` and `engineVersion`. `source` is `cli`,
+`completedAt`, `status`, `source`, `engineVersion`, `crawl` (a crawl, or one
+page), `change` and `scoringModelChanged`. `source` is `cli`,
 `dashboard`, `desktop`, `mcp` or `api`. `source` and `engineVersion` are null for
-audits stored before 3.4.0.
+audits stored before 3.4.0. `change` is the score movement since the last completed
+audit of the same kind, the audit Compare picks. It is null without one, for an
+audit that is not completed, and when either audited no page. `scoringModelChanged`
+says whether `change` crosses a change of scoring model; it is null with no `change`.
 
 ### Audit detail
 
@@ -981,9 +986,10 @@ uncapped score and the reason. Audits stored before 8.0 have no `scoreCap`.
 `scoringVersions: { previous, current }` (the scoring model behind each side of
 `scoreDelta`, null for an audit that does not record one), `scoringModelChanged`
 (true when `scoreDelta` crosses a change of scoring model), `regressedRules`,
-`improvedRules` and `sparkline` (up to the last 10 scores, oldest first). The
-three deltas and `scoringVersions` are null for a domain with one audit. Only
-completed audits count.
+`improvedRules`, `sparkline` (up to the last 10 scores, oldest first) and `trend`
+(up to the last 7 audits of the latest one's kind, as `/trend` lists them). The
+three deltas are against the last audit of the same kind; they and
+`scoringVersions` are null without one. Only completed audits count.
 
 ### Comparison
 
@@ -999,7 +1005,8 @@ and where they apply `pages` (the rule's entry in `issues` below), `fixed`
 (false on an improved rule whose pages were not seen or not measured) and
 `whyNotMeasured`. `comparable` is false when a difference can move the score on
 its own or an audit is partial, `runDifferences` lists the settings that differ,
-and `notices` is `[{ code, material, message }]`.
+and `notices` is `[{ code, material, message }]`. `different-kind` says that a
+pair asked for by id is a crawl and one page; it leaves `comparable` as it is.
 
 ### Changes
 

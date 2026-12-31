@@ -396,7 +396,7 @@ seomator config --list     # Show all config values
 seomator explain <rule-id> # What a rule checks, its weight, the fix and override lines
 seomator report --list     # List stored audits with their IDs
 seomator report <auditId>  # One stored audit: score and counts per category
-seomator compare <domain>  # Diff the two most recent saved audits
+seomator compare <domain>  # Diff the latest audit and the last of its kind before it
 seomator pages <domain>    # Pages of the latest audit, filtered; --format csv exports them
 seomator links <url>       # Links to a page, or on it with --out: anchor, rel, status
 seomator links <domain> --broken  # Broken URLs and the pages that link to them

@@ -37,7 +37,7 @@ const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' 
 /** What each place says of the two audits */
 const places: Record<string, () => string> = {
   'Compare header': () => {
-    const [previous, current] = [first, second].map((id) => summaryOf(db.getAudit(id)!));
+    const [previous, current] = [first, second].map((id) => summaryOf(db, db.getAudit(id)!));
     return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(AuditPickers, { current: current!, previous: previous! })));
   },
   'page Changes': () => words(drawSection(db, second, SITE, 'changes')),

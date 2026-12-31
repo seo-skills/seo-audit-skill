@@ -9,6 +9,30 @@ import type { AuditSummaryDto } from '../../../electron/shared/ipc-types.js';
 import { nothingAudited } from '../NothingAudited.js';
 import { count } from './words.js';
 
+const itemOf = (audit: AuditSummaryDto, all: AuditSummaryDto[] | null) => ({
+  id: audit.auditId,
+  label: formatDate(audit.startedAt, all?.map((one) => one.startedAt)),
+  hint: `${nothingAudited(audit) ? '' : `${audit.overallScore} · `}${count(audit.pagesAudited)} ${audit.pagesAudited === 1 ? 'page' : 'pages'}${audit.status === 'interrupted' ? ' · interrupted' : ''}`,
+});
+
+/** The site's other audits, for one with none of its kind before it; nothing when it is the only one */
+export function PickEarlier({ auditId }: { auditId: string }) {
+  const navigate = useNavigate();
+  const audits = useAsync(async () => {
+    const own = (await getReads().getAuditDetail(auditId))?.audit.domain;
+    return own === undefined ? [] : (await getReads().listAudits({ domain: own, limit: 200 })).filter((audit) => audit.auditId !== auditId);
+  }, [auditId]);
+  if (!audits.data?.length) return null;
+  return (
+    <Menu
+      label="Compare with another audit"
+      align="left"
+      button={<span>Compare with another audit</span>}
+      items={audits.data.map((audit) => ({ ...itemOf(audit, audits.data), onSelect: () => navigate(`/compare/${auditId}/${audit.auditId}`, { replace: true }) }))}
+    />
+  );
+}
+
 export function AuditPickers({ current, previous }: { current: AuditSummaryDto; previous: AuditSummaryDto }) {
   const navigate = useNavigate();
   const audits = useAsync(() => getReads().listAudits({ domain: current.domain, status: 'all', limit: 200 }), [current.domain]);
@@ -29,9 +53,7 @@ export function AuditPickers({ current, previous }: { current: AuditSummaryDto; 
         </>
       }
       items={(audits.data ?? [chosen]).filter((audit) => audit.status !== 'running').map((audit) => ({
-        id: audit.auditId,
-        label: formatDate(audit.startedAt, audits.data?.map((one) => one.startedAt)),
-        hint: `${nothingAudited(audit) ? '' : `${audit.overallScore} · `}${count(audit.pagesAudited)} ${audit.pagesAudited === 1 ? 'page' : 'pages'}${audit.status === 'interrupted' ? ' · interrupted' : ''}`,
+        ...itemOf(audit, audits.data),
         checked: audit.auditId === chosen.auditId,
         disabled: audit.auditId === other.auditId,
         onSelect: () => pick(audit.auditId),

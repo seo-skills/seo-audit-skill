@@ -1,10 +1,11 @@
 /** A help center's page speaks for the company: nobody shares it, signs it or proves it */
+import { load } from 'cheerio';
 import { describe, expect, it } from 'vitest';
 import { createTestContext } from '../../testing/test-context.js';
 import { authorBylineRule } from '../eeat/author-byline.js';
 import { citationsRule } from '../eeat/citations.js';
 import { shareButtonsRule } from '../social/share-buttons.js';
-import { isHelpUrl } from './page-kind.js';
+import { isArticlePage, isHelpUrl } from './page-kind.js';
 
 const rules = [shareButtonsRule, citationsRule, authorBylineRule];
 const article = (extra = '') =>
@@ -22,6 +23,19 @@ describe('an article of a help center', () => {
     for (const url of ['https://example.com/blog/help-your-team', 'https://example.com/blog/domain', 'https://example.com/help', 'https://example.com/blog/support/domain', 'https://example.com/news/help/domain', 'https://example.com/blog/category/support/domain', 'https://example.com/support/news/domain', 'https://example.com/articles/help/domain', 'https://help.example.com/blog/domain', 'https://support.example.com/news/domain']) {
       expect((await run(url)).map(({ status }) => status), url).toEqual(['warn', 'warn', 'warn']);
     }
+  });
+
+  it('is not the news of a site in another language', async () => {
+    for (const path of ['haberler/destek/x', 'haber/destek/x', 'destek/haberler/x', 'destek/duyurular/x', 'aktuelles/hilfe/x', 'hilfe/nachrichten/x', 'noticias/ayuda/x', 'actualites/aide/x', 'actualit%C3%A9s/aide/x']) {
+      expect((await run(`https://example.com/${path}`)).map(({ status }) => status), path).toEqual(['warn', 'warn', 'warn']);
+    }
+    for (const path of ['destek/x', 'yardim/hesap/x', 'hilfe/konto/x', 'ayuda/cuenta/x', 'aide/compte/x', 'aide/articles/x', 'destek/hesap/haberler']) expect(isHelpUrl(`https://example.com/${path}`), path).toBe(true);
+  });
+
+  it('leaves what an article is as it was', () => {
+    const page = load('<main><h1>Set up a domain</h1><p>Open the records.</p></main>');
+    expect(isArticlePage(page, 'https://example.com/news/x')).toBe(true);
+    expect(isArticlePage(page, 'https://example.com/haberler/x')).toBe(false);
   });
 
   it('passes with what it has', async () => {

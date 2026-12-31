@@ -374,6 +374,9 @@ function proseBeside($: CheerioAPI, cards: ReadonlySet<Element>): number {
 /** Sections that explain a product to those who use it: nobody asks who wrote them */
 const HELP_SECTION = /^(?:help|support|help-?cent(?:er|re)|knowledge-?base|yardim|destek|hilfe|ayuda|aide)$/i;
 
+/** A section of news in the languages {@link HELP_SECTION} knows. Only for telling a post from a help page: `POSTS` also says what an article is */
+const NEWS_SECTION = /^(?:haber|haberler|duyurular|aktuelles|nachrichten|noticias|actualit[eé]s)$/i;
+
 /**
  * Whether an address is one of a help center: `support.example.com/x`,
  * `/help/articles/x`. The last part names the page itself: `/help` may be anything.
@@ -387,7 +390,7 @@ export function isHelpUrl(url: string): boolean {
     const help = onHelpHost ? -1 : folders.findIndex((folder) => HELP_SECTION.test(folder));
     if (!onHelpHost && help === -1) return false;
     // The articles of a help center are what it is made of
-    return !folders.some((folder, i) => POSTS.test(folder) && !(i > help && /^articles$/i.test(folder)));
+    return !folders.some((folder, i) => (POSTS.test(folder) || NEWS_SECTION.test(folder)) && !(i > help && /^articles$/i.test(folder)));
   } catch {
     return false;
   }

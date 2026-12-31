@@ -8,7 +8,7 @@ import { OUTPUT_FORMATS, type AuditOptions } from './commands/audit.js';
 import type { AnalyzeOptions } from './commands/analyze.js';
 import type { ServeOptions } from './commands/serve.js';
 import { CONFIG_PRESETS } from './config/writer.js';
-import { LINK_CHECKS, LINK_PLACEMENTS, LINK_RELS, LINK_SCOPES, LINK_TYPES } from './storage/audits-db/links-model.js';
+import { LINK_CHECKS, LINK_LISTS, LINK_PLACEMENTS, LINK_RELS, LINK_SCOPES, LINK_TYPES } from './storage/audits-db/links-model.js';
 import { MAX_PAGES_PER_HOST_RANGE, MAX_PAGES_RANGE } from './config/validator.js';
 import { likelyUrl } from './storage/site.js';
 import { parseHosts, parseIntValue } from './commands/cli-values.js';
@@ -347,11 +347,16 @@ program
 // Link lists
 program
   .command('links [target]')
-  .description("List the links to a page of a stored audit (--in) or on it (--out); with only --broken, a site's broken links and the pages that carry them")
+  .description("List the links to a page of a stored audit (--in) or on it (--out); with only --broken, a site's broken links and the pages that carry them; with --all, every link of a site")
   .option('--audit <id>', "Audit to read, or a site for its latest one (default: the latest of the URL's own site, else the latest that links to it)")
   .option('--in', 'Links to the page (default)')
   .option('--out', 'Links on the page')
   .option('--broken', 'Only broken links; without --in or --out, those of the whole site')
+  .option('--all', 'Every link of the whole site, filtered by the options below')
+  .option('--list <what>', 'With --all: links (each one, the default), targets (each linked URL) or anchors (each text), with how many links and pages', (v) => parseEnum(v, 'list', LINK_LISTS))
+  .option('--target <url>', 'With --all: only links to exactly this URL')
+  .option('--anchor <text>', 'With --all: only links with exactly this text')
+  .option('--without-anchor', 'With --all: only links without a text')
   .option('--type <type>', 'Only these: link, image (an image is the link), canonical, redirect', (v) => parseEnum(v, 'type', LINK_TYPES))
   .option('--rel <rel>', 'Only these: followed, nofollow, sponsored, ugc', (v) => parseEnum(v, 'rel', LINK_RELS))
   .option('--scope <scope>', 'Only links to the site itself or to others: internal, external', (v) => parseEnum(v, 'scope', LINK_SCOPES))
@@ -362,7 +367,7 @@ program
   .option('--self', "Include the page's links to itself")
   .option('--via-redirects', 'Include, among the links to a page, those to a URL that redirects to it')
   .option('--repeated', 'Include links read again on a URL that only redirects to the page carrying them')
-  .option('--sort <field>', 'position, url, anchor, status or type; with only --broken: pages, links, url or status. A - before it puts the largest first, e.g. --sort=-status')
+  .option('--sort <field>', 'position, url, anchor, status or type; with only --broken: pages, links, url or status; with --all also source, and targets, anchors or nofollow where the list has them. A - before it puts the largest first, e.g. --sort=-status')
   .option('--limit <n>', 'Most rows listed (default: 50 in a table, all in csv, tsv and json)', (v) => parseIntValue(v, 'limit', 1, 100_000_000))
   .option('--offset <n>', 'Rows to skip', (v) => parseIntValue(v, 'offset', 0, 100_000_000), 0)
   .option('--format <format>', 'Output format: table, json, csv, tsv', (v) => parseEnum(v, 'format', ['table', 'json', 'csv', 'tsv'] as const), 'table')

@@ -10,7 +10,8 @@ import { fixFirst } from './fix-first.js';
 import { getFixSuggestion } from './fix-suggestions.js';
 import { brokenInternalSection } from './internal-links-section.js';
 import { LISTED_ENTRIES, commandForList, countOfList, cutText, isAddress, wholeAddress } from './listed-addresses.js';
-import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
+import { NAMED_IMAGES, imageNames } from './image-names.js';
+import { ADVICE_FIELDS } from './own-advice.js';
 import { collectIgnoredFindings } from '../rules/overrides.js';
 import { coverageLine } from './coverage-line.js';
 import { PARTIAL_SCORE, interruptedLine } from './interrupted.js';
@@ -133,16 +134,17 @@ function imageNameLines(result: Parameters<typeof imageNames>[0], origin?: Audit
 /** The images an image rule's finding names, and how to fix any finding: what the LLM report says of it */
 function fixLines(finding: Finding, origin: AuditOrigin | undefined): string[] {
   const names = imageNameLines(finding, origin);
-  const advice = imageAdvice(finding) ?? getFixSuggestion(finding.ruleId, finding);
   return [
     ...(names.length > 0 ? ['- **Images:**', ...names] : []),
-    ...(advice ? [`- **How to fix:** ${escapeMarkdown(advice)}`] : []),
+    `- **How to fix:** ${escapeMarkdown(getFixSuggestion(finding.ruleId, finding))}`,
   ];
 }
 
 /** A finding's details, one field a line */
-function detailLines({ ruleId, details }: Finding, origin: AuditOrigin | undefined, indent: string): string[] {
+function detailLines({ ruleId, status, details }: Finding, origin: AuditOrigin | undefined, indent: string): string[] {
   return printedDetails(details).flatMap(([key, value]) => {
+    // Said as the fix; a check that took no reading has no fix, and says it here
+    if (ADVICE_FIELDS.has(key) && status !== 'not-measured') return [];
     const list = details?.[key];
     // Cut as JSON, a list showed the start of its first entry; an entry a line can be read
     if (value.length > SHORT_VALUE && Array.isArray(list)) {
@@ -178,7 +180,9 @@ const cut = (text: string, longest = LONGEST_VALUE): string => (isAddress(text) 
 
 /** The same for a page beside the first, short: there can be hundreds */
 function shortDetailLines(details: Record<string, unknown> | undefined, indent: string): string[] {
-  return printedDetails(details).map(([key, value]) => `${indent}- ${escapeMarkdown(key)}: ${codeSpan(cut(value, SHORT_VALUE))}`);
+  return printedDetails(details)
+    .filter(([key]) => !ADVICE_FIELDS.has(key))
+    .map(([key, value]) => `${indent}- ${escapeMarkdown(key)}: ${codeSpan(cut(value, SHORT_VALUE))}`);
 }
 
 /** One entry of a list in words: "id: menu, count: 3" */

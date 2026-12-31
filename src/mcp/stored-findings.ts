@@ -15,7 +15,6 @@ import { byFixOrder } from '../reporters/fix-brief.js';
 import { crawlBlockers } from '../reporters/crawl-blockers.js';
 import { CAPPED_POINTS, roundPoints } from '../reporters/fix-first.js';
 import { getFixSuggestion } from '../reporters/fix-suggestions.js';
-import { imageAdvice } from '../reporters/image-names.js';
 import { countOfList } from '../reporters/listed-addresses.js';
 import { isIgnoredByConfig } from '../rules/overrides.js';
 import { listRuleFindingPages, type FindingStatus } from '../storage/audits-db/finding-pages.js';
@@ -94,7 +93,7 @@ function row(f: Finding, about: string | undefined, rule: RuleSummary | undefine
     ...(notMeasured > 0 && { notMeasuredPages: notMeasured }),
     ...(pages.length < all && { pagesTruncated: true }),
     // Advice on a problem nobody measured would read as one that was found
-    ...(!unmeasured && { fix: imageAdvice(f) ?? getFixSuggestion(f.ruleId, { ...f, ...(!onePage && { failedPages: failed, warnedPages: warned }) }) }),
+    ...(!unmeasured && { fix: getFixSuggestion(f.ruleId, { ...f, ...(!onePage && { failedPages: failed, warnedPages: warned }) }) }),
     ...(about !== undefined && { detailsOf: about }),
     ...(details && { details }),
     ...(cut && { detailsCut: cut }),

@@ -12,7 +12,7 @@ import type { AuditResult } from '../../src/types.js';
 import type { RuleMetadata, RuleSummary } from '../../src/dashboard/contract.js';
 import { formatRuleIdAsName } from './format.js';
 import { byFixOrder, headlineOf, splitFix } from '../../src/reporters/fix-brief.js';
-import { fixForKind } from '../../src/reporters/fix-kinds.js';
+import { fixForFinding, fixForKind } from '../../src/reporters/fix-kinds.js';
 import { categories } from '../../src/categories/index.js';
 
 export {
@@ -43,6 +43,12 @@ export interface Fix {
   headline: string;
   /** The rest of the fix text, sentence-cased; empty when there is none */
   rest: string;
+  /**
+   * How to fix it, whole, as every report says it: what the check itself says of
+   * these pages, else the headline and the rest. The headline is the issue's
+   * name, the same on every screen, so it does not change with an address
+   */
+  howTo: string;
   /** What the check saw: on every page it is about, or on `messageFrom` alone */
   message: string;
   /** The one page `message` is about, when other pages have a message of their own */
@@ -90,12 +96,15 @@ export function matchesFind(find: string, ...texts: Array<string | null | undefi
   return words.every((word) => text.includes(word));
 }
 
+const sentence = (text: string): string => (/[.!?]["”)]?$/.test(text) ? text : `${text}.`);
+
 /** One failing or warning check as something to fix; null for a check in any other state */
 export function fixOf(categoryId: string, rule: RuleSummary, meta: RuleMetadata | undefined): Fix | null {
   if (rule.status !== 'fail' && rule.status !== 'warn') return null;
   const text = fixForKind(rule) || meta?.fix;
   const headline = headlineOf(text, meta?.name ?? formatRuleIdAsName(rule.ruleId));
   const { rest } = splitFix(text ?? '');
+  const advice = fixForFinding(rule);
   return {
     ruleId: rule.ruleId,
     categoryId,
@@ -104,6 +113,7 @@ export function fixOf(categoryId: string, rule: RuleSummary, meta: RuleMetadata 
     name: meta?.name ?? formatRuleIdAsName(rule.ruleId),
     headline,
     rest,
+    howTo: advice && advice !== text ? sentence(advice) : sentence([headline, rest].filter(Boolean).join('. ')),
     message: rule.message,
     messageFrom: onePageMessage(rule),
     samples: (rule.samplePages ?? [])

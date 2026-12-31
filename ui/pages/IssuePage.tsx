@@ -236,9 +236,8 @@ function Found({ auditId, detail, fix, rule, crawl, history, capped }: { auditId
       <div className={`mt-7 grid gap-x-12 gap-y-7 ${crawl ? 'min-[1100px]:grid-cols-2' : ''}`}>
         <div className="min-w-0 max-w-[72ch] space-y-4">
           <Part title="How to fix">
-            <p>
-              <FixText text={fix.headline} />
-              {fix.rest && <>. <FixText text={fix.rest} /></>}.
+            <p className="[overflow-wrap:anywhere]">
+              <FixText text={fix.howTo} />
             </p>
           </Part>
           {fix.description && (

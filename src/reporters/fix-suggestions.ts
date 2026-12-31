@@ -7,7 +7,7 @@
  */
 
 import { NO_OWN_FIX } from './fix-brief.js';
-import { fixForKind, type KindedFinding } from './fix-kinds.js';
+import { fixForFinding, type KindedFinding } from './fix-kinds.js';
 
 export const FIX_SUGGESTIONS: Record<string, string> = {
   // ============ Core SEO (24 rules) ============
@@ -62,7 +62,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'perf-private-static-cache':
     'Drop "private" from the Cache-Control of files that are the same for every visitor, and send them with "public, max-age=..." so a CDN can serve them',
   'perf-preconnect-unused':
-    'Remove the preconnect hint for each origin named, or point it at an origin the page loads from early; check the crossorigin attribute matches how the files are fetched',
+    'Remove the preconnect hint for each origin named, or point it at an origin the page loads from early; check that the crossorigin attribute matches how the files are fetched, and look at other pages of the same template first, because one load can end before a late request',
   'perf-cls-unsized-image':
     'Add width and height attributes, or a CSS aspect-ratio, to the image named, so its space is held before it loads',
   'perf-text-compression': 'Enable gzip or Brotli compression on the server for text-based responses (HTML, CSS, JS)',
@@ -194,7 +194,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'crawl-sitemap-orphan-urls': 'Add internal links to sitemap-only pages or remove them from the sitemap if they are unimportant',
   'crawl-blocked-resources': 'Unblock CSS and JS files in robots.txt so search engines can render pages correctly',
   'crawl-crawl-delay': 'Remove or reduce crawl-delay in robots.txt; excessive delays slow indexing',
-  'crawl-sitemap-in-robotstxt': 'Add Sitemap: https://example.com/sitemap.xml directive to robots.txt',
+  'crawl-sitemap-in-robotstxt': 'Name your sitemap in robots.txt; add the line Sitemap: https://example.com/sitemap.xml, and create the sitemap first if the site has none',
   'crawl-pagination-broken': 'Fix broken rel=prev/next links; ensure paginated URLs are accessible and return 200',
   'crawl-pagination-loop': 'Fix pagination loop where pages link back to earlier pages in the sequence',
   'crawl-pagination-sequence': 'Ensure pagination follows correct sequential order (page 1 → 2 → 3); fix gaps or misordering',
@@ -207,7 +207,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'crawl-canonical-to-noindex': 'Point the canonical at an indexable URL that exists, or remove noindex from the canonical target',
   'crawl-hreflang-disallowed-target': 'Remove the robots.txt disallow for this URL, or remove the hreflang annotations pointing at it',
   'crawl-hreflang-incoming-conflict': 'Give each URL one language on every page of the hreflang cluster; several regions of that language are fine',
-  'crawl-hreflang-reciprocity': 'Annotate each page with its own translation, and have that page annotate this URL in return; a page of a list or a section front page that many pages name is not the translation of each',
+  'crawl-hreflang-reciprocity': 'Make the hreflang annotations of a page and its translation name each other; where one names an address that redirects, or a list or section page that many pages name, correct it or remove it instead of adding a tag back',
   'crawl-hreflang-to-disallowed': 'Remove the robots.txt disallow for the hreflang targets, or drop the annotations pointing at them',
   'crawl-hreflang-to-noindex': 'Remove noindex from hreflang targets, or drop the annotations pointing at them',
   'crawl-hreflang-target-canonicalized': 'Point each hreflang annotation at the URL the target page names as its canonical',
@@ -268,7 +268,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'content-description-pixel-width': 'Keep meta description under ~920px pixel width to avoid truncation in search results',
   'content-duplicate-exact': 'Remove or consolidate pages with identical content; use canonical tags for intentional duplicates',
   'content-duplicate-near': 'Differentiate pages with near-duplicate content, or consolidate them with canonical tags; translate the main content of language versions that share it',
-  'content-duplicate-h1': 'Give each page a unique H1 that reflects its specific topic; where the addresses show one page, redirect or name a canonical instead',
+  'content-duplicate-h1': 'Give each page a unique H1 that reflects its specific topic; where the addresses show one page, redirect or name a canonical instead, and link language versions with hreflang',
   'content-title-same-as-description': 'Write a distinct meta description that expands on the title and encourages clicks',
   'content-mojibake': 'Re-save the page as UTF-8 and serve charset=utf-8 so curly quotes and accented letters are not shown corrupted',
   'content-unrendered-markup': 'Render Markdown to HTML before publishing so visitors do not see literal **bold** or [label](url)',
@@ -347,7 +347,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'social-duplicate-og': 'Write a distinct og:title, og:description, twitter:title and twitter:description for each page',
   'social-tags-in-body': 'Move the og:* and twitter:* <meta> tags from <body> into <head>, where share previews read them; for a page streamed by Next.js, test with a preview debugger first',
   'htmlval-body-structure': 'Keep one <body> inside <html>, with nothing but whitespace or comments before <head>; write a tag that the text only names as &lt;body&gt;',
-  'crawl-indexable-not-in-sitemap': 'Add the page to the XML sitemap, or noindex it if it should not be found',
+  'crawl-indexable-not-in-sitemap': 'Add the page to the XML sitemap, or noindex it if it should not be found; where another address has the same content, redirect or canonicalise one to the other and list only that one',
   'js-ajax-crawling-scheme': 'Replace #! URLs with real paths (History API) and render their content on the server',
   'mobile-separate-urls': 'Make the mobile page name the desktop page as its canonical, and make sure it loads',
   'technical-amp-pairing': 'Make the AMP page load and name this page as its canonical',
@@ -484,10 +484,11 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
 };
 
 /**
- * Get fix suggestion for a rule, with fallback. Pass the finding where there
- * is one: a check that finds several kinds of thing has a text for each.
+ * What to do about a check's finding, for every surface: what the check itself
+ * says of it, else the text for its kind, else the check's general text. Pass the
+ * finding where there is one; without it, the general text is all there is.
  */
 export function getFixSuggestion(ruleId: string, finding?: Omit<KindedFinding, 'ruleId'>): string {
-  const own = finding && fixForKind({ ...finding, ruleId });
+  const own = finding && fixForFinding({ ...finding, ruleId });
   return own || FIX_SUGGESTIONS[ruleId] || NO_OWN_FIX;
 }

@@ -83,7 +83,7 @@ it('asks before deleting as a dialog that says what is lost', () => {
 
 describe('the fix queue', () => {
   const fix = (over: Partial<Fix>): Fix =>
-    ({ ruleId: 'a', name: 'A', headline: 'Fix A', rest: '', message: 'm', messageFrom: null, samples: [], status: 'fail', points: 1, categoryId: 'core', categoryName: 'Core', affectedPages: 3, measuredPages: 9, ...over }) as Fix;
+    ({ ruleId: 'a', name: 'A', headline: 'Fix A', rest: '', howTo: 'Do it.', message: 'm', messageFrom: null, samples: [], status: 'fail', points: 1, categoryId: 'core', categoryName: 'Core', affectedPages: 3, measuredPages: 9, ...over }) as Fix;
   const queue = (at: string) =>
     draw(createElement(FixQueue, {
       fixes: [fix({}), fix({ ruleId: 'links-depth', name: 'Depth', headline: 'Bring deep pages closer', status: 'warn', message: 'Page is 6 clicks away', messageFrom: 'https://x.test/deep', samples: [{ url: 'https://x.test/deep', message: 'Page is 6 clicks away' }] })],

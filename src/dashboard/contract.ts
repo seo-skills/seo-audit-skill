@@ -5,6 +5,7 @@
  * structured-clone boundary or a JSON one unchanged.
  */
 
+import type { AdviceDiffers } from '../reporters/fix-kinds.js';
 import type { SitePair } from '../shared/contrast-pairs.js';
 import type { UpdateState } from '../update/check.js';
 import type { RuleResult, StoredAuditResult } from '../types.js';
@@ -129,6 +130,12 @@ export interface RuleSummary extends RuleResult {
   samplePages: Array<{ pageUrl: string; status: RuleResultStatus; message: string }>;
   /** The colours behind a contrast finding on all its pages; absent for other rules and in audits stored before they were kept */
   contrastPairs?: SitePair[];
+  /**
+   * Set when the check gave its pages different advice, so `recommendation` in
+   * `details` is one page's: `address` when only what it names differs, `kind`
+   * when there is something else to do. Absent for one advice, or none.
+   */
+  adviceDiffers?: AdviceDiffers;
 }
 
 /** A stored audit rebuilt for display */

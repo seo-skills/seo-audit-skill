@@ -211,6 +211,7 @@ export function getAuditDetail(db: AuditsDatabase, auditId: string): AuditDetail
       notMeasured: s.notMeasured,
       samplePages: s.samplePages,
       ...(s.contrastPairs && { contrastPairs: s.contrastPairs }),
+      ...(s.adviceDiffers && { adviceDiffers: s.adviceDiffers }),
       ...(s.advisory && { advisory: true }),
       ...(s.notMeasured && s.reason && { reason: s.reason as RuleSummary['reason'] }),
     };

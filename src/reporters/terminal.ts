@@ -21,7 +21,10 @@ import { customResults, customSearchRows } from './custom-section.js';
 import { notMeasuredGroups, notMeasuredReason } from './not-measured.js';
 import type { OverridePriority } from '../types.js';
 import { addWording, copiesIn, copiesNote, findingKey, mostCommonFirst, pagesNamingAnother, reportRank, wordingNote, type Finding, type Wording } from './findings.js';
-import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
+import { NAMED_IMAGES, imageNames } from './image-names.js';
+import { adviceSpread, type AdviceDiffers } from './fix-kinds.js';
+import { getFixSuggestion } from './fix-suggestions.js';
+import { ADVICE_FIELDS, ownAdvice } from './own-advice.js';
 import { advisoryFindings, measuredPages, pagesOfResult, ruleTallies } from '../scoring/rule-tally.js';
 import { SITE_WIDE_LABEL, siteWideKind } from './site-wide.js';
 import type { RuleSummary } from '../dashboard/contract.js';
@@ -57,8 +60,10 @@ interface GroupedIssue {
   details: Array<{ key: string; value: string }>;
   /** What an image rule found, one line per image */
   images: Set<string>;
-  /** How to fix it, for an image rule */
+  /** How to fix it; for a check that took no reading, what the check itself says to do about that */
   advice: string | null;
+  /** A stored row says itself that its pages have different advice */
+  adviceDiffers?: AdviceDiffers;
   /** Set once grouping is done; see the sort in `groupIssuesByCategory`. */
   priority: number;
   /** Pages of the audit the rule took a reading on, passes included */
@@ -131,7 +136,7 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
   const groupsByKey = new Map<string, GroupedIssue>();
   // What each group already lists, for the same reason: a finding on every
   // page of a 5,000-page crawl searched its own growing list 5,000 times.
-  const listed = new Map<GroupedIssue, { wordings: Map<string, Wording>; details: Set<string> }>();
+  const listed = new Map<GroupedIssue, { wordings: Map<string, Wording>; details: Set<string>; pageDetails: Array<RuleResult['details']> }>();
 
   for (const categoryResult of result.categoryResults) {
     const category = getCategoryById(categoryResult.categoryId);
@@ -186,20 +191,22 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
           advisory: ruleResult.advisory === true,
           details: [],
           images: new Set(),
-          advice: imageAdvice(ruleResult),
+          advice: null,
           priority: 0,
           checkedPages: (ruleResult as Partial<RuleSummary>).measuredPages ?? checkedByRule.get(ruleResult.ruleId) ?? 0,
           ...(ruleResult.overridden?.priority && { override: ruleResult.overridden.priority }),
         };
         categoryIssues.issues.push(existingIssue);
         groupsByKey.set(groupKey, existingIssue);
-        listed.set(existingIssue, { wordings: new Map(), details: new Set() });
+        listed.set(existingIssue, { wordings: new Map(), details: new Set(), pageDetails: [] });
       }
       const known = listed.get(existingIssue)!;
 
+      known.pageDetails.push(ruleResult.details);
       addWording(known.wordings, ruleResult, seenOn.urls, seenOn.count);
       existingIssue.pageCount += seenOn.count;
-      const { failedPages, warnedPages } = ruleResult as Partial<RuleSummary>;
+      const { failedPages, warnedPages, adviceDiffers } = ruleResult as Partial<RuleSummary>;
+      if (adviceDiffers) existingIssue.adviceDiffers = adviceDiffers;
       if (failedPages && warnedPages) existingIssue.split = { failed: failedPages, warned: warnedPages };
 
       for (const name of imageNames(ruleResult)) existingIssue.images.add(name);
@@ -207,7 +214,7 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
       // Collect non-URL details
       if (ruleResult.details) {
         for (const [key, strValue] of printedDetails(ruleResult.details)) {
-          if (key === 'pageUrl' || key === 'url') continue;
+          if (key === 'pageUrl' || key === 'url' || ADVICE_FIELDS.has(key)) continue;
           // Only add if not already present
           const entry = `${key}\0${strValue}`;
           if (!known.details.has(entry)) {
@@ -237,6 +244,9 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
     for (const issue of category.issues) {
       const [most, ...others] = mostCommonFirst(listed.get(issue)!.wordings);
       issue.message = most.message;
+      const adviceDiffers = adviceSpread(issue.ruleId, listed.get(issue)!.pageDetails) ?? issue.adviceDiffers;
+      const finding = { ...issue, details: most.details, adviceDiffers };
+      issue.advice = isNotMeasured(issue) ? (adviceDiffers ? null : ownAdvice(finding)) : getFixSuggestion(issue.ruleId, finding);
       issue.pages = [...new Set([most, ...others].flatMap((wording) => wording.pages))];
       if (others.length > 0) issue.others = others;
       if (most.numbersVary) issue.numbersVary = true;

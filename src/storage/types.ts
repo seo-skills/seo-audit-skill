@@ -7,6 +7,7 @@
  * - *Options: Query/filter options for list operations
  */
 
+import type { AdviceDiffers } from '../reporters/fix-kinds.js';
 import type { SitePair } from '../shared/contrast-pairs.js';
 import type { RuleStatus, AuditRunOptions } from '../types.js';
 
@@ -480,6 +481,8 @@ export interface StoredRuleSummary {
   samplePages: Array<{ pageUrl: string; status: RuleResultStatus; message: string }>;
   /** The colours behind a contrast finding on all its pages; absent for other rules and in audits stored before they were kept */
   contrastPairs?: SitePair[];
+  /** Set when the check gave its pages different advice, so that in `details` is one page's */
+  adviceDiffers?: AdviceDiffers;
   /** From an advisory rule: reported, not counted in the score */
   advisory: boolean;
   /** Why the rule took no reading, when it measured nothing; null when unrecorded */

@@ -1097,7 +1097,10 @@ both are null with no `change`.
   `priority`, `totalPages`, `measuredPages`, `affectedPages` (of them
   `failedPages` and `warnedPages`), `notMeasured` and up to 5 `samplePages`, and
   `reason`, `advisory` and `overridden` when set. `weight` is `0` for a rule
-  that was not measured.
+  that was not measured. `adviceDiffers` is there when the rule gave its pages
+  different advice, so that `recommendation` in `details` is one page's:
+  `address` when only what it names differs, `kind` when there is something else
+  to do.
 - `ruleMetadata`: `{ "<ruleId>": { name, description, fix } }`.
 - `resume`: only on an interrupted crawl that can go on, `{ pages, command }`:
   how many pages it has, and the `seomator audit` command that continues it.

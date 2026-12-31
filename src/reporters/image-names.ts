@@ -1,8 +1,6 @@
 import type { RuleResult } from '../types.js';
 import { originalImage } from '../crawler/image-proxy.js';
-import { isNotMeasured } from '../rules/define-rule.js';
 import { wholeAddress } from './listed-addresses.js';
-import { getFixSuggestion } from './fix-suggestions.js';
 
 /** Where the image rules list the images of a finding; each uses one of them */
 const FIELDS = ['images', 'missingAltImages', 'issues', 'legacyImages', 'brokenImages', 'examples', 'largeSvgs', 'oversized', 'sample'] as const;
@@ -49,16 +47,4 @@ export function imageNames({ ruleId, details }: Pick<RuleResult, 'ruleId' | 'det
     });
   }
   return [];
-}
-
-/**
- * How to fix a finding of an `images-*` rule: what the rule says of this page,
- * else the rule's general advice. Null for every other rule, and for a check
- * that took no reading and says nothing itself.
- */
-export function imageAdvice(result: Pick<RuleResult, 'ruleId' | 'details' | 'status' | 'reason' | 'weight'>): string | null {
-  if (!result.ruleId.startsWith('images-')) return null;
-  const own = result.details?.['suggestion'] ?? result.details?.['recommendation'];
-  if (typeof own === 'string' && own) return own;
-  return isNotMeasured(result) ? null : getFixSuggestion(result.ruleId, result);
 }

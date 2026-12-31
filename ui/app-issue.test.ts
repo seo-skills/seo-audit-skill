@@ -113,7 +113,7 @@ it('lists numbers that are all the same without bars, and draws the others', asy
   expect(even.querySelector('.chart-track')).toBeNull();
   expect(even.textContent).toMatch(/2 pages.*100%/);
   const drawn = (...values: number[]) =>
-    renderToStaticMarkup(createElement(BarsOrList, { label: 'Links', kind: 'ranking', unit: ['link', 'links'], parts: values.map((value, i) => ({ id: `${i}`, label: `Row ${i}`, value, tone: 'fail', to: null })) }));
+    renderToStaticMarkup(createElement(BarsOrList, { label: 'Links', kind: 'ranking', unit: ['link', 'links'], parts: values.map((value, i) => ({ id: `${i}`, label: `Row ${i}`, value, tone: 'fail' as const, to: null })) }));
   expect(drawn(1, 1, 1)).not.toContain('chart-track');
   expect(drawn(1, 1, 1).match(/<li/g)).toHaveLength(3);
   expect(drawn(2, 1, 1).match(/chart-track/g)).toHaveLength(3);

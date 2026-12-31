@@ -68,3 +68,13 @@ export function hasOwnText({ $ }: AuditContext): boolean {
   const text = body.text().trim();
   return /[\p{L}\p{N}]/u.test(text) && !LOADING_TEXT.test(text);
 }
+
+/** The file of a script that turns the pages of a booklet or draws a PDF */
+const DOCUMENT_VIEWER = /(?:^|\/)(?:dflip|pageflip\d*|flipbook|turn|pdf|pdfjs|pdfobject)[.-][^/]*$/i;
+const PDF_ADDRESS = /\.pdf(?=["'?#]|$)/i;
+
+/** Whether a script shows a document on the page, such as a brochure: a viewer is loaded, or a PDF is named for one */
+export const opensDocument = ($: CheerioAPI): boolean =>
+  $('script[src]').toArray().some((el) => DOCUMENT_VIEWER.test(el.attribs['src']!.replace(/[?#].*$/, ''))) ||
+  $('script:not([src])').toArray().some((el) => PDF_ADDRESS.test($(el).text())) ||
+  $('body *').toArray().some((el) => Object.values(el.attribs).some((value) => PDF_ADDRESS.test(value)));

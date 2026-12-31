@@ -668,13 +668,8 @@ input[type='number']::-webkit-outer-spin-button {
   }
 
   /* The overview */
-  /* Numbers on one surface. Each cell draws the line on its right and under it; the box cuts the outer ones off */
-  .report-figures { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); overflow: hidden; border: 1px solid var(--color-border); background: var(--color-bg-elevated); }
-  .report-figures > li { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px 14px; margin: 0 -1px -1px 0; border: solid var(--color-border); border-width: 0 1px 1px 0; overflow-wrap: anywhere; }
-  .report-number { font-size: 20px; line-height: 28px; font-weight: 500; letter-spacing: -0.02em; }
   .report-tone { flex: none; align-self: baseline; }
   .report-tone > svg { display: inline-block; width: 10px; height: 10px; }
-  .report-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 24px; align-items: start; margin-top: 32px; }
   .report-wide { grid-column: 1 / -1; }
 
   /* A chart is a table: the bar is under its name, so it fits any width */
@@ -685,7 +680,7 @@ input[type='number']::-webkit-outer-spin-button {
   .report-bars td, .report-stack td { font-size: 13px; line-height: 18px; }
   .tbl:is(.report-bars, .report-stack) :is(tbody, tfoot) th { font-family: inherit; font-size: 13px; font-weight: 400; line-height: 18px; letter-spacing: normal; text-transform: none; color: var(--color-text); }
   .tbl.report-bars tbody > tr:last-child > th { border-bottom: 0; }
-  .report-figures .row-link-target, a.report-name { text-decoration: underline; text-decoration-color: var(--color-border-control); text-underline-offset: 3px; }
+  a.report-name { text-decoration: underline; text-decoration-color: var(--color-border-control); text-underline-offset: 3px; }
   .report-name { display: flex; align-items: baseline; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
   .report-track { display: block; height: 6px; margin-top: 5px; }
   .report-track.is-whole { background: var(--color-strip); }
@@ -710,17 +705,15 @@ input[type='number']::-webkit-outer-spin-button {
   .tbl.report-stack tfoot > tr > :is(th, td) { border-bottom: 0; }
   .report-cell { display: inline-block; min-width: 24px; min-height: 24px; margin-block: -3px; line-height: 24px; text-decoration: underline; text-decoration-color: var(--color-border-control); text-underline-offset: 3px; }
   @media (hover: hover) and (pointer: fine) {
-    .report-figures > .row-link:hover, .report-bars .row-link:hover { background: var(--color-bg-hover); }
+    .report-bars .row-link:hover { background: var(--color-bg-hover); }
     .report-cell:hover { text-decoration-color: var(--color-text); }
   }
   /* The ring goes around what the link covers, inside boxes that cut it */
-  .report-figures .row-link-target:focus-visible, .report-bars .row-link-target:focus-visible { outline: none; }
-  .report-figures .row-link-target:focus-visible::after, .report-bars .row-link-target:focus-visible::after { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+  .report-bars .row-link-target:focus-visible { outline: none; }
+  .report-bars .row-link-target:focus-visible::after { outline: 2px solid var(--color-accent); outline-offset: -2px; }
   @media (max-width: 899px) {
-    .report-charts { grid-template-columns: minmax(0, 1fr); gap: 28px; }
     /* The line says where the numbers go under */
     .report-stack :is(th, td):first-child { box-shadow: inset -1px 0 0 var(--color-border); }
-    .report-figures { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
   }
 
   /* The strip's tooltip: grows from the column it points at, then holds

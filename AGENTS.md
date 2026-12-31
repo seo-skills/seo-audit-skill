@@ -41,8 +41,8 @@ Silicon (see `CLAUDE.md`).
 1. **`package.json` is dual-purpose.** `main` = Electron entry
    (`./dist-electron/main/index.js`), `exports`/`bin` = CLI (`./dist/cli.js`),
    `files: ["dist"]` = only the CLI ships to npm. Do not repoint `main`.
-2. **Dependency split.** `dependencies` = CLI only. React/zustand/recharts/
-   electron stay in `devDependencies` or npm users download ~15MB of UI code.
+2. **Dependency split.** `dependencies` = CLI only. React/zustand/electron
+   stay in `devDependencies` or npm users download ~15MB of UI code.
 3. **`src/` stays Electron-free.** Electron reaches `src/` via the `@core`
    alias; never the reverse.
 4. **Category weights sum to exactly 100** (`validateCategoryWeights()` in

@@ -25,12 +25,12 @@ The `package.json` serves **both** the npm CLI package and the Electron desktop 
 
 - **`dependencies`**: Only CLI packages (cheerio, commander, playwright, etc.). These are what npm users install.
 - **`optionalDependencies`**: `better-sqlite3` alone. Where it cannot be compiled, the install still succeeds and audits run without being stored, so only `src/storage/open-database.ts` may load it, and never with a static `import`.
-- **`devDependencies`**: Electron-only packages (react, react-dom, react-router-dom, recharts, zustand, electron, electron-vite, tailwindcss, etc.).
-- **Never move react/zustand/recharts/electron packages into `dependencies`** — npm users would download ~15MB of unused Electron UI code.
+- **`devDependencies`**: Electron-only packages (react, react-dom, react-router-dom, zustand, electron, electron-vite, tailwindcss, etc.).
+- **Never move react/zustand/electron packages into `dependencies`** — npm users would download ~15MB of unused Electron UI code.
 
 ### npm Publishing Checklist
 
-1. Verify `dependencies` contains only CLI packages (no react, zustand, recharts, electron)
+1. Verify `dependencies` contains only CLI packages (no react, zustand, electron)
 2. Verify `files: ["dist"]` — only CLI build ships
 3. `npm run build` → cleans `dist/`, builds the CLI and library with tsup, then the dashboard bundle (`web:build`)
 4. `npm pack --dry-run` → confirm only `dist/` files + README + package.json
@@ -335,7 +335,7 @@ The desktop app wraps the existing audit engine without modifying `src/`:
 - **Electron** + **electron-vite** (triple build: main/preload/renderer)
 - **React** with **Tailwind CSS v4** (uses `@theme {}` block for custom properties)
 - **Zustand** for state management
-- **Recharts** for score trend charts
+- Charts of our own in SVG and CSS (`ui/components/charts/`, imported from its `index.ts`), with no chart library. No ring, pie, gauge or donut: DESIGN.md, Components
 - **electron-builder** for packaging
 
 ## Design System

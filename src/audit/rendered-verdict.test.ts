@@ -4,7 +4,7 @@ import { createAuditContext } from '../crawler/fetcher.js';
 import { parseHtml } from '../pages/parse-html.js';
 import { loadAllRules } from '../rules/loader.js';
 import { getRuleById } from '../rules/registry.js';
-import type { RuleResult } from '../types.js';
+import type { AuditContext, RuleResult } from '../types.js';
 import { RuleRunner } from './rule-runner.js';
 import { RuleSelection } from './rule-selection.js';
 
@@ -15,10 +15,10 @@ const NAV = '<nav><a href="/lamps">Lamps</a></nav>';
 const page = (body: string, { head = '', html = 'lang="en"' } = {}) => `<html ${html}><head><title>Lamps</title>${head}</head><body>${body}</body></html>`;
 
 /** One rule's result as an audit gives it, for a page as served and as rendered */
-async function audit(ruleId: string, served: string, rendered?: string, headers: Record<string, string> = {}): Promise<RuleResult> {
+async function audit(ruleId: string, served: string, rendered?: string, headers: Record<string, string> = {}, browser: Partial<AuditContext> = {}): Promise<RuleResult> {
   const url = 'https://shop.test/lamps/desk/blue';
   const context = createAuditContext(url, { html: served, $: parseHtml(served), headers: { 'content-type': 'text/html', ...headers }, statusCode: 200, responseTime: 100 });
-  if (rendered !== undefined) Object.assign(context, { renderedHtml: rendered, rendered$: parseHtml(rendered) });
+  if (rendered !== undefined) Object.assign(context, { renderedHtml: rendered, rendered$: parseHtml(rendered), ...browser });
   const selection = new RuleSelection({ categories: [getRuleById(ruleId)!.category], enableRules: ['*'], disableRules: [], ruleOptions: {} });
   let found: RuleResult | undefined;
   const runner = new RuleRunner(selection, {
@@ -131,6 +131,141 @@ describe('a render that proves nothing', () => {
     const link = (text: string) => page(`${TEXT}<p>For prices, <a href="/prices">${text}</a>.</p>${closed}`);
     expect((await audit('a11y-link-text', link('click here'), link('see the price list'))).status).toBe('pass');
   });
+
+  it.each([
+    ['of a consent service', '<div class="osano-cm-window"><div class="osano-cm-dialog">'],
+    ['of another one', '<div id="didomi-host"><div class="didomi-popup-backdrop">'],
+    ['in Turkish', '<div class="cerez-uyarisi"><div>'],
+    ['without a telling name', '<div class="box" role="dialog"><div>'],
+    ['in a region', '<div class="box" role="region"><div>'],
+  ])('is one where only a consent window holds the link: %s', async (_, open) => {
+    const dialog = `${open}<p>We use cookies.</p>${PRIVACY}<button>Accept</button></div></div>`;
+    expect((await privacy(page(TEXT + dialog))).status).toBe('warn');
+  });
+
+  it('is one where only a newsletter window holds the link, and counts where the served page has that window', async () => {
+    const dialog = (link: string) => `<div id="join" role="dialog"><p>Join us.</p>${link}</div>`;
+    expect((await privacy(page(TEXT + dialog(PRIVACY)))).status).toBe('warn');
+    expect((await privacy(page(TEXT + dialog(PRIVACY)), page(TEXT + dialog('')))).status).toBe('pass');
+  });
+
+  describe('for a name a script gave to many alike', () => {
+    const links = (name: (i: number) => string) => page(TEXT + [1, 2, 3, 4].map((i) => `<a href="/lamps/${i}-${['blue', 'red', 'green', 'grey'][i - 1]}"${name(i)}><svg></svg></a>`).join(''));
+    const tables = (name: (i: number) => string) =>
+      page(TEXT + [1, 2].map((i) => `<table${name(i)}><tr><th>Lamp</th><th>Price</th></tr><tr><td>Blue ${i}</td><td>20</td></tr></table>`).join(''));
+
+    it('leaves the warning', async () => {
+      expect((await audit('a11y-aria-labels', links(() => ''), links(() => ' aria-label="(link is external)"'))).status).toBe('warn');
+      expect((await audit('a11y-aria-labels', links(() => ''), links(() => ' title="(opens in a new window)"'))).status).toBe('warn');
+      expect((await audit('a11y-table-caption', tables(() => ''), tables(() => ' aria-label="Data grid"'))).status).toBe('warn');
+    });
+
+    it('takes a name that tells them apart, or says what they lead to', async () => {
+      expect((await audit('a11y-aria-labels', links(() => ''), links((i) => ` aria-label="Offer ${i}"`))).status).toBe('pass');
+      expect((await audit('a11y-aria-labels', links(() => ''), links(() => ' aria-label="All lamps"'))).status).toBe('pass');
+      expect((await audit('a11y-table-caption', tables(() => ''), tables((i) => ` aria-label="Table ${i}"`))).status).toBe('pass');
+    });
+
+    it('leaves the warning where the one name says how a link opens, or only that an image is one', async () => {
+      const link = (name: string) => page(`${TEXT}<a href="/basket"${name}><svg></svg></a>`);
+      expect((await audit('a11y-aria-labels', link(''), link(' aria-label="Opens in a new tab"'))).status).toBe('warn');
+      const image = (alt: string) => page(`${TEXT}<img src="/a.jpg" width="400" height="300"${alt}>`);
+      expect((await audit('images-alt-present', image(''), image(' alt="Image 1"'))).status).toBe('fail');
+    });
+
+    it('takes the same alt text on images of what the page or their card is about', async () => {
+      const images = (alt: string, around = (image: string) => image) =>
+        page(`<h1>Lighthouse holidays</h1>${TEXT}${[1, 2].map((i) => around(`<img src="/${i}.jpg" width="400" height="300"${alt}>`)).join('')}`);
+      expect((await audit('images-alt-present', images(''), images(' alt="Lighthouse holidays"'))).status).toBe('pass');
+      const card = (image: string) => `<article>${image}<p>Folding bench</p></article>`;
+      expect((await audit('images-alt-present', images('', card), images(' alt="Folding bench"', card))).status).toBe('pass');
+      expect((await audit('images-alt-present', images(''), images(' alt="Media asset"'))).status).toBe('fail');
+    });
+
+    it('takes the same name on links to one address', async () => {
+      const cart = (name: string) => page(`${TEXT}${`<a href="/basket"${name}><svg></svg></a>`.repeat(2)}`);
+      expect((await audit('a11y-aria-labels', cart(''), cart(' aria-label="Cart"'))).status).toBe('pass');
+    });
+  });
+
+  describe('of a page that says little', () => {
+    const served = page('<main><h1>Orders</h1><a href="/cart"><svg></svg></a></main>');
+    const named = (body: string, options = {}) => page(`${body}<a href="/cart">Cart</a>`, options);
+    const read = (rendered: string, browser: Partial<AuditContext> = {}, first = served) => audit('a11y-aria-labels', first, rendered, {}, browser);
+
+    it('counts where it is that page', async () => {
+      expect((await read(named('<main><h1>Orders</h1></main>'))).status).toBe('pass');
+      const url = 'https://shop.test/lamps/desk/blue';
+      expect((await read(named('<main><h1>Orders</h1></main>'), { renderedUrl: `${url}#top`, renderedStatus: 200 })).status).toBe('pass');
+      expect((await read(named('<main><h1>Orders</h1></main>', { head: `<link rel="canonical" href="${url}">` }))).status).toBe('pass');
+    });
+
+    it.each(['Something went wrong. Please try again later.', 'Application error: a client-side exception has occurred', '503 Service Unavailable', 'Access denied', 'Verify you are human', 'Bir hata oluştu.'])(
+      'does not where it is an error or a check: %s',
+      async (text) => {
+        expect((await read(named(`<h1>${text.split('.')[0]}</h1>\n<p>${text}</p>\n`))).status).toBe('warn');
+      }
+    );
+
+    it('counts where the served page says the same', async () => {
+      const body = (link: string) => page(`<main><h1>Orders</h1><p>What to do when it says access denied.</p>\n${link}</main>`);
+      expect((await read(body('<a href="/cart">Cart</a>'), {}, body('<a href="/cart"><svg></svg></a>'))).status).toBe('pass');
+    });
+
+    it('does not where the browser ended elsewhere', async () => {
+      const same = named('<main><h1>Orders</h1></main>');
+      expect((await read(same, { renderedUrl: 'https://shop.test/login' })).status).toBe('warn');
+      expect((await read(same, { renderedStatus: 503 })).status).toBe('warn');
+      expect((await read(named('<main><h1>Orders</h1></main>', { head: '<link rel="canonical" href="/login">' }))).status).toBe('warn');
+      expect((await read(named('<main><h1>Sign in</h1></main>'))).status).toBe('warn');
+    });
+  });
+
+  it('is one a paragraph of the page is missing from', async () => {
+    const closing = '<p>The last of our lamps were sent to a small hotel on the coast, where they still light the stairs every evening.</p>';
+    const rendered = page(`${TEXT}<a href="/cart">Cart</a>`);
+    expect((await audit('a11y-aria-labels', page(`${TEXT}${closing}<a href="/cart"><svg></svg></a>`), rendered)).status).toBe('warn');
+    expect((await audit('a11y-aria-labels', page(`${TEXT}<div hidden>${closing}</div><p>Loading</p><a href="/cart"><svg></svg></a>`), rendered)).status).toBe('pass');
+    // Text came and one notice went: nothing says that the page is half there
+    const more = page(`${TEXT}${'<h2>A lamp for every room of the house, and one for the garden</h2>'.repeat(5)}<a href="/cart">Cart</a>`);
+    expect((await audit('a11y-aria-labels', page(`${TEXT}${closing}<a href="/cart"><svg></svg></a>`), more)).status).toBe('pass');
+  });
+
+  it.each([
+    ['its classes all changed', '<div class="panel">', '<div class="x1 closed" style="display: none">'],
+    ['it has no class', '<div>', '<div hidden>'],
+    ['it was put around the page', '<div class="panel">', '<div aria-hidden="true"><div class="panel">'],
+  ])('is one where the closed part cannot be told by its name: %s', async (_, open, closed) => {
+    const fault = `${TEXT}<a href="/cart"><svg></svg></a></div>`;
+    const dialog = `<div role="dialog"><p>${'Choose your country. '.repeat(60)}</p></div>`;
+    const served = page(`<main>${TEXT}${open}${fault}</main>`);
+    expect((await audit('a11y-aria-labels', served, page(`<main>${TEXT}${closed}${fault}</main>${dialog}`))).status).toBe('warn');
+  });
+
+  it('is one behind a dialog that says as much as the page', async () => {
+    const field = `${TEXT}<form><input type="text"></form>`;
+    const dialog = `<div role="dialog"><p>${'Choose your country. '.repeat(60)}</p></div>`;
+    expect((await audit('a11y-form-labels', page(field), page(`<div aria-hidden="true">${field}</div>${dialog}`))).status).toBe('fail');
+  });
+
+  it('has figures read from the browser', async () => {
+    const figure = (alt: string) => page(`${TEXT}<figure><img src="/a.jpg" alt="${alt}"></figure>`);
+    expect((await audit('images-figure-captions', figure(''), figure('A blue desk lamp'))).status).toBe('pass');
+    expect((await audit('images-figure-captions', figure(''), figure(''))).status).toBe('warn');
+    expect((await audit('images-figure-captions', figure(''))).status).toBe('warn');
+    const captioned = page(`${TEXT}<figure><img src="/a.jpg" alt=""><figcaption>A blue desk lamp</figcaption></figure>`);
+    expect((await audit('images-figure-captions', figure(''), captioned)).status).toBe('pass');
+  });
+
+  it('reads a page of 6,000 closed parts in one walk', async () => {
+    const items = (attributes: string) => page(`<main>${TEXT}${Array.from({ length: 6000 }, (_, i) => `<div class="item item-${i}"${attributes}><a class="k${i}" href="/p${i}">Item ${i}</a></div>`).join('')}<a href="/cart"><svg></svg></a></main>`);
+    const started = performance.now();
+    await audit('a11y-aria-labels', items(''), items(' style="display:none"').replace('<svg></svg>', 'Cart'));
+    const closed = performance.now() - started;
+    const again = performance.now();
+    await audit('a11y-aria-labels', items(''), items('').replace('<svg></svg>', 'Cart'));
+    expect(closed).toBeLessThan((performance.now() - again) * 5 + 1000);
+  }, 120_000);
 
   it('is one that only seems to need no skip link', async () => {
     const links = Array.from({ length: 30 }, (_, i) => `<a href="/lamps/${i}">Lamp ${i}</a>`).join('');

@@ -268,6 +268,8 @@ export interface PlaywrightFetchResult {
   html: string;
   /** HTTP status code */
   statusCode: number;
+  /** The address the browser was on when the DOM was read, after redirects and scripts. A custom `browserFetcher` may leave it out */
+  finalUrl?: string;
   /** Response time in milliseconds (until load event) */
   responseTime: number;
   /** Core Web Vitals metrics */
@@ -698,6 +700,7 @@ async function renderInTab(
   // Get HTML content after JS execution
   tab.step = 'reading the rendered HTML';
   const html = await page.content();
+  const finalUrl = page.url();
 
   // INP has no value without an interaction, so produce one on request.
   if (options.simulateInteraction) {
@@ -739,6 +742,7 @@ async function renderInTab(
 
   return {
     html,
+    finalUrl,
     statusCode: response?.status() ?? 0,
     responseTime: Math.round(loadTime),
     cwv,

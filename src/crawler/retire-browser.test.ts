@@ -33,6 +33,7 @@ function fakeBrowser(pages: Record<string, Read>, closes: (path: string) => bool
         return { status: () => 200 };
       },
       waitForLoadState: async () => {},
+      url: () => `https://a.test${own}`,
       content: () => {
         const read = pages[own]!;
         return typeof read === 'function' ? read(page) : read;

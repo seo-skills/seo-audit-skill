@@ -152,6 +152,9 @@ export interface AuditContext {
 
   /** HTML after JavaScript rendering */
   renderedHtml?: string;
+  /** The address the browser ended on, and the status it was answered with; absent when the renderer does not tell */
+  renderedUrl?: string;
+  renderedStatus?: number;
   /** Why the page has no render, when one was asked for and did not finish */
   renderProblem?: RenderProblem;
   /** The same for the mobile render */

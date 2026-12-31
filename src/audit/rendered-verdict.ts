@@ -14,18 +14,17 @@
  * read (`geo-content-structure`), and what the `js-*` rules compare themselves.
  */
 import type { CheerioAPI } from 'cheerio';
-import type { Element } from 'domhandler';
 import type { AuditContext, AuditRule, RuleOptionValues, RuleResult } from '../types.js';
-import { documentBaseUrl, documentLists } from '../crawler/fetcher.js';
+import { documentBaseUrl, listReaders } from '../crawler/fetcher.js';
 import { finalUrlOf } from '../crawler/url-filter.js';
 import { indexSelections } from '../pages/page-document.js';
 import { parseHtml } from '../pages/parse-html.js';
-import { namedHidden, NOT_DRAWN } from '../rules/a11y/visible-text.js';
 import { warn } from '../rules/define-rule.js';
-import { cookieDialogs, textLength } from '../rules/js/utils/page-parts.js';
-import { renderedAnotherPage } from '../rules/js/utils/refresh-page.js';
-import { javascriptRedirectRule } from '../rules/redirect/javascript.js';
-import { soft404Rule } from '../rules/technical/soft-404.js';
+import { cookieDialogs } from '../rules/js/utils/page-parts.js';
+import { isTrusted } from './render-trust.js';
+import { scriptDialogs } from './script-dialogs.js';
+import { closedByScript, reopen } from './served-elements.js';
+import { sharedNames } from './shared-names.js';
 
 /** Rules about what a visitor meets */
 export const READ_AGAIN_WHEN_RENDERED: ReadonlySet<string> = new Set([
@@ -58,16 +57,25 @@ export const READ_AGAIN_WHEN_RENDERED: ReadonlySet<string> = new Set([
  */
 const STILL_WARNS: ReadonlySet<string> = new Set(['schema-breadcrumb', 'schema-present']);
 
-type Lists = ReturnType<typeof documentLists>;
+type Readers = ReturnType<typeof listReaders>;
+type Lists = Pick<AuditContext, 'links' | 'invalidLinks' | 'specialLinks' | 'images' | 'files' | 'figures' | 'inlineSvgs' | 'pictureElements'>;
 
 /** One reading of the rendered page */
 interface RenderedDocument {
   html: string;
   $: CheerioAPI;
-  lists: () => Lists;
+  /** The document's own lists, each read once and only if a rule asks */
+  lists: Readonly<Lists>;
 }
 
-const readings = new WeakMap<CheerioAPI, Promise<RenderedDocument[]>>();
+/** The rendered page as it is; the rest is asked for only once a rule passes on it */
+interface Reading {
+  page: RenderedDocument;
+  isTrusted: () => Promise<boolean>;
+  bare: () => RenderedDocument | null;
+}
+
+const readings = new WeakMap<CheerioAPI, Reading>();
 
 /** The hosts whose links the page's own list calls internal, for a list read from another document of it */
 function internalHostsOf(context: AuditContext): { has(host: string): boolean } {
@@ -76,72 +84,70 @@ function internalHostsOf(context: AuditContext): { has(host: string): boolean } 
   return { has: (host) => hosts.has(host) || context.isInternalHost?.(host) === true };
 }
 
-/** The text a screen reader is given: an open dialog takes the page behind it away with `aria-hidden` or `inert`, and every fault in it */
-const readableLength = ($: CheerioAPI): number => textLength($, false, $('[aria-hidden="true"], [inert]').toArray());
-
-/** Whether the rendered DOM is this page's own and whole: no other page, no check of a protection service, no error, not half empty or behind a dialog */
-async function isTrusted(context: AuditContext, rendered: RenderedDocument): Promise<boolean> {
-  if (renderedAnotherPage('rendered-verdict', context)) return false;
-  const shown = readableLength(rendered.$);
-  if (shown === 0 || shown < readableLength(context.$) / 2) return false;
-  if ((await javascriptRedirectRule.run(context)).status === 'warn') return false;
-  return (await soft404Rule.run(viewOf(context, rendered))).status !== 'fail';
-}
-
 /** The policy named in the notice of a form's captcha, which is not the site's */
 const CAPTCHA_POLICY = 'a[href^="https://policies.google.com/"]';
 
-/** What a script adds that says nothing of the site: the cookie dialog, and the links of a captcha's notice */
-const besidesThePage = ($: CheerioAPI) => [...cookieDialogs($), ...$(CAPTCHA_POLICY).toArray()];
-
-/** What takes an element away from every reader, or from a screen reader */
-const HIDING = ['class', 'style', 'hidden', 'inert', 'aria-hidden'] as const;
-
-const hidesItself = ($: CheerioAPI, el: Element): boolean =>
-  $(el).is(`[inert], [aria-hidden="true"], ${NOT_DRAWN}, [style*="visibility:hidden" i], [style*="visibility: hidden" i]`) || namedHidden($, el) !== null;
-
 /**
- * The parts a script closed, each with its element in the served HTML, where it
- * is open: an answer of an accordion or a menu. Rules pass over what is closed,
- * and a fault in it is still there when a visitor opens it.
+ * Take from a rendered document what proves nothing. The windows a script adds,
+ * and the links of a captcha's notice, are not the page's: a link to a privacy
+ * policy that only the cookie dialog holds is gone with a click. What a script
+ * closed is opened again, and a name it gave to many elements alike is none.
+ *
+ * @returns Whether there was anything of the kind
  */
-function closedByScript(served$: CheerioAPI, rendered$: CheerioAPI): Array<{ closed: Element; open: Element }> {
-  return rendered$('body *').toArray().flatMap((closed) => {
-    const { id, class: names = '' } = closed.attribs;
-    if ((!id && !names.trim()) || !hidesItself(rendered$, closed)) return [];
-    const classes = new Set(names.split(/\s+/));
-    const open = (served$(closed.name).toArray() as Element[]).find((el) => {
-      const own = (el.attribs['class'] ?? '').split(/\s+/).filter(Boolean);
-      return (id ? el.attribs['id'] === id : own.length > 0 && own.every((name) => classes.has(name))) && !hidesItself(served$, el);
-    });
-    return open ? [{ closed, open }] : [];
-  });
+function strip(served$: CheerioAPI, $: CheerioAPI, change: boolean): boolean {
+  const besides = [...cookieDialogs($), ...scriptDialogs(served$, $), ...$(CAPTCHA_POLICY).toArray()];
+  const parts = closedByScript(served$, $);
+  const names = sharedNames(served$, $);
+  if (change) {
+    for (const part of parts) reopen(part);
+    for (const { el, attribute } of names) delete el.attribs[attribute];
+    for (const el of besides) $(el).remove();
+  }
+  return besides.length + parts.length + names.length > 0;
 }
 
-/**
- * The rendered page, and the same without what {@link besidesThePage} finds and
- * with what {@link closedByScript} finds open again: a link to a privacy policy
- * that only the cookie dialog holds is gone with a click, while a field without a
- * name in it is still met. None when the render is not to be trusted.
- */
-async function readRendered(context: AuditContext, rendered$: CheerioAPI): Promise<RenderedDocument[]> {
+function readRendered(context: AuditContext, rendered$: CheerioAPI): Reading {
   const html = context.renderedHtml ?? rendered$.html();
   const read = ($: CheerioAPI): RenderedDocument => {
-    let lists: Lists | undefined;
-    return { html, $, lists: () => (lists ??= documentLists($, documentBaseUrl($, finalUrlOf(context)), internalHostsOf(context))) };
+    const known = new Map<keyof Readers, unknown>();
+    let readers: Readers | undefined;
+    const list = <K extends keyof Readers>(key: K): ReturnType<Readers[K]> => {
+      readers ??= listReaders($, documentBaseUrl($, finalUrlOf(context)), internalHostsOf(context));
+      if (!known.has(key)) known.set(key, readers[key]());
+      return known.get(key) as ReturnType<Readers[K]>;
+    };
+    const lists: Lists = {
+      get links() { return list('anchors').links; },
+      get invalidLinks() { return list('anchors').invalidLinks; },
+      get specialLinks() { return list('specialLinks'); },
+      get images() { return list('images'); },
+      get files() { return list('files'); },
+      get figures() { return list('figures'); },
+      get inlineSvgs() { return list('inlineSvgs'); },
+      get pictureElements() { return list('pictureElements'); },
+    };
+    return { html, $, lists };
   };
-  const rendered = read(rendered$);
-  if (!(await isTrusted(context, rendered))) return [];
-  if (besidesThePage(rendered$).length === 0 && closedByScript(context.$, rendered$).length === 0) return [rendered];
-  const without$ = parseHtml(html);
-  for (const el of besidesThePage(without$)) without$(el).remove();
-  for (const { closed, open } of closedByScript(context.$, without$)) {
-    for (const name of HIDING) {
-      if (open.attribs[name] === undefined) delete closed.attribs[name];
-      else closed.attribs[name] = open.attribs[name];
-    }
-  }
-  return [rendered, read(indexSelections(without$))];
+  const page = read(indexSelections(rendered$));
+  let trusted: Promise<boolean> | undefined;
+  let bare: RenderedDocument | null | undefined;
+  return {
+    page,
+    isTrusted: () => (trusted ??= isTrusted(context, viewOf(context, page))),
+    bare: () => {
+      if (bare === undefined) {
+        bare = null;
+        if (strip(context.$, rendered$, false)) {
+          const $ = parseHtml(html);
+          strip(context.$, $, true);
+          // Its selections are kept from here on, once it changes no more
+          bare = read(indexSelections($));
+        }
+      }
+      return bare;
+    },
+  };
 }
 
 /** The page's context with the rendered document in place of the served one */
@@ -152,7 +158,7 @@ function viewOf(context: AuditContext, { html, $, lists }: RenderedDocument): Au
     rendered$: { value: $, enumerable: true },
   }) as AuditContext;
   for (const key of ['links', 'invalidLinks', 'specialLinks', 'images', 'files', 'figures', 'inlineSvgs', 'pictureElements'] as const) {
-    Object.defineProperty(view, key, { get: () => lists()[key], enumerable: true });
+    Object.defineProperty(view, key, { get: () => lists[key], enumerable: true });
   }
   return view;
 }
@@ -168,19 +174,20 @@ export async function runOnPage(rule: AuditRule, context: AuditContext, options?
   const rendered$ = context.rendered$;
   if (!rendered$) return served;
 
-  let shown: RuleResult | undefined;
+  const passes = (result: RuleResult): boolean => result.status === 'pass' && (rule.id !== 'a11y-skip-link' || Boolean(result.details?.skipLink));
+  let shown: RuleResult;
   try {
-    let documents = readings.get(rendered$);
-    if (!documents) readings.set(rendered$, (documents = readRendered(context, rendered$)));
-    for (const document of await documents) {
-      shown = await rule.run(viewOf(context, document), options);
-      if (shown.status !== 'pass' || (rule.id === 'a11y-skip-link' && !shown.details?.skipLink)) return served;
-    }
+    let reading = readings.get(rendered$);
+    if (!reading) readings.set(rendered$, (reading = readRendered(context, rendered$)));
+    shown = await rule.run(viewOf(context, reading.page), options);
+    if (!passes(shown) || !(await reading.isTrusted())) return served;
+    const bare = reading.bare();
+    if (bare) shown = await rule.run(viewOf(context, bare), options);
+    if (!passes(shown)) return served;
   } catch {
     // The finding about the served HTML was measured, whatever failed after it
     return served;
   }
-  if (!shown) return served;
 
   const servedHtml = { status: served.status, message: served.message };
   if (STILL_WARNS.has(rule.id)) {

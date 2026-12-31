@@ -68,6 +68,9 @@ export interface PageRenderResult {
    * did render the page. Optional because a custom renderer need not return it.
    */
   html?: string;
+  /** The address and the status of the page the browser showed, where the renderer tells */
+  finalUrl?: string;
+  statusCode?: number;
   /** Errors and failed requests observed during the render */
   diagnostics?: RenderDiagnostics;
   /** Per-subresource response data observed during the render */

@@ -931,14 +931,28 @@ function wwwTwins(a: string, b: string): boolean {
 
 /** Every list a context keeps of what its document holds */
 export function documentLists($: CheerioAPI, baseUrl: string, internalHosts: { has(host: string): boolean }) {
+  const readers = listReaders($, baseUrl, internalHosts);
   return {
-    ...extractLinks($, baseUrl, internalHosts),
-    images: extractImages($, baseUrl),
-    files: [...linkedFiles($, baseUrl), ...namedImages($, baseUrl)],
-    specialLinks: extractSpecialLinks($),
-    figures: extractFigures($, baseUrl),
-    inlineSvgs: extractInlineSvgs($),
-    pictureElements: extractPictureElements($),
+    ...readers.anchors(),
+    images: readers.images(),
+    files: readers.files(),
+    specialLinks: readers.specialLinks(),
+    figures: readers.figures(),
+    inlineSvgs: readers.inlineSvgs(),
+    pictureElements: readers.pictureElements(),
+  };
+}
+
+/** The same lists, each read when it is asked for */
+export function listReaders($: CheerioAPI, baseUrl: string, internalHosts: { has(host: string): boolean }) {
+  return {
+    anchors: () => extractLinks($, baseUrl, internalHosts),
+    images: () => extractImages($, baseUrl),
+    files: () => [...linkedFiles($, baseUrl), ...namedImages($, baseUrl)],
+    specialLinks: () => extractSpecialLinks($),
+    figures: () => extractFigures($, baseUrl),
+    inlineSvgs: () => extractInlineSvgs($),
+    pictureElements: () => extractPictureElements($),
   };
 }
 

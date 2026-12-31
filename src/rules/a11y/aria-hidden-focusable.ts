@@ -27,8 +27,23 @@ const OPENED_BY_SCRIPT = ['dialog', 'alertdialog', 'tooltip', 'menu', 'listbox',
  */
 const NAMED_CLOSED = /(?:^|\s)(?:!?invisible|(?:is|js)-hidden|(?!\S*(?:visually|sr)-)\S+--hidden|(?:\S*[-_])?(?:popover|tooltip)(?:[-_]\S*)?)(?=\s|$)/i;
 
-/** Whether such a name is on the element or on what is around it */
-const isNamedClosed = ($: CheerioAPI, el: Element): boolean => [el, ...$(el).parents().toArray()].some((node) => NAMED_CLOSED.test(node.attribs['class'] ?? ''));
+/** What a window that a script opens is called, or a part of one: `exit-modal__shade`, `modal fade` */
+const NAMED_WINDOW = /(?:^|\s)(?:\S*[-_])?(?:modal|popup|lightbox)(?:[-_]\S*)?(?=\s|$)/i;
+
+/** What such a window is called while it is open: `modal show`, Bootstrap 3's `modal in`, `modal--open`, `is-visible` */
+const NAMED_OPEN = /(?:^|\s)(?:(?:\S*[-_])?(?:show|shown|open|opened|active|visible)|in)(?=\s|$)/i;
+
+/** Whether a window on the element, or on what is around it, says it is open by its class or its inline `display` */
+const isOpenWindow = ({ attribs }: Element): boolean =>
+  NAMED_WINDOW.test(attribs['class'] ?? '') &&
+  (NAMED_OPEN.test(attribs['class'] ?? '') || /(?:^|;)\s*display\s*:\s*(?!none)/i.test(attribs['style'] ?? ''));
+
+/** Whether such a name is on the element or on what is around it. A window's counts where the window is `aria-hidden` itself, and none of them is open */
+function isNamedClosed($: CheerioAPI, el: Element): boolean {
+  const around = [el, ...$(el).parents().toArray()] as Element[];
+  if (around.some(({ attribs }) => NAMED_CLOSED.test(attribs['class'] ?? ''))) return true;
+  return around.some(({ attribs }) => attribs['aria-hidden'] === 'true' && NAMED_WINDOW.test(attribs['class'] ?? '')) && !around.some(isOpenWindow);
+}
 
 /** An address a mail-protection script writes out as plain text in the place of the link */
 const PROTECTED_ADDRESS = 'a.__cf_email__[data-cfemail]';

@@ -1372,6 +1372,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Keep visible focus indicators. Use `:focus-visible` for keyboard-only focus styles.
 
 #### a11y-form-labels
+- **Not measured:** a field whose label only a script writes, in its `<label>` or by an attribute of its own (`:aria-label`, `data-i18n="[aria-label]…"`). For such an attribute the rendered page decides when there is one.
 - **Fix:** Add `<label for="inputId">` or `aria-label` to all form inputs. Placeholder is not a substitute.
 
 #### a11y-heading-order
@@ -1382,7 +1383,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Add the missing `<main>`, `<nav>`, `<header>` or `<footer>` element for screen reader navigation. Where there are several `<nav>` elements, give each its own `aria-label`.
 
 #### a11y-link-text
-- **What it checks:** The name of each link, its `aria-label` or else its text, against a list of generic ones in English, Turkish, German, French, Spanish, Italian and Portuguese, whatever the page's language and in any case. "Weiterlesen" is generic; "Weiterlesen: Rosen im Winter schneiden" is not. `links-anchor-text` and `links-inbound-anchor-text` read the same list; "Download", "PDF" and "Information" count here only, "Website", "Site" and "Page" there only. A generic word that is right for its link is left alone, here and in `links-anchor-text`: the name of the page it leads to ("Link" on `/components/link`; never "more" or "here"), the site's own name on a link to its home page, and a link to another page of the same list ("Weiter" on `?page=2`).
+- **What it checks:** The name of each link, its `aria-label` or else its text, against a list of generic ones in English, Turkish, German, French, Spanish, Italian and Portuguese, whatever the page's language and in any case. "Weiterlesen" is generic; "Weiterlesen: Rosen im Winter schneiden" is not. `links-anchor-text` and `links-inbound-anchor-text` read the same list; "Download", "PDF" and "Information" count here only, "Website", "Site" and "Page" there only. A generic word that is right for its link is left alone, here and in `links-anchor-text`: the name of the page it leads to ("Link" on `/components/link`, "Download" on `/downloads/`; never "more" or "here"), the site's own name on a link to its home page, and a link to another page of the same list ("Weiter" on `?page=2`).
 - **Bad:** "click here", "Buraya tıklayın", "read more", a URL, or only a zero-width space. **Fix:** Use descriptive text that makes sense out of context.
 
 #### a11y-skip-link
@@ -1405,6 +1406,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Let users zoom: take `user-scalable=no` and `maximum-scale=1` out of the viewport meta tag.
 
 #### a11y-aria-hidden-focusable
+- **Not measured without a render:** a part that a script opens, since only the stylesheet says whether it is off the page while closed: a dialog, a menu, or an `aria-hidden` part whose class names a tooltip, a popover, a modal, a popup or a lightbox. A modal, popup or lightbox whose class or inline `display` says it is open (`modal show`) fails.
 - **Fix:** Add `tabindex="-1"` to focusable descendants, or use `display:none`/`hidden` instead.
 
 #### a11y-aria-valid
@@ -1437,7 +1439,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Add `alt="..."` describing what submitting the form does.
 
 #### a11y-label-name-mismatch
-- **What it checks:** That the name of a link or button with an `aria-label` holds the text it shows, on a phone and on a wide screen. A list box or a search field shows its value, not its label. A keyboard shortcut beside the label (`⌘K`, `<kbd>`) is not part of it, and a control the markup keeps off the page is skipped.
+- **What it checks:** That the name of a link or button with an `aria-label` holds the text it shows, on a phone and on a wide screen. A list box or a search field shows its value, not its label. A keyboard shortcut beside the label (`⌘K`, `<kbd>`) is not part of it, and a control the markup keeps off the page is skipped. A card whose name holds its headings and not the rest of its text still warns, but is not said to break voice control.
 - **Fix:** Make the accessible name contain the visible text.
 
 #### a11y-list-structure

@@ -15,6 +15,7 @@ import { aiSection } from './site-reports/ai.js';
 import { contentSection } from './site-reports/content.js';
 import { compared, readSection, ReportSource, type SectionReader, type SettledSection } from './site-reports/draft.js';
 import { duplicatesSection } from './site-reports/duplicates.js';
+import { filesSection } from './site-reports/files.js';
 import { indexabilitySection } from './site-reports/indexability.js';
 import { linksSection } from './site-reports/links.js';
 import { pagesSection } from './site-reports/pages.js';
@@ -37,6 +38,7 @@ const READERS: Partial<Record<ReportSectionId, SectionReader>> = {
   social: socialSection,
   languages: languagesSection,
   speed: speedSection,
+  files: filesSection,
   ai: aiSection,
 };
 

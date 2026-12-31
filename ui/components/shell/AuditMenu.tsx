@@ -12,7 +12,7 @@ import type { MenuCounts } from '../../../electron/shared/ipc-types.js';
 import { STAY } from '../../lib/navigation.js';
 import { pagesHref } from '../../lib/page-links.js';
 import { OVERVIEW_PARTS } from '../../lib/site-reports.js';
-import { compareHref, duplicatesHref, foldersHref, historyHref, linksHref, overviewHref, reportHref } from '../../lib/site-view-links.js';
+import { compareHref, duplicatesHref, filesHref, foldersHref, historyHref, linksHref, overviewHref, reportHref } from '../../lib/site-view-links.js';
 import { amount, number, type ChartUnit } from '../charts/model.js';
 
 export type AuditView = 'report' | 'overview' | 'pages' | 'links' | 'files' | 'folders' | 'duplicates' | 'history' | 'compare';
@@ -35,6 +35,7 @@ const MENU: ReadonlyArray<readonly Entry[]> = [
   [
     { view: 'pages', label: 'All pages', to: (id) => pagesHref(id), count: { of: 'pages', unit: ['page', 'pages'] } },
     { view: 'links', label: 'All links', to: (id) => linksHref(id), count: { of: 'links', unit: ['link', 'links'] } },
+    { view: 'files', label: 'All files', to: (id) => filesHref(id), count: { of: 'files', unit: ['file', 'files'] } },
     { view: 'folders', label: 'By folder', to: (id) => foldersHref(id), crawl: true },
     { view: 'duplicates', label: 'Duplicate groups', to: (id) => duplicatesHref(id), crawl: true, count: { of: 'openDuplicateGroups', unit: ['open group', 'open groups'] } },
   ],

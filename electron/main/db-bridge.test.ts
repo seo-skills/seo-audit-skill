@@ -19,7 +19,7 @@ vi.mock('electron', () => ({
 }));
 
 import { AuditsDatabase } from '@core/storage/audits-db/index.js';
-import { makeAuditResult, saveLinkedAudit } from '@core/storage/audits-db/test-fixtures.js';
+import { makeAuditResult, saveFilesAudit, saveLinkedAudit } from '@core/storage/audits-db/test-fixtures.js';
 import { saveAuditToDatabase } from '@core/storage/save-audit.js';
 import { compareChangedPages, compareChanges, comparePage, compareStored } from '@core/dashboard/comparison.js';
 import { IPC_CHANNELS } from '../shared/ipc-types.js';
@@ -27,6 +27,7 @@ import { registerDbHandlers } from './db-bridge.js';
 import { registerPageHandlers } from './pages-bridge.js';
 import { listAllLinks, listAuditLinks, listBrokenLinks } from '@core/dashboard/links.js';
 import { registerSiteViewHandlers } from './site-views-bridge.js';
+import { filesCsv, listAuditFiles } from '@core/dashboard/files.js';
 import { getMenuCounts } from '@core/dashboard/menu-counts.js';
 import { getSiteReports, siteReportsCsv } from '@core/dashboard/site-reports.js';
 import { duplicatesCsv, foldersCsv, getRuleHistory, getSiteRuleHistory, ruleHistoryCsv, listAuditFolders, listDuplicateGroups } from '@core/dashboard/site-views.js';
@@ -102,6 +103,24 @@ describe('links over IPC', () => {
     // Stored without its links, and an audit that does not exist
     expect(invoke(IPC_CHANNELS.DB_LIST_LINKS, ids[0], SITE)).toMatchObject({ stored: false, total: 0, counts: null });
     expect(invoke(IPC_CHANNELS.DB_BROKEN_LINKS, 'nope')).toBeNull();
+  });
+});
+
+describe('files over IPC', () => {
+  it('are what the shared queries return, and are saved whole', async () => {
+    const db = AuditsDatabase.getInstance();
+    const id = saveFilesAudit(db, 'https://files.desktop.test/');
+    const query = { kind: 'script', sort: 'url', limit: 1, uses: 1 } as const;
+    expect(invoke(IPC_CHANNELS.DB_FILES, id, query)).toEqual(listAuditFiles(db, id, query));
+    expect(invoke(IPC_CHANNELS.DB_FILES, id)).toMatchObject({ stored: true, total: 7 });
+    expect(invoke(IPC_CHANNELS.DB_FILES, ids[0])).toMatchObject({ stored: false, total: 0 });
+    expect(invoke(IPC_CHANNELS.DB_FILES, '2020-01-01-aaaaaa')).toBeNull();
+    const file = join(home, 'files.csv');
+    save.mockResolvedValue({ canceled: false, filePath: file });
+    expect(await handlers.get(IPC_CHANNELS.DB_EXPORT_FILES)!({}, id, query, 'semicolon')).toBe(file);
+    expect(save).toHaveBeenLastCalledWith({ defaultPath: `files.desktop.test-files-${id}.csv` });
+    expect(readFileSync(file, 'utf8')).toBe(filesCsv(listAuditFiles(db, id, { kind: 'script', sort: 'url', limit: -1 })!, ';'));
+    expect(readFileSync(file, 'utf8').trim().split('\r\n')).toHaveLength(1 + 3);
   });
 });
 

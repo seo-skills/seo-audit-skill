@@ -25,6 +25,12 @@ export function imageDelay({ hosts, crawlDelay }: Pick<CrawlReport, 'hosts' | 'c
   return hosts ? (host) => hostDelays.get(host) ?? startDelayMs : startDelayMs;
 }
 
+/** `images-broken`'s options: what limits the image checks, and the requests for scripts and stylesheets */
+export function imageLimitOptions(rules: RuleSelection): Pick<ImageBudget, 'maxPerPage' | 'maxUrls'> & { maxSeconds: number } {
+  const options = rules.optionsFor(getRuleById('images-broken')!);
+  return { maxPerPage: Number(options['max_per_page']), maxUrls: Number(options['max_urls']), maxSeconds: Number(options['max_seconds']) };
+}
+
 /** One run's image checks: those made beside a crawl's page fetches, and the rest */
 export class RunImages {
   /** What the images past each page's first 20 may take, set once the crawl is over */
@@ -95,11 +101,8 @@ export class RunImages {
   private checkOptions(): (Pick<ImageBudget, 'maxPerPage' | 'maxUrls' | 'srcOnly'> & { maxSeconds: number }) | null {
     const rule = getRuleById('images-broken');
     if (!rule || !['images-broken', 'images-size', 'images-responsive'].some((id) => this.rules.willRun(id))) return null;
-    const options = this.rules.optionsFor(rule);
     return {
-      maxPerPage: Number(options['max_per_page']),
-      maxUrls: Number(options['max_urls']),
-      maxSeconds: Number(options['max_seconds']),
+      ...imageLimitOptions(this.rules),
       srcOnly: !this.rules.willRun('images-size') && !this.rules.willRun('images-broken'),
     };
   }

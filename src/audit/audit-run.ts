@@ -10,6 +10,7 @@ import type { ResolvedAuditorOptions } from './auditor-options.js';
 import { PhaseClock } from './crawl-phases.js';
 import type { SiteFiles } from './page-context.js';
 import type { RuleSelection } from './rule-selection.js';
+import { RunFiles } from './run-files.js';
 import { RunImages } from './run-images.js';
 import { RunRecords } from './run-records.js';
 
@@ -21,6 +22,7 @@ export interface AuditRun {
   readonly custom: CustomRunner;
   readonly phases: PhaseClock;
   readonly images: RunImages;
+  readonly files: RunFiles;
   readonly records: RunRecords;
   /** The run's external link report, for `extras.externalLinks` */
   externalLinks?: ExternalLinksExtras;
@@ -37,6 +39,7 @@ export function newAuditRun(options: ResolvedAuditorOptions, rules: RuleSelectio
     custom: new CustomRunner((urls && options.custom) ?? {}),
     phases: new PhaseClock(),
     images: new RunImages(rules, options),
+    files: new RunFiles(rules, options),
     records: new RunRecords(options),
     shellPages: 0,
   };

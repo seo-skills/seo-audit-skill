@@ -506,13 +506,13 @@ function byHost(targets: string[]): Map<string, string[]> {
 }
 
 /** When the images past the first ones may be asked: until the budget, counted from the end of `firsts`, or the run's time limit ends */
-class Window {
+export class Window {
   private readonly stop = new AbortController();
   private readonly timers: NodeJS.Timeout[] = [];
   /** The first images are done: the host's slots are free */
   firstsDone = false;
 
-  constructor(budget: ImageBudget, firsts: Promise<unknown>) {
+  constructor(budget: Pick<ImageBudget, 'budgetMs' | 'deadline'>, firsts: Promise<unknown>) {
     if (budget.budgetMs <= 0) this.close();
     if (budget.deadline !== undefined) this.closeIn(budget.deadline - Date.now());
     firsts.then(
@@ -541,11 +541,11 @@ class Window {
 }
 
 /** Run `ask` over `targets`, host by host, one request started per host each `hostDelayMs`, while `window` is open */
-async function askWithin(
+export async function askWithin(
   targets: string[],
   window: Window,
   refusedBy: Set<string>,
-  budget: ImageBudget,
+  budget: Pick<ImageBudget, 'hostDelayMs' | 'signal'>,
   ask: (target: string, stop: AbortSignal, turn: () => Promise<void>) => Promise<UrlInfo>,
   answered: ReadonlyMap<string, Promise<unknown>> = new Map()
 ): Promise<void> {

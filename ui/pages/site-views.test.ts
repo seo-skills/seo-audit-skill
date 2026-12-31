@@ -275,8 +275,8 @@ describe('a check on the report', () => {
     expect(issueLinks({ auditId: 'now', crawl: false }, RULE).map(({ label }) => label)).toEqual(['Its history']);
     expect(issueLinks(null, RULE)).toEqual([]);
     const nav = (isCrawl: boolean) => text(draw(createElement(AuditMenu, { auditId: 'now', current: 'report', crawl: isCrawl }))).trim();
-    expect(nav(true)).toBe('Report Overview All pages All links By folder Duplicate groups Issue history Compare');
-    expect(nav(false)).toBe('Report All pages All links Issue history Compare');
+    expect(nav(true)).toBe('Report Overview All pages All links All files By folder Duplicate groups Issue history Compare');
+    expect(nav(false)).toBe('Report All pages All links All files Issue history Compare');
   });
 });
 

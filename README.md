@@ -531,6 +531,7 @@ shows 50 rows; CSV, TSV and JSON have them all.
 `--all` lists the whole site instead of one page, and `--list` says as what:
 `links` (each one, the default), `targets` (each linked URL) or `anchors` (each
 text, with its case; for an image the alt text). `--list` alone means `--all` too.
+Both take a site or an audit id, not the address of a page.
 The filters are the same for all three, so a URL or a text with 12 links has 12
 rows under `--list links --target <url>`, or `--anchor <text>`. Links without a
 text are counted on a line of their own; `--without-anchor` lists them. Canonicals
@@ -590,6 +591,30 @@ table says how many were left out.
 
 For an audit stored by 8.1.0 or earlier the groups come from what its checks
 reported, their state is `unknown`, and a kind it did not store says so.
+
+### `seomator files [target]`
+
+The images, scripts and stylesheets the pages of a stored audit use: what each
+answers, its size, and on how many pages it is.
+
+```bash
+seomator files example.com                              # the files on most pages first
+seomator files example.com --check broken --uses 5      # broken ones, and pages that use them
+seomator files example.com --kind script --sort=-bytes  # the largest scripts
+seomator files example.com --file https://example.com/app.js   # every page that uses it
+seomator files example.com --format csv -o files.csv    # a row per file
+```
+
+A file is `ok`, `broken`, `unverified` (a refusal or no answer in time) or
+`not-checked`, with the reason. `--check redirect` lists those whose address
+redirects, whatever the end of it answers. `--scope`, `--status`, `--bytes`,
+`--pages`, `--host`, `--file-format` and `--search` narrow the list too.
+
+The size is the file's own, after decompression; the one the server sends is
+beside it in CSV and JSON. A size that is not known is `–`, never 0. An audit
+without `--cwv` has the files its HTML names; one with it also has those that
+scripts and styles ask for, such as background images. An audit stored by an
+older version has no list and says so.
 
 ### `seomator reports [target]`
 

@@ -35,6 +35,7 @@ import {
   runSchema,
   runFolders,
   runDuplicates,
+  runFiles,
   runReports,
   runSelfDoctor,
   runExplain,
@@ -423,10 +424,33 @@ program
   .option('-o, --output <path>', 'Write to a file')
   .action(runDuplicates);
 
+// The files the pages use
+program
+  .command('files [target]')
+  .description('The images, scripts and stylesheets the pages of a stored audit use: status, size, and on how many pages (an audit id, or a site for its latest audit)')
+  .option('--kind <kind>', 'Only this kind: image, script or style')
+  .option('--check <state>', 'Only files that are ok, broken, redirect (they redirect), unverified (no clear answer) or not-checked')
+  .option('--scope <scope>', 'own: on the audited site or a subdomain of it; other: on another site')
+  .option('--search <text>', 'Only files with this text in the URL')
+  .option('--file <url>', 'One file, with all the pages that use it')
+  .option('--status <code>', 'Only this status, 404 or 4xx; none for no answer, or not asked')
+  .option('--file-format <format>', 'Only this format, e.g. jpeg, svg, js; none when it is not known')
+  .option('--host <host>', 'Only files on this host')
+  .option('--bytes <range>', 'Only files of this size in bytes, e.g. 102400- for 100 KB or more; none when it is not known')
+  .option('--pages <range>', 'Only files that this many pages use, e.g. 1-1 or 101-')
+  .option('--sort <field>', 'pages, bytes, status or url; a - before it puts the largest first, e.g. --sort=-bytes (default: -pages)')
+  .option('--uses <n>', 'Most pages listed per file (default: 10 in json, none in a table, all with --file; csv has the first)', (v) => parseIntValue(v, 'uses', 0, 10_000_000))
+  .option('--limit <n>', 'Most files listed (default: 50 in a table, all in csv and json)', (v) => parseIntValue(v, 'limit', 1, 100_000_000))
+  .option('--offset <n>', 'Files to skip', (v) => parseIntValue(v, 'offset', 0, 100_000_000), 0)
+  .option('--format <format>', 'Output format: table, json, csv', (v) => parseEnum(v, 'format', ['table', 'json', 'csv'] as const), 'table')
+  .option('--delimiter <name>', 'CSV delimiter: comma, semicolon, tab', (v) => parseEnum(v, 'delimiter', ['comma', 'semicolon', 'tab'] as const), 'comma')
+  .option('-o, --output <path>', 'Write to a file')
+  .action(runFiles);
+
 // The crawl in numbers
 program
   .command('reports [target]')
-  .description('A stored audit in numbers and distributions, beside the crawl before it: pages, indexability, links, redirects, content, duplicates, social tags, languages, speed, AI crawlers (an audit id, or a site for its latest audit)')
+  .description('A stored audit in numbers and distributions, beside the crawl before it: pages, indexability, links, redirects, content, duplicates, social tags, languages, speed, files, AI crawlers (an audit id, or a site for its latest audit)')
   .option('--section <ids>', 'Only these, comma-separated: pages, indexability, links, redirects, content, duplicates, social, languages, speed, files, ai')
   .option('--against <audit>', 'Compare with this audit instead of the completed crawl before; none for no comparison')
   .option('--top <n>', 'Rows of a ranking (default: 10)', (v) => parseIntValue(v, 'top', 1, 1000))

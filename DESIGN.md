@@ -354,7 +354,7 @@ is a tip on hover and on focus, and is what is copied. A character that cannot b
 stays its escape.
 
 **Every screen of an audit**, a comparison too, starts with one bar: "← <site>
-history", then Report, Pages, By folder, Duplicates and Issue history. Under it the
+history", then Report, Pages, By folder, Duplicates, Files and Issue history. Under it the
 title and the audit it is of, with **Export CSV** at the right when the screen is
 one table. A pager stands above and below its table. An empty list says why inside the
 table's own box, with the way out of it. A pager of more than two pages has a field for

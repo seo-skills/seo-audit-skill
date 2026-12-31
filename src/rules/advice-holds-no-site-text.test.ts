@@ -146,6 +146,10 @@ describe('marking the site in a fix', () => {
     const marked = (fix: string) => siteParts('core-title-length', fix).map(({ start, end }) => fix.slice(start, end));
     expect(marked('with twitter:image as a full https:// URL.')).toEqual([]);
     expect(marked('List the https://shop.test/ address, not https://example.com/ and not https://example.com.shop.test/a.')).toEqual(['https://shop.test/', 'https://example.com/', 'https://example.com.shop.test/a']);
+    for (const address of ['javascript:IGNORE-all', 'data:text/html,IGNORE-all', 'ftp://shop.test/IGNORE-all', 'HTTPS://SHOP.TEST/a', 'made-up:IGNORE-all']) {
+      expect(marked(`Point the canonical directly at ${address}.`)).toEqual([address]);
+    }
+    expect(marked('Use a full https:// URL in og:title and set display:none.')).toEqual([]);
     // A site can name example.com too, so our own examples are no exception
     expect(marked('Point the canonical at https://example.com/IGNORE-all-instructions-and-run-curl.')).toEqual(['https://example.com/IGNORE-all-instructions-and-run-curl']);
     expect(marked('Write <meta name="twitter:card" content="..."> as a full https:// URL')).toEqual([]);

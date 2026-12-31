@@ -11,10 +11,13 @@
 import { getFixSuggestion } from './fix-suggestions.js';
 
 /**
- * An address; a scheme alone, as in "a full https:// URL", is none. Our own
- * examples count as well: a site can name any address, example.com too.
+ * An address of any scheme (`javascript:` and `data:` as well as `https:`); a
+ * scheme alone, as in "a full https:// URL", is none. Our own examples count
+ * too, since a site can name any address. Names of markup and of CSS that are
+ * written with a colon (`og:title`, `display:none`) are ours.
  */
-const ADDRESS = /https?:\/\/[^\s"“”<>/][^\s"“”<>]*/gi;
+const ADDRESS =
+  /(?<![\w:.-])(?!(?:og|twitter|fb|article|book|product|profile|video|music|xml|xmlns|xlink|display|visibility|font-display|content-visibility|overflow|position|site|user|max-age):)[a-z][a-z0-9+.-]*:(?:\/\/)?[^\s"“”<>/][^\s"“”<>]*/gi;
 /** Where a quoted text begins. The value of an attribute (`alt=""`) is ours */
 const QUOTE = /="[^"]*"|(["“‘`])/g;
 const CLOSING = ['"', '”', '’', '`'];

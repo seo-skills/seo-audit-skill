@@ -1,6 +1,6 @@
 import { registrableDomain } from '../../crawler/scope.js';
 import { oncePerCrawl, pageOutcome } from '../../site/groups.js';
-import { repeatedRecords } from '../../site/redirect-aliases.js';
+import { landingKey, repeatedRecords } from '../../site/redirect-aliases.js';
 import type { AuditContext } from '../../types.js';
 import { counted } from '../count.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
@@ -80,10 +80,23 @@ const canonicalForms = oncePerCrawl((site) => {
     group.pages.push(entry);
   }
   const hasBoth = (hosts: Set<string>) => [...hosts].some((host) => host.startsWith('www.') && hosts.has(bareHost(host)));
-  if ([...groups.values()].some(({ hosts }) => hasBoth(hosts))) issues.push('www and apex hosts');
+  const mixed = [...groups.values()].filter(({ hosts }) => hasBoth(hosts));
 
   // Pages that name another host while others of their host do not: theirs are the canonicals to look at
   const elsewhere = new Map<string, string>();
+  for (const { pages } of mixed) {
+    for (const { page, canonical } of pages) {
+      // A www address that redirects to the apex is a page of the apex
+      const served = hostOf(landingKey(site, page))!;
+      const names = hostOf(canonical)!;
+      if (served !== names && bareHost(served) === bareHost(names)) elsewhere.set(page, canonical);
+    }
+  }
+  // One path that both hosts serve, each naming itself: the site stands twice, and no single page is the odd one
+  const servesItself = ({ page, canonical }: (typeof named)[number]) => landingKey(site, page) === page && comparableUrl(page) === comparableUrl(canonical);
+  const own = new Set(named.filter(servesItself).map(({ page }) => comparableUrl(page)));
+  if ([...own].some((page) => page.includes('://www.') && own.has(page.replace('://www.', '://')))) issues.push('www and apex hosts');
+
   for (const [own, { hosts, pages }] of groups) {
     if (new Set([...hosts].map(bareHost)).size < 2) continue;
     for (const { page, canonical } of pages) if (bareHost(hostOf(canonical)!) !== own) elsewhere.set(page, canonical);
@@ -96,7 +109,7 @@ const canonicalForms = oncePerCrawl((site) => {
     const more = bothWays.length > 1 ? ` and ${bothWays.length - 1} more` : '';
     issues.push(`the trailing slash of one address (${bothWays[0]}${more})`);
   }
-  return { canonicals: named.length, issues, bothWays, elsewhere };
+  return { canonicals: named.length, issues, bothWays, elsewhere, hosts: named.map(({ canonical }) => hostOf(canonical)), mixed: mixed.length > 0 };
 });
 
 /**
@@ -110,8 +123,10 @@ const canonicalForms = oncePerCrawl((site) => {
  * not to slash"). In a crawl of several subdomains, the host is compared
  * among the pages of each one.
  *
- * A page that names another host of the site is reported on itself: the
- * canonicals of the others are as they should be. One that names another
+ * A page that names another host of the site, `www.` or its bare name
+ * included, is reported on itself: the canonicals of the others are as they
+ * should be. Only where both forms serve one path, each naming itself, is the
+ * whole site split, and every page reported. One that names another
  * site's page, and an error page, take no part.
  */
 export const canonicalFormDriftRule = defineRule({
@@ -130,7 +145,7 @@ export const canonicalFormDriftRule = defineRule({
     }
 
     const site = context.site!;
-    const { canonicals, issues, bothWays, elsewhere } = canonicalForms(site);
+    const { canonicals, issues, bothWays, elsewhere, hosts, mixed } = canonicalForms(site);
     const own = elsewhere.get(site.normalize(context.url));
     if (canonicals < 2) {
       return pass('crawl-canonical-form-drift', 'Fewer than two canonicals to compare', {
@@ -142,14 +157,16 @@ export const canonicalFormDriftRule = defineRule({
       return pass(
         'crawl-canonical-form-drift',
         elsewhere.size === 0
-          ? 'Canonicals use one host and scheme, and one form of each address'
+          ? mixed
+            ? 'Each canonical names the host that serves its page, with www or without, and one form of each address'
+            : 'Canonicals use one host and scheme, and one form of each address'
           : `The canonical of this page names the host the site uses; ${counted(elsewhere.size, 'other page names', 'other pages name')} another host and ${elsewhere.size === 1 ? 'is' : 'are'} reported there`,
         { canonicals, ...(elsewhere.size > 0 && { otherHostCount: elsewhere.size }) }
       );
     }
 
     const ofSite = issues.length > 0 ? `Canonicals disagree on ${issues.join('; ')}` : '';
-    const ofPage = own === undefined ? '' : `the canonical of this page names ${hostOf(own)}, which ${canonicals - elsewhere.size} of ${canonicals} canonicals do not`;
+    const ofPage = own === undefined ? '' : `the canonical of this page names ${hostOf(own)}, which ${hosts.filter((host) => host !== hostOf(own)).length} of ${canonicals} canonicals do not`;
     return warn('crawl-canonical-form-drift', [ofSite, ofPage].filter(Boolean).join('; ').replace(/^t/, 'T'), {
       canonicals,
       issues,

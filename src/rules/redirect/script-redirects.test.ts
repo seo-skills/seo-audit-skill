@@ -127,3 +127,36 @@ describe('an address replaced by one value stays a redirect', () => {
     expect((await run(script)).status).toBe('warn');
   });
 });
+
+describe('an address changed only for a returning visitor or an old browser', () => {
+  const COOKIE = `function getCookie(name) { var all = document.cookie.split(';'); for (var i = 0; i < all.length; i++) { var cookie = all[i]; if (cookie.indexOf(name) === 0) { return cookie.split('=')[1]; } } return null; }`;
+  const go = `location.replace('/new');`;
+  const reads = (body: string) => `function saved() { ${body} } var back = saved(); if (back) { ${go} }`;
+  it.each([
+    ['left at once without the cookie, its name also a variable of the reader', `function go() { const cookie = getCookie('region'); if (!cookie) return; ${go} } ${COOKIE} go();`, 0],
+    ['a cookie, by the names of common helpers', `if (readCookie('region')) { ${go} } if (Cookies.get('region')) { ${go} }`, 0],
+    ['a stored value', `if (localStorage.getItem('back') && innerWidth > 1) { ${go} } if (window.sessionStorage.getItem("back")) ${go}`, 0],
+    ['a function that reads storage and ends with nothing', reads(`try { var x = JSON.parse(localStorage.getItem(KEY) || "null"); if (x && x.t) return x; } catch (e) {} return null;`), 0],
+    ['Internet Explorer', `if(navigator.userAgent.match(/MSIE|Internet Explorer/i)||navigator.userAgent.match(/Trident\\/7\\..*?rv:11/i)){document.location.href=href+"?old=1"}`, 0],
+
+    ['no cookie yet', `if (!getCookie('welcomed')) { location.href = '/welcome'; } ${COOKIE}`, 1],
+    ['no stored value yet', `if (!localStorage.getItem('seen')) { ${go} }`, 1],
+    ['the other branch', `if (getCookie('region')) { show(); } else { ${go} }`, 1],
+    ['a function that falls back on a value', reads(`var x = localStorage.getItem('lang'); if (x) return x; return 'en';`), 1],
+    ['a function that falls back earlier', reads(`var x = localStorage.getItem('lang') || 'en'; if (x) return x; return null;`), 1],
+    ['a function that sets the value where there is none', reads(`var x = localStorage.getItem('lang'); if (!x) x = 'en'; if (x) return x; return null;`), 1],
+    ['a function that gives something else', reads(`if (localStorage.getItem('closed')) return null; var to = pick(); if (to) return to; return null;`), 1],
+    ['a cookie helper with a default', `function getCookie(n) { return document.cookie.split(n)[1] || 'en'; } if (getCookie('lang')) { ${go} }`, 1],
+    ['a value with a default', `var lang = localStorage.getItem('lang') || 'en'; if (lang) { ${go} }`, 1],
+    ['a cookie set just before, to see that cookies work', `setCookie('test', '1'); if (getCookie('test')) { ${go} }`, 1],
+    ['a cookie or a narrow window', `if (getCookie('m') || innerWidth < 600) { ${go} }`, 1],
+    ['a phone', `if (navigator.userAgent.match(/iPhone|Android/i)) { ${go} }`, 1],
+    ['an old browser or a phone', `if (navigator.userAgent.match(/MSIE|iPhone/i)) { ${go} }`, 1],
+    ['every other browser', `if (navigator.userAgent.match(/^(?!.*MSIE)/)) { ${go} }`, 1],
+    ['a variable of the same function set twice', `function go() { var c = getCookie('a'); if (innerWidth < 600) { c = '/m'; } if (c) { ${go} } } go();`, 1],
+    ['a variable another function changes', `var c = getCookie('a'); function set() { c = '/m'; } set(); if (c) { ${go} }`, 1],
+    ['the first visit, in every form', `(function () { ${go} })();`, 1],
+  ])('%s', (_what, script, onLoad) => {
+    expect(addressChanges(script, 'https://shop.test/').onLoad).toHaveLength(onLoad);
+  });
+});

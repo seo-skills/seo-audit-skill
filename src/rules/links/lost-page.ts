@@ -21,3 +21,6 @@ export function endsAtSection({ url, finalUrl }: { url: string; finalUrl: string
   const section = `${to.pathname.replace(/\/+$/, '')}/`;
   return section !== '/' && host(from) === host(to) && from.pathname.replace(/\/+$/, '').startsWith(section);
 }
+
+/** What to say of a link that `endsAtSection` */
+export const AT_SECTION_ADVICE = 'Where a link ends at the section above it, the page it named may be gone: see whether the section still says what you link to.';

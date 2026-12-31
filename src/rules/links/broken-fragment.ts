@@ -201,6 +201,7 @@ export const brokenFragmentRule = defineRule({
 
       return warn('links-broken-fragment', `Found ${counted(brokenFragments.length, 'fragment link')} pointing to non-existent IDs`, {
         ...details,
+        ...(!context.rendered$ && { note: 'Read from the HTML: a target a script adds later is seen only with --render' }),
         recommendation: 'Add matching id attributes to target elements or update the fragment references',
       });
     }

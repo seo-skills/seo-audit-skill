@@ -30,7 +30,8 @@ function isFrontPage(url: string): boolean {
 /** Webflow numbers the pages of a list under a parameter of the list's own: `?935c2264_page=8` */
 const WEBFLOW_PAGE = /^[0-9a-f]{8}_page$/;
 
-function isWebflowPage(url: string): boolean {
+/** Whether an address is a page of such a list, and nothing else */
+export function isWebflowPage(url: string): boolean {
   const names = URL.canParse(url) ? [...new URL(url).searchParams.keys()] : [];
   return names.length > 0 && names.every((name) => WEBFLOW_PAGE.test(name));
 }
@@ -50,8 +51,18 @@ export function linkedByDesign(context: AuditContext): string | undefined {
   return undefined;
 }
 
+/** Where a refresh of no delay sends the visitor; undefined for a delayed one, and one that reloads the page */
+export function instantTarget(refreshValue: string | undefined): string | undefined {
+  const refresh = parseRefresh(refreshValue ?? '');
+  return refresh?.delay === 0 ? refresh.targetUrl : undefined;
+}
+
+/** Where the page's meta refresh of no delay leads */
+export function sendsOnTo({ $ }: AuditContext): string | undefined {
+  return instantTarget($('meta[http-equiv="refresh" i]').first().attr('content'));
+}
+
 /** Whether the page only sends its visitors on, with a meta refresh of no delay: body copy should link the page it leads to */
-export function sendsOn({ $ }: AuditContext): boolean {
-  const refresh = parseRefresh($('meta[http-equiv="refresh" i]').first().attr('content') ?? '');
-  return refresh?.delay === 0 && !!refresh.targetUrl;
+export function sendsOn(context: AuditContext): boolean {
+  return sendsOnTo(context) !== undefined;
 }

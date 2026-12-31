@@ -13,14 +13,17 @@ import { counted, every } from '../count.js';
 /**
  * Why some links have no verdict: the site refused the check, or gave no answer.
  */
-function unverifiedMessage(total: number, unchecked: number, hostRefused: boolean, refusedWith: readonly number[]): string {
+function unverifiedMessage(total: number, unchecked: number, hostRefused: boolean, refusedWith: readonly number[], looping: number): string {
   const noAnswer = hostRefused ? 'the site kept refusing requests' : 'no answer, or the host was limiting requests';
   const statuses = [...new Set(refusedWith)].sort((a, b) => a - b).join(', ');
   const start = 'No broken internal links found, but';
-  if (refusedWith.length === 0) return `${start} ${unchecked} of ${total} could not be checked (${noAnswer})`;
+  const loops = `${looping === 1 ? 'redirects' : 'redirect'} in a loop, which links-redirect-chains reports`;
+  if (unchecked + refusedWith.length === 0) return `${start} ${looping} of ${total} ${loops}`;
+  const also = looping > 0 ? `; ${looping} more ${loops}` : '';
+  if (refusedWith.length === 0) return `${start} ${unchecked} of ${total} could not be checked (${noAnswer})${also}`;
   const refused = `answered HTTP ${statuses}, which may be meant for this check only`;
-  if (unchecked === 0) return `${start} ${refusedWith.length} of ${total} could not be verified (${refused})`;
-  return `${start} ${unchecked + refusedWith.length} of ${total} could not be verified (${refusedWith.length} ${refused}; ${unchecked}: ${noAnswer})`;
+  if (unchecked === 0) return `${start} ${refusedWith.length} of ${total} could not be verified (${refused})${also}`;
+  return `${start} ${unchecked + refusedWith.length} of ${total} could not be verified (${refusedWith.length} ${refused}; ${unchecked}: ${noAnswer})${also}`;
 }
 
 /** Where a redirecting link ended, as the crawl saw it or the check did; undefined for one that does not leave its address */
@@ -67,6 +70,8 @@ export const brokenInternalRule = defineRule({
     // says nothing about the page, and on developer.mozilla.org every such URL
     // answered 200 when asked again, so it is reported apart from broken.
     const uncheckedLinks: string[] = [];
+    // Links that redirect in a loop did answer: links-redirect-chains fails them
+    const loopingLinks: string[] = [];
     const refusedLinks: Array<{ href: string; statusCode: number }> = [];
 
     // Asked once per run whichever page links them, and in parallel within
@@ -102,7 +107,7 @@ export const brokenInternalRule = defineRule({
       }
       // A host still rate-limiting after the retries said nothing about the page
       if (!info || info.status === 0 || info.rateLimited) {
-        uncheckedLinks.push(href);
+        (observedRedirectEnd(context.site, href)?.loop ? loopingLinks : uncheckedLinks).push(href);
       } else if (info.status === 404 || info.status === 410 || info.status >= 500) {
         const finalUrl = endOf(context, href, 'finalUrl' in info ? info.finalUrl : undefined);
         brokenLinks.push({ href, statusCode: info.status, ...(finalUrl && { finalUrl }) });
@@ -118,6 +123,11 @@ export const brokenInternalRule = defineRule({
       ...(uncheckedLinks.length > 0 && {
         uncheckedCount: uncheckedLinks.length,
         uncheckedLinks: uncheckedLinks.slice(0, 10),
+      }),
+      ...(loopingLinks.length > 0 && {
+        loopCount: loopingLinks.length,
+        loopingLinks: loopingLinks.slice(0, 10),
+        note: 'links-redirect-chains reports the links that redirect in a loop',
       }),
       ...(refusedLinks.length > 0 && {
         refusedCount: refusedLinks.length,
@@ -145,12 +155,12 @@ export const brokenInternalRule = defineRule({
       );
     }
 
-    if (uncheckedLinks.length > 0 || refusedLinks.length > 0) {
+    if (uncheckedLinks.length > 0 || refusedLinks.length > 0 || loopingLinks.length > 0) {
       // Our request failed, not the page's link: nothing to fix, and no pass either
       const hostRefused = answers.some((info) => info && 'failure' in info && info.failure === 'host-refused');
       return notMeasured(
         'links-broken-internal',
-        unverifiedMessage(targets.length, uncheckedLinks.length, hostRefused, refusedLinks.map(({ statusCode }) => statusCode)),
+        unverifiedMessage(targets.length, uncheckedLinks.length, hostRefused, refusedLinks.map(({ statusCode }) => statusCode), loopingLinks.length),
         details,
         'could-not-verify'
       );

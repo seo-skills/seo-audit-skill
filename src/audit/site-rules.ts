@@ -76,6 +76,7 @@ export const SITE_RULES: ReadonlySet<string> = new Set<string>([
   'crawl-sitemap-domain',
   'crawl-sitemap-duplicate-urls',
   'crawl-sitemap-hreflang',
+  'crawl-sitemap-in-robotstxt',
   'crawl-sitemap-lastmod',
   'crawl-sitemap-non-200',
   'crawl-sitemap-non-canonical',

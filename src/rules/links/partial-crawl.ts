@@ -49,6 +49,6 @@ export function folderAdvice({ url, site }: AuditContext): string {
   const folder = pathname.replace(/\/$/, '').split('/').slice(0, -1).join('/');
   if (folder === '') return '';
   const forms = [`${origin}${folder}`, `${origin}${folder}/`];
-  if (forms.some((form) => site.pages!.has(site.normalize(form)))) return '';
+  if (forms.map((form) => site.normalize(form)).some((key) => site.pages!.has(key) || site.inboundLinksByUrl.has(key))) return '';
   return ` The crawl met no link to ${forms[0]} either: where that page exists and lists this one, link to it.`;
 }

@@ -9,6 +9,7 @@
 import { getAPI as getElectronAPI } from './ipc-client.js';
 import { httpApi, httpRuns, subscribeToRun } from './http-api.js';
 import type { AppInfoIpc, ProjectSettingsDto, UpdateStatusDto, AuditHtmlDto, AuditLinksDto, AuditPagesDto, BrokenLinksDto, CsvDelimiterName, PageContentsDto, PageDetailDto, PagePlaceDto, PageQuery, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditStartResult, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, LinkQuery, LinkTargetQuery, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, ReportFormat, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions, AuditDuplicatesDto, AuditFoldersDto, DbRuleHistoryArgs, DuplicateQuery, FolderQuery, HistoryExportQuery, RuleHistoryDto, ComparisonCsvKind } from '../../electron/shared/ipc-types.js';
+import type { SiteReportQuery, SiteReports } from '../../src/storage/audits-db/site-reports-model.js';
 
 
 export type Host = 'electron' | 'web';
@@ -64,6 +65,10 @@ export interface DashboardReads {
   getPageLines(query: PageLinesQuery): Promise<PageLinesDto | { unavailable: string } | null>;
   /** What changed on a page between two audits; null when an audit does not exist */
   diffPage(options: StoredPageDiffOptions): Promise<StoredPageDiff | null>;
+  /** The crawl in numbers and distributions, by section */
+  getSiteReports(auditId: string, query?: SiteReportQuery): Promise<SiteReports | null>;
+  /** Save the numbers of the sections asked for as CSV */
+  exportSiteReports(auditId: string, query: SiteReportQuery, delimiter: CsvDelimiterName): Promise<void>;
   /** Issues by host and folder, opened a level at a time */
   listFolders(auditId: string, query?: FolderQuery): Promise<AuditFoldersDto | null>;
   /** On how many pages each check had an issue, audit by audit: one check, or all in one call */
@@ -182,6 +187,10 @@ export function getReads(): DashboardReads {
     getPageHtml: (args) => electron.getPageHtml(args),
     getPageLines: (query) => electron.getPageLines(query),
     diffPage: (options) => electron.diffPage(options),
+    getSiteReports: (auditId, query) => electron.getSiteReports(auditId, query),
+    exportSiteReports: async (auditId, query, delimiter) => {
+      await electron.exportSiteReports(auditId, query, delimiter);
+    },
     listFolders: (auditId, query) => electron.listFolders(auditId, query),
     getRuleHistory: (args) => electron.getRuleHistory(args),
     listDuplicates: (auditId, query) => electron.listDuplicates(auditId, query),

@@ -72,10 +72,10 @@ const isPageRequest = (req: http.IncomingMessage) =>
 
 const options = { perHostDelayMs: 0, delayMs: 0, measureCwv: false, externalLinks: { enabled: false } } as const;
 
-/** What a stored audit says, without its ids and times */
+/** What a stored audit says, without its ids and times, and what changed since the one before it */
 function readable(db: AuditsDatabase, auditId: string) {
   const { audit, result, ruleMetadata } = getAuditDetail(db, auditId)!;
-  const { id: _i, auditId: _a, startedAt: _s, completedAt: _c, ...row } = audit;
+  const { id: _i, auditId: _a, startedAt: _s, completedAt: _c, change: _d, scoringModelChanged: _m, ...row } = audit;
   const { timestamp: _t, extras: _e, ...rest } = result;
   const pages = db.listPages(audit.id, { limit: -1 }).pages.map(({ id, auditId: _, ...page }) => ({
     page,

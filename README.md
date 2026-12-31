@@ -337,8 +337,9 @@ seomator report 2026-09-02-a1b2c3 --format json --all-findings  # Every finding 
 
 ### `seomator compare [domain]`
 
-What changed between two audits of a site: the latest and the one before it, or
-any two you name. Requires at least two stored audits of the same domain.
+What changed between two audits of a site: the latest and the last one of the same
+kind before it (a crawl for a crawl, one page for one page), or any two you name.
+Requires at least two stored audits of the same domain.
 
 ```bash
 seomator audit https://example.com           # run before the deploy

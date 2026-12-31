@@ -237,8 +237,8 @@ under `$SEOMATOR_HOME` when it is set), unless you pass `--no-save`. Saving was
 opt-in before 3.4.0, and a history that fills up only when someone remembers a
 flag stays empty.
 
-`seomator compare` diffs the latest audit of a site against the previous one,
-or one you name: score movement, category changes, and which rules regressed,
+`seomator compare` diffs the latest audit of a site against the one of the
+same kind before it (a crawl for a crawl, one page for one page), or one you name: score movement, category changes, and which rules regressed,
 improved, appeared or stopped being measured. With `--fail-on-regression` it
 exits with `1` when the score dropped or a rule got worse, which makes it a CI
 gate.

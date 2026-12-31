@@ -5,6 +5,7 @@ import { getAuditsDatabase, closeAuditsDatabase } from '../storage/index.js';
 import { auditCommand } from '../storage/run-journal.js';
 import { findSite, likelyUrl, otherPorts, type FoundSite } from '../storage/site.js';
 import { didYouMean } from '../config/suggest.js';
+import { isCrawl, previousOfKind } from '../storage/audits-db/audit-kinds.js';
 import { ruleIdsOf } from '../storage/audits-db/rule-history.js';
 import { hasMaterialDifference } from '../storage/audits-db/run-profile.js';
 import { describeScoringModelChange, scoringModelChanges } from '../storage/audits-db/scoring-model.js';
@@ -215,7 +216,7 @@ function pageFilters(options: CompareOptions): { kinds?: ChangeKind[]; ruleId?: 
   };
 }
 
-/** The two audits to compare: the ones named, else the site's latest and the one before */
+/** The two audits to compare: the ones named, else the site's latest and the one of its kind before */
 function chooseAudits(target: string | undefined, options: CompareOptions): { current: HydratedAudit; previous: HydratedAudit } | Failure {
   const db = getAuditsDatabase();
   const notFound = (id: string): Failure => ({ code: 'audit-not-found', message: `Audit not found: ${id}`, hint: 'List what is stored with: seomator report --list' });
@@ -247,6 +248,15 @@ function chooseAudits(target: string | undefined, options: CompareOptions): { cu
   const previous = from ? db.getAudit(from) : db.getPreviousAudit(domain, current.auditId);
   if (!previous) {
     if (from) return notFound(from);
+    // Another kind is never picked: one page's score next to a site's reads as a jump. It can be named
+    const other = previousOfKind(db.getDb(), current.id, { allKinds: true });
+    if (other !== null) {
+      return {
+        code: 'nothing-to-compare',
+        message: `Nothing to compare yet: ${current.auditId} is ${isCrawl(current) ? 'a crawl' : 'an audit of one page'}, and no earlier audit of ${domain} is one.`,
+        hint: `Name the audit to compare it with: --from <auditId>, such as ${db.getAuditById(other)!.auditId}`,
+      };
+    }
     return options.to
       ? { code: 'nothing-to-compare', message: `${current.auditId} is the first stored audit of ${domain}.`, hint: 'Name the audit to compare it with: --from <auditId>' }
       : {
@@ -272,7 +282,7 @@ function chooseAudits(target: string | undefined, options: CompareOptions): { cu
 /**
  * Compare two audits of the same site.
  *
- * With no ids, compares the latest audit against the one before it, which is
+ * With no ids, compares the latest audit against the one of its kind before it, which is
  * the question people actually ask: did this deploy make things worse?
  */
 export async function runCompare(

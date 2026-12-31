@@ -22,6 +22,7 @@ import {
   type CrawledHost,
   type PageRenderResult,
   type StatusCheckProgress,
+  type StatusCounts,
 } from './crawl-types.js';
 import { type CrawlLanding, crawlLanding } from './landing.js';
 import {
@@ -97,6 +98,9 @@ export class Crawler {
   private readonly pacing: HostPacing;
   /** The hosts requested, each with its robots.txt */
   private readonly hosts: CrawledHosts;
+  /** The class of each result's first answer, by index, and how many have each */
+  private statusOf: Array<keyof StatusCounts> = [];
+  private byStatus = noStatuses();
   /** What is left to fetch, and the page budget */
   private readonly queue: PageQueue;
   /** What each page's links and tags add to the queue */
@@ -219,6 +223,8 @@ export class Crawler {
     this.unanswered = [];
     this.askedLate.clear();
     this.results = [];
+    this.statusOf = [];
+    this.byStatus = noStatuses();
     this.pageInfo = new WeakMap();
     this.linksSeen = 0;
     this.idle.reset();
@@ -741,6 +747,12 @@ export class Crawler {
   /** Put a content fetch's result under its page key (see `PageQueue.settle`) */
   private settle(key: string, page: CrawledPage, ok: boolean, moveOn: boolean): void {
     this.queue.settle(key, page, this.results, ok, moveOn);
+    const index = this.queue.outcomes.get(key)?.result;
+    if (index === undefined || this.results[index] !== page) return;
+    // Another form of the page, or a second request for it, replaces its answer
+    const before = this.statusOf[index];
+    if (before) this.byStatus[before]--;
+    this.byStatus[(this.statusOf[index] = statusClassOf(page))]++;
   }
 
   /**
@@ -937,6 +949,7 @@ export class Crawler {
       discovered: this.queue.discovered,
       maxPages: this.options.maxPages,
       done,
+      byStatus: { ...this.byStatus },
     });
   }
 
@@ -948,6 +961,16 @@ export class Crawler {
   releaseRest(): void {
     this.pacing.releaseRest();
   }
+}
+
+const noStatuses = (): StatusCounts => ({ '2xx': 0, '3xx': 0, '4xx': 0, '5xx': 0, none: 0, other: 0 });
+
+/** By the first answer, as a page's record has it (`firstStatus` in `site/page-record.ts`) */
+function statusClassOf({ context }: CrawledPage): keyof StatusCounts {
+  const status = context?.redirectChain?.[0]?.statusCode ?? context?.statusCode ?? 0;
+  if (status === 0) return 'none';
+  const name = `${Math.floor(status / 100)}xx`;
+  return name === '2xx' || name === '3xx' || name === '4xx' || name === '5xx' ? name : 'other';
 }
 
 /**

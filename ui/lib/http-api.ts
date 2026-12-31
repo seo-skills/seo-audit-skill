@@ -18,6 +18,7 @@ import type {
   ProjectSettingsDto,
   AuditDetail,
   AuditDuplicatesDto,
+  MenuCounts,
   AuditFoldersDto,
   AllLinksDto,
   AllLinksQuery,
@@ -310,6 +311,8 @@ export const httpApi = {
 
   getRuleHistory: ({ auditId, domain, ...query }: DbRuleHistoryArgs) =>
     orNull(request<RuleHistoryDto>(`${auditId === undefined ? `/api/domains/${encodeURIComponent(domain)}` : auditPath(auditId)}/history${queryString(historyParams(query))}`)),
+
+  getMenuCounts: (auditId: string) => orNull(request<MenuCounts>(`${auditPath(auditId)}/counts`)),
 
   listDuplicates: (auditId: string, query: DuplicateQuery = {}) =>
     orNull(request<AuditDuplicatesDto>(`${auditPath(auditId)}/duplicates${queryString(duplicateParams(query))}`)),

@@ -27,6 +27,7 @@ import { registerDbHandlers } from './db-bridge.js';
 import { registerPageHandlers } from './pages-bridge.js';
 import { listAllLinks, listAuditLinks, listBrokenLinks } from '@core/dashboard/links.js';
 import { registerSiteViewHandlers } from './site-views-bridge.js';
+import { getMenuCounts } from '@core/dashboard/menu-counts.js';
 import { getSiteReports, siteReportsCsv } from '@core/dashboard/site-reports.js';
 import { duplicatesCsv, foldersCsv, getRuleHistory, getSiteRuleHistory, ruleHistoryCsv, listAuditFolders, listDuplicateGroups } from '@core/dashboard/site-views.js';
 
@@ -69,6 +70,17 @@ describe('comparison over IPC', () => {
     expect(compareChanges(db, after, before)!.issues[0]).toMatchObject({ resolved: 1, stayed: 1 });
   });
 
+  it('picks the audit of the same kind, and lists the change since it', () => {
+    const db = AuditsDatabase.getInstance();
+    const site = 'https://kinds.test/';
+    const save = (crawl: boolean, score: number) =>
+      saveAuditToDatabase(makeAuditResult(site, { core: { 'core-title-present': [{ pageUrl: site, status: 'pass' }] } }, score), { db, run: { crawl } as never }).auditId;
+    const [first, page, last] = [save(true, 60), save(false, 90), save(true, 65)] as [string, string, string];
+    expect(invoke(IPC_CHANNELS.DB_COMPARE, last)).toMatchObject({ previous: { auditId: first }, scoreDelta: 5 });
+    expect(invoke(IPC_CHANNELS.DB_COMPARE, page)).toBeNull();
+    expect(invoke(IPC_CHANNELS.DB_LIST_AUDITS, { domain: 'kinds.test' })).toMatchObject([{ change: 5 }, { change: null }, { change: null }]);
+  });
+
   it('answers null where there is nothing to compare', () => {
     expect(invoke(IPC_CHANNELS.DB_COMPARE_CHANGES, ids[0])).toBeNull();
     expect(invoke(IPC_CHANNELS.DB_COMPARE_PAGE, ids[1], ids[0], `${SITE}never`)).toBeNull();
@@ -94,6 +106,13 @@ describe('links over IPC', () => {
 });
 
 describe('folders, histories and duplicates over IPC', () => {
+  it('counts the lists of the menu', () => {
+    const counts = invoke(IPC_CHANNELS.DB_MENU_COUNTS, ids[0]);
+    expect(counts).toEqual(getMenuCounts(AuditsDatabase.getInstance(), ids[0]!));
+    expect(counts).toMatchObject({ files: null, fixes: 1 });
+    expect(invoke(IPC_CHANNELS.DB_MENU_COUNTS, '2020-01-01-aaaaaa')).toBeNull();
+  });
+
   it('answer with what the shared queries return', () => {
     const db = AuditsDatabase.getInstance();
     const last = ids[1]!;

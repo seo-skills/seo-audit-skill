@@ -819,14 +819,16 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     {
       title: 'Compare two stored audits',
       description: 'Score and per-rule changes between two stored audits (a is the newer one). Says when the two were measured differently.',
-      inputSchema: input({ a: z.string(), b: z.string() }),
+      inputSchema: input({ a: z.string(), b: z.string().optional().describe('Left out: the last completed audit before a of the same kind, a crawl for a crawl and one page for one page') }),
     },
     async ({ a, b }) =>
       guarded(() => {
-        const comparison = compareStored(getAuditsDatabase(), a, b);
-        return comparison
-          ? ok(comparison)
-          : failure({ code: 'audit-not-found', message: `Could not compare ${a} with ${b}: one of them is not stored.` });
+        const db = getAuditsDatabase();
+        const comparison = compareStored(db, a, b);
+        if (comparison) return ok(comparison);
+        return b === undefined && db.getAudit(a)
+          ? failure({ code: 'nothing-to-compare', message: `Nothing to compare yet: no completed audit of the same kind came before ${a}.`, hint: 'Name another one as b; list_audits has the ids.' })
+          : failure({ code: 'audit-not-found', message: b === undefined ? `No stored audit with id ${a}.` : `Could not compare ${a} with ${b}: one of them is not stored.` });
       })
   );
 

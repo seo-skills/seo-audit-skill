@@ -18,7 +18,7 @@ import { PageError, readFailure } from '../components/PageError.js';
 import { ScoringModelNote } from '../components/ScoringModelNote.js';
 import { formatDate, getScoreColor } from '../lib/format.js';
 import { Status } from '../components/Status.js';
-import { AuditPickers } from '../components/compare/AuditPickers.js';
+import { AuditPickers, PickEarlier } from '../components/compare/AuditPickers.js';
 import { CHANGED_PAGES, ChangedPages } from '../components/compare/ChangedPages.js';
 import { IssueChanges } from '../components/compare/IssueChanges.js';
 import { PanelHost } from '../components/page-panel/PagePanel.js';
@@ -89,7 +89,7 @@ export function ComparisonView({
     }
     // The read answered, and with no comparison: that is an answer, not a
     // read still on its way. With no audit named to compare against, the site
-    // has no earlier audit.
+    // has no earlier audit of the same kind.
     if (against === undefined) return <NothingToCompare auditId={auditId} />;
     return <PageError kind="not-found" title="These two cannot be compared" message="Choose a stored audit of the same domain to compare against." links={back} />;
   }
@@ -343,7 +343,7 @@ function RunAgain({ auditId, startUrl }: { auditId: string; startUrl?: string })
 }
 
 /**
- * The first audit of a site has nothing to compare against. That is not a
+ * A site's first crawl, or first audit of one page, has nothing to compare against. That is not a
  * failure: no alert interrupts a screen reader, and the heading, which the
  * focus goes to, says what this screen is.
  */
@@ -352,11 +352,12 @@ function NothingToCompare({ auditId }: { auditId?: string }) {
     <section aria-labelledby="nothing-to-compare" className="max-w-[var(--content-max-width)] mx-auto px-4 md:px-6 py-16 text-center">
       <h1 id="nothing-to-compare" className="text-xl leading-7 font-semibold tracking-[-0.01em]">Nothing to compare yet</h1>
       <p className="mt-2 mx-auto max-w-[56ch] text-sm text-[var(--color-text-secondary)]">
-        No audit of this site was stored before this one. Run it again after a change, and what
-        changed is here.
+        No audit of the same kind was stored before this one: a crawl is compared with a crawl, and
+        one page with one page. Run it again after a change, and what changed is here.
       </p>
       <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
         {auditId && <RunAgain auditId={auditId} />}
+        {auditId && <PickEarlier auditId={auditId} />}
         {auditId && (
           <Link to={`/audits/${auditId}`} className="btn">
             Back to the audit

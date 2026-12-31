@@ -12,7 +12,7 @@ import { CSV_BOM, csvRecord, type CsvDelimiter, type CsvDelimiterName } from '..
 import { duplicateGroups, type DuplicateAnswer } from '../storage/audits-db/duplicate-groups.js';
 import { folderTree, type FolderAnswer } from '../storage/audits-db/folders.js';
 import { hasPageRows } from '../storage/audits-db/page-explorer.js';
-import { checkedUrls, historyAudits, pageOverlap, ruleHistory } from '../storage/audits-db/rule-history.js';
+import { checkedUrls, historyAudits, isCrawl, pageOverlap, ruleHistory } from '../storage/audits-db/rule-history.js';
 import { scoringVersionOf } from '../storage/audits-db/scoring-model.js';
 import { DUPLICATE_STATES, type DuplicateQuery, type FolderQuery, type FolderRow, type RuleHistoryQuery, type RuleHistoryRow } from '../storage/audits-db/site-views-model.js';
 import { comparabilityOf, type Comparability } from './comparison.js';
@@ -158,7 +158,7 @@ export function getRuleHistory(db: AuditsDatabase, auditId: string, query: RuleH
       startedAt: audit.startedAt.toISOString(),
       status: audit.status,
       partial: audit.status !== 'completed',
-      crawl: audit.run?.crawl ?? audit.pagesAudited > 1,
+      crawl: isCrawl(audit),
       pages: audit.pagesAudited,
       score: audit.pagesAudited > 0 ? audit.overallScore : null,
       engineVersion: audit.engineVersion,

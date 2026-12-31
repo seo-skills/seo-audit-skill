@@ -9,6 +9,7 @@ import type {
   CreateAuditInput,
 } from '../types.js';
 import { parseSqliteUtc, toSqliteUtc } from '../sqlite-time.js';
+import { previousOfKind } from './audit-kinds.js';
 
 /**
  * Hydrate an audit record
@@ -190,12 +191,12 @@ export function getLatestAudit(
 }
 
 /**
- * Get the audit that ran before a given one, for comparison.
+ * Get the completed audit of the same kind that ran before a given one, for
+ * comparison: a crawl for a crawl, one page for one page (`previousOfKind`).
  *
  * "Before" means earlier by (started_at, id), so it works for a historical
- * audit too — the old query returned the newest audit with a different id,
- * which for anything but the latest run was a later one. The id tie-break
- * keeps back-to-back runs within the same second in a stable order.
+ * audit too. The id tie-break keeps back-to-back runs within the same second in
+ * a stable order.
  *
  * @param db - Database instance
  * @param domain - Domain name
@@ -207,20 +208,9 @@ export function getPreviousAudit(
   domain: string,
   beforeAuditId: string
 ): HydratedAudit | null {
-  const row = db
-    .prepare(
-      `
-    SELECT a.* FROM audits a
-    JOIN audits b ON b.audit_id = ?
-    WHERE a.domain = ? AND a.status = 'completed' AND a.id != b.id
-      AND (a.started_at < b.started_at OR (a.started_at = b.started_at AND a.id < b.id))
-    ORDER BY a.started_at DESC, a.id DESC
-    LIMIT 1
-  `
-    )
-    .get(beforeAuditId, domain) as DbAudit | undefined;
-
-  return row ? hydrateAudit(row) : null;
+  const audit = getAudit(db, beforeAuditId);
+  const previous = audit && audit.domain === domain ? previousOfKind(db, audit.id) : null;
+  return previous === null ? null : getAuditById(db, previous);
 }
 
 /**

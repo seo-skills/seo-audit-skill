@@ -10,6 +10,7 @@ import { handlerError } from '../shared/ipc-error.js';
 import { IPC_CHANNELS } from '../shared/ipc-types.js';
 import type {
   AuditDuplicatesDto,
+  MenuCounts,
   AuditFoldersDto,
   AuditHtmlDto,
   AllLinksDto,
@@ -139,6 +140,7 @@ export interface ElectronAPI {
   /** On how many pages each check had an issue, audit by audit: one check, or all in one call */
   getRuleHistory: (args: DbRuleHistoryArgs) => Promise<RuleHistoryDto | null>;
   /** Pages that are duplicates of each other, as groups */
+  getMenuCounts: (auditId: string) => Promise<MenuCounts | null>;
   listDuplicates: (auditId: string, query?: DuplicateQuery) => Promise<AuditDuplicatesDto | null>;
   /** The audit in numbers and distributions, beside the crawl before it */
   getSiteReports: (auditId: string, query?: SiteReportQuery) => Promise<SiteReportsDto | null>;
@@ -231,6 +233,7 @@ const electronAPI: ElectronAPI = {
   // An audit's issues and pages, put together another way
   listFolders: (auditId, query) => invoke(IPC_CHANNELS.DB_FOLDERS, auditId, query),
   getRuleHistory: (args) => invoke(IPC_CHANNELS.DB_RULE_HISTORY, args),
+  getMenuCounts: (auditId) => invoke(IPC_CHANNELS.DB_MENU_COUNTS, auditId),
   listDuplicates: (auditId, query) => invoke(IPC_CHANNELS.DB_DUPLICATES, auditId, query),
   getSiteReports: (auditId, query) => invoke(IPC_CHANNELS.DB_SITE_REPORTS, auditId, query),
   exportSiteReports: (auditId, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_SITE_REPORTS, auditId, query, delimiter),

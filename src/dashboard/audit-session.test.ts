@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   AuditSession,
   normalizeRunArgs,
+  MAX_RECENT_PROBLEMS,
   MAX_RECENT_RULES,
   DEFAULT_CAPABILITIES,
   RUN_RETENTION_MS,
@@ -271,6 +272,26 @@ describe('AuditSession', () => {
     const { recentRules } = session.getState();
     expect(recentRules).toHaveLength(MAX_RECENT_RULES);
     expect(recentRules[recentRules.length - 1]!.ruleId).toBe(`rule-${MAX_RECENT_RULES * 3 - 1}`);
+
+    fake.settle(makeResult());
+    await run;
+  });
+
+  it('keeps the last issues beside the rules, with their page and without what was not measured', async () => {
+    const fake = makeFakeAuditor();
+    const session = new AuditSession({ source: 'dashboard', createAuditor: fake.createAuditor });
+    const run = session.start({ url: URL_UNDER_TEST, save: false });
+    const rule = (i: number, status: 'pass' | 'warn' | 'fail', more = {}) =>
+      fake.callbacks().onRuleComplete?.(`rule-${i}`, `Rule ${i}`, { ruleId: `rule-${i}`, status, score: 0, message: 'said', weight: 1, details: { pageUrl: `${URL_UNDER_TEST}${i}` }, ...more });
+
+    rule(1, 'pass');
+    rule(2, 'warn', { weight: 0 });
+    rule(3, 'warn', { advisory: true });
+    expect(session.getState().recentProblems).toEqual([{ ruleId: 'rule-3', ruleName: 'Rule 3', status: 'warn', message: 'said', pageUrl: `${URL_UNDER_TEST}3`, advisory: true }]);
+    for (let i = 4; i < 4 + MAX_RECENT_PROBLEMS; i++) rule(i, 'fail');
+    const { recentProblems, recentRules } = session.getState();
+    expect(recentProblems.map((problem) => problem.ruleId)).toEqual(Array.from({ length: MAX_RECENT_PROBLEMS }, (_, i) => `rule-${i + 4}`));
+    expect(recentRules).toHaveLength(3 + MAX_RECENT_PROBLEMS);
 
     fake.settle(makeResult());
     await run;

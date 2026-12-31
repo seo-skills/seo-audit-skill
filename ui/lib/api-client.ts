@@ -8,7 +8,7 @@
 
 import { getAPI as getElectronAPI } from './ipc-client.js';
 import { httpApi, httpRuns, subscribeToRun } from './http-api.js';
-import type { AppInfoIpc, ProjectSettingsDto, UpdateStatusDto, AuditHtmlDto, AllLinksDto, AllLinksQuery, AuditLinksDto, AuditPagesDto, BrokenLinksDto, CsvDelimiterName, PageContentsDto, PageDetailDto, PagePlaceDto, PageQuery, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditStartResult, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, LinkQuery, LinkTargetQuery, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, ReportFormat, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions, AuditDuplicatesDto, AuditFoldersDto, DbRuleHistoryArgs, DuplicateQuery, FolderQuery, HistoryExportQuery, RuleHistoryDto, ComparisonCsvKind } from '../../electron/shared/ipc-types.js';
+import type { AppInfoIpc, ProjectSettingsDto, UpdateStatusDto, AuditHtmlDto, AllLinksDto, AllLinksQuery, AuditLinksDto, AuditPagesDto, BrokenLinksDto, CsvDelimiterName, PageContentsDto, PageDetailDto, PagePlaceDto, PageQuery, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditStartResult, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, LinkQuery, LinkTargetQuery, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, ReportFormat, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions, AuditDuplicatesDto, MenuCounts, AuditFoldersDto, DbRuleHistoryArgs, DuplicateQuery, FolderQuery, HistoryExportQuery, RuleHistoryDto, ComparisonCsvKind } from '../../electron/shared/ipc-types.js';
 import type { SiteReportQuery, SiteReportsDto } from '../../electron/shared/ipc-types.js';
 
 
@@ -77,6 +77,8 @@ export interface DashboardReads {
   listFolders(auditId: string, query?: FolderQuery): Promise<AuditFoldersDto | null>;
   /** On how many pages each check had an issue, audit by audit: one check, or all in one call */
   getRuleHistory(args: DbRuleHistoryArgs): Promise<RuleHistoryDto | null>;
+  /** How many rows each list of the audit opens with, for the menu; null for a list it did not store */
+  getMenuCounts(auditId: string): Promise<MenuCounts | null>;
   /** Pages that are duplicates of each other, as groups */
   listDuplicates(auditId: string, query?: DuplicateQuery): Promise<AuditDuplicatesDto | null>;
   /** Save the whole folder tree as CSV, whatever is open on the screen */
@@ -201,6 +203,7 @@ export function getReads(): DashboardReads {
     },
     listFolders: (auditId, query) => electron.listFolders(auditId, query),
     getRuleHistory: (args) => electron.getRuleHistory(args),
+    getMenuCounts: (auditId) => electron.getMenuCounts(auditId),
     listDuplicates: (auditId, query) => electron.listDuplicates(auditId, query),
     exportFolders: async (auditId, query, delimiter) => {
       await electron.exportFolders(auditId, query, delimiter);

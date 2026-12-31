@@ -16,6 +16,7 @@ import { compareRunProfiles, hasMaterialDifference } from '../storage/audits-db/
 import { scoringModelDiffers, scoringVersionOf } from '../storage/audits-db/scoring-model.js';
 import { getSiteChanges } from '../storage/audits-db/site-diff.js';
 import { hasRuleCounts } from '../storage/audits-db/page-store.js';
+import { isCrawl } from '../storage/audits-db/audit-kinds.js';
 import { endedWithoutPages, summaryOf } from './queries.js';
 import type { ComparisonNotice, CrawlChanges, StoredComparison } from './contract.js';
 
@@ -24,7 +25,7 @@ export interface ComparedPair {
   previous: HydratedAudit;
 }
 
-/** The audit asked for, and the one named or the one before it */
+/** The audit asked for, and the one named or the one of its kind before it */
 export function pairOf(db: AuditsDatabase, auditId: string, against?: string): ComparedPair | null {
   const current = db.getAudit(auditId);
   if (!current) return null;
@@ -63,6 +64,15 @@ function noticesOf(db: AuditsDatabase, current: HydratedAudit, previous: Hydrate
   if (current.id === previous.id) add('same-audit', false, 'Both sides are the same audit, so nothing can differ.');
   if (current.domain !== previous.domain) {
     add('different-site', false, `These are audits of two sites, ${previous.domain} and ${current.domain}. Pages are matched by their full URL, so few or none will match.`);
+  }
+  // Never an automatic pair, and not material: a pair asked for by name keeps its verdict and its exit code
+  if (isCrawl(current) !== isCrawl(previous)) {
+    const kind = (audit: HydratedAudit) => (isCrawl(audit) ? 'a crawl' : 'one page');
+    add(
+      'different-kind',
+      false,
+      `The earlier audit is ${kind(previous)}, the later one ${kind(current)}. One page's score is not a site's, and a page that only the crawl read looks new or missing.`
+    );
   }
   for (const [side, audit] of [['earlier', previous], ['later', current]] as const) {
     if (audit.status === 'completed') continue;
@@ -176,8 +186,8 @@ export function compareStored(db: AuditsDatabase, auditId: string, againstAuditI
   // An audit without a page has no scores: what its row holds is a 0 nobody measured
   const scored = current.pagesAudited > 0 && previous.pagesAudited > 0;
   return {
-    current: summaryOf(current),
-    previous: summaryOf(previous),
+    current: summaryOf(db, current),
+    previous: summaryOf(db, previous),
     scoreDelta: scored ? comparison.scoreDelta : null,
     categoryDeltas: scored ? comparison.categoryDeltas : [],
     engineChanged: comparison.engineChanged,

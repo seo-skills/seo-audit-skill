@@ -127,15 +127,20 @@ describe('parseSitemapDeclarations', () => {
       'sitemap: https://example.com/sitemap-news.xml',
     ].join('\n');
 
-    expect(parseSitemapDeclarations(robots)).toEqual([
+    expect(parseSitemapDeclarations(robots, 'https://example.com/robots.txt')).toEqual([
       'https://example.com/sitemap-posts.xml',
       'https://example.com/sitemap-pages.xml',
       'https://example.com/sitemap-news.xml',
     ]);
   });
 
+  it('reads a path against robots.txt, leaves out a comment, and names each once', () => {
+    const robots = 'Sitemap: /a.xml # main\r\nSitemap: https://example.com/a.xml\r\nSitemap:\r\nSitemap: b.xml';
+    expect(parseSitemapDeclarations(robots, 'https://example.com/robots.txt')).toEqual(['https://example.com/a.xml', 'https://example.com/b.xml']);
+  });
+
   it('returns nothing when robots.txt declares no sitemap', () => {
-    expect(parseSitemapDeclarations('User-agent: *\nDisallow:')).toEqual([]);
+    expect(parseSitemapDeclarations('User-agent: *\nDisallow:', 'https://example.com/robots.txt')).toEqual([]);
   });
 });
 

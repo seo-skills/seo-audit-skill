@@ -3,7 +3,7 @@ import { notMeasured } from './define-rule.js';
 import { MAX_SITEMAP_BYTES } from '../net/fetch.js';
 import { urlServiceFor } from '../net/url-service.js';
 import { readRobotsTxt, robotsTxtUrlOf } from '../crawler/robots.js';
-import { unansweredSitemaps, unpackSitemap } from '../crawler/sitemap.js';
+import { parseSitemapDeclarations, unansweredSitemaps, unpackSitemap } from '../crawler/sitemap.js';
 import { rethrowIfAborted } from '../shared/errors.js';
 import { isHtmlDocument } from '../shared/html-document.js';
 
@@ -80,10 +80,5 @@ export async function namedSitemaps(context: AuditContext): Promise<NamedSitemap
   const { statusCode } = robots;
   if (statusCode === 429 || statusCode >= 500) return { urls: [], silent: { url: robotsTxtUrl, why: `HTTP ${statusCode}` } };
   if (statusCode !== 200) return { urls: [] };
-  const urls = new Set<string>();
-  for (const [, named] of robots.html.matchAll(/^[^\S\n]*sitemap:[^\S\n]*([^\s#]\S*)/gim)) {
-    if (URL.canParse(named)) urls.add(named);
-    else if (URL.canParse(named, robotsTxtUrl)) urls.add(new URL(named, robotsTxtUrl).href);
-  }
-  return { urls: [...urls] };
+  return { urls: parseSitemapDeclarations(robots.html, robotsTxtUrl) };
 }

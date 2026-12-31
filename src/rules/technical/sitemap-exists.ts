@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import { getText, urlServiceFor } from '../../net/url-service.js';
 import { isBotProtection } from '../../pages/bot-protection.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
@@ -7,7 +7,7 @@ import { siteOriginOf } from '../../crawler/robots.js';
 import { namedSitemaps, readSitemap } from '../sitemap-text.js';
 import { noAnswer } from '../no-answer.js';
 import { counted } from '../count.js';
-import { missingSitemapsMessage, type MissingSitemap } from '../../shared/sitemap-faults.js';
+import { missingSitemapsMessage, refusedSitemapsMessage, type MissingSitemap } from '../../shared/sitemap-faults.js';
 
 /**
  * Rule: Check that a sitemap exists
@@ -90,13 +90,21 @@ export const sitemapExistsRule = defineRule({
       const answer = absent.get(url);
       return answer && !(answer.html && foundSitemaps.length > 0) ? [{ url, ...answer }] : [];
     });
+    /** Of an index, with an answer that may be for this audit alone */
+    const refused: MissingSitemap[] = [];
     for (const gap of context.sitemapGaps ?? []) {
-      if (gap.kind === 'fetch-failed' && gap.fromIndex && (gap.status === 404 || gap.status === 410)) missing.push({ url: gap.url, statusCode: gap.status, fromIndex: true });
+      if (gap.kind !== 'fetch-failed' || !gap.fromIndex || gap.status === undefined || gap.status === 429 || gap.status >= 500) continue;
+      (gap.status === 404 || gap.status === 410 ? missing : refused).push({ url: gap.url, statusCode: gap.status, fromIndex: true });
     }
 
     // The others being there does not make these less missing, and neither does one that gave no answer
     if (missing.some((one) => !one.html) && (foundSitemaps.length > 0 || silent)) {
-      return warn('technical-sitemap-exists', missingSitemapsMessage(missing), { checkedLocations, foundSitemaps, missing });
+      const also = refused.length > 0 ? `. ${refusedSitemapsMessage(refused)}` : '';
+      return warn('technical-sitemap-exists', missingSitemapsMessage(missing) + also, { checkedLocations, foundSitemaps, missing, ...(also && { refused }) });
+    }
+
+    if (refused.length > 0) {
+      return notMeasured('technical-sitemap-exists', refusedSitemapsMessage(refused), { checkedLocations, foundSitemaps, refused }, 'could-not-verify');
     }
 
     if (foundSitemaps.length > 0) {

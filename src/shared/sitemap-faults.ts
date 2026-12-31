@@ -24,6 +24,8 @@ export interface BrokenSitemap {
 export const CUT_OFF = 'it breaks off, with no closing tag at its end';
 export const WEB_PAGE = 'a web page answers there';
 export const NO_SITEMAP = 'it is neither XML with a <urlset> or <sitemapindex>, nor a list of addresses';
+/** Google's Sitemaps report has an error for it: an index may list sitemaps only (https://support.google.com/webmasters/answer/7451001) */
+export const NESTED_INDEX = 'it is a sitemap index that another index lists, and Google reads only sitemaps from an index';
 export const DAMAGED_GZIP = 'its gzip file cannot be unpacked';
 
 /** How many a sentence names before it counts the rest */
@@ -40,6 +42,12 @@ export function missingSitemapsMessage(missing: readonly MissingSitemap[]): stri
     return some.length === 0 ? [] : [`${who} names ${some.length === 1 ? 'a sitemap that is' : `${some.length} sitemaps that are`} not served: ${names}`];
   };
   return [...say('robots.txt', missing.filter((one) => !one.fromIndex)), ...say('A sitemap index', missing.filter((one) => one.fromIndex))].join('. ');
+}
+
+/** Sitemaps a server refused this audit. It may answer a search engine, so they are neither missing nor broken */
+export function refusedSitemapsMessage(refused: readonly MissingSitemap[]): string {
+  const names = listed(refused.map(({ url, statusCode }) => `${url} (HTTP ${statusCode})`));
+  return `Not checked: ${refused.length === 1 ? 'a sitemap' : `${refused.length} sitemaps`} that a sitemap index names could not be read: ${names}`;
 }
 
 export function brokenSitemapsMessage(broken: readonly BrokenSitemap[]): string {

@@ -4,22 +4,25 @@
  * Where it is, whatever a rule read from the HTML and nothing else can only
  * differ because the reading did: with SEOmator's version, or its settings.
  *
- * "The same" is what `seomator diff --html` calls the same (`diff/same-page.ts`):
- * a page rarely comes twice byte for byte, since tokens and build ids differ on
- * every request. HTML that is not stored in both audits is never the same, and
- * never changed either: it is not known.
+ * "The same" is byte for byte, but for the nonces and form tokens of a request
+ * (`diff/same-page.ts`). What only looks like noise counts as a change: a page
+ * wrongly called unchanged hides an edit. HTML that is not stored in both audits
+ * is never the same, and never changed either: it is not known.
  */
 import type Database from 'better-sqlite3';
 import { RENDERED_HTML_RULES, SERVED_HTML_RULES } from '../../audit/html-rules.js';
-import { needsDiff, samePage } from '../../diff/same-page.js';
+import { samePage } from '../../diff/same-page.js';
 import { PAGE_METRICS } from '../../pages/page-metrics.js';
 import type { HtmlStore, PageDocuments } from '../html-store.js';
 
-/** What a reading was made from: the HTML as served, or the DOM of a rendered page as well */
-export type ReadFrom = 'served' | 'rendered';
+/** What a reading was made from: the HTML as served, every byte of it, or the DOM of a rendered page as well */
+export type ReadFrom = 'served' | 'bytes' | 'rendered';
+
+/** Reads the source as one text, so the value of a nonce or a token as well */
+const EVERY_BYTE: ReadonlySet<string> = new Set(['security-leaked-secrets']);
 
 /** What a rule reads when that is the page's HTML alone; null for every other rule */
-export const ruleReads = (ruleId: string): ReadFrom | null => (SERVED_HTML_RULES.has(ruleId) ? 'served' : RENDERED_HTML_RULES.has(ruleId) ? 'rendered' : null);
+export const ruleReads = (ruleId: string): ReadFrom | null => (EVERY_BYTE.has(ruleId) ? 'bytes' : SERVED_HTML_RULES.has(ruleId) ? 'served' : RENDERED_HTML_RULES.has(ruleId) ? 'rendered' : null);
 
 const RULE_OF = new Map(PAGE_METRICS.map(({ name, ruleId }) => [name, ruleId]));
 /** Read from the HTML outside the rules, or by a rule that reads other things for its verdict */
@@ -49,8 +52,6 @@ export interface PagePair {
  * Pages past it are not known. Pages that are the same byte for byte cost nothing.
  */
 const MOST_BYTES = 120_000_000;
-/** A page with generated styles takes this many times as long to compare */
-const DIFF_COST = 8;
 
 export class SameHtml {
   private left: number;
@@ -71,6 +72,7 @@ export class SameHtml {
     if (!page.alike) return false;
     // An address is part of what is read: a link is internal, a canonical names the page itself
     if (page.url !== page.previousUrl) return null;
+    if (from === 'bytes') return this.sameBytes(page.url);
     const served = this.compare(page.url, 'source', whatever);
     if (from === 'served' || served !== true) return served;
     if (!page.rendered && !page.previousRendered) return true;
@@ -91,9 +93,23 @@ export class SameHtml {
     return same;
   }
 
-  private read(url: string, kind: 'source' | 'rendered', whatever: boolean): Same {
+  private documents(url: string): [now: PageDocuments | undefined, was: PageDocuments | undefined] {
     this.stored ??= { now: this.html.documents(this.auditIds.now), was: this.html.documents(this.auditIds.was) };
-    const [now, was] = [this.stored.now.get(url), this.stored.was.get(url)];
+    return [this.stored.now.get(url), this.stored.was.get(url)];
+  }
+
+  /** The same text has one id in the store, so nothing is read */
+  private sameBytes(url: string): Same {
+    try {
+      const [now, was] = this.documents(url);
+      return now?.source == null || was?.source == null ? null : now.source === was.source;
+    } catch {
+      return null;
+    }
+  }
+
+  private read(url: string, kind: 'source' | 'rendered', whatever: boolean): Same {
+    const [now, was] = this.documents(url);
     const [id, previousId] = [now?.[kind], was?.[kind]];
     if (!now || !was || id == null || previousId == null) return null;
     if (id === previousId) return true;
@@ -102,10 +118,6 @@ export class SameHtml {
     this.left -= bytes;
     const [after, before] = [this.html.page(this.auditIds.now, url, kind)?.html, this.html.page(this.auditIds.was, url, kind)?.html];
     if (after === undefined || before === undefined) return null;
-    if (needsDiff(before, after)) {
-      if (!whatever && this.left < bytes * DIFF_COST) return null;
-      this.left -= bytes * DIFF_COST;
-    }
     return samePage(before, after);
   }
 }

@@ -11,7 +11,7 @@ import { saveAuditToDatabase } from '../save-audit.js';
 import { crawlDiff } from './crawl-diff.js';
 import { measurementChanged } from './crawl-diff-model.js';
 import type { AuditsDatabase } from './index.js';
-import { SameHtml } from './same-html.js';
+import { SameHtml, ruleReads } from './same-html.js';
 import { makeAuditResult, tempDatabase, type PageOutcome } from './test-fixtures.js';
 
 const SITE = 'https://lamps.test/';
@@ -117,6 +117,19 @@ describe('a page whose HTML is the same in two audits', () => {
     const { diff } = compare({ a: { html: A, status: 'warn' } }, { a: { html: A, facts } });
     expect(diff.sameHtml()).toEqual({ pages: 0, values: [], unknown: 0 });
     expect(diff.page(`${SITE}a`)).not.toHaveProperty('html');
+  });
+});
+
+describe('a check that reads every byte', () => {
+  const LEAKED = 'security-leaked-secrets';
+  it('is not said to have measured differently where a token differs, unlike a check that reads the tags', () => {
+    expect(ruleReads(LEAKED)).toBe('bytes');
+    const pair = { pid: 1, url: `${SITE}a`, previousUrl: `${SITE}a`, alike: true, rendered: false, previousRendered: false };
+    const { db, was, now } = compare({ a: { html: A }, b: { html: A } }, { a: { html: B }, b: { html: A } });
+    const html = new SameHtml(db.html, { now: now.auditId, was: was.auditId });
+    expect([html.of(pair, 'served'), html.of(pair, 'bytes')]).toEqual([true, false]);
+    expect(html.of({ ...pair, url: `${SITE}b`, previousUrl: `${SITE}b` }, 'bytes')).toBe(true);
+    expect(html.of({ ...pair, url: `${SITE}c`, previousUrl: `${SITE}c` }, 'bytes')).toBeNull();
   });
 });
 

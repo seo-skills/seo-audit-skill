@@ -5,6 +5,7 @@
  * structured-clone boundary or a JSON one unchanged.
  */
 
+import type { SitePair } from '../shared/contrast-pairs.js';
 import type { UpdateState } from '../update/check.js';
 import type { RuleResult, StoredAuditResult } from '../types.js';
 import type {
@@ -112,6 +113,8 @@ export interface RuleSummary extends RuleResult {
   warnedPages?: number;
   notMeasured: boolean;
   samplePages: Array<{ pageUrl: string; status: RuleResultStatus; message: string }>;
+  /** The colours behind a contrast finding on all its pages; absent for other rules and in audits stored before they were kept */
+  contrastPairs?: SitePair[];
 }
 
 /** A stored audit rebuilt for display */

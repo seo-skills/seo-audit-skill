@@ -13,6 +13,7 @@ import { customResults, customSearchRows } from './custom-section.js';
 import { notMeasuredGroups } from './not-measured.js';
 import { scoreToVerdict } from '../scoring/verdict.js';
 import { getCategoryById } from '../categories/index.js';
+import { describePair } from '../shared/contrast-pairs.js';
 import { hasCategoryScore } from '../scoring/category-score.js';
 
 /**
@@ -134,10 +135,59 @@ function imageLines(finding: Finding): string[] {
 
 /** A finding's details, one field a line */
 function detailLines(details: Record<string, unknown> | undefined, indent: string): string[] {
-  return printedDetails(details).map(([key, value]) => {
-    const truncated = value.length > 100 ? value.substring(0, 97) + '...' : value;
-    return `${indent}- ${escapeMarkdown(key)}: ${codeSpan(truncated)}`;
+  return printedDetails(details).flatMap(([key, value]) => {
+    const list = details?.[key];
+    // Cut as JSON, a list showed the start of its first entry; an entry a line can be read
+    if (value.length > SHORT_VALUE && Array.isArray(list)) {
+      const more = list.length - LISTED_ENTRIES;
+      return [
+        `${indent}- ${escapeMarkdown(key)}:`,
+        ...list.slice(0, LISTED_ENTRIES).map((entry) => `${indent}  - ${codeSpan(cut(entryText(entry)))}`),
+        ...(more > 0 ? [`${indent}  - and ${more.toLocaleString('en-US')} more in the JSON report`] : []),
+      ];
+    }
+    return [`${indent}- ${escapeMarkdown(key)}: ${codeSpan(cut(value))}`];
   });
+}
+
+/** A list whose JSON is no longer than this stays on one line */
+const SHORT_VALUE = 100;
+/** Entries of a longer list a report prints; the JSON has them all */
+const LISTED_ENTRIES = 5;
+/** Longest value printed; past it, it is page text and not what the rule says */
+const LONGEST_VALUE = 500;
+
+const cut = (text: string, longest = LONGEST_VALUE): string => (text.length > longest ? `${text.slice(0, longest - 3)}...` : text);
+
+/** The same for a page beside the first, short: there can be hundreds */
+function shortDetailLines(details: Record<string, unknown> | undefined, indent: string): string[] {
+  return printedDetails(details).map(([key, value]) => `${indent}- ${escapeMarkdown(key)}: ${codeSpan(cut(value, SHORT_VALUE))}`);
+}
+
+/** One entry of a list in words: "id: menu, count: 3" */
+function entryText(entry: unknown): string {
+  if (entry === null || typeof entry !== 'object') return String(entry);
+  if (Array.isArray(entry)) return entry.map(entryText).join('; ');
+  return printedDetails(entry as Record<string, unknown>, { skipEmpty: true })
+    .map(([key]) => `${key}: ${entryText((entry as Record<string, unknown>)[key])}`)
+    .join(', ');
+}
+
+/** Colour pairs a finding names; one theme rarely has more that fail */
+const NAMED_PAIRS = 5;
+
+/** The colours behind a contrast finding, the pair on the most pages first */
+function pairLines({ contrastPairs = [] }: Finding): string[] {
+  if (contrastPairs.length === 0) return [];
+  const more = contrastPairs.length - NAMED_PAIRS;
+  return [
+    '- **Colours to change:**',
+    ...contrastPairs.slice(0, NAMED_PAIRS).map((pair) => {
+      const where = [pair.pages, pair.elements].map((n) => n.toLocaleString('en-US'));
+      return `  - ${escapeMarkdown(describePair(pair))}: ${where[1]} ${pair.elements === 1 ? 'element' : 'elements'} on ${where[0]} ${pair.pages === 1 ? 'page' : 'pages'}`;
+    }),
+    ...(more > 0 ? [`  - and ${more} more`] : []),
+  ];
 }
 
 /** The pages the rule said something else on, each with what it said there; folded, because there can be hundreds */
@@ -156,7 +206,7 @@ function otherWordings(finding: Finding): string[] {
     ...finding.others.flatMap((wording) => [
       `- ${[named(wording), escapeMarkdown(wording.message)].filter(Boolean).join(': ')}`,
       ...imageNameLines({ ruleId: finding.ruleId, details: wording.details }),
-      ...detailLines(wording.details, '  '),
+      ...shortDetailLines(wording.details, '  '),
     ]),
     '',
     '</details>',
@@ -242,7 +292,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
   }
   lines.push('');
   if ((result.crawledPages ?? 1) > 1) {
-    lines.push('Each count is one check on one page, so a problem of the whole site counts once for every page.', '');
+    lines.push('Each count is one check on one page, so a problem of the whole site counts once for every page.', '', 'A finding names three of its pages; the JSON report lists them all.', '');
   }
 
   const coverage = coverageLine(result);
@@ -274,6 +324,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
       lines.push(`- **Message${f.ofFirstPage ? ' (first page; others may differ)' : wordingNote(f.pageCount, f.others, f.numbersVary)}:** ${escapeMarkdown(f.message)}`);
       const where = pageAttribution(f);
       if (where) lines.push(where);
+      lines.push(...pairLines(f));
       lines.push(...imageLines(f));
 
       const details = detailLines(f.details, '  ');
@@ -298,6 +349,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
       lines.push(`- **Message${f.ofFirstPage ? ' (first page; others may differ)' : wordingNote(f.pageCount, f.others, f.numbersVary)}:** ${escapeMarkdown(f.message)}`);
       const where = pageAttribution(f);
       if (where) lines.push(where);
+      lines.push(...pairLines(f));
       lines.push(...imageLines(f));
 
       const details = detailLines(f.details, '  ');

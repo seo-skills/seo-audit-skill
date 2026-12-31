@@ -26,6 +26,7 @@ import { rulePriority } from '../rules/priority.js';
 import { isIgnoredByConfig } from '../rules/overrides.js';
 import { measuredPages, pagesOfResult, ruleTallies } from '../scoring/rule-tally.js';
 import type { NotMeasuredReason, OverridePriority } from '../types.js';
+import { CONTRAST_RULE, contrastPairsOf, pairsAcrossPages, type ContrastPair, type SitePair } from '../shared/contrast-pairs.js';
 import { addressesIn, withoutNames } from './varying-names.js';
 
 /** What a rule said on some of a finding's pages: the same problem, naming something else */
@@ -81,6 +82,8 @@ export interface Finding {
   override?: OverridePriority;
   /** From an advisory rule: reported, never counted in the score */
   advisory: boolean;
+  /** The colours behind a contrast finding, with the pages each is on */
+  contrastPairs?: SitePair[];
   /** Why a not-measured finding took no reading */
   reason?: NotMeasuredReason;
 }
@@ -89,6 +92,8 @@ export interface Finding {
 interface Grouping {
   finding: Finding;
   wordings: Map<string, Wording>;
+  /** What each page's row says of its colours */
+  pairs: ContrastPair[][];
   storedPriority: number | undefined;
 }
 
@@ -267,17 +272,23 @@ export function collectFindings(result: StoredAuditResult): Finding[] {
           advisory: ruleResult.advisory === true,
           ...(status === 'not-measured' && ruleResult.reason && { reason: ruleResult.reason }),
         };
-        group = { finding, wordings: new Map(), storedPriority: summary.priority };
+        group = { finding, wordings: new Map(), pairs: [], storedPriority: summary.priority };
+        if (summary.contrastPairs) finding.contrastPairs = summary.contrastPairs;
         byKey.set(key, group);
       }
 
       addWording(group.wordings, ruleResult, pagesOfResult(ruleResult, page).urls, 1);
-      if (summary.affectedPages === undefined) group.finding.pageCount++;
+      if (summary.affectedPages === undefined) {
+        group.finding.pageCount++;
+        const pairs = ruleResult.ruleId === CONTRAST_RULE ? contrastPairsOf(ruleResult.details) : [];
+        if (pairs.length > 0) group.pairs.push(pairs);
+      }
     }
   }
 
   const copies = pagesNamingAnother(result);
-  const findings = [...byKey.values()].map(({ finding, wordings, storedPriority }) => {
+  const findings = [...byKey.values()].map(({ finding, wordings, pairs, storedPriority }) => {
+    if (pairs.length > 0) finding.contrastPairs = pairsAcrossPages(pairs);
     const [most, ...others] = mostCommonFirst(wordings);
     finding.message = most.message;
     finding.details = most.details;

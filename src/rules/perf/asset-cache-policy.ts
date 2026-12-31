@@ -1,5 +1,5 @@
 import type { AssetInfo, AuditContext } from '../../types.js';
-import { defineRule, pass, warn, renderRecordMissing } from '../define-rule.js';
+import { defineRule, notMeasured, pass, warn, renderRecordMissing } from '../define-rule.js';
 import {
   CACHEABLE_TYPES,
   cacheLifetimeSeconds,
@@ -44,6 +44,8 @@ function isAddedByCdn(url: string): boolean {
 function isMeasurement({ url, resourceType }: AssetInfo, pageUrl: string): boolean {
   if (resourceType !== 'image' || !URL.canParse(url) || sameSite(url, pageUrl)) return false;
   const { hostname, pathname, search } = new URL(url);
+  // Google Tag Manager reports how a container ran to `/a?id=GTM-…`
+  if (hostname === 'www.googletagmanager.com' && pathname === '/a') return true;
   if (search === '' || /\.[a-z\d]{2,5}\/?$/i.test(pathname)) return false;
   return /(?:^|[/_-])(?:collect|pixel|px|spx|tr|generate_204|\w*sync\w*)(?=[/_-]|$)/i.test(pathname) || /^(?:px|pixel|\w*sync)\./i.test(hostname);
 }
@@ -142,6 +144,20 @@ export const assetCachePolicyRule = defineRule({
           ? `; ${hashed} of them ${agree(hashed, 'has', 'have')} a content hash in the name and ${agree(hashed, 'is', 'are')} still checked with the server on every use: send max-age=31536000, immutable`
           : '';
       const owners = whoseTheyAre(offenders.map((o) => o.url), pageUrl);
+      // The site can neither set their headers nor host them itself
+      if (owners.cdn === offenders.length) {
+        return notMeasured(
+          'perf-asset-cache-policy',
+          `Every file of the page that is kept for less than ${THRESHOLDS.minMaxAgeSeconds / DAY_SECONDS} days is added by the CDN (Cloudflare), which sets its header: ${listed.join(', ')}${suffix}${optedOutNote}`,
+          {
+            ...details,
+            offenders: offenders.map((o) => o.url),
+            addedByCdnCount: owners.cdn,
+            recommendation: 'Nothing to set on this server. Switch off the CDN feature that adds a file if you do not use it.',
+          },
+          'not-applicable'
+        );
+      }
       return warn(
         'perf-asset-cache-policy',
         `${offenders.length} of ${counted(judged, 'static asset')} can be reused from cache for less than ${THRESHOLDS.minMaxAgeSeconds / DAY_SECONDS} days: ${listed.join(', ')}${suffix}${owners.note}${hashedNote}${optedOutNote}`,

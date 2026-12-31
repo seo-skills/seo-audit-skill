@@ -31,7 +31,8 @@ const ADDRESS_LIST = /…(?:, …)+(?:,? and \d+ more)?/g;
  * rule failed, which parameter a URL carries.
  */
 const NAMES: Readonly<Record<string, RegExp>> = {
-  'a11y-duplicate-id': /(?<= references: | found: ).+$/,
+  'a11y-color-contrast': /(?<=; colours: ).+$/,
+  'a11y-duplicate-id': /(?<= references: | found: | read is right: ).+$/,
   'a11y-form-multiple-labels': /(?<= labels: ).+$/,
   'a11y-identical-links-purpose': /(?<= destinations: ).+$/,
   'a11y-touch-targets': /(?<=, such as ).+$/,
@@ -46,11 +47,11 @@ const NAMES: Readonly<Record<string, RegExp>> = {
   'cwv-lcp': /(?<=; LCP element: ).+$/,
   // How long a file is kept varies with the page's files; the note about hashed
   // names is a second thing to do
-  'perf-asset-cache-policy': /(?<= days: ).+?(?=; \d+ of them (?:has|have) a content hash|; \d+ sent with no-cache|$)/,
+  'perf-asset-cache-policy': /(?<= days: | sets its header: ).+?(?=; \d+ of them (?:has|have) a content hash|; \d+ sent with no-cache|$)/,
   'perf-asset-compression': /(?<= without compression: ).+$/,
   'perf-dom-size': /(?<=Max children: \d+ in ).+?(?= \(recommended: |$)|(?<=Max depth: \d+ at )[^;]+/g,
   'perf-image-encoding': /(?<= over 100KB: | exceeds? 100KB: |WebP or AVIF: ).+?(?=; \d+ images? also |$)/g,
-  'perf-lazy-above-fold': /(?<=the LCP element, ).+(?=, does not\))|(?<=^The LCP element \().+(?=\) has )|(?<=^The image )\S+/,
+  'perf-lazy-above-fold': /(?<=the LCP element, ).+(?=, does not\))|(?<=^The LCP element \().+(?=\) (?:has|loads) )|(?<=^The image )\S+/,
   'perf-lcp-hints': /(?<=^The LCP image \S+ \().+(?=\) (?:is|has) )|(?<=^The page preloads )\S+/,
   'perf-lcp-subparts': /(?<= \(LCP element: ).+(?=\)$)/,
   'mobile-horizontal-scroll': /(?<= past the edge at ).+$/,
@@ -88,7 +89,10 @@ export function withoutNames(ruleId: string, message: string): string {
   return (names ? said.replace(names, '…') : said).replace(ADDRESS, '…').replace(ADDRESS_LIST, '…');
 }
 
-/** The addresses in a message, as written */
+/** A colour as a stylesheet writes it: its digits are its name, not a quantity */
+const COLOUR = /#[\da-f]{6}\b/gi;
+
+/** The addresses and the colours in a message, as written */
 export function addressesIn(message: string): string[] {
-  return message.match(ADDRESS) ?? [];
+  return [...(message.match(ADDRESS) ?? []), ...(message.match(COLOUR) ?? [])];
 }

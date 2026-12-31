@@ -15,6 +15,7 @@ import { isNotMeasured } from '../rules/define-rule.js';
 import { rulePriority } from '../rules/priority.js';
 import { attachPoints } from '../rules/points.js';
 import { isListed, measuredPages, pageUrlOf, pagesRun, ruleTallies } from '../scoring/rule-tally.js';
+import { CONTRAST_RULE, contrastPairsOf, pairsAcrossPages } from '../shared/contrast-pairs.js';
 import { buildRuleMetadata } from './queries.js';
 import type { AuditDetail, AuditMetaDto, RuleSummary } from './contract.js';
 import { RULE_SUMMARY_SAMPLE_PAGES } from '../storage/audits-db/results.js';
@@ -66,6 +67,8 @@ export function aggregateCategory(category: CategoryResult, auditUrl: string): R
     // memory and disk agree
     const reason = notMeasured ? rows.flatMap((row) => row.reason ?? []).sort().at(-1) : undefined;
 
+    const contrastPairs = tally.ruleId === CONTRAST_RULE ? pairsAcrossPages(rows.filter((row) => isListed(row) && !isNotMeasured(row)).map((row) => contrastPairsOf(row.details))) : [];
+
     return {
       ruleId: tally.ruleId,
       ruleName: tally.ruleId,
@@ -99,6 +102,7 @@ export function aggregateCategory(category: CategoryResult, auditUrl: string): R
         status: isNotMeasured(row) ? ('not-measured' as const) : row.status,
         message: row.message,
       })),
+      ...(contrastPairs.length > 0 && { contrastPairs }),
     };
   });
 }

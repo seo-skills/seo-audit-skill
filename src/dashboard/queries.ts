@@ -196,6 +196,7 @@ export function getAuditDetail(db: AuditsDatabase, auditId: string): AuditDetail
       warnedPages: s.affectedPages - s.failedPages,
       notMeasured: s.notMeasured,
       samplePages: s.samplePages,
+      ...(s.contrastPairs && { contrastPairs: s.contrastPairs }),
       ...(s.advisory && { advisory: true }),
       ...(s.notMeasured && s.reason && { reason: s.reason as RuleSummary['reason'] }),
     };

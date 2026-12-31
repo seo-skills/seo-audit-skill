@@ -156,6 +156,8 @@ export function calculateCategoryScore(results: RuleResult[]): number {
  *     a content hash although they are sent with no-cache or must-revalidate.
  *     A share image that does not load is scored, and a broken internal link
  *     weighs 15, as a broken image does, instead of 1.
+ *     Files only the CDN adds, and a lazy avatar that is not the LCP element,
+ *     are not measured; duplicate IDs that read as the same description warn.
  *     Otherwise
  *     single pages score as in 10.
  */

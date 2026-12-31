@@ -145,6 +145,7 @@ export const externalRedirectRule = defineRule({
     let shareAddresses = 0;
     let seeOther = 0;
     const toErrorPage: Array<{ url: string; finalUrl: string }> = [];
+    const refused: Array<{ url: string; finalUrl: string; status: number }> = [];
     const toLanguage: Array<{ url: string; finalUrl: string }> = [];
     const toGonePage: Array<{ url: string; finalUrl: string; status: number }> = [];
     let notChecked = 0;
@@ -159,7 +160,8 @@ export const externalRedirectRule = defineRule({
         const from = stripUserinfo(target);
         const to = stripUserinfo(info.finalUrl);
         if (to !== from && (isShareAddress(from) || namesNewestVersion(from, to))) shareAddresses++;
-        else if (endsAtErrorPage(from, to) || refusedInPlace(from, to, info.verdict)) toErrorPage.push({ url: from, finalUrl: to });
+        else if (endsAtErrorPage(from, to)) toErrorPage.push({ url: from, finalUrl: to });
+        else if (refusedInPlace(from, to, info.verdict)) refused.push({ url: from, finalUrl: to, status: info.status });
         else if (to !== from && endsForThisVisit(from, to, finalUrlOf(context))) forThisVisit++;
         else if (to !== from && info.redirectStatus === SEE_OTHER) seeOther++;
         else if (to !== from && (addsLanguage(from, to) || leadsToLocalHome(from, to))) toLanguage.push({ url: from, finalUrl: to });
@@ -177,6 +179,7 @@ export const externalRedirectRule = defineRule({
       ...(shareAddresses > 0 && { shareAddresses }),
       ...(seeOther > 0 && { answeredSeeOther: seeOther }),
       ...(toErrorPage.length > 0 && { redirectedToErrorPage: toErrorPage.length, errorPageRedirects: toErrorPage.slice(0, LISTED) }),
+      ...(refused.length > 0 && { refusedCount: refused.length, refusedLinks: refused.slice(0, LISTED) }),
       ...(toLanguage.length > 0 && { redirectedToLanguage: toLanguage.length, languageRedirects: toLanguage.slice(0, LISTED) }),
       ...(toGonePage.length > 0 && { redirectedToGonePage: toGonePage.length, gonePageRedirects: toGonePage.slice(0, LISTED) }),
     };
@@ -210,13 +213,14 @@ export const externalRedirectRule = defineRule({
     if (checked === 0) {
       return notMeasured(ID, 'No external link was checked this run', details, 'could-not-verify');
     }
-    if (notChecked + toErrorPage.length > 0) {
-      const answered = checked - toErrorPage.length;
+    if (notChecked + toErrorPage.length + refused.length > 0) {
+      const answered = checked - toErrorPage.length - refused.length;
       const unknown = [
         ...(notChecked > 0 ? [`${notChecked} of ${targets.length} gave no answer or were not asked`] : []),
         ...(toErrorPage.length > 0
           ? [`${toErrorPage.length} of ${targets.length} led this check to an error page or a bot check (first, ${toErrorPage[0].url})`]
           : []),
+        ...(refused.length > 0 ? [`${refused.length} of ${targets.length} refused this check (first, ${refused[0].url}, HTTP ${refused[0].status})`] : []),
       ].join(', and ');
       const message =
         answered > 0

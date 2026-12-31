@@ -19,6 +19,9 @@ const source = readdirSync(RULES, { recursive: true, encoding: 'utf8' })
 /** Rule, two pages with the same problem, and words of the message the rule's source must still have */
 const SAME: Array<[ruleId: string, one: string, other: string, written: string]> = [
   ['a11y-duplicate-id', '2 duplicated IDs are targeted by ARIA or label references: term-a1, term-b2', '1 duplicated ID is targeted by ARIA or label references: menu', 'targeted by ARIA or label references: '],
+  ['a11y-color-contrast', 'axe found colour contrast problems: color-contrast (serious, 3 elements); colours: #737373 on #0a0a0a (4.17:1, needs 4.5:1)', 'axe found colour contrast problems: color-contrast (serious, 1 element); colours: #cc4444 on #ffffff (3:1, needs 4.5:1) and 2 more pairs', '; colours: '],
+  ['a11y-duplicate-id', '1 duplicated ID is read as a description, with the same text in every copy, so what is read is right: a', '2 duplicated IDs are read as a description, with the same text in every copy, so what is read is right: b, c', 'so what is read is right: '],
+  ['perf-lazy-above-fold', 'The LCP element (h1) loads without lazy loading; the 1 lazy image on the first screen is drawn at 100px or less, too small to matter', 'The LCP element (main>p) loads without lazy loading; the 2 lazy images on the first screen are drawn at 100px or less, too small to matter', ') loads without lazy loading; the '],
   ['a11y-duplicate-id', '1 duplicated ID found: a', '3 duplicated IDs found: b, c, d', 'found: ${documentLevel'],
   ['a11y-form-multiple-labels', '1 form control has multiple labels: #email (2)', '2 form controls have multiple labels: #a (2), #b (3)', 'multiple labels: '],
   ['a11y-identical-links-purpose', '1 link text points to different destinations: "GitHub" (2 targets)', '2 link texts point to different destinations: "Docs" (3 targets), "More" (2 targets)', 'to different destinations: '],

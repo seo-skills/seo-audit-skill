@@ -2,6 +2,8 @@ import type { AuditContext, AuditRule, RuleOptionValues, RuleResult } from '../.
 import { defineRule, pass, warn, fail, notMeasured, readRuleOptions } from '../define-rule.js';
 import { isBotProtection } from '../../pages/bot-protection.js';
 import type { AxeResult, AxeViolation } from '../../render/axe.js';
+import { contrastPairsOf, describePair } from '../../shared/contrast-pairs.js';
+import { counted } from '../count.js';
 
 /**
  * axe rules a static SEOmator rule also answers. Accessibility rules whose
@@ -216,7 +218,7 @@ function fromViolations(ruleId: string, version: string, area: string, violation
   }
   // What a site can choose to meet comes after what it is expected to
   const ordered = [...violations].sort((a, b) => Number(isEnhanced(a)) - Number(isEnhanced(b)));
-  const findings = ordered.map((v) => ({ axeRule: v.id, impact: v.impact, wcag: v.tags, help: v.help, helpUrl: v.helpUrl, elements: v.nodes, examples: v.targets }));
+  const findings = ordered.map((v) => ({ axeRule: v.id, impact: v.impact, wcag: v.tags, help: v.help, helpUrl: v.helpUrl, elements: v.nodes, ...(v.colors && { colors: v.colors }), examples: v.targets }));
   const message = `axe found ${area} problems: ${ordered.map((v) => `${v.id} (${v.impact ?? 'unrated'}${isEnhanced(v) ? ', beyond WCAG AA: level AAA' : ''}, ${v.nodes} element${v.nodes === 1 ? '' : 's'})`).join('; ')}`;
   const details = { engine: `axe-core ${version}`, violations: findings };
   return violations.some((v) => v.impact && SERIOUS.has(v.impact) && !isEnhanced(v)) ? fail(ruleId, message, details) : warn(ruleId, message, details);
@@ -281,7 +283,10 @@ function withReview(result: RuleResult, reviews: AxeViolation[]): RuleResult {
 export function axeVerdict(context: AuditContext, ruleId: string, axeId: string, area: string): RuleResult | null {
   const axe = axeResult(context);
   if (!axe) return null;
-  return fromViolations(ruleId, axe.version, area, axe.violations.filter((v) => v.id === axeId));
+  const result = fromViolations(ruleId, axe.version, area, axe.violations.filter((v) => v.id === axeId));
+  const [first, ...others] = contrastPairsOf(result.details);
+  if (!first) return result;
+  return { ...result, message: `${result.message}; colours: ${describePair(first)}${others.length > 0 ? ` and ${counted(others.length, 'more pair')}` : ''}` };
 }
 
 /**

@@ -3466,6 +3466,24 @@ Corrections from a check of 300 findings on another set of sites:
 - Better advice in `images-picture-element` and, for a section that moved to a
   site of its own, in `links-redirect-chains`.
 
+Findings that say what to change, and score only what a site can gain from:
+
+- `a11y-color-contrast` names the colours, the ratio measured and the one needed
+  (`violations[].colors` in the JSON), and the Markdown report counts the pages
+  and elements of each pair over the whole site.
+- The Markdown report prints the first five entries of a long list in a
+  finding's details, one a line, where it cut their JSON at 100 characters. It
+  prints advice whole, and says that the JSON report lists every page.
+- `perf-asset-cache-policy` is not measured when every file kept too briefly is
+  one the CDN adds, whose header the site cannot set, and takes a tag manager's
+  report of its run (`/a?id=…`) for a measurement.
+- `perf-lazy-above-fold` does not score a lazy image drawn at 100px or less that
+  is not the LCP element, such as an avatar in a menu.
+- `a11y-duplicate-id` warns instead of failing when only `aria-describedby`
+  points at the ID and every copy has the same text.
+- `links-external-redirect` lists a link whose site refused the check in
+  `refusedLinks`, and no longer says that it led to an error page.
+
 ### Security
 
 - **A browser render can be held to the private-address check, and over MCP it

@@ -14,6 +14,7 @@ import { colorContrastRule } from './color-contrast.js';
 import { Auditor } from '../../audit/auditor.js';
 import { fetchPageWithPlaywright, closeBrowser, initBrowser } from '../../crawler/playwright-fetcher.js';
 import { AXE_PROBE, type AxeViolation } from '../../render/axe.js';
+import { contrastPairsOf } from '../../shared/contrast-pairs.js';
 import { getRuleById } from '../registry.js';
 import { resolveRuleOptions } from '../define-rule.js';
 import { evaluateGate } from '../../scoring/gate.js';
@@ -359,6 +360,7 @@ describe.skipIf(!hasChromium)('axe in a real browser', () => {
     expect(byId.get('a11y-axe-aria')?.status).toBe('fail');
     expect(byId.get('a11y-axe-landmarks')?.status).toBe('warn');
     expect(byId.get('a11y-color-contrast')).toMatchObject({ status: 'fail', details: expect.objectContaining({ engine: expect.stringContaining('axe-core') }) });
+    expect(contrastPairsOf(byId.get('a11y-color-contrast')?.details)).toEqual([{ text: '#777777', background: '#888888', ratio: expect.any(Number), needed: 4.5, elements: 1 }]);
   }, 60_000);
 
   it('adds under 1.5 s to a render', async () => {

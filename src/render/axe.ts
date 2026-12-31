@@ -1,3 +1,4 @@
+import type { ContrastPair } from '../shared/contrast-pairs.js';
 import type { RenderProbe } from './probe.js';
 
 /** One axe rule that found problems on the page */
@@ -12,6 +13,8 @@ export interface AxeViolation {
   nodes: number;
   /** CSS selectors of the first few */
   targets: string[];
+  /** For a contrast rule, the colours it failed on, the most used first. Absent in results stored by older versions */
+  colors?: ContrastPair[];
 }
 
 export interface AxeResult {
@@ -27,6 +30,9 @@ export interface AxeResult {
  * apart from what it could not read, such as a sound file that did not load.
  */
 const REVIEWED = ['frame-title-unique', 'no-autoplay-audio'];
+
+/** Colour pairs kept of one page */
+const MAX_PAIRS = 10;
 
 let source: string | undefined;
 
@@ -61,6 +67,19 @@ export const AXE_PROBE: RenderProbe = {
   const reviewed = ${JSON.stringify(REVIEWED)};
   axe.configure({ rules: reviewed.map((id) => ({ id, reviewOnFail: false })) });
   const result = await axe.run(document, { runOnly: { type: 'rule', values: ids }, resultTypes: ['violations'], preload: { assets: ['media'] } });
+  const colorsOf = (nodes) => {
+    const pairs = new Map();
+    for (const node of nodes) {
+      const data = (node.any.find((check) => check.data && check.data.fgColor && check.data.bgColor) || {}).data;
+      if (!data) continue;
+      const needed = parseFloat(data.expectedContrastRatio);
+      const key = data.fgColor + ' ' + data.bgColor + ' ' + needed;
+      const pair = pairs.get(key) || { text: data.fgColor, background: data.bgColor, ratio: data.contrastRatio, needed, elements: 0 };
+      pair.elements++;
+      pairs.set(key, pair);
+    }
+    return [...pairs.values()].sort((a, b) => b.elements - a.elements).slice(0, ${MAX_PAIRS});
+  };
   const found = result.violations.map((v) => ({
       id: v.id,
       impact: v.impact || null,
@@ -69,6 +88,7 @@ export const AXE_PROBE: RenderProbe = {
       helpUrl: v.helpUrl,
       nodes: v.nodes.length,
       targets: v.nodes.slice(0, 5).map((node) => [].concat(node.target).join(' ')),
+      ...(v.id.startsWith('color-contrast') && { colors: colorsOf(v.nodes) }),
     }));
   return {
     version: axe.version,

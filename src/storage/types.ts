@@ -7,6 +7,7 @@
  * - *Options: Query/filter options for list operations
  */
 
+import type { SitePair } from '../shared/contrast-pairs.js';
 import type { RuleStatus, AuditRunOptions } from '../types.js';
 
 // The run options belong to the result, not to its persistence; re-exported so
@@ -475,6 +476,8 @@ export interface StoredRuleSummary {
   notMeasured: boolean;
   /** Up to five pages, worst first */
   samplePages: Array<{ pageUrl: string; status: RuleResultStatus; message: string }>;
+  /** The colours behind a contrast finding on all its pages; absent for other rules and in audits stored before they were kept */
+  contrastPairs?: SitePair[];
   /** From an advisory rule: reported, not counted in the score */
   advisory: boolean;
   /** Why the rule took no reading, when it measured nothing; null when unrecorded */

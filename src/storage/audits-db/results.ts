@@ -10,6 +10,7 @@ import type {
   RuleResultStatus,
   StoredRuleSummary,
 } from '../types.js';
+import { CONTRAST_RULE, contrastPairsOf, pairsAcrossPages } from '../../shared/contrast-pairs.js';
 import { hashUrl } from '../utils/hash.js';
 import { parseSqliteUtc } from '../sqlite-time.js';
 import { PASS_SAMPLES } from '../../scoring/rule-tally.js';
@@ -404,6 +405,8 @@ function summariesFromCounts(db: Database.Database, auditId: number): StoredRule
   `);
   const largestReason = db.prepare("SELECT MAX(reason) AS reason FROM audit_findings WHERE rule_ref = ? AND status = 'not-measured'");
 
+  const detailsOfPages = db.prepare("SELECT details_json FROM audit_findings WHERE rule_ref = ? AND status IN ('fail', 'warn') ORDER BY position").pluck();
+
   return rules.map((rule) => {
     type Sample = { url: string; message: string; score: number; details_json: string | null; status: RuleResultStatus };
     const samples: Sample[] = [];
@@ -431,6 +434,10 @@ function summariesFromCounts(db: Database.Database, auditId: number): StoredRule
 
     const worst = samples[0];
     const measuredPages = rule.pass_pages + rule.warn_pages + rule.fail_pages;
+    const contrastPairs =
+      rule.rule_id === CONTRAST_RULE && rule.warn_pages + rule.fail_pages > 0
+        ? pairsAcrossPages((detailsOfPages.all(rule.id) as Array<string | null>).map((json) => contrastPairsOf(json ? JSON.parse(json) : null)))
+        : [];
     const notMeasured = measuredPages === 0;
     return {
       categoryId: rule.category_id,
@@ -448,6 +455,7 @@ function summariesFromCounts(db: Database.Database, auditId: number): StoredRule
       advisory: rule.advisory === 1,
       reason: rule.not_measured_pages > 0 ? (largestReason.get(rule.id) as { reason: string | null }).reason : null,
       samplePages: samples.map((sample) => ({ pageUrl: sample.url, status: sample.status, message: sample.message })),
+      ...(contrastPairs.length > 0 && { contrastPairs }),
     };
   });
 }

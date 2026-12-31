@@ -8,6 +8,7 @@ import type { CrawlReport } from '../crawler/crawl-types.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
 import { onlyRedirects } from '../pages/redirect-pages.js';
 import { renderCoverage } from '../render/time-limit.js';
+import { addressOf } from '../site/groups.js';
 import { computeLinkScores, linkScoreSummary } from '../site/link-score.js';
 import { summarizeResources } from '../site/resources.js';
 import type { AuditRun } from './audit-run.js';
@@ -102,7 +103,7 @@ export function crawlExtras(
   const givenUpHosts = run.urls?.givenUpHosts().filter((host) => host.notAsked > 0) ?? [];
   return {
     ...(linkScores.size > 0 && {
-      linkScores: Object.fromEntries(linkScores),
+      linkScores: Object.fromEntries([...linkScores].map(([key, score]) => [addressOf(site, key), score])),
       linkScoreSummary: linkScoreSummary(site, linkScores),
     }),
     ...(run.externalLinks && { externalLinks: run.externalLinks }),

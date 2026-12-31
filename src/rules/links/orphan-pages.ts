@@ -1,6 +1,6 @@
 import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
-import { canonicalElsewhere, noPageHere, oncePerCrawl, pageOutcome } from '../../site/groups.js';
+import { addressOf, canonicalElsewhere, noPageHere, oncePerCrawl, pageOutcome } from '../../site/groups.js';
 import { addressesOf, landingKey, linkingPageCount, redirectsTo } from '../../site/redirect-aliases.js';
 import { linksToForms } from './inbound.js';
 import { asFarAsRead, folderAdvice } from './partial-crawl.js';
@@ -96,7 +96,7 @@ export const orphanPagesRule = defineRule({
       ...(throughCanonicals > 0 && { throughCanonicals }),
       outboundInternalLinkCount: outboundCount,
       pagesCrawled: site.pageCount,
-      linkedFrom: Array.from(inbound).slice(0, 5),
+      linkedFrom: Array.from(inbound).slice(0, 5).map((from) => addressOf(site, from)),
     };
 
     // The entry URL is where the crawl began; nothing inside the crawl is
@@ -120,7 +120,7 @@ export const orphanPagesRule = defineRule({
 
     const page = redirectsTo(site, url);
     if (page !== undefined) {
-      return notMeasured('links-orphan-pages', `Not judged: redirects to ${page}, where links to this URL count`, details, 'not-compared');
+      return notMeasured('links-orphan-pages', `Not judged: redirects to ${addressOf(site, page)}, where links to this URL count`, details, 'not-compared');
     }
 
     if (inboundCount === 0) {
@@ -130,9 +130,9 @@ export const orphanPagesRule = defineRule({
       }
       const twin = linkedTwin(site, url);
       if (twin !== undefined) {
-        return asFarAsRead(context, fail('links-orphan-pages', `No internal links point to this page across ${site.pageCount} crawled pages; the same content is linked at ${twin}`, {
+        return asFarAsRead(context, fail('links-orphan-pages', `No internal links point to this page across ${site.pageCount} crawled pages; the same content is linked at ${addressOf(site, twin)}`, {
           ...details,
-          linkedTwin: twin,
+          linkedTwin: addressOf(site, twin),
           recommendation: 'Do not add links to this address: redirect it (301) to the linked one, or name that one in its canonical, and list only that one in the sitemap.',
         }));
       }
@@ -143,7 +143,7 @@ export const orphanPagesRule = defineRule({
         }`,
         {
           ...details,
-          ...(others.length > 0 && { otherPagesNamingThisCanonical: others.length, examplePagesNamingThisCanonical: others.slice(0, 5) }),
+          ...(others.length > 0 && { otherPagesNamingThisCanonical: others.length, examplePagesNamingThisCanonical: others.slice(0, 5).map((other) => addressOf(site, other)) }),
           impact:
             'Crawlers find pages by following links. An orphan is discoverable only via the sitemap or an external link, receives no internal link equity, and is easily missed during site changes.',
           recommendation: `Link to this page from a relevant page.${folderAdvice(context)}`,

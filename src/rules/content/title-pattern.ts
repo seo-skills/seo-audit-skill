@@ -6,7 +6,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
 import { visibleText } from '../a11y/visible-text.js';
-import { noPageHere, oncePerCrawl } from '../../site/groups.js';
+import { addressOf, noPageHere, oncePerCrawl } from '../../site/groups.js';
 import { landingKey, redirectsTo } from '../../site/redirect-aliases.js';
 
 const MIN_TITLES = 4;
@@ -141,7 +141,7 @@ export const titlePatternRule = defineRule({
 
     const page = redirectsTo(site, context.url);
     if (page !== undefined) {
-      return notMeasured('content-title-pattern', `Not compared: redirects to ${page}`, undefined, 'not-compared');
+      return notMeasured('content-title-pattern', `Not compared: redirects to ${addressOf(site, page)}`, undefined, 'not-compared');
     }
 
     const target = forwardsTo(context);

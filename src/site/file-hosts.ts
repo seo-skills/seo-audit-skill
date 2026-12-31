@@ -15,6 +15,8 @@ const SHORTEST_PAUSE_MS = 500;
 /** The gap between two files of a host that refuses even one at a time; doubled each time */
 const FIRST_GAP_MS = 200;
 const LONGEST_GAP_MS = 5_000;
+/** Answers in a row that take one step back up; a step that was refused within as many was too soon */
+const ANSWERS_TO_RISE = 10;
 
 export interface HostLimits {
   /** Ends with the time limit of all files */
@@ -35,6 +37,11 @@ export interface HostLimits {
  * answered the others follow, half as many at once. When it is refused, there is
  * one more pause. After that one a second file is tried too, because the first
  * may be refused for itself, and then the host is left alone.
+ *
+ * Answers in a row bring the pace back step by step, never above the one it
+ * started with. A refused file is asked for again with nothing beside it: when
+ * it is refused then too, and others were answered in between, it is refused for
+ * itself, and the pace goes back to what it was.
  */
 export class FileHost {
   private readonly stop = new AbortController();
@@ -54,6 +61,17 @@ export class FileHost {
   private lastProbe = false;
   /** Counts the pauses: a request that started before one says nothing about it */
   private round = 0;
+  private answers = 0;
+  /** Of each refused file: the answers there were, and the pace it was refused at when that lowered it */
+  private readonly refusals = new Map<string, { answers: number; from?: { falls: number; lanes: number; gapMs: number } }>();
+  private falls = 0;
+  /** Files that run, or wait to run, with nothing beside them */
+  private alone = 0;
+  /** Answers since the pace last changed */
+  private inRow = 0;
+  private answersToRise = ANSWERS_TO_RISE;
+  /** The last change of pace was a step up */
+  private rose = false;
   private readonly failures = new Set<string>();
   private waiting: Array<() => void> = [];
 
@@ -67,15 +85,27 @@ export class FileHost {
   /**
    * Run one request when the host may have it.
    *
+   * @param alone - With no other request beside it
    * @throws {RequestAbandonedError} When the host is left alone, or time is up, before its turn
    */
-  async take<T>(ask: (round: number) => Promise<T>): Promise<T> {
+  async take<T>(ask: (round: number) => Promise<T>, alone = false): Promise<T> {
+    if (!alone) return this.run(ask, () => (this.alone > 0 ? 0 : this.pauses > 0 ? 1 : this.lanes));
+    this.alone++;
+    try {
+      return await this.run(ask, () => 1);
+    } finally {
+      this.alone--;
+      this.wake();
+    }
+  }
+
+  private async run<T>(ask: (round: number) => Promise<T>, most: () => number): Promise<T> {
     for (;;) {
       throwIfAborted(this.limits.cancelled);
       if (this.signal.aborted || this.stopped) throw new RequestAbandonedError();
       const wait = this.nextStart - Date.now();
       if (wait > 0) await waitUnlessAborted(wait, this.limits.cancelled, this.signal);
-      else if (this.active >= (this.pauses > 0 ? 1 : this.lanes)) await new Promise<void>((resolve) => this.waiting.push(resolve));
+      else if (this.active >= most()) await new Promise<void>((resolve) => this.waiting.push(resolve));
       else break;
     }
     this.active++;
@@ -90,10 +120,12 @@ export class FileHost {
 
   answered(round: number): void {
     this.hasAnswered = true;
+    this.answers++;
     this.failures.clear();
     if (round !== this.round) return;
     this.pauses = 0;
     this.lastProbe = false;
+    this.rise();
   }
 
   /** It gave no answer to go by: silence, a server error, a body that does not end */
@@ -102,8 +134,19 @@ export class FileHost {
     if (this.failures.size >= FAILURES_IN_A_ROW) this.leave(HOST_STOPPED);
   }
 
-  /** It answered 429, and asked for `retryAfterMs` when it named a time */
-  refused(round: number, retryAfterMs: number | null): void {
+  /** It answered 429 to a file, and asked for `retryAfterMs` when it named a time */
+  refused(round: number, file: string, retryAfterMs: number | null): void {
+    const before = this.refusals.get(file);
+    const refusal: NonNullable<typeof before> = { answers: this.answers };
+    this.refusals.set(file, refusal);
+    if (before && this.answers > before.answers) {
+      // Unless another file has lowered the pace since
+      if (before.from?.falls === this.falls) {
+        this.lanes = Math.max(this.lanes, before.from.lanes);
+        this.gapMs = Math.min(this.gapMs, before.from.gapMs);
+      }
+      return;
+    }
     // Refusals of requests that were under way together are one
     if (round !== this.round) return;
     this.round++;
@@ -117,10 +160,30 @@ export class FileHost {
     if (this.pauses > PAUSES_IN_A_ROW || wait > LONGEST_PAUSE_MS || Date.now() + wait > this.limits.until) return this.leave(HOST_REFUSED);
     // Once for each time it starts to refuse: a refused probe says nothing about the pace after it
     if (this.pauses === 1) {
-      if (this.lanes > 1) this.lanes = Math.floor(this.lanes / 2);
-      else this.gapMs = Math.min(LONGEST_GAP_MS, Math.max(FIRST_GAP_MS, this.gapMs * 2));
+      const { lanes, gapMs } = this;
+      this.fall();
+      refusal.from = { falls: ++this.falls, lanes, gapMs };
     }
     this.nextStart = Date.now() + wait;
+  }
+
+  private fall(): void {
+    const tooSoon = this.rose && this.inRow < ANSWERS_TO_RISE;
+    this.answersToRise = tooSoon ? this.answersToRise * 2 : ANSWERS_TO_RISE;
+    // The step below the one that was too much is known to hold
+    if (this.lanes > 1) this.lanes = tooSoon ? this.lanes - 1 : Math.floor(this.lanes / 2);
+    else this.gapMs = Math.max(this.gapMs, Math.min(LONGEST_GAP_MS, Math.max(FIRST_GAP_MS, this.gapMs * 2)));
+    this.inRow = 0;
+    this.rose = false;
+  }
+
+  private rise(): void {
+    const { lanes, gapMs } = this.limits;
+    if (++this.inRow < this.answersToRise || (this.gapMs <= gapMs && this.lanes >= lanes)) return;
+    if (this.gapMs > gapMs) this.gapMs = this.gapMs / 2 < FIRST_GAP_MS ? gapMs : Math.max(gapMs, this.gapMs / 2);
+    else this.lanes++;
+    this.inRow = 0;
+    this.rose = true;
   }
 
   leave(reason: string): void {

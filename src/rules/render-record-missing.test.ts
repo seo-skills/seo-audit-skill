@@ -26,6 +26,6 @@ describe.each(RULES)('%s without what it reads', (id) => {
 });
 
 it('a page that was not rendered is still told how to get one', async () => {
-  expect((await getRuleById('js-console-errors')!.run(page())).message).toContain('run with --cwv');
+  expect((await getRuleById('js-console-errors')!.run(page())).message).toContain('run with --render');
   expect((await getRuleById('perf-image-encoding')!.run(page())).message).toContain('page was not rendered');
 });

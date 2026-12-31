@@ -27,6 +27,8 @@ const RULES: Record<RuleList, number> = { regressed: 25, improved: 25, added: 5,
 export interface ComparisonQuery {
   url?: string | undefined;
   ruleId?: string | undefined;
+  /** Several rules, each with its own counts and pages */
+  ruleIds?: string[] | undefined;
   issue?: IssueChange | undefined;
   changed?: ChangeKind[] | undefined;
   limit?: number | undefined;
@@ -120,10 +122,14 @@ export function storedComparison(db: AuditsDatabase, comparison: StoredCompariso
   if (query.ruleList && Object.entries(query).some(([key, value]) => !['ruleList', 'ruleLimit', 'ruleOffset'].includes(key) && value !== undefined)) {
     throw new PageQueryError('ruleList answers with that list of rules alone.', 'Pass only ruleLimit and ruleOffset with it.');
   }
-  if (issue && !ruleId) throw new PageQueryError('issue says what became of the issue of one rule.', 'Pass ruleId with it.');
-  if (ruleId) {
+  if (query.ruleIds && (ruleId ?? query.cursor) !== undefined) throw new PageQueryError('ruleIds gives the first pages of several rules.', 'For one rule, and for the pages after the first, pass ruleId and cursor without ruleIds.');
+  const ruleIds = [...new Set(query.ruleIds ?? [])];
+  if (issue && !ruleId && ruleIds.length === 0) throw new PageQueryError('issue says what became of the issue of a rule.', 'Pass ruleId or ruleIds with it.');
+  const asked = ruleId ? [ruleId] : ruleIds;
+  if (asked.length > 0) {
     const known = ruleIdsOf(db.getDb(), [comparison.previous.id, comparison.current.id]);
-    if (!known.includes(ruleId)) throw new PageQueryError(`Neither audit ran a rule "${ruleId}".${didYouMean(ruleId, known)}`, 'list_rules has every id.');
+    const unknown = asked.filter((id) => !known.includes(id));
+    if (unknown.length > 0) throw new PageQueryError(unknown.map((id) => `Neither audit ran a rule "${id}".${didYouMean(id, known)}`).join(' '), 'list_rules has every id.');
   }
 
   const better = betterPair(comparison);
@@ -144,6 +150,22 @@ export function storedComparison(db: AuditsDatabase, comparison: StoredCompariso
     const rows = all.slice(ruleOffset, ruleOffset + ruleLimit);
     const next = ruleOffset + rows.length < all.length ? ruleOffset + rows.length : null;
     return { ...standing, rules: { [ruleList]: rows }, rulesTotal: { [ruleList]: all.length }, rulesTruncated: next !== null, ...(next !== null && { nextRuleOffset: next }) };
+  }
+
+  if (ruleIds.length > 0) {
+    const issues = compareChanges(db, a, b, { sitemapUrls: 0 })!.issues;
+    const limit = query.limit ?? 10;
+    const byRule = ruleIds.map((id) => {
+      const { total, pages } = compareChangedPages(db, a, b, { ...(changed?.length && { kinds: changed }), ruleId: id, ...(issue && { issue }), limit, offset: 0 })!;
+      const next = pages.length < total;
+      // null: no page has its issue in either audit
+      return { ruleId: id, issue: issues.find((rule) => rule.ruleId === id) ?? null, pages: { total, truncated: next, ...(next && { cursor: String(pages.length) }), pages: pages.map((page) => shortPage(page, id)) } };
+    });
+    return {
+      ...standing,
+      byRule,
+      ...(byRule.some(({ pages }) => pages.truncated) && { byRuleHint: 'For the pages after these: compare_audits with the same a and b, this rule as ruleId, and its cursor.' }),
+    };
   }
 
   const offset = cursorOffset(query.cursor);

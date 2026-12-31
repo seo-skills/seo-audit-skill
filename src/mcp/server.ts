@@ -691,7 +691,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     {
       title: 'Read a stored audit',
       description:
-        'A stored audit as the LLM report: scores, caps, what to fix first by score points, and ranked findings. A second text, JSON, says which audit it is: id, date, version, how much of the site it read, and the tools that read the rest. ' + UNTRUSTED,
+        'A stored audit as the LLM report: scores, caps, what blocks crawling or indexing, what to fix first by score points, and ranked findings. A second text, JSON, says which audit it is: id, date, version, how much of the site it read, and the tools that read the rest. ' + UNTRUSTED,
       inputSchema: input({
         id: z.string().describe('Audit id from audit_url, audit_status or list_audits'),
         maxFindings: z.number().int().min(1).max(500).optional().describe('Most findings to include (default 50)'),
@@ -723,6 +723,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         'not-measured is not a pass, and alsoOnSomePages names rules with pages of a status their finding does not show. fix says how to repair it; detailsCut names what details leaves out. ' +
         'advisory: true marks a finding that is reported but not counted in the score. ' +
         'points: what the score gains when the rule passes on every page; null when it was not measured. sort "points" answers what to fix first. ' +
+        'crawlBlockers, present when there are any, stand in the way of crawling or indexing whatever their points: name them too. ' +
         UNTRUSTED,
       inputSchema: input({
         id: z.string(),
@@ -823,8 +824,8 @@ export function createMcpServer(options: McpServerOptions): McpServer {
       title: 'Compare two stored audits',
       description:
         'What changed between two stored audits (a is the newer one): scores, rules, and page by page. ' +
-        'rules lists only rules whose worst status changed, the first of each kind: rulesTotal has how many, and ruleList with ruleOffset the rest; changes.issues has every rule whose pages changed, so 113 pages down to 27 is there: before, after, and resolved, the only number that is a fix. changes.addressesUnknown names rules whose broken addresses could not be compared: that is not "the same". ' +
-        'pages lists the changed pages, a slice at a time: pass cursor for the next. ruleId, issue and changed narrow it; url gives every difference of one page. ' +
+        'rules lists only rules whose worst status changed, the first of each kind: rulesTotal has how many, and ruleList with ruleOffset the rest; changes.issues has every rule whose pages changed, so 113 pages down to 27 is there: before, after, and resolved, the only number that can be a fix. sameHtml on a rule, a page, a value or an issue says that the HTML is the same in both audits and only the measurement changed: that is no fix and no edit. Its unknown counts pages whose HTML is not stored in both. changes.addressesUnknown names rules whose broken addresses could not be compared: that is not "the same". ' +
+        'pages lists the changed pages, a slice at a time: pass cursor for the next. ruleId, issue and changed narrow it; ruleIds answers for several rules at once; url gives every difference of one page. ' +
         'Read comparable and notices first: they say when a difference is not the site\'s, and betterPair names two audits that compare better. ' +
         UNTRUSTED,
       inputSchema: input({
@@ -832,7 +833,8 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         b: z.string().optional().describe('Left out: the last completed audit before a of the same kind (a crawl for a crawl, one page for one page) that did not read far less of the site; notices name those passed over'),
         url: z.string().optional().describe('Everything that differs on this page'),
         ruleId: z.string().optional().describe('Only this rule, and the pages that have its issue in either audit'),
-        issue: z.enum(ISSUE_CHANGES.map(({ change }) => change)).optional().describe('With ruleId: only pages where its issue went this way'),
+        ruleIds: z.array(z.string()).min(1).max(20).optional().describe('Several rules in one call, without the rest of the comparison: byRule has the counts and the first pages of each'),
+        issue: z.enum(ISSUE_CHANGES.map(({ change }) => change)).optional().describe('With ruleId or ruleIds: only pages where the issue went this way'),
         changed: z.array(z.enum(CHANGE_KINDS.map(({ kind }) => kind))).optional().describe('Only pages with one of these changes'),
         limit: z.number().int().min(1).max(200).optional().describe('Most pages (default 10)'),
         cursor: z.string().optional().describe('From pages.cursor: the next pages, without the rest of the comparison'),

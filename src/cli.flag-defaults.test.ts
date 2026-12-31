@@ -72,9 +72,11 @@ describe('the browser render is opt-in', () => {
   const cases: Array<{ argv: string[]; cwv: boolean | undefined }> = [
     { argv: ['audit', 'https://example.com'], cwv: undefined },
     { argv: ['audit', 'https://example.com', '--cwv'], cwv: true },
+    { argv: ['audit', 'https://example.com', '--render'], cwv: true },
     { argv: ['audit', 'https://example.com', '--no-cwv'], cwv: false },
     { argv: ['serve', '--no-open', '--audit', 'https://example.com'], cwv: undefined },
     { argv: ['serve', '--no-open', '--audit', 'https://example.com', '--cwv'], cwv: true },
+    { argv: ['serve', '--no-open', '--audit', 'https://example.com', '--render'], cwv: true },
     { argv: ['serve', '--no-open', '--audit', 'https://example.com', '--no-cwv'], cwv: false },
   ];
 

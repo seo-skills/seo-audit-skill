@@ -613,8 +613,8 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
   }
 
   if (result.interrupted && result.interrupted.skippedRules.length > 0) {
-    const { skippedRules } = result.interrupted;
-    console.log(chalk.bold(`DID NOT RUN (${skippedRules.length})`) + chalk.gray(' (the crawl was interrupted)'));
+    const { skippedRules, rulesAsked } = result.interrupted;
+    console.log(chalk.bold(`DID NOT RUN${rulesAsked === null ? '' : ` (${skippedRules.length})`}`) + chalk.gray(' (the crawl was interrupted)'));
     for (const ruleId of skippedRules) console.log(`  ${chalk.gray(ruleId)} ${displayNameFor(ruleId)}`);
     console.log();
   }
@@ -632,7 +632,7 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
       ? ` ${chalk.gray('•')} ${chalk.gray(`${totalNotMeasured} not measured`)}`
       : '') +
     (totalAdvisoryStr ? ` ${chalk.gray('•')} ${chalk.gray(`advisory, not scored: ${advisoryStr('failed')}`)}` : '') +
-    (interrupted ? ` ${chalk.gray('•')} ${chalk.yellow(`interrupted, ${result.interrupted!.skippedRules.length} did not run`)}` : '')
+    (interrupted ? ` ${chalk.gray('•')} ${chalk.yellow(`interrupted, ${result.interrupted!.rulesAsked === null ? 'the checks that need the whole site' : result.interrupted!.skippedRules.length} did not run`)}` : '')
   );
   console.log(renderSeparator(50));
   console.log();

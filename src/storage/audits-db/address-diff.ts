@@ -95,6 +95,55 @@ export function addressChanges(db: Database.Database, t: string, now: Side, was:
   return changes;
 }
 
+/** One page where the issue appeared: the check passed there before */
+type AppearedPage = Pick<StayedPage, 'pid' | 'now_id' | 'was_id'>;
+
+/**
+ * Pages where a check passed and now names broken addresses, none of which is
+ * known to be new: the earlier crawl met each on the page and got no verdict (a
+ * check passes with links that refused it), or did not store which it met.
+ */
+export function uncheckedBefore(db: Database.Database, t: string, now: Side, was: Side): Map<string, Set<number>> {
+  const pages = db.prepare(
+    `SELECT p.pid, p.now_id, p.was_id FROM ${t}_issues i JOIN ${t}_rules r ON r.n = i.n JOIN ${t}_pages p ON p.pid = i.pid
+     WHERE r.rule_id = ? AND i.change = 'appeared' ORDER BY p.pid`
+  );
+  const state = db.prepare('SELECT links_state AS links, files_state AS files FROM audits WHERE id = ?');
+  const has = state.get(was.id) as { links: string | null; files: string | null } | undefined;
+  const found = new Map<string, Set<number>>();
+  const collect = (ruleId: string, unchecked: (page: AppearedPage) => boolean) => {
+    const pids = (pages.all(ruleId) as AppearedPage[]).filter(unchecked).map(({ pid }) => pid);
+    if (pids.length > 0) found.set(ruleId, new Set(pids));
+  };
+
+  const inText = `l.type IN (${LINK_TYPES.indexOf('link')}, ${LINK_TYPES.indexOf('image')})`;
+  const linksOf = `FROM audit_link_edges e JOIN audit_links l ON l.id = e.link_id JOIN audit_link_targets t ON t.id = l.target_id WHERE e.page_id = ? AND ${inText}`;
+  const brokenLinks = db.prepare(`SELECT DISTINCT t.url ${linksOf} AND t.verdict = 'broken' AND t.internal = ? AND t.reason IS NOT '${LOOP}'`).pluck();
+  const linkBefore = db.prepare(`SELECT t.verdict ${linksOf} AND t.url = ? LIMIT 1`).pluck();
+  for (const [ruleId, rule] of Object.entries(ADDRESS_RULES)) {
+    if (!('internal' in rule)) continue;
+    collect(ruleId, (page) => {
+      // Without the links: internal ones all had a verdict where the check passed, external ones need not have
+      if (has?.links !== 'complete') return rule.internal === 0;
+      const broken = brokenLinks.all(page.now_id, rule.internal) as string[];
+      return broken.length > 0 && broken.every((url) => isOpen(linkBefore.get(page.was_id, url)));
+    });
+  }
+
+  const image = ADDRESS_RULES['images-broken'];
+  const details = detailsReader(db, 'images-broken', now);
+  const fileBefore = db.prepare('SELECT f.verdict FROM audit_file_uses u JOIN audit_files f ON f.id = u.file_id WHERE u.page_id = ? AND f.url = ? LIMIT 1').pluck();
+  collect('images-broken', (page) => {
+    if (has?.files !== 'complete') return true;
+    const broken = listOf(image, details({ ...page, url: '', own: 1 }, page.now_id), (value) => value);
+    return !broken?.whole || [...broken.values.keys()].every((url) => isOpen(fileBefore.get(page.was_id, url)));
+  });
+  return found;
+}
+
+/** Met and not settled; `undefined` is an address the page did not have */
+const isOpen = (verdict: unknown): boolean => verdict !== undefined && verdict !== 'ok';
+
 const unknown = (why: string): AddressChange => ({ added: [], gone: [], unknown: why });
 
 /** What the check stored on a page it did not pass */

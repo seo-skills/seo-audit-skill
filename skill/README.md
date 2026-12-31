@@ -66,7 +66,7 @@ seomator skill install             # every project: ~/.claude/skills/seo-audit
 seomator skill install --project   # or only this one: ./.claude/skills/seo-audit
 ```
 
-Then start a new agent session. Browser checks (`--cwv`) use an installed Chrome,
+Then start a new agent session. Browser checks (`--render`) use an installed Chrome,
 Chromium or Edge; without one, run `npx playwright install chromium`.
 
 ## Output

@@ -84,6 +84,15 @@ export interface StoredPageHtml {
   storedBytes: number;
 }
 
+/** The documents of a page by their ids in the store */
+export interface PageDocuments {
+  source: number;
+  /** null when no rendered DOM is stored */
+  rendered: number | null;
+  /** Of the source, uncompressed */
+  bytes: number;
+}
+
 export interface HtmlStats {
   /** Size of `html.db` */
   fileBytes: number;
@@ -254,6 +263,18 @@ export class HtmlStore {
       )
       .all(auditId) as Array<{ url: string; rawBytes: number; storedBytes: number; rendered: number }> | undefined;
     return (rows ?? []).map((row) => ({ ...row, rendered: row.rendered === 1 }));
+  }
+
+  /** Which document each page of an audit is, without reading any: one text has one id, in every audit */
+  documents(auditId: string): Map<string, PageDocuments> {
+    const rows = this.open()
+      ?.prepare(
+        `SELECT p.url, p.source_id AS source, p.rendered_id AS rendered, d.raw_bytes AS bytes
+         FROM crawls c JOIN pages p ON p.crawl_id = c.id JOIN documents d ON d.id = p.source_id
+         WHERE c.audit_id = ? AND c.removed_at IS NULL`
+      )
+      .all(auditId) as Array<PageDocuments & { url: string }> | undefined;
+    return new Map((rows ?? []).map(({ url, ...documents }) => [url, documents]));
   }
 
   /** Whether an audit's HTML is stored, and if not, what to say about it */

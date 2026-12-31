@@ -18,7 +18,7 @@ import type {
 } from '../storage/types.js';
 import type { RuleDiff } from '../storage/audits-db/rule-diff.js';
 import type { ProfileDifference } from '../storage/audits-db/run-profile.js';
-import type { PageChangeCounts, RuleIssueChange, SiteChanges, SiteFindingChange } from '../storage/audits-db/crawl-diff-model.js';
+import type { PageChangeCounts, RuleIssueChange, SiteChanges, SiteFindingChange, SameHtmlChanges } from '../storage/audits-db/crawl-diff-model.js';
 
 /** One row of the audit list */
 /** What the last update check left in its cache; `message` is there when there is something to do about it */
@@ -176,7 +176,7 @@ export interface DomainSummary {
 
 /** Something to know before believing a difference between two audits */
 export interface ComparisonNotice {
-  code: 'same-audit' | 'different-site' | 'different-kind' | 'other-address' | 'different-pages' | 'different-coverage' | 'passed-over' | 'partial' | 'reversed' | 'page-limit' | 'not-all-fetched' | 'no-page-data';
+  code: 'same-audit' | 'different-site' | 'different-kind' | 'other-address' | 'different-pages' | 'different-coverage' | 'passed-over' | 'partial' | 'reversed' | 'page-limit' | 'not-all-fetched' | 'no-page-data' | 'measurement-changed';
   /** The two are then not like-for-like, whatever their settings */
   material: boolean;
   message: string;
@@ -218,6 +218,8 @@ export interface CrawlChanges {
   pages: PageChangeCounts;
   /** Every rule with an issue in either crawl; those about the site carry `site: true` */
   issues: RuleIssueChange[];
+  /** What differs on pages whose HTML does not: the measurement changed there, not the page */
+  sameHtml: SameHtmlChanges;
   /** The findings about the site, once each: they change no page */
   siteFindings: SiteFindingChange[];
   site: SiteChanges;

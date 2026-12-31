@@ -84,6 +84,10 @@ describe('get_findings', () => {
     expect(note('images-broken')).toMatch(/^10 of 12 in brokenImages/);
     expect(note('links-broken-fragment')).toMatch(/^5 of 7 in brokenFragments/);
     expect(note('links-broken-fragment')).not.toContain('brokenLinks');
+    // Where the rest is, and never that there is no such place
+    expect(note('images-broken')).toContain('get_audit_files with check "broken"');
+    expect(note('links-broken-fragment')).toContain(`compare_audits with url "${ALL[0]}"`);
+    for (const { detailsNote = '' } of findings) expect(detailsNote).not.toMatch(/not named anywhere|kept no more/);
     expect(note('core-title-length')).toBeUndefined();
   });
 

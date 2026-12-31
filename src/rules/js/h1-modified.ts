@@ -24,7 +24,7 @@ export const h1ModifiedRule = defineRule({
     if (!rendered$) {
       return notMeasured(
         'js-h1-modified',
-        'Rendered DOM not available - run with --cwv to enable JavaScript rendering checks'
+        'Rendered DOM not available - run with --render to enable JavaScript rendering checks'
       );
     }
     const elsewhere = renderedAnotherPage('js-h1-modified', context);

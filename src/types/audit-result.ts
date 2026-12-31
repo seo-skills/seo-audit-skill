@@ -517,9 +517,9 @@ export interface ScoreCap {
 export interface InterruptedCrawl {
   /** Pages it had scored */
   pages: number;
-  /** How many rules the run was asked for */
-  rulesAsked: number;
-  /** Those of them that never ran, sorted */
+  /** How many rules the run was asked for; null when the audit did not record it (one by an earlier version), so that how many did not run is not known either */
+  rulesAsked: number | null;
+  /** Those of them that never ran, sorted. With `rulesAsked` null: the checks of today that need the whole site and have no result, of which the run may not have known every one */
   skippedRules: string[];
 }
 
@@ -546,6 +546,19 @@ export interface FixFirst {
   /** Set while a cap holds the score */
   note?: string;
   fixes: FixFirstEntry[];
+}
+
+/** One condition that keeps a site, or its start page, from being crawled or indexed. The list of them is in `src/reporters/crawl-blockers.ts` */
+export interface CrawlBlocker {
+  /** `noindex`, `robots-disallowed`, `robots-txt-error`, `sitemap-not-found` or `sitemap-unreadable` */
+  id: string;
+  /** The rule that has more on it */
+  ruleId: string;
+  /** What the audit found */
+  message: string;
+  /** What a search engine does then */
+  effect: string;
+  fix: string;
 }
 
 export interface AuditResult {
@@ -575,6 +588,8 @@ export interface AuditResult {
    * links. Absent, which is not the same as none, when it has no such list.
    */
   brokenInternalLinks?: BrokenInternalLinks;
+  /** What keeps the site from being crawled or indexed, whatever its points. Set in the JSON reports alone, and only when there is any */
+  crawlBlockers?: CrawlBlocker[];
   /** Set in the JSON reports alone, which have no other list in this order */
   fixFirst?: FixFirst;
   /** URL that was audited */

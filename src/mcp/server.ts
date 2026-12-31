@@ -240,6 +240,8 @@ function summarize(outcome: RunOutcome) {
           outOfScopeHosts: result.coverage.outOfScopeHosts ?? result.coverage.outOfScope.length,
         }),
         ...(result.coverage.filesNotAsked && { filesNotAsked: result.coverage.filesNotAsked }),
+        ...(result.coverage.filesHostStopped && { filesHostStopped: result.coverage.filesHostStopped }),
+        ...(result.coverage.filesNotListed && { filesNotListed: result.coverage.filesNotListed }),
         ...(result.coverage.sitemapEligible && {
           sitemapEligible: result.coverage.sitemapEligible,
           sitemapChecked: result.coverage.sitemapChecked ?? 0,
@@ -940,7 +942,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     {
       title: 'Images, scripts and stylesheets of a stored audit',
       description:
-        'The files the pages use, each once, with its status, size in bytes and the pages that use it. cells counts all of them by kind, check and scope. bytes is the size after decompression, transferBytes what the server sends; null means not known, never 0; bytesAtLeast true means the file is larger than bytes. unverified files were asked for and gave no usable answer, not-checked ones were never asked; reason says why, pastLimit counts those past the limits. source is where the page names it. stored false means the audit has no file list. ' +
+        'The files the pages use, each once, with its status, size in bytes and the pages that use it. cells counts all of them by kind, check and scope. bytes is the size after decompression, transferBytes what the server sends; null means not known, never 0; bytesAtLeast true means the file is larger than bytes. unverified files were asked for and gave no usable answer, not-checked ones were never asked; reason says why, pastLimit, outOfTime and hostStopped count those by what held the run back. uncounted files were loaded past what a render records, so with any the list is a minimum. source is where the page names it. stored false means the audit has no file list. ' +
         UNTRUSTED,
       inputSchema: input({
         id: z.string(),

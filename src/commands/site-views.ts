@@ -13,7 +13,7 @@ import {
   type HistoryAudit,
   type RuleHistoryDto,
 } from '../dashboard/site-views.js';
-import { pastLimitNote } from '../site/file-words.js';
+import { notAskedNotes, uncountedNote } from '../site/file-words.js';
 import { readScope } from '../dashboard/read-scope.js';
 import { filesCsv, listAuditFiles, type AuditFilesDto } from '../dashboard/files.js';
 import { closeAuditsDatabase, getAuditsDatabase } from '../storage/index.js';
@@ -266,7 +266,7 @@ function sizeText({ bytes, bytesAtLeast, transferBytes }: FileRow): string {
   return transferBytes === null ? chalk.dim('–') : `${bytesText(transferBytes)} ${chalk.dim('sent')}`;
 }
 
-function filesTable({ cells, rows, total, rendered, leftOut, pastLimit }: AuditFilesDto, offset: number): string {
+function filesTable({ cells, rows, total, rendered, leftOut, uncounted, ...notAsked }: AuditFilesDto, offset: number): string {
   const all = countFiles(cells, {});
   const facts = [
     ...FILE_KINDS.map((kind) => {
@@ -280,8 +280,9 @@ function filesTable({ cells, rows, total, rendered, leftOut, pastLimit }: AuditF
   ];
   const lines = [`${counted(all, 'file')}: ${facts.join(', ')}`];
   if (!rendered) lines.push(chalk.dim('No browser loaded the pages, so files only a script or a stylesheet asks for are not listed.'));
-  const past = pastLimitNote(pastLimit);
-  if (past) lines.push(chalk.yellow(past));
+  for (const note of notAskedNotes(notAsked)) lines.push(chalk.yellow(note));
+  const incomplete = uncountedNote(uncounted);
+  if (incomplete) lines.push(chalk.yellow(incomplete));
   if (leftOut > 0) lines.push(chalk.dim(`${count(leftOut)} more files of other sites were too many to list.`));
   if (rows.length === 0) return [...lines, total > 0 ? 'The list ends before this place.' : 'No file matches.'].join('\n');
   const table = createTable({

@@ -285,6 +285,8 @@ export interface ResourceLedger {
   /** Subresource rows kept in `assets` and rows left out past the cap */
   rows: number;
   droppedRows: number;
+  /** Images, scripts and stylesheets among those left out; absent for none */
+  droppedFiles?: number;
 }
 
 /** How much of one script or stylesheet a page used during load */

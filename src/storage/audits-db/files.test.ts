@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { listAuditFiles } from '../../dashboard/files.js';
 import { AuditsDatabase } from './index.js';
-import { OUT_OF_BUDGET } from '../../site/file-words.js';
+import { HOST_REFUSED, HOST_STOPPED, OUT_OF_BUDGET, OUT_OF_TIME } from '../../site/file-words.js';
 import type { StoredFile } from '../../site/file-records.js';
 import { clearFiles, setFilesState } from './file-store.js';
 import { countFiles, FILE_CHECKS, FILE_KINDS, FILE_SCOPES, type FileQuery } from './files-model.js';
@@ -145,7 +145,25 @@ describe('what is known only in part', () => {
   it('is what the limits of the checks left out: counted, and named with what raises them', () => {
     const id = stored({ 'app.js': { check: 'not-checked', status: null, bytes: null, reason: OUT_OF_BUDGET } });
     expect([list({}, id).pastLimit, list().pastLimit]).toEqual([1, 0]);
-    expect(filesReport(id).notes.join(' ')).toMatch(/1 file was not asked for.*max_seconds/);
+    expect(filesReport(id).notes.join(' ')).toMatch(/1 file was not asked for.*max_urls/);
+  });
+
+  it('is what the time limit and a host that stopped left out, counted apart', () => {
+    const id = stored({
+      'app.js': { check: 'not-checked', status: null, bytes: null, reason: OUT_OF_TIME },
+      'site.css': { check: 'not-checked', status: null, bytes: null, reason: HOST_STOPPED },
+      'big.jpg': { check: 'not-checked', status: null, bytes: null, reason: HOST_REFUSED },
+    });
+    expect(list({}, id)).toMatchObject({ pastLimit: 0, outOfTime: 1, hostStopped: 2 });
+    const notes = filesReport(id).notes.join(' ');
+    expect(notes).toContain('1 file was not asked for, because the file checks were out of time: they get 30 seconds');
+    expect(notes).toContain('2 files were not asked for, because their host stopped answering');
+  });
+
+  it('is a list that a render could not record to its end: it says that it is a minimum', () => {
+    const id = saveFilesAudit(db, SITE, { ...filesOf(SITE), uncounted: 1224 });
+    expect([list({}, id).uncounted, list().uncounted]).toEqual([1224, 0]);
+    expect(filesReport(id).notes.join(' ')).toContain('This list is not complete: pages loaded 1,224 more images, scripts and stylesheets, past the 500 resources');
   });
 });
 

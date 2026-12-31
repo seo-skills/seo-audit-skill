@@ -37,6 +37,8 @@ export interface UrlRequest {
   countBody?: number;
   /** Told 0 when a request goes out and the status when its answer comes, so a caller that gives up knows how far it got; not part of the memo key */
   heard?: (status: number) => void;
+  /** Return a 429 or 503 at once, unretried, forgotten, and without a pause for the host's other requests: the caller waits itself. Not part of the memo key */
+  refusedAtOnce?: boolean;
   /** This request's timeout in ms, instead of the service's; not part of the memo key */
   timeoutMs?: number;
   /** Say how long the answer took (`responseMs`), on a request of its own: 2 asks a second time. Part of the memo key */
@@ -188,6 +190,8 @@ export interface UrlRequester {
   isSite(url: string): boolean;
   /** Whether a URL is on the audited site's host, or its `www.` form or bare name */
   isOwn(url: string): boolean;
+  /** Most requests in flight at once to a URL's host */
+  requestsAtOnce(url: string): number;
   /** A status check: HEAD, confirmed with GET when HEAD fails */
   status(url: string, signal?: AbortSignal): Promise<UrlInfo>;
   /** A status check whose first one got no answer, or a 500, 502 or 504, made once more */

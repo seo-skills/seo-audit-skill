@@ -3,8 +3,9 @@
  * and, when a browser loaded it, those its scripts and styles asked for.
  */
 import type { CheerioAPI } from 'cheerio';
-import type { AssetInfo, AuditContext, FileKind, PageFile } from '../types.js';
+import type { AssetInfo, AuditContext, PageFile } from '../types.js';
 import { inTemplate } from '../crawler/image-source.js';
+import { ASSET_KINDS } from './asset-kinds.js';
 import { imageTarget } from './image-checks.js';
 import { resourceRequests, type ResourceRequest } from './resource-requests.js';
 
@@ -30,8 +31,6 @@ export function linkedFiles($: CheerioAPI, baseUrl: string): PageFile[] {
   }
   return [...found.values()];
 }
-
-const ASSET_KINDS: Readonly<Record<string, FileKind>> = { image: 'image', script: 'script', stylesheet: 'style' };
 
 /** The files a browser asked for, by the address the page used, each with what came of it */
 export function browserFiles(assets: readonly AssetInfo[] | undefined): Array<{ file: PageFile; request: ResourceRequest }> {

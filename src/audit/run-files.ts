@@ -7,9 +7,8 @@ import { judgeAgainstRobots, onOrigin, type RobotsSnapshot } from '../crawler/ro
 import { getUserAgent } from '../crawler/user-agent.js';
 import type { UrlService } from '../net/url-service.js';
 import { checkFiles } from '../site/file-checks.js';
-import { SINGLE_PAGE_IMAGE_BUDGET_MS } from '../site/image-checks.js';
 import { sameSite } from '../site/resources.js';
-import type { Heard } from '../site/file-words.js';
+import { FILE_CHECKS_MS, FILE_CHECKS_SHARE, UNANSWERED_SHARE, type Heard } from '../site/file-words.js';
 import type { ResolvedAuditorOptions } from './auditor-options.js';
 import type { CheckProgress } from './check-progress.js';
 import { imageLimitOptions, type ImageLimits } from './run-images.js';
@@ -18,10 +17,13 @@ import type { RuleSelection } from './rule-selection.js';
 /** The rules about the files of a page: with none of them on, no script or stylesheet is requested */
 export const FILE_RULES: readonly string[] = ['redirect-resource-broken', 'redirect-resource-chain', 'redirect-resource-loop', 'redirect-resource-once', 'perf-download-weight'];
 
+/** Most time for one file, a body that does not end included */
+const FILE_REQUEST_MS = 10_000;
+
 export class RunFiles {
   constructor(
     private readonly rules: RuleSelection,
-    private readonly options: Pick<ResolvedAuditorOptions, 'perHostDelayMs' | 'signal' | 'respectRobots' | 'externalLinks'>
+    private readonly options: Pick<ResolvedAuditorOptions, 'perHostDelayMs' | 'signal' | 'respectRobots' | 'externalLinks' | 'timeout'>
   ) {}
 
   /**
@@ -29,23 +31,28 @@ export class RunFiles {
    * checks are over: it reads their answers, and takes none of their time.
    *
    * Its own requests, for scripts, stylesheets and the images that are no
-   * `<img>`, have the speed and the limits of the image checks. A file of the
+   * `<img>`, have the image checks' `max_per_page` and `max_urls`, and one time
+   * limit together: {@link FILE_CHECKS_MS}, or half of `crawlMs`. A host
+   * that has answered nothing gets less: a tenth in place of the half. A file of the
    * site that robots.txt keeps from this crawler is not asked for, nor is one a
    * redirect leads to, unless the run ignores robots.txt.
    *
+   * @param crawlMs - How long the crawl read pages; null for a page audited alone
    * @param heard - What the image checks heard of the images they dropped
    */
-  async ask(urls: UrlService | undefined, contexts: AuditContext[], crawl: boolean, limits: ImageLimits, progress?: CheckProgress, heard?: Heard): Promise<void> {
+  async ask(urls: UrlService | undefined, contexts: AuditContext[], crawlMs: number | null, limits: ImageLimits, progress?: CheckProgress, heard?: Heard): Promise<void> {
     if (contexts.length === 0) return;
-    const { maxPerPage, maxUrls, maxSeconds } = imageLimitOptions(this.rules);
-    const { signal, perHostDelayMs } = this.options;
-    const { deadline, hostDelayMs = perHostDelayMs } = crawl ? limits : {};
+    const { maxPerPage, maxUrls } = imageLimitOptions(this.rules);
+    const { signal, perHostDelayMs, timeout } = this.options;
+    const { deadline, hostDelayMs = perHostDelayMs } = crawlMs === null ? {} : limits;
     const check = await checkFiles(contexts, contexts.find((context) => context.imageCheck)?.imageCheck, {
       service: urls!,
       budget: {
         maxPerPage,
         maxUrls,
-        budgetMs: crawl ? maxSeconds * 1000 : SINGLE_PAGE_IMAGE_BUDGET_MS,
+        budgetMs: Math.max(FILE_CHECKS_MS, (crawlMs ?? 0) * FILE_CHECKS_SHARE),
+        unansweredMs: Math.max(FILE_CHECKS_MS, (crawlMs ?? 0) * UNANSWERED_SHARE),
+        requestMs: Math.min(timeout, FILE_REQUEST_MS),
         hostDelayMs,
         ...(deadline !== undefined && { deadline }),
         ...(signal && { signal }),

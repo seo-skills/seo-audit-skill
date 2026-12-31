@@ -221,6 +221,7 @@ export class UrlService implements UrlRequester {
   private readonly global: Slots;
   /** The audited site's own host, apart from the rest */
   private readonly own: Slots;
+  private readonly ownLimit: number;
   private readonly hosts = new Map<string, Slots>();
   private readonly pausedUntil = new Map<string, number>();
   /** Whether the run's policy lets a request through, by origin */
@@ -260,7 +261,8 @@ export class UrlService implements UrlRequester {
     this.timeoutMs = options.timeoutMs ?? 10000;
     this.global = new Slots(options.concurrency ?? 5);
     this.perHost = options.perHostConcurrency ?? 2;
-    this.own = new Slots(Math.max(1, options.ownConcurrency ?? this.perHost));
+    this.ownLimit = Math.max(1, options.ownConcurrency ?? this.perHost);
+    this.own = new Slots(this.ownLimit);
     this.maxRetryAfterMs = options.maxRetryAfterMs ?? 120000;
     this.backoffBaseMs = options.backoffBaseMs ?? 5000;
     this.patience = new HostPatience(this.maxRetryAfterMs);
@@ -345,6 +347,11 @@ export class UrlService implements UrlRequester {
     if (this.siteHost === null) return false;
     const bare = (host: string) => host.toLowerCase().replace(/^www\./, '');
     return bare(new URL(url).host) === bare(this.siteHost);
+  }
+
+  /** Most requests in flight at once to a URL's host */
+  requestsAtOnce(url: string): number {
+    return this.isOwn(url) ? this.ownLimit : this.perHost;
   }
 
   /** A status check: HEAD, confirmed with GET when HEAD fails or is sent to an error page */
@@ -490,7 +497,11 @@ export class UrlService implements UrlRequester {
     if (!known) {
       this.memo.set(key, started);
       started.then(
-        (info) => this.countBody(key, started, info),
+        (info) => {
+          this.countBody(key, started, info);
+          // The caller asks again itself, and must not read the refusal
+          if (request.refusedAtOnce && info.rateLimited && this.memo.get(key) === started) this.memo.delete(key);
+        },
         () => {
           if (this.memo.get(key) === started) this.memo.delete(key);
         }
@@ -681,9 +692,12 @@ export class UrlService implements UrlRequester {
       this.throwIfGivenUp(host);
       let info: UrlInfo;
       try {
-        info = await this.limited(host, own, () => this.attempt(url, request, signal), signal, paced, () => this.throwIfGivenUp(host));
+        info = await this.limited(host, own, () => this.attempt(url, request, signal), signal, paced, () => {
+          this.throwIfGivenUp(host);
+          this.throwIfPausedPastEnd(host);
+        });
       } catch (error) {
-        if (refusal && error instanceof HostGivenUpError) return refusal;
+        if (refusal && (error instanceof HostGivenUpError || error instanceof TimeLimitError)) return refusal;
         throw error;
       }
       const silent = this.silences.get(info);
@@ -699,6 +713,8 @@ export class UrlService implements UrlRequester {
         if (info.status !== 0) this.pace?.answered(info.finalUrl);
         return info;
       }
+
+      if (request.refusedAtOnce) return { ...info, rateLimited: true, verdict: 'blocked' };
 
       const now = Date.now();
       const pausedUntil = this.pausedUntil.get(by) ?? 0;
@@ -727,6 +743,13 @@ export class UrlService implements UrlRequester {
   /** @throws {HostGivenUpError} */
   private throwIfGivenUp(host: string): void {
     if (this.patience.isOver(host)) throw new HostGivenUpError(this.patience.skip(host));
+  }
+
+  /** @throws {TimeLimitError} When the host's pause ends after the run's time limit: a `Retry-After` may be minutes */
+  private throwIfPausedPastEnd(host: string): void {
+    const endsAt = this.pace?.endsAt?.();
+    const until = this.pausedUntil.get(host) ?? 0;
+    if (endsAt !== undefined && until > Date.now() && until >= endsAt) throw new TimeLimitError();
   }
 
   /**

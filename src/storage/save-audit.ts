@@ -314,7 +314,7 @@ function storedCoverageDetail(coverage: AuditResult['coverage']): Record<string,
     detail['sitemapCap'] = coverage.sitemapCap ?? coverage.sitemapEligible;
     detail['sitemapNotChecked'] = coverage.sitemapNotChecked ?? 0;
   }
-  if (coverage.filesNotAsked) detail['filesNotAsked'] = coverage.filesNotAsked;
+  for (const name of ['filesNotAsked', 'filesHostStopped', 'filesNotListed'] as const) if (coverage[name]) detail[name] = coverage[name];
   if (coverage.sitemapPages) detail['sitemapPages'] = coverage.sitemapPages;
   if (coverage.hosts) detail['hosts'] = coverage.hosts;
   if (coverage.outOfScope) {

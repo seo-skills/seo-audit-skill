@@ -111,6 +111,19 @@ describe('a 429 to a link check', () => {
   });
 });
 
+describe('a cancelled run', () => {
+  it('ends the wait for a pause at once', async () => {
+    const run = new AbortController();
+    const made = pacing({ signal: run.signal });
+    made.pace.pause(URL_A, Date.now() + 1_500, 503);
+    setTimeout(() => run.abort(), 20);
+    const started = Date.now();
+    await expect(made.pace.turn(URL_A)).rejects.toThrow();
+    // It used to go round without sleeping until the pause was over
+    expect(Date.now() - started).toBeLessThan(700);
+  });
+});
+
 describe('giving a host up', () => {
   it('after the limit of failed pages in a row, not before, and not when one answered between', () => {
     const made = pacing();
@@ -144,5 +157,23 @@ describe('the gap for requests that are not pages', () => {
     made.reset();
     expect(made.known(HOST)).toBeUndefined();
     expect(made.pace.gapMs('https://example.com/x')).toBe(0);
+  });
+});
+
+describe('a pause past the time limit', () => {
+  it('ends with it: no turn is waited for that comes after', async () => {
+    const made = pacing({ deadline: Date.now() + 200 });
+    made.pace.pause(URL_A, Date.now() + 5_000, 503);
+    const started = Date.now();
+    expect(await made.pace.turn(URL_A)).toBe(false);
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
+  it('is waited out when it ends before', async () => {
+    const made = pacing({ deadline: Date.now() + 2_000 });
+    made.pace.pause(URL_A, Date.now() + 60, 503);
+    const started = Date.now();
+    expect(await made.pace.turn(URL_A)).toBe(true);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(50);
   });
 });

@@ -3,7 +3,7 @@
  * The tables are described in `file-store.ts`.
  */
 import type Database from 'better-sqlite3';
-import { OUT_OF_BUDGET } from '../../site/file-words.js';
+import { HOST_REFUSED, HOST_STOPPED, OUT_OF_BUDGET, OUT_OF_TIME, type FilesNotAsked } from '../../site/file-words.js';
 import type { FilesState } from './file-store.js';
 import { extend, foldText } from './page-explorer.js';
 import { statusRange } from './links-model.js';
@@ -17,9 +17,16 @@ export const getFilesState = (db: Database.Database, auditId: number): FilesStat
 export const filesLeftOut = (db: Database.Database, auditId: number): number =>
   (db.prepare('SELECT files_left_out FROM audits WHERE id = ?').pluck().get(auditId) as number | null | undefined) ?? 0;
 
-/** Files the limits of the checks left out: found, and never asked for */
-export const filesPastLimit = (db: Database.Database, auditId: number): number =>
-  db.prepare("SELECT COUNT(*) FROM audit_files WHERE audit_id = ? AND verdict = 'not-checked' AND reason = ?").pluck().get(auditId, OUT_OF_BUDGET) as number;
+/** Files browsers loaded past the 500 resources a render records of a page, once per page */
+export const filesUncounted = (db: Database.Database, auditId: number): number =>
+  (db.prepare('SELECT files_uncounted FROM audits WHERE id = ?').pluck().get(auditId) as number | null | undefined) ?? 0;
+
+/** Files found and never asked for, by what held the run back */
+export function filesNotAsked(db: Database.Database, auditId: number): FilesNotAsked {
+  const rows = db.prepare("SELECT reason, COUNT(*) FROM audit_files WHERE audit_id = ? AND verdict = 'not-checked' GROUP BY reason").raw().all(auditId) as Array<[string | null, number]>;
+  const by = new Map(rows);
+  return { pastLimit: by.get(OUT_OF_BUDGET) ?? 0, outOfTime: by.get(OUT_OF_TIME) ?? 0, hostStopped: (by.get(HOST_STOPPED) ?? 0) + (by.get(HOST_REFUSED) ?? 0) };
+}
 
 /** Whether a browser loaded any of the audit's pages: only then are files that scripts and styles ask for among them */
 export const wasRendered = (db: Database.Database, auditId: number): boolean =>

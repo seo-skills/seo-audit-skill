@@ -1,4 +1,5 @@
 import { spawnSync, type ChildProcess } from 'node:child_process';
+import { ASSET_KINDS } from '../site/asset-kinds.js';
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { existsSync } from 'node:fs';
 import { chromium, type Browser, type BrowserContext, type Frame, type Page, type Request, type Response } from 'playwright';
@@ -412,7 +413,7 @@ function buildAssetInfo(
  * @param onDropped - Called for each row past the cap, so a reader can say how many were left out
  * @returns The array that fills as responses arrive
  */
-export function collectAssets(page: Page, onDropped?: () => void): AssetInfo[] {
+export function collectAssets(page: Page, onDropped?: (resourceType: string) => void): AssetInfo[] {
   const assets: AssetInfo[] = [];
   const statusByRequest = new Map<Request, number>();
 
@@ -423,7 +424,7 @@ export function collectAssets(page: Page, onDropped?: () => void): AssetInfo[] {
     if (request.resourceType() === 'document') return;
     if (request.redirectedTo()) return;
     if (assets.length >= MAX_ASSETS) {
-      onDropped?.();
+      onDropped?.(request.resourceType());
       return;
     }
 
@@ -657,7 +658,11 @@ async function renderInTab(
   });
   // Same timing constraint: subresource responses fire during load.
   let droppedRows = 0;
-  const assets = collectAssets(page, () => droppedRows++);
+  let droppedFiles = 0;
+  const assets = collectAssets(page, (resourceType) => {
+    droppedRows++;
+    if (resourceType in ASSET_KINDS) droppedFiles++;
+  });
   // And the byte counts and protocol of every request, from the browser's
   // network layer. Not for the mobile render, which only compares content.
   const networkLedger = options.mobile ? null : await attachNetworkLedger(page);
@@ -726,6 +731,7 @@ async function renderInTab(
   const rows = assets.slice();
   const ledger = networkLedger?.result(rows.length, droppedRows, (one) => refusalOf?.(one)?.kind === 'private-address');
   if (ledger) annotateAssets(rows, ledger.byUrl);
+  if (ledger && droppedFiles > 0) ledger.ledger.droppedFiles = droppedFiles;
 
   log.settle();
   let { diagnostics } = log;

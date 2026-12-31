@@ -385,3 +385,17 @@ describe('an audit stored by 8.1.0', () => {
     }
   });
 });
+
+describe('the types of structured data', () => {
+  const query: PageQuery = { filters: ['schema_types~Product'], columns: ['url', 'schema_types'] };
+  it('finds the pages that have one', () => {
+    const pages = [record(0, '', { schemaTypes: '' }), record(1, 'mug', { schemaTypes: 'Product, Offer' })];
+    ({ auditId } = saveAuditToDatabase(makeAuditResult(SITE, RULES), { db, pages }));
+    expect(listAuditPages(db, auditId, query)).toMatchObject({ notice: null, total: 1, rows: [{ url: `${SITE}mug`, schema_types: 'Product, Offer' }] });
+  });
+
+  it('says when the audit did not keep them, which is not a site without any', () => {
+    expect(listAuditPages(db, auditId, query)).toMatchObject({ total: 0, notice: expect.stringContaining('without the types') });
+    expect(listAuditPages(db, auditId, {})!.notice).toBeNull();
+  });
+});

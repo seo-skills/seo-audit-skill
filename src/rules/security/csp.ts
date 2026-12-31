@@ -68,7 +68,7 @@ export const cspRule = defineRule({
       return warn(
         'security-csp',
         'The Content-Security-Policy is set only in a <meta> tag, where frame-ancestors, report-uri and sandbox do nothing',
-        { url, ...meta, recommendation: 'Send the same policy in the Content-Security-Policy response header, and add frame-ancestors there' }
+        { url, ...meta, recommendation: 'Send the same policy in the Content-Security-Policy response header, and add frame-ancestors there, with each site that may show the page in a frame' }
       );
     }
 
@@ -130,8 +130,8 @@ export const cspRule = defineRule({
         {
           ...details,
           recommendation: `Keep the policy you send and add ${missingRecommended.join(', ')} to it${
-            missingRecommended.includes('script-src') ? '; without script-src or default-src it does not limit scripts. A list that leaves out a host the page uses stops it, so send the new directives as Content-Security-Policy-Report-Only first' : ''
-          }`,
+            missingRecommended.includes('script-src') ? '; without script-src or default-src it does not limit scripts' : ''
+          }. A list that leaves out a host the page uses stops it, so send the new directives as Content-Security-Policy-Report-Only first`,
         }
       );
     }

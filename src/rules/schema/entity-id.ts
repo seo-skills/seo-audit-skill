@@ -14,6 +14,9 @@ const IDENTITY = new Set([
   'Person',
 ]);
 
+/** Types the advice may name: any other word is the site's own, and no text of the site goes in advice */
+const NAMEABLE = new Set([...IDENTITY, 'Article', 'BlogPosting', 'BreadcrumbList', 'CollectionPage', 'Event', 'FAQPage', 'ImageObject', 'ItemList', 'NewsArticle', 'Offer', 'Place', 'Product', 'ProfilePage', 'Service', 'WebPage']);
+
 function isIdentity(type: string): boolean {
   return IDENTITY.has(type) || type.endsWith('Organization') || type.endsWith('Business');
 }
@@ -98,12 +101,12 @@ export const entityIdRule = defineRule({
     if (missing.length > 0) parts.push(`${[...new Set(missingNodes.map(({ type, property }) => (property ? `${type} in ${property}` : type)))].join(', ')} missing @id`);
     if (relative.length > 0) parts.push(`relative @id: ${relative.slice(0, 5).join('; ')}`);
 
-    const types = [...found];
+    const types = [...found].filter((type) => NAMEABLE.has(type));
     return warn('schema-entity-id', parts.join('. '), {
       missing,
       missingNodes: missingNodes.slice(0, 10),
       relative,
-      recommendation: `Give each ${types.join(', ')} one absolute @id, such as https://example.com/#${types[0].toLowerCase()}, and reuse that URL wherever the same thing is meant.`,
+      recommendation: `Give each ${types.join(', ') || 'item'} one absolute @id, such as https://example.com/#${types[0]?.toLowerCase() ?? 'organization'}, and reuse that URL wherever the same thing is meant.`,
     });
   },
 });

@@ -191,7 +191,7 @@ async function judgePage(context: AuditContext): Promise<RuleResult> {
         sitemapUrl: fetchedSitemapUrl,
         isSitemapIndex: isIndex,
         impact: 'Sitemaps indicate pages should be indexed; noindex contradicts this',
-        recommendation: 'Either remove the page from sitemap or remove the noindex directive',
+        recommendation: 'Take the page out of the sitemap; remove the noindex only if the page should be found in search',
       }
     );
   }
@@ -299,7 +299,7 @@ function withCheckedOnly(context: AuditContext, own: RuleResult): RuleResult {
     return fail(RULE_ID, foundText, {
       ...details,
       impact: 'Sitemaps indicate pages should be indexed; noindex contradicts this',
-      recommendation: 'Either remove these URLs from the sitemap or remove the noindex directive',
+      recommendation: 'Take these URLs out of the sitemap; remove the noindex only from pages that should be found in search',
     });
   }
   const cutShort = checksCutShort(checks);

@@ -154,7 +154,7 @@ export function isBareShell(context: AuditContext): boolean {
 export function shownInsteadOfText(context: AuditContext): string | null {
   if (context.rendered$ || context.$(HEADINGS_AND_MAIN).length > 0 || context.$(FORM_FIELDS).length > 0 || hasOwnText(context)) return null;
   const host = framedHost(context);
-  if (host !== null) return `what it shows is in an iframe from ${host}. Add a heading and a text about it`;
+  if (host !== null) return `what it shows is in an iframe from https://${host}. Add a heading and a text about it`;
   const pictures = picturesSeen(context.$);
   if (pictures > 0) return `what it shows is ${counted(pictures, 'picture')}. Add a heading, and write what they say as text`;
   if (context.$('body a[href]').length > 0) return null;

@@ -5,6 +5,7 @@ import { pageOutcome } from '../../site/groups.js';
 import { landingKey } from '../../site/redirect-aliases.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { counted } from '../count.js';
+import { nameable } from '../i18n/language-tag.js';
 
 const primary = (code: string): string => code.toLowerCase().split(/[-_]/)[0]!;
 
@@ -39,7 +40,7 @@ function returnAdvice(missing: ReadonlyArray<{ code: string; target: string; red
   const addReturn = 'Add reciprocal hreflang annotations on the target pages pointing back at this URL.';
   const [first] = moved;
   if (!first) return addReturn;
-  const correct = `Correct the annotation on this page: ${first.target} redirects to ${first.redirectsTo}, so give ${first.code} the current address of the translation, or remove the tag when there is none.`;
+  const correct = `Correct the annotation on this page: ${first.target} redirects to ${first.redirectsTo}, so give ${nameable(first.code, 'that version')} the current address of the translation, or remove the tag when there is none.`;
   return moved.length === missing.length ? correct : `${correct} For the targets that do not redirect: ${addReturn[0]!.toLowerCase()}${addReturn.slice(1)}`;
 }
 
@@ -133,11 +134,11 @@ export const hreflangReciprocityRule = defineRule({
           uncheckedTargets: unknown,
           ...(toCanonical > 0 && { canonical: elsewhere, annotateCanonical: toCanonical }),
           recommendation: alias
-            ? `Use one address for the ${ownCode} page: put the address this page is served at in the whole hreflang set, or serve and canonicalise the page at ${alias}.`
+            ? `Use one address for the ${nameable(ownCode, 'same')} page: put the address this page is served at in the whole hreflang set, or serve and canonicalise the page at ${alias}.`
             : bare
-              ? `Correct the annotation on this page: give ${bare.code} the address of this page with its parameters, or leave the set out of a copy that names another canonical. Do not add this address to ${bare.target}.`
+              ? `Correct the annotation on this page: give ${nameable(bare.code, 'that version')} the address of this page with its parameters, or leave the set out of a copy that names another canonical. Do not add this address to ${bare.target}.`
               : shared
-                ? `Correct the annotation on this page: point ${shared.code} at the translation of this page, or leave it out when there is none. A tag back from ${shared.target} would not make it the counterpart.`
+                ? `Correct the annotation on this page: point ${nameable(shared.code, 'that version')} at the translation of this page, or leave it out when there is none. A tag back from ${shared.target} would not make it the counterpart.`
                 : returnAdvice(missingReturn),
         }
       );

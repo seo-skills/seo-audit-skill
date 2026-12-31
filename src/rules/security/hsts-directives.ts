@@ -87,7 +87,7 @@ export const hstsDirectivesRule = defineRule({
     return warn(id, `The HSTS header has no ${missing.join(' or ')}${twice}`, {
       ...details,
       missingDirectives: missing,
-      recommendation: `Add ${missing.join(' and ')} to the Strict-Transport-Security header once every subdomain works over HTTPS${repeated ? ', and send the header once' : ''}`,
+      recommendation: `Add ${missing.join(' and ')} to the Strict-Transport-Security header once every subdomain works over HTTPS${missing.includes('preload') ? '; put preload in last, and only on the registered domain (example.com, not www.example.com), since browsers keep to it for months after you take it out' : ''}${repeated ? '. Send the header once' : ''}`,
     });
   },
 });

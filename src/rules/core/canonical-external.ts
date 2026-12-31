@@ -62,13 +62,13 @@ export const canonicalExternalRule = defineRule({
     if (canonical.host !== page.host && isUnreachable(canonical.hostname) && !isUnreachable(page.hostname)) {
       return fail('core-canonical-external', `Canonical points to ${canonical.host}, which no search engine can reach`, {
         ...details,
-        suggestion: `Point the canonical at the public address, on ${page.host}`,
+        suggestion: `Point the canonical at the public address, on https://${page.host}`,
       });
     }
     if (canonical.host !== page.host && PLATFORM_HOST.test(canonical.hostname) && !PLATFORM_HOST.test(page.hostname) && !isUnreachable(page.hostname)) {
       return warn('core-canonical-external', `Canonical points to the hosting platform's address, ${canonical.host}, not to ${page.host}`, {
         ...details,
-        suggestion: `Point the canonical at ${page.host}, or set it as the site's primary domain on the platform`,
+        suggestion: `Point the canonical at https://${page.host}, or set it as the site's primary domain on the platform`,
       });
     }
 

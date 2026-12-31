@@ -95,7 +95,7 @@ describe('a page whose body is a frame', () => {
   it('is judged on its own words, and told where the rest is', async () => {
     for (const frame of [tour, `<div><iframe data-src="https://tour.shop.test/show" src="about:blank"></iframe></div>`]) {
       const [words, ...structure] = await results(`${frame}${SCRIPT}`);
-      expect(words, frame).toMatchObject({ status: 'fail', details: { wordCount: 0, recommendation: 'The page itself holds 0 words: what it shows is in an iframe from tour.shop.test. Add a heading and a text about it' } });
+      expect(words, frame).toMatchObject({ status: 'fail', details: { wordCount: 0, recommendation: 'The page itself holds 0 words: what it shows is in an iframe from https://tour.shop.test. Add a heading and a text about it' } });
       expect(structure.map(({ status }) => status), frame).toEqual(['fail', 'fail']);
     }
   });

@@ -35,11 +35,11 @@ const headingsOf = ($: CheerioAPI): string[] =>
 const bareAddress = (url: string): string => url.replace(/(?:\/index)?\.html?(?=$|\?)/i, '').replace(/\/$/, '');
 
 /** What to do depends on why the pages share an H1 */
-function adviceFor(site: SiteContext, url: string, otherH1: string | undefined, others: readonly string[]): string {
+function adviceFor(site: SiteContext, url: string, hasOtherH1: boolean, others: readonly string[]): string {
   const hash = site.pages?.get(url)?.contentHash;
   const isCopy = (other: string): boolean => bareAddress(other) === bareAddress(url) || (hash !== undefined && site.pages?.get(other)?.contentHash === hash);
   if (others.every(isCopy)) return 'These addresses show one page: redirect to one of them, or name it as the canonical of the others. The H1 can stay.';
-  if (otherH1) return `This page has another H1, "${otherH1}". Keep as H1 only the one that says what this page is about, and write what the pages share, such as the site's name in a logo, in another element.`;
+  if (hasOtherH1) return "This page has another H1. Keep as H1 only the one that says what this page is about, and write what the pages share, such as the site's name in a logo, in another element.";
   if (others.every((other) => differInLanguage(site, url, other))) {
     return 'The other pages are in another language. Where they are translations of this one, link the versions with hreflang; where the H1 was left untranslated, translate it.';
   }
@@ -103,7 +103,7 @@ export const duplicateH1Rule = defineRule({
           impact:
             'Identical H1s across pages suggest templated or duplicated content and blur the topical difference between URLs.',
           ...(own && { otherH1: own }),
-          recommendation: adviceFor(site, url, own, duplicateUrls),
+          recommendation: adviceFor(site, url, own !== undefined, duplicateUrls),
         }
       );
     }

@@ -57,15 +57,22 @@ export type {
 export type { PageContentsDto, PageImage, StructuredItem } from '../../src/dashboard/page-contents.js';
 export type { AuditPagesDto, PageDetailDto, PageHistoryRow, PageNumber, PagePlaceDto, PagesOverviewDto } from '../../src/dashboard/pages.js';
 export type { PageQuery, PageRow, PageValue } from '../../src/storage/audits-db/page-explorer-model.js';
-export type { AuditLinksDto, BrokenLinksDto } from '../../src/dashboard/links.js';
+export type { AllLinksDto, AuditLinksDto, BrokenLinksDto } from '../../src/dashboard/links.js';
 export type {
+  AllLinksCounts,
+  AllLinksQuery,
+  AnchorNumbers,
+  AnchorSummary,
   LinkCheck,
+  LinkCheckCounts,
   LinkCounts,
+  LinkList,
   LinkQuery,
   LinkRow,
   LinkTargetQuery,
   LinkTargetRow,
   LinkType,
+  TargetSummary,
 } from '../../src/storage/audits-db/links-model.js';
 export type { ProjectSettingsDto } from '../../src/dashboard/project-settings.js';
 export type { CsvDelimiterName } from '../../src/shared/csv.js';
@@ -228,6 +235,10 @@ export const IPC_CHANNELS = {
   DB_EXPORT_PAGES: 'db:export-pages',
   DB_LIST_LINKS: 'db:list-links',
   DB_BROKEN_LINKS: 'db:broken-links',
+  /** Every link of an audit, by link, linked URL or text */
+  DB_ALL_LINKS: 'db:all-links',
+  /** One of those lists as CSV, through a save dialog */
+  DB_EXPORT_ALL_LINKS: 'db:export-all-links',
   DB_EXPORT_FOLDERS: 'db:export-folders',
   DB_EXPORT_DUPLICATES: 'db:export-duplicates',
   DB_EXPORT_HISTORY: 'db:export-history',

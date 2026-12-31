@@ -13,7 +13,8 @@ import { parse } from 'csv-parse/sync';
 import '../rules/loader.js';
 import { AuditsDatabase } from '../storage/audits-db/index.js';
 import { LINK_FLAGS } from '../storage/audits-db/link-store.js';
-import type { LinkCheck } from '../storage/audits-db/links-model.js';
+import { listAllLinks } from './links.js';
+import type { AllLinksQuery, LinkCheck } from '../storage/audits-db/links-model.js';
 import { writeSiteFiles, type SiteFiles } from '../storage/audits-db/site-files.js';
 import type { ReportBar, ReportChart, ReportFigure, ReportSectionId, ReportTarget, SiteReportQuery, SiteReports } from '../storage/audits-db/site-reports-model.js';
 import type { DuplicateQuery } from '../storage/audits-db/site-views-model.js';
@@ -156,7 +157,12 @@ function rowsOf(id: string, to: ReportTarget): number {
     expect(list.rows).toHaveLength(list.total);
     return list.total;
   }
-  if (to.view === 'links') return linkRows(id, to.query);
+  if (to.view === 'links') {
+    const { withoutAnchor, ...query } = to.query;
+    const list = listAllLinks(db, id, { ...query, ...(withoutAnchor && { withoutAnchor: true }), limit: -1 } as AllLinksQuery)!;
+    expect(list.total).toBe(linkRows(id, to.query));
+    return list.total;
+  }
   // The names the duplicates view reads from its address
   for (const key of Object.keys(to.query)) expect(['kind', 'state', 'q', 'url']).toContain(key);
   return listDuplicateGroups(db, id, { ...(to.query['kind'] && { kinds: [to.query['kind']] }), ...(to.query['state'] && { state: to.query['state'] }), limit: -1 } as DuplicateQuery)!.groups.length;

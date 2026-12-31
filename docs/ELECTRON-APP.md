@@ -359,7 +359,8 @@ store.setRunState ◄── 'audit:state' (the whole RunState) ◄─ session.su
   writes the same CSV the browser downloads.
 - **Links.** `db:list-links` and `db:broken-links` (`listLinks` and
   `listBrokenLinks` in the preload) answer with the same objects as the web API's
-  `/api/audits/:id/links` routes.
+  `/api/audits/:id/links` routes. So does `db:all-links` (`listAllLinks`), every link of
+  an audit; `db:export-all-links` saves one of its lists as CSV.
 - **Folders, history, duplicates.** `db:folders`, `db:rule-history` and
   `db:duplicates` (`electron/main/site-views-bridge.ts`; `listFolders`,
   `getRuleHistory` and `listDuplicates` in the preload) answer with the same

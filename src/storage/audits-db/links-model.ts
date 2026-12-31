@@ -74,6 +74,86 @@ export interface LinkTargetQuery extends TargetFilters {
   sources?: number;
 }
 
+/** What the links of a whole audit are listed as: one by one, by the URL they lead to, or by their text */
+export const LINK_LISTS = ['links', 'targets', 'anchors'] as const;
+export type LinkList = (typeof LINK_LISTS)[number];
+/** `url` is the linked URL, `source` the page it is on */
+export const LINK_LIST_SORTS = {
+  links: ['position', 'source', 'url', 'anchor', 'status', 'type'],
+  targets: ['links', 'pages', 'nofollow', 'anchors', 'url', 'status'],
+  anchors: ['links', 'pages', 'targets', 'anchor'],
+} as const satisfies Record<LinkList, readonly string[]>;
+
+/**
+ * The links of a whole audit. Every list answers from the same links, those
+ * the filters leave: a target or an anchor stands for as many rows of `links`
+ * as its own `links` says.
+ *
+ * Without `type` they are the `<a>` links on other pages, `links` of
+ * {@link LinkCounts}: a canonical and a redirect are listed when asked for.
+ */
+export interface AllLinksQuery extends TargetFilters {
+  /** Default `links` */
+  list?: LinkList;
+  type?: LinkType;
+  rel?: (typeof LINK_RELS)[number];
+  placement?: (typeof LINK_PLACEMENTS)[number];
+  /** Status the linked URL answered, `404` or `4xx` */
+  status?: string;
+  /** Text in what the list shows, whatever its case or accents: the URL of a target, the text of an anchor, and for a link either of them or its page's URL */
+  search?: string;
+  /** Only links to exactly this URL, as linked */
+  target?: string;
+  /** Only links with exactly this text */
+  anchor?: string;
+  /** Only links without a text */
+  withoutAnchor?: boolean;
+  /** Include links of a page to itself */
+  self?: boolean;
+  /** Include links read again on a URL that only redirects to the page carrying them */
+  repeated?: boolean;
+  /** One of the list's {@link LINK_LIST_SORTS}, `-` in front for the largest first. Default `position` for links, `-links` for the other two. */
+  sort?: string;
+}
+
+/** What a whole audit has, before any filter: the same numbers as {@link LinkCounts}, over every page */
+export interface AllLinksCounts extends Omit<LinkCounts, 'viaRedirects' | 'listed' | 'listedBroken'> {
+  /** Distinct URLs the links name */
+  targets: number;
+}
+
+/** Rows the list has with each `check`, under the other filters; `all` without one */
+export type LinkCheckCounts = Record<LinkCheck | 'redirect' | 'all', number>;
+
+/** A linked URL. Every number is of the links the filters leave. */
+export interface TargetSummary {
+  target: LinkRow['target'];
+  links: number;
+  /** Distinct pages they are on */
+  pages: number;
+  nofollow: number;
+  /** Distinct texts they have; a link without one adds none */
+  anchors: number;
+}
+
+/** What links without a text, or with one same text, come to */
+export interface AnchorNumbers {
+  links: number;
+  /** Distinct pages they are on */
+  pages: number;
+  /** Distinct URLs they lead to */
+  targets: number;
+}
+
+/** A text links have: exactly this one, its case included. For an image it is the alt text. */
+export interface AnchorSummary extends AnchorNumbers {
+  anchor: string;
+  /** How many of the links are images */
+  images: number;
+  /** Where they lead, when it is one URL */
+  onlyTarget: LinkRow['target'] | null;
+}
+
 /** One link, the same in either direction */
 export interface LinkRow {
   source: {
@@ -191,6 +271,18 @@ export function checkLinkQuery(query: LinkQuery): void {
 /** @throws {PageQueryError} When the query names a value that does not exist */
 export function checkLinkTargetQuery(query: LinkTargetQuery): void {
   oneOf('sort', query.sort, signed(TARGET_SORTS));
+  checkTargets(query);
+}
+
+/** @throws {PageQueryError} When the query names a value that does not exist */
+export function checkAllLinksQuery(query: AllLinksQuery): void {
+  oneOf('list', query.list, LINK_LISTS);
+  oneOf('type', query.type, LINK_TYPES);
+  oneOf('rel', query.rel, LINK_RELS);
+  oneOf('placement', query.placement, LINK_PLACEMENTS);
+  const list = query.list ?? 'links';
+  oneOf(`sort of the ${list} list`, query.sort, signed(LINK_LIST_SORTS[list]));
+  if (query.anchor && query.withoutAnchor) throw new PageQueryError('A link cannot have this text and none.', 'Ask for the text, or for links without one.');
   checkTargets(query);
 }
 

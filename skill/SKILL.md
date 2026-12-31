@@ -400,6 +400,7 @@ seomator compare <domain>  # Diff the two most recent saved audits
 seomator pages <domain>    # Pages of the latest audit, filtered; --format csv exports them
 seomator links <url>       # Links to a page, or on it with --out: anchor, rel, status
 seomator links <domain> --broken  # Broken URLs and the pages that link to them
+seomator links <domain> --all     # Every link of the site; --list targets|anchors groups them
 seomator folders <domain>  # Which folders the issues are in; --rule for one check
 seomator duplicates <domain>  # Groups of duplicate pages; --state open for those to fix
 seomator diff <url>        # What changed on one page between two stored audits

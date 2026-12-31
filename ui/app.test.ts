@@ -592,8 +592,8 @@ describe('what cannot be shown', () => {
 });
 
 it('every screen of an audit has the same bar: the way to its site, and its views', async () => {
-  const views = 'Report Overview Pages By folder Duplicates Issue history';
-  for (const [path, current] of [['', 'Report'], ['/overview', 'Overview'], ['/pages', 'Pages'], ['/folders', 'By folder'], ['/duplicates', 'Duplicates'], ['/history', 'Issue history']] as const) {
+  const views = 'Report Overview Pages Links By folder Duplicates Issue history';
+  for (const [path, current] of [['', 'Report'], ['/overview', 'Overview'], ['/pages', 'Pages'], ['/links', 'Links'], ['/folders', 'By folder'], ['/duplicates', 'Duplicates'], ['/history', 'Issue history']] as const) {
     await open(`/audits/${second}${path}`);
     const bar = await until(() => [...document.querySelectorAll('nav[aria-label="Views of this audit"]')].find((one) => one.parentElement!.textContent!.includes('shop.test history')));
     expect([...bar.children].map((one) => one.textContent).join(' ')).toBe(views);

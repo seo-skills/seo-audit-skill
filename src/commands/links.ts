@@ -1,11 +1,11 @@
 import chalk from 'chalk';
 import { CSV_DELIMITERS, type CsvDelimiterName } from '../shared/csv.js';
 import { writeOutput } from '../shared/write-file.js';
-import { auditsLinkingTo, linksCsv, linksToTargets, listAuditLinks, listBrokenLinks, type AuditLinksDto, type BrokenLinksDto } from '../dashboard/links.js';
+import { allLinksCsv, allLinksJson, auditsLinkingTo, linksCsv, linksToTargets, listAllLinks, listAuditLinks, listBrokenLinks, type AllLinksDto, type AuditLinksDto, type BrokenLinksDto } from '../dashboard/links.js';
 import { getAuditsDatabase, closeAuditsDatabase } from '../storage/index.js';
 import { findSite, otherPorts } from '../storage/site.js';
 import type { HydratedAudit } from '../storage/types.js';
-import type { LinkQuery, LinkRow, LinkTargetQuery } from '../storage/audits-db/links-model.js';
+import type { AllLinksQuery, LinkList, LinkQuery, LinkRow, LinkTargetQuery } from '../storage/audits-db/links-model.js';
 import { PageQueryError } from '../storage/audits-db/page-explorer-model.js';
 import { emitCommandError } from './machine-error.js';
 import { createTable } from './table.js';
@@ -18,6 +18,15 @@ export interface LinksOptions {
   out?: boolean;
   /** With `in` or `out` a filter; alone, the broken links of the whole site */
   broken?: boolean;
+  /** Every link of the audit; `list` alone says so too */
+  all?: boolean;
+  list?: LinkList;
+  /** With `all`: only links to exactly this URL */
+  target?: string;
+  /** With `all`: only links with exactly this text */
+  anchor?: string;
+  /** With `all`: only links without a text */
+  withoutAnchor?: boolean;
   type?: LinkQuery['type'];
   rel?: LinkQuery['rel'];
   scope?: LinkQuery['scope'];
@@ -77,11 +86,16 @@ export async function runLinks(target: string | undefined, options: LinksOptions
   const failed = (code: string, message: string, hint?: string) => emitCommandError({ json, code, message, ...(hint && { hint }), exitCode: 2 });
   if (options.in && options.out) return failed('invalid-option', '--in and --out cannot be used together.');
   if (options.broken && options.check && options.check !== 'broken') return failed('invalid-option', `--broken and --check ${options.check} cannot be used together.`);
-  const siteWide = options.broken === true && !options.in && !options.out;
+  const everything = options.all === true || options.list !== undefined;
+  if (everything && (options.in || options.out)) return failed('invalid-option', `--${options.in ? 'in' : 'out'} is for the links of one page.`, `Leave out ${options.all ? '--all' : '--list'} to list those.`);
+  const pageless = everything ? null : (['target', 'anchor', 'withoutAnchor'] as const).find((name) => options[name]);
+  if (pageless) return failed('invalid-option', `--${pageless === 'withoutAnchor' ? 'without-anchor' : pageless} is for the links of a whole site.`, 'Add --all to use it.');
+  const siteWide = everything || (options.broken === true && !options.in && !options.out);
   if (!target && !(siteWide && options.audit)) {
     return failed('invalid-option', 'Name a page, or a site with --broken.', 'seomator links https://example.com/page --in, or seomator links example.com --broken');
   }
-  if (siteWide) {
+  if (everything && options.viaRedirects) return failed('invalid-option', '--via-redirects is for the links to one page.', 'The links to URLs that redirect: --all --check redirect');
+  if (siteWide && !everything) {
     const unused = (['type', 'rel', 'placement', 'self', 'viaRedirects', 'repeated'] as const).find((name) => options[name]);
     if (unused) return failed('invalid-option', `--${unused === 'viaRedirects' ? 'via-redirects' : unused} is for the links of one page.`, `Add --in or --out to use it.`);
   }
@@ -128,6 +142,25 @@ export async function runLinks(target: string | undefined, options: LinksOptions
     const shared = { ...(scope && { scope }), ...(check && { check }), ...(status && { status }), ...(search && { search }), ...slice };
     const title = `${audit.domain} · ${audit.auditId}`;
     const flat = table || json ? null : CSV_DELIMITERS[options.format === 'tsv' ? 'tab' : (options.delimiter ?? 'comma')];
+
+    if (everything) {
+      const { type, rel, placement, self, repeated, list, anchor, withoutAnchor } = options;
+      const query = {
+        ...shared,
+        ...Object.fromEntries(Object.entries({ list, type, rel, placement, self, repeated, target: options.target, anchor, withoutAnchor, sort }).filter(([, value]) => value)),
+      } as AllLinksQuery;
+      const { auditId } = audit;
+      if (table) {
+        const links = listAllLinks(db, auditId, query)!;
+        write([`${links.stored ? renderAll(links, slice.offset, title) : `${chalk.bold(title)}\n${chalk.yellow(links.notice!)}`}\n`], options.output);
+        return;
+      }
+      if (json) return write(allLinksJson(db, auditId, query)!.pieces, options.output);
+      const { stored, notice } = listAllLinks(db, auditId, { limit: 1 })!;
+      if (!stored) return failed('links-not-stored', notice!);
+      if (notice) console.error(chalk.yellow(notice));
+      return write(allLinksCsv(db, auditId, query, flat!)!, options.output);
+    }
 
     let answer: AuditLinksDto | BrokenLinksDto;
     let text: () => string;
@@ -255,6 +288,45 @@ function renderLinks(answer: AuditLinksDto, offset: number, title: string): stri
     ]);
   }
   return [...lines, table.toString(), footer(rows.length, total, offset, 'link')].join('\n');
+}
+
+function renderAll(answer: AllLinksDto, offset: number, title: string): string {
+  const { counts, total, links, notice } = answer;
+  const lines = [chalk.bold(title)];
+  if (notice) lines.push(chalk.yellow(notice));
+  if (counts) {
+    const parts: Array<[number, string]> = [[counts.external, 'external'], [counts.nofollow, 'nofollow'], [counts.broken, 'broken'], [counts.unverified, 'unverified'], [counts.redirected, 'redirected'], [counts.notChecked, 'not checked']];
+    const more = parts.filter(([n]) => n > 0).map(([n, name]) => `${n.toLocaleString('en-US')} ${name}`);
+    lines.push(chalk.dim([`The audit has ${count(counts.links, 'link')} on ${count(counts.pages, 'page')} to ${count(counts.targets, 'URL')}`, ...more].join(' · ')));
+    const besides = [
+      counts.self > 0 && `${count(counts.self, 'link')} of a page to itself (--self)`,
+      counts.canonicals > 0 && `${count(counts.canonicals, 'canonical')} (--type canonical)`,
+      counts.redirects > 0 && `${count(counts.redirects, 'redirect')} (--type redirect)`,
+      counts.repeated > 0 && `${count(counts.repeated, 'link')} read again under a URL that redirects to the linking page (--repeated)`,
+    ].filter(Boolean);
+    if (besides.length > 0) lines.push(chalk.dim(`Not counted: ${besides.join(' · ')}`));
+  }
+  const what = { links: 'link', targets: 'linked URL', anchors: 'anchor text' }[answer.list];
+  if (answer.list === 'anchors' && answer.withoutAnchor.links > 0) {
+    const { links: n, pages, targets } = answer.withoutAnchor;
+    lines.push(`${count(n, 'link')} without a text, on ${count(pages, 'page')} to ${count(targets, 'URL')} (--list links --without-anchor)`);
+  }
+  if (answer.rows.length === 0) return [...lines, total > 0 ? `There are ${count(total, `matching ${what}`)}, none past ${offset}.` : `No ${what} matches.`].join('\n');
+  const style = { head: ['bold'], border: ['dim'], compact: true };
+  const n = (value: number) => ({ content: value.toLocaleString('en-US'), hAlign: 'right' as const });
+  const table = createTable({ head: { links: ['Source', 'Target', 'Status', 'Anchor', 'Type', 'Rel', 'Place'], targets: ['Target', 'Status', 'Links', 'Pages', 'Nofollow', 'Anchors'], anchors: ['Anchor', 'Links', 'Pages', 'Targets'] }[answer.list], style });
+  if (answer.list === 'links') {
+    for (const { source, target, anchor, type, nofollow, sponsored, ugc, placement } of answer.rows) {
+      const rel = [nofollow && 'nofollow', sponsored && 'sponsored', ugc && 'ugc'].filter(Boolean).join(' ');
+      table.push([shortUrl(source.url), shortUrl(target.url), outcome(target), anchor ? shortText(anchor) : NONE, type, rel || NONE, placement]);
+    }
+  } else if (answer.list === 'targets') {
+    for (const { target, links: own, pages, nofollow, anchors } of answer.rows) table.push([shortUrl(target.url), outcome(target), n(own), n(pages), n(nofollow), n(anchors)]);
+  } else {
+    for (const { anchor, links: own, pages, targets } of answer.rows) table.push([shortText(anchor), n(own), n(pages), n(targets)]);
+  }
+  const all = answer.list === 'links' ? '' : chalk.dim(` ${count(links, 'link')} in all.`);
+  return [...lines, table.toString(), footer(answer.rows.length, total, offset, what) + all].join('\n');
 }
 
 function renderBroken({ notice, rows, total, links }: BrokenLinksDto, offset: number, title: string): string {

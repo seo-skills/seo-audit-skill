@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { HtmlRecorder } from '../../../src/storage/html-recorder.js';
 import { saveLinkedAudit, tempDatabase } from '../../../src/storage/audits-db/test-fixtures.js';
-import { SECTIONS, checkOfList, movedPageAddress, readPanel, withPage, withoutPanel } from '../../lib/panel-address.js';
+import { SECTIONS, atCheck, checkOfList, movedPageAddress, readPanel, withPage, withoutPanel } from '../../lib/panel-address.js';
 import { pageDiffHref, pageHref, pageHtmlHref } from '../../lib/page-links.js';
 import { htmlGone } from '../../lib/page-html.js';
 import { issueSums, tally } from './Changes.js';
@@ -56,6 +56,19 @@ describe('the address of the panel', () => {
     expect(withPage(at, 'b', { step: true, from: 200 }).toString()).toBe('from=200&page=b&section=links-in&l.rel=nofollow&against=x');
     expect(withPage(params('from=100'), 'b', { step: true, from: 0 }).has('from')).toBe(false);
     expect(withPage(at, 'b').toString()).toBe('page=b');
+  });
+
+  it('leaves the list of all links its own `check`', () => {
+    const list = 'check=broken&scope=internal';
+    const open = withPage(params(list), 'u');
+    expect(readPanel(open)!.check).toBeNull();
+    expect(withoutPanel(open).toString()).toBe(list);
+    // At a rule's result the list is still the same
+    const issue = params(`${open}&section=issues`);
+    for (const [key, value] of Object.entries(atCheck(issue, 'core-title'))) issue.set(key, value);
+    expect(readPanel(issue)!.check).toBe('core-title');
+    expect(withoutPanel(issue).toString()).toBe(list);
+    expect(atCheck(params('page=u'), 'core-title')).toEqual({ check: 'core-title' });
   });
 
   it('opens at the check a list was filtered by', () => {

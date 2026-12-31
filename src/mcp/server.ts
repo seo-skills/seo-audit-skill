@@ -44,8 +44,8 @@ import { renderLlmReport } from '../reporters/llm-reporter.js';
 import { getAuditsDatabase, getGlobalDir, resumeCommand } from '../storage/index.js';
 import { compareStored } from '../dashboard/comparison.js';
 import { getAuditDetail, listAudits } from '../dashboard/queries.js';
-import { listAuditLinks, listBrokenLinks } from '../dashboard/links.js';
-import { LINK_CHECKS, LINK_RELS, LINK_SCOPES, LINK_TYPES } from '../storage/audits-db/links-model.js';
+import { listAllLinks, listAuditLinks, listBrokenLinks } from '../dashboard/links.js';
+import { LINK_CHECKS, LINK_LISTS, LINK_PLACEMENTS, LINK_RELS, LINK_SCOPES, LINK_TYPES } from '../storage/audits-db/links-model.js';
 import { getSiteReports } from '../dashboard/site-reports.js';
 import { REPORT_SECTIONS, type ReportSectionId } from '../storage/audits-db/site-reports-model.js';
 import { getRuleHistory, listAuditFolders, listDuplicateGroups } from '../dashboard/site-views.js';
@@ -136,6 +136,7 @@ async function guarded(fn: () => Promise<ToolResult> | ToolResult): Promise<Tool
     if (error instanceof AuditError) {
       return failure({ code: error.code, message: error.message, ...(error.hint && { hint: error.hint }), ...(error.details && { details: error.details }) });
     }
+    if (error instanceof PageQueryError) return failure({ code: 'usage', message: error.message, ...(error.hint && { hint: error.hint }) });
     return unexpected(error);
   }
 }
@@ -758,32 +759,51 @@ export function createMcpServer(options: McpServerOptions): McpServer {
       description:
         'With url: the links to that page (direction in, the default) or on it (out), with anchor text, rel, type and what the linked URL answered. ' +
         'counts.links are <a> links on other pages, counts.pages the distinct pages they are on; canonicals, redirects, links arriving through a redirect and links to itself are counted apart. ' +
-        'Without url: the broken links of the whole audit, each URL with the pages that carry it. Paged: pass cursor from the previous page to continue. ' +
+        'Without url: the broken links of the whole audit, each URL with the pages that carry it. ' +
+        'With list: every link of the audit (links), each linked URL (targets) or each anchor text (anchors) with how many links and pages it has; target or anchor narrows a list to exactly that one. Paged: pass cursor from the previous page to continue. ' +
         'stored: false means the audit has no link list (notice says why), not that there are no links. ' +
         UNTRUSTED,
       inputSchema: input({
         id: z.string(),
         url: z.string().optional().describe('Page, or any linked URL'),
+        list: z.enum(LINK_LISTS).optional().describe('Without url: the links of the whole audit, listed as this'),
+        target: z.string().optional().describe('With list: only links to exactly this URL'),
+        anchor: z.string().optional().describe('With list: only links with exactly this text'),
+        withoutAnchor: z.boolean().optional().describe('With list: only links without a text'),
+        placement: z.enum(LINK_PLACEMENTS).optional().describe('With url or list'),
+        status: z.string().optional().describe('404 or 4xx'),
         direction: z.enum(['in', 'out']).optional().describe('Default in'),
-        check: z.enum([...LINK_CHECKS, 'redirect']).optional().describe('Only links whose target is this (default broken without url, any with it)'),
+        check: z.enum([...LINK_CHECKS, 'redirect']).optional().describe('Only links whose target is this (default broken without url and list, any with one of them)'),
         scope: z.enum(LINK_SCOPES).optional(),
-        rel: z.enum(LINK_RELS).optional().describe('With url'),
-        type: z.enum(LINK_TYPES).optional().describe('With url'),
+        rel: z.enum(LINK_RELS).optional().describe('With url or list'),
+        type: z.enum(LINK_TYPES).optional().describe('With url or list'),
         viaRedirects: z.boolean().optional().describe('With url: include links to a URL that redirects to it'),
         search: z.string().optional().describe('Text in the URL or the anchor text'),
+        sort: z.string().optional().describe('With list: links, pages, targets, anchor, url, status, ... as the list has them, - in front for the largest first'),
         limit: z.number().int().min(1).max(200).optional().describe('Default 50'),
         cursor: z.string().optional(),
       }),
     },
-    async ({ id, url, direction, rel, type, viaRedirects, limit, cursor, ...filters }) =>
+    async ({ id, url, direction, rel, type, placement, viaRedirects, list, target, anchor, withoutAnchor, sort, limit, cursor, ...filters }) =>
       guarded(() => {
         const db = getAuditsDatabase();
-        if (url === undefined && (direction ?? rel ?? type ?? viaRedirects)) {
-          return failure({ code: 'usage', message: 'direction, rel, type and viaRedirects are for the links of one page.', hint: 'Pass url with them.' });
+        if (list === undefined && (target ?? anchor ?? withoutAnchor ?? sort)) {
+          return failure({ code: 'usage', message: 'target, anchor, withoutAnchor and sort are for the links of the whole audit.', hint: 'Pass list with them.' });
+        }
+        if (list !== undefined && (url ?? direction ?? viaRedirects)) {
+          return failure({ code: 'usage', message: 'url, direction and viaRedirects are for the links of one page.', hint: 'Pass target for the links to one URL.' });
+        }
+        if (list === undefined && url === undefined && (direction ?? rel ?? type ?? placement ?? viaRedirects)) {
+          return failure({ code: 'usage', message: 'direction, rel, type, placement and viaRedirects are for the links of one page.', hint: 'Pass url with them, or list for the whole audit.' });
         }
         const offset = cursor ? Number.parseInt(cursor, 10) || 0 : 0;
         const query = { ...defined(filters), limit: limit ?? 50, offset };
-        const links = url === undefined ? listBrokenLinks(db, id, query) : listAuditLinks(db, id, url, { ...query, ...defined({ direction, rel, type, viaRedirects }) });
+        const links =
+          list !== undefined
+            ? listAllLinks(db, id, { ...query, ...defined({ list, rel, type, placement, target, anchor, withoutAnchor, sort }) })
+            : url === undefined
+              ? listBrokenLinks(db, id, query)
+              : listAuditLinks(db, id, url, { ...query, ...defined({ direction, rel, type, placement, viaRedirects }) });
         if (!links) {
           return url !== undefined && db.getAudit(id)
             ? failure({ code: 'page-not-found', message: `Audit ${id} neither requested ${url} nor found a link to it.` })

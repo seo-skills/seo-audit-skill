@@ -71,12 +71,12 @@ it('keeps the audit it is compared with from section to section', async () => {
   await open(at('?against=none'));
   await until(heading);
   expect(text('#report-section')).toContain('Not compared with another audit.');
-  await click(control('Links')!);
-  await until(() => heading() === 'Links');
-  expect(read.mock.lastCall![1]).toEqual({ sections: ['links'], against: null });
+  await click(control('Redirects')!);
+  await until(() => heading() === 'Redirects');
+  expect(read.mock.lastCall![1]).toEqual({ sections: ['redirects'], against: null });
   await click(control('Compare with the crawl before it')!);
   await until(() => text('#report-section')!.includes('Changes are since'));
-  expect(window.location.search).toBe('?section=links');
+  expect(window.location.search).toBe('?section=redirects');
 });
 
 it('says what went wrong, and reads again', async () => {

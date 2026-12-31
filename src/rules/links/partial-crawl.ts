@@ -1,10 +1,10 @@
 import type { AuditContext, RuleResult } from '../../types.js';
-import { oncePerCrawl, pageOutcome } from '../../site/groups.js';
+import { addressOf, oncePerCrawl, pageOutcome } from '../../site/groups.js';
 import { counted } from '../count.js';
 import { MAX_UNREAD_SHARE, unreadPages } from '../crawl/unread-pages.js';
 
 /** Pages the crawl asked for and got no answer to judge from */
-const unfetchedPages = oncePerCrawl((site): string[] => [...(site.pages ?? [])].filter(([, info]) => pageOutcome(info) === 'unknown').map(([url]) => url));
+const unfetchedPages = oncePerCrawl((site): string[] => [...(site.pages ?? [])].filter(([, info]) => pageOutcome(info) === 'unknown').map(([key]) => addressOf(site, key)));
 
 /**
  * A finding of the kind "no other page links here in a better way", as far as

@@ -1,7 +1,7 @@
 import type { AuditContext, SiteContext, SitePageInfo } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { foldersOf } from './utils/sections.js';
-import { canonicalElsewhere, noPageHere } from '../../site/groups.js';
+import { addressOf, canonicalElsewhere, noPageHere } from '../../site/groups.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { staysOutOfSearch } from '../../pages/indexability.js';
 import { CONTACT_OR_DEMO, isVisitorUrl } from '../visitor-url.js';
@@ -184,7 +184,7 @@ export const thinVsSiteRule = defineRule({
 
     const page = redirectsTo(site, context.url);
     if (page !== undefined) {
-      return notMeasured('content-thin-vs-site', `Not compared: redirects to ${page}`, undefined, 'not-compared');
+      return notMeasured('content-thin-vs-site', `Not compared: redirects to ${addressOf(site, page)}`, undefined, 'not-compared');
     }
 
     const canonical = copyOf(site, context.url);

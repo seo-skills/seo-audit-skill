@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { addressOf } from '../../site/groups.js';
 import { incomingHreflang } from '../crawl/site-page-utils.js';
 import { isHreflangCode } from './language-tag.js';
 import { agree, counted } from '../count.js';
@@ -27,7 +28,7 @@ export const hreflangIncomingInvalidRule = defineRule({
     for (const { source, code, repeated } of incomingHreflang(site, ownKey)) {
       if (source === ownKey || repeated) continue;
       incomingCount++;
-      if (!isHreflangCode(code.trim())) invalid.push({ source, hreflang: code });
+      if (!isHreflangCode(code.trim())) invalid.push({ source: addressOf(site, source), hreflang: code });
     }
 
     if (invalid.length > 0) {

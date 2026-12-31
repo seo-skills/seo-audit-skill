@@ -102,7 +102,7 @@ export const duplicateOgRule = defineRule({
     const details: Record<string, unknown> = {};
     for (const entry of shared) {
       details[entry.field] = self[entry.field];
-      details[entry.urls] = listedUrls(entry.others).urls;
+      details[entry.urls] = listedUrls(site, entry.others).urls;
     }
     return warn(ID, shared.map((entry) => `${entry.tag} is shared with ${counted(entry.others.length, 'other page')}`).join('; '), {
       ...details,

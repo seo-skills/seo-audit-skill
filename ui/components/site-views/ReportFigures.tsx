@@ -3,7 +3,7 @@
 import { Link } from 'react-router-dom';
 import type { ReportFigure } from '../../../src/storage/audits-db/site-reports-model.js';
 import { changeOf, linkOf, type Change } from '../../lib/site-reports.js';
-import { lower } from '../../lib/overview-view.js';
+import { alone, named } from '../../lib/overview-view.js';
 import { count } from '../compare/words.js';
 import { StatusShape } from '../Status.js';
 import './overview.css';
@@ -29,14 +29,14 @@ export function ToneShape({ tone, value }: Pick<ReportFigure, 'tone' | 'value'>)
 }
 
 /** "■ 12 broken external links ▲3" */
-export function Figure({ auditId, figure, compared }: { auditId: string; figure: ReportFigure; /** There is an audit before to differ from */ compared: boolean }) {
+export function Figure({ auditId, figure, compared, explained = false }: { auditId: string; figure: ReportFigure; /** There is an audit before to differ from */ compared: boolean; /** Nothing else on the screen says what it means */ explained?: boolean }) {
   const { id, label, value, previous, tone, hint } = figure;
   if (value === null) return null;
   const to = linkOf(auditId, figure);
   const change = compared ? changeOf(value, previous, tone, figure.unit) : null;
   const says = (
     <>
-      <span className="figure font-medium">{count(value)}</span> <span>{lower(label)}</span>
+      <span className="figure font-medium">{count(value)}</span> <span>{named(value, label)}</span>
     </>
   );
   return (
@@ -54,7 +54,7 @@ export function Figure({ auditId, figure, compared }: { auditId: string; figure:
           <ChangeText change={change} />
         </span>
       )}{' '}
-      {hint && <span className="overview-figure-hint">{hint}</span>}
+      {hint && explained && <span className="overview-figure-hint">{hint}</span>}
     </span>
   );
 }
@@ -69,7 +69,7 @@ export function Facts({ auditId, figures, compared }: { auditId: string; figures
     <ul className="overview-facts" aria-label="Also counted">
       {some.map((figure) => (
         <li key={figure.id}>
-          <Figure auditId={auditId} figure={figure} compared={compared} />
+          <Figure auditId={auditId} figure={figure} compared={compared} explained />
         </li>
       ))}
       {none.length > 0 && (
@@ -93,6 +93,6 @@ const Names = ({ figures }: { figures: readonly ReportFigure[] }) =>
   figures.map(({ id, label }, i) => (
     <span key={id} data-figure={id}>
       {i > 0 && ', '}
-      {lower(label)}
+      {alone(label)}
     </span>
   ));

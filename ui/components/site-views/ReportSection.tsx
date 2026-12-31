@@ -1,7 +1,7 @@
 /** A section of the overview: at most three charts, the figures none of them has, and the rest in closed rows that say their answer */
 
 import type { ReportChart, ReportSection as Section } from '../../../src/storage/audits-db/site-reports-model.js';
-import { isEmpty, partsOf, sameEverywhere, sentenceOf, viewOf, lower, type Placed, type Row } from '../../lib/overview-view.js';
+import { answerOf, isEmpty, lower, partsOf, sameEverywhere, sentenceOf, viewOf, type Placed, type Row } from '../../lib/overview-view.js';
 import { UNITS, wideCharts } from '../../lib/site-reports.js';
 import { ClosedRow, ClosedRows } from '../charts/index.js';
 import { StatusShape } from '../Status.js';
@@ -10,11 +10,11 @@ import { BrokenTargets, RowExtra } from './ReportExtras.js';
 import { Facts } from './ReportFigures.js';
 
 export function ReportSection({ section, ...reader }: Reader & { section: Section }) {
-  const { lead, none, rows, same, facts } = viewOf(section);
+  const { lead, rows, same, facts } = viewOf(section);
   const { auditId, compared } = reader;
-  const wide = wideCharts(lead.map(({ charts }) => charts[0]!)).map((needs, i) => needs || i === 0 || lead[i]!.charts.length > 1);
-  // One that would stand beside nothing takes the width
-  const layout = wide.map((one, i) => one || ((i === 0 || wide[i - 1]!) && (i === wide.length - 1 || wide[i + 1]!)));
+  // One bar of a whole, and charts drawn as one, have the width; the others stand in pairs
+  const wide = wideCharts(lead.map(({ charts }) => charts[0]!), (i) => lead[i]!.charts.length > 1 || (i === 0 && lead[i]!.charts[0]!.kind === 'parts'));
+  const nothing = same.every(({ charts }) => charts.every(isEmpty));
   if (section.figures.length + section.charts.length + section.notes.length === 0) return <p className="tbl p-4 text-[13px] text-[var(--color-text-secondary)]">This audit has nothing stored about this.</p>;
   return (
     <>
@@ -22,19 +22,18 @@ export function ReportSection({ section, ...reader }: Reader & { section: Sectio
         <div className="overview-charts" data-section={section.id}>
           {lead.map((placed, i) =>
             placed.id === 'broken-targets' ? (
-              <section key={placed.id} data-chart={placed.id} className={`min-w-0 ${layout[i] ? 'report-wide' : ''}`}>
+              <section key={placed.id} data-chart={placed.id} className={`min-w-0 ${wide[i] ? 'report-wide' : ''}`}>
                 <div className="overview-head">
                   <h2 className="text-sm leading-6 font-semibold">{placed.title}</h2>
                 </div>
-                <BrokenTargets auditId={auditId} scope="internal" />
+                <BrokenTargets auditId={auditId} scope="internal" wide={wide[i]!} />
               </section>
             ) : (
-              <PlacedChart key={placed.id} {...reader} placed={placed} wide={layout[i]} first={i === 0} />
+              <PlacedChart key={placed.id} {...reader} placed={placed} wide={wide[i]} first={i === 0} />
             )
           )}
         </div>
       )}
-      {none.length > 0 && <p className="overview-none">None in this audit: {none.map((title) => lower(title)).join('; ')}.</p>}
       <Facts auditId={auditId} figures={facts} compared={compared} />
       <Notes notes={section.notes} />
       {rows.length + same.length > 0 && (
@@ -47,7 +46,7 @@ export function ReportSection({ section, ...reader }: Reader & { section: Sectio
               <MoreRow key={row.id} row={row} {...reader} />
             ))}
             {same.length > 0 && (
-              <ClosedRow id="more-same" title={same.every(({ charts }) => charts.every(isEmpty)) ? 'Nothing to tell' : 'The same everywhere'} answer={sameAnswer(same)}>
+              <ClosedRow id="more-same" title={nothing ? 'None in this audit' : 'The same everywhere'} answer={sameAnswer(same, nothing)}>
                 <Inside placed={same} {...reader} />
               </ClosedRow>
             )}
@@ -58,12 +57,11 @@ export function ReportSection({ section, ...reader }: Reader & { section: Sectio
   );
 }
 
-/** "Protocols: HTTPS. None: loops, types of redirect" */
-function sameAnswer(same: readonly Placed[]): string {
-  const all = same.map(({ title, charts }) => ({ title, chart: charts[0]!, empty: charts.every(isEmpty) }));
-  const none = all.filter(({ empty }) => empty).map(({ title }) => lower(title));
-  const told = all.filter(({ empty }) => !empty).map(({ title, chart }) => `${title}: ${sameEverywhere(chart) ? sentenceOf(chart) : 'the same'}`);
-  return [told.join('; '), none.length > 0 && `None: ${none.join('; ')}`].filter(Boolean).join('. ');
+/** "Protocols: HTTPS; none: types of redirect" */
+function sameAnswer(same: readonly Placed[], nothing: boolean): string {
+  const none = same.filter(({ charts }) => charts.every(isEmpty)).map(({ title }) => lower(title));
+  const told = same.filter(({ charts }) => !charts.every(isEmpty)).map(({ title, charts }) => `${title}: ${charts.every(sameEverywhere) ? sentenceOf(charts[0]!) : 'the same'}`);
+  return [...told, ...(none.length > 0 ? [`${nothing ? '' : 'none: '}${none.join(', ')}`] : [])].join('; ');
 }
 
 const smallOf = (chart: ReportChart) => (chart.kind === 'parts' || chart.kind === 'buckets') && !sameEverywhere(chart) && !isEmpty(chart);
@@ -84,8 +82,7 @@ function MoreRow({ row, ...reader }: Reader & { row: Row }) {
               <StatusShape status={wrong} />
             </span>
           )}
-          {sentenceOf(chart)}
-          {row.charts.flatMap(({ said: figures }) => figures).filter(({ value }) => value).filter(({ value }) => value !== chart.total).map(({ id, label, value }) => <span key={id}>; {value!.toLocaleString('en-US')} {lower(label)}</span>)}
+          {answerOf(row)}
         </>
       }
       {...(smallOf(chart) && { small: partsOf(auditId, chart, compared), unit: UNITS[chart.unit] })}

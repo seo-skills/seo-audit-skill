@@ -22,14 +22,14 @@ const Quiet = ({ children }: { children: ReactNode }) => <p className="late text
 const SHOWN = 5;
 
 /** The addresses broken links lead to, those with the most links first */
-export function BrokenTargets({ auditId, scope }: { auditId: string; scope: 'internal' | 'external' }) {
+export function BrokenTargets({ auditId, scope, wide }: { auditId: string; scope: 'internal' | 'external'; wide: boolean }) {
   const read = useAsync(() => getReads().listAllLinks(auditId, { list: 'targets', scope, check: 'broken', limit: SHOWN }), [auditId, scope]);
   if (read.error) return <Quiet>The addresses could not be read: {read.error}</Quiet>;
   if (read.data?.list !== 'targets') return <Quiet>{read.loading ? 'Reading the addresses…' : 'The addresses were not stored.'}</Quiet>;
-  return <BrokenRows auditId={auditId} scope={scope} found={read.data} />;
+  return <BrokenRows auditId={auditId} scope={scope} wide={wide} found={read.data} />;
 }
 
-export function BrokenRows({ auditId, scope, found }: { auditId: string; scope: 'internal' | 'external'; found: Extract<AllLinksDto, { list: 'targets' }> }) {
+export function BrokenRows({ auditId, scope, wide, found }: { auditId: string; scope: 'internal' | 'external'; wide: boolean; found: Extract<AllLinksDto, { list: 'targets' }> }) {
   const urls = found.rows.map(({ target }) => target.url);
   const parts = found.rows.map(({ target, links }): BarPart => ({
     id: target.url,
@@ -43,7 +43,7 @@ export function BrokenRows({ auditId, scope, found }: { auditId: string; scope: 
   return (
     <>
       <UrlList urls={urls} withHost={scope === 'external'}>
-        <Bars label="Addresses the broken links lead to" kind="ranking" unit={UNITS.links} parts={parts} nameWidth={scope === 'external' ? 440 : 250} />
+        <Bars label="Addresses the broken links lead to" kind="ranking" unit={UNITS.links} parts={parts} nameWidth={wide ? 440 : 250} />
       </UrlList>
       <p className="mt-2 text-[13px]">
         <Link to={linksHref(auditId, { list: 'targets', scope, check: 'broken' })} className="overview-link">
@@ -60,7 +60,7 @@ export function RowExtra({ auditId, extra }: { auditId: string; extra: NonNullab
     return (
       <section className="min-w-0 report-wide">
         <h4 className="overview-head text-sm leading-6 font-semibold">Where the broken ones lead</h4>
-        <BrokenTargets auditId={auditId} scope="external" />
+        <BrokenTargets auditId={auditId} scope="external" wide />
       </section>
     );
   }
@@ -74,8 +74,10 @@ function FromAudit({ auditId, extra }: { auditId: string; extra: 'hosts' | 'link
   if (!result) return <Quiet>The rest could not be read{read.error ? `: ${read.error}` : '.'}</Quiet>;
   if (extra === 'hosts') {
     const { hosts, outOfScope, outOfScopeHosts } = result.coverage ?? {};
+    if (!hosts?.length && !outOfScope?.length) return null;
     return (
-      <div className="min-w-0 report-wide">
+      <div className="min-w-0 report-wide overview-hosts">
+        <h4 className="text-sm leading-6 font-semibold">Crawled and left out</h4>
         <HostsCovered auditId={auditId} hosts={hosts} outOfScope={outOfScope} outOfScopeHosts={outOfScopeHosts} />
       </div>
     );

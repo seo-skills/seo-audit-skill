@@ -17,6 +17,7 @@
 
 /* ── Links in a sentence or a heading ── */
 .overview-link { display: inline-block; min-height: 24px; line-height: 24px; text-decoration: underline; text-decoration-color: var(--color-border-control); text-underline-offset: 3px; }
+.glance-worst .report-tone { display: flex; align-self: center; }
 .glance-worst .overview-link { min-height: 0; padding-block: 3px; line-height: 18px; }
 
 /* ── A chart in its place ── */
@@ -34,11 +35,18 @@
 .overview-part .chart-bar { margin-top: 5px; }
 .overview-part .chart-key { margin-top: 2px; }
 
+/* An address has the whole width of its column, which is what it is cut to */
+.overview-charts .chart-cut:has(> .url-text) { flex: 1; font-family: var(--font-mono); font-size: 12px; }
+.overview-charts ol .url-text { font-family: var(--font-mono); font-size: 12px; }
+/* The heading over it says it */
+.overview-hosts > h3 { display: none; }
+/* On a narrow window the names leave room for the bars */
+[data-chart] .chart-stack .chart-name { flex-basis: min(var(--name), 32%); }
+
 /* The numbers of the statuses stand in the key of the bar right above the rows by depth */
 .overview-charts[data-section='pages'] > [data-chart='status']:has(.chart-key) + [data-chart='status-by-depth'] .chart-stack + .chart-key { display: none; }
 
 /* ── What no chart has ── */
-.overview-none { margin-top: 20px; font-size: 13px; line-height: 20px; color: var(--color-text-secondary); }
 .overview-facts { display: flex; flex-wrap: wrap; gap: 2px 28px; margin-top: 20px; font-size: 13px; line-height: 24px; color: var(--color-text-secondary); }
 .overview-facts > li { max-width: 100%; }
 .overview-facts .overview-figure { color: var(--color-text); }
@@ -60,4 +68,5 @@
   .glance-row { grid-template-columns: minmax(0, 1fr); padding: 10px 0 12px; }
   .overview-charts { grid-template-columns: minmax(0, 1fr); }
   .overview-part { grid-template-columns: minmax(0, 1fr); }
+  [data-chart] .chart-stack .chart-cut { white-space: normal; }
 }

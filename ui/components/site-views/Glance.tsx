@@ -10,7 +10,7 @@ import { Link } from 'react-router-dom';
 import type { SiteReportsDto } from '../../../electron/shared/ipc-types.js';
 import { REPORT_SECTIONS, type ReportSection, type ReportSectionId, type SiteReportQuery } from '../../../src/storage/audits-db/site-reports-model.js';
 import { getReads } from '../../lib/api-client.js';
-import { glanceOf, isEmpty, lower, partsOf, viewOf } from '../../lib/overview-view.js';
+import { glanceOf, isEmpty, named, partsOf, viewOf } from '../../lib/overview-view.js';
 import { SECTION_IDS, UNITS, changeOf, linkOf } from '../../lib/site-reports.js';
 import { overviewHref } from '../../lib/site-view-links.js';
 import { Distribution } from '../charts/index.js';
@@ -121,7 +121,7 @@ function Worst({ auditId, compared, glance: { worst, otherwise } }: { auditId: s
   const change = compared ? changeOf(worst.value, worst.previous, worst.tone, worst.unit) : null;
   const says = (
     <>
-      <span className="figure font-medium">{count(worst.value!)}</span> {lower(worst.label)}
+      <span className="figure font-medium">{count(worst.value!)}</span> {named(worst.value!, worst.label)}
     </>
   );
   return (

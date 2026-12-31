@@ -113,9 +113,9 @@ export const isAddress = (label: string): boolean => /^https?:\/\//i.test(label)
 /** Letters a name can have before its chart needs the whole width */
 const LONG_NAME = 26;
 
-/** Which charts take the whole width: one with rows, one with long names, and one that would stand alone in its row */
-export function wideCharts(charts: readonly ReportChart[]): boolean[] {
-  const needs = charts.map((chart) => (chart.rows?.length ?? 0) > 0 || chart.bars.some(({ label, value }) => value > 0 && !isAddress(label) && label.length > LONG_NAME));
+/** Which charts take the whole width: one with rows, one with long names, one that `asked` for it, and one that would stand alone in its row */
+export function wideCharts(charts: readonly ReportChart[], asked: (index: number) => boolean = () => false): boolean[] {
+  const needs = charts.map((chart, i) => asked(i) || (chart.rows?.length ?? 0) > 0 || chart.bars.some(({ label, value }) => value > 0 && !isAddress(label) && label.length > LONG_NAME));
   const wide = [...needs];
   for (let i = 0; i < charts.length; i++) {
     if (needs[i]) continue;

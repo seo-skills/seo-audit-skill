@@ -8,7 +8,7 @@
 import { shareText, type ChartPart } from '../components/charts/model.js';
 import type { ReportBar, ReportChart, ReportFigure, ReportSection, ReportSectionId, ReportTarget, ReportUnit } from '../../src/storage/audits-db/site-reports-model.js';
 import { readableUrl } from '../../src/shared/readable-url.js';
-import { amount, changeOf, counted, isAddress, linkOf } from './site-reports.js';
+import { UNITS, amount, changeOf, counted, isAddress, linkOf } from './site-reports.js';
 
 /** Open at first, in this order: at most three. Some are made here, from the engine's numbers (`MADE`). */
 export const LEAD: Partial<Record<ReportSectionId, readonly string[]>> = {
@@ -59,6 +59,7 @@ const SAID_WITH: Partial<Record<ReportSectionId, Record<string, string>>> = {
   links: { internal: 'internal-check', external: 'external-check', 'internal-no-text': 'internal-anchors' },
   redirects: { total: 'final-status', broken: 'final-status', chains: 'chain-length' },
   content: { pages: 'words', thin: 'words' },
+  social: { incomplete: 'missing' },
   languages: { 'hreflang-issues': 'hreflang' },
   speed: { slow: 'response-time', large: 'html-transfer', 'slow-lcp': 'lcp', shifting: 'cls', 'slow-inp': 'inp' },
   files: { files: 'status' },
@@ -76,7 +77,7 @@ export interface Placed {
   charts: ReportChart[];
   /** Figures written in its heading */
   said: ReportFigure[];
-  /** What figures that are bars of it say about their number */
+  /** What its figures say about their number */
   hints: string[];
 }
 
@@ -89,8 +90,6 @@ export interface Row {
 
 export interface SectionView {
   lead: Placed[];
-  /** Open charts with nothing in them, by title */
-  none: string[];
   rows: Row[];
   /** Closed charts that tell nothing apart, in one row */
   same: Placed[];
@@ -108,11 +107,11 @@ const isBarOf = (chart: ReportChart, figure: ReportFigure): boolean =>
 
 const MADE_OF_FIGURES = new Set(['language', 'crawlers']);
 
-/** A whole of figures that are its parts; none when one of them is not known */
-function ofFigures(id: string, title: string, unit: ReportUnit, figures: readonly ReportFigure[], ids: readonly string[]): ReportChart[] {
-  const parts = ids.map((one) => figures.find((figure) => figure.id === one));
+/** A whole of figures that are its parts, under these names or their own; none when one of them is not known */
+function ofFigures(id: string, title: string, unit: ReportUnit, figures: readonly ReportFigure[], names: Record<string, string | null>): ReportChart[] {
+  const parts = Object.keys(names).map((one) => figures.find((figure) => figure.id === one));
   if (parts.some((part) => !part || part.value === null)) return [];
-  const bars = parts.map((part): ReportBar => ({ id: part!.id, label: part!.label, value: part!.value!, previous: part!.previous, tone: part!.tone, target: part!.target }));
+  const bars = parts.map((part): ReportBar => ({ id: part!.id, label: names[part!.id] ?? part!.label, value: part!.value!, previous: part!.previous, tone: part!.tone, target: part!.target }));
   return [{ id, title, unit, kind: 'parts', total: bars.reduce((sum, { value }) => sum + value, 0), bars }];
 }
 
@@ -121,8 +120,8 @@ const MADE: Record<string, (section: ReportSection) => ReportChart[]> = {
   // The classes with their lists are the whole of the chart by depth
   status: ({ id, charts }) => charts.filter((chart) => id === 'pages' && chart.id === 'status-by-depth').map(({ rows: _, ...chart }) => ({ ...chart, id: 'status', title: 'Status of the URLs' })),
   tags: ({ charts }) => TAGS.flatMap((id) => charts.filter((chart) => chart.id === id)),
-  language: ({ figures }) => ofFigures('language', 'Language of the pages', 'pages', figures, ['with-language', 'no-language']),
-  crawlers: ({ figures }) => ofFigures('crawlers', 'Known crawlers and robots.txt', 'crawlers', figures, ['search-allowed', 'training-allowed', 'training-blocked', 'search-blocked']),
+  language: ({ figures }) => ofFigures('language', 'Language of the pages', 'pages', figures, { 'with-language': 'With a language', 'no-language': 'Without one' }),
+  crawlers: ({ figures }) => ofFigures('crawlers', 'Known crawlers and robots.txt', 'crawlers', figures, { 'search-allowed': null, 'training-allowed': null, 'training-blocked': null, 'search-blocked': null }),
 };
 
 const WORDS: Record<string, Pick<Placed, 'title' | 'hint'>> = {
@@ -159,14 +158,17 @@ export function apart(chart: ReportChart): { drawn: ReportBar[]; rest: ReportBar
   return { drawn: chart.bars.filter(says), rest: chart.bars.filter((bar) => !says(bar)) };
 }
 
-/** A chart of one part, in words. The number leads to its list. */
-export function sameSentence(chart: ReportChart): { before: string; number: string; after: string; bar: ReportBar | null } {
-  if (chart.kind === 'coverage') return { before: `The same for all ${chart.bars.length}: `, number: '100%', after: ` of the ${plural(chart)}.`, bar: null };
+/** A chart of one part, in words: "All 721 pages: one". The number leads to its list. */
+export function sameSentence(chart: ReportChart): { of: string; says: string; bar: ReportBar | null } {
+  if (chart.kind === 'coverage') {
+    const names = chart.bars.length <= 5 ? chart.bars.map(({ label }) => label).join(', ') : `All ${chart.bars.length}`;
+    return { of: names, says: `100% of the ${plural(chart)}`, bar: null };
+  }
   const bar = chart.bars.find(({ value }) => value > 0)!;
-  return { before: `${bar.label}: all `, number: counted(chart.total, chart.unit), after: '.', bar };
+  return { of: UNITS[chart.unit][chart.total === 1 ? 0 : 1], says: /^\d+$/.test(bar.label) ? `${bar.label} each` : lower(bar.label), bar };
 }
 
-const plural = (chart: ReportChart) => counted(2, chart.unit).split(' ')[1]!;
+const plural = (chart: ReportChart) => UNITS[chart.unit][1];
 const shortName = (label: string) => {
   if (!isAddress(label)) return label;
   const { host } = new URL(label);
@@ -179,8 +181,8 @@ const listed = (chart: ReportChart, names: number) => {
   return `${shown.slice(0, names).map(({ label }) => shortName(label)).join(', ')}${rest > 0 ? ` and ${rest.toLocaleString('en-US')} more` : ''}`;
 };
 
-/** What a closed chart answers, in one sentence */
-export function sentenceOf(chart: ReportChart): string {
+/** What a closed chart answers, in one sentence. `wrongIsSaid`: a figure beside it says how many are wrong. */
+export function sentenceOf(chart: ReportChart, wrongIsSaid = false): string {
   const some = chart.bars.filter(({ value }) => value > 0);
   if (some.length === 0) return 'None in this audit';
   if (sameEverywhere(chart)) return chart.kind === 'coverage' ? `The same for all ${chart.bars.length}` : shortName(some[0]!.label);
@@ -194,9 +196,9 @@ export function sentenceOf(chart: ReportChart): string {
   }
   if (chart.kind === 'buckets') {
     const past = wrong.reduce((sum, { value }) => sum + value, 0);
-    return `Mostly ${largest[0]!.label}${past > 0 ? `; ${counted(past, chart.unit)} past the limit of a check` : `, ${shareText(largest[0]!.value, chart.total)} of the ${plural(chart)}`}`;
+    return `Mostly ${lower(largest[0]!.label)}${past > 0 && !wrongIsSaid ? `; ${counted(past, chart.unit)} past the limit of a check` : `, ${shareText(largest[0]!.value, chart.total)} of the ${plural(chart)}`}`;
   }
-  if (wrong.length > 0) return `${counted(chart.total, chart.unit)}: ${wrong.map((bar) => `${amount(bar.value, chart.unit)} ${lower(bar.label)}`).join(', ')}`;
+  if (wrong.length > 0) return `${wrong.map((bar) => `${amount(bar.value, chart.unit)} ${/^(\d+$|No )/.test(bar.label) ? 'with ' : ''}${lower(bar.label.split(': ')[0]!)}`).join(', ')}, of ${counted(chart.total, chart.unit)}`;
   return largest.slice(0, 2).map((bar) => `${bar.label} ${shareText(bar.value, chart.total)}`).join(', ');
 }
 
@@ -238,17 +240,54 @@ export function viewOf(section: ReportSection): SectionView {
     placeOf.set(figure.id, at?.id ?? null);
     if (!at) return true;
     if (!bar) at.said.push(figure);
-    else if (figure.hint) at.hints.push(`${figure.label}: ${figure.hint}.`);
+    if (figure.hint) at.hints.push(`${figure.label}: ${figure.hint}.`);
     return false;
   });
   return {
     lead: open.filter((one) => !nothing(one)),
-    none: open.filter(nothing).map(({ title }) => title),
     rows: closed.filter((row) => !flat(row)),
     same: [...open.filter(nothing), ...closed.filter(flat).flatMap(({ charts }) => charts)],
     facts,
     placeOf,
   };
+}
+
+const ONE = /\b(link|page|chain|loop|shift|crawler|script|image|stylesheet|file)s\b/i;
+
+/** Labels that are no noun, after one, after more, and by themselves */
+const PHRASES: Record<string, [one: string, many: string, alone: string]> = {
+  'URLs that redirect': ['URL that redirects', 'URLs that redirect', 'URLs that redirect'],
+  'End in an error': ['ends in an error', 'end in an error', 'redirects that end in an error'],
+  'Leave the site': ['leaves the site', 'leave the site', 'redirects that leave the site'],
+  'Slow to answer': ['slow to answer', 'slow to answer', 'pages slow to answer'],
+  'Slow to react': ['slow to react', 'slow to react', 'pages slow to react'],
+  'Large HTML': ['with large HTML', 'with large HTML', 'pages with large HTML'],
+  'No title': ['without a title', 'without a title', 'pages without a title'],
+  'No meta description': ['without a meta description', 'without a meta description', 'pages without a meta description'],
+  'No H1': ['without an H1', 'without an H1', 'pages without an H1'],
+  'More than one H1': ['with more than one H1', 'with more than one H1', 'pages with more than one H1'],
+  'No answer': ['without an answer', 'without an answer', 'URLs without an answer'],
+};
+const OPEN_GROUPS = /^(.+), open$/;
+
+/** The name of a figure after its number: "3 broken links", "1 broken link", "8 open groups: same title" */
+export function named(value: number, label: string): string {
+  const group = OPEN_GROUPS.exec(label);
+  if (group) return `open ${value === 1 ? 'group' : 'groups'}: ${lower(group[1]!)}`;
+  return PHRASES[label]?.[value === 1 ? 0 : 1] ?? lower(value === 1 ? label.replace(ONE, '$1') : label);
+}
+
+/** The name of a figure without its number: "None in this audit: pages without a title" */
+export function alone(label: string): string {
+  const group = OPEN_GROUPS.exec(label);
+  return group ? `open groups with ${group[1]!.startsWith('Same') ? 'the ' : ''}${lower(group[1]!)}` : (PHRASES[label]?.[2] ?? lower(label));
+}
+
+/** What the figures of a closed row add to its sentence; its total is in there already */
+export function answerOf(row: Row): string {
+  const chart = row.charts[0]!.charts[0]!;
+  const said = row.charts.flatMap(({ said: figures }) => figures).filter(({ value }) => value && value !== chart.total);
+  return [sentenceOf(chart, row.charts[0]!.said.some(({ value, tone }) => value && tone !== 'neutral')), ...said.map(({ value, label }) => `${value!.toLocaleString('en-US')} ${named(value!, label)}`)].join('; ');
 }
 
 /** What the drawing parts take, from the engine's bars */

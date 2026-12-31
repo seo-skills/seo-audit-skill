@@ -12,7 +12,7 @@ import { requestSignal } from '../net/request-signal.js';
 import { MAX_RATE_LIMIT_RETRIES } from './crawl-limits.js';
 import { parseRetryAfter } from './rate-limit.js';
 import { rethrowIfAborted, throwIfAborted, waitUnlessAborted } from '../shared/errors.js';
-import { getText } from '../net/url-service.js';
+import { failureOf, getText, REDIRECTS } from '../net/url-service.js';
 import type { RobotsSnapshot, RobotsTxtOutcome, UrlRequester } from '../types.js';
 
 export type { RobotsSnapshot, RobotsTxtOutcome } from '../types.js';
@@ -235,6 +235,20 @@ export function robotsUrl(origin: string): string {
   return `${origin}/robots.txt`;
 }
 
+/**
+ * How many redirects a crawler has to follow to a robots.txt. "The crawlers
+ * SHOULD follow at least five consecutive redirects [...] If there are more
+ * than five consecutive redirects, crawlers MAY assume that the robots.txt
+ * file is unavailable" (RFC 9309 §2.3.1.2,
+ * https://www.rfc-editor.org/rfc/rfc9309.html). Google "follows at least five
+ * redirect hops" and then "stops and treats it as a 404 for the robots.txt
+ * file" (https://developers.google.com/search/docs/crawling-indexing/robots/robots_txt).
+ */
+export const MAX_ROBOTS_REDIRECTS = 5;
+
+/** {@link RobotsSnapshot.problem} of a robots.txt whose redirects never reach a file */
+export const ENDLESS_REDIRECTS = 'endless redirects';
+
 /** The wait before a robots.txt that gave no answer is asked for a second time */
 const NO_ANSWER_WAIT_MS = 1_000;
 
@@ -260,7 +274,9 @@ export interface RobotsLoadOptions {
  * A 429 is the site asking for fewer requests, so it is retried the way a
  * start page is: after its `Retry-After` (capped), or 5 s doubling when it
  * sends none. No answer is asked for once more, a second later: one broken
- * connection should not cost the run its robots checks. Redirects are followed. A cancelled run throws; every other
+ * connection should not cost the run its robots checks. Redirects are followed
+ * and counted; when they never end, that is the site's answer and is not asked
+ * for again. A cancelled run throws; every other
  * failure becomes the `error` outcome, never an exception.
  *
  * @param siteUrl - Any URL on the origin whose robots.txt is wanted
@@ -275,18 +291,23 @@ export async function loadRobotsSnapshot(siteUrl: string, options: RobotsLoadOpt
     const request = requestSignal(timeoutMs, signal);
     let status: number;
     let retryAfter: string | null = null;
+    let redirects = 0;
+    const onAnswer = (answered: number, headers: Headers): void => {
+      if (REDIRECTS.has(answered) && headers.has('location')) redirects++;
+    };
     try {
-      const response = await netFetch(url, { headers: { 'User-Agent': getUserAgent() }, signal: request.signal });
+      const response = await netFetch(url, { headers: { 'User-Agent': getUserAgent() }, signal: request.signal }, { onAnswer });
       status = response.status;
       if (response.ok) {
         // The timer stays armed through the body: a file that sends headers
         // and then drips bytes is cut off at the same limit
-        return { url, origin, outcome: 'ok', status, content: await readTextCapped(response, MAX_PAGE_BYTES) };
+        return { url, origin, outcome: 'ok', status, content: await readTextCapped(response, MAX_PAGE_BYTES), ...(redirects > 0 && { redirects }) };
       }
       retryAfter = response.headers.get('retry-after');
       await response.body?.cancel().catch(() => {});
     } catch (error) {
       rethrowIfAborted(error, signal);
+      if (failureOf(error, request.timedOut()) === 'redirect-loop') return { url, origin, outcome: 'error', status: null, problem: ENDLESS_REDIRECTS, redirects };
       if (!askedAgain) {
         askedAgain = true;
         attempt--;
@@ -390,11 +411,16 @@ export function robotsSnapshotOf(context: {
   };
 }
 
+/** What a robots.txt that only redirects means: it is the site's to fix, and rerunning changes nothing */
+const endlessRedirectsMessage = (url: string): string =>
+  `${url} keeps redirecting and never reaches a file. Google stops after a few redirects and crawls as if there were no robots.txt, so none of its rules are read`;
+
 /**
  * The sentence a rule gives when robots.txt could not be read: which URL,
  * what happened, and that it is temporary on the site's side.
  */
 export function robotsErrorMessage(snapshot: Pick<RobotsSnapshot, 'url' | 'problem' | 'status'>): string {
+  if (snapshot.problem === ENDLESS_REDIRECTS) return endlessRedirectsMessage(snapshot.url);
   const what = snapshot.problem === 'timed out' ? 'did not answer in time' : snapshot.problem === 'network error' ? 'could not be reached' : `returned ${snapshot.problem ?? `HTTP ${snapshot.status}`}`;
   return (
     `${snapshot.url} ${what}. This is temporary on the site's side: rerun, nothing was changed. ` +
@@ -442,6 +468,7 @@ export async function readRobotsTxt(context: RobotsReader): Promise<{ statusCode
     const result = await getText(context, robotsTxtUrlOf(context));
     return { statusCode: result.statusCode, html: result.html };
   }
+  if (snapshot.problem === ENDLESS_REDIRECTS) throw new Error(endlessRedirectsMessage(snapshot.url));
   if (snapshot.status === null) throw new Error(`${snapshot.url} did not answer (${snapshot.problem ?? 'network error'})`);
   return { statusCode: snapshot.status, html: snapshot.outcome === 'ok' ? (snapshot.content ?? '') : '' };
 }

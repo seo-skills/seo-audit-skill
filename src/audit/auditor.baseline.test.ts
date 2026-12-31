@@ -190,7 +190,8 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   legal: [100, 1, 0, 0, 0],
   js: [100, 3, 0, 0, 14],
   // Passes 8 -> 7: redirect-resource became advisory (security-mixed-content scores it).
-  redirect: [100, 7, 0, 0, 3],
+  // Not measured 3 -> 4: redirect-resource-once (advisory) has no answer about the page's files. No score moves.
+  redirect: [100, 7, 0, 0, 4],
   htmlval: [100, 11, 0, 0, 0],
   // Passes 8 -> 7: geo-noai-signals became advisory.
   geo: [81, 7, 5, 0, 0],

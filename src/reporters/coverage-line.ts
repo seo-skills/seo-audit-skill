@@ -197,6 +197,8 @@ function robotsProblemClause(problem: NonNullable<AuditCoverage['robotsTxtProble
     ? `returned ${problem.problem.slice(5)}`
     : problem.problem === 'timed out'
       ? 'timed out'
-      : 'could not be reached';
+      : problem.problem === 'endless redirects'
+        ? 'keeps redirecting'
+        : 'could not be reached';
   return `robots.txt ${what}: ${crawled ? 'crawled as if absent; ' : ''}robots checks not measured`;
 }

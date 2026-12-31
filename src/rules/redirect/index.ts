@@ -14,6 +14,7 @@
  * - Broken resource redirect detection (redirected assets ending in 4xx/5xx)
  * - Resource redirect loop detection
  * - Multi-hop resource redirect chain detection
+ * - Files whose address in the HTML redirects once
  */
 
 import { registerRule } from '../registry.js';
@@ -30,6 +31,7 @@ import { caseNormalizationRule } from './case-normalization.js';
 import { resourceBrokenRedirectRule } from './resource-broken.js';
 import { resourceLoopRedirectRule } from './resource-loop.js';
 import { resourceChainRedirectRule } from './resource-chain.js';
+import { resourceOnceRule } from './resource-once.js';
 
 // Export all rules
 export {
@@ -44,6 +46,7 @@ export {
   resourceBrokenRedirectRule,
   resourceLoopRedirectRule,
   resourceChainRedirectRule,
+  resourceOnceRule,
 };
 
 // Register all rules
@@ -58,3 +61,4 @@ registerRule(caseNormalizationRule);
 registerRule(resourceBrokenRedirectRule);
 registerRule(resourceLoopRedirectRule);
 registerRule(resourceChainRedirectRule);
+registerRule(resourceOnceRule);

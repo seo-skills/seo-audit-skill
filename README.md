@@ -5,7 +5,7 @@
 [![node](https://img.shields.io/node/v/@seomator/seo-audit.svg)](https://www.npmjs.com/package/@seomator/seo-audit)
 [![license: MIT](https://img.shields.io/npm/l/@seomator/seo-audit.svg)](./LICENSE)
 
-**SEOmator is a comprehensive SEO audit tool that scans any website against 418 rules across 20 categories** — technical SEO, Core Web Vitals, structured data, accessibility, security headers, and AI/GEO search readiness — and returns a prioritized, actionable report. It ships as a **command-line tool**, an **Electron desktop app**, and a **Claude Code skill**, so you can run an SEO audit from a terminal, a visual dashboard, or directly inside an AI coding agent.
+**SEOmator is a comprehensive SEO audit tool that scans any website against 421 rules across 20 categories** — technical SEO, Core Web Vitals, structured data, accessibility, security headers, and AI/GEO search readiness — and returns a prioritized, actionable report. It ships as a **command-line tool**, an **Electron desktop app**, and a **Claude Code skill**, so you can run an SEO audit from a terminal, a visual dashboard, or directly inside an AI coding agent.
 
 ![seomator audit https://books.toscrape.com in a terminal: the categories fill in as they run, then the report opens with an 88/100 score, a bar per category and the first issues](docs/assets/cli-demo.gif)
 
@@ -51,7 +51,7 @@ and Search Console data is not part of the audit yet.
 - [Commands](#commands): audit, serve, compare, pages, diff, report and the rest
 - [Dashboard troubleshooting](#dashboard-troubleshooting)
 - [Exit Codes](#exit-codes)
-- [Categories & Rules](#categories--rules-418-total)
+- [Categories & Rules](#categories--rules-421-total)
 - [Configuration](#configuration)
 - [Output Formats](#output-formats)
 - [CI/CD Integration](#cicd-integration)
@@ -64,7 +64,7 @@ and Search Console data is not part of the audit yet.
 
 ## Features
 
-- **418 SEO Audit Rules** across 20 categories
+- **421 SEO Audit Rules** across 20 categories
 - **Desktop App** - Visual audit dashboard with real-time progress, interactive results, score history, and light/dark theme
 - **CLI Tool** - Single page & crawl mode with 6 output formats
 - **Core Web Vitals** - LCP, CLS, FCP, TTFB, INP measurement via Playwright
@@ -675,7 +675,7 @@ A staging site is blocked on purpose: audit it with `--staging`. That waives the
 noindex and robots.txt caps, crawls past robots.txt, and lists what it waived as
 the launch checklist.
 
-## Categories & Rules (418 total)
+## Categories & Rules (421 total)
 
 ### Core (28 rules) - 11% weight
 
@@ -743,7 +743,7 @@ the launch checklist.
 | `perf-video-for-animations` | Use `<video>` instead of animated GIFs |
 | `perf-asset-compression` | Text assets >2KB should be gzip/Brotli compressed (requires render) |
 | `perf-asset-cache-policy` | Static assets should be cacheable for at least 30 days, by max-age or Expires; files sent `no-cache`, `no-store`, `must-revalidate` or `private` are not judged, except files with a content hash in the name sent `no-cache` or `must-revalidate` (requires render) |
-| `perf-download-weight` | Total download under 4,000 KiB, and no HTML, script or stylesheet over the 2 MB Googlebot reads (requires render, advisory) |
+| `perf-download-weight` | Total download under 4,000 KiB, and no HTML, script or stylesheet over the 2 MB Googlebot reads (the total requires render, advisory) |
 | `perf-private-static-cache` | The site's own static files should not be marked `Cache-Control: private` (requires render, advisory) |
 | `perf-preconnect-unused` | Every preconnected origin should be used by the page (requires render, advisory) |
 | `perf-legacy-javascript` | No polyfills modern browsers do not need |
@@ -840,12 +840,13 @@ the launch checklist.
 | `security-obfuscated-script` | No long, high-entropy inline script hides its text or names and calls eval, Function, or atob |
 | `security-brand-impersonation` | Brand sign-in links point at the brand, this site or a known sign-in service |
 
-### Technical SEO (19 rules) - 7% weight
+### Technical SEO (20 rules) - 7% weight
 
 | Rule | Description |
 |------|-------------|
 | `technical-robots-txt-exists` | robots.txt should return 200 |
 | `technical-robots-txt-valid` | robots.txt should have valid syntax |
+| `technical-robots-txt-redirects` | robots.txt should be at most five redirects away (advisory) |
 | `technical-sitemap-exists` | sitemap.xml should exist |
 | `technical-sitemap-valid` | Sitemap should have valid XML structure |
 | `technical-url-structure` | URL should use hyphens and have a reasonable length |
@@ -1101,7 +1102,7 @@ the launch checklist.
 | `url-internal-search` | Internal search URLs should be noindexed |
 | `url-http-https-duplicate` | HTTP/HTTPS versions should canonicalize (advisory) |
 
-### Redirects (11 rules) - 3% weight
+### Redirects (12 rules) - 3% weight
 
 | Rule | Description |
 |------|-------------|
@@ -1116,6 +1117,7 @@ the launch checklist.
 | `redirect-resource-broken` | Redirected resources should not resolve to 4xx/5xx (requires render) |
 | `redirect-resource-loop` | Resources should not be caught in redirect loops (requires render) |
 | `redirect-resource-chain` | Resources should not go through multi-hop redirect chains (requires render) |
+| `redirect-resource-once` | Images, scripts and stylesheets should be named by their current address (advisory) |
 
 ### Mobile (13 rules) - 2% weight
 
@@ -1135,7 +1137,7 @@ the launch checklist.
 | `mobile-parity-structured-data` | JSON-LD present on mobile as on desktop (`--cwv --mobile`) |
 | `mobile-parity-links` | Comparable internal link count mobile vs desktop (`--cwv --mobile`) |
 
-### Internationalization (14 rules) - 2% weight
+### Internationalization (15 rules) - 2% weight
 
 | Rule | Description |
 |------|-------------|
@@ -1152,6 +1154,7 @@ the launch checklist.
 | `i18n-hreflang-multiple-methods` | Use single hreflang method |
 | `i18n-hreflang-relative-url` | Hreflang annotations should use absolute URLs |
 | `i18n-hreflang-x-default` | Language annotation targets same URL as x-default (advisory) |
+| `i18n-hreflang-x-default-missing` | Versions in several languages should come with an x-default (advisory) |
 | `i18n-hreflang-incoming-invalid` | Incoming hreflang annotations use valid language codes (requires `--crawl`) |
 
 ### HTML Validation (12 rules) - 2% weight
@@ -1358,7 +1361,7 @@ This installs the skill that matches your CLI into `~/.claude/skills/seo-audit/`
 
 ### What is SEOmator?
 
-SEOmator is an SEO audit tool that checks a website against 418 rules across 20 categories — covering technical SEO, Core Web Vitals, structured data, accessibility, security headers, content quality, and AI/GEO search readiness — and returns a scored, prioritized report of what to fix first. It's available as an open-source CLI, an Electron desktop app, and a Claude Code skill.
+SEOmator is an SEO audit tool that checks a website against 421 rules across 20 categories — covering technical SEO, Core Web Vitals, structured data, accessibility, security headers, content quality, and AI/GEO search readiness — and returns a scored, prioritized report of what to fix first. It's available as an open-source CLI, an Electron desktop app, and a Claude Code skill.
 
 ### How is SEOmator different from Lighthouse or PageSpeed Insights?
 

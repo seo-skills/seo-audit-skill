@@ -2,7 +2,7 @@
 
 <!-- Updated: 2026-12-26 -->
 
-SEOmator ships **418 rules across 20 weighted categories**. Category weights
+SEOmator ships **421 rules across 20 weighted categories**. Category weights
 sum to exactly 100. Each rule returns `pass` (100), `warn` (50), or `fail` (0);
 the category score is the average of its rule results weighted by each rule's
 declared `weight`, and the overall score is the weighted average of category
@@ -22,7 +22,7 @@ never scored) is reported and marked, and counts toward no score either.
 | `links` | Links | 8% | 31 | Broken links, anchor text, internal linking, nofollow; click depth and inbound links need `--crawl` |
 | `images` | Images | 8% | 16 | Alt text, dimensions, lazy loading, WebP/AVIF, srcset, file size |
 | `security` | Security | 8% | 27 | HTTPS, HSTS, CSP, X-Frame-Options, mixed content, SSL, leaked secrets, cookie flags |
-| `technical` | Technical SEO | 7% | 19 | robots.txt, sitemap, URL hygiene, www redirect, custom 404, trailing slash |
+| `technical` | Technical SEO | 7% | 20 | robots.txt, sitemap, URL hygiene, www redirect, custom 404, trailing slash |
 | `crawl` | Crawlability | 5% | 41 | noindex, robots directives, sitemap coverage, lastmod quality, canonical chains, pagination, hreflang targets |
 | `schema` | Structured Data | 5% | 21 | JSON-LD presence/validity, required fields, entity links between pages |
 | `content` | Content | 5% | 27 | Word count, thin content, readability, duplicate content |
@@ -31,9 +31,9 @@ never scored) is reported and marked, and counts toward no score either.
 | `social` | Social | 3% | 14 | Open Graph, Twitter Card, og:image validity |
 | `eeat` | E-E-A-T | 3% | 16 | Author bylines, dates, about/contact pages, external citations |
 | `url` | URL Structure | 3% | 15 | Lowercase, hyphens, length, parameters, session IDs |
-| `redirect` | Redirects | 3% | 11 | Chains, loops, 302-vs-301, meta refresh |
+| `redirect` | Redirects | 3% | 12 | Chains, loops, 302-vs-301, meta refresh |
 | `mobile` | Mobile | 2% | 13 | Viewport, font sizes, horizontal scroll, interstitials, mobile-first parity (content, title, canonical, structured data, links) |
-| `i18n` | Internationalization | 2% | 14 | hreflang validity, x-default, lang attributes |
+| `i18n` | Internationalization | 2% | 15 | hreflang validity, x-default, lang attributes |
 | `htmlval` | HTML Validation | 2% | 12 | DOCTYPE, charset, head structure, duplicate titles and descriptions, document size |
 | `geo` | AI/GEO Readiness | 2% | 13 | AI crawler access, llms.txt, citability structure |
 | `legal` | Legal Compliance | 1% | 1 | Cookie consent |

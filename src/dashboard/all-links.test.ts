@@ -223,7 +223,7 @@ describe('a list', () => {
     try {
       const id = saveLinkedAudit(t.db, 'https://older.test/');
       t.db.getDb().prepare('UPDATE audits SET links_state = NULL').run();
-      expect(listAllLinks(t.db, id, { list: 'targets' })).toMatchObject({ stored: false, notice: expect.stringContaining('older version'), counts: null, checks: null, rows: [] });
+      expect(listAllLinks(t.db, id, { list: 'targets' })).toMatchObject({ stored: false, notice: expect.stringContaining('stored by an earlier build of SEOmator'), counts: null, checks: null, rows: [] });
       expect(allLinksCsv(t.db, id)).toBeNull();
       // Of a crawl that was cut short: what it stored, and it is not remembered as the whole
       t.db.getDb().prepare("UPDATE audits SET links_state = 'partial', status = 'interrupted'").run();

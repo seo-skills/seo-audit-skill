@@ -127,7 +127,7 @@ describe('the links of an audit', () => {
     await click(control('Try again')!);
     await until(() => $('#all-links'));
     await open(linksHref(older));
-    await until(() => text('#screen')!.includes('older version'));
+    await until(() => text('#screen')!.includes('stored by an earlier build'));
     expect($('#all-links')).toBeNull();
     expect(text('#screen')).not.toMatch(/\b0 links/);
   });

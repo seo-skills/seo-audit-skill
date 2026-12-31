@@ -102,7 +102,7 @@ export function filesSection(source: ReportSource): SectionDraft {
     figure('own', 'On this site', { scope: 'own' }),
   ];
   if (!listed) {
-    return { figures, charts: [], notes: ['The files of this audit were not stored: it is from an older version, or its pages could not be written while it ran. Audit the site again to see them.'] };
+    return { figures, charts: [], notes: ['The files of this audit were not stored: it is from before SEOmator kept them, or its pages could not be written while it ran. Audit the site again to see them.'] };
   }
 
   const leftOut = filesLeftOut(db, auditId);

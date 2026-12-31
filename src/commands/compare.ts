@@ -3,7 +3,7 @@ import { emitCommandError } from './machine-error.js';
 import { createTable } from './table.js';
 import { getAuditsDatabase, closeAuditsDatabase } from '../storage/index.js';
 import { auditCommand } from '../storage/run-journal.js';
-import { findSite, likelyUrl, otherPorts, type FoundSite } from '../storage/site.js';
+import { findSite, openedInstead, likelyUrl, otherPorts, type FoundSite } from '../storage/site.js';
 import { didYouMean } from '../config/suggest.js';
 import { chooseBaseline, isCrawl, previousOfAnyKind } from '../storage/audits-db/audit-kinds.js';
 import { ruleIdsOf } from '../storage/audits-db/rule-history.js';
@@ -252,6 +252,8 @@ function chooseAudits(target: string | undefined, options: CompareOptions): { cu
     if (!current) {
       return { code: 'no-audits', message: `No stored audits for ${domain}.`, hint: noAuditsHint(site, target!) };
     }
+    const instead = openedInstead(site);
+    if (instead) console.error(chalk.dim(instead));
   }
 
   const previous = from ? db.getAudit(from) : (pairOf(db, current.auditId)?.previous ?? null);
@@ -313,6 +315,8 @@ export async function runCompare(
       // Returning rather than exiting lets stdout drain and lets the finally
       // below actually close the database — process.exit() skips finally.
       const site = findSite(getAuditsDatabase(), target);
+      const instead = openedInstead(site);
+      if (instead) console.error(chalk.dim(instead));
       process.exitCode = options.rule || options.issues ? renderIssueTrend(site, target, options) : renderTrend(site, target, options.json);
       return;
     }

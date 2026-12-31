@@ -30,8 +30,8 @@ export const SITE_FINDINGS = {
   'geo-content-signals': {},
   'geo-rsl-license': { names: ['broken'] },
   // The sitemaps, alone or against robots.txt and the pages of the crawl
-  'technical-sitemap-exists': {},
-  'technical-sitemap-valid': { names: ['issues'] },
+  'technical-sitemap-exists': { names: ['missing'] },
+  'technical-sitemap-valid': { names: ['issues', 'broken'] },
   'crawl-sitemap-domain': { names: ['invalidDomainUrls', 'httpUrls', 'otherHostFormUrls'] },
   'crawl-sitemap-url-limit': {},
   'crawl-sitemap-size-limit': {},
@@ -83,10 +83,11 @@ export function namedBy(ruleId: string, details: unknown): NamedItem[] {
 function itemOf(entry: unknown): NamedItem[] {
   if (typeof entry === 'string') return [{ value: entry }];
   if (typeof entry !== 'object' || entry === null) return [];
-  const { url, statusCode, canonical, sitemaps } = entry as Record<string, unknown>;
+  const { url, statusCode, canonical, sitemaps, problem } = entry as Record<string, unknown>;
   if (typeof url !== 'string') return [];
   if (typeof statusCode === 'number') return [{ value: url, note: `answers ${statusCode}` }];
   if (typeof canonical === 'string') return [{ value: url, note: `canonical ${canonical}` }];
   if (Array.isArray(sitemaps)) return [{ value: url, note: `in ${sitemaps.join(', ')}` }];
+  if (typeof problem === 'string') return [{ value: url, note: problem }];
   return [{ value: url }];
 }

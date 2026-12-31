@@ -47,6 +47,8 @@ export interface SitemapDocument {
    * sitemap, which names pages another sitemap lists already
    */
   media?: 'image' | 'news' | 'video';
+  /** Its XML ends before the root element is closed */
+  cutOff?: true;
 }
 
 /**
@@ -88,9 +90,9 @@ export interface SitemapFetchResult {
 /** One reason a sitemap inventory is partial */
 export type SitemapGap =
   /** A sitemap could not be fetched; `status` when the server answered */
-  | { kind: 'fetch-failed'; url: string; status?: number }
+  | { kind: 'fetch-failed'; url: string; status?: number; /** It arrived, a gzip file that does not unpack */ damaged?: true; /** A sitemap index names it */ fromIndex?: true }
   /** Fetched, but neither a urlset nor a sitemap index */
-  | { kind: 'invalid'; url: string }
+  | { kind: 'invalid'; url: string; /** A web page */ html?: true }
   /** An RSS or Atom feed: search engines take one for a sitemap, and the audit does not read it */
   | { kind: 'feed'; url: string }
   /** More than 50,000 URLs: the rest were dropped */

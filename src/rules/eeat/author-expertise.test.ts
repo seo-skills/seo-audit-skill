@@ -21,6 +21,18 @@ describe('eeat-author-expertise: who is the author', () => {
     expect((await run(body, head)).reason).toBe('not-applicable');
   });
 
+  it.each(['The Example Team', 'Örnek Üniversitesi Bilgi İşlem Daire Başkanlığı Web Takımı', 'BİLGİ İŞLEM DAİRE BAŞKANLIĞI', 'Basın Müdürlüğü', 'WEBMASTER'])('FIXED does not ask %s for credentials', async (name) => {
+    expect(await run('', `<meta name="author" content="${name}">`)).toMatchObject({ status: 'not-measured', reason: 'not-applicable', message: expect.stringContaining('not a person') });
+  });
+
+  it('still asks a person named beside the team, or whose name only holds such a word', async () => {
+    const team = '<meta name="author" content="The Example Team">';
+    expect((await run('<div class="byline">By Ada Lovelace</div>', team)).status).toBe('warn');
+    expect((await run('', `${team}<script type="application/ld+json">{"@type":"Article","author":{"@type":"Person","name":"Ada Lovelace"}}</script>`)).status).toBe('warn');
+    expect((await run('', '<meta name="author" content="Ayşe Yılmaz">')).status).toBe('warn');
+    expect((await run('', '<meta name="author" content="Ada Steam">')).status).toBe('warn');
+  });
+
   it('reads a job title in the author\'s box', async () => {
     expect((await run('<div class="author-box"><h5>Ada Lovelace</h5><span>Sr. QA Engineer</span></div>')).status).toBe('pass');
   });

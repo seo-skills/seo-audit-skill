@@ -200,8 +200,8 @@ export function HomePage() {
 
 /**
  * A site's hint in the Site menu: its latest score and how it moved since the
- * audit before. Across a change of scoring model the move is not the site's
- * alone, and the menu has no colour to say so, so it says the model changed
+ * audit before. Across a change of scoring model, or of how much was read, the move is not the site's
+ * alone, and the menu has no colour to say so, so it says what changed
  * in place of ▲ or ▼. The versions are left to the trend the site opens:
  * "scoring model not recorded → 4" left a domain three letters wide.
  */
@@ -212,6 +212,7 @@ export function siteMenuHint(
   const score = String(site.latest.overallScore);
   if (site.scoringModelChanged) return `${score} · scoring model changed`;
   if (!site.scoreDelta) return score;
+  if (site.latest.coverageDiffers) return `${score} · read far more or fewer pages`;
   return `${score} ${site.scoreDelta > 0 ? '▲' : '▼'}${Math.abs(site.scoreDelta)}`;
 }
 

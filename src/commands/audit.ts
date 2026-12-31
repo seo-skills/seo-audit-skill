@@ -581,7 +581,8 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     progress.start();
 
     // A resumed crawl goes on with the settings it was started with, and its audit names them already
-    const used = resumed ? getAuditsDatabase().getAudit(resumed.auditId)?.run?.config : configUsed(config, configPath);
+    const firstRun = resumed && getAuditsDatabase().getAudit(resumed.auditId)?.run;
+    const used = resumed ? firstRun?.config : configUsed(config, configPath);
     const saveOptions = {
       projectName: config.project.name || 'default',
       config,
@@ -592,6 +593,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
           maxPages: config.crawler.max_pages,
           concurrency: config.crawler.concurrency,
         }),
+        ...(resumed && !options.refresh && { refresh: firstRun?.refresh }),
         ...(used && { config: used }),
       },
       html,

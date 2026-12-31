@@ -17,7 +17,9 @@ import type { RuleHistoryDto } from '../../electron/shared/ipc-types.js';
 import { sharesMinute } from '@core/shared/shared-minute.js';
 import { getScoreColor, getScoreLabel } from '../lib/format.js';
 import { apart, passedOver, whyApart } from '../lib/issue-history.js';
+import { pairUnlikeWhy } from '../lib/score-change.js';
 import { compareHref, reportHref } from '../lib/site-view-links.js';
+import { ScoreMoved } from './AuditList.js';
 import { ScoreMeter } from './ScoreMeter.js';
 import { Status } from './Status.js';
 import { FixText } from './FixText.js';
@@ -154,14 +156,12 @@ export function ScorePanel({ result, auditId, missing, crawl, comparison, change
   );
 }
 
-/** Green and red are for two audits that measure the same; across scoring models or settings the change is not the site's alone */
-function Moved({ comparison: { scoreDelta: delta, scoringModelChanged, comparable } }: { comparison: StoredComparison }) {
-  if (delta === null) return null;
-  const color = delta === 0 || scoringModelChanged || !comparable ? 'var(--color-text-muted)' : delta > 0 ? 'var(--color-pass)' : 'var(--color-fail)';
+/** Green and red are for two audits that measure the same; across scoring models, settings or crawls of very different size the change is not the site's alone */
+function Moved({ comparison }: { comparison: StoredComparison }) {
+  if (comparison.scoreDelta === null) return null;
   return (
-    <span className="figure text-base" style={{ color }}>
-      <span aria-hidden="true">{delta === 0 ? '0' : `${delta > 0 ? '▲' : '▼'}${Math.abs(delta)}`}</span>
-      <span className="sr-only">{delta === 0 ? 'the score did not change' : `${Math.abs(delta)} ${delta > 0 ? 'more' : 'less'} than before`}</span>
+    <span className="figure text-base" data-moved="">
+      <ScoreMoved change={comparison.scoreDelta} unlike={pairUnlikeWhy(comparison)} />
     </span>
   );
 }

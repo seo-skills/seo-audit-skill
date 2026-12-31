@@ -45,7 +45,9 @@ say how many there are of each: **Audits** has a row for each audit, and **Sites
 (`/?view=sites`) one for each site, with its last score and the line that led to it.
 **Show 50 older** adds more audits. **Change** is from the audit **Compare** would take: a crawl
 against a crawl, and an audit marked **One page** against another of one page. A dash
-means there is nothing to say, for example no earlier audit; a 0 was counted. A crawl that was stopped,
+means there is nothing to say, for example no earlier audit; a 0 was counted. A grey ▲ or ▼
+is not the site's alone: the scoring model changed, or one of the two crawls read far
+fewer pages than the other. A crawl that was stopped,
 failed or killed is listed as "Interrupted", with the pages it had, and its report
 says beside the score which checks did not run; one that is
 going on is listed as "Running", with a page count that keeps up. With no audits it says "No audits yet",
@@ -108,9 +110,11 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:7360/
 ### Audit a site again
 
 Under the form, **Audit again** lists the last five sites. A click starts the run at
-once, with the settings of that site's last run. A run that recorded none starts with the
-form's defaults, and its row says so. When the last run used project settings that this
-one would not apply, the click opens the form instead, which names them.
+once, with the settings of that site's last run. What the last run did not record starts at
+the form's default, and its row says so: an older audit has no record of the
+crawl-delay, the time limit and checking links again. When the last run ignored the site's
+crawl-delay, or used project settings that this one would not apply, the click opens the form
+instead, which shows them before anything starts.
 
 ### Use a project's settings
 
@@ -452,7 +456,8 @@ sentence under the chart lists the changes. `seomator compare <domain> --trend`
 prints the same history in the terminal, with a line at each change of model.
 The **Site** menu shows each site's latest score and its change since the audit
 before (`84 ▲4`); when the two audits were scored by different models it says
-so instead (`84 · scoring model changed`), with no ▲ or ▼, and the site's trend
+so instead (`84 · scoring model changed`), with no ▲ or ▼, as it does when one of the two
+read far fewer pages, and the site's trend
 names the models.
 
 An audit started from the dashboard records its rule filter as an empty list,
@@ -1019,12 +1024,14 @@ Failures: `400 invalid-option` with `details: { option, allowed, received }`;
 `id`, `auditId`, `domain`, `projectName`, `startUrl`, `overallScore`,
 `pagesAudited`, `passedCount`, `warningCount`, `failedCount`, `startedAt`,
 `completedAt`, `status`, `source`, `engineVersion`, `crawl` (a crawl, or one
-page), `change` and `scoringModelChanged`. `source` is `cli`,
+page), `change`, `scoringModelChanged` and `coverageDiffers`. `source` is `cli`,
 `dashboard`, `desktop`, `mcp` or `api`. `source` and `engineVersion` are null for
 audits stored before 3.4.0. `change` is the score movement since the last completed
 audit of the same kind, the audit Compare picks. It is null without one, for an
 audit that is not completed, and when either audited no page. `scoringModelChanged`
-says whether `change` crosses a change of scoring model; it is null with no `change`.
+says whether `change` crosses a change of scoring model, and `coverageDiffers` whether
+one of the two crawls read less than half as many pages as the other, as Compare warns;
+both are null with no `change`.
 
 ### Audit detail
 
@@ -1227,6 +1234,9 @@ A section this version does not read yet is left out.
   to its one file. It is `null` when no list has those rows.
 - **`tone`** is `warn` or `fail` only where a check of the audit says so. Ranges
   of words, widths, sizes and times are cut at the limits of the checks.
+- **`coverageDiffers`** is true when one of the two crawls read less than half as
+  many pages as the other. A change is then also one of how much was read, so the
+  dashboard shows it without green or red. It is `null` with no audit before.
 - **`previous`** is the last completed audit of the same kind (crawl or single
   page) before this one, and each number has its value there. A crawl that did
   not finish is compared with none unless `against` names an audit, and

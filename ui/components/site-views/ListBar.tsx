@@ -15,12 +15,12 @@ import { Distribution, type ChartPart, type ChartUnit } from '../charts/index.js
 import { Segmented } from '../Segmented.js';
 import './lists.css';
 
-export function ListBar<T extends string>({ label, unit, parts, by, children }: { label: string; unit: ChartUnit; parts: readonly ChartPart[] | null | undefined; by?: ComponentProps<typeof Segmented<T>>; /** In the bar's place, where there is none */ children?: ReactNode }) {
+export function ListBar<T extends string>({ label, unit, parts, by, hint, children }: { label: string; unit: ChartUnit; parts: readonly ChartPart[] | null | undefined; by?: ComponentProps<typeof Segmented<T>>; /** Why no change in it has a colour */ hint?: string; /** In the bar's place, where there is none */ children?: ReactNode }) {
   return (
     <div className="list-bar">
       {by && <Segmented {...by} />}
       {parts !== null && (
-        <div className="list-bar-room" aria-busy={(parts === undefined && !children) || undefined}>
+        <div className="list-bar-room" title={hint} aria-busy={(parts === undefined && !children) || undefined}>
           {children ?? (parts && <Distribution label={label} unit={unit} parts={parts} height={16} />)}
         </div>
       )}

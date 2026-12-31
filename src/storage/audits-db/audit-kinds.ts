@@ -66,6 +66,12 @@ export function readFarLess(pages: number, than: number): boolean {
   return pages * 2 < than && than - pages >= FAR_APART;
 }
 
+/** Whether two audits covered the site too differently for their scores to be held against each other, whichever read less. An audit of no page covered nothing to compare. */
+export function coverDifferently(a: number, b: number): boolean {
+  const [less, more] = a < b ? [a, b] : [b, a];
+  return less > 0 && readFarLess(less, more);
+}
+
 /**
  * Which of the audits before one it is held against, the last first: the last
  * that did not read far less of the site. One way only: a crawl that reads far
@@ -109,6 +115,8 @@ export interface AuditStanding {
   change: number | null;
   /** Null when there is no `change` to believe or doubt */
   scoringModelChanged: boolean | null;
+  /** One of the two read far less of the site (`coverDifferently`); null when there is no `change` */
+  coverageDiffers: boolean | null;
   /** The scoring models behind `change`; null with no audit before it */
   scoringVersions: { previous: number | null; current: number | null } | null;
 }
@@ -140,6 +148,7 @@ export function auditStandings(db: Database.Database, domain?: string): Map<numb
           previousId: previous?.id ?? null,
           change: scored ? row.score - previous.score : null,
           scoringModelChanged: scored && scoringVersions ? scoringModelDiffers(scoringVersions.previous, scoringVersions.current) : null,
+          coverageDiffers: scored ? coverDifferently(previous.pages, row.pages) : null,
           scoringVersions,
         },
       ];

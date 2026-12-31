@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import type { DomainSummary, ScoreTrendPointDto } from '../../electron/shared/ipc-types.js';
 import { getReads } from '../lib/api-client.js';
 import { formatDate, getScoreColor } from '../lib/format.js';
-import { modelRuns, trendLow } from '../lib/score-change.js';
+import { modelRuns, trendLow, unlikeWhy } from '../lib/score-change.js';
 import { OnePage, ScoreMoved, Unknown } from './AuditList.js';
 import { nothingAudited } from './NothingAudited.js';
 import { Spark } from './charts/index.js';
@@ -71,7 +71,7 @@ export function SiteList({ sites }: { sites: readonly DomainSummary[] }) {
                   <td data-cell="score" className="num figure font-medium" style={{ color: getScoreColor(score) }}>
                     {score === null ? <Unknown words="no score" /> : Math.round(score)}
                   </td>
-                  <td data-cell="change" className="num figure"><ScoreMoved change={site.scoreDelta} modelChanged={site.scoringModelChanged} /></td>
+                  <td data-cell="change" className="num figure"><ScoreMoved change={site.scoreDelta} unlike={unlikeWhy(latest)} /></td>
                   <td data-cell="pages" data-unit={latest.pagesAudited === 1 ? 'page' : 'pages'} className="num figure">{latest.pagesAudited.toLocaleString('en-US')}</td>
                   <td data-cell="when" className="figure text-[13px] text-[var(--color-text-muted)] whitespace-nowrap">{formatDate(latest.startedAt)}</td>
                   <td data-cell="audits" data-unit={audits === 1 ? 'audit' : 'audits'} className="num figure">

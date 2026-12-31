@@ -4,9 +4,11 @@
  */
 
 import { bytesText } from '../../src/shared/bytes.js';
+import type { SiteReportsDto } from '../../electron/shared/ipc-types.js';
 import { REPORT_SECTIONS, type ReportBar, type ReportChart, type ReportSectionId, type ReportTarget, type ReportTone, type ReportUnit, type SiteReportQuery } from '../../src/storage/audits-db/site-reports-model.js';
 import { count } from '../components/compare/words.js';
 import { pagesHref } from './page-links.js';
+import { COVERAGE_DIFFERS } from './score-change.js';
 
 export const SECTION_IDS = Object.keys(REPORT_SECTIONS) as ReportSectionId[];
 
@@ -62,22 +64,34 @@ export const amount = (value: number, unit: ReportUnit): string => (unit === 'by
 /** "1,204 pages" */
 export const counted = (value: number, unit: ReportUnit): string => `${count(value)} ${UNITS[unit][value === 1 ? 0 : 1]}`;
 
+/** Whether there is an audit before to differ from; `unlike` when one of the two read far less, so no change is better or worse */
+export type Compared = boolean | 'unlike';
+
+export const comparedOf = ({ previous, coverageDiffers }: Pick<SiteReportsDto, 'previous'> & Partial<Pick<SiteReportsDto, 'coverageDiffers'>>): Compared => previous !== null && (coverageDiffers ? 'unlike' : true);
+
+/** Why a change has no colour, as a hint */
+export const unlikeHint = (compared: Compared): string | undefined => (compared === 'unlike' ? `No change is green or red: ${COVERAGE_DIFFERS}` : undefined);
+
 export interface Change {
   /** "▲12", "▼3", "0" */
   short: string;
   /** For a screen reader */
   words: string;
   color: string;
+  /** Why it has no colour, when it would have had one */
+  why?: string;
 }
 
 /** A change from the audit before; null when either number is not known. Only what a check calls wrong can get better or worse. */
-export function changeOf(value: number | null, previous: number | null, tone: ReportTone, unit: ReportUnit = 'pages'): Change | null {
+export function changeOf(value: number | null, previous: number | null, tone: ReportTone, unit: ReportUnit = 'pages', compared: Compared = true): Change | null {
   if (value === null || previous === null) return null;
   const by = value - previous;
   if (by === 0) return { short: '0', words: 'no change', color: 'var(--color-text-muted)' };
+  const [short, words] = [`${by > 0 ? '▲' : '▼'}${amount(Math.abs(by), unit)}`, `${amount(Math.abs(by), unit)} ${by > 0 ? 'more' : 'fewer'} than before`];
+  if (compared === 'unlike' && tone !== 'neutral') return { short, words: `${words}, but ${COVERAGE_DIFFERS}`, color: 'var(--color-text-muted)', why: unlikeHint(compared) };
   return {
-    short: `${by > 0 ? '▲' : '▼'}${amount(Math.abs(by), unit)}`,
-    words: `${amount(Math.abs(by), unit)} ${by > 0 ? 'more' : 'fewer'} than before`,
+    short,
+    words,
     color: tone === 'neutral' ? 'var(--color-text-secondary)' : by > 0 ? 'var(--color-fail)' : 'var(--color-pass)',
   };
 }

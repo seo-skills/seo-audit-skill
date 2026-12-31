@@ -280,6 +280,14 @@ export interface AuditRunOptions {
   maxPagesPerHost?: number;
   /** Rendered pages were also laid out at a phone's width (`phone_layout`) */
   phoneLayout?: boolean;
+  // The next three are for starting the run again; Compare makes no difference of them.
+  // Absent in an audit stored before they were recorded: not known, and not off.
+  /** A crawl did not wait out the site's robots.txt Crawl-delay */
+  ignoreCrawlDelay?: boolean;
+  /** Seconds after which a crawl stopped asking for pages; null is no limit */
+  maxDuration?: number | null;
+  /** Every external link was checked again instead of read from the link cache */
+  refresh?: boolean;
   /** The configuration in force, kept with a stored audit; absent when every setting was at its default */
   config?: ConfigUsed;
 }

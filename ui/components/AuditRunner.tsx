@@ -123,7 +123,8 @@ export function AuditRunner({
   ].filter((change): change is string => typeof change === 'string');
 
   // Always closed at first; a host that is none opens it when the run is sent off
-  const [moreOpen, setMoreOpen] = useState(false);
+  // A link that brings the crawl-delay switched off shows it: it is asked of somebody's server, not carried along
+  const [moreOpen, setMoreOpen] = useState(initialOptions?.ignoreCrawlDelay === true);
 
   const trimmed = url.trim();
   // "example.com" gets https; "ftp://example.com" is sent as typed, so the

@@ -1,9 +1,9 @@
 /**
  * The sites audited last, each to be audited again in one click with the
- * settings of its last run (DESIGN.md, New audit). A run that did not record
- * its settings starts with the form's defaults, and its row says so. Where
- * that run used project settings this one would not apply, the click leads to
- * the form instead, which names them before anything starts.
+ * settings of its last run (DESIGN.md, New audit). What a run did not record
+ * starts at the form's defaults, and its row says so. Where that run ignored the
+ * site's crawl-delay, or used project settings this one would not apply, the
+ * click leads to the form instead, which shows it before anything starts.
  */
 
 import { useState } from 'react';
@@ -13,7 +13,7 @@ import { getReads } from '../lib/api-client.js';
 import { rerunHref, rerunOptions } from '../lib/audit-state.js';
 import { formatDate, getScoreColor } from '../lib/format.js';
 import { useAsync } from '../lib/hooks.js';
-import { DEFAULTS, cliCommand, runArgs, type RunFormOptions } from '../lib/run-options.js';
+import { DEFAULTS, cliCommand, runArgs, timeLimit, type RunFormOptions } from '../lib/run-options.js';
 import { trendLow } from '../lib/score-change.js';
 import { OnePage, Unknown } from './AuditList.js';
 import { nothingAudited } from './NothingAudited.js';
@@ -35,6 +35,21 @@ export function againOptions(detail: Pick<AuditDetail, 'audit' | 'result'>): Run
   return { ...DEFAULTS, ...known };
 }
 
+/** What a click does that is not the last run over again; null when there is nothing to say */
+export function againNote(detail: Pick<AuditDetail, 'audit' | 'result'>): string | null {
+  const run = runOf(detail);
+  if (!run) return 'Its settings were not recorded: starts with the defaults';
+  // All were first recorded together
+  if (run.refresh === undefined) {
+    return run.crawl
+      ? 'Crawl-delay, time limit and checking links again were not recorded: these start at the defaults'
+      : 'Checking links again was not recorded: starts at the default';
+  }
+  if (run.ignoreCrawlDelay) return 'It ignored the site\'s crawl-delay: opens the form, where that can be turned off';
+  if (run.maxDuration === null) return `It had no time limit: this one stops asking for pages after ${timeLimit(DEFAULTS)}`;
+  return null;
+}
+
 export function AuditAgain({ capabilities, onRun }: { capabilities: Capabilities | null; onRun: (url: string, options: Omit<AuditRunArgs, 'url'>) => void }) {
   const navigate = useNavigate();
   const [starting, setStarting] = useState<string | null>(null);
@@ -53,7 +68,8 @@ export function AuditAgain({ capabilities, onRun }: { capabilities: Capabilities
       const detail = details.data?.get(auditId) ?? (await getReads().getAuditDetail(auditId));
       if (!detail) throw new Error('That audit is no longer stored.');
       const { lost } = await getReads().getProjectSettings(auditId).catch(() => ({ lost: undefined }));
-      if (lost?.length) void navigate(rerunHref(startUrl, { ...detail.result, run: runOf(detail) }, false, auditId));
+      // To ignore what the site asks for is a choice to make again, and to see
+      if (lost?.length || runOf(detail)?.ignoreCrawlDelay) void navigate(rerunHref(startUrl, { ...detail.result, run: runOf(detail) }, false, auditId));
       else onRun(startUrl, runArgs(againOptions(detail), capabilities));
     } catch (cause) {
       setFailure(`The settings of the last run could not be read: ${cause instanceof Error ? cause.message : 'the read failed.'}`);
@@ -75,6 +91,7 @@ export function AuditAgain({ capabilities, onRun }: { capabilities: Capabilities
         {sites.data.map((site) => {
           const { domain, latest } = site;
           const detail = details.data?.get(latest.auditId);
+          const note = detail ? againNote(detail) : null;
           const score = nothingAudited(latest) ? null : latest.overallScore;
           return (
             <li key={domain}>
@@ -94,7 +111,7 @@ export function AuditAgain({ capabilities, onRun }: { capabilities: Capabilities
                   <span className="figure">
                     {latest.pagesAudited.toLocaleString('en-US')} {latest.pagesAudited === 1 ? 'page' : 'pages'} · {formatDate(latest.startedAt)}
                   </span>
-                  {detail && !runOf(detail) && <span className="block">Its settings were not recorded: starts with the defaults</span>}
+                  {note && <span className="block">{note}</span>}
                 </span>
                 <span className="again-trend"><SiteTrend domain={domain} points={site.trend} low={low} width={90} height={22} /></span>
                 <span className="again-score figure font-medium" style={{ color: getScoreColor(score) }}>

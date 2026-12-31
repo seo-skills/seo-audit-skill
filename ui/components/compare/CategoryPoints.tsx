@@ -5,6 +5,7 @@ import { getReads } from '../../lib/api-client.js';
 import { useEntryState } from '../../lib/useEntryState.js';
 import { hasCategoryScore } from '@core/scoring/category-score.js';
 import type { StoredComparison } from '../../../electron/shared/ipc-types.js';
+import { pairUnlikeWhy } from '../../lib/score-change.js';
 import { ScoreMoved, Unknown } from '../AuditList.js';
 import { TwoWay } from '../charts/index.js';
 import { Section } from './words.js';
@@ -79,7 +80,7 @@ export function CategoryPoints({ comparison, muted }: { comparison: StoredCompar
                   <td>{categoryName}</td>
                   <td className="num figure">{before ? <Unknown words="not measured" /> : previousScore}</td>
                   <td className="num figure">{after ? <Unknown words="not measured" /> : currentScore}</td>
-                  <td className="num figure"><ScoreMoved change={before || after ? null : delta} modelChanged={comparison.scoringModelChanged || muted} why={comparison.scoringModelChanged ? undefined : 'these two do not compare'} /></td>
+                  <td className="num figure"><ScoreMoved change={before || after ? null : delta} unlike={pairUnlikeWhy(comparison) ?? (muted ? 'these two do not compare' : null)} /></td>
                 </tr>
               );
             })}

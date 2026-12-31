@@ -37,6 +37,8 @@ export interface PageOutcome {
   message?: string;
   /** 0 marks a not-measured reading */
   weight?: number;
+  /** What the rule stored with it */
+  details?: Record<string, unknown>;
 }
 
 /** Rules grouped by category id, each with its per-page outcomes */
@@ -60,7 +62,7 @@ export function makeAuditResult(url: string, spec: RuleSpec, overallScore = 80):
           status: o.status,
           score: SCORE[o.status],
           message: o.message ?? `${ruleId} ${o.status} on ${o.pageUrl}`,
-          details: { pageUrl: o.pageUrl },
+          details: { ...o.details, pageUrl: o.pageUrl },
           weight: o.weight ?? 1,
         });
       }

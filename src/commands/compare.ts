@@ -529,7 +529,7 @@ export async function runCompare(
     // check exists to avoid, not a signal worth acting on.
     const notComparable = !comparison.comparable;
     const regressionFound = !notComparable && ((scoreDelta ?? 0) < 0 || regressed.length > 0);
-    const newIssues = !notComparable && changes.issues.some((rule) => !rule.advisory && rule.appeared + rule.onNewPages + rule.onBrokenPages > 0);
+    const newIssues = !notComparable && changes.issues.some((rule) => !rule.advisory && rule.appeared + rule.onNewPages + rule.onBrokenPages + (rule.addresses?.pagesWithAdded ?? 0) > 0);
     if ((options.failOnRegression || options.failOnNewIssues) && notComparable) {
       // With --json, stdout is the JSON document alone (it already says
       // comparable: false); the note goes to stderr for whoever reads the log.

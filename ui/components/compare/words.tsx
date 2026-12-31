@@ -2,7 +2,8 @@
 
 import type { ReactNode } from 'react';
 import type { MetricUnit } from '../../../src/pages/page-metrics.js';
-import { answerNow, type FactChange, type PageChange, type PageComparison } from '../../../src/storage/audits-db/crawl-diff-model.js';
+import { UrlWords } from '../UrlText.js';
+import { answerNow, type AddressChange, type FactChange, type PageChange, type PageComparison } from '../../../src/storage/audits-db/crawl-diff-model.js';
 
 export const count = (value: number): string => value.toLocaleString('en-US');
 
@@ -27,6 +28,35 @@ export function FactValue({ fact, side }: { fact: FactChange; side: 'before' | '
       )}
       {reason && <span className="text-[var(--color-text-muted)]"> ({reason})</span>}
     </>
+  );
+}
+
+/** The broken addresses that came and went on an issue. Only a new one is red; one that went is no fix of the issue, so it is not green */
+export function Addresses({ change: { added, gone, unknown }, most = Infinity }: { change: AddressChange; most?: number }) {
+  const list = (label: string, urls: readonly string[], color: string) =>
+    urls.length > 0 && (
+      <li style={{ color }}>
+        {label}:{' '}
+        {urls.slice(0, most).map((url, index) => (
+          <span key={url} className="font-mono text-xs [overflow-wrap:anywhere]">
+            {index > 0 && ', '}
+            <UrlWords url={url} />
+          </span>
+        ))}
+        {urls.length > most && ` and ${count(urls.length - most)} more`}
+      </li>
+    );
+  if (added.length + gone.length === 0 && !unknown) return null;
+  return (
+    <ul className="mt-0.5 space-y-0.5">
+      {list('Broken now', added, 'var(--color-fail)')}
+      {list('No longer', gone, 'var(--color-text-secondary)')}
+      {unknown && (
+        <li className="text-[var(--color-text-muted)]">
+          Not known of {added.length + gone.length > 0 ? 'the others' : 'its addresses'} whether they are the same: {unknown}
+        </li>
+      )}
+    </ul>
   );
 }
 

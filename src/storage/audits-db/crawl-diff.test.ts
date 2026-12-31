@@ -247,3 +247,38 @@ describe('robots.txt and sitemaps in two crawls', () => {
     expect(short('a', 'a')).toEqual([' a']);
   });
 });
+
+describe('broken external links in two crawls', () => {
+  const RULE = 'links-external-valid';
+  const GONE = 'https://elsewhere.test/gone';
+  const link = (url: string) => ({ url, internal: false, type: 'link' as const, anchor: 'x', nofollow: false, sponsored: false, ugc: false, navigation: false });
+  type Check = 'broken' | 'ok' | 'unverified';
+  /** An audit of one page with these links to other sites */
+  const audit = (db: Db, targets: Record<string, Check>, counted = Object.values(targets).filter((check) => check === 'broken').length) =>
+    saveAuditToDatabase(
+      makeAuditResult(SITE, { links: { [RULE]: [{ pageUrl: SITE, status: 'warn', message: `${Object.keys(targets).length} links`, details: { brokenCount: counted } }] } }),
+      {
+        db,
+        pages: [record(0, '')],
+        links: {
+          pages: new Map([[0, Object.keys(targets).map(link)]]),
+          targets: Object.entries(targets).map(([url, check]) => ({ url, internal: false, page: null, check, status: check === 'broken' ? 404 : 200, redirectsTo: null, reason: null })),
+        },
+      }
+    );
+  const addresses = (before: Parameters<typeof audit>[1], after: Parameters<typeof audit>[1], counted?: number) => {
+    const db = open();
+    const [was, now] = [audit(db, before), audit(db, after, counted)];
+    return db.crawlDiff(now.id, was.id).page(SITE)!.issues[0]!.addresses;
+  };
+
+  it('are told apart by address', () => {
+    expect(addresses({ [GONE]: 'broken' }, { [GONE]: 'broken', 'https://elsewhere.test/fine': 'ok' })).toEqual({ added: [], gone: [] });
+    expect(addresses({ [GONE]: 'broken', 'https://elsewhere.test/b': 'ok' }, { 'https://elsewhere.test/b': 'broken' })).toEqual({ added: ['https://elsewhere.test/b'], gone: [GONE] });
+  });
+
+  it('are no fix when the server refused the later check, and no answer when the links and the check disagree', () => {
+    expect(addresses({ [GONE]: 'broken', 'https://elsewhere.test/b': 'broken' }, { [GONE]: 'unverified', 'https://elsewhere.test/b': 'broken' })).toMatchObject({ added: [], gone: [], unknown: expect.any(String) });
+    expect(addresses({ [GONE]: 'broken' }, { 'https://elsewhere.test/b': 'broken' }, 3)).toEqual({ added: [], gone: [], unknown: 'the stored links do not match what the check counted' });
+  });
+});

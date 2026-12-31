@@ -71,6 +71,16 @@ export function IssueChanges({ changes }: { changes: CrawlChanges }) {
                       {rule.worse > 0 && ` · now fails on ${count(rule.worse)}`}
                       {rule.lighter > 0 && ` · now only warns on ${count(rule.lighter)}`}
                     </span>
+                    {rule.addresses && rule.addresses.pages > 0 && (
+                      <span className="block text-xs text-[var(--color-text-secondary)]">
+                        Not the same addresses on {count(rule.addresses.pages)} {rule.addresses.pages === 1 ? 'page' : 'pages'} that had it before too: {count(rule.addresses.added)} broken now, {count(rule.addresses.gone)} no longer
+                      </span>
+                    )}
+                    {rule.addresses?.whyUnknown && (
+                      <span className="block text-xs text-[var(--color-text-muted)]">
+                        Addresses not known to be the same on {count(rule.addresses.pagesUnknown)} {rule.addresses.pagesUnknown === 1 ? 'page' : 'pages'}: {rule.addresses.whyUnknown}
+                      </span>
+                    )}
                     {rule.whyNotMeasured && (
                       <span className="block text-xs text-[var(--color-text-muted)]">Not measured this time: {rule.whyNotMeasured}</span>
                     )}

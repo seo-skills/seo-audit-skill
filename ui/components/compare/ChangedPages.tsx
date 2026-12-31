@@ -10,14 +10,14 @@
 import { Link, useSearchParams, type LinkProps } from 'react-router-dom';
 import { getReads } from '../../lib/api-client.js';
 import { useAsync } from '../../lib/hooks.js';
-import { CHANGE_KINDS, isChangeKind, issueChangeLabel, ownIssues, type ChangeKind, type IssueChange, type PageChange, type PageChangeQuery } from '../../../src/storage/audits-db/crawl-diff-model.js';
+import { CHANGE_KINDS, addressesDiffer, isChangeKind, issueChangeLabel, ownIssues, type ChangeKind, type IssueChange, type PageChange, type PageChangeQuery } from '../../../src/storage/audits-db/crawl-diff-model.js';
 import type { CrawlChanges } from '../../../electron/shared/ipc-types.js';
 import { Paged } from '../Pager.js';
 import { SearchField } from '../SearchField.js';
 import { UrlWords } from '../UrlText.js';
 import { ReadProblem } from '../site-views/AuditScreen.js';
 import { ExportRows } from './ExportRows.js';
-import { FactValue, Section, count, metricValue, pagePlace } from './words.js';
+import { Addresses, FactValue, Section, count, metricValue, pagePlace } from './words.js';
 import { usePanel, usePanelList } from '../page-panel/usePanel.js';
 
 const PER_PAGE = 50;
@@ -235,7 +235,7 @@ export function PageRow({ page, link, current = false, rule }: { page: PageChang
             <li>
               <span className="text-[var(--color-text-muted)]">{rule.name}: </span>
               <span className="font-medium" style={issue && ISSUE_COLORS[issue.change] ? { color: ISSUE_COLORS[issue.change] } : undefined}>
-                {issueChangeLabel(issue?.change ?? 'stayed', page)}
+                {issueChangeLabel(issue?.change ?? 'stayed', page, issue)}
               </span>
             </li>
           )}
@@ -260,7 +260,13 @@ export function PageRow({ page, link, current = false, rule }: { page: PageChang
               </span>
             </li>
           ))}
-          {nothing && !rule && (
+          {ownIssues(page.issues).filter(addressesDiffer).map(({ ruleId, addresses }) => (
+            <li key={ruleId}>
+              <span className="font-mono text-xs text-[var(--color-text-muted)]">{ruleId}</span>
+              <Addresses change={addresses!} most={3} />
+            </li>
+          ))}
+          {nothing && !rule && !page.kinds.includes('issues-addresses') && (
             <li className="text-[var(--color-text-muted)]">
               {page.kinds.length === 0 ? 'Nothing' : 'Only its issues'}
             </li>

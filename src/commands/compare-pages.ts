@@ -4,7 +4,7 @@
  */
 import chalk from 'chalk';
 import { createTable } from './table.js';
-import { CHANGE_KINDS, ISSUE_CHANGES, SITE_FINDING_FATES, answerNow, issueCarried, issueChangeLabel, issueMoved, ownIssues, type ChangeKind, type FactChange, type PageChange, type PageComparison, type SiteFindingSide } from '../storage/audits-db/crawl-diff-model.js';
+import { CHANGE_KINDS, ISSUE_CHANGES, SITE_FINDING_FATES, OTHER_ADDRESSES, addressesDiffer, answerNow, issueCarried, issueChangeLabel, issueMoved, ownIssues, type AddressChange, type ChangeKind, type FactChange, type PageChange, type PageComparison, type SiteFindingSide } from '../storage/audits-db/crawl-diff-model.js';
 import { sameWords } from '../rules/count.js';
 import type { CrawlChanges, StoredComparison } from '../dashboard/contract.js';
 
@@ -46,11 +46,41 @@ export function printSiteFindings({ siteFindings }: CrawlChanges): void {
   console.log();
 }
 
+/** The addresses that came and went, `most` of each, and what cannot be told */
+function printAddresses({ added, gone, unknown }: AddressChange, indent: string, most: number): void {
+  for (const [list, word, paint] of [[added, 'broken now', chalk.red], [gone, 'no longer', chalk.dim]] as const) {
+    for (const address of list.slice(0, most)) console.log(`${indent}${paint(word)}: ${address}`);
+    if (list.length > most) console.log(chalk.dim(`${indent}  …and ${count(list.length - most)} more ${word}: --json lists them`));
+  }
+  if (unknown) console.log(chalk.dim(`${indent}Not known of ${added.length + gone.length > 0 ? 'the others' : 'its addresses'} whether they are the same: ${unknown}`));
+}
+
+/** Checks still there on a page for other broken addresses, which the counts of pages do not show */
+function printOtherAddresses(changes: CrawlChanges): void {
+  const rules = changes.issues.flatMap((rule) => (rule.addresses && rule.addresses.pages + rule.addresses.pagesUnknown > 0 ? [{ ...rule.addresses, ruleId: rule.ruleId }] : []));
+  if (rules.length === 0) return;
+  console.log(chalk.bold(`  ${rules.some(({ pages }) => pages > 0) ? OTHER_ADDRESSES : 'Still there, addresses not compared'}`) + chalk.dim(' on pages that had the issue before too'));
+  for (const { ruleId, pages, added, gone, pagesUnknown, whyUnknown } of rules) {
+    const parts = [
+      ...(pages > 0 ? [`${plural(pages, 'page')}: ${[added > 0 && chalk.red(`${plural(added, 'address', 'addresses')} broken now`), gone > 0 && `${count(gone)} no longer`].filter(Boolean).join(', ')}`] : []),
+      ...(pagesUnknown > 0 ? [chalk.dim(`not known on ${plural(pagesUnknown, 'page')} (${whyUnknown})`)] : []),
+    ];
+    console.log(`    ${chalk.bold(ruleId)} ${parts.join('; ')}`);
+  }
+  console.log();
+}
+
 export function printIssues(changes: CrawlChanges): void {
+  printIssueTable(changes);
+  printOtherAddresses(changes);
+}
+
+function printIssueTable(changes: CrawlChanges): void {
   // A single page says all of this in the lists above
   if (changes.pages.before <= 1 && changes.pages.after <= 1) return;
   const issues = ownIssues(changes.issues);
-  const moved = issues.filter(issueMoved);
+  // One that only names other addresses has nothing in these columns: it is listed under the table
+  const moved = issues.filter((rule) => issueMoved({ ...rule, addresses: undefined }));
   const carried = issues.filter(issueCarried).length;
   if (moved.length + carried === 0) return;
   console.log(chalk.bold(`  Issues, page by page (${moved.length})`));
@@ -149,6 +179,11 @@ function printChangedPage(page: PageChange, rule?: string): void {
     const rules = page.issues.filter((issue) => issue.change === change && (!issue.site || issue.ruleId === rule)).map((issue) => issue.ruleId);
     if (rules.length > 0) console.log(`      ${paint(words(change))}: ${rules.slice(0, 6).join(', ')}${rules.length > 6 ? ` and ${rules.length - 6} more` : ''}`);
   }
+  for (const issue of page.issues) {
+    if (!addressesDiffer(issue)) continue;
+    console.log(`      ${words(issue.change)}, not the same addresses: ${issue.ruleId}`);
+    printAddresses(issue.addresses!, '        ', 3);
+  }
 }
 
 const number = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 3 });
@@ -216,7 +251,19 @@ export function printPage(page: PageComparison, comparison: Pick<StoredCompariso
   const own = ownIssues(page.issues);
   if (own.length === 0) console.log(chalk.dim('  No issue on this page in either audit.'));
   for (const { change } of ISSUE_CHANGES) {
-    const issues = own.filter((issue) => issue.change === change);
+    const all = own.filter((issue) => issue.change === change);
+    const others = change === 'stayed' ? all.filter((issue) => issue.addresses && (addressesDiffer(issue) || issue.addresses.unknown)) : [];
+    const issues = all.filter((issue) => !others.includes(issue));
+    for (const [title, list] of [[OTHER_ADDRESSES, others.filter(addressesDiffer)], ['Still there, not known whether for the same addresses', others.filter((issue) => !addressesDiffer(issue))]] as const) {
+      if (list.length === 0) continue;
+      console.log(chalk.bold(`  ${title} (${list.length})`));
+      for (const issue of list) {
+        console.log(`    ${chalk.bold(issue.ruleId)}`);
+        if (issue.beforeMessage !== issue.afterMessage && issue.beforeMessage) console.log(chalk.dim(`      before: ${clip(issue.beforeMessage, 160)}`));
+        if (issue.afterMessage) console.log(chalk.dim(`      ${issue.beforeMessage !== issue.afterMessage ? 'now: ' : ''}${clip(issue.afterMessage, 160)}`));
+        printAddresses(issue.addresses!, '      ', 50);
+      }
+    }
     if (issues.length === 0) continue;
     const paint = change === 'resolved' ? chalk.green : ['appeared', 'new-page', 'broken-page', 'worse'].includes(change) ? chalk.red : (text: string) => text;
     console.log(paint(chalk.bold(`  ${issueChangeLabel(change, page)} (${issues.length})`)));
@@ -228,6 +275,7 @@ export function printPage(page: PageComparison, comparison: Pick<StoredCompariso
       console.log(`    ${chalk.bold(issue.ruleId)} ${chalk.dim(`${issue.before ?? '–'} → ${issue.after ?? (change === 'resolved' ? 'pass' : '–')}`)}`);
       const message = issue.afterMessage ?? issue.beforeMessage;
       if (message) console.log(`      ${chalk.dim(clip(message, 160))}`);
+      if (issue.addresses) printAddresses(issue.addresses, '      ', 50);
     }
   }
   const site = page.issues.filter((issue) => issue.site);

@@ -34,6 +34,7 @@ export const CHANGE_KINDS = [
   { kind: 'issues-appeared', label: 'Issues appeared', tier: 2, hint: 'A check that passed on this page now warns or fails' },
   { kind: 'issues-resolved', label: 'Issues resolved', tier: 2, hint: 'A check that warned or failed on this page now passes' },
   { kind: 'issues-severity', label: 'Issue severity', tier: 2, hint: 'A warning became a failure, or a failure a warning' },
+  { kind: 'issues-addresses', label: 'Broken addresses', tier: 2, hint: 'Had broken links or images in both crawls, and not the same ones' },
 ] as const satisfies ReadonlyArray<{ kind: string; label: string; tier: 1 | 2 | 3; hint: string }>;
 export type ChangeKind = (typeof CHANGE_KINDS)[number]['kind'];
 
@@ -57,6 +58,35 @@ export const ISSUE_CHANGES = [
   { change: 'stayed', label: 'Still there' },
 ] as const;
 export type IssueChange = (typeof ISSUE_CHANGES)[number]['change'];
+
+/**
+ * How the broken addresses of one issue differ on one page that has the issue
+ * in both crawls. Only for the checks that name addresses: broken internal and
+ * external links, broken images, broken fragments.
+ */
+export interface AddressChange {
+  /** Broken now; in the earlier crawl it worked, or the page did not have it */
+  added: string[];
+  /** Broken before; now it works, or the page no longer has it */
+  gone: string[];
+  /** Why some or all of it cannot be told; absent when the two lists are the whole answer */
+  unknown?: string;
+}
+
+/** {@link AddressChange} over all the pages that have a rule's issue in both crawls */
+export interface RuleAddressChange {
+  /** Pages with an address added or gone */
+  pages: number;
+  /** Of them, pages with one added: a new fault, though the check failed there before */
+  pagesWithAdded: number;
+  /** Pages where some or all of it cannot be told */
+  pagesUnknown: number;
+  /** Distinct addresses */
+  added: number;
+  gone: number;
+  /** Why, for the first page that cannot be told; null when every page can */
+  whyUnknown: string | null;
+}
 
 /**
  * One rule's affected pages (failed or warned) in two crawls.
@@ -109,6 +139,8 @@ export interface RuleIssueChange {
   lighter: number;
   /** Why the later crawl took no reading, when `notMeasuredNow` is not 0 */
   whyNotMeasured: string | null;
+  /** On the pages of `stayed`, whether the addresses are the same. Absent for a check that names none, and when `stayed` is 0 */
+  addresses?: RuleAddressChange;
   /** Its answer is about the site and the same on every page: see {@link SiteFindingChange}. Absent otherwise */
   site?: true;
 }
@@ -162,9 +194,15 @@ export type SiteFindingFate = (typeof SITE_FINDING_FATES)[number]['change'];
 /** The issues that are the page's own: a finding about the site says nothing about it */
 export const ownIssues = <T extends { site?: true }>(issues: readonly T[]): T[] => issues.filter((issue) => !issue.site);
 
+/** An issue there in both crawls that names other addresses than before */
+export const OTHER_ADDRESSES = 'Still there, not the same addresses';
+
+/** Whether an issue that is still there names other addresses than before */
+export const addressesDiffer = ({ addresses }: Pick<PageIssueChange, 'addresses'>): boolean => addresses !== undefined && addresses.added.length + addresses.gone.length > 0;
+
 /** Whether the issue itself came, went or changed on some page, beyond pages coming and going with it */
 export const issueMoved = (rule: RuleIssueChange): boolean =>
-  rule.appeared + rule.onBrokenPages + rule.resolved + rule.notMeasuredNow + rule.newlyMeasured + rule.worse + rule.lighter > 0;
+  rule.appeared + rule.onBrokenPages + rule.resolved + rule.notMeasuredNow + rule.newlyMeasured + rule.worse + rule.lighter + (rule.addresses?.pages ?? 0) > 0;
 
 /** Whether its count moved only because pages that have it are new, gone, not crawled this time, or were an error or a redirect before */
 export const issueCarried = (rule: RuleIssueChange): boolean => !issueMoved(rule) && rule.before + rule.after > 2 * rule.stayed;
@@ -228,6 +266,12 @@ export interface PageIssueChange {
   /** What the rule said in each crawl; null when it passed, did not run, or had no page */
   before: 'fail' | 'warn' | 'not-measured' | null;
   after: 'fail' | 'warn' | 'not-measured' | null;
+  /**
+   * The addresses that came and went, on an issue there in both crawls. In a
+   * list of pages only when one did; on the view of one page always, both lists
+   * empty when they are the same. Absent for a check that names no address
+   */
+  addresses?: AddressChange;
   /** About the site, so not a change of this page and not counted as one. Absent otherwise */
   site?: true;
 }
@@ -256,7 +300,7 @@ export interface PageChange {
   statusAfter: number | null;
   facts: FactChange[];
   metrics: MetricChange[];
-  /** Every issue that is not simply still there */
+  /** Every issue that is not simply still there: one that is, with other addresses, is listed too */
   issues: PageIssueChange[];
 }
 
@@ -474,8 +518,9 @@ export function answerNow(page: PageComparison | PageChange): string | null {
   return status >= 500 ? `answers ${status}, a server error` : status >= 400 ? `answers ${status}` : null;
 }
 
-/** The label of a kind of issue change on one page: it says what the address does now */
-export function issueChangeLabel(change: IssueChange, page: PageComparison | PageChange): string {
+/** The label of a kind of issue change on one page: it says what the address does now, or that the `issue` names others */
+export function issueChangeLabel(change: IssueChange, page: PageComparison | PageChange, issue?: Pick<PageIssueChange, 'addresses'>): string {
+  if (change === 'stayed' && issue && addressesDiffer(issue)) return OTHER_ADDRESSES;
   const now = change === 'broken-page' || change === 'gone' ? answerNow(page) : null;
   if (now) return change === 'gone' ? `Gone (the address now ${now})` : `On a changed address (it now ${now})`;
   return ISSUE_CHANGES.find((known) => known.change === change)!.label;

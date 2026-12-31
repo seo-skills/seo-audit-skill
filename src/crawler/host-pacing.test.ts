@@ -159,3 +159,21 @@ describe('the gap for requests that are not pages', () => {
     expect(made.pace.gapMs('https://example.com/x')).toBe(0);
   });
 });
+
+describe('a pause past the time limit', () => {
+  it('ends with it: no turn is waited for that comes after', async () => {
+    const made = pacing({ deadline: Date.now() + 200 });
+    made.pace.pause(URL_A, Date.now() + 5_000, 503);
+    const started = Date.now();
+    expect(await made.pace.turn(URL_A)).toBe(false);
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
+  it('is waited out when it ends before', async () => {
+    const made = pacing({ deadline: Date.now() + 2_000 });
+    made.pace.pause(URL_A, Date.now() + 60, 503);
+    const started = Date.now();
+    expect(await made.pace.turn(URL_A)).toBe(true);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(50);
+  });
+});

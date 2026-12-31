@@ -3,7 +3,7 @@
  * The tables are described in `file-store.ts`.
  */
 import type Database from 'better-sqlite3';
-import { HOST_STOPPED, OUT_OF_BUDGET, OUT_OF_TIME, type FilesNotAsked } from '../../site/file-words.js';
+import { HOST_REFUSED, HOST_STOPPED, OUT_OF_BUDGET, OUT_OF_TIME, type FilesNotAsked } from '../../site/file-words.js';
 import type { FilesState } from './file-store.js';
 import { extend, foldText } from './page-explorer.js';
 import { statusRange } from './links-model.js';
@@ -25,7 +25,7 @@ export const filesUncounted = (db: Database.Database, auditId: number): number =
 export function filesNotAsked(db: Database.Database, auditId: number): FilesNotAsked {
   const rows = db.prepare("SELECT reason, COUNT(*) FROM audit_files WHERE audit_id = ? AND verdict = 'not-checked' GROUP BY reason").raw().all(auditId) as Array<[string | null, number]>;
   const by = new Map(rows);
-  return { pastLimit: by.get(OUT_OF_BUDGET) ?? 0, outOfTime: by.get(OUT_OF_TIME) ?? 0, hostStopped: by.get(HOST_STOPPED) ?? 0 };
+  return { pastLimit: by.get(OUT_OF_BUDGET) ?? 0, outOfTime: by.get(OUT_OF_TIME) ?? 0, hostStopped: (by.get(HOST_STOPPED) ?? 0) + (by.get(HOST_REFUSED) ?? 0) };
 }
 
 /** Whether a browser loaded any of the audit's pages: only then are files that scripts and styles ask for among them */

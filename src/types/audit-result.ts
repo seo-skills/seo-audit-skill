@@ -399,11 +399,11 @@ export interface AuditCoverage {
   notHtmlSample?: NotHtmlAnswer[];
   /**
    * Images, scripts and stylesheets the pages use that were not asked for,
-   * being past the limits of the checks, or on a host that stopped answering.
+   * being past the limits of the checks, or on a host that stopped answering or kept refusing.
    * Not a gap in the pages.
    */
   filesNotAsked?: number;
-  /** Of those, the ones on a host that stopped answering */
+  /** Of those, the ones on a host that stopped answering, or that kept answering HTTP 429 */
   filesHostStopped?: number;
   /** Images, scripts and stylesheets pages loaded past the resources a render records of each: not listed */
   filesNotListed?: number;

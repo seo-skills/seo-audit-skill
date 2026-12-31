@@ -35,7 +35,7 @@ export function coverageLine(result: StoredAuditResult): string | null {
   }
   if (coverage.notHtml) parts.push(filesClause(coverage));
   if (coverage.filesNotAsked) {
-    parts.push(`File checks: ${count(coverage.filesNotAsked)} ${coverage.filesNotAsked === 1 ? 'image, script or stylesheet' : 'images, scripts and stylesheets'} not asked for (${coverage.filesHostStopped ? `${count(coverage.filesHostStopped)} on a host that stopped answering` : 'past the limits of the checks'})`);
+    parts.push(`File checks: ${count(coverage.filesNotAsked)} ${coverage.filesNotAsked === 1 ? 'image, script or stylesheet' : 'images, scripts and stylesheets'} not asked for (${coverage.filesHostStopped ? `${count(coverage.filesHostStopped)} on a host that stopped answering or kept refusing` : 'past the limits of the checks'})`);
   }
   if (coverage.filesNotListed) parts.push(`File list: ${count(coverage.filesNotListed)} more ${coverage.filesNotListed === 1 ? 'file' : 'files'} loaded past the 500 resources recorded of a page`);
   if (coverage.robotsBlocked) {

@@ -212,3 +212,20 @@ describe('the budget of the external links', () => {
     });
   });
 });
+
+describe('a pause that ends after the run\'s time limit', () => {
+  const limitedRun = (origin: string, endsAt: number) => {
+    const urls = new UrlService({ siteUrl: origin });
+    urls.pace = { ready: async () => {}, answered: () => {}, pause: () => {}, gapMs: () => 0, turn: async () => true, endsAt: () => endsAt };
+    return urls;
+  };
+
+  it('is not waited for: the page keeps its refusal, and the next request is not made', async () => {
+    const { url } = await site(() => limited(20));
+    const urls = limitedRun(new URL(url).origin, Date.now() + 1_000);
+    const started = Date.now();
+    expect(await urls.status(`${url}a`)).toMatchObject({ status: 429, rateLimited: true });
+    expect(await urls.status(`${url}b`)).toMatchObject({ status: 0, failure: 'time-limit' });
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+});

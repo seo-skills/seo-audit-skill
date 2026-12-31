@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { listAuditFiles } from '../../dashboard/files.js';
 import { AuditsDatabase } from './index.js';
-import { HOST_STOPPED, OUT_OF_BUDGET, OUT_OF_TIME } from '../../site/file-words.js';
+import { HOST_REFUSED, HOST_STOPPED, OUT_OF_BUDGET, OUT_OF_TIME } from '../../site/file-words.js';
 import type { StoredFile } from '../../site/file-records.js';
 import { clearFiles, setFilesState } from './file-store.js';
 import { countFiles, FILE_CHECKS, FILE_KINDS, FILE_SCOPES, type FileQuery } from './files-model.js';
@@ -152,7 +152,7 @@ describe('what is known only in part', () => {
     const id = stored({
       'app.js': { check: 'not-checked', status: null, bytes: null, reason: OUT_OF_TIME },
       'site.css': { check: 'not-checked', status: null, bytes: null, reason: HOST_STOPPED },
-      'big.jpg': { check: 'not-checked', status: null, bytes: null, reason: HOST_STOPPED },
+      'big.jpg': { check: 'not-checked', status: null, bytes: null, reason: HOST_REFUSED },
     });
     expect(list({}, id)).toMatchObject({ pastLimit: 0, outOfTime: 1, hostStopped: 2 });
     const notes = filesReport(id).notes.join(' ');

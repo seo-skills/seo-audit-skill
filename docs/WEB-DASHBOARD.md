@@ -393,7 +393,7 @@ check counts more pages than its groups have: URLs that only redirect.
    - **Asked, no answer**: the audit asked, and the server refused it, told it to
      come back later, was silent, or did not finish the file.
    - **Not asked**: no request was made; the row says why, such as robots.txt or
-     the limits of the checks, or a host that stopped answering. A note says how
+     the limits of the checks, or a host that stopped answering or kept refusing. A note says how
      many files each of those left out.
 3. Click a column to sort. **Size** is after decompression, with what the server
    sends under it when that is less. `at least 10 MB` is a file the audit stopped
@@ -1229,7 +1229,8 @@ loaded pages, and `leftOut` counts files of other sites past the 5,000 that are
 listed of those only a script or a style asked for. Three numbers count the files
 not asked for: `pastLimit` (`max_urls`, `max_per_page` or, for images,
 `max_seconds` of `images-broken`), `outOfTime` (the [time limit of the file
-checks](./SEO-AUDIT-RULES.md#images-broken)) and `hostStopped`. `uncounted` is how many
+checks](./SEO-AUDIT-RULES.md#images-broken)) and `hostStopped` (on a host
+left alone: it stopped answering, or kept answering HTTP 429). `uncounted` is how many
 more files pages loaded past the 500 resources a render records of each: above 0,
 the list is a minimum.
 

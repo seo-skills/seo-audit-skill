@@ -8,7 +8,7 @@ import { getUserAgent } from '../crawler/user-agent.js';
 import type { UrlService } from '../net/url-service.js';
 import { checkFiles } from '../site/file-checks.js';
 import { sameSite } from '../site/resources.js';
-import { FILE_CHECKS_MS, FILE_CHECKS_SHARE, type Heard } from '../site/file-words.js';
+import { FILE_CHECKS_MS, FILE_CHECKS_SHARE, UNANSWERED_SHARE, type Heard } from '../site/file-words.js';
 import type { ResolvedAuditorOptions } from './auditor-options.js';
 import type { CheckProgress } from './check-progress.js';
 import { imageLimitOptions, type ImageLimits } from './run-images.js';
@@ -32,7 +32,8 @@ export class RunFiles {
    *
    * Its own requests, for scripts, stylesheets and the images that are no
    * `<img>`, have the image checks' `max_per_page` and `max_urls`, and one time
-   * limit together: {@link FILE_CHECKS_MS}, or a tenth of `crawlMs`. A file of the
+   * limit together: {@link FILE_CHECKS_MS}, or half of `crawlMs`. A host
+   * that has answered nothing gets less: a tenth in place of the half. A file of the
    * site that robots.txt keeps from this crawler is not asked for, nor is one a
    * redirect leads to, unless the run ignores robots.txt.
    *
@@ -50,6 +51,7 @@ export class RunFiles {
         maxPerPage,
         maxUrls,
         budgetMs: Math.max(FILE_CHECKS_MS, (crawlMs ?? 0) * FILE_CHECKS_SHARE),
+        unansweredMs: Math.max(FILE_CHECKS_MS, (crawlMs ?? 0) * UNANSWERED_SHARE),
         requestMs: Math.min(timeout, FILE_REQUEST_MS),
         hostDelayMs,
         ...(deadline !== undefined && { deadline }),

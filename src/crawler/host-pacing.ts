@@ -320,11 +320,14 @@ export class HostPacing {
       const gap = this.restGapMs(host);
       if (gap > 0) {
         const start = Math.max(Date.now(), this.nextHostSlot.get(host) ?? 0);
-        const endsAt = this.restEndsAt();
-        if (endsAt !== undefined && start >= endsAt) return false;
+        const limit = this.restEndsAt();
+        if (limit !== undefined && start >= limit) return false;
         this.nextHostSlot.set(host, start + gap);
         await this.sleep(start - Date.now(), stop);
       }
+      // The pause may be minutes: the time limit ends it as it ends a gap
+      const endsAt = this.restEndsAt();
+      if (endsAt !== undefined && state.pausedUntil > Date.now() && state.pausedUntil >= endsAt) return false;
       // A cancelled run no longer sleeps: without the check this would spin until the pause is over
       while (state.pausedUntil > Date.now() && !stop?.aborted) {
         throwIfAborted(this.options.signal);

@@ -186,7 +186,7 @@ export function renderDidNotRun({ interrupted }: AuditResult): string {
   const rows = interrupted.skippedRules
     .map((ruleId) => `<tr class="issue-row"><td>${escapeHtml(getRuleById(ruleId)?.name ?? ruleId)}</td><td><span class="rule-id">${escapeHtml(ruleId)}</span></td></tr>`)
     .join('');
-  return closedRow('did-not-run', 'Did not run', `Did not run: the crawl was interrupted before ${interrupted.rulesAsked === null ? 'the checks that need the whole site' : `these ${interrupted.skippedRules.length} checks`}`, table(['Check', 'Id'], rows));
+  return closedRow('did-not-run', 'Did not run', `Did not run: the crawl was interrupted before ${interrupted.rulesAsked === null ? 'the checks that need the whole site' : `these ${interrupted.skippedRules.length} checks`}`, `${interrupted.skippedRulesNote ? `<p>${escapeHtml(interrupted.skippedRulesNote)}</p>` : ''}${table(['Check', 'Id'], rows)}`);
 }
 
 /** The team's own searches and extractions, not scored */

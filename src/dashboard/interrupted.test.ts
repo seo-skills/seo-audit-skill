@@ -7,7 +7,8 @@ import '../rules/loader.js';
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import { saveLinkedAudit, tempDatabase } from '../storage/audits-db/test-fixtures.js';
 import { renderHtmlReport, renderLlmReport, renderMarkdownReport, renderTerminalReport } from '../reporters/index.js';
-import { checksNotRun, interruptedLine } from '../reporters/interrupted.js';
+import { summaryDocument } from './audit-json.js';
+import { TODAYS_LIST, checksNotRun, interruptedLine } from '../reporters/interrupted.js';
 import { SITE_RULES } from '../audit/site-rules.js';
 import { getAllRules } from '../rules/registry.js';
 import type { StoredAuditResult } from '../types.js';
@@ -79,6 +80,17 @@ describe('an interrupted crawl', () => {
     expect(getAuditDetail(db, auditId)!.audit.run).not.toHaveProperty('ruleIds');
   });
 
+  it('says in the JSON, before the list, that it is today\'s; and nothing when the rules are recorded', () => {
+    const auditId = saveLinkedAudit(db, 'https://json.example.com/');
+    interrupt(auditId);
+    const { interrupted } = summaryDocument(getAuditDetail(db, auditId)!).result;
+    expect(interrupted).toMatchObject({ rulesAsked: null, rulesRan: ran.length, skippedRulesNote: TODAYS_LIST });
+    const keys = Object.keys(interrupted!);
+    expect(keys.indexOf('skippedRulesNote')).toBe(keys.indexOf('skippedRules') - 1);
+    expect(stopped.interrupted).not.toHaveProperty('skippedRulesNote');
+    expect(stopped.interrupted!.rulesRan).toBe(ran.length);
+  });
+
   it.each(Object.keys(OUTPUTS))('%s gives no number when the audit did not record its rules', (name) => {
     const auditId = saveLinkedAudit(db, `https://${name.toLowerCase()}.example.com/`);
     interrupt(auditId);
@@ -89,8 +101,13 @@ describe('an interrupted crawl', () => {
     expect(skippedRules.length).toBeGreaterThan(0);
     expect(skippedRules.filter((id) => !SITE_RULES.has(id))).toEqual([]);
     const text = OUTPUTS[name](result);
-    expect(text).toContain('the checks that need the whole site did not run');
+    expect(text).toContain('the checks that need the whole site did not');
     expect(text).toContain('how many is not recorded');
+    // Beside the list, which would else be counted
+    const note = text.indexOf('did not record which checks it was asked for');
+    expect(note).toBeGreaterThan(-1);
+    expect(note).toBeLessThan(text.lastIndexOf(skippedRules[0]!));
+    expect(text).toContain(`${ran.length} checks ran`);
     expect(text).not.toMatch(new RegExp(`\\b(?:${getAllRules().length}|${skippedRules.length}) (?:checks|did not run)|DID NOT RUN \\(\\d`));
   });
 

@@ -615,6 +615,7 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
   if (result.interrupted && result.interrupted.skippedRules.length > 0) {
     const { skippedRules, rulesAsked } = result.interrupted;
     console.log(chalk.bold(`DID NOT RUN${rulesAsked === null ? '' : ` (${skippedRules.length})`}`) + chalk.gray(' (the crawl was interrupted)'));
+    if (result.interrupted.skippedRulesNote) console.log(chalk.gray(`  ${result.interrupted.skippedRulesNote}`));
     for (const ruleId of skippedRules) console.log(`  ${chalk.gray(ruleId)} ${displayNameFor(ruleId)}`);
     console.log();
   }

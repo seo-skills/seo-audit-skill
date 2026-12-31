@@ -47,8 +47,9 @@ const PROTECTION_STATUSES: ReadonlySet<number> = new Set([202, 400, 403, 405, 42
  * visitors or search engines get.
  *
  * Read from the service's own header or its page, never from the status or a
- * phrase alone. Only a page known whole is one with a 200. A site may carry the script of the same service on every page,
- * its own 403 included, so that script is no sign.
+ * phrase alone. Only a page known whole is one with a 200. A site may carry the
+ * script of the same service on every page, its own 403 included, so that
+ * script is no sign.
  */
 export function isBotProtection(context: Pick<AuditContext, 'statusCode' | 'headers' | 'html'>): boolean {
   const { statusCode, headers } = context;

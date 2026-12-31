@@ -64,5 +64,6 @@ describe('i18n-hreflang-x-default-missing', () => {
     const warned = [];
     for (const [url, context] of contexts) if ((await run(context)).status === 'warn') warned.push(url);
     expect(warned).toEqual(['https://example.com/b']);
+    expect((await run(contexts.get('https://example.com/b')!)).message).toMatch(/^All 2 crawled pages that list /);
   });
 });

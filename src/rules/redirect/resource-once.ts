@@ -86,7 +86,9 @@ export const resourceOnceRule = defineRule({
       return [{ url, kind, redirectsTo, redirectStatus }];
     });
 
-    const details = { filesChecked: known.length, ...(unknown > 0 && { filesNotKnown: unknown }) };
+    // For redirect-resource-chain to judge; without a render nothing else says there are some
+    const longer = known.filter(({ answer }) => answer.redirects! > 1).length;
+    const details = { filesChecked: known.length, ...(longer > 0 && { redirectedMoreThanOnce: longer }), ...(unknown > 0 && { filesNotKnown: unknown }) };
     const rest = unknown > 0 ? ` (${counted(unknown, 'more file')} could not be checked)` : '';
     if (moved.length > 0) {
       const one = moved[0]!;

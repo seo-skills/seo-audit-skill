@@ -1,7 +1,7 @@
 import type { AuditContext, SiteContext, SitemapEntry } from '../../types.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
 import { listedUrls, oncePerCrawl, oncePerList, pageEligibility } from '../../site/groups.js';
-import { agree, counted } from '../count.js';
+import { agree, counted, every } from '../count.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { isHreflangCode, isXDefault, severalLanguages } from './language-tag.js';
 
@@ -108,7 +108,8 @@ export const hreflangXDefaultMissingRule = defineRule({
       return pass(ID, 'The sitemap names an x-default');
     }
 
-    const where = site?.pages ? `${missing} of the ${counted(listing, 'crawled page')} that ${agree(listing, 'lists', 'list')} versions in several languages ${agree(missing, 'names', 'name')} no x-default` : 'This page lists versions in several languages and names no x-default';
+    const subject = missing === listing ? every(listing, 'crawled page') : `${missing} of the ${counted(listing, 'crawled page')}`;
+    const where = site?.pages ? `${subject} that ${agree(listing, 'lists', 'list')} versions in several languages ${agree(missing, 'names', 'name')} no x-default` : 'This page lists versions in several languages and names no x-default';
     return warn(ID, `${where}: a visitor whose language is not among them has no page chosen for them`, {
       pagesWithout: missing,
       pagesWithVersions: listing,

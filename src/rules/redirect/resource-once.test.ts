@@ -63,7 +63,7 @@ describe('redirect-resource-once', () => {
 
   it('leaves a longer chain to redirect-resource-chain, whichever of the two saw it', async () => {
     const url = `${SITE}/a.js`;
-    expect((await one(url, `${SITE}/c.js`, { redirects: 2 })).status).toBe('pass');
+    expect(await one(url, `${SITE}/c.js`, { redirects: 2 })).toMatchObject({ status: 'pass', details: { redirectedMoreThanOnce: 1 } });
     const asset: AssetInfo = {
       url: `${SITE}/c.js`, resourceType: 'script', statusCode: 200, headers: {}, redirectLoop: false,
       redirectChain: [{ url, statusCode: 301 }, { url: `${SITE}/b.js`, statusCode: 301 }],

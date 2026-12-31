@@ -174,7 +174,7 @@ program
   .option('--compact', 'With --format llm: the whole report on one line, as before 9.0', false)
   .option('--fail-under <n>', 'Exit 1 when the score is below n (default 70, or [ci] fail_under)', (v) => parseIntValue(v, 'fail-under', 0, 100))
   .option('--min-coverage <pct>', 'With --crawl: exit 1 when fewer than pct% of the attempted pages were measured', (v) => parseIntValue(v, 'min-coverage', 0, 100))
-  .option('--max-duration <s>', 'With --crawl: stop requesting pages after s seconds and score what was fetched. Link checks and scoring come after it and are not limited, except that checks of a site that spaces its requests (Crawl-delay, HTTP 429) get at most as long again', (v) => parseIntValue(v, 'max-duration', 1, 86400))
+  .option('--max-duration <s>', 'With --crawl: stop requesting pages after s seconds and score what was fetched. Scripts and stylesheets are not asked for after it. Link checks and scoring come after it and are not limited, except that checks of a site that spaces its requests (Crawl-delay, HTTP 429) get at most as long again', (v) => parseIntValue(v, 'max-duration', 1, 86400))
   .option('--ignore-crawl-delay', "With --crawl: do not honour the site's robots.txt Crawl-delay", false)
   .option('--no-check-sitemap-urls', 'With --crawl: do not check the status of sitemap URLs the crawl did not reach')
   .option('--no-crawl-sitemap-urls', 'With --crawl: only check the status of sitemap URLs no link led to, instead of auditing them with the page slots left over')

@@ -524,6 +524,10 @@ export interface InterruptedCrawl {
   pages: number;
   /** How many rules the run was asked for; null when the audit did not record it (one by an earlier version), so that how many did not run is not known either */
   rulesAsked: number | null;
+  /** How many rules have a result: stored with every audit, so known for any */
+  rulesRan?: number;
+  /** With `rulesAsked` null only: that `skippedRules` is today's list, and its length no count of what was skipped then */
+  skippedRulesNote?: string;
   /** Those of them that never ran, sorted. With `rulesAsked` null: the checks of today that need the whole site and have no result, of which the run may not have known every one */
   skippedRules: string[];
 }

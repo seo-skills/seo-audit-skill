@@ -434,6 +434,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
 
   if (result.interrupted && result.interrupted.skippedRules.length > 0) {
     lines.push('## Did not run', '', 'The crawl was interrupted before these checks, which need the whole site.', '');
+    if (result.interrupted.skippedRulesNote) lines.push(result.interrupted.skippedRulesNote, '');
     for (const ruleId of result.interrupted.skippedRules) lines.push(`- ${codeSpan(ruleId)}`);
     lines.push('');
   }

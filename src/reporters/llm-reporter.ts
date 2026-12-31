@@ -618,7 +618,8 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
 
   const skipped = result.interrupted?.skippedRules ?? [];
   if (skipped.length > 0) {
-    lines.push(`${t1}<did-not-run>${idList(skipped, nl)}</did-not-run>${nl}`);
+    const note = result.interrupted!.skippedRulesNote;
+    lines.push(`${t1}<did-not-run${note ? ` note="${escapeXml(note)}"` : ''}>${idList(skipped, nl)}</did-not-run>${nl}`);
   }
 
   if (passed.length > 0) {

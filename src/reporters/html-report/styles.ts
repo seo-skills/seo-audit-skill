@@ -62,6 +62,7 @@ ${REPORT_FONT_FACES}
     }
 
     .header-brand {
+      min-height: 24px;
       display: flex;
       align-items: center;
       gap: 10px;
@@ -118,7 +119,7 @@ ${REPORT_FONT_FACES}
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 6px 12px;
+      padding: 3px 12px;
       background: var(--color-bg);
       border: 1px solid var(--color-border);
       border-radius: var(--radius-md);
@@ -132,6 +133,9 @@ ${REPORT_FONT_FACES}
     }
 
     .header-url a {
+      display: inline-block;
+      min-height: 24px;
+      line-height: 24px;
       color: inherit;
       text-decoration: none;
     }
@@ -185,94 +189,94 @@ ${REPORT_FONT_FACES}
     [data-theme="dark"] .theme-toggle .icon-sun { display: block; }
 
     /* ========================================
-       Sidebar Navigation
+       Contents, and other rows of links into the report
        ======================================== */
-    .sidebar {
-      position: fixed;
-      top: var(--header-height);
-      left: 0;
-      bottom: 0;
-      width: var(--sidebar-width);
-      background: var(--color-bg-elevated);
-      border-right: 1px solid var(--color-border);
-      overflow-y: auto;
-      padding: 16px 0;
-      z-index: 50;
-    }
-
-    .sidebar-section {
-      padding: 0 12px;
-      margin-bottom: 24px;
-    }
-
-    .sidebar-title {
-      font-size: 10px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--color-text-muted);
-      padding: 8px 12px;
-      margin-bottom: 4px;
-    }
-
-    .sidebar-nav {
-      list-style: none;
-    }
-
-    .sidebar-link {
+    .link-row {
       display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 10px 12px;
-      border-radius: var(--radius-md);
-      color: var(--color-text-secondary);
-      text-decoration: none;
+      flex-wrap: wrap;
+      gap: 0 16px;
+      list-style: none;
       font-size: 13px;
-      font-weight: 500;
-      transition: all 0.15s;
+    }
+
+    .link-row a {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 28px;
+      color: var(--color-text-secondary);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      text-decoration-color: var(--color-border-control);
+    }
+
+    .link-row a:hover { color: var(--color-text); }
+
+    .link-row-count {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--color-text-muted);
+    }
+
+    .contents { margin-bottom: 16px; }
+
+    .text-button {
+      min-height: 24px;
+      padding: 0;
+      border: 0;
+      background: none;
+      font: inherit;
+      color: var(--color-text);
+      text-decoration: underline;
+      text-underline-offset: 3px;
       cursor: pointer;
     }
 
-    .sidebar-link:hover {
-      background: var(--color-bg-hover);
-      color: var(--color-text);
+    a:focus-visible, button:focus-visible, summary:focus-visible, select:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
     }
 
-    .sidebar-link.active {
-      background: var(--color-accent);
-      color: white;
-    }
+    .block { margin-bottom: 24px; }
+    .block-title { font-size: 16px; line-height: 24px; font-weight: 600; }
+    .block-note { font-size: 13px; line-height: 20px; color: var(--color-text-secondary); max-width: 90ch; margin-bottom: 12px; }
+    h2.block-title, .closed-row, .issues-summary, .block, .score-overview { scroll-margin-top: calc(var(--header-height) + 16px); }
 
-    .sidebar-link-icon {
-      width: 18px;
-      height: 18px;
-      flex-shrink: 0;
-      opacity: 0.7;
-    }
+    /* ========================================
+       Where the points went
+       ======================================== */
+    .strip { display: flex; gap: 2px; height: 120px; }
+    .strip-col { container-type: inline-size; display: flex; flex-direction: column; flex-basis: 0; min-width: 0; overflow: hidden; }
+    .strip-lost { height: 18px; text-align: center; white-space: nowrap; font-family: var(--font-mono); font-size: 11px; line-height: 18px; }
+    .strip-bar { position: relative; height: 84px; background: var(--color-strip); }
+    .strip-hole { position: absolute; inset: 0 0 auto; border-bottom: 1px solid var(--color-text); background: var(--color-bg); }
+    .strip-hole.fail { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-fail) 55%, transparent) 0 1.5px, transparent 1.5px 5px), var(--color-bg); }
+    .strip-hole.warn { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-warn) 55%, transparent) 0 1.5px, transparent 1.5px 5px), var(--color-bg); }
+    .strip-hole.none { border-bottom-color: transparent; }
+    .strip-name { height: 18px; text-align: center; white-space: nowrap; font-family: var(--font-mono); font-size: 10px; line-height: 18px; color: var(--color-text-muted); }
+    /* A label that does not fit is left out: the links and the table under the strip have every name */
+    @container (max-width: 34px) { .strip-lost, .strip-name { visibility: hidden; } }
+    @container (max-width: 58px) { .strip-name.long { visibility: hidden; } }
 
-    .sidebar-link-count {
-      margin-left: auto;
-      font-size: 11px;
-      font-weight: 600;
-      padding: 2px 8px;
-      border-radius: var(--radius-full);
-      background: var(--color-bg);
+    /* ========================================
+       Closed rows, and boxes a wide table scrolls in
+       ======================================== */
+    .closed-row { border-top: 1px solid var(--color-border); }
+    .closed-row:last-of-type { border-bottom: 1px solid var(--color-border); }
+    .closed-row > summary, .as-table > summary, .more-fixes > summary {
+      cursor: pointer;
+      padding: 10px 4px;
+      font-size: 14px;
+      font-weight: 500;
     }
-
-    .sidebar-link-count.fail {
-      background: var(--color-fail-bg);
-      color: var(--color-fail);
-    }
-
-    .sidebar-link-count.warn {
-      background: var(--color-warn-bg);
-      color: var(--color-warn);
-    }
-
-    .sidebar-link-count.pass {
-      background: var(--color-pass-bg);
-      color: var(--color-pass);
-    }
+    .closed-row > summary:hover, .more-fixes > summary:hover { background: var(--color-bg-hover); }
+    .closed-row-body { padding: 4px 0 20px; }
+    .closed-row-body > p { margin-top: 8px; font-size: 13px; color: var(--color-text-secondary); }
+    .as-table > summary { width: fit-content; font-size: 13px; font-weight: 400; color: var(--color-text-secondary); }
+    .more-fixes > summary { padding: 10px 20px; border-top: 1px solid var(--color-border); }
+    .scroll-box { max-width: 100%; overflow-x: auto; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-elevated); }
+    .scroll-box td { overflow-wrap: anywhere; min-width: 90px; }
+    .scroll-box td.fb-num { min-width: 0; }
 
     /* Checks that need no action, folded out of the way */
     .quiet-rules {
@@ -280,9 +284,9 @@ ${REPORT_FONT_FACES}
       border-top: 1px solid var(--color-border);
     }
 
-    .quiet-rules summary {
+    .quiet-rules > summary {
       cursor: pointer;
-      padding: 7px 4px;
+      padding: 7px 20px;
       font-size: 13px;
       font-weight: 500;
       color: var(--color-text-muted);
@@ -356,25 +360,24 @@ ${REPORT_FONT_FACES}
 
     .pages-covered a:hover { color: var(--color-accent); }
 
-    /* URL Filter in sidebar */
+    /* The page the checks are listed for */
     .url-filter {
-      padding: 0 12px;
-      margin-bottom: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 12px;
+      margin-bottom: 8px;
     }
 
     .url-filter-label {
-      font-size: 10px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--color-text-muted);
-      padding: 8px 12px;
-      margin-bottom: 8px;
-      display: block;
+      font-size: 13px;
+      color: var(--color-text-secondary);
     }
 
     .url-filter-select {
-      width: 100%;
+      flex: 0 1 480px;
+      min-width: 0;
+      max-width: 100%;
       padding: 10px 12px;
       border: 1px solid var(--color-border);
       border-radius: var(--radius-md);
@@ -399,7 +402,6 @@ ${REPORT_FONT_FACES}
        Main Content Area
        ======================================== */
     .main {
-      margin-left: var(--sidebar-width);
       margin-top: var(--header-height);
       min-height: calc(100vh - var(--header-height));
       padding: 24px;
@@ -420,8 +422,8 @@ ${REPORT_FONT_FACES}
       background: var(--color-bg-elevated);
       border: 1px solid var(--color-border);
       border-radius: var(--radius-lg);
-      padding: 24px;
-      margin-bottom: 24px;
+      padding: 20px 24px;
+      margin-bottom: 20px;
       box-shadow: var(--shadow-sm);
     }
 
@@ -431,15 +433,6 @@ ${REPORT_FONT_FACES}
       justify-content: center;
       gap: 16px;
     }
-
-    .score-overview > .score-details > .category-progress-section {
-      grid-column: 1 / -1;
-    }
-
-
-
-
-
 
     .score-value {
       font-size: 36px;
@@ -465,21 +458,6 @@ ${REPORT_FONT_FACES}
       width: fit-content;
     }
 
-    .score-status.pass {
-      background: var(--color-pass-bg);
-      color: var(--color-pass);
-    }
-
-    .score-status.fail {
-      background: var(--color-fail-bg);
-      color: var(--color-fail);
-    }
-
-
-
-
-
-
     .score-cap,
     .score-coverage {
       font-size: 13px;
@@ -495,74 +473,10 @@ ${REPORT_FONT_FACES}
       padding-left: 18px;
     }
 
-    /* ========================================
-       Category Progress Bars
-       ======================================== */
-    .category-progress-section {
-      margin-top: 20px;
-      padding-top: 20px;
-      border-top: 1px solid var(--color-border);
-    }
-
     .category-progress-title {
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 600;
-      color: var(--color-text-muted);
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      margin-bottom: 12px;
-    }
-
-    .category-progress-list {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-      gap: 10px;
-    }
-
-    .category-progress-item {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 8px 12px;
-      background: var(--color-bg);
-      border-radius: var(--radius-md);
-      cursor: pointer;
-      transition: background 0.15s;
-      text-decoration: none;
-      color: inherit;
-    }
-
-    .category-progress-item:hover {
-      background: var(--color-bg-hover);
-    }
-
-    .category-progress-name {
-      font-size: 12px;
-      font-weight: 500;
-      min-width: 100px;
-      flex-shrink: 0;
-    }
-
-    .category-progress-bar {
-      flex: 1;
-      height: 6px;
-      background: var(--color-border);
-      border-radius: var(--radius-full);
-      overflow: hidden;
-    }
-
-    .category-progress-fill {
-      height: 100%;
-      border-radius: var(--radius-full);
-      transition: width 0.5s ease;
-    }
-
-    .category-progress-value {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      font-weight: 600;
-      min-width: 36px;
-      text-align: right;
+      margin: 12px 0 8px;
     }
 
     /* ========================================
@@ -600,7 +514,7 @@ ${REPORT_FONT_FACES}
     }
     .snapshot-panels {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
       gap: 16px;
       margin-bottom: 24px;
     }
@@ -710,7 +624,6 @@ ${REPORT_FONT_FACES}
       background: var(--color-bg-active);
       color: var(--color-text-secondary);
     }
-    .heading-level.h1 { background: var(--color-info-bg); color: var(--color-info); }
     .heading-text { color: var(--color-text); overflow-wrap: anywhere; }
 
     /* ========================================
@@ -755,7 +668,7 @@ ${REPORT_FONT_FACES}
     .filter-tab.active {
       background: var(--color-accent);
       border-color: var(--color-accent);
-      color: white;
+      color: var(--color-on-accent);
     }
 
     .filter-tab-count {
@@ -763,11 +676,7 @@ ${REPORT_FONT_FACES}
       font-weight: 600;
       padding: 2px 6px;
       border-radius: var(--radius-full);
-      background: rgba(0, 0, 0, 0.1);
-    }
-
-    .filter-tab.active .filter-tab-count {
-      background: rgba(255, 255, 255, 0.2);
+      font-family: var(--font-mono);
     }
 
     /* ========================================
@@ -852,35 +761,13 @@ ${REPORT_FONT_FACES}
       gap: 12px;
     }
 
-    .issue-row-icon {
-      width: 20px;
-      height: 20px;
-      border-radius: var(--radius-sm);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      font-size: 12px;
-    }
-
-    .issue-row-icon.fail {
-      background: var(--color-fail-bg);
-      color: var(--color-fail);
-    }
-
-    .issue-row-icon.warn {
-      background: var(--color-warn-bg);
-      color: var(--color-warn);
-    }
-
-    .issue-row-icon.pass {
-      background: var(--color-pass-bg);
-      color: var(--color-pass);
-    }
-
     .issue-row-text {
       font-weight: 500;
+      overflow-wrap: anywhere;
     }
+
+    .issue-row-text a { color: inherit; text-decoration: none; }
+    .issues-table tr:hover .issue-row-text a { text-decoration: underline; text-underline-offset: 3px; }
 
     .issue-row-category {
       font-size: 11px;
@@ -891,48 +778,35 @@ ${REPORT_FONT_FACES}
     .issue-row-url {
       font-family: var(--font-mono);
       font-size: 11px;
-      color: var(--color-accent);
-      max-width: 200px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .issue-row-severity {
-      font-family: var(--font-mono);
-      font-size: 12px;
-      font-weight: 600;
-      padding: 4px 10px;
-      border-radius: var(--radius-full);
-    }
-
-    .issue-row-severity.fail {
-      background: var(--color-fail-bg);
-      color: var(--color-fail);
-    }
-
-    .issue-row-severity.warn {
-      background: var(--color-warn-bg);
-      color: var(--color-warn);
+      color: var(--color-text-secondary);
+      overflow-wrap: anywhere;
     }
 
     /* ========================================
        Category Sections
        ======================================== */
     .category-section {
-      margin-bottom: 32px;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-lg);
+      background: var(--color-bg-elevated);
+      margin-bottom: 8px;
       scroll-margin-top: calc(var(--header-height) + 80px);
     }
+    .category-section:last-of-type { margin-bottom: 32px; }
 
     .category-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 4px 16px;
       padding: 10px 20px;
-      background: var(--color-bg-elevated);
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+      cursor: pointer;
+      list-style: none;
     }
+    .category-header::-webkit-details-marker { display: none; }
+    .category-header:hover { background: var(--color-bg-hover); }
+    .category-name::before { content: '▶'; display: inline-block; width: 18px; font-size: 9px; vertical-align: 2px; color: var(--color-text-muted); }
+    .category-section[open] .category-name::before { content: '▼'; }
 
     .category-title {
       display: flex;
@@ -941,7 +815,7 @@ ${REPORT_FONT_FACES}
     }
 
     .category-name {
-      font-size: 16px;
+      font-size: 14px;
       font-weight: 600;
     }
 
@@ -949,11 +823,10 @@ ${REPORT_FONT_FACES}
       font-family: var(--font-mono);
       font-size: 14px;
       font-weight: 600;
-      padding: 4px 12px;
-      border-radius: var(--radius-full);
     }
 
     .category-stats {
+      color: var(--color-text-secondary);
       display: flex;
       gap: 16px;
       font-size: 12px;
@@ -967,15 +840,11 @@ ${REPORT_FONT_FACES}
 
     .category-stat.fail { color: var(--color-fail); }
     .category-stat.warn { color: var(--color-warn); }
-    .category-stat.pass { color: var(--color-pass); }
     /* Muted: a check that took no reading is information, not a problem. */
     .category-stat.not-measured { color: var(--color-text-muted, #6b7280); }
 
     .category-rules {
-      background: var(--color-bg-elevated);
-      border: 1px solid var(--color-border);
-      border-top: none;
-      border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+      border-top: 1px solid var(--color-border);
     }
 
     /* ========================================
@@ -1027,11 +896,7 @@ ${REPORT_FONT_FACES}
       color: var(--color-warn);
     }
 
-    .rule-status-icon.pass {
-      background: var(--color-pass-bg);
-      color: var(--color-pass);
-    }
-
+    .rule-status-icon.pass,
     .rule-status-icon.notmeasured {
       background: var(--color-neutral-bg);
       color: var(--color-neutral);
@@ -1132,7 +997,7 @@ ${REPORT_FONT_FACES}
        of every card in a report where cards are 83% of the page. */
     .rule-fix[open] > .rule-fix-text {
       padding: 10px 14px;
-      border-left: 3px solid var(--color-info);
+      border-left: 3px solid var(--color-border-strong);
       background: var(--color-bg);
       border-radius: 0 var(--radius-md) var(--radius-md) 0;
     }
@@ -1145,7 +1010,8 @@ ${REPORT_FONT_FACES}
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.05em;
-      color: var(--color-info);
+      color: var(--color-text-secondary);
+      min-height: 24px;
     }
 
     .rule-fix[open] > .rule-fix-header {
@@ -1220,7 +1086,10 @@ ${REPORT_FONT_FACES}
       font-size: 11px;
       color: var(--color-accent);
       text-decoration: none;
-      padding: 2px 4px;
+      padding: 3px 4px;
+      min-height: 24px;
+      flex: none;
+      overflow-wrap: anywhere;
       border-radius: var(--radius-sm);
       transition: background 0.15s;
     }
@@ -1242,7 +1111,9 @@ ${REPORT_FONT_FACES}
       font-size: 11px;
       color: var(--color-accent);
       background: var(--color-accent-light);
-      padding: 2px 8px;
+      padding: 3px 8px;
+      min-height: 24px;
+      overflow-wrap: anywhere;
       border-radius: var(--radius-sm);
       text-decoration: none;
     }
@@ -1309,59 +1180,6 @@ ${REPORT_FONT_FACES}
     /* ========================================
        Responsive
        ======================================== */
-    @media (max-width: 1024px) {
-      /* The sidebar used to be display:none here, which left a report that can
-         run to 17,000 pixels with no way to reach a category except scrolling.
-         It becomes a scrollable strip above the content instead: same links,
-         same DOM, no JavaScript. */
-      .sidebar {
-        position: static;
-        width: auto;
-        height: auto;
-        border-right: none;
-        border-bottom: 1px solid var(--color-border);
-        overflow: visible;
-        padding: 12px 0 0;
-        /* The header stays fixed, so a static sidebar starts at y=0 and its
-           first rows render behind it. */
-        margin-top: var(--header-height);
-      }
-      .sidebar-section {
-        margin-bottom: 12px;
-        padding: 0;
-      }
-      .sidebar-nav {
-        display: flex;
-        gap: 6px;
-        overflow-x: auto;
-        padding: 0 16px 12px;
-        scrollbar-width: thin;
-      }
-      .sidebar-link {
-        white-space: nowrap;
-        padding: 8px 12px;
-        border: 1px solid var(--color-border);
-      }
-      /* The category glyph earns no room on a phone; the name and its counter
-         are what make the link scannable. */
-      .sidebar-link-icon {
-        display: none;
-      }
-      .sidebar-title {
-        padding: 0 16px 6px;
-      }
-      /* Filter and page list are full-width controls here, not a rail. */
-      .url-filter {
-        padding: 0 16px;
-      }
-      .main {
-        /* The sidebar now carries the header offset in normal flow; keeping it
-           here too would leave a header-sized gap between the two. */
-        margin-left: 0;
-        margin-top: 0;
-      }
-    }
-
     @media (max-width: 768px) {
       .header {
         padding: 0 16px;
@@ -1383,9 +1201,19 @@ ${REPORT_FONT_FACES}
       .main {
         padding: 16px;
       }
-      .issue-row-url {
-        display: none;
-      }
+      .issues-summary-header { padding: 10px 16px; }
+      /* A fix on two lines: what to do, then where, how bad and what it returns */
+      .fix-table, .fix-table tbody { display: block; }
+      .fix-table thead { display: none; }
+      .fix-table tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 16px; border-bottom: 1px solid var(--color-border-subtle); }
+      .fix-table td { padding: 0; border: 0; min-width: 0; }
+      .fix-table td:first-child { flex: 1 0 100%; padding-left: 0; }
+      .fix-table td.fb-num { margin-left: auto; }
+      .fix-table td.fb-num::after { content: ' pts'; color: var(--color-text-muted); }
+      .more-fixes > summary { padding: 10px 16px; }
+      .category-header, .rule-card { padding-left: 16px; padding-right: 16px; }
+      /* Five of them take three lines here, too many to keep on screen */
+      .filter-bar { position: static; }
       /* Category title and its four counters do not fit side by side on a
          phone, and the row was pushing the whole page into a sideways scroll. */
       .category-header {
@@ -1400,21 +1228,6 @@ ${REPORT_FONT_FACES}
     /* ========================================
        Animations
        ======================================== */
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(8px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    .category-section {
-      animation: fadeIn 0.3s ease forwards;
-    }
-
-    .category-section:nth-child(1) { animation-delay: 0.05s; }
-    .category-section:nth-child(2) { animation-delay: 0.1s; }
-    .category-section:nth-child(3) { animation-delay: 0.15s; }
-    .category-section:nth-child(4) { animation-delay: 0.2s; }
-    .category-section:nth-child(5) { animation-delay: 0.25s; }
-
     /* Highlight animation for scroll-to */
     @keyframes highlight {
       0% { background: var(--color-accent-light); }
@@ -1452,14 +1265,19 @@ ${REPORT_FONT_FACES}
     .score-status, .score-status.pass, .score-status.fail { background: none; padding: 0; border-radius: 0; color: var(--color-text-secondary); }
     .score-status.warn { background: none; padding: 0; border-radius: 0; color: var(--color-warn); }
     .score-coverage a { color: inherit; }
-    .score-facts { display: grid; grid-template-columns: auto auto; gap: 6px 24px; margin-top: 16px; font-size: 13px; }
+    /* Each number under its name, in one row; a phone has a row for each */
+    .score-facts { display: grid; grid-template-rows: auto auto; grid-auto-flow: column; justify-content: start; gap: 2px 28px; font-size: 13px; }
     .score-facts dt { color: var(--color-text-secondary); }
-    .score-facts dd { margin: 0; text-align: right; font-family: var(--font-mono); }
+    .score-facts dd { margin: 0; font-family: var(--font-mono); font-size: 16px; }
+    @media (max-width: 1024px) {
+      .score-facts { grid-template: none; grid-auto-flow: row; grid-template-columns: auto auto; justify-content: stretch; gap: 6px 24px; }
+      .score-facts dd { text-align: right; font-size: 13px; }
+    }
 
     /* ========================================
        Print Styles
        ======================================== */
-    /* The report animates the score ring and every hover; honour a reader who
+    /* The report animates every hover; honour a reader who
        has asked their system for less motion. There was no such rule at all. */
     @media (prefers-reduced-motion: reduce) {
       *,
@@ -1475,7 +1293,7 @@ ${REPORT_FONT_FACES}
     @media print {
       /* The page margins are the paper's; the boxes take the width between them */
       @page { margin: 14mm 12mm; }
-      .sidebar, .filter-bar, .theme-toggle {
+      .contents, .filter-bar, .url-filter, .text-button, .theme-toggle {
         display: none !important;
       }
       body { min-height: 0; background: none; font-size: 12px; }
@@ -1511,9 +1329,10 @@ ${REPORT_FONT_FACES}
         min-height: 0;
       }
       .content { max-width: none; }
-      .issue-row-url { display: table-cell; }
+      .scroll-box { overflow: visible; }
+      .scroll-box td { min-width: 0; }
       /* A finding, a row and a heading with what it is of stay on one page */
-      .rule-card, .score-overview, .category-progress-item, .issues-table tr, .issues-summary-header {
+      .rule-card, .score-overview, .strip, .issues-table tr, .issues-summary-header {
         break-inside: avoid;
       }
       .category-header, .category-progress-title, .issues-summary-header, h2, h3 {
@@ -1526,7 +1345,7 @@ ${REPORT_FONT_FACES}
       .pages-toggle[open] summary::before { content: none; }
       /* Ten addresses in a column took more paper than the finding */
       .pages-toggle .pages-list { display: flex; flex-flow: row wrap; gap: 2px 14px; max-height: none; padding: 0; background: none; }
-      .pages-toggle .pages-list a, .pages-toggle .pages-more { padding: 0; overflow-wrap: anywhere; }
+      .pages-toggle .pages-list a, .pages-toggle .pages-more { padding: 0; min-height: 0; overflow-wrap: anywhere; }
     }
   `;
 }

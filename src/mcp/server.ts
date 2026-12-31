@@ -56,6 +56,7 @@ import { REPORT_SECTIONS, type ReportSectionId } from '../storage/audits-db/site
 import { getRuleHistory, listAuditFolders, listDuplicateGroups } from '../dashboard/site-views.js';
 import { listAuditFiles } from '../dashboard/files.js';
 import { FILE_CHECKS, FILE_KINDS, FILE_SCOPES, type FileQuery } from '../storage/audits-db/files-model.js';
+import { previousOfAnyKind } from '../storage/audits-db/audit-kinds.js';
 import { PageQueryError } from '../storage/audits-db/page-explorer-model.js';
 import { proxyFor, proxyLabel, proxySettings } from '../net/proxy.js';
 import { allowHostKey, hostPortKey, policyForTarget, resolvesPublic, runWithNetPolicy } from '../net/policy.js';
@@ -816,7 +817,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         UNTRUSTED,
       inputSchema: input({
         a: z.string(),
-        b: z.string().optional().describe('Left out: the last completed audit before a of the same kind, a crawl for a crawl and one page for one page'),
+        b: z.string().optional().describe('Left out: the last completed audit before a of the same kind (a crawl for a crawl, one page for one page) that did not read far less of the site; notices name those passed over'),
         url: z.string().optional().describe('Everything that differs on this page'),
         ruleId: z.string().optional().describe('Only this rule, and the pages that have its issue in either audit'),
         issue: z.enum(ISSUE_CHANGES.map(({ change }) => change)).optional().describe('With ruleId: only pages where its issue went this way'),
@@ -841,8 +842,10 @@ export function createMcpServer(options: McpServerOptions): McpServer {
                 hint: 'Give the full URL as crawled. Without url, pages lists the pages that changed.',
               });
         }
-        return b === undefined && db.getAudit(a)
-          ? failure({ code: 'nothing-to-compare', message: `Nothing to compare yet: no completed audit of the same kind came before ${a}.`, hint: 'Name another one as b; list_audits has the ids.' })
+        const asked = b === undefined ? db.getAudit(a) : null;
+        const other = asked && previousOfAnyKind(db.getDb(), asked.id);
+        return asked
+          ? failure({ code: 'nothing-to-compare', message: `Nothing to compare yet: no completed audit of the same kind came before ${a}.`, hint: other === null ? 'Audit the site again the same way.' : `compare_audits with a ${a} and b ${db.getAuditById(other)!.auditId} compares it with the last audit of another kind; list_audits has the others.` })
           : failure({ code: 'audit-not-found', message: b === undefined ? `No stored audit with id ${a}.` : `Could not compare ${a} with ${b}: one of them is not stored.` });
       })
   );

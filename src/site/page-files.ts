@@ -45,7 +45,7 @@ export function pageFiles(context: Pick<AuditContext, 'images' | 'files' | 'asse
   const add = (file: PageFile | null) => {
     if (file && !found.has(file.url)) found.set(file.url, file);
   };
-  for (const { src, loaded } of context.images) {
+  for (const { src, loaded } of context.images ?? []) {
     for (const address of [src, ...(loaded ?? [])]) {
       const url = fileTarget(address);
       add(url === null ? null : { url, kind: 'image' });

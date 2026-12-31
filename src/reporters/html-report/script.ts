@@ -1,6 +1,6 @@
 /**
  * The script the HTML report runs in the reader's browser: theme, filters,
- * scroll position.
+ * links into closed parts, print.
  */
 
 /**
@@ -76,7 +76,9 @@ export function generateScript(pages: string[]): string {
         // Hide empty categories
         categorySections.forEach(section => {
           const visibleRules = section.querySelectorAll('.rule-card:not(.hidden)');
-          section.style.display = visibleRules.length === 0 ? 'none' : 'block';
+          section.style.display = visibleRules.length === 0 ? 'none' : '';
+          // What the reader asked to list is listed; back on everything, the rows stay as they are
+          if (currentStatusFilter !== 'all' || currentPageIndex >= 0) section.open = visibleRules.length > 0;
         });
 
         // The fold must never hide what the reader explicitly asked to see:
@@ -149,70 +151,56 @@ export function generateScript(pages: string[]): string {
         });
       }
 
-      // Click-to-scroll from issues table
+      // A link leads to something closed: open it and what holds it, then go there
+      function reveal(id) {
+        const target = id && document.getElementById(id);
+        if (!target) return false;
+        target.classList.remove('hidden');
+        for (let part = target; part; part = part.parentElement) {
+          if (part.style.display === 'none') part.style.display = '';
+          if (part.tagName === 'DETAILS') part.open = true;
+        }
+        target.scrollIntoView({ block: target.classList.contains('rule-card') ? 'center' : 'start' });
+        if (target.classList.contains('rule-card')) {
+          target.classList.add('highlight');
+          setTimeout(() => target.classList.remove('highlight'), 1500);
+        }
+        return true;
+      }
+      const idOf = hash => { try { return decodeURIComponent(hash.slice(1)); } catch { return hash.slice(1); } };
+      document.addEventListener('click', event => {
+        const link = event.target.closest('a[href^="#"]');
+        if (!link || !reveal(idOf(link.getAttribute('href')))) return;
+        event.preventDefault();
+        history.replaceState(null, '', link.getAttribute('href'));
+      });
+      window.addEventListener('hashchange', () => reveal(idOf(location.hash)));
+      if (location.hash) reveal(idOf(location.hash));
+
+      // The whole row leads where its link does
       issueRows.forEach(row => {
-        row.addEventListener('click', () => {
-          const ruleId = row.dataset.ruleId;
-          const url = row.dataset.url;
-
-          // Find matching card (match both ruleId and url if multi-page)
-          let targetCard = null;
-          ruleCards.forEach(card => {
-            if (card.dataset.ruleId === ruleId) {
-              if (!url || card.dataset.url === url) {
-                targetCard = card;
-              }
-            }
-          });
-
-          if (targetCard) {
-            // Make sure it's visible
-            targetCard.classList.remove('hidden');
-            targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            targetCard.classList.add('highlight');
-            setTimeout(() => targetCard.classList.remove('highlight'), 1500);
-          }
+        row.addEventListener('click', event => {
+          if (row.dataset.ruleId && !event.target.closest('a')) reveal('rule-' + row.dataset.ruleId);
         });
       });
 
-      // Sidebar navigation
-      const sidebarLinks = document.querySelectorAll('.sidebar-link[data-category]');
-      sidebarLinks.forEach(link => {
-        link.addEventListener('click', (e) => {
-          e.preventDefault();
-          const categoryId = link.dataset.category;
-          const targetSection = document.getElementById('category-' + categoryId);
-          if (targetSection) {
-            targetSection.scrollIntoView({ behavior: 'smooth' });
-            sidebarLinks.forEach(l => l.classList.remove('active'));
-            link.classList.add('active');
-          }
+      const openAll = document.getElementById('open-all');
+      if (openAll) {
+        openAll.addEventListener('click', () => {
+          const open = [...categorySections].some(section => !section.open);
+          categorySections.forEach(section => { section.open = open; });
+          openAll.textContent = open ? 'Close every category' : 'Open every category';
         });
-      });
+      }
 
-      // Update active sidebar link on scroll
-      const observer = new IntersectionObserver((entries) => {
-        entries.forEach(entry => {
-          if (entry.isIntersecting) {
-            const categoryId = entry.target.id.replace('category-', '');
-            sidebarLinks.forEach(l => {
-              l.classList.toggle('active', l.dataset.category === categoryId);
-            });
-          }
-        });
-      }, { threshold: 0.3, rootMargin: '-100px 0px -50% 0px' });
-
-      categorySections.forEach(section => observer.observe(section));
-
-      // On paper nothing can be opened, and a dark page is all ink: the fix and
-      // the pages of every finding are opened, in light colours. What needs no
-      // action stays folded unless the reader opened it. After, all is as it was.
+      // On paper nothing can be opened, and a dark page is all ink: everything
+      // closed is opened, in light colours. After, all is as it was.
       let restore = null;
       window.addEventListener('beforeprint', () => {
         if (restore) return;
         const root = document.documentElement;
         const theme = root.getAttribute('data-theme');
-        const opened = [...document.querySelectorAll('details.rule-fix:not([open]), details.pages-toggle:not([open]), details.pages-covered:not([open])')];
+        const opened = [...document.querySelectorAll('details:not([open])')];
         root.setAttribute('data-theme', 'light');
         opened.forEach(fold => { fold.open = true; });
         restore = () => {

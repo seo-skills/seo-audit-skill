@@ -3,7 +3,8 @@
  * what a real one has: numbers of six digits, addresses too long for a line,
  * parts nobody measured, and a crawl before it that knew less.
  */
-import type { ReportBar, ReportChart, ReportFigure, ReportSection, ReportTarget, ReportTone, SiteReports } from '../src/storage/audits-db/site-reports-model.js';
+import type { ReportBar, ReportChart, ReportFigure, ReportSection, ReportTarget, ReportTone } from '../src/storage/audits-db/site-reports-model.js';
+import type { SiteReportsDto } from '../electron/shared/ipc-types.js';
 
 const pages = (...filters: string[]): ReportTarget => ({ view: 'pages', filters });
 const links = (query: Record<string, string>): ReportTarget => ({ view: 'links', query });
@@ -31,11 +32,13 @@ const statusBars = ([ok, moved, missing, broken]: (typeof DEPTHS)[number], befor
 const sum = (numbers: readonly number[]) => numbers.reduce((all, one) => all + one, 0);
 const STATUS = [0, 1, 2, 3].map((i) => sum(DEPTHS.map((row) => row[i]!))) as (typeof DEPTHS)[number];
 
-export const SHOP_REPORTS: SiteReports = {
+export const SHOP_REPORTS: SiteReportsDto = {
   auditId: '2026-12-31-shop01',
   domain: 'shop.test',
   startedAt: '2026-12-31T09:12:00.000Z',
-  previous: { auditId: '2026-12-24-shop00', startedAt: '2026-12-24T09:05:00.000Z' },
+  previous: { auditId: '2026-12-24-shop00', domain: 'shop.test', startedAt: '2026-12-24T09:05:00.000Z' },
+  notCompared: null,
+  notice: null,
   sections: [
     section(
       'pages',

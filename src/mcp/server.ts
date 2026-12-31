@@ -43,6 +43,8 @@ import { collectFindings } from '../reporters/findings.js';
 import { renderLlmReport } from '../reporters/llm-reporter.js';
 import { getAuditsDatabase, getGlobalDir, resumeCommand } from '../storage/index.js';
 import { compareStored } from '../dashboard/comparison.js';
+import { getPageSchema } from '../dashboard/page-schema.js';
+import { issueRows } from '../structured-data/model.js';
 import { getAuditDetail, listAudits } from '../dashboard/queries.js';
 import { listAllLinks, listAuditLinks, listBrokenLinks } from '../dashboard/links.js';
 import { LINK_CHECKS, LINK_LISTS, LINK_PLACEMENTS, LINK_RELS, LINK_SCOPES, LINK_TYPES } from '../storage/audits-db/links-model.js';
@@ -821,14 +823,16 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     {
       title: 'Compare two stored audits',
       description: 'Score and per-rule changes between two stored audits (a is the newer one). Says when the two were measured differently.',
-      inputSchema: input({ a: z.string(), b: z.string() }),
+      inputSchema: input({ a: z.string(), b: z.string().optional().describe('Left out: the last completed audit before a of the same kind, a crawl for a crawl and one page for one page') }),
     },
     async ({ a, b }) =>
       guarded(() => {
-        const comparison = compareStored(getAuditsDatabase(), a, b);
-        return comparison
-          ? ok(comparison)
-          : failure({ code: 'audit-not-found', message: `Could not compare ${a} with ${b}: one of them is not stored.` });
+        const db = getAuditsDatabase();
+        const comparison = compareStored(db, a, b);
+        if (comparison) return ok(comparison);
+        return b === undefined && db.getAudit(a)
+          ? failure({ code: 'nothing-to-compare', message: `Nothing to compare yet: no completed audit of the same kind came before ${a}.`, hint: 'Name another one as b; list_audits has the ids.' })
+          : failure({ code: 'audit-not-found', message: b === undefined ? `No stored audit with id ${a}.` : `Could not compare ${a} with ${b}: one of them is not stored.` });
       })
   );
 
@@ -975,11 +979,11 @@ export function createMcpServer(options: McpServerOptions): McpServer {
       title: 'A stored audit in numbers',
       description:
         'The crawl in numbers and distributions, one section per subject, beside the completed crawl before it: status codes, indexability, links, redirects, titles and descriptions, duplicates, social tags, languages, speed, AI crawlers. ' +
-        'Null is not known, not zero. A target names the filters that list what was counted. Ask for the sections you need: all of them are long. ' +
+        'Null is not known, not zero. A target names the filters that list what was counted. Name the sections you need: without sections the answer has all of them, which is often over 100,000 characters. ' +
         UNTRUSTED,
       inputSchema: input({
         id: z.string(),
-        sections: z.array(z.enum(Object.keys(REPORT_SECTIONS) as [ReportSectionId, ...ReportSectionId[]])).optional().describe('Default: all'),
+        sections: z.array(z.enum(Object.keys(REPORT_SECTIONS) as [ReportSectionId, ...ReportSectionId[]])).optional().describe('Recommended: one or two at a time. Default: all'),
         against: z.string().optional().describe('Compare with this audit id; none for no comparison'),
         top: z.number().int().min(1).max(50).optional().describe('Rows of a ranking (default 5)'),
       }),
@@ -988,6 +992,41 @@ export function createMcpServer(options: McpServerOptions): McpServer {
       readStored(id, () =>
         getSiteReports(getAuditsDatabase(), id, { ...(sections && { sections }), ...(against && { against: against === 'none' ? null : against }), top: top ?? 5 })
       )
+  );
+
+  server.registerTool(
+    'get_structured_data',
+    {
+      title: 'Structured data of a page',
+      description:
+        "What a page's JSON-LD, microdata and RDFa hold, and every issue with it by schema.org and by Google's rich result documentation, from the HTML a stored audit kept. " +
+        'level note is no mistake and is not counted. stored false means the HTML is not there. ' +
+        UNTRUSTED,
+      inputSchema: input({
+        id: z.string(),
+        url: z.string(),
+        rendered: z.boolean().optional().describe('Read the page as the browser rendered it'),
+        limit: z.number().int().min(1).max(500).optional().describe('Most issues (default 100)'),
+        offset: z.number().int().min(0).optional(),
+      }),
+    },
+    async ({ id, url, rendered, limit, offset }) => {
+      const page = await getPageSchema(getAuditsDatabase(), id, url, rendered ? 'rendered' : 'source').catch((error: unknown) => error);
+      return readStored(id, () => {
+        if (page instanceof Error) throw page;
+        const read = page as Awaited<ReturnType<typeof getPageSchema>>;
+        if (!read) return null;
+        const { entries, ...rest } = read;
+        const rows = issueRows(entries);
+        const from = offset ?? 0;
+        return {
+          ...rest,
+          items: entries.slice(0, 100).map((entry) => (entry.kind === 'item' ? { format: entry.item.format, types: entry.item.types.map(({ written }) => written), fields: entry.item.fields.map(({ written }) => written) } : { format: 'json-ld', error: entry.error })),
+          issueTotal: rows.length,
+          issues: rows.slice(from, from + (limit ?? 100)),
+        };
+      });
+    }
   );
 
   server.registerTool(

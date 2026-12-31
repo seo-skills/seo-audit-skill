@@ -81,7 +81,7 @@ const BROWSER_ACCEPT = 'text/html,application/xhtml+xml,application/xml;q=0.9,im
 const KEPT_HEADERS = ['x-robots-tag', 'link', 'content-type', 'content-length', 'content-encoding', 'content-range', 'location', 'cf-mitigated', 'x-amzn-waf-action'];
 
 /** The statuses `fetch` follows */
-const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+export const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 
 /** Server errors that are often gone on a second try */
 export const PASSING_ERRORS: ReadonlySet<number> = new Set([500, 502, 504]);

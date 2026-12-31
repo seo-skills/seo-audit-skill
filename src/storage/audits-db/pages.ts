@@ -37,6 +37,8 @@ export interface StoredPageRow {
   canonical: string | null;
   lang: string | null;
   pageKind: string | null;
+  /** Types of its structured data (`Product, Offer`); empty when it has none, null when it was not stored */
+  schemaTypes?: string | null;
   wordCount: number | null;
   responseMs: number | null;
   sizeBytes: number | null;
@@ -87,6 +89,7 @@ const COLUMNS: Record<keyof StoredPageRow, string> = {
   canonical: 'canonical',
   lang: 'lang',
   pageKind: 'page_kind',
+  schemaTypes: 'schema_types',
   wordCount: 'word_count',
   responseMs: 'response_ms',
   sizeBytes: 'size_bytes',

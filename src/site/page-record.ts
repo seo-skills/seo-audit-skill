@@ -73,6 +73,8 @@ export interface PageRecord {
   canonical: string | null;
   lang: string | null;
   pageKind: string | null;
+  /** Types of its structured data (`Product, Offer`); empty when it has none, null when that is not known */
+  schemaTypes?: string | null;
   /** Words of main content */
   wordCount: number | null;
   /** Time to the response, in ms */
@@ -204,6 +206,7 @@ export function pageRecord(
     canonical: info.canonical ? stripUserinfo(info.canonical) : null,
     lang: info.lang ?? null,
     pageKind: info.pageKind ?? null,
+    schemaTypes: info.schemaTypes ?? null,
     wordCount: info.wordCount ?? null,
     responseMs: read || state === 'not-html' ? Math.round(context!.responseTime) : null,
     sizeBytes: info.sizeBytes ?? null,

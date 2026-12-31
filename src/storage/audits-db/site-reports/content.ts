@@ -2,6 +2,9 @@
 import type { BarDraft, ChartDraft, ReportSource, SectionDraft } from './draft.js';
 import { INDEXABLE, rangeChart, within } from './parts.js';
 
+/** Whether a page has more than one is not known: neither "one" nor "several" */
+const UNCOUNTED = { bar: 'uncounted', parts: ['one', 'several'] };
+
 export function contentSection(source: ReportSource): SectionDraft {
   source.readKnown(['word_count', 'h1_count', 'title_px', 'title_length', 'description_px', 'description_length']);
   const missing = (field: string) => [...INDEXABLE, `${field}:empty`];
@@ -28,6 +31,7 @@ export function contentSection(source: ReportSource): SectionDraft {
         title: 'H1 headings',
         kind: 'parts',
         of: INDEXABLE,
+        lump: UNCOUNTED,
         bars: within(INDEXABLE, [
           ...(headings
             ? [
@@ -53,7 +57,7 @@ function tags(source: ReportSource, id: string, title: string, field: string, se
   if (!source.hasPages) return false;
   const none: BarDraft = { id: 'none', label: 'None, or an empty one', tone: 'fail', filters: [...INDEXABLE, `${field}:empty`] };
   const has = [...INDEXABLE, `${field}:set`];
-  if (!source.rules.get(several)?.checked) return { id, title, kind: 'parts', of: INDEXABLE, bars: [{ id: 'uncounted', label: 'At least one', filters: has }, none] };
+  if (!source.rules.get(several)?.checked) return { id, title, kind: 'parts', of: INDEXABLE, lump: UNCOUNTED, bars: [{ id: 'uncounted', label: 'At least one', filters: has }, none] };
   const more = [...has, `issue=${several}`];
   const [all, repeated] = source.count(has, more) as [number, number];
   return {
@@ -61,6 +65,7 @@ function tags(source: ReportSource, id: string, title: string, field: string, se
     title,
     kind: 'parts',
     of: INDEXABLE,
+    lump: UNCOUNTED,
     bars: [
       // No filter names the pages a check passed on, so these can be listed only when they are all of them
       repeated === 0 ? { id: 'one', label: 'One', filters: has } : { id: 'one', label: 'One', value: all - repeated },

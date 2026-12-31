@@ -22,6 +22,7 @@ export const SITE_FINDINGS = {
   // robots.txt
   'technical-robots-txt-exists': {},
   'technical-robots-txt-valid': { names: ['issues'] },
+  'technical-robots-txt-redirects': {},
   'crawl-crawl-delay': {},
   'crawl-blocked-resources': {},
   'crawl-sitemap-in-robotstxt': {},

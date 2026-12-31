@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-SEOmator is a comprehensive SEO audit tool (`@seomator/seo-audit`) with 418 rules across 20 categories. It ships as both a **CLI tool** (published to npm) and an **Electron desktop app** (local only). It fetches web pages, parses HTML with Cheerio, optionally measures Core Web Vitals via Playwright, and scores pages against SEO best practices.
+SEOmator is a comprehensive SEO audit tool (`@seomator/seo-audit`) with 425 rules across 20 categories. It ships as both a **CLI tool** (published to npm) and an **Electron desktop app** (local only). It fetches web pages, parses HTML with Cheerio, optionally measures Core Web Vitals via Playwright, and scores pages against SEO best practices.
 
 ## Critical Rules (read before making changes)
 
@@ -273,7 +273,7 @@ named after it, `<file>.<behaviour>.test.ts`.
 - `src/pages/` - What is known about one page: its document, label, limits, metrics, indexability, error and redirect pages
 - `src/shared/` - Small helpers used everywhere: errors, CSV, readable URLs
 - `src/testing/` - Test helpers: `test-context.ts` (an `AuditContext` for a rule test), `test-results.ts`, `test-bundle.ts`
-- `src/rules/` - 418 audit rules in 20 category subdirectories
+- `src/rules/` - 425 audit rules in 20 category subdirectories
 - `src/categories/` - Category definitions with weights
 - `src/commands/` - CLI command handlers (audit, crawl, init, config, db, etc.)
 - `src/crawler/` - HTTP fetcher, queue-based crawler, URL normalization

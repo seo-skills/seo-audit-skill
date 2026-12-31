@@ -58,7 +58,7 @@ A crawl run by `audit`, `seomator serve`, the desktop app or `seomator mcp` is s
 
 1. When the run starts, insert the `audits` row with `status = 'running'` and the process that writes it.
 2. As pages are scored, write each page's row, its findings and the counts of the rules that ran on it, in one transaction per ten pages or per second, whichever comes first. A page scored during the crawl is written again when the site-wide rules have run on it.
-3. At the end, in one transaction: the last pages, the categories, robots.txt and the sitemap, and the `audits` row's status, score and counts, then an `audit_comparisons` row when the same `domain` has an earlier completed audit.
+3. At the end, in one transaction: the last pages, the categories, robots.txt and the sitemap, and the `audits` row's status, score and counts, then an `audit_comparisons` row when the same `domain` has an earlier completed audit of the same kind (a crawl for a crawl, one page for one page).
 
 A single-page audit and `analyze` go through `saveAuditToDatabase()` in `src/storage/save-audit.ts`, which writes all of it in one transaction. So does a crawl whose page-by-page writes failed: nothing is lost as long as the run ends. With saving off, nothing is written at any point.
 
@@ -164,6 +164,7 @@ One row per URL a run requested, in crawl order. `id` is the page's identity wit
 | `status_code`, `first_status` | INTEGER | Status of the last response, and of the first: a 301 where the last is the 200 it led to. NULL when there was none. |
 | `redirects`, `redirect_target`, `final_url` | INTEGER, TEXT, TEXT | Redirects followed; where the first one pointed (NULL without any); and where they ended, which is the URL itself without any. |
 | `error` | TEXT | Why there is no page, when there is none. |
+| `schema_types` | TEXT | The schema.org types in the page's structured data, nested ones too: `Product, Offer`. Empty: the page has none. NULL: stored before the column, or not read. |
 | `content_type`, `lang`, `page_kind` | TEXT | From the response header, the `<html lang>`, and the page's schema and markup. |
 | `depth` | INTEGER | Clicks from the start page along followed links; a redirect is no click. NULL when none lead there. |
 | `indexability`, `indexability_reason` | TEXT | `indexable`, `noindex`, `blocked` (robots.txt), `canonicalised`, `redirect`, `error` or `not-a-page`, and why in words. |
@@ -382,7 +383,7 @@ Rule failures and warnings grouped per rule, with a priority. Only `db migrate` 
 
 ### Table `audit_comparisons`
 
-One row per saved audit that had an earlier completed audit of the same `domain`. "Earlier" means an earlier `started_at`, with `id` breaking ties.
+One row per saved audit that had an earlier completed audit of the same `domain` and the same kind: a crawl is held against a crawl, and one page against one page. "Earlier" means an earlier `started_at`, with `id` breaking ties. Rows stored by 8.x name the last audit of either kind and stay as they are.
 
 | Column | Type | Constraint, default | Contents |
 |---|---|---|---|
@@ -396,7 +397,7 @@ One row per saved audit that had an earlier completed audit of the same `domain`
 | `fixed_issues_count` | INTEGER | DEFAULT 0 | The same count in the other direction. |
 | `compared_at` | TEXT | DEFAULT `datetime('now')` | When the row was inserted. |
 
-The domain list in the dashboard and the desktop app (`listDomains()` in `src/dashboard/queries.ts`) reads `score_delta`, `new_issues_count` and `fixed_issues_count` from the row whose `current_audit_id` is each domain's latest audit. `seomator compare` and the dashboard's compare view do not read this table: they recompute with `buildComparison()` and `diffRules()`.
+The domain list in the dashboard and the desktop app (`listDomains()` in `src/dashboard/queries.ts`) reads `new_issues_count` and `fixed_issues_count` from the row whose `current_audit_id` is each domain's latest audit, and works them out when that row names an audit of the other kind. The score difference comes from the two audits. `seomator compare` and the dashboard's compare view do not read this table: they recompute with `buildComparison()` and `diffRules()`.
 
 ### Indexes
 
@@ -445,6 +446,7 @@ There is no version table. Opening the database runs `CREATE TABLE IF NOT EXISTS
 | `audits.files_state`, `audits.files_left_out` | TEXT, INTEGER |
 | `audit_pages.redirect_target`, `audit_pages.in_sitemap` | TEXT, INTEGER |
 | `audit_pages.render_state`, the six vitals, `audit_pages.dom_nodes` | TEXT, REAL, INTEGER |
+| `audit_pages.schema_types` | TEXT |
 
 8.0 also creates two tables, each deleted with its audit through `ON DELETE CASCADE`: `audit_link_scores` (`audit_id`, `url` TEXT, `score` REAL), one row per crawled page with its internal Link Score, and `audit_custom_values` (`audit_id`, `extraction` TEXT, `url` TEXT, `position` INTEGER, `value` TEXT), one row per value a `[[custom.extract]]` pulled, in page order.
 

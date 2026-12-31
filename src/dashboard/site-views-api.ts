@@ -8,6 +8,7 @@ import { delimiterParam, sendCsv } from './csv-response.js';
 import { ApiError, notFound } from './errors.js';
 import { filesCsv, listAuditFiles, wholeFiles } from './files.js';
 import { checked } from './pages-api.js';
+import { getMenuCounts } from './menu-counts.js';
 import { HANDLED, type RequestContext, type Route } from './server.js';
 import { duplicatesCsv, foldersCsv, getRuleHistory, getSiteRuleHistory, listAuditFolders, listDuplicateGroups, ruleHistoryCsv, siteViewFileName, wholeGroups, wholeTree } from './site-views.js';
 
@@ -87,6 +88,15 @@ export function createSiteViewRoutes(deps: { db: () => AuditsDatabase }): Route[
     return HANDLED;
   };
   return [
+    {
+      method: 'GET',
+      path: '/api/audits/:id/counts',
+      purpose: 'How many rows each list of the audit opens with: pages, links, files, open groups of duplicates, fixes; null for a list it did not store',
+      handler: (context) => {
+        const id = auditIdParam(context);
+        return found(getMenuCounts(deps.db(), id), `Audit ${id}`);
+      },
+    },
     {
       method: 'GET',
       path: '/api/audits/:id/folders',

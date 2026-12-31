@@ -96,7 +96,9 @@ export interface SiteReports {
   domain: string;
   startedAt: string;
   /** The completed crawl of the site before this one; null when there is none to compare with */
-  previous: { auditId: string; startedAt: string } | null;
+  previous: { auditId: string; /** Another site's when that was asked for */ domain: string; startedAt: string } | null;
+  /** Why it is compared with none, in a sentence; null when there is one */
+  notCompared: string | null;
   sections: ReportSection[];
 }
 

@@ -1,4 +1,5 @@
 /** One audit's pages over HTTP: the list, what it can be asked, its CSV, and one page in full */
+import type { PageDocument } from '../diff/stored.js';
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import { PAGE_FIELDS, PAGE_VIEWS, PageQueryError, type PageQuery } from '../storage/audits-db/page-explorer-model.js';
 import { CSV_DELIMITERS } from '../shared/csv.js';
@@ -7,6 +8,7 @@ import { delimiterParam, sendCsv } from './csv-response.js';
 import { ApiError, notFound } from './errors.js';
 import { HANDLED, type RequestContext, type Route } from './server.js';
 import { getPageContents } from './page-contents.js';
+import { getPageSchema } from './page-schema.js';
 import { getPageDetail, getPagePlace, getPagesOverview, listAuditPages, pagesCsv, pagesFileName } from './pages.js';
 
 /** Most pages in one answer; the CSV has them all */
@@ -24,6 +26,14 @@ function urlParam({ query }: RequestContext): string {
   const url = query.get('url');
   if (!url) throw new ApiError(400, 'invalid-option', '"url" is required: the page to read.', { details: { option: 'url' } });
   return url;
+}
+
+function documentParam({ query }: RequestContext): PageDocument {
+  const document = query.get('document') || 'source';
+  if (document !== 'source' && document !== 'rendered') {
+    throw new ApiError(400, 'invalid-option', '"document" must be source or rendered.', { details: { option: 'document', allowed: ['source', 'rendered'], received: document } });
+  }
+  return document;
 }
 
 /** A query that cannot be run is the caller's to correct, with the reason */
@@ -111,11 +121,17 @@ export function createPageRoutes(deps: { db: () => AuditsDatabase }): Route[] {
       handler: (context) => {
         const id = auditIdParam(context);
         const url = urlParam(context);
-        const document = context.query.get('document') || 'source';
-        if (document !== 'source' && document !== 'rendered') {
-          throw new ApiError(400, 'invalid-option', '"document" must be source or rendered.', { details: { option: 'document', allowed: ['source', 'rendered'], received: document } });
-        }
-        return found(getPageContents(deps.db(), id, url, document), id);
+        return found(getPageContents(deps.db(), id, url, documentParam(context)), id);
+      },
+    },
+    {
+      method: 'GET',
+      path: '/api/audits/:id/page/structured-data',
+      purpose: "?url='s structured data as a tree, each issue on the field it is about, held to schema.org and Google's documentation; ?document=source|rendered. Read from the stored HTML: \"stored\": false means that is not there",
+      handler: async (context) => {
+        const id = auditIdParam(context);
+        const url = urlParam(context);
+        return found(await getPageSchema(deps.db(), id, url, documentParam(context)), id);
       },
     },
   ];

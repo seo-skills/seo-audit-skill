@@ -423,6 +423,7 @@ export function initializeAuditsSchema(db: Database.Database): void {
   ensureColumn(db, 'audit_pages', 'ttfb_ms', 'REAL');
   ensureColumn(db, 'audit_pages', 'tbt_ms', 'REAL');
   ensureColumn(db, 'audit_pages', 'dom_nodes', 'INTEGER');
+  ensureColumn(db, 'audit_pages', 'schema_types', 'TEXT');
 
   namePorts(db);
 }

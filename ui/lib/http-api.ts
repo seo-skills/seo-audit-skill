@@ -19,6 +19,7 @@ import type {
   AuditDetail,
   AuditDuplicatesDto,
   AuditFilesDto,
+  MenuCounts,
   AuditFoldersDto,
   AllLinksDto,
   AllLinksQuery,
@@ -46,6 +47,7 @@ import type {
   PageContentsDto,
   PageDetailDto,
   PageHtmlDto,
+  PageSchemaDto,
   PagePlaceDto,
   PageQuery,
   PagesOverviewDto,
@@ -60,7 +62,7 @@ import type {
   StoredPageDiffOptions,
   ReportFormat,
 } from '../../electron/shared/ipc-types.js';
-import type { SiteReportQuery, SiteReports } from '../../src/storage/audits-db/site-reports-model.js';
+import type { SiteReportQuery, SiteReportsDto } from '../../electron/shared/ipc-types.js';
 
 /** What the API says when something goes wrong */
 export interface ApiFailure {
@@ -266,6 +268,9 @@ export const httpApi = {
   getPageContents: (auditId: string, url: string, document?: DbPageHtmlArgs['document']) =>
     orNull(request<PageContentsDto>(`${auditPath(auditId)}/page/contents${queryString({ url, document })}`)),
 
+  getPageSchema: (auditId: string, url: string, document?: DbPageHtmlArgs['document']) =>
+    orNull(request<PageSchemaDto>(`${auditPath(auditId)}/page/structured-data${queryString({ url, document })}`)),
+
   exportLinks: async (auditId: string, url: string, { self, viaRedirects, repeated, limit: _, offset: __, ...query }: LinkQuery, delimiter: CsvDelimiterName): Promise<void> => {
     window.location.href = `${auditPath(auditId)}/links.csv${queryString({ url, ...query, self: self ? 1 : undefined, viaRedirects: viaRedirects ? 1 : undefined, repeated: repeated ? 1 : undefined, delimiter })}`;
   },
@@ -302,7 +307,7 @@ export const httpApi = {
       )
     ),
 
-  getSiteReports: (auditId: string, query: SiteReportQuery = {}) => orNull(request<SiteReports>(`${auditPath(auditId)}/reports${queryString(reportParams(query))}`)),
+  getSiteReports: (auditId: string, query: SiteReportQuery = {}) => orNull(request<SiteReportsDto>(`${auditPath(auditId)}/reports${queryString(reportParams(query))}`)),
 
   exportSiteReports: async (auditId: string, query: SiteReportQuery, delimiter: CsvDelimiterName): Promise<void> => {
     window.location.href = `${auditPath(auditId)}/reports.csv${queryString({ ...reportParams(query), delimiter })}`;
@@ -312,6 +317,8 @@ export const httpApi = {
 
   getRuleHistory: ({ auditId, domain, ...query }: DbRuleHistoryArgs) =>
     orNull(request<RuleHistoryDto>(`${auditId === undefined ? `/api/domains/${encodeURIComponent(domain)}` : auditPath(auditId)}/history${queryString(historyParams(query))}`)),
+
+  getMenuCounts: (auditId: string) => orNull(request<MenuCounts>(`${auditPath(auditId)}/counts`)),
 
   listDuplicates: (auditId: string, query: DuplicateQuery = {}) =>
     orNull(request<AuditDuplicatesDto>(`${auditPath(auditId)}/duplicates${queryString(duplicateParams(query))}`)),

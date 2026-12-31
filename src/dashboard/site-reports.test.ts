@@ -11,6 +11,8 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { parse } from 'csv-parse/sync';
 import '../rules/loader.js';
+import { AI_BOTS_BY_PURPOSE } from '../rules/geo/ai-bot-access.js';
+import { getAllRules } from '../rules/registry.js';
 import { AuditsDatabase } from '../storage/audits-db/index.js';
 import { LINK_FLAGS } from '../storage/audits-db/link-store.js';
 import { listAllLinks } from './links.js';
@@ -18,6 +20,7 @@ import type { AllLinksQuery, LinkCheck } from '../storage/audits-db/links-model.
 import { writeSiteFiles, type SiteFiles } from '../storage/audits-db/site-files.js';
 import type { ReportBar, ReportChart, ReportFigure, ReportSectionId, ReportTarget, SiteReportQuery, SiteReports } from '../storage/audits-db/site-reports-model.js';
 import type { DuplicateQuery } from '../storage/audits-db/site-views-model.js';
+import { problemOf } from '../storage/audits-db/site-reports/rules.js';
 import { makeAuditResult, tempDatabase, type PageOutcome, type RuleSpec } from '../storage/audits-db/test-fixtures.js';
 import { saveAuditToDatabase } from '../storage/save-audit.js';
 import type { AuditLinks, PageLink } from '../site/page-links.js';
@@ -219,7 +222,8 @@ describe('the sections', () => {
     expect(bars(chart(reports, 'pages', 'content-types'))).toEqual({ 'text/html': 8, 'application/pdf': 1, none: 6 });
     expect(bars(chart(reports, 'pages', 'protocols'))).toEqual({ https: 14, http: 1 });
     expect(bars(chart(reports, 'pages', 'found-in'))).toEqual({ 'links-and-sitemap': 12, links: 1, sitemap: 1, neither: 1 });
-    expect(chart(reports, 'pages', 'status-by-depth').rows!.map(({ label, total }) => [label, total])).toEqual([['Start page', 1], ['1 click', 11], ['More than 10 clicks', 1], ['Not reached by links', 2]]);
+    expect(chart(reports, 'pages', 'status-by-depth').rows!.map(({ label, total }) => [label, total])).toEqual([['Start page', 1], ['1 click', 11], ['More than 10 clicks', 1], ['No path of links from the start page', 2]]);
+    expect(chart(reports, 'pages', 'found-in').bars.find(({ id }) => id === 'neither')!.label).toBe('Neither: the start page, or named by a redirect, canonical or hreflang');
   });
 
   it('say what keeps pages out of the index, and which page a canonical names', () => {
@@ -254,6 +258,21 @@ describe('the sections', () => {
     expect(chart(reports, 'links', 'pages-in').bars.every(({ tone }) => tone === 'neutral')).toBe(true);
   });
 
+  it('put a page that is exactly at a limit on the side its check does', () => {
+    const at = (path: string, facts: Partial<PageRecord>, transfer: number) => record(0, `${SHOP}${path}`, { render: 'done', ...facts, metrics: { html_transfer_bytes: transfer } });
+    const pages = [
+      at('/under', { responseMs: 800, lcpMs: 2499, cls: 0.09, inpMs: 199 }, 102_400),
+      at('/at', { responseMs: 801, lcpMs: 2500, cls: 0.1, inpMs: 200 }, 102_401),
+      at('/over', { responseMs: 1800, lcpMs: 4000, cls: 0.3, inpMs: 501 }, 400_000),
+    ].map((page, position) => ({ ...page, position }));
+    const edges = read(save({ pages, links: { pages: new Map(), targets: [] }, rules: { core: { 'core-title-present': pages.map(({ url }) => ({ pageUrl: url, status: 'pass' as const })) } } }));
+    expect(figures(edges, 'speed')).toEqual({ slow: 2, large: 2, 'slow-lcp': 2, shifting: 2, 'slow-inp': 2 });
+    expect(bars(chart(edges, 'speed', 'response-time'))).toEqual({ '500-800': 1, '800-1800': 2 });
+    expect(bars(chart(edges, 'speed', 'lcp'))).toEqual({ '1000-2500': 1, '2500-4000': 2 });
+    expect(bars(chart(edges, 'speed', 'cls'))).toEqual({ '0-0.1': 1, '0.1-0.25': 1, '0.25+': 1 });
+    expect(bars(chart(edges, 'speed', 'inp'))).toEqual({ '0-200': 1, '200-500': 1, '500+': 1 });
+  });
+
   it('count one, several and no title, description and H1', () => {
     expect(bars(chart(reports, 'content', 'titles'))).toEqual({ one: 3, several: 1, none: 1 });
     expect(bars(chart(reports, 'content', 'descriptions'))).toEqual({ one: 4, none: 1 });
@@ -275,9 +294,21 @@ describe('the sections', () => {
     expect(chart(reports, 'languages', 'hreflang').bars.map(({ id, tone, value }) => [id, tone, value])).toEqual([['i18n-hreflang-return-links', 'fail', 2], ['i18n-hreflang', 'warn', 1]]);
   });
 
+  it('name the problem beside the number of pages that have it, not what the check wants', () => {
+    const [social, hreflang] = [chart(reports, 'social', 'checks'), chart(reports, 'languages', 'hreflang')];
+    expect([social.title, hreflang.title]).toEqual(['Pages with a problem, by check', 'Pages with an hreflang problem, by check']);
+    expect(social.bars).toMatchObject([{ id: 'social-og-image-size', label: 'Declared share image size is not the real one', value: 1, total: 8 }]);
+    expect(hreflang.bars.map(({ label, total }) => [label, total])).toEqual([['Hreflang does not list the page itself', 8], ['Hreflang tags missing, wrong or incomplete', 8]]);
+    // One that is new here still cannot be read as "this many are fine"
+    expect(problemOf('social-new-check', 'Card Looks Good')).toBe('Problem with: Card Looks Good');
+    const unnamed = getAllRules().filter(({ id, name, informational }) => /^social-|hreflang/.test(id) && !informational && !/^social-(og-(title|description|image|url)|twitter-card)$/.test(id) && problemOf(id, name).startsWith('Problem with'));
+    expect(unnamed.map(({ id }) => id)).toEqual([]);
+  });
+
   it('read the stored robots.txt as each AI crawler would, for the host it is about', () => {
     const value = (kind: string, id: string) => chart(reports, 'ai', kind).bars.find((bar) => bar.id === id)!.value;
-    expect(figures(reports, 'ai')).toMatchObject({ 'search-blocked': 1, 'training-blocked': 1 });
+    const { citation, training } = AI_BOTS_BY_PURPOSE;
+    expect(figures(reports, 'ai')).toEqual({ 'search-allowed': citation.length - 1, 'search-blocked': 1, 'training-allowed': training.length - 1, 'training-blocked': 1 });
     expect(chart(reports, 'ai', 'search-crawlers').total).toBe(6);
     expect([value('search-crawlers', 'OAI-SearchBot'), value('search-crawlers', 'PerplexityBot'), value('training-crawlers', 'GPTBot')]).toEqual([5, 0, 0]);
   });
@@ -299,6 +330,17 @@ describe('what an audit does not hold', () => {
     for (const { figures: all } of reports.sections) for (const one of all) if (one.value === null) expect(one.target, one.id).toBeNull();
   });
 
+  it('is every number of a crawl stopped before its first page, with a reason in each section', () => {
+    const id = save({ pages: null, rules: {}, status: 'interrupted' });
+    db.getDb().prepare("UPDATE audits SET links_state = 'partial', pages_audited = 0 WHERE audit_id = ?").run(id);
+    const reports = read(id);
+    for (const { id: name, figures: all, notes } of reports.sections.filter((one) => one.id !== 'ai')) {
+      expect(all.map(({ value }) => value).filter((value) => value !== null), name).toEqual([]);
+      expect(notes, name).not.toEqual([]);
+    }
+    expect(section(reports, 'links')).toMatchObject({ charts: [], notes: ['This audit stored no page, so its links are not known.'] });
+  });
+
   it('says when a sitemap was not read in full, and when there is no robots.txt', () => {
     const reports = read(save({ files: filesOf({ outcome: 'absent', status: 404, content: undefined }, false) }));
     expect(section(reports, 'indexability').notes.join()).toContain('Not every sitemap');
@@ -316,7 +358,7 @@ describe('what an audit does not hold', () => {
         const pages = section(reports, 'pages');
         expect(pages.figures.every(({ value }) => value === null)).toBe(true);
         expect(pages.charts).toEqual([]);
-        expect(pages.notes).toEqual(['This audit has no list of its pages, so their numbers are not known.']);
+        for (const name of ['pages', 'speed', 'social'] as const) expect(section(reports, name).notes, name).toEqual(['This audit has no list of its pages, so their numbers are not known.']);
         expect(section(reports, 'files')).toMatchObject({ charts: [], notes: [expect.stringContaining('were not stored')] });
       }
     } finally {
@@ -349,16 +391,59 @@ describe('the audit before', () => {
     expect(JSON.stringify(reports)).not.toContain('absentUnknown');
   });
 
+  it('did not have 0 of what it did not measure, and neither has this one', () => {
+    const unmeasured = AUDITED.map((pageUrl) => ({ pageUrl, status: 'not-measured' as const, weight: 0 }));
+    const less: RuleSpec = { ...RULES, htmlval: { ...RULES['htmlval'], 'htmlval-multiple-titles': unmeasured }, social: { ...RULES['social'], 'social-og-image-size': unmeasured } };
+    const without = PAGES.map((page) => ({ ...page, metrics: Object.fromEntries(Object.entries(page.metrics).filter(([name]) => name !== 'h1_count')) }));
+    save({ day: 1 });
+    const lesser = read(save({ day: 2, rules: less, pages: without }));
+    const full = read(save({ day: 3 }));
+    const previous = (one: ReportChart) => Object.fromEntries(one.bars.map((bar) => [bar.id, bar.previous]));
+
+    // Measured now, not before: not known, where 0 would read as new
+    expect(chart(full, 'social', 'checks').bars).toMatchObject([{ id: 'social-og-image-size', value: 1, previous: null }]);
+    for (const name of ['titles', 'h1s']) expect(previous(chart(full, 'content', name)), name).toEqual({ one: null, several: null, none: 1 });
+    // Measured before, not now: no bar of 0 pages with the other audit's total
+    expect(section(lesser, 'social').charts.map(({ id }) => id)).toEqual(['present', 'missing']);
+    for (const name of ['titles', 'h1s']) expect(previous(chart(lesser, 'content', name)), name).toEqual({ uncounted: null, none: 1 });
+    // Pages with any of the issues, when other checks were there to find one
+    const issues = (reports: SiteReports) => section(reports, 'social').figures.map(({ id, previous: earlier }) => [id, earlier]);
+    expect([issues(full), issues(lesser)]).toEqual([[['incomplete', 2], ['issues', null]], [['incomplete', 2], ['issues', null]]]);
+    // Neither counts them: the same question, so the same answer
+    const again = read(save({ day: 4, rules: less, pages: without }), { against: lesser.auditId });
+    expect(previous(chart(again, 'content', 'h1s'))).toEqual({ uncounted: 4, none: 1 });
+    expect(JSON.stringify([full, lesser])).not.toMatch(/"(lump|checks)":[{[]/);
+  });
+
+  it('leaves out a check that only the other audit measured, beside those both did', () => {
+    const share = (more: RuleSpec[string]): RuleSpec => ({ ...RULES, social: { ...RULES['social'], ...more } });
+    save({ day: 1, rules: share({ 'social-share-buttons': each({ [`${SHOP}/a`]: 'warn' }) }) });
+    expect(chart(read(save({ day: 2 })), 'social', 'checks').bars).toMatchObject([{ id: 'social-og-image-size', value: 1, previous: 1 }]);
+  });
+
+  it('is said to be of another site when it is', () => {
+    const other = save({ day: 1 });
+    db.getDb().prepare("UPDATE audits SET domain = 'other.test' WHERE audit_id = ?").run(other);
+    const id = save({ day: 2 });
+    const { previous, notice } = read(id, { against: other });
+    expect(previous).toMatchObject({ auditId: other, domain: 'other.test' });
+    expect(notice).toContain('is of another site, other.test');
+    save({ day: 1 });
+    expect(read(id)).toMatchObject({ previous: { domain: 'shop.test' }, notice: null, notCompared: null });
+  });
+
   it('is another when named, none when asked for none, and none for a crawl that did not finish', () => {
     const [first, second, last] = [save({ day: 1 }), save({ day: 2 }), save({ day: 3 })];
     expect(read(last).previous!.auditId).toBe(second);
     expect(read(last, { against: first }).previous!.auditId).toBe(first);
     const alone = read(last, { against: null });
-    expect(alone.previous).toBeNull();
+    expect(alone).toMatchObject({ previous: null, notCompared: 'Not compared with another audit.' });
+    expect(read(first).notCompared).toBe('There is no earlier crawl of this site to compare with.');
     expect(alone.sections.every((one) => one.figures.every(({ previous }) => previous === null))).toBe(true);
     expect(() => read(last, { against: '2020-01-01-aaaaaa' })).toThrow('no stored audit');
     const cut = read(save({ day: 4, status: 'interrupted' }));
-    expect(cut.previous).toBeNull();
+    expect(cut).toMatchObject({ previous: null, notCompared: 'This crawl did not finish, so it is not compared.' });
+    expect(read(save({ day: 5, status: 'running' })).notCompared).toBe('This crawl is still running, so it is not compared.');
     expect(cut.notice).toContain('was interrupted');
   });
 });
@@ -424,5 +509,9 @@ describe('the command and the API', () => {
     expect(out).toMatch(/HTML pages\s+7/);
     expect(out).toMatch(/Slow LCP\s+not known/);
     expect(out).toContain('200 to 500 ms');
+    // A name of ours is never cut
+    expect(out).toContain('Neither: the start page, or named by a redirect, canonical or hreflang ');
+    expect(out).toContain('No path of links from the start page ');
+    expect((await said({ format: 'table', section: 'pages', against: 'none' })).out).toContain('Not compared with another audit.');
   });
 });

@@ -11,6 +11,7 @@ import { IPC_CHANNELS } from '../shared/ipc-types.js';
 import type {
   AuditDuplicatesDto,
   AuditFilesDto,
+  MenuCounts,
   AuditFoldersDto,
   AuditHtmlDto,
   AllLinksDto,
@@ -47,6 +48,7 @@ import type {
   PageContentsDto,
   PageDetailDto,
   PageDocument,
+  PageSchemaDto,
   PagePlaceDto,
   PageHtmlDto,
   PageLinesDto,
@@ -113,6 +115,8 @@ export interface ElectronAPI {
   getPagePlace: (auditId: string, url: string, query?: PageQuery) => Promise<PagePlaceDto | null>;
   /** The images and structured data in a page's stored HTML, or why there are none to read */
   getPageContents: (auditId: string, url: string, document?: PageDocument) => Promise<PageContentsDto | null>;
+  /** A page's structured data as a tree with its issues, or why there is none to read */
+  getPageSchema: (auditId: string, url: string, document?: PageDocument) => Promise<PageSchemaDto | null>;
   /** A page's links as CSV, through a save dialog; null if cancelled */
   exportLinks: (auditId: string, url: string, query: LinkQuery, delimiter: CsvDelimiterName) => Promise<string | null>;
   /** Every matching page as CSV, through a save dialog; resolves with the written path, or null if cancelled */
@@ -141,6 +145,7 @@ export interface ElectronAPI {
   /** On how many pages each check had an issue, audit by audit: one check, or all in one call */
   getRuleHistory: (args: DbRuleHistoryArgs) => Promise<RuleHistoryDto | null>;
   /** Pages that are duplicates of each other, as groups */
+  getMenuCounts: (auditId: string) => Promise<MenuCounts | null>;
   listDuplicates: (auditId: string, query?: DuplicateQuery) => Promise<AuditDuplicatesDto | null>;
   /** The images, scripts and stylesheets the pages use */
   listFiles: (auditId: string, query?: FileQuery) => Promise<AuditFilesDto | null>;
@@ -220,6 +225,7 @@ const electronAPI: ElectronAPI = {
   getPageDetail: (auditId, url) => invoke(IPC_CHANNELS.DB_PAGE_DETAIL, auditId, url),
   getPagePlace: (auditId, url, query) => invoke(IPC_CHANNELS.DB_PAGE_PLACE, auditId, url, query),
   getPageContents: (auditId, url, document) => invoke(IPC_CHANNELS.DB_PAGE_CONTENTS, auditId, url, document),
+  getPageSchema: (auditId, url, document) => invoke(IPC_CHANNELS.DB_PAGE_SCHEMA, auditId, url, document),
   exportLinks: (auditId, url, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_LINKS, auditId, url, query, delimiter),
   exportPages: (auditId, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_PAGES, auditId, query, delimiter),
   listLinks: (auditId, url, query) => invoke(IPC_CHANNELS.DB_LIST_LINKS, auditId, url, query),
@@ -236,6 +242,7 @@ const electronAPI: ElectronAPI = {
   // An audit's issues and pages, put together another way
   listFolders: (auditId, query) => invoke(IPC_CHANNELS.DB_FOLDERS, auditId, query),
   getRuleHistory: (args) => invoke(IPC_CHANNELS.DB_RULE_HISTORY, args),
+  getMenuCounts: (auditId) => invoke(IPC_CHANNELS.DB_MENU_COUNTS, auditId),
   listDuplicates: (auditId, query) => invoke(IPC_CHANNELS.DB_DUPLICATES, auditId, query),
   listFiles: (auditId, query) => invoke(IPC_CHANNELS.DB_FILES, auditId, query),
   getSiteReports: (auditId, query) => invoke(IPC_CHANNELS.DB_SITE_REPORTS, auditId, query),

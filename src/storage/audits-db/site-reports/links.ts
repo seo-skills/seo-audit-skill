@@ -64,7 +64,9 @@ function tally<Key>(rows: readonly LinkRow[], keyOf: (row: LinkRow) => Key | nul
 
 export function linksSection(source: ReportSource): SectionDraft {
   const state = getLinksState(source.db, source.auditId);
-  const rows = state === null || state === 'missing' ? null : readLinks(source.db, source.auditId);
+  const stored = state !== null && state !== 'missing';
+  // A crawl stopped before its first page has no links to count, which is not a site without links
+  const rows = !stored || !source.hasPages ? null : readLinks(source.db, source.auditId);
   const of = new Map(SCOPES.map(({ scope, internal }) => [scope, (rows ?? []).filter((row) => row.internal === internal)]));
   source.readKnown(['inlinks', 'outlinks', 'external_links']);
 
@@ -88,8 +90,9 @@ export function linksSection(source: ReportSource): SectionDraft {
       rangeChart(source, { id: 'external-out', title: 'External links on a page', field: 'external_links', of: HTML_PAGES, cuts: [0, 5, 10, 25, 50, 100], scale: 'count' }),
     ],
     notes: [
-      rows === null && 'The list of links was not stored for this audit, so links are not counted one by one. Audit the site again to get it.',
-      state === 'partial' && 'The crawl did not finish: these are the links of the pages it stored, and most were not checked.',
+      !stored && 'The list of links was not stored for this audit, so links are not counted one by one. Audit the site again to get it.',
+      stored && !source.hasPages && 'This audit stored no page, so its links are not known.',
+      rows !== null && state === 'partial' && 'The crawl did not finish: these are the links of the pages it stored, and most were not checked.',
     ],
   };
 }

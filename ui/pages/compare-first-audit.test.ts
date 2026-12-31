@@ -32,7 +32,7 @@ describe('compare page with no comparison to show', () => {
   it('says there is nothing to compare yet once the read has answered with no comparison', () => {
     const html = draw(read());
     expect(html).toContain('Nothing to compare yet');
-    expect(html).toContain('No audit of this site was stored before this one.');
+    expect(html).toContain('No audit of the same kind was stored before this one');
     expect(html).not.toContain('Comparing…');
     // A site with one audit is not an error: a heading, and nothing that interrupts
     expect(html).toMatch(/<h1[^>]*>Nothing to compare yet</);

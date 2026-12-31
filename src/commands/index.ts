@@ -8,6 +8,7 @@ export { runDiff, type DiffOptions } from './diff.js';
 export { runPages, type PagesOptions } from './pages.js';
 export { runLinks, type LinksOptions } from './links.js';
 export { runReports, type ReportsOptions } from './reports.js';
+export { runSchema, type SchemaOptions } from './schema.js';
 export { runDuplicates, runFiles, runFolders, type FilesOptions, type DuplicatesOptions, type FoldersOptions } from './site-views.js';
 export { runConfig, type ConfigOptions } from './config.js';
 export {

@@ -23,7 +23,7 @@ assistants change what they read.
 
 SEOmator automates those checks. It is a command-line tool, published on npm as
 `@seomator/seo-audit`, that loads a page, tests it against
-**418 rules** across **20 categories**, and turns the results into a score out
+**425 rules** across **20 categories**, and turns the results into a score out
 of 100 and a ranked list of what to fix.
 
 It runs on your machine. There is no account, and pages are not sent to a
@@ -237,8 +237,8 @@ under `$SEOMATOR_HOME` when it is set), unless you pass `--no-save`. Saving was
 opt-in before 3.4.0, and a history that fills up only when someone remembers a
 flag stays empty.
 
-`seomator compare` diffs the latest audit of a site against the previous one,
-or one you name: score movement, category changes, and which rules regressed,
+`seomator compare` diffs the latest audit of a site against the one of the
+same kind before it (a crawl for a crawl, one page for one page), or one you name: score movement, category changes, and which rules regressed,
 improved, appeared or stopped being measured. With `--fail-on-regression` it
 exits with `1` when the score dropped or a rule got worse, which makes it a CI
 gate.

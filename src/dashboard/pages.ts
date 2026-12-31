@@ -59,7 +59,15 @@ export function listAuditPages(db: AuditsDatabase, auditId: string, query: PageQ
   const audit = db.getAudit(auditId);
   if (!audit) return null;
   const stored = hasPageRows(db.getDb(), audit.id);
-  return { auditId, stored, notice: pagesNotice(db, audit, stored), ...explorePages(db.getDb(), audit.id, query) };
+  const pages = explorePages(db.getDb(), audit.id, query);
+  return { auditId, stored, notice: pagesNotice(db, audit, stored) ?? (stored ? typesNotice(db, audit.id, query) : null), ...pages };
+}
+
+/** An audit from before the types of structured data were stored has no page with a Product as far as it knows, which is not "none" */
+function typesNotice(db: AuditsDatabase, auditRef: number, { filters = [], columns = [], sort = '' }: PageQuery): string | null {
+  if (![...filters, ...columns, sort].some((part) => part.includes('schema_types'))) return null;
+  const known = db.getDb().prepare('SELECT 1 FROM audit_pages WHERE audit_id = ? AND schema_types IS NOT NULL LIMIT 1').get(auditRef);
+  return known ? null : 'This audit was stored without the types of its structured data. Audit the site again to list pages by them.';
 }
 
 /** `GET /api/audits/:id/pages/overview`, and the desktop app's `db:pages-overview`: what a page list can be asked */
@@ -85,7 +93,7 @@ export function getPagesOverview(db: AuditsDatabase, auditId: string): PagesOver
   const stored = hasPageRows(raw, audit.id);
   const views = PAGE_VIEWS.map(({ id }) => ({ id, count: stored ? countPages(raw, audit.id, { view: id }) : 0 }));
   return {
-    audit: summaryOf(audit),
+    audit: summaryOf(db, audit),
     stored,
     notice: pagesNotice(db, audit, stored),
     total: views[0]!.count,
@@ -253,7 +261,7 @@ export function getPageDetail(db: AuditsDatabase, auditId: string, asked: string
   const scores = raw.prepare('SELECT MAX(score) FROM audit_link_scores WHERE audit_id = ? AND url = ?').pluck();
 
   return {
-    audit: summaryOf(audit),
+    audit: summaryOf(db, audit),
     url,
     page,
     notice: page

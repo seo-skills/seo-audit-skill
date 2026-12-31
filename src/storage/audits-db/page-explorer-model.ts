@@ -144,6 +144,7 @@ const FIELDS: PageField[] = [
   { name: 'content_type', type: 'text', label: 'Content type', group: 'Page' },
   { name: 'media_type', type: 'text', label: 'Type of file', hint: 'The content type without its parameters: text/html', group: 'Page' },
   { name: 'page_kind', type: 'text', label: 'Kind of page', group: 'Page' },
+  { name: 'schema_types', type: 'text', label: 'Structured data', hint: 'The schema.org types on the page', group: 'Page' },
   { name: 'render_state', type: 'choice', label: 'Browser render', group: 'Page', choices: choices(RENDER) },
   { name: 'title', type: 'text', label: 'Title', group: 'Content' },
   { name: 'description', type: 'text', label: 'Description', hint: 'The meta description', group: 'Content' },

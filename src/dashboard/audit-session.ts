@@ -16,6 +16,8 @@ import { hostPatternProblem } from '../crawler/scope.js';
 import type { LinkCheckProgress } from '../audit/check-progress.js';
 import { aboutTime, checkCounts } from '../audit/check-words.js';
 import { countedChecks, type StatusCheckProgress } from '../crawler/crawler.js';
+import type { StatusCounts } from '../crawler/crawl-types.js';
+import { isNotMeasured } from '../rules/define-rule.js';
 import type { HostWait } from '../types.js';
 import { resolveBrowserRender } from '../audit/browser-render.js';
 import type { AuditResult, CategoryResult, ConfigUsed, RuleResult } from '../types.js';
@@ -46,6 +48,8 @@ import type { PageRecord } from '../site/page-record.js';
 
 /** Rule results kept in the live state; older ones are dropped */
 export const MAX_RECENT_RULES = 50;
+/** Issues kept for the same feed */
+export const MAX_RECENT_PROBLEMS = 20;
 
 /**
  * How long a finished run stays available after it ends.
@@ -167,6 +171,8 @@ export interface RunState {
     currentUrl: string;
     done: boolean;
   } | null;
+  /** The crawled pages by the status they answered first; they add up to `crawl.crawled`. Null for one page, and until a page has answered */
+  byStatus: StatusCounts | null;
   /** Page scoring */
   pages: { completed: number; total: number; currentUrl: string | null };
   /**
@@ -192,6 +198,8 @@ export interface RunState {
   lastPageAt: string | null;
   categories: CategoryProgress[];
   recentRules: Array<{ ruleId: string; ruleName: string; status: RuleResult['status']; message: string }>;
+  /** The last issues found, newest last: `recentRules` holds mostly passes. `advisory` marks one that is not scored */
+  recentProblems: Array<{ ruleId: string; ruleName: string; status: 'fail' | 'warn'; message: string; pageUrl: string | null; advisory?: true }>;
   /**
    * What a long, quiet phase is doing: "Checking 312 external links",
    * "Waiting on example.com, 12 s". Null when the progress bar says enough.
@@ -442,11 +450,13 @@ const IDLE_STATE: RunState = {
   startedAt: null,
   finishedAt: null,
   crawl: null,
+  byStatus: null,
   pages: { completed: 0, total: 0, currentUrl: null },
   firstPageAt: null,
   lastPageAt: null,
   categories: [],
   recentRules: [],
+  recentProblems: [],
   activity: null,
   auditId: null,
   overallScore: null,
@@ -912,6 +922,7 @@ export class AuditSession {
             currentUrl: progress.currentUrl,
             done: progress.done,
           },
+          byStatus: progress.byStatus ?? null,
           ...(progress.done && {
             pages: { ...this.state.pages, total: progress.crawled },
           }),
@@ -930,6 +941,20 @@ export class AuditSession {
             recentRules.length > MAX_RECENT_RULES
               ? recentRules.slice(recentRules.length - MAX_RECENT_RULES)
               : recentRules,
+          ...((result.status === 'fail' || result.status === 'warn') &&
+            !isNotMeasured(result) && {
+              recentProblems: [
+                ...this.state.recentProblems.slice(1 - MAX_RECENT_PROBLEMS),
+                {
+                  ruleId,
+                  ruleName,
+                  status: result.status,
+                  message: result.message,
+                  pageUrl: typeof result.details?.['pageUrl'] === 'string' ? result.details['pageUrl'] : null,
+                  ...(result.advisory && { advisory: true as const }),
+                },
+              ],
+            }),
         });
       },
       // The phases where the bar stands still say what they are doing

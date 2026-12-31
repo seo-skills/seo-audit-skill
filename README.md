@@ -5,7 +5,7 @@
 [![node](https://img.shields.io/node/v/@seomator/seo-audit.svg)](https://www.npmjs.com/package/@seomator/seo-audit)
 [![license: MIT](https://img.shields.io/npm/l/@seomator/seo-audit.svg)](./LICENSE)
 
-**SEOmator is a comprehensive SEO audit tool that scans any website against 418 rules across 20 categories** — technical SEO, Core Web Vitals, structured data, accessibility, security headers, and AI/GEO search readiness — and returns a prioritized, actionable report. It ships as a **command-line tool**, an **Electron desktop app**, and a **Claude Code skill**, so you can run an SEO audit from a terminal, a visual dashboard, or directly inside an AI coding agent.
+**SEOmator is a comprehensive SEO audit tool that scans any website against 425 rules across 20 categories** — technical SEO, Core Web Vitals, structured data, accessibility, security headers, and AI/GEO search readiness — and returns a prioritized, actionable report. It ships as a **command-line tool**, an **Electron desktop app**, and a **Claude Code skill**, so you can run an SEO audit from a terminal, a visual dashboard, or directly inside an AI coding agent.
 
 ![seomator audit https://books.toscrape.com in a terminal: the categories fill in as they run, then the report opens with an 88/100 score, a bar per category and the first issues](docs/assets/cli-demo.gif)
 
@@ -51,7 +51,7 @@ and Search Console data is not part of the audit yet.
 - [Commands](#commands): audit, serve, compare, pages, diff, report and the rest
 - [Dashboard troubleshooting](#dashboard-troubleshooting)
 - [Exit Codes](#exit-codes)
-- [Categories & Rules](#categories--rules-418-total)
+- [Categories & Rules](#categories--rules-425-total)
 - [Configuration](#configuration)
 - [Output Formats](#output-formats)
 - [CI/CD Integration](#cicd-integration)
@@ -64,7 +64,7 @@ and Search Console data is not part of the audit yet.
 
 ## Features
 
-- **418 SEO Audit Rules** across 20 categories
+- **425 SEO Audit Rules** across 20 categories
 - **Desktop App** - Visual audit dashboard with real-time progress, interactive results, score history, and light/dark theme
 - **CLI Tool** - Single page & crawl mode with 6 output formats
 - **Core Web Vitals** - LCP, CLS, FCP, TTFB, INP measurement via Playwright
@@ -337,8 +337,9 @@ seomator report 2026-09-02-a1b2c3 --format json --all-findings  # Every finding 
 
 ### `seomator compare [domain]`
 
-What changed between two audits of a site: the latest and the one before it, or
-any two you name. Requires at least two stored audits of the same domain.
+What changed between two audits of a site: the latest and the last one of the same
+kind before it (a crawl for a crawl, one page for one page), or any two you name.
+Requires at least two stored audits of the same domain.
 
 ```bash
 seomator audit https://example.com           # run before the deploy
@@ -465,6 +466,27 @@ a spreadsheet would run as a formula (it starts with `=`, `+`, `-` or `@`) gets 
 An audit stored by 8.1.0 or earlier has no list of pages: the command says so
 and exits 2. With `--format json` it exits 0 with `"stored": false` and the reason
 in `notice`.
+
+### `seomator schema <url>`
+
+Show a page's structured data as a tree, with every issue under the field it is
+about: what schema.org's vocabulary does not know or cannot read, and what a
+Google rich result requires and is missing. JSON-LD, microdata and RDFa, read
+from the HTML a stored audit kept.
+
+```bash
+seomator schema https://example.com/mug                     # the latest audit's copy of the page
+seomator schema https://example.com/mug --issues            # only the issues
+seomator schema https://example.com/mug --source google     # only Google's; or schema.org
+seomator schema https://example.com/mug --format csv -o issues.csv   # a row per issue
+seomator pages example.com --filter "schema_types~Product" --columns url,schema_types   # pages by type
+```
+
+An `error` is a name schema.org does not have or a field Google requires. A
+`warning` can be read, though not as it is meant to be. A `note` is no mistake
+and is in no count: a term schema.org has replaced, a result Google no longer
+shows, or a gap in an item where Google does not say it reads a result.
+Without stored HTML the command says so and exits 2.
 
 ### `seomator links [target]`
 
@@ -699,7 +721,7 @@ A staging site is blocked on purpose: audit it with `--staging`. That waives the
 noindex and robots.txt caps, crawls past robots.txt, and lists what it waived as
 the launch checklist.
 
-## Categories & Rules (418 total)
+## Categories & Rules (425 total)
 
 ### Core (28 rules) - 11% weight
 
@@ -767,7 +789,7 @@ the launch checklist.
 | `perf-video-for-animations` | Use `<video>` instead of animated GIFs |
 | `perf-asset-compression` | Text assets >2KB should be gzip/Brotli compressed (requires render) |
 | `perf-asset-cache-policy` | Static assets should be cacheable for at least 30 days, by max-age or Expires; files sent `no-cache`, `no-store`, `must-revalidate` or `private` are not judged, except files with a content hash in the name sent `no-cache` or `must-revalidate` (requires render) |
-| `perf-download-weight` | Total download under 4,000 KiB, and no HTML, script or stylesheet over the 2 MB Googlebot reads (requires render, advisory) |
+| `perf-download-weight` | Total download under 4,000 KiB, and no HTML, script or stylesheet over the 2 MB Googlebot reads (the total requires render, advisory) |
 | `perf-private-static-cache` | The site's own static files should not be marked `Cache-Control: private` (requires render, advisory) |
 | `perf-preconnect-unused` | Every preconnected origin should be used by the page (requires render, advisory) |
 | `perf-legacy-javascript` | No polyfills modern browsers do not need |
@@ -864,12 +886,13 @@ the launch checklist.
 | `security-obfuscated-script` | No long, high-entropy inline script hides its text or names and calls eval, Function, or atob |
 | `security-brand-impersonation` | Brand sign-in links point at the brand, this site or a known sign-in service |
 
-### Technical SEO (19 rules) - 7% weight
+### Technical SEO (20 rules) - 7% weight
 
 | Rule | Description |
 |------|-------------|
 | `technical-robots-txt-exists` | robots.txt should return 200 |
 | `technical-robots-txt-valid` | robots.txt should have valid syntax |
+| `technical-robots-txt-redirects` | robots.txt should be at most five redirects away (advisory) |
 | `technical-sitemap-exists` | sitemap.xml should exist |
 | `technical-sitemap-valid` | Sitemap should have valid XML structure |
 | `technical-url-structure` | URL should use hyphens and have a reasonable length |
@@ -934,7 +957,7 @@ the launch checklist.
 | `crawl-sitemap-date-drift` | Sitemap lastmod and schema dateModified fall on the same day |
 | `crawl-pdf-size` | Linked PDF files are at most 10 MB |
 
-### Structured Data (21 rules) - 5% weight
+### Structured Data (25 rules) - 5% weight
 
 | Rule | Description |
 |------|-------------|
@@ -959,6 +982,10 @@ the launch checklist.
 | `schema-entity-type-drift` | One absolute @id keeps the same @type (requires `--crawl`) |
 | `schema-entity-split` | One organization or person name is not published under two absolute @ids (requires `--crawl`) |
 | `schema-main-entity-page` | mainEntityOfPage names this page or its canonical |
+| `schema-google-required` | Fields Google requires for a rich result, where no other rule reports them (advisory) |
+| `schema-vocabulary-terms` | Type and property names are ones schema.org has (advisory) |
+| `schema-vocabulary-usage` | Properties are on types schema.org lists them for (advisory) |
+| `schema-vocabulary-values` | Dates, numbers and enumeration members are in schema.org's form (advisory) |
 
 ### JavaScript Rendering (17 rules) - 5% weight
 
@@ -1125,7 +1152,7 @@ the launch checklist.
 | `url-internal-search` | Internal search URLs should be noindexed |
 | `url-http-https-duplicate` | HTTP/HTTPS versions should canonicalize (advisory) |
 
-### Redirects (11 rules) - 3% weight
+### Redirects (12 rules) - 3% weight
 
 | Rule | Description |
 |------|-------------|
@@ -1140,6 +1167,7 @@ the launch checklist.
 | `redirect-resource-broken` | Redirected resources should not resolve to 4xx/5xx (requires render) |
 | `redirect-resource-loop` | Resources should not be caught in redirect loops (requires render) |
 | `redirect-resource-chain` | Resources should not go through multi-hop redirect chains (requires render) |
+| `redirect-resource-once` | Images, scripts and stylesheets should be named by their current address (advisory) |
 
 ### Mobile (13 rules) - 2% weight
 
@@ -1159,7 +1187,7 @@ the launch checklist.
 | `mobile-parity-structured-data` | JSON-LD present on mobile as on desktop (`--cwv --mobile`) |
 | `mobile-parity-links` | Comparable internal link count mobile vs desktop (`--cwv --mobile`) |
 
-### Internationalization (14 rules) - 2% weight
+### Internationalization (15 rules) - 2% weight
 
 | Rule | Description |
 |------|-------------|
@@ -1176,6 +1204,7 @@ the launch checklist.
 | `i18n-hreflang-multiple-methods` | Use single hreflang method |
 | `i18n-hreflang-relative-url` | Hreflang annotations should use absolute URLs |
 | `i18n-hreflang-x-default` | Language annotation targets same URL as x-default (advisory) |
+| `i18n-hreflang-x-default-missing` | Versions in several languages should come with an x-default (advisory) |
 | `i18n-hreflang-incoming-invalid` | Incoming hreflang annotations use valid language codes (requires `--crawl`) |
 
 ### HTML Validation (12 rules) - 2% weight
@@ -1382,7 +1411,7 @@ This installs the skill that matches your CLI into `~/.claude/skills/seo-audit/`
 
 ### What is SEOmator?
 
-SEOmator is an SEO audit tool that checks a website against 418 rules across 20 categories — covering technical SEO, Core Web Vitals, structured data, accessibility, security headers, content quality, and AI/GEO search readiness — and returns a scored, prioritized report of what to fix first. It's available as an open-source CLI, an Electron desktop app, and a Claude Code skill.
+SEOmator is an SEO audit tool that checks a website against 425 rules across 20 categories — covering technical SEO, Core Web Vitals, structured data, accessibility, security headers, content quality, and AI/GEO search readiness — and returns a scored, prioritized report of what to fix first. It's available as an open-source CLI, an Electron desktop app, and a Claude Code skill.
 
 ### How is SEOmator different from Lighthouse or PageSpeed Insights?
 
@@ -1416,4 +1445,4 @@ npm run rebuild:electron
 
 ## License
 
-MIT
+MIT. The [schema.org](https://schema.org) vocabulary that structured data is checked against (`dist/schema-org-data-*.js`, from `src/structured-data/schema-org-data.ts`) is the work of the sponsors and contributors of Schema.org, shortened here to its names, and stays under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).

@@ -23,11 +23,14 @@ import {
   type RuleHistoryDto,
 } from '@core/dashboard/site-views.js';
 import { filesCsv, listAuditFiles, wholeFiles, type AuditFilesDto } from '@core/dashboard/files.js';
+import { getMenuCounts, type MenuCounts } from '@core/dashboard/menu-counts.js';
 import { getSiteReports, siteReportsCsv, type SiteReportsDto } from '@core/dashboard/site-reports.js';
 import { IPC_CHANNELS, type CsvDelimiterName, type DbRuleHistoryArgs, type DuplicateQuery, type FileQuery, type FolderQuery, type HistoryExportQuery, type SiteReportQuery } from '../shared/ipc-types.js';
 import { saveCsv } from './csv-file.js';
 
 export function registerSiteViewHandlers(): void {
+  ipcMain.handle(IPC_CHANNELS.DB_MENU_COUNTS, (_event, auditId: string): MenuCounts | null => getMenuCounts(AuditsDatabase.getInstance(), auditId));
+
   ipcMain.handle(
     IPC_CHANNELS.DB_FOLDERS,
     (_event, auditId: string, query?: FolderQuery): AuditFoldersDto | null => listAuditFolders(AuditsDatabase.getInstance(), auditId, query)

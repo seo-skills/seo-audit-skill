@@ -150,7 +150,8 @@ export const brokenInternalRule = defineRule({
             recommendation: 'A server error is the fault of the page, not of the link: open the address, and repair the page where the error stays.',
           }),
           brokenCount: brokenLinks.length,
-          brokenLinks: brokenLinks.slice(0, 10), // Limit to first 10
+          // All of them: this is the list a reader works through, and a count beside a part of it sent them looking
+          brokenLinks,
         }
       );
     }

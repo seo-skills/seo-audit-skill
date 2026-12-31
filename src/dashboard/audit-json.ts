@@ -14,7 +14,7 @@ export function summaryDocument(detail: AuditDetail): { contents: string } & Aud
   return {
     contents:
       'Summary: one entry per check, with how many pages it affects and a few of them. ' +
-      `For every finding on every page, export "JSON, every finding" or run: seomator report ${detail.audit.auditId} --format json --all-findings`,
+      `For every finding on every page, export "JSON, every finding" or run: ${detail.result.origin?.commands?.findings ?? `seomator report ${detail.audit.auditId} --format json --all-findings`}`,
     ...detail,
   };
 }

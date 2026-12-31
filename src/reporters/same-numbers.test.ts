@@ -121,7 +121,7 @@ function fromMarkdown(result: AuditResult): Numbers {
   const row = /^\| ([^|]+) \| (\d+) \S+ \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|$/gm;
   const affected: Record<string, number> = {};
   for (const section of text.split(/^### /m).slice(1)) {
-    const ruleId = section.split('\n')[0]!.replace(/\\/g, '');
+    const ruleId = section.split('\n')[0]!.replace(/`/g, '');
     affected[ruleId] = (affected[ruleId] ?? 0) + num(/\*\*Affects:\*\* (\d+) of/.exec(section)?.[1] ?? '1');
   }
   const total = (label: string) => num(new RegExp(`${label} \\| (\\d+) \\|`).exec(text)?.[1]);

@@ -162,7 +162,7 @@ describe('failures come first, and in each status what the score counts', () => 
 
   it('in the agent report and in the markdown report', () => {
     expect([...renderLlmReport(result).matchAll(/<issue [^>]*rule="([^"]+)"/g)].map((m) => m[1])).toEqual(ORDER);
-    const headings = [...renderMarkdownReport(result).matchAll(/^### (.+)$/gm)].map((m) => m[1].replace(/\\/g, ''));
+    const headings = [...renderMarkdownReport(result).matchAll(/^### (.+)$/gm)].map((m) => m[1].replace(/`/g, ''));
     expect(headings).toEqual(ORDER);
   });
 });

@@ -45,6 +45,8 @@ type FilePage = Parameters<typeof pageFiles>[0];
 const MAX_REDIRECTS = 5;
 /** Addresses of one form in a chain that say it makes a new one each time */
 const SAME_FORM = 5;
+/** Files of a host asked for before one it refused is tried again */
+const OTHERS_BEFORE = 5;
 /** Most times one file is asked for while it is told to come back later */
 const TRIES = 3;
 
@@ -294,7 +296,7 @@ async function request(asked: PageFile[], limit: number, images: ImageCheck | un
         const url = own.shift();
         if (url === undefined) return;
         await waitUnlessAborted((notBefore.get(url) ?? 0) - Date.now(), budget.signal, host.signal);
-        const again = await follow(files.get(url)!, run).catch((error: unknown) => {
+        const again = await follow(files.get(url)!, run, tries.has(url)).catch((error: unknown) => {
           if (!(error instanceof RequestAbandonedError)) throw error;
           return null;
         });
@@ -302,8 +304,8 @@ async function request(asked: PageFile[], limit: number, images: ImageCheck | un
         tries.set(url, tried);
         if (again !== null && tried < TRIES) {
           notBefore.set(url, again);
-          // Last in the queue: a file that is always refused must not be every probe
-          own.push(url);
+          // Soon, to learn whether it was the file or the host, but not as the next probe
+          own.splice(tried === 1 ? OTHERS_BEFORE : own.length, 0, url);
         } else if (results.get(url)!.reason !== OUT_OF_BUDGET) left.delete(url);
       }
     };
@@ -354,7 +356,7 @@ interface Run extends FileRequests {
 }
 
 /** One request for a file, and a GET after a HEAD that did not do. What it says of the host is counted there. */
-async function askOne(file: PageFile, url: string, run: Run): Promise<UrlInfo> {
+async function askOne(file: PageFile, url: string, run: Run, alone: boolean): Promise<UrlInfo> {
   const { service, budget, heard } = run;
   const host = run.hosts.of(url);
   const note = listen(heard, url);
@@ -379,12 +381,12 @@ async function askOne(file: PageFile, url: string, run: Run): Promise<UrlInfo> {
       if (info.status === 429) {
         // The file is still to be had, so its request is not spent
         run.requests++;
-        host.refused(round, parseRetryAfter(info.headers['retry-after']));
+        host.refused(round, url, parseRetryAfter(info.headers['retry-after']));
       } else if (info.failure === 'host-refused') host.leave(HOST_REFUSED);
       else if (isFailure(info)) host.failed(url);
       else if (info.status !== 0) host.answered(round);
       return info;
-    });
+    }, alone);
   if (headMayDo(file)) {
     const info = await send('HEAD');
     if (headDid(info)) return info;
@@ -392,9 +394,8 @@ async function askOne(file: PageFile, url: string, run: Run): Promise<UrlInfo> {
   return send('GET');
 }
 
-/** When a file that was told to come back later is asked for again; null for a time too far off. After a 429 its host decides that for all its files. */
-function askAgainAt({ status, headers }: UrlInfo): number | null {
-  if (status === 429) return 0;
+/** When a file that was told to come back later is asked for again; null for a time too far off */
+function askAgainAt({ headers }: UrlInfo): number | null {
   const wait = parseRetryAfter(headers['retry-after']) ?? PAUSE_MS;
   return wait > LONGEST_PAUSE_MS ? null : Date.now() + wait;
 }
@@ -403,9 +404,10 @@ function askAgainAt({ status, headers }: UrlInfo): number | null {
  * Ask for one file, redirect by redirect, and note its answer. One that is
  * dropped is noted with what was heard until then.
  *
+ * @param again - It was refused before, so it is asked for with nothing beside it
  * @returns When to ask for it again (epoch ms), if it was told to come back later; else null
  */
-async function follow(file: PageFile, run: Run): Promise<number | null> {
+async function follow(file: PageFile, run: Run, again: boolean): Promise<number | null> {
   const { refuse, hosts, heard, results } = run;
   const { url } = file;
   const passed = new Set([url]);
@@ -415,7 +417,7 @@ async function follow(file: PageFile, run: Run): Promise<number | null> {
   const unverified = (reason: string): FileAnswer => ({ ...unknownAnswer(url, reason), check: 'unverified', ...redirected() });
   try {
     for (;;) {
-      const info = await askOne(file, current, run);
+      const info = await askOne(file, current, run, again);
       if (info.status === 429 || (info.status === 503 && info.rateLimited)) {
         // Stands when there is no time to ask again
         results.set(url, { ...droppedAnswer(url, info.status), ...redirected() });

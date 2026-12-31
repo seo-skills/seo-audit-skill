@@ -224,7 +224,7 @@ describe('a pause that ends after the run\'s time limit', () => {
     const { url } = await site(() => limited(20));
     const urls = limitedRun(new URL(url).origin, Date.now() + 1_000);
     const started = Date.now();
-    expect(await urls.status(`${url}a`)).toMatchObject({ status: 429, rateLimited: true });
+    expect(await urls.status(`${url}a`)).toMatchObject({ status: 429, rateLimited: true, retryCut: true });
     expect(await urls.status(`${url}b`)).toMatchObject({ status: 0, failure: 'time-limit' });
     expect(Date.now() - started).toBeLessThan(1_000);
   });

@@ -245,7 +245,7 @@ function Found({ auditId, detail, fix, rule, crawl, history, capped }: { auditId
           <div className="min-w-0 space-y-7">
             {columns.length > 1 && (
               <Part title="Pages with it, by crawl">
-                <LastFirst count={columns.length}>
+                <LastFirst key={columns.length}>
                   <Columns label="Pages with it, by crawl" columns={columns} unit={PAGES} tone={tone} />
                 </LastFirst>
               </Part>
@@ -274,13 +274,12 @@ function dayOf(iso: string, all: readonly string[]): string {
 }
 
 /** More crawls than fit: the last of them is what is looked for, so it is the one in view */
-function LastFirst({ count, children }: { count: number; children: ReactNode }) {
+function LastFirst({ children }: { children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another number of crawls is another width
   useLayoutEffect(() => {
     const list = box.current?.firstElementChild;
     if (list) list.scrollLeft = list.scrollWidth;
-  }, [count]);
+  }, []);
   return <div ref={box}>{children}</div>;
 }
 

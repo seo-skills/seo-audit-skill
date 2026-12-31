@@ -415,6 +415,7 @@ stdout holds a JSON object with `"code": "dns"`, followed by `exit=2`.
 5. Read the result:
    - Exit `0`: no regression. Exit `1`: the overall score dropped, or a rule measured in both audits got worse (pass to warn, pass to fail, warn to fail). `Regressed` names those rules.
    - `Improved` lists rules that got better. `New in this audit` and `No longer measured` list rules measured in only one of the two audits; they never fail the check.
+   - `Still there, not the same addresses` names the broken links, images and fragments that are new on a page that already had some. `--fail-on-new-issues` exits `1` for a new one.
    - For a program, add `--json`. The diff is in `scoreDelta`, `comparable`, `runDifferences`, `categoryDeltas`, `regressed`, `improved`, `added` and `removed`; `current` and `previous` name the two audits, and `engineChanged` says whether different SEOmator versions stored them. `changes` and `pages` hold the page-by-page comparison (see [What `compare --json` says about pages](#what-compare---json-says-about-pages)).
 
 6. Check that both audits were measured the same way. When they were not, `compare` says so, and `--fail-on-regression` exits `0` whatever changed. Here the second audit ran with `--cwv`, and the output is trimmed:
@@ -461,7 +462,8 @@ The `previous` and `current` lines name the two audits that were diffed, with th
 - **`Only one stored audit` or `Nothing to compare yet` (code `nothing-to-compare`, exit `2`).** Run the second audit. With `Nothing to compare yet` the host has audits, but none of the same kind: a crawl is not compared with an audit of one page unless you name it with `--against` or `--from`.
 - **Exit `1` although nothing changed on the site.** Timing checks such as `perf-response-time` measure the network and can flip between runs, as it did in step 4. If only timing checks regressed, audit again before you act.
 - **A `Not failing on regression` line with `--json`.** When the two audits are not like-for-like, that note goes to stderr; stdout holds only the JSON document, whose `comparable` is `false`. Read the exit code (`0`) and `comparable` rather than parsing stderr.
-- **The diff mixes different pages or dev servers.** `compare` matches audits by hostname only. `https://example.com/` and `https://example.com/blog` share one history, and so do `localhost:3000` and `localhost:5173`. Pin the baseline with `--against`, as in step 7.
+- **The diff mixes different pages or dev servers.** `compare` matches audits by hostname only. `https://example.com/` and `https://example.com/blog` share one history, and so do `localhost:3000` and `localhost:5173`. Two audits of one page each, and not of the same page, are not like-for-like: `compare` says so, no gate fails, and it prints the command for the page's own last two audits when there are two. For anything else, pin the baseline with `--against`, as in step 7.
+- **One crawl is much smaller than the other.** `compare` still takes the last two crawls, warns when one read less than half the pages of the other, and prints the command for a pair closer in size. The warning alone does not stop a gate.
 - **A staging audit compared with a production one.** The pair is not like-for-like, and `compare` lists `staging mode` among the differences. Compare staging with staging, and production with production.
 
 ## Use SEOmator as an MCP server
@@ -720,13 +722,13 @@ Next to the rule-by-rule fields, `seomator compare <domain> --json` carries:
 
 | Field | What it holds |
 |---|---|
-| `notices` | What to know before reading the diff, `[{ code, material, message }]`, such as an earlier crawl that stopped at its page limit. |
+| `notices` | What to know before reading the diff, `[{ code, material, message, instead? }]`, such as an earlier crawl that stopped at its page limit. `instead` holds two audits that do compare, with the `command` for them. |
 | `changes.pageFacts` | `false` when either audit was stored by 8.x or earlier, which kept no page data. |
-| `changes.pages` | `before`, `after`, `both` and `changed` page counts, and `kinds`: how many pages have each kind of change (`new`, `gone`, `not-seen`, `status`, `redirect`, `indexability`, `canonical`, `title`, `description`, `h1`, `sitemap`, `words`, `content`, `vitals`, `numbers`, `issues-appeared`, `issues-resolved`, `issues-severity`). |
-| `changes.issues` | One entry per rule with an issue in either audit: pages `before` and `after`, and how many `appeared`, were `resolved`, `stayed`, or sit on new, gone or uncrawled pages. `site: true` marks a rule about the site. |
+| `changes.pages` | `before`, `after`, `both` and `changed` page counts, and `kinds`: how many pages have each kind of change (`new`, `gone`, `not-seen`, `status`, `redirect`, `indexability`, `canonical`, `title`, `description`, `h1`, `sitemap`, `words`, `content`, `vitals`, `numbers`, `issues-appeared`, `issues-resolved`, `issues-severity`, `issues-addresses`). |
+| `changes.issues` | One entry per rule with an issue in either audit: pages `before` and `after`, and how many `appeared`, were `resolved`, `stayed`, or sit on new, gone or uncrawled pages. `site: true` marks a rule about the site. The checks for broken links, images and fragments have `addresses`: on how many of the pages that `stayed` an address came or went (`pages`, `pagesWithAdded`), how many distinct ones (`added`, `gone`), and where that is not known (`pagesUnknown`, `whyUnknown`). |
 | `changes.siteFindings` | The findings about the site (the sitemap, robots.txt, the 404 page and the like), once each and not once per page: `change` (`appeared`, `resolved`, `stayed`, `worse`, `lighter`, `not-measured-now`, `measured-now`, `new-page`, `not-seen`), `differs` (still there, with another answer), `hosts`, and `before` and `after` (`status`, `message`, `items`: the URLs it names, and `pages` it is stored on). They change no page: neither `changes.pages` nor `pages` counts them. `--fail-on-new-issues` does. |
 | `changes.site` | `robots`: the changed lines of robots.txt. `sitemap`: the URLs added and removed. |
-| `pages` | `total`, and `pages`, one entry per changed page: `url`, `presence`, `kinds`, `statusBefore`, `statusAfter`, `facts` and `metrics` (both values of each), and `issues` (`[{ ruleId, change, before, after }]`, with `site: true` on a finding about the site). `--changed`, `--rule` and `--limit` narrow it. |
+| `pages` | `total`, and `pages`, one entry per changed page: `url`, `presence`, `kinds`, `statusBefore`, `statusAfter`, `facts` and `metrics` (both values of each), and `issues` (`[{ ruleId, change, before, after }]`, with `site: true` on a finding about the site, and `addresses: { added, gone }` on a `stayed` one that names other broken addresses than before). `--changed`, `--rule` and `--limit` narrow it. |
 
 ### Pages, their HTML, and an interrupted crawl
 

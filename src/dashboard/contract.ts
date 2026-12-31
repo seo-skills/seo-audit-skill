@@ -172,10 +172,12 @@ export interface DomainSummary {
 
 /** Something to know before believing a difference between two audits */
 export interface ComparisonNotice {
-  code: 'same-audit' | 'different-site' | 'different-kind' | 'partial' | 'reversed' | 'page-limit' | 'not-all-fetched' | 'no-page-data';
+  code: 'same-audit' | 'different-site' | 'different-kind' | 'different-pages' | 'different-coverage' | 'partial' | 'reversed' | 'page-limit' | 'not-all-fetched' | 'no-page-data';
   /** The two are then not like-for-like, whatever their settings */
   material: boolean;
   message: string;
+  /** Two audits of the site that do compare, when these two do not and it has such a pair */
+  instead?: { previous: string; current: string; command: string };
 }
 
 /** Two stored audits compared on demand */

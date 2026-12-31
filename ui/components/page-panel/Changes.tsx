@@ -9,11 +9,11 @@ import { Link } from 'react-router-dom';
 import { Status, type StatusKind } from '../Status.js';
 import { Menu } from '../Menu.js';
 import { Caret } from '../Caret.js';
-import { FactValue, count, metricValue, pagePlace } from '../compare/words.js';
+import { Addresses, FactValue, count, metricValue, pagePlace } from '../compare/words.js';
 import { formatDate } from '../../lib/format.js';
 import { pageHref } from '../../lib/page-links.js';
 import type { PageRead } from '../../lib/usePageRead.js';
-import { ISSUE_CHANGES, issueChangeLabel, ownIssues, type IssueChange, type PageComparison, type PageIssueRow } from '../../../src/storage/audits-db/crawl-diff-model.js';
+import { ISSUE_CHANGES, OTHER_ADDRESSES, addressesDiffer, issueChangeLabel, ownIssues, type IssueChange, type PageComparison, type PageIssueRow } from '../../../src/storage/audits-db/crawl-diff-model.js';
 import type { PageHistoryRow } from '../../../electron/shared/ipc-types.js';
 import type { Panel } from './usePanel.js';
 import { Block, LINK, SectionLink, Sentence, TableBox, Tally, pending } from './parts.js';
@@ -31,7 +31,7 @@ export interface AuditPair {
 /** What a page's changes come to, part by part: the parts are the blocks of the section, in its order */
 export const changeParts = (page: PageComparison) => ({
   page: page.facts.filter((fact) => fact.state === 'changed').length + (page.contentEdited ? 1 : 0),
-  issues: ownIssues(page.issues).filter((issue) => issue.change !== 'stayed').length,
+  issues: ownIssues(page.issues).filter((issue) => issue.change !== 'stayed' || addressesDiffer(issue)).length,
   numbers: page.metrics.filter((metric) => metric.state === 'changed').length,
 });
 
@@ -228,9 +228,11 @@ export function PageComparisonView({ page }: { page: PageComparison }) {
           <p className="text-[13px] text-[var(--color-text-muted)]">{page.issues.length === 0 ? 'No issue on this page in either audit.' : 'No issue of this page alone in either audit.'}</p>
         ) : (
           <div className="space-y-6">
-            {ISSUE_CHANGES.map(({ change }) => (
+            {ISSUE_CHANGES.filter(({ change }) => change !== 'stayed').map(({ change }) => (
               <IssueGroup key={change} change={change} label={issueChangeLabel(change, page)} issues={own.filter((issue) => issue.change === change)} />
             ))}
+            <IssueGroup change="stayed" open label={OTHER_ADDRESSES} issues={own.filter((issue) => issue.change === 'stayed' && addressesDiffer(issue))} />
+            <IssueGroup change="stayed" label={issueChangeLabel('stayed', page)} issues={own.filter((issue) => issue.change === 'stayed' && !addressesDiffer(issue))} />
           </div>
         )}
         {site.length > 0 && (
@@ -288,7 +290,7 @@ const ORDER = { changed: 0, moved: 1, 'not-measured': 2, same: 3 } as const;
 /** Only these read as worse; green is for `resolved` alone */
 const WORSE: readonly IssueChange[] = ['appeared', 'new-page', 'broken-page', 'worse'];
 
-function IssueGroup({ change, label, issues }: { change: IssueChange; label: string; issues: PageIssueRow[] }) {
+function IssueGroup({ change, label, issues, open = false }: { change: IssueChange; label: string; issues: PageIssueRow[]; /** Listed though the issue is still there */ open?: boolean }) {
   if (issues.length === 0) return null;
   const color = change === 'resolved' ? 'var(--color-pass)' : WORSE.includes(change) ? 'var(--color-fail)' : 'var(--color-text)';
   const advisory = advisoryIn(issues);
@@ -307,7 +309,7 @@ function IssueGroup({ change, label, issues }: { change: IssueChange; label: str
       />
     </div>
   );
-  if (change === 'stayed') {
+  if (change === 'stayed' && !open) {
     return (
       <details>
         <summary className="cursor-pointer text-sm font-semibold">
@@ -343,6 +345,7 @@ function IssueList({ issues, aside }: { issues: readonly PageIssueRow[]; /** Wha
           {(issue.afterMessage ?? issue.beforeMessage) && (
             <p className="mt-0.5 text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">{issue.afterMessage ?? issue.beforeMessage}</p>
           )}
+          {issue.addresses && <Addresses change={issue.addresses} />}
         </li>
       ))}
     </ul>

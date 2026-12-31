@@ -366,6 +366,10 @@ lists what its HTML names. An audit stored before this list existed says so.
    **Improved**, **New in this audit** and **No longer measured**, and
    **Categories that moved** their scores.
 
+   A check that is still there can name another broken link or image than before. The
+   row then says how many addresses are broken now and how many no longer are, and the
+   page counts as changed.
+
    **Pages that changed** lists one row per URL with each value before and after.
    **Only changed** is on by default; the buttons under it keep one or more kinds
    of change, and the field filters by URL. When more than 20 URLs are new, or
@@ -1030,8 +1034,13 @@ and where they apply `pages` (the rule's entry in `issues` below), `fixed`
 (false on an improved rule whose pages were not seen or not measured) and
 `whyNotMeasured`. `comparable` is false when a difference can move the score on
 its own or an audit is partial, `runDifferences` lists the settings that differ,
-and `notices` is `[{ code, material, message }]`. `different-kind` says that a
+and `notices` is `[{ code, material, message, instead? }]`. `different-kind` says that a
 pair asked for by id is a crawl and one page; it leaves `comparable` as it is.
+`different-pages` says that the two are audits of one page each and not of the same
+page: it makes `comparable` false. `different-coverage` says that one crawl read less
+than half the pages of the other, and at least 5 fewer; it leaves `comparable` as it
+is. Both have `instead: { previous, current, command }` when the site has two audits
+that do compare.
 
 ### Changes
 
@@ -1041,12 +1050,17 @@ pair asked for by id is a crawl and one page; it leaves `comparable` as it is.
 `pages: { before, after, both, changed, kinds }`, `issues` and `site`. Each issue
 is a rule with `before` and `after` (pages affected), `appeared`, `onNewPages`,
 `onBrokenPages`, `resolved`, `onGonePages`, `onErrorPages`, `onUnseenPages`, `notMeasuredNow`,
-`newlyMeasured`, `stayed`, `worse` and `lighter`. `site.robots` has the diff as
+`newlyMeasured`, `stayed`, `worse` and `lighter`. The checks for broken links,
+images and fragments also have `addresses` when `stayed` is not 0: whether those pages
+name the same addresses, as `pages` (with one added or gone), `pagesWithAdded`,
+`pagesUnknown`, `added` and `gone` (distinct addresses) and `whyUnknown`. An audit
+stored before 9.0 has no list of its links, so there it is unknown. `site.robots` has the diff as
 `lines`; `site.sitemap` has `added` and `removed`, each `{ total, urls }`.
 
 `compare/pages`: each page has `url`, `presence`, `kinds`, `statusBefore`,
 `statusAfter`, `facts` and `metrics` (what changed, with `before` and `after`)
-and `issues` (`[{ ruleId, change, before, after }]`). A `kind` is one of `gone`, `not-seen`, `new`, `status`, `redirect`, `indexability`, `canonical`, `title`, `description`, `h1`, `sitemap`, `words`, `content`, `vitals`, `numbers`, `issues-appeared`, `issues-resolved`, `issues-severity`.
+and `issues` (`[{ ruleId, change, before, after }]`, with `addresses: { added, gone, unknown? }`
+on one that is still there and names other broken addresses). A `kind` is one of `gone`, `not-seen`, `new`, `status`, `redirect`, `indexability`, `canonical`, `title`, `description`, `h1`, `sitemap`, `words`, `content`, `vitals`, `numbers`, `issues-appeared`, `issues-resolved`, `issues-severity`, `issues-addresses`.
 `issue`, with `rule`, is one of `appeared`, `new-page`, `broken-page`,
 `resolved`, `gone`, `was-error`, `not-seen`, `not-measured-now`, `measured-now`, `worse`,
 `lighter`, `stayed`.

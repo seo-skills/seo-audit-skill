@@ -17,6 +17,7 @@ import { compareChangedPages, compareChanges, comparePage, compareStored } from 
 import { sharesMinute } from '../shared/shared-minute.js';
 import type { HydratedAudit } from '../storage/types.js';
 import type { RuleChange } from '../storage/index.js';
+import type { ComparisonNotice } from '../dashboard/contract.js';
 import { printHistory } from './site-views.js';
 import { printIssues, printPage, printPages, printSite, printSiteFindings } from './compare-pages.js';
 import { counted } from '../rules/count.js';
@@ -103,6 +104,11 @@ export function formatDate(date: Date, shown: readonly Date[] = []): string {
   return shown.some((one) => sharesMinute(one, shown)) ? text.padEnd(text.length + 3) : text;
 }
 
+
+function printNotice(notice: ComparisonNotice, paint: (text: string) => string): void {
+  console.log(paint(`  ${notice.message}`));
+  if (notice.instead) console.log(`    ${notice.instead.command}`);
+}
 
 /** What to do about a site with no audits */
 const noAuditsHint = (site: FoundSite, target: string): string => otherPorts(site) ?? `Run: ${auditCommand(target.includes('://') ? target : likelyUrl(site.domain))}`;
@@ -344,7 +350,7 @@ export async function runCompare(
       if (options.json) {
         console.log(JSON.stringify({ domain, current: { auditId: current.auditId }, previous: { auditId: previous.auditId }, notices, page }, null, 2));
       } else {
-        for (const notice of notices) console.log(chalk.yellow(`  ${notice.message}`));
+        for (const notice of notices) printNotice(notice, chalk.yellow);
         printPage(page, comparison);
       }
       process.exitCode = 0;
@@ -424,7 +430,7 @@ export async function runCompare(
           );
         }
       }
-      for (const notice of notices) console.log((notice.material ? chalk.yellow : chalk.dim)(`  ${notice.message}`));
+      for (const notice of notices) printNotice(notice, notice.material || notice.code === 'different-coverage' ? chalk.yellow : chalk.dim);
       console.log();
 
       const moved = comparison.categoryDeltas.filter((d) => d.delta !== 0);
@@ -529,13 +535,15 @@ export async function runCompare(
     // check exists to avoid, not a signal worth acting on.
     const notComparable = !comparison.comparable;
     const regressionFound = !notComparable && ((scoreDelta ?? 0) < 0 || regressed.length > 0);
-    const newIssues = !notComparable && changes.issues.some((rule) => !rule.advisory && rule.appeared + rule.onNewPages + rule.onBrokenPages > 0);
+    const newIssues = !notComparable && changes.issues.some((rule) => !rule.advisory && rule.appeared + rule.onNewPages + rule.onBrokenPages + (rule.addresses?.pagesWithAdded ?? 0) > 0);
     if ((options.failOnRegression || options.failOnNewIssues) && notComparable) {
       // With --json, stdout is the JSON document alone (it already says
       // comparable: false); the note goes to stderr for whoever reads the log.
       (options.json ? console.error : console.log)(
         chalk.yellow(
-          '  Not failing on regression: the two audits were measured differently, so any difference is not attributable to the site.'
+          notices.some(({ code }) => code === 'different-pages')
+            ? '  Not failing on regression: the two audits are of different pages, so a difference is no change of either.'
+            : '  Not failing on regression: the two audits were measured differently, so any difference is not attributable to the site.'
         )
       );
     }

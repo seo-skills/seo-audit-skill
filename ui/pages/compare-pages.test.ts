@@ -59,6 +59,29 @@ const rule = (over: Partial<RuleIssueChange>): RuleIssueChange => ({
 });
 const issues = (...rules: RuleIssueChange[]) => draw(createElement(IssueChanges, { changes: { issues: rules } as CrawlChanges }));
 
+describe('an issue still there for other broken addresses', () => {
+  const addresses = { added: ['https://x.test/new'], gone: ['https://x.test/old'] };
+  it('is on the row of its page, the new address red and nothing green', () => {
+    const html = row({ kinds: ['issues-addresses'], issues: [{ ruleId: 'links-broken-internal', change: 'stayed', before: 'fail', after: 'fail', addresses }] });
+    expect(html).toContain('x.test/new');
+    expect(html).toContain('x.test/old');
+    expect(html).toContain(RED);
+    expect(html).not.toContain(GREEN);
+  });
+
+  it('is a change of the page, and in the list of checks', () => {
+    const own = { ruleId: 'links-broken-internal', ruleName: 'L', categoryId: 'links', advisory: false, change: 'stayed', before: 'fail', after: 'fail', beforeMessage: 'm', afterMessage: 'm' } as const;
+    const full = (over: Partial<PageIssueRow>): PageComparison => ({
+      url: 'https://x.test/a', presence: 'both', kinds: [], before: null, after: null, contentEdited: false, facts: [], metrics: [], issues: [{ ...own, ...over }],
+    });
+    expect(changeCount(full({ addresses }))).toBe(1);
+    expect(changeCount(full({ addresses: { added: [], gone: [] } }))).toBe(0);
+    expect(draw(createElement(PageComparisonView, { page: full({ addresses }) }))).toContain('Still there, not the same addresses');
+    const html = issues(rule({ before: 3, after: 3, stayed: 3, addresses: { pages: 1, pagesWithAdded: 1, pagesUnknown: 0, added: 1, gone: 1, whyUnknown: null } }));
+    expect(html).toContain('Not the same addresses on 1 page that had it before too: 1 broken now, 1 no longer');
+  });
+});
+
 describe('issues, page by page', () => {
   it('has nothing green for issues that were not seen or not measured', () => {
     const html = issues(rule({ before: 9, notMeasuredNow: 4, onGonePages: 3, onUnseenPages: 2, whyNotMeasured: 'The answer is from an earlier check' }));

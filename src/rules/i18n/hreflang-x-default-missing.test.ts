@@ -32,10 +32,27 @@ describe('i18n-hreflang-x-default-missing', () => {
     ['one version', tag('en', '/')],
     ['the regions of one language', tag('en-US', '/') + tag('en-GB', '/uk') + tag('en', '/')],
     ['a region written as a language, which the address gives away', tag('eu', '/en-eu/a') + tag('en-us', '/en-us/a')],
+    ['one language in folders written country first', tag('en', '/ca-en/') + tag('en-US', '/us-en/')],
+    ['a country written as a language, beside that language', tag('be', '/nl-be/') + tag('nl', '/nl-nl/')],
     ['two languages at one address', tag('en', '/') + tag('de', '/')],
     ['a code that is no language', tag('en', '/') + tag('zz', '/zz')],
   ])('says nothing for %s', async (_, tags) => {
     expect((await alone(tags)).status).toBe('pass');
+  });
+
+  it.each([
+    ['country first, at one country', tag('fr', '/ch-fr/') + tag('de', '/ch-de/')],
+    ['country first, at one country with two languages of its own', tag('fr', '/ca-fr/') + tag('en', '/ca-en/')],
+    ['folders that repeat the code', tag('de', '/de-de/') + tag('fr', '/fr-fr/')],
+    ['a code that is no place', tag('en', '/de-en/') + tag('de', '/de-de/')],
+  ])('notes two languages in folders written %s', async (_, tags) => {
+    expect((await alone(tags)).status).toBe('warn');
+  });
+
+  it('says nothing for a noindex page audited alone, as in a crawl, unless the site is staging', async () => {
+    const hidden = tag('en', '/') + tag('de', '/de') + '<meta name="robots" content="noindex">';
+    expect((await alone(hidden)).status).toBe('pass');
+    expect((await alone(hidden, { staging: true })).status).toBe('warn');
   });
 
   it('says it once in a crawl, on the start page, with the number of pages', async () => {

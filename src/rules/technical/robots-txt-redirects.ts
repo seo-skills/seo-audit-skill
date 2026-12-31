@@ -38,6 +38,9 @@ export const robotsTxtRedirectsRule = defineRule({
         { url, redirects, maxRedirects: MAX_ROBOTS_REDIRECTS, recommendation }
       );
     }
+    if (robots.outcome === 'absent' && redirects > 0) {
+      return pass(ID, `${url} redirects ${counted(redirects, 'time')} and ends at HTTP ${robots.status}: there is no robots.txt, so no rules go unread`, { url, redirects });
+    }
     return pass(ID, redirects === 0 ? 'robots.txt is not redirected' : `robots.txt is reached after ${counted(redirects, 'redirect')}`, { url, redirects });
   },
 });

@@ -1,4 +1,4 @@
-import type { AuditContext, FileAnswer, PageFile } from '../../types.js';
+import type { AuditContext, FileAnswer, FileKind, PageFile } from '../../types.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { pageFiles } from '../../site/page-files.js';
 import { resourceRequests } from '../../site/resource-requests.js';
@@ -26,6 +26,31 @@ const SIGNED = /[?&](?:x-(?:amz|goog)-[a-z-]+|sig(?:nature)?|token|expires?|poli
 /** The version in an address, as a package CDN writes it: `@1.2.3`, `/v2.1/`, `-3.7.1.min.js` */
 const VERSION = /(?:[@/-]v?)\d+\.\d+(?:\.\d+)?(?=[/.@-]|$)/i;
 
+/** What a build writes from a file's content, in hex: `0f3a9c1d`. A date or a size has no letters or is no hex */
+const HEX_HASH = /^(?=.*\d)(?=.*[a-f])[0-9a-f]{8,}$/i;
+
+/** The same as newer build tools write it, with all 64 letters: `BkQ3x9zA` */
+const MIXED_HASH = /^(?=.*\d)(?=.*[a-z])(?=.*[A-Z])[A-Za-z0-9]{8,}$/;
+
+const nameOf = (url: string): string => new URL(url).pathname.split('/').pop()!;
+
+/** The part of a file name before its first dot, hash or version: what stays the same from build to build */
+const stemOf = (url: string): string => nameOf(url).replace(/\.\w+$/, '').toLowerCase();
+
+/**
+ * Whether the target is one build of the file: its name or version holds only
+ * until the next release, and the address the page has now outlives it.
+ */
+function isOneBuild(url: string, target: string, kind: FileKind): boolean {
+  const hashed = (address: string, hash: RegExp) => nameOf(address).split(/[.\-_]/).some((part) => hash.test(part));
+  // A picture may keep a hash for good, as an upload does: a build adds it to the name the picture had
+  if (kind === 'image') return !hashed(url, HEX_HASH) && hashed(target, HEX_HASH) && nameOf(target).toLowerCase().startsWith(stemOf(url));
+  if ([HEX_HASH, MIXED_HASH].some((hash) => !hashed(url, hash) && hashed(target, hash))) return true;
+  const [asked, given] = [url, target].map((address) => VERSION.exec(address)?.[0].replace(/^\D+/, ''));
+  // No version, or less of one (`@3.1` for `@3.1.9`): its owner points it at the newest
+  return given !== undefined && (asked === undefined || given.startsWith(`${asked}.`));
+}
+
 /** Types of a file that is no longer the one the page asks for: a page that says it is gone, mostly */
 const isPage = (type: string | null): boolean => /^(?:text\/html|application\/xhtml\+xml)\b/i.test(type ?? '');
 
@@ -41,8 +66,7 @@ function shouldNameTarget(context: AuditContext, { url, kind }: PageFile, target
   // Another company's service, not a file: a favicon or font API sends each request to a machine of its choice
   if (extensionOf(url) === undefined && leadsToAnotherSite(context, url)) return false;
   if (answer.contentType === null && extensionOf(url) !== undefined && extensionOf(target) === undefined) return false;
-  // An unversioned address its owner points at the newest version: naming that one would pin it
-  if (!VERSION.test(url) && VERSION.test(target) && kind !== 'image') return false;
+  if (isOneBuild(url, target, kind)) return false;
   // An image service that answers this client with another format
   return !(kind === 'image' && new URL(url).pathname.replace(/\.\w+$/, '') === new URL(target).pathname.replace(/\.\w+$/, '') && new URL(url).host === new URL(target).host && extensionOf(url) !== extensionOf(target));
 }

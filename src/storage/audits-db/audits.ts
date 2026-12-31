@@ -9,7 +9,7 @@ import type {
   CreateAuditInput,
 } from '../types.js';
 import { parseSqliteUtc, toSqliteUtc } from '../sqlite-time.js';
-import { previousOfKind } from './audit-kinds.js';
+import { baselineOf } from './audit-kinds.js';
 
 /**
  * Hydrate an audit record
@@ -192,7 +192,7 @@ export function getLatestAudit(
 
 /**
  * Get the completed audit of the same kind that ran before a given one, for
- * comparison: a crawl for a crawl, one page for one page (`previousOfKind`).
+ * comparison: a crawl for a crawl, one page for one page (`baselineOf`).
  *
  * "Before" means earlier by (started_at, id), so it works for a historical
  * audit too. The id tie-break keeps back-to-back runs within the same second in
@@ -209,7 +209,7 @@ export function getPreviousAudit(
   beforeAuditId: string
 ): HydratedAudit | null {
   const audit = getAudit(db, beforeAuditId);
-  const previous = audit && audit.domain === domain ? previousOfKind(db, audit.id) : null;
+  const previous = audit && audit.domain === domain ? baselineOf(db, audit.id).baseline : null;
   return previous === null ? null : getAuditById(db, previous);
 }
 

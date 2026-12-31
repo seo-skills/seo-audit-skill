@@ -82,6 +82,16 @@ describe('comparison over IPC', () => {
     expect(invoke(IPC_CHANNELS.DB_LIST_AUDITS, { domain: 'kinds.test' })).toMatchObject([{ change: 5 }, { change: null }, { change: null }]);
   });
 
+  it('passes over a crawl that read far less, and says so', () => {
+    const db = AuditsDatabase.getInstance();
+    const site = 'https://sizes.test/';
+    const crawl = (pages: number) =>
+      saveAuditToDatabase(makeAuditResult(site, { core: { 'core-title-present': Array.from({ length: pages }, (_, i) => ({ pageUrl: `${site}${i || ''}`, status: 'pass' as const })) } }, 80), { db, run: { crawl: true } as never }).auditId;
+    const [whole, cut, last] = [crawl(12), crawl(1), crawl(12)];
+    expect(invoke(IPC_CHANNELS.DB_COMPARE, last)).toMatchObject({ previous: { auditId: whole }, notices: [{ code: 'passed-over', message: expect.stringContaining(cut!) }] });
+    expect(invoke(IPC_CHANNELS.DB_COMPARE_CHANGES, last)).toMatchObject({ previousAuditId: whole });
+  });
+
   it('answers null where there is nothing to compare', () => {
     expect(invoke(IPC_CHANNELS.DB_COMPARE_CHANGES, ids[0])).toBeNull();
     expect(invoke(IPC_CHANNELS.DB_COMPARE_PAGE, ids[1], ids[0], `${SITE}never`)).toBeNull();

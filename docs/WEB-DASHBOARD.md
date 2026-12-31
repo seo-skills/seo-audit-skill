@@ -358,6 +358,7 @@ existed says so.
 2. In **History**, open the newer audit.
 3. Click **Compare with previous**. It compares the audit with the last completed
    audit of the same kind before it: a crawl with a crawl, one page with one page.
+   A crawl that read far fewer pages than this one is passed over, and the page says which.
    With none, the page says "Nothing to compare yet" and offers the site's other
    audits. To compare any other two, pick them in the
    **Before** and **After** menus.
@@ -793,7 +794,7 @@ id.
 | `GET` | `/api/audits/:id/compare/csv` | `rows`: `issues` (default) or `pages`; `against`; `delimiter`: `comma` (default), `semicolon` or `tab`; with `rows=pages`, the filters of `compare/pages` | `200` file download, every row |
 | `GET` | `/api/audits/:id/compare/page` | `url` (required), `against` | `200` one page in full |
 | `GET` | `/api/domains` | | `200` [domain summaries](#domain-summary) |
-| `GET` | `/api/domains/:domain/trend` | `limit` (1 to 100, default 10) | `200` `[{ auditId, score, date, engineVersion, scoringVersion, pagesAudited }]`, oldest first; `scoringVersion` is null for an audit that does not record its scoring model |
+| `GET` | `/api/domains/:domain/trend` | `limit` (1 to 100, default 10) | `200` `[{ auditId, score, date, engineVersion, scoringVersion, pagesAudited, crawl }]`, oldest first; `scoringVersion` is null for an audit that does not record its scoring model |
 | `POST` | `/api/runs` | JSON body, see [Run options](#run-options) | `202` `{ runId, run }` with `Location: /api/runs/current` |
 | `POST` | `/api/audits/:id/resume` | | `202` `{ runId, run }`: an interrupted crawl goes on, with its own settings |
 | `GET` | `/api/runs/current` | | `200` `{ run: RunState }`, or `{ run: null }` when nothing is running |
@@ -821,7 +822,8 @@ Route details:
   `GET /api/audits/:id` returns.
 - `GET /api/audits/:id/compare`: without `against`, the baseline is the last
   completed audit of the same domain and kind that started earlier: a crawl for a
-  crawl, one page for one page. `200` with `null` when there is none.
+  crawl, one page for one page. One that read less than half the pages of this audit, and
+  at least 5 fewer, is passed over when an earlier one did not. `200` with `null` when there is none.
 - `GET /api/audits/:id/pages` and `pages.csv`: a filter, view, column or order
   that does not exist is `400 invalid-option`, with the closest names in `hint`.
 - `GET /api/audits/:id/links`: `404 not-found` for a URL the audit neither
@@ -1027,7 +1029,7 @@ uncapped score and the reason. Audits stored before 8.0 have no `scoreCap`.
 (true when `scoreDelta` crosses a change of scoring model), `regressedRules`,
 `improvedRules`, `sparkline` (up to the last 10 scores, oldest first) and `trend`
 (up to the last 7 audits of the latest one's kind, as `/trend` lists them). The
-three deltas are against the last audit of the same kind; they and
+three deltas are against the audit Compare takes; they and
 `scoringVersions` are null without one. Only completed audits count.
 
 ### Comparison
@@ -1049,7 +1051,8 @@ pair asked for by id is a crawl and one page; it leaves `comparable` as it is.
 `different-pages` says that the two are audits of one page each and not of the same
 page: it makes `comparable` false. `different-coverage` says that one crawl read less
 than half the pages of the other, and at least 5 fewer; it leaves `comparable` as it
-is. Both have `instead: { previous, current, command }` when the site has two audits
+is. `passed-over` names the crawls left out for that reason when no audit was asked
+for. `different-pages` and `different-coverage` have `instead: { previous, current, command }` when the site has two audits
 that do compare.
 
 ### Changes

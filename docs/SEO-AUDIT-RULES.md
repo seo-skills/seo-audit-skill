@@ -784,7 +784,7 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 - **Fix:** Create robots.txt with proper User-agent, Allow, Disallow, and Sitemap directives.
 
 #### technical-robots-txt-redirects
-- **What it checks:** How many redirects lead to robots.txt. A crawler has to follow five and may stop there ([RFC 9309, section 2.3.1.2](https://www.rfc-editor.org/rfc/rfc9309.html)); [Google](https://developers.google.com/search/docs/crawling-indexing/robots/robots_txt) then reads the file as a 404, so none of its rules apply. More than five warns, and so does a loop. `technical-robots-txt-exists` takes no reading of a loop and passes a file at the end of a long chain, since the audit follows up to 20 redirects. A robots.txt that answers with an error or not at all is not measured here.
+- **What it checks:** How many redirects lead to robots.txt. A crawler has to follow five and may stop there ([RFC 9309, section 2.3.1.2](https://www.rfc-editor.org/rfc/rfc9309.html)); [Google](https://developers.google.com/search/docs/crawling-indexing/robots/robots_txt) then reads the file as a 404, so none of its rules apply. More than five warns, and so does a loop. `technical-robots-txt-exists` takes no reading of a loop and passes a file at the end of a long chain, since the audit follows up to 20 redirects. A robots.txt that answers with a server error or not at all is not measured here. Redirects that end at a 404 pass, and the message says so: there is no file whose rules could go unread.
 - **Fix:** Answer `/robots.txt` with the file itself and status 200, or redirect to it once.
 
 #### technical-sitemap-exists / technical-sitemap-valid
@@ -1058,7 +1058,8 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 - **Nested nodes:** A node inside another (`mainEntity`) is held to its type when it describes its thing. What a page is `about` is held to it only when it has the page's own name: a guide to connecting with an app has no price or rating of that app to give. One with only a name, a URL and an image points at something described elsewhere, and the subject of a review is not checked. JSON-LD that does not parse is `schema-valid`'s finding alone.
 
 #### schema-article
-- **Required (missing fails):** headline. **Recommended (missing warns):** author, datePublished, dateModified, image, the properties Google lists. An `author` given as a plain string instead of a Person or Organization warns.
+- **Required (missing fails):** headline. **Recommended (missing warns):** author, datePublished, dateModified, image, the properties Google lists. An `author` given as a plain string instead of a Person or Organization warns, and so does an author with a `@type` and no `name`; one given by `@id` alone is not judged.
+- **Dates:** `datePublished` and `dateModified` that are not ISO 8601 warn (`06/07/2026`, `2026-6-22T14:36:1Z`). Only the date is judged, so `2026-07-04 15:54:28` passes. The rendered page's dates count when there is one; without it, a page whose inline script may rewrite the dates in its JSON-LD is not judged.
 - **Whose articles:** The page's own. An entry of a list, a translation (`workTranslation`, `translationOfWork`) or a bare `@id` that names an article of another page is not judged, and neither is a section of the article (`hasPart` with an address that has a fragment).
 
 #### schema-article-missing
@@ -1066,7 +1067,8 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 
 #### schema-breadcrumb
 - **What it checks:** Pages two or more levels below the homepage, or below a language's front page such as `/de` or `/gb/en/` when the page's `lang` names that language: `/de/preise` is as close to it as `/pricing` is to `/`.
-- **Fix:** Add BreadcrumbList with at least 2 itemListElement items.
+- **Warn:** In JSON-LD, an item without a `name`, an item other than the last without `item`, and positions that do not start at 1. The items may stand in any order. A list without positions, and an item given by an `@id` this page does not describe, are not judged.
+- **Fix:** Add BreadcrumbList with at least 2 itemListElement items, numbered from 1.
 
 #### schema-faq
 - **What it accepts:** A list in `mainEntity`, or one Question without a list. A Question or an Answer given by `@id` is read where the page's JSON-LD declares it.
@@ -1082,11 +1084,11 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 - **Fix:** Give each Organization a `name` (or `legalName`), and the homepage's a `url` and an absolute `logo` URL.
 
 #### schema-product
-- **What it checks:** A name and one of offers, review and aggregateRating (Google, "Product snippet"); an offer without an image warns, since a merchant listing needs one; an `AggregateOffer` does not, since merchant listings take none. A ProductGroup needs a name, and its variants the rest. A product that is only named (itemReviewed, isRelatedTo, isPartOf) is not judged.
+- **What it checks:** A name and one of offers, review and aggregateRating (Google, "Product snippet"); an offer without an image warns, since a merchant listing needs one; an `AggregateOffer` does not, since merchant listings take none. A ProductGroup needs a name, and its variants the rest. Two or more variants with one `sku` warn, unless each of them has a GTIN (of any length), an ISBN or an MPN of its own; a variant without a sku does not. A product that is only named (itemReviewed, isRelatedTo, isPartOf) is not judged.
 - **Fix:** Include name, image and offers with price and priceCurrency (`lowPrice` and priceCurrency on an AggregateOffer). Missing sku, gtin, brand or reviews are listed in the details and do not warn.
 
 #### schema-review
-- **Warn:** A `ratingValue` outside `worstRating` to `bestRating` (1 to 5 where the markup gives none), or written with a decimal comma. "60%" and "6/10" carry their own scale.
+- **Warn:** A `ratingValue` outside `worstRating` to `bestRating` (1 to 5 where the markup gives none), or written with a decimal comma. "60%" and "6/10" carry their own scale. A `datePublished` that is not ISO 8601, read as in `schema-article`.
 - **Fix:** Include author, and reviewRating with ratingValue. A review that stands alone also needs itemReviewed; one inside the thing it reviews does not.
 
 #### schema-video
@@ -1199,7 +1201,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Keep title under ~580px and description under ~920px to avoid SERP truncation.
 
 #### content-duplicate-exact / content-duplicate-near
-- **What they check:** Each page a search engine would index against every other. A URL that only redirects is not compared (`Not compared: redirects to …`), so a page is not a duplicate because an old address leads to it. When the crawl met a page only through URLs that redirect to it, one of them stands for the page. A page whose HTML holds no text but its menu and footer is not compared with pages of other titles (`Not compared: …`). Where a page holds code samples (`<pre>`), near-duplicates have to be alike without them too. Pages linked with hreflang are compared as well: the same text in both means one was not translated. Near-duplicates are compared by the first 500 words of the main content; on a longer page the message says so (`comparedWords`).
+- **What they check:** Each page a search engine would index against every other. A URL that only redirects is not compared (`Not compared: redirects to …`), so a page is not a duplicate because an old address leads to it. When the crawl met a page only through URLs that redirect to it, one of them stands for the page. A page whose HTML holds no text but its menu and footer is not compared with pages of other titles (`Not compared: …`). Where a page holds code samples (`<pre>`), near-duplicates have to be alike without them too. Pages linked with hreflang are compared as well: the same text in both means one was not translated. `content-duplicate-near` leaves out versions for other regions of one language (`en` and `en-SG`), which may read the same, and lists them in `regionalVersions`: the `lang` of both pages and every hreflang code given to either have to name that language, and the codes have to differ. `content-duplicate-exact` still reports them. Near-duplicates are compared by the first 500 words of the main content; on a longer page the message says so (`comparedWords`).
 - **Fix:** Consolidate duplicate pages with canonical tags or 301 redirects. Rewrite near-duplicate content.
 
 #### content-broken-html
@@ -1806,7 +1808,7 @@ In a crawl, `redirect-broken`, `redirect-loop` and `redirect-type` are the only 
 
 #### redirect-resource-once
 - **What it checks:** The images, scripts and stylesheets the page's HTML names, without a render too: a file whose address answers 301 or 308 and is there one redirect later. [Chrome's guidance](https://developer.chrome.com/docs/lighthouse/performance/redirects) is to point at the current location, since the extra trip can delay the file by hundreds of milliseconds.
-- **Not reported:** a temporary redirect (302, 303, 307), because [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4) tells a client to keep using that address (a CDN's `latest`, a signed link, a file behind a session); an unversioned script or stylesheet that leads to a versioned one; a signed target; an address on another site that names no file (a favicon or font service); a target that is a web page or another format of the same image; an address only a script asks for. Two redirects or more are `redirect-resource-chain`'s, a file that does not load `redirect-resource-broken`'s, and an `http://` file on an HTTPS page `security-mixed-content`'s. A file the run did not ask for, or whose number of redirects it does not know, is counted in `details.filesNotKnown`.
+- **Not reported:** a temporary redirect (302, 303, 307), because [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4) tells a client to keep using that address (a CDN's `latest`, a signed link, a file behind a session); a target that is one build of the file, since the next release leaves it behind: an unversioned script or stylesheet that leads to a versioned one, part of a version that leads to the whole of it (`@3.1` to `@3.1.9`), a name that gets a content hash (`widget.js` to `widget.0f3a9c1d.js`); a signed target; an address on another site that names no file (a favicon or font service); a target that is a web page or another format of the same image; an address only a script asks for. Two redirects or more are `redirect-resource-chain`'s, a file that does not load `redirect-resource-broken`'s, and an `http://` file on an HTTPS page `security-mixed-content`'s. A file the run did not ask for, or whose number of redirects it does not know, is counted in `details.filesNotKnown`.
 - **Fix:** Write the address each file has now in the HTML.
 
 The three resource redirect rules read the first 500 resources a render recorded per page. When a page loaded more, the rest are counted in the render's totals but not inspected, and a pass says so ("among the first 500 resources (N more were counted, not inspected)", `details.rowsNotInspected`).
@@ -1918,8 +1920,8 @@ Checks language declarations and multi-language hreflang implementation.
 - **Fix:** Resolve conflicting hreflang declarations. Each language/region pair should map to exactly one URL, and each URL, the page itself included, to one language.
 
 #### i18n-hreflang-lang-mismatch
-- **What it checks:** The primary language subtag of `<html lang>` against that of the hreflang entry pointing at this page, so `en-US` matches `en`, and `pt_BR` matches `pt-BR`. An entry points at this page when it has the same path and parameters (tracking ones aside), or, when none does, the path alone. The page text is not analysed. Without a lang attribute or a self-reference, the rule passes.
-- **Fix:** Make `<html lang>` and the page's own hreflang code name the same language.
+- **What it checks:** The primary language subtag of `<html lang>` against that of the hreflang entry pointing at this page, so `en-US` matches `en`, and `pt_BR` matches `pt-BR`. An entry points at this page when it has the same path and parameters (tracking ones aside), or, when none does, the path alone. The page text is not analysed. In a crawl, a page that does not list itself is compared with the codes other pages that answered 200 give it, and warns when none of them is its language. Codes that name no language (`cn`, `us`) are `i18n-hreflang-incoming-invalid`'s finding alone; `eng` and `english` count as `en`; a language without a two-letter code (`gsw`) is not compared. Without a lang attribute, or with neither kind of code, the rule passes.
+- **Fix:** Make `<html lang>` and the page's hreflang code name the same language. `eu` is Basque, not Europe: a code starts with a language, and a region is a country after it (`en-GB`).
 
 #### i18n-hreflang-multiple-methods
 - **What it checks:** Hreflang declared both in HTML `<link rel="alternate" hreflang>` tags and in an HTTP `Link` header on the same page. Hreflang in the XML sitemap is not read.
@@ -1935,7 +1937,7 @@ Checks language declarations and multi-language hreflang implementation.
 
 #### i18n-hreflang-x-default-missing
 - **What it checks:** Whether a set of hreflang versions in two or more languages, at two or more addresses, names an `x-default`. Google suggests a [fallback page for unmatched languages](https://developers.google.com/search/docs/specialty/international/localized-versions), "especially on language/country selectors or auto-redirecting home pages". It is a suggestion, so the rule never moves a score.
-- **Said once:** hreflang comes from a template, so a crawl reports it on one page: the start page when it is one of them, else the first by address. The message has the number of pages, and `details.pages` the first 20. Only indexable pages are counted.
+- **Said once:** hreflang comes from a template, so a crawl reports it on one page: the start page when it is one of them, else the first by address. The message has the number of pages, and `details.pages` the first 20, each at the address the crawl asked for. Only indexable pages are counted, and a noindex page audited alone passes.
 - **Not reported:** the regions of one language (`en-US`, `en-GB`), for which Google asks for a plain `en` instead, and a site whose `Link` header or sitemap names an `x-default`.
 - **Fix:** Add `<link rel="alternate" hreflang="x-default" href="...">` to each set, with the page meant for everyone else. Leave it out if no page is meant for them.
 

@@ -531,6 +531,7 @@ shows 50 rows; CSV, TSV and JSON have them all.
 `--all` lists the whole site instead of one page, and `--list` says as what:
 `links` (each one, the default), `targets` (each linked URL) or `anchors` (each
 text, with its case; for an image the alt text). `--list` alone means `--all` too.
+Both take a site or an audit id, not the address of a page.
 The filters are the same for all three, so a URL or a text with 12 links has 12
 rows under `--list links --target <url>`, or `--anchor <text>`. Links without a
 text are counted on a line of their own; `--without-anchor` lists them. Canonicals

@@ -1255,6 +1255,8 @@ links, checks, counts, rows }`.
 - `status` is of the linked URL. `search` reads what the list shows: the URL of a
   target, the text of an anchor, and for a link either of them or its page's URL.
   `target` and `anchor` are exact; `withoutAnchor=1` is for links that have no text.
+- An audit that ended before any page was read has `stored: false`, with `checks` and
+  `counts` null: its links are not known, which is not the same as none.
 - `total` counts rows and `links` the links behind them. `checks` is `total` for each
   value of `check`, and `all` without one. `counts` is of the whole audit, before any
   filter, with the names the link lists have, and `targets` for the different URLs.

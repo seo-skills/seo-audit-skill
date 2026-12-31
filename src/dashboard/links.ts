@@ -170,13 +170,24 @@ const BATCH = 500;
 const FIND = { links: findAllLinks, targets: findTargets, anchors: findAnchors } as const;
 type AnyRow = LinkRow | TargetSummary | AnchorSummary;
 
+/**
+ * {@link answerFor} for the lists of a whole audit. One that ended before any
+ * page was read has nothing they could count: what the site has is not known,
+ * which is not 0.
+ */
+function answerForAll(db: AuditsDatabase, audit: HydratedAudit): LinkAnswer {
+  const answer = answerFor(audit, getLinksState(db.getDb(), audit.id));
+  const without = endedWithoutPages(audit);
+  return answer.stored && without ? { ...answer, stored: false, notice: `${without}, so there are no links to list.` } : answer;
+}
+
 /** Everything of the answer but its rows, and a way to read those */
 function openAllLinks(db: AuditsDatabase, auditId: string, query: AllLinksQuery): { answer: AllLinksDto; rows: LinkRows<AnyRow> } | null {
   checkAllLinksQuery(query);
   const audit = db.getAudit(auditId);
   if (!audit) return null;
   const raw = db.getDb();
-  const answer = answerFor(audit, getLinksState(raw, audit.id));
+  const answer = answerForAll(db, audit);
   const { list = 'links' } = query;
   const empty = { list, rows: [], ...(list === 'anchors' && { withoutAnchor: { links: 0, pages: 0, targets: 0 } }) };
   if (!answer.stored) return { answer: { ...answer, total: 0, links: 0, checks: null, counts: null, ...empty } as AllLinksDto, rows: { length: 0, read: () => [] } };
@@ -272,7 +283,7 @@ export function allLinksCsv(db: AuditsDatabase, auditId: string, query: AllLinks
   const audit = db.getAudit(auditId);
   if (!audit) return null;
   const raw = db.getDb();
-  if (!answerFor(audit, getLinksState(raw, audit.id)).stored) return null;
+  if (!answerForAll(db, audit).stored) return null;
   const { list = 'links' } = query;
   const all = { ...query, limit: query.limit ?? -1 };
   const line = (row: AnyRow): string => {

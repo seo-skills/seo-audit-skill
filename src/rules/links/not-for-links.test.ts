@@ -51,6 +51,7 @@ describe('links-nofollow-appropriate: the word "sponsored"', () => {
     `<p>This is a ${link} post about lamps.</p>`,
     `<p>This article contains ${link} links to shops.</p>`,
     `<p>Read our ${link} review of the lamp.</p>`,
+    `<p>This is a ${link} guide to lamps.</p>`,
     `<p>We write [${link}] beside such links.</p>`,
     '<p>We write <a href="https://event.example/">[sponsored]</a> beside such links.</p>',
   ])('FIXED is a label before what is paid for, or in brackets: %s', async (html) => {

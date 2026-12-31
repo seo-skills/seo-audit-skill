@@ -7,6 +7,7 @@
 import { registerRule } from '../registry.js';
 
 import { robotsTxtExistsRule } from './robots-txt-exists.js';
+import { robotsTxtRedirectsRule } from './robots-txt-redirects.js';
 import { robotsTxtValidRule } from './robots-txt-valid.js';
 import { sitemapExistsRule } from './sitemap-exists.js';
 import { sitemapValidRule } from './sitemap-valid.js';
@@ -30,6 +31,7 @@ import { ampPairingRule } from './amp-pairing.js';
 export {
   robotsTxtExistsRule,
   robotsTxtValidRule,
+  robotsTxtRedirectsRule,
   sitemapExistsRule,
   sitemapValidRule,
   urlStructureRule,
@@ -51,6 +53,7 @@ export {
 // Register all rules
 registerRule(robotsTxtExistsRule);
 registerRule(robotsTxtValidRule);
+registerRule(robotsTxtRedirectsRule);
 registerRule(sitemapExistsRule);
 registerRule(sitemapValidRule);
 registerRule(urlStructureRule);

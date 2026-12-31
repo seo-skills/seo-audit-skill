@@ -17,6 +17,7 @@ import { hreflangToRedirectRule } from './hreflang-to-redirect.js';
 import { hreflangConflictingRule } from './hreflang-conflicting.js';
 import { hreflangRelativeUrlRule } from './hreflang-relative-url.js';
 import { hreflangXDefaultRule } from './hreflang-x-default.js';
+import { hreflangXDefaultMissingRule } from './hreflang-x-default-missing.js';
 import { hreflangLangMismatchRule } from './hreflang-lang-mismatch.js';
 import { hreflangMultipleMethodsRule } from './hreflang-multiple-methods.js';
 import { hreflangIncomingInvalidRule } from './hreflang-incoming-invalid.js';
@@ -34,6 +35,7 @@ export {
   hreflangConflictingRule,
   hreflangRelativeUrlRule,
   hreflangXDefaultRule,
+  hreflangXDefaultMissingRule,
   hreflangLangMismatchRule,
   hreflangMultipleMethodsRule,
   hreflangIncomingInvalidRule,
@@ -51,6 +53,7 @@ registerRule(hreflangToRedirectRule);
 registerRule(hreflangConflictingRule);
 registerRule(hreflangRelativeUrlRule);
 registerRule(hreflangXDefaultRule);
+registerRule(hreflangXDefaultMissingRule);
 registerRule(hreflangLangMismatchRule);
 registerRule(hreflangMultipleMethodsRule);
 registerRule(hreflangIncomingInvalidRule);

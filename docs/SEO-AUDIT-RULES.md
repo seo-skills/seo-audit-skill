@@ -760,6 +760,7 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 |---------|------|-------:|----------|-------------|
 | `technical-robots-txt-exists` | Robots.txt Exists | 1 | fail | Checks /robots.txt is accessible |
 | `technical-robots-txt-valid` | Robots.txt Valid Syntax | 1 | warn/fail | Validates robots.txt syntax |
+| `technical-robots-txt-redirects` | Robots.txt Within Five Redirects | 1 (advisory) | warn | robots.txt redirects in a loop, or more than five times |
 | `technical-sitemap-exists` | Sitemap Exists | 1 | warn/fail | Checks for XML sitemap |
 | `technical-sitemap-valid` | Sitemap Valid Structure | 1 | warn/fail | Validates sitemap format and entries |
 | `technical-url-structure` | URL Structure | 1 | warn/fail | Checks URL format (hyphens, length, special characters) |
@@ -781,6 +782,10 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 #### technical-robots-txt-exists / technical-robots-txt-valid
 - **What it checks:** A web page served at `/robots.txt` with status 200 (a single-page app's shell) is no robots.txt: `technical-robots-txt-exists` fails, and the syntax is not measured. `Content-Signal`, `Content-Usage` and `License` are known directives. An empty file, or one with only comments, is valid (RFC 9309) and passes: it disallows nothing, and the message says that it is empty. So is a file with only `Sitemap` lines, or a `User-agent` without rules. Rules in a file without a `User-agent` fail. A line of a name the standard does not define is passed over by crawlers and listed in `details.otherRecords`; one that is a slip of a known name (`dissalow`), or that has no name at all, warns.
 - **Fix:** Create robots.txt with proper User-agent, Allow, Disallow, and Sitemap directives.
+
+#### technical-robots-txt-redirects
+- **What it checks:** How many redirects lead to robots.txt. A crawler has to follow five and may stop there ([RFC 9309, section 2.3.1.2](https://www.rfc-editor.org/rfc/rfc9309.html)); [Google](https://developers.google.com/search/docs/crawling-indexing/robots/robots_txt) then reads the file as a 404, so none of its rules apply. More than five warns, and so does a loop. `technical-robots-txt-exists` takes no reading of a loop and passes a file at the end of a long chain, since the audit follows up to 20 redirects. A robots.txt that answers with an error or not at all is not measured here.
+- **Fix:** Answer `/robots.txt` with the file itself and status 200, or redirect to it once.
 
 #### technical-sitemap-exists / technical-sitemap-valid
 - **What it checks:** The sitemaps robots.txt names, and `/sitemap.xml` only when it names none or none of them is there. So an ordinary page at `/sitemap.xml` is not judged as the sitemap of a site that names another. technical-sitemap-valid judges one file: the first named sitemap the audit read, on whatever host. When robots.txt gives no answer (or a 429 or 5xx), technical-sitemap-valid judges `/sitemap.xml` only if it is a sitemap (a text file with one address on each line is one too, and passes), and technical-sitemap-exists does not call a sitemap missing: both are not measured instead, since robots.txt may name another. The same holds when the sitemap's own address answers 5xx or with a bot protection page: the message gives the status. A gzip file (`sitemap.xml.gz`) is judged by the XML in it, as the crawl reads it. technical-sitemap-valid fails a file without a `<urlset>` or `<sitemapindex>`, one without entries, and a gzip file that cannot be unpacked; it warns when a sitemap with entries has other mistakes, such as a `&` that is not escaped (the file is then no XML), a `<url>` that is not closed or one without a `<loc>`, or when the sitemap robots.txt names answers 200 and cannot be read. Without any sitemap it is not measured; technical-sitemap-exists reports that. A sitemap the audit has read is there: technical-sitemap-exists does not ask for it again. A web page that answers 200 at the sitemap's address (an app's shell, a sign-in page) is no sitemap: technical-sitemap-exists fails when no other sitemap is found, and the rules that read the sitemap treat the site as one without a sitemap. When robots.txt names a web page and there is another sitemap, technical-sitemap-valid fails the named one. An RSS or Atom feed that robots.txt names is read by search engines too, and its structure is not checked.
@@ -1861,6 +1866,7 @@ Checks language declarations and multi-language hreflang implementation.
 | `i18n-hreflang-multiple-methods` | Hreflang Multiple Methods | 6 | warn | Warns when hreflang is declared in both HTML link tags and the HTTP Link header |
 | `i18n-hreflang-relative-url` | Hreflang Relative URLs | 6 | fail | Hreflang annotations must use absolute URLs, not relative ones |
 | `i18n-hreflang-x-default` | Language Alternate Same as x-default | 1 (advisory) | pass only | Reports when a language annotation targets the same URL as x-default (insight) |
+| `i18n-hreflang-x-default-missing` | Language Versions Without x-default | 1 (advisory) | warn | Pages with versions in several languages name no x-default; said once for the site |
 | `i18n-hreflang-incoming-invalid` | Hreflang to This Page Uses Invalid Codes | 8 | fail | Hreflang annotations from other crawled pages targeting this URL use invalid language/region codes (requires --crawl) |
 | `i18n-hreflang-region` | Hreflang Region Is a Country | 5 (advisory) | warn | The region in an hreflang code is not an assigned ISO 3166-1 country code (`en-UK`, `en-EU`) |
 
@@ -1906,6 +1912,12 @@ Checks language declarations and multi-language hreflang implementation.
 #### i18n-hreflang-x-default
 - **What it checks:** Insight-level: the URL targeted by the x-default annotation is also targeted by a language/region annotation on the same page. This is not an error: x-default is the fallback shown when no language matches. The rule reports the overlap so you can confirm it is deliberate, and always passes.
 - **Fix:** No action required; confirm the overlap is intentional
+
+#### i18n-hreflang-x-default-missing
+- **What it checks:** Whether a set of hreflang versions in two or more languages, at two or more addresses, names an `x-default`. Google suggests a [fallback page for unmatched languages](https://developers.google.com/search/docs/specialty/international/localized-versions), "especially on language/country selectors or auto-redirecting home pages". It is a suggestion, so the rule never moves a score.
+- **Said once:** hreflang comes from a template, so a crawl reports it on one page: the start page when it is one of them, else the first by address. The message has the number of pages, and `details.pages` the first 20. Only indexable pages are counted.
+- **Not reported:** the regions of one language (`en-US`, `en-GB`), for which Google asks for a plain `en` instead, and a site whose `Link` header or sitemap names an `x-default`.
+- **Fix:** Add `<link rel="alternate" hreflang="x-default" href="...">` to each set, with the page meant for everyone else. Leave it out if no page is meant for them.
 
 #### i18n-hreflang-incoming-invalid
 - **What it checks:** The incoming counterpart to i18n-hreflang's outgoing validation: other crawled pages pointing hreflang annotations AT this URL must use valid codes, read as `i18n-hreflang` reads them: a language with an optional script and region, in any case (`en`, `en-GB`, `zh-Hant`; x-default is always valid). An invalid code makes the annotation unusable, so this page loses the cluster membership the source page tried to declare. Crawl mode only

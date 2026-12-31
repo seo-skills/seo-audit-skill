@@ -815,6 +815,7 @@ the launch checklist.
 |------|-------------|
 | `technical-robots-txt-exists` | robots.txt should return 200 |
 | `technical-robots-txt-valid` | robots.txt should have valid syntax |
+| `technical-robots-txt-redirects` | robots.txt should be at most five redirects away (advisory) |
 | `technical-sitemap-exists` | sitemap.xml should exist |
 | `technical-sitemap-valid` | Sitemap should have valid XML structure |
 | `technical-url-structure` | URL should use hyphens and have a reasonable length |
@@ -1121,6 +1122,7 @@ the launch checklist.
 | `i18n-hreflang-multiple-methods` | Use single hreflang method |
 | `i18n-hreflang-relative-url` | Hreflang annotations should use absolute URLs |
 | `i18n-hreflang-x-default` | Language annotation targets same URL as x-default (advisory) |
+| `i18n-hreflang-x-default-missing` | Versions in several languages should come with an x-default (advisory) |
 | `i18n-hreflang-incoming-invalid` | Incoming hreflang annotations use valid language codes (requires `--crawl`) |
 
 ### HTML Validation (12 rules) - 2% weight

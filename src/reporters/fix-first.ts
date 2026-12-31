@@ -13,6 +13,7 @@ import { pointsByRule } from '../rules/points.js';
 import { rulePriority } from '../rules/priority.js';
 import { isSummaryRow, measuredPages, ruleTallies } from '../scoring/rule-tally.js';
 import { byFixOrder, type RankedFix } from './fix-brief.js';
+import { fixForAudit } from './fix-kinds.js';
 import { getFixSuggestion } from './fix-suggestions.js';
 
 /** How many a report names; the HTML report opens with as many */
@@ -69,11 +70,13 @@ export function fixFirst(result: AuditResult, limit = FIX_FIRST_LIMIT): FixFirst
   const all = candidates(result);
   // What the config hides is no fix to name, and is still missing from the score
   const queue = all.filter(({ override }) => override !== 'ignore').sort(byFixOrder);
+  const fixOf = ({ categoryId, ruleId }: Candidate['entry']) =>
+    fixForAudit(result.categoryResults.filter((one) => one.categoryId === categoryId).flatMap(({ results }) => results.filter((one) => one.ruleId === ruleId))) ?? getFixSuggestion(ruleId);
   return {
     total: queue.length,
     missingPoints: all.reduce((sum, { points }) => sum + points, 0),
     ...(result.scoreCap && { note: CAPPED_POINTS }),
-    fixes: queue.slice(0, limit).map(({ entry }) => ({ ...entry, fix: getFixSuggestion(entry.ruleId) })),
+    fixes: queue.slice(0, limit).map(({ entry }) => ({ ...entry, fix: fixOf(entry) })),
   };
 }
 

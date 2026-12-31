@@ -884,7 +884,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     {
       title: 'Issues by folder of a stored audit',
       description:
-        'Where the issues of an audit are: per host and URL folder, the pages, the pages with fails and warnings, and the checks on the most pages. Pass ruleId or category to see where one check fails, folder to open one. ' +
+        'Where the issues of an audit are: per host and URL folder, the pages, the pages with fails and warnings, and the checks on the most pages. scoredFails and scoredWarnings count for the score, advisoryFails and advisoryWarnings do not; fails and warnings are both together. Pass ruleId or category to see where one check fails, folder to open one. ' +
         UNTRUSTED,
       inputSchema: input({
         id: z.string(),

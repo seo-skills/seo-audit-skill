@@ -7,6 +7,7 @@ import { act } from 'react';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tempDatabase } from '../src/storage/audits-db/test-fixtures.js';
 import type { PageOutcome } from '../src/storage/audits-db/test-fixtures.js';
+import { closeStayingRows } from './components/charts/ClosedRow.js';
 import { forgetEntries } from './lib/entry-store.js';
 import { formatDate } from './lib/format.js';
 import { surfaces, offered } from './test-desktop.js';
@@ -21,6 +22,7 @@ useApp(() => db);
 beforeEach(() => {
   localStorage.clear();
   forgetEntries();
+  closeStayingRows();
   page.narrow = false;
 });
 afterEach(close);
@@ -386,6 +388,33 @@ describe('Overview', () => {
     await show(url, 'overview', counted);
     await openFacts();
     expect(facts()).toEqual(expected);
+  });
+
+  it('keeps The page open from page to page once it is opened, and closed once it is closed', async () => {
+    const step = async (name: string, of: string) => {
+      await click(control(name, $('.panel-actions')!)!);
+      await until(() => here().get('page') === of && row('page-facts'));
+    };
+    await show(S, 'overview', () => text('.panel-actions .figure') && row('page-facts'));
+    await openFacts();
+    await step('Next page', A);
+    expect(row('page-facts')!.open).toBe(true);
+    expect(facts().Canonical).toBeTruthy();
+    // Of this page, and not what was read for the one before
+    await step('Next page', HUB);
+    expect([row('page-facts')!.open, facts().Title]).toEqual([true, expect.stringContaining('Hub')]);
+    // Another list, another visit
+    await show(LEAD, 'overview', () => row('page-facts'));
+    expect(row('page-facts')!.open).toBe(true);
+    // The others open where they were opened, and nowhere else
+    await show(HUB, 'overview', () => row('page-duplicates'));
+    await click(row('page-duplicates')!.querySelector('summary')!);
+    expect(row('page-duplicates')!.open).toBe(true);
+    await click(row('page-facts')!.querySelector('summary')!);
+    await until(() => text('.panel-actions .figure'));
+    await step('Previous page', A);
+    await until(() => row('page-duplicates'));
+    expect([row('page-facts')!.open, row('page-duplicates')!.open]).toEqual([false, false]);
   });
 
   it('leads from a fact to what is behind it', async () => {

@@ -114,6 +114,16 @@ it('is held against the last crawl that read as much, and says which one its lin
   // Two fewer than the whole crawl, not three more than the cut one
   expect($('.issue-figures')!.textContent).toContain('▼2');
   expect(text('#main')).toContain(`Without ${day(5)} (1 page)`);
+  // And the large chart of its history, whose table has the crawl all the same
+  await open(`/audits/${last}/history?check=core-title-present`);
+  const chart = await until(() => $('[aria-label="Chart"]'));
+  expect(chart.querySelectorAll('[data-series=fail] .chart-columns > li')).toHaveLength(2);
+  expect(chart.querySelector(`a[href$="${cut}"]`)).toBeNull();
+  expect(chart.textContent).toContain(`Without ${day(5)} (1 page): read too little of the site.`);
+  expect(document.querySelectorAll('.table-sticky tbody tr')).toHaveLength(3);
+  // One before anything was passed over leaves nothing out
+  await open(`/audits/${whole}/history?check=core-title-present`);
+  expect((await until(() => $('[aria-label="Chart"]'))).textContent).not.toContain('Without');
 });
 
 describe('the closed rows', () => {

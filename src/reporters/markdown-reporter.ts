@@ -132,7 +132,7 @@ function imageNameLines(result: Parameters<typeof imageNames>[0], origin?: Audit
 /** The images an image rule's finding names, and how to fix any finding: what the LLM report says of it */
 function fixLines(finding: Finding, origin: AuditOrigin | undefined): string[] {
   const names = imageNameLines(finding, origin);
-  const advice = imageAdvice(finding) ?? getFixSuggestion(finding.ruleId);
+  const advice = imageAdvice(finding) ?? getFixSuggestion(finding.ruleId, finding);
   return [
     ...(names.length > 0 ? ['- **Images:**', ...names] : []),
     ...(advice ? [`- **How to fix:** ${escapeMarkdown(advice)}`] : []),

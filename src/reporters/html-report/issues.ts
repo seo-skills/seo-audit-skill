@@ -7,6 +7,7 @@ import type { RuleSummary } from '../../dashboard/contract.js';
 import { rulePriority } from '../../rules/priority.js';
 import { getCategoryById } from '../../categories/index.js';
 import { imageNames, imageAdvice } from '../image-names.js';
+import { fixForKind } from '../fix-kinds.js';
 import { normalizeMessage, type Finding } from '../findings.js';
 import { ruleTallies, passedPages, pagesOfResult, measuredPages } from '../../scoring/rule-tally.js';
 import { getRuleById } from '../../rules/registry.js';
@@ -52,6 +53,8 @@ export interface AggregatedIssue {
   /** What an image rule found, one line per image, and how it says to fix it */
   images?: Set<string>;
   advice?: string | null;
+  /** What to do about this kind of finding; empty where the check's general text is the one */
+  kindFix?: string;
   /** From an advisory rule: reported, worth nothing to the score, never a fix to rank */
   advisory?: boolean;
   /** Why a not-measured check took no reading; more than one when its pages differ */
@@ -140,6 +143,9 @@ export function aggregateIssuesByRule(
       if (displayStatus !== 'pass') {
         for (const name of imageNames(r)) (group.images ??= new Set()).add(name);
         group.advice ??= imageAdvice(r);
+        // Pages with findings of several kinds take the general text, which speaks of them all
+        const kindFix = fixForKind(r) ?? '';
+        group.kindFix = group.kindFix === undefined || group.kindFix === kindFix ? kindFix : '';
       }
       const seenOn = pagesOfResult(r, url);
       seenOn.urls.forEach((page) => group.pages.push({ url: page, details: page === url ? r.details || {} : {} }));

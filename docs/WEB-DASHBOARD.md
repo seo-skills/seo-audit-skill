@@ -252,14 +252,20 @@ list stays as it was behind it. The sections, on the panel's left:
 
 - **Next page** and the arrow beside it go through the whole list, in its order
   and with its filters, past the end of what is on screen too.
+- **The page** in **Overview** has its status, title, canonical and the rest. Open it
+  once and it stays open on the next pages, until you close it.
 - **Copy link** copies the address of the page, its section and the list.
 - The button with two arrows gives the panel the whole window; press it again to
   put it back beside the list. The dashboard remembers which you chose.
 - **Esc** closes the panel, and focus returns to the row. Back does too, or goes to
   the page you were on before.
 
-Fails and warnings in the list include advisory results; the panel shows those
-beside its own counts (`4 +3 advisory`): in the menu, in **Overview** and in **Changes**. Audits stored before 9.0.0 have no link
+Fails and warnings are the ones that count for the score, in the list and in the
+panel. What advisory checks found stands beside them (`4 +3 advisory`). The
+columns **Fails with advisory** and **Warnings with advisory** have both together.
+In a CSV file, **Fails** and **Warnings** are still those sums, as in every version
+before; the numbers on the screen are its columns **Scored fails** and **Scored warnings**.
+Audits stored before 9.0.0 have no link
 lists: the panel then gives only how many pages link to it.
 
 **Read its HTML.** **Source** shows the page an audit kept, under three
@@ -326,8 +332,10 @@ Click a column's name to sort. **Only folders with an issue** leaves the clean
 ones out and says how many there were. **Export CSV** saves every folder at
 every level, not only the ones that are open.
 
-With every check counted, the fails and warnings include advisory checks, which
-are never scored. A line under the table says how many are theirs.
+Fails, warnings and fails a page are of the checks that count for the score.
+What advisory checks found stands beside them: `12 +4 advisory`. In the CSV file
+they are **Scored fails** and **Scored warnings**; **Fails** and **Warnings** there
+include advisory results.
 
 ## Follow an issue over audits
 
@@ -352,7 +360,8 @@ the fix, for the chart.
 audit beside the one before it. Crawls and single pages have separate histories.
 **Export CSV** saves a row for each check and audit, of the checks the search and
 the category keep, or of the one check that is open. A number an audit does not
-have is empty, not 0.
+have is empty, not 0. The chart of one check leaves out a crawl that read far less of
+the site than the next, and names it; the table under the chart has it.
 
 ## Work through duplicate pages
 
@@ -1168,7 +1177,9 @@ cuts every list, `offset` moves through the outermost.
 
 A row has `host`, `path`, `name`, `level`, `pages`, `checkedPages`,
 `directPages`, `folders` (directly below), `affectedPages`, `failPages`,
-`warnPages`, `fails`, `warnings`, `topRules` (`[{ ruleId, ruleName, categoryId,
+`warnPages`, `scoredFails`, `scoredWarnings`, `advisoryFails`,
+`advisoryWarnings`, `fails` and `warnings` (scored and advisory together),
+`topRules` (`[{ ruleId, ruleName, categoryId,
 advisory, failPages, warnPages }]`) and `children`. `children` is `null` when
 that level was not asked for: open it with `folder`. `unmeasured` names the
 checks asked for that took no reading, where no issue does not mean none.

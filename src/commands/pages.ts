@@ -9,12 +9,15 @@ import {
   PAGE_FIELDS,
   PAGE_VIEWS,
   PageQueryError,
+  ADVISORY_BESIDE,
+  besideColumns,
+  listColumns,
   operatorsOf,
   pageField,
   resolvePageQuery,
-  viewColumns,
   type PageField,
   type PageQuery,
+  type PageRow,
   type PageValue,
 } from '../storage/audits-db/page-explorer-model.js';
 import { emitCommandError } from './machine-error.js';
@@ -38,7 +41,7 @@ export interface PagesOptions {
 }
 
 /** What fits a terminal; `--columns` names others */
-const TABLE_COLUMNS = ['url', 'status', 'indexability', 'title', 'word_count', 'fails', 'warnings', 'response_ms'];
+const TABLE_COLUMNS = ['url', 'status', 'indexability', 'title', 'word_count', 'scored_fails', 'scored_warnings', 'response_ms'];
 const TABLE_ROWS = 50;
 
 /**
@@ -70,11 +73,15 @@ export async function runPages(target: string | undefined, options: PagesOptions
       offset: options.offset ?? 0,
       limit: options.limit ?? (options.format === 'table' ? TABLE_ROWS : -1),
     };
+    /** Read to be written beside another count, in no column */
+    let beside: string[] = [];
     if (options.format === 'table' && !options.columns) {
-      const extra = viewColumns(PAGE_VIEWS.find(({ id }) => id === options.view)).slice(viewColumns(undefined).length);
+      const extra = listColumns(PAGE_VIEWS.find(({ id }) => id === options.view)).slice(listColumns(undefined).length);
       // A long URL is shown by its end, which does not say what host it is on
       const hosts = getPagesOverview(db, audit.auditId)!.hosts.length > 1 ? ['host'] : [];
-      query.columns = [...new Set([...hosts, ...TABLE_COLUMNS, ...extra])];
+      const shownColumns = [...new Set([...hosts, ...TABLE_COLUMNS, ...extra])];
+      beside = besideColumns(shownColumns);
+      query.columns = [...shownColumns, ...beside];
     }
 
     if (options.format === 'csv') {
@@ -101,7 +108,7 @@ export async function runPages(target: string | undefined, options: PagesOptions
       return;
     }
     if (!answer.stored) return failed('no-page-data', answer.notice!);
-    const text = [render(answer, query, `${audit.domain} · ${audit.auditId}`), ...(scope ? [scope] : [])].join('\n');
+    const text = [render(answer, query, `${audit.domain} · ${audit.auditId}`, beside), ...(scope ? [scope] : [])].join('\n');
     if (options.output) writeOutput(options.output, `${text}\n`);
     else {
       console.log(text);
@@ -130,8 +137,12 @@ function shown(value: PageValue | undefined, field: PageField): string {
   return field.name.endsWith('url') ? `…${text.slice(1 - WIDEST)}` : `${text.slice(0, WIDEST - 1)}…`;
 }
 
-function render(answer: AuditPagesDto, query: PageQuery, title: string): string {
-  const { columns } = resolvePageQuery(query);
+function render(answer: AuditPagesDto, query: PageQuery, title: string, beside: readonly string[]): string {
+  const columns = resolvePageQuery(query).columns.filter(({ name }) => !beside.includes(name));
+  const advisory = (row: PageRow, name: string): string => {
+    const unscored = ADVISORY_BESIDE[name];
+    return unscored && beside.includes(unscored) && Number(row[unscored]) > 0 ? chalk.dim(` +${Number(row[unscored]).toLocaleString('en-US')} advisory`) : '';
+  };
   const lines = [chalk.bold(title)];
   if (answer.notice) lines.push(chalk.yellow(answer.notice));
   if (answer.rows.length === 0) return [...lines, answer.total > 0 ? `There are ${answer.total} matching pages, none past ${query.offset}.` : 'No page matches.'].join('\n');
@@ -140,7 +151,7 @@ function render(answer: AuditPagesDto, query: PageQuery, title: string): string 
     colAligns: columns.map((field) => (field.type === 'number' ? 'right' : 'left')),
     style: { head: ['bold'], border: ['dim'], compact: true },
   });
-  for (const row of answer.rows) table.push(columns.map((field) => shown(row[field.name], field)));
+  for (const row of answer.rows) table.push(columns.map((field) => shown(row[field.name], field) + advisory(row, field.name)));
   const from = (query.offset ?? 0) + 1;
   const to = from + answer.rows.length - 1;
   lines.push(table.toString());

@@ -119,7 +119,7 @@ describe('advice in the LLM report', () => {
   });
 
   it('leaves the words of the tool as they are', () => {
-    const own = 'One that only decorates gets an empty alt (alt=""), as at https://example.com/#organization';
+    const own = 'One that only decorates gets an empty alt (alt="")';
     expect(fixMarkup('images-alt-quality', own, 'n')).toBe(own.replaceAll('"', '&quot;'));
     const general = FIX_SUGGESTIONS['core-title-unique']!;
     expect(general).toContain('"Page Topic');

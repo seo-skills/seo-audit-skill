@@ -538,7 +538,7 @@ input[type='number']::-webkit-outer-spin-button {
     .panel-tab:not([aria-current]):hover { background: var(--color-bg-hover); }
   }
   /* A sticky header stops at the padding, so it is told to go over it */
-  .panel-content { --sticky-top: -18px; flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 20px 32px; }
+  .panel-content { --sticky-top: -18px; position: relative; flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 20px 32px; }
   /* The source viewer fills the panel and scrolls inside */
   .panel-content[data-section='source'] { padding: 0; overflow: hidden; }
   .panel-content:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }

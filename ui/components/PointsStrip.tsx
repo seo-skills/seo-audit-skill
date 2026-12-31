@@ -97,7 +97,8 @@ export function PointsStrip({ categories, weights, fixes, active, onPick }: Poin
       tone: fails > 0 ? 'is-fail' : warns > 0 ? 'is-warn' : '',
       // The column is the control only when it can be read and hit
       wide: !small && short.length * CHAR + 4 <= across && across >= TARGET,
-      said: `${name}: score ${c.score}, weight ${weight}%, ${lost.toFixed(2)} points missing`,
+      // It begins with the words on it, in their order, so that it can be called by them
+      said: `${short} −${lost.toFixed(1)}, ${name}: score ${c.score}, weight ${weight}%, ${lost.toFixed(2)} points missing`,
       tip: tip(name, [`score ${c.score} · weight ${weight}% · −${lost.toFixed(2)} points`, fails > 0 && `${fails} ${fails === 1 ? 'fails' : 'fail'}`, warns > 0 && `${warns} ${warns === 1 ? 'warns' : 'warn'}`].filter(Boolean).join('\n')),
     };
   });
@@ -129,11 +130,12 @@ export function PointsStrip({ categories, weights, fixes, active, onPick }: Poin
             const column = { className: 'strip-col', style: { flexBasis: `${(r.weight / totalWeight) * 100}%` }, onClick: () => pick(r.id), ...r.tip };
             const body = (
               <>
+                {/* Drawn under the column, and read before its number */}
+                {!small && <span className="strip-name">{r.wide && r.short}</span>}{' '}
                 {!small && <span className="strip-lost">{r.lost >= WRITTEN && r.across >= 34 && `−${r.lost.toFixed(1)}`}</span>}
                 <span className="strip-bar">
                   <span className={`strip-hole ${r.tone}`} style={{ height: `${(r.hole / (100 - cut)) * 100}%` }} />
                 </span>
-                {!small && <span className="strip-name">{r.wide && r.short}</span>}
               </>
             );
             return r.wide ? (
@@ -153,7 +155,7 @@ export function PointsStrip({ categories, weights, fixes, active, onPick }: Poin
             <span className="text-[var(--color-text-muted)]">{small ? 'Most lost:' : 'Narrow columns:'}</span>
             {named.map((r, i) => (
               <button key={r.id} type="button" className="strip-pick" {...rove.item(wide.length + i)} aria-pressed={active === r.id} aria-label={r.said} onClick={() => pick(r.id)} {...r.tip}>
-                {r.short}
+                {r.short}{' '}
                 {r.lost >= 0.05 && <span className="figure text-xs">−{r.lost.toFixed(1)}</span>}
               </button>
             ))}

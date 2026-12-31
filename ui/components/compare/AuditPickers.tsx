@@ -45,7 +45,7 @@ export function AuditPickers({ current, previous }: { current: AuditSummaryDto; 
       align="left"
       button={
         <>
-          <span className="text-[var(--color-text-muted)]">{side}</span>
+          <span className="text-[var(--color-text-muted)]">{side}</span>{' '}
           <span>{formatDate(chosen.startedAt, [other.startedAt])}</span>
           <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">
             <path d="M2 4l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.4" />

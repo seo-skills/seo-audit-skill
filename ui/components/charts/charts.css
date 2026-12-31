@@ -80,7 +80,7 @@ a.chart-key-part > .chart-key-name { text-decoration: underline; text-decoration
 /* `relative` holds the words for a screen reader: outside the scroll box they made the page wider than the screen */
 .chart-columns { position: relative; display: flex; gap: 6px; overflow-x: auto; padding: 3px; margin: -3px; }
 .chart-columns > li { flex: 1 0 var(--widest); min-width: 0; font-family: var(--font-mono); font-size: 12px; text-align: center; }
-.chart-column { display: block; }
+.chart-column { display: flex; flex-direction: column; }
 .chart-column-box { display: flex; flex-direction: column; justify-content: flex-end; height: var(--high); }
 .chart-column-value { flex: none; line-height: 20px; }
 .chart-column-bar { display: block; flex: 0 1 auto; min-height: 3px; background: var(--column); }
@@ -91,7 +91,7 @@ a.chart-key-part > .chart-key-name { text-decoration: underline; text-decoration
 .is-last .chart-column-bar[data-tone='warn'] { --column: var(--color-warn); }
 .is-last .chart-column-bar[data-tone='fail'] { --column: var(--color-fail); }
 .is-last .chart-column-value { font-weight: 600; }
-.chart-column-name { display: block; margin-top: 4px; white-space: nowrap; }
+.chart-column-name { order: 1; display: block; margin-top: 4px; white-space: nowrap; }
 
 /* ── Two directions from one line ── */
 :is(.chart-two-head, .chart-two-row) { display: grid; grid-template-columns: minmax(150px, 30%) 1fr 1fr; }

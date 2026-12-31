@@ -60,3 +60,8 @@ it('a pager is one line on the narrowest phone, with everything it has on a wide
   const wide = 14 * 7.2 + px(narrow('.pager-field').width) + px(narrow('.pager-go').gap) + 8 * 7 + 2 * px(narrow('.pager > .btn').width) + 3 * px(styleOf('.pager').gap);
   expect(wide).toBeLessThanOrEqual(320 - 2 * 16 + 8);
 });
+
+/** What is only for a screen reader is placed by the nearest box with a position: without one here its place is the document's, which grows by all that the box had cut off */
+it.each(['.table-sticky', '.table-boxed', '.panel-content'])('a box that scrolls holds what is only for a screen reader: %s', (selector) => {
+  expect(styleOf(selector).position).toBe('relative');
+});

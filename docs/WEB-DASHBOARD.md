@@ -250,6 +250,8 @@ list stays as it was behind it. The sections, on the panel's left:
 | **Source** | The stored HTML or the text a visitor reads, as served or as rendered, alone or beside another audit's |
 | **History** | The page in the site's last audits |
 
+- Opened from an issue's own screen, the panel stays there: it goes through the pages
+  with that issue and no others, opens at that check, and closing it is back at the issue.
 - **Next page** and the arrow beside it go through the whole list, in its order
   and with its filters, past the end of what is on screen too.
 - **The page** in **Overview** has its status, title, canonical and the rest. Open it
@@ -829,14 +831,14 @@ id.
 | `GET` | `/api/audits/:id/compare` | `against`: an audit id (optional) | `200` [comparison](#comparison) |
 | `GET` | `/api/page-fields` | | `200` `{ fields, views }`: every column of the page list and every ready-made view |
 | `GET` | `/api/audits/:id/pages` | `filter` (repeat it), `view`, `search`, `columns` (comma-separated), `sort` (`-field` for the largest first), `limit` (1 to 1000, default 100), `offset` | `200` [page list](#page-list) |
-| `GET` | `/api/audits/:id/pages/overview` | | `200` `{ audit, stored, notice, total, views, rules, fields }`: pages per view, the checks to filter by, the fields with values |
+| `GET` | `/api/audits/:id/pages/overview` | | `200` `{ audit, stored, notice, total, urls, views, rules, fields }`: pages per view, the checks to filter by, the fields with values. [`urls`](#pages-and-files) says how much of `total` is files |
 | `GET` | `/api/audits/:id/pages.csv` | those of `/pages` except `limit` and `offset`; `delimiter`: `comma` (default), `semicolon` or `tab` | `200` file download, every matching page |
 | `GET` | `/api/audits/:id/pages/place` | `url` (required); `filter`, `view`, `search` and `sort` of `/pages` | `200` `{ url, total, position, previous, next }`: where the page is in that list, from 0, and the pages beside it; `position` is null when the list does not have it |
-| `GET` | `/api/audits/:id/counts` | | `200` `{ auditId, pages, links, files, openDuplicateGroups, fixes }`: how many rows each list of the audit opens with. Null for a list the audit did not store |
+| `GET` | `/api/audits/:id/counts` | | `200` `{ auditId, pages, urls, links, files, duplicateGroups, openDuplicateGroups, fixes }`: how many rows each list of the audit opens with. Null for a list the audit did not store. [`urls`](#pages-and-files) says how much of `pages` is files, and `openDuplicateGroups` is a part of `duplicateGroups` |
 | `GET` | `/api/audits/:id/folders` | `folder` (`example.com/blog`), `depth` (1 to 20), `rule` and `category` (comma-separated), `affected` (`1`), `sort` (`affected`, `share`, `pages`, `fails`, `warnings`, `name`; `-` for the largest first), `limit` (1 to 500, default 50), `offset`, `rules` (0 to 50, default 5) | `200` [folders](#folders) |
 | `GET` | `/api/audits/:id/folders.csv` | `folder`, `rule`, `category`, `affected` and `sort` of `/folders`; `delimiter`: `comma` (default), `semicolon` or `tab` | `200` file download, every folder at every level |
 | `GET` | `/api/audits/:id/history` | `rule`, `category`, `affected` (`1`), `limit` (1 to 50 audits, default 10), `partial` (`0` leaves interrupted audits out), `all` (`1` takes crawls and single pages together) | `200` [issue history](#issue-history) up to this audit |
-| `GET` | `/api/audits/:id/history.csv` | those of `/history`; `search` (text in a check's name or id); `delimiter` as above | `200` file download, a row for each check and audit |
+| `GET` | `/api/audits/:id/history.csv` | those of `/history`; `search` (text in a check's name or id, or in the name of its issue); `delimiter` as above | `200` file download, a row for each check and audit |
 | `GET` | `/api/domains/:domain/history` | those of `/api/audits/:id/history` | `200` the same, up to the latest completed audit |
 | `GET` | `/api/audits/:id/duplicates` | `kind` (`content`, `near`, `title`, `description`, `h1`; comma-separated), `state` (`open`, `canonicalised`, `not-competing`, `unknown`), `search`, `url`, `group`, `limit` (1 to 500, default 50), `offset`, `members` (1 to 1000 per group, default 10), `memberOffset` | `200` [duplicate groups](#duplicate-groups) |
 | `GET` | `/api/audits/:id/duplicates.csv` | `kind`, `state`, `search`, `url` and `group` of `/duplicates`; `delimiter` as above | `200` file download, every page of every matching group |
@@ -1110,7 +1112,7 @@ three deltas are against the audit Compare takes; they and
 it does not record one), `scoringModelChanged` (true when the two differ; one
 unrecorded model next to a recorded one counts, two unrecorded ones do not),
 and `rules: { regressed, improved, added, removed }`. Each rule change is
-`{ ruleId, ruleName, categoryId, from, to, message, affectedPages, totalPages }`,
+`{ ruleId, ruleName, issueName, categoryId, from, to, message, affectedPages, totalPages }`,
 and where they apply `pages` (the rule's entry in `issues` below), `fixed`
 (false on an improved rule whose pages were not seen or not measured) and
 `whyNotMeasured`. `comparable` is false when a difference can move the score on
@@ -1168,6 +1170,25 @@ without case or accents. A page with no value for a field matches only `:empty`.
 `folder=example.com/blog` keeps the pages of a folder, `folder=/blog` those of
 that folder on any host.
 
+### Pages and files
+
+A crawl can follow a link to something that is no HTML page: a PDF, an image, a
+feed. The list of pages has it as a row, with the state `not-html`, and no check
+runs on it. The audit's `pagesAudited` leaves it out, so the two numbers differ.
+`urls` tells them apart: `{ total, files }`, where `total` counts the rows of the
+list and `files` those that are no page. It is `null` for an audit without a list
+of pages. The page list's overview, `counts`, `folders` and `reports` have it, and
+the dashboard writes it as `169 URLs: 76 pages, 93 files`.
+
+### Names of issues
+
+A check's `ruleName` says what is right (`External Links Valid`), which reads wrong
+beside the number of pages where it is not. `issueName` beside it is what to do,
+the headline the fix queue has: `Remove or update broken external links`. The
+issues of a comparison, the checks of a folder, the issue history and the checks
+of the page list's overview have it, and the dashboard shows it on all of them.
+Search and links go by the check's name and id as well.
+
 ### Folders
 
 `GET /api/audits/:id/folders`, `seomator folders --format json` and `db:folders`.
@@ -1179,7 +1200,7 @@ A row has `host`, `path`, `name`, `level`, `pages`, `checkedPages`,
 `directPages`, `folders` (directly below), `affectedPages`, `failPages`,
 `warnPages`, `scoredFails`, `scoredWarnings`, `advisoryFails`,
 `advisoryWarnings`, `fails` and `warnings` (scored and advisory together),
-`topRules` (`[{ ruleId, ruleName, categoryId,
+`topRules` (`[{ ruleId, ruleName, issueName, categoryId,
 advisory, failPages, warnPages }]`) and `children`. `children` is `null` when
 that level was not asked for: open it with `folder`. `unmeasured` names the
 checks asked for that took no reading, where no issue does not mean none.

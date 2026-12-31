@@ -169,7 +169,7 @@ function SiteAudits({ domain, audit, audits, view }: { domain: string; audit: Au
       filter={items.length > LONG_LIST ? 'Find an audit' : undefined}
       button={
         <>
-          <span className="audit-site-name">{domain}</span>
+          <span className="audit-site-name">{domain}</span>{' '}
           <span className="audit-site-time figure">
             {when ?? 'Audits'}
             <Caret />

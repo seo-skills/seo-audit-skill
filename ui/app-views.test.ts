@@ -335,7 +335,7 @@ describe('issues by folder', () => {
     expect(items().map(([name]) => name)).toEqual([called(TITLE)]);
     await click($<HTMLElement>('[role=menuitemradio]')!);
     await until(() => here() === `?check=${TITLE}&affected=1` || here() === `?affected=1&check=${TITLE}`);
-    expect(label(`Check ${called(TITLE)}`).textContent).toBe(`Check${called(TITLE)}`);
+    expect(label(`Check ${called(TITLE)}`).textContent).toBe(`Check ${called(TITLE)}`);
     const select = () => label('Category') as unknown as HTMLSelectElement;
     expect([...select().options].map((one) => [one.value, one.text])).toEqual([['', 'All categories'], ['geo', 'AI/GEO Readiness'], ['core', 'Core'], ['links', 'Links']]);
     await choose(select(), 'links');

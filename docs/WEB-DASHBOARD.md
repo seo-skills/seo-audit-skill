@@ -203,6 +203,18 @@ what a check calls wrong. A change is green or red only where a check calls the 
 and never when one of the two crawls read far fewer pages than the other. What the audit did
 not measure is a dashed box, not 0.
 
+Some of it is what the pages and their responses say, with no check behind it:
+
+| Section | Chart | Counted from |
+|---|---|---|
+| **Indexability** | Robots directives | The robots meta tag and the `X-Robots-Tag` header together. A page without either is `index, follow`. |
+| **Redirects** | Types of redirect by clicks from the start page | The status of the first redirect. |
+| **Languages** | Pages with and without hreflang, and each code | The HTML and the HTTP header, not the sitemap. |
+| **Speed and size** | Compression of the HTML | What the server answered this audit with. The audit asks for Brotli over https only, and never for Zstandard, so a browser may get another kind. |
+| **AI search** | When pages were last changed | The date a page gives in its structured data (`dateModified`) or meta tags (`article:modified_time`, `og:updated_time`), on the day of the audit. The `Last-Modified` header is not read. For information: no check judges it. |
+
+An audit from before these were stored says so and shows no number for them.
+
 **Export CSV** saves the section, or every section from **At a glance**, closed rows
 included. The section and the audit compared with are in the address (`section`, `against`).
 
@@ -1321,6 +1333,8 @@ A section this version does not read yet is left out.
   to its one file. It is `null` when no list has those rows.
 - **`tone`** is `warn` or `fail` only where a check of the audit says so. Ranges
   of words, widths, sizes and times are cut at the limits of the checks.
+- **`unit`** is `pages`, `links`, `files`, `groups`, `crawlers`, `codes` (hreflang
+  codes) or `bytes`.
 - **`coverageDiffers`** is true when one of the two crawls read less than half as
   many pages as the other. A change is then also one of how much was read, so the
   dashboard shows it without green or red. It is `null` with no audit before.

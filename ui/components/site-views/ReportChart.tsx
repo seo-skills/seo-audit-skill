@@ -22,7 +22,7 @@ import './overview.css';
 const COLOR: Record<ReportTone, string> = { neutral: 'var(--color-border-control)', warn: 'var(--color-warn)', fail: 'var(--color-fail)' };
 const fill = (tone: ReportTone) => ({ '--bar': COLOR[tone] }) as CSSProperties;
 
-const UNIT_HEAD: Record<Chart['unit'], string> = { pages: 'Pages', urls: 'URLs', links: 'Links', files: 'Files', groups: 'Groups', crawlers: 'Crawlers', bytes: 'Size' };
+const UNIT_HEAD: Record<Chart['unit'], string> = { pages: 'Pages', urls: 'URLs', links: 'Links', files: 'Files', groups: 'Groups', crawlers: 'Crawlers', codes: 'Codes', bytes: 'Size' };
 
 const SHORT_HINT = 60;
 

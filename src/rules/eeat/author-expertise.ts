@@ -89,10 +89,11 @@ function jobTitleOf($: CheerioAPI, authorElements: Element[]): string | null {
   return null;
 }
 
-/** Whether an author is named on the card of another post, with the link that opens it */
+/** Whether an author is named on the card of another post, with the link that opens it. Whatever the card is called, it is the closest box with a heading */
 function standsOnCard($: CheerioAPI, el: Element): boolean {
-  const card = $(el).closest('article, li, [class*="card" i]:not([class*="author" i])');
-  return card.length > 0 && card.find('h1').length === 0 && card.find('h2 a[href], h3 a[href], h4 a[href], a[href] h2, a[href] h3, a[href] h4').length === 1;
+  const named = $(el).closest('article, li, [class*="card" i]:not([class*="author" i])');
+  const headed = $(el).parents().filter((_, box) => $(box).find('h1, h2, h3, h4').length > 0).first();
+  return [named, headed].some((card) => card.length > 0 && card.find('h1').length === 0 && card.find('h2 a[href], h3 a[href], h4 a[href], a[href] h2, a[href] h3, a[href] h4').length === 1);
 }
 
 /** The names the page gives its own site and publisher */

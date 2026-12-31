@@ -16,9 +16,17 @@ describe('eeat-author-expertise: who is the author', () => {
     ['a label', '<div class="gutter-author">Press Release</div>', ''],
     ['the publisher with its full name', '', '<meta name="author" content="SÁMPLE – The Foundation of Samples">'],
     ['the publisher\'s blog', '', '<meta name="author" content="Sample Blog">'],
+    ['the authors of a list in boxes of any name', '<div><div class="entry"><h2><a href="/blog/a">A</a></h2><p class="entry-author">Ada Lovelace</p></div><div class="entry"><h2><a href="/blog/b">B</a></h2><p class="entry-author">Grace Hopper</p></div></div>', ''],
     ['the authors of other posts', '<ul><li><h3><a href="/blog/a">A</a></h3><span class="author">Ada Lovelace</span></li><li><h3><a href="/blog/b">B</a></h3><span class="author">Grace Hopper</span></li></ul>', ''],
   ])('does not ask %s for credentials', async (_, body, head) => {
     expect((await run(body, head)).reason).toBe('not-applicable');
+  });
+
+  it('asks the two authors of one article for theirs, beside a list of other posts too', async () => {
+    const authors = '<p class="entry-author">Ada Lovelace</p><p class="entry-author">Grace Hopper</p>';
+    expect((await run(authors)).status).toBe('warn');
+    expect((await run(`${authors}<div><div class="entry"><h2><a href="/blog/a">A</a></h2><p class="entry-author">Kay McNulty</p></div></div>`)).status).toBe('warn');
+    expect((await run(`<div>${authors}<h2><a href="/blog/a">A</a></h2><h2><a href="/blog/b">B</a></h2></div>`)).status).toBe('warn');
   });
 
   it.each(['The Example Team', 'Örnek Üniversitesi Bilgi İşlem Daire Başkanlığı Web Takımı', 'BİLGİ İŞLEM DAİRE BAŞKANLIĞI', 'Basın Müdürlüğü', 'WEBMASTER'])('FIXED does not ask %s for credentials', async (name) => {

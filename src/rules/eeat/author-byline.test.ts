@@ -32,6 +32,17 @@ describe('a name shown under the title', () => {
   });
 });
 
+it('asks no service or product page for a writer, however long it is', async () => {
+  const text = `<h1>House cleaning</h1>${`<h2>Prices</h2><p>${'word '.repeat(80)}</p>`.repeat(10)}`;
+  const at = async (type: string) => (await authorBylineRule.run(createTestContext(`<script type="application/ld+json">[{"@type":"${type}","name":"House cleaning"},{"@type":"FAQPage"}]</script><main>${text}</main>`, { url: 'https://example.com/house-cleaning-prices' }))).status;
+  expect(await at('Product')).toBe('not-measured');
+  expect(await at('Service')).toBe('not-measured');
+  expect(await at('Organization')).toBe('warn');
+  // A review of a product is an article
+  const review = `<script type="application/ld+json">[{"@type":"Article"},{"@type":"Product"}]</script><main>${text}</main>`;
+  expect((await authorBylineRule.run(createTestContext(review, { url: 'https://example.com/house-cleaning-prices' }))).status).toBe('warn');
+});
+
 it('reads the byline of many authors', async () => {
   const names = 'Jane Doe, John Roe, Ada Moe, Max Poe, Eva Joe, Tom Loe, Kim Noe, Sam Zoe, Ben Boe, Amy Coe and Dan Foe';
   expect(await status(post(`<p class="author">\n   ${names}<br>\n   4 November 2026</p>`))).toBe('pass');

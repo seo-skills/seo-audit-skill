@@ -51,7 +51,7 @@ export function IssueChanges({ changes, muted = false }: { changes: CrawlChanges
         </>
       )}
       <div className="flex flex-wrap gap-2 mt-3">
-        {changes.issues.some((rule) => issueMoved(rule) || issueCarried(rule)) && <ExportRows changes={changes} rows="issues" label="Export every issue that changed" />}
+        {changes.issues.some((rule) => issueMoved(rule) || issueCarried(rule)) && <ExportRows changes={changes} rows="issues" label="Export CSV of every issue that changed" />}
         {moved.length > FIRST && (
           <button type="button" className="btn" onClick={() => setAll(!all)}>
             {all ? 'Show fewer' : `Show ${count(moved.length - FIRST)} more`}

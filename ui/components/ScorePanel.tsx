@@ -174,28 +174,34 @@ function Moved({ comparison, changes }: { comparison: StoredComparison; changes:
 /** Its full stop is within it: a link that takes two lines would leave one after it alone on the next */
 const sentence = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}.`;
 
+/** What of a line only the measurement did. The number before it can be of pages, so a part says of how many it is. */
+function measuredNote(by: { all: number; measured: number }, what: 'issues' | 'checks'): { all: boolean; words: string } | null {
+  if (by.measured === 0) return null;
+  return onlyMeasured(by) ? { all: true, words: 'only measured differently' } : { all: false, words: `${by.measured.toLocaleString('en-US')} of ${by.all.toLocaleString('en-US')} ${what} only measured differently` };
+}
+
 /** Each number is the length of the list its link opens */
 function Since({ comparison, changes, auditId, crawl }: { comparison: StoredComparison; changes: CrawlChanges | null; auditId: string; crawl: boolean }) {
   const { previous, current, scoreDelta, scoringModelChanged, scoringVersions } = comparison;
   const kinds = changes?.pages.kinds;
   // On pages whose HTML is the same nothing was fixed or broken
-  const measured = (of: 'resolved' | 'appeared') => changes !== null && onlyMeasured(measuredOf(ownIssues(changes.issues), of));
+  const measured = (of: 'resolved' | 'appeared') => measuredNote(measuredOf(ownIssues(changes?.issues ?? []), of), 'issues');
   // The list compares every URL of a crawl, and its files are none of the pages the heading counts
   const [one, many] = rowUnit(changes && { total: changes.pages.after, files: changes.pages.after - current.pagesAudited });
   const better = comparison.rules.improved.filter((rule) => rule.fixed !== false);
   const worse = comparison.rules.regressed;
   const differently = measuredRules(changes?.issues ?? []);
-  const every = (rules: typeof worse) => rules.length > 0 && rules.every(({ ruleId }) => differently.has(ruleId));
+  const among = (rules: typeof worse) => measuredNote({ all: rules.length, measured: rules.filter(({ ruleId }) => differently.has(ruleId)).length }, 'checks');
   const lines = crawl
     ? kinds && [
         { to: '?kind=issues-resolved', n: kinds['issues-resolved'], one: 'page with an issue resolved', many: 'pages with an issue resolved', mark: '▼', color: 'var(--color-pass)', measured: measured('resolved') },
         { to: '?kind=issues-appeared', n: kinds['issues-appeared'], one: 'with a new issue', many: 'with a new issue', mark: '▲', color: 'var(--color-fail)', measured: measured('appeared') },
-        ...(kinds.new > 0 ? [{ to: '?kind=new', n: kinds.new, one: `new ${one}`, many: `new ${many}`, mark: '', color: 'inherit', measured: false }] : []),
+        ...(kinds.new > 0 ? [{ to: '?kind=new', n: kinds.new, one: `new ${one}`, many: `new ${many}`, mark: '', color: 'inherit', measured: null }] : []),
       ]
     : // On one page the checks say it: a list of one page would be 1 for any number of them
       [
-        { to: '', n: better.length, one: 'check got better', many: 'checks got better', mark: '▼', color: 'var(--color-pass)', measured: every(better) },
-        { to: '', n: worse.length, one: 'check got worse', many: 'checks got worse', mark: '▲', color: 'var(--color-fail)', measured: every(worse) },
+        { to: '', n: better.length, one: 'check got better', many: 'checks got better', mark: '▼', color: 'var(--color-pass)', measured: among(better) },
+        { to: '', n: worse.length, one: 'check got worse', many: 'checks got worse', mark: '▲', color: 'var(--color-fail)', measured: among(worse) },
       ];
   return (
     <div className="mt-3">
@@ -215,12 +221,12 @@ function Since({ comparison, changes, auditId, crawl }: { comparison: StoredComp
       <p className="flex flex-wrap gap-x-5 text-[13px] text-[var(--color-text-secondary)]">
         {(lines ?? []).map(({ to, n, one, many, mark, color, measured }) => (
           <Line key={one} to={n > 0 ? `${compareHref(auditId)}${to}` : null}>
-            <span className="figure font-medium" style={n > 0 && !measured ? { color } : undefined}>
+            <span className="figure font-medium" style={n > 0 && !measured?.all ? { color } : undefined}>
               {n > 0 && <span aria-hidden="true">{mark}</span>}
               {n.toLocaleString('en-US')}
             </span>{' '}
             {n === 1 ? one : many}
-            {measured && ', only measured differently'}
+            {measured && `, ${measured.words}`}
           </Line>
         ))}
         {!lines && <Line to={compareHref(auditId)}>What changed</Line>}

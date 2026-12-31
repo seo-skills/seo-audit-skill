@@ -35,7 +35,7 @@ const PAGE_RANGES: readonly Range[] = [
 const STATUSES: ReadonlyArray<[status: string, label: string, tone?: ReportTone]> = [
   ['2xx', 'Loads (2xx)'],
   ['3xx', 'Redirect without an end (3xx)'],
-  ['4xx', 'Client error (4xx)', 'warn'],
+  ['4xx', 'Client error (4xx)', 'fail'],
   ['5xx', 'Server error (5xx)', 'fail'],
   ['none', 'No answer, or not asked'],
 ];

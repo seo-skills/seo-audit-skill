@@ -69,7 +69,7 @@ it('leaves it out of the issues counted page by page, and keeps their export', (
   const html = draw(createElement(IssueChanges, { changes: { issues: [rule] } as unknown as CrawlChanges }));
   expect(html).not.toContain(RULE);
   expect(html).toContain('No issue came or went');
-  expect(html).toContain('Export every issue that changed');
+  expect(html).toContain('Export CSV of every issue that changed');
 });
 
 it('is no change of a page, in its row or its own view', () => {

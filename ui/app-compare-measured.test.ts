@@ -160,7 +160,21 @@ it('a check is not improved when only the measurement moved it, on Compare and o
   expect(green('[aria-label="Score"]').filter((one) => /[▲▼]/.test(one.textContent!) && !one.closest('[data-moved]'))).toEqual([]);
   await open(`/audits/${some.split('/')[0]}`);
   await until(() => text('[aria-label="Score"]')?.includes('resolved'));
-  expect(text('[aria-label="Score"]')).not.toContain('measured differently');
+  // Its number is of pages, and the part of issues
+  expect(text('[aria-label="Score"]')).toContain('3 pages with an issue resolved, 1 of 3 issues only measured differently');
+  expect(green('[aria-label="Score"]').some((one) => one.textContent!.includes('▼'))).toBe(true);
+});
+
+it('says what the bar of pages counts, so that it does not deny the sentence above it', async () => {
+  const said = async (pair: string) => {
+    await shown(pair);
+    await until(() => [...document.querySelectorAll('p')].some((one) => one.textContent!.startsWith('Changed counts')));
+    return [...document.querySelectorAll('p')].find((one) => one.textContent!.startsWith('Changed counts'))!;
+  };
+  const line = await said(all);
+  expect(line.textContent).toBe('Changed counts a page when anything read of it differs, its issues and numbers too. Among them are the 4 pages whose HTML is the same.');
+  expect(line.querySelector('a')!.getAttribute('href')).toContain('html=same');
+  expect((await said(unknown)).textContent).toBe('Changed counts a page when anything read of it differs, its issues and numbers too.');
 });
 
 describe('one page of it, in the panel', () => {
@@ -232,4 +246,14 @@ it('a score that only the measurement moved is neither better nor worse', async 
   await open(`/audits/${single}`);
   await until(() => text('[aria-label="Score"]')?.includes('only measured differently'));
   expect(text('[aria-label="Score"]')).toContain('1 check got better, only measured differently');
+});
+
+it('has every filter in force named by what it shows, for whoever says it aloud', async () => {
+  for (const filters of ['html=same', `rule=${WORDS}&issue=resolved`, 'urls=both']) {
+    await open(`/compare/${all}?${filters}`);
+    await until(() => $('#changed-pages-table'));
+    const chips = [...document.querySelectorAll('#changed-pages button[aria-label]')].filter((one) => one.textContent!.includes('×'));
+    expect(chips.length, filters).toBe(filters.split('&').length);
+    for (const chip of chips) expect(chip.getAttribute('aria-label')).toContain([...chip.querySelectorAll('span:not([aria-hidden])')].map((one) => one.textContent).join(' '));
+  }
 });

@@ -40,6 +40,7 @@ import { generateId } from '../storage/utils/hash.js';
 import type { AuditRunOptions, AuditSource } from '../storage/types.js';
 import { buildRuleMetadata } from './queries.js';
 import { applyRuleOverrides } from '../rules/overrides.js';
+import { nameOfResult } from './issue-names.js';
 import { ruleTallies } from '../scoring/rule-tally.js';
 import { getDefaultConfig } from '../config/defaults.js';
 import type { RuleOverride } from '../config/schema.js';
@@ -197,9 +198,9 @@ export interface RunState {
    */
   lastPageAt: string | null;
   categories: CategoryProgress[];
-  recentRules: Array<{ ruleId: string; ruleName: string; status: RuleResult['status']; message: string }>;
+  recentRules: Array<{ ruleId: string; ruleName: string; /** What the issue is called, when it is one */ issueName?: string; status: RuleResult['status']; message: string }>;
   /** The last issues found, newest last: `recentRules` holds mostly passes. `advisory` marks one that is not scored */
-  recentProblems: Array<{ ruleId: string; ruleName: string; status: 'fail' | 'warn'; message: string; pageUrl: string | null; advisory?: true }>;
+  recentProblems: Array<{ ruleId: string; ruleName: string; issueName?: string; status: 'fail' | 'warn'; message: string; pageUrl: string | null; advisory?: true }>;
   /**
    * What a long, quiet phase is doing: "Checking 312 external links",
    * "Waiting on example.com, 12 s". Null when the progress bar says enough.
@@ -933,23 +934,23 @@ export class AuditSession {
         this.recordCategory(categoryId, categoryName, result);
       },
       onRuleComplete: (ruleId, ruleName, result) => {
+        const problem = (result.status === 'fail' || result.status === 'warn') && !isNotMeasured(result);
+        const named = { ruleId, ruleName, ...(problem && { issueName: nameOfResult(result, ruleName) }) };
         const recentRules = [
           ...this.state.recentRules,
-          { ruleId, ruleName, status: result.status, message: result.message },
+          { ...named, status: result.status, message: result.message },
         ];
         this.patch({
           recentRules:
             recentRules.length > MAX_RECENT_RULES
               ? recentRules.slice(recentRules.length - MAX_RECENT_RULES)
               : recentRules,
-          ...((result.status === 'fail' || result.status === 'warn') &&
-            !isNotMeasured(result) && {
+          ...(problem && {
               recentProblems: [
                 ...this.state.recentProblems.slice(1 - MAX_RECENT_PROBLEMS),
                 {
-                  ruleId,
-                  ruleName,
-                  status: result.status,
+                  ...named,
+                  status: result.status as 'fail' | 'warn',
                   message: result.message,
                   pageUrl: typeof result.details?.['pageUrl'] === 'string' ? result.details['pageUrl'] : null,
                   ...(result.advisory && { advisory: true as const }),

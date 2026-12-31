@@ -142,32 +142,32 @@ export function ChangedPages({ changes, pageLimits }: { changes: CrawlChanges; /
         </div>
         <SearchField value={search} onChange={(q) => set({ q })} placeholder="Find in URL" label="Find pages by URL" />
         {rule && (
-          <button type="button" className="btn" onClick={() => set({ rule: null, issue: null })} aria-label={`Stop filtering by ${ruleName}`}>
-            <span className="text-[var(--color-text-muted)]">Issue</span>
-            <span className="truncate max-w-[40ch]">{ruleName}</span>
+          <button type="button" className="btn max-w-full" onClick={() => set({ rule: null, issue: null })} aria-label={`Issue ${ruleName}: stop filtering by it`}>
+            <span className="shrink-0 text-[var(--color-text-muted)]">Issue</span>{' '}
+            <span className="min-w-0 truncate max-w-[40ch]">{ruleName}</span>
             <span aria-hidden="true">×</span>
           </button>
         )}
         {issue && (
-          <button type="button" className="btn" onClick={() => set({ issue: null })} aria-label={`Show all pages of ${ruleName}, not only: ${issue.label}`}>
-            <span className="truncate max-w-[40ch]">{issue.label}</span>
+          <button type="button" className="btn max-w-full" onClick={() => set({ issue: null })} aria-label={`${issue.label}: show all pages of ${ruleName}, not only these`}>
+            <span className="min-w-0 truncate max-w-[40ch]">{issue.label}</span>
             <span aria-hidden="true">×</span>
           </button>
         )}
         {sameHtml && (
-          <button type="button" className="btn" onClick={() => set({ html: null })} aria-label="Stop showing only pages measured differently">
+          <button type="button" className="btn max-w-full" onClick={() => set({ html: null })} aria-label="Same HTML, measured differently: stop showing only these">
             <span>Same HTML, measured differently</span>
             <span aria-hidden="true">×</span>
           </button>
         )}
         {part && (
-          <button type="button" className="btn" onClick={() => set({ urls: null })} aria-label={`Stop showing only: ${PARTS[part]}`}>
+          <button type="button" className="btn max-w-full" onClick={() => set({ urls: null })} aria-label={`${PARTS[part]}: stop showing only these`}>
             <span>{PARTS[part]}</span>
             <span aria-hidden="true">×</span>
           </button>
         )}
         <div className="ml-auto">
-          <ExportRows changes={changes} rows="pages" query={query} label="Export these pages" disabled={total === 0} />
+          <ExportRows changes={changes} rows="pages" query={query} label="Export CSV of these pages" disabled={total === 0} />
         </div>
       </div>
 

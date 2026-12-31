@@ -11,6 +11,7 @@ import type { CrawlChanges } from '../../../electron/shared/ipc-types.js';
 import { Distribution, PAGES, type ChartPart } from '../charts/index.js';
 import { formatDate } from '../../lib/format.js';
 import { CHANGED_PAGES, ToPages } from './ToPages.js';
+import { pagesOf } from './Measured.js';
 import { Section, count } from './words.js';
 import './compare.css';
 
@@ -72,7 +73,7 @@ const listed = (filters: string) => `?${filters}#${CHANGED_PAGES}`;
 const ASIDE: ReadonlySet<ChangeKind> = new Set(['new', 'not-seen', 'issues-appeared', 'issues-resolved']);
 
 export function PagesBar({ changes, earlier, audited }: { changes: CrawlChanges; /** When the earlier audit ran */ earlier: string; /** The pages the later audit says it has, which leaves out files */ audited: number }) {
-  const { currentAuditId, previousAuditId, pages } = changes;
+  const { currentAuditId, previousAuditId, pages, sameHtml } = changes;
   const parts = useAsync(() => pageParts(pages, (query) => getReads().comparePages(currentAuditId, previousAuditId, query)), [currentAuditId, previousAuditId, pages]);
   const bar = parts.data;
   const shown: ChartPart[] = bar
@@ -97,6 +98,17 @@ export function PagesBar({ changes, earlier, audited }: { changes: CrawlChanges;
       {bar && files > 0 && (
         <p className="mt-2 text-[13px] text-[var(--color-text-secondary)]">
           These are {count(pages.after)} addresses: {count(audited)} {audited === 1 ? 'page' : 'pages'}, and {count(files)} {files === 1 ? 'file that is' : 'files that are'} not HTML.
+        </p>
+      )}
+      {bar && bar.changed > 0 && (
+        <p className="mt-2 text-[13px] text-[var(--color-text-secondary)]">
+          Changed counts {files > 0 ? 'an address' : 'a page'} when anything read of it differs, its issues and numbers too
+          {sameHtml.pages > 0 && (
+            <>
+              . Among them are the <ToPages search="?html=same">{pagesOf(sameHtml.pages)}</ToPages> whose HTML is the same
+            </>
+          )}
+          .
         </p>
       )}
       {bar && bar.missing > 0 && (

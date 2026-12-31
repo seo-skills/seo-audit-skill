@@ -26,6 +26,7 @@ import { Links, listedLinks, type LinkTotals } from './Links.js';
 import { Measurements } from './Measurements.js';
 import { Overview } from './Overview.js';
 import { worstShape } from './SchemaTree.js';
+import { passCovered } from './covered.js';
 import { SourceSlot } from './SourceSlot.js';
 import { Block, LINK, Sentence, Tally, named, pending } from './parts.js';
 import './panel.css';
@@ -65,6 +66,12 @@ export function PanelHost({
       const row = [...document.querySelectorAll<HTMLElement>('[data-page]')].find((one) => one.dataset.page === last.current);
       row?.focus({ preventScroll: true });
       row?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      // A page that is not on this part of the list has no row: the screen's own name is next best to nothing
+      const name = document.querySelector<HTMLElement>('#screen h1');
+      if (!row && name && document.activeElement === document.body) {
+        name.tabIndex = -1;
+        name.focus({ preventScroll: true });
+      }
     }
     last.current = url;
   }, [url]);
@@ -375,14 +382,27 @@ function PanelFrame({
 
   useEffect(() => {
     if (!host || !covers) return;
-    const behind = [document.getElementById('screen'), document.querySelector<HTMLElement>('.audit-rail'), ...(narrow ? [document.querySelector<HTMLElement>('.toolbar'), document.querySelector<HTMLElement>('.skip-link')] : [])];
-    for (const one of behind) one?.setAttribute('inert', '');
+    const behind = new Set<Element>();
+    const shut = () => {
+      for (const one of document.querySelectorAll(`#screen, .audit-rail${narrow ? ', .toolbar, .skip-link' : ''}`)) {
+        behind.add(one);
+        if (!one.hasAttribute('inert')) one.setAttribute('inert', '');
+      }
+    };
+    shut();
+    // Opened by its address, the panel is there before the sidebar has what it shows
+    const later = new MutationObserver(shut);
+    later.observe(document.body, { childList: true, subtree: true });
     document.documentElement.style.overflow = 'hidden';
     return () => {
-      for (const one of behind) one?.removeAttribute('inert');
+      later.disconnect();
+      for (const one of behind) one.removeAttribute('inert');
       document.documentElement.style.overflow = '';
     };
   }, [host, covers, narrow]);
+
+  // Beside the list the panel lies over its right part, which Tab passes over
+  useEffect(() => (host && !covers && root.current ? passCovered(root.current) : undefined), [host, covers]);
 
   // Opened, or another page: focus is on what it is, unless the reader is already at the panel's controls
   useEffect(() => {

@@ -19,6 +19,8 @@ import './charts.css';
 export interface BarPart extends ChartPart {
   /** Drawn in place of the label, which stays what the tip says: an address cut in its middle */
   name?: ReactNode;
+  /** Written in place of the number and its unit: "16 B" */
+  said?: string;
 }
 
 export function Bars({
@@ -49,7 +51,7 @@ export function Bars({
   const shares = kind !== 'ranking' && (sum !== null || parts.some((part) => part.total !== undefined));
   const changes = parts.some(({ change }) => change !== undefined);
   // The numbers of a chart take the same room in every row, so its bars start and end alike
-  const digits = Math.max(4, ...values.map((value) => number(value).length));
+  const digits = Math.max(4, ...parts.map(({ value, said }) => (value === null ? 0 : (said ?? number(value)).length)));
   const moved = Math.max(4, ...parts.map(({ change }) => change?.short.length ?? 0));
   return (
     <ul className="chart-rows" aria-label={label} data-kind={kind} style={{ '--name': `${nameWidth}px`, '--digits': `${digits}ch`, '--moved': `${moved}ch` } as CSSProperties}>
@@ -75,7 +77,7 @@ export function Bars({
         const lacks = kind === 'coverage' && isWrong(tone) && length < 1;
         return (
           <li key={part.id} data-part={part.id}>
-            <Mark to={part.to} className="chart-row" {...tip(part.label, `${amount(value, unit)}${shares && whole !== null ? ` · ${shareText(value, whole)}` : ''}`)}>
+            <Mark to={part.to} className="chart-row" {...tip(part.label, `${part.said ?? amount(value, unit)}${shares && whole !== null ? ` · ${shareText(value, whole)}` : ''}`)}>
               <span className="chart-name">
                 {(kind === 'coverage' ? lacks : value > 0) && <Tone tone={tone} />}
                 <span className="chart-cut">{name}</span>
@@ -85,8 +87,8 @@ export function Bars({
                 {lacks && <span className="chart-part flex-1" data-fill={`${tone}-1`} />}
               </span>
               <span className="chart-number figure">
-                {number(value)}
-                <span className="sr-only"> {unit[value === 1 ? 0 : 1]}</span>
+                {part.said ?? number(value)}
+                {part.said === undefined && <span className="sr-only"> {unit[value === 1 ? 0 : 1]}</span>}
               </span>{' '}
               {shares && <span className="chart-share figure">{whole !== null && shareText(value, whole)}</span>}{' '}
               {changes && <span className="chart-change figure">{part.change !== undefined && <ChangeMark change={part.change} />}</span>}

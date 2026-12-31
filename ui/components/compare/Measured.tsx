@@ -15,11 +15,17 @@ import './compare.css';
 
 export const MEASURED = 'measured-differently';
 
-const pagesOf = (n: number) => `${count(n)} ${n === 1 ? 'page' : 'pages'}`;
+export const pagesOf = (n: number) => `${count(n)} ${n === 1 ? 'page' : 'pages'}`;
 
 /** How many times an issue went this way on these rules, and how many of them the measurement did */
 export function measuredOf(rules: readonly RuleIssueChange[], of: 'resolved' | 'appeared'): { all: number; measured: number } {
   return rules.reduce((sum, rule) => ({ all: sum.all + rule[of], measured: sum.measured + (rule.sameHtml?.[of] ?? 0) }), { all: 0, measured: 0 });
+}
+
+/** How much of it the measurement did, after the number of all of it; nothing where it did none */
+export function measuredPart(by: { all: number; measured: number }): string | null {
+  if (by.measured === 0) return null;
+  return `${onlyMeasured(by) ? (by.all === 1 ? 'only' : 'all only') : `${count(by.measured)} of them only`} measured differently`;
 }
 
 /** Whether nothing of it is the site's doing, so that it is neither a fix nor worse */

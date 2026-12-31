@@ -27,16 +27,20 @@ const OPENED_BY_SCRIPT = ['dialog', 'alertdialog', 'tooltip', 'menu', 'listbox',
  */
 const NAMED_CLOSED = /(?:^|\s)(?:!?invisible|(?:is|js)-hidden|(?!\S*(?:visually|sr)-)\S+--hidden|(?:\S*[-_])?(?:popover|tooltip)(?:[-_]\S*)?)(?=\s|$)/i;
 
-/** What a window that a script opens is called, or a part of one: `exit-modal__shade`, `modal fade` */
-const NAMED_WINDOW = /(?:^|\s)(?:\S*[-_])?(?:modal|popup|lightbox)(?:[-_]\S*)?(?=\s|$)/i;
+/** What stands in a window or opens one, and is none itself: `modal-header`, `popup-trigger`, `lightbox-gallery` */
+const WINDOW_PART = 'gallery|header|body|footer|title|trigger|toggle|opener|button|btn|link|close|item|image|thumb|thumbnail';
+
+/** What a window that a script opens is called, or a layer of one: `exit-modal__shade`, `modal fade` */
+const NAMED_WINDOW = new RegExp(String.raw`(?:^|\s)(?:\S*[-_])?(?:modal|popup|lightbox)(?!\S*[-_](?:${WINDOW_PART})s?(?:[-_\s]|$))(?:[-_]\S*)?(?=\s|$)`, 'i');
 
 /** What such a window is called while it is open: `modal show`, Bootstrap 3's `modal in`, `modal--open`, `is-visible` */
 const NAMED_OPEN = /(?:^|\s)(?:(?:\S*[-_])?(?:show|shown|open|opened|active|visible)|in)(?=\s|$)/i;
 
-/** Whether a window on the element, or on what is around it, says it is open by its class or its inline `display` */
-const isOpenWindow = ({ attribs }: Element): boolean =>
-  NAMED_WINDOW.test(attribs['class'] ?? '') &&
-  (NAMED_OPEN.test(attribs['class'] ?? '') || /(?:^|;)\s*display\s*:\s*(?!none)/i.test(attribs['style'] ?? ''));
+/** Whether a window on the element, or on what is around it, says it is open: a `<dialog open>`, or its class, `data-state` or inline `display` */
+const isOpenWindow = ({ name, attribs }: Element): boolean =>
+  (name === 'dialog' && 'open' in attribs) ||
+  (NAMED_WINDOW.test(attribs['class'] ?? '') &&
+    (attribs['data-state'] === 'open' || NAMED_OPEN.test(attribs['class'] ?? '') || /(?:^|;)\s*display\s*:\s*(?!none)/i.test(attribs['style'] ?? '')));
 
 /** Whether such a name is on the element or on what is around it. A window's counts where the window is `aria-hidden` itself, and none of them is open */
 function isNamedClosed($: CheerioAPI, el: Element): boolean {

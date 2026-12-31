@@ -1406,7 +1406,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Let users zoom: take `user-scalable=no` and `maximum-scale=1` out of the viewport meta tag.
 
 #### a11y-aria-hidden-focusable
-- **Not measured without a render:** a part that a script opens, since only the stylesheet says whether it is off the page while closed: a dialog, a menu, or an `aria-hidden` part whose class names a tooltip, a popover, a modal, a popup or a lightbox. A modal, popup or lightbox whose class or inline `display` says it is open (`modal show`) fails.
+- **Not measured without a render:** a part that a script opens, since only the stylesheet says whether it is off the page while closed: a dialog, a menu, or an `aria-hidden` part whose class names a tooltip, a popover, a modal, a popup or a lightbox; `modal-header` or `lightbox-gallery` names none. An open `<dialog>` fails, and so does a modal, popup or lightbox whose class, `data-state` or inline `display` says it is open (`modal show`).
 - **Fix:** Add `tabindex="-1"` to focusable descendants, or use `display:none`/`hidden` instead.
 
 #### a11y-aria-valid

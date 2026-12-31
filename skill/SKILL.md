@@ -251,7 +251,7 @@ Tools: `audit_url` (returns a `runId` at once, `waitS` up to 25), `audit_status`
 `cancel_run`, `list_audits`, `get_audit`, `get_findings` and `get_links` (paged), `compare_audits`,
 `list_rules`, `explain_rule`. Failures are `isError` with `{ code, message, hint }`.
 `cancel_run`, `list_audits`, `get_audit`, `get_findings` (paged), `compare_audits`,
-`get_issues_by_folder`, `get_issue_history`, `get_duplicate_groups`, `list_rules`, `explain_rule`. Failures are `isError` with `{ code, message, hint }`.
+`get_issues_by_folder`, `get_issue_history`, `get_duplicate_groups`, `get_audit_files`, `list_rules`, `explain_rule`. Failures are `isError` with `{ code, message, hint }`.
 The full contract: [ai-agent-integration.md](https://github.com/seo-skills/seo-audit-skill/blob/main/docs/ai-agent-integration.md).
 
 ## Exit codes
@@ -403,6 +403,7 @@ seomator links <domain> --broken  # Broken URLs and the pages that link to them
 seomator links <domain> --all     # Every link of the site; --list targets|anchors groups them
 seomator folders <domain>  # Which folders the issues are in; --rule for one check
 seomator duplicates <domain>  # Groups of duplicate pages; --state open for those to fix
+seomator files <domain>  # Images, scripts and stylesheets: status, size, pages; --check broken
 seomator diff <url>        # What changed on one page between two stored audits
 seomator db html <auditId> <url>  # The page's HTML as it was audited
 seomator db stats          # Show database statistics

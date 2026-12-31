@@ -113,6 +113,7 @@ One row per stored audit.
 | `writer_pid`, `writer_host`, `heartbeat_at` | INTEGER, TEXT, TEXT | | The process writing a crawl, its machine, and when it last wrote. NULL on audits written in one transaction. |
 | `links_state` | TEXT | | What the audit has of its [links](#tables-audit_link_targets-audit_links-and-audit_link_edges): `complete`; `partial` while a crawl runs and when it was cut short; `missing` when it was stored without them. NULL when an older version stored it. |
 | `link_counts` | INTEGER | | `1` when `audit_pages.inlinks` counts each linking page once. NULL when the audit was stored before that, and a page and each URL redirecting to it were counted separately; the readers say so. |
+| `files_state`, `files_left_out` | TEXT, INTEGER | | What the audit has of its [files](#tables-audit_files-and-audit_file_uses), in the words of `links_state`, and how many files of other sites were not listed. |
 | `source` | TEXT | | The surface that saved the audit: `cli`, `dashboard`, `desktop`, `mcp` or `api`. `saveAuditToDatabase()` writes `cli` when the caller passes no source. No SEOmator surface writes `api`. NULL on rows written before 3.4.0 and on migrated rows. |
 | `engine_version` | TEXT | | SEOmator version that wrote the row, read from `package.json`. NULL on rows written before 3.4.0 and on migrated rows. |
 | `run_json` | TEXT | | The run profile. See [The run profile](#the-run-profile-run_json). NULL on rows written before 3.4.0 and on migrated rows. |
@@ -318,6 +319,17 @@ A crawl writes a page's links with the page. What came of each URL is written wi
 
 There is no limit on their number. The JSON reports do not carry the list: `seomator links`, `/api/audits/:id/links`, `listAuditLinks()` and `listAllLinks()` query it. The lists of a whole audit (`src/storage/audits-db/all-links.ts`) use the indexes the lists of a page do, and need no others: over a million links a list takes about a second the first time.
 
+### Tables `audit_files` and `audit_file_uses`
+
+The images, scripts and stylesheets the pages use. A layout puts the same files on every page, so a file is stored once and a use is two numbers.
+
+| Table | Columns | Contents |
+|---|---|---|
+| `audit_files` | `id`, `audit_id`, `url`, `kind`, `own`, `format`, `verdict`, `status`, `bytes`, `transfer_bytes`, `redirects_to`, `redirects`, `redirect_status`, `reason` | One row per file, by the address the pages use, without fragment or credentials. `kind` is `image`, `script` or `style`; `own` is 1 on the audited site or a subdomain. `verdict` is `ok`, `broken`, `unverified` or `not-checked`, NULL while the crawl runs. `bytes` is the size after decompression, `transfer_bytes` what the server sends; NULL when not known. |
+| `audit_file_uses` | `file_id`, `page_id` | One row per file on a page, however often the page uses it. |
+
+A crawl writes a page's files with the page, and what came of each with the end of the run. An interrupted crawl has the files of the pages it stored, none of them checked; `--resume` clears them with the pages and writes them again. Files only a script or a style asked for are listed up to 5,000 on other sites, because an advertising tag asks for a new address on every page. Both tables are deleted with their audit. A crawl of 1,000 pages with 1,667 files, 24 a page, takes 0.6 MB; one with 270 files a page took 4.3 MB for 598 pages.
+
 ### Table `audit_results`
 
 One row per rule per page, passes included: how audits were stored through 8.1. Those audits are read from here, unchanged. New audits do not write to it; `db migrate` does. An audit is read from the new tables when it has `audit_rules` rows, and from this one when it has none.
@@ -430,6 +442,7 @@ There is no version table. Opening the database runs `CREATE TABLE IF NOT EXISTS
 | `audit_results.advisory` | INTEGER |
 | `audits.writer_pid`, `audits.writer_host`, `audits.heartbeat_at` | INTEGER, TEXT, TEXT |
 | `audits.links_state`, `audits.link_counts` | TEXT, INTEGER |
+| `audits.files_state`, `audits.files_left_out` | TEXT, INTEGER |
 | `audit_pages.redirect_target`, `audit_pages.in_sitemap` | TEXT, INTEGER |
 | `audit_pages.render_state`, the six vitals, `audit_pages.dom_nodes` | TEXT, REAL, INTEGER |
 

@@ -251,7 +251,7 @@ Tools: `audit_url` (returns a `runId` at once, `waitS` up to 25), `audit_status`
 `cancel_run`, `list_audits`, `get_audit`, `get_findings` and `get_links` (paged), `compare_audits`,
 `list_rules`, `explain_rule`. Failures are `isError` with `{ code, message, hint }`.
 `cancel_run`, `list_audits`, `get_audit`, `get_findings` (paged), `compare_audits`,
-`get_issues_by_folder`, `get_issue_history`, `get_duplicate_groups`, `list_rules`, `explain_rule`. Failures are `isError` with `{ code, message, hint }`.
+`get_issues_by_folder`, `get_issue_history`, `get_duplicate_groups`, `get_structured_data`, `list_rules`, `explain_rule`. Failures are `isError` with `{ code, message, hint }`.
 The full contract: [ai-agent-integration.md](https://github.com/seo-skills/seo-audit-skill/blob/main/docs/ai-agent-integration.md).
 
 ## Exit codes

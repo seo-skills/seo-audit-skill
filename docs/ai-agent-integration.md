@@ -526,6 +526,7 @@ rather call tools than parse CLI output.
 | `get_issues_by_folder {id, folder?, depth?, ruleId?, category?, affected?, limit?, offset?}` | Which hosts and URL folders the issues are in: pages, affected pages, fails, warnings and the top three checks of each. `folder` (`example.com/blog`) opens one. `limit` is per list, default 20. |
 | `get_issue_history {id, ruleId?, category?, limit?}` | On how many pages a check failed or warned in each stored audit up to `id`, oldest first; without `ruleId`, every check that had an issue. `null` is no reading. A lower count is not proof of a fix. `limit` is audits, default 10. |
 | `get_duplicate_groups {id, kind?, state?, group?, url?, limit?, offset?, members?, memberOffset?}` | Groups of pages with the same content, title, description or H1, or similar content. `state: "open"` has those where two or more pages can be indexed. |
+| `get_structured_data {id, url, rendered?, limit?, offset?}` | The JSON-LD, microdata and RDFa of a page, and its `issues` by schema.org and Google, one row each with `place` (`Product > offers > Offer`), `field`, `level` and `documentation`. `counts` leaves out notes, `issueTotal` has them. `stored: false` is a page whose HTML was not kept. |
 | `list_rules {category?}` | Every rule id, with its name and category. |
 | `explain_rule {ruleId}` | What a rule checks and how to configure it, the same text as `seomator explain`. |
 
@@ -733,6 +734,7 @@ An audit is stored with what the crawl knew about each page and, by default, the
 |---|---|
 | `seomator pages <auditId or domain> --format json` | `{ auditId, stored, notice, total, columns, rows }`, one row per page. `--filter issue=<rule-id>` gives every page a rule fails or warns on, `--columns` picks the fields, `--list-fields` names them. `--format csv` writes a file for a spreadsheet. |
 | `seomator links <url> --format json` | The links to a page, or on it with `--out`. `seomator links <auditId or domain> --broken --format json` gives every broken URL with all the pages that link to it. [Fields](./WEB-DASHBOARD.md#link-lists). |
+| `seomator schema <url> --format json` | The page's structured data as a tree: `stored`, `total`, `counts` (`schema.org`, `google`, `unread`) and `entries`, with `issues` on each field and `missing` on each item. An issue has `source`, `level` (`error`, `warning`, `note`), `code`, `message` and the `url` of the documentation; notes are not counted. `--format csv` has a row per issue. |
 | `seomator diff <url> --json` | What changed on one page between two audits that hold its HTML: `before`, `after`, `diff.summary` (lines added, removed and changed) and `diff.hunks`. `--html` compares the source instead of the text. `--rich` adds each block's kind and links, and counts a changed link target or heading level as a change. |
 | `seomator folders <auditId or domain> --format json` | Issues by host and folder, with the top checks of each. `--folder`, `--rule`, `--category` and `--depth` narrow it. |
 | `seomator duplicates <auditId or domain> --format json` | Groups of duplicate pages, by kind and state. |

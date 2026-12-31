@@ -466,6 +466,27 @@ An audit stored by 8.1.0 or earlier has no list of pages: the command says so
 and exits 2. With `--format json` it exits 0 with `"stored": false` and the reason
 in `notice`.
 
+### `seomator schema <url>`
+
+Show a page's structured data as a tree, with every issue under the field it is
+about: what schema.org's vocabulary does not know or cannot read, and what a
+Google rich result requires and is missing. JSON-LD, microdata and RDFa, read
+from the HTML a stored audit kept.
+
+```bash
+seomator schema https://example.com/mug                     # the latest audit's copy of the page
+seomator schema https://example.com/mug --issues            # only the issues
+seomator schema https://example.com/mug --source google     # only Google's; or schema.org
+seomator schema https://example.com/mug --format csv -o issues.csv   # a row per issue
+seomator pages example.com --filter "schema_types~Product" --columns url,schema_types   # pages by type
+```
+
+An `error` is a name schema.org does not have or a field Google requires. A
+`warning` can be read, though not as it is meant to be. A `note` is no mistake
+and is in no count: a term schema.org has replaced, a result Google no longer
+shows, or a gap in an item where Google does not say it reads a result.
+Without stored HTML the command says so and exits 2.
+
 ### `seomator links [target]`
 
 Which pages link to a page, what a page links to, and which pages carry a broken
@@ -1365,4 +1386,4 @@ npm run rebuild:electron
 
 ## License
 
-MIT
+MIT. The [schema.org](https://schema.org) vocabulary that structured data is checked against (`dist/schema-org-data-*.js`, from `src/structured-data/schema-org-data.ts`) is the work of the sponsors and contributors of Schema.org, shortened here to its names, and stays under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).

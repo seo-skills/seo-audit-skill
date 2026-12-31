@@ -15,6 +15,7 @@ import { readableUrl } from '../../lib/url-display.js';
 import { usePageRead, type PageRead } from '../../lib/usePageRead.js';
 import type { PageContentsDto, PageDetailDto, PageSchemaDto, PageHistoryRow } from '../../../electron/shared/ipc-types.js';
 import type { PageComparison } from '../../../src/storage/audits-db/crawl-diff-model.js';
+import { StatusShape } from '../Status.js';
 import { UrlEnds, UrlWords } from '../UrlText.js';
 import { count } from '../compare/words.js';
 import { Changes, changeCount, type AuditPair } from './Changes.js';
@@ -26,6 +27,7 @@ import { Measurements } from './Measurements.js';
 import { Overview } from './Overview.js';
 import { SourceSlot } from './SourceSlot.js';
 import { Block, LINK, Sentence, Tally, named, pending } from './parts.js';
+import './panel.css';
 import { PanelContext, PanelListContext, neighboursIn, usePanel, type Neighbours, type Panel, type PanelList } from './usePanel.js';
 
 const EXPANDED = 'seomator-page-panel-expanded';
@@ -251,9 +253,9 @@ export function PanelSection({
     case 'links-out':
       return <Links auditId={auditId} url={data.url} direction={section === 'links-in' ? 'in' : 'out'} panel={panel} page={data.page} />;
     case 'images':
-      return <Images read={contents} page={data.page} />;
+      return <Images read={contents} page={data.page} audit={data.audit} />;
     case 'structured-data':
-      return <StructuredData read={contents} schema={schema} />;
+      return <StructuredData read={contents} schema={schema} audit={data.audit} />;
     case 'measurements':
       return <Measurements numbers={data.numbers} state={data.page?.state ?? null} />;
     case 'source':
@@ -282,6 +284,9 @@ export function sectionCounts(
   };
 }
 
+/** Sections read from the page's stored HTML; without it they have nothing to show */
+const FROM_HTML: ReadonlySet<SectionId> = new Set(['images', 'structured-data', 'source']);
+
 function Rail({ panel, section, detail, links, contents, comparison, pair }: { panel: Panel; section: SectionId; detail: PageDetailDto | null | undefined; links: PageRead<PageLinks>; contents: PageRead<PageContentsDto>; comparison: PageRead<PageComparison>; pair: AuditPair | null }) {
   const counts = sectionCounts(detail, links.data, contents.data, pair ? comparison.data : null);
   const advisory = groupIssues(detail?.issues ?? []).advisory.length;
@@ -300,6 +305,12 @@ function Rail({ panel, section, detail, links, contents, comparison, pair }: { p
       {shown.map(({ id, label, ...rest }) => (
         <Link key={id} {...(panel.at({ section: id }) as LinkProps)} aria-current={id === section ? 'true' : undefined} className={`panel-tab ${'group' in rest ? 'panel-group' : ''}`}>
           <span>{label}</span>
+          {FROM_HTML.has(id) && contents.data?.stored === false && (
+            <span title="The HTML of this page is not stored">
+              <StatusShape status="not-measured" />
+              <span className="sr-only">: the page&rsquo;s HTML is not stored</span>
+            </span>
+          )}
           {counts[id] !== undefined && <Tally scored={counts[id]} advisory={id === 'issues' ? advisory : 0} />}
         </Link>
       ))}

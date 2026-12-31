@@ -264,18 +264,25 @@ const cells = () => Object.fromEntries([...document.querySelectorAll('.panel-cel
 
 describe('Overview', () => {
   const facts = () => Object.fromEntries(table('The page').map(([name, value]) => [name, value]));
+  const row = (id: string) => $<HTMLDetailsElement>(`.panel-content #${id}`);
+  /** Shown when it is asked for */
+  async function openFacts() {
+    expect([row('page-facts')!.open, $('.panel-content [aria-label="The page"]')]).toEqual([false, null]);
+    await click(row('page-facts')!.querySelector('summary')!);
+    await until(() => $('.panel-content [aria-label="The page"]'));
+  }
 
   it('has the numbers of the page beside those of the audit before, advisory ones apart', async () => {
     await show(HUB, 'overview', counted);
     expect(cells()).toEqual({
       Fails: '3 ▲1 more than in the audit compared with+1 advisory', Warnings: '4 ▲1 more than in the audit compared with+1 advisory',
-      'Links in': '5 from 4 pages +2 canonical or redirect', LCP: '3,000 ms',
+      'Links in': '5 from 4 pages +2 canonical or redirect', 'Main content appears': '3,000 ms ▲1,800 ms later than in the audit compared with',
     });
     // Against the first audit it has more of both; seen from the one before, fewer
     await open(address(HUB, 'overview', {}, LATER));
     await until(() => tabs()['Changes'] !== null);
     expect([cells().Fails, cells().Warnings]).toEqual(['0 ▼3 fewer than in the audit compared with', '0 ▼4 fewer than in the audit compared with']);
-    expect([...document.querySelectorAll('.panel-cells small')].map((one) => (one as HTMLElement).style.color)).toEqual(['var(--color-pass)', 'var(--color-pass)']);
+    expect([...document.querySelectorAll('.panel-cells small')].map((one) => (one as HTMLElement).style.color)).toEqual(['var(--color-pass)', 'var(--color-pass)', '']);
     await show(LEAD, 'overview', counted);
     expect(cells()).toEqual({ Fails: '0 same', Warnings: '0 same', 'Links in': '0', 'Response time': '100 ms' });
     await show(DEAD, 'overview', counted);
@@ -289,19 +296,10 @@ describe('Overview', () => {
   it('says what changed since the audit before that has the page, and leads to all of it', async () => {
     await show(HUB, 'overview', counted);
     const since = `Changed since ${day(12)}`;
-    expect(table(since)).toEqual([
-      ['What', 'Before', 'After'],
-      ['Indexability', 'indexable', 'canonicalised (its canonical names another page)'],
-      ['Canonical', 'none', 'https://panel.test/canon'],
-      ['Title', 'Old hub', 'Hub'],
-      ['Words of main content', '400', '250'],
-      ['Issues', 'Appeared 1, Resolved 1, Not measured this time 2 +1 advisory, Not measured before 4 +1 advisory, Now fails 1, Now warns 1'],
-      ['Numbers', '2 moved'],
-      ['Page text', 'Edited. See it side by side'],
-    ]);
     const part = block(since)!;
+    // One sentence; Changes has every value before and after
+    expect(clean(part)).toBe(`${since}All 19 changesIndexability, canonical and title changed. Words of main content 400 → 250. Issues: appeared 1, resolved 1, not measured this time 2 +1 advisory, not measured before 4 +1 advisory, now fails 1, now warns 1. 2 numbers moved. The text was edited. See it side by side`);
     expect(leads(linkTo('All 19 changes', part))).toEqual({ section: 'changes' });
-    expect(leads(linkTo('2 moved', part))).toEqual({ section: 'changes' });
     expect(leads(linkTo('See it side by side', part))).toEqual({ section: 'source', against: BEFORE });
   });
 
@@ -311,14 +309,42 @@ describe('Overview', () => {
     await show(A, 'overview', counted);
     expect(leads(linkTo('See its source', block('New in this audit')!))).toEqual({ section: 'source', against: 'none' });
     await show(LEAD, 'overview', counted);
-    expect(table(`Changed since ${day(12)}`)).toEqual([['What', 'Before', 'After'], ['Title', 'Page 2', 'Lead'], ['Numbers', '1 moved'], ['Page text', 'The HTML of both audits is not stored, so the text cannot be set side by side.']]);
+    expect(clean(block(`Changed since ${day(12)}`)!.querySelector('p'))).toBe('Title changed. 1 number moved. The HTML of both audits is not stored, so the text cannot be set side by side.');
     expect(linkTo('All 2 changes')).toBeTruthy();
     // Against a later one it is not "since", and Before is still the older of the two
     await open(address(HUB, 'overview', { against: LATER }));
-    await until(() => block('Changed between the two audits')?.querySelector('tr'));
-    expect(table('Changed between the two audits')[1]).toEqual(['Title', 'Hub', 'Hub, later']);
+    await until(() => said().includes('Title changed'));
+    expect(block('Changed between the two audits')).toBeTruthy();
     // And what is not known to be before is not in the numbers either
     expect(cells().Fails).toBe('3 +1 advisory');
+  });
+
+  it('draws its issues audit by audit, each column that audit of the page, and what was not there as not measured', async () => {
+    await show(HUB, 'overview', counted);
+    const columns = [...block('Issues on this page, by audit')!.querySelectorAll('[data-column]')];
+    const at = (audit: string) => columns.find((one) => one.getAttribute('data-column') === audit)!;
+    // The oldest first, and as many of this audit as its Issues section has
+    expect(columns.map((one) => one.getAttribute('data-column'))).toEqual([FIRST, BEFORE, GAP, NOW, LATER]);
+    expect(text(`[data-column="${NOW}"] .chart-column-value`)).toBe(tabs()['Issues']!.split(' ')[0]);
+    expect(new URL(at(BEFORE).querySelector('a')!.getAttribute('href')!, S).pathname).toBe(`/audits/${BEFORE}/pages`);
+    // An audit that did not have the page has neither a number nor a link
+    expect([clean(at(GAP).querySelector('.chart-column-box')), at(GAP).querySelector('a')]).toEqual(['not measured', null]);
+  });
+
+  it('counts the links in by place, and a press lists as many', async () => {
+    await show(HUB, 'overview', () => counted() && $('.panel-content [data-part=navigation]'), { 'l.rel': 'followed' });
+    const number = (place: string) => clean($(`.panel-content [data-part=${place}] .chart-number`))!.split(' ')[0];
+    expect([number('content'), number('navigation')]).toEqual(['6', '1']);
+    expect(clean(block('Links in, by place'))).toContain('With 2 canonical or redirect, which are listed as content.');
+    await click($('.panel-content [data-part=content] a')!);
+    await until(() => document.querySelectorAll('.tbl-links tbody tr').length === 6);
+    expect([here().get('section'), here().get('l.place'), here().has('l.rel'), here().get('page')]).toEqual(['links-in', 'content', false, HUB]);
+  });
+
+  it('says in the closed row whether other pages are duplicates of it', async () => {
+    await show(HUB, 'overview', () => row('page-duplicates') && !clean(row('page-duplicates'))!.includes('…'));
+    expect(clean(row('page-duplicates'))).toMatch(/^Duplicates of this page (no other page|not known|Same|Similar)/);
+    expect(row('page-duplicates')!.open).toBe(false);
   });
 
   it('names the five that weigh most first, each on its way to its issue', async () => {
@@ -339,7 +365,7 @@ describe('Overview', () => {
     await show(DEAD, 'overview', counted);
     expect(clean(block('Fix first on this page'))).toBe('Fix first on this pageThe page gave no answer, so no check could run on it.');
     // What gave no page has no duplicates to look for
-    expect(block('Duplicates of this page')).toBeUndefined();
+    expect(row('page-duplicates')).toBeNull();
   });
 
   const COMMON = { Sitemap: 'Not known: this audit read no sitemap', 'robots.txt': 'Googlebot may fetch it', 'Browser render': 'Not asked for', 'Language and kind': 'en · text/html' };
@@ -358,11 +384,13 @@ describe('Overview', () => {
     ['no answer', DEAD, { ...COMMON, Status: 'Error: timed out.', Indexability: 'Error (the page could not be fetched)', Title: 'not read', 'Meta description': 'not read', H1: 'not read', Canonical: 'not read', 'Links to it': '1 click from the start page. 0 pages of the site link here.', 'Links from it': '0 pages of the site, 0 links to other sites. See them', 'Stored HTML': `Audit ${NOW} has no HTML of ${DEAD}.` }],
   ])('has every fact of %s', async (_what, url, expected) => {
     await show(url, 'overview', counted);
+    await openFacts();
     expect(facts()).toEqual(expected);
   });
 
   it('leads from a fact to what is behind it', async () => {
     await show(HUB, 'overview', counted);
+    await openFacts();
     expect(Object.fromEntries(['See which', 'See them', 'View stored HTML', 'View the rendered page', 'Compare with the previous crawl'].map((name) => [name, leads(linkTo(name))]))).toEqual({
       'See which': { section: 'links-in' }, 'See them': { section: 'links-out' }, 'View stored HTML': { section: 'source', source: 'html', against: 'none' },
       'View the rendered page': { section: 'source', source: 'rendered', against: 'none' }, 'Compare with the previous crawl': { section: 'source' },
@@ -776,6 +804,14 @@ describe('Images', () => {
   ])('says why there are none: %s', async (url, words) => {
     await show(url, 'images', () => !said().includes('Reading'));
     expect(said()).toBe(words.replace('{NOW}', NOW));
+    // The menu says so before it is opened, and the way to have it is a press away
+    const marked = [...document.querySelectorAll('.panel-tab')].filter((tab) => tab.textContent!.includes('HTML is not stored')).map((tab) => tab.firstElementChild!.textContent);
+    expect(marked).toEqual(url === LEAD ? ['Images', 'Structured data', 'Source'] : []);
+    if (url === LEAD) {
+      await click(linkTo('Audit the site again')!);
+      await until(() => window.location.pathname === '/run');
+      expect([here().get('url'), here().get('again')]).toEqual([S, NOW]);
+    }
   });
 });
 

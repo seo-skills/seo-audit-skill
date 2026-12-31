@@ -212,6 +212,8 @@ list stays as it was behind it. The sections, on the panel's left:
 
 - **Next page** and the arrow beside it go through the whole list, in its order
   and with its filters, past the end of what is on screen too.
+- **The page** in **Overview** has its status, title, canonical and the rest. Open it
+  once and it stays open on the next pages, until you close it.
 - **Copy link** copies the address of the page, its section and the list.
 - The button with two arrows gives the panel the whole window; press it again to
   put it back beside the list. The dashboard remembers which you chose.
@@ -313,7 +315,8 @@ the fix, for the chart.
 audit beside the one before it. Crawls and single pages have separate histories.
 **Export CSV** saves a row for each check and audit, of the checks the search and
 the category keep, or of the one check that is open. A number an audit does not
-have is empty, not 0.
+have is empty, not 0. The chart of one check leaves out a crawl that read far less of
+the site than the next, and names it; the table under the chart has it.
 
 ## Work through duplicate pages
 

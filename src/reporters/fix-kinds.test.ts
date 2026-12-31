@@ -76,6 +76,12 @@ describe('the text for the kind of finding', () => {
     else expect([fixForKind(result), headline(result)]).toEqual([null, general(ruleId)]);
   });
 
+  it('speaks of every kind for a check that failed on some pages and warned on others', async () => {
+    const result = await run('perf-image-encoding', '', { assets: [LARGE] });
+    expect(fixForKind({ ...result, failedPages: 0, warnedPages: 3 })).toContain('Compress');
+    expect(fixForKind({ ...result, failedPages: 1, warnedPages: 3 })).toBeNull();
+  });
+
   it('covers every check that has kinds, and keeps the general text where the kind is not known', () => {
     const covered = new Set(FOUND.filter(([, , , expected]) => expected).map(([ruleId]) => ruleId));
     expect(RULES_WITH_KINDS.filter((ruleId) => !covered.has(ruleId))).toEqual(['images-picture-element']);

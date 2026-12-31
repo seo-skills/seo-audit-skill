@@ -241,6 +241,10 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'schema-entity-type-drift': 'Keep the same @type for an @id on every page that declares that identifier',
   'schema-entity-split': 'Reuse one absolute @id for an organization or person name instead of minting a second one',
   'schema-main-entity-page': 'Set mainEntityOfPage to the page\'s own address, the canonical where it has one, language folder included',
+  'schema-google-required': 'Add the fields Google requires for the rich result, when visitors can see their content on the page',
+  'schema-vocabulary-terms': 'Write each type and property as schema.org spells it, upper and lower case included',
+  'schema-vocabulary-usage': 'Put each property on a type schema.org lists it for, with a value of a type it lists',
+  'schema-vocabulary-values': 'Write dates, durations, numbers and enumeration members in the form schema.org gives them',
 
   // ============ Content (25 rules) ============
   'content-word-count': 'Expand thin content to at least 300 words for informational pages',

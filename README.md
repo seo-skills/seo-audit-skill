@@ -5,7 +5,7 @@
 [![node](https://img.shields.io/node/v/@seomator/seo-audit.svg)](https://www.npmjs.com/package/@seomator/seo-audit)
 [![license: MIT](https://img.shields.io/npm/l/@seomator/seo-audit.svg)](./LICENSE)
 
-**SEOmator is a comprehensive SEO audit tool that scans any website against 418 rules across 20 categories** — technical SEO, Core Web Vitals, structured data, accessibility, security headers, and AI/GEO search readiness — and returns a prioritized, actionable report. It ships as a **command-line tool**, an **Electron desktop app**, and a **Claude Code skill**, so you can run an SEO audit from a terminal, a visual dashboard, or directly inside an AI coding agent.
+**SEOmator is a comprehensive SEO audit tool that scans any website against 422 rules across 20 categories** — technical SEO, Core Web Vitals, structured data, accessibility, security headers, and AI/GEO search readiness — and returns a prioritized, actionable report. It ships as a **command-line tool**, an **Electron desktop app**, and a **Claude Code skill**, so you can run an SEO audit from a terminal, a visual dashboard, or directly inside an AI coding agent.
 
 ![seomator audit https://books.toscrape.com in a terminal: the categories fill in as they run, then the report opens with an 88/100 score, a bar per category and the first issues](docs/assets/cli-demo.gif)
 
@@ -51,7 +51,7 @@ and Search Console data is not part of the audit yet.
 - [Commands](#commands): audit, serve, compare, pages, diff, report and the rest
 - [Dashboard troubleshooting](#dashboard-troubleshooting)
 - [Exit Codes](#exit-codes)
-- [Categories & Rules](#categories--rules-418-total)
+- [Categories & Rules](#categories--rules-422-total)
 - [Configuration](#configuration)
 - [Output Formats](#output-formats)
 - [CI/CD Integration](#cicd-integration)
@@ -64,7 +64,7 @@ and Search Console data is not part of the audit yet.
 
 ## Features
 
-- **418 SEO Audit Rules** across 20 categories
+- **422 SEO Audit Rules** across 20 categories
 - **Desktop App** - Visual audit dashboard with real-time progress, interactive results, score history, and light/dark theme
 - **CLI Tool** - Single page & crawl mode with 6 output formats
 - **Core Web Vitals** - LCP, CLS, FCP, TTFB, INP measurement via Playwright
@@ -644,7 +644,7 @@ A staging site is blocked on purpose: audit it with `--staging`. That waives the
 noindex and robots.txt caps, crawls past robots.txt, and lists what it waived as
 the launch checklist.
 
-## Categories & Rules (418 total)
+## Categories & Rules (422 total)
 
 ### Core (28 rules) - 11% weight
 
@@ -879,7 +879,7 @@ the launch checklist.
 | `crawl-sitemap-date-drift` | Sitemap lastmod and schema dateModified fall on the same day |
 | `crawl-pdf-size` | Linked PDF files are at most 10 MB |
 
-### Structured Data (21 rules) - 5% weight
+### Structured Data (25 rules) - 5% weight
 
 | Rule | Description |
 |------|-------------|
@@ -904,6 +904,10 @@ the launch checklist.
 | `schema-entity-type-drift` | One absolute @id keeps the same @type (requires `--crawl`) |
 | `schema-entity-split` | One organization or person name is not published under two absolute @ids (requires `--crawl`) |
 | `schema-main-entity-page` | mainEntityOfPage names this page or its canonical |
+| `schema-google-required` | Fields Google requires for a rich result, where no other rule reports them (advisory) |
+| `schema-vocabulary-terms` | Type and property names are ones schema.org has (advisory) |
+| `schema-vocabulary-usage` | Properties are on types schema.org lists them for (advisory) |
+| `schema-vocabulary-values` | Dates, numbers and enumeration members are in schema.org's form (advisory) |
 
 ### JavaScript Rendering (17 rules) - 5% weight
 
@@ -1327,7 +1331,7 @@ This installs the skill that matches your CLI into `~/.claude/skills/seo-audit/`
 
 ### What is SEOmator?
 
-SEOmator is an SEO audit tool that checks a website against 418 rules across 20 categories — covering technical SEO, Core Web Vitals, structured data, accessibility, security headers, content quality, and AI/GEO search readiness — and returns a scored, prioritized report of what to fix first. It's available as an open-source CLI, an Electron desktop app, and a Claude Code skill.
+SEOmator is an SEO audit tool that checks a website against 422 rules across 20 categories — covering technical SEO, Core Web Vitals, structured data, accessibility, security headers, content quality, and AI/GEO search readiness — and returns a scored, prioritized report of what to fix first. It's available as an open-source CLI, an Electron desktop app, and a Claude Code skill.
 
 ### How is SEOmator different from Lighthouse or PageSpeed Insights?
 

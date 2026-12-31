@@ -2,7 +2,7 @@
 
 > **Type:** Reference
 
-This is the catalog of every check SEOmator runs: **418 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
+This is the catalog of every check SEOmator runs: **422 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
 
 ## How to read this reference
 
@@ -1005,7 +1005,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 
 <a id="schema"></a>
 
-### Structured Data (21 rules)
+### Structured Data (25 rules)
 
 Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 
@@ -1032,6 +1032,10 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 | `schema-entity-type-drift` | Schema Type Drift | 5 | warn | One absolute @id keeps the same @type across the crawl (requires --crawl) |
 | `schema-entity-split` | Split Schema Identity | 6 | warn | One organization or person name is not published under two absolute @ids (requires --crawl) |
 | `schema-main-entity-page` | mainEntityOfPage Address | 3 | warn | mainEntityOfPage in JSON-LD names this page or its canonical. Advisory |
+| `schema-google-required` | Google Rich Result Fields | 5 (advisory) | warn | The fields Google Search documents as required for a rich result are there, for the types and fields no other rule reports |
+| `schema-vocabulary-terms` | Schema.org Names | 5 (advisory) | warn | Every type and property is one schema.org has, spelled as it does |
+| `schema-vocabulary-usage` | Schema.org Property Use | 3 (advisory) | warn | Each property is on a type schema.org lists it for, and holds a type it lists for it |
+| `schema-vocabulary-values` | Schema.org Values | 4 (advisory) | warn | Dates, durations, numbers, addresses and enumeration members are in the form schema.org gives them |
 
 #### Which markup these rules read
 - `schema-article`, `schema-faq`, `schema-local-business`, `schema-organization`, `schema-product`, `schema-review`, `schema-video`, `schema-website-search` and `schema-rating-scope` read a type from JSON-LD, or, when the page's JSON-LD has none of it, from its microdata and RDFa. `schema-breadcrumb` and `schema-present` read all three. `schema-valid`, `schema-type`, `schema-required-fields` and the `schema-entity-*` rules read JSON-LD only.
@@ -1103,6 +1107,16 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 #### schema-main-entity-page
 - **What it checks:** The address in `mainEntityOfPage` (a URL, or a node with an `@id` or `url`) against this page's address and its canonical. A page reached by a query (`/?profile=ada`) without a canonical passes when its `og:url` names the same address (`/profile/ada/`). Scheme, `www.`, a trailing slash, the query and the fragment are left out. Not judged: a page whose items name several pages, an item about another page that this page links to, and an address on another site. Advisory
 - **Fix:** Write the page's own canonical address, language folder included
+
+#### schema-google-required
+- **What it checks:** JSON-LD, microdata and RDFa against the required fields in Google Search Central's page for each result. Nodes that share an `@id` are read as one item, a variant takes what its ProductGroup gives, and a text or a pointer off the page counts as given.
+- **Which items:** The top level of a page, its `mainEntity`, and the places Google's documentation names (`offers`, `review`, `video`). For an item in any other place, such as what a page is `about`, Google does not say whether it is read as a result: the page panel shows what it lacks as a note, and this rule leaves it out. So are results Google no longer shows (FAQ, how-to).
+- **Not said twice:** A field that `schema-product`, `schema-review`, `schema-video`, `schema-local-business`, `schema-breadcrumb`, `schema-website-search` or `schema-required-fields` judges stays with that rule.
+
+#### schema-vocabulary-terms / schema-vocabulary-usage / schema-vocabulary-values
+- **What they check:** JSON-LD, microdata and RDFa against the schema.org vocabulary, release 30.1. Names of other vocabularies, and markup under an `@context` that is not schema.org's, are not checked.
+- **No finding:** A text or an address where schema.org expects a thing, a Role in front of a value, a property from any type above the item's own or from another of its types, and a term schema.org has replaced (the page panel notes it).
+- **Message:** Names the type and field (`Offer.Url`) and no value, so a mistake of a template is one finding for all its pages. The details have the problem and the documentation it is from.
 
 ---
 

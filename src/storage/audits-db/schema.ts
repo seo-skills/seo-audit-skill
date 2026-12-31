@@ -275,7 +275,8 @@ export function initializeAuditsSchema(db: Database.Database): void {
   // every file once with what came of it, and which pages use it. `verdict` is
   // ok, broken, unverified or not-checked, NULL while the crawl runs. `own`: on
   // the audited site. `bytes` is the file's size and `transfer_bytes` what the
-  // server sends for it; `redirects` counts them. NULL is not known, never 0.
+  // server sends for it; `bytes_at_least` is 1 when the file is larger than
+  // `bytes`. `source` is where a page names it. `redirects` counts them. NULL is not known, never 0.
   // `page_id` carries no foreign key, as the links' ids do not.
   db.prepare(`
     CREATE TABLE IF NOT EXISTS audit_files (
@@ -283,11 +284,13 @@ export function initializeAuditsSchema(db: Database.Database): void {
       audit_id INTEGER NOT NULL REFERENCES audits(id) ON DELETE CASCADE,
       url TEXT NOT NULL,
       kind TEXT NOT NULL,
+      source TEXT,
       own INTEGER NOT NULL,
       format TEXT,
       verdict TEXT,
       status INTEGER,
       bytes INTEGER,
+      bytes_at_least INTEGER,
       transfer_bytes INTEGER,
       redirects_to TEXT,
       redirects INTEGER,
@@ -408,6 +411,9 @@ export function initializeAuditsSchema(db: Database.Database): void {
   // The same of its pages' files, and how many were too many to list
   ensureColumn(db, 'audits', 'files_state', 'TEXT');
   ensureColumn(db, 'audits', 'files_left_out', 'INTEGER');
+  // Where a page names a file, and whether its size is only a minimum; NULL: not stored
+  ensureColumn(db, 'audit_files', 'source', 'TEXT');
+  ensureColumn(db, 'audit_files', 'bytes_at_least', 'INTEGER');
   // 1: `audit_pages.inlinks` counts each linking page once. NULL: stored when a
   // page and every URL that redirects to it still counted as pages of their own
   ensureColumn(db, 'audits', 'link_counts', 'INTEGER');

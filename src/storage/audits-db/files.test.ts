@@ -4,6 +4,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { listAuditFiles } from '../../dashboard/files.js';
 import { AuditsDatabase } from './index.js';
+import { OUT_OF_BUDGET } from '../../site/file-words.js';
+import type { StoredFile } from '../../site/file-records.js';
 import { clearFiles, setFilesState } from './file-store.js';
 import { countFiles, FILE_CHECKS, FILE_KINDS, FILE_SCOPES, type FileQuery } from './files-model.js';
 import { siteReports } from './site-reports.js';
@@ -35,7 +37,7 @@ describe('the files of an audit', () => {
     expect(answer).toMatchObject({ stored: true, complete: true, notice: null, rendered: false, leftOut: 0 });
     expect([total, found.map(({ pages }) => pages)]).toEqual([7, [4, 3, 2, 2, 1, 1, 1]]);
     expect(found[1]).toEqual({
-      url: `${SITE}site.css`, kind: 'style', format: 'css', own: true, check: 'ok', status: 200, bytes: 20_000, transferBytes: 20_000,
+      url: `${SITE}site.css`, kind: 'style', source: 'link', format: 'css', own: true, check: 'ok', status: 200, bytes: 20_000, bytesAtLeast: false, transferBytes: 20_000,
       redirectsTo: `${SITE}site.v2.css`, redirects: 1, redirectStatus: 301, reason: null, pages: 3,
       usedOn: [{ url: SITE, status: 200 }, { url: `${SITE}a`, status: 200 }, { url: `${SITE}b`, status: 200 }],
     });
@@ -114,8 +116,35 @@ describe('an audit without its files', () => {
     expect(list()).toMatchObject({ stored: true, complete: false, total: 7, notice: expect.stringContaining('was interrupted') });
     expect(list({ check: 'not-checked' }).total).toBe(7);
     const { figures, charts } = filesReport();
-    expect(figures.map(({ id, value }) => [id, value])).toEqual([['files', 7], ['images', 3], ['scripts', 3], ['styles', 1], ['broken', null], ['redirected', null], ['not-checked', null], ['own', 6]]);
+    expect(figures.map(({ id, value }) => [id, value])).toEqual([['files', 7], ['images', 3], ['scripts', 3], ['styles', 1], ['broken', null], ['redirected', null], ['unverified', null], ['not-checked', null], ['own', 6]]);
     expect(charts.map(({ id }) => id)).not.toContain('status');
+  });
+});
+
+describe('what is known only in part', () => {
+  /** The audit's files, with these changed */
+  const stored = (changes: Record<string, Partial<StoredFile>>) => {
+    const files = filesOf(SITE);
+    return saveFilesAudit(db, SITE, { ...files, files: files.files.map((file) => ({ ...file, ...changes[file.url.replace(SITE, '')] })) });
+  };
+
+  it('is a redirect that leads nowhere: it is among the redirects', () => {
+    const id = stored({ 'gone.png': { redirectStatus: 302, redirects: null, reason: 'redirects in a loop' } });
+    expect(list({ check: 'redirect' }, id).rows.map(({ url }) => url)).toEqual([`${SITE}site.css`, `${SITE}gone.png`]);
+    expect(filesReport(id).figures.find(({ id }) => id === 'redirected')).toMatchObject({ value: 2 });
+  });
+
+  it('is a size that was not read to its end: the list and the report say so', () => {
+    const id = stored({ 'big.jpg': { bytes: 10_485_760, bytesAtLeast: true } });
+    expect(list({ sort: '-bytes', limit: 1 }, id).rows[0]).toMatchObject({ bytes: 10_485_760, bytesAtLeast: true });
+    const largest = filesReport(id).charts.find(({ id }) => id === 'largest')!;
+    expect([largest.bars[0]!.label, largest.hint]).toEqual([`At least, ${SITE}big.jpg`, expect.stringContaining('1 is larger than shown: counting stops at 10 MB')]);
+  });
+
+  it('is what the limits of the checks left out: counted, and named with what raises them', () => {
+    const id = stored({ 'app.js': { check: 'not-checked', status: null, bytes: null, reason: OUT_OF_BUDGET } });
+    expect([list({}, id).pastLimit, list().pastLimit]).toEqual([1, 0]);
+    expect(filesReport(id).notes.join(' ')).toMatch(/1 file was not asked for.*max_seconds/);
   });
 });
 
@@ -131,7 +160,7 @@ it('the files go with their audit, and leave the others', () => {
 describe('the report on the files', () => {
   it('has as many files behind each number as the number says', () => {
     const files = filesOf(SITE);
-    const before = saveFilesAudit(db, SITE, { ...files, files: files.files.map((file) => ({ ...file, check: 'ok' as const, status: 200, bytes: 5000, redirectsTo: null })) });
+    const before = saveFilesAudit(db, SITE, { ...files, files: files.files.map((file) => ({ ...file, check: 'ok' as const, status: 200, bytes: 5000, redirectsTo: null, redirectStatus: null })) });
     const report = filesReport(auditId, before);
     const targets: Array<ReportFigure | ReportBar> = [...report.figures, ...report.charts.filter(({ unit }) => unit === 'files').flatMap(({ bars, rows: parts = [] }) => [...bars, ...parts.flatMap((part) => part.bars)])];
     expect(targets.length).toBeGreaterThan(40);
@@ -142,7 +171,7 @@ describe('the report on the files', () => {
     }
     expect(report.figures.map(({ id, value, previous, tone }) => [id, value, previous, tone])).toEqual([
       ['files', 7, 7, 'neutral'], ['images', 3, 3, 'neutral'], ['scripts', 3, 3, 'neutral'], ['styles', 1, 1, 'neutral'],
-      ['broken', 1, 0, 'fail'], ['redirected', 1, 0, 'neutral'], ['not-checked', 1, 0, 'neutral'], ['own', 6, 6, 'neutral'],
+      ['broken', 1, 0, 'fail'], ['redirected', 1, 0, 'neutral'], ['unverified', 1, 0, 'neutral'], ['not-checked', 1, 0, 'neutral'], ['own', 6, 6, 'neutral'],
     ]);
   });
 
@@ -158,6 +187,6 @@ describe('the report on the files', () => {
 
   it('says nothing about the audit before when that one has no list', () => {
     const before = saveAuditToDatabase(makeAuditResult(SITE, simpleSpec(SITE)), { db }).auditId;
-    expect(filesReport(auditId, before).figures.map(({ previous }) => previous)).toEqual(Array(8).fill(null));
+    expect(filesReport(auditId, before).figures.map(({ previous }) => previous)).toEqual(Array(9).fill(null));
   });
 });

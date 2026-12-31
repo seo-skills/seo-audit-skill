@@ -8,7 +8,7 @@
 import { CSV_BOM, csvRecord, type CsvDelimiter } from '../shared/csv.js';
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import type { FilesState } from '../storage/audits-db/file-store.js';
-import { fileCells, filesLeftOut, getFilesState, readFiles, wasRendered } from '../storage/audits-db/files.js';
+import { fileCells, filesLeftOut, filesPastLimit, getFilesState, readFiles, wasRendered } from '../storage/audits-db/files.js';
 import { checkFileQuery, FILE_FILTERS, type FileCell, type FileQuery, type FileRow } from '../storage/audits-db/files-model.js';
 import type { HydratedAudit } from '../storage/types.js';
 import { endedWithoutPages } from './queries.js';
@@ -25,6 +25,8 @@ export interface AuditFilesDto {
   rendered: boolean;
   /** Files of other sites the audit found and did not list, being too many */
   leftOut: number;
+  /** Files found and not asked for, being past the limits of the checks (`max_seconds`, `max_urls`, `max_per_page` of `images-broken`) */
+  pastLimit: number;
   /** Every file of the audit, counted by kind, check and scope; the filters do not change it */
   cells: FileCell[];
   /** Files that match the filters */
@@ -65,6 +67,7 @@ export function listAuditFiles(db: AuditsDatabase, auditId: string, query: FileQ
     notice: filesNotice(audit, state),
     rendered: wasRendered(raw, audit.id),
     leftOut: filesLeftOut(raw, audit.id),
+    pastLimit: filesPastLimit(raw, audit.id),
     ...(stored ? { cells: fileCells(raw, audit.id), ...readFiles(raw, audit.id, query) } : { cells: [], total: 0, rows: [] }),
   };
 }
@@ -79,14 +82,14 @@ export const wholeFiles = (query: FileQuery): FileQuery => ({
 
 /** One record per file */
 export function filesCsv({ rows }: Pick<AuditFilesDto, 'rows'>, delimiter: CsvDelimiter = ','): string {
-  const head = ['URL', 'Kind', 'Format', 'Own site', 'Check', 'Status', 'Size (bytes)', 'Sent (bytes)', 'Redirect status', 'Redirects', 'Redirects to', 'Reason', 'Pages', 'First page'];
+  const head = ['URL', 'Kind', 'Format', 'Own site', 'Check', 'Status', 'Size (bytes)', 'Sent (bytes)', 'Redirect status', 'Redirects', 'Redirects to', 'Reason', 'Pages', 'First page', 'Size is a minimum', 'Named in'];
   return (
     CSV_BOM +
     csvRecord(head, delimiter) +
     rows
       .map((row) =>
         csvRecord(
-          [row.url, row.kind, row.format, row.own, row.check, row.status, row.bytes, row.transferBytes, row.redirectStatus, row.redirects, row.redirectsTo, row.reason, row.pages, row.usedOn[0]?.url ?? null],
+          [row.url, row.kind, row.format, row.own, row.check, row.status, row.bytes, row.transferBytes, row.redirectStatus, row.redirects, row.redirectsTo, row.reason, row.pages, row.usedOn[0]?.url ?? null, row.bytesAtLeast, row.source],
           delimiter
         )
       )

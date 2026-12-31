@@ -236,6 +236,7 @@ function summarize(outcome: RunOutcome) {
           outOfScope: result.coverage.outOfScope,
           outOfScopeHosts: result.coverage.outOfScopeHosts ?? result.coverage.outOfScope.length,
         }),
+        ...(result.coverage.filesNotAsked && { filesNotAsked: result.coverage.filesNotAsked }),
         ...(result.coverage.sitemapEligible && {
           sitemapEligible: result.coverage.sitemapEligible,
           sitemapChecked: result.coverage.sitemapChecked ?? 0,
@@ -920,23 +921,27 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     {
       title: 'Images, scripts and stylesheets of a stored audit',
       description:
-        'The files the pages use, each once, with its status, size in bytes and the pages that use it. cells counts all of them by kind, check and scope. bytes is the size after decompression, transferBytes what the server sends; null means not known, never 0. stored false means the audit has no file list. ' +
+        'The files the pages use, each once, with its status, size in bytes and the pages that use it. cells counts all of them by kind, check and scope. bytes is the size after decompression, transferBytes what the server sends; null means not known, never 0; bytesAtLeast true means the file is larger than bytes. unverified files were asked for and gave no usable answer, not-checked ones were never asked; reason says why, pastLimit counts those past the limits. source is where the page names it. stored false means the audit has no file list. ' +
         UNTRUSTED,
       inputSchema: input({
         id: z.string(),
         kind: z.enum(FILE_KINDS).optional(),
-        check: z.enum(FILE_CHECKS).optional().describe('redirect: the address used redirects; unverified: no clear answer'),
+        check: z.enum(FILE_CHECKS).optional().describe('redirect: the address used redirects; unverified: asked, no usable answer; not-checked: never asked'),
         scope: z.enum(FILE_SCOPES).optional().describe('own: on the audited site or a subdomain of it'),
         search: z.string().optional().describe('Text in the URL'),
         file: z.string().optional().describe('One file by its URL, to read all the pages that use it'),
         status: z.string().optional().describe('404 or 4xx; none for no answer'),
-        bytes: z.string().optional().describe('Size range in bytes, e.g. 102400-'),
+        format: z.string().optional().describe('jpeg, js, css, …; none when not known'),
+        host: z.string().optional().describe('Host with its port'),
+        bytes: z.string().optional().describe('Size range in bytes, e.g. 102400-; none when not known'),
+        pages: z.string().optional().describe('Range of pages that use it, e.g. 1-1 or 101-'),
         sort: z.enum(['-pages', 'pages', '-bytes', 'bytes', '-status', 'status', 'url', '-url']).optional().describe('Default -pages'),
         limit: z.number().int().min(1).max(200).optional().describe('Most files (default 50)'),
         offset: z.number().int().min(0).optional(),
         uses: z.number().int().min(0).max(200).optional().describe('Most pages per file (default 3, 50 with file)'),
         usesOffset: z.number().int().min(0).optional(),
-      }),
+        // A filter it does not know would answer with every file, as if it had been applied
+      }).strict(),
     },
     async ({ id, limit, offset, uses, usesOffset, ...filters }) =>
       readStored(id, () =>

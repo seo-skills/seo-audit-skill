@@ -938,11 +938,11 @@ export function createMcpServer(options: McpServerOptions): McpServer {
       title: 'A stored audit in numbers',
       description:
         'The crawl in numbers and distributions, one section per subject, beside the completed crawl before it: status codes, indexability, links, redirects, titles and descriptions, duplicates, social tags, languages, speed, AI crawlers. ' +
-        'Null is not known, not zero. A target names the filters that list what was counted. Ask for the sections you need: all of them are long. ' +
+        'Null is not known, not zero. A target names the filters that list what was counted. Name the sections you need: without sections the answer has all of them, which is often over 100,000 characters. ' +
         UNTRUSTED,
       inputSchema: input({
         id: z.string(),
-        sections: z.array(z.enum(Object.keys(REPORT_SECTIONS) as [ReportSectionId, ...ReportSectionId[]])).optional().describe('Default: all'),
+        sections: z.array(z.enum(Object.keys(REPORT_SECTIONS) as [ReportSectionId, ...ReportSectionId[]])).optional().describe('Recommended: one or two at a time. Default: all'),
         against: z.string().optional().describe('Compare with this audit id; none for no comparison'),
         top: z.number().int().min(1).max(50).optional().describe('Rows of a ranking (default 5)'),
       }),

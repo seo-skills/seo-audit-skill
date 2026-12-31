@@ -16,7 +16,15 @@ import { REPORT_SECTIONS } from '../site-reports-model.js';
 type Count = { filters: readonly string[] } | { value: number | null; target?: ReportTarget | null };
 type Known = { filters: readonly string[] } | { value: number; target?: ReportTarget | null };
 
-export type FigureDraft = { id: string; label: string; unit?: ReportUnit; tone?: ReportTone; hint?: string } & Count;
+export type FigureDraft = {
+  id: string;
+  label: string;
+  unit?: ReportUnit;
+  tone?: ReportTone;
+  hint?: string;
+  /** The checks it is counted from: an audit that measured others has another number, not an earlier one */
+  checks?: readonly string[];
+} & Count;
 export type BarDraft = {
   id: string;
   label: string;
@@ -39,6 +47,8 @@ export interface ChartDraft {
   more?: number;
   /** A bar the other audit does not have is not known there; otherwise it is 0 */
   absentUnknown?: true;
+  /** A bar for parts an audit may not tell apart: "At least one", where another has one and several */
+  lump?: { bar: string; parts: readonly string[] };
 }
 
 export interface SectionDraft {
@@ -48,9 +58,10 @@ export interface SectionDraft {
   notes?: ReadonlyArray<string | null | false>;
 }
 
-/** A chart before it is held against another audit's */
-export type SettledChart = ReportChart & Pick<ChartDraft, 'absentUnknown'>;
-export type SettledSection = Omit<ReportSection, 'charts'> & { charts: SettledChart[] };
+/** Figures and charts before they are held against another audit's */
+type SettledFigure = ReportFigure & Pick<FigureDraft, 'checks'>;
+export type SettledChart = ReportChart & Pick<ChartDraft, 'absentUnknown' | 'lump'>;
+export type SettledSection = Omit<ReportSection, 'figures' | 'charts'> & { figures: SettledFigure[]; charts: SettledChart[] };
 
 /** A check of the audit, with the pages it said something on */
 export interface RuleCount {
@@ -162,14 +173,18 @@ function settle(source: ReportSource, id: ReportSectionId, draft: SectionDraft):
       rows: chart.rows?.map((row) => ({ row, total: place(row.of), bars: row.bars.map(barOf) })),
     }));
   const counts: Array<number | null> = source.hasPages ? source.count(...lists) : [];
+  const notes = (draft.notes ?? []).filter((note): note is string => Boolean(note));
+  // A section with no number says why, also one that asked for none because there are no pages
+  const unsaid = !source.hasPages && (figures.some(({ figure }) => 'filters' in figure) || (notes.length === 0 && figures.some(({ value }) => value() === null)));
 
   return {
     id,
     title: REPORT_SECTIONS[id],
     figures: figures.map(
-      ({ figure, value }): ReportFigure => ({
+      ({ figure, value }): SettledFigure => ({
         id: figure.id, label: figure.label, unit: figure.unit ?? 'pages', value: value(), previous: null, tone: figure.tone ?? 'neutral',
         ...(figure.hint && { hint: figure.hint }), target: value() === null ? null : targetOf(figure),
+        ...(figure.checks && { checks: figure.checks }),
       })
     ),
     charts: charts.map(({ chart, total, bars, rows }): SettledChart => {
@@ -185,29 +200,48 @@ function settle(source: ReportSource, id: ReportSectionId, draft: SectionDraft):
             .filter((row) => row.total > 0),
         }),
         ...(chart.absentUnknown && { absentUnknown: chart.absentUnknown }),
+        ...(chart.lump && { lump: chart.lump }),
       };
     }),
-    notes: [...(source.hasPages || !(figures.some(({ figure }) => 'filters' in figure)) ? [] : [NO_PAGES]), ...(draft.notes ?? []).filter((note): note is string => Boolean(note))],
+    notes: unsaid ? [NO_PAGES, ...notes] : notes,
   };
+}
+
+const sameChecks = (now: readonly string[] = [], before: readonly string[] = []) => now.length === before.length && now.every((ruleId) => before.includes(ruleId));
+
+/** The bars that cannot be held against each other, because one of the audits does not tell them apart */
+function untold(now: SettledChart, before: SettledChart): ReadonlySet<string> {
+  const lump = now.lump ?? before.lump;
+  if (!lump) return new Set();
+  const lumped = ({ bars }: SettledChart) => bars.some(({ id }) => id === lump.bar);
+  const split = ({ bars }: SettledChart) => bars.some(({ id }) => lump.parts.includes(id));
+  return new Set((lumped(now) || lumped(before)) && (split(now) || split(before)) ? [lump.bar, ...lump.parts] : []);
 }
 
 /** A section with the numbers of the same section of another audit beside its own */
 export function compared(now: SettledSection, before: SettledSection | undefined): ReportSection {
-  const figures = new Map(before?.figures.map((figure) => [figure.id, figure.value]));
+  const figures = new Map(before?.figures.map((figure) => [figure.id, figure]));
   const charts = new Map(before?.charts.map((chart) => [chart.id, chart]));
   return {
     ...now,
-    figures: now.figures.map((figure) => ({ ...figure, previous: figures.get(figure.id) ?? null })),
-    charts: now.charts.map(({ absentUnknown, ...chart }): ReportChart => {
+    figures: now.figures.map(({ checks, ...figure }): ReportFigure => {
+      const earlier = figures.get(figure.id);
+      return { ...figure, previous: earlier && sameChecks(checks, earlier.checks) ? earlier.value : null };
+    }),
+    charts: now.charts.map((settled): ReportChart => {
+      const { absentUnknown, lump: _, ...chart } = settled;
       const other = charts.get(chart.id);
       if (!other) return chart;
+      const apart = untold(settled, other);
+      // A coverage bar that is not there was not measured; a part that is not there is 0
+      const absent = absentUnknown || chart.kind === 'coverage' ? null : 0;
       const against = (bars: readonly ReportBar[], earlier: readonly ReportBar[] | undefined): ReportBar[] => {
         const values = new Map(earlier?.map((bar) => [bar.id, bar.value]));
-        return bars.map((bar) => ({ ...bar, previous: values.get(bar.id) ?? (absentUnknown ? null : 0) }));
+        return bars.map((bar) => ({ ...bar, previous: apart.has(bar.id) ? null : (values.get(bar.id) ?? absent) }));
       };
-      // A part only the other audit had is gone, which is worth a line; a place in a ranking is not
+      // A part only the other audit had is gone, which is worth a line; a place in a ranking is not, nor what was not measured this time
       const has = new Set(chart.bars.map((bar) => bar.id));
-      const gone = chart.kind === 'ranking' ? [] : other.bars.filter((bar) => !has.has(bar.id) && bar.value > 0).map((bar): ReportBar => ({ ...bar, value: 0 }));
+      const gone = chart.kind === 'ranking' || absent === null ? [] : other.bars.filter((bar) => !has.has(bar.id) && !apart.has(bar.id) && bar.value > 0).map((bar): ReportBar => ({ ...bar, value: 0 }));
       const rows = new Map(other.rows?.map((row) => [row.id, row.bars]));
       return {
         ...chart,

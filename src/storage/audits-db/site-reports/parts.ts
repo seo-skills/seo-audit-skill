@@ -28,7 +28,7 @@ const DEEPEST = 10;
 export const DEPTHS: PageBar[] = [
   ...Array.from({ length: DEEPEST + 1 }, (_, clicks) => ({ id: String(clicks), label: clicks === 0 ? 'Start page' : `${clicks} ${clicks === 1 ? 'click' : 'clicks'}`, filters: [`depth=${clicks}`] })),
   { id: `${DEEPEST + 1}+`, label: `More than ${DEEPEST} clicks`, filters: [`depth>${DEEPEST}`] },
-  { id: 'unknown', label: 'Not reached by links', filters: ['depth:empty'] },
+  { id: 'unknown', label: 'No path of links from the start page', filters: ['depth:empty'] },
 ];
 
 /** Parts of some pages, again for each depth */

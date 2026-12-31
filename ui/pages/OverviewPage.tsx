@@ -7,7 +7,8 @@
 
 import { useEffect, useRef } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { REPORT_SECTIONS, type ReportSection, type ReportSectionId, type SiteReports } from '../../src/storage/audits-db/site-reports-model.js';
+import { REPORT_SECTIONS, type ReportSection, type ReportSectionId } from '../../src/storage/audits-db/site-reports-model.js';
+import type { SiteReportsDto } from '../../electron/shared/ipc-types.js';
 import { getReads } from '../lib/api-client.js';
 import { formatDate } from '../lib/format.js';
 import { useAsync } from '../lib/hooks.js';
@@ -16,7 +17,7 @@ import { overviewHref } from '../lib/site-view-links.js';
 import { LONG_RANKING, SECTION_IDS, overviewAddress, wideCharts } from '../lib/site-reports.js';
 import { useAddress } from '../lib/useAddress.js';
 import { ExportCsv } from '../components/ExportCsv.js';
-import { AuditScreen, ReadProblem, useAuditHead } from '../components/site-views/AuditScreen.js';
+import { AuditScreen, Notice, ReadProblem, useAuditHead } from '../components/site-views/AuditScreen.js';
 import { ReportChart } from '../components/site-views/ReportChart.js';
 import { ReportFigures } from '../components/site-views/ReportFigures.js';
 import { StatusShape } from '../components/Status.js';
@@ -88,7 +89,7 @@ export function SectionNav({ auditId, current, against, onPick }: { auditId: str
   );
 }
 
-export function Overview({ reports, section, against, onMore }: { reports: SiteReports; section: ReportSectionId; /** The audit the address asks to compare with, or `none` */ against: string | null; onMore?: () => void }) {
+export function Overview({ reports, section, against, onMore }: { reports: SiteReportsDto; section: ReportSectionId; /** The audit the address asks to compare with, or `none` */ against: string | null; onMore?: () => void }) {
   const found = reports.sections.find(({ id }) => id === section);
   return (
     <>
@@ -96,22 +97,24 @@ export function Overview({ reports, section, against, onMore }: { reports: SiteR
       <p className="mt-1 mb-4 text-[13px] text-[var(--color-text-secondary)]">
         <Compared reports={reports} section={section} against={against} />
       </p>
+      {reports.notice && <Notice>{reports.notice}</Notice>}
       <SectionBody auditId={reports.auditId} section={found} compared={reports.previous !== null} onMore={onMore} />
     </>
   );
 }
 
-function Compared({ reports: { auditId, startedAt, previous }, section, against }: Pick<Parameters<typeof Overview>[0], 'reports' | 'section' | 'against'>) {
+function Compared({ reports: { auditId, domain, startedAt, previous, notCompared }, section, against }: Pick<Parameters<typeof Overview>[0], 'reports' | 'section' | 'against'>) {
   const link = 'underline underline-offset-[3px] hover:text-[var(--color-text)]';
   const back = against && (
     <Link to={overviewHref(auditId, { section })} state={STAY} className={link}>
       Compare with the crawl before it
     </Link>
   );
-  if (!previous) return <>{against ? 'Not compared with another audit. ' : 'There is no earlier crawl of this site to compare with.'}{back}</>;
+  if (!previous) return <>{notCompared} {back}</>;
   return (
     <>
-      Changes are since {formatDate(previous.startedAt, [startedAt])}.{' '}
+      Changes are since {formatDate(previous.startedAt, [startedAt])}, audit <span className="figure">{previous.auditId}</span>
+      {previous.domain !== domain && <> of {previous.domain}</>}.{' '}
       {back || (
         <Link to={`/compare/${auditId}/${previous.auditId}`} className={link}>
           Compare the two audits

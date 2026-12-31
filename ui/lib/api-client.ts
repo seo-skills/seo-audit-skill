@@ -9,7 +9,7 @@
 import { getAPI as getElectronAPI } from './ipc-client.js';
 import { httpApi, httpRuns, subscribeToRun } from './http-api.js';
 import type { AppInfoIpc, ProjectSettingsDto, UpdateStatusDto, AuditHtmlDto, AllLinksDto, AllLinksQuery, AuditLinksDto, AuditPagesDto, BrokenLinksDto, CsvDelimiterName, PageContentsDto, PageDetailDto, PagePlaceDto, PageQuery, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditStartResult, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, LinkQuery, LinkTargetQuery, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, ReportFormat, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions, AuditDuplicatesDto, AuditFoldersDto, DbRuleHistoryArgs, DuplicateQuery, FolderQuery, HistoryExportQuery, RuleHistoryDto, ComparisonCsvKind } from '../../electron/shared/ipc-types.js';
-import type { SiteReportQuery, SiteReports } from '../../src/storage/audits-db/site-reports-model.js';
+import type { SiteReportQuery, SiteReportsDto } from '../../electron/shared/ipc-types.js';
 
 
 export type Host = 'electron' | 'web';
@@ -70,7 +70,7 @@ export interface DashboardReads {
   /** What changed on a page between two audits; null when an audit does not exist */
   diffPage(options: StoredPageDiffOptions): Promise<StoredPageDiff | null>;
   /** The crawl in numbers and distributions, by section */
-  getSiteReports(auditId: string, query?: SiteReportQuery): Promise<SiteReports | null>;
+  getSiteReports(auditId: string, query?: SiteReportQuery): Promise<SiteReportsDto | null>;
   /** Save the numbers of the sections asked for as CSV */
   exportSiteReports(auditId: string, query: SiteReportQuery, delimiter: CsvDelimiterName): Promise<void>;
   /** Issues by host and folder, opened a level at a time */

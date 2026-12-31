@@ -58,7 +58,7 @@ import type {
   StoredPageDiffOptions,
   ReportFormat,
 } from '../../electron/shared/ipc-types.js';
-import type { SiteReportQuery, SiteReports } from '../../src/storage/audits-db/site-reports-model.js';
+import type { SiteReportQuery, SiteReportsDto } from '../../electron/shared/ipc-types.js';
 
 /** What the API says when something goes wrong */
 export interface ApiFailure {
@@ -300,7 +300,7 @@ export const httpApi = {
       )
     ),
 
-  getSiteReports: (auditId: string, query: SiteReportQuery = {}) => orNull(request<SiteReports>(`${auditPath(auditId)}/reports${queryString(reportParams(query))}`)),
+  getSiteReports: (auditId: string, query: SiteReportQuery = {}) => orNull(request<SiteReportsDto>(`${auditPath(auditId)}/reports${queryString(reportParams(query))}`)),
 
   exportSiteReports: async (auditId: string, query: SiteReportQuery, delimiter: CsvDelimiterName): Promise<void> => {
     window.location.href = `${auditPath(auditId)}/reports.csv${queryString({ ...reportParams(query), delimiter })}`;

@@ -18,7 +18,8 @@
  * - a finding about the site (`src/audit/site-findings.ts`) is compared once for the
  *   site. It is on every page, and makes none of them "changed".
  *
- * Pages are matched by URL. An audit from before schema 10 has a row per rule
+ * Pages are matched by URL. Two audits of one page each are about the same page
+ * however its address was written (`one-page.ts`). An audit from before schema 10 has a row per rule
  * per page and no page facts: its issues are compared page by page, and its
  * facts are not.
  */
@@ -29,6 +30,7 @@ import {
   CHANGE_KINDS,
   COUNTED_METRICS,
   SITE_FINDING_FATES,
+  addedCount,
   addressesDiffer,
   metricChanged,
   whyUncounted,
@@ -53,6 +55,8 @@ import {
   type SiteFindingSide,
 } from './crawl-diff-model.js';
 import { addressChanges, namesAddresses, type AddressChanges } from './address-diff.js';
+import { getAuditById } from './audits.js';
+import { looseKey, ofOnePage } from './one-page.js';
 import { hasRuleCounts } from './page-store.js';
 import { ERROR_PAGE_RULES } from '../../pages/error-pages.js';
 import { REDIRECT_RULES } from '../../pages/redirect-pages.js';
@@ -88,7 +92,12 @@ interface AuditRef {
   id: number;
   /** Stored since schema 10: has pages, counts and findings */
   counted: boolean;
+  /** Its own address of the only page of the pair, which is listed by the later audit's: see `one-page.ts` */
+  storedAs?: string;
 }
+
+/** Where each audit's rows of a page are: by the address it stored */
+const storedUrl = ({ storedAs }: AuditRef, url: string): string => storedAs ?? url;
 
 const labels = new Map(METRICS.map((metric) => [metric.name, metric]));
 const COUNTED = Object.keys(COUNTED_METRICS);
@@ -135,6 +144,8 @@ const ANSWERS: Record<StoredPageRow['state'], string> = {
 
 const answered = (page: StoredPageRow): boolean => page.state !== 'error' && page.state !== 'rate-limited';
 const endOf = (page: StoredPageRow): string => page.finalUrl ?? page.url;
+/** Ended at one address, or at two spellings of it when the page was asked for by two */
+const sameEnd = (a: StoredPageRow, b: StoredPageRow): boolean => endOf(a) === endOf(b) || (a.url !== b.url && looseKey(endOf(a)) === looseKey(endOf(b)));
 /** Served as a page. An unknown status is not held against it: the audit was stored without page facts */
 const served = (page: StoredPageRow): boolean =>
   page.state === 'audited' && (page.statusCode === null || (page.statusCode >= 200 && page.statusCode <= 299));
@@ -145,7 +156,7 @@ const wasRead = (page: StoredPageRow): boolean => page.state === 'audited' && pa
  * An audit from before `redirect` rows read the page a URL leads to; beside such a row, that is another page's too
  */
 const isItself = (page: StoredPageRow, other: StoredPageRow): boolean =>
-  served(page) && !(page.redirects > 0 && (other.state === 'redirect' || endOf(page) !== endOf(other)));
+  served(page) && !(page.redirects > 0 && (other.state === 'redirect' || !sameEnd(page, other)));
 
 /** Whether each crawl's sitemap list is known to be all of it */
 interface SitemapsRead {
@@ -169,10 +180,16 @@ function compareFacts(was: StoredPageRow, now: StoredPageRow, sitemaps: Sitemaps
   if (was.firstStatus === null || now.firstStatus === null) {
     const side = now.firstStatus === null ? now : was;
     skip('status', answered(side) ? 'not stored' : `no answer in the ${side === now ? 'later' : 'earlier'} crawl${side.error ? `: ${side.error}` : ''}`);
+  } else if (was.url !== now.url && (was.redirects > 0) !== (now.redirects > 0)) {
+    // One of the two addresses redirects to the other: no change of the page
+    for (const fact of ['status', 'redirect'] as const) skip(fact, `asked for as ${was.url} and as ${now.url}`);
+    if (was.statusCode !== null && now.statusCode !== null) add('finalStatus', was.statusCode, now.statusCode);
   } else {
     add('status', was.firstStatus, now.firstStatus);
     if ((was.redirects > 0 || now.redirects > 0) && was.statusCode !== null && now.statusCode !== null) add('finalStatus', was.statusCode, now.statusCode);
-    if (was.redirectTarget !== null || now.redirectTarget !== null) add('redirect', was.redirectTarget, now.redirectTarget);
+    if (was.url !== now.url && was.redirectTarget !== null && now.redirectTarget !== null && looseKey(was.redirectTarget) === looseKey(now.redirectTarget)) {
+      skip('redirect', `asked for as ${was.url} and as ${now.url}`);
+    } else if (was.redirectTarget !== null || now.redirectTarget !== null) add('redirect', was.redirectTarget, now.redirectTarget);
   }
 
   const content: FactName[] = ['indexability', 'canonical', 'title', 'description', 'h1', 'words'];
@@ -257,6 +274,15 @@ const ITSELF = (p: string, other: string) =>
 /** The rules that did not run on the row: all but those on the redirect */
 const NOT_RUN = (side: 'now' | 'was') => `(p.${side}_redirect AND NOT r.on_redirects)`;
 
+/** The earlier audit's pages; the one page of a pair that wrote its address in two ways, by the later audit's */
+function respelledPages(db: Database.Database, now: AuditRef, was: AuditRef): { sql: string; params: string[] } {
+  const sql = pagesSql(was);
+  if (was.storedAs === undefined) return { sql, params: [] };
+  const [after, before] = [now, was].map((audit) => db.prepare(pagesSql(audit)).get(audit.id) as { url: string; ends: string });
+  const ends = looseKey(before!.ends) === looseKey(after!.ends) ? after!.ends : before!.ends;
+  return { sql: `SELECT ? AS url, id, position, state, first_status, status_code, redirects, ? AS ends FROM (${sql})`, params: [after!.url, ends] };
+}
+
 function build(db: Database.Database, t: string, now: AuditRef, was: AuditRef): { site: SiteRow[]; addresses: AddressChanges } {
   const run = (sql: string, ...params: unknown[]) => db.prepare(sql).run(...params);
 
@@ -271,9 +297,10 @@ function build(db: Database.Database, t: string, now: AuditRef, was: AuditRef): 
     kinds INTEGER NOT NULL DEFAULT 0
   )`);
   const columns = `url, now_id, was_id, now_status, was_status, now_there, now_answered, now_scored, now_self, was_there, was_scored, was_self, now_audited, was_audited, now_error, was_error, now_redirect, was_redirect`;
+  const wasPages = respelledPages(db, now, was);
   run(
     `INSERT INTO ${t}_pages (${columns})
-     WITH n AS MATERIALIZED (${pagesSql(now)}), w AS MATERIALIZED (${pagesSql(was)})
+     WITH n AS MATERIALIZED (${pagesSql(now)}), w AS MATERIALIZED (${wasPages.sql})
      SELECT * FROM (
        SELECT n.url, n.id, w.id, n.first_status, w.first_status, 1, ${ANSWERED('n')}, ${SCORED('n')}, ${ITSELF('n', 'w')},
          w.url IS NOT NULL, COALESCE(${SCORED('w')}, 0), COALESCE(${ITSELF('w', 'n')}, 0),
@@ -287,6 +314,7 @@ function build(db: Database.Database, t: string, now: AuditRef, was: AuditRef): 
        FROM w LEFT JOIN n ON n.url = w.url WHERE n.url IS NULL ORDER BY w.position
      )`,
     now.id,
+    ...wasPages.params,
     was.id
   );
   run(`CREATE UNIQUE INDEX temp.${t}_pages_url ON ${t}_pages (url)`);
@@ -321,7 +349,7 @@ function build(db: Database.Database, t: string, now: AuditRef, was: AuditRef): 
       run(`UPDATE ${t}_rules SET ${side}_ref = (SELECT id FROM audit_rules r WHERE r.audit_id = ? AND r.rule_id = ${t}_rules.rule_id)`, audit.id);
       // `position` is the page's, and in the index: the findings themselves, with their details, are not read
       run(`CREATE TEMP TABLE ${t}_at (position INTEGER PRIMARY KEY, pid INTEGER NOT NULL)`);
-      run(`INSERT INTO ${t}_at SELECT p.position, t.pid FROM audit_pages p JOIN ${t}_pages t ON t.url = p.url WHERE p.audit_id = ?`, audit.id);
+      run(`INSERT INTO ${t}_at SELECT p.position, t.pid FROM audit_pages p JOIN ${t}_pages t ON ${audit.storedAs === undefined ? 't.url = p.url' : 't.was_id = p.id'} WHERE p.audit_id = ?`, audit.id);
       run(
         `INSERT INTO ${t}_${side}
          SELECT r.n, a.pid, MAX(CASE f.status WHEN 'fail' THEN 2 WHEN 'warn' THEN 1 ELSE 0 END)
@@ -347,7 +375,7 @@ function build(db: Database.Database, t: string, now: AuditRef, was: AuditRef): 
       run(
         `INSERT INTO ${t}_${side}
          SELECT r.n, p.pid, MAX(CASE WHEN COALESCE(a.weight, 1) = 0 OR a.status = 'not-measured' THEN 0 WHEN a.status = 'fail' THEN 2 ELSE 1 END)
-         FROM audit_results a JOIN ${t}_rules r ON r.rule_id = a.rule_id JOIN ${t}_pages p ON p.url = a.page_url
+         FROM audit_results a JOIN ${t}_rules r ON r.rule_id = a.rule_id JOIN ${t}_pages p ON ${audit.storedAs === undefined ? 'p.url = a.page_url' : 'p.was_there'}
          WHERE a.audit_id = ? AND (a.status <> 'pass' OR a.weight = 0)
          GROUP BY r.n, p.pid`,
         audit.id
@@ -653,13 +681,19 @@ export class CrawlDiff {
     const changes = [...pages.values()];
     const distinct = (side: 'added' | 'gone') => new Set(changes.flatMap((change) => change[side])).size;
     const unknown = changes.filter((change) => change.unknown !== undefined);
+    const unnamed = (side: 'addedUnnamed' | 'goneUnnamed') => {
+      const sum = changes.reduce((n, change) => n + (change[side] ?? 0), 0);
+      return sum > 0 && { [side]: sum };
+    };
     return {
       addresses: {
         pages: changes.filter((change) => addressesDiffer({ addresses: change })).length,
-        pagesWithAdded: changes.filter(({ added }) => added.length > 0).length,
+        pagesWithAdded: changes.filter((change) => addedCount(change) > 0).length,
         pagesUnknown: unknown.length,
         added: distinct('added'),
         gone: distinct('gone'),
+        ...unnamed('addedUnnamed'),
+        ...unnamed('goneUnnamed'),
         whyUnknown: unknown[0]?.unknown ?? null,
       },
     };
@@ -711,7 +745,7 @@ export class CrawlDiff {
     const said = (
       audit.counted
         ? this.db.prepare(`SELECT message, details_json FROM audit_findings WHERE rule_ref = ? AND page_id = ? AND ${filter} LIMIT 1`).get(rule[`${side}_ref`], page.id, ...params)
-        : this.db.prepare(`SELECT message, details_json FROM audit_results WHERE audit_id = ? AND rule_id = ? AND page_url_hash = ? AND page_url = ? AND ${filter} LIMIT 1`).get(audit.id, rule.rule_id, hashUrl(page.url), page.url, ...params)
+        : this.db.prepare(`SELECT message, details_json FROM audit_results WHERE audit_id = ? AND rule_id = ? AND page_url_hash = ? AND page_url = ? AND ${filter} LIMIT 1`).get(audit.id, rule.rule_id, hashUrl(storedUrl(audit, page.url)), storedUrl(audit, page.url), ...params)
     ) as { message: string; details_json: string | null } | undefined;
     return { status, message: said?.message ?? null, items: status === 'not-measured' ? [] : namedBy(rule.rule_id, said?.details_json ? JSON.parse(said.details_json) : null), pages: tally.affected };
   }
@@ -795,7 +829,7 @@ export class CrawlDiff {
 
   /** Everything about one page in the two crawls; null when neither asked for it */
   page(url: string): PageComparison | null {
-    const row = this.db.prepare(`SELECT * FROM ${this.tables}_pages WHERE url = ?`).get(url) as DiffPageRow | undefined;
+    const row = this.db.prepare(`SELECT * FROM ${this.tables}_pages ${url === this.was.storedAs ? '' : 'WHERE url = ?'}`).get(...(url === this.was.storedAs ? [] : [url])) as DiffPageRow | undefined;
     if (!row) return null;
     const pages = getPagesById(this.db, [row.now_id, row.was_id].filter((id): id is number => id !== null));
     const now = pages.get(row.now_id ?? -1) ?? null;
@@ -836,7 +870,7 @@ export class CrawlDiff {
          WHERE i.pid = ? ORDER BY i.change = 'stayed', i.n`
       )
       .all(row.pid) as Array<{ rule_id: string; name: string; category: string; advisory: number; about_site: number; change: IssueChange; was: number | null; now: number | null }>;
-    const said = (audit: AuditRef, id: number | null) => messagesOf(this.db, audit, id, row.url);
+    const said = (audit: AuditRef, id: number | null) => messagesOf(this.db, audit, id, storedUrl(audit, row.url));
     const after = said(this.now, row.now_id);
     const before = said(this.was, row.was_id);
     return changes.map((issue) => ({
@@ -922,6 +956,14 @@ function messagesOf(db: Database.Database, audit: AuditRef, pageId: number | nul
 
 const open = new WeakMap<Database.Database, { next: number; pairs: Map<string, CrawlDiff> }>();
 
+/** The earlier audit's address of the page, when both are of that page alone and the later one wrote it differently */
+function otherSpelling(db: Database.Database, nowId: number, wasId: number): { storedAs?: string } {
+  const [now, was] = [getAuditById(db, nowId), getAuditById(db, wasId)];
+  if (!now || !was || !ofOnePage(db, now, was)) return {};
+  const urls = [now, was].map(({ id }) => db.prepare(`SELECT url FROM (${pagesSql({ id, counted: hasRuleCounts(db, id) })})`).pluck().all(id) as string[]);
+  return urls.every((list) => list.length === 1) && urls[0]![0] !== urls[1]![0] ? { storedAs: urls[1]![0]! } : {};
+}
+
 /**
  * The comparison of two audits, by their `audits.id`. Its tables are made on
  * the first call and kept: a completed audit does not change. One that is
@@ -940,7 +982,8 @@ export function crawlDiff(db: Database.Database, currentAuditId: number, previou
     for (const table of ['issues', 'rules', 'pages']) db.prepare(`DROP TABLE IF EXISTS temp.${diff.tables}_${table}`).run();
   }
   const ref = (id: number): AuditRef => ({ id, counted: hasRuleCounts(db, id) });
-  const [now, was] = [ref(currentAuditId), ref(previousAuditId)];
+  const now = ref(currentAuditId);
+  const was = { ...ref(previousAuditId), ...otherSpelling(db, currentAuditId, previousAuditId) };
   const tables = `crawl_diff_${state.next++}`;
   // One transaction: both audits are read as they are at one moment, and a
   // failure leaves no half-made tables behind

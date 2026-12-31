@@ -80,6 +80,14 @@ describe('an issue still there for other broken addresses', () => {
     const html = issues(rule({ before: 3, after: 3, stayed: 3, addresses: { pages: 1, pagesWithAdded: 1, pagesUnknown: 0, added: 1, gone: 1, whyUnknown: null } }));
     expect(html).toContain('Not the same addresses on 1 page that had it before too: 1 broken now, 1 no longer');
   });
+
+  it('says how many more there are of which an older audit kept no name', () => {
+    const unnamed = { added: ['https://x.test/new'], gone: [], addedUnnamed: 2, unknown: 'the later audit did not keep all of the addresses' };
+    const html = row({ kinds: ['issues-addresses'], issues: [{ ruleId: 'images-broken', change: 'stayed', before: 'fail', after: 'fail', addresses: unnamed }] });
+    expect(html).toContain('Broken now: at least 2 more, which ones is not stored');
+    const listed = issues(rule({ before: 1, after: 1, stayed: 1, addresses: { pages: 1, pagesWithAdded: 1, pagesUnknown: 1, added: 1, gone: 0, addedUnnamed: 2, whyUnknown: unnamed.unknown } }));
+    expect(listed).toContain('and at least 2 more broken now, not stored which');
+  });
 });
 
 describe('issues, page by page', () => {

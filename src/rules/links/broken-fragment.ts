@@ -1,7 +1,10 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { defineRule, notMeasured, pass, warn, withAllAddresses } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { counted, every } from '../count.js';
+
+/** Broken fragments the details list */
+const LISTED = 5;
 
 /** A fragment as an id may spell it; one that is no valid percent-encoding stands as it is */
 function decoded(fragment: string): string {
@@ -183,7 +186,7 @@ export const brokenFragmentRule = defineRule({
       const details = {
         brokenCount: brokenFragments.length,
         totalFragmentLinks: fragmentLinks.length,
-        brokenFragments: brokenFragments.slice(0, 5),
+        brokenFragments: brokenFragments.slice(0, LISTED),
         ...(byScript > 0 && { leftToScript: byScript }),
         brokenLinks: brokenLinks.map((l) => ({
           href: l.href,
@@ -199,11 +202,12 @@ export const brokenFragmentRule = defineRule({
         );
       }
 
-      return warn('links-broken-fragment', `Found ${counted(brokenFragments.length, 'fragment link')} pointing to non-existent IDs`, {
+      const found = warn('links-broken-fragment', `Found ${counted(brokenFragments.length, 'fragment link')} pointing to non-existent IDs`, {
         ...details,
         ...(!context.rendered$ && { note: 'Read from the HTML: a target a script adds later is seen only with --render' }),
         recommendation: 'Add matching id attributes to target elements or update the fragment references',
       });
+      return withAllAddresses(found, brokenFragments, LISTED);
     }
 
     return pass(

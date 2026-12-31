@@ -11,6 +11,7 @@ import {
   type RenderOptions,
 } from '../crawler/index.js';
 import { MAX_RATE_LIMIT_RETRIES, parseRetryAfter, rateLimitedMessage, type PageRenderResult } from '../crawler/crawler.js';
+import { fetchStartPage } from '../crawler/start-page.js';
 import { renderProblem } from '../render/time-limit.js';
 import { AuditError, rethrowIfAborted, throwIfAborted, waitUnlessAborted } from '../shared/errors.js';
 import type { AuditContext } from '../types.js';
@@ -25,10 +26,12 @@ export async function fetchSinglePage(
   // Fetch the page, recording the redirect hops so redirect-loop and
   // redirect-broken have a chain to read. A rate limit is retried the way a
   // crawl retries it: it says nothing about the page.
-  let fetchResult = await fetchPage(url, options.timeout, {
-    trackRedirects: true,
-    ...(options.signal && { signal: options.signal }),
-  });
+  const ask = () =>
+    fetchPage(url, options.timeout, {
+      trackRedirects: true,
+      ...(options.signal && { signal: options.signal }),
+    });
+  let fetchResult = await fetchStartPage(ask, options.signal && { signal: options.signal });
   for (let attempt = 1; fetchResult.statusCode === 429 || fetchResult.statusCode === 503; attempt++) {
     const requested = parseRetryAfter(fetchResult.headers['retry-after']);
     if (attempt > MAX_RATE_LIMIT_RETRIES) {
@@ -40,10 +43,7 @@ export async function fetchSinglePage(
     const waitMs = Math.min(requested ?? 5000 * 2 ** (attempt - 1), options.maxRetryAfterMs);
     await waitUnlessAborted(waitMs, options.signal);
     throwIfAborted(options.signal);
-    fetchResult = await fetchPage(url, options.timeout, {
-      trackRedirects: true,
-      ...(options.signal && { signal: options.signal }),
-    });
+    fetchResult = await ask();
   }
 
   // Refuse to score something that is not an auditable page

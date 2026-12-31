@@ -42,6 +42,7 @@ import { PageQueue, type TakenPage } from './page-queue.js';
 import { LinkDiscovery, isNonHtmlResource } from './link-discovery.js';
 import { atOrigin } from '../site/address-scheme.js';
 import { FirstAnswers } from './first-answers.js';
+import { fetchStartPage } from './start-page.js';
 import { IdleWorkers } from './idle-workers.js';
 import { checkStatuses, checksReserveMs, type StatusCheckResult } from './status-checks.js';
 import { buildSiteGraph } from './site-graph.js';
@@ -529,11 +530,14 @@ export class Crawler {
       // Fetch the page
       let fetchResult: FetchResult;
       try {
-        fetchResult = await this.options.fetchPage!(url, this.options.timeout, {
-          trackRedirects: true,
-          keepRedirectFailure: true,
-          ...(this.options.signal && { signal: this.options.signal }),
-        });
+        const ask = () =>
+          this.options.fetchPage!(url, this.options.timeout, {
+            trackRedirects: true,
+            keepRedirectFailure: true,
+            ...(this.options.signal && { signal: this.options.signal }),
+          });
+        // One that was rate limited had its further requests already
+        fetchResult = isEntry && !this.pacing.wasAskedAgain(url) ? await fetchStartPage(ask, this.startPageLimits()) : await ask();
       } catch (error) {
         // A page that failed to load is a finding; a cancelled run is not.
         rethrowIfAborted(error, this.options.signal);
@@ -722,6 +726,16 @@ export class Crawler {
       this.queue.finished(taken);
       this.idle.wakeAll();
     }
+  }
+
+  /** When the start page may be asked a second time: as far from the first as any two requests, and within the time limit */
+  private startPageLimits(): Parameters<typeof fetchStartPage>[1] {
+    const { signal, delayMs, perHostDelayMs, deadline } = this.options;
+    return {
+      waitMs: Math.max(delayMs ?? 0, perHostDelayMs ?? 0),
+      ...(signal && { signal }),
+      ...(deadline !== undefined && { stopAt: deadline - this.checksReserveMs() }),
+    };
   }
 
   /** Put a content fetch's result under its page key (see `PageQueue.settle`) */

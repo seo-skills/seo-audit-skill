@@ -36,7 +36,7 @@ wait) and an `http-error` with a 5xx status are worth trying again unchanged.
 | `dns` | The hostname has no address | Check it for typos, and that you are online |
 | `unreachable` | Nothing answered: refused, reset or no route. Also a port Node refuses to request, such as 6000, and a proxy that does not answer, which the message then names | Check the URL and port, and that the site is running |
 | `tls` | The certificate was rejected. `details.certificate` has `host`, `problem`, `validFrom`, `expires` and `issuer` for one that expired or is not valid yet | Fix the certificate, or audit the `http://` URL |
-| `timeout` | No response within `--timeout` | Try again, or raise `--timeout` |
+| `timeout` | No response within `--timeout`, or no connection within 10 s, twice | Try again, or raise `--timeout`; it does not move the limit of a connection, so check the network and firewall for that |
 | `http-error` | The start page answered 4xx or 5xx | Audit a URL that returns 200 |
 | `non-html` | The start page is a file, an API or a feed | Audit an HTML page |
 | `rate-limited` | The start page kept answering 429 or 503 after its retries. `details` has `status`, and `retryAfterS` when the site named a wait | Wait, set `--concurrency 1`, or set `crawler.per_host_delay_ms` |

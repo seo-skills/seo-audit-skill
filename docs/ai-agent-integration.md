@@ -317,7 +317,7 @@ All 10 checks passed. Ready to audit!
    | `dns` | The hostname did not resolve | Check it for typos, and that you are online |
    | `unreachable` | Nothing answered: the connection was refused or reset, or there was no route. Behind `HTTPS_PROXY` or `HTTP_PROXY` it may be the proxy, which the message then names | Check the URL and port, and that the site is running |
    | `tls` | The HTTPS certificate was rejected. For one that expired or is not valid yet, the message gives the date, and the JSON object adds `details.certificate`: `host`, `problem` (`expired` or `not-yet-valid`), `validFrom`, `expires` and `issuer` | Fix the certificate, or audit the `http://` URL if the site has none |
-   | `timeout` | No response within `--timeout` (default 30000 ms) | Try again, raise `--timeout` (up to 120000), or audit without `--crawl` |
+   | `timeout` | No response within `--timeout` (default 30000 ms), or no connection within 10 s. The start page was asked twice | Try again, raise `--timeout` (up to 120000), or audit without `--crawl` |
    | `http-error` | The page answered with a 4xx or 5xx status, after any redirects | Audit a URL that returns 200 |
    | `non-html` | The response is not an HTML page, but a file, an API or a feed | Point the audit at an HTML page |
    | `rate-limited` | The start page kept answering 429 or 503 after 3 retries | Wait and run again, lower `--concurrency` to 1, or set `crawler.per_host_delay_ms` (for example 2000) |

@@ -158,8 +158,9 @@ fetch instead of scoring it.
 - **A page that gives no answer** (a timeout, a broken connection) is asked for
   once more after a second. When several fail in a row, only the first is; the
   others are asked once more when the rest of the crawl is over, if their host
-  has answered since. No page is asked a third time, and none after the time
-  limit.
+  has answered since. The start page, of a single-page audit too, also gets its
+  second request, and the run ends when that fails. No page is asked a third
+  time, and none after the time limit.
 - **A host that keeps failing.** After 10 pages in a row end rate-limited or
   5xx, the crawl stops asking that host. Its queued pages are reported as not
   fetched.

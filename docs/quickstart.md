@@ -42,7 +42,7 @@ seomator --version
 ```
 
 ```
-9.0.0
+9.1.0
 ```
 
 Then check your setup:
@@ -91,7 +91,7 @@ audit takes about five to ten seconds. You will see output like this (trimmed):
  ███████║███████╗╚██████╔╝██║ ╚═╝ ██║██║  ██║   ██║   ╚██████╔╝██║  ██║
  ╚══════╝╚══════╝ ╚═════╝ ╚═╝     ╚═╝╚═╝  ╚═╝   ╚═╝    ╚═════╝ ╚═╝  ╚═╝
 
-  v9.0.0  •  https://seomator.com
+  v9.1.0  •  https://seomator.com
 ──────────────────────────────────────────────────
 Config: (none, using defaults)
 Auditing: example.com

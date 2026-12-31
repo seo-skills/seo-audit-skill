@@ -1,6 +1,6 @@
 {
   "name": "@seomator/seo-audit",
-  "version": "9.0.0",
+  "version": "9.1.0",
   "description": "SEOmator - Comprehensive SEO audit CLI tool with 425 rules across 20 categories",
   "type": "module",
   "bin": {

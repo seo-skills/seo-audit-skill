@@ -1100,7 +1100,7 @@ Write a `seomator.toml` for your project from one of the four presets.
 
 #### Prerequisites
 
-- SEOmator installed: `seomator --version` prints `9.0.0`.
+- SEOmator installed: `seomator --version` prints `9.1.0`.
 - A terminal open in your project's directory.
 
 #### Steps

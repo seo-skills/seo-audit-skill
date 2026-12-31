@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires Node.js 20.18.1+ and npm. Chrome/Chromium optional for Core Web Vitals and JS rendering.
 metadata:
   author: seomator
-  version: "9.0.0"
+  version: "9.1.0"
 allowed-tools: Bash(seomator:*)
 ---
 
@@ -121,7 +121,7 @@ After fixing something, say what changed and which rule it answers, and run the 
 
 ## When `seomator` is missing or is another program
 
-`seomator --version` prints `9.0.0` or later, and `seomator self doctor` prints `SEOmator Doctor` and checks the setup. Another program can have the same name: if the version is lower, or `self` is an unknown command, it is not this tool.
+`seomator --version` prints `9.1.0` or later, and `seomator self doctor` prints `SEOmator Doctor` and checks the setup. Another program can have the same name: if the version is lower, or `self` is an unknown command, it is not this tool.
 
 - **Another program**: leave it as it is and put `npx -y @seomator/seo-audit` in place of `seomator` in every command. Tell the user that the name is taken on their PATH.
 - **Not found**: the same `npx` form works without installing. In a project that depends on it, `npx seomator`. To install: `npm install -g @seomator/seo-audit`, when the user agrees.

@@ -174,7 +174,7 @@ A global npm install is updated in place. Installed another way (npx, pnpm, yarn
 
 ### Update check and privacy
 
-Once a day, in the background, the CLI asks `https://downloads.seomator.com/latest.json` whether a newer version exists, and prints one line on the terminal when one does. The request carries the CLI version, the operating system and how SEOmator was installed (`seomator-cli/9.0.0 (darwin; installed)`), plus the IP address every request reveals. Nothing about your audits is sent. It never runs in CI, and a command never waits for it.
+Once a day, in the background, the CLI asks `https://downloads.seomator.com/latest.json` whether a newer version exists, and prints one line on the terminal when one does. The request carries the CLI version, the operating system and how SEOmator was installed (`seomator-cli/9.1.0 (darwin; installed)`), plus the IP address every request reveals. Nothing about your audits is sent. It never runs in CI, and a command never waits for it.
 
 Turn it off with either:
 
@@ -203,7 +203,7 @@ seomator audit https://example.com
 
 The desktop app shows every audit you have run and starts new ones.
 
-![The SEOmator desktop app: audit history, a crawl's report opening on its score and a fix queue ranked by score points, the points strip filtering the queue to one category, the lists of pages, folders and duplicates, and a new audit started from the run form](docs/assets/desktop-app.gif)
+![The report of a crawl: a score of 92 with its history, the points each category cost, and the fix queue with the one worth the most points first](docs/assets/screen-report.png)
 
 `seomator serve` shows the same screens in your browser.
 
@@ -224,9 +224,13 @@ An audit has its own menu, with the same screens in the app and in the browser:
 | **Issue history** | On how many pages each issue was, audit by audit |
 | **Compare** | Two audits side by side: issues resolved and new, points by category, and every page that changed |
 
+![The overview of a crawl: a row with a bar for pages, indexability, links, content and the rest, each with what is wrong in it](docs/assets/screen-overview.png)
+
 Click a page in any list and it opens in a **panel** beside the list: its issues,
 what changed since the last audit, the links to it and on it, its images, its
 structured data as a tree, every measurement, its HTML, and its history.
+
+![A page open in the panel beside the list: its fails and warnings, the links to it, and what to fix first on it](docs/assets/screen-page.png)
 
 A crawl or a single page starts from the same window, and shows its progress as it runs. Step by step: [Use the local dashboard](docs/WEB-DASHBOARD.md).
 

@@ -138,7 +138,8 @@ describe('what is known only in part', () => {
     const id = stored({ 'big.jpg': { bytes: 10_485_760, bytesAtLeast: true } });
     expect(list({ sort: '-bytes', limit: 1 }, id).rows[0]).toMatchObject({ bytes: 10_485_760, bytesAtLeast: true });
     const largest = filesReport(id).charts.find(({ id }) => id === 'largest')!;
-    expect([largest.bars[0]!.label, largest.hint]).toEqual([`At least, ${SITE}big.jpg`, expect.stringContaining('1 is larger than shown: counting stops at 10 MB')]);
+    expect([largest.bars[0], largest.bars[1]!.atLeast]).toEqual([expect.objectContaining({ label: `${SITE}big.jpg`, atLeast: true }), undefined]);
+    expect(largest.hint).toContain('1 at 10 MB is at least that large: reading stops there');
   });
 
   it('is what the limits of the checks left out: counted, and named with what raises them', () => {

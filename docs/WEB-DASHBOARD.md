@@ -1185,7 +1185,8 @@ A section this version does not read yet is left out.
   clicks.
 - **`target`** is the list a number opens, and that list has exactly as many
   rows. `{ view: "pages", filters }` takes the filters of `/pages`; `links`,
-  `duplicates` and `files` have a `query`. A bar in `bytes` is a size, and leads
+  `duplicates` and `files` have a `query`. A bar with `atLeast` is a file larger than
+  its value. A bar in `bytes` is a size, and leads
   to its one file. It is `null` when no list has those rows.
 - **`tone`** is `warn` or `fail` only where a check of the audit says so. Ranges
   of words, widths, sizes and times are cut at the limits of the checks.

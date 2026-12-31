@@ -139,14 +139,14 @@ export function filesSection(source: ReportSource): SectionDraft {
       sized.length > 0 && {
         id: 'largest',
         title: 'Largest files',
-        hint: `By size after decompression${cut > 0 ? `. ${cut.toLocaleString('en-US')} ${cut === 1 ? 'is' : 'are'} larger than shown: counting stops at ${bytesText(MAX_COUNTED_BYTES)}` : ''}`,
+        hint: `By size after decompression${cut > 0 ? `. ${cut.toLocaleString('en-US')} at ${bytesText(MAX_COUNTED_BYTES)} ${cut === 1 ? 'is' : 'are'} at least that large: reading stops there` : ''}`,
         unit: 'bytes',
         kind: 'ranking',
         of: sized.length,
         more: largest.more,
         // One whose size was not known is not one of 0 bytes
         absentUnknown: true,
-        bars: largest.rows.map(({ url, bytes, atLeast }) => ({ id: url, label: atLeast ? `At least, ${url}` : url, value: bytes, target: targetOf({ file: url }) })),
+        bars: largest.rows.map(({ url, bytes, atLeast }) => ({ id: url, label: url, ...(atLeast && { atLeast: true as const }), value: bytes, target: targetOf({ file: url }) })),
       },
       {
         id: 'hosts',

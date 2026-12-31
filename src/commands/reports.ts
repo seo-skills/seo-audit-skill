@@ -59,11 +59,11 @@ function chartLines(chart: ReportChart): string[] {
   const width = shares ? widthOf(chart.bars.map(({ label }) => label), LABEL - 3) : LABEL - 3;
   const longest = Math.max(0, ...chart.bars.map(({ value }) => value));
   const lines = [`  ${chalk.bold(chart.title)}${shares ? chalk.dim(`  ${count(chart.total)} ${chart.unit}`) : ''}`];
-  for (const { label, value, previous, tone, total } of chart.bars) {
+  for (const { label, value, previous, tone, total, atLeast } of chart.bars) {
     const whole = shares ? (total ?? chart.total) : longest;
     const share = whole > 0 ? value / whole : 0;
     const bar = '█'.repeat(value === 0 ? 0 : Math.max(1, Math.round(share * BAR)));
-    lines.push(`    ${cut(printable(label), width).padEnd(width + 1)}${colored(tone, value, amount(value, chart.unit).padStart(10))}${shares ? chalk.dim(percent(whole > 0 ? share : null).padStart(6)) : ''}  ${colored(tone, value, bar)}${change(value, previous, chart.unit)}`);
+    lines.push(`    ${cut(printable(label), width).padEnd(width + 1)}${colored(tone, value, `${atLeast ? '≥ ' : ''}${amount(value, chart.unit)}`.padStart(10))}${shares ? chalk.dim(percent(whole > 0 ? share : null).padStart(6)) : ''}  ${colored(tone, value, bar)}${change(value, previous, chart.unit)}`);
   }
   if (chart.more) lines.push(chalk.dim(`    …and ${count(chart.more)} more: --top shows more rows, --format csv takes it too.`));
   if (chart.rows?.length) {

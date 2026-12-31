@@ -126,6 +126,8 @@ export interface ShingledPage {
   shingles: Uint32Array;
   /** The same without the code samples, on a page that has some and says enough beside them */
   prose?: Uint32Array;
+  /** URLs meant to read the same as this one: similar, and no duplicates. Each names this page in return */
+  versions?: ReadonlySet<string>;
 }
 
 export interface SimilarPage {
@@ -139,6 +141,8 @@ export interface SimilarPages {
   nearest: SimilarPage[];
   /** All of them */
   count: number;
+  /** The {@link ShingledPage.versions} that are as similar; in neither of the two above */
+  versions?: string[];
 }
 
 export type NearDuplicateAnalysis =
@@ -151,19 +155,21 @@ interface Representative {
   /** In URL order */
   members: string[];
   outside: SimilarPages;
+  /** How many of the closest to keep: enough to have {@link NEAREST_KEPT} left without a member's versions */
+  keep: number;
 }
 
 const closerFirst = (p: SimilarPage, q: SimilarPage) =>
   q.similarity - p.similarity || (p.url < q.url ? -1 : p.url > q.url ? 1 : 0);
 
 /** Count a group of pages as similar, and keep those that are among the closest */
-function addGroup(to: SimilarPages, members: string[], similarity: number): void {
+function addGroup({ outside: to, keep }: Representative, members: string[], similarity: number): void {
   to.count += members.length;
-  const last = to.nearest[NEAREST_KEPT - 1];
+  const last = to.nearest[keep - 1];
   if (last && closerFirst(last, { url: members[0], similarity }) < 0) return;
-  for (const url of members.slice(0, NEAREST_KEPT)) to.nearest.push({ url, similarity });
+  for (const url of members.slice(0, keep)) to.nearest.push({ url, similarity });
   to.nearest.sort(closerFirst);
-  to.nearest.length = Math.min(to.nearest.length, NEAREST_KEPT);
+  to.nearest.length = Math.min(to.nearest.length, keep);
 }
 
 /**
@@ -186,11 +192,13 @@ export function findNearDuplicates(
     if (page.shingles.length === 0) continue;
     const key = `${page.shingles.length}:${page.shingles[0]}:${page.shingles[page.shingles.length - 1]}`;
     const bucket = byExact.get(key) ?? [];
+    const keep = NEAREST_KEPT + (page.versions?.size ?? 0);
     const existing = bucket.find((r) => sameArray(r.page.shingles, page.shingles));
     if (existing) {
       existing.members.push(page.url);
+      existing.keep = Math.max(existing.keep, keep);
     } else {
-      const representative = { page, members: [page.url], outside: { nearest: [], count: 0 } };
+      const representative = { page, members: [page.url], outside: { nearest: [], count: 0 }, keep };
       bucket.push(representative);
       byExact.set(key, bucket);
       representatives.push(representative);
@@ -238,6 +246,23 @@ export function findNearDuplicates(
   let candidatePairs = 0;
   if (!eachPair(() => ++candidatePairs <= maxCandidatePairs)) return { kind: 'too-many-candidates', candidatePairs };
 
+  // Each page and its versions, under the pair of representatives they are in
+  const groupOf = new Map(representatives.flatMap(({ members }, index) => members.map((url) => [url, index] as const)));
+  const versionsIn = new Map<string, Array<[url: string, version: string]>>();
+  for (const { url, versions } of pages) {
+    for (const version of versions ?? []) {
+      if (!groupOf.has(url) || !groupOf.has(version)) continue;
+      const pair = `${groupOf.get(url)}:${groupOf.get(version)}`;
+      const known = versionsIn.get(pair);
+      if (known) known.push([url, version]);
+      else versionsIn.set(pair, [[url, version]]);
+    }
+  }
+  const alike = new Map<string, Set<string>>();
+  const noteVersions = (a: number, b: number): void => {
+    for (const [url, version] of versionsIn.get(`${a}:${b}`) ?? []) alike.set(url, (alike.get(url) ?? new Set()).add(version));
+  };
+
   // 4. Confirm each candidate exactly
   eachPair((a, b) => {
     if (estimate(signatures[a], signatures[b]) < ESTIMATE_FLOOR) return true;
@@ -250,21 +275,29 @@ export function findNearDuplicates(
       similarity = Math.min(similarity, jaccardSorted(left.page.prose ?? left.page.shingles, right.page.prose ?? right.page.shingles));
     }
     if (similarity > above) {
-      addGroup(left.outside, right.members, similarity);
-      addGroup(right.outside, left.members, similarity);
+      addGroup(left, right.members, similarity);
+      addGroup(right, left.members, similarity);
+      noteVersions(a, b);
+      noteVersions(b, a);
     }
     return true;
   });
 
   // A page's own group comes first, at 1.0: no other page is that similar
   const similar = new Map<string, SimilarPages>();
-  for (const { members, outside } of representatives) {
-    const twins = above < 1 ? members.slice(0, NEAREST_KEPT + 1) : [];
+  for (const [index, { members, outside, keep }] of representatives.entries()) {
+    if (above < 1) noteVersions(index, index);
+    const twins = above < 1 ? members.slice(0, keep + 1) : [];
     for (const url of members) {
       const count = outside.count + (above < 1 ? members.length - 1 : 0);
       if (count === 0) continue;
-      const nearest = twins.filter((twin) => twin !== url).map((twin) => ({ url: twin, similarity: 1 }));
-      similar.set(url, { nearest: [...nearest, ...outside.nearest].slice(0, NEAREST_KEPT), count });
+      const versions = alike.get(url);
+      const nearest = [...twins.filter((twin) => twin !== url).map((twin) => ({ url: twin, similarity: 1 })), ...outside.nearest];
+      similar.set(url, {
+        nearest: (versions ? nearest.filter((page) => !versions.has(page.url)) : nearest).slice(0, NEAREST_KEPT),
+        count: count - (versions?.size ?? 0),
+        ...(versions && { versions: [...versions].sort() }),
+      });
     }
   }
   return { kind: 'compared', similar, candidatePairs };

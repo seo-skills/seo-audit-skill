@@ -53,7 +53,7 @@ afterEach(() => {
 
 const here = () => new URLSearchParams(window.location.search);
 const key = () => [...document.querySelectorAll<HTMLElement>('.list-bar .chart-key > li')];
-const parts = () => until(() => key().length > 0 && key());
+const parts = () => until(() => (key().length > 0 ? key() : null));
 const rows = () => document.querySelectorAll('.tbl-pages tbody tr').length;
 const numberOf = (part: HTMLElement) => Number(part.querySelector('.font-medium')!.textContent!.replaceAll(',', ''));
 const list = (more = '') => `/audits/${id}/pages${more}`;

@@ -362,6 +362,32 @@ describe('the page list', () => {
       }
     });
 
+    it.each([['a label', ''], ['a checkbox', ' input']])('is let go of by a press on %s, in Chrome and in Safari', async (_what, part) => {
+      const site = `https://${part ? 'box' : 'label'}.test/`;
+      const urls = Array.from({ length: 260 }, (_, i) => (i ? `${site}p${i}` : site));
+      const { auditId } = saveAuditToDatabase(makeAuditResult(site, { core: { [RULE]: [{ pageUrl: site, status: 'fail' as const }] } }), {
+        db,
+        pages: urls.map((url, i) => record(i, url, url)),
+        // The start page links to itself too, which is a choice beside the filters of its links
+        links: { pages: new Map(urls.map((_, i) => [i, [link(site)]])), targets: [{ url: site, internal: true, page: 0, check: 'ok', status: 200, redirectsTo: null, reason: null }] },
+      });
+      const typed = () => $<HTMLInputElement>('.panel-content input[name=page]')!;
+      const itself = () => [...document.querySelectorAll<HTMLElement>('.panel-content label')].find((one) => one.textContent!.includes('to itself'));
+      for (const safari of [false, true]) {
+        await open(`/audits/${auditId}/pages?page=${encodeURIComponent(site)}&section=links-in&l.from=100`);
+        const target = await until(itself);
+        await until(typed);
+        await act(async () => typed().focus());
+        typed().value = '3';
+        await click((part ? target.querySelector<HTMLElement>(part.trim()) : target)!, { safari });
+        await until(() => here().get('l.self') === '1');
+        await settle();
+        // The choice starts the list over; the number typed went nowhere
+        expect([here().has('l.from'), typed().value]).toEqual([false, '1']);
+        close();
+      }
+    });
+
     it('is let go of by Next and Previous, which count from the page on the screen', async () => {
       for (const safari of [false, true]) {
         await start();

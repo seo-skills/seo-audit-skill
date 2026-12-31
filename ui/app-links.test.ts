@@ -44,12 +44,15 @@ afterEach(close);
 const here = () => Object.fromEntries(new URLSearchParams(window.location.search));
 const rows = () => [...document.querySelectorAll('#all-links tbody tr')];
 /** The number on a tab or in the sentence over the list */
-const tabCount = (label: string) => Number(control(label)?.querySelector('.figure')?.textContent?.replace(/\D/g, ''));
 const show = async (query: Parameters<typeof linksHref>[1] = {}) => {
   await open(linksHref(id, query));
   await until(() => $('#all-links') ?? control('Clear filters'));
 };
 const select = (label: string) => $<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+const filters = async () => {
+  await click([...document.querySelectorAll<HTMLElement>('.list-tools > .relative > button')].find((one) => one.textContent!.startsWith('Filters'))!);
+  return until(() => $('[role=dialog]'));
+};
 const ready = () => until(() => $('[aria-busy=false]#all-links') ?? null);
 
 describe('the links of an audit', () => {
@@ -65,14 +68,36 @@ describe('the links of an audit', () => {
     expect(here()).toEqual({ from: '100' });
   });
 
-  it('on each tab are as many as the tab says', async () => {
+  it('are as many for each check as its choice says', async () => {
     await show({ scope: 'internal' });
-    for (const [label, check] of [['Broken 2', 'broken'], ['Redirects 1', 'redirect']] as const) {
-      const n = tabCount(label);
-      await click(control(label)!);
+    for (const [label, check, n] of [['Broken 2', 'broken', 2], ['Redirects 1', 'redirect', 1]] as const) {
+      expect([...select('What came of the check').options].map((one) => one.textContent)).toContain(label);
+      await choose(select('What came of the check'), check);
       await until(() => rows().length === n);
       expect(here()).toEqual({ scope: 'internal', check });
     }
+  });
+
+  it.each([['links', {}], ['links', { scope: 'internal', placement: 'navigation' }], ['targets', { list: 'targets' }]])('are as many as the bar says, under the filters there are, and Back undoes it: %s %o', async (list, address) => {
+    await show(address);
+    const parts = () => [...document.querySelectorAll<HTMLElement>('.list-bar .chart-key > li')].map((one) => [one.dataset.part!, Number(one.querySelector('.font-medium')!.textContent)] as const);
+    const found = parts();
+    // Every row is in one part
+    expect(found.reduce((sum, [, n]) => sum + n, 0)).toBe(listAllLinks(db, id, address as never)!.total);
+    for (const [check, n] of found) {
+      await click($(`.list-bar [data-part="${check}"] a`)!);
+      await until(() => here()['check'] === check && $('[aria-busy=false]#all-links'));
+      expect([here(), listAllLinks(db, id, here() as never)!.total, rows().length]).toEqual([{ ...address, check }, n, Math.min(n, 100)]);
+      expect(text('#screen')).toContain(`${n} ${list === 'links' ? 'link' : 'linked URL'}${n === 1 ? ' ' : 's '}`);
+      await back();
+      await until(() => !here()['check'] && $('[aria-busy=false]#all-links'));
+      expect([here(), parts()]).toEqual([address, found]);
+    }
+  });
+
+  it('have no bar as texts: the links of one text can be both broken and not', async () => {
+    await show({ list: 'anchors' });
+    expect([$('.list-bar .chart-key'), control('Anchor texts')!.getAttribute('aria-pressed')]).toEqual([null, 'true']);
   });
 
   it.each([
@@ -83,6 +108,7 @@ describe('the links of an audit', () => {
     ['Status of the linked URL', '4xx', { status: '4xx' }, 3],
   ])('are filtered by "%s", in the address too, and back to all of them', async (label, value, address, n) => {
     await show();
+    await filters();
     await choose(select(label), value);
     await until(() => rows().length === n);
     expect(here()).toEqual(address);
@@ -98,7 +124,7 @@ describe('the links of an audit', () => {
     await until(() => rows().length === 1);
     expect(here()).toEqual({ search: 'partner' });
     await show({ placement: 'navigation' });
-    await click($('input[type=checkbox]')!);
+    await click((await filters()).querySelector<HTMLElement>('input[type=checkbox]')!);
     await until(() => rows().length === 3);
     expect(here()).toEqual({ placement: 'navigation', self: '1' });
   });

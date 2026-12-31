@@ -6,7 +6,8 @@
  *   <ListBar label="Pages by status" unit={PAGES} parts={parts} />
  *   <ListBar … by={{ label: 'Draw the bar by', value, options, onChange }} />
  *
- * `parts` is undefined while they are read, which keeps the bar's place.
+ * `parts` is undefined while they are read, which keeps the bar's place, and
+ * null for a list that is no whole of parts.
  */
 
 import type { ComponentProps, ReactNode } from 'react';
@@ -14,13 +15,15 @@ import { Distribution, type ChartPart, type ChartUnit } from '../charts/index.js
 import { Segmented } from '../Segmented.js';
 import './lists.css';
 
-export function ListBar<T extends string>({ label, unit, parts, by, children }: { label: string; unit: ChartUnit; parts: readonly ChartPart[] | undefined; by?: ComponentProps<typeof Segmented<T>>; /** In the bar's place, where there is none */ children?: ReactNode }) {
+export function ListBar<T extends string>({ label, unit, parts, by, children }: { label: string; unit: ChartUnit; parts: readonly ChartPart[] | null | undefined; by?: ComponentProps<typeof Segmented<T>>; /** In the bar's place, where there is none */ children?: ReactNode }) {
   return (
     <div className="list-bar">
       {by && <Segmented {...by} />}
-      <div className="list-bar-room" aria-busy={parts === undefined || undefined}>
-        {children ?? (parts && <Distribution label={label} unit={unit} parts={parts} height={16} />)}
-      </div>
+      {parts !== null && (
+        <div className="list-bar-room" aria-busy={(parts === undefined && !children) || undefined}>
+          {children ?? (parts && <Distribution label={label} unit={unit} parts={parts} height={16} />)}
+        </div>
+      )}
     </div>
   );
 }

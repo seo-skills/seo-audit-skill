@@ -4,22 +4,14 @@
  */
 
 import type { ElectronAPI } from '../../electron/preload/index.js';
-import type { CsvDelimiterName } from '../../electron/shared/ipc-types.js';
-import type { SiteReportQuery, SiteReports } from '../../src/storage/audits-db/site-reports-model.js';
-
-/** Stands in until the preload's own type has these two; then it can go, and `getAPI` returns `ElectronAPI` alone */
-interface SiteReportsBridge {
-  getSiteReports(auditId: string, query?: SiteReportQuery): Promise<SiteReports | null>;
-  exportSiteReports(auditId: string, query: SiteReportQuery, delimiter: CsvDelimiterName): Promise<unknown>;
-}
 
 declare global {
   interface Window {
-    electronAPI?: ElectronAPI & SiteReportsBridge;
+    electronAPI?: ElectronAPI;
   }
 }
 
-export function getAPI(): (ElectronAPI & SiteReportsBridge) | null {
+export function getAPI(): ElectronAPI | null {
   // No window where a component is drawn to text
   return typeof window === 'undefined' ? null : (window.electronAPI ?? null);
 }

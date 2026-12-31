@@ -72,9 +72,17 @@ export function changeOf(value: number | null, previous: number | null, tone: Re
 
 /** How long a bar is, 0 to 1: its share of the whole, or of the longest where the bars are no parts of one */
 export function lengthOf(chart: Pick<ReportChart, 'kind' | 'total' | 'bars'>, bar: ReportBar): number {
-  const whole = isShare(chart) ? chart.total : Math.max(...chart.bars.map(({ value }) => value));
+  const whole = isShare(chart) ? wholeOf(chart, bar) : Math.max(...chart.bars.map(({ value }) => value));
   return whole > 0 ? Math.min(1, bar.value / whole) : 0;
 }
+
+/** What a bar is a share of: a coverage bar may count its own pages */
+const wholeOf = (chart: Pick<ReportChart, 'total'>, bar: ReportBar): number => bar.total ?? chart.total;
+
+export const shareOf = (chart: Pick<ReportChart, 'total'>, bar: ReportBar): number => {
+  const whole = wholeOf(chart, bar);
+  return whole > 0 ? bar.value / whole : 0;
+};
 
 /** Whether the length of a bar is its share, so the empty rest of its track means something */
 export const isShare = ({ kind }: Pick<ReportChart, 'kind'>): boolean => kind === 'parts' || kind === 'coverage';

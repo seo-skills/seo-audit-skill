@@ -7,7 +7,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { ReportBar, ReportChart as Chart, ReportTone } from '../../../src/storage/audits-db/site-reports-model.js';
-import { changeOf, counted, fillsOf, isAddress, isShare, lengthOf, linkOf } from '../../lib/site-reports.js';
+import { changeOf, counted, fillsOf, isAddress, isShare, lengthOf, linkOf, shareOf } from '../../lib/site-reports.js';
 import { percent } from '../../lib/folder-tree.js';
 import { readableUrl } from '../../lib/url-display.js';
 import { count } from '../compare/words.js';
@@ -119,7 +119,7 @@ function BarTable({ auditId, chart, compared, title }: { auditId: string; chart:
                 </span>
               </th>
               <td className="num figure">{count(bar.value)}</td>
-              {shares && <td className="num figure text-[var(--color-text-secondary)]">{percent(bar.value / chart.total)}</td>}
+              {shares && <td className="num figure text-[var(--color-text-secondary)]">{percent(shareOf(chart, bar))}</td>}
               {changes && <td className="num">{change ? <ChangeText change={change} /> : <Unknown />}</td>}
             </tr>
           );

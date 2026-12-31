@@ -11,7 +11,7 @@ import type { ReportBar, ReportChart as Chart, ReportSectionId, SiteReports } fr
 import { ReportChart } from '../components/site-views/ReportChart.js';
 import { httpApi } from '../lib/http-api.js';
 import { getReads } from '../lib/api-client.js';
-import { SECTION_IDS, changeOf, fillsOf, lengthOf, overviewAddress, targetHref, wideCharts } from '../lib/site-reports.js';
+import { SECTION_IDS, changeOf, fillsOf, lengthOf, overviewAddress, shareOf, targetHref, wideCharts } from '../lib/site-reports.js';
 import { SHOP_REPORTS } from '../test-reports.js';
 import { Overview } from './OverviewPage.js';
 
@@ -133,6 +133,9 @@ describe('a chart of the overview', () => {
     expect(lengths('ranking', 100)).toEqual([1, 0.5, 0]);
     expect(lengths('buckets', 100)).toEqual([1, 0.5, 0]);
     expect(lengthOf({ kind: 'parts', total: 0, bars: bars(0) }, bars(0)[0]!)).toBe(0);
+    const own = { ...bars(5)[0]!, total: 20 };
+    expect(lengthOf({ kind: 'coverage', total: 100, bars: [own] }, own)).toBe(0.25);
+    expect(shareOf({ total: 100 }, own)).toBe(0.25);
   });
 
   it('writes the name, number, share and change of every bar', () => {

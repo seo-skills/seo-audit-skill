@@ -97,6 +97,42 @@ describe('a page linked only under another form', () => {
   });
 });
 
+describe('a page linked under another form by a page that only a redirect leads to', () => {
+  const named = (path: string) => ({ title: path, canonical: O + path });
+  /** `/tr/b` redirects to `/b`, which links `/x?ref=menu`; `/x` alone links `/y?ref=menu` */
+  const site = (home: string[], depth: string[]) =>
+    crawlOf({
+      pages: { '/': {}, '/tr/b': {}, '/b': {}, '/x': named('/x'), '/x?ref=menu': named('/x'), '/y': named('/y'), '/y?ref=menu': named('/y') },
+      links: { '/': home, '/tr/b': ['/x?ref=menu'], '/b': ['/x?ref=menu'], '/x': ['/y?ref=menu'] },
+      redirects: { '/tr/b': '/b' },
+      found: { '/tr/b': ['link'], '/b': ['redirect'], '/x': ['sitemap'], '/x?ref=menu': ['link'], '/y': ['sitemap'], '/y?ref=menu': ['link'] },
+      depth,
+    });
+
+  it('is reached, and so is the next page of the chain', async () => {
+    const crawl = site(['/tr/b'], ['/tr/b', '/b', '/x?ref=menu']);
+    expect(await crawlIsolatedUrlRule.run(on('/b', crawl))).toMatchObject({ status: 'pass', details: { throughRedirects: true } });
+    for (const path of ['/x', '/y']) {
+      expect(await crawlIsolatedUrlRule.run(on(path, crawl))).toMatchObject({ status: 'pass', details: { throughCanonicals: true, inboundLinkerCount: 1 } });
+      expect((await orphanPagesRule.run(on(path, crawl))).status).toBe('pass');
+    }
+  });
+
+  it('two pages that only link to each other so stay isolated', async () => {
+    const crawl = crawlOf({
+      pages: { '/': {}, '/x': named('/x'), '/x?ref=menu': named('/x'), '/y': named('/y'), '/y?ref=menu': named('/y') },
+      links: { '/x': ['/y?ref=menu'], '/y': ['/x?ref=menu'] },
+      found: { '/x': ['sitemap'], '/y': ['sitemap'], '/x?ref=menu': ['link'], '/y?ref=menu': ['link'] },
+      unreached: ['/x', '/y', '/x?ref=menu', '/y?ref=menu'],
+    });
+    for (const path of ['/x', '/y']) {
+      const result = await crawlIsolatedUrlRule.run(on(path, crawl));
+      expect(result).toMatchObject({ status: 'fail', details: { isolationKind: 'isolated-linkers-only' } });
+      expect(result.advisory).toBeUndefined();
+    }
+  });
+});
+
 it('no page is said to have no link at all while links-orphan-pages counts one', async () => {
   const pages = { '/': {}, '/lost': {}, '/old': {}, '/x': { title: 'X', canonical: `${O}/x` }, '/x?ref=1': { title: 'X', canonical: `${O}/x` } };
   for (const linker of ['/', '/lost']) {

@@ -90,6 +90,18 @@ describe('the numbers of a comparison', () => {
     expect(hrefs[1]).toContain('urls=both');
   });
 
+  it('say how many of them are files, where the audit counts fewer pages than the list has', async () => {
+    await open(`/compare/${pair}`);
+    await until(() => legend('Changed'));
+    expect(text('.compare-columns')).not.toContain('not HTML');
+    const later = pair.split('/')[0]!;
+    db.getDb().prepare('UPDATE audits SET pages_audited = 6 WHERE audit_id = ?').run(later);
+    await open(`/compare/${pair}`);
+    await until(() => legend('Changed'));
+    expect(text('.compare-columns')).toContain('These are 8 addresses: 6 pages, and 2 files that are not HTML.');
+    db.getDb().prepare('UPDATE audits SET pages_audited = 8 WHERE audit_id = ?').run(later);
+  });
+
   it('show an issue that is only partly fixed as before and after', async () => {
     await open(`/compare/${pair}`);
     const issue = await until(() => $('.moved-row'));

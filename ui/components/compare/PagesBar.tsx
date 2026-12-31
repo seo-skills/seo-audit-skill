@@ -68,7 +68,7 @@ const listed = (filters: string) => `?${filters}#${CHANGED_PAGES}`;
 /** What the change was, for the kinds that are about the page itself */
 const ASIDE: ReadonlySet<ChangeKind> = new Set(['new', 'not-seen', 'issues-appeared', 'issues-resolved']);
 
-export function PagesBar({ changes, earlier }: { changes: CrawlChanges; /** When the earlier audit ran */ earlier: string }) {
+export function PagesBar({ changes, earlier, audited }: { changes: CrawlChanges; /** When the earlier audit ran */ earlier: string; /** The pages the later audit says it has, which leaves out files */ audited: number }) {
   const { currentAuditId, previousAuditId, pages } = changes;
   const parts = useAsync(() => pageParts(pages, (query) => getReads().comparePages(currentAuditId, previousAuditId, query)), [currentAuditId, previousAuditId, pages]);
   const bar = parts.data;
@@ -81,13 +81,19 @@ export function PagesBar({ changes, earlier }: { changes: CrawlChanges; /** When
       ]
     : [];
   const kinds = CHANGE_KINDS.filter(({ kind }) => !ASIDE.has(kind) && pages.kinds[kind] > 0);
+  const files = pages.after - audited;
   return (
     <Section plain title="Pages">
       {bar ? (
-        <Distribution label="Pages of the later audit" unit={PAGES} parts={shown.map((part) => (part.value === 0 ? { ...part, to: null } : part))} />
+        <Distribution label="Pages of the later audit" unit={PAGES} height={24} parts={shown.map((part) => (part.value === 0 ? { ...part, to: null } : part))} />
       ) : (
         <p className="text-[13px] text-[var(--color-text-secondary)]">
           {parts.loading ? 'Counting the pages…' : `${count(pages.before)} before, ${count(pages.after)} after, ${count(pages.both)} of them in both.`}
+        </p>
+      )}
+      {bar && files > 0 && (
+        <p className="mt-2 text-[13px] text-[var(--color-text-secondary)]">
+          These are {count(pages.after)} addresses: {count(audited)} {audited === 1 ? 'page' : 'pages'}, and {count(files)} {files === 1 ? 'file that is' : 'files that are'} not HTML.
         </p>
       )}
       {bar && bar.missing > 0 && (

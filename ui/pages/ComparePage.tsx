@@ -244,7 +244,7 @@ function Comparison({ comparison }: { comparison: StoredComparison }) {
           )}
           <div className="compare-columns">
             <CategoryPoints comparison={comparison} muted={scoreMuted} />
-            {changes.data && <PagesBar changes={changes.data} earlier={previous.startedAt} />}
+            {changes.data && <PagesBar changes={changes.data} earlier={previous.startedAt} audited={current.pagesAudited} />}
           </div>
           <div className="mt-10">
             <ClosedRows>

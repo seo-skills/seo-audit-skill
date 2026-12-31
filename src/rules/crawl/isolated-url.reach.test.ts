@@ -133,6 +133,62 @@ describe('a page linked under another form by a page that only a redirect leads 
   });
 });
 
+describe('a page that isolated pages link to directly', () => {
+  /** `/lost` is in the sitemap alone and links `/z`; `/b` is reached and links `linked` */
+  const site = (linked: string[], home = ['/b']) =>
+    crawlOf({
+      pages: { '/': {}, '/b': {}, '/lost': {}, '/z': { title: 'Z', canonical: `${O}/z` }, '/tr/z': {}, '/z?ref=1': { title: 'Z', canonical: `${O}/z` } },
+      links: { '/': home, '/b': linked, '/lost': ['/z'] },
+      redirects: { '/tr/z': '/z' },
+      found: { '/b': home.length > 0 ? ['link'] : ['sitemap'], '/lost': ['sitemap'], '/z': ['link'], '/tr/z': ['link'], '/z?ref=1': ['link'] },
+      depth: home,
+    });
+
+  it('is reached where a reached page links to another address of it', async () => {
+    expect(await crawlIsolatedUrlRule.run(on('/z', site(['/tr/z'])))).toMatchObject({ status: 'pass', details: { throughRedirects: true, inboundLinkerCount: 1 } });
+    expect(await crawlIsolatedUrlRule.run(on('/z', site(['/z?ref=1'])))).toMatchObject({ status: 'pass', details: { throughCanonicals: true, inboundLinkerCount: 1 } });
+  });
+
+  it('is reached where the linking page is reached by its canonical alone', async () => {
+    const crawl = crawlOf({
+      pages: { '/': {}, '/x': { title: 'X', canonical: `${O}/x` }, '/x?ref=1': { title: 'X', canonical: `${O}/x` }, '/v': {} },
+      links: { '/': ['/x?ref=1'], '/x': ['/v'] },
+      found: { '/x': ['sitemap'], '/x?ref=1': ['link'], '/v': ['link'] },
+      depth: ['/x?ref=1'],
+    });
+    expect((await crawlIsolatedUrlRule.run(on('/v', crawl))).status).toBe('pass');
+  });
+
+  it('stays isolated without a link from a reached page', async () => {
+    for (const crawl of [site([]), site(['/tr/z'], []), site(['/z?ref=1'], [])]) {
+      const result = await crawlIsolatedUrlRule.run(on('/z', crawl));
+      expect(result).toMatchObject({ status: 'fail', details: { isolationKind: 'isolated-linkers-only' } });
+      expect(result.advisory).toBeUndefined();
+    }
+  });
+});
+
+it.each(['?ref=menu', '/moved'])('reads each link of a large group nobody can reach a few times, not once per page (%s)', async (suffix) => {
+  const [count, each] = [1000, 50];
+  const path = (i: number) => `/p${i % count}`;
+  const numbers = Array.from({ length: count }, (_, i) => i);
+  const page = (i: number) => ({ title: path(i), canonical: O + path(i) });
+  const crawl = crawlOf({
+    pages: { '/': {}, ...Object.fromEntries(numbers.flatMap((i) => [[path(i), page(i)], [path(i) + suffix, page(i)]])) },
+    links: Object.fromEntries(numbers.map((i) => [path(i), Array.from({ length: each }, (_, k) => path(i + k + 1) + suffix)])),
+    redirects: suffix === '/moved' ? Object.fromEntries(numbers.map((i) => [path(i) + suffix, path(i)])) : {},
+    found: Object.fromEntries(numbers.flatMap((i): [string, DiscoverySource[]][] => [[path(i), ['sitemap']], [path(i) + suffix, ['link']]])),
+    unreached: numbers.flatMap((i) => [path(i), path(i) + suffix]),
+  });
+  // Every address looked at is normalized first, so this counts the visits and not the time
+  let visits = 0;
+  crawl.normalize = (url) => (visits++, url);
+  const kinds = new Set<unknown>();
+  for (const i of numbers) kinds.add((await crawlIsolatedUrlRule.run(on(path(i), crawl))).details?.isolationKind);
+  expect([...kinds]).toEqual(['isolated-linkers-only']);
+  expect(visits).toBeLessThan(count * each * 30);
+}, 60_000);
+
 it('no page is said to have no link at all while links-orphan-pages counts one', async () => {
   const pages = { '/': {}, '/lost': {}, '/old': {}, '/x': { title: 'X', canonical: `${O}/x` }, '/x?ref=1': { title: 'X', canonical: `${O}/x` } };
   for (const linker of ['/', '/lost']) {

@@ -1,6 +1,6 @@
 import type { AuditContext, DiscoverySource, RuleResult, SiteContext } from '../../types.js';
 import { canonicalElsewhere, noPageHere, oncePerCrawl } from '../../site/groups.js';
-import { addressesOf, linkingPageCount, linksInFrom } from '../../site/redirect-aliases.js';
+import { landingKey, linkingPageCount, linksInFrom } from '../../site/redirect-aliases.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { linkingPages, linksToForms } from '../links/inbound.js';
 import { asFarAsRead, folderAdvice } from '../links/partial-crawl.js';
@@ -81,43 +81,66 @@ function isolatedLinkersOnly(context: AuditContext, linkers: string[], sources: 
 }
 
 /**
- * Whether links lead from the start page to a page, through addresses that
- * redirect and forms that name it as canonical too. A page linked by such an
- * address alone is in `isolatedUrls`, which reads direct links.
+ * The pages links lead to from the start page, by the key of the page and not
+ * of an address that redirects to it: over addresses that redirect and forms
+ * whose canonical names the page too, which `isolatedUrls` does not follow.
+ * Spread once per crawl from the pages known to be linked, each link read once.
  */
-function isReached(site: SiteContext, url: string): boolean {
+const reachedPages = oncePerCrawl((site): ReadonlySet<string> => {
   const isolatedPropagated = isolatedUrls(site);
-  // Grows while it is read; pages that only link to one another are each met once
-  const chain = new Set([url]);
-  for (const page of chain) {
-    if (!isolatedPropagated.has(page) || addressesOf(site, page).some((address) => site.depthByUrl.has(address))) return true;
-    for (const from of [...linkingPages(site, page).keys(), ...linksToForms(site, page).from]) chain.add(from);
-  }
-  return false;
-}
+  const reached = new Set<string>();
+  for (const address of site.depthByUrl.keys()) reached.add(landingKey(site, address));
 
-/** The result of a page linked only by another address of it, one that redirects here or whose canonical names it; undefined without such a link */
-function throughOtherAddress(context: AuditContext, site: SiteContext, url: string, sources: ReadonlySet<DiscoverySource>): RuleResult | undefined {
+  /** Page → the pages its links lead to */
+  const outbound = new Map<string, string[]>();
+  const link = (from: string, to: string) => {
+    const targets = outbound.get(from);
+    if (targets) targets.push(to);
+    else outbound.set(from, [to]);
+  };
+  for (const [address, linkers] of site.inboundLinksByUrl) {
+    const to = landingKey(site, address);
+    for (const linker of linkers) {
+      link(landingKey(site, linker), to);
+      if (!isolatedPropagated.has(linker) && landingKey(site, linker) === linker) reached.add(linker);
+    }
+  }
+  const canonicals = new Set<string>();
+  for (const { canonical } of site.pages?.values() ?? []) if (canonical) canonicals.add(landingKey(site, canonical));
+  for (const page of canonicals) for (const from of linksToForms(site, page).from) link(from, page);
+
+  // Grows while it is read
+  for (const page of reached) for (const to of outbound.get(page) ?? []) reached.add(to);
+  return reached;
+});
+
+/** The pass of a page that links reach by another address of it, one that redirects here or whose canonical names it; undefined without such a link */
+function reachedByOtherAddress(site: SiteContext, url: string, sources: ReadonlySet<DiscoverySource>): RuleResult | undefined {
+  const isReached = (from: string) => reachedPages(site).has(from);
   const redirected = [...linkingPages(site, url).keys()];
-  const forms = [...linksToForms(site, url).from];
   // A page with a depth is a click path from the start page away, even where each step of the path redirects
-  const reached = site.depthByUrl.has(url) ? redirected : redirected.filter((from) => isReached(site, from));
-  if (reached.length > 0) {
+  const linkers = site.depthByUrl.has(url) ? redirected : redirected.filter(isReached);
+  if (linkers.length > 0) {
     return pass('crawl-isolated-url', 'URL is reachable through internal links to an address that redirects to it', {
       discoverySources: [...sources],
-      inboundLinkerCount: reached.length,
+      inboundLinkerCount: linkers.length,
       throughRedirects: true,
     });
   }
-  const reachedForms = forms.filter((from) => isReached(site, from));
-  if (reachedForms.length > 0) {
-    return pass('crawl-isolated-url', 'URL is reachable through internal links to an address whose canonical names it', {
-      discoverySources: [...sources],
-      inboundLinkerCount: reachedForms.length,
-      throughCanonicals: true,
-    });
-  }
-  const linkers = [...new Set([...redirected, ...forms])];
+  const ofForms = [...linksToForms(site, url).from].filter(isReached);
+  if (ofForms.length === 0) return undefined;
+  return pass('crawl-isolated-url', 'URL is reachable through internal links to an address whose canonical names it', {
+    discoverySources: [...sources],
+    inboundLinkerCount: ofForms.length,
+    throughCanonicals: true,
+  });
+}
+
+/** The result of a page linked only by another address of it; undefined without such a link */
+function throughOtherAddress(context: AuditContext, site: SiteContext, url: string, sources: ReadonlySet<DiscoverySource>): RuleResult | undefined {
+  const reached = reachedByOtherAddress(site, url, sources);
+  if (reached) return reached;
+  const linkers = [...new Set([...linkingPages(site, url).keys(), ...linksToForms(site, url).from])];
   return linkers.length > 0 ? isolatedLinkersOnly(context, linkers, sources) : undefined;
 }
 
@@ -229,13 +252,13 @@ export const crawlIsolatedUrlRule = defineRule({
 
     let allLinkersIsolated = true;
     for (const from of linkers) {
-      if (!isolatedPropagated.has(from)) {
+      if (!isolatedPropagated.has(from) || reachedPages(site).has(landingKey(site, from))) {
         allLinkersIsolated = false;
         break;
       }
     }
     if (allLinkersIsolated) {
-      return isolatedLinkersOnly(context, named, sources);
+      return reachedByOtherAddress(site, url, sources) ?? isolatedLinkersOnly(context, named, sources);
     }
 
     return pass('crawl-isolated-url', 'URL is reachable through internal links', {

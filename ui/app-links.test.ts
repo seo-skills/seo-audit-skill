@@ -103,6 +103,16 @@ describe('the links of an audit', () => {
     expect(here()).toEqual({ placement: 'navigation', self: '1' });
   });
 
+  it('without a text are the ones the address asks for, and no others', async () => {
+    await show({ scope: 'internal', withoutAnchor: '1' });
+    expect(rows()).toHaveLength(1);
+    expect(listAllLinks(db, id, { scope: 'internal', withoutAnchor: true })!.total).toBe(1);
+    expect(text('#screen')).toContain('Without a text');
+    // Links with a text and links without one: the text wins, as nothing has both
+    await show({ anchor: 'Alpha', withoutAnchor: '1' });
+    expect(rows()).toHaveLength(2);
+  });
+
   it('take a mistyped address for the list without it', async () => {
     await show({ list: 'nope', check: 'dead', status: 'x', sort: 'size', scope: 'external' });
     expect(rows()).toHaveLength(1);

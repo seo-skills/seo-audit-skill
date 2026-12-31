@@ -626,6 +626,26 @@ export class CrawlDiff {
     return this.rules;
   }
 
+  /** What got worse on the pages both crawls read, by the checks that count and are not left out */
+  sharedPages(leftOut: ReadonlySet<string>): { pages: number; regressed: string[]; appeared: string[] } {
+    const pages = this.db.prepare(`SELECT COUNT(*) FROM ${this.tables}_pages WHERE was_scored AND now_scored`).pluck().get() as number;
+    // A page not measured before, or one that only now is a page, has nothing to be worse than
+    const rows = this.db
+      .prepare(
+        `SELECT r.rule_id AS ruleId, MAX(COALESCE(i.now, 0)) > MAX(COALESCE(i.was, 0)) AS worse, SUM(i.change IN ('appeared', 'broken-page')) > 0 AS appeared
+         FROM ${this.tables}_issues i JOIN ${this.tables}_rules r ON r.n = i.n
+         WHERE NOT r.advisory AND i.change IN ('appeared', 'broken-page', 'worse', 'lighter', 'stayed', 'resolved')
+         GROUP BY i.n ORDER BY r.rule_id`
+      )
+      .all() as Array<{ ruleId: string; worse: number; appeared: number }>;
+    const counted = rows.filter(({ ruleId }) => !leftOut.has(ruleId));
+    return {
+      pages,
+      regressed: counted.filter(({ worse }) => worse).map(({ ruleId }) => ruleId),
+      appeared: counted.filter(({ ruleId, appeared }) => appeared || (this.ruleAddresses(ruleId).addresses?.pagesWithAdded ?? 0) > 0).map(({ ruleId }) => ruleId),
+    };
+  }
+
   /** What came of the addresses a check names, over the pages that have its issue in both crawls */
   private ruleAddresses(ruleId: string): { addresses?: RuleAddressChange } {
     const pages = this.addresses.get(ruleId);

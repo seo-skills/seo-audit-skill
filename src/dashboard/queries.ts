@@ -13,6 +13,7 @@ import { resumablePages, resumeCommand } from '../storage/run-journal.js';
 import type { ScoreTrendPoint } from '../storage/audits-db/comparisons.js';
 import { auditStandings, kindTrends, trendKey } from '../storage/audits-db/audit-kinds.js';
 import { categories as categoryDefinitions } from '../categories/index.js';
+import { storedFacts } from './origin.js';
 import { RuleSelection } from '../audit/rule-selection.js';
 import { getRuleById } from '../rules/registry.js';
 import { PASSED_MESSAGE } from '../scoring/rule-tally.js';
@@ -297,6 +298,7 @@ export function getAuditDetail(db: AuditsDatabase, auditId: string): AuditDetail
   const interrupted = interruptedCrawl(audit, summaries);
 
   const result: StoredAuditResult = {
+    ...storedFacts(db, audit),
     url: audit.startUrl,
     ...scoreOf(audit),
     categoryResults,

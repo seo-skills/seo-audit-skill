@@ -47,9 +47,10 @@ describe('content-duplicate-near', () => {
     expect(linked.details!.recommendation).not.toContain('hreflang');
     expect(linked.details!.impact).not.toContain('compete');
 
+    // The regional page is not in its own list, so nothing says what it is a version for
     const region = await near([page('/gb', text, { lang: 'en-GB', to: { 'en-US': '/us' } }), page('/us', text, { lang: 'en-US' })]);
     expect(region.status).toBe('fail');
-    expect(region.details!.recommendation).toContain('different regions may share');
+    expect(region.details!.recommendation).toContain('list both on both pages');
 
     const apart = await near([page('/de/t', text, { lang: 'de' }), page('/tr/t', text, { lang: 'tr' })]);
     expect(apart.details!.recommendation).toContain('link them with hreflang');

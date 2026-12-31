@@ -3483,6 +3483,109 @@ Findings that say what to change, and score only what a site can gain from:
   points at the ID and every copy has the same text.
 - `links-external-redirect` lists a link whose site refused the check in
   `refusedLinks`, and no longer says that it led to an error page.
+- A page of a site whose start page links nowhere no longer loses points for
+  having no links in while many pages the crawl found were left unread; the
+  finding says how many.
+- `crawl-isolated-url` follows a link to an address that redirects to the page,
+  or to another form whose canonical names it, on the whole way from the start
+  page, also where isolated pages link to the page directly.
+- The advice for a page without links no longer says that the crawl met no link
+  to the page of its folder when it met one and did not read that page.
+- `links-dead-end-pages` and `links-internal-present` do not ask for links on a
+  page that sends its visitors straight on with a refresh of no delay.
+- Nor on an RSS or Atom feed sent as `text/html`.
+- Nor where a sign-in form answered in place of the page.
+- `links-broken-internal` lists the links that redirect in a loop apart from
+  those that gave no answer (`loopingLinks`), and names the rule that reports
+  them.
+- `crawl-canonical-form-drift` reports a canonical that names the site with or
+  without `www.`, unlike the page it is on, on that page alone. A site that both
+  forms serve, each page naming itself, still warns on every page.
+- `redirect-javascript` passes a redirect that a first visit never meets: one
+  that asks for a named cookie or stored value, or for Internet Explorer. One
+  for a visitor without the cookie, or for phones, still warns.
+- Where an hreflang target redirects, `crawl-hreflang-reciprocity` advises
+  correcting the tag on this page, not adding one there.
+- `crawl-sitemap-in-robotstxt` advises creating a sitemap first where the site
+  has none.
+- `crawl-indexable-not-in-sitemap` names another address with the same content
+  (`sameContentAt`) and advises choosing one.
+- It leaves out the numbered pages of a Webflow list.
+- `links-broken-fragment` says that a target a script adds later is seen only
+  with `--render`.
+- `links-redirect-chains` says that the page may be gone where a link ends at
+  the section above it, as `links-external-redirect` does.
+- `technical-url-structure` fails only an underscore between two letters or
+  digits, as `url-underscores` does.
+- The advice of `url-length` names the 200 characters the rule fails above, not
+  2048.
+- The coverage says how many pages were read as an empty shell that a script
+  fills (`coverage.shellPages`), and to run again with `--render`.
+- The coverage names the sitemaps left unread at the program's own limits
+  (`coverage.sitemapsNotRead`, `coverage.sitemapUrlLimit`).
+- `technical-sitemap-exists` no longer warns about a sitemap the audit itself
+  read.
+- `technical-404-page` and `geo-llms-txt` are not measured when the site has
+  begun to refuse this audit, start page included.
+- Slow pages are timed again from both ends of the crawl, so a slow connection
+  late in a crawl is noticed.
+- A broken external link whose redirect leads to a dead domain names that
+  domain, not the one linked.
+- While a site spaces the link and image checks, the progress line says about
+  how long they still take.
+- Pages that gave no answer in a short break of the connection are asked once
+  more when the crawl is over, if the site answers again.
+- A start page that gives no answer is asked once more before the run ends, and
+  a connection timeout no longer advises raising `--timeout`.
+- `security-referrer-policy` reads a header with several values as a browser
+  does: the last one it knows applies, so "no-referrer-when-downgrade,
+  same-origin" is no longer called invalid.
+- `a11y-label-name-mismatch` no longer says that a card whose name holds its
+  heading breaks voice control; it says that the name omits the rest of the
+  text.
+- `technical-duplicate-gtm` does not count the ID of a Google Optimize
+  experiment (`ga('require', 'GTM-…')`) as a second container.
+- `technical-consent-mode` is not measured on a page with a Tag Manager
+  container beside Universal Analytics code alone, and says that this code has
+  processed no data since July 2024.
+- `security-trusted-types` says when the Content-Security-Policy is report-only
+  and so blocks nothing.
+- `mobile-horizontal-scroll` leaves a page without a device-width viewport to
+  the viewport rules when it reads the HTML only, as it did with a phone layout.
+- `a11y-link-text` accepts "Download" on a link to `/downloads/`, as it did for
+  `/download` and `/dl`.
+- `mobile-font-size` lets an `!important` size in the page's own CSS win over a
+  small inline one.
+- `a11y-form-labels` does not call a field unlabelled when an attribute gives a
+  script its label (`:aria-label`, `data-i18n="[aria-label]…"`); the rendered
+  page decides when there is one.
+- The image rules leave out an `<img>` whose `src` a framework has yet to fill
+  in (`{{item.image}}` inside `ng-repeat`, `v-for` and the like), so
+  `images-broken` no longer reports it.
+- `mobile-interstitials` no longer reports a loading screen that the HTML's own
+  stream replaces.
+- `mobile-interstitials` does not take the box a page scrolls in, with its main
+  content or title and at least half of its text, for an overlay, unless main
+  content stands outside it.
+- `a11y-aria-hidden-focusable` leaves a closed modal, popup or lightbox to a
+  rendered check, as it does a tooltip; an open `<dialog>`, or a window whose
+  class, `data-state` or inline `display` says it is open, still fails.
+- `content-duplicate-near` no longer reports versions of a page for other
+  regions of one language (`en` and `en-SG`) that hreflang links; it lists them
+  in `regionalVersions`. A version that was not translated still fails.
+- `i18n-hreflang-lang-mismatch` also checks, in a crawl, a page that does not
+  list itself: it warns when no hreflang code other pages give it is its
+  language, such as `eu` (Basque) for a page in English. Codes that name no
+  language stay with `i18n-hreflang-incoming-invalid`, and `eng` or `english`
+  counts as `en`.
+- `schema-breadcrumb` warns when a JSON-LD breadcrumb item has no name, an item
+  other than the last has no address, or the positions do not start at 1.
+- `schema-article` warns when an author has a type and no name.
+- `schema-product` warns when variants of one product share a `sku` and have no
+  GTIN, ISBN or MPN of their own. Shops whose sizes all carry the model's sku
+  will see this on most product pages, and a lower score.
+- `schema-article` and `schema-review` warn about dates that are not ISO 8601,
+  such as `06/07/2026`. The rendered page's dates count when there is one.
 
 ### Security
 

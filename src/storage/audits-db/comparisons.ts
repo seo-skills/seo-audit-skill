@@ -11,7 +11,7 @@ import { getCategories } from './results.js';
 import { hasRuleCounts } from './page-store.js';
 import { parseSqliteUtc } from '../sqlite-time.js';
 import { scoringVersionOfStoredRun } from './scoring-model.js';
-import type { ScoreTrendPoint } from './audit-kinds.js';
+import { IS_CRAWL, type ScoreTrendPoint } from './audit-kinds.js';
 
 export type { ScoreTrendPoint };
 
@@ -259,7 +259,7 @@ export function getScoreTrend(
   const rows = db
     .prepare(
       `
-    SELECT audit_id, overall_score, started_at, engine_version, run_json, pages_audited
+    SELECT audit_id, overall_score, started_at, engine_version, run_json, pages_audited, ${IS_CRAWL} AS crawl
     FROM audits
     WHERE domain = ? AND status = 'completed' AND pages_audited > 0
     ORDER BY started_at DESC, id DESC
@@ -273,6 +273,7 @@ export function getScoreTrend(
     engine_version: string | null;
     run_json: string | null;
     pages_audited: number;
+    crawl: number;
   }>;
 
   return rows
@@ -283,6 +284,7 @@ export function getScoreTrend(
       engineVersion: r.engine_version ?? null,
       scoringVersion: scoringVersionOfStoredRun(r.run_json),
       pagesAudited: r.pages_audited,
+      crawl: Boolean(r.crawl),
     }))
     .reverse();
 }

@@ -31,6 +31,21 @@ export interface ExternalLinksExtras {
   unverifiedTargets: Array<{ url: string; status: number; reason: string; linkedFromCount: number }>;
 }
 
+/** The broken links of a site to itself, by the URL they lead to, on most pages first */
+export interface BrokenInternalLinks {
+  /** Broken URLs in all: `targets` has the first 50 */
+  total: number;
+  targets: Array<{
+    url: string;
+    /** What it answered, in words */
+    reason: string;
+    /** The first three pages that link to it, name it as canonical or redirect to it; none when only its own page does */
+    pages: string[];
+    /** Those pages in all */
+    pageCount: number;
+  }>;
+}
+
 /** Every image of the run, each file asked once */
 export interface ImageCheck {
   /** Image URL (no fragment) to its answer */

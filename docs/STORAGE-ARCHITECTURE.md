@@ -542,12 +542,14 @@ $ seomator compare example.com --trend
 
 Score history — example.com
 
-  2026-11-02 10:00   66  █████████████████
-  2026-11-03 10:00   70  ██████████████████  ▲ +4
+  2026-11-02 10:00   66  █████████████████          crawl, 40 pages
+  2026-11-03 10:00   70  ██████████████████         crawl, 41 pages  ▲ +4
   ── scoring model 4 → 5: scores above and below this line are not comparable
-  2026-11-04 10:00   82  █████████████████████
-  2026-11-05 10:00   80  ████████████████████  ▼ -2
+  2026-11-04 10:00   82  █████████████████████      crawl, 41 pages
+  2026-11-05 10:00   80  ████████████████████       crawl, 41 pages  ▼ -2
 ```
+
+Each difference is from the audit `compare` would take: the last of the same kind that did not read far less of the site.
 
 ## Project databases (`projects/<domain>/project.db`)
 

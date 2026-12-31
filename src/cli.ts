@@ -10,11 +10,10 @@ import type { ServeOptions } from './commands/serve.js';
 import { CONFIG_PRESETS } from './config/writer.js';
 import { LINK_CHECKS, LINK_LISTS, LINK_PLACEMENTS, LINK_RELS, LINK_SCOPES, LINK_TYPES } from './storage/audits-db/links-model.js';
 import { MAX_PAGES_PER_HOST_RANGE, MAX_PAGES_RANGE } from './config/validator.js';
+import { REPORT_FORMATS } from './commands/report.js';
 import { likelyUrl } from './storage/site.js';
 import { parseHosts, parseIntValue } from './commands/cli-values.js';
 
-/** Formats the `report` command can render. */
-const REPORT_FORMATS = ['table', 'json'] as const;
 import './rules/loader.js'; // side-effect: registers every rule so the count below is accurate
 import { getRuleCount } from './rules/registry.js';
 import {
@@ -281,24 +280,26 @@ program
 // Report command
 program
   .command('report [query]')
-  .description('View and query past reports')
+  .description('A stored audit as a report (an audit id, or a site for its latest audit), or the list of them')
   .option('--list', 'List all reports', false)
   .option('--project <name>', 'Filter by project')
   .option('--since <date>', 'Filter by date (ISO format)')
   .option(
     '--format <type>',
-    'Output format (table, json)',
+    'Output format (table, json; for one audit also markdown, html, llm)',
     (v) => parseEnum(v, 'format', REPORT_FORMATS),
     'table'
   )
+  .option('-o, --output <path>', 'Write the report of one audit to a file; not with the table')
+  .option('--url <page>', 'Everything the audit found on this page, with how to fix it: every fail, warning and check not measured (table, json, markdown, llm)')
   .option('--all-findings', 'With --format json: every finding on every page, not one entry per check', false)
   .action(runReport);
 
 // Compare command
 program
   .command('compare [domain]')
-  .description('What changed between two audits of a site: scores, issues page by page, titles, status codes, robots.txt, sitemap')
-  .option('--against <auditId>', 'Compare against a specific audit id instead of the previous run')
+  .description('What changed between two audits of a site: scores, issues page by page, titles, status codes, robots.txt, sitemap. Compares the latest audit with the last one before it of the same kind (a crawl with a crawl, one page with one page), passing over a crawl that read less than half as many pages. With none of its kind it exits 2: name one with --from')
+  .option('--against <auditId>', 'Compare against this audit instead of the one picked')
   .option('--from <auditId>', 'The earlier audit (the same as --against)')
   .option('--to <auditId>', 'The later audit, instead of the latest one of the site')
   .option('--changed <kinds>', 'List only pages with these changes, comma-separated: title, status, indexability, issues-appeared, gone, new, …')
@@ -309,8 +310,8 @@ program
   .option('--trend', 'Show the score history for the domain instead of a two-run diff', false)
   .option('--issues', 'With --trend: the history of every check that had an issue, instead of the score', false)
   .option('-j, --json', 'Output as JSON', false)
-  .option('--fail-on-regression', 'Exit 1 when the score dropped or new failures appeared', false)
-  .option('--fail-on-new-issues', 'Exit 1 when an issue appeared on any page, or came with a new one', false)
+  .option('--fail-on-regression', 'Exit 1 when the score dropped or new failures appeared; exit 2 when there is nothing to compare with', false)
+  .option('--fail-on-new-issues', 'Exit 1 when an issue appeared on any page, or came with a new one; exit 2 when there is nothing to compare with', false)
   .action(runCompare);
 
 // Page diff command

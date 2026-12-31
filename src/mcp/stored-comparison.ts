@@ -11,7 +11,18 @@ import { issueCarried, issueMoved, type ChangeKind, type IssueChange, type PageC
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import { PageQueryError } from '../storage/audits-db/page-explorer-model.js';
 import { ruleIdsOf } from '../storage/audits-db/rule-history.js';
+import { cursorOffset, withinList } from './offsets.js';
 import { cutTo } from './short-details.js';
+
+export const RULE_LISTS = ['regressed', 'improved', 'added', 'removed'] as const;
+export type RuleList = (typeof RULE_LISTS)[number];
+
+/**
+ * Rules of each list in the first answer. One that came or went with what was
+ * measured did not change on the site, and between a crawl and one page there
+ * are a hundred of them.
+ */
+const RULES: Record<RuleList, number> = { regressed: 25, improved: 25, added: 5, removed: 5 };
 
 export interface ComparisonQuery {
   url?: string | undefined;
@@ -22,6 +33,9 @@ export interface ComparisonQuery {
   cursor?: string | undefined;
   issueLimit?: number | undefined;
   issueOffset?: number | undefined;
+  ruleList?: RuleList | undefined;
+  ruleLimit?: number | undefined;
+  ruleOffset?: number | undefined;
 }
 
 const ROW = { items: 8, characters: 300 };
@@ -44,7 +58,11 @@ function shortFinding(finding: SiteFindingChange) {
 function shortChanges({ issues, siteFindings, ...rest }: CrawlChanges, { ruleId, issueLimit = 40, issueOffset = 0 }: ComparisonQuery) {
   // A rule asked for by name is given though nothing of it changed
   const listed = issues.filter((rule) => (ruleId ? rule.ruleId === ruleId : issueMoved(rule) || issueCarried(rule)));
+  withinList('issueOffset', issueOffset, listed.length);
   const slice = listed.slice(issueOffset, issueOffset + issueLimit);
+  // Not a change, and not "the same" either
+  const unknown = issues.filter((rule) => (!ruleId || rule.ruleId === ruleId) && (rule.addresses?.pagesUnknown ?? 0) > 0);
+  const unknownOnly = unknown.filter((rule) => !listed.includes(rule)).length;
   const next = issueOffset + slice.length < listed.length && slice.length > 0 ? issueOffset + slice.length : null;
   const findings = siteFindings.filter((finding) => (ruleId ? finding.ruleId === ruleId : finding.change !== 'stayed' || finding.differs));
   return {
@@ -54,10 +72,29 @@ function shortChanges({ issues, siteFindings, ...rest }: CrawlChanges, { ruleId,
     issuesTruncated: next !== null,
     ...(next !== null && { nextIssueOffset: next }),
     // The same pages in both audits: still problems, only no change
-    ...(!ruleId && { issuesUnchanged: issues.length - listed.length }),
+    ...(!ruleId && { issuesUnchanged: issues.length - listed.length - unknownOnly }),
+    ...(unknown.length > 0 && {
+      addressesUnknown: unknown.map((rule) => ({ ruleId: rule.ruleId, pages: rule.addresses!.pagesUnknown, why: rule.addresses!.whyUnknown })),
+      addressesUnknownNote: 'On these pages it cannot be told whether the broken addresses are the same as before. ruleId with issue "stayed" lists the pages that still have the issue; url tells for one of them.',
+    }),
     siteFindings: findings.slice(0, SITE_FINDINGS).map(shortFinding),
     ...(findings.length > SITE_FINDINGS && { siteFindingsTotal: findings.length, siteFindingsNote: `${SITE_FINDINGS} of ${findings.length}. Pass ruleId for those of one rule.` }),
     ...(!ruleId && { siteFindingsUnchanged: siteFindings.length - findings.length }),
+  };
+}
+
+/** The start of each list of rules, and how long each is */
+function shortRules({ rules }: StoredComparison, ruleId: string | undefined) {
+  const listed = (list: RuleList) => rules[list].filter((rule) => !ruleId || rule.ruleId === ruleId);
+  const each = <T>(value: (list: RuleList) => T) => Object.fromEntries(RULE_LISTS.map((list) => [list, value(list)])) as Record<RuleList, T>;
+  const cut = RULE_LISTS.filter((list) => listed(list).length > RULES[list]);
+  return {
+    rules: each((list) => listed(list).slice(0, RULES[list])),
+    rulesTotal: each((list) => listed(list).length),
+    ...(cut.length > 0 && {
+      rulesCut: Object.fromEntries(cut.map((list) => [list, `${RULES[list]} of ${listed(list).length}`])),
+      rulesHint: 'rulesCut names the lists of rules that are not whole. For the rest: compare_audits with the same a and b, and ruleList and ruleOffset.',
+    }),
   };
 }
 
@@ -79,6 +116,10 @@ export function storedComparison(db: AuditsDatabase, comparison: StoredCompariso
   if (url && Object.entries(query).some(([key, value]) => key !== 'url' && value !== undefined)) {
     throw new PageQueryError('url gives every difference of one page, so nothing else can narrow it.', 'Leave out the other parameters, or url.');
   }
+  if (query.ruleList === undefined && (query.ruleLimit ?? query.ruleOffset) !== undefined) throw new PageQueryError('ruleLimit and ruleOffset are for one list of rules.', 'Pass ruleList with them.');
+  if (query.ruleList && Object.entries(query).some(([key, value]) => !['ruleList', 'ruleLimit', 'ruleOffset'].includes(key) && value !== undefined)) {
+    throw new PageQueryError('ruleList answers with that list of rules alone.', 'Pass only ruleLimit and ruleOffset with it.');
+  }
   if (issue && !ruleId) throw new PageQueryError('issue says what became of the issue of one rule.', 'Pass ruleId with it.');
   if (ruleId) {
     const known = ruleIdsOf(db.getDb(), [comparison.previous.id, comparison.current.id]);
@@ -96,7 +137,16 @@ export function storedComparison(db: AuditsDatabase, comparison: StoredCompariso
     return page && { ...standing, page };
   }
 
-  const offset = query.cursor ? Number.parseInt(query.cursor, 10) || 0 : 0;
+  if (query.ruleList) {
+    const { ruleList, ruleLimit = 40, ruleOffset = 0 } = query;
+    const all = comparison.rules[ruleList];
+    withinList('ruleOffset', ruleOffset, all.length);
+    const rows = all.slice(ruleOffset, ruleOffset + ruleLimit);
+    const next = ruleOffset + rows.length < all.length ? ruleOffset + rows.length : null;
+    return { ...standing, rules: { [ruleList]: rows }, rulesTotal: { [ruleList]: all.length }, rulesTruncated: next !== null, ...(next !== null && { nextRuleOffset: next }) };
+  }
+
+  const offset = cursorOffset(query.cursor);
   const { total, pages } = compareChangedPages(db, a, b, {
     ...(changed?.length && { kinds: changed }),
     ...(ruleId && { ruleId }),
@@ -104,6 +154,7 @@ export function storedComparison(db: AuditsDatabase, comparison: StoredCompariso
     limit: query.limit ?? 10,
     offset,
   })!;
+  withinList('cursor', offset, total);
   const rows = pages.map((page) => shortPage(page, ruleId));
   const next = offset + rows.length < total && rows.length > 0 ? String(offset + rows.length) : null;
   const listed = {
@@ -114,5 +165,5 @@ export function storedComparison(db: AuditsDatabase, comparison: StoredCompariso
     pages: rows,
   };
   if (query.cursor) return { ...standing, pages: listed };
-  return { ...comparison, ...pair, changes: shortChanges(compareChanges(db, a, b, { sitemapUrls: SITEMAP_URLS })!, query), pages: listed };
+  return { ...comparison, ...shortRules(comparison, ruleId), ...pair, changes: shortChanges(compareChanges(db, a, b, { sitemapUrls: SITEMAP_URLS })!, query), pages: listed };
 }

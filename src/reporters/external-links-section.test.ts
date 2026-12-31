@@ -75,7 +75,8 @@ describe('broken external links in reports', () => {
       const md = renderMarkdownReport(report);
       expect(md).toContain('## External links that could not be verified');
       expect(md).toContain('| https://loop\\.test/ | redirects without end | 4 |');
-      expect(md).toContain('+1 more in the JSON report.');
+      // Counted, and past what the run kept
+      expect(md).toContain('+1 more, 0 of them in the JSON report.');
       const html = renderHtmlReport(report);
       expect(html).toContain('External links that could not be verified (2)');
       expect(html).toContain('redirects without end');

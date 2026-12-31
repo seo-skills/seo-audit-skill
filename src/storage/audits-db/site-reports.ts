@@ -9,7 +9,7 @@
 import type Database from 'better-sqlite3';
 import { parseSqliteUtc } from '../sqlite-time.js';
 import { PageQueryError } from './page-explorer-model.js';
-import { historyAudits } from './rule-history.js';
+import { baselineOf } from './audit-kinds.js';
 import { REPORT_SECTIONS, type ReportSectionId, type SiteReportQuery, type SiteReports } from './site-reports-model.js';
 import { aiSection } from './site-reports/ai.js';
 import { contentSection } from './site-reports/content.js';
@@ -85,7 +85,7 @@ export function siteReports(db: Database.Database, auditId: number, query: SiteR
   };
 }
 
-/** The audit to compare with: the one asked for, or the completed one of the same kind before it, as an issue's history has them. Without one, why. */
+/** The audit to compare with: the one asked for, or the one Compare takes. Without one, why. */
 function auditBefore(db: Database.Database, audit: AuditRow, against: string | null | undefined): AuditRow | string {
   if (against === null) return 'Not compared with another audit.';
   if (against !== undefined) {
@@ -95,6 +95,6 @@ function auditBefore(db: Database.Database, audit: AuditRow, against: string | n
   }
   // Part of a site is not fewer pages: a crawl that did not finish is held against none unless asked
   if (audit.status !== 'completed') return `This crawl ${audit.status === 'running' ? 'is still running' : 'did not finish'}, so it is not compared.`;
-  const { ids } = historyAudits(db, audit.id, { limit: 2, partial: false });
-  return ids.length === 2 ? (db.prepare(`SELECT ${COLUMNS} FROM audits WHERE id = ?`).get(ids[0]) as AuditRow) : 'There is no earlier crawl of this site to compare with.';
+  const { baseline } = baselineOf(db, audit.id);
+  return baseline !== null ? (db.prepare(`SELECT ${COLUMNS} FROM audits WHERE id = ?`).get(baseline) as AuditRow) : 'There is no earlier crawl of this site to compare with.';
 }

@@ -129,6 +129,19 @@ function creditsPicture($: CheerioAPI, el: Element): boolean {
 }
 
 /**
+ * Whether a link is the signature of whoever built the site: to the home page
+ * of another one, with a campaign value that names the footer and this site,
+ * `?utm_source=footer_www.example.com`. It counts visitors, and nobody is paid.
+ */
+function signsTheFooter(context: AuditContext, href: string): boolean {
+  const own = registrableDomain(new URL(finalUrlOf(context)).hostname);
+  if (!own || !URL.canParse(href, baseUrlOf(context))) return false;
+  const target = new URL(href, baseUrlOf(context));
+  const namesOwn = new RegExp(`(?<![a-z0-9])${own.replace(/\./g, '\\.')}(?![a-z0-9])`, 'i');
+  return target.pathname === '/' && [...target.searchParams].some(([name, value]) => /^utm_/i.test(name) && /(?<![a-z])footer(?![a-z])/i.test(value) && namesOwn.test(value));
+}
+
+/**
  * Disclosure location selectors
  */
 const DISCLOSURE_LOCATIONS = [
@@ -176,7 +189,7 @@ export const affiliateDisclosureRule = defineRule({
       if (isOwnPage(href) || wearsSponsorBadge($, el)) return;
       const sponsored = $(el).is(SPONSORED_LINK);
       const address = !sponsored && creditsPicture($, el) ? href.replace(/([?&])ref=[^&#]*/gi, '$1') : href;
-      const type = affiliateMark(context, address) ?? ($(el).is(AFFILIATE_LINK) ? 'selector' : sponsored && !isUnderSponsorsHeading($, el) ? 'sponsored' : null);
+      const type = affiliateMark(context, address) ?? ($(el).is(AFFILIATE_LINK) ? 'selector' : sponsored && !isUnderSponsorsHeading($, el) && !signsTheFooter(context, href) ? 'sponsored' : null);
       const shown = href.slice(0, 80);
       if (type === null || (type === 'sponsored' && affiliateLinks.some((link) => link.href === shown))) return;
       affiliateLinks.push({ href: shown, type });

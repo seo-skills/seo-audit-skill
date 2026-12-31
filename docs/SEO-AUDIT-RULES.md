@@ -1589,7 +1589,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 
 #### eeat-affiliate-disclosure
 - **What counts as an affiliate link:** the host of an affiliate network, a shop address with the partner's tag (`tag=name-20`, Booking's `aid=`), or a parameter such as `aff=`, `partner=`, `ref=jane42` or `utm_source=affiliate`. A `ref=` that names the linking site or a place on the page (`ref=sidebar`) says where a visitor came from and does not count, and neither do the numbers in `pid=`, `tag=` or `clickid=`, a link without a tag to a shop, or the link that credits a picture.
-- **Sponsored links:** a link with `rel="sponsored"` and none of these is reported as a sponsored link that the page does not name as paid. Under a heading that says "Sponsors" it is disclosed.
+- **Sponsored links:** a link with `rel="sponsored"` and none of these is reported as a sponsored link that the page does not name as paid. Under a heading that says "Sponsors" it is disclosed. A link to another site's home page whose campaign value names the footer and this site (`utm_source=footer_www.example.com`) is the signature of whoever built the site, and does not count.
 - **Fix:** Say near the links what they are: "This post contains affiliate links", or "Sponsored".
 
 #### eeat-author-byline / eeat-author-expertise

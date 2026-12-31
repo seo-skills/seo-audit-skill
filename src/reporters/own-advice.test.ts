@@ -49,6 +49,8 @@ describe('the advice of the check itself', () => {
     ['it is empty', 'core-title-length', '  '],
     ['it leaves out what the general text warns of', 'security-sri', 'Add an integrity attribute with the hash to these files.'],
     ['it names a wish', 'a11y-landmark-regions', 'Add landmark regions for better screen reader navigation. Give each <nav> its own aria-label'],
+    ['it leaves out by how much', 'links-excessive', 'Consider reducing links to improve page authority distribution'],
+    ['it is vaguer', 'core-robots-meta', 'Remove restrictive directives unless intentional'],
   ])('gives way to the general text where %s', (_why, ruleId, advice) => {
     expect(FIX_SUGGESTIONS[ruleId]).toBeTruthy();
     expect(getFixSuggestion(ruleId, says(advice))).toBe(FIX_SUGGESTIONS[ruleId]);

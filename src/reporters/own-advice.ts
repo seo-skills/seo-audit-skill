@@ -45,6 +45,7 @@ const SAYS_LITTLE: Record<string, RegExp> = {
   'crawl-canonical-redirect': /^Update canonical to point to a valid URL$/,
   // The general text has the scheme and the www host too, which the check adds only sometimes
   'crawl-sitemap-domain': /^Review and remove cross-domain URLs from the sitemap$/,
+  'links-excessive': /^Consider reducing links/,
   'schema-present': /^JSON-LD is recommended over/,
   'security-ssl-expiry': /^Renew the certificate now$/,
 };

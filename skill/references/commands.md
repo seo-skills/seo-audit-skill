@@ -11,8 +11,8 @@ stored audit, CI, and the MCP tools. `seomator <command> --help` has the rest.
 | `--max-pages <n>` | `-m` | Maximum pages to crawl | 10 |
 | `--crawl` | | Enable multi-page crawl | false |
 | `--categories <list>` | `-c` | Comma-separated categories to audit | All |
-| `--cwv` | `--render` | Render in a browser: Core Web Vitals, JS rendering, axe-core accessibility, unused JS/CSS and image sizing | false |
-| `--mobile` | | Render mobile viewport + mobile-first parity (single-page); implies `--cwv` | false |
+| `--render` | | Render in a browser: Core Web Vitals, JS rendering, axe-core accessibility, unused JS/CSS and image sizing. `--cwv` is another name for it | false |
+| `--mobile` | | Render mobile viewport + mobile-first parity (single-page); implies `--render` | false |
 | `--verbose` | `-v` | Show progress | false |
 | `--output <path>` | `-o` | Output file path | |
 | `--config <path>` | | Config file path | |
@@ -59,7 +59,7 @@ Each command takes an audit id, or a site for its latest finished audit, and has
 | `files` | `--kind image`, `script` or `style`; `--check broken`; `--bytes 102400-`; `--scope other`; `--file <url>` for every page that uses one |
 | `folders` | `--folder /blog`; `--rule <ids>`; `--category <ids>`; `--affected`; `--depth <n>` |
 | `duplicates` | `--kind title`, `description`, `h1`, `content` or `near`; `--state open`; `--page <url>`; `--group <id>` |
-| `schema` | takes a page; `--issues`; `--source google`; `--audit <id>`; `--rendered` after an audit with `--cwv` |
+| `schema` | takes a page; `--issues`; `--source google`; `--audit <id>`; `--rendered` after an audit with `--render` |
 | `reports` | `--section` with `pages`, `indexability`, `links`, `redirects`, `content`, `duplicates`, `social`, `languages`, `speed`, `files`, `ai`; `--against none` |
 | `diff` | takes a page and, if you like, two audit ids; `--html`; `--rendered` |
 
@@ -85,7 +85,7 @@ routes; the token for `X-SEOmator-Token` is in `~/.seomator/serve.json`.
 |---|---|
 | `--from <auditId>` / `--to <auditId>` | Name the earlier and the later audit; with both, no site is needed. `--against` is `--from` |
 | `--page <url>` | Everything that changed on one page |
-| `--changed <kinds>` / `--rule <id>` / `--limit <n>` | Narrow the list of changed pages: `--changed title,status`, `issues-appeared`, `issues-resolved` |
+| `--changed <kinds>` / `--rule <ids>` / `--limit <n>` | Narrow the list of changed pages: `--changed title,status`, `issues-appeared`, `issues-resolved` |
 | `--trend` | The score of every audit; with `--rule <id>` or `--issues`, on how many pages each check had an issue |
 | `--allow-partial` | Compare an interrupted audit; without it the command refuses with exit 2 |
 | `--fail-on-regression` | Exit 1 when the score dropped or a rule got worse. Never on audits measured differently |
@@ -95,8 +95,10 @@ When every earlier crawl read less than half as many pages, the last one is used
 two gates read only the pages in both. With no page in both, they exit 2.
 
 A page of the JSON has `kinds`, `facts` (values before and after) and `issues`; `changes`
-counts each rule over all pages. `resolved` is the only fix: `onGonePages`,
-`onErrorPages`, `onUnseenPages` and `notMeasuredNow` are not.
+counts each rule over all pages. `resolved` counts the pages where the check passes now;
+`onGonePages`, `onErrorPages`, `onUnseenPages` and `notMeasuredNow` are not fixes at all.
+A page that did not change can be `resolved` too, when the check itself was measured
+differently: read the notices, and compare the page with `seomator diff`.
 
 ## CI
 
@@ -137,7 +139,7 @@ Add `--allow-private` at the end for local and intranet sites.
 | `list_audits {domain?}` | Finding the audit id |
 | `get_findings {id, url}` | Everything on one page, with `fix` and `details` |
 | `get_findings {id, ruleId, pageLimit, pageOffset}` | Every page of a rule, in `rulePages`: 200 at a time, `nextPageOffset` has the next |
-| `get_findings {id, sort: "points"}` | What to fix first: most score points first |
+| `get_findings {id, sort: "points"}` | What to fix first: most score points first. `crawlBlockers`, when there are any, is what stands in the way of crawling or indexing |
 | `get_findings {id, status?, cursor?}` | The ranked list, each with its `points`. `pages` in it is a sample when `pagesTruncated` |
 | `get_audit {id, maxFindings?}` | The LLM report, and which audit it is |
 | `get_links {id, url?, direction?, list?}` | Broken links of the site; with `url`, the links to or on a page |

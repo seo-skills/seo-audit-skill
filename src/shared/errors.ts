@@ -55,7 +55,7 @@ const HINTS: Partial<Record<AuditErrorCode, string>> = {
   'credentials-in-url': 'Remove `user:password@` from the URL and run again.',
   'private-address':
     'The address is loopback, private or link-local. From the CLI, dashboard or desktop app, a local or intranet site and the private hosts its start page redirects to are audited; other private hosts its pages point to are refused. Over MCP, every private host the run needs must be allowed: `seomator mcp --allow-private`, or one `--allow-host <host:port>` per host.',
-  'playwright-missing': 'Run `npx playwright install chromium`, or audit without --cwv to skip the browser render.',
+  'playwright-missing': 'Run `npx playwright install chromium`, or audit without --render to skip the browser render.',
   'no-pages': 'The crawl found nothing to audit. Check robots.txt, the include/exclude patterns and that the start URL links to other pages.',
 };
 

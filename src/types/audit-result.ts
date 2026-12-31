@@ -548,6 +548,19 @@ export interface FixFirst {
   fixes: FixFirstEntry[];
 }
 
+/** One condition that keeps a site, or its start page, from being crawled or indexed. The list of them is in `src/reporters/crawl-blockers.ts` */
+export interface CrawlBlocker {
+  /** `noindex`, `robots-disallowed`, `robots-txt-error`, `sitemap-not-found` or `sitemap-unreadable` */
+  id: string;
+  /** The rule that has more on it */
+  ruleId: string;
+  /** What the audit found */
+  message: string;
+  /** What a search engine does then */
+  effect: string;
+  fix: string;
+}
+
 export interface AuditResult {
   /** See {@link AUDIT_SCHEMA_VERSION}. Absent on payloads from 3.5.0 and earlier. */
   schemaVersion?: number;
@@ -575,6 +588,8 @@ export interface AuditResult {
    * links. Absent, which is not the same as none, when it has no such list.
    */
   brokenInternalLinks?: BrokenInternalLinks;
+  /** What keeps the site from being crawled or indexed, whatever its points. Set in the JSON reports alone, and only when there is any */
+  crawlBlockers?: CrawlBlocker[];
   /** Set in the JSON reports alone, which have no other list in this order */
   fixFirst?: FixFirst;
   /** URL that was audited */

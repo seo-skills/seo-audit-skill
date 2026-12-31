@@ -99,6 +99,23 @@ JSON has it in `scoreCap: { uncappedScore, caps: [{ id, ceiling, reason }] }`, t
 report in `<score-cap>`. `--staging` waives the first two for a site kept out of search
 on purpose and lists them in `waivedCaps`: that list is what must change at launch.
 
+## Crawling and Indexing Blockers
+
+A fixed list, apart from the points, because each stands in the way of the whole site and
+can still be worth almost nothing in the score. It is `<crawl-blockers>` in the LLM report,
+"Crawling and Indexing Blockers" in Markdown, `.result.crawlBlockers` in a stored audit's
+JSON and `crawlBlockers` in `get_findings`, and absent when none of these holds:
+
+| Id | Condition |
+|----|-----------|
+| `noindex`, `robots-disallowed` | The first two caps above: the page audited, or a crawl's start page |
+| `robots-txt-error` | robots.txt answers 5xx or 429. A 404 is no blocker: without the file everything may be crawled |
+| `sitemap-not-found` | robots.txt names a sitemap that is not there, or a web page answers in its place. Having no sitemap at all is no blocker |
+| `sitemap-unreadable` | The sitemap is there and cannot be read |
+
+A start page that answers 4xx or 5xx is not in it: the audit ends with that error and has no
+report. What could not be verified is under not measured, not here.
+
 ## Two Orders of Findings
 
 - **Points**: `points` in `seomator report <audit> --format json`, the order of the
@@ -115,11 +132,11 @@ on purpose and lists them in `waivedCaps`: that list is what must change at laun
 
 | Checks | Run with |
 |--------|----------|
-| Core Web Vitals, JavaScript rendering, `js-console-errors`, `js-failed-requests`, axe, unused code | `--cwv` |
-| `mobile-parity-*` | `--cwv --mobile` |
+| Core Web Vitals, JavaScript rendering, `js-console-errors`, `js-failed-requests`, axe, unused code | `--render` |
+| `mobile-parity-*` | `--render --mobile` |
 | Click depth, orphan pages, duplicates, `core-title-unique`, sitemap orphans | `--crawl` |
 
 A check with nothing to grade, such as a JSON-LD validator on a page without JSON-LD,
-is also not measured. An audit with `--cwv` and one without are not like-for-like, nor
+is also not measured. An audit with `--render` and one without are not like-for-like, nor
 are two scored under different models:
 [upgrading-to-9.md](https://github.com/seo-skills/seo-audit-skill/blob/main/docs/upgrading-to-9.md).

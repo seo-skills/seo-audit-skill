@@ -25,7 +25,7 @@ export const descriptionModifiedRule = defineRule({
     if (!rendered$) {
       return notMeasured(
         'js-description-modified',
-        'Rendered DOM not available - run with --cwv to enable JavaScript rendering checks'
+        'Rendered DOM not available - run with --render to enable JavaScript rendering checks'
       );
     }
     const elsewhere = renderedAnotherPage('js-description-modified', context);

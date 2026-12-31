@@ -9,7 +9,7 @@ import { projectSettings } from '../src/dashboard/project-settings.js';
 import { saveAuditToDatabase } from '../src/storage/save-audit.js';
 import { makeAuditResult, tempDatabase } from '../src/storage/audits-db/test-fixtures.js';
 import { shellPath } from './lib/run-options.js';
-import { $, click, close, control, open, text, until, useApp } from './test-app.js';
+import { $, click, close, control, open, text, type, until, useApp } from './test-app.js';
 
 const SITE = 'https://shop.test/';
 const { db, cleanup } = tempDatabase();
@@ -54,12 +54,22 @@ it('names the file an audit used, marks a fix it moved and lists what it hides',
 
 it('says on Run again which of its settings the new run leaves out', async () => {
   await open(`/audits/${auditId}`);
-  await click((await until(() => control('Run again')))!);
+  await click((await until(() => control('Run again…')))!);
   await until(() => $('#lost-settings'));
   expect(text('#lost-settings')).toContain('used 2 settings this run will not apply.crawler.exclude, rules.override.core-title-present');
   expect($('#project-in-use')).toBeNull();
   await click((await until(() => control('Project settings and command')))!);
   expect(text('#project-settings')).toContain('None: every check on its defaults');
+});
+
+it('asks a development server typed without a scheme over http, and any other site over https', async () => {
+  await open('/run');
+  const field = await until(() => $<HTMLInputElement>('form input[type=text], form input[type=url], form input:not([type])'));
+  await click((await until(() => control('Project settings and command')))!);
+  await type(field, '127.0.0.1:8791');
+  await until(() => text('[aria-label="Same run from the terminal"]')?.includes('audit http://127.0.0.1:8791'));
+  await type(field, 'example.com');
+  await until(() => text('[aria-label="Same run from the terminal"]')?.includes('audit https://example.com'));
 });
 
 it('shows what the next run reads, and why it would be refused', async () => {

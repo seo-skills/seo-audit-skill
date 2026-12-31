@@ -83,8 +83,8 @@ export function AuditAgain({ capabilities, onRun }: { capabilities: Capabilities
   return (
     <section aria-labelledby="audit-again" className="max-w-[820px] mx-auto pb-10">
       <div className="flex flex-wrap items-baseline gap-x-3 mb-2">
-        <h2 id="audit-again" className="text-sm font-semibold">Audit again</h2>
-        <span className="text-sm text-[var(--color-text-secondary)]">with the settings of the last run</span>
+        <h2 id="audit-again" className="text-sm font-semibold">Run again now</h2>
+        <span className="text-sm text-[var(--color-text-secondary)]">one click starts it with the settings of the last run</span>
       </div>
       {failure && <p role="alert" className="mb-2 text-[13px] text-[var(--color-fail)]">{failure}</p>}
       <ul className="again-list">
@@ -103,7 +103,7 @@ export function AuditAgain({ capabilities, onRun }: { capabilities: Capabilities
                 onClick={() => void again(site)}
               >
                 <span className="again-site">
-                  <span className="sr-only">Audit again: </span>
+                  <span className="sr-only">Run again now: </span>
                   <span className="truncate font-medium">{latest.crawl ? domain : <UrlWords url={latest.startUrl.replace(/^https?:\/\//, '').replace(/\/$/, '')} />}</span>
                   {!latest.crawl && <OnePage />}
                 </span>

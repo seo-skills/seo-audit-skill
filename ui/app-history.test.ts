@@ -143,6 +143,18 @@ describe('audit again', () => {
     expect(window.location.search).toContain(`again=${auditId}`);
   });
 
+  it('starts at once and says "now", where the button of a report opens the form and says that', async () => {
+    await open('/run');
+    await until(() => $('.again-row'));
+    expect(text('#audit-again')).toBe('Run again now');
+    await open(`/audits/${crawled}`);
+    const button = await until(() => [...document.querySelectorAll<HTMLAnchorElement>('#main .btn-primary')].find((one) => one.textContent === 'Run again…'));
+    expect(button.title).toContain('nothing starts until you run it');
+    await click(button);
+    await until(() => window.location.pathname === '/run' && $('form'));
+    expect(window.location.search).toContain(`again=${crawled}`);
+  });
+
   it('starts with the defaults without a record, one page as one page', () => {
     expect(againOptions(detail(undefined))).toEqual({ ...DEFAULTS, crawl: true });
     expect(againOptions(detail(undefined, false))).toEqual({ ...DEFAULTS, crawl: false });

@@ -59,3 +59,17 @@ it('says the same of the two audits it compares, and keeps the numbers', async (
   expect(overall()).toBe(`  Overall  84 → 87  ${chalk.dim('▲ +3, against a crawl of 41 pages')}`);
   expect(lines.join('\n')).toContain(chalk.dim('-100'));
 });
+
+it('says of another page limit only that, where both read as many pages', async () => {
+  audited(1, 80, 40);
+  audited(2, 80, 40);
+  getAuditsDatabase().getDb().prepare("UPDATE audits SET run_json = json_set(run_json, '$.maxPages', 900) WHERE started_at LIKE '2026-12-02%'").run();
+  const compare = () => runCompare('trend.test', { json: false, trend: false, failOnRegression: false });
+  await compare();
+  expect(lines.join('\n')).toContain('These audits ran with different settings:');
+  expect(lines.join('\n')).toContain('page limit: 50 → 900');
+  getAuditsDatabase().getDb().prepare("UPDATE audits SET pages_audited = 44 WHERE started_at LIKE '2026-12-02%'").run();
+  lines = [];
+  await compare();
+  expect(lines.join('\n')).toContain('These audits covered different amounts of the site:');
+});

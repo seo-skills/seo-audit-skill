@@ -72,7 +72,11 @@ export function classifyError(error: unknown): AuditError {
   if (/ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENETUNREACH|EPIPE|UND_ERR_SOCKET/.test(causeCode)) {
     return new AuditError('unreachable', words, { cause: error });
   }
-  if (/CERT|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_TLS|ERR_SSL/.test(causeCode)) {
+  if (/ERR_SSL|EPROTO/.test(causeCode)) {
+    // No certificate was seen, so the one hint about certificates would name another reason
+    return new AuditError('tls', words, { cause: error, hint: 'If the site is served without HTTPS, audit its http:// address.' });
+  }
+  if (/CERT|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_TLS/.test(causeCode)) {
     return new AuditError('tls', words, { cause: error });
   }
   if (codeOf(error) === 'UND_ERR_CONNECT_TIMEOUT') {

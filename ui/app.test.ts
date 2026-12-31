@@ -519,7 +519,7 @@ describe('an audit without a page', () => {
     expect(all).toContain('No pages were audited');
     expect(all).toContain('stopped before the first page');
     expect(all).not.toMatch(/\/100|Poor|Excellent|grade|Fix queue|Nothing to fix|Since |checks/i);
-    expect(control('Run again')).toBeTruthy();
+    expect(control('Run again…')).toBeTruthy();
     expect(control('Export')).toBeTruthy();
     expect(control('More actions')).toBeTruthy();
   });

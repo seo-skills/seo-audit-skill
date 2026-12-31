@@ -10,10 +10,11 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { getReads } from '../lib/api-client.js';
 import { useAsync, type AsyncState } from '../lib/hooks.js';
-import { rerunHref } from '../lib/audit-state.js';
+import { RUN_AGAIN, RUN_AGAIN_HINT, rerunHref } from '../lib/audit-state.js';
 import { formatDate, getScoreColor } from '../lib/format.js';
 import { MODEL_CHANGED, pairUnlikeWhy } from '../lib/score-change.js';
 import { ownIssues } from '../../src/storage/audits-db/crawl-diff-model.js';
+import { settingsLead } from '../../src/storage/audits-db/run-profile.js';
 import { nothingAudited } from '../components/NothingAudited.js';
 import { PageError, readFailure } from '../components/PageError.js';
 import { ScoringModelNote } from '../components/ScoringModelNote.js';
@@ -156,7 +157,7 @@ function Comparison({ comparison }: { comparison: StoredComparison }) {
               <span className="compare-delta"><Delta value={scoreDelta} muted={scoreMuted} why={scoreMuted ? (why ?? pairUnlikeWhy(comparison)) : null} /></span>
             )}
           </div>
-          {changes.data && <ChangeCounts changes={changes.data} muted={why !== null} />}
+          {changes.data && <ChangeCounts changes={changes.data} more={current.pagesAudited - previous.pagesAudited} muted={why !== null} />}
         </div>
         {empty.length > 0 && (
           <p className="mt-2 text-[13px] text-[var(--color-text-secondary)] max-w-[70ch]">
@@ -191,7 +192,7 @@ function Comparison({ comparison }: { comparison: StoredComparison }) {
                 {runDifferences.some((difference) => difference.material) ? (
                   <Status status="warn" word="Not measured the same way" />
                 ) : (
-                  <span className="text-[var(--color-text-secondary)]">These audits covered different amounts of the site</span>
+                  <span className="text-[var(--color-text-secondary)]">{settingsLead(previous.pagesAudited, current.pagesAudited)}</span>
                 )}
                 <ul className="mt-1 text-[var(--color-text-secondary)]">
                   {runDifferences.map((difference) => (
@@ -299,10 +300,9 @@ function PageRows({ changes, pageLimits }: { changes: CrawlChanges; pageLimits?:
 }
 
 /** What there is to read below, in one line; a number of pages leads to them */
-export function ChangeCounts({ changes: { issues, pages, siteFindings }, muted }: { changes: CrawlChanges; muted: boolean }) {
+export function ChangeCounts({ changes: { issues, pages, siteFindings }, more, muted }: { changes: CrawlChanges; /** Pages the later audit has more than the earlier one, by the numbers above */ more: number; muted: boolean }) {
   const own = ownIssues(issues);
   const sum = (of: 'resolved' | 'appeared') => own.reduce((all, rule) => all + rule[of], 0);
-  const more = pages.after - pages.before;
   const site = (['appeared', 'resolved'] as const).map((fate) => ({ fate, n: siteFindings.filter(({ change }) => change === fate).length })).filter(({ n }) => n > 0);
   const issueLine = (of: 'resolved' | 'appeared', words: string, color: string) => {
     const [n, on] = [sum(of), pages.kinds[`issues-${of}`]];
@@ -338,7 +338,7 @@ export function ChangeCounts({ changes: { issues, pages, siteFindings }, muted }
   );
 }
 
-/** Runs the later audit again with its own settings, which are on the audit and not in the comparison */
+/** Opens the form with the later audit's own settings, which are on the audit and not in the comparison */
 function RunAgain({ auditId, startUrl }: { auditId: string; startUrl?: string }) {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
@@ -356,8 +356,8 @@ function RunAgain({ auditId, startUrl }: { auditId: string; startUrl?: string })
     void navigate(startUrl ? `/run?url=${encodeURIComponent(startUrl)}` : '/run');
   };
   return (
-    <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void go()}>
-      Run again
+    <button type="button" className="btn btn-primary" title={RUN_AGAIN_HINT} disabled={busy} onClick={() => void go()}>
+      {RUN_AGAIN}
     </button>
   );
 }

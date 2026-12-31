@@ -201,7 +201,7 @@ a code editor, so neither theme is a costume; light is canonical because the
 HTML report is emailed and printed.
 
 **Who may be orange (the whole budget):** the agent emblem; its 2px progress
-line while a run is live; the one primary action on a screen ("Run again", "Run audit"); the agent's sentence, as
+line while a run is live; the one primary action on a screen ("Run again…", "Run audit"); the agent's sentence, as
 `agent-text`. Selection, focus, links, checkboxes and the active filter are ink.
 
 **Colour only where it's wrong:**
@@ -241,7 +241,7 @@ token test. The change the reader is at has an ink bar on its left edge.
 | line-control | `#8A8A8A` | `#707070` |
 | text | `#171717` | `#EDEDED` (15.3:1) |
 | text-secondary | `#525252` | `#A1A1A1` (6.9:1) |
-| text-muted | `#5E5E5E` | `#8B8B8B` (5.3:1) |
+| text-muted | `#5E5E5E` | `#8F8F8F` (5.5:1, 4.7:1 on a hovered row) |
 | fail | `#BE1212` | `#F87171` (6.5:1) |
 | warn | `#92400E` | `#FBBF24` (10.7:1) |
 | improved | `#167A34` | `#34D399` (9.3:1) |
@@ -352,8 +352,9 @@ pages read by status, and **Found so far** the last three problems, not the last
 three events; it says that it is no ranking. The full log keeps every event. The right column is the run's scope and Stop.
 The queue is not ranked live: it appears once, complete, when the run ends.
 
-Under the form, **Audit again**: the last five sites with their score; one click runs
-with the settings of the last run.
+Under the form, **Run again now**: the last five sites with their score; one click runs
+with the settings of the last run. **Run again…** on the report and on Compare opens the
+form with that audit's settings first; the dots and the "now" say which is which.
 
 **History:** one ledger table (site · when · score · change · pages · fails ·
 warnings) with ink counts and separators. The change is from the audit of the same
@@ -361,7 +362,8 @@ kind before it; an audit of one page says "One page". A crawl cut short after on
 was asked for makes the kind, not how many pages came. A **Site** menu in its header lists every
 site with its latest score and change. Picking a site narrows the table and
 opens that site's trend: crawls and one-page audits are two lines, on a scale that
-covers the scores, and each point is a link. Beside the menu, Audits / Sites: Sites is
+covers the scores, and each point is a link. A line needs two audits of one kind and leaves
+out a crawl that read too little of the site, as the report's own line does. Beside the menu, Audits / Sites: Sites is
 the same table with a row for each site, its last score, change and trend. Audits is
 the default. Under 640px a row has two lines, with every number in it. No row of site cards above the table (owner,
 2026-11-18: "i dont like the website list on top"), and no green or red count
@@ -432,8 +434,9 @@ away.
 **The HTML report** has the report's order and its chart parts, no sidebar badges, and
 no green for a pass. It is closed by category; printing opens everything.
 
-**While a run is live** its segment in the toolbar reads "Running 23 / 60" with an
-orange dot, on every screen. A crawl shows no category scores until it is scored:
+**While a run is live** its segment in the toolbar reads "Running 23 of 60 found" with an
+orange dot, on every screen. The bar is measured against the pages found so far, which
+can move it back; the page limit counts only once more than that are found ("23 of 50 (limit)"). A crawl shows no category scores until it is scored:
 they would be the first page's.
 
 **Place and focus:** Back returns to the scroll position, the open rows and the

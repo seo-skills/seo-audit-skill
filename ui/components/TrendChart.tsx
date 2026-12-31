@@ -16,6 +16,7 @@
 import { useLayoutEffect, useState, type ReactNode } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
 import type { ScoreTrendPointDto } from '../../electron/shared/ipc-types.js';
+import { chooseBaseline } from '../../src/storage/audits-db/audit-kinds.js';
 import { describeScoringModelChange, scoringModelChanges } from '../../src/storage/audits-db/scoring-model.js';
 
 interface TrendChartProps {
@@ -26,11 +27,26 @@ interface TrendChartProps {
 const PADDING = { top: 12, right: 12, bottom: 22, left: 30 };
 
 /**
- * The fewest points that can show a direction rather than assert one.
- * The threshold lives here alone: a page that repeats it hides the section and
- * with it the message explaining why there is no trend yet.
+ * The fewest audits of one kind that make a line, as on the report of the same
+ * audits. The threshold lives here alone: a page that repeats it hides the
+ * section and with it the message explaining why there is no line yet.
  */
-export const MIN_TREND_POINTS = 3;
+export const MIN_TREND_POINTS = 2;
+
+const single = (point: ScoreTrendPointDto) => !(point.crawl ?? (point.pagesAudited ?? 2) > 1);
+
+/** The crawls a later one was not held against, because they read far less of the site. The report's line leaves out the same ones. */
+export function readTooLittle(points: readonly ScoreTrendPointDto[]): ScoreTrendPointDto[] {
+  const left: ScoreTrendPointDto[] = [];
+  let earlier = points.filter((point) => !single(point)).reverse();
+  while (earlier.length > 1) {
+    const [last, ...before] = earlier as [ScoreTrendPointDto, ...ScoreTrendPointDto[]];
+    const { baseline, passedOver } = chooseBaseline(before, (point) => point.pagesAudited ?? 0, last.pagesAudited ?? 0);
+    left.push(...passedOver);
+    earlier = before.slice(before.indexOf(baseline!));
+  }
+  return left.reverse();
+}
 
 /** The scale's two ends: tens around the scores, never less than 20 apart, so noise is not drawn as a cliff */
 export function scoreScale(scores: readonly number[]): [low: number, high: number] {
@@ -56,7 +72,9 @@ function Point({ to, label, children }: { to: string | null; label: string; chil
 
 export function TrendChart({ points: all, height = 180 }: TrendChartProps) {
   // An audit that ended before its first page has a zero, and no score
-  const points = all.filter(({ pagesAudited }) => pagesAudited !== 0);
+  const scored = all.filter(({ pagesAudited }) => pagesAudited !== 0);
+  const left = readTooLittle(scored);
+  const points = scored.filter((point) => !left.includes(point));
   const linked = useInRouterContext();
 
   // The chart draws in the pixels it is shown at. A fixed 600-wide space
@@ -76,17 +94,27 @@ export function TrendChart({ points: all, height = 180 }: TrendChartProps) {
     return () => observer.disconnect();
   }, [frame]);
 
-  // Two points draw a straight segment between them, which reads as a trend
-  // while being a single comparison — and the direction of that one line is
-  // exactly what a reader takes away. Three is the fewest that can show a shape.
-  if (points.length < MIN_TREND_POINTS) {
-    const remaining = MIN_TREND_POINTS - points.length;
+  const without = left.length > 0 && (
+    <p className="mt-2 text-[13px] text-[var(--color-text-muted)]">
+      Without {left.slice(0, 2).map(({ date, pagesAudited = 0 }) => `${day(date)} (${pagesAudited.toLocaleString('en-US')} ${pagesAudited === 1 ? 'page' : 'pages'})`).join(', ')}
+      {left.length > 2 && ` and ${left.length - 2} more`}: read too little of the site.
+    </p>
+  );
+
+  // Of one kind: one page and a crawl are two lines, and one point is none
+  const ofOnePage = points.filter(single).length;
+  if (Math.max(ofOnePage, points.length - ofOnePage) < MIN_TREND_POINTS) {
     return (
-      <p className="text-sm py-6 text-center" style={{ color: 'var(--color-text-muted)' }}>
-        {points.length === 0
-          ? all.length > 0 ? 'No audit of this site has a score yet.' : 'No audits of this site yet.'
-          : `${remaining} more ${remaining === 1 ? 'audit' : 'audits'} of this site and the trend will mean something.`}
-      </p>
+      <div className="py-6 text-center text-sm text-[var(--color-text-muted)]">
+        <p>
+          {points.length === 0
+            ? all.length > 0 ? 'No audit of this site has a score yet.' : 'No audits of this site yet.'
+            : points.length === 1
+              ? 'One score of this site so far. The next audit starts a line.'
+              : 'One crawl and one audit of one page so far. They do not compare, so another of either starts a line.'}
+        </p>
+        {without}
+      </div>
     );
   }
 
@@ -97,7 +125,6 @@ export function TrendChart({ points: all, height = 180 }: TrendChartProps) {
   const [low, high] = scoreScale(points.map(({ score }) => score));
   const y = (score: number) => PADDING.top + ((high - score) / (high - low)) * plotHeight;
 
-  const single = (point: ScoreTrendPointDto) => !(point.crawl ?? (point.pagesAudited ?? 2) > 1);
   const mixed = points.some(single) && !points.every(single);
 
   const bottom = PADDING.top + plotHeight;
@@ -270,6 +297,7 @@ export function TrendChart({ points: all, height = 180 }: TrendChartProps) {
           </g>
         ))}
       </svg>
+      {without}
       {mixed && (
         <p className="mt-2 text-[13px] text-[var(--color-text-muted)]">
           Round points are crawls of several pages; square points, on the dotted line, are audits of one page. Compare each with its own kind.

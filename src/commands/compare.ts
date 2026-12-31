@@ -7,7 +7,7 @@ import { findSite, openedInstead, likelyUrl, otherPorts, type FoundSite } from '
 import { didYouMean } from '../config/suggest.js';
 import { chooseBaseline, isCrawl, previousOfAnyKind, coverDifferently } from '../storage/audits-db/audit-kinds.js';
 import { ruleIdsOf } from '../storage/audits-db/rule-history.js';
-import { hasMaterialDifference } from '../storage/audits-db/run-profile.js';
+import { hasMaterialDifference, settingsLead } from '../storage/audits-db/run-profile.js';
 import { describeScoringModelChange, scoringModelChanges, scoringModelDiffers } from '../storage/audits-db/scoring-model.js';
 import { CHANGE_KINDS, isChangeKind, type ChangeKind } from '../storage/audits-db/crawl-diff-model.js';
 import { getSiteRuleHistory } from '../dashboard/site-views.js';
@@ -435,7 +435,7 @@ export async function runCompare(
         const material = hasMaterialDifference(profileDifferences);
         const lead = material
           ? '  These audits were not measured the same way, so this diff is not a like-for-like comparison:'
-          : '  These audits covered different amounts of the site:';
+          : `  ${settingsLead(previous.pagesAudited, current.pagesAudited)}:`;
         console.log(material ? chalk.yellow(lead) : chalk.dim(lead));
         for (const difference of profileDifferences) {
           console.log(

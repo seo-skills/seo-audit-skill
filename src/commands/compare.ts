@@ -5,7 +5,7 @@ import { getAuditsDatabase, closeAuditsDatabase } from '../storage/index.js';
 import { auditCommand } from '../storage/run-journal.js';
 import { findSite, likelyUrl, otherPorts, type FoundSite } from '../storage/site.js';
 import { didYouMean } from '../config/suggest.js';
-import { chooseBaseline, isCrawl, previousOfAnyKind } from '../storage/audits-db/audit-kinds.js';
+import { chooseBaseline, isCrawl, previousOfAnyKind, coverDifferently } from '../storage/audits-db/audit-kinds.js';
 import { ruleIdsOf } from '../storage/audits-db/rule-history.js';
 import { hasMaterialDifference } from '../storage/audits-db/run-profile.js';
 import { describeScoringModelChange, scoringModelChanges, scoringModelDiffers } from '../storage/audits-db/scoring-model.js';
@@ -168,11 +168,13 @@ function renderTrend(site: FoundSite, target: string, json: boolean): number {
       point.pagesAudited
     );
     const delta = baseline === null || scoringModelDiffers(baseline.scoringVersion, point.scoringVersion) ? null : point.score - baseline.score;
+    // How much was read moved it too: no colour, and why
+    const apart = baseline !== null && coverDifferently(baseline.pagesAudited, point.pagesAudited);
     const bar = '█'.repeat(Math.max(1, Math.round(point.score / 4)));
     const scoreColor = point.score >= 80 ? chalk.green : point.score >= 60 ? chalk.yellow : chalk.red;
     console.log(
       `  ${chalk.dim(formatDate(point.date, dates))}  ${scoreColor(String(point.score).padStart(3))}  ` +
-        `${scoreColor(bar.padEnd(25))}  ${chalk.dim(point.crawl ? `crawl, ${counted(point.pagesAudited, 'page')}` : 'one page')}${delta === null ? '' : `  ${trendGlyph(delta)} ${formatDelta(delta)}`}`
+        `${scoreColor(bar.padEnd(25))}  ${chalk.dim(point.crawl ? `crawl, ${counted(point.pagesAudited, 'page')}` : 'one page')}${delta === null ? '' : apart ? chalk.dim(`  ${delta > 0 ? '▲' : delta < 0 ? '▼' : '='} ${delta > 0 ? '+' : ''}${delta}, against a crawl of ${counted(baseline!.pagesAudited, 'page')}`) : `  ${trendGlyph(delta)} ${formatDelta(delta)}`}`
     );
   });
   console.log();

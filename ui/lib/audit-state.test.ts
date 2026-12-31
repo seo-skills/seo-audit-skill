@@ -119,6 +119,14 @@ describe('advisory and rerun', () => {
     expect(rerunOptions(new URLSearchParams('url=x'))).toEqual({});
   });
 
+  it('carries the crawl-delay, the time limit and the link checks, off as well as on, and only when they are known', () => {
+    const back = (run: object) =>
+      rerunOptions(new URL(rerunHref('https://example.com/', audit([], { run: { crawl: true, ...run } as AuditResult['run'] })), 'https://x').searchParams);
+    expect(back({ ignoreCrawlDelay: true, maxDuration: 900, refresh: true })).toMatchObject({ ignoreCrawlDelay: true, maxDuration: 900, refresh: true });
+    expect(back({ ignoreCrawlDelay: false, maxDuration: null, refresh: false })).toMatchObject({ ignoreCrawlDelay: false, maxDuration: 0, refresh: false });
+    for (const name of ['ignoreCrawlDelay', 'maxDuration', 'refresh']) expect(back({})).not.toHaveProperty(name);
+  });
+
   it('carries that the sitemap was not checked, apart from its pages not being audited', () => {
     const back = (run: object) =>
       rerunOptions(new URL(rerunHref('https://example.com/', audit([], { run: { crawl: true, ...run } as AuditResult['run'] })), 'https://x').searchParams);

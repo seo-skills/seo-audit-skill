@@ -16,7 +16,7 @@ import { compareRunProfiles, hasMaterialDifference } from '../storage/audits-db/
 import { scoringModelDiffers, scoringVersionOf } from '../storage/audits-db/scoring-model.js';
 import { getSiteChanges } from '../storage/audits-db/site-diff.js';
 import { hasRuleCounts } from '../storage/audits-db/page-store.js';
-import { baselineOf, historyAudits, isCrawl, readFarLess } from '../storage/audits-db/audit-kinds.js';
+import { baselineOf, historyAudits, coverDifferently, isCrawl, readFarLess } from '../storage/audits-db/audit-kinds.js';
 import { SITE_RULES } from '../audit/site-rules.js';
 import { ofDifferentPages, ofOnePage, sameHref } from '../storage/audits-db/one-page.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
@@ -67,10 +67,9 @@ function endOf(audit: HydratedAudit): { notFetched: number; atLimit: number | nu
 
 
 /** Two whole crawls of which one read less than half of what the other did */
-function coverDifferently(a: HydratedAudit, b: HydratedAudit): boolean {
+function crawlsCoverDifferently(a: HydratedAudit, b: HydratedAudit): boolean {
   if (!isCrawl(a) || !isCrawl(b) || a.status !== 'completed' || b.status !== 'completed') return false;
-  const [less, more] = [a.pagesAudited, b.pagesAudited].sort((x, y) => x - y) as [number, number];
-  return less > 0 && readFarLess(less, more);
+  return coverDifferently(a.pagesAudited, b.pagesAudited);
 }
 
 /** The completed audit of its kind before one that it can be compared with: measured the same way when there is one */
@@ -137,8 +136,8 @@ function noticesOf(db: AuditsDatabase, { current, previous, passedOver }: Compar
     );
   }
   // Not material: what both crawls read still compares, and the pair and its exit code stay as they were
-  if (current.domain === previous.domain && coverDifferently(current, previous)) {
-    const instead = earlierMatch(db, newest, (other) => !coverDifferently(newest, other));
+  if (current.domain === previous.domain && crawlsCoverDifferently(current, previous)) {
+    const instead = earlierMatch(db, newest, (other) => !crawlsCoverDifferently(newest, other));
     add(
       'different-coverage',
       false,

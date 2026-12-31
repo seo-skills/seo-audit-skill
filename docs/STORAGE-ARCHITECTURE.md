@@ -480,11 +480,14 @@ These parts of an `AuditResult` (`src/types.ts`) have no column:
 | `staging` | boolean, optional | The audit ran with `--staging`. Written only when true. | staging mode | Yes |
 | `ruleOptions` | object, optional | `[rule_options]` values that differ from the rules' defaults, by rule id. Absent when every rule ran on its defaults. | rule options | Yes |
 | `timeout` | number | Request timeout in milliseconds. | Not compared | |
+| `refresh` | boolean, optional | Every external link was checked again instead of read from the link cache (`--refresh`). Absent, like the next two, in an audit stored before it was recorded: not known. | Not compared | |
+| `ignoreCrawlDelay` | boolean, optional | The crawl did not wait out the site's `Crawl-delay`. Crawls only. | Not compared | |
+| `maxDuration` | number or null, optional | Seconds after which the crawl stopped asking for pages; null is no limit. Crawls only. | Not compared | |
 
 Example, from `seomator audit https://example.com --staging`:
 
 ```json
-{"crawl":false,"maxPages":10,"concurrency":3,"measureCwv":false,"mobile":false,"simulateInteraction":false,"categories":[],"scoringVersion":10,"enableRules":["*"],"disableRules":[],"staging":true,"timeout":30000}
+{"crawl":false,"maxPages":10,"concurrency":3,"measureCwv":false,"mobile":false,"simulateInteraction":false,"categories":[],"scoringVersion":10,"enableRules":["*"],"disableRules":[],"staging":true,"timeout":30000,"refresh":false}
 ```
 
 ### How the profile is assembled

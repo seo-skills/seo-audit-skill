@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { urlServiceFor } from '../../net/url-service.js';
+import { turnedAwayWords, turnsAuditAway } from '../turned-away.js';
 
 export interface ProbeResult {
   status: number;
@@ -57,6 +58,30 @@ export async function probeOnce(
  */
 export function leavesOpen(result: ProbeResult | null): boolean {
   return result === null || result.status === 403 || result.status === 429 || result.status >= 500;
+}
+
+/** Whether the server put the request off (429) or broke down (5xx) */
+export const brokeDown = (status: number): boolean => status === 429 || status >= 500;
+
+/**
+ * Why an answer does not say whether a file the site is not known to have is
+ * there, or null when it does: a 404 is an answer, and so is a 403 on a site
+ * whose start page opens.
+ */
+export async function whyUnknown(context: AuditContext, result: ProbeResult | null): Promise<string | null> {
+  if (result === null) return 'no answer';
+  if (brokeDown(result.status)) return `HTTP ${result.status}`;
+  return (await turnsAuditAway(context, result.status)) ? turnedAwayWords(result.status) : null;
+}
+
+/** The addresses that left it open, each with why: "/AGENTS.md (HTTP 502)" */
+export async function leftOpen(context: AuditContext, checks: ReadonlyArray<{ path: string; result: ProbeResult | null }>): Promise<Array<{ path: string; why: string }>> {
+  const open: Array<{ path: string; why: string }> = [];
+  for (const { path, result } of checks) {
+    const why = await whyUnknown(context, result);
+    if (why !== null) open.push({ path, why });
+  }
+  return open;
 }
 
 /** True when a 200 body is an HTML document rather than the file we asked for. */

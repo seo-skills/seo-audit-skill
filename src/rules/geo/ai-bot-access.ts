@@ -1,5 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { rethrowIfAborted } from '../../shared/errors.js';
+import { noAnswer } from '../no-answer.js';
+import { brokeDown } from './probe.js';
 import { readRobotsTxt, robotsTxtUrlOf } from '../../crawler/robots.js';
 import { counted } from '../count.js';
 import { blockedBots as blockedOf } from './blocked-bots.js';
@@ -74,6 +77,8 @@ const CITATION_BOTS: readonly string[] = AI_BOTS_BY_PURPOSE.citation;
  * - No answer engine blocked: pass (even if training crawlers are blocked)
  * - Some answer engines blocked: warn
  * - Every answer engine blocked: fail
+ * - robots.txt not read (no answer, 429, 5xx): not measured, since a crawler that
+ *   cannot read it may stay away from the whole site (RFC 9309, 2.3.1.4)
  */
 export const aiBotAccessRule = defineRule({
   id: 'geo-ai-bot-access',
@@ -91,15 +96,18 @@ export const aiBotAccessRule = defineRule({
       const result = await readRobotsTxt(context);
       if (result.statusCode === 200) {
         robotsContent = result.html;
+      } else if (result.statusCode === 0 || brokeDown(result.statusCode)) {
+        return noAnswer('geo-ai-bot-access', robotsTxtUrl, result.statusCode === 0 ? 'no HTTP status' : `HTTP ${result.statusCode}`);
       }
-    } catch {
-      // Could not fetch robots.txt - not an error for this rule
+    } catch (error) {
+      rethrowIfAborted(error, context.signal);
+      return noAnswer('geo-ai-bot-access', robotsTxtUrl, error);
     }
 
     if (robotsContent === null) {
       return pass(
         'geo-ai-bot-access',
-        'No robots.txt found or not accessible - AI bots are not blocked',
+        'The site has no robots.txt, so AI bots are not blocked',
         {
           robotsTxtUrl,
           robotsTxtAccessible: false,

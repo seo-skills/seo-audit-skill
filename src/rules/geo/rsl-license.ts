@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
-import { looksLikeHtml, probeOnce } from './probe.js';
+import { brokeDown, looksLikeHtml, probeOnce } from './probe.js';
 import { robotsTxtUrlOf } from '../../crawler/robots.js';
 
 function licenseUrls(robots: string, pageUrl: string): string[] {
@@ -26,7 +26,7 @@ function looksLikeLicense(body: string): boolean {
  * Rule: robots.txt License target
  *
  * Absence of a License line, or of robots.txt, is fine. A line whose target does not resolve,
- * or resolves to HTML, is a broken declaration.
+ * or resolves to HTML, is a broken declaration; one whose server broke down is not judged.
  */
 export const rslLicenseRule = defineRule({
   id: 'geo-rsl-license',
@@ -52,13 +52,18 @@ export const rslLicenseRule = defineRule({
     }
 
     const broken: string[] = [];
+    const open: string[] = [];
     for (const url of urls) {
       const result = await probeOnce(context, url, {});
-      if (!result || result.status !== 200 || looksLikeHtml(result) || !looksLikeLicense(result.body)) {
+      if (result && brokeDown(result.status)) open.push(`${url} (HTTP ${result.status})`);
+      else if (!result || result.status !== 200 || looksLikeHtml(result) || !looksLikeLicense(result.body)) {
         broken.push(url);
       }
     }
 
+    if (broken.length === 0 && open.length > 0) {
+      return notMeasured('geo-rsl-license', `Whether the License target resolves is not known: ${open.join(', ')}`, { urls }, 'could-not-verify');
+    }
     if (broken.length === 0) {
       return pass('geo-rsl-license', 'License target resolves', { urls });
     }

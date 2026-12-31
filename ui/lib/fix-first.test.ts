@@ -35,12 +35,12 @@ function audit(): AuditResult {
     overallScore: 60,
     categoryResults: [
       buildCategoryResult('core', [
-        // One page of ten fails: a failure worth little
-        ...on(1, (i) => (i === 0 ? fail('core-favicon', 'No favicon') : pass('core-favicon', 'Fine'))),
+        // Few pages fail: worth little, and put first in line by the config
+        ...on(1, (i) => (i < 3 ? fail('core-favicon-present', 'No favicon') : pass('core-favicon-present', 'Fine'))),
         // Every page warns: worth the most
         ...on(25, () => warn('core-title-present', 'Title is short')),
         ...on(10, (i) => (i < 2 ? fail('core-h1-present', 'No H1') : i < 5 ? warn('core-h1-present', 'Two H1') : pass('core-h1-present', 'Fine'))),
-        ...on(5, (i) => (i < 2 ? fail('core-description-present', 'No description') : pass('core-description-present', 'Fine'))),
+        ...on(5, (i) => (i < 1 ? warn('core-description-present', 'No description') : pass('core-description-present', 'Fine'))),
         ...on(5, () => warn('core-title-unique', 'Same title')),
         ...on(5, () => ({ ...fail('core-nosnippet', 'Blocks snippets'), advisory: true })),
       ]),
@@ -50,7 +50,7 @@ function audit(): AuditResult {
     crawledPages: PAGES.length,
     coverage: { pages: PAGES, detail: 'per-page' },
   };
-  return applyRuleOverrides(result, { 'core-title-unique': { priority: 'ignore' }, 'core-favicon': { priority: 'high' } });
+  return applyRuleOverrides(result, { 'core-title-unique': { priority: 'ignore' }, 'core-favicon-present': { priority: 'high' } });
 }
 
 const live = audit();
@@ -58,7 +58,7 @@ let detail: AuditDetail;
 let stored: AuditResult;
 
 beforeAll(() => {
-  const marks: Record<string, RuleOverrideMark> = { 'core-title-unique': { priority: 'ignore' }, 'core-favicon': { priority: 'high' } };
+  const marks: Record<string, RuleOverrideMark> = { 'core-title-unique': { priority: 'ignore' }, 'core-favicon-present': { priority: 'high' } };
   const { auditId } = saveAuditToDatabase({ ...audit(), extras: { overrides: marks } });
   detail = getAuditDetail(getAuditsDatabase(), auditId)!;
   stored = detail.result as AuditResult;
@@ -72,7 +72,11 @@ describe('what to fix first', () => {
     const queue = rankedFixes(stored, detail.ruleMetadata);
     const expected = queue.map((fix) => [fix.ruleId, fix.status, fix.affectedPages, fix.measuredPages]);
     expect(expected[0]).toEqual(['core-title-present', 'warn', 10, 10]);
-    expect(expected.map(([ruleId]) => ruleId).sort()).toEqual(['core-description-present', 'core-favicon', 'core-h1-present', 'core-title-present']);
+    expect(expected.map(([ruleId]) => ruleId).sort()).toEqual(['core-description-present', 'core-favicon-present', 'core-h1-present', 'core-title-present']);
+    // Moved up by its override, over a check worth more; its points stay as they are
+    const place = (ruleId: string) => queue.findIndex((fix) => fix.ruleId === ruleId);
+    expect(place('core-favicon-present')).toBeLessThan(place('core-description-present'));
+    expect(queue[place('core-favicon-present')]!.points).toBeLessThan(queue[place('core-description-present')]!.points);
     for (const result of [live, stored]) {
       const first = fixFirst(result);
       expect(first.fixes.map((fix) => [fix.ruleId, fix.status, fix.pages, fix.measuredPages])).toEqual(expected);
@@ -153,7 +157,7 @@ describe('get_findings', () => {
   it('gives every finding its points, and none to a check that was not measured', () => {
     const points = new Map(rankedFixes(stored, detail.ruleMetadata).map((fix) => [fix.ruleId, roundPoints(fix.points)]));
     const { findings } = ask({});
-    expect(findings.map((f) => f.status)).toEqual(['fail', 'fail', 'fail', 'fail', 'warn', 'not-measured']);
+    expect(findings.map((f) => f.status)).toEqual(['fail', 'fail', 'fail', 'warn', 'warn', 'not-measured']);
     for (const f of findings) expect(f.points, f.ruleId).toBe(f.status === 'not-measured' ? null : (points.get(f.ruleId) ?? 0));
   });
 

@@ -32,7 +32,7 @@ function AuditAgain({ audit }: { audit: PageDetailDto['audit'] }) {
     void navigate(detail ? rerunHref(audit.startUrl, { ...detail.result, ...(run && { run }) }, false, audit.auditId) : plain);
   };
   return (
-    <Link className={LINK} to={plain} onClick={(event) => void go(event)}>
+    <Link className={`${LINK} panel-again`} to={plain} onClick={(event) => void go(event)}>
       Audit the site again
     </Link>
   );

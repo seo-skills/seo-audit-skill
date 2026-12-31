@@ -14,3 +14,7 @@
 @container (min-width: 560px) {
   .panel-charts > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
+
+/* Links and folds inside a sentence, with room to press them */
+.schema-said a, .panel-again { display: inline-block; min-height: 24px; line-height: 24px; }
+.schema-tree summary { min-height: 24px; line-height: 24px; }

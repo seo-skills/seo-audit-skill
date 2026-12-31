@@ -4,6 +4,8 @@ import { RULE_PLACEHOLDER, hasScore } from '../types.js';
 import { SITE_WIDE_LABEL, siteWideKind } from './site-wide.js';
 import { advisoryPart, advisoryReadings } from '../scoring/rule-tally.js';
 import { collectFindings, copiesNote, splitNote, wordingNote, type Finding, type Wording } from './findings.js';
+import { formatPoints } from './fix-brief.js';
+import { fixFirst } from './fix-first.js';
 import { getFixSuggestion } from './fix-suggestions.js';
 import { brokenInternalSection } from './internal-links-section.js';
 import { LISTED_ENTRIES, commandForList, countOfList, cutText, isAddress, wholeAddress } from './listed-addresses.js';
@@ -302,6 +304,19 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
     lines.push('');
     for (const cap of result.waivedCaps) {
       lines.push(`- ${cap.reason} (cap ${cap.ceiling})`);
+    }
+    lines.push('');
+  }
+
+  // The lists below come failures first; this one is by what each fix gives back
+  const first = fixFirst(result);
+  if (first.fixes.length > 0) {
+    lines.push('## Fix First', '');
+    lines.push(`The ${first.fixes.length === first.total ? '' : `first ${first.fixes.length} of `}${first.total} ${first.total === 1 ? 'check' : 'checks'} to fix, by the score points each gives back. The score is missing ${first.missingPoints.toFixed(1)}.`, '');
+    if (first.note) lines.push(`> ${first.note}`, '');
+    lines.push('| Points | Rule | Pages | Fix |', '|--------|------|-------|-----|');
+    for (const { ruleId, points, pages, measuredPages, fix } of first.fixes) {
+      lines.push(`| ${escapeMarkdown(formatPoints(points))} | ${codeSpan(ruleId)} | ${pages} of ${measuredPages} | ${escapeMarkdown(fix)} |`);
     }
     lines.push('');
   }

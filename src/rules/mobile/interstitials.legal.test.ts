@@ -50,12 +50,13 @@ describe('mobile-interstitials, a window that offers something', () => {
     const plain = `<h2>Coffee</h2>${buttons('I agree')}`;
     expect(await verdict(`<div class="fixed inset-0 has-disclaimer">${plain}</div>`)).toBe('fail');
     expect(await verdict(`<div class="fixed inset-0 promo disclaimer">${plain}</div>`)).toBe('fail');
+    expect(await verdict(box(`<h2>Winter sale</h2>${buttons('I agree')}`, 'id="disclaimer"'))).toBe('fail');
     expect(await verdict(box(`<h2>Coffee</h2>${buttons('Subscribe')}`, 'id="disclaimer"'))).toBe('fail');
   });
 });
 
 describe('mobile-interstitials, a disclaimer', () => {
-  const TERMS = "<p>Not an offer to sell, or a solicitation to buy or subscribe to, any securities. Not for residents of some countries.</p>";
+  const TERMS = "<p>Not an offer to sell, or a solicitation to buy or subscribe to, any securities. They may not be eligible for sale in some countries, and nobody should purchase, hold or otherwise deal in them on this advice. Not for residents of some countries.</p>";
   it('FIXED is accepted by the name of the window', async () => {
     expect(await verdict(box(`<h2>Disclaimer Euro Bonds</h2>${TERMS}${buttons('I agree', "I don't agree")}`, 'id="disclaimer-7"'))).toBe('pass');
     expect(await verdict(box(`<h2>Disclaimer Euro-Anleihen</h2><p>Text</p>${buttons('Ich stimme zu.', 'Ich stimme nicht zu.')}`, 'id="investor-disclaimer"'))).toBe('pass');

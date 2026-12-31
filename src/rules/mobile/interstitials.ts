@@ -32,9 +32,9 @@ const DISCLAIMER = /(?<![a-z])(?<!\b(?:has|with|no|without|show|hide)[-_]+)discl
 
 /** Words of an offer, a sign-up or an app, anywhere in a window: a price or a share off, a gift, a newsletter */
 const OFFERS =
-  /%|[$€£₺¥]\s?\d|\d\s?(?:[$€£₺]|(?:tl|try|usd|eur|gbp)\b)|\b(?:free|gifts?|win|coupons?|vouchers?|discounts?|sale|deals?|promo\w*|newsletters?|notifications?|sign(?:ing)?[ -]?up|log ?in|(?:create|your) (?:an |your )?account|apps?|giveaway|gratis|kostenlos|gutschein|rabatt|gewinnspiel)\b|[iİ]ndirim|f[ıi]rsat|kampanya|hediye|kupon|b[üu]lten|bedava|[üu]cretsiz|çekili[şs]|[üu]ye ol|kay[ıi]t ol|haberdar/iu;
+  /%|[$€£₺¥]\s?\d|\d\s?(?:[$€£₺]|(?:tl|try|usd|eur|gbp)\b)|\b(?:free|gifts?|win|coupons?|vouchers?|discounts?|promo\w*|newsletters?|notifications?|sign(?:ing)?[ -]?up|log ?in|(?:create|your) (?:an |your )?account|apps?|giveaway|gratis|kostenlos|gutschein|rabatt|gewinnspiel)\b|[iİ]ndirim|f[ıi]rsat|kampanya|hediye|kupon|b[üu]lten|bedava|[üu]cretsiz|çekili[şs]|[üu]ye ol|kay[ıi]t ol|haberdar/iu;
 /** The same in a title or on a button, where the words of a legal text do not stand */
-const SELLS = /\b(?:shop|buy|order|subscribe|register|join|download|get|save|offers?|styles?)\b|sat[ıi]n al|sipari[şs]|abone/iu;
+const SELLS = /\b(?:shop|buy|order|subscribe|register|join|download|get|save|sale|deals?|offers?|styles?)\b|sat[ıi]n al|sipari[şs]|abone/iu;
 
 /**
  * Whether a window is a disclaimer to agree to before the page is read, which

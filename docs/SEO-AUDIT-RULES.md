@@ -1142,7 +1142,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 | `content-title-pattern` | Title Template | 3 | warn | The title keeps the suffix most of the site uses (requires --crawl) |
 
 #### content-word-count
-- **Pass:** >= 300 words. **Warn:** 100-299 (thin). **Fail:** < 100 (extremely thin). A visitor's own page (basket, sign-in, lost password, favourites) with less than 300 is not measured, and neither is the empty shell of an application that was not rendered. A menu of all pages inside `<main>`, before the title, and the content of a `<template>` are not counted. Text a framework streams in after the frame of the page is counted where its script puts it. Words of scripts without spaces, such as Chinese, are found by the segmenter of the runtime.
+- **Pass:** >= 300 words. **Warn:** 100-299 (thin). **Fail:** < 100 (extremely thin). A visitor's own page (basket, sign-in, lost password, favourites) with less than 300 is not measured, and neither is the empty shell of an application that was not rendered: an empty root with a script to fill it, a skip link beside it or not. A menu of all pages inside `<main>`, before the title, and the content of a `<template>` are not counted. Text a framework streams in after the frame of the page is counted where its script puts it. Words of scripts without spaces, such as Chinese, are found by the segmenter of the runtime.
 - **Fix:** Expand content to 300+ words; 500+ for standard pages, 1000+ for articles.
 
 #### content-reading-level
@@ -1560,7 +1560,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 | `eeat-nap-consistency` | NAP Consistency | 4 | warn | One organization name keeps a single phone number and address across the crawl's JSON-LD (requires --crawl) |
 
 #### eeat-about-page
-- **What it checks:** A link of the site's own to an about page, by its text or its address: a company's ("About us", "Hakkımızda") or one person's ("About me", "Hakkımda", "Über mich"), in nine languages, or by the site's own name ("About Example"). The name is read as a screen reader reads it, so an `aria-label` or a picture's alt text counts, and so does the heading of a menu ("Corporate") that opens such links. The link may lead to another host of the same domain, as a documentation's does. Where a script builds the page, the HTML holds no link and no browser rendered it, this rule, `eeat-contact-page`, `eeat-privacy-policy` and `eeat-terms-of-service` are not measured. Neither are they on a page that a bot protection service sent in place of the site's own.
+- **What it checks:** A link of the site's own to an about page, by its text or its address: a company's ("About us", "Hakkımızda") or one person's ("About me", "Hakkımda", "Über mich"), in nine languages, or by the site's own name ("About Example"). The name is read as a screen reader reads it, so an `aria-label` or a picture's alt text counts, and so does the heading of a menu ("Corporate") that opens such links. The link may lead to another host of the same domain, as a documentation's does. Where a script builds the page, the HTML holds no link of the site and no browser rendered it, this rule, `eeat-contact-page`, `eeat-privacy-policy` and `eeat-terms-of-service` are not measured. Neither are they on a page that a bot protection service sent in place of the site's own.
 - **Fix:** Link your "About" page from the navigation or footer. If the site has none, add one that explains who you are and your expertise.
 
 #### eeat-affiliate-disclosure
@@ -1997,6 +1997,8 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 | `geo-pay-per-crawl` | Pay-Per-Crawl Response | 3 | warn | An HTTP 402 response includes payment terms |
 
 #### geo-semantic-html
+- **Not measured:** A noindex page that would warn or fail, since AI answers built on search do not show it (a staging site is judged), and a shell that a script fills, without a render. The same holds for `geo-content-structure`.
+- **`<article>`:** Proposed only on a page that reads as an article.
 - **Fix:** Use semantic elements (`<article>`, `<section>`, `<aside>`, `<nav>`, `<main>`) instead of generic `<div>` wrappers.
 
 #### geo-content-structure

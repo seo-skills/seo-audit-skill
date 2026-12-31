@@ -9,6 +9,7 @@ import type { CheerioAPI } from 'cheerio';
 import type { AuditContext } from '../types.js';
 import { bodyText } from '../rules/content/utils/visible-text.js';
 import { refreshTarget } from '../rules/js/utils/refresh-page.js';
+import { hasOwnLink } from './site-links.js';
 
 /** Common root element selectors used by client-side rendering frameworks */
 const CSR_ROOT_SELECTORS = ['#root', '#app', '#__next', '#__nuxt', '#__svelte'];
@@ -102,8 +103,8 @@ export const NOT_KNOWN_OF_SHELL: ReadonlySet<string> = new Set([
 
 /**
  * Whether nothing of the page's body is there to judge: an unrendered shell
- * without a link or a heading.
+ * without a heading or a link of the site's own.
  */
 export function isBareShell(context: AuditContext): boolean {
-  return context.$('a[href], h1, h2, h3, h4, h5, h6, main, [role="main"]').length === 0 && isUnrenderedScriptShell(context);
+  return context.$('h1, h2, h3, h4, h5, h6, main, [role="main"]').length === 0 && isUnrenderedScriptShell(context) && !hasOwnLink(context);
 }

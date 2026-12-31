@@ -5,7 +5,7 @@ import { finalUrlOf } from '../../crawler/url-filter.js';
 import { staysOutOfSearch } from '../../pages/indexability.js';
 import { isContactOrDemoUrl, isVisitorUrl } from '../visitor-url.js';
 import { withStreamedParts } from '../../pages/streamed.js';
-import { forwardsTo, textIsInScript } from './utils/unread-page.js';
+import { forwardsTo, isUnread } from './utils/unread-page.js';
 
 /**
  * Thresholds for word count
@@ -49,7 +49,7 @@ export const wordCountRule = defineRule({
     const rendered = served < THIN_CONTENT_THRESHOLD && context.rendered$ ? countWords(extractMainContent(context.rendered$)) : 0;
     const wordCount = Math.max(served, rendered);
 
-    if (wordCount < THIN_CONTENT_THRESHOLD && !context.rendered$ && textIsInScript($)) {
+    if (wordCount < THIN_CONTENT_THRESHOLD && isUnread(context, $)) {
       return notMeasured(
         'content-word-count',
         `Not judged: a script writes this page's text, and the HTML holds ${served} words; audit it with rendering to count them`,

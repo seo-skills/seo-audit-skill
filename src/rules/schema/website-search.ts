@@ -1,8 +1,28 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { findItemsByType, hasField } from './utils.js';
-import { finalUrlOf } from '../../crawler/url-filter.js';
-import { isNoindex } from '../../pages/indexability.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { isNoindex, readCanonical } from '../../pages/indexability.js';
+
+const isBareRoot = (url: string): boolean => {
+  const { pathname, search } = new URL(url);
+  return pathname === '/' && search === '';
+};
+
+/**
+ * Whether the page is the homepage. Under its path with a query stands any page
+ * of a site that names its pages by parameters (`/?page=news&id=3`), so such an
+ * address is the homepage only where the page says so: its canonical is the
+ * bare address (`/?utm_source=x`), or the bare address redirected here (`/?lang=en`).
+ */
+function isHomepageOf(context: AuditContext): boolean {
+  const address = finalUrlOf(context);
+  if (new URL(address).pathname !== '/') return false;
+  if (isBareRoot(address)) return true;
+  if (isNoindex(context)) return false;
+  const canonical = readCanonical({ $: context.$, headers: context.headers, url: context.url, finalUrl: address, baseUrl: baseUrlOf(context) });
+  return isBareRoot(context.url) || (canonical !== undefined && canonical !== null && isBareRoot(canonical));
+}
 
 /**
  * Rule: WebSite Schema
@@ -19,10 +39,7 @@ export const structuredDataWebsiteSearchRule = defineRule({
   category: 'schema',
   weight: 8,
   run: (context: AuditContext) => {
-    // Check if this is the homepage: the URL that served the page
-    const address = new URL(finalUrlOf(context));
-    // `/?selection=…` that is noindex is a list of its own under the homepage's path
-    const isHomepage = address.pathname === '/' && !(address.search !== '' && isNoindex(context));
+    const isHomepage = isHomepageOf(context);
 
     const websites = findItemsByType(context, 'WebSite');
 

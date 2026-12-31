@@ -54,7 +54,7 @@ says beside the score which checks did not run; one that is
 going on is listed as "Running", with a page count that keeps up. With no audits it says "No audits yet",
 with a button to run the first one and the command that does the same. A crawl
 stopped before its first page has a dash for a score; its report says that no
-pages were audited, and offers **Resume** and **Run again**. From a shell, the page answers without a
+pages were audited, and offers **Resume** and **Run again…**. From a shell, the page answers without a
 token:
 
 ```bash
@@ -65,14 +65,15 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:7360/
 ## Run an audit from the dashboard
 
 1. Click **New audit** in the toolbar, or open `http://127.0.0.1:7360/run`.
-2. Type the URL. The form adds `https://` when you leave out the scheme.
+2. Type the URL. The form adds `https://` when you leave out the scheme, and `http://` for this
+   machine and a private address (`localhost:3000`, `192.168.1.20`).
 3. Choose what to audit. **Whole site** is the default: up to 10,000 pages of the
    site, from links and the sitemap, starting at the address you typed. The text
    beside it follows the settings. **This page only** audits that one URL. The
    10,000 is this form's own default; the HTTP API, the command line and MCP keep
    theirs.
 4. Pick the options. The form remembers what you change for the next audit, but not
-   what **Run again** or another link filled in, and not the hosts, which are of one site.
+   what **Run again…** or another link filled in, and not the hosts, which are of one site.
    - They are all under **More settings**. It starts closed and names what you changed, but for the browser
      render and its tests, which are named at their own option. What would
      do nothing is not shown.
@@ -100,17 +101,18 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:7360/
    it is scored. **Read so far** counts the pages by what they answered, **Found so
    far** has the last three problems, and **Full log** the last 50 checks, whatever they
    found. You can leave the screen: the bar at the top counts the run on
-   every other one (**Running 23 / 60**) and leads back to it. **Stop** ends the run. The pages scored until then are kept as an
+   every other one (**Running 23 of 60 found**, or **23 of 50 (limit)** once more pages are found than the
+   page limit takes) and leads back to it. **Stop** ends the run. The pages scored until then are kept as an
    interrupted audit, and **Open what was audited** opens it. **Resume** there, or on
    the audit's page, goes on with the crawl without fetching its pages again.
-6. When the run finishes, the dashboard opens the stored audit. **Run again** on
-   that page opens the form with the options that audit was run with: a one-page
+6. When the run finishes, the dashboard opens the stored audit. **Run again…** on
+   that page starts nothing yet: it opens the form with the options that audit was run with: a one-page
    audit stays one page. When the page limit stopped the crawl, the page says how many
    more were found, and **Crawl up to 10,000 pages** opens the form with that limit.
 
 ### Audit a site again
 
-Under the form, **Audit again** lists the last five sites. A click starts the run at
+Under the form, **Run again now** lists the last five sites. A click starts the run at
 once, with the settings of that site's last run. What the last run did not record starts at
 the form's default, and its row says so: an older audit has no record of the
 crawl-delay, the time limit and checking links again. When the last run ignored the site's
@@ -134,7 +136,7 @@ run, so an edit needs no restart.
 - The audit page names the file under the site's name, and what it set under
   **Where the numbers come from**. The audit keeps the names of the settings
   and a fingerprint of each value, not the values.
-- **Run again** says when the audit used a setting this run will not apply.
+- **Run again…** says when the audit used a setting this run will not apply.
 - A fix that `[rules.override]` moved says **Moved up by config** or **Moved
   down by config**. What it hides is listed under the queue, in **Ignored by
   config**, and still counts in the score.
@@ -452,7 +454,7 @@ existed says so.
    - **robots.txt** shows the changed lines, and **Sitemaps** the URLs added and removed.
 
 5. **Export CSV** over either list saves all of its rows, with the filters the
-   page list has. **Run again** opens the form with the later audit's settings.
+   page list has. **Run again…** opens the form with the later audit's settings.
 
 **What counts as fixed.** Only **Resolved**, in green: the page was crawled again
 and the check now passes. An issue on a page that is gone, was not crawled or
@@ -482,7 +484,8 @@ menu, or click the site's name in the menu of one of its audits, then **All audi
 this site**. The chart above
 the list draws its last 20 scores, on a scale that covers them. Crawls and audits
 of one page are two lines, because their scores are not of the same thing; a
-point opens its audit. Where the scoring model
+point opens its audit. A line needs two audits of one kind. A crawl that read too little
+of the site is left out of it, and the note under the chart names it. Where the scoring model
 changed, the line breaks under a dashed rule labelled with both models, and a
 sentence under the chart lists the changes. `seomator compare <domain> --trend`
 prints the same history in the terminal, with a line at each change of model.

@@ -91,6 +91,8 @@ describe('a request that got no answer', () => {
   it('refused, and a server that speaks no HTTPS', async () => {
     const url = await serve((socket) => socket.end('hello\r\n'));
     expect(requestFailureWords(await failure(url.replace('http:', 'https:')))).toBe('The server does not speak HTTPS on that port (ERR_SSL_WRONG_VERSION_NUMBER)');
+    // One reason: no certificate was seen, so the advice speaks of none
+    expect(classifyError(await failure(url.replace('http:', 'https:')))).toMatchObject({ code: 'tls', hint: 'If the site is served without HTTPS, audit its http:// address.' });
     const closed = servers.at(-1)!;
     const { port } = closed.address() as AddressInfo;
     await new Promise((done) => closed.close(done));

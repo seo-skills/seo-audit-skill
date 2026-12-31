@@ -170,12 +170,14 @@ function Moved({ comparison }: { comparison: StoredComparison }) {
 function Since({ comparison, changes, auditId, crawl }: { comparison: StoredComparison; changes: CrawlChanges | null; auditId: string; crawl: boolean }) {
   const { previous, current, scoreDelta, scoringModelChanged, scoringVersions } = comparison;
   const kinds = changes?.pages.kinds;
+  // The list has files that are not pages too, and then its number is not one of pages
+  const files = (changes?.pages.after ?? 0) > current.pagesAudited;
   const checks = { better: comparison.rules.improved.filter((rule) => rule.fixed !== false).length, worse: comparison.rules.regressed.length };
   const lines = crawl
     ? kinds && [
         { to: '?kind=issues-resolved', n: kinds['issues-resolved'], one: 'page with an issue resolved', many: 'pages with an issue resolved', mark: '▼', color: 'var(--color-pass)' },
         { to: '?kind=issues-appeared', n: kinds['issues-appeared'], one: 'with a new issue', many: 'with a new issue', mark: '▲', color: 'var(--color-fail)' },
-        ...(kinds.new > 0 ? [{ to: '?kind=new', n: kinds.new, one: 'new page', many: 'new pages', mark: '', color: 'inherit' }] : []),
+        ...(kinds.new > 0 ? [{ to: '?kind=new', n: kinds.new, one: files ? 'new URL' : 'new page', many: files ? 'new URLs' : 'new pages', mark: '', color: 'inherit' }] : []),
       ]
     : // On one page the checks say it: a list of one page would be 1 for any number of them
       [

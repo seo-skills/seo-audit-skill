@@ -45,7 +45,7 @@ import { IssueTrends, useIssueHistory } from '../components/site-views/IssueTren
 import { Menu } from '../components/Menu.js';
 import { Status } from '../components/Status.js';
 import { CATEGORY_NAMES, missingPoints, rankedFixes } from '../lib/fixes.js';
-import { completionLabel, crawlMore, reasonInfo, renderHint, rerunHref, runSummary } from '../lib/audit-state.js';
+import { completionLabel, crawlMore, reasonInfo, renderHint, RUN_AGAIN, RUN_AGAIN_HINT, rerunHref, runSummary } from '../lib/audit-state.js';
 import { issueHref } from '../lib/site-view-links.js';
 
 const EXPORT_FORMATS = [
@@ -401,8 +401,8 @@ function Report() {
           <>
             {exports}
             {more}
-            <Link to={rerunHref(audit.startUrl, measured, false, audit.auditId)} className="btn btn-primary">
-              Run again
+            <Link to={rerunHref(audit.startUrl, measured, false, audit.auditId)} className="btn btn-primary" title={RUN_AGAIN_HINT}>
+              {RUN_AGAIN}
             </Link>
           </>
         }

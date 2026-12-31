@@ -17,6 +17,9 @@ import { coversSeveralHosts, pageLabel } from '../../pages/page-label.js';
  */
 export type DisplayStatus = 'fail' | 'warn' | 'pass' | 'notmeasured';
 
+/** A count as the app writes it, whatever the machine's own language: 6,762 */
+export const number = (value: number): string => value.toLocaleString('en-US');
+
 /** One glyph per display status, so icon and status can never drift apart. */
 export const STATUS_ICONS: Record<DisplayStatus, string> = {
   pass: '✓',

@@ -8,7 +8,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { AuditDetail, AuditSummaryDto } from '../../electron/shared/ipc-types.js';
 import { formatDate } from '../lib/format.js';
-import { rerunHref } from '../lib/audit-state.js';
+import { RUN_AGAIN, RUN_AGAIN_HINT, rerunHref } from '../lib/audit-state.js';
 import { ReportHead } from './ReportHead.js';
 import { SiteSection } from './SiteSection.js';
 import { UrlWords } from './UrlText.js';
@@ -45,8 +45,8 @@ export function NothingAudited({ detail, actions, resume, children }: { detail: 
         actions={
           <>
             {actions}
-            <Link to={rerunHref(audit.startUrl, run, false, audit.auditId)} className="btn btn-primary">
-              Run again
+            <Link to={rerunHref(audit.startUrl, run, false, audit.auditId)} className="btn btn-primary" title={RUN_AGAIN_HINT}>
+              {RUN_AGAIN}
             </Link>
           </>
         }

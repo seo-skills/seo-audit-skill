@@ -53,6 +53,15 @@ beforeEach(() => {
 });
 afterEach(close);
 
+/** Two crawls of the same pages, the later one with another page limit */
+function otherLimit(): [later: string, earlier: string] {
+  const site = 'https://trend.test/';
+  const earlier = audited(site, 1, many(6), []);
+  const later = audited(site, 2, many(6), []);
+  db.getDb().prepare("UPDATE audits SET run_json = json_set(run_json, '$.maxPages', 900) WHERE audit_id = ?").run(later);
+  return [later, earlier];
+}
+
 const row = (id: string) => $<HTMLDetailsElement>(`#${id}`);
 const rows = () => document.querySelectorAll('#changed-pages-table [data-page]').length;
 const amountOf = (words: string) => Number(/[\d,]+/.exec(words)![0].replace(',', ''));
@@ -99,7 +108,31 @@ describe('the numbers of a comparison', () => {
     await open(`/compare/${pair}`);
     await until(() => legend('Changed'));
     expect(text('.compare-columns')).toContain('These are 8 addresses: 6 pages, and 2 files that are not HTML.');
+    // The head, the line of changes and the report count the same things: pages where it says pages
+    expect(text('#screen')).toContain('7 and 6 pages');
+    expect(text('.compare-line')).toContain('1 fewer page');
+    expect($('.compare-columns [aria-label^="URLs of the later audit"]')).toBeTruthy();
+    await open(`/audits/${later}`);
+    await until(() => text('[aria-label="Score"]')?.includes('3 new'));
+    expect(text('[aria-label="Score"]')).toContain('3 new URLs');
     db.getDb().prepare('UPDATE audits SET pages_audited = 8 WHERE audit_id = ?').run(later);
+    await open(`/audits/${later}`);
+    await until(() => text('[aria-label="Score"]')?.includes('3 new'));
+    expect(text('[aria-label="Score"]')).toContain('3 new pages');
+    await open(`/compare/${pair}`);
+    await until(() => $('.compare-line'));
+    expect(text('.compare-line')).toContain('1 more page');
+  });
+
+  it('say of another page limit only that, where both read as many pages', async () => {
+    const [later, earlier] = otherLimit();
+    const note = async () => {
+      await open(`/compare/${later}/${earlier}`);
+      return (await until(() => [...document.querySelectorAll('[role=note]')].find((one) => one.textContent!.includes('page limit')))).textContent;
+    };
+    expect(await note()).toMatch(/^These audits ran with different settings.*page limit: 300 → 900/);
+    db.getDb().prepare('UPDATE audits SET pages_audited = 7 WHERE audit_id = ?').run(later);
+    expect(await note()).toMatch(/^These audits covered different amounts of the site/);
   });
 
   it('show an issue that is only partly fixed as before and after', async () => {

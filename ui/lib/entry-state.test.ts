@@ -40,11 +40,13 @@ describe('how far a run is', () => {
   const run = (over: Partial<RunState>) =>
     ({ status: 'running', phase: 'auditing', crawl: null, pages: { completed: 0, total: 0, currentUrl: null }, categories: [], args: { crawl: true, categories: [] }, ...over }) as unknown as RunState;
 
-  it('measures a crawl against its limit, so finding more pages does not move it back', () => {
+  it('measures a crawl against the pages it found, and against its limit only when it found more than that', () => {
     const at = (crawled: number, discovered: number) =>
       runProgress(run({ phase: 'crawling', crawl: { crawled, discovered, total: discovered, maxPages: 450, currentUrl: '', done: false } }));
-    expect(at(23, 163)).toMatchObject({ short: '23 / 450', sentence: '23 pages read · 163 found · limit 450' });
-    expect(at(24, 400).value / at(24, 400).total).toBeGreaterThan(at(23, 163).value / at(23, 163).total);
+    expect(at(23, 163)).toMatchObject({ short: '23 of 163 found', sentence: '23 pages read · 163 found · limit 450', value: 23, total: 163 });
+    expect(at(23, 450)).toMatchObject({ short: '23 of 450 found', total: 450 });
+    expect(at(23, 900)).toMatchObject({ short: '23 of 450 (limit)', sentence: '23 pages read · 900 found · limit 450', value: 23, total: 450 });
+    expect(at(0, 1)).toMatchObject({ short: '0 of 1 found', value: 0, total: 1 });
   });
 
   it('counts pages scored, or the categories of one page', () => {

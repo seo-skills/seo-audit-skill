@@ -101,7 +101,7 @@ describe('a comparison of pages that did not change', () => {
     expect(green('.compare-line')).toEqual([]);
     expect(green('.moved')).toEqual([]);
     expect(document.querySelectorAll('.moved [data-way="better"], .moved [data-way="worse"]')).toHaveLength(0);
-    expect(text('.moved-row')).toContain('2 resolved only measured differently · 1 new only measured differently');
+    expect(text('.moved-row')).toContain('only measured differently');
   });
 
   it('names the values and rules in a closed row', async () => {
@@ -119,10 +119,12 @@ it('a fix beside it stays green, with the part that is none, and what is not kno
   expect(SAID.exec(said)![1]).toBe('1');
   expect(text('.compare-line')).toContain('3 page issues resolved on 3 pages, 1 of them only measured differently');
   expect(green('.compare-line')).toHaveLength(1);
-  expect(text('.moved-row')).toContain('1 of 3 resolved only measured differently');
+  expect(text('.moved-row')).toContain('some resolved only measured differently');
   expect($('.moved [data-way="better"]')).toBeTruthy();
   expect($('#measured-differently summary')!.textContent).toContain('1 page; not known on 1 page');
+  expect(text('.moved-row')!.match(/\d+/g)).toHaveLength(2);
   await click($('.moved-row')!);
+  expect(text('.moved-detail')).toContain('1 of them with the same HTML: measured differently, not fixed');
   expect(text('.moved-detail')).toContain('On 1 page it is not known whether the page changed or the measurement.');
   expect($('#checks-that-changed summary')!.textContent).toContain('1 better');
   // The other pages that changed are not in the list its sentence opens

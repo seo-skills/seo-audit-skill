@@ -370,7 +370,9 @@ the default. Under 640px a row has two lines, with every number in it. No row of
 columns.
 
 **Compare:** what got worse comes first. The two scores and one line of counts,
-then the issues that moved, resolved to the left and new to the right of one line;
+then the issues that moved, resolved to the left and new to the right of one line, which
+are the only numbers of a row: what else is to know is said in words, and the row opens to
+every number;
 the points by category; the pages as one bar (same, changed, new), with those not
 found again beside it. Then closed rows with their answer: checks that changed, pages
 that changed, site findings, robots.txt, sitemaps. A click on an issue goes to its pages. New

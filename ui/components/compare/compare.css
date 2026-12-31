@@ -22,7 +22,7 @@
 .moved-name { display: flex; gap: 10px; min-width: 0; padding: 6px 12px 6px 0; font-size: 13px; line-height: 18px; }
 .moved-name::before { content: ''; flex: none; width: 6px; height: 6px; margin: 5px 0 0 4px; border: solid var(--color-text-muted); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
 [aria-expanded='true'] > .moved-name::before { transform: rotate(45deg); }
-.moved-more { padding: 0 0 8px 20px; font-size: 12px; line-height: 18px; color: var(--color-text-secondary); overflow-wrap: anywhere; }
+.moved-more { margin-top: 4px; color: var(--color-text-secondary); overflow-wrap: anywhere; }
 .moved-detail { padding: 2px 0 14px 20px; font-size: 13px; line-height: 20px; }
 .moved-numbers { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; align-items: baseline; justify-content: start; }
 .moved-numbers > dt { text-align: right; }

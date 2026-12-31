@@ -135,11 +135,13 @@ describe('the numbers of a comparison', () => {
     expect(await note()).toMatch(/^These audits covered different amounts of the site/);
   });
 
-  it('show an issue that is only partly fixed as before and after', async () => {
+  it('show an issue that is only partly fixed with two numbers, and the rest once it is opened', async () => {
     await open(`/compare/${pair}`);
     const issue = await until(() => $('.moved-row'));
-    expect(issue.textContent).toContain('4 → 3 pages');
     expect(issue.textContent).toMatch(/Resolved: 2.*New: 1/);
+    expect(issue.textContent!.match(/\d+/g)).toHaveLength(2);
+    await click(issue);
+    expect(text('.moved-detail')).toContain('Pages with the issue: 4 before, 3 after. The difference is no number of fixes.');
   });
 });
 

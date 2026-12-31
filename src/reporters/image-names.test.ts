@@ -12,12 +12,12 @@ import { renderTerminalReport } from './terminal.js';
 
 afterEach(() => vi.restoreAllMocks());
 
-const next = '/_next/image?url=https%3A%2F%2Fcms.ikas.com%2Fuploads%2Farrow-corner-black.svg&amp;w=48&amp;q=75';
+const next = '/_next/image?url=https%3A%2F%2Fcms.example.com%2Fuploads%2Farrow-corner-black.svg&amp;w=48&amp;q=75';
 
 describe('the images a finding names in the terminal', () => {
   it('are the files themselves, with what the rule read', async () => {
     expect(imageNames(await judge('images-alt-quality', page(`<img src="${next}" alt="arrow"><img src="${next}" alt="arrow">`)))).toEqual([
-      'https://cms.ikas.com/uploads/arrow-corner-black.svg (alt="arrow", 2 times)',
+      'https://cms.example.com/uploads/arrow-corner-black.svg (alt="arrow", 2 times)',
     ]);
     const heavy = page('<img src="/s.jpg" srcset="/l.jpg 1x, /l.jpg 2x" alt="A">', { '/l.jpg': 300 * 1024 });
     expect(imageNames(await judge('images-size', heavy))).toEqual(['https://example.com/l.jpg (300 KB, loaded for https://example.com/s.jpg)']);

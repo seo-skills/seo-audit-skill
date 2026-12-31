@@ -242,7 +242,7 @@ All 10 checks passed. Ready to audit!
 1. Capture stdout and the exit code separately:
 
    ```bash
-   seomator audit https://example.com --format llm > report.xml
+   seomator audit https://example.com --format llm -o report.xml
    echo $?
    ```
 
@@ -373,7 +373,7 @@ stdout holds a JSON object with `"code": "dns"`, followed by `exit=2`.
 1. Before you deploy, audit the site:
 
    ```bash
-   seomator audit https://example.com --format llm > before.xml
+   seomator audit https://example.com --format llm -o before.xml
    ```
 
 2. Deploy.
@@ -381,7 +381,7 @@ stdout holds a JSON object with `"code": "dns"`, followed by `exit=2`.
 3. Run the same command again:
 
    ```bash
-   seomator audit https://example.com --format llm > after.xml
+   seomator audit https://example.com --format llm -o after.xml
    ```
 
 4. Compare the two most recent audits of that host:

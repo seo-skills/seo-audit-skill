@@ -13,6 +13,8 @@ import { PARTIAL_SCORE, interruptedLine } from './interrupted.js';
 import {
   renderNoPages,
   renderPageSnapshot,
+  renderReadMore,
+  sourceLine,
   queueIntroHtml,
   renderBrokenExternal,
   renderLinkScores,
@@ -163,7 +165,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
         <td>
           <div class="issue-row-name">
             <div>
-              <div class="issue-row-text"><a href="#rule-${escapeHtml(issue.ruleId)}">${escapeHtml(splitFix(getFixSuggestion(issue.ruleId)).headline)}</a></div>
+              <div class="issue-row-text"><a href="#rule-${escapeHtml(issue.ruleId)}">${escapeHtml(splitFix((issue.kindFix || getFixSuggestion(issue.ruleId))).headline)}</a></div>
               <div class="issue-row-category">${escapeHtml(issue.ruleName)} · ${escapeHtml(issue.categoryName)}</div>
             </div>
           </div>
@@ -283,7 +285,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
     const ignored = aggregatedIssues.filter(ignoredByConfig);
 
     const renderIssue = (issue: AggregatedIssue) => {
-      const fix = issue.advice ?? getFixSuggestion(issue.ruleId);
+      const fix = issue.advice ?? (issue.kindFix || getFixSuggestion(issue.ruleId));
       const names = [...(issue.images ?? [])];
       const imagesHtml = names.length > 0
         ? `<div class="rule-description">Images:<br>${names.slice(0, NAMED_IMAGES).map(escapeHtml).join('<br>')}${names.length > NAMED_IMAGES ? `<br>... +${names.length - NAMED_IMAGES} more` : ''}</div>`
@@ -397,7 +399,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
 
   const pointsStrip = renderPointsStrip(result.categoryResults, issuePoints);
   const snapshot = renderPageSnapshot(result.page, result.url);
-  const sections = [renderNotMeasured(result), renderDidNotRun(result), renderBrokenExternal(result), renderLinkScores(result), renderCustomChecks(result)].filter(Boolean);
+  const sections = [renderNotMeasured(result), renderDidNotRun(result), renderBrokenExternal(result), renderLinkScores(result), renderCustomChecks(result), renderReadMore(result)].filter(Boolean);
   const contents: Array<[id: string, label: string, count?: number]> = [
     ['score', 'Score'],
     ...(pointsStrip ? [['points', 'Where the points went'] as [string, string]] : []),
@@ -490,6 +492,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
             <dt>Total</dt><dd>${ruleCounts.total}</dd>
           </dl>
           ${coverageNote ? `<p class="score-coverage">${escapeHtml(coverageNote)}</p>` : ''}
+          ${sourceLine(result)}
         </div>
       </div>
 

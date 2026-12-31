@@ -88,7 +88,7 @@ export const titleUniqueRule = defineRule({
     const site = context.site;
     const others = (duplicatesOf(site, url, 'title', eligibility) ?? []).filter((other) => !areAlternates(site, url, other));
     if (others.length > 0) {
-      const listed = listedUrls(others);
+      const listed = listedUrls(site, others);
       const scripted = !context.rendered$ && $('script:not([src])').toArray().some((el) => WRITES_TITLE.test($(el).text()));
       const where = scripted ? ', in the HTML the server sends; a script on this page writes another title, which was not read' : '';
       return warn('core-title-unique', `Duplicate title found on ${others.length + 1} pages${where}`, {

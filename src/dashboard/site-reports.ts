@@ -19,6 +19,8 @@ import { sentences, unfinished } from './site-views.js';
 export interface SiteReportsDto extends SiteReports {
   /** What to know before reading the numbers; null when there is nothing */
   notice: string | null;
+  /** True when one of the two crawls read less than half as many pages as the other, so a change is also one of how much was read. Null without an audit to compare with. */
+  coverageDiffers: boolean | null;
 }
 
 /** Section ids as a user names them. @throws {PageQueryError} */
@@ -38,7 +40,7 @@ export function getSiteReports(db: AuditsDatabase, auditId: string, query: SiteR
   if (!audit) return null;
   const reports = siteReports(db.getDb(), audit.id, query);
   const without = endedWithoutPages(audit);
-  if (without) return { ...reports, notice: `${without}.` };
+  if (without) return { ...reports, notice: `${without}.`, coverageDiffers: null };
   const previous = reports.previous && db.getAudit(reports.previous.auditId);
   // The pair Compare takes when none is named, with the audits it passed over
   const pair = query.against === undefined ? pairOf(db, auditId) : null;
@@ -54,6 +56,7 @@ export function getSiteReports(db: AuditsDatabase, auditId: string, query: SiteR
       apart.length > 0 ? `The audit compared with ran with other options, so a difference need not be a change of the site: ${apart.map((one) => `${one.option} ${one.previous} then, ${one.current} now`).join('; ')}.` : null,
       ...read
     ),
+    coverageDiffers: between ? between.notices.some(({ code }) => code === 'different-coverage') : null,
   };
 }
 

@@ -2,7 +2,8 @@
  * Home: what happened to my sites.
  *
  * One ledger of audits, with a Site menu in its header: picking a site
- * narrows the list and opens that site's trend. The menu replaced a wall of
+ * narrows the list and opens that site's trend. Beside it the same history by
+ * site: one row for each, with its last score and its trend. The menu replaced a wall of
  * site cards above the table, which pushed the audits down and gave every site
  * the same weight however often it was audited. There is no separate
  * "history" screen — history is the home screen.
@@ -17,6 +18,8 @@ import { useAuditStore } from '../stores/audit-store.js';
 import { Menu } from '../components/Menu.js';
 import { TrendChart } from '../components/TrendChart.js';
 import { AuditList } from '../components/AuditList.js';
+import { SiteList } from '../components/SiteList.js';
+import { Segmented } from '../components/Segmented.js';
 import { nothingAudited } from '../components/NothingAudited.js';
 import { UpdateLine } from '../components/UpdateLine.js';
 import { PageError } from '../components/PageError.js';
@@ -34,6 +37,8 @@ const RUNNING_REFRESH_MS = 3000;
 export function HomePage() {
   const [params, setParams] = useSearchParams();
   const domain = params.get('domain');
+  // A site that is picked is a list of its audits
+  const view = params.get('view') === 'sites' && !domain ? 'sites' : 'audits';
   const reads = getReads();
   const [reloadNonce, setReloadNonce] = useState(0);
 
@@ -106,7 +111,7 @@ export function HomePage() {
   const sites = domains.data ?? [];
 
   return (
-    <div className="max-w-[var(--content-max-width)] mx-auto p-6 space-y-6">
+    <div className="max-w-[var(--content-max-width)] mx-auto px-4 py-6 md:px-6 space-y-6">
       {/* The header has no room for it here */}
       <UpdateLine className="lg:hidden" />
       {/* The chart owns the threshold. Duplicating it here hid the section
@@ -127,13 +132,24 @@ export function HomePage() {
 
       <section aria-labelledby="audits-heading">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3">
-          <h1 id="audits-heading" className="text-xl leading-7 font-semibold tracking-[-0.01em] mr-auto" style={{ color: 'var(--color-text)' }}>
-            {domain ? `Audits of ${domain}` : 'Recent audits'}
+          <h1 id="audits-heading" className="text-xl leading-7 font-semibold tracking-[-0.01em] mr-auto [overflow-wrap:anywhere]" style={{ color: 'var(--color-text)' }}>
+            {domain ? `Audits of ${domain}` : 'History'}
           </h1>
-          {rows.length > 0 && (
+          {view === 'audits' && rows.length > 0 && rows.length < total && (
             <span className="figure text-xs text-[var(--color-text-muted)]">
-              {rows.length < total ? `${rows.length.toLocaleString()} of ${total.toLocaleString()} audits` : `${total.toLocaleString()} ${total === 1 ? 'audit' : 'audits'}`}
+              {rows.length.toLocaleString('en-US')} of {total.toLocaleString('en-US')} audits
             </span>
+          )}
+          {sites.length > 0 && (
+            <Segmented
+              label="History by"
+              value={view}
+              options={[
+                { value: 'audits', label: list ? `Audits ${total.toLocaleString('en-US')}` : 'Audits' },
+                { value: 'sites', label: `Sites ${sites.length.toLocaleString('en-US')}` },
+              ]}
+              onChange={(next) => next !== view && setParams(next === 'sites' ? { view: 'sites' } : {}, { replace: true })}
+            />
           )}
           {sites.length > 1 && (
             <Menu
@@ -165,6 +181,8 @@ export function HomePage() {
           <NoAuditsForDomain domain={domain!} onClear={() => selectDomain(null)} />
         ) : !audits.loading && !hasAudits ? (
           <EmptyHistory />
+        ) : view === 'sites' && sites.length > 0 ? (
+          <SiteList sites={sites} />
         ) : (
           <>
             <AuditList audits={rows} loading={audits.loading && !list} linkTo={(auditId) => `/audits/${auditId}`} />
@@ -182,8 +200,8 @@ export function HomePage() {
 
 /**
  * A site's hint in the Site menu: its latest score and how it moved since the
- * audit before. Across a change of scoring model the move is not the site's
- * alone, and the menu has no colour to say so, so it says the model changed
+ * audit before. Across a change of scoring model, or of how much was read, the move is not the site's
+ * alone, and the menu has no colour to say so, so it says what changed
  * in place of ▲ or ▼. The versions are left to the trend the site opens:
  * "scoring model not recorded → 4" left a domain three letters wide.
  */
@@ -194,6 +212,7 @@ export function siteMenuHint(
   const score = String(site.latest.overallScore);
   if (site.scoringModelChanged) return `${score} · scoring model changed`;
   if (!site.scoreDelta) return score;
+  if (site.latest.coverageDiffers) return `${score} · read far more or fewer pages`;
   return `${score} ${site.scoreDelta > 0 ? '▲' : '▼'}${Math.abs(site.scoreDelta)}`;
 }
 

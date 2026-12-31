@@ -72,9 +72,16 @@ describe.skipIf(!hasTag)('release-assets → CLI round trip', () => {
     const record = await fetchRelease(channelBase, keys, version);
     expect(record.source?.sha256).toMatch(/^[0-9a-f]{64}$/);
     const files = await fetchSkillFiles(channelBase, record);
-    const tagged = execFileSync('git', ['show', `v${version}:skill/SKILL.md`], { cwd: repo });
-    expect(Buffer.from(files.get('SKILL.md') as Uint8Array).equals(tagged)).toBe(true);
-    expect([...files.keys()].sort()).toEqual(['SKILL.md', 'references/rules.md']);
+    // The files of the tag, whatever they are: a new reference is shipped without this list being told
+    const tagged = execFileSync('git', ['ls-tree', '-r', '--name-only', `v${version}`, 'skill/'], { cwd: repo, encoding: 'utf8' }).trim().split('\n').map((file) => file.slice('skill/'.length));
+    // README.md is for people who browse the repository
+    const expected = tagged.filter((file) => file !== 'README.md');
+    expect(expected).toEqual(expect.arrayContaining(['SKILL.md', 'references/rules.md']));
+    expect([...files.keys()].sort()).toEqual(expected.sort());
+    for (const file of expected) {
+      const bytes = execFileSync('git', ['show', `v${version}:skill/${file}`], { cwd: repo });
+      expect(Buffer.from(files.get(file) as Uint8Array).equals(bytes), file).toBe(true);
+    }
   });
 
   it('never prints the signing key', () => {

@@ -63,6 +63,8 @@ export interface AuditSummaryDto {
   change: number | null;
   /** True when `change` crosses a change of scoring model, so it is not the site's alone; null with no `change` */
   scoringModelChanged: boolean | null;
+  /** True when one of the two crawls behind `change` read far less of the site than the other, so it is not the site's alone; null with no `change` */
+  coverageDiffers: boolean | null;
 }
 
 /** Everything about the stored audit row itself, without its results */
@@ -227,7 +229,7 @@ export function scoreOf(audit: { overallScore: number; pagesAudited: number }): 
 }
 
 /** Serialize a storage summary for transport */
-export function toAuditSummaryDto(summary: AuditSummary, standing: Pick<AuditSummaryDto, 'crawl' | 'change' | 'scoringModelChanged'>): AuditSummaryDto {
+export function toAuditSummaryDto(summary: AuditSummary, standing: Pick<AuditSummaryDto, 'crawl' | 'change' | 'scoringModelChanged' | 'coverageDiffers'>): AuditSummaryDto {
   return {
     id: summary.id,
     auditId: summary.auditId,
@@ -247,5 +249,6 @@ export function toAuditSummaryDto(summary: AuditSummary, standing: Pick<AuditSum
     crawl: standing.crawl,
     change: standing.change,
     scoringModelChanged: standing.scoringModelChanged,
+    coverageDiffers: standing.coverageDiffers,
   };
 }

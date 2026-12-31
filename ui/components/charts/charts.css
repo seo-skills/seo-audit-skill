@@ -77,7 +77,8 @@ a.chart-key-part > .chart-key-name { text-decoration: underline; text-decoration
 .chart-point-value { position: absolute; bottom: 20px; font-size: 12px; font-weight: 500; line-height: 16px; }
 
 /* ── Columns ── */
-.chart-columns { display: flex; gap: 6px; overflow-x: auto; padding: 3px; margin: -3px; }
+/* `relative` holds the words for a screen reader: outside the scroll box they made the page wider than the screen */
+.chart-columns { position: relative; display: flex; gap: 6px; overflow-x: auto; padding: 3px; margin: -3px; }
 .chart-columns > li { flex: 1 0 var(--widest); min-width: 0; font-family: var(--font-mono); font-size: 12px; text-align: center; }
 .chart-column { display: block; }
 .chart-column-box { display: flex; flex-direction: column; justify-content: flex-end; height: var(--high); }

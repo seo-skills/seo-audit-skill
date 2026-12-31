@@ -17,7 +17,7 @@ import { pageReport, renderPageLlm, renderPageMarkdown, renderPageTerminal } fro
 import { urlHost } from '../storage/audits-db/page-explorer.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
 import { writeOutput } from '../shared/write-file.js';
-import { findSite, otherPorts } from '../storage/site.js';
+import { findSite, openedInstead, otherPorts, wwwSister } from '../storage/site.js';
 import type { AuditDetail } from '../dashboard/contract.js';
 import type { StoredAuditResult } from '../types.js';
 
@@ -48,6 +48,14 @@ function pageAddress(asked: string, startUrl: string): string {
   } catch {
     return asked;
   }
+}
+
+/** The address with its host put through `change`; as it was when it is not a URL */
+function withHost(address: string, change: (host: string) => string): string {
+  if (!URL.canParse(address)) return address;
+  const url = new URL(address);
+  url.host = change(url.host);
+  return url.href;
 }
 
 /** Local wall-clock rendering, the same as `compare` and the reports */
@@ -95,10 +103,12 @@ export async function runReport(query: string | undefined, options: ReportOption
   const printPage = (db: ReturnType<typeof getAuditsDatabase>, detail: AuditDetail, asked: string): void => {
     const { auditId, startUrl, domain, status } = detail.audit;
     const address = pageAddress(asked, startUrl);
-    const found = getPageFindings(db, detail, address);
+    // `www.` typed before a site that is audited without it, or the other way round, names the same page
+    const sister = withHost(address, (host) => (wwwSister(host) === domain ? domain : host));
+    const found = getPageFindings(db, detail, address) ?? getPageFindings(db, detail, sister);
     if (!found) {
       const host = urlHost(address);
-      const hosts = [domain, urlHost(startUrl), ...(getPagesOverview(db, auditId)?.hosts ?? []).map((one) => one.host)];
+      const hosts = [domain, wwwSister(domain), urlHost(startUrl), ...(getPagesOverview(db, auditId)?.hosts ?? []).map((one) => one.host)];
       if (host && !hosts.includes(host)) {
         const known = db.getAuditedDomains().includes(host);
         return failed(
@@ -259,6 +269,8 @@ export async function runReport(query: string | undefined, options: ReportOption
       if (!detail) {
         return failed('audit-not-found', `Audit not found: ${query}`, otherPorts(site) ?? 'Name an audit id, or a site for its latest audit. List what is stored with: seomator report --list');
       }
+      const instead = openedInstead(site);
+      if (instead) console.error(chalk.dim(instead));
       console.error(chalk.dim(`Audit ${detail.audit.auditId} of ${detail.audit.domain}, ${formatLocal(detail.audit.startedAt)}`));
     }
     if (detail) {

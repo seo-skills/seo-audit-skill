@@ -756,7 +756,8 @@ export class AuditSession {
         },
         save: {
           source: this.options.source,
-          run: { ...runProfileOf(engine, args), ...(args.config && { config: args.config }) },
+          // Whether the links were to be checked again is of the first start, and not of this one
+          run: { ...runProfileOf(engine, args), refresh: audit.run?.refresh, ...(args.config && { config: args.config }) },
           html,
         },
         ruleOverrides: config.rules.override,

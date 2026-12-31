@@ -14,7 +14,7 @@ import { formatDate } from '../lib/format.js';
 import { useAsync } from '../lib/hooks.js';
 import { STAY } from '../lib/navigation.js';
 import { overviewHref } from '../lib/site-view-links.js';
-import { GLANCE, LONG_RANKING, overviewAddress, type OverviewPart } from '../lib/site-reports.js';
+import { GLANCE, LONG_RANKING, comparedOf, overviewAddress, type OverviewPart } from '../lib/site-reports.js';
 import { useAddress } from '../lib/useAddress.js';
 import { ExportCsv } from '../components/ExportCsv.js';
 import { AuditScreen, Notice, ReadProblem, useAuditHead } from '../components/site-views/AuditScreen.js';
@@ -63,7 +63,7 @@ export function OverviewPage() {
 }
 
 export function Overview({ reports, section, against, glance = {}, onMore }: { reports: SiteReportsDto; section: OverviewPart; /** The audit the address asks to compare with, or `none` */ against: string | null; /** At a glance: the sections that have come */ glance?: Sections; onMore?: () => void }) {
-  const compared = reports.previous !== null;
+  const compared = comparedOf(reports);
   const found = reports.sections.find(({ id }) => id === section);
   return (
     <>

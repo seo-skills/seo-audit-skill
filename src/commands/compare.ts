@@ -3,9 +3,9 @@ import { emitCommandError } from './machine-error.js';
 import { createTable } from './table.js';
 import { getAuditsDatabase, closeAuditsDatabase } from '../storage/index.js';
 import { auditCommand } from '../storage/run-journal.js';
-import { findSite, likelyUrl, otherPorts, type FoundSite } from '../storage/site.js';
+import { findSite, openedInstead, likelyUrl, otherPorts, type FoundSite } from '../storage/site.js';
 import { didYouMean } from '../config/suggest.js';
-import { chooseBaseline, isCrawl, previousOfAnyKind } from '../storage/audits-db/audit-kinds.js';
+import { chooseBaseline, isCrawl, previousOfAnyKind, coverDifferently } from '../storage/audits-db/audit-kinds.js';
 import { ruleIdsOf } from '../storage/audits-db/rule-history.js';
 import { hasMaterialDifference } from '../storage/audits-db/run-profile.js';
 import { describeScoringModelChange, scoringModelChanges, scoringModelDiffers } from '../storage/audits-db/scoring-model.js';
@@ -79,6 +79,11 @@ function trendGlyph(delta: number): string {
   if (delta > 0) return chalk.green('▲');
   if (delta < 0) return chalk.red('▼');
   return chalk.dim('=');
+}
+
+/** A change between two crawls of very different size: how much was read moved it too, so no colour, and why */
+function apartDelta(delta: number, pages: number): string {
+  return chalk.dim(`${delta > 0 ? '▲ +' : delta < 0 ? '▼ ' : '= '}${delta}, against a crawl of ${counted(pages, 'page')}`);
 }
 
 /**
@@ -168,11 +173,12 @@ function renderTrend(site: FoundSite, target: string, json: boolean): number {
       point.pagesAudited
     );
     const delta = baseline === null || scoringModelDiffers(baseline.scoringVersion, point.scoringVersion) ? null : point.score - baseline.score;
+    const apart = baseline !== null && coverDifferently(baseline.pagesAudited, point.pagesAudited);
     const bar = '█'.repeat(Math.max(1, Math.round(point.score / 4)));
     const scoreColor = point.score >= 80 ? chalk.green : point.score >= 60 ? chalk.yellow : chalk.red;
     console.log(
       `  ${chalk.dim(formatDate(point.date, dates))}  ${scoreColor(String(point.score).padStart(3))}  ` +
-        `${scoreColor(bar.padEnd(25))}  ${chalk.dim(point.crawl ? `crawl, ${counted(point.pagesAudited, 'page')}` : 'one page')}${delta === null ? '' : `  ${trendGlyph(delta)} ${formatDelta(delta)}`}`
+        `${scoreColor(bar.padEnd(25))}  ${chalk.dim(point.crawl ? `crawl, ${counted(point.pagesAudited, 'page')}` : 'one page')}${delta === null ? '' : apart ? `  ${apartDelta(delta, baseline!.pagesAudited)}` : `  ${trendGlyph(delta)} ${formatDelta(delta)}`}`
     );
   });
   console.log();
@@ -252,6 +258,8 @@ function chooseAudits(target: string | undefined, options: CompareOptions): { cu
     if (!current) {
       return { code: 'no-audits', message: `No stored audits for ${domain}.`, hint: noAuditsHint(site, target!) };
     }
+    const instead = openedInstead(site);
+    if (instead) console.error(chalk.dim(instead));
   }
 
   const previous = from ? db.getAudit(from) : (pairOf(db, current.auditId)?.previous ?? null);
@@ -313,6 +321,8 @@ export async function runCompare(
       // Returning rather than exiting lets stdout drain and lets the finally
       // below actually close the database — process.exit() skips finally.
       const site = findSite(getAuditsDatabase(), target);
+      const instead = openedInstead(site);
+      if (instead) console.error(chalk.dim(instead));
       process.exitCode = options.rule || options.issues ? renderIssueTrend(site, target, options) : renderTrend(site, target, options.json);
       return;
     }
@@ -408,10 +418,11 @@ export async function runCompare(
         )
       );
       console.log();
+      const apart = notices.some(({ code }) => code === 'different-coverage');
       console.log(
         scoreDelta === null
           ? `  Overall  not comparable: no pages were audited in ${comparison.previous.overallScore === null && comparison.current.overallScore === null ? 'either' : 'one of the two'}`
-          : `  Overall  ${previous.overallScore} → ${current.overallScore}  ${trendGlyph(scoreDelta)} ${formatDelta(scoreDelta)}`
+          : `  Overall  ${previous.overallScore} → ${current.overallScore}  ${apart ? apartDelta(scoreDelta, comparison.previous.pagesAudited) : `${trendGlyph(scoreDelta)} ${formatDelta(scoreDelta)}`}`
       );
       if (engineChanged) {
         console.log(
@@ -449,7 +460,7 @@ export async function runCompare(
             delta.categoryName,
             String(delta.previousScore),
             String(delta.currentScore),
-            formatDelta(delta.delta),
+            apart ? chalk.dim(`${delta.delta > 0 ? '+' : ''}${delta.delta}`) : formatDelta(delta.delta),
           ]);
         }
         console.log(table.toString());

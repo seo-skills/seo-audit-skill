@@ -11,6 +11,8 @@ import { getPageFindings, rulesOf } from '../dashboard/page-findings.js';
 import type { AuditDetail, RuleSummary } from '../dashboard/contract.js';
 import { getRulePages } from '../dashboard/queries.js';
 import { collectFindings, type Finding } from '../reporters/findings.js';
+import { byFixOrder } from '../reporters/fix-brief.js';
+import { CAPPED_POINTS, roundPoints } from '../reporters/fix-first.js';
 import { getFixSuggestion } from '../reporters/fix-suggestions.js';
 import { imageAdvice } from '../reporters/image-names.js';
 import { countOfList } from '../reporters/listed-addresses.js';
@@ -30,6 +32,7 @@ export interface FindingsQuery {
   cursor?: string | undefined;
   pageLimit?: number | undefined;
   pageOffset?: number | undefined;
+  sort?: 'points' | undefined;
 }
 
 const RENDER_HINT = 'Run the audit again with render: true, or with the option the message names, to take this reading.';
@@ -59,7 +62,7 @@ function shortLists({ ruleId, details = {} }: Finding, about: string | undefined
 }
 
 /** One finding as it is sent; `whole` leaves its details as they are stored */
-function row(f: Finding, about: string | undefined, rule: RuleSummary | undefined, whole: boolean) {
+function row(f: Finding, about: string | undefined, rule: RuleSummary | undefined, whole: boolean, onePage: boolean) {
   const unmeasured = f.status === 'not-measured';
   const { details, cut } = shortened(f.details, about, whole);
   const failed = rule?.failedPages ?? 0;
@@ -76,12 +79,14 @@ function row(f: Finding, about: string | undefined, rule: RuleSummary | undefine
     pageCount: f.pageCount,
     pages,
     priority: Math.round(f.priority * 100) / 100,
+    // Of the whole rule, on a page's finding too. A check nobody measured has none, which is not 0
+    points: unmeasured || !rule ? null : roundPoints(rule.points ?? 0),
     advisory: f.advisory,
     ...(rule && { failedPages: failed, warnedPages: warned }),
     ...(notMeasured > 0 && { notMeasuredPages: notMeasured }),
     ...(pages.length < all && { pagesTruncated: true }),
     // Advice on a problem nobody measured would read as one that was found
-    ...(!unmeasured && { fix: imageAdvice(f) ?? getFixSuggestion(f.ruleId) }),
+    ...(!unmeasured && { fix: imageAdvice(f) ?? getFixSuggestion(f.ruleId, { ...f, ...(!onePage && { failedPages: failed, warnedPages: warned }) }) }),
     ...(about !== undefined && { detailsOf: about }),
     ...(details && { details }),
     ...(cut && { detailsCut: cut }),
@@ -190,6 +195,16 @@ function onSite(db: AuditsDatabase, detail: AuditDetail, query: FindingsQuery) {
   };
 }
 
+/** The findings in the dashboard's order, and those that are no fix for the score after them as they were */
+function byPoints(findings: Finding[], rules: Map<string, RuleSummary>): Finding[] {
+  const isFix = (f: Finding) => f.status !== 'not-measured' && !f.advisory;
+  const ranked = ({ ruleId, priority, override }: Finding) => {
+    const rule = rules.get(ruleId);
+    return { ruleId, points: rule?.points ?? 0, priority: rule?.priority ?? priority, override: rule?.overridden?.priority ?? override };
+  };
+  return [...findings.filter(isFix).sort((a, b) => byFixOrder(ranked(a), ranked(b))), ...findings.filter((f) => !isFix(f))];
+}
+
 /**
  * Null when the audit does not have the page asked for
  *
@@ -201,12 +216,13 @@ export function storedFindings(db: AuditsDatabase, detail: AuditDetail, query: F
   }
   const answer = query.url ? onPage(db, detail, query.url, query) : onSite(db, detail, query);
   if (!answer) return null;
-  const { findings, rules, about, extra } = answer;
+  const { rules, about, extra } = answer;
+  const findings = query.sort === 'points' ? byPoints(answer.findings, rules) : answer.findings;
   const offset = cursorOffset(query.cursor);
   withinList('cursor', offset, findings.length);
   const size = query.limit ?? 50;
   const next = offset + size < findings.length ? String(offset + size) : null;
-  const rows = findings.slice(offset, offset + size).map((f) => row(f, about(f), rules.get(f.ruleId), query.ruleId !== undefined));
+  const rows = findings.slice(offset, offset + size).map((f) => row(f, about(f), rules.get(f.ruleId), query.ruleId !== undefined, query.url !== undefined));
   return {
     total: findings.length,
     truncated: next !== null,
@@ -214,6 +230,7 @@ export function storedFindings(db: AuditsDatabase, detail: AuditDetail, query: F
     // Said beside the count: 0 findings of an audit that read nothing is no clean site
     ...(detail.audit.status !== 'completed' && { auditStatus: detail.audit.status, pagesAudited: detail.audit.pagesAudited }),
     ...extra,
+    ...(detail.result.scoreCap && { pointsNote: CAPPED_POINTS }),
     findings: rows,
     ...(rows.some((r) => r.pagesTruncated) && {
       pagesHint: 'pagesTruncated: pages has the first few of the pageCount pages (of notMeasuredPages for a not-measured finding). For all of them: get_findings with ruleId, status "not-measured" if that is the finding\'s, pageLimit, and no url.',

@@ -480,15 +480,13 @@ describe('the other views', () => {
     await until(() => text('#screen')?.includes('84 pages of 251'));
   });
 
-  it('say how much of the fails and warnings of a folder is advisory', async () => {
+  it('keep what advisory checks found apart from the fails and warnings of a folder', async () => {
     await open(`/audits/${id}/folders`);
     const row = await until(() => [...document.querySelectorAll('#folder-table tbody tr')].find((one) => one.textContent!.startsWith('shop.test')));
-    expect([...row.querySelectorAll('td.num')].slice(-3).map((one) => one.textContent)).toEqual(['84', '167', '0.3']);
-    // The checks are a read of their own, which can come after the folders
-    await until(() => text('#screen')!.includes('Advisory checks, which are never scored, are counted too: 0 of the fails and 167 of the warnings are theirs.'));
+    expect([...row.querySelectorAll('td.num')].slice(-3).map((one) => one.textContent)).toEqual(['84', '0 +167 advisory', '0.3']);
     await open(`/audits/${id}/folders?category=core`);
     await until(() => $('#folder-table') && text('#screen')!.includes('Every check of Core is counted.'));
-    expect(text('#screen')).not.toContain('Advisory checks');
+    expect($('#folder-table')!.textContent).not.toContain('advisory');
   });
 
   it('keep the open group of duplicates in the address, and start over when they are filtered', async () => {
@@ -620,6 +618,7 @@ describe('a comparison with a crawl that went further', () => {
 
   it('lists what changed before the URLs that are only new, and saves it in that order', async () => {
     await open(`/compare/${pair}`);
+    await click(await until(() => $('#changed-pages > summary')));
     await until(() => pages().length === 26);
     expect(pages()[0]).toBe(`${site}about`);
     expect(csvColumn(await exported(LABEL), 'URL')).toEqual(pages());
@@ -627,6 +626,7 @@ describe('a comparison with a crawl that went further', () => {
 
   it('leaves the new ones out of the file when they are left out of the list', async () => {
     await open(`/compare/${pair}`);
+    await click(await until(() => $('#changed-pages > summary')));
     await click(await until(() => control('Leave them out')));
     await until(() => pages().length === 1);
     expect(csvColumn(await exported(LABEL), 'URL')).toEqual([`${site}about`]);

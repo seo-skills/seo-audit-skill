@@ -14,10 +14,11 @@ import {
   type RuleHistoryDto,
 } from '../dashboard/site-views.js';
 import { pastLimitNote } from '../site/file-words.js';
+import { readScope } from '../dashboard/read-scope.js';
 import { filesCsv, listAuditFiles, type AuditFilesDto } from '../dashboard/files.js';
 import { closeAuditsDatabase, getAuditsDatabase } from '../storage/index.js';
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
-import { findSite, otherPorts } from '../storage/site.js';
+import { findSite, openedInstead, otherPorts } from '../storage/site.js';
 import type { HydratedAudit } from '../storage/types.js';
 import { PageQueryError } from '../storage/audits-db/page-explorer-model.js';
 import { countFiles, FILE_KINDS, FILE_SOURCES, type FileQuery, type FileRow } from '../storage/audits-db/files-model.js';
@@ -84,7 +85,7 @@ export function show<T>(
   options: ViewOptions,
   command: string,
   view: {
-    read(db: AuditsDatabase, audit: HydratedAudit): T & { notice: string | null };
+    read(db: AuditsDatabase, audit: HydratedAudit): T & { notice: string | null; total?: number };
     csv(answer: T, delimiter: ',' | ';' | '\t'): string;
     table(answer: T): string;
     /** Why there is nothing to show at all */
@@ -99,15 +100,19 @@ export function show<T>(
     const site = findSite(db, target);
     const audit = db.getAudit(target) ?? db.getLatestAudit(site.domain);
     if (!audit) return failed('audit-not-found', `No stored audit or site "${target}".`, otherPorts(site) ?? 'List them: seomator report --list');
+    const instead = openedInstead(site);
+    if (instead && audit.domain === site.domain) console.error(chalk.dim(instead));
     const answer = view.read(db, audit);
     const missing = json ? null : (view.missing?.(answer) ?? null);
     if (missing) return failed('no-page-data', missing);
-    if (options.format === 'csv' && answer.notice) console.error(chalk.yellow(answer.notice));
+    // An empty answer says what it is empty of: one page, half a crawl or the site
+    const scope = answer.total === 0 ? readScope(audit) : null;
+    if (options.format === 'csv') for (const line of [answer.notice, scope]) if (line) console.error(chalk.yellow(line));
     const text = json
-      ? `${JSON.stringify(answer, null, 2)}\n`
+      ? `${JSON.stringify(scope ? { ...answer, scope } : answer, null, 2)}\n`
       : options.format === 'csv'
         ? view.csv(answer, CSV_DELIMITERS[options.delimiter])
-        : `${[chalk.bold(`${audit.domain} · ${audit.auditId}`), ...(answer.notice ? [chalk.yellow(answer.notice)] : []), view.table(answer)].join('\n')}\n`;
+        : `${[chalk.bold(`${audit.domain} · ${audit.auditId}`), ...(answer.notice ? [chalk.yellow(answer.notice)] : []), view.table(answer), ...(scope ? [scope] : [])].join('\n')}\n`;
     if (options.output) {
       writeOutput(options.output, text);
       console.error(`Wrote ${options.output}`);
@@ -143,6 +148,10 @@ export async function runFolders(target: string | undefined, options: FoldersOpt
   });
 }
 
+/** `12 +4 advisory`: what counts for the score, then what does not */
+const counts = (scored: number, advisory: number, colour: (text: string) => string): string =>
+  `${scored > 0 ? colour(count(scored)) : '0'}${advisory > 0 ? chalk.dim(` +${count(advisory)} advisory`) : ''}`;
+
 function foldersTable(answer: AuditFoldersDto, offset: number): string {
   const rows = flatFolders([...(answer.parent ? [answer.parent] : []), ...answer.folders]);
   if (rows.length === 0) return 'No folder matches.';
@@ -158,8 +167,8 @@ function foldersTable(answer: AuditFoldersDto, offset: number): string {
       `${'  '.repeat(row.level - top)}${cut(printable(row.level === 0 ? row.host : `/${row.name}`), 44)}`,
       count(row.pages),
       `${count(row.affectedPages)}${chalk.dim(share.padStart(5))}`,
-      row.fails > 0 ? chalk.red(count(row.fails)) : '0',
-      row.warnings > 0 ? chalk.yellow(count(row.warnings)) : '0',
+      counts(row.scoredFails, row.advisoryFails, chalk.red),
+      counts(row.scoredWarnings, row.advisoryWarnings, chalk.yellow),
       row.topRules.slice(0, 2).map((rule) => `${rule.ruleId} ${count(rule.failPages + rule.warnPages)}`).join('\n') || chalk.dim('–'),
     ]);
   }

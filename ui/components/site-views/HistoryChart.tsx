@@ -34,7 +34,7 @@ export function HistoryChart({ readings, by }: { readings: readonly Reading[]; b
         ))}
       </div>
       {readings.some(({ audit }) => audit.partial) && (
-        <p className="mt-2">
+        <p className="history-part mt-2">
           <Status status="not-measured" word="“part”: an interrupted audit, which read a part of the site" />
         </p>
       )}

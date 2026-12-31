@@ -2,6 +2,7 @@ import type { AuditContext, RuleOptionValues } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured, readRuleOptions } from '../define-rule.js';
 import { textIsInScript } from './utils/unread-page.js';
 import {
+  addressOf,
   areAlternates,
   ELIGIBILITY_RULE_OPTIONS,
   eligibilityFrom,
@@ -97,18 +98,19 @@ export const duplicateNearRule = defineRule({
 
     const similar = analysis.similar.get(site.normalize(url)) ?? { nearest: [], count: 0, versions: undefined };
     const highest = similar.nearest[0];
+    const nearestAddress = highest && addressOf(site, highest.url);
     // Further down the two may have nothing in common
     const startOnly = highest !== undefined && [self.wordCount, site.pages!.get(highest.url)?.wordCount].some((words) => (words ?? 0) > MAX_WORDS);
     const compared = startOnly ? `, comparing the first ${MAX_WORDS} words of each` : '';
     const details = {
       url,
       highestSimilarity: highest ? Math.round(highest.similarity * 100) / 100 : 0,
-      mostSimilarUrl: highest?.url ?? null,
-      similarUrls: listedUrls(similar.nearest.map((p) => p.url)).urls,
+      mostSimilarUrl: nearestAddress ?? null,
+      similarUrls: listedUrls(site, similar.nearest.map((p) => p.url)).urls,
       // One per URL above, in the same order
       similarities: similar.nearest.map((p) => Math.round(p.similarity * 100) / 100),
       similarCount: similar.count,
-      ...(similar.versions && { regionalVersions: listedUrls(similar.versions).urls }),
+      ...(similar.versions && { regionalVersions: listedUrls(site, similar.versions).urls }),
       ...(startOnly && { comparedWords: MAX_WORDS }),
       thresholds: { duplicate: failAbove, similar: warnAbove },
     };
@@ -135,7 +137,7 @@ export const duplicateNearRule = defineRule({
     if (highest && highest.similarity > failAbove) {
       return fail(
         'content-duplicate-near',
-        `Near-duplicate content detected: ${Math.round(highest.similarity * 100)}% similar to ${highest.url}${compared}`,
+        `Near-duplicate content detected: ${Math.round(highest.similarity * 100)}% similar to ${nearestAddress}${compared}`,
         {
           ...details,
           impact: untranslatedImpact ?? 'Near-duplicate pages compete for the same queries, and a search engine may rank a different one than you intend',
@@ -149,7 +151,7 @@ export const duplicateNearRule = defineRule({
     if (highest) {
       return warn(
         'content-duplicate-near',
-        `Similar content detected: ${Math.round(highest.similarity * 100)}% similar to ${highest.url}${compared}`,
+        `Similar content detected: ${Math.round(highest.similarity * 100)}% similar to ${nearestAddress}${compared}`,
         {
           ...details,
           impact: untranslatedImpact ?? 'Highly similar content may compete with itself in search rankings',

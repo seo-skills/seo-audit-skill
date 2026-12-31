@@ -4,17 +4,41 @@
  * text split into a headline, the points format, the cap headlines, and the
  * agent's one sentence (DESIGN.md "The agent in the product").
  *
- * Pure and dependency-free: `ui/` imports it as it imports `coverage-line.ts`.
+ * Pure, with no rule registry behind it: `ui/` imports it as it imports
+ * `coverage-line.ts`.
  */
+import type { OverridePriority } from '../types.js';
+import { overridePriorityFactor } from '../rules/overrides.js';
 
 /** What the wording needs to know about a fix */
 export interface PointedFix {
   points: number;
 }
 
+/** What the place of a fix in the queue is read from */
+export interface RankedFix extends PointedFix {
+  ruleId: string;
+  priority: number;
+  override?: OverridePriority | undefined;
+}
+
+/**
+ * The order of the fix queue, for every surface that has one.
+ *
+ * Overrides scale the points-only sort key, not the points printed or the
+ * score. The server's priority breaks ties and orders an older payload that
+ * sent no points; the rule id makes the order total.
+ */
+export function byFixOrder(a: RankedFix, b: RankedFix): number {
+  const rank = (fix: RankedFix) => fix.points * overridePriorityFactor(fix.override);
+  return rank(b) - rank(a) || b.priority - a.priority || a.ruleId.localeCompare(b.ruleId);
+}
+
 /** What the wording needs to know about the audit */
 export interface FixBriefAudit {
   crawledPages: number;
+  /** Whether it was a crawl; without it, an audit of more than one page is one */
+  run?: { crawl?: boolean };
   scoreCap?: unknown;
 }
 
@@ -70,7 +94,7 @@ export function capHeadline(capId: string): string {
  * printed when it is true and never as a slogan.
  */
 export function agentLine(fixes: readonly PointedFix[], result: FixBriefAudit, totalMissing?: number): string {
-  const where = result.crawledPages > 1 ? 'this site' : 'this page';
+  const where = (result.run?.crawl ?? result.crawledPages > 1) ? 'this site' : 'this page';
   if (result.scoreCap) return 'Lift the score cap first. Nothing in this queue moves the score until it is gone.';
   if (fixes.length === 0) return 'Nothing to fix in what we measured.';
 

@@ -15,7 +15,7 @@ import { getPageDetail, getPagesOverview, listAuditPages } from '../../src/dashb
 import { ColumnList } from '../components/pages/ColumnChooser.js';
 import { FilterForm } from '../components/pages/FilterBuilder.js';
 import { PageTable } from '../components/pages/PageTable.js';
-import { filterWords, nextSort, pageListState, pageValue } from '../lib/page-list.js';
+import { filterWords, listedColumns, nextSort, pageListState, pageValue } from '../lib/page-list.js';
 import { pagesHref } from '../lib/page-links.js';
 import { limitWords } from '../components/page-panel/Measurements.js';
 import { drawFacts, drawSection } from '../components/page-panel/test-panel.js';
@@ -61,6 +61,22 @@ describe("the page list's address", () => {
     expect(state('from=-5').query.offset).toBe(0);
     expect(state('f=nothing%3C3').problem).toContain('nothing');
     expect(state('view=nope').problem).toContain('nope');
+  });
+
+  it('shows the counts that make the score, and writes the advisory ones beside them', () => {
+    const { query, ownColumns } = state('');
+    const { read, shown } = listedColumns(query.columns, ownColumns);
+    expect(shown.filter((name) => /fail|warn/.test(name))).toEqual(['scored_fails', 'scored_warnings']);
+    expect(read.filter((name) => /fail|warn/.test(name))).toEqual(['scored_fails', 'advisory_fails', 'scored_warnings', 'advisory_warnings']);
+    // One chosen as a column is not written twice
+    expect(listedColumns(['url', 'scored_fails', 'advisory_fails'], false).read).toEqual(['url', 'title', 'scored_fails', 'advisory_fails']);
+    const row = { url: `${SITE}gone`, scored_fails: 0, advisory_fails: 4, scored_warnings: 18, advisory_warnings: 0 };
+    const table = (columns: string[]) => words(draw(createElement(PageTable, { columns, rows: [row], sort: null, onSort: () => {}, panel: { to: (url: string) => ({ to: url }), open: () => {}, address: null } as never })));
+    expect(table(['url', 'scored_fails', 'scored_warnings'])).toMatch(/ 0 \+4 advisory .*18 $/);
+    expect(table(['url', 'scored_fails', 'advisory_fails'])).not.toContain('+4');
+    // The plain word is for the count that makes the score; the sum says that it is one
+    expect(table(['url', 'scored_fails', 'fails'])).toMatch(/ Fails .*Fails with advisory /);
+    expect(table(['url', 'scored_fails', 'fails'])).not.toContain('Scored');
   });
 
   it('carries the pages of one check', () => {

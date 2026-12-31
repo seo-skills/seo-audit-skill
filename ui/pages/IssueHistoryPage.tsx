@@ -13,11 +13,12 @@ import { CATEGORY_NAMES } from '../lib/fixes.js';
 import { percent } from '../lib/folder-tree.js';
 import { issueLinks } from '../components/site-views/IssueTrends.js';
 import { historyHref } from '../lib/site-view-links.js';
-import { apart, before, historyLines, noReading, readingsOf, signed, sortLines, whyApart, type HistoryLine, type Reading } from '../lib/issue-history.js';
+import { apart, before, historyLines, noReading, passedOver, readingsOf, signed, sortLines, whyApart, type HistoryLine, type Reading } from '../lib/issue-history.js';
 import { AuditScreen, ReadProblem, useAuditHead } from '../components/site-views/AuditScreen.js';
 import { ExportCsv } from '../components/ExportCsv.js';
 import { CheckPicker } from '../components/site-views/CheckPicker.js';
 import { HistoryChart } from '../components/site-views/HistoryChart.js';
+import { leftOutNote } from '../components/ScorePanel.js';
 import { SortHead } from '../components/site-views/SortHead.js';
 import { Sparkline } from '../components/site-views/Sparkline.js';
 import { Paged } from '../components/Pager.js';
@@ -120,11 +121,15 @@ export function HistoryNotes({ history }: { history: RuleHistoryDto }) {
 export function CheckHistory({ auditId, history, readings, ruleId, by }: { auditId: string; history: RuleHistoryDto; readings: Reading[]; ruleId: string; by: 'pages' | 'share' }) {
   const { crawl } = history.audits.at(-1)!;
   const links = issueLinks({ auditId, crawl }, ruleId).slice(0, -1);
+  // As on the report: a crawl that read far less has fewer pages with the issue for that alone. The table has it.
+  const left = passedOver(history.audits);
+  const leftOut = leftOutNote(history);
   const breaks = readings.filter(({ audit }) => apart(audit));
   return (
     <>
       <section className="tbl p-4" aria-label="Chart">
-        <HistoryChart readings={readings} by={by} />
+        <HistoryChart readings={readings.filter(({ audit }) => !left.has(audit.auditId))} by={by} />
+        {leftOut && <p className="mt-2 text-[13px] text-[var(--color-text-muted)]">{leftOut}.</p>}
         {breaks.length > 0 && (
           <p className="mt-2 text-[13px] text-[var(--color-text-muted)]">
             From these audits on the numbers do not compare with those before: {breaks.map(({ audit }) => `${formatDate(audit.startedAt, history.audits.map((one) => one.startedAt))} (${whyApart(audit)})`).join('; ')}.

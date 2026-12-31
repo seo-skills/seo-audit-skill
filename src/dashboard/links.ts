@@ -8,6 +8,7 @@
 import { CSV_BOM, csvRecord, type CsvDelimiter, type CsvDelimiterName } from '../shared/csv.js';
 import { spellings } from '../diff/stored.js';
 import { endedWithoutPages } from './queries.js';
+import { storedBy } from './read-scope.js';
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import type { LinksState } from '../storage/audits-db/link-store.js';
 import { findLinkedUrl, getLinksState, linkedSpelling, readLinks, readLinkTargets } from '../storage/audits-db/links.js';
@@ -85,11 +86,10 @@ export type AllLinksDto = LinkAnswer & {
 
 function answerFor(audit: HydratedAudit, state: LinksState | null): LinkAnswer {
   const { auditId, status, engineVersion } = audit;
-  const by = engineVersion ? ` (SEOmator ${engineVersion})` : '';
   const without = endedWithoutPages(audit);
   const notice =
     state === null
-      ? `Link list not stored for this audit: it was stored by an older version${by}. Audit the site again to get one.`
+      ? `Link list not stored for this audit: it was stored by ${storedBy(engineVersion)}. Audit the site again to get one.`
       : state === 'missing'
         ? 'Link list not stored for this audit: its pages could not be written while it ran, or it was imported without them. Audit the site again to get one.'
         : state === 'complete'

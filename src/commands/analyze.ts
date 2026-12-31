@@ -15,6 +15,7 @@ import {
   type StoredCrawl,
   type StoredPage,
 } from '../storage/index.js';
+import { withFixFirst } from '../reporters/fix-first.js';
 import { savedLine } from '../reporters/next-steps.js';
 import { factsOfRun } from './run-origin.js';
 import { resolvePersistence, SAVE_DEPRECATION_NOTICE } from './persistence.js';
@@ -403,7 +404,7 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
 
     // Output results
     if (options.json) {
-      outputJsonReport(result);
+      outputJsonReport(withFixFirst(result));
     } else {
       renderTerminalReport(result);
     }

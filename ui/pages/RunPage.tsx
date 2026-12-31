@@ -11,6 +11,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAudit } from '../hooks/useAudit.js';
 import { useAppInfo } from '../hooks/useAppInfo.js';
 import { getHost, getRuns } from '../lib/api-client.js';
+import { AuditAgain } from '../components/AuditAgain.js';
 import { AuditRunner } from '../components/AuditRunner.js';
 import { ProgressStream } from '../components/ProgressStream.js';
 import { Agent } from '../components/Logo.js';
@@ -136,6 +137,8 @@ export function RunPage() {
       ) : (
         <section>
           <AuditRunner
+            // Another link to the form is another run to fill in
+            key={params.toString()}
             isRunning={false}
             capabilities={appInfo?.capabilities ?? null}
             categories={appInfo?.categories ?? null}
@@ -169,6 +172,7 @@ export function RunPage() {
             onRun={handleRun}
             onCancel={() => void cancel()}
           />
+          <AuditAgain capabilities={appInfo?.capabilities ?? null} onRun={handleRun} />
         </section>
       )}
     </div>

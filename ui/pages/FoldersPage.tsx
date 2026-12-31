@@ -116,7 +116,6 @@ export function FoldersPage() {
           <Pager {...pager} />
         </>
       )}
-      <AdvisoryToo checks={checks} check={check} category={category} />
     </AuditScreen>
   );
 }
@@ -200,20 +199,7 @@ export function Counted({ auditId, checks, check, category, onPick }: { auditId:
   );
 }
 
-/** Under the table: one advisory check chosen says so itself; among many, how much of the numbers is theirs */
-export function AdvisoryToo({ checks, check, category }: { checks: readonly AuditCheck[]; check: string | null; category: string | null }) {
-  const advisory = check ? [] : checks.filter((one) => one.advisory && one.fail + one.warn > 0 && (category === null || one.categoryId === category));
-  if (advisory.length === 0) return null;
-  return (
-    <p className="mt-3 text-[13px] text-[var(--color-text-secondary)]">
-      Advisory checks, which are never scored, are counted too: {count(sum(advisory, 'fail'))} of the fails and {count(sum(advisory, 'warn'))} of the warnings are theirs.
-    </p>
-  );
-}
-
-const sum = (checks: readonly AuditCheck[], status: 'fail' | 'warn') => checks.reduce((all, one) => all + one[status], 0);
-
-const ADVISORY_TOO = 'One for each check of each page. Advisory checks, which are never scored, are counted too';
+const EACH = 'One for each check of each page. What advisory checks found is beside it, and is never scored';
 
 const INDENT = 22;
 /** Where an outermost folder's name starts: the cell's padding, the button that opens it, the gap */
@@ -257,11 +243,11 @@ export function FolderTable({
           <tr>
             {head('name', 'Folder')}
             {head('pages', 'Pages')}
-            {head('affected', 'With an issue', 'Pages with a fail or a warning')}
+            {head('affected', 'With an issue', 'Pages with a fail or a warning, an advisory one too')}
             {head('share', 'Share', 'Of the pages that were checked')}
-            {head('fails', <><Shape status="fail" />Fails</>, one ? undefined : ADVISORY_TOO)}
-            {head('warnings', <><Shape status="warn" />Warnings</>, one ? undefined : ADVISORY_TOO)}
-            {!one && <th scope="col" className="num" title="Fails for each page that was checked. The longest bar is the folder with the most.">Fails a page</th>}
+            {head('scored_fails', <><Shape status="fail" />Fails</>, one ? undefined : EACH)}
+            {head('scored_warnings', <><Shape status="warn" />Warnings</>, one ? undefined : EACH)}
+            {!one && <th scope="col" className="num" title="Fails for each page that was checked, without the advisory ones. The longest bar is the folder with the most.">Fails a page</th>}
             {!one && <th scope="col">Checks on the most pages</th>}
           </tr>
         </thead>
@@ -275,8 +261,8 @@ export function FolderTable({
                 <td className="num figure">{count(entry.pages)}</td>
                 <td className="num figure">{entry.counts ? count(entry.counts.affectedPages) : '–'}</td>
                 <td />
-                <td className="num figure">{entry.counts ? count(entry.counts.fails) : '–'}</td>
-                <td className="num figure">{entry.counts ? count(entry.counts.warnings) : '–'}</td>
+                {entry.counts ? <Counts scored={entry.counts.scoredFails} advisory={entry.counts.advisoryFails} /> : <td className="num figure">–</td>}
+                {entry.counts ? <Counts scored={entry.counts.scoredWarnings} advisory={entry.counts.advisoryWarnings} /> : <td className="num figure">–</td>}
                 {!one && <td />}
                 {!one && <td />}
               </tr>
@@ -308,6 +294,15 @@ export function FolderTable({
     </div>
   );
 }
+
+/** `1,204`, and under it `+88 advisory` */
+const Counts = ({ scored, advisory }: { scored: number; advisory: number }) => (
+  <td className={`num figure ${scored === 0 ? 'text-[var(--color-text-muted)]' : ''}`}>
+    {count(scored)}
+    {advisory > 0 && ' '}
+    {advisory > 0 && <span className="block whitespace-nowrap font-sans text-xs leading-4 text-[var(--color-text-muted)]">+{count(advisory)} advisory</span>}
+  </td>
+);
 
 function Folder({
   auditId,
@@ -373,8 +368,8 @@ function Folder({
           </span>
         )}
       </td>
-      <td className={`num figure ${row.fails === 0 ? 'text-[var(--color-text-muted)]' : ''}`}>{count(row.fails)}</td>
-      <td className={`num figure ${row.warnings === 0 ? 'text-[var(--color-text-muted)]' : ''}`}>{count(row.warnings)}</td>
+      <Counts scored={row.scoredFails} advisory={row.advisoryFails} />
+      <Counts scored={row.scoredWarnings} advisory={row.advisoryWarnings} />
       {!one && (
         <td className="num figure">
           {perPage === null ? (

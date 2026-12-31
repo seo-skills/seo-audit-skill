@@ -2,8 +2,10 @@ import chalk from 'chalk';
 import { CSV_DELIMITERS, type CsvDelimiterName } from '../shared/csv.js';
 import { writeOutput } from '../shared/write-file.js';
 import { allLinksCsv, allLinksJson, auditsLinkingTo, linksCsv, linksToTargets, listAllLinks, listAuditLinks, listBrokenLinks, type AllLinksDto, type AuditLinksDto, type BrokenLinksDto } from '../dashboard/links.js';
+import { readScope } from '../dashboard/read-scope.js';
+import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import { getAuditsDatabase, closeAuditsDatabase } from '../storage/index.js';
-import { findSite, otherPorts } from '../storage/site.js';
+import { findSite, openedInstead, otherPorts, wwwSister } from '../storage/site.js';
 import type { HydratedAudit } from '../storage/types.js';
 import type { AllLinksQuery, LinkList, LinkQuery, LinkRow, LinkTargetQuery } from '../storage/audits-db/links-model.js';
 import { PageQueryError } from '../storage/audits-db/page-explorer-model.js';
@@ -67,13 +69,16 @@ export function typedUrls(target: string, audit: HydratedAudit | null): string[]
 
 /**
  * What else a target may mean on an audited site: the page under the other
- * scheme, or on the site's port when it was typed without one. A site is
- * found by a name that needs neither, and so is a page of it.
+ * scheme, on the site's port when it was typed without one, or on the site's
+ * host with or without `www.`. A site is found by a name that needs none of
+ * them, and so is a page of it.
  */
 export function nearUrls(target: string, audit: HydratedAudit): string[] {
   const either = typedUrls(target, audit).flatMap((url) => [url, otherScheme(url)]);
   const portless = either.filter((url) => URL.canParse(url) && new URL(url).port === '' && audit.domain.startsWith(`${new URL(url).hostname}:`));
-  return [...either, ...portless.map((url) => withPart(url, 'host', audit.domain))];
+  // `www.` typed before a site audited without it, or left out before one audited with it
+  const sisters = either.filter((url) => URL.canParse(url) && wwwSister(new URL(url).host) === audit.domain);
+  return [...either, ...[...portless, ...sisters].map((url) => withPart(url, 'host', audit.domain))];
 }
 
 /** The address has a path or a query: a page, not a site or an audit id */
@@ -155,6 +160,9 @@ export async function runLinks(target: string | undefined, options: LinksOptions
       return failed('invalid-option', `Audit ${audit.auditId} is of ${audit.domain}, not of ${target}.`, 'Name one of the two. For one linked URL: --target <url>');
     }
 
+    const instead = openedInstead(site);
+    if (instead && audit.domain === site.domain) console.error(chalk.dim(instead));
+
     const { scope, status, search, sort } = options;
     const slice = { limit: options.limit ?? (table ? TABLE_ROWS : -1), offset: options.offset ?? 0 };
     const check = options.broken ? 'broken' : options.check;
@@ -169,15 +177,21 @@ export async function runLinks(target: string | undefined, options: LinksOptions
         ...Object.fromEntries(Object.entries({ list, type, rel, placement, self, repeated, target: options.target, anchor, withoutAnchor, sort }).filter(([, value]) => value)),
       } as AllLinksQuery;
       const { auditId } = audit;
+      const none = (links: AllLinksDto) => (links.stored && links.total === 0 ? readScope(audit) : null);
       if (table) {
         const links = listAllLinks(db, auditId, query)!;
-        write([`${links.stored ? renderAll(links, slice.offset, title) : `${chalk.bold(title)}\n${chalk.yellow(links.notice!)}`}\n`], options.output);
+        write([`${links.stored ? [renderAll(links, slice.offset, title), none(links)].filter(Boolean).join('\n') : `${chalk.bold(title)}\n${chalk.yellow(links.notice!)}`}\n`], options.output);
         return;
       }
-      if (json) return write(allLinksJson(db, auditId, query)!.pieces, options.output);
-      const { stored, notice } = listAllLinks(db, auditId, { limit: 1 })!;
+      if (json) {
+        const { answer, pieces } = allLinksJson(db, auditId, query)!;
+        const empty = none(answer);
+        return write(empty ? [`${JSON.stringify({ ...answer, scope: empty }, null, 2)}\n`] : pieces, options.output);
+      }
+      const matching = listAllLinks(db, auditId, { ...query, limit: 1, offset: 0 })!;
+      const { stored, notice } = matching;
       if (!stored) return failed('links-not-stored', notice!);
-      if (notice) console.error(chalk.yellow(notice));
+      for (const line of [notice, none(matching)]) if (line) console.error(chalk.yellow(line));
       return write(allLinksCsv(db, auditId, query, flat!)!, options.output);
     }
 
@@ -213,15 +227,17 @@ export async function runLinks(target: string | undefined, options: LinksOptions
       rows = () => links.rows;
     }
 
+    // The links on a page are all there however little of the site was read; those to it, and the broken ones, are not
+    const empty = answer.stored && answer.total === 0 && (siteWide || !options.out) ? [siteWide ? uncheckedNote(db, audit.auditId, scope) : null, readScope(audit)].filter(Boolean).join(' ') : null;
     if (flat) {
       // A file of links has no place to say that there is no list, and an empty one would say there are no links
       if (!answer.stored) return failed('links-not-stored', answer.notice!);
-      if (answer.notice) console.error(chalk.yellow(answer.notice));
+      for (const line of [answer.notice, empty]) if (line) console.error(chalk.yellow(line));
       write(linksCsv(rows(), flat), options.output);
     } else if (json) {
-      write([`${JSON.stringify(answer, null, 2)}\n`], options.output);
+      write([`${JSON.stringify(empty ? { ...answer, scope: empty } : answer, null, 2)}\n`], options.output);
     } else {
-      write([`${answer.stored ? text() : `${chalk.bold(title)}\n${chalk.yellow(answer.notice!)}`}\n`], options.output);
+      write([`${answer.stored ? [text(), empty].filter(Boolean).join('\n') : `${chalk.bold(title)}\n${chalk.yellow(answer.notice!)}`}\n`], options.output);
     }
   } catch (error) {
     if (error instanceof PageQueryError) return failed('invalid-option', error.message, error.hint);
@@ -230,6 +246,13 @@ export async function runLinks(target: string | undefined, options: LinksOptions
   } finally {
     closeAuditsDatabase();
   }
+}
+
+/** The linked URLs nobody asked for: none of them is known to work */
+function uncheckedNote(db: AuditsDatabase, auditId: string, scope: LinkTargetQuery['scope']): string | null {
+  const checks = listAllLinks(db, auditId, { list: 'targets', limit: 1, ...(scope && { scope }) })?.checks;
+  const unasked = checks?.['not-checked'] ?? 0;
+  return unasked === 0 ? null : `${unasked.toLocaleString('en-US')} of its ${count(checks!.all, 'linked URL')} ${unasked === 1 ? 'was' : 'were'} not checked.`;
 }
 
 function write(pieces: Iterable<string>, output: string | undefined): void {

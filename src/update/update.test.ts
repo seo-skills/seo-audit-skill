@@ -144,6 +144,11 @@ describe('manifest documents', () => {
     expect(skillFileSetProblem([skill, file('big.md', 2 * 1024 * 1024)])).toMatch(/1 MB/);
     expect(skillFileSetProblem([file('README.md')])).toMatch(/no SKILL.md/);
     expect(skillFileSetProblem([skill, file('references/rules.md')])).toBeNull();
+    // The skill as it stands is one the CLI will install from the next release
+    const folder = path.resolve(__dirname, '../../skill');
+    const own = fs.readdirSync(folder, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile() && entry.name !== 'README.md').map((entry) => path.relative(folder, path.join(entry.parentPath, entry.name)));
+    expect(own.sort()).toEqual(expect.arrayContaining(['SKILL.md', 'references/commands.md', 'references/rules.md']));
+    expect(skillFileSetProblem(own.map((name) => file(name, fs.statSync(path.join(folder, name)).size)))).toBeNull();
   });
 });
 

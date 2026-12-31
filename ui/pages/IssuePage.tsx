@@ -30,7 +30,7 @@ import { leftOutNote } from '../components/ScorePanel.js';
 import { SearchField } from '../components/SearchField.js';
 import { StatusShape, type StatusKind } from '../components/Status.js';
 import { UrlEnds, UrlList, UrlText } from '../components/UrlText.js';
-import { Columns, ChangeMark, PAGES, amount, number, shareText, type ChartChange, type ChartTone, type Column } from '../components/charts/index.js';
+import { Columns, ChangeMark, PAGES, amount, number, shareText, type ChartTone, type Column } from '../components/charts/index.js';
 import { useAuditMenu } from '../components/shell/AuditShell.js';
 import { issueLinks, useIssueHistory } from '../components/site-views/IssueTrends.js';
 import { getReads } from '../lib/api-client.js';
@@ -40,7 +40,7 @@ import { CATEGORY_NAMES, fixOf, formatPoints, rankedFixes, type Fix } from '../l
 import { useAsync } from '../lib/hooks.js';
 import { before, passedOver, readingsOf } from '../lib/issue-history.js';
 import { pageHref, pagesHref } from '../lib/page-links.js';
-import { changeOf } from '../lib/site-reports.js';
+import { changeOf, type Change } from '../lib/site-reports.js';
 import { issueHref, linksHref, reportHref } from '../lib/site-view-links.js';
 import { useAddress } from '../lib/useAddress.js';
 import '../components/report.css';
@@ -57,7 +57,7 @@ export function IssuePage() {
   const { id = '', ruleId: rule = '' } = useParams();
   const detail = useAsync(() => getReads().getAuditDetail(id), [id]);
   const audit = detail.data?.audit;
-  useAuditMenu({ auditId: id, domain: audit?.domain, current: 'report', crawl: audit && audit.pagesAudited !== 1 });
+  useAuditMenu({ auditId: id, domain: audit?.domain, current: 'report', crawl: audit?.crawl });
 
   const failure = readFailure(detail) ?? (!detail.loading && !detail.data ? 'not-found' : null);
   if (failure && !(failure === 'read-failed' && detail.data)) {
@@ -92,7 +92,7 @@ export function IssuePage() {
 function Issue({ auditId, detail, categoryId, rule }: { auditId: string; detail: AuditDetail; categoryId: string; rule: RuleSummary }) {
   const { audit, result, ruleMetadata } = detail;
   const { ruleId } = rule;
-  const crawl = (result.crawledPages ?? audit.pagesAudited) > 1;
+  const { crawl } = audit;
   const meta = ruleMetadata[ruleId];
   const fix = fixOf(categoryId, rule, meta);
   const queue = useMemo(() => rankedFixes({ ...result, overallScore: result.overallScore ?? 0 }, ruleMetadata), [result, ruleMetadata]);
@@ -187,7 +187,8 @@ function Found({ auditId, detail, fix, rule, crawl, history, capped }: { auditId
   const own = history?.rules.find((one) => one.ruleId === ruleId);
   const readings = history && own ? readingsOf(history, own) : [];
   const last = readings.length > 0 ? before(readings, readings.length - 1) : null;
-  const change = last && !readings.at(-1)!.audit.partial ? changeOf(pages, last.affected, tone) : null;
+  const since = readings.at(-1)?.audit.since;
+  const change = last && !readings.at(-1)!.audit.partial ? changeOf(pages, last.affected, tone, 'pages', since?.notices.some(({ code }) => code === 'different-coverage') ? 'unlike' : true) : null;
   const dates = readings.map(({ audit }) => audit.startedAt);
   const left = passedOver(readings.map(({ audit }) => audit));
   const columns = readings.flatMap(({ audit, affected }): Column[] =>
@@ -286,14 +287,14 @@ function LastFirst({ children }: { children: ReactNode }) {
   return <div ref={box}>{children}</div>;
 }
 
-function Figure({ name, value, note, change, words = false, title }: { name: string; value: string; note?: string; change?: ChartChange | null; /** The value is no number */ words?: boolean; title?: string }) {
+function Figure({ name, value, note, change, words = false, title }: { name: string; value: string; note?: string; change?: Change | null; /** The value is no number */ words?: boolean; title?: string }) {
   return (
     <div title={title}>
       <dt>{name}</dt>
       <dd className={words ? undefined : 'figure'}>
         {value}
         {note && <small>{note}</small>}
-        {change && <small><ChangeMark change={change} /></small>}
+        {change && <small title={change.why}><ChangeMark change={change} /></small>}
       </dd>
     </div>
   );

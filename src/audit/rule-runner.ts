@@ -7,6 +7,7 @@ import { replayScope } from '../net/replay.js';
 import { isBotProtection } from '../pages/bot-protection.js';
 import { ERROR_PAGE_RULES, isErrorPage } from '../pages/error-pages.js';
 import { instantRefreshTarget, NOT_ASKED_OF_REFRESH } from '../pages/refresh-pages.js';
+import { runOnPage } from './rendered-verdict.js';
 import { isVerificationFile } from '../pages/verification-file.js';
 import { isBareShell, NOT_KNOWN_OF_SHELL } from '../pages/script-shell.js';
 import { notMeasured, RENDER_NOT_REQUESTED } from '../rules/define-rule.js';
@@ -194,7 +195,7 @@ export class RuleRunner {
     // Under replay, a rule whose request had no recording took no reading
     const scope = replayScope('rule');
     try {
-      const run = () => rule.run(watch?.view ?? context, this.rules.optionsFor(rule));
+      const run = () => runOnPage(rule, watch?.view ?? context, this.rules.optionsFor(rule));
       const result = await (scope ? scope.run(run) : run());
       if (watch?.touchedSite()) return undefined;
       if (scope?.missed) return this.notRecorded(rule, context, scope.missed);

@@ -31,6 +31,8 @@ export function applyRender(context: AuditContext, render: PageRenderResult): vo
   if (render.html) {
     context.renderedHtml = render.html;
     context.rendered$ = parseHtml(render.html);
+    if (render.finalUrl) context.renderedUrl = render.finalUrl;
+    if (render.statusCode) context.renderedStatus = render.statusCode;
   }
   if (render.diagnostics) context.renderDiagnostics = render.diagnostics;
   if (render.assets) context.assets = render.assets;

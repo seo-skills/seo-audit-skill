@@ -44,3 +44,25 @@ describe('geo-schema-drift: whose name it is', () => {
     expect((await run('<h1>Page</h1>', node)).status).toBe('fail');
   });
 });
+
+describe('geo-schema-drift: one name in two places', () => {
+  const ada = { '@type': 'Person', '@id': 'https://example.com/#ada', name: 'Ada Lovelace' };
+  const article = (author: object, headline = 'Page') => ({ '@type': 'Article', headline, author });
+
+  it('counts an author once who has a node of their own and is named in the article', async () => {
+    const result = await run('<h1>Page</h1>', article({ '@id': ada['@id'], name: ada.name }), ada);
+    expect(result).toMatchObject({ status: 'warn', message: expect.stringMatching(/^1 schema field does not match visible content: author\.name$/) });
+    expect(result.details?.driftFields).toEqual([{ field: 'author.name', schemaValue: 'Ada Lovelace' }]);
+  });
+
+  it('still counts one text in two fields twice', async () => {
+    const result = await run('<h1>Page</h1>', article({ '@type': 'Person', name: ada.name }, ada.name));
+    expect(result.details?.driftFields).toEqual([{ field: 'name/headline', schemaValue: ada.name }, { field: 'author.name', schemaValue: ada.name }]);
+  });
+
+  it('still counts two authors, and still fails for the headline', async () => {
+    const two = await run('<h1>Page</h1>', article({ '@id': ada['@id'], name: 'Grace Hopper' }), ada);
+    expect(two.message).toMatch(/^2 schema fields do not match/);
+    expect((await run('<h1>Page</h1>', article({ '@id': ada['@id'], name: ada.name }, 'Something else entirely'), ada)).status).toBe('fail');
+  });
+});

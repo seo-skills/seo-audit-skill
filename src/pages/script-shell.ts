@@ -10,7 +10,7 @@ import type { AuditContext } from '../types.js';
 import { counted } from '../rules/count.js';
 import { bodyText } from '../rules/content/utils/visible-text.js';
 import { refreshTarget } from '../rules/js/utils/refresh-page.js';
-import { framedHost, hasOwnText, isAddOnHost, picturesSeen, webAddress } from './shown-parts.js';
+import { framedHost, hasOwnText, isAddOnHost, opensDocument, picturesSeen, webAddress } from './shown-parts.js';
 import { hasOwnLink } from './site-links.js';
 
 /** Common root element selectors used by client-side rendering frameworks */
@@ -157,5 +157,7 @@ export function shownInsteadOfText(context: AuditContext): string | null {
   if (host !== null) return `what it shows is in an iframe from ${host}. Add a heading and a text about it`;
   const pictures = picturesSeen(context.$);
   if (pictures > 0) return `what it shows is ${counted(pictures, 'picture')}. Add a heading, and write what they say as text`;
-  return context.$('body a[href]').length > 0 ? null : 'its body has no text, heading, picture or frame in the HTML. Put the content there, or remove the page';
+  if (context.$('body a[href]').length > 0) return null;
+  if (opensDocument(context.$)) return 'what it shows is a document that a script opens. Put its text in the HTML, or a plain link to the document';
+  return 'its body has no text, heading, picture or frame in the HTML. Put the content there, or remove the page';
 }

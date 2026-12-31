@@ -19,6 +19,12 @@ Every rule returns one result for each audited page.
 
 A rule reports `not-measured` when its input is missing: the audit skipped the browser render (it runs only with `--cwv`), the check compares pages and the audit was not a crawl, or the page has nothing for the rule to grade. In JSON output such a result still carries `"score": 50`, next to `"weight": 0`, and the weight keeps it out of the score. A rule that throws an error is recorded as `not-measured`, with reason `rule-error`.
 
+### Served HTML and the rendered page
+
+Rules read the HTML the server sends. When the audit renders the page (`--render`), these 21 rules about what a visitor meets read it a second time as the browser shows it, and only when they are about to warn or fail: `a11y-aria-labels`, `a11y-form-labels`, `a11y-landmark-regions`, `a11y-link-text`, `a11y-main-landmark`, `a11y-skip-link`, `a11y-table-caption`, `content-heading-hierarchy`, `content-hidden-text`, `eeat-about-page`, `eeat-contact-page`, `eeat-privacy-policy`, `i18n-lang-attribute`, `images-alt-present`, `images-alt-quality`, `images-figure-captions`, `links-dead-end-pages`, `links-internal-present`, `schema-breadcrumb`, `schema-present` and `social-profiles`. A page that is in order there passes, with a message that starts "Once JavaScript has run". The two schema rules still warn, because no `js-*` rule reports structured data that only a script writes. A render does not count when it is empty, holds less than half of the served text, holds less text and lacks a paragraph of it, or hides the page behind an open dialog. Nor does it count when the browser ended on another address, was answered with an error, or shows an error message, a bot check, a sign-in form or a page whose canonical names another one. In a render that counts, some parts prove nothing: the cookie dialog and any other dialog a script added; a name a script gave to several links, images, tables or navigations alike that says nothing of any of them ("Data table" on every table); and a link name that only says how the link opens ("opens in a new tab"). A fault in a menu or an answer that a script only closed is still reported.
+
+The other rules that read the HTML keep to what the server sends, on purpose: `content-broken-html` and `htmlval-*`, because a browser repairs broken HTML; the `core-*` head tags, `core-h1-present` and `social-og-*`, because the `js-*` rules compare the served and the rendered head, and link previews run no JavaScript; `geo-content-structure` and `geo-semantic-html`, because many AI crawlers run none either; `perf-*`, `images-lazy-loading` and `images-dimensions`, because they judge the first response and the first paint; and `schema-valid`, because the server really sends the faulty value.
+
 To read individual results, filter the JSON report by rule ID. Without `--include-passed` the report lists only what did not pass, and counts passes per rule in `categoryResults[].rules`:
 
 ```bash
@@ -1175,7 +1181,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 
 #### content-keyword-stuffing
 - **Fix:** Write for the reader and vary the wording rather than repeating one keyword.
-- **Not counted:** tables, dates, and the length printed under a video or post ("52 min"). A word in a list of links to other pages does not count as repeated, and neither do the copies of one hidden explanation that a glossary writes beside each use of a term.
+- **Not counted:** tables, dates, and the length printed under a video or post ("52 min"). A word in a list of links to other pages does not count as repeated, and neither do the copies of one hidden explanation that a glossary writes beside each use of a term. The short text of a link or button ("Read story") counts once when links with that text lead to three or more pages.
 - **English only:** the stopword list and thresholds are English, so other languages are reported as not measured, the same way as `content-reading-level`.
 
 #### content-heading-hierarchy
@@ -1590,7 +1596,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 
 #### eeat-affiliate-disclosure
 - **What counts as an affiliate link:** the host of an affiliate network, a shop address with the partner's tag (`tag=name-20`, Booking's `aid=`), or a parameter such as `aff=`, `partner=`, `ref=jane42` or `utm_source=affiliate`. A `ref=` that names the linking site or a place on the page (`ref=sidebar`) says where a visitor came from and does not count, and neither do the numbers in `pid=`, `tag=` or `clickid=`, a link without a tag to a shop, or the link that credits a picture.
-- **Sponsored links:** a link with `rel="sponsored"` and none of these is reported as a sponsored link that the page does not name as paid. Under a heading that says "Sponsors" it is disclosed.
+- **Sponsored links:** a link with `rel="sponsored"` and none of these is reported as a sponsored link that the page does not name as paid. Under a heading that says "Sponsors" it is disclosed. A link to another site's home page whose campaign value names the footer and this site (`utm_source=footer_www.example.com`) is the signature of whoever built the site, and does not count.
 - **Fix:** Say near the links what they are: "This post contains affiliate links", or "Sponsored".
 
 #### eeat-author-byline / eeat-author-expertise
@@ -2053,7 +2059,7 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 
 #### geo-schema-drift
 - **Not compared:** The name and description of a node about something else than the page: a `WebSite`, an `Organization` or one of its subtypes such as `Corporation`, a `VideoObject`, breadcrumbs, a menu entry, a list, and a node whose `url` or `@id` is another page when the page has a node of its own. The headline, author and description of the page's own node are.
-- **How it is compared:** Character references (`&#8217;`), punctuation, accents, capitals and the space between two elements make no difference. An empty value is not compared.
+- **How it is compared:** Character references (`&#8217;`), punctuation, accents, capitals and the space between two elements make no difference. An empty value is not compared. The same field with the same value in two nodes, such as an author in the article and in a node of their own, counts once.
 - **Fix:** Ensure structured data (schema.org) accurately reflects the visible page content. Don't include schema for content that doesn't exist on the page.
 
 #### geo-content-signals

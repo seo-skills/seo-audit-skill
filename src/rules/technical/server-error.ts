@@ -4,7 +4,7 @@ import { defineRule, pass, fail } from '../define-rule.js';
 /**
  * Human-readable labels for common 5xx status codes
  */
-const SERVER_ERROR_LABELS: Record<number, string> = {
+export const SERVER_ERROR_LABELS: Record<number, string> = {
   500: 'Internal Server Error',
   501: 'Not Implemented',
   502: 'Bad Gateway',

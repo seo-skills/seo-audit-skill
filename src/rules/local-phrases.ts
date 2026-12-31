@@ -353,3 +353,60 @@ export function readsAs(text: string, patterns: readonly RegExp[]): boolean {
 export function everyLanguage(text: LinkText): RegExp[] {
   return Object.values(text).flat();
 }
+
+/**
+ * What stands on the screen where a page could not be shown, or its visitor is
+ * checked first. Beside the names of the server errors in `technical-server-error`.
+ */
+export const ERROR_SCREEN: readonly string[] = [
+  'something went wrong',
+  'an error occurred',
+  'an error has occurred',
+  'application error',
+  'access denied',
+  "site can't be reached",
+  'just a moment',
+  'verify you are human',
+  'are you a robot',
+  'checking your browser',
+  'bir hata oluştu',
+  'bir şeyler ters gitti',
+  'erişim engellendi',
+  'robot olmadığınızı doğrulayın',
+  'ein fehler ist aufgetreten',
+  'etwas ist schiefgelaufen',
+  'zugriff verweigert',
+  "une erreur s'est produite",
+  'une erreur est survenue',
+  'accès refusé',
+  'se ha producido un error',
+  'algo salió mal',
+  'acceso denegado',
+  'si è verificato un errore',
+  'qualcosa è andato storto',
+  'accesso negato',
+  'er is een fout opgetreden',
+  'er is iets misgegaan',
+  'toegang geweigerd',
+  'ocorreu um erro',
+  'algo deu errado',
+  'acesso negado',
+];
+
+/** The title or H1 of a sign-in form */
+export const SIGN_IN_HEADING: readonly string[] = [
+  'sign in',
+  'log in',
+  'login',
+  'giriş yap',
+  'oturum aç',
+  'üye girişi',
+  'anmelden',
+  'einloggen',
+  'connexion',
+  'se connecter',
+  'iniciar sesión',
+  'accedi',
+  'inloggen',
+  'entrar',
+];

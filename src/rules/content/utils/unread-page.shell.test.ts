@@ -124,6 +124,29 @@ describe('a page that no application writes', () => {
   });
 });
 
+describe('the advice for a page with nothing in its body', () => {
+  const advice = async (body: string) => {
+    const { status, score, details } = await wordCountRule.run(createTestContext(`<html><head><title>Brochure</title></head><body>${body}</body></html>`, { url: 'https://shop.test/brochure' }));
+    expect({ status, score }, body).toEqual({ status: 'fail', score: 0 });
+    return details?.recommendation;
+  };
+
+  it('is to write the text of a document that a script opens, or to link it', async () => {
+    for (const body of [
+      '<div id="box"></div><script src="/js/flipbook.min.js?v=3"></script>',
+      '<div id="box"></div><script src="/lib/pdf.min.js"></script>',
+      '<div class="book" source="https://shop.test/files/brochure.pdf"></div><script src="/x.js"></script>',
+      "<div id=\"box\"></div><script>show('brochure.pdf')</script>",
+    ]) expect(await advice(body), body).toBe('The page itself holds 0 words: what it shows is a document that a script opens. Put its text in the HTML, or a plain link to the document');
+  });
+
+  it('is to fill it or remove it where no script opens one', async () => {
+    for (const body of ['', '<div></div><script src="/x.js"></script>', '<div></div><script src="/js/flipclock.min.js"></script><script>count("pdf")</script>']) {
+      expect(await advice(body), body).toMatch(/Put the content there, or remove the page$/);
+    }
+  });
+});
+
 describe('a page that an application writes', () => {
   it('is not measured, by any of the signs', async () => {
     const none = ['not-measured', 'not-measured', 'not-measured'];

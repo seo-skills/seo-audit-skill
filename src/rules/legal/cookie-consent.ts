@@ -2,6 +2,7 @@ import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { CONSENT_SERVICES } from '../../pages/consent-code.js';
+import { consentWindowName, isConsentWindow } from '../../pages/consent-window.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
 import { defineRule, notMeasured } from '../define-rule.js';
 import { COOKIE_SETTINGS_TEXT, everyLanguage } from '../local-phrases.js';
@@ -96,6 +97,12 @@ function namesOf($: CheerioAPI, el: Element): string {
   const words = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
   const fromHeading = /cookie|consent/i.test(id) && heading.length > 0 && $(el).find('button, input').length === 0 && words(heading.text()).startsWith(words(id));
   return [...names, fromHeading ? '' : id].join(' ').trim().toLowerCase();
+}
+
+/** The name of a consent window, unless {@link namesOf} left the id out */
+function windowName($: CheerioAPI, el: Element, names: string): string | undefined {
+  const name = isConsentWindow($, el) ? consentWindowName(el)?.toLowerCase() : undefined;
+  return name !== undefined && names.split(/\s+/).includes(name) ? name : undefined;
 }
 
 /** Where the usual trackers are loaded from; an inline snippet names it too */
@@ -236,7 +243,7 @@ export const cookieConsentRule = defineRule({
         const combined = namesOf($, el);
         if (combined === '') return;
         const platform = CONSENT_PATTERNS.platforms.find((name) => combined.includes(name));
-        const element = platform ?? CONSENT_PATTERNS.elements.map((pattern) => combined.match(pattern)?.[0]).find(Boolean);
+        const element = platform ?? (CONSENT_PATTERNS.elements.map((pattern) => combined.match(pattern)?.[0]).find(Boolean) ?? windowName($, el, combined));
         // WordPress asks a commenter whether to remember their name: `comment-form-cookies-consent`
         if (element && $(el).closest(REPLIES).length === 0) detected.push(`Element: ${element}`);
       });

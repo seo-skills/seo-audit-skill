@@ -1,5 +1,6 @@
 import type { CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
+import { isConsentWindow } from '../../../pages/consent-window.js';
 import { oncePerDocument } from '../../../pages/page-document.js';
 
 /** Elements that are not the page's main content: code and chrome */
@@ -8,6 +9,9 @@ const CODE_AND_CHROME =
   '[role="navigation"], [role="banner"], [role="contentinfo"], ' +
   '.nav, .navigation, .footer, .header, ' +
   '[role="complementary"], .widget-area, #respond, .comment-respond, .comment-form';
+
+/** What a header inside the content may be as well, and is then no part of it */
+const OTHER_CHROME = 'nav, footer, aside, [role="navigation"], [role="contentinfo"], .nav, .navigation, .footer, [role="complementary"], [aria-hidden="true"]';
 
 /** Those, and hidden copy */
 export const NON_CONTENT_SELECTOR = `${CODE_AND_CHROME}, [aria-hidden="true"]`;
@@ -22,16 +26,14 @@ const OWN_FOOTER = /^(?:card|entry|article|post|product|item|modal|table|panel|q
  */
 const SPEAKS_OF_IT = /:|(?:^|[-_])(?:no|has|with|without|and)[-_]|(?:list|grid|content|main|layout|page)__|^(?:bg|text|border)[-_]/;
 const namesSidebar = (name: string): boolean => /(?:^|[-_])side-?bar(?:$|[-_])/.test(name) && !SPEAKS_OF_IT.test(name);
+const HEADER = /^(?:(?:site|main|global|top)-?)?header$/;
 function namesMenuOrFooter(name: string): boolean {
   if (SPEAKS_OF_IT.test(name)) return false;
-  if (/^(?:(?:site|main|global|top)-?)?header$|^masthead$/.test(name)) return true;
+  if (HEADER.test(name) || name === 'masthead') return true;
   if (/^cookie[-_]?law(?:$|[-_])/.test(name)) return true;
   if (/^(?:push|mobile|mega|side|hamburger)[-_]?menu(?:$|[-_])|^off-?canvas(?:$|[-_])/.test(name)) return true;
   return (/^footer(?:$|[-_])|[-_]footer$/.test(name)) && !OWN_FOOTER.test(name);
 }
-
-/** The banner that asks about cookies, which a script adds to the rendered page */
-const COOKIE_BANNER = /(?:cookie|consent)s?[-_]?(?:banner|bar|popup|pop-up|notice|modal|dialog|consent)|^onetrust|^cookiebot/;
 
 /**
  * Windows and forms that are off the page until a click or a script asks for
@@ -102,6 +104,9 @@ function isOwnHeader($: CheerioAPI, el: Element): boolean {
   if (/(?:^|\s)(?:site|page|global|top|main)-?header(?:\s|$)/i.test(el.attribs.class ?? '') || el.attribs.role === 'banner') return false;
   return !isLinkList($, el);
 }
+
+/** What a header that is the menu of its page is called too: `header navigation-scroll` */
+const NAMES_MENU = /(?:^|[-_])(?:nav|navbar|navigation|menu)(?:$|[-_])/;
 
 /** Links a page of links has at least */
 const INDEX_LINKS = 15;
@@ -186,7 +191,14 @@ function closedPanels($: CheerioAPI): Element[] {
 export const nonContentElements = oncePerDocument(($: CheerioAPI): ReadonlySet<AnyNode> => {
   const dropped = new Set<AnyNode>($(NON_CONTENT_SELECTOR).get());
   // The header of an article or a section is its title and its first lines, not the site's
-  for (const el of $('main header, [role="main"] header, article header').get() as Element[]) if (isOwnHeader($, el)) dropped.delete(el);
+  const ownHeaders = new Set<AnyNode>();
+  for (const el of $(':is(main, [role="main"], article) :is(header, .header, #header)').get() as Element[]) {
+    if (!isOwnHeader($, el) || (el.name !== 'header' && namesOf(el).some((name) => NAMES_MENU.test(name)))) continue;
+    // `Terminal window`, `src/main.js`: the label of a code box is no more text than its code
+    if (el.name === 'figcaption' && $(el).parent().find('pre').length > 0) continue;
+    ownHeaders.add(el);
+    if (!$(el).is(OTHER_CHROME)) dropped.delete(el);
+  }
   for (const el of closedPanels($)) dropped.delete(el);
   const inDropped = (el: AnyNode): boolean => {
     for (let at = el.parent; at; at = at.parent) if (dropped.has(at)) return true;
@@ -210,8 +222,8 @@ export const nonContentElements = oncePerDocument(($: CheerioAPI): ReadonlySet<A
     // The id of a heading or a link is made from its words: "footer-card"
     if (/^(?:h[1-6]|p|a|main)$/.test(el.name)) continue;
     const names = `${el.attribs.class ?? ''} ${el.attribs.id ?? ''}`.toLowerCase().split(/\s+/);
-    const banner = names.some((name) => COOKIE_BANNER.test(name));
-    const furniture = banner || names.some(namesMenuOrFooter);
+    const banner = isConsentWindow($, el);
+    const furniture = banner || names.some((name) => namesMenuOrFooter(name) && !(HEADER.test(name) && ownHeaders.has(el)));
     if (!furniture && !names.some(namesSidebar)) continue;
     if (dropped.has(el) || inDropped(el) || $(el).find('main, [role="main"], h1').length > 0) continue;
     const hasText = !banner && runningWords($, el) >= RUNNING_WORDS;

@@ -60,10 +60,10 @@ const ARROWS = new Set(['arrow', 'chevron', 'ok', 'pfeil']);
 /** Drawings that say nothing of their own; a logo or a photo does */
 const DECORATIVE = new Set([...ARROWS, 'icon', 'ikon', 'simge', 'symbol', 'spacer', 'blank']);
 
-const wordsOf = (alt: string): string[] => alt.normalize('NFC').replace(/\u0307/g, '').match(/\p{L}+|\d+/gu) ?? [];
+export const wordsOf = (alt: string): string[] => alt.normalize('NFC').replace(/\u0307/g, '').match(/\p{L}+|\d+/gu) ?? [];
 
 /** Whether an alt holds nothing but generic words, numbers and the way an arrow points: "Görsel 1", "arrow rigth", "image (116)" */
-function isOnlyGeneric(words: string[]): boolean {
+export function isOnlyGeneric(words: string[]): boolean {
   const arrow = words.some((word) => ARROWS.has(word));
   const ofProduct = words.some((word) => QUALIFIERS.has(word));
   const isGeneric = (word: string) => GENERIC_WORDS.has(word) || (ofProduct && POSSESSED.has(word));

@@ -4,9 +4,10 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { inTemplate } from '../../crawler/image-source.js';
 import { isHidden, isMovedAwayByOwnRule, isOffScreen, styleValue } from './markup.js';
-import { neverDrawn, quoted } from '../a11y/visible-text.js';
-import { CLOAK } from '../content/utils/text-extractor.js';
+import { NOT_ON_PAGE, neverDrawn, quoted } from '../a11y/visible-text.js';
+import { CLOAK, bodyTextWithout } from '../content/utils/text-extractor.js';
 import { agree, counted } from '../count.js';
+import { withStreamedParts } from '../../pages/streamed.js';
 
 interface InterstitialIssue {
   /** Element description */
@@ -39,6 +40,26 @@ function fixedByClass(className: string): boolean {
   const names = new Set(className.split(/\s+/));
   if (!names.has('fixed') && !names.has('position-fixed')) return false;
   return names.has('inset-0') || (names.has('top-0') && (names.has('bottom-0') || names.has('h-screen') || names.has('h-full') || names.has('vh-100')));
+}
+
+const NOT_TEXT = 'script, style, noscript, template';
+
+/**
+ * Whether a box over the screen is the page itself, which scrolls inside it:
+ * it holds the main content or the title, and half the text or more, and no
+ * main content stands outside it. A window
+ * is never that, however little stands behind it.
+ */
+function holdsThePage($: CheerioAPI, el: Element): boolean {
+  const { class: className = '', id = '', role } = el.attribs;
+  if (el.name === 'dialog' || role === 'dialog' || role === 'alertdialog' || el.attribs['aria-modal'] === 'true' || POPUP_NAME.test(`${className} ${id}`)) return false;
+  if ($(el).find('main, [role="main"], h1').length === 0) return false;
+  if ($('main, [role="main"]').toArray().some((main) => main !== el && $(main).closest(el).length === 0)) return false;
+  const length = (text: string): number => text.replace(/\s+/g, '').length;
+  // Hidden text counts for the page and not for the box
+  const box = $(el).clone();
+  box.find(`${NOT_TEXT}, ${NOT_ON_PAGE}`).remove();
+  return length(box.text()) >= length(bodyTextWithout($, NOT_TEXT)) / 2;
 }
 
 /** Class names that libraries put on a dialog while it is open */
@@ -155,7 +176,7 @@ function overlaysIn($: CheerioAPI, isSource: boolean, rendered$?: CheerioAPI): {
     // An empty layer (a backdrop image, a progress bar's track) hides nothing
     const empty = $(el).text().trim() === '' && $(el).find('img, form, iframe, video').length === 0;
     if (covers) {
-      if (!empty) covering.push({ element, type: 'Full-screen fixed element', evidence: (fixed ? style : className).slice(0, 120) });
+      if (!empty && !holdsThePage($, el)) covering.push({ element, type: 'Full-screen fixed element', evidence: (fixed ? style : className).slice(0, 120) });
     } else if (!empty && fixed && POPUP_NAME.test(names)) {
       named.push({ element, type: 'Popup/Modal overlay', evidence: `position: fixed on "${names.trim().slice(0, 80)}"` });
     } else if (!empty && el.name === 'dialog') {
@@ -185,6 +206,8 @@ function overlaysIn($: CheerioAPI, isSource: boolean, rendered$?: CheerioAPI): {
  * style or utility classes fix over the screen fails; a popup that is fixed or
  * open in the markup, or that an inline script opens as the page loads, warns.
  * A window whose framework state starts closed is not open, cloaked or not.
+ * A box that holds the page itself is its scroller, and a "loading" screen that
+ * the HTML's own stream replaces is gone when the page opens.
  * What a `<template>` holds is no part of the page, and a box that the page's
  * own `<style>` takes off the screen is closed.
  * With a render, the page after its scripts ran is read as well, so a popup
@@ -201,7 +224,7 @@ export const interstitialsRule = defineRule({
   run: (context: AuditContext) => {
     // The phone's own render when there is one, the desktop render otherwise
     const rendered$ = context.mobile$ ?? context.rendered$;
-    const source = overlaysIn(context.$, true, rendered$);
+    const source = overlaysIn(withStreamedParts(context.$), true, rendered$);
     const rendered = rendered$ ? overlaysIn(rendered$, false) : { covering: [], named: [] };
     const merge = (a: InterstitialIssue[], b: InterstitialIssue[]) => [
       ...a,

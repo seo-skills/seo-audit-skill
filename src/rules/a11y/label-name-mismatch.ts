@@ -110,6 +110,21 @@ function labelLeftOut($seen: Cheerio<Element>, name: string): string | null {
   return rest === name || (isNumbering && rest !== '' && holds(name, rest)) ? null : visible;
 }
 
+/** Whether the control is a card whose headings are all in its name: said aloud, a heading still opens it */
+function headingInName($seen: Cheerio<Element>, name: string): boolean {
+  const headings = $seen.find('h1, h2, h3, h4, h5, h6, [role="heading"]').toArray().map((el) => words(spacedText($seen.find(el)))).filter(Boolean);
+  return headings.length > 0 && headings.every((heading) => holds(name, heading));
+}
+
+/** What is said of the controls found; a name that holds the heading of its card does not break voice control */
+function messageFor(total: number, withHeading: number): string {
+  const have = `${counted(total, 'control')} ${agree(total, 'has', 'have')} an accessible name that`;
+  if (withHeading === total) return `${have} holds ${agree(total, 'its', 'their')} heading and omits the rest of ${agree(total, 'its', 'their')} visible text`;
+  const omits = `${have} omits ${agree(total, 'its', 'their')} visible text`;
+  if (withHeading === 0) return `${omits}, breaking voice control`;
+  return `${omits}: ${total - withHeading} ${agree(total - withHeading, 'breaks', 'break')} voice control, ${withHeading} ${agree(withHeading, 'holds its', 'hold their')} heading and ${agree(withHeading, 'omits', 'omit')} only the rest`;
+}
+
 /**
  * Rule: Check accessible names contain their visible label
  *
@@ -127,7 +142,7 @@ export const labelNameMismatchRule = defineRule({
   run: (context: AuditContext) => {
     const { $, url } = context;
 
-    const mismatched: { tag: string; visible: string; accessible: string }[] = [];
+    const mismatched: { tag: string; visible: string; accessible: string; headingInName?: true }[] = [];
 
     $('button[aria-label], a[href][aria-label], [role="button"][aria-label]').each((_, el) => {
       if (isOffPage($, el) || $(el).closest('[aria-hidden="true"]').length > 0) return;
@@ -135,13 +150,16 @@ export const labelNameMismatchRule = defineRule({
       const accessible = statedName($, el);
       if (!accessible) return;
       // A phone and a wide screen can each have their own text: "All" on one, "See all" on the other
-      const visible = SCREENS.map((view) => labelLeftOut(asSeen($, el, view), words(accessible))).find((text) => text !== null);
-      if (!visible) return;
+      const name = words(accessible);
+      const view = SCREENS.find((screen) => labelLeftOut(asSeen($, el, screen), name));
+      if (!view) return;
+      const visible = labelLeftOut(asSeen($, el, view), name)!;
 
       mismatched.push({
         tag: ((el as { tagName?: string }).tagName ?? '?').toLowerCase(),
         visible: visible.slice(0, 60),
         accessible: accessible.slice(0, 60),
+        ...(headingInName(asSeen($, el, view), name) && { headingInName: true as const }),
       });
     });
 
@@ -150,7 +168,7 @@ export const labelNameMismatchRule = defineRule({
     if (mismatched.length > 0) {
       return warn(
         'a11y-label-name-mismatch',
-        `${counted(mismatched.length, 'control')} ${agree(mismatched.length, 'has', 'have')} an accessible name that omits ${agree(mismatched.length, 'its', 'their')} visible text, breaking voice control`,
+        messageFor(mismatched.length, mismatched.filter((one) => one.headingInName).length),
         details
       );
     }

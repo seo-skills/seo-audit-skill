@@ -1,7 +1,7 @@
 import type { CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
 import type { AuditContext, RuleResult } from '../../types.js';
-import { isHidden, topLevelRules } from './markup.js';
+import { isHidden, ownDeclarations, topLevelRules } from './markup.js';
 import { bodyTextWithout } from '../content/utils/text-extractor.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import {
@@ -39,6 +39,17 @@ function isTight(style: string | undefined): boolean {
 function sizeWritten(style: string | undefined): { value: number; unit: string } | null {
   const match = /(?:^|;)\s*font-size\s*:\s*(\d*\.?\d+)(px|em|rem|pt|%)/i.exec(style ?? '');
   return match ? { value: parseFloat(match[1]), unit: match[2].toLowerCase() } : null;
+}
+
+const IMPORTANT_SIZE = /(?:^|;)\s*(font-size\s*:[^;{}]*!\s*important)/gi;
+
+/** The last `font-size` that declarations mark `!important`, or undefined */
+const importantSize = (style: string): string | undefined => [...style.matchAll(IMPORTANT_SIZE)].at(-1)?.[1];
+
+/** The declarations an element's size comes from: its style attribute, unless the page's own CSS overrules it with `!important` */
+function sizeRule($: CheerioAPI, el: Element): string | undefined {
+  const { style = '' } = el.attribs;
+  return importantSize(style) ?? ownDeclarations($, el, /font-size\s*:[^;{}]*!\s*important/i).map(importantSize).filter((size) => size !== undefined).at(-1) ?? style;
 }
 
 /** Whether declarations give a size of their own, not one under the legible size too: a share is one of the body's */
@@ -130,7 +141,7 @@ export const fontSizeRule = defineRule({
     // `em` and `%` are shares of the size around them, and that can come from a stylesheet not read here
     const around = base ?? ($('link[rel~="stylesheet" i]').length > 0 ? null : 16);
     const sizeOf = (el: Element): number | null => {
-      const written = sizeWritten($(el).attr('style'));
+      const written = sizeWritten(sizeRule($, el));
       if (!written) return null;
       if (written.unit !== 'em' && written.unit !== '%') return convertToPixels(written.value, written.unit);
       const share = written.unit === '%' ? written.value / 100 : written.value;

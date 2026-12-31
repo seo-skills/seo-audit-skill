@@ -210,7 +210,7 @@ export function genericTextFits(context: AuditContext, text: string, href: strin
   if (isSiteName(context, to, word) || fold(fragmentOf(to)) === word || namesEntryHere(context, to, word)) return true;
   const { $ } = context;
   const segment = lastSegment(to);
-  if ((segment === 'dl' ? 'download' : segment) !== word) return false;
+  if ((segment === 'dl' || segment === 'downloads' ? 'download' : segment) !== word) return false;
   return $('a[href]').toArray().every((el) => {
     if (fold($(el).text()) !== word) return true;
     try {

@@ -30,6 +30,20 @@ const isHiddenField = ($: CheerioAPI, $el: Cheerio<Element>): boolean =>
   $el.closest('[hidden], [inert], [aria-hidden="true"], [style*="display:none" i], [style*="display: none" i]').length > 0 ||
   undrawnTemplates($).some((box) => $(box).find($el).length > 0);
 
+/** Whether an attribute of the field gives a script its label: `:aria-label="t.search"`, `data-i18n="[aria-label]search"` */
+const isNamedByScript = ($el: Cheerio<Element>): boolean =>
+  Object.entries($el.get(0)?.attribs ?? {}).some(
+    ([name, value]) => (/[-:.]aria-label$/.test(name) && value.trim() !== '') || (name === 'data-i18n' && /\[aria-label\]\s*[^\s;[]/.test(value))
+  );
+
+/** The same field in the rendered page, by its id or else its name */
+function renderedField(rendered$: CheerioAPI | undefined, $el: Cheerio<Element>): Cheerio<Element> | null {
+  const [key, value] = $el.attr('id') ? ['id', $el.attr('id')!] : ['name', $el.attr('name')];
+  if (!rendered$ || !value) return null;
+  const found = rendered$(`[${key}="${quoted(value)}"]`) as Cheerio<Element>;
+  return found.length === 1 ? found : null;
+}
+
 /**
  * Rule: Form Labels
  *
@@ -56,7 +70,11 @@ export const formLabelsRule = defineRule({
     let labelledByScript = 0;
     const isUnlabelled = ($el: Cheerio<Element>): boolean => {
       if (hasLabel($, $el) || isHiddenField($, $el)) return false;
-      if (!labelsOf($, $el).toArray().some((label) => isWrittenByScript($, label))) return true;
+      const ownName = isNamedByScript($el);
+      // The rendered page holds what the script wrote
+      const drawn = ownName ? renderedField(context.rendered$, $el) : null;
+      if (drawn) return !hasLabel(context.rendered$!, drawn);
+      if (!ownName && !labelsOf($, $el).toArray().some((label) => isWrittenByScript($, label))) return true;
       labelledByScript++;
       return false;
     };

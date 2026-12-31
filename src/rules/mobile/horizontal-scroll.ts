@@ -46,6 +46,15 @@ function sharesWidth($: CheerioAPI, cell: Element): boolean {
   return /^[\d.]+%/.test(property(style, 'width') ?? width.trim());
 }
 
+/** What makes a phone lay the page out wider than its screen, and the rule that reports it if one does; null when the viewport tag fits the page to the phone, as one that gives only a scale does too */
+function whyWiderThanScreen($: CheerioAPI): string | null {
+  const viewport = $('meta[name="viewport" i]').attr('content')?.trim() ?? '';
+  if (/device-width|initial-scale/i.test(viewport)) return null;
+  if (viewport === '') return 'has no viewport tag with content (core-viewport-present reports it)';
+  if (/width\s*=\s*\d/i.test(viewport)) return 'sets a fixed width in its viewport tag (mobile-viewport-width reports it)';
+  return `has a viewport tag that sets no width, "${viewport.slice(0, 80)}"`;
+}
+
 const property = (style: string, name: string): string | undefined =>
   new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`, 'i').exec(style)?.[1].trim().toLowerCase();
 
@@ -80,7 +89,7 @@ const property = (style: string, name: string): string | undefined =>
  * and the message says so.
  * A page without a device-width viewport is laid out wider than the screen
  * and shown zoomed out, however wide its content; that is the viewport
- * rules' finding, so this rule only says so.
+ * rules' finding, so this rule only says so, with a render or without.
  */
 export const horizontalScrollRule = defineRule({
   id: 'mobile-horizontal-scroll',
@@ -158,6 +167,16 @@ export const horizontalScrollRule = defineRule({
         'mobile-horizontal-scroll',
         `${found} is known only once a phone lays it out: audit the page by itself with --mobile, or crawl with --render --phone-layout`,
         { totalIssues: 0, ...(mediaBoxes.length > 0 && { mediaBoxes: mediaBoxes.length, widestMediaBoxPx: Math.max(...mediaBoxes) }) },
+        'needs-render'
+      );
+    }
+
+    const wider = whyWiderThanScreen($);
+    if (wider) {
+      return notMeasured(
+        'mobile-horizontal-scroll',
+        `The page ${wider}, so a phone lays it out wider than the screen and shows it zoomed out. Set width=device-width first, then check the width again`,
+        { totalIssues: 0, wideElements: issues.length },
         'needs-render'
       );
     }

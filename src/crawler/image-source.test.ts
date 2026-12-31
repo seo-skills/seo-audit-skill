@@ -53,6 +53,21 @@ describe('the file a lazy image shows', () => {
     expect(sources(`<img src="${DOT}" data-src="{{ item.src }}">`)).toEqual([]);
   });
 
+  it.each([
+    ['ng-repeat around it', '<ul><li ng-repeat="r in results"><img src="{{r.ImageUrl}}"></li></ul>'],
+    ['data-ng-if on it', '<img data-ng-if="r" src="{{ r.ImageUrl }}">'],
+    ['v-for around it', '<div v-for="r in results"><img src="/img/{{ r.file }}"></div>'],
+    ['x-cloak around it', '<div x-cloak><img src="{{ r.file }}"></div>'],
+  ])('leaves out a src a framework fills in, with %s', (_, body) => {
+    expect(sources(`${body}<img src="/a.jpg">`)).toEqual(['/a.jpg']);
+  });
+
+  it('keeps a src nothing fills in, and the images beside one that is filled in', () => {
+    expect(sources('<div class="card"><img src="{{hero}}"></div>')).toEqual(['/shop/%7B%7Bhero%7D%7D']);
+    expect(sources('<div ng-app="shop"><img src="{{hero}}"><img src="/gone.jpg"></div>')).toEqual(['/gone.jpg']);
+    expect(sources('<div ng-app="shop"><img src="{{hero}}" data-src="/real.jpg"></div>')).toEqual(['/real.jpg']);
+  });
+
   it('fills a width template that names no widths with 640', () => {
     expect(sources(`<img src="${DOT}" data-src="/a_{width}x.jpg">`)).toEqual(['/a_640x.jpg']);
   });

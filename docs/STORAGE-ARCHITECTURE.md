@@ -169,6 +169,10 @@ One row per URL a run requested, in crawl order. `id` is the page's identity wit
 | `depth` | INTEGER | Clicks from the start page along followed links; a redirect is no click. NULL when none lead there. |
 | `indexability`, `indexability_reason` | TEXT | `indexable`, `noindex`, `blocked` (robots.txt), `canonicalised`, `redirect`, `error` or `not-a-page`, and why in words. |
 | `nofollow` | INTEGER | `1` when a robots directive says nofollow. |
+| `noindex` | INTEGER | `1` when a robots directive says noindex, also on a page that `indexability` gives another reason for. NULL: stored before the column, or no page. |
+| `hreflang` | TEXT | The hreflang codes in the page's HTML and `Link` header, in lower case: `de, en-gb`. Empty: none. NULL as above. |
+| `modified_on` | TEXT | The day the page itself says it was last changed: `2026-05-01`. Empty: it says none. NULL as above. |
+| `compression` | TEXT | How its HTML came compressed: `br`, `gzip`, `zstd`, `deflate`, `other` or `none`. NULL as above, or without response headers. |
 | `title`, `description`, `h1`, `canonical` | TEXT | From the served HTML. |
 | `word_count`, `response_ms`, `size_bytes`, `images` | INTEGER | Words of main content, time to the response, size of the HTML, images. |
 | `inlinks`, `outlinks`, `external_links` | INTEGER | Pages of the site with an `<a>` link here, each counted once whatever URLs redirect to it (see `audits.link_counts`); pages of the site linked from here; links to other sites. |
@@ -448,6 +452,7 @@ There is no version table. Opening the database runs `CREATE TABLE IF NOT EXISTS
 | `audit_pages.redirect_target`, `audit_pages.in_sitemap` | TEXT, INTEGER |
 | `audit_pages.render_state`, the six vitals, `audit_pages.dom_nodes` | TEXT, REAL, INTEGER |
 | `audit_pages.schema_types` | TEXT |
+| `audit_pages.noindex`, `audit_pages.hreflang`, `audit_pages.modified_on`, `audit_pages.compression` | INTEGER, TEXT, TEXT, TEXT |
 | `audit_findings.addresses_json` | TEXT |
 
 8.0 also creates two tables, each deleted with its audit through `ON DELETE CASCADE`: `audit_link_scores` (`audit_id`, `url` TEXT, `score` REAL), one row per crawled page with its internal Link Score, and `audit_custom_values` (`audit_id`, `extraction` TEXT, `url` TEXT, `position` INTEGER, `value` TEXT), one row per value a `[[custom.extract]]` pulled, in page order.

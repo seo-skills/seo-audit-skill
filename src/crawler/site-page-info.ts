@@ -20,6 +20,7 @@ import { isBotProtection } from '../pages/bot-protection.js';
 import type { PageRenderResult, CrawledPage } from './crawl-types.js';
 import { parseHtml } from '../pages/parse-html.js';
 import { schemaTypesOf } from '../structured-data/read.js';
+import { hreflangCodesOf, modifiedDayOf } from '../pages/page-says.js';
 
 /**
  * Put a render's results on a page's context: the rendered DOM, diagnostics,
@@ -212,6 +213,8 @@ export function buildSitePageInfo(
   );
   if (schemaNodes.length > 0) info.schemaNodes = schemaNodes;
   info.schemaTypes = schemaTypesOf($, baseUrlOf(page.context));
+  info.hreflangCodes = hreflangCodesOf($, headers);
+  info.modifiedOn = modifiedDayOf($);
 
   return info;
 }

@@ -12,8 +12,8 @@ link and every file, and structured data checked field by field. The rules were
 run on more than a hundred sites they had not been tuned on, and what turned
 out wrong there is corrected.
 
-The scoring model is still 11 and the JSON schema still 10. Scores of the same
-site may move, mostly up.
+The scoring model goes from 11 to 12, because the corrected rules move scores,
+mostly up. The JSON schema is still 10.
 
 ### Highlights
 
@@ -65,9 +65,11 @@ site may move, mostly up.
 - **The issue table of `compare` has other columns**: resolved, appeared, same
   HTML, not measured, new or gone pages, and the totals before and after last.
   Scripts should read `--json`.
-- **Use an audit made with 9.1.0 as the baseline of your gates.** An audit made
-  with 9.0.0 has the same scoring model, so it is compared, and the corrected
-  rules can show as changes of the site.
+- **Make a new baseline for your gates with 9.1.0.** The scoring model changed,
+  so `compare` says an audit made with 9.0.0 was measured differently and calls
+  nothing on that pair a regression: `--fail-on-regression` and
+  `--fail-on-new-issues` exit 0 on it, whatever moved. The next comparison, 9.1
+  against 9.1, gates as usual.
 - **Rule changes that can lower a score:** `schema-product` warns when variants
   of a product share a `sku` and have no GTIN, ISBN or MPN of their own;
   `schema-breadcrumb`, `schema-article` and `schema-review` check more fields;

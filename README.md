@@ -359,6 +359,7 @@ seomator compare example.com --json          # machine-readable diff
 seomator compare --from 2026-08-31-a1b2c3 --to 2026-09-14-d4e5f6   # any two
 seomator compare example.com --changed title,indexability          # only pages with these changes
 seomator compare example.com --rule core-title-present             # only pages with this issue
+seomator compare example.com --rule core-title-present,images-broken   # several issues, one after another
 seomator compare example.com --page https://example.com/pricing    # everything on one page
 seomator compare example.com --fail-on-regression   # exit 1 if worse (for CI)
 seomator compare example.com --fail-on-new-issues   # exit 1 if an issue appeared on any page
@@ -375,7 +376,9 @@ counted per page: *resolved* means the page was crawled again and now passes. A
 finding about the site, such as a redirecting URL in the sitemap, is on every page;
 it is listed once under *Site findings* and makes no page "changed". A
 page that is gone, was not crawled or was not measured this time is never
-counted as fixed. An interrupted audit is refused unless you pass
+counted as fixed. When the HTML of a
+page is the same in both audits and a value or an issue is not, the output says that
+the page did not change; the measurement did. An interrupted audit is refused unless you pass
 `--allow-partial`. Audits stored by 8.1 or earlier have no page data, so only
 their issues are compared, and the output says so.
 

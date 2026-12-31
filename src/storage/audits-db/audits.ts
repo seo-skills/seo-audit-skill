@@ -15,6 +15,8 @@ import { baselineOf } from './audit-kinds.js';
  * Hydrate an audit record
  */
 function hydrateAudit(row: DbAudit): HydratedAudit {
+  // Stored beside the settings, and none of them: two runs with the same settings have one profile
+  const { ruleIds = null, ...run } = (row.run_json ? JSON.parse(row.run_json) : {}) as AuditRunOptions & { ruleIds?: string[] };
   return {
     id: row.id,
     auditId: row.audit_id,
@@ -34,7 +36,8 @@ function hydrateAudit(row: DbAudit): HydratedAudit {
     status: row.status,
     source: (row.source as AuditSource | null) ?? null,
     engineVersion: row.engine_version ?? null,
-    run: row.run_json ? (JSON.parse(row.run_json) as AuditRunOptions) : null,
+    run: row.run_json ? run : null,
+    askedRules: ruleIds,
     extras: parseExtras(row),
   };
 }

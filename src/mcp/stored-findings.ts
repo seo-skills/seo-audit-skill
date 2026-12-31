@@ -40,6 +40,13 @@ const RENDER_HINT = 'Run the audit again with render: true, or with the option t
 /** Rules whose stored details name the first broken links alone; the link list has them all */
 const LINK_RULES: Record<string, 'internal' | 'external'> = { 'links-broken-internal': 'internal', 'links-external-valid': 'external' };
 
+/** Where the entries a finding left out are to be found */
+function restOf(ruleId: string, about: string | undefined): string {
+  if (ruleId === 'images-broken') return 'For all: get_audit_files with check "broken", where each file names the pages that use it.';
+  if (ruleId === 'links-broken-fragment') return `compare_audits with url "${about ?? "the page's address"}" names those that are new or gone since the audit before; for the others, read the page.`;
+  return 'For the others, read the page.';
+}
+
 const pagesOf = (n: number): string => `${n} ${n === 1 ? 'page' : 'pages'}`;
 
 const notMeasuredOn = (rule: RuleSummary | undefined): number => (rule ? rule.totalPages - rule.measuredPages : 0);
@@ -56,7 +63,7 @@ function shortLists({ ruleId, details = {} }: Finding, about: string | undefined
     const scope = field === 'brokenLinks' && about && LINK_RULES[ruleId];
     return scope
       ? [`${list.length} of ${count} broken links. For all: get_links with url "${about}", direction "out", check "broken" and scope "${scope}".`]
-      : [`${list.length} of ${count} in ${field}: the audit kept no more, so the others are not named anywhere.`];
+      : [`${list.length} of ${count} in ${field}: the finding holds no more. ${restOf(ruleId, about)}`];
   });
   return said.length > 0 ? said.join(' ') : null;
 }

@@ -1,7 +1,7 @@
 /**
  * Which rules a run asks, and with what options.
  */
-import type { AuditRule, CategoryDefinition, RuleOptionValues } from '../types.js';
+import type { AuditRule, AuditRunOptions, CategoryDefinition, RuleOptionValues } from '../types.js';
 import { categories } from '../categories/index.js';
 import { defaultRuleOptions, resolveRuleOptions } from '../rules/define-rule.js';
 import { isRuleEnabled } from '../rules/pattern-matcher.js';
@@ -63,4 +63,10 @@ export class RuleSelection {
     }
     return Object.keys(changed).length > 0 ? changed : undefined;
   }
+}
+
+/** The ids of the rules a run with these filters asks, of the rules there are now */
+export function askedRules(run: Pick<AuditRunOptions, 'categories' | 'enableRules' | 'disableRules'> | null): string[] {
+  const selection = new RuleSelection({ categories: run?.categories ?? [], enableRules: run?.enableRules ?? [], disableRules: run?.disableRules ?? [], ruleOptions: {} });
+  return selection.categories.flatMap((category) => selection.enabledIn(category.id)).map((rule) => rule.id);
 }

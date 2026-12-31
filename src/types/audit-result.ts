@@ -517,9 +517,9 @@ export interface ScoreCap {
 export interface InterruptedCrawl {
   /** Pages it had scored */
   pages: number;
-  /** How many rules the run was asked for */
-  rulesAsked: number;
-  /** Those of them that never ran, sorted */
+  /** How many rules the run was asked for; null when the audit did not record it (one by an earlier version), so that how many did not run is not known either */
+  rulesAsked: number | null;
+  /** Those of them that never ran, sorted. With `rulesAsked` null: the checks of today that need the whole site and have no result, of which the run may not have known every one */
   skippedRules: string[];
 }
 

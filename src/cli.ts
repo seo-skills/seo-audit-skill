@@ -303,7 +303,7 @@ program
   .option('--from <auditId>', 'The earlier audit (the same as --against)')
   .option('--to <auditId>', 'The later audit, instead of the latest one of the site')
   .option('--changed <kinds>', 'List only pages with these changes, comma-separated: title, status, indexability, issues-appeared, gone, new, …')
-  .option('--rule <ruleId>', 'List only pages this rule has an issue on, in either audit; with --trend, on how many pages it had one in each audit')
+  .option('--rule <ruleIds>', 'List only pages this rule has an issue on, in either audit; several, comma-separated, are listed one after another. With --trend, on how many pages each had one in each audit')
   .option('--page <url>', 'Everything that changed on one page')
   .option('--limit <n>', 'Most pages listed (default: 20; all with --json)')
   .option('--allow-partial', 'Compare an audit that was interrupted, with a warning', false)

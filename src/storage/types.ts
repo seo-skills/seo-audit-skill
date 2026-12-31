@@ -336,6 +336,8 @@ export interface HydratedAudit {
   engineVersion: string | null;
   /** null for audits stored before 3.4.0 */
   run: AuditRunOptions | null;
+  /** The ids of the rules a crawl was asked for, kept until it is complete; null for any other audit, and when it was not recorded */
+  askedRules: string[] | null;
   /**
    * Run-level data stored with the audit (caps, override marks, crawl-wide
    * sections). Null when none was stored, or when the stored value could not

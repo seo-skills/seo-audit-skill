@@ -21,11 +21,13 @@ const ISSUE_COLUMNS = [
   'Gone from URLs that now redirect or answer an error', 'On pages not crawled this time', 'Not measured this time', 'Not measured before', 'Now fails', 'Now only warns', 'Why not measured', 'On error pages or redirects before', 'About the site',
   'Pages with other broken addresses', 'Addresses broken now', 'Addresses no longer broken', 'Pages where the addresses are not known',
   'More broken now, not stored which (at least)', 'More no longer broken, not stored which (at least)',
+  'Appeared, HTML the same', 'Resolved, HTML the same', 'Severity changed, HTML the same', 'Moved, HTML not compared',
 ];
 
 const PAGE_COLUMNS = [
   'URL', 'Status before', 'Status after', 'Kinds of change', 'What changed', 'Issues appeared', 'Issues resolved', 'Checks that appeared', 'Checks that resolved', 'Findings about the site that changed',
   'Addresses broken now', 'Addresses no longer broken', 'More broken now, not stored which (at least)', 'More no longer broken, not stored which (at least)',
+  'Differs though the HTML is the same',
 ];
 
 const ISSUE_LABELS = new Map(ISSUE_CHANGES.map(({ change, label }) => [change, label]));
@@ -46,6 +48,7 @@ function pageCells(page: PageChange): Cell[] {
     appeared.length, resolved.length, appeared.join(', '), resolved.join(', '),
     page.issues.filter((issue) => issue.site).map(({ ruleId, change }) => `${ruleId}: ${ISSUE_LABELS.get(change)}`).join(', '),
     addresses('added'), addresses('gone'), unnamed('addedUnnamed'), unnamed('goneUnnamed'),
+    [...page.facts, ...page.metrics].filter(({ sameHtml }) => sameHtml).map(({ label }) => label).concat(page.issues.filter(({ sameHtml }) => sameHtml).map(({ ruleId }) => ruleId)).join(', ') || (page.sameHtml ? 'Main content' : ''),
   ];
 }
 
@@ -68,6 +71,7 @@ export function* comparisonCsv(
             rule.ruleName, rule.ruleId, rule.categoryId, rule.advisory, rule.before, rule.after, rule.appeared, rule.onNewPages, rule.onBrokenPages, rule.resolved,
             rule.onGonePages, rule.onUnseenPages, rule.notMeasuredNow, rule.newlyMeasured, rule.worse, rule.lighter, rule.whyNotMeasured, rule.onErrorPages, rule.site === true,
             ...(rule.addresses ? [rule.addresses.pages, rule.addresses.added, rule.addresses.gone, rule.addresses.pagesUnknown, rule.addresses.addedUnnamed ?? 0, rule.addresses.goneUnnamed ?? 0] : [null, null, null, null, null, null]),
+            ...(rule.sameHtml ? [rule.sameHtml.appeared, rule.sameHtml.resolved, rule.sameHtml.severity, rule.sameHtml.unknown] : [null, null, null, null]),
           ],
           delimiter
         )

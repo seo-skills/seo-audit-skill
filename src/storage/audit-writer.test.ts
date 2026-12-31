@@ -27,6 +27,7 @@ import { findInterrupted, pruneJournals, RunJournal } from './run-journal.js';
 import type { PageAnswers } from '../pages/page-answers.js';
 import { saveAuditToDatabase } from './save-audit.js';
 import { SCORING_VERSION } from '../scoring/scoring.js';
+import type { AuditRunOptions } from '../types.js';
 
 const PAGES = 24;
 let server: http.Server;
@@ -85,6 +86,39 @@ function readable(db: AuditsDatabase, auditId: string) {
   const links = pages.flatMap(({ page }) => listAuditLinks(db, auditId, page.url, { direction: 'out', self: true, limit: -1 })!.rows);
   return { row, rest, ruleMetadata, pages, links, state: getLinksState(db.getDb(), audit.id) };
 }
+
+describe('the rules a crawl was asked for', () => {
+  const run = { crawl: true, categories: ['core', 'links'], disableRules: ['links-depth'] } as unknown as AuditRunOptions;
+  const asked = (db: AuditsDatabase, auditId: string) => db.getAudit(auditId)!.askedRules;
+
+  it('are recorded with its first pages, and gone once it is complete', async () => {
+    const { db } = open();
+    const writer = AuditWriter.begin(base, { db, run });
+    expect(asked(db, writer.auditId)).toBeNull();
+    const seen: Array<string[] | null> = [];
+    const auditor = new Auditor({ ...options, categories: ['core', 'links'], recorder: writer, onPageComplete: () => (writer.flush(), seen.push(asked(db, writer.auditId))) });
+    const result = await auditor.auditWithCrawl(base, 5, 1);
+    expect(seen[0]).toContain('links-broken-internal');
+    expect(seen[0]).not.toContain('links-depth');
+    expect(seen[0]!.every((id) => /^(?:core|links)-/.test(id))).toBe(true);
+    expect(db.getAudit(writer.auditId)!.run).toEqual(run);
+    const { auditId } = writer.complete(result);
+    expect(asked(db, auditId)).toBeNull();
+    expect(db.getAudit(auditId)!.run).toMatchObject(run);
+  });
+
+  it('count what an interrupted one did not run', async () => {
+    const { db } = open();
+    const writer = AuditWriter.begin(base, { db, run });
+    let ids: string[] = [];
+    const auditor = new Auditor({ ...options, categories: ['core', 'links'], recorder: writer, onPageComplete: () => (writer.flush(), (ids = asked(db, writer.auditId)!)) });
+    await auditor.auditWithCrawl(base, 5, 1);
+    writer.interrupt(true);
+    const { interrupted } = getAuditDetail(db, writer.auditId)!.result;
+    expect(ids.length).toBeGreaterThan(20);
+    expect(interrupted!.rulesAsked).toBe(ids.length);
+  });
+});
 
 describe('storing a crawl while it runs', () => {
   it('ends as the audit a save at the end would have stored', async () => {

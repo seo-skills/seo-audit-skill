@@ -85,6 +85,9 @@ export type {
   RuleHistoryRow,
 } from '../../src/storage/audits-db/site-views-model.js';
 
+export type { SiteReportsDto } from '../../src/dashboard/site-reports.js';
+export type { SiteReportQuery, SiteReports } from '../../src/storage/audits-db/site-reports-model.js';
+
 export type { RuleChange, RuleDiff } from '../../src/storage/audits-db/rule-diff.js';
 
 export type {
@@ -235,6 +238,9 @@ export const IPC_CHANNELS = {
   DB_FOLDERS: 'db:folders',
   DB_RULE_HISTORY: 'db:rule-history',
   DB_DUPLICATES: 'db:duplicates',
+  /** The audit in numbers and distributions, section by section */
+  DB_SITE_REPORTS: 'db:site-reports',
+  DB_EXPORT_SITE_REPORTS: 'db:export-site-reports',
   APP_GET_INFO: 'app:get-info',
   /** The configuration the next run reads */
   PROJECT_SETTINGS: 'project:settings',

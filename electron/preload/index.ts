@@ -35,6 +35,8 @@ import type {
   DbScoreTrendArgs,
   DomainSummary,
   DuplicateQuery,
+  SiteReportQuery,
+  SiteReportsDto,
   FolderQuery,
 
   MenuCommand,
@@ -132,6 +134,10 @@ export interface ElectronAPI {
   getRuleHistory: (args: DbRuleHistoryArgs) => Promise<RuleHistoryDto | null>;
   /** Pages that are duplicates of each other, as groups */
   listDuplicates: (auditId: string, query?: DuplicateQuery) => Promise<AuditDuplicatesDto | null>;
+  /** The audit in numbers and distributions, beside the crawl before it */
+  getSiteReports: (auditId: string, query?: SiteReportQuery) => Promise<SiteReportsDto | null>;
+  /** Those numbers as CSV, through a save dialog; null if cancelled */
+  exportSiteReports: (auditId: string, query: SiteReportQuery, delimiter: CsvDelimiterName) => Promise<string | null>;
   /** The whole folder tree, every page of every group, or a history of checks audit by audit, as CSV through a save dialog; null if cancelled */
   exportFolders: (auditId: string, query: FolderQuery, delimiter: CsvDelimiterName) => Promise<string | null>;
   exportDuplicates: (auditId: string, query: DuplicateQuery, delimiter: CsvDelimiterName) => Promise<string | null>;
@@ -218,6 +224,8 @@ const electronAPI: ElectronAPI = {
   listFolders: (auditId, query) => invoke(IPC_CHANNELS.DB_FOLDERS, auditId, query),
   getRuleHistory: (args) => invoke(IPC_CHANNELS.DB_RULE_HISTORY, args),
   listDuplicates: (auditId, query) => invoke(IPC_CHANNELS.DB_DUPLICATES, auditId, query),
+  getSiteReports: (auditId, query) => invoke(IPC_CHANNELS.DB_SITE_REPORTS, auditId, query),
+  exportSiteReports: (auditId, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_SITE_REPORTS, auditId, query, delimiter),
   exportFolders: (auditId, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_FOLDERS, auditId, query, delimiter),
   exportHistory: (auditId, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_HISTORY, auditId, query, delimiter),
   exportDuplicates: (auditId, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_DUPLICATES, auditId, query, delimiter),

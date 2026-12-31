@@ -1,6 +1,6 @@
 /**
- * Site Views Bridge: issues by folder, an issue's history and duplicate groups
- * over IPC, through the same functions as the web dashboard's routes and the
+ * Site Views Bridge: issues by folder, an issue's history, duplicate groups and
+ * the reports over IPC, through the same functions as the web dashboard's routes and the
  * commands.
  */
 
@@ -22,7 +22,8 @@ import {
   type AuditFoldersDto,
   type RuleHistoryDto,
 } from '@core/dashboard/site-views.js';
-import { IPC_CHANNELS, type CsvDelimiterName, type DbRuleHistoryArgs, type DuplicateQuery, type FolderQuery, type HistoryExportQuery } from '../shared/ipc-types.js';
+import { getSiteReports, siteReportsCsv, type SiteReportsDto } from '@core/dashboard/site-reports.js';
+import { IPC_CHANNELS, type CsvDelimiterName, type DbRuleHistoryArgs, type DuplicateQuery, type FolderQuery, type HistoryExportQuery, type SiteReportQuery } from '../shared/ipc-types.js';
 import { saveCsv } from './csv-file.js';
 
 export function registerSiteViewHandlers(): void {
@@ -58,5 +59,16 @@ export function registerSiteViewHandlers(): void {
     const db = AuditsDatabase.getInstance();
     const answer = listDuplicateGroups(db, auditId, wholeGroups(query));
     return answer && saveCsv(siteViewFileName(db.getAudit(auditId)!, 'duplicates', delimiter), [duplicatesCsv(answer, CSV_DELIMITERS[delimiter])].values());
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.DB_SITE_REPORTS,
+    (_event, auditId: string, query?: SiteReportQuery): SiteReportsDto | null => getSiteReports(AuditsDatabase.getInstance(), auditId, query)
+  );
+
+  ipcMain.handle(IPC_CHANNELS.DB_EXPORT_SITE_REPORTS, async (_event, auditId: string, query: SiteReportQuery, delimiter: CsvDelimiterName): Promise<string | null> => {
+    const db = AuditsDatabase.getInstance();
+    const reports = getSiteReports(db, auditId, query);
+    return reports && saveCsv(siteViewFileName(db.getAudit(auditId)!, 'reports', delimiter), [siteReportsCsv(reports, CSV_DELIMITERS[delimiter])].values());
   });
 }

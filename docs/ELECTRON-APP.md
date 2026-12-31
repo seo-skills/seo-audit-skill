@@ -366,6 +366,10 @@ store.setRunState ◄── 'audit:state' (the whole RunState) ◄─ session.su
   objects as `/api/audits/:id/folders`, `/history` and `/duplicates`.
   `db:export-folders`, `db:export-history` and `db:export-duplicates` ask where to
   save, then write the CSV of `folders.csv`, `history.csv` and `duplicates.csv`.
+- **Reports.** `db:site-reports` (`getSiteReports` in the preload) answers with
+  the object of `/api/audits/:id/reports`, or null for an audit that is not
+  stored. `db:export-site-reports` (`exportSiteReports`) saves the CSV of
+  `reports.csv`.
 - **Page HTML.** `db:html-status`, `db:page-html`, `db:page-lines` and
   `db:page-diff` (`electron/main/html-bridge.ts`; `getHtmlStatus`, `getPageHtml`,
   `getPageLines` and `diffPage` in the preload) answer with the same objects as the web API's

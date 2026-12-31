@@ -34,6 +34,7 @@ import {
   runLinks,
   runFolders,
   runDuplicates,
+  runReports,
   runSelfDoctor,
   runExplain,
 } from './commands/index.js';
@@ -402,6 +403,18 @@ program
   .option('--delimiter <name>', 'CSV delimiter: comma, semicolon, tab', (v) => parseEnum(v, 'delimiter', ['comma', 'semicolon', 'tab'] as const), 'comma')
   .option('-o, --output <path>', 'Write to a file')
   .action(runDuplicates);
+
+// The crawl in numbers
+program
+  .command('reports [target]')
+  .description('A stored audit in numbers and distributions, beside the crawl before it: pages, indexability, links, redirects, content, duplicates, social tags, languages, speed, AI crawlers (an audit id, or a site for its latest audit)')
+  .option('--section <ids>', 'Only these, comma-separated: pages, indexability, links, redirects, content, duplicates, social, languages, speed, files, ai')
+  .option('--against <audit>', 'Compare with this audit instead of the completed crawl before; none for no comparison')
+  .option('--top <n>', 'Rows of a ranking (default: 10)', (v) => parseIntValue(v, 'top', 1, 1000))
+  .option('--format <format>', 'Output format: table, json, csv', (v) => parseEnum(v, 'format', ['table', 'json', 'csv'] as const), 'table')
+  .option('--delimiter <name>', 'CSV delimiter: comma, semicolon, tab', (v) => parseEnum(v, 'delimiter', ['comma', 'semicolon', 'tab'] as const), 'comma')
+  .option('-o, --output <path>', 'Write to a file')
+  .action(runReports);
 
 // MCP server
 program

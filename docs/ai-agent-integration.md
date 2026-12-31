@@ -526,6 +526,7 @@ rather call tools than parse CLI output.
 | `get_issues_by_folder {id, folder?, depth?, ruleId?, category?, affected?, limit?, offset?}` | Which hosts and URL folders the issues are in: pages, affected pages, fails, warnings and the top three checks of each. `folder` (`example.com/blog`) opens one. `limit` is per list, default 20. |
 | `get_issue_history {id, ruleId?, category?, limit?}` | On how many pages a check failed or warned in each stored audit up to `id`, oldest first; without `ruleId`, every check that had an issue. `null` is no reading. A lower count is not proof of a fix. `limit` is audits, default 10. |
 | `get_duplicate_groups {id, kind?, state?, group?, url?, limit?, offset?, members?, memberOffset?}` | Groups of pages with the same content, title, description or H1, or similar content. `state: "open"` has those where two or more pages can be indexed. |
+| `get_site_reports {id, sections?, against?, top?}` | The audit in numbers and distributions beside the crawl before it: status codes, indexability, links, redirects, titles, duplicates, social tags, languages, speed, AI crawlers. `null` is not known, not 0. `target` has the filters that list what was counted. Name the sections you need. |
 | `list_rules {category?}` | Every rule id, with its name and category. |
 | `explain_rule {ruleId}` | What a rule checks and how to configure it, the same text as `seomator explain`. |
 
@@ -736,6 +737,7 @@ An audit is stored with what the crawl knew about each page and, by default, the
 | `seomator diff <url> --json` | What changed on one page between two audits that hold its HTML: `before`, `after`, `diff.summary` (lines added, removed and changed) and `diff.hunks`. `--html` compares the source instead of the text. `--rich` adds each block's kind and links, and counts a changed link target or heading level as a change. |
 | `seomator folders <auditId or domain> --format json` | Issues by host and folder, with the top checks of each. `--folder`, `--rule`, `--category` and `--depth` narrow it. |
 | `seomator duplicates <auditId or domain> --format json` | Groups of duplicate pages, by kind and state. |
+| `seomator reports <auditId or domain> --format json` | The audit in numbers and distributions, beside the crawl before it. `--section links,redirects` picks subjects. [Fields](./WEB-DASHBOARD.md#reports). |
 | `seomator compare <domain> --trend --rule <rule-id> --json` | On how many pages a check had an issue, audit by audit. `--issues` instead of `--rule` has every check. |
 | `seomator db html <auditId> <url>` | The page's HTML as it was served. Without a URL, the list of pages stored. |
 

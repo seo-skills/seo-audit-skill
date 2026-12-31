@@ -20,13 +20,13 @@ import { inlinksNotice } from './pages.js';
 import { endedWithoutPages } from './queries.js';
 
 /** What to know about an audit that did not finish; null for one that did */
-function unfinished(audit: HydratedAudit, what: string): string | null {
+export function unfinished(audit: HydratedAudit, what: string): string | null {
   if (audit.status === 'completed') return null;
   const how = audit.status === 'running' ? 'is still running' : audit.status === 'interrupted' ? 'was interrupted' : 'failed';
   return `This audit ${how}: ${what}`;
 }
 
-const sentences = (...parts: Array<string | null>): string | null => parts.filter(Boolean).join(' ') || null;
+export const sentences = (...parts: Array<string | null>): string | null => parts.filter(Boolean).join(' ') || null;
 
 // ─── Folders ────────────────────────────────────────────────────────────────
 
@@ -85,7 +85,7 @@ export const wholeTree = ({ folder, ruleIds, categories, affected, sort }: Folde
 export const wholeGroups = ({ kinds, state, url, search, group }: DuplicateQuery): DuplicateQuery => ({ kinds, state, url, search, group, limit: -1, members: -1 });
 
 /** What the file of a view is called. Excel opens a `.csv` by its commas, so one with tabs is a `.tsv`. */
-export const siteViewFileName = (audit: Pick<HydratedAudit, 'domain' | 'auditId'>, view: 'folders' | 'duplicates' | 'history', delimiter: CsvDelimiterName): string =>
+export const siteViewFileName = (audit: Pick<HydratedAudit, 'domain' | 'auditId'>, view: 'folders' | 'duplicates' | 'history' | 'reports', delimiter: CsvDelimiterName): string =>
   `${audit.domain.replace(/[^a-z0-9.-]/gi, '-')}-${view}-${audit.auditId}.${delimiter === 'tab' ? 'tsv' : 'csv'}`;
 
 // ─── History ────────────────────────────────────────────────────────────────

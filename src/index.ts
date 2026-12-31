@@ -104,6 +104,8 @@ export { CHANGE_KINDS, COUNTED_METRICS, ISSUE_CHANGES } from './storage/audits-d
 export type * from './storage/audits-db/crawl-diff-model.js';
 export { getPageDetail, getPagesOverview, listAuditPages, pagesCsv } from './dashboard/pages.js';
 export { getRuleHistory, getSiteRuleHistory, listAuditFolders, listDuplicateGroups } from './dashboard/site-views.js';
+export { getSiteReports, siteReportsCsv, type SiteReportsDto } from './dashboard/site-reports.js';
+export type * from './storage/audits-db/site-reports-model.js';
 export type { AuditDuplicatesDto, AuditFoldersDto, HistoryAudit, RuleHistoryDto } from './dashboard/site-views.js';
 export type * from './storage/audits-db/site-views-model.js';
 export type { AuditPagesDto, PageDetailDto, PageHistoryRow, PageNumber, PagesOverviewDto } from './dashboard/pages.js';

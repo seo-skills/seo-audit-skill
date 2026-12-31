@@ -7,7 +7,8 @@
 import type Database from 'better-sqlite3';
 import { COLUMN_METRICS } from '../../pages/page-metrics.js';
 import { readableUrl } from '../../shared/readable-url.js';
-import { PAGE_FIELDS, resolvePageQuery, type PageField, type PageFilter, type PageQuery, type PageRow, type PageRows } from './page-explorer-model.js';
+import { pageKey } from './page-aliases.js';
+import { PAGE_FIELDS, pageField, parsePageFilter, resolvePageQuery, type PageField, type PageFilter, type PageQuery, type PageRow, type PageRows } from './page-explorer-model.js';
 import { inFolder, parseFolder } from './site-views-model.js';
 
 /** Whether an audit keeps a row per page: those stored since schema 10 */
@@ -20,6 +21,11 @@ const COLUMN_NAMES = new Set<string>(COLUMN_METRICS.map(({ name }) => name));
 /** Fields that are not a column of `audit_pages` under their own name */
 const EXPRESSIONS: Record<string, string> = {
   host: 'url_host(p.url)',
+  protocol: "lower(substr(p.url, 1, instr(p.url, ':') - 1))",
+  media_type: "NULLIF(lower(trim(CASE WHEN instr(p.content_type, ';') > 0 THEN substr(p.content_type, 1, instr(p.content_type, ';') - 1) ELSE p.content_type END)), '')",
+  // Read off the address and not off `indexability`, which says noindex of a page that also names another
+  canonical_to: `CASE WHEN p.state = 'audited' AND p.redirects = 0 THEN
+    CASE WHEN p.canonical IS NULL OR trim(p.canonical) = '' THEN 'none' WHEN same_page(p.canonical, p.url) THEN 'self' ELSE 'other' END END`,
   // Kept as 0 when nothing answered, which is no status
   status: 'COALESCE(NULLIF(p.first_status, 0), NULLIF(p.status_code, 0))',
   final_status: 'NULLIF(p.status_code, 0)',
@@ -57,6 +63,9 @@ export function urlHost(url: string): string | null {
 let folder = { text: '', is: parseFolder('') };
 const folderOf = (text: string) => (folder.text === text ? folder : (folder = { text, is: parseFolder(text) })).is;
 
+/** Whether two addresses are one page, as the crawl keys them: a slash at the end or a campaign parameter aside */
+const samePage = (a: string, b: string): boolean => a === b || pageKey(a) === pageKey(b);
+
 /** The functions these queries use that SQLite does not have */
 export function extend(db: Database.Database): void {
   if (extended.has(db)) return;
@@ -64,6 +73,7 @@ export function extend(db: Database.Database): void {
   db.function('fold_text', { deterministic: true }, (value) => (value === null ? null : foldStored(String(value))));
   db.function('url_host', { deterministic: true }, (value) => urlHost(String(value)));
   db.function('in_folder', { deterministic: true }, (url, folder) => (inFolder(String(url), folderOf(String(folder))) ? 1 : 0));
+  db.function('same_page', { deterministic: true }, (a, b) => (samePage(String(a), String(b)) ? 1 : 0));
   extended.add(db);
 }
 
@@ -132,40 +142,40 @@ class Query {
   }
 
   filter(filter: PageFilter): void {
+    this.where.push(this.condition(filter));
+  }
+
+  /** A filter as SQL, joining what it needs */
+  condition(filter: PageFilter): string {
     if (filter.kind === 'rule') {
       const status = { issue: "'fail', 'warn'", fail: "'fail'", warn: "'warn'", not_measured: "'not-measured'" }[filter.name];
-      this.where.push(
-        `p.id IN (SELECT f.page_id FROM audit_rules r JOIN audit_findings f ON f.rule_ref = r.id AND f.status IN (${status})
-          WHERE r.audit_id = @audit AND r.rule_id IN (SELECT value FROM json_each(${this.param(JSON.stringify(filter.values))})))`
-      );
-      return;
+      return `p.id IN (SELECT f.page_id FROM audit_rules r JOIN audit_findings f ON f.rule_ref = r.id AND f.status IN (${status})
+          WHERE r.audit_id = @audit AND r.rule_id IN (SELECT value FROM json_each(${this.param(JSON.stringify(filter.values))})))`;
     }
     if (filter.kind === 'folder') {
-      this.where.push(`in_folder(p.url, ${this.param(filter.values[0])})`);
-      return;
+      return `in_folder(p.url, ${this.param(filter.values[0])})`;
     }
     const { field, op, values } = filter;
     const x = this.expression(field);
-    if (op === ':empty') this.where.push(field.type === 'text' ? `(${x} IS NULL OR trim(${x}) = '')` : `${x} IS NULL`);
-    else if (op === ':set') this.where.push(field.type === 'text' ? `trim(${x}) <> ''` : `${x} IS NOT NULL`);
-    else if (field.type === 'text') {
-      if (op === '=') this.where.push(`${x} = ${this.param(values[0])}`);
+    if (op === ':empty') return field.type === 'text' ? `(${x} IS NULL OR trim(${x}) = '')` : `${x} IS NULL`;
+    if (op === ':set') return field.type === 'text' ? `trim(${x}) <> ''` : `${x} IS NOT NULL`;
+    if (field.type === 'text') {
+      if (op === '=') return `${x} = ${this.param(values[0])}`;
       // A page without the text does not contain it, and is not it
-      else if (op === '!=') this.where.push(`${x} IS NOT ${this.param(values[0])}`);
-      else this.where.push(`${op === '~' ? '' : 'NOT '}instr(COALESCE(fold_text(${x}), ''), ${this.param(foldText(values[0]!))}) ${op === '~' ? '> 0' : ''}`);
-    } else if (field.type === 'yesno') {
-      this.where.push(`${x} IN (${values.map((value) => (value === 'yes' ? 1 : 0)).join(', ')})`);
-    } else if (op === '=' || op === '!=') {
+      if (op === '!=') return `${x} IS NOT ${this.param(values[0])}`;
+      return `${op === '~' ? '' : 'NOT '}instr(COALESCE(fold_text(${x}), ''), ${this.param(foldText(values[0]!))}) ${op === '~' ? '> 0' : ''}`;
+    }
+    if (field.type === 'yesno') return `${x} IN (${values.map((value) => (value === 'yes' ? 1 : 0)).join(', ')})`;
+    if (op === '=' || op === '!=') {
       // Pages with no value are neither the value nor known to be another
       const any = values.map((value) => {
         if (field.type === 'choice') return `${x} = ${this.param(value)}`;
         const from = /^([1-5])xx$/i.exec(value);
         return from ? `${x} BETWEEN ${Number(from[1]) * 100} AND ${Number(from[1]) * 100 + 99}` : `${x} = ${this.param(Number(value))}`;
       });
-      this.where.push(op === '=' ? `(${any.join(' OR ')})` : `NOT (${any.join(' OR ')})`);
-    } else {
-      this.where.push(`${x} ${op} ${this.param(Number(values[0]))}`);
+      return op === '=' ? `(${any.join(' OR ')})` : `NOT (${any.join(' OR ')})`;
     }
+    return `${x} ${op} ${this.param(Number(values[0]))}`;
   }
 
   search(text: string): void {
@@ -257,6 +267,49 @@ export function countPages(db: Database.Database, auditId: number, request: Page
   for (const filter of filters) query.filter(filter);
   if (search) query.search(search);
   return query.pluck<number>(`SELECT COUNT(*) ${query.from}`)[0]!;
+}
+
+/** SQLite takes 2,000 columns; past a few hundred they are asked for in turns */
+const COUNTED_AT_ONCE = 250;
+
+/**
+ * How many pages match each list of filters, in one reading of the pages.
+ * The conditions are the ones {@link findPages} runs, so a list opened with
+ * the same filters has as many rows.
+ *
+ * @throws {PageQueryError}
+ */
+export function countEach(db: Database.Database, auditId: number, lists: ReadonlyArray<readonly string[]>): number[] {
+  const keys = lists.map((filters) => JSON.stringify(filters));
+  const distinct = [...new Map(keys.map((key, index) => [key, lists[index]!]))];
+  const counts = new Map<string, number>();
+  for (let from = 0; from < distinct.length; from += COUNTED_AT_ONCE) {
+    const part = distinct.slice(from, from + COUNTED_AT_ONCE);
+    const query = new Query(db, auditId);
+    const columns = part.map(([, filters]) => {
+      const all = filters.map((filter) => `(${query.condition(parsePageFilter(filter))})`);
+      return all.length === 0 ? 'COUNT(*)' : `COUNT(CASE WHEN ${all.join(' AND ')} THEN 1 END)`;
+    });
+    const row = db.prepare(`SELECT ${columns.join(', ')} ${query.from}`).raw().get(query.params) as number[];
+    part.forEach(([key], index) => counts.set(key, row[index]!));
+  }
+  return keys.map((key) => counts.get(key)!);
+}
+
+/** Every value of a field on the matching pages, with how many have it: most first */
+export function valuesOf(db: Database.Database, auditId: number, name: string, filters: readonly string[] = []): Array<{ value: string | number; count: number }> {
+  const query = new Query(db, auditId);
+  for (const filter of filters) query.filter(parsePageFilter(filter));
+  const x = query.expression(pageField(name)!);
+  query.only(`${x} IS NOT NULL AND ${x} <> ''`);
+  return db.prepare(`SELECT ${x} AS value, COUNT(*) AS count ${query.from} GROUP BY 1 ORDER BY 2 DESC, 1`).all(query.params) as Array<{ value: string | number; count: number }>;
+}
+
+/** Of these fields, the ones at least one page has a value for */
+export function knownFields(db: Database.Database, auditId: number, names: readonly string[]): Set<string> {
+  const query = new Query(db, auditId);
+  const row = db.prepare(`SELECT ${names.map((name) => `MAX(${query.expression(pageField(name)!)} IS NOT NULL)`).join(', ')} ${query.from}`).raw().get(query.params) as Array<number | null>;
+  return new Set(names.filter((_, index) => row[index] === 1));
 }
 
 /** The hosts of an audit's pages, most pages first */

@@ -22,6 +22,13 @@ it.each([
   expect(result.details!.recommendation).toContain('from 1');
 });
 
+it('does not judge the list of a noindex page, as it asks none for one', async () => {
+  const page = (robots: string) => `<meta name="robots" content="${robots}"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement">Search</li></ol>`;
+  const status = async (html: string) => (await structuredDataBreadcrumbRule.run(createTestContext(html, { url: 'https://example.com/a/b/c' }))).status;
+  expect(await status(page('noindex'))).toBe('not-measured');
+  expect(await status(page('index'))).toBe('warn');
+});
+
 it.each([
   ['positions written as text', [step('1'), step('2')]],
   ['no address on the last item', [step(1), step(2, { item: undefined })]],

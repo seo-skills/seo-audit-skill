@@ -1,6 +1,6 @@
 import { isHomepageUrl } from '../content/page-kind.js';
 import type { AuditContext } from '../../types.js';
-import { staysOutOfSearch } from '../../pages/indexability.js';
+import { whyNotInSearch } from '../../pages/shown-instead.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import type { CheerioAPI } from 'cheerio';
 import { counted } from '../count.js';
@@ -149,8 +149,9 @@ export const structuredDataBreadcrumbRule = defineRule({
         });
       }
 
-      if (staysOutOfSearch(context)) {
-        return notMeasured('schema-breadcrumb', 'No BreadcrumbList, and the page is noindex, so no search result could show one', { isHomepage: false, breadcrumbsFound: 0 }, 'not-applicable');
+      const hidden = whyNotInSearch(context);
+      if (hidden) {
+        return notMeasured('schema-breadcrumb', `No BreadcrumbList, and ${hidden}, so no search result could show one`, { isHomepage: false, breadcrumbsFound: 0 }, 'not-applicable');
       }
 
       return warn(
@@ -175,6 +176,11 @@ export const structuredDataBreadcrumbRule = defineRule({
       } else {
         issues.push(...(breadcrumb.itemProblems ?? []).filter((problem) => !issues.includes(problem)));
       }
+    }
+
+    const hidden = issues.length > 0 ? whyNotInSearch(context) : undefined;
+    if (hidden) {
+      return notMeasured('schema-breadcrumb', `The BreadcrumbList is not judged: ${hidden}, so no search result could show it`, { isHomepage, breadcrumbsFound: breadcrumbs.length, syntax, issues }, 'not-applicable');
     }
 
     if (issues.length > 0) {

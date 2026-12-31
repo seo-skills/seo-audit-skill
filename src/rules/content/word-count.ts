@@ -3,7 +3,7 @@ import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import { counted } from '../count.js';
 import { extractMainContent, countWords } from './utils/text-extractor.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
-import { staysOutOfSearch } from '../../pages/indexability.js';
+import { whyNotInSearch } from '../../pages/shown-instead.js';
 import { isContactOrDemoUrl, isVisitorUrl } from '../visitor-url.js';
 import { shownInsteadOfText } from '../../pages/script-shell.js';
 import { withStreamedParts } from '../../pages/streamed.js';
@@ -60,8 +60,9 @@ export const wordCountRule = defineRule({
       );
     }
 
-    if (wordCount < THIN_CONTENT_THRESHOLD && staysOutOfSearch(context)) {
-      return notMeasured('content-word-count', `Not judged: the page is noindex, so its ${wordCount} words are not weighed in search`, { wordCount }, 'not-applicable');
+    const hidden = wordCount < THIN_CONTENT_THRESHOLD ? whyNotInSearch(context) : undefined;
+    if (hidden) {
+      return notMeasured('content-word-count', `Not judged: ${hidden}, so its ${wordCount} words are not weighed in search`, { wordCount }, 'not-applicable');
     }
 
     if (wordCount < THIN_CONTENT_THRESHOLD && isContactOrDemoUrl(finalUrlOf(context))) {

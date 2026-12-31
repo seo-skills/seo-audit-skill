@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { countedUnder, defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isNoindex } from '../../pages/indexability.js';
+import { whyNotInSearch } from '../../pages/shown-instead.js';
 import { addressesOf, isArticlePage, isDocumentationUrl } from '../content/page-kind.js';
 import { extractJsonLdScripts, extractTypedItems } from './utils.js';
 
@@ -75,6 +76,9 @@ export const structuredDataArticleMissingRule = defineRule({
       items.some((item) => !item.within && item.type === 'Recipe') ||
       $('[itemtype]:not([itemprop])').toArray().some((el) => /schema\.org\/Recipe\b/i.test($(el).attr('itemtype') ?? ''));
     if (isRecipe) return notMeasured(ID, 'The page is a recipe and has Recipe markup, so it needs no Article markup', { type: 'Recipe' }, 'not-applicable');
+
+    const hidden = whyNotInSearch(context);
+    if (hidden) return notMeasured(ID, `No Article markup, and ${hidden}, so no search result shows this copy`, undefined, 'not-applicable');
 
     return warn(ID, 'The page is an article and has no Article markup', {
       types: [...new Set(types)].slice(0, 10),

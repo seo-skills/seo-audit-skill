@@ -205,7 +205,7 @@ const PAGE_PARAMS: Array<{ name: string; items?: boolean }> = [
  * The path segment before a page number, in the languages sites use it in.
  * `pages` is left out: `/pages/12` is as often the page with the id 12.
  */
-const PAGE_WORDS = new Set([
+export const PAGE_WORDS: ReadonlySet<string> = new Set([
   'page', 'sayfa', 'seite', 'pagina', 'página', 'pàgina', 'side', 'sida', 'sivu', 'strona', 'strana', 'stránka',
   'stranica', 'oldal', 'trang', 'halaman', 'страница', 'сторінка', 'σελίδα', 'ページ', '페이지',
 ]);

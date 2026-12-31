@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
-import { staysOutOfSearch } from '../../pages/indexability.js';
+import { whyNotInSearch } from '../../pages/shown-instead.js';
 import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 
 /**
@@ -45,8 +45,9 @@ export const structuredDataPresentRule = defineRule({
     const hasRdfa = rdfaElements.length > 0;
 
     if (!hasJsonLd && !hasMicrodata && !hasRdfa) {
-      if (staysOutOfSearch(context)) {
-        return notMeasured('schema-present', 'No structured data, and the page is noindex, so no search result could show any', { jsonLdCount: 0, microdataCount: 0, rdfaCount: 0 }, 'not-applicable');
+      const hidden = whyNotInSearch(context);
+      if (hidden) {
+        return notMeasured('schema-present', `No structured data, and ${hidden}, so no search result could show any`, { jsonLdCount: 0, microdataCount: 0, rdfaCount: 0 }, 'not-applicable');
       }
       return fail(
         'schema-present',

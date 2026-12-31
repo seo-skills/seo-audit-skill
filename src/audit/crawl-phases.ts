@@ -36,6 +36,8 @@ export interface CrawlPhases {
    * what was left once the crawl was over
    */
   imageChecks: PhaseReading;
+  /** The scripts and stylesheets no browser loaded, each once, after the three above */
+  fileChecks: PhaseReading;
   /**
    * What is left once the crawl is over: the rules that read the whole site
    * or make requests, with those requests
@@ -57,6 +59,7 @@ export function crawlPhases(phases: Partial<CrawlPhases>): CrawlPhases {
     ownLinkChecks: phases.ownLinkChecks ?? none,
     externalChecks: phases.externalChecks ?? none,
     imageChecks: phases.imageChecks ?? none,
+    fileChecks: phases.fileChecks ?? none,
     scoring: phases.scoring ?? none,
     pageRules: phases.pageRules ? { ...phases.pageRules, ms: Math.round(phases.pageRules.ms) } : none,
   };

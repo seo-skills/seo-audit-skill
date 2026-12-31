@@ -244,8 +244,8 @@ export interface AuditorOptions {
    */
   recorder?: AuditRecorder;
   /**
-   * Keep the links of every page of a crawl in memory for
-   * `Auditor.getPageLinks()`, to store with an audit that is saved in one go.
+   * Keep the links and files of every page of a crawl in memory for
+   * `Auditor.getPageLinks()` and `getPageFiles()`, to store with an audit that is saved in one go.
    * A recorder gets them page by page and needs none of it. Default false.
    */
   keepLinks?: boolean;

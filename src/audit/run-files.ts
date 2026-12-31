@@ -1,0 +1,68 @@
+/**
+ * The run's one look at the files its pages use: what `context.fileCheck`
+ * holds, and what is stored with the audit.
+ */
+import type { AuditContext } from '../types.js';
+import { judgeAgainstRobots, onOrigin, type RobotsSnapshot } from '../crawler/robots.js';
+import { getUserAgent } from '../crawler/user-agent.js';
+import type { UrlService } from '../net/url-service.js';
+import { checkFiles } from '../site/file-checks.js';
+import { SINGLE_PAGE_IMAGE_BUDGET_MS } from '../site/image-checks.js';
+import { sameSite } from '../site/resources.js';
+import type { ResolvedAuditorOptions } from './auditor-options.js';
+import type { CheckProgress } from './check-progress.js';
+import { imageLimitOptions, type ImageLimits } from './run-images.js';
+import type { RuleSelection } from './rule-selection.js';
+
+/** The rules about the files of a page: with none of them on, no script or stylesheet is requested */
+export const FILE_RULES: readonly string[] = ['redirect-resource-broken', 'redirect-resource-chain', 'redirect-resource-loop'];
+
+export class RunFiles {
+  constructor(
+    private readonly rules: RuleSelection,
+    private readonly options: Pick<ResolvedAuditorOptions, 'perHostDelayMs' | 'signal' | 'respectRobots' | 'externalLinks'>
+  ) {}
+
+  /**
+   * Hand each context what came of the run's files. Called when the image
+   * checks are over: it reads their answers, and takes none of their time.
+   *
+   * Its own requests, for scripts and stylesheets, have the limits of the image
+   * checks and keep the same gap between two requests to a host. A file of the
+   * site that robots.txt keeps from this crawler is not asked for, unless the
+   * run ignores robots.txt.
+   */
+  async ask(urls: UrlService | undefined, contexts: AuditContext[], crawl: boolean, limits: ImageLimits, progress?: CheckProgress): Promise<void> {
+    if (contexts.length === 0) return;
+    const { maxPerPage, maxUrls, maxSeconds } = imageLimitOptions(this.rules);
+    const { signal, perHostDelayMs } = this.options;
+    const { deadline, hostDelayMs = perHostDelayMs } = crawl ? limits : {};
+    const check = await checkFiles(contexts, contexts.find((context) => context.imageCheck)?.imageCheck, {
+      service: urls!,
+      budget: {
+        maxPerPage,
+        maxUrls,
+        budgetMs: crawl ? maxSeconds * 1000 : SINGLE_PAGE_IMAGE_BUDGET_MS,
+        hostDelayMs,
+        ...(deadline !== undefined && { deadline }),
+        ...(signal && { signal }),
+        onStart: (total, checked, left) => progress?.begin('files', total, checked, left),
+      },
+      refuse: this.refusals(contexts),
+    });
+    for (const context of contexts) context.fileCheck = check;
+  }
+
+  /** Why a file is not requested; null when it may be */
+  private refusals(contexts: AuditContext[]): (url: string) => string | null {
+    if (!FILE_RULES.some((ruleId) => this.rules.willRun(ruleId))) return () => 'not asked: no check about files was on';
+    const site = contexts[0]!.url;
+    const robots = new Set<RobotsSnapshot>(this.options.respectRobots ? contexts.flatMap(({ robotsTxt }) => robotsTxt ?? []) : []);
+    const agent = getUserAgent();
+    return (url) => {
+      if (this.options.externalLinks.enabled === false && !sameSite(url, site)) return 'not asked: requests to other sites are turned off';
+      const read = [...robots].find(({ origin }) => onOrigin(url, origin));
+      return read && !judgeAgainstRobots(read, url, agent).allowed ? 'not asked: robots.txt disallows it' : null;
+    };
+  }
+}

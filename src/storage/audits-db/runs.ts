@@ -12,6 +12,7 @@ import * as os from 'node:os';
 import type Database from 'better-sqlite3';
 import { categories as categoryDefinitions, getCategoryById } from '../../categories/index.js';
 import { calculateOverallScore, categoryFromTallies } from '../../scoring/scoring.js';
+import { clearFiles, setFilesState } from './file-store.js';
 import { clearLinks, matchTargetsToPages, setLinksState } from './link-store.js';
 import { readTallies } from './page-store.js';
 
@@ -59,6 +60,8 @@ export function reclaimRun(db: Database.Database, auditId: number): boolean {
       }
       clearLinks(db, auditId);
       setLinksState(db, auditId, 'partial');
+      clearFiles(db, auditId);
+      setFilesState(db, auditId, 'partial');
       claimRun(db, auditId);
       return true;
     })

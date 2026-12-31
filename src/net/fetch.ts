@@ -408,6 +408,20 @@ export async function readTextCapped(response: Response, maxBytes: number): Prom
   return new TextDecoder('utf-8').decode(await readBodyCapped(response, maxBytes));
 }
 
+/** The size of a body after decompression, counted as it arrives and not kept; at most about `maxBytes`, where the download stops */
+export async function countBodyBytes(response: Response, maxBytes: number): Promise<number> {
+  if (!response.body) return 0;
+  const reader = response.body.getReader();
+  let total = 0;
+  while (total <= maxBytes) {
+    const { done, value } = await reader.read();
+    if (done) return total;
+    total += value.byteLength;
+  }
+  await reader.cancel().catch(() => {});
+  return total;
+}
+
 /**
  * The first `maxBytes` of a body as text; the rest is never downloaded.
  *

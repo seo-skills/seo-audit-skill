@@ -24,7 +24,7 @@ describe('the link checks of a crawl', () => {
         return {} as UrlInfo;
       },
     } as unknown as UrlService;
-    const context = { url, links: hrefs.map((href) => ({ href, isInternal: true })), images: [], externalLinks: {}, imageCheck: {} } as unknown as AuditContext;
+    const context = { url, links: hrefs.map((href) => ({ href, isInternal: true })), images: [], externalLinks: {}, imageCheck: {}, fileCheck: {} } as unknown as AuditContext;
     const run = { urls, phases: { time: (_: string, fn: () => Promise<void>) => fn() } } as never;
     await askForCrawl(run, [context, context], { willRun: () => true } as never, { externalLinks: {} } as never);
     expect(asked).toEqual(hrefs);

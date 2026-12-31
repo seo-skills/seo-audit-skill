@@ -5,11 +5,11 @@
 import type { UrlService } from '../net/url-service.js';
 import type { HostWait, PacedTime } from '../types.js';
 
-/** The checks a run makes side by side */
-export type CheckKind = 'own-links' | 'external-links' | 'images';
+/** The checks a run makes: the first three side by side, `files` after them */
+export type CheckKind = 'own-links' | 'external-links' | 'images' | 'files';
 
 export interface LinkCheckProgress {
-  /** Each part that has something to check, in this order: own links, external links, images */
+  /** Each part that has something to check, in this order: own links, external links, images, then scripts and stylesheets */
   parts: Array<{ kind: CheckKind; checked: number; total: number }>;
   /** The hosts waited for now, the one most requests wait for first */
   waits: HostWait[];
@@ -60,7 +60,7 @@ export class CheckProgress {
   private report(done: boolean): void {
     if (this.parts.size === 0) return;
     const timeLeft = done ? undefined : this.timeLeft();
-    const order: CheckKind[] = ['own-links', 'external-links', 'images'];
+    const order: CheckKind[] = ['own-links', 'external-links', 'images', 'files'];
     this.tell!({
       parts: order.flatMap((kind) => {
         const part = this.parts.get(kind);

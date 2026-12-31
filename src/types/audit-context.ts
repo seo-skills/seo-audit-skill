@@ -3,6 +3,7 @@
  */
 import type { CheerioAPI } from 'cheerio';
 import type { AssetInfo, CodeCoverage, CookieInfo, CoreWebVitals, RenderDiagnostics, RenderProblem, ResourceLedger } from './render.js';
+import type { FileCheck, PageFile } from './files.js';
 import type { ExternalLinkCheck, ImageCheck } from './link-checks.js';
 import type { RobotsSnapshot, RobotsTxtOutcome } from './robots.js';
 import type { TlsReading, UrlRequester } from './url-requests.js';
@@ -64,6 +65,12 @@ export interface AuditContext {
   links: LinkInfo[];
   /** Images found on the page */
   images: ImageInfo[];
+  /**
+   * The scripts and stylesheets the HTML names. Read a page's files through
+   * `pageFiles()` (`site/page-files.ts`), which adds its images and what a
+   * browser loaded. Absent on a context assembled by hand.
+   */
+  files?: PageFile[];
   /** Invalid links found on the page */
   invalidLinks: InvalidLinkInfo[];
   /** Special protocol links (tel:, mailto:) */
@@ -208,6 +215,12 @@ export interface AuditContext {
 
   /** Every image of the run, asked once each before rules run */
   imageCheck?: ImageCheck;
+
+  /**
+   * Every image, script and stylesheet of the run with what came of it, by the
+   * address a page asks for. Absent when no rule that reads it runs.
+   */
+  fileCheck?: FileCheck;
 
   /**
    * Results of the render probes, by probe id (see `render/probes.ts`).

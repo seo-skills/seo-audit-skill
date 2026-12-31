@@ -25,6 +25,7 @@ import { Issues, groupIssues } from './Issues.js';
 import { Links, listedLinks, type LinkTotals } from './Links.js';
 import { Measurements } from './Measurements.js';
 import { Overview } from './Overview.js';
+import { worstShape } from './SchemaTree.js';
 import { SourceSlot } from './SourceSlot.js';
 import { Block, LINK, Sentence, Tally, named, pending } from './parts.js';
 import './panel.css';
@@ -161,7 +162,7 @@ function PagePanel({ panel, auditId, against, back, sectionFirst, list }: { pane
   const check = panel.address!.check ?? checkOfList(panel.params);
   const checkHere = check && known?.issues.some((issue) => issue.ruleId === check) ? check : null;
   const section = panel.address!.section ?? (known === null && pair ? 'changes' : checkHere && sectionFirst === 'overview' ? 'issues' : sectionFirst);
-  const schema = usePageRead<PageSchemaDto>(known && section === 'structured-data' && contents.data?.structured.total ? page : null, () => getReads().getPageSchema(auditId, url));
+  const schema = usePageRead<PageSchemaDto>(known && contents.data?.structured.total ? page : null, () => getReads().getPageSchema(auditId, url));
   const neighbours = useNeighbours(list, url);
   const step = (to: string, by: number) => panel.open(to, { step: true, ...(neighbours?.position != null && list && { from: Math.floor((neighbours.position + by) / list.perPage) * list.perPage }) });
 
@@ -174,7 +175,7 @@ function PagePanel({ panel, auditId, against, back, sectionFirst, list }: { pane
         detail={known ?? null}
         neighbours={neighbours}
         onStep={step}
-        rail={<Rail panel={panel} section={section} detail={known} links={links} contents={contents} comparison={comparison} pair={pair} />}
+        rail={<Rail panel={panel} section={section} detail={known} links={links} contents={contents} schema={schema} comparison={comparison} pair={pair} />}
         section={section}
       >
         {(expanded) => (
@@ -287,9 +288,10 @@ export function sectionCounts(
 /** Sections read from the page's stored HTML; without it they have nothing to show */
 const FROM_HTML: ReadonlySet<SectionId> = new Set(['images', 'structured-data', 'source']);
 
-function Rail({ panel, section, detail, links, contents, comparison, pair }: { panel: Panel; section: SectionId; detail: PageDetailDto | null | undefined; links: PageRead<PageLinks>; contents: PageRead<PageContentsDto>; comparison: PageRead<PageComparison>; pair: AuditPair | null }) {
+function Rail({ panel, section, detail, links, contents, schema, comparison, pair }: { schema: PageRead<PageSchemaDto>; panel: Panel; section: SectionId; detail: PageDetailDto | null | undefined; links: PageRead<PageLinks>; contents: PageRead<PageContentsDto>; comparison: PageRead<PageComparison>; pair: AuditPair | null }) {
   const counts = sectionCounts(detail, links.data, contents.data, pair ? comparison.data : null);
   const advisory = groupIssues(detail?.issues ?? []).advisory.length;
+  const wrong = schema.data ? worstShape(schema.data) : null;
   const rail = useRef<HTMLElement>(null);
   useEffect(() => {
     // On a narrow screen the list runs sideways, and the current one can be out of it
@@ -309,6 +311,12 @@ function Rail({ panel, section, detail, links, contents, comparison, pair }: { p
             <span title="The HTML of this page is not stored">
               <StatusShape status="not-measured" />
               <span className="sr-only">: the page&rsquo;s HTML is not stored</span>
+            </span>
+          )}
+          {id === 'structured-data' && wrong && (
+            <span className="ml-auto flex" title={wrong === 'fail' ? 'Has errors' : 'Has warnings'}>
+              <StatusShape status={wrong} />
+              <span className="sr-only">{wrong === 'fail' ? 'has errors, ' : 'has warnings, '}</span>
             </span>
           )}
           {counts[id] !== undefined && <Tally scored={counts[id]} advisory={id === 'issues' ? advisory : 0} />}

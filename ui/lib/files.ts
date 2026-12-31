@@ -3,6 +3,7 @@
 import { countFiles, FILE_CHECKS, FILE_FILTERS, FILE_KINDS, FILE_SCOPES, FILE_SORTS, type FileCheckFilter, type FileQuery, type FileScope } from '../../src/storage/audits-db/files-model.js';
 import { bytesText } from '../../src/shared/bytes.js';
 import type { FileCell, FileKind, FileRow } from '../../electron/shared/ipc-types.js';
+import type { ChartPart } from '../components/charts/index.js';
 import type { StatusKind } from '../components/Status.js';
 import { count } from '../components/compare/words.js';
 import { readableUrl } from './url-display.js';
@@ -49,9 +50,25 @@ export const kindChoices = (cells: readonly FileCell[], { check, scope }: Chosen
 
 /** What came of them. One that no file has is left out, unless it is the one chosen. */
 export const checkChoices = (cells: readonly FileCell[], { kind, check, scope }: Chosen): Array<Choice<FileCheckFilter>> => [
-  { value: null, label: 'All', files: countFiles(cells, { kind, scope }) },
+  { value: null, label: 'Any answer', files: countFiles(cells, { kind, scope }) },
   ...FILE_CHECKS.map((one) => ({ value: one, label: FILE_CHECK_WORDS[one].label, files: countFiles(cells, { kind, check: one, scope }) })).filter(({ value, files }) => files > 0 || value === check),
 ];
+
+/**
+ * The files by what came of them, for the bar: each file is in one part, so
+ * those that redirect, which are also counted at their end, have none. A part's
+ * link keeps the kind and the place, which its number was counted under.
+ */
+export function checkParts(params: URLSearchParams, cells: readonly FileCell[], { kind, scope }: Chosen): ChartPart[] {
+  return (['ok', 'not-checked', 'unverified', 'broken'] as const).flatMap((check) => {
+    const files = countFiles(cells, { kind, check, scope });
+    if (files === 0) return [];
+    const next = new URLSearchParams(params);
+    for (const name of [...FILE_FILTERS, 'from', 'open']) if (name !== 'kind' && name !== 'scope') next.delete(name);
+    next.set('check', check);
+    return [{ id: check, label: FILE_CHECK_WORDS[check].label, value: files, tone: check === 'broken' ? ('fail' as const) : ('neutral' as const), to: `?${next}` }];
+  });
+}
 
 export const scopeChoices = (cells: readonly FileCell[], { kind, check }: Chosen): Array<Choice<FileScope>> => [
   { value: null, label: 'Any site', files: countFiles(cells, { kind, check }) },

@@ -868,11 +868,17 @@ describe('groups of duplicates', () => {
 
   it('are named on the panel of each page in one, and open from there', async () => {
     await open(`/audits/${DUPLICATES}/pages?page=${encodeURIComponent(TWIN[2]!)}`);
+    const row = () => $('#page-duplicates summary');
+    // The closed row says it too
+    await until(() => row()?.textContent?.includes('Same content as 2 other pages'));
+    await click(row()!);
     const named = await until(() => [...document.querySelectorAll<HTMLElement>('.page-panel a')].find((one) => one.textContent === 'Same content as 2 other pages'));
     expect(path(named)).toMatch(new RegExp(`^/audits/${DUPLICATES}/duplicates\\?url=${TWIN[2]}&open=content-`));
     await click(named);
     await until(() => members().length === 3);
     await open(`/audits/${DUPLICATES}/pages?page=${encodeURIComponent(to('settled/a'))}`);
+    await until(() => row()?.textContent?.includes('Same meta description as 1 other page'));
+    await click(row()!);
     await until(() => control('Same meta description as 1 other page'));
     expect($('.page-panel')!.textContent).toContain('One and the same');
   });
@@ -885,9 +891,8 @@ describe('the files of the pages', () => {
     await open(`/audits/${auditId}/files${more}`);
     await read('files');
   };
-  const buttons = (name: string) => [...label(name).querySelectorAll<HTMLElement>('button')];
-  const counts = (name: string) => buttons(name).map((one) => one.textContent);
-  const button = (name: string, starts: string) => buttons(name).find((one) => one.textContent!.startsWith(starts))!;
+  const choices = (name: string) => [...label(name).querySelectorAll('option')];
+  const counts = (name: string) => choices(name).map((one) => one.textContent);
   const files = () => table('files').filter((row) => row.length === 6).map((row) => row.slice(0, 5));
   const opener = (nth: number) => document.querySelectorAll<HTMLElement>('#files [aria-expanded]')[nth]!;
   const pages = () => [...document.querySelectorAll('#files table tbody tr')].map(cellsOf);
@@ -904,10 +909,10 @@ describe('the files of the pages', () => {
 
   it('are listed with what each answers, its size and how many pages use it', async () => {
     await show();
-    expect([text('#screen h1'), files()]).toEqual(['Images, scripts and styles', ALL]);
-    expect(counts(KIND)).toEqual(['Every kind7', 'Images3', 'Scripts3', 'Stylesheets1']);
-    expect(counts(CHECK)).toEqual(['All7', 'Works4', 'Broken1', 'Redirects1', 'Asked, no answer1', 'Not asked1']);
-    expect(counts(SCOPE)).toEqual(['Any site7', 'This site6', 'Other sites1']);
+    expect([text('#screen h1'), files()]).toEqual(['All files', ALL]);
+    expect(counts(KIND)).toEqual(['Every kind 7', 'Images 3', 'Scripts 3', 'Stylesheets 1']);
+    expect(counts(CHECK)).toEqual(['Any answer 7', 'Works 4', 'Broken 1', 'Redirects 1', 'Asked, no answer 1', 'Not asked 1']);
+    expect(counts(SCOPE)).toEqual(['Any site 7', 'This site 6', 'Other sites 1']);
     expect(screen()).toContain('No browser loaded these pages.');
   });
 
@@ -915,10 +920,9 @@ describe('the files of the pages', () => {
     for (const name of [KIND, CHECK, SCOPE]) {
       await show();
       for (const words of counts(name)) {
-        const [, starts, many] = /^(.*?)(\d+)$/.exec(words!)!;
-        await click(button(name, starts!));
-        await until(() => files().length === Number(many));
-        expect(button(name, starts!).getAttribute('aria-pressed')).toBe('true');
+        const many = Number(/ (\d+)$/.exec(words!)![1]);
+        await choose(label(name) as HTMLSelectElement, choices(name).find((one) => one.textContent === words)!.value);
+        await until(() => files().length === many);
       }
     }
     await show('?kind=script&check=broken');
@@ -926,6 +930,20 @@ describe('the files of the pages', () => {
     await click(control('Show every file')!);
     await until(() => files().length === 7);
     expect(here()).toBe('');
+  });
+
+  it('are drawn by what came of them; a part lists as many as it says, and Back takes it off', async () => {
+    const parts = () => [...document.querySelectorAll<HTMLElement>('.list-bar .chart-key-part')];
+    await show('?scope=own&bytes=1-&open=x');
+    expect(parts().map((one) => one.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['Works 4 67%', 'Not asked 1 17%', 'Fails: Broken 1 17%']);
+    for (const at of [0, 1, 2]) {
+      const many = Number(parts()[at]!.querySelector('.figure')!.textContent);
+      await click(parts()[at]!);
+      await until(() => files().length === many && here().includes('check='));
+      expect([here().includes('scope=own'), here().includes('bytes')]).toEqual([true, false]);
+      await back();
+      await until(() => here().includes('bytes'));
+    }
   });
 
   it('show the filters a number of a report came with, and each can be taken off', async () => {
@@ -937,7 +955,7 @@ describe('the files of the pages', () => {
     await until(() => here() === '?kind=image&pages=1-1' && files().length === 2);
     await click(control('Remove the filter: used on 1 page')!);
     await until(() => files().length === 3);
-    expect(counts(KIND)[1]).toBe('Images3');
+    expect(counts(KIND)[1]).toBe('Images 3');
   });
 
   it('are sorted by a press on a column, the largest first', async () => {

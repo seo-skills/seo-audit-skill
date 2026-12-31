@@ -9,7 +9,7 @@ import { saveAuditToDatabase } from '../src/storage/save-audit.js';
 import { makeAuditResult, saveLinkedAudit, tempDatabase } from '../src/storage/audits-db/test-fixtures.js';
 import { forgetEntries } from './lib/entry-store.js';
 import { hashUrl } from '../src/storage/utils/hash.js';
-import { $, click, close, control, csvColumn, exported, failing, open, page, press, settle, text, type, until, useApp } from './test-app.js';
+import { $, choose, click, close, control, csvColumn, exported, failing, open, page, press, settle, text, type, until, useApp } from './test-app.js';
 import { surfaces } from './test-desktop.js';
 
 vi.mock('electron', async () => (await import('./test-desktop.js')).electron);
@@ -483,7 +483,7 @@ describe('the other views', () => {
   it('say how much of the fails and warnings of a folder is advisory', async () => {
     await open(`/audits/${id}/folders`);
     const row = await until(() => [...document.querySelectorAll('#folder-table tbody tr')].find((one) => one.textContent!.startsWith('shop.test')));
-    expect([...row.querySelectorAll('td.num')].slice(-2).map((one) => one.textContent)).toEqual(['84', '167']);
+    expect([...row.querySelectorAll('td.num')].slice(-3).map((one) => one.textContent)).toEqual(['84', '167', '0.3']);
     // The checks are a read of their own, which can come after the folders
     await until(() => text('#screen')!.includes('Advisory checks, which are never scored, are counted too: 0 of the fails and 167 of the warnings are theirs.'));
     await open(`/audits/${id}/folders?category=core`);
@@ -502,7 +502,7 @@ describe('the other views', () => {
     // The link opens the same group
     await open(`/audits/${id}/duplicates?from=50&open=${encodeURIComponent(opened!)}`);
     await until(() => $('#groups [aria-expanded=true]'));
-    await click(await until(() => [...document.querySelectorAll<HTMLElement>('[aria-label="What is the same"] button')].find((one) => one.textContent!.startsWith('Same title'))));
+    await choose($<HTMLSelectElement>('[aria-label="What is the same"]')!, 'title');
     expect([here().get('kind'), here().has('from'), here().has('open')]).toEqual(['title', false, false]);
   });
 
@@ -530,12 +530,12 @@ describe('the other views', () => {
   it('keep the groups of the state that is chosen', async () => {
     await open(`/audits/${id}/duplicates?kind=title`);
     await until(() => text('#screen')!.includes('125 groups'));
-    const state = (name: string) => [...document.querySelectorAll<HTMLElement>('[role=group][aria-label=State] button')].find((one) => one.textContent!.startsWith(name))!;
-    await click(state('Settled by a canonical'));
+    const state = () => $<HTMLSelectElement>('[aria-label=State]')!;
+    await choose(state(), 'canonicalised');
     await until(() => text('#screen')!.includes('1 group'));
     expect([...document.querySelectorAll('#groups [aria-expanded]')].map((one) => one.textContent)).toEqual([expect.stringContaining('Title 2')]);
-    expect(state('Settled by a canonical').getAttribute('aria-pressed')).toBe('true');
-    await click(state('Open'));
+    expect(state().selectedOptions[0]!.text).toMatch(/^Settled by a canonical/);
+    await choose(state(), 'open');
     await until(() => text('#screen')!.includes('124 groups'));
   });
 });

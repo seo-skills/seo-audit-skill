@@ -634,7 +634,7 @@ describe('a comparison with a crawl that went further', () => {
 });
 
 it('the report counts its checks once on the tabs, says their pages in one sentence, and again on each closed category', async () => {
-  await open(`/audits/${id}`);
+  await open(`/audits/${id}#all-checks`);
   const tabs = await until(() => $('[aria-label="Filter checks"]'));
   const read = () => [...tabs.children].map((one) => one.textContent!.replace(/\s+/g, ' ').trim());
   expect(read()).toEqual(['All 2', 'Fails 1', 'Warnings 0', 'Passes 0', 'Advisory 1']);
@@ -644,10 +644,10 @@ it('the report counts its checks once on the tabs, says their pages in one sente
   expect(core.getAttribute('aria-expanded')).toBe('false');
   expect(core.textContent).toContain('Page by page: 84 fails · 0 warnings · 167 passes');
   // The tabs count what a search finds, and so does the sentence
-  await open(`/audits/${id}?find=title`);
+  await open(`/audits/${id}?find=title#all-checks`);
   await until(() => $('[aria-label="Filter checks"]')?.textContent.includes('All 1'));
   expect(text('#screen')).toContain(said);
-  await open(`/audits/${id}?find=llms`);
+  await open(`/audits/${id}?find=llms#all-checks`);
   await until(() => $('[aria-label="Filter checks"]')?.textContent.includes('Fails 0'));
   expect(text('#screen')).not.toContain('in total across');
 });

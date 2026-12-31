@@ -17,6 +17,7 @@ import { inFolder, parseFolder, placeOf, type DuplicateGroup, type FolderQuery, 
 import { saveAuditToDatabase } from '../storage/save-audit.js';
 import type { AuditRunOptions } from '../storage/types.js';
 import type { PageRecord } from '../site/page-record.js';
+import { compareStored } from './comparison.js';
 import { createServer } from './server.js';
 import { createSiteViewRoutes } from './site-views-api.js';
 import { flatFolders, getRuleHistory, getSiteRuleHistory, listAuditFolders, listDuplicateGroups, ruleHistoryCsv, type HistoryAudit } from './site-views.js';
@@ -209,6 +210,18 @@ describe('the history of an issue', () => {
     // Every check of the latest audit in one call, or only those with an issue
     expect(getSiteRuleHistory(db, 'shop.test')!.rules.map(({ ruleId }) => ruleId)).toEqual(['core-title-unique']);
     expect(getRuleHistory(db, ids[0]!, { affected: true })!.rules).toEqual([]);
+  });
+
+  it('holds an audit against the one Compare takes, past a crawl that read far less', () => {
+    const first = save(on([]), { day: 1, run: crawl, pages: read(AUDITED) });
+    const cut = save(on([], AUDITED.slice(0, 1)), { day: 2, run: crawl, pages: read(AUDITED.slice(0, 1)) });
+    const last = save(on([]), { day: 3, run: crawl, pages: read(AUDITED) });
+    const { audits } = getRuleHistory(db, last)!;
+    expect(audits.map(({ since }) => since?.auditId ?? null)).toEqual([null, first, first]);
+    expect(audits[2]!.since!.auditId).toBe(compareStored(db, last)!.previous.auditId);
+    expect(audits[2]!.since!.notices).toContainEqual(expect.objectContaining({ code: 'passed-over', message: expect.stringContaining(cut) }));
+    // The short one itself may be a site that broke: it is held against the one before it
+    expect(getRuleHistory(db, cut)!.audits.at(-1)!.since!.auditId).toBe(first);
   });
 
   it('marks an interrupted audit, and holds the next one against the last complete one', () => {

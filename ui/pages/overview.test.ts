@@ -9,7 +9,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReportBar, ReportChart as Chart, ReportSectionId } from '../../src/storage/audits-db/site-reports-model.js';
 import type { SiteReportsDto } from '../../electron/shared/ipc-types.js';
-import { ReportChart } from '../components/site-views/ReportChart.js';
+import { ReportTable } from '../components/site-views/ReportChart.js';
+import { ReportSection } from '../components/site-views/ReportSection.js';
 import { httpApi } from '../lib/http-api.js';
 import { getReads } from '../lib/api-client.js';
 import { SECTION_IDS, changeOf, fillsOf, lengthOf, overviewAddress, shareOf, targetHref, wideCharts } from '../lib/site-reports.js';
@@ -28,17 +29,21 @@ const part = (html: string, mark: string, tag: string) => {
 };
 const figure = (html: string, id: string) => part(html, `data-figure="${id}"`, 'li').replace(/^[^>]*>/, '');
 const hrefs = (html: string) => [...html.matchAll(/href="([^"]+)"/g)].map(([, href]) => decodeURIComponent(href!.replaceAll('&amp;', '&').replaceAll('+', ' ')));
-const chartOf = (section: ReportSectionId, id: string) => SHOP_REPORTS.sections.find((one) => one.id === section)!.charts.find((one) => one.id === id)!;
-const drawn = (chart: Chart, more = {}) => draw(createElement(ReportChart, { auditId: ID, chart, compared: true, ...more }));
+const sectionOf = (id: ReportSectionId) => SHOP_REPORTS.sections.find((one) => one.id === id)!;
+const chartOf = (section: ReportSectionId, id: string) => sectionOf(section).charts.find((one) => one.id === id)!;
+const drawn = (chart: Chart, more = {}) => draw(createElement(ReportTable, { auditId: ID, chart, compared: true, title: `chart-${chart.id}`, ...more }));
+/** A chart as it is first seen: in a section the engine has just learned, so it stands in a closed row unless it is in `LEAD` */
+const lead = (section: ReportSectionId, chart: Chart, more = {}) => draw(createElement(ReportSection, { auditId: ID, section: { ...sectionOf(section), figures: [], notes: [], charts: [chart] }, compared: true, ...more }));
 
 describe('the address of the overview', () => {
   it('names the section, the audit to compare with and the length of the rankings', () => {
     const read = (query: string) => overviewAddress(new URLSearchParams(query));
-    expect(read('')).toEqual({ section: 'pages', against: null, long: false, query: { sections: ['pages'] } });
+    expect(read('')).toEqual({ section: 'glance', against: null, long: false, query: {} });
     expect(read('section=links&against=2026-12-01-aaaaaa&top=50')).toEqual({ section: 'links', against: '2026-12-01-aaaaaa', long: true, query: { sections: ['links'], against: '2026-12-01-aaaaaa', top: 50 } });
-    expect(read('against=none').query).toEqual({ sections: ['pages'], against: null });
+    expect(read('section=pages').query).toEqual({ sections: ['pages'] });
+    expect(read('against=none').query).toEqual({ against: null });
     // What is no section, or no length, is not asked for
-    expect(read('section=toString&top=-4')).toMatchObject({ section: 'pages', query: { sections: ['pages'] } });
+    expect(read('section=toString&top=-4')).toMatchObject({ section: 'glance', query: {} });
     expect(read('top=99999').query.top).toBe(50);
   });
 
@@ -73,17 +78,20 @@ describe('a number of the overview', () => {
     expect(targetHref('a', { view: 'links', query: {} })).toBe('/audits/a/links');
     expect(hrefs(figure(overview('pages'), 'broken'))).toEqual([`/audits/${ID}/pages?f=final_status=4xx,5xx`]);
     // Of none there is no list to open
-    expect(hrefs(figure(overview('pages'), 'no-answer'))).toEqual([]);
+    expect(hrefs(figure(overview('redirects'), 'loops'))).toEqual([]);
     expect(hrefs(figure(overview('social'), 'og'))).toEqual([]);
   });
 
-  it('is a dash when the audit does not hold it, and never 0', () => {
+  it('is named when the audit does not hold it, and never 0', () => {
     const html = overview('links');
-    expect(text(figure(html, 'nofollow'))).toBe('Internal, nofollow – Not in this audit');
+    expect(text(html)).toContain('Not in this audit: internal, nofollow .');
     expect(text(html)).toContain('this audit was made before it');
-    expect(text(figure(overview('pages'), 'no-answer'))).toBe('No answer 0 ▼6 6 fewer than before');
+    // None now, and some before, is news
+    expect(text(figure(overview('pages'), 'no-answer'))).toBe('0 without an answer ▼6 6 fewer than before');
+    expect(text(overview('redirects'))).toContain('None in this audit: loops .');
     // The audit before did not hold it
-    expect(text(figure(overview('pages'), 'orphans'))).toContain('418 not known before');
+    const more = { ...sectionOf('ai'), figures: [{ ...sectionOf('ai').figures[1]!, previous: null }] };
+    expect(text(figure(overview('ai', { sections: [more] }), 'blocked'))).toBe('Warning: 2 crawlers blocked By robots.txt, on the start page');
   });
 
   it('gets better or worse only where a check calls it wrong', () => {
@@ -95,7 +103,7 @@ describe('a number of the overview', () => {
   });
 
   it('says with a shape and a word that it is wrong, and only where there is some', () => {
-    expect(text(figure(overview('pages'), 'broken'))).toMatch(/^Fails: Broken pages 277/);
+    expect(text(figure(overview('pages'), 'broken'))).toMatch(/^Fails: 277 broken pages/);
     expect(figure(overview('pages'), 'no-answer')).not.toContain('<svg');
   });
 });
@@ -126,7 +134,7 @@ describe('a section with little to show', () => {
   it('has its reasons', () => {
     expect(text(overview('files'))).toContain('The files of this audit were not stored.');
     expect(text(overview('links', { sections: [] }))).toContain('This audit has nothing stored about this.');
-    expect(text(overview('languages'))).toContain('None in this audit.');
+    expect(text(overview('languages'))).toContain('None in this audit hreflang');
   });
 });
 
@@ -155,13 +163,12 @@ describe('a chart of the overview', () => {
     expect(html.match(/aria-hidden="true" class="report-track/g)).toHaveLength(5);
   });
 
-  it('has no share for a ranking, says how many rows it leaves out, and offers more while there are', () => {
-    const anchors = chartOf('links', 'anchors');
-    const more = text(drawn(anchors, { onMore: () => {} }));
-    expect(more).not.toContain('Share');
-    expect(more).toContain('8,214 more are not shown. Show more');
-    expect(text(drawn(anchors))).toMatch(/8,214 more are not shown\.$/);
-    expect(text(drawn({ ...anchors, more: 0 }))).not.toContain('not shown');
+  it('says how many rows a ranking leaves out, and offers more while there are', () => {
+    expect(text(drawn(chartOf('links', 'anchors')))).not.toContain('Share');
+    const languages = { ...chartOf('links', 'anchors'), id: 'languages' };
+    expect(text(lead('languages', languages, { onMore: () => {} }))).toContain('8,214 more are not shown. Show more');
+    expect(text(lead('languages', languages))).toMatch(/8,214 more are not shown\.$/);
+    expect(text(lead('languages', { ...languages, more: 0 }))).not.toContain('not shown');
   });
 
   it('cuts long addresses apart, and copies them whole', () => {
@@ -197,7 +204,8 @@ describe('a chart of the overview', () => {
   it('is as wide as the page when it needs it, or would stand alone', () => {
     const of = (id: ReportSectionId) => wideCharts(SHOP_REPORTS.sections.find((one) => one.id === id)!.charts);
     expect(of('pages')).toEqual([true, false, false, true]);
-    expect(of('links')).toEqual([false, false, false, false, true]);
+    // The third has a name too long for half of the width, and the next would stand alone beside it
+    expect(of('links')).toEqual([false, false, true, true, true]);
     expect(of('speed')).toEqual([true]);
   });
 });

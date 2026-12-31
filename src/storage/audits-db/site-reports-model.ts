@@ -59,6 +59,8 @@ export interface ReportBar {
   target: ReportTarget | null;
   /** In a `coverage` chart: what the value is a share of, where that is not the chart's `total` */
   total?: number;
+  /** The value is a minimum: what it measures was not read to its end */
+  atLeast?: true;
 }
 
 export interface ReportChart {

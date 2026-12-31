@@ -10,13 +10,15 @@
  * What cannot be told is said, never guessed:
  * - links are read from the link tables, which have all of them; a finding
  *   keeps ten. Without the tables in both audits nothing is said;
- * - images and fragments have no table, so a finding that kept fewer than it
- *   counted cannot be compared;
+ * - images and fragments have no table. A finding that lists fewer than it
+ *   counted has them all in `addresses_json`; stored before that column, it
+ *   still settles some of it: see `compareLists`;
  * - an address the other crawl met on the page and could not check is neither
  *   new nor gone.
  */
 import type Database from 'better-sqlite3';
 import type { AddressChange } from './crawl-diff-model.js';
+import { onSite } from './one-page.js';
 import { hashUrl } from '../utils/hash.js';
 import { LINK_TYPES } from './links-model.js';
 
@@ -50,6 +52,8 @@ interface Side {
   /** `audits.id` */
   id: number;
   counted: boolean;
+  /** Its address of the pair's only page, when the other audit wrote it differently */
+  storedAs?: string | undefined;
 }
 
 /** One page that has the issue in both crawls */
@@ -94,15 +98,23 @@ export function addressChanges(db: Database.Database, t: string, now: Side, was:
 const unknown = (why: string): AddressChange => ({ added: [], gone: [], unknown: why });
 
 /** What the check stored on a page it did not pass */
-function detailsReader(db: Database.Database, ruleId: string, { id, counted }: Side): (page: StayedPage, pageId: number | null) => Record<string, unknown> | null {
+function detailsReader(db: Database.Database, ruleId: string, { id, counted, storedAs }: Side): (page: StayedPage, pageId: number | null) => Stored | null {
   const read = counted
-    ? db.prepare("SELECT details_json FROM audit_findings WHERE page_id = ? AND rule_ref = (SELECT id FROM audit_rules WHERE audit_id = ? AND rule_id = ?) AND status IN ('fail', 'warn') LIMIT 1").pluck()
-    : db.prepare("SELECT details_json FROM audit_results WHERE audit_id = ? AND rule_id = ? AND page_url_hash = ? AND page_url = ? AND status IN ('fail', 'warn') LIMIT 1").pluck();
+    ? db.prepare("SELECT details_json AS details, addresses_json AS addresses FROM audit_findings WHERE page_id = ? AND rule_ref = (SELECT id FROM audit_rules WHERE audit_id = ? AND rule_id = ?) AND status IN ('fail', 'warn') LIMIT 1")
+    : db.prepare("SELECT details_json AS details, NULL AS addresses FROM audit_results WHERE audit_id = ? AND rule_id = ? AND page_url_hash = ? AND page_url = ? AND status IN ('fail', 'warn') LIMIT 1");
   return (page, pageId) => {
-    const json = (counted ? read.get(pageId, id, ruleId) : read.get(id, ruleId, hashUrl(page.url), page.url)) as string | null | undefined;
-    const details: unknown = json ? JSON.parse(json) : null;
-    return typeof details === 'object' && details !== null ? (details as Record<string, unknown>) : null;
+    const url = storedAs ?? page.url;
+    const row = (counted ? read.get(pageId, id, ruleId) : read.get(id, ruleId, hashUrl(url), url)) as { details: string | null; addresses: string | null } | undefined;
+    const details: unknown = row?.details ? JSON.parse(row.details) : null;
+    if (typeof details !== 'object' || details === null) return null;
+    return { details: details as Record<string, unknown>, all: row!.addresses ? (JSON.parse(row!.addresses) as string[]) : null };
   };
+}
+
+interface Stored {
+  details: Record<string, unknown>;
+  /** Every address, where the details list fewer than they count */
+  all: string[] | null;
 }
 
 function compareLinks(db: Database.Database, named: string, ruleId: string, { internal }: LinkRule, pages: readonly StayedPage[], now: Side, was: Side, found: Map<number, AddressChange>): void {
@@ -135,16 +147,20 @@ function compareLinks(db: Database.Database, named: string, ruleId: string, { in
   const [nowDetails, wasDetails] = [detailsReader(db, ruleId, now), detailsReader(db, ruleId, was)];
   const agree = new Set<number>();
   for (const page of pages) {
-    const same = nowDetails(page, page.now_id)?.['brokenCount'] === counts.get('now', page.pid) && wasDetails(page, page.was_id)?.['brokenCount'] === counts.get('was', page.pid);
+    const same = nowDetails(page, page.now_id)?.details['brokenCount'] === counts.get('now', page.pid) && wasDetails(page, page.was_id)?.details['brokenCount'] === counts.get('was', page.pid);
     if (same) agree.add(page.pid);
     else found.set(page.pid, unknown(DISAGREE));
   }
 
+  // The links of a page asked for with `www.` or over http say so too, and are the same links
+  const respelled = was.storedAs !== undefined;
+  if (respelled) db.function('on_site', { deterministic: true }, onSite(was.storedAs!) as (url: unknown) => string);
+  const same = (a: string, b: string) => (respelled ? `on_site(${a}) = on_site(${b})` : `${a} = ${b}`);
   const only = db.prepare(
     `SELECT a.pid, a.url FROM ${named} a WHERE a.side = ?
-     AND NOT EXISTS (SELECT 1 FROM ${named} b WHERE b.side = ? AND b.pid = a.pid AND b.url = a.url) ORDER BY a.pid, a.url`
+     AND NOT EXISTS (SELECT 1 FROM ${named} b WHERE b.side = ? AND b.pid = a.pid AND ${same('b.url', 'a.url')}) ORDER BY a.pid, a.url`
   );
-  const target = db.prepare('SELECT id, verdict FROM audit_link_targets WHERE audit_id = ? AND url = ?');
+  const target = db.prepare(`SELECT id, verdict FROM audit_link_targets WHERE audit_id = ? AND ${same('url', '?')}`);
   const onPage = db.prepare(`SELECT 1 FROM audit_link_edges e JOIN audit_links l ON l.id = e.link_id WHERE e.page_id = ? AND l.target_id = ? AND ${inText} LIMIT 1`).pluck();
   const ids = new Map(pages.map((page) => [page.pid, page]));
   const unsettled = new Map<number, number>();
@@ -169,33 +185,74 @@ function compareLinks(db: Database.Database, named: string, ruleId: string, { in
   db.prepare(`DROP TABLE ${named}_pages`).run();
 }
 
+/**
+ * Two lists of a page. A list cut short still says for certain:
+ * - an address in the later list and not in a whole earlier one is new, and one
+ *   in the earlier list and not in a whole later one is gone;
+ * - when the count rose by three, three or more are new, whichever they are.
+ */
 function compareLists(db: Database.Database, ruleId: string, rule: ListRule, pages: readonly StayedPage[], now: Side, was: Side, found: Map<number, AddressChange>): void {
   const [nowDetails, wasDetails] = [detailsReader(db, ruleId, now), detailsReader(db, ruleId, was)];
+  const key = was.storedAs === undefined ? (value: string) => value : onSite(was.storedAs);
   for (const page of pages) {
-    const after = listOf(rule, nowDetails(page, page.now_id));
-    const before = listOf(rule, wasDetails(page, page.was_id));
+    const after = listOf(rule, nowDetails(page, page.now_id), key);
+    const before = listOf(rule, wasDetails(page, page.was_id), key);
     if (!after || !before) {
-      found.set(page.pid, unknown(!after && !before ? 'neither audit kept all of the addresses' : `the ${after ? 'earlier' : 'later'} audit did not keep all of the addresses`));
+      found.set(page.pid, unknown(!after && !before ? 'neither audit kept the addresses' : `the ${after ? 'earlier' : 'later'} audit did not keep the addresses`));
       continue;
     }
-    const added = [...after.values].filter((value) => !before.values.has(value));
-    const gone = [...before.values].filter((value) => !after.values.has(value));
-    if (added.length + gone.length === 0) continue;
+    const added = missingFrom(before, after);
+    const gone = missingFrom(after, before);
+    const unnamed = (more: number, named: readonly string[]) => Math.max(0, more - named.length);
+    const [addedUnnamed, goneUnnamed] = [unnamed(atLeast(before, after), added.certain), unnamed(atLeast(after, before), gone.certain)];
+    const whole = before.whole && after.whole;
     // Which ones the check could not settle was not kept, only how many
-    const doubt = (added.length > 0 && before.unsure) || (gone.length > 0 && after.unsure);
+    const doubt = added.open || gone.open;
+    if (whole && !doubt && added.certain.length + gone.certain.length === 0) continue;
     found.set(page.pid, {
-      added: before.unsure ? [] : added,
-      gone: after.unsure ? [] : gone,
-      ...(doubt && { unknown: 'one of the crawls could not check every address on the page' }),
+      added: added.certain,
+      gone: gone.certain,
+      ...(addedUnnamed > 0 && { addedUnnamed }),
+      ...(goneUnnamed > 0 && { goneUnnamed }),
+      ...(whole
+        ? doubt && { unknown: 'one of the crawls could not check every address on the page' }
+        : { unknown: !before.whole && !after.whole ? 'neither audit kept all of the addresses' : `the ${before.whole ? 'later' : 'earlier'} audit did not keep all of the addresses` }),
     });
   }
 }
 
-/** The addresses a finding holds; null when it does not hold all that it counted */
-function listOf(rule: ListRule, details: Record<string, unknown> | null): { values: Set<string>; unsure: boolean } | null {
-  const list = details?.[rule.list];
-  if (!details || !Array.isArray(list) || list.length !== details['brokenCount']) return null;
-  const values = list.map((entry: unknown) => (rule.value === null ? entry : (entry as Record<string, unknown> | null)?.[rule.value]));
+interface AddressList {
+  /** The address by what it is compared by */
+  values: Map<string, string>;
+  /** How many the check counted */
+  count: number;
+  /** `values` has all of them */
+  whole: boolean;
+  /** How many more it met on the page and could not settle: any of them may be broken too */
+  unsettled: number;
+}
+
+/** What `list` has and `other` has not: `certain` when the other crawl would have named it */
+function missingFrom(other: AddressList, list: AddressList): { certain: string[]; open: boolean } {
+  const missing = [...list.values].filter(([key]) => !other.values.has(key)).map(([, value]) => value);
+  const settled = other.whole && other.unsettled === 0;
+  return { certain: settled ? missing : [], open: !settled && missing.length > 0 };
+}
+
+/** How many of `list`, at the least, were not broken in the crawl of `other`: all that it cannot have had */
+const atLeast = (other: AddressList, list: AddressList): number => list.count - other.count - other.unsettled;
+
+/** The addresses a finding holds; null when it holds none that can be read */
+function listOf(rule: ListRule, stored: Stored | null, key: (value: string) => string): AddressList | null {
+  const count = stored?.details['brokenCount'];
+  const list = stored?.details[rule.list];
+  if (!stored || typeof count !== 'number' || !Array.isArray(list)) return null;
+  const values = stored.all ?? list.map((entry: unknown) => (rule.value === null ? entry : (entry as Record<string, unknown> | null)?.[rule.value]));
   if (!values.every((value): value is string => typeof value === 'string')) return null;
-  return { values: new Set(values.map((value) => rule.prefix + value)), unsure: rule.unsure.some((name) => Number(details[name] ?? 0) > 0) };
+  return {
+    values: new Map(values.map((value) => [key(rule.prefix + value), rule.prefix + value])),
+    count,
+    whole: values.length === count,
+    unsettled: rule.unsure.reduce((sum, name) => sum + Number(stored.details[name] ?? 0), 0),
+  };
 }

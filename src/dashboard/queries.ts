@@ -555,6 +555,7 @@ function storedCoverageDetail(value: unknown): Partial<AuditCoverage> {
     detail.sitemapCap = number('sitemapCap', stored['sitemapEligible']);
     detail.sitemapNotChecked = number('sitemapNotChecked', 0);
   }
+  if (typeof stored['filesNotAsked'] === 'number') detail.filesNotAsked = stored['filesNotAsked'];
   if (typeof stored['sitemapPages'] === 'number') detail.sitemapPages = stored['sitemapPages'];
   const hosts = hostRows<NonNullable<AuditCoverage['hosts']>[number]>(stored['hosts']);
   if (hosts) detail.hosts = hosts;

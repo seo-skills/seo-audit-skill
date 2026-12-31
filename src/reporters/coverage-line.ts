@@ -7,7 +7,7 @@ import { MAX_SITEMAP_CHECKS } from '../crawler/sitemap-checks.js';
  * markdown and the agent report never disagree about coverage.
  *
  * What the crawl spent its page limit on (redirects and error pages count) and
- * what the limit left out, URLs bot protection answered, loops, redirects off the host, files that are no page, URLs robots.txt kept out, other linked forms of a page checked,
+ * what the limit left out, URLs bot protection answered, loops, redirects off the host, files that are no page, files of pages past the limit of their checks, URLs robots.txt kept out, other linked forms of a page checked,
  * sitemap URLs crawled and checked, the hosts of a crawl of several, the other
  * hosts of the domain a crawl left out, pages whose browser render did not finish and a
  * robots.txt that could not be read, sitemaps over a limit and shells a script fills are said even
@@ -34,6 +34,9 @@ export function coverageLine(result: StoredAuditResult): string | null {
     parts.push(`Off-site redirects: ${coverage.offHost} linked ${coverage.offHost === 1 ? 'URL' : 'URLs'} not scored`);
   }
   if (coverage.notHtml) parts.push(filesClause(coverage));
+  if (coverage.filesNotAsked) {
+    parts.push(`File checks: ${count(coverage.filesNotAsked)} ${coverage.filesNotAsked === 1 ? 'image, script or stylesheet' : 'images, scripts and stylesheets'} not asked for (limit: max_seconds, max_urls or max_per_page of images-broken)`);
+  }
   if (coverage.robotsBlocked) {
     parts.push(`Robots.txt: ${count(coverage.robotsBlocked)} linked ${coverage.robotsBlocked === 1 ? 'URL' : 'URLs'} not crawled`);
   }

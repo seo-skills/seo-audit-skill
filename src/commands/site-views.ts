@@ -13,13 +13,14 @@ import {
   type HistoryAudit,
   type RuleHistoryDto,
 } from '../dashboard/site-views.js';
+import { pastLimitNote } from '../site/file-words.js';
 import { filesCsv, listAuditFiles, type AuditFilesDto } from '../dashboard/files.js';
 import { closeAuditsDatabase, getAuditsDatabase } from '../storage/index.js';
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import { findSite, otherPorts } from '../storage/site.js';
 import type { HydratedAudit } from '../storage/types.js';
 import { PageQueryError } from '../storage/audits-db/page-explorer-model.js';
-import { countFiles, FILE_KINDS, type FileQuery, type FileRow } from '../storage/audits-db/files-model.js';
+import { countFiles, FILE_KINDS, FILE_SOURCES, type FileQuery, type FileRow } from '../storage/audits-db/files-model.js';
 import { bytesText } from '../shared/bytes.js';
 import { DUPLICATE_KINDS, DUPLICATE_STATES, type DuplicateKind, type DuplicateState, type RuleHistoryRow } from '../storage/audits-db/site-views-model.js';
 import { emitCommandError } from './machine-error.js';
@@ -251,12 +252,12 @@ export async function runFiles(target: string | undefined, options: FilesOptions
 }
 
 /** A file's size, else what the server sends of it, else that it is not known */
-function sizeText({ bytes, transferBytes }: FileRow): string {
-  if (bytes !== null) return bytesText(bytes);
+function sizeText({ bytes, bytesAtLeast, transferBytes }: FileRow): string {
+  if (bytes !== null) return `${bytesAtLeast ? 'at least ' : ''}${bytesText(bytes)}`;
   return transferBytes === null ? chalk.dim('–') : `${bytesText(transferBytes)} ${chalk.dim('sent')}`;
 }
 
-function filesTable({ cells, rows, total, rendered, leftOut }: AuditFilesDto, offset: number): string {
+function filesTable({ cells, rows, total, rendered, leftOut, pastLimit }: AuditFilesDto, offset: number): string {
   const all = countFiles(cells, {});
   const facts = [
     ...FILE_KINDS.map((kind) => {
@@ -265,10 +266,13 @@ function filesTable({ cells, rows, total, rendered, leftOut }: AuditFilesDto, of
     }),
     `${count(countFiles(cells, { check: 'broken' }))} broken`,
     `${count(countFiles(cells, { check: 'redirect' }))} redirected`,
-    `${count(countFiles(cells, { check: 'not-checked' }))} not checked`,
+    `${count(countFiles(cells, { check: 'unverified' }))} asked without an answer`,
+    `${count(countFiles(cells, { check: 'not-checked' }))} not asked`,
   ];
   const lines = [`${counted(all, 'file')}: ${facts.join(', ')}`];
   if (!rendered) lines.push(chalk.dim('No browser loaded the pages, so files only a script or a stylesheet asks for are not listed.'));
+  const past = pastLimitNote(pastLimit);
+  if (past) lines.push(chalk.yellow(past));
   if (leftOut > 0) lines.push(chalk.dim(`${count(leftOut)} more files of other sites were too many to list.`));
   if (rows.length === 0) return [...lines, total > 0 ? 'The list ends before this place.' : 'No file matches.'].join('\n');
   const table = createTable({
@@ -279,10 +283,10 @@ function filesTable({ cells, rows, total, rendered, leftOut }: AuditFilesDto, of
   for (const row of rows) {
     const status = `${row.status ?? '–'} ${row.check}`;
     const used = row.usedOn.map(({ url }) => `\n${chalk.dim(`  on ${cutUrl(printable(url), 72)}`)}`).join('');
-    const why = row.reason && row.check !== 'not-checked' && !row.reason.includes(String(row.status)) ? `\n${chalk.dim(cut(printable(row.reason), 40))}` : '';
+    const why = row.reason && row.check !== 'not-checked' && row.reason !== `HTTP ${row.status}` ? `\n${chalk.dim(cut(printable(row.reason), 40))}` : '';
     table.push([
       `${cutUrl(printable(row.url), 76)}${row.redirectsTo ? `\n${chalk.dim(`  → ${cutUrl(printable(row.redirectsTo), 72)}`)}` : ''}${used}`,
-      row.kind,
+      `${row.kind}${row.source && !['img', 'script', 'link'].includes(row.source) ? `\n${chalk.dim(FILE_SOURCES[row.source])}` : ''}`,
       `${row.check === 'broken' ? chalk.red(status) : row.check === 'unverified' ? chalk.yellow(status) : status}${why}`,
       sizeText(row),
       count(row.pages),

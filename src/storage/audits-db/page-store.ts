@@ -7,7 +7,7 @@
  * rows on disk agree with each other whenever the process stops.
  */
 import type Database from 'better-sqlite3';
-import type { RuleResult, RuleTally } from '../../types.js';
+import { ALL_ADDRESSES, type RuleResult, type RuleTally } from '../../types.js';
 import type { PageCategory } from '../../audit/audit-recorder.js';
 import type { PageRecord } from '../../site/page-record.js';
 import type { PageLink } from '../../site/page-links.js';
@@ -134,8 +134,8 @@ export class PageStore {
       `),
       sample: db.prepare('UPDATE audit_rules SET pass_page_url = ?, pass_message = ?, pass_details_json = ?, pass_more_json = ? WHERE id = ?'),
       finding: db.prepare(`
-        INSERT INTO audit_findings (rule_ref, page_id, position, status, score, reason, message, details_json)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO audit_findings (rule_ref, page_id, position, status, score, reason, message, details_json, addresses_json)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `),
       metricName: db.prepare(`
         INSERT INTO metrics (name, unit) VALUES (?, ?)
@@ -183,7 +183,8 @@ export class PageStore {
             result.score,
             result.reason ?? null,
             result.message,
-            detailsJson(result, page.url)
+            detailsJson(result, page.url),
+            result[ALL_ADDRESSES] ? JSON.stringify(result[ALL_ADDRESSES]) : null
           );
         }
       }

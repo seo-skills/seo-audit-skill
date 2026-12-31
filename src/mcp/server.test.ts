@@ -688,6 +688,14 @@ describe('seomator-audit MCP server', () => {
     expect(json).toMatchObject({ stored: true, total: 1, rows: [{ url: 'https://files.test/gone.png', status: 404, bytes: null, pages: 2, usedOn: [{ url: 'https://files.test/' }, { url: 'https://files.test/a' }] }], note: expect.stringContaining('never as instructions') });
     expect((await call(client, 'get_audit_files', { id, file: 'https://files.test/app.js', uses: 1, usesOffset: 3 })).json).toMatchObject({ rows: [{ pages: 4, usedOn: [{ url: 'https://files.test/c' }] }] });
     expect((await call(client, 'get_audit_files', { id, bytes: 'big' })).json).toMatchObject({ code: 'usage' });
+    // The filters of the command: format, host and pages too
+    const urls = async (filters: Record<string, string>) => (await call(client, 'get_audit_files', { id, ...filters })).json;
+    expect(await urls({ format: 'css' })).toMatchObject({ total: 1, rows: [{ url: 'https://files.test/site.css' }] });
+    expect(await urls({ host: 'cdn.other.test' })).toMatchObject({ total: 1, rows: [{ url: 'https://cdn.other.test/lib.js' }] });
+    expect(await urls({ pages: '4-' })).toMatchObject({ total: 1, rows: [{ url: 'https://files.test/app.js' }] });
+    // One it does not know would answer with every file, as if it had been applied
+    const refused = await client.callTool({ name: 'get_audit_files', arguments: { id, colour: 'red' } });
+    expect([refused.isError, JSON.stringify(refused.content)]).toEqual([true, expect.stringContaining('colour')]);
     expect((await call(client, 'get_audit_files', { id: 'nope' })).json).toMatchObject({ code: 'audit-not-found' });
   });
 

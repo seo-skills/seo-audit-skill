@@ -895,18 +895,18 @@ describe('the files of the pages', () => {
   const ALL = [
     ['https://files.test/app.js↗', 'Script', 'Works 200', '293 KB87.9 KB sent', '4'],
     ['https://files.test/site.css↗redirects (301) to https://files.test/site.v2.css', 'Stylesheet', 'Works 200', '19.5 KB', '3'],
-    ['https://cdn.other.test/lib.js↗', 'Script', 'Not verified 403Answers bots with a 403', '–', '2'],
-    ['https://files.test/gone.png↗', 'Image · PNG', 'Broken 404', '–', '2'],
+    ['https://cdn.other.test/lib.js↗', 'Script', 'Asked, no answer 403Answers bots with a 403', '–', '2'],
+    ['https://files.test/gone.png↗', 'Image · PNGa video poster', 'Broken 404', '–', '2'],
     ['https://files.test/çanta.svg↗', 'Image · SVG', 'Works 200', '700 Bas sent', '1'],
     ['https://files.test/big.jpg↗', 'Image · JPEG', 'Works 200', '2 MB', '1'],
-    ['https://files.test/private/hidden.js↗', 'Script', 'Not checkednot asked: robots.txt disallows it', '–', '1'],
+    ['https://files.test/private/hidden.js↗', 'Script', 'Not askednot asked: robots.txt disallows it', '–', '1'],
   ];
 
   it('are listed with what each answers, its size and how many pages use it', async () => {
     await show();
     expect([text('#screen h1'), files()]).toEqual(['Images, scripts and styles', ALL]);
     expect(counts(KIND)).toEqual(['Every kind7', 'Images3', 'Scripts3', 'Stylesheets1']);
-    expect(counts(CHECK)).toEqual(['All7', 'Works4', 'Broken1', 'Redirects1', 'Not verified1', 'Not checked1']);
+    expect(counts(CHECK)).toEqual(['All7', 'Works4', 'Broken1', 'Redirects1', 'Asked, no answer1', 'Not asked1']);
     expect(counts(SCOPE)).toEqual(['Any site7', 'This site6', 'Other sites1']);
     expect(screen()).toContain('No browser loaded these pages.');
   });

@@ -7,6 +7,7 @@ import { useAsync } from '../../lib/hooks.js';
 import { useEntryState } from '../../lib/useEntryState.js';
 import { pageHref } from '../../lib/page-links.js';
 import { FILE_CHECK_WORDS, FILE_KIND_WORDS, FILE_PAGES_SHOWN, sizeWords } from '../../lib/files.js';
+import { FILE_SOURCES } from '../../../src/storage/audits-db/files-model.js';
 import type { FileQuery, FileRow } from '../../../electron/shared/ipc-types.js';
 import { LivePage } from '../LivePage.js';
 import { Pager } from '../Pager.js';
@@ -85,6 +86,7 @@ export function FileTable({ auditId, files, sort, onSort, open, onOpen, busy = f
                   <td className="text-[var(--color-text-secondary)]">
                     {FILE_KIND_WORDS[file.kind].one}
                     {file.kind === 'image' && file.format && <span className="text-[var(--color-text-muted)]"> · {file.format.toUpperCase()}</span>}
+                    {file.source && !['img', 'script', 'link'].includes(file.source) && <span className="block text-xs text-[var(--color-text-muted)]">{FILE_SOURCES[file.source]}</span>}
                   </td>
                   <td>
                     <Answer file={file} />

@@ -133,7 +133,7 @@ function wrappers(box: Cheerio<Element>): Array<Cheerio<Element>> {
 }
 
 /** An `<img>` that counts a visit, not one that shows something */
-const isTrackingPixel = ({ attribs }: Element): boolean =>
+export const isTrackingPixel = ({ attribs }: Element): boolean =>
   (/^[01]$/.test(attribs['width'] ?? '') && /^[01]$/.test(attribs['height'] ?? '')) || /display\s*:\s*none/i.test(attribs['style'] ?? '');
 
 /** The `<img>` of the `<noscript>` right after or before a placeholder, or right after what wraps it alone */

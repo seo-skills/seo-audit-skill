@@ -35,6 +35,8 @@ export interface UrlRequest {
   maxBytes?: number;
   /** Read the body only to count it (`bodyBytes`), up to this many bytes; none of it is kept. Part of the memo key */
   countBody?: number;
+  /** Told 0 when a request goes out and the status when its answer comes, so a caller that gives up knows how far it got; not part of the memo key */
+  heard?: (status: number) => void;
   /** This request's timeout in ms, instead of the service's; not part of the memo key */
   timeoutMs?: number;
   /** Say how long the answer took (`responseMs`), on a request of its own: 2 asks a second time. Part of the memo key */
@@ -69,6 +71,10 @@ export interface UrlInfo {
   bytes?: Uint8Array;
   /** With `countBody`: the body's size after decompression; absent when it broke off */
   bodyBytes?: number;
+  /** With `countBody`: the body is longer than that, and `bodyBytes` is where counting stopped */
+  bodyCapped?: true;
+  /** With `countBody`: the body broke off, or did not end in time */
+  bodyCut?: true;
   verdict: UrlVerdict;
   /** Still 429 or 503 after the retries: could not verify, never broken */
   rateLimited?: boolean;

@@ -297,6 +297,7 @@ the fix, for the chart.
   is not 0.
 - An interrupted audit has a dashed mark beside the line. No later audit is held
   against it.
+- The line passes over a crawl that read less than half the pages of the next one.
 - The line breaks at a dashed rule where two audits ran with other settings or
   another scoring model.
 - **Audit by audit** gives the numbers, and how many pages of the audit before
@@ -334,22 +335,29 @@ check counts more pages than its groups have: URLs that only redirect.
    - **Works**, **Broken**: what the address answers, after redirects.
    - **Redirects**: the pages use an address that redirects to the file. It is
      also counted under what the end of it answers.
-   - **Not verified**: the server refused the audit, or did not answer in time.
-   - **Not checked**: the audit did not ask; the row says why, such as
-     robots.txt or the limit of the checks.
+   - **Asked, no answer**: the audit asked, and the server refused it, told it to
+     come back later, was silent, or did not finish the file.
+   - **Not asked**: no request was made; the row says why, such as robots.txt or
+     the limit of the checks. A note says how many files that limit left out,
+     and which options raise it.
 3. Click a column to sort. **Size** is after decompression, with what the server
-   sends under it when that is less.
+   sends under it when that is less. `at least 10 MB` is a file the audit stopped
+   reading there, whose server states no size.
 4. Open a file for the pages that use it.
 
 **Export CSV** saves every file the filters keep. An audit that rendered no page
-lists what its HTML names. An audit stored before this list existed says so.
+lists what its HTML names: besides image tags, every size in `srcset` and
+`<picture>`, video posters, image buttons, images in an `<svg>`, and those in
+`<noscript>`. The row says which. Sizes that common screens do not load, and
+tracking pixels, are listed and not asked for. An audit stored before this list
+existed says so.
 
 ## Compare two runs of a site
 
 1. Audit the same site at least twice. Audits from the dashboard and from the
    CLI go into the same history.
 2. In **History**, open the newer audit.
-3. Click **Compare with previous**. It compares the audit with the last completed
+3. Click **Compare** in the menu of an audit. It compares the audit with the last completed
    audit of the same kind before it: a crawl with a crawl, one page with one page.
    A crawl that read far fewer pages than this one is passed over, and the page says which.
    With none, the page says "Nothing to compare yet" and offers the site's other
@@ -720,7 +728,7 @@ The server sends no CORS headers.
 
 - Any path outside `/api` is a file from `dist/web`.
 - A path with no file extension that matches no file returns `index.html`. The
-  UI's own paths are `/`, `/run`, `/audits/<auditId>`, `/audits/<auditId>/pages`,
+  UI's own paths are `/`, `/run`, `/audits/<auditId>`, `/audits/<auditId>/issues/<ruleId>`, `/audits/<auditId>/pages`,
   `/audits/<auditId>/folders`, `/audits/<auditId>/duplicates`, `/audits/<auditId>/files`, `/audits/<auditId>/history`,
   `/compare/<auditId>` and `/compare/<auditId>/<baselineAuditId>`. On the page
   list and on a comparison, `page=<url>` opens the page panel, with `section`,
@@ -1045,8 +1053,11 @@ pair asked for by id is a crawl and one page; it leaves `comparable` as it is.
 page: it makes `comparable` false. `different-coverage` says that one crawl read less
 than half the pages of the other, and at least 5 fewer; it leaves `comparable` as it
 is. `passed-over` names the crawls left out for that reason when no audit was asked
-for. `different-pages` and `different-coverage` have `instead: { previous, current, command }` when the site has two audits
-that do compare.
+for. `different-pages` and `different-coverage` have `instead: { previous, current, command }`
+when the newer of the two has an earlier audit that it does compare with. `other-address`
+says that two audits of one page asked for it by two addresses, which differ in the
+scheme, `www.`, the last slash or the fragment, or of which one redirects to the other:
+they are compared as one page. In a crawl every address is a page of its own.
 
 ### Changes
 
@@ -1060,12 +1071,15 @@ is a rule with `before` and `after` (pages affected), `appeared`, `onNewPages`,
 images and fragments also have `addresses` when `stayed` is not 0: whether those pages
 name the same addresses, as `pages` (with one added or gone), `pagesWithAdded`,
 `pagesUnknown`, `added` and `gone` (distinct addresses) and `whyUnknown`. An audit
-stored before 9.0 has no list of its links, so there it is unknown. `site.robots` has the diff as
+stored before 9.0 has no list of its links, so there it is unknown. One stored before 9.1
+kept 5 broken fragments and 10 broken images of a page. Where it counted more,
+`addedUnnamed` and `goneUnnamed` say how many more came or went at the least; which
+ones is not known. `site.robots` has the diff as
 `lines`; `site.sitemap` has `added` and `removed`, each `{ total, urls }`.
 
 `compare/pages`: each page has `url`, `presence`, `kinds`, `statusBefore`,
 `statusAfter`, `facts` and `metrics` (what changed, with `before` and `after`)
-and `issues` (`[{ ruleId, change, before, after }]`, with `addresses: { added, gone, unknown? }`
+and `issues` (`[{ ruleId, change, before, after }]`, with `addresses: { added, gone, addedUnnamed?, goneUnnamed?, unknown? }`
 on one that is still there and names other broken addresses). A `kind` is one of `gone`, `not-seen`, `new`, `status`, `redirect`, `indexability`, `canonical`, `title`, `description`, `h1`, `sitemap`, `words`, `content`, `vitals`, `numbers`, `issues-appeared`, `issues-resolved`, `issues-severity`, `issues-addresses`.
 `issue`, with `rule`, is one of `appeared`, `new-page`, `broken-page`,
 `resolved`, `gone`, `was-error`, `not-seen`, `not-measured-now`, `measured-now`, `worse`,
@@ -1108,7 +1122,8 @@ checks asked for that took no reading, where no issue does not mean none.
 is no reading: `checked` is `null` when the audit did not run the check and `0`
 when it could measure no page. One call without `rule` has every check.
 
-An audit's `since` holds it against the last completed audit before it:
+An audit's `since` holds it against the last completed audit before it that did not
+read far less of the site, as Compare does (`passed-over` in `notices` names the ones between):
 `missingPages` (checked then, not now), `newPages`, `runDifferences`,
 `scoringModel` and `engineChanged`. `partial` marks an audit that did not
 finish; nothing is held against one. A lower count is not proof of a fix: [`compare/changes`](#changes) has
@@ -1141,12 +1156,25 @@ that match, and `rows` has a slice of them. `stored` is false for an audit witho
 list, with the reason in `notice`. `complete` is false for a crawl that did not
 finish: its files are listed and none is checked. `rendered` says whether a browser
 loaded pages, and `leftOut` counts files of other sites past the 5,000 that are
-listed of those only a script or a style asked for.
+listed of those only a script or a style asked for. `pastLimit` counts the files
+not asked for because of `max_seconds`, `max_urls` or `max_per_page` of
+`images-broken`.
 
-A row has `url`, `kind`, `format`, `own`, `check`, `status` (after redirects),
-`bytes` (after decompression), `transferBytes` (as sent), `redirectsTo`,
-`redirects`, `redirectStatus`, `reason`, `pages` and `usedOn`. What is not known is
-`null`, never 0.
+A row has `url`, `kind`, `source`, `format`, `own`, `check`, `status` (after
+redirects), `bytes` (after decompression), `bytesAtLeast`, `transferBytes` (as
+sent), `redirectsTo`, `redirects`, `redirectStatus`, `reason`, `pages` and
+`usedOn`. What is not known is `null`, never 0.
+
+- **`source`** is where the first page that uses the file names it: `img`,
+  `srcset`, `poster`, `input`, `svg`, `noscript`, `script`, `link`, or `browser`
+  for one only a script or a style asked for.
+- **`check`** is `unverified` for a file that was asked for and gave no usable
+  answer, and `not-checked` only for one no request was made for.
+- **`bytesAtLeast`** is true for a file larger than `bytes`: reading stopped there.
+- **`redirects`** is `null` in a loop, while `redirectStatus` has the redirect's
+  status. Such a file is among `check=redirect` too.
+
+A query parameter that does not exist is answered with 400.
 
 ### Reports
 
@@ -1165,7 +1193,8 @@ A section this version does not read yet is left out.
   clicks.
 - **`target`** is the list a number opens, and that list has exactly as many
   rows. `{ view: "pages", filters }` takes the filters of `/pages`; `links`,
-  `duplicates` and `files` have a `query`. A bar in `bytes` is a size, and leads
+  `duplicates` and `files` have a `query`. A bar with `atLeast` is a file larger than
+  its value. A bar in `bytes` is a size, and leads
   to its one file. It is `null` when no list has those rows.
 - **`tone`** is `warn` or `fail` only where a check of the audit says so. Ranges
   of words, widths, sizes and times are cut at the limits of the checks.

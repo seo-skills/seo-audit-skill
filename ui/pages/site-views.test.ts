@@ -251,11 +251,11 @@ describe('a check on the report', () => {
   const history = { domain: 'shop.test', audits, rules: [{ ruleId: RULE, ruleName: 'Title Uniqueness', categoryId: 'core', fail: [4, 3], warn: [0, 0], checked: [6, 6], share: [0.67, 0.5] }], leftOut: { otherKind: 0, partial: 0 } } as unknown as RuleHistoryDto;
   const within = (child: ReactElement, of: RuleHistoryDto | null, isCrawl = true) => createElement(IssueTrends, { auditId: 'now', crawl: isCrawl, history: of, children: child });
 
-  it('has a sparkline in the queue and on its card, and links to its other views', () => {
+  it('has a sparkline in the queue and on its card, and leads to its screen, its folders and its history', () => {
     const html = draw(within(queue, history), `/?open=${RULE}`);
     expect(html).toContain('>Trend</th>');
     expect(html).toContain('Pages, audit by audit: 4, 3');
-    for (const { to } of issueLinks({ auditId: 'now', crawl: true }, RULE)) expect(html).toContain(`href="${to}"`);
+    for (const to of [`/audits/now/issues/${RULE}`, `/audits/now/folders?check=${RULE}`, `/audits/now/history?check=${RULE}`]) expect(html).toContain(`href="${to}"`);
     const card = draw(within(createElement(RuleCard, { rule: { ruleId: RULE, status: 'fail', message: 'x', score: 0 } as RuleResult, pagesHref: '/p' }), history));
     expect(card).toContain('Pages, audit by audit: 4, 3');
     expect(card).toContain('Where is this?');

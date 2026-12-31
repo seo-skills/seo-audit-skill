@@ -610,14 +610,15 @@ seomator files example.com --file https://example.com/app.js   # every page that
 seomator files example.com --format csv -o files.csv    # a row per file
 ```
 
-A file is `ok`, `broken`, `unverified` (a refusal or no answer in time) or
-`not-checked`, with the reason. `--check redirect` lists those whose address
+A file is `ok`, `broken`, `unverified` (asked, and refused or not answered) or
+`not-checked` (never asked), with the reason. `--check redirect` lists those whose address
 redirects, whatever the end of it answers. `--scope`, `--status`, `--bytes`,
 `--pages`, `--host`, `--file-format` and `--search` narrow the list too.
 
 The size is the file's own, after decompression; the one the server sends is
-beside it in CSV and JSON. A size that is not known is `–`, never 0. An audit
-without `--cwv` has the files its HTML names; one with it also has those that
+beside it in CSV and JSON. A size that is not known is `–`, never 0, and `at
+least 10 MB` is a file too large to read to its end. An audit without `--cwv`
+has the files its HTML names, `srcset`, posters and `<noscript>` included; one with it also has those that
 scripts and styles ask for, such as background images. An audit stored by an
 older version has no list and says so.
 

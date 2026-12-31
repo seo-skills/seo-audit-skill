@@ -9,6 +9,7 @@ import { getReads } from '../lib/api-client.js';
 import { useAsync } from '../lib/hooks.js';
 import { useAddress } from '../lib/useAddress.js';
 import { checkChoices, extraFilters, FILE_CHECK_WORDS, FILES_PER_PAGE, filesAddress, kindChoices, scopeChoices } from '../lib/files.js';
+import { pastLimitNote } from '../../src/site/file-words.js';
 import type { AuditFilesDto } from '../../electron/shared/ipc-types.js';
 import { AuditScreen, Notice, ReadProblem, useAuditHead } from '../components/site-views/AuditScreen.js';
 import { FileTable } from '../components/site-views/FileTable.js';
@@ -123,6 +124,7 @@ export function Files({ answer, busy = false }: { answer: AuditFilesDto; busy?: 
         </div>
       )}
       {answer.notice && <Notice>{answer.notice}</Notice>}
+      {answer.pastLimit > 0 && <Notice>{pastLimitNote(answer.pastLimit)}</Notice>}
 
       <p className="mb-2 text-[13px] text-[var(--color-text-secondary)]" aria-live="polite">
         {count(answer.total)} {answer.total === 1 ? 'file' : 'files'}

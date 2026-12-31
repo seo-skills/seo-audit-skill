@@ -292,7 +292,7 @@ is a table, a field or a menu, never a box around a section.
 **The report, top to bottom:**
 1. **Head.** The title "Report" (20px), then one mono meta line: URL · date and time · pages · rendered or not · engine version · checks. Right: Export ▾ (HTML, Markdown, JSON, LLM text), ⋯ (copy link, open data folder, then Delete), Run again (the orange). The site's name and Compare are in the menu.
 2. **Score**, split 5/6. Left: `82/100`, the grade word and the change, the meter with its grade notches, one sentence on the next grade (while a cap holds, the cap instead: "Holds the score", the fix that lifts it, its reason, the ceiling and the uncapped score), then "Since {date}": page issues resolved (green) and new (red). Right: the score of the last crawls as a line; it is left out with fewer than two audits of the same kind.
-3. **Where the points went.** The points strip (below), and "Show as a table".
+3. **Where the points went.** The points strip (below), and "Show as a table". When something stands in the way of crawling or indexing the site, whatever its points, it is listed under the strip and over the queue; otherwise nothing is there.
 4. **Fix queue** (rank · status · fix, with its category and what we saw on one line under it · pages as a bar of all pages, on a crawl only · trend over the last crawls · points), from 01, with no fix singled out above it. The docked agent (`focused`, 28px) introduces it with its one sentence. Eight rows, then "Show N more". A row opens in place to how to fix it, where most of it is, and "Open the issue: all N pages". Filter: All / Fails / Warnings.
 5. **The crawl**, on a crawl: status and indexability, one bar each, and the way to the Overview.
 6. **Closed rows**, each with its answer in one sentence: Not measured, Did not run, Advisory, Your own checks, All checks, Where the numbers come from. A row that is asked for by a link opens itself. Not measured gives reasons with counts: needs a crawl, needs a mobile render, does not apply, could not check. All checks has filters and search over every result, grouped by category; tabs and categories count checks, and on a crawl one sentence under the tabs says how many times the fails and warnings occur over all pages. Where the numbers come from says how the score, the points and caps are computed, and the engine and scoring versions.
@@ -375,7 +375,10 @@ the points by category; the pages as one bar (same, changed, new), with those no
 found again beside it. Then closed rows with their answer: checks that changed, pages
 that changed, site findings, robots.txt, sitemaps. A click on an issue goes to its pages. New
 and not-crawled URLs are counted, and stand after the pages that changed when they
-would crowd them; a link leaves them out. **The audit before** is the last completed
+would crowd them; a link leaves them out. Where the HTML of a page is the same in both
+audits and what was read from it is not, one sentence at the top says that the measurement
+changed, a closed row names what, and a number that is all of that kind is neither green
+nor red. Pages where it is not known are counted apart. **The audit before** is the last completed
 audit of the same kind, crawl or one page. A pair of two kinds can be chosen; its
 changes are `text-muted` and it says why.
 

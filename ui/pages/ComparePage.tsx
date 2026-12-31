@@ -25,6 +25,7 @@ import { CategoryPoints } from '../components/compare/CategoryPoints.js';
 import { ChangedPages, LIST_PARAMS } from '../components/compare/ChangedPages.js';
 import { CheckChanges, checksAnswer } from '../components/compare/CheckChanges.js';
 import { IssueChanges } from '../components/compare/IssueChanges.js';
+import { MEASURED, Measured, MeasuredNote, measuredAnswer, measuredOf, measuredRules, onlyMeasured } from '../components/compare/Measured.js';
 import { PagesBar } from '../components/compare/PagesBar.js';
 import { RobotsChanges, SitemapChanges, robotsAnswer, sitemapAnswer } from '../components/compare/SiteFiles.js';
 import { SITE_FINDINGS, SiteFindings, siteFindingsAnswer } from '../components/compare/SiteFindings.js';
@@ -120,7 +121,9 @@ function unlike({ comparable, scoringModelChanged, notices, runDifferences }: St
 const PAIR = { crawls: 'two crawls', pages: 'two audits of one page', mixed: 'one page and a crawl' } as const;
 
 function Comparison({ comparison }: { comparison: StoredComparison }) {
-  const { current, previous, scoreDelta, engineChanged, scoringModelChanged, notices, rules } = comparison;
+  const { current, previous, scoreDelta, engineChanged, scoringModelChanged, rules } = comparison;
+  // What the measurement changed has its own sentence, with a link to the pages, and the rest of it in a closed row
+  const notices = comparison.notices.filter(({ code }) => code !== 'measurement-changed');
   // The scoring model has a note of its own, which says what it means
   const runDifferences = comparison.runDifferences.filter((difference) => !scoringModelChanged || difference.option !== 'scoring model');
   const empty = [previous, current].filter(nothingAudited);
@@ -133,6 +136,7 @@ function Comparison({ comparison }: { comparison: StoredComparison }) {
     () => (empty.length > 0 ? Promise.resolve(null) : getReads().compareChanges(current.auditId, previous.auditId)),
     [current.auditId, previous.auditId, empty.length]
   );
+  const measured = measuredRules(changes.data?.issues ?? []);
   useAuditMenu({ auditId: current.auditId, domain: current.domain, current: 'compare', crawl: current.crawl });
 
   return (
@@ -174,6 +178,7 @@ function Comparison({ comparison }: { comparison: StoredComparison }) {
                 No number here is green or red as better or worse, because {why}.
               </p>
             )}
+            {changes.data && <MeasuredNote changes={changes.data} />}
             <ScoringModelNote comparison={comparison} />
 
             {/* A model change names the engines too, so this note would repeat it */}
@@ -249,8 +254,8 @@ function Comparison({ comparison }: { comparison: StoredComparison }) {
           </div>
           <div className="mt-10">
             <ClosedRows>
-              <ClosedRow id="checks-that-changed" title="Checks that changed" answer={checksAnswer(rules)}>
-                <CheckChanges rules={rules} muted={why !== null} />
+              <ClosedRow id="checks-that-changed" title="Checks that changed" answer={checksAnswer(rules, measured)}>
+                <CheckChanges rules={rules} measured={measured} muted={why !== null} />
               </ClosedRow>
               {changes.data && <PageRows changes={changes.data} pageLimits={runDifferences.find(({ option }) => option === 'page limit')} />}
             </ClosedRows>
@@ -280,6 +285,11 @@ function PageRows({ changes, pageLimits }: { changes: CrawlChanges; pageLimits?:
       <ClosedRow id={CHANGED_PAGES} title="Pages that changed" answer={`${count(pages.changed)} ${pages.changed === 1 ? 'URL' : 'URLs'}`}>
         <ChangedPages changes={changes} pageLimits={pageLimits} />
       </ClosedRow>
+      {changes.sameHtml.pages + changes.sameHtml.unknown > 0 && (
+        <ClosedRow id={MEASURED} title="Measured differently" answer={measuredAnswer(changes)}>
+          <Measured changes={changes} />
+        </ClosedRow>
+      )}
       {siteFindings.length > 0 && (
         <ClosedRow id={SITE_FINDINGS} title="Site findings" answer={siteFindingsAnswer(changes)}>
           <SiteFindings changes={changes} />
@@ -302,18 +312,19 @@ function PageRows({ changes, pageLimits }: { changes: CrawlChanges; pageLimits?:
 /** What there is to read below, in one line; a number of pages leads to them */
 export function ChangeCounts({ changes: { issues, pages, siteFindings }, more, muted }: { changes: CrawlChanges; /** Pages the later audit has more than the earlier one, by the numbers above */ more: number; muted: boolean }) {
   const own = ownIssues(issues);
-  const sum = (of: 'resolved' | 'appeared') => own.reduce((all, rule) => all + rule[of], 0);
   const site = (['appeared', 'resolved'] as const).map((fate) => ({ fate, n: siteFindings.filter(({ change }) => change === fate).length })).filter(({ n }) => n > 0);
   const issueLine = (of: 'resolved' | 'appeared', words: string, color: string) => {
-    const [n, on] = [sum(of), pages.kinds[`issues-${of}`]];
+    const by = measuredOf(own, of);
+    const [n, on] = [by.all, pages.kinds[`issues-${of}`]];
     return (
       <li>
-        <span className="figure font-medium" style={n > 0 && !muted ? { color } : undefined}>{count(n)}</span> {n === 1 && of === 'resolved' ? 'page issue resolved' : words}
+        <span className="figure font-medium" style={n > 0 && !muted && !onlyMeasured(by) ? { color } : undefined}>{count(n)}</span> {n === 1 && of === 'resolved' ? 'page issue resolved' : words}
         {on > 0 && (
           <>
             {' '}on <ToPages search={`?kind=issues-${of}`}>{count(on)} {on === 1 ? 'page' : 'pages'}</ToPages>
           </>
         )}
+        {by.measured > 0 && `, ${onlyMeasured(by) ? (n === 1 ? 'only' : 'all only') : `${count(by.measured)} of them only`} measured differently`}
       </li>
     );
   };

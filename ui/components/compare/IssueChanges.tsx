@@ -3,7 +3,8 @@
  * what was resolved to the left, what is new to the right. A row opens to all
  * its numbers, and each number leads to its pages. Only "Resolved" is green: a
  * page that is gone, was not crawled or was not measured has fixed nothing, and
- * a pair that does not compare has no colour at all.
+ * a pair that does not compare has no colour at all. Nor has a number that only
+ * the measurement moved, on pages whose HTML is the same.
  */
 
 import type { CSSProperties, ReactNode } from 'react';
@@ -12,6 +13,7 @@ import { useEntryState } from '../../lib/useEntryState.js';
 import { issueCarried, issueMoved, ownIssues, type IssueChange, type RuleIssueChange } from '../../../src/storage/audits-db/crawl-diff-model.js';
 import type { CrawlChanges } from '../../../electron/shared/ipc-types.js';
 import { ExportRows } from './ExportRows.js';
+import { measuredOf, onlyMeasured } from './Measured.js';
 import { ToPages } from './ToPages.js';
 import { Section, count } from './words.js';
 import './compare.css';
@@ -66,6 +68,15 @@ export function IssueChanges({ changes, muted = false }: { changes: CrawlChanges
 
 const pagesWord = (n: number) => (n === 1 ? 'page' : 'pages');
 
+/** Of what was resolved and what is new, the part the measurement did: " · 3 of 5 resolved only measured differently" */
+function measuredWords(rule: RuleIssueChange): string {
+  return (['resolved', 'appeared'] as const)
+    .map((of) => ({ ...measuredOf([rule], of), word: of === 'resolved' ? 'resolved' : 'new' }))
+    .filter(({ measured }) => measured > 0)
+    .map(({ all, measured, word }) => ` · ${measured === all ? '' : `${count(measured)} of `}${count(all)} ${word} only measured differently`)
+    .join('');
+}
+
 function Issue({ rule, most, muted }: { rule: RuleIssueChange; most: number; muted: boolean }) {
   const picked = useSearchParams()[0].get('rule') === rule.ruleId;
   const [open, setOpen] = useEntryState(`issue-${rule.ruleId}`, false);
@@ -85,12 +96,13 @@ function Issue({ rule, most, muted }: { rule: RuleIssueChange; most: number; mut
               {rule.advisory && ' · advisory'}
               {rule.worse > 0 && ` · now fails on ${count(rule.worse)}`}
               {rule.lighter > 0 && ` · now only warns on ${count(rule.lighter)}`}
+              {measuredWords(rule)}
               {rule.notMeasuredNow > 0 && ` · not measured this time on ${count(rule.notMeasuredNow)}`}
             </span>
           </span>
         </span>
-        <Side words="Resolved" value={rule.resolved} most={most} color="var(--color-pass)" muted={muted} left />
-        <Side words="New" value={rule.appeared} most={most} color="var(--color-fail)" muted={muted} />
+        <Side words="Resolved" value={rule.resolved} most={most} color="var(--color-pass)" muted={muted || onlyMeasured(measuredOf([rule], 'resolved'))} left />
+        <Side words="New" value={rule.appeared} most={most} color="var(--color-fail)" muted={muted || onlyMeasured(measuredOf([rule], 'appeared'))} />
       </button>
       {((addresses && (addresses.pages > 0 || addresses.whyUnknown)) || rule.whyNotMeasured) && (
         <div className="moved-more">
@@ -165,6 +177,11 @@ function Numbers({ rule }: { rule: RuleIssueChange }) {
             </div>
           ))}
       </dl>
+      {(rule.sameHtml?.unknown ?? 0) > 0 && (
+        <p className="mt-1 text-[var(--color-text-secondary)]">
+          On {count(rule.sameHtml!.unknown)} {pagesWord(rule.sameHtml!.unknown)} it is not known whether the page changed or the measurement.
+        </p>
+      )}
       <p className="mt-1">
         <ToPages search={`?rule=${id}&all=1`}>All its pages</ToPages> <span className="ml-2 font-mono text-xs text-[var(--color-text-muted)]">{rule.ruleId}</span>
       </p>

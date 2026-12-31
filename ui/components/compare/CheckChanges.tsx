@@ -4,15 +4,25 @@ import type { RuleChange, StoredComparison } from '../../../electron/shared/ipc-
 
 type Rules = StoredComparison['rules'];
 
-/** Better only because its pages were not seen is no improvement */
-const split = ({ improved }: Rules) => ({ fixed: improved.filter((change) => change.fixed !== false), unseen: improved.filter((change) => change.fixed === false) });
+/** Better only because its pages were not seen is no improvement, and neither is what only the measurement moved, better or worse */
+const split = ({ regressed, improved }: Rules, measured: ReadonlySet<string>) => {
+  const site = ({ ruleId }: RuleChange) => !measured.has(ruleId);
+  return {
+    worse: regressed.filter(site),
+    fixed: improved.filter((change) => change.fixed !== false && site(change)),
+    unseen: improved.filter((change) => change.fixed === false),
+    differently: [...regressed, ...improved.filter(({ fixed }) => fixed !== false)].filter((change) => !site(change)),
+  };
+};
+const NONE: ReadonlySet<string> = new Set();
 
 /** For its closed row: "9 checks: 3 worse, 6 better" */
-export function checksAnswer(rules: Rules): string {
-  const { fixed, unseen } = split(rules);
+export function checksAnswer(rules: Rules, measured = NONE): string {
+  const { worse, fixed, unseen, differently } = split(rules, measured);
   const parts: Array<[number, string]> = [
-    [rules.regressed.length, 'worse'],
+    [worse.length, 'worse'],
     [fixed.length, 'better'],
+    [differently.length, 'only measured differently'],
     [unseen.length, 'not seen this time'],
     [rules.added.length, 'new in this audit'],
     [rules.removed.length, 'no longer measured'],
@@ -22,15 +32,16 @@ export function checksAnswer(rules: Rules): string {
   return `${all} ${all === 1 ? 'check' : 'checks'}: ${parts.filter(([n]) => n > 0).map(([n, words]) => `${n} ${words}`).join(', ')}`;
 }
 
-export function CheckChanges({ rules, muted }: { rules: Rules; /** The two do not compare: no list is green or red */ muted: boolean }) {
-  const { fixed, unseen } = split(rules);
+export function CheckChanges({ rules, measured = NONE, muted }: { rules: Rules; /** Rules that only the measurement moved */ measured?: ReadonlySet<string>; /** The two do not compare: no list is green or red */ muted: boolean }) {
+  const { worse, fixed, unseen, differently } = split(rules, measured);
   return (
     <div className="space-y-6">
       <p className="text-[13px] text-[var(--color-text-secondary)] max-w-[80ch]">
         Each check by its worst result on the site. A check that still fails somewhere is not listed, however many pages moved: those are under Issues that moved.
       </p>
-      <RuleChangeList title="Regressed" tone={muted ? 'muted' : 'fail'} changes={rules.regressed} />
+      <RuleChangeList title="Regressed" tone={muted ? 'muted' : 'fail'} changes={worse} />
       <RuleChangeList title="Improved" tone={muted ? 'muted' : 'pass'} changes={fixed} earlier />
+      <RuleChangeList title="Only measured differently" tone="muted" changes={differently} note="The HTML of the pages is the same in both audits. Neither fixed nor worse." />
       <RuleChangeList
         title="Not seen this time, not fixed"
         tone="muted"

@@ -26,6 +26,9 @@
 import { hasScore, type CrawlBlocker, type RuleResult, type StoredAuditResult } from '../types.js';
 import { isIgnoredByConfig } from '../rules/overrides.js';
 
+/** What the list is, in the words every report uses */
+export const BLOCKERS_NOTE = 'These stand in the way of crawling or indexing the site, whatever their points.';
+
 const numberIn = (details: RuleResult['details'], key: string): number | undefined => {
   const value = details?.[key];
   return typeof value === 'number' ? value : undefined;

@@ -27,6 +27,9 @@
 .moved-numbers { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; align-items: baseline; justify-content: start; }
 .moved-numbers > dt { text-align: right; }
 
+.measured > li { padding: 6px 0; border-top: 1px solid var(--color-border); overflow-wrap: anywhere; }
+.measured > li:last-child { border-bottom: 1px solid var(--color-border); }
+
 @media (hover: hover) and (pointer: fine) {
   .compare-link:hover { text-decoration-color: currentColor; }
   .moved-row:hover { background: var(--color-bg-hover); }

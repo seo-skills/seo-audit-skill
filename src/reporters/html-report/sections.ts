@@ -4,6 +4,7 @@
  * no pages.
  */
 import type { AuditResult, LinkScoreSummary, PageSnapshot, StoredAuditResult } from '../../types.js';
+import { BLOCKERS_NOTE, crawlBlockers } from '../crawl-blockers.js';
 import { agentLine } from '../fix-brief.js';
 import { brokenExternalSection, unverifiedExternalSection } from '../external-links-section.js';
 import { customResults, customSearchRows } from '../custom-section.js';
@@ -178,6 +179,14 @@ export function renderNotMeasured(result: AuditResult): string {
     )
     .join('');
   return closedRow('not-measured', 'Not measured', 'Not measured, by reason (no effect on the score)', table(['Reason', 'Checks', 'What to do'], rows));
+}
+
+/** What keeps the site from being crawled or indexed, over the fix queue; empty when nothing does */
+export function renderCrawlBlockers(result: AuditResult): string {
+  const blockers = crawlBlockers(result);
+  if (blockers.length === 0) return '';
+  const items = blockers.map(({ ruleId, message, effect, fix }) => `<li><strong>${escapeHtml(message)}</strong> <span class="rule-id">${escapeHtml(ruleId)}</span><br>${escapeHtml(effect)}. ${escapeHtml(fix)}.</li>`).join('');
+  return `<div class="blockers" id="crawl-blockers"><h2 class="block-title">Crawling and indexing blockers</h2><p class="block-note">${BLOCKERS_NOTE}</p><ul>${items}</ul></div>`;
 }
 
 /** The checks an interrupted crawl never got to; empty for a run that reached its end */

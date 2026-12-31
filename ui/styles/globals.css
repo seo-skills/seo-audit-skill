@@ -443,6 +443,21 @@ input[type='number']::-webkit-outer-spin-button {
     .tbl-links td[data-cell='wide']:first-child { order: 0; }
     .tbl-links td[data-cell='first'] { order: 1; }
     .tbl-links td:not([data-cell]) { order: 2; }
+    .tbl-counted td[data-cell='wide'] { order: 0; }
+    .tbl-counted td[data-spare] { display: none; }
+    .tbl-counted td[data-word]::after { content: ' ' attr(data-word); font-family: var(--font-sans); color: var(--color-text-muted); }
+  }
+  /* A link of any page has two addresses beside its text: it needs more room for columns, and as a block each says which it is */
+  @container (max-width: 999px) {
+    .tbl-all-links, .tbl-all-links tbody, .tbl-all-links thead { display: block; }
+    .tbl-all-links tr { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 10px 12px; border-bottom: 1px solid var(--color-border); }
+    .tbl-all-links tbody > tr:last-child { border-bottom: 0; }
+    .links-box > .tbl-all-links > thead th { position: static; width: auto !important; padding: 0; border: 0; box-shadow: none; }
+    .tbl-all-links thead th:not(:has(button)) { display: none; }
+    .tbl-all-links tbody td { padding: 0; border: 0; }
+    .tbl-all-links td[data-label] { display: flex; gap: 8px; flex: 1 0 100%; min-width: 0; order: 0; }
+    .tbl-all-links td[data-label]::before { content: attr(data-label); flex: 0 0 32px; font-size: 12px; line-height: 20px; color: var(--color-text-muted); }
+    .tbl-all-links td[data-label] > div { flex: 1; min-width: 0; }
   }
   /* More columns than fit: a box as high as the window, whose header and address column stay */
   .table-boxed { max-height: calc(100dvh - var(--header-height) - 24px); overflow: auto; border: 1px solid var(--color-border); overscroll-behavior-x: contain; }
@@ -672,6 +687,68 @@ input[type='number']::-webkit-outer-spin-button {
   .meter-track { background: var(--color-strip); }
   .meter-track.is-hatched {
     background: repeating-linear-gradient(135deg, var(--color-border-strong) 0 1.5px, transparent 1.5px 5px), var(--color-strip);
+  }
+
+  /* The overview: its sections on the left, sideways above it without the room */
+  .report-layout { display: grid; grid-template-columns: 188px minmax(0, 1fr); gap: 32px; align-items: start; scroll-margin-top: calc(var(--header-height) + 16px); }
+  .report-nav { position: sticky; top: calc(var(--header-height) + 16px); margin-left: -12px; }
+  /* Numbers on one surface. Each cell draws the line on its right and under it; the box cuts the outer ones off */
+  .report-figures { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); overflow: hidden; border: 1px solid var(--color-border); background: var(--color-bg-elevated); }
+  .report-figures > li { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px 14px; margin: 0 -1px -1px 0; border: solid var(--color-border); border-width: 0 1px 1px 0; overflow-wrap: anywhere; }
+  .report-number { font-size: 20px; line-height: 28px; font-weight: 500; letter-spacing: -0.02em; }
+  .report-tone { flex: none; align-self: baseline; }
+  .report-tone > svg { display: inline-block; width: 10px; height: 10px; }
+  .report-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 24px; align-items: start; margin-top: 32px; }
+  .report-wide { grid-column: 1 / -1; }
+
+  /* A chart is a table: the bar is under its name, so it fits any width */
+  .report-bars { table-layout: fixed; }
+  .report-bars :is(th, td) { padding: 7px 8px; }
+  .report-bars :is(th, td):first-child { padding-left: 12px; }
+  .report-bars :is(th, td):last-child { padding-right: 12px; }
+  .report-bars td, .report-stack td { font-size: 13px; line-height: 18px; }
+  .tbl:is(.report-bars, .report-stack) :is(tbody, tfoot) th { font-family: inherit; font-size: 13px; font-weight: 400; line-height: 18px; letter-spacing: normal; text-transform: none; color: var(--color-text); }
+  .tbl.report-bars tbody > tr:last-child > th { border-bottom: 0; }
+  .report-figures .row-link-target, a.report-name { text-decoration: underline; text-decoration-color: var(--color-border-control); text-underline-offset: 3px; }
+  .report-name { display: flex; align-items: baseline; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+  .report-track { display: block; height: 6px; margin-top: 5px; }
+  .report-track.is-whole { background: var(--color-strip); }
+  .report-fill { display: block; min-width: 2px; height: 100%; background: var(--bar); forced-color-adjust: none; }
+  /* Parts of one tone, told apart without a second colour */
+  .report-fill[data-pattern='1'] { background: repeating-linear-gradient(135deg, var(--bar) 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1px var(--bar); }
+  .report-fill[data-pattern='2'] { background: none; box-shadow: inset 0 0 0 1px var(--bar); }
+  .report-fill[data-pattern='3'] { background: repeating-linear-gradient(90deg, var(--bar) 0 1px, transparent 1px 4px); box-shadow: inset 0 0 0 1px var(--bar); }
+  .report-swatch { flex: none; width: 10px; height: 10px; }
+  .report-scroll { position: relative; overflow-x: auto; border: 1px solid var(--color-border); background: var(--color-bg-elevated); }
+  .report-scroll:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  .report-stack { border: 0; }
+  .report-stack :is(th, td) { padding: 8px 10px; }
+  .report-stack :is(tbody, tfoot) th { white-space: nowrap; vertical-align: top; }
+  /* The parts keep their names as they are: "2xx", "Noindex" */
+  .tbl.report-stack thead th { text-transform: none; white-space: nowrap; }
+  /* Scrolled sideways, a number still has the name of its row */
+  .report-stack :is(th, td):first-child { position: sticky; left: 0; z-index: 1; background: var(--color-bg-elevated); }
+  .report-stack-bar { width: 34%; min-width: 120px; }
+  .report-stack-bar > span { height: 12px; margin-top: 3px; }
+  .tbl.report-stack tbody > tr:last-child > :is(th, td) { border-bottom: 1px solid var(--color-border); }
+  .tbl.report-stack tfoot > tr > :is(th, td) { border-bottom: 0; }
+  .report-cell { display: inline-block; min-width: 24px; min-height: 24px; margin-block: -3px; line-height: 24px; text-decoration: underline; text-decoration-color: var(--color-border-control); text-underline-offset: 3px; }
+  @media (hover: hover) and (pointer: fine) {
+    .report-figures > .row-link:hover, .report-bars .row-link:hover { background: var(--color-bg-hover); }
+    .report-cell:hover { text-decoration-color: var(--color-text); }
+  }
+  /* The ring goes around what the link covers, inside boxes that cut it */
+  .report-figures .row-link-target:focus-visible, .report-bars .row-link-target:focus-visible { outline: none; }
+  .report-figures .row-link-target:focus-visible::after, .report-bars .row-link-target:focus-visible::after { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+  @media (max-width: 899px) {
+    .report-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .report-nav { position: relative; top: 0; display: flex; gap: 2px; margin-left: 0; overflow: auto hidden; border-bottom: 1px solid var(--color-border); }
+    .report-nav > .panel-tab { flex: none; }
+    .report-nav > .panel-tab[aria-current]::after { border-radius: 4px 4px 0 0; box-shadow: inset 0 -2px var(--color-text); }
+    .report-charts { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+    /* The line says where the numbers go under */
+    .report-stack :is(th, td):first-child { box-shadow: inset -1px 0 0 var(--color-border); }
+    .report-figures { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
   }
 
   /* The strip's tooltip: grows from the column it points at, then holds

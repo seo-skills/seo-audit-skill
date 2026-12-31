@@ -25,7 +25,7 @@ import { DUPLICATE_KINDS, DUPLICATE_STATES, type DuplicateKind, type DuplicateSt
 import { emitCommandError } from './machine-error.js';
 import { createTable } from './table.js';
 
-interface ViewOptions {
+export interface ViewOptions {
   limit?: number;
   offset?: number;
   format: 'table' | 'json' | 'csv';
@@ -62,23 +62,23 @@ export interface FilesOptions extends ViewOptions, Pick<FileQuery, 'search' | 'f
   fileFormat?: string;
 }
 
-const list = (text: string | undefined): string[] => (text ?? '').split(',').map((one) => one.trim()).filter(Boolean);
-const count = (value: number) => value.toLocaleString('en-US');
+export const list = (text: string | undefined): string[] => (text ?? '').split(',').map((one) => one.trim()).filter(Boolean);
+export const count = (value: number) => value.toLocaleString('en-US');
 const counted = (value: number, one: string) => `${count(value)} ${one}${value === 1 ? '' : 's'}`;
 /** A share of pages; one page of many is not 0%, and all but one is not 100% */
-function percent(share: number | null): string {
+export function percent(share: number | null): string {
   if (share === null) return '–';
   if (share > 0 && share < 0.01) return '<1%';
   return `${share < 1 ? Math.min(99, Math.round(share * 100)) : 100}%`;
 }
 /** Page content is untrusted: a control character in it must not reach the terminal */
-const printable = (text: string) => text.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ');
-const cut = (text: string, width: number) => (text.length <= width ? text : `${text.slice(0, width - 1)}…`);
+export const printable = (text: string) => text.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ');
+export const cut = (text: string, width: number) => (text.length <= width ? text : `${text.slice(0, width - 1)}…`);
 /** The end of a URL tells pages apart */
 const cutUrl = (url: string, width: number) => (url.length <= width ? url : `…${url.slice(1 - width)}`);
 
 /** Read one stored audit, an id or a site's latest, and print it in the asked format */
-function show<T>(
+export function show<T>(
   target: string | undefined,
   options: ViewOptions,
   command: string,

@@ -4,8 +4,14 @@
  * (`view`, `f`, `q`, `cols`, `sort`, `from`, `kind`, `rule`, `all`, `urls`),
  * so a filter and an open page can change without touching each other.
  *
+ * One name is shared: `check` is also what came of a link's check in the list of
+ * all links. Its values are few and none of them is a rule's id, so the value
+ * says whose it is, and over that list the panel writes its own as `at`.
+ *
  * Pure: the panel, the links into it and the tests read an address the same way.
  */
+
+import { LINK_CHECKS } from '../../src/storage/audits-db/links-model.js';
 
 export const SECTIONS = [
   { id: 'overview', label: 'Overview' },
@@ -37,11 +43,17 @@ export interface PanelAddress {
 
 /** Kept while moving through a list; the rest belongs to one page */
 const OF_THE_READER = ['section', 'against', 'source', 'document', 'raw', 'find'];
-const OF_ONE_PAGE = ['page', 'check'];
+const OF_ONE_PAGE = ['page', 'at'];
+/** `check` as the list of all links has it, not the panel */
+const ofLinks = (check: string | null): boolean => check !== null && ([...LINK_CHECKS, 'redirect'] as string[]).includes(check);
+
+/** What opens the panel at a check's result, whichever list it is over */
+export const atCheck = (params: URLSearchParams, ruleId: string): Record<string, string> => ({ [ofLinks(params.get('check')) ? 'at' : 'check']: ruleId });
+
 /** The filters of the link lists: `l.q`, `l.check`, … */
 export const LINK_PREFIX = 'l.';
 
-const isPanelKey = (key: string): boolean => OF_THE_READER.includes(key) || OF_ONE_PAGE.includes(key) || key.startsWith(LINK_PREFIX);
+const isPanelKey = (key: string, value: string): boolean => OF_THE_READER.includes(key) || OF_ONE_PAGE.includes(key) || key.startsWith(LINK_PREFIX) || (key === 'check' && !ofLinks(value));
 
 /** Null when no page is open */
 export function readPanel(params: URLSearchParams): PanelAddress | null {
@@ -53,13 +65,13 @@ export function readPanel(params: URLSearchParams): PanelAddress | null {
     section: SECTIONS.find(({ id }) => id === params.get('section'))?.id ?? null,
     against: against === null ? undefined : against === 'none' ? null : against,
     source: SOURCE_VIEWS.find((view) => view === params.get('source')) ?? 'text',
-    check: params.get('check'),
+    check: params.get('at') ?? (ofLinks(params.get('check')) ? null : params.get('check')),
   };
 }
 
 /** The address without the panel: the list as it is behind it */
 export function withoutPanel(params: URLSearchParams): URLSearchParams {
-  return new URLSearchParams([...params].filter(([key]) => !isPanelKey(key)));
+  return new URLSearchParams([...params].filter(([key, value]) => !isPanelKey(key, value)));
 }
 
 /**

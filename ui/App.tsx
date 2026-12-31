@@ -18,7 +18,8 @@ import { HomePage } from './pages/HomePage.js';
 import { AuditDetailPage } from './pages/AuditDetailPage.js';
 import { ComparePage } from './pages/ComparePage.js';
 import { PagesPage } from './pages/PagesPage.js';
-
+import { OverviewPage } from './pages/OverviewPage.js';
+import { LinksPage } from './pages/LinksPage.js';
 import { FoldersPage } from './pages/FoldersPage.js';
 import { DuplicatesPage } from './pages/DuplicatesPage.js';
 import { FilesPage } from './pages/FilesPage.js';
@@ -53,12 +54,14 @@ export function App() {
           {/* The old two-tab shell linked here; keep the URL working. */}
           <Route path="/history" element={<Navigate to="/" replace />} />
           <Route path="/audits/:id" element={<AuditDetailPage />} />
+          <Route path="/audits/:id/overview" element={<OverviewPage />} />
           <Route path="/audits/:id/pages" element={<PagesPage />} />
           {/* A page had screens of its own before the panel; their addresses are bookmarked and shared */}
           <Route path="/audits/:id/page" element={<MovedPage from="page" />} />
           <Route path="/audits/:id/page/html" element={<MovedPage from="html" />} />
           <Route path="/audits/:id/page/diff" element={<MovedPage from="diff" />} />
 
+          <Route path="/audits/:id/links" element={<LinksPage />} />
           <Route path="/audits/:id/folders" element={<FoldersPage />} />
           <Route path="/audits/:id/duplicates" element={<DuplicatesPage />} />
           <Route path="/audits/:id/files" element={<FilesPage />} />

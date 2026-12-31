@@ -20,6 +20,8 @@ import type {
   AuditDuplicatesDto,
   AuditFilesDto,
   AuditFoldersDto,
+  AllLinksDto,
+  AllLinksQuery,
   AuditHtmlDto,
   AuditLinksDto,
   AuditPagesDto,
@@ -58,6 +60,7 @@ import type {
   StoredPageDiffOptions,
   ReportFormat,
 } from '../../electron/shared/ipc-types.js';
+import type { SiteReportQuery, SiteReports } from '../../src/storage/audits-db/site-reports-model.js';
 
 /** What the API says when something goes wrong */
 export interface ApiFailure {
@@ -190,7 +193,12 @@ const historyParams = ({ ruleIds, categories, affected, partial, allKinds, limit
   limit,
 });
 
+const allLinksParams = ({ withoutAnchor, self, repeated, ...query }: AllLinksQuery) => ({ ...query, withoutAnchor: withoutAnchor ? 1 : undefined, self: self ? 1 : undefined, repeated: repeated ? 1 : undefined });
+
 const duplicateParams = ({ kinds, ...query }: DuplicateQuery) => ({ kind: kinds?.join(','), ...query });
+
+/** `against=none` is a query's null: compare with no audit */
+const reportParams = ({ sections, against, top }: SiteReportQuery) => ({ section: sections?.join(','), against: against === null ? 'none' : against, top });
 
 /** The read half of the dashboard API, shaped like the Electron bridge */
 export const httpApi = {
@@ -272,6 +280,12 @@ export const httpApi = {
 
   listBrokenLinks: (auditId: string, query: LinkTargetQuery = {}) => orNull(request<BrokenLinksDto>(`${auditPath(auditId)}/links/broken${queryString({ ...query })}`)),
 
+  listAllLinks: (auditId: string, query: AllLinksQuery = {}) => orNull(request<AllLinksDto>(`${auditPath(auditId)}/links/all${queryString(allLinksParams(query))}`)),
+
+  exportAllLinks: async (auditId: string, { limit: _, offset: __, ...query }: AllLinksQuery, delimiter: CsvDelimiterName): Promise<void> => {
+    window.location.href = `${auditPath(auditId)}/links/all.csv${queryString({ ...allLinksParams(query), delimiter })}`;
+  },
+
   getHtmlStatus: ({ auditId, url, document }: { auditId: string; url?: string; document?: DbPageHtmlArgs['document'] }) =>
     orNull(request<AuditHtmlDto>(`${auditPath(auditId)}/html${queryString({ url, document })}`)),
 
@@ -287,6 +301,12 @@ export const httpApi = {
         `${auditPath(auditId)}/html/diff${queryString({ url, against, document, view, raw: raw ? 1 : undefined, rich: rich ? 1 : undefined, whole: whole ? 1 : undefined, context, maxRows, from: range?.from, rows: range?.count })}`
       )
     ),
+
+  getSiteReports: (auditId: string, query: SiteReportQuery = {}) => orNull(request<SiteReports>(`${auditPath(auditId)}/reports${queryString(reportParams(query))}`)),
+
+  exportSiteReports: async (auditId: string, query: SiteReportQuery, delimiter: CsvDelimiterName): Promise<void> => {
+    window.location.href = `${auditPath(auditId)}/reports.csv${queryString({ ...reportParams(query), delimiter })}`;
+  },
 
   listFolders: (auditId: string, query: FolderQuery = {}) => orNull(request<AuditFoldersDto>(`${auditPath(auditId)}/folders${queryString(folderParams(query))}`)),
 

@@ -468,8 +468,8 @@ in `notice`.
 
 ### `seomator links [target]`
 
-Which pages link to a page, what a page links to, and which pages carry a broken
-link, from a stored audit.
+Which pages link to a page, what a page links to, which pages carry a broken
+link, and every link of a site, from a stored audit.
 
 ```bash
 seomator links https://example.com/pricing                  # links to it: page, status, anchor text, rel
@@ -481,6 +481,9 @@ seomator links example.com --broken --format csv -o broken.csv   # one record pe
 seomator links https://example.com/pricing --audit 2026-12-26-a1b2c3   # another audit than the latest
 seomator links https://partner.com/offer                    # links to another site: from the latest audit that has one
 seomator links https://partner.com/offer --audit example.com   # from the latest audit of that site
+seomator links example.com --all --scope external --rel followed   # every link of the site that matches
+seomator links example.com --list targets                   # each linked URL: how many links, on how many pages
+seomator links example.com --list anchors --format csv -o anchors.csv   # each anchor text, the same way
 ```
 
 Each row is one link, also a second one to the same page, with its place
@@ -502,6 +505,15 @@ Each row is one link, also a second one to the same page, with its place
 `--type`, `--rel`, `--scope`, `--check`, `--placement` and `--status`
 narrow the list, `--sort`, `--limit` and `--offset` order and page it. The table
 shows 50 rows; CSV, TSV and JSON have them all.
+
+`--all` lists the whole site instead of one page, and `--list` says as what:
+`links` (each one, the default), `targets` (each linked URL) or `anchors` (each
+text, with its case; for an image the alt text). `--list` alone means `--all` too.
+The filters are the same for all three, so a URL or a text with 12 links has 12
+rows under `--list links --target <url>`, or `--anchor <text>`. Links without a
+text are counted on a line of their own; `--without-anchor` lists them. Canonicals
+and redirects are no links, so they are left out unless `--type` asks for them,
+as are links read again (`--repeated`) and links of a page to itself (`--self`).
 
 A linked URL is `ok`, `broken`, `unverified` or `not-checked`. On your site any
 4xx or 5xx is broken. On another site 404, 410, a 5xx other than 503, a domain
@@ -556,6 +568,25 @@ table says how many were left out.
 
 For an audit stored by 8.1.0 or earlier the groups come from what its checks
 reported, their state is `unknown`, and a kind it did not store says so.
+
+### `seomator reports [target]`
+
+A stored audit in numbers and distributions, with the change since the crawl
+before it: status codes, indexability, links, redirects, titles and
+descriptions, duplicates, social tags, languages, speed, and which AI crawlers
+robots.txt lets in.
+
+```bash
+seomator reports example.com                               # every section
+seomator reports example.com --section links,redirects     # only these
+seomator reports example.com --against <audit-id>          # or none, for no comparison
+seomator reports example.com --top 50                      # longer rankings
+seomator reports example.com --format csv -o reports.csv   # a row per number
+```
+
+A number the audit does not hold is "not known", with the reason, and not 0. In
+JSON and CSV each number has the filters that list what it counted, for
+`seomator pages --filter`.
 
 ### `seomator db`
 

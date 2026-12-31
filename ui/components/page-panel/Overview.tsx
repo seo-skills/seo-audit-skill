@@ -14,6 +14,7 @@ import type { AuditPair } from './Changes.js';
 import { changeCount, onlyOnce, tally } from './Changes.js';
 import { linksFrom, listedLinks, type LinkTotals } from './Links.js';
 import { groupIssues } from './Issues.js';
+import { atCheck } from '../../lib/panel-address.js';
 import type { Panel } from './usePanel.js';
 import { PageDuplicates } from '../site-views/PageDuplicates.js';
 import { Block, Muted, PlusAdvisory, SectionLink, Sentence, TableBox, named, nothingFound } from './parts.js';
@@ -73,7 +74,7 @@ export function Overview({
                     <tr key={issue.ruleId}>
                       <td className="w-[104px]"><Status status={issue.status} /></td>
                       <td className="[overflow-wrap:anywhere]">
-                        <SectionLink panel={panel} change={{ section: 'issues', check: issue.ruleId }} className="font-medium underline-offset-[3px] hover:underline">
+                        <SectionLink panel={panel} change={{ section: 'issues', ...atCheck(panel.params, issue.ruleId) }} className="font-medium underline-offset-[3px] hover:underline">
                           {fix ? splitFix(fix).headline : issue.ruleName}
                         </SectionLink>
                         <div className="mt-0.5 text-[var(--color-text-secondary)]">{issue.message}</div>

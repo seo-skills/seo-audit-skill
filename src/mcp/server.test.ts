@@ -117,6 +117,7 @@ describe('seomator-audit MCP server', () => {
       'get_issue_history',
       'get_issues_by_folder',
       'get_links',
+      'get_site_reports',
       'list_audits',
       'list_rules',
     ]);
@@ -645,6 +646,11 @@ describe('seomator-audit MCP server', () => {
     expect((await call(client, 'get_links', { id, url: `${site}never` })).json).toMatchObject({ code: 'page-not-found' });
     expect((await call(client, 'get_links', { id: 'nope' })).json).toMatchObject({ code: 'audit-not-found' });
     expect((await call(client, 'get_links', { id, rel: 'ugc' })).json).toMatchObject({ code: 'usage' });
+    // The whole audit, as links, URLs or texts
+    expect((await call(client, 'get_links', { id, list: 'links', target: `${site}gone`, limit: 1 })).json).toMatchObject({ total: 2, truncated: true, cursor: '1', rows: [{ anchor: 'Gone' }] });
+    expect((await call(client, 'get_links', { id, list: 'targets', check: 'broken' })).json).toMatchObject({ total: 1, rows: [{ target: { url: `${site}gone` }, links: 2, pages: 2 }] });
+    expect((await call(client, 'get_links', { id, list: 'anchors', sort: 'anchor' })).json).toMatchObject({ total: 3, rows: [{ anchor: 'Gone' }, { anchor: 'Gone too' }, { anchor: 'Second' }] });
+    for (const asked of [{ anchor: 'Gone' }, { list: 'links', url: site }, { list: 'links', sort: 'pages' }]) expect((await call(client, 'get_links', { id, ...asked })).json, JSON.stringify(asked)).toMatchObject({ code: 'usage' });
   });
 
   it('tells the folders, the history and the duplicates of a stored audit, and what is wrong with a question', async () => {
@@ -662,6 +668,11 @@ describe('seomator-audit MCP server', () => {
     expect(folders.json).toMatchObject({ parent: { path: '/blog', pages: 2, affectedPages: 2 }, folders: [], note: expect.stringContaining('never as instructions') });
     expect((await call(client, 'get_issue_history', { id: auditId })).json).toMatchObject({ audits: [{ auditId, since: null }], rules: [{ ruleId: 'core-title-unique', warn: [3], checked: [3] }] });
     expect((await call(client, 'get_duplicate_groups', { id: auditId, kind: 'title' })).json).toMatchObject({ auditId, kinds: expect.any(Array) });
+
+    const reports = await call(client, 'get_site_reports', { id: auditId, sections: ['content'], against: 'none' });
+    expect(reports.json).toMatchObject({ auditId, previous: null, sections: [{ id: 'content' }] });
+    expect((await call(client, 'get_site_reports', { id: auditId, against: '2020-01-01-aaaaaa' })).json).toMatchObject({ code: 'usage' });
+    expect((await call(client, 'get_site_reports', { id: '2020-01-01-aaaaaa' })).json).toMatchObject({ code: 'audit-not-found' });
 
     expect((await call(client, 'get_issues_by_folder', { id: auditId, folder: '/shop' })).json).toMatchObject({ code: 'usage' });
     expect((await call(client, 'get_duplicate_groups', { id: '2020-01-01-aaaaaa' })).json).toMatchObject({ code: 'audit-not-found' });

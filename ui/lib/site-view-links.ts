@@ -1,6 +1,7 @@
-/** Addresses of an audit's other views: issues by folder, issue history, duplicate groups, files */
+/** Addresses of an audit's other views: overview, links, issues by folder, issue history, duplicate groups, files */
 
 import type { DuplicateKind, FileQuery } from '../../electron/shared/ipc-types.js';
+import type { ReportSectionId } from '../../src/storage/audits-db/site-reports-model.js';
 
 const address = (auditId: string, view: string, params: Record<string, string | undefined>): string => {
   const search = new URLSearchParams();
@@ -8,6 +9,15 @@ const address = (auditId: string, view: string, params: Record<string, string | 
   const query = search.toString();
   return `/audits/${auditId}/${view}${query ? `?${query}` : ''}`;
 };
+
+/** The crawl in numbers, at a section; `against` is an audit to compare with, or `none` */
+export const overviewHref = (auditId: string, { section, against }: { section?: ReportSectionId; against?: string } = {}): string => address(auditId, 'overview', { section, against });
+
+/** What a list of the audit's links can be opened with; `list` is one of `LINK_LISTS` */
+export type LinksAddress = Partial<Record<'list' | 'scope' | 'check' | 'type' | 'rel' | 'placement' | 'status' | 'search' | 'target' | 'anchor' | 'withoutAnchor' | 'self' | 'repeated' | 'sort', string>>;
+
+/** Every link of the audit, the URLs they lead to, or their texts */
+export const linksHref = (auditId: string, query: LinksAddress = {}): string => address(auditId, 'links', query);
 
 /** Issues by folder, of one check or category when named */
 export const foldersHref = (auditId: string, { check, category }: { check?: string; category?: string } = {}): string => address(auditId, 'folders', { check, category });

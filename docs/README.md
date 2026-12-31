@@ -72,8 +72,10 @@ seomator audit https://example.com --crawl -m 20           # crawl up to 20 page
 seomator compare example.com                   # diff the two latest stored audits
 seomator pages example.com --view non-indexable            # list, filter or export the pages of an audit
 seomator links example.com --broken                        # broken links, and the pages that carry them
+seomator links example.com --all                           # every link; --list targets or anchors groups them
 seomator folders example.com                   # which folders the issues are in
 seomator duplicates example.com                # groups of duplicate pages
+seomator reports example.com                   # the crawl in numbers and distributions
 seomator serve                                 # local dashboard on 127.0.0.1:7360
 seomator init -y                               # write a seomator.toml with defaults
 ```

@@ -57,6 +57,8 @@ export interface ReportBar {
   previous: number | null;
   tone: ReportTone;
   target: ReportTarget | null;
+  /** In a `coverage` chart: what the value is a share of, where that is not the chart's `total` */
+  total?: number;
 }
 
 export interface ReportChart {

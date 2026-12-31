@@ -275,8 +275,8 @@ describe('a check on the report', () => {
     expect(issueLinks({ auditId: 'now', crawl: false }, RULE).map(({ label }) => label)).toEqual(['Its history']);
     expect(issueLinks(null, RULE)).toEqual([]);
     const nav = (isCrawl: boolean) => text(draw(createElement(AuditNav, { auditId: 'now', current: 'report', crawl: isCrawl }))).trim();
-    expect(nav(true)).toBe('Report Pages By folder Duplicates Files Issue history');
-    expect(nav(false)).toBe('Report Pages Files Issue history');
+    expect(nav(true)).toBe('Report Overview Pages Links By folder Duplicates Files Issue history');
+    expect(nav(false)).toBe('Report Pages Links Files Issue history');
   });
 });
 

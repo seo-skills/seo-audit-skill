@@ -61,6 +61,12 @@ const RENDER: Record<RenderState, string> = {
   off: 'Not asked for',
 };
 
+const CANONICAL: Record<string, string> = {
+  self: 'The page itself',
+  other: 'Another page',
+  none: 'None',
+};
+
 const choices = (words: Record<string, string>) => Object.entries(words).map(([value, label]) => ({ value, label }));
 
 /** Numbers whose full label is too long for a column header */
@@ -122,11 +128,13 @@ const metricFields: PageField[] = [
 const FIELDS: PageField[] = [
   { name: 'url', type: 'text', label: 'URL', group: 'Page' },
   { name: 'host', type: 'text', label: 'Host', hint: 'The host in the URL, for a crawl of several', group: 'Page' },
+  { name: 'protocol', type: 'text', label: 'Protocol', hint: 'http or https, as in the URL', group: 'Page' },
   { name: 'status', type: 'number', label: 'Status', hint: 'The HTTP status the URL itself answered with', group: 'Page' },
   { name: 'final_status', type: 'number', label: 'Final status', hint: 'The HTTP status after redirects', group: 'Page' },
   { name: 'indexability', type: 'choice', label: 'Indexability', hint: 'Whether a search engine may index the page', group: 'Page', choices: choices(INDEXABILITY) },
   { name: 'indexability_reason', type: 'text', label: 'Why not indexable', group: 'Page' },
   { name: 'canonical', type: 'text', label: 'Canonical', group: 'Page' },
+  { name: 'canonical_to', type: 'choice', label: 'Canonical names', hint: 'Which page its canonical names; empty for a URL that is not a page', group: 'Page', choices: choices(CANONICAL) },
   { name: 'in_sitemap', type: 'yesno', label: 'In sitemap', group: 'Page' },
   { name: 'nofollow', type: 'yesno', label: 'Nofollow', hint: 'Its robots meta tag or header says not to follow its links', group: 'Page' },
   { name: 'redirect_target', type: 'text', label: 'Redirects to', hint: 'Where the first redirect points', group: 'Page' },
@@ -134,6 +142,7 @@ const FIELDS: PageField[] = [
   { name: 'state', type: 'choice', label: 'Crawl result', group: 'Page', choices: choices(STATES) },
   { name: 'error', type: 'text', label: 'Error', group: 'Page' },
   { name: 'content_type', type: 'text', label: 'Content type', group: 'Page' },
+  { name: 'media_type', type: 'text', label: 'Type of file', hint: 'The content type without its parameters: text/html', group: 'Page' },
   { name: 'page_kind', type: 'text', label: 'Kind of page', group: 'Page' },
   { name: 'render_state', type: 'choice', label: 'Browser render', group: 'Page', choices: choices(RENDER) },
   { name: 'title', type: 'text', label: 'Title', group: 'Content' },

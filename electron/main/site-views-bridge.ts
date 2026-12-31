@@ -1,6 +1,6 @@
 /**
- * Site Views Bridge: issues by folder, an issue's history, duplicate groups
- * and the pages' files over IPC, through the same functions as the web dashboard's routes and the
+ * Site Views Bridge: issues by folder, an issue's history, duplicate groups,
+ * the pages' files and the reports over IPC, through the same functions as the web dashboard's routes and the
  * commands.
  */
 
@@ -23,7 +23,8 @@ import {
   type RuleHistoryDto,
 } from '@core/dashboard/site-views.js';
 import { filesCsv, listAuditFiles, wholeFiles, type AuditFilesDto } from '@core/dashboard/files.js';
-import { IPC_CHANNELS, type CsvDelimiterName, type DbRuleHistoryArgs, type DuplicateQuery, type FileQuery, type FolderQuery, type HistoryExportQuery } from '../shared/ipc-types.js';
+import { getSiteReports, siteReportsCsv, type SiteReportsDto } from '@core/dashboard/site-reports.js';
+import { IPC_CHANNELS, type CsvDelimiterName, type DbRuleHistoryArgs, type DuplicateQuery, type FileQuery, type FolderQuery, type HistoryExportQuery, type SiteReportQuery } from '../shared/ipc-types.js';
 import { saveCsv } from './csv-file.js';
 
 export function registerSiteViewHandlers(): void {
@@ -67,5 +68,16 @@ export function registerSiteViewHandlers(): void {
     const db = AuditsDatabase.getInstance();
     const answer = listAuditFiles(db, auditId, wholeFiles(query));
     return answer && saveCsv(siteViewFileName(db.getAudit(auditId)!, 'files', delimiter), [filesCsv(answer, CSV_DELIMITERS[delimiter])].values());
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.DB_SITE_REPORTS,
+    (_event, auditId: string, query?: SiteReportQuery): SiteReportsDto | null => getSiteReports(AuditsDatabase.getInstance(), auditId, query)
+  );
+
+  ipcMain.handle(IPC_CHANNELS.DB_EXPORT_SITE_REPORTS, async (_event, auditId: string, query: SiteReportQuery, delimiter: CsvDelimiterName): Promise<string | null> => {
+    const db = AuditsDatabase.getInstance();
+    const reports = getSiteReports(db, auditId, query);
+    return reports && saveCsv(siteViewFileName(db.getAudit(auditId)!, 'reports', delimiter), [siteReportsCsv(reports, CSV_DELIMITERS[delimiter])].values());
   });
 }

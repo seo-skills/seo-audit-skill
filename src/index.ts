@@ -104,22 +104,23 @@ export { CHANGE_KINDS, COUNTED_METRICS, ISSUE_CHANGES } from './storage/audits-d
 export type * from './storage/audits-db/crawl-diff-model.js';
 export { getPageDetail, getPagesOverview, listAuditPages, pagesCsv } from './dashboard/pages.js';
 export { getRuleHistory, getSiteRuleHistory, listAuditFolders, listDuplicateGroups } from './dashboard/site-views.js';
+export { getSiteReports, siteReportsCsv, type SiteReportsDto } from './dashboard/site-reports.js';
+export type * from './storage/audits-db/site-reports-model.js';
 export type { AuditDuplicatesDto, AuditFoldersDto, HistoryAudit, RuleHistoryDto } from './dashboard/site-views.js';
 export type * from './storage/audits-db/site-views-model.js';
 export { filesCsv, listAuditFiles } from './dashboard/files.js';
 export type { AuditFilesDto } from './dashboard/files.js';
 export { countFiles, FILE_CHECKS, FILE_KINDS, FILE_SCOPES } from './storage/audits-db/files-model.js';
 export type { FileCell, FileCheckFilter, FileQuery, FileRow, FileScope } from './storage/audits-db/files-model.js';
-export { filesReport } from './storage/audits-db/files-report.js';
 export type { AuditPagesDto, PageDetailDto, PageHistoryRow, PageNumber, PagesOverviewDto } from './dashboard/pages.js';
 export { PAGE_FIELDS, PAGE_VIEWS, PageQueryError } from './storage/audits-db/page-explorer-model.js';
 export type { PageField, PageQuery, PageRow, PageRows, PageView } from './storage/audits-db/page-explorer-model.js';
 export type { PageLimit } from './pages/page-limits.js';
 // Which pages link to a page, what a page links to, and the pages that carry a broken link
-export { listAuditLinks, listBrokenLinks, linksCsv } from './dashboard/links.js';
-export type { AuditLinksDto, BrokenLinksDto } from './dashboard/links.js';
-export { LINK_CHECKS, LINK_TYPES } from './storage/audits-db/links-model.js';
-export type { LinkCheck, LinkCounts, LinkQuery, LinkRow, LinkTargetQuery, LinkTargetRow, LinkType } from './storage/audits-db/links-model.js';
+export { allLinksCsv, listAllLinks, listAuditLinks, listBrokenLinks, linksCsv } from './dashboard/links.js';
+export type { AllLinksDto, AuditLinksDto, BrokenLinksDto } from './dashboard/links.js';
+export { LINK_CHECKS, LINK_LISTS, LINK_TYPES } from './storage/audits-db/links-model.js';
+export type { AllLinksCounts, AllLinksQuery, AnchorNumbers, AnchorSummary, LinkCheck, LinkCheckCounts, LinkCounts, LinkList, LinkQuery, LinkRow, LinkTargetQuery, LinkTargetRow, LinkType, TargetSummary } from './storage/audits-db/links-model.js';
 export type {
   AuditDetail,
   AuditMetaDto,

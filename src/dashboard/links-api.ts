@@ -1,11 +1,11 @@
 /** One audit's links over HTTP: those to or on a page, and the broken ones of the whole site */
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
-import type { LinkQuery, LinkTargetQuery } from '../storage/audits-db/links-model.js';
+import type { AllLinksQuery, LinkQuery, LinkTargetQuery } from '../storage/audits-db/links-model.js';
 import { CSV_DELIMITERS } from '../shared/csv.js';
 import { auditIdParam, intParam } from './api.js';
 import { delimiterParam, sendCsv } from './csv-response.js';
 import { ApiError, notFound } from './errors.js';
-import { auditLinksCsv, linksFileName, listAuditLinks, listBrokenLinks } from './links.js';
+import { allLinksCsv, allLinksFileName, auditLinksCsv, linksFileName, listAllLinks, listAuditLinks, listBrokenLinks } from './links.js';
 import { checked } from './pages-api.js';
 import { HANDLED, type Route } from './server.js';
 
@@ -29,6 +29,14 @@ const linkQueryOf = (query: URLSearchParams): LinkQuery => ({
   ...given(query, ['direction', 'type', 'rel', 'scope', 'check', 'status', 'placement', 'search', 'sort']),
   ...(query.get('self') === '1' && { self: true }),
   ...(query.get('viaRedirects') === '1' && { viaRedirects: true }),
+  ...(query.get('repeated') === '1' && { repeated: true }),
+});
+
+/** Everything the links of a whole audit are asked for but their slice */
+const allLinksQueryOf = (query: URLSearchParams): AllLinksQuery => ({
+  ...given(query, ['list', 'scope', 'check', 'type', 'rel', 'placement', 'status', 'search', 'target', 'anchor', 'sort']),
+  ...(query.get('withoutAnchor') === '1' && { withoutAnchor: true }),
+  ...(query.get('self') === '1' && { self: true }),
   ...(query.get('repeated') === '1' && { repeated: true }),
 });
 
@@ -83,6 +91,32 @@ export function createLinkRoutes(deps: { db: () => AuditsDatabase }): Route[] {
         const broken = checked(() => listBrokenLinks(deps.db(), id, request));
         if (!broken) throw notFound(`Audit ${id}`);
         return broken;
+      },
+    },
+    {
+      method: 'GET',
+      path: '/api/audits/:id/links/all',
+      purpose:
+        'Every link of the audit: ?list=links (each link, the default), targets (each linked URL) or anchors (each text), with the links, pages and URLs behind a row. ?scope=internal|external, ?check=ok|broken|unverified|not-checked|redirect, ?type=link|image|canonical|redirect (default: links and images), ?rel=followed|nofollow|sponsored|ugc, ?placement=content|navigation, ?status=404 or 4xx (of the linked URL), ?search=, ?target= (exactly this linked URL), ?anchor= (exactly this text), ?withoutAnchor=1, ?self=1, ?repeated=1, ?sort= (links: position|source|url|anchor|status|type; targets: links|pages|nofollow|anchors|url|status; anchors: links|pages|targets|anchor; -field for largest first), ?limit=, ?offset=',
+      handler: (context) => {
+        const id = auditIdParam(context);
+        const links = checked(() => listAllLinks(deps.db(), id, { ...allLinksQueryOf(context.query), ...sliceOf(context.query) }));
+        if (!links) throw notFound(`Audit ${id}`);
+        return links;
+      },
+    },
+    {
+      method: 'GET',
+      path: '/api/audits/:id/links/all.csv',
+      purpose: 'Every matching row of a list as CSV: the parameters of /links/all, all rows, and ?delimiter=comma|semicolon|tab',
+      handler: async (context) => {
+        const id = auditIdParam(context);
+        const delimiter = delimiterParam(context.query);
+        const request = allLinksQueryOf(context.query);
+        const pieces = checked(() => allLinksCsv(deps.db(), id, request, CSV_DELIMITERS[delimiter]));
+        if (!pieces) throw notFound(`A link list for audit ${id}`, `/api/audits/${id}/links/all says why.`);
+        await sendCsv(context.res, allLinksFileName(id, request.list, delimiter), pieces.next(), pieces);
+        return HANDLED;
       },
     },
   ];

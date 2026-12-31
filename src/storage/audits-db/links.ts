@@ -72,25 +72,25 @@ export function findLinkedUrl(db: Database.Database, auditId: number, forms: rea
   return null;
 }
 
-const NOT_FOLLOWED = LINK_FLAGS.nofollow | LINK_FLAGS.sponsored | LINK_FLAGS.ugc;
-const REDIRECT = LINK_TYPES.indexOf('redirect');
-const CANONICAL = LINK_TYPES.indexOf('canonical');
+export const NOT_FOLLOWED = LINK_FLAGS.nofollow | LINK_FLAGS.sponsored | LINK_FLAGS.ugc;
+export const REDIRECT = LINK_TYPES.indexOf('redirect');
+export const CANONICAL = LINK_TYPES.indexOf('canonical');
 /** An `<a>`, with text or an image */
-const ANCHOR = `l.type NOT IN (${CANONICAL}, ${REDIRECT})`;
+export const ANCHOR = `l.type NOT IN (${CANONICAL}, ${REDIRECT})`;
 /** A page that redirects to another form of itself still leads somewhere */
-const SELF = `(t.page_id IS e.page_id AND l.type <> ${REDIRECT})`;
+export const SELF = `(t.page_id IS e.page_id AND l.type <> ${REDIRECT})`;
 const isIn = (column: string, list: string) => `${column} IN (SELECT value FROM json_each(@${list}))`;
 /** What a URL that only redirects says is said by the page it leads to; that it redirects is its own */
-const REPEATED = `(l.type <> ${REDIRECT} AND ${isIn('e.page_id', 'repeated')})`;
-const VERDICT = "COALESCE(t.verdict, 'not-checked')";
+export const REPEATED = `(l.type <> ${REDIRECT} AND ${isIn('e.page_id', 'repeated')})`;
+export const VERDICT = "COALESCE(t.verdict, 'not-checked')";
 const SOURCE_STATUS = 'COALESCE(NULLIF(s.first_status, 0), NULLIF(s.status_code, 0))';
-const SOURCE = `s.url AS source_url, ${SOURCE_STATUS} AS source_status,
+export const SOURCE = `s.url AS source_url, ${SOURCE_STATUS} AS source_status,
   CASE WHEN s.redirects > 0 THEN COALESCE(s.final_url, s.redirect_target) END AS source_redirects_to`;
-const TARGET = `t.url AS target_url, t.internal, ${VERDICT} AS verdict, t.status, t.redirects_to, t.reason,
+export const TARGET = `t.url AS target_url, t.internal, ${VERDICT} AS verdict, t.status, t.redirects_to, t.reason,
   (SELECT p.url FROM audit_pages p WHERE p.id = t.page_id) AS page_url`;
-const LINK = 'l.type, l.flags, l.anchor';
+export const LINK = 'l.type, l.flags, l.anchor';
 
-interface TargetSql {
+export interface TargetSql {
   target_url: string;
   internal: number;
   verdict: LinkCheck;
@@ -99,18 +99,18 @@ interface TargetSql {
   reason: string | null;
   page_url: string | null;
 }
-interface SourceSql {
+export interface SourceSql {
   source_url: string;
   source_status: number | null;
   source_redirects_to: string | null;
 }
-interface LinkSql {
+export interface LinkSql {
   type: number;
   flags: number;
   anchor: string;
 }
 
-const targetOf = (row: TargetSql): LinkRow['target'] => ({
+export const targetOf = (row: TargetSql): LinkRow['target'] => ({
   url: row.target_url,
   internal: row.internal === 1,
   check: row.verdict,
@@ -126,8 +126,17 @@ const linkOf = ({ type, flags, anchor }: LinkSql) => ({
   placement: flags & LINK_FLAGS.navigation ? ('navigation' as const) : ('content' as const),
 });
 
+export const linkRow = (row: SourceSql & TargetSql & LinkSql): LinkRow => ({
+  source: sourceOf(row),
+  target: targetOf(row),
+  ...linkOf(row),
+  nofollow: (row.flags & LINK_FLAGS.nofollow) !== 0,
+  sponsored: (row.flags & LINK_FLAGS.sponsored) !== 0,
+  ugc: (row.flags & LINK_FLAGS.ugc) !== 0,
+});
+
 /** Conditions on the linked URL, and the values they name */
-function targetConditions(query: Pick<LinkTargetQuery, 'scope' | 'check'>, params: Record<string, unknown>): string[] {
+export function targetConditions(query: Pick<LinkTargetQuery, 'scope' | 'check'>, params: Record<string, unknown>): string[] {
   const where: string[] = [];
   if (query.scope) where.push(`t.internal = ${query.scope === 'internal' ? 1 : 0}`);
   if (query.check === 'redirect') where.push('t.redirects_to IS NOT NULL');
@@ -140,12 +149,12 @@ function targetConditions(query: Pick<LinkTargetQuery, 'scope' | 'check'>, param
   return where;
 }
 
-function statusCondition(expression: string, status: string, params: Record<string, unknown>): string {
+export function statusCondition(expression: string, status: string, params: Record<string, unknown>): string {
   [params['statusFrom'], params['statusTo']] = statusRange(status);
   return `${expression} BETWEEN @statusFrom AND @statusTo`;
 }
 
-const direction = (sort: string) => (sort.startsWith('-') ? 'DESC' : 'ASC');
+export const direction = (sort: string) => (sort.startsWith('-') ? 'DESC' : 'ASC');
 const slice = ({ limit = 100, offset = 0 }: { limit?: number; offset?: number }) => ({ limit: limit < 0 ? -1 : limit, offset });
 
 /**
@@ -224,18 +233,7 @@ export function readLinks(db: Database.Database, auditId: number, linked: Linked
   const rows = db
     .prepare(`SELECT ${SOURCE}, ${TARGET}, ${LINK} ${matching} ORDER BY ${key}${byPosition(key ? 'ASC' : way)} LIMIT @limit OFFSET @offset`)
     .all({ ...params, ...slice(query) }) as Array<SourceSql & TargetSql & LinkSql>;
-  return {
-    total,
-    counts,
-    rows: rows.map((row) => ({
-      source: sourceOf(row),
-      target: targetOf(row),
-      ...linkOf(row),
-      nofollow: (row.flags & LINK_FLAGS.nofollow) !== 0,
-      sponsored: (row.flags & LINK_FLAGS.sponsored) !== 0,
-      ugc: (row.flags & LINK_FLAGS.ugc) !== 0,
-    })),
-  };
+  return { total, counts, rows: rows.map(linkRow) };
 }
 
 /**

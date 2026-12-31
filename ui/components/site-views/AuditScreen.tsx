@@ -51,6 +51,7 @@ export function AuditScreen({
   title,
   head,
   action,
+  wide = false,
   children,
 }: {
   auditId: string;
@@ -59,6 +60,8 @@ export function AuditScreen({
   head: AsyncState<AuditHead | null>;
   /** At the right of the heading */
   action?: ReactNode;
+  /** A table of many columns: as wide as the window */
+  wide?: boolean;
   children: ReactNode;
 }) {
   const failure = readFailure(head) ?? (!head.loading && !head.data ? 'not-found' : null);
@@ -75,7 +78,7 @@ export function AuditScreen({
   // The history of the site's checks goes on without it
   const empty = view !== 'history' && audit !== undefined && nothingAudited({ status: audit.status, pagesAudited: audit.pages });
   return (
-    <div className="max-w-[var(--content-max-width)] mx-auto px-4 md:px-6 pb-10">
+    <div className={`${wide ? '' : 'max-w-[var(--content-max-width)] mx-auto '}px-4 md:px-6 pb-10`}>
       <AuditBar auditId={auditId} domain={domain} current={view} crawl={audit?.crawl ?? true} />
       <ScreenHead title={title} domain={domain} facts={audit && `${formatDate(audit.startedAt)} · ${audit.pages.toLocaleString('en-US')} ${audit.pages === 1 ? 'page' : 'pages'}`} action={!empty && action} />
       {empty ? <NoPages auditId={auditId} /> : children}

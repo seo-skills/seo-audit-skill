@@ -40,6 +40,7 @@ export async function saved(label: string, db: Database, format = 'CSV'): Promis
     exportHistory: through(IPC_CHANNELS.DB_EXPORT_HISTORY), exportFolders: through(IPC_CHANNELS.DB_EXPORT_FOLDERS),
     exportDuplicates: through(IPC_CHANNELS.DB_EXPORT_DUPLICATES), exportLinks: through(IPC_CHANNELS.DB_EXPORT_LINKS),
     exportFiles: through(IPC_CHANNELS.DB_EXPORT_FILES),
+    exportAllLinks: through(IPC_CHANNELS.DB_EXPORT_ALL_LINKS),
   } as never;
   try {
     const item = [...document.querySelectorAll<HTMLButtonElement>('[role=menuitem]')].find((one) => one.dataset.label === format)!;

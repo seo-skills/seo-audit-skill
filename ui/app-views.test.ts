@@ -422,13 +422,13 @@ describe('issues by folder', () => {
   it('has a place in the bar of the audit, and a way up to the audits of the site', async () => {
     await show();
     expect([...document.querySelectorAll('[aria-label="Views of this audit"] a')].map((one) => [one.textContent, path(one), one.getAttribute('aria-current')])).toEqual([
-      ['Report', `/audits/${FOLDERS}`, null], ['Pages', `/audits/${FOLDERS}/pages`, null], ['By folder', `/audits/${FOLDERS}/folders`, 'page'], ['Duplicates', `/audits/${FOLDERS}/duplicates`, null], ['Files', `/audits/${FOLDERS}/files`, null], ['Issue history', `/audits/${FOLDERS}/history`, null],
+      ['Report', `/audits/${FOLDERS}`, null], ['Overview', `/audits/${FOLDERS}/overview`, null], ['Pages', `/audits/${FOLDERS}/pages`, null], ['Links', `/audits/${FOLDERS}/links`, null], ['By folder', `/audits/${FOLDERS}/folders`, 'page'], ['Duplicates', `/audits/${FOLDERS}/duplicates`, null], ['Files', `/audits/${FOLDERS}/files`, null], ['Issue history', `/audits/${FOLDERS}/history`, null],
     ]);
     expect(path(control('← views.test history'))).toBe('/?domain=views.test');
     // One page is in one folder and a duplicate of nothing
     await open(`/audits/${ALONE}/history`);
     await read('audits');
-    expect([...document.querySelectorAll('[aria-label="Views of this audit"] a')].map((one) => one.textContent)).toEqual(['Report', 'Pages', 'Files', 'Issue history']);
+    expect([...document.querySelectorAll('[aria-label="Views of this audit"] a')].map((one) => one.textContent)).toEqual(['Report', 'Pages', 'Links', 'Files', 'Issue history']);
     await open('/audits/2020-01-01-aaaaaa/folders');
     await until(() => /not (stored|found)|no such|no longer/i.test(document.body.textContent!));
     expect($('[aria-label="Views of this audit"]')).toBeNull();

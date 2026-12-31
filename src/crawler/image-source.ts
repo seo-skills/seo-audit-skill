@@ -175,9 +175,20 @@ export function imageAttribute(el: Element, { tag }: ImageSource, name: string):
   return tag.attribs[name] ?? el.attribs[name];
 }
 
+/** What Angular, Vue and Alpine write on the parts of a page they fill in */
+const IN_A_FRAMEWORK = [
+  ...['ng-repeat', 'ng-if', 'ng-show', 'ng-cloak', 'ng-app', 'ng-controller'],
+  ...['v-for', 'v-if', 'v-show', 'v-cloak', 'x-for', 'x-if', 'x-show', 'x-cloak'],
+].flatMap((name) => [name, `data-${name}`]);
+
+/** Whether an address is a blank a framework fills in, `{{result.ImageUrl}}`. Where no framework is named, nothing will */
+const isUnfilled = ($: CheerioAPI, el: Element, url: string): boolean =>
+  url.includes('{{') && [el, ...$(el).parents().toArray()].some(({ attribs }) => IN_A_FRAMEWORK.some((name) => name in attribs));
+
 /** The file an `<img>` shows, or null when it is drawn inline or names none */
 export function imageSource($: CheerioAPI, el: Element): ImageSource | null {
-  const src = written(el.attribs['src']);
+  const stated = written(el.attribs['src']);
+  const src = stated && isUnfilled($, el, stated) ? null : stated;
   if (src && !PLACEHOLDER_FILE.test(src) && !TINY_COPY.test(src)) return { url: src, lazy: false, tag: el };
 
   const own = lazySource(el);

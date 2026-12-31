@@ -1175,7 +1175,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 
 #### content-keyword-stuffing
 - **Fix:** Write for the reader and vary the wording rather than repeating one keyword.
-- **Not counted:** tables, dates, and the length printed under a video or post ("52 min"). A word in a list of links to other pages does not count as repeated, and neither do the copies of one hidden explanation that a glossary writes beside each use of a term.
+- **Not counted:** tables, dates, and the length printed under a video or post ("52 min"). A word in a list of links to other pages does not count as repeated, and neither do the copies of one hidden explanation that a glossary writes beside each use of a term. The short text of a link or button ("Read story") counts once when links with that text lead to three or more pages.
 - **English only:** the stopword list and thresholds are English, so other languages are reported as not measured, the same way as `content-reading-level`.
 
 #### content-heading-hierarchy

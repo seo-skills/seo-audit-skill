@@ -104,7 +104,25 @@ function repeatedLabels($: CheerioAPI): Set<AnyNode> {
       if (alike < 3 && wording($(box).text()) !== text) labels.add(el);
     }
   }
+  for (const el of repeatedLinkTexts($, dropped)) labels.add(el);
   return labels;
+}
+
+/**
+ * The links and buttons that say the same and lead to different pages, all but
+ * the first: "Read story" under each of 40 stories, in a paragraph or not. The
+ * same words that lead to one address again and again are counted each time.
+ */
+function repeatedLinkTexts($: CheerioAPI, dropped: ReadonlySet<AnyNode>): Element[] {
+  const byText = new Map<string, Element[]>();
+  for (const el of $('body a[href], body button').toArray()) {
+    const text = wording($(el).text());
+    if (!text || text.length > MAX_LABEL_CHARS || dropped.has(el)) continue;
+    const same = byText.get(text);
+    if (same) same.push(el);
+    else byText.set(text, [el]);
+  }
+  return [...byText.values()].filter((links) => new Set(links.map((el) => el.attribs['href'] ?? '')).size >= 3).flatMap((links) => links.slice(1));
 }
 
 /**

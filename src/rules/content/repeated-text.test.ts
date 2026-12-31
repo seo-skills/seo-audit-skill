@@ -41,3 +41,12 @@ it('does not answer "too simple" with "simplify", nor with harder words', async 
   expect(result.details?.recommendation).toMatch(/meant to be this easy to read .* leave it/);
   expect(getFixSuggestion('content-reading-level')).toMatch(/Under 50.*over 80/);
 });
+
+it('counts the words of a link once when 40 links to different pages say them', async () => {
+  const stories = (text: (i: number) => string) => Array.from({ length: 40 }, (_, i) => text(i)).join('');
+  expect(await stuffing(stories((i) => `<div><a href="/stories/${i}"><p>Read story</p></a></div>`))).toBe('pass');
+  expect(await stuffing(stories((i) => `<p><a href="/stories/${i}">Read story</a></p>`))).toBe('pass');
+  // The same address each time, and the same words in no link, are written so
+  expect(await stuffing(stories(() => '<p><a href="/stories/1">Read story</a></p>'))).toBe('warn');
+  expect(await stuffing(stories(() => '<p>Read story</p>'))).toBe('warn');
+});

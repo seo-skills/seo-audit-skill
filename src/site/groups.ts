@@ -11,7 +11,7 @@
 
 import type { RuleOptionSpec, RuleOptionValues, SiteContext, SitePageInfo } from '../types.js';
 import { canonicalLanding, landingKey, redirectsTo } from './redirect-aliases.js';
-import { findNearDuplicates, MIN_SHINGLES, type NearDuplicateAnalysis } from './near-duplicates.js';
+import { findNearDuplicates, MIN_SHINGLES, type NearDuplicateAnalysis, type ShingledPage } from './near-duplicates.js';
 
 /** Which pages a duplicate check compares */
 export interface EligibilityOptions {
@@ -260,11 +260,61 @@ export function areAlternates(site: SiteContext, a: string, b: string): boolean 
   return targets.get(one)?.has(two) === true || targets.get(two)?.has(one) === true;
 }
 
+/** The language of a tag and the script it is written in: `en-SG` and `en` are one, `zh-CN` and `zh-TW` are not */
+function writtenIn(tag: string | undefined): string | undefined {
+  try {
+    const { language, script } = new Intl.Locale((tag ?? '').trim().replace(/_/g, '-')).maximize();
+    return `${language}-${script}`;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * For each of the pages, those that are its version for another region of the
+ * same language. Google, "Tell Google about localized versions of your page",
+ * names content with "small regional variations" in one language as a use of
+ * hreflang, and calls versions duplicates only where the main content is not
+ * translated. So everything has to agree on the language: the `lang` of both
+ * pages, and every code either of the two gives to one of them. A page in
+ * English that is called `pt`, or `eu`, is no regional version.
+ */
+function regionalVersions(site: SiteContext, urls: string[]): Map<string, Set<string>> {
+  const pageAt = new Map(urls.map((url) => [landingKey(site, url), url]));
+  /** Page → the pages its tags name, itself among them → the codes given */
+  const codes = new Map<string, Map<string, string[]>>();
+  for (const url of urls) {
+    const given = new Map<string, string[]>();
+    for (const [code, to] of Object.entries(site.pages!.get(url)!.hreflangOut)) {
+      const named = pageAt.get(landingKey(site, to));
+      if (named !== undefined && code.toLowerCase() !== 'x-default') given.set(named, [...(given.get(named) ?? []), code.toLowerCase()]);
+    }
+    if (given.size > 0) codes.set(url, given);
+  }
+
+  const versions = new Map<string, Set<string>>();
+  const add = (url: string, version: string) => versions.set(url, (versions.get(url) ?? new Set()).add(version));
+  for (const [a, given] of codes) {
+    const language = writtenIn(site.pages!.get(a)!.lang);
+    if (language === undefined) continue;
+    for (const b of given.keys()) {
+      if (a === b || writtenIn(site.pages!.get(b)!.lang) !== language) continue;
+      const [ofA, ofB] = [a, b].map((page) => [...(given.get(page) ?? []), ...(codes.get(b)?.get(page) ?? [])]);
+      if (ofA!.length === 0 || ofA!.some((code) => ofB!.includes(code))) continue;
+      if (![...ofA!, ...ofB!].every((code) => writtenIn(code) === language)) continue;
+      add(a, b);
+      add(b, a);
+    }
+  }
+  return versions;
+}
+
 const nearCache = new WeakMap<object, Map<string, NearDuplicateAnalysis>>();
 
 /**
  * Near-duplicate pairs among eligible pages, computed once per crawl and
- * shared by every page's check.
+ * shared by every page's check. The versions of a page for other regions of its
+ * language are kept apart from them.
  */
 export function nearDuplicateAnalysis(
   site: SiteContext,
@@ -277,12 +327,14 @@ export function nearDuplicateAnalysis(
   const cached = perSite.get(cacheKey);
   if (cached) return cached;
 
-  const pages = [];
+  const pages: ShingledPage[] = [];
   for (const [url, info] of site.pages ?? []) {
     if (!info.shingles || info.shingles.length < MIN_SHINGLES) continue;
     if (!pageEligibility(site, url, options).eligible) continue;
     pages.push({ url, shingles: info.shingles, ...(info.proseShingles && { prose: info.proseShingles }) });
   }
+  const versions = regionalVersions(site, pages.map((page) => page.url));
+  for (const page of pages) if (versions.has(page.url)) page.versions = versions.get(page.url)!;
   const analysis = findNearDuplicates(pages, above);
   perSite.set(cacheKey, analysis);
   return analysis;

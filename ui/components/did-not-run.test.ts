@@ -35,6 +35,7 @@ describe('an interrupted crawl in the app', () => {
     for (const said of [row(OLD), list(OLD)]) expect(said.replace(/<[^>]*>/g, ' ')).not.toMatch(/\d/);
     expect(list(OLD)).toContain('External Links Valid');
     expect(row(RESULT)).toBe('');
+    expect(panel(OLD)).toContain('>The checks that need the whole site did not run (broken links, sitemap); how many is not recorded.<');
   });
 
   it('lists the checks by name, or by id when the build does not know them', () => {

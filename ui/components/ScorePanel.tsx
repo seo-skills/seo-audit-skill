@@ -135,7 +135,7 @@ export function ScorePanel({ result, auditId, missing, crawl, comparison, change
           <p className="mt-2 text-[13px] text-[var(--color-text-secondary)] max-w-[60ch]">
             {interrupted.skippedRules.length > 0 ? (
               <>
-                <RowLink to="did-not-run">{checksNotRun(interrupted)}</RowLink>. {PARTIAL_SCORE}
+                <RowLink to="did-not-run">{sentence(checksNotRun(interrupted))}</RowLink> {PARTIAL_SCORE}
               </>
             ) : (
               PARTIAL_SCORE
@@ -167,6 +167,9 @@ function Moved({ comparison }: { comparison: StoredComparison }) {
     </span>
   );
 }
+
+/** Its full stop is within it: a link that takes two lines would leave one after it alone on the next */
+const sentence = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}.`;
 
 /** Each number is the length of the list its link opens */
 function Since({ comparison, changes, auditId, crawl }: { comparison: StoredComparison; changes: CrawlChanges | null; auditId: string; crawl: boolean }) {

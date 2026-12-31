@@ -167,7 +167,7 @@ up in **History** and in `seomator compare <domain>`.
 ## Browse the pages of an audit
 
 1. Open an audit and click **Pages** in the bar over it, beside **Report**,
-   **By folder**, **Duplicates** and **Issue history**. The list has every URL the crawl requested.
+   **Links**, **By folder**, **Duplicates** and **Issue history**. The list has every URL the crawl requested.
 2. Pick a ready-made view, such as **Non-indexable**, **Redirects**, **Not in
    sitemap**, **Thin content** or **Duplicate titles**. Each button counts its
    pages; a view with none is left out.
@@ -247,6 +247,23 @@ same thing.
 
 An audit stored by 8.1.0 or earlier has no list of pages. Its pages still open
 from a link, with what the checks said and a note of what is missing.
+
+## Look through the links of an audit
+
+1. Click **Links** in the bar over an audit. The list has every link of every page:
+   the page it is on, where it leads, its text, what the linked URL answered, whether
+   it is in the content or the navigation, and its rel.
+2. Pick what to list them as. **Linked URLs** has each URL once, **Anchor texts** each
+   text once, both with how many links and pages. Click one of those numbers for the
+   links it counts.
+3. Narrow it with the tabs (**Broken**, **Redirects**, **Not verified**, ...), the menus
+   and the search. The filters stay when you list the links as something else.
+4. Click a page for its panel. A linked URL opens there too when the audit has its page.
+5. **Export CSV** saves every row the filters keep.
+
+A page's links to itself, canonicals and redirects are not counted as links; the
+sentence over the list says how many there are, and a checkbox or **Canonical** and
+**Redirect** in the menu of kinds list them.
 
 ## Find where an issue is
 
@@ -725,6 +742,8 @@ id.
 | `GET` | `/api/audits/:id/links` | `url` (required); `direction`: `in` (default) or `out`; `type`, `rel`, `scope`, `check`, `status`, `placement`, `search`, `self`, `viaRedirects`, `repeated`, `sort`, `limit` (1 to 1000, default 100), `offset` | `200` [link list](#link-lists) |
 | `GET` | `/api/audits/:id/links.csv` | those of `/links` except `limit` and `offset`; `delimiter`: `comma` (default), `semicolon` or `tab` | `200` file download, every matching link |
 | `GET` | `/api/audits/:id/links/broken` | `check` (default `broken`), `scope`, `status`, `search`, `sort`, `sources` (0 to 100, default 10), `limit` (1 to 1000, default 100), `offset` | `200` [broken links](#link-lists) |
+| `GET` | `/api/audits/:id/links/all` | `list`: `links` (default), `targets` or `anchors`; `scope`, `check`, `type`, `rel`, `placement`, `status`, `search`, `target`, `anchor`, `withoutAnchor`, `self`, `repeated`, `sort`, `limit` (1 to 1000, default 100), `offset` | `200` [every link of an audit](#every-link-of-an-audit) |
+| `GET` | `/api/audits/:id/links/all.csv` | those of `/links/all` except `limit` and `offset`; `delimiter`: `comma` (default), `semicolon` or `tab` | `200` file download, every matching row |
 | `GET` | `/api/audits/:id/html` | `url`: a page (optional); `document` | `200` `{ auditId, state, pages, renderedPages, rawBytes, storedBytes, removedReason, message }`; with `url` also `versions` |
 | `GET` | `/api/audits/:id/html/page` | `url` (required); `document`: `source` (default) or `rendered` | `200` `{ auditId, url, kind, html, hash, rawBytes, storedBytes }` |
 | `GET` | `/api/audits/:id/html/lines` | `url` (required); `view`; `document`; `rich`: `1`, for whole lines with block kinds and links; `search`; `from`; `count` (1 to 5000, default 1000) | `200` `{ auditId, url, kind, hash, rawBytes, storedBytes, view, total, from, lines }`, or `{ unavailable }` with the reason |
@@ -1124,6 +1143,38 @@ carriers, sources }] }`. The counts mean what they do above, for that spelling o
 URL. `carriers` counts the pages that link it, name it as canonical or redirect to
 it; `sources` are the first of those, and `/links?url=` has them all. `sort`
 is `pages`, `links`, `url` or `status`; the default is `-pages`.
+
+### Every link of an audit
+
+`GET /api/audits/:id/links/all`, `seomator links --all --format json` and the desktop
+app's `db:all-links` run one query: `{ auditId, stored, complete, notice, list, total,
+links, checks, counts, rows }`.
+
+- `list` says what a row is:
+
+  | `list` | A row | `sort` (default first) |
+  |---|---|---|
+  | `links` | One link, as in [link lists](#link-lists) | `position`, `source`, `url`, `anchor`, `status`, `type` |
+  | `targets` | A linked URL: `{ target, links, pages, nofollow, anchors }`; `anchors` counts its different texts | `-links`, `pages`, `nofollow`, `anchors`, `url`, `status` |
+  | `anchors` | A text, its case included: `{ anchor, links, pages, targets, images, onlyTarget }`; `images` counts the links whose alt text it is, `onlyTarget` is the linked URL when there is one | `-links`, `pages`, `targets`, `anchor` |
+
+- The filters are the same for all three, and a row counts only the links they leave.
+  So `links` of a row is `total` of `list=links` with the same filters and `target` or
+  `anchor` set to the row's.
+- Without `type` the rows are the `<a>` links on other pages, `links` of the
+  [counts](#link-lists). `type=canonical` and `type=redirect` list those,
+  `self=1` adds links of a page to itself and `repeated=1` those read again on a URL
+  that redirects to their page.
+- `status` is of the linked URL. `search` reads what the list shows: the URL of a
+  target, the text of an anchor, and for a link either of them or its page's URL.
+  `target` and `anchor` are exact; `withoutAnchor=1` is for links that have no text.
+- `total` counts rows and `links` the links behind them. `checks` is `total` for each
+  value of `check`, and `all` without one. `counts` is of the whole audit, before any
+  filter, with the names the link lists have, and `targets` for the different URLs.
+- With `list=anchors`, `withoutAnchor` has `links`, `pages` and `targets` of the links
+  that match and have no text. They are in no row; in the CSV they are the last record.
+- `stored: false` is an audit without a list of links. `counts` and `checks` are null
+  then, not 0.
 
 ### Page diff
 

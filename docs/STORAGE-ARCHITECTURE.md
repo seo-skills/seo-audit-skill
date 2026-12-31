@@ -316,7 +316,7 @@ Every link of every page, canonicals and redirects included. Links repeat (a men
 
 A crawl writes a page's links with the page. What came of each URL is written with the end of the run, from the pages and the checks the run made: nothing is requested for it. An interrupted crawl has the links of the pages it stored, and knows only the URLs that are exactly one of those pages. `--resume` clears the links with the pages and writes them again. All three are deleted with their audit.
 
-There is no limit on their number. The JSON reports do not carry the list: `seomator links`, `/api/audits/:id/links` and `listAuditLinks()` query it.
+There is no limit on their number. The JSON reports do not carry the list: `seomator links`, `/api/audits/:id/links`, `listAuditLinks()` and `listAllLinks()` query it. The lists of a whole audit (`src/storage/audits-db/all-links.ts`) use the indexes the lists of a page do, and need no others: over a million links a list takes about a second the first time.
 
 ### Table `audit_results`
 
@@ -762,6 +762,7 @@ The package root (`@seomator/seo-audit`) exports these storage functions and typ
 | `diffPages` | `(before: string, after: string, { view?, raw?, rich?, addresses?, context?, maxRows?, range? }) => PageDiff`, for any two HTML strings. `addresses` (`{ before?, after? }`) makes the links absolute. |
 | `compareChanges`, `compareChangedPages`, `comparePage` | Two audits page by page, from `src/dashboard/comparison.ts`: the one read behind `compare`, the dashboard and the desktop app. See [Comparing two audits](#comparing-two-audits). |
 | `listAuditPages`, `getPagesOverview`, `getPageDetail`, `pagesCsv` | `(db, auditId, query)`: the page list behind `seomator pages`, the dashboard and the desktop app, from `src/dashboard/pages.ts`. `query` is `{ filters?, view?, search?, columns?, sort?, limit?, offset? }`; `PAGE_FIELDS` and `PAGE_VIEWS` list what it accepts, and a bad one throws `PageQueryError`. `getPageDetail(db, auditId, url)` is one page in full. |
+| `listAllLinks`, `allLinksCsv` | `(db, auditId, query)` and `(db, auditId, query, delimiter)`, from `src/dashboard/links.ts`: [every link of an audit](./WEB-DASHBOARD.md#every-link-of-an-audit), and the same as CSV, a piece at a time. A bad query throws `PageQueryError`. |
 | `listAuditLinks`, `listBrokenLinks`, `linksCsv` | `(db, auditId, url, query)` and `(db, auditId, query)`, from `src/dashboard/links.ts`: the [link lists](./WEB-DASHBOARD.md#link-lists) behind `seomator links`, the dashboard, the desktop app and MCP. A bad query throws `PageQueryError`. |
 | `listAuditFolders`, `getRuleHistory`, `getSiteRuleHistory`, `listDuplicateGroups` | `(db, auditId, query?)`, or a domain for `getSiteRuleHistory`: issues by folder, an issue's history and duplicate groups, from `src/dashboard/site-views.ts`. See [Folders, histories and duplicates](#folders-histories-and-duplicates). |
 | `AuditRunOptions`, `AuditSource` | Types for `run_json` and `source`. |

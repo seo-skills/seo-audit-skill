@@ -3,8 +3,8 @@ import { defineRule, pass, warn } from '../define-rule.js';
 import { pathText } from '../url-text.js';
 import { counted } from '../count.js';
 
-/** Underscores that join two words; one at an end of a name (`/_next`) separates nothing */
-const BETWEEN_WORDS = /(?<=[\p{L}\p{M}\p{N}])_+(?=[\p{L}\p{N}])/gu;
+/** Underscores that join two words; one at an end of a name (`/_next`) separates nothing. Global, so not for `test()`, which keeps its place */
+export const BETWEEN_WORDS = /(?<=[\p{L}\p{M}\p{N}])_+(?=[\p{L}\p{N}])/gu;
 
 /**
  * Rule: Check if URL path uses underscores instead of hyphens

@@ -389,7 +389,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'url-double-slash': 'Remove double slashes from URL paths; configure server to normalize or redirect',
   'url-spaces': 'Use hyphens instead of spaces (%20) in URL paths; keep spaces out of parameter values, or name an address without them as the canonical',
   'url-non-ascii': 'Keep the words of the page\'s language, and write the address percent-encoded in links, canonicals and the sitemap; do not change a published address. Leave symbols and invisible characters out of new ones',
-  'url-length': 'Keep URLs under 2048 characters; shorter URLs (under 75 chars) are easier to share and remember',
+  'url-length': 'Keep URLs to 200 characters at most; shorter URLs (up to 75) are easier to share and remember',
   'url-repetitive-path': 'Remove repetitive path segments (e.g., /blog/blog/post); leave two things of one name (a maker and its product) as they are',
   'url-parameters': 'Minimize URL parameters; use clean URL paths instead of query strings for important pages',
   'url-parameter-order': 'Build each URL\'s query string in one fixed parameter order wherever the site links to it, and point a canonical at that form',

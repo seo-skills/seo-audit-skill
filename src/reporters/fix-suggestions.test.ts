@@ -8,6 +8,8 @@ import { describe, it, expect } from 'vitest';
 import { FIX_SUGGESTIONS, getFixSuggestion } from './fix-suggestions.js';
 import { getAllRules } from '../rules/registry.js';
 import '../rules/loader.js';
+import { lengthRule } from '../rules/url/length.js';
+import { createTestContext } from '../testing/test-context.js';
 
 const rules = getAllRules();
 const suggestionIds = new Set(Object.keys(FIX_SUGGESTIONS));
@@ -44,4 +46,10 @@ describe('fix suggestion coverage', () => {
   it('still falls back for an unknown rule id', () => {
     expect(getFixSuggestion('not-a-rule')).toMatch(/SEO best practices/);
   });
+});
+
+it('url-length: the advice names the limits the rule judges by', async () => {
+  const { details } = await lengthRule.run(createTestContext('', { url: 'https://example.com/a' }));
+  const numbers = FIX_SUGGESTIONS['url-length'].match(/\d+/g)!.map(Number);
+  expect(numbers).toEqual([details!.maxAcceptable, details!.maxRecommended]);
 });

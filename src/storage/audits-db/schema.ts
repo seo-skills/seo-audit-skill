@@ -217,6 +217,8 @@ export function initializeAuditsSchema(db: Database.Database): void {
 
   // One row per page a rule did not pass on: fail, warn or not-measured.
   // `position` repeats the page's, so a rule's first pages come off the index.
+  // `addresses_json` has every address of a finding whose details keep only the
+  // first few, for Compare alone; NULL when the details have them all.
   db.prepare(`
     CREATE TABLE IF NOT EXISTS audit_findings (
       id INTEGER PRIMARY KEY,
@@ -227,7 +229,8 @@ export function initializeAuditsSchema(db: Database.Database): void {
       score INTEGER NOT NULL,
       reason TEXT,
       message TEXT NOT NULL,
-      details_json TEXT
+      details_json TEXT,
+      addresses_json TEXT
     )
   `).run();
 
@@ -430,6 +433,8 @@ export function initializeAuditsSchema(db: Database.Database): void {
   ensureColumn(db, 'audit_pages', 'tbt_ms', 'REAL');
   ensureColumn(db, 'audit_pages', 'dom_nodes', 'INTEGER');
   ensureColumn(db, 'audit_pages', 'schema_types', 'TEXT');
+  // NULL in a finding stored before the column: whether its details have them all shows in their own count
+  ensureColumn(db, 'audit_findings', 'addresses_json', 'TEXT');
 
   namePorts(db);
 }

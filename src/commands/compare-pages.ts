@@ -47,12 +47,14 @@ export function printSiteFindings({ siteFindings }: CrawlChanges): void {
 }
 
 /** The addresses that came and went, `most` of each, and what cannot be told */
-function printAddresses({ added, gone, unknown }: AddressChange, indent: string, most: number): void {
-  for (const [list, word, paint] of [[added, 'broken now', chalk.red], [gone, 'no longer', chalk.dim]] as const) {
+function printAddresses(change: AddressChange, indent: string, most: number): void {
+  const { added, gone, addedUnnamed = 0, goneUnnamed = 0, unknown } = change;
+  for (const [list, unnamed, word, paint] of [[added, addedUnnamed, 'broken now', chalk.red], [gone, goneUnnamed, 'no longer', chalk.dim]] as const) {
     for (const address of list.slice(0, most)) console.log(`${indent}${paint(word)}: ${address}`);
     if (list.length > most) console.log(chalk.dim(`${indent}  …and ${count(list.length - most)} more ${word}: --json lists them`));
+    if (unnamed > 0) console.log(`${indent}${paint(word)}: at least ${count(unnamed)}${list.length > 0 ? ' more' : ''}, which ones is not stored`);
   }
-  if (unknown) console.log(chalk.dim(`${indent}Not known of ${added.length + gone.length > 0 ? 'the others' : 'its addresses'} whether they are the same: ${unknown}`));
+  if (unknown) console.log(chalk.dim(`${indent}Not known of ${addressesDiffer({ addresses: change }) ? 'the others' : 'its addresses'} whether they are the same: ${unknown}`));
 }
 
 /** Checks still there on a page for other broken addresses, which the counts of pages do not show */
@@ -60,9 +62,9 @@ function printOtherAddresses(changes: CrawlChanges): void {
   const rules = changes.issues.flatMap((rule) => (rule.addresses && rule.addresses.pages + rule.addresses.pagesUnknown > 0 ? [{ ...rule.addresses, ruleId: rule.ruleId }] : []));
   if (rules.length === 0) return;
   console.log(chalk.bold(`  ${rules.some(({ pages }) => pages > 0) ? OTHER_ADDRESSES : 'Still there, addresses not compared'}`) + chalk.dim(' on pages that had the issue before too'));
-  for (const { ruleId, pages, added, gone, pagesUnknown, whyUnknown } of rules) {
+  for (const { ruleId, pages, added, gone, addedUnnamed = 0, goneUnnamed = 0, pagesUnknown, whyUnknown } of rules) {
     const parts = [
-      ...(pages > 0 ? [`${plural(pages, 'page')}: ${[added > 0 && chalk.red(`${plural(added, 'address', 'addresses')} broken now`), gone > 0 && `${count(gone)} no longer`].filter(Boolean).join(', ')}`] : []),
+      ...(pages > 0 ? [`${plural(pages, 'page')}: ${[added > 0 && chalk.red(`${plural(added, 'address', 'addresses')} broken now`), addedUnnamed > 0 && chalk.red(`at least ${count(addedUnnamed)}${added > 0 ? ' more' : ''} broken now, not stored which`), gone > 0 && `${count(gone)} no longer`, goneUnnamed > 0 && `at least ${count(goneUnnamed)}${gone > 0 ? ' more' : ''} no longer, not stored which`].filter(Boolean).join(', ')}`] : []),
       ...(pagesUnknown > 0 ? [chalk.dim(`not known on ${plural(pagesUnknown, 'page')} (${whyUnknown})`)] : []),
     ];
     console.log(`    ${chalk.bold(ruleId)} ${parts.join('; ')}`);

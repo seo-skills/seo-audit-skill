@@ -174,11 +174,11 @@ export interface DomainSummary {
 
 /** Something to know before believing a difference between two audits */
 export interface ComparisonNotice {
-  code: 'same-audit' | 'different-site' | 'different-kind' | 'different-pages' | 'different-coverage' | 'passed-over' | 'partial' | 'reversed' | 'page-limit' | 'not-all-fetched' | 'no-page-data';
+  code: 'same-audit' | 'different-site' | 'different-kind' | 'other-address' | 'different-pages' | 'different-coverage' | 'passed-over' | 'partial' | 'reversed' | 'page-limit' | 'not-all-fetched' | 'no-page-data';
   /** The two are then not like-for-like, whatever their settings */
   material: boolean;
   message: string;
-  /** Two audits of the site that do compare, when these two do not and it has such a pair */
+  /** The newer of the two with an earlier audit that it does compare with, when these two do not and there is one */
   instead?: { previous: string; current: string; command: string };
 }
 

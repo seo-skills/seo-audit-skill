@@ -9,7 +9,7 @@ import { Link } from 'react-router-dom';
 import type { AuditDetail, AuditSummaryDto } from '../../electron/shared/ipc-types.js';
 import { formatDate } from '../lib/format.js';
 import { rerunHref } from '../lib/audit-state.js';
-import { AuditBar } from './site-views/AuditNav.js';
+import { ReportHead } from './ReportHead.js';
 import { SiteSection } from './SiteSection.js';
 import { UrlWords } from './UrlText.js';
 
@@ -39,22 +39,20 @@ export function NothingAudited({ detail, actions, resume, children }: { detail: 
   const run = result.run ? result : { ...result, ...(audit.run && { run: audit.run }) };
   return (
     <div className="audit-page">
-      <AuditBar auditId={audit.auditId} domain={audit.domain} current="report">
-        {actions}
-        <Link to={rerunHref(audit.startUrl, run, false, audit.auditId)} className="btn btn-primary">
-          Run again
-        </Link>
-      </AuditBar>
-      {children}
-      <header className="pt-1 pb-5">
-        <h1 data-title={`${audit.domain} · no pages audited`} className="text-xl leading-7 font-semibold [overflow-wrap:anywhere]">
-          {audit.domain}
-        </h1>
-        <p className="mt-1 figure text-xs text-[var(--color-text-muted)] [overflow-wrap:anywhere]">
-          <UrlWords url={audit.startUrl} /> · {formatDate(audit.startedAt)} · 0 pages
-        </p>
-      </header>
-      <section aria-labelledby="nothing-audited" className="tbl p-6">
+      <ReportHead
+        title={`${audit.domain} · no pages audited`}
+        facts={<><UrlWords url={audit.startUrl} /> · {formatDate(audit.startedAt)} · 0 pages</>}
+        actions={
+          <>
+            {actions}
+            <Link to={rerunHref(audit.startUrl, run, false, audit.auditId)} className="btn btn-primary">
+              Run again
+            </Link>
+          </>
+        }
+      />
+      <div className="pt-4 empty:hidden">{children}</div>
+      <section aria-labelledby="nothing-audited" className="mt-5 tbl p-6">
         <h2 id="nothing-audited" className="text-base leading-6 font-semibold">No pages were audited</h2>
         <p className="mt-1 text-[13px] text-[var(--color-text-secondary)] max-w-[72ch]">
           {ENDED[audit.status === 'interrupted' || audit.status === 'failed' ? audit.status : 'other']} Nothing was measured, so there is no score and there are no fixes.

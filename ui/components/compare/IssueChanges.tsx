@@ -74,6 +74,8 @@ export function IssueChanges({ changes }: { changes: CrawlChanges }) {
                     {rule.addresses && rule.addresses.pages > 0 && (
                       <span className="block text-xs text-[var(--color-text-secondary)]">
                         Not the same addresses on {count(rule.addresses.pages)} {rule.addresses.pages === 1 ? 'page' : 'pages'} that had it before too: {count(rule.addresses.added)} broken now, {count(rule.addresses.gone)} no longer
+                        {(rule.addresses.addedUnnamed ?? 0) > 0 && `, and at least ${count(rule.addresses.addedUnnamed!)} more broken now, not stored which`}
+                        {(rule.addresses.goneUnnamed ?? 0) > 0 && `, and at least ${count(rule.addresses.goneUnnamed!)} more no longer, not stored which`}
                       </span>
                     )}
                     {rule.addresses?.whyUnknown && (

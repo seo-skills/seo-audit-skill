@@ -17,6 +17,13 @@ import type { AuditContext } from './audit-context.js';
 export type RuleStatus = 'pass' | 'warn' | 'fail' | 'not-measured';
 
 /**
+ * Every address a finding counted, where its details list only the first few:
+ * stored so that two audits can be compared address by address. A symbol, so no
+ * report, JSON document or agent gets the longer list.
+ */
+export const ALL_ADDRESSES: unique symbol = Symbol('all addresses');
+
+/**
  * Result returned by an individual audit rule
  */
 export interface RuleResult {
@@ -45,6 +52,8 @@ export interface RuleResult {
   reason?: NotMeasuredReason;
   /** From an advisory rule: reported, not counted in the score */
   advisory?: boolean;
+  /** See {@link ALL_ADDRESSES}; set with `withAllAddresses()` */
+  [ALL_ADDRESSES]?: readonly string[];
 }
 
 /** Where an overridden finding ranks; `ignore` hides it from reports but not from JSON */

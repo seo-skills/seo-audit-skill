@@ -10,18 +10,22 @@ import { pagesHref } from './page-links.js';
 
 export const SECTION_IDS = Object.keys(REPORT_SECTIONS) as ReportSectionId[];
 
+/** What the Overview opens on: a row for every section */
+export const GLANCE = 'glance';
+export type OverviewPart = ReportSectionId | typeof GLANCE;
+
 /** The parts of the Overview in the order of the audit's menu, which draws them under it; `id` is what the address calls `section` */
-export const OVERVIEW_PARTS: ReadonlyArray<{ id: ReportSectionId; label: string }> = SECTION_IDS.map((id) => ({ id, label: REPORT_SECTIONS[id] }));
+export const OVERVIEW_PARTS: ReadonlyArray<{ id: OverviewPart; label: string }> = [{ id: GLANCE, label: 'At a glance' }, ...SECTION_IDS.map((id) => ({ id, label: REPORT_SECTIONS[id] }))];
 
 /** Rows of a ranking after "Show more"; the first answer has the engine's default */
 export const LONG_RANKING = 50;
 
 const isSection = (text: string | null): text is ReportSectionId => text !== null && Object.hasOwn(REPORT_SECTIONS, text);
 
-/** What the address asks for: `section`, `against` (an audit, or `none`) and `top`, the rows of a ranking */
-export function overviewAddress(params: URLSearchParams): { section: ReportSectionId; against: string | null; long: boolean; query: SiteReportQuery } {
+/** What the address asks for: `section` (without one, all at a glance), `against` (an audit, or `none`) and `top`, the rows of a ranking */
+export function overviewAddress(params: URLSearchParams): { section: OverviewPart; against: string | null; long: boolean; query: SiteReportQuery } {
   const asked = params.get('section');
-  const section = isSection(asked) ? asked : 'pages';
+  const section = isSection(asked) ? asked : GLANCE;
   const against = params.get('against');
   const top = Number.parseInt(params.get('top') ?? '', 10);
   const rows = top > 0 ? Math.min(top, LONG_RANKING) : null;
@@ -29,7 +33,7 @@ export function overviewAddress(params: URLSearchParams): { section: ReportSecti
     section,
     against,
     long: rows === LONG_RANKING,
-    query: { sections: [section], ...(against && { against: against === 'none' ? null : against }), ...(rows && { top: rows }) },
+    query: { ...(section !== GLANCE && { sections: [section] }), ...(against && { against: against === 'none' ? null : against }), ...(rows && { top: rows }) },
   };
 }
 
@@ -106,9 +110,12 @@ export function fillsOf(bars: readonly ReportBar[]): Map<string, { tone: ReportT
 
 export const isAddress = (label: string): boolean => /^https?:\/\//i.test(label) && URL.canParse(label);
 
-/** Which charts take the whole width: a table with many columns, a list of addresses, and one that would stand alone in its row */
-export function wideCharts(charts: readonly ReportChart[]): boolean[] {
-  const needs = charts.map((chart) => (chart.rows?.length ?? 0) > 0 || chart.bars.some(({ label }) => isAddress(label)));
+/** Letters a name can have before its chart needs the whole width */
+const LONG_NAME = 26;
+
+/** Which charts take the whole width: one with rows, one with long names, one that `asked` for it, and one that would stand alone in its row */
+export function wideCharts(charts: readonly ReportChart[], asked: (index: number) => boolean = () => false): boolean[] {
+  const needs = charts.map((chart, i) => asked(i) || (chart.rows?.length ?? 0) > 0 || chart.bars.some(({ label, value }) => value > 0 && !isAddress(label) && label.length > LONG_NAME));
   const wide = [...needs];
   for (let i = 0; i < charts.length; i++) {
     if (needs[i]) continue;

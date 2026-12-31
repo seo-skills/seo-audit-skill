@@ -214,6 +214,7 @@ One row per page a rule did not pass on.
 | `status`, `score` | TEXT, INTEGER | `fail` (0), `warn` (50) or `not-measured` (50, never counted). |
 | `reason` | TEXT | Why a `not-measured` result took no reading. |
 | `message`, `details_json` | TEXT | What the rule said. `details.pageUrl` is left out: it is the page's URL. |
+| `addresses_json` | TEXT | Every broken address the finding counted, as a JSON array, for `images-broken` and `links-broken-fragment` when `details_json` lists only the first 10 or 5. Only Compare reads it; reports show what `details_json` lists. NULL when the details have them all, and on a finding stored before the column. |
 
 ### Page metrics
 
@@ -447,6 +448,7 @@ There is no version table. Opening the database runs `CREATE TABLE IF NOT EXISTS
 | `audit_pages.redirect_target`, `audit_pages.in_sitemap` | TEXT, INTEGER |
 | `audit_pages.render_state`, the six vitals, `audit_pages.dom_nodes` | TEXT, REAL, INTEGER |
 | `audit_pages.schema_types` | TEXT |
+| `audit_findings.addresses_json` | TEXT |
 
 8.0 also creates two tables, each deleted with its audit through `ON DELETE CASCADE`: `audit_link_scores` (`audit_id`, `url` TEXT, `score` REAL), one row per crawled page with its internal Link Score, and `audit_custom_values` (`audit_id`, `extraction` TEXT, `url` TEXT, `position` INTEGER, `value` TEXT), one row per value a `[[custom.extract]]` pulled, in page order.
 

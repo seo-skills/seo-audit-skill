@@ -16,6 +16,7 @@ import { forgetEntries } from './lib/entry-store.js';
 import { httpApi } from './lib/http-api.js';
 import { LEAD, isEmpty, sameEverywhere, viewOf } from './lib/overview-view.js';
 import { SECTION_IDS, linkOf, targetHref } from './lib/site-reports.js';
+import { linksHref } from './lib/site-view-links.js';
 import { $, click, close, open, settle, until, useApp } from './test-app.js';
 import { linkTarget, pageLink, store, type StoredSite } from './test-site.js';
 
@@ -117,6 +118,12 @@ it.each(SECTION_IDS)('has every figure and chart of %s, at most three of them op
       expect(rowsOf(crawl, bar.target!), `${chart.id}/${bar.id}`).toBe(bar.value);
     }
   }
+  // So do the parts of each row
+  for (const chart of section.charts.filter((one) => !sameEverywhere(one)))
+    for (const part of (chart.rows ?? []).flatMap((row) => row.bars)) {
+      const to = linkOf(crawl, part);
+      if (to) expect(links(chartAt(chart.id)!), `${chart.id}/${part.id}`).toContain(to);
+    }
   for (const figure of section.figures) {
     const place = placeOf.get(figure.id);
     const own = $(`[data-figure="${figure.id}"]`);
@@ -143,7 +150,7 @@ it.each(SECTION_IDS)('has every figure and chart of %s, at most three of them op
 it('has the broken targets, the hosts and Link Score in their places', async () => {
   await show(crawl, 'links');
   const target = await until(() => $('[data-chart="broken-targets"] .chart-rows'));
-  expect(target.textContent).toContain('/gone');
+  expect(links(target)).toEqual([linksHref(crawl, { scope: 'internal', target: `${S}gone` })]);
   const list = links($('[data-chart="broken-targets"]')!).at(-1)!;
   expect(list).toBe(`/audits/${crawl}/links?list=targets&scope=internal&check=broken`);
   expect(target.querySelectorAll('li')).toHaveLength(listAllLinks(db, crawl, { list: 'targets', scope: 'internal', check: 'broken' })!.total);

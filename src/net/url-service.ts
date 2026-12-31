@@ -697,7 +697,8 @@ export class UrlService implements UrlRequester {
           this.throwIfPausedPastEnd(host);
         });
       } catch (error) {
-        if (refusal && (error instanceof HostGivenUpError || error instanceof TimeLimitError)) return refusal;
+        if (refusal && error instanceof HostGivenUpError) return refusal;
+        if (refusal && error instanceof TimeLimitError) return { ...refusal, retryCut: true };
         throw error;
       }
       const silent = this.silences.get(info);

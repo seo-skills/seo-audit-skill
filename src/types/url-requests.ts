@@ -80,6 +80,8 @@ export interface UrlInfo {
   verdict: UrlVerdict;
   /** Still 429 or 503 after the retries: could not verify, never broken */
   rateLimited?: boolean;
+  /** Not asked again after the refusal, because the run's time limit comes first */
+  retryCut?: true;
   failure?: UrlFailure;
   /** With `failure: 'dns'`, the name without an address, when a redirect led to it: the URL's own host was found */
   missingHost?: string;

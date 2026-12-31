@@ -7,7 +7,8 @@ import {
   pageField,
   parsePageFilter,
   resolvePageQuery,
-  viewColumns,
+  besideColumns,
+  listColumns,
   type PageField,
   type PageQuery,
   type PageValue,
@@ -27,12 +28,25 @@ export interface PageListState {
   problem: string | null;
 }
 
-/** Read the address: `view`, `f` (repeated), `q`, `cols`, `sort`, `from` */
+/**
+ * What is read for the list, and which of it are columns. The title stands
+ * under the address, so it is always read; it has a column only where the
+ * reader chose one, and then it is not written twice. The advisory count is
+ * read with the one it is written beside.
+ */
+export function listedColumns(columns: readonly string[], ownColumns: boolean): { read: string[]; shown: string[]; titled: boolean } {
+  const chosen = columns.includes('title');
+  const titled = ownColumns || !chosen;
+  const read = chosen ? columns : [columns[0]!, 'title', ...columns.slice(1)];
+  return { read: read.flatMap((name) => [name, ...besideColumns([name]).filter((one) => !columns.includes(one))]), shown: titled ? columns.filter((name) => name !== 'title') : [...columns], titled };
+}
+
+/** Read the address: `view`, `f` (repeated), `q`, `cols`, `sort`, `from`. `wrap` and `bar` are the screen's own. */
 export function pageListState(params: URLSearchParams): PageListState {
   const view = PAGE_VIEWS.find(({ id }) => id === (params.get('view') ?? 'all'));
   const chosen = (params.get('cols') ?? '').split(',').filter((name) => pageField(name));
   const filters = params.getAll('f');
-  const own = withFinding(viewColumns(view), filters);
+  const own = withFinding(listColumns(view), filters);
   const sort = params.get('sort') ?? view?.sort ?? '';
   const query = {
     ...(params.get('view') && { view: params.get('view')! }),

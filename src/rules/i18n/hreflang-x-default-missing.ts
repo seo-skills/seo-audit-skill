@@ -1,9 +1,10 @@
 import type { AuditContext, SiteContext, SitemapEntry } from '../../types.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
-import { listedUrls, oncePerCrawl, oncePerList, pageEligibility } from '../../site/groups.js';
+import { staysOutOfSearch } from '../../pages/indexability.js';
+import { addressOf, listedUrls, oncePerCrawl, oncePerList, pageEligibility } from '../../site/groups.js';
 import { agree, counted, every } from '../count.js';
 import { defineRule, pass, warn } from '../define-rule.js';
-import { isHreflangCode, isXDefault, severalLanguages } from './language-tag.js';
+import { isCountryCode, isHreflangCode, isRegionCode, isXDefault, severalLanguages } from './language-tag.js';
 
 const ID = 'i18n-hreflang-x-default-missing';
 
@@ -11,13 +12,21 @@ const ID = 'i18n-hreflang-x-default-missing';
 type Annotation = readonly [code: string, url: string];
 
 /**
- * The code a version stands for. `eu` is Basque, and shops write it for
+ * The codes the versions stand for. `eu` is Basque, and shops write it for
  * Europe: where the address says `/en-eu/`, the page is English for that region.
+ * Only a code that can be a place is read so: `en` at `/ca-en/` stays English.
+ * A folder can also be written country first, as `/ch-fr/`: it is taken for
+ * language first when its first part is no country, or a language of this set.
  */
-function codeOf([code, url]: Annotation): string {
-  const written = code.toLowerCase();
-  const [, folder] = new URL(url).pathname.toLowerCase().split('/');
-  return folder !== written && isHreflangCode(folder ?? '') && folder!.endsWith(`-${written}`) ? folder! : written;
+function codesOf(versions: readonly Annotation[]): string[] {
+  const languages = new Set(versions.map(([code]) => code.toLowerCase().split('-')[0]!));
+  return versions.map(([code, url]) => {
+    const written = code.toLowerCase();
+    const folder = new URL(url).pathname.toLowerCase().split('/')[1] ?? '';
+    if (!isRegionCode(written) || !isHreflangCode(folder) || !folder.endsWith(`-${written}`)) return written;
+    const first = folder.split('-')[0]!;
+    return !isCountryCode(first) || languages.has(first) ? folder : written;
+  });
 }
 
 /**
@@ -30,7 +39,7 @@ function codeOf([code, url]: Annotation): string {
  */
 function fallbackOf(annotations: readonly Annotation[]): 'none' | 'named' | 'missing' {
   const versions = annotations.filter(([code]) => isHreflangCode(code) && !isXDefault(code));
-  const several = severalLanguages(versions.map(codeOf)) && new Set(versions.map(([, url]) => url)).size > 1;
+  const several = severalLanguages(codesOf(versions)) && new Set(versions.map(([, url]) => url)).size > 1;
   if (!several) return 'none';
   return annotations.some(([code]) => isXDefault(code)) ? 'named' : 'missing';
 }
@@ -103,13 +112,15 @@ export const hreflangXDefaultMissingRule = defineRule({
       const key = site.normalize(context.url);
       if (key !== crawl.saidOn) {
         return crawl.missing.has(key)
-          ? pass(ID, `No x-default on this page either; the finding is on ${crawl.saidOn}, once for the site`, { saidOn: crawl.saidOn })
+          ? pass(ID, `No x-default on this page either; the finding is on ${addressOf(site, crawl.saidOn!)}, once for the site`, { saidOn: addressOf(site, crawl.saidOn!) })
           : pass(ID, 'This page needs no x-default, or names one');
       }
       missing = crawl.missing.size;
       listing = crawl.listing;
-      pages = listedUrls([...crawl.missing]).urls;
+      pages = listedUrls(site, [...crawl.missing]).urls;
     } else {
+      // Google shows none of its versions for it, so nobody needs a fallback; a crawl leaves it out too
+      if (staysOutOfSearch(context)) return pass(ID, 'This page is noindex, so a search engine picks no language version of it');
       const fallback = fallbackOf(annotationsOf(context));
       if (fallback === 'none') return pass(ID, 'This page lists no versions in several languages');
       if (fallback === 'named') return pass(ID, 'The language versions of this page come with an x-default');

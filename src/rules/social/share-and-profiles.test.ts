@@ -68,7 +68,7 @@ describe('social-share-buttons finds buttons, not the word "share"', () => {
 
   it('asks none of a homepage, though a template marks it up as an article', async () => {
     expect(await share('<h1>Help center</h1>', { url: 'https://help.example.com/' })).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
-    expect((await share('<h1>Set up</h1>', { url: 'https://help.example.com/set-up' })).status).toBe('warn');
+    expect((await share('<h1>Set up</h1>', { url: 'https://blog.example.com/set-up' })).status).toBe('warn');
   });
 
   it('does not take the field of an API reference for a widget', async () => {

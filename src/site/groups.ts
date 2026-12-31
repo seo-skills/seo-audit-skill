@@ -44,6 +44,9 @@ export function pageStatus(info: Pick<SitePageInfo, 'statusCode'> & { rateLimite
   return pageOutcome(info) === 'unknown' ? null : info.statusCode;
 }
 
+/** The address of a page as the crawl asked for it, from its key: the one that opens it */
+export const addressOf = (site: SiteContext, key: string): string => site.pages?.get(key)?.address ?? key;
+
 /**
  * Whether the server turned the crawl's request down: bot protection, or a 401,
  * 403 or 429. A visitor and a search engine may get the page all the same, so
@@ -101,7 +104,7 @@ export function pageEligibility(site: SiteContext, url: string, options: Eligibi
   if (outcome === 'error') return { eligible: false, reason: `the page returned HTTP ${info.statusCode}` };
 
   const page = redirectsTo(site, key);
-  if (page !== undefined) return { eligible: false, reason: `redirects to ${page}` };
+  if (page !== undefined) return { eligible: false, reason: `redirects to ${addressOf(site, page)}` };
 
   if (!options.includeNonIndexable) {
     if (info.noindex) return { eligible: false, reason: 'noindex' };
@@ -365,7 +368,7 @@ export function eligibilityFrom(options: RuleOptionValues): EligibilityOptions {
   };
 }
 
-/** A capped list of URLs for a finding's details, with the total */
-export function listedUrls(urls: string[]): { urls: string[]; total: number } {
-  return { urls: urls.slice(0, MAX_LISTED_URLS), total: urls.length };
+/** A capped list of pages for a finding's details, from their keys: each at the address the crawl asked for, with the total */
+export function listedUrls(site: SiteContext, keys: readonly string[]): { urls: string[]; total: number } {
+  return { urls: keys.slice(0, MAX_LISTED_URLS).map((key) => addressOf(site, key)), total: keys.length };
 }

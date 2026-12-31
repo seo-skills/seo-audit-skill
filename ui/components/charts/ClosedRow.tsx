@@ -6,6 +6,9 @@
  * An address that ends in its `id`, or in one of `opens`, opens it and goes
  * there. A button on the same screen does the same with `openRow('gaps')`.
  *
+ * With `stays`, one that was opened is open wherever a row of that id comes up
+ * next, until it is closed: the same facts, read page after page.
+ *
  *   <ClosedRows>
  *     <ClosedRow id="gaps" title="Not measured" answer="22 checks count for nothing">…</ClosedRow>
  *     <ClosedRow id="external" title="External links" answer="6,904 links, 16 broken" small={parts} unit={LINKS}>…</ClosedRow>
@@ -22,6 +25,11 @@ import type { ChartPart, ChartUnit } from './model.js';
 import './charts.css';
 
 const OPEN = 'open-row';
+/** The rows with `stays` that are open, for as long as the document is */
+const staying = new Set<string>();
+
+/** For tests */
+export const closeStayingRows = (): void => staying.clear();
 
 /** Opens a closed row of this screen and goes to it; false when the screen has none by that id */
 export function openRow(id: string): boolean {
@@ -40,6 +48,7 @@ export function ClosedRow({
   small,
   unit,
   opens = [],
+  stays = false,
   children,
 }: {
   id: string;
@@ -51,9 +60,22 @@ export function ClosedRow({
   unit?: ChartUnit;
   /** Other places in the address that are inside it */
   opens?: readonly string[];
+  stays?: boolean;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useEntryState(`row-${id}`, false);
+  const [kept, keep] = useEntryState(`row-${id}`, false);
+  const [stayed, stay] = useState(() => staying.has(id) || kept);
+  const open = stays ? stayed : kept;
+  const setOpen = useCallback(
+    (next: boolean) => {
+      keep(next);
+      if (!stays) return;
+      if (next) staying.add(id);
+      else staying.delete(id);
+      stay(next);
+    },
+    [id, stays, keep]
+  );
   const [turn, setTurn] = useState(0);
   const drawn = useRef(open);
   if (open) drawn.current = true;

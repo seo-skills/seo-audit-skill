@@ -4,24 +4,30 @@
  */
 
 import { bytesText } from '../../src/shared/bytes.js';
+import type { SiteReportsDto } from '../../electron/shared/ipc-types.js';
 import { REPORT_SECTIONS, type ReportBar, type ReportChart, type ReportSectionId, type ReportTarget, type ReportTone, type ReportUnit, type SiteReportQuery } from '../../src/storage/audits-db/site-reports-model.js';
 import { count } from '../components/compare/words.js';
 import { pagesHref } from './page-links.js';
+import { COVERAGE_DIFFERS } from './score-change.js';
 
 export const SECTION_IDS = Object.keys(REPORT_SECTIONS) as ReportSectionId[];
 
+/** What the Overview opens on: a row for every section */
+export const GLANCE = 'glance';
+export type OverviewPart = ReportSectionId | typeof GLANCE;
+
 /** The parts of the Overview in the order of the audit's menu, which draws them under it; `id` is what the address calls `section` */
-export const OVERVIEW_PARTS: ReadonlyArray<{ id: ReportSectionId; label: string }> = SECTION_IDS.map((id) => ({ id, label: REPORT_SECTIONS[id] }));
+export const OVERVIEW_PARTS: ReadonlyArray<{ id: OverviewPart; label: string }> = [{ id: GLANCE, label: 'At a glance' }, ...SECTION_IDS.map((id) => ({ id, label: REPORT_SECTIONS[id] }))];
 
 /** Rows of a ranking after "Show more"; the first answer has the engine's default */
 export const LONG_RANKING = 50;
 
 const isSection = (text: string | null): text is ReportSectionId => text !== null && Object.hasOwn(REPORT_SECTIONS, text);
 
-/** What the address asks for: `section`, `against` (an audit, or `none`) and `top`, the rows of a ranking */
-export function overviewAddress(params: URLSearchParams): { section: ReportSectionId; against: string | null; long: boolean; query: SiteReportQuery } {
+/** What the address asks for: `section` (without one, all at a glance), `against` (an audit, or `none`) and `top`, the rows of a ranking */
+export function overviewAddress(params: URLSearchParams): { section: OverviewPart; against: string | null; long: boolean; query: SiteReportQuery } {
   const asked = params.get('section');
-  const section = isSection(asked) ? asked : 'pages';
+  const section = isSection(asked) ? asked : GLANCE;
   const against = params.get('against');
   const top = Number.parseInt(params.get('top') ?? '', 10);
   const rows = top > 0 ? Math.min(top, LONG_RANKING) : null;
@@ -29,7 +35,7 @@ export function overviewAddress(params: URLSearchParams): { section: ReportSecti
     section,
     against,
     long: rows === LONG_RANKING,
-    query: { sections: [section], ...(against && { against: against === 'none' ? null : against }), ...(rows && { top: rows }) },
+    query: { ...(section !== GLANCE && { sections: [section] }), ...(against && { against: against === 'none' ? null : against }), ...(rows && { top: rows }) },
   };
 }
 
@@ -58,22 +64,34 @@ export const amount = (value: number, unit: ReportUnit): string => (unit === 'by
 /** "1,204 pages" */
 export const counted = (value: number, unit: ReportUnit): string => `${count(value)} ${UNITS[unit][value === 1 ? 0 : 1]}`;
 
+/** Whether there is an audit before to differ from; `unlike` when one of the two read far less, so no change is better or worse */
+export type Compared = boolean | 'unlike';
+
+export const comparedOf = ({ previous, coverageDiffers }: Pick<SiteReportsDto, 'previous'> & Partial<Pick<SiteReportsDto, 'coverageDiffers'>>): Compared => previous !== null && (coverageDiffers ? 'unlike' : true);
+
+/** Why a change has no colour, as a hint */
+export const unlikeHint = (compared: Compared): string | undefined => (compared === 'unlike' ? `No change is green or red: ${COVERAGE_DIFFERS}` : undefined);
+
 export interface Change {
   /** "▲12", "▼3", "0" */
   short: string;
   /** For a screen reader */
   words: string;
   color: string;
+  /** Why it has no colour, when it would have had one */
+  why?: string;
 }
 
 /** A change from the audit before; null when either number is not known. Only what a check calls wrong can get better or worse. */
-export function changeOf(value: number | null, previous: number | null, tone: ReportTone, unit: ReportUnit = 'pages'): Change | null {
+export function changeOf(value: number | null, previous: number | null, tone: ReportTone, unit: ReportUnit = 'pages', compared: Compared = true): Change | null {
   if (value === null || previous === null) return null;
   const by = value - previous;
   if (by === 0) return { short: '0', words: 'no change', color: 'var(--color-text-muted)' };
+  const [short, words] = [`${by > 0 ? '▲' : '▼'}${amount(Math.abs(by), unit)}`, `${amount(Math.abs(by), unit)} ${by > 0 ? 'more' : 'fewer'} than before`];
+  if (compared === 'unlike' && tone !== 'neutral') return { short, words: `${words}, but ${COVERAGE_DIFFERS}`, color: 'var(--color-text-muted)', why: unlikeHint(compared) };
   return {
-    short: `${by > 0 ? '▲' : '▼'}${amount(Math.abs(by), unit)}`,
-    words: `${amount(Math.abs(by), unit)} ${by > 0 ? 'more' : 'fewer'} than before`,
+    short,
+    words,
     color: tone === 'neutral' ? 'var(--color-text-secondary)' : by > 0 ? 'var(--color-fail)' : 'var(--color-pass)',
   };
 }
@@ -106,9 +124,12 @@ export function fillsOf(bars: readonly ReportBar[]): Map<string, { tone: ReportT
 
 export const isAddress = (label: string): boolean => /^https?:\/\//i.test(label) && URL.canParse(label);
 
-/** Which charts take the whole width: a table with many columns, a list of addresses, and one that would stand alone in its row */
-export function wideCharts(charts: readonly ReportChart[]): boolean[] {
-  const needs = charts.map((chart) => (chart.rows?.length ?? 0) > 0 || chart.bars.some(({ label }) => isAddress(label)));
+/** Letters a name can have before its chart needs the whole width */
+const LONG_NAME = 26;
+
+/** Which charts take the whole width: one with rows, one with long names, one that `asked` for it, and one that would stand alone in its row */
+export function wideCharts(charts: readonly ReportChart[], asked: (index: number) => boolean = () => false): boolean[] {
+  const needs = charts.map((chart, i) => asked(i) || (chart.rows?.length ?? 0) > 0 || chart.bars.some(({ label, value }) => value > 0 && !isAddress(label) && label.length > LONG_NAME));
   const wide = [...needs];
   for (let i = 0; i < charts.length; i++) {
     if (needs[i]) continue;

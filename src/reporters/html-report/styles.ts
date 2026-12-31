@@ -277,6 +277,7 @@ ${REPORT_FONT_FACES}
     .scroll-box { max-width: 100%; overflow-x: auto; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-elevated); }
     .scroll-box td { overflow-wrap: anywhere; min-width: 90px; }
     .scroll-box td.fb-num { min-width: 0; }
+    .scroll-box code { font-family: var(--font-mono); font-size: 12px; }
 
     /* Checks that need no action, folded out of the way */
     .quiet-rules {

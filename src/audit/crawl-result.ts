@@ -8,6 +8,7 @@ import type { CrawlReport } from '../crawler/crawl-types.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
 import { onlyRedirects } from '../pages/redirect-pages.js';
 import { renderCoverage } from '../render/time-limit.js';
+import { addressOf } from '../site/groups.js';
 import { computeLinkScores, linkScoreSummary } from '../site/link-score.js';
 import { summarizeResources } from '../site/resources.js';
 import type { AuditRun } from './audit-run.js';
@@ -34,7 +35,7 @@ export function crawlCoverage(
   { crawledPages, robots, site, sitemapData, hostSites }: CrawledSite,
   onSite: CrawledPage[],
   report: CrawlReport,
-  { maxPages, sitemapCap, shellPages }: { maxPages: number; sitemapCap: number; shellPages: number }
+  { maxPages, sitemapCap, shellPages, filesNotAsked = 0 }: { maxPages: number; sitemapCap: number; shellPages: number; filesNotAsked?: number }
 ) {
   const failed = onSite.filter((page) => page.error && !page.rateLimited).length;
   const finalUrls: Record<string, string> = {};
@@ -61,6 +62,7 @@ export function crawlCoverage(
     ...((report.loops ?? 0) > 0 && { loops: report.loops }),
     ...((report.offHost ?? 0) > 0 && { offHost: report.offHost, offHostSample: report.offHostSample ?? [] }),
     ...((report.notHtml ?? 0) > 0 && { notHtml: report.notHtml, notHtmlSample: report.notHtmlSample ?? [] }),
+    ...(filesNotAsked > 0 && { filesNotAsked }),
     ...((report.robotsBlocked ?? 0) > 0 && {
       robotsBlocked: report.robotsBlocked,
       robotsBlockedSample: report.robotsBlockedSample ?? [],
@@ -102,7 +104,7 @@ export function crawlExtras(
   const givenUpHosts = run.urls?.givenUpHosts().filter((host) => host.notAsked > 0) ?? [];
   return {
     ...(linkScores.size > 0 && {
-      linkScores: Object.fromEntries(linkScores),
+      linkScores: Object.fromEntries([...linkScores].map(([key, score]) => [addressOf(site, key), score])),
       linkScoreSummary: linkScoreSummary(site, linkScores),
     }),
     ...(run.externalLinks && { externalLinks: run.externalLinks }),

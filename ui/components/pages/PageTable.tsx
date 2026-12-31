@@ -2,10 +2,12 @@
 
 import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { Link, type LinkProps } from 'react-router-dom';
-import { pageField, type PageField } from '../../../src/storage/audits-db/page-explorer-model.js';
+import { ADVISORY_BESIDE, pageField, screenLabel, type PageField } from '../../../src/storage/audits-db/page-explorer-model.js';
 import type { PageRow } from '../../../electron/shared/ipc-types.js';
 import { nextSort, pageValue, type PageListState } from '../../lib/page-list.js';
 import type { Panel } from '../page-panel/usePanel.js';
+import { Meter } from '../charts/index.js';
+import '../site-views/lists.css';
 import { StatusShape } from '../Status.js';
 import { UrlList, UrlText, UrlWords } from '../UrlText.js';
 
@@ -13,14 +15,19 @@ import { UrlList, UrlText, UrlWords } from '../UrlText.js';
 const TEXT_WIDTH: Record<string, number> = { url: 250, title: 200, description: 260, finding: 260, host: 160 };
 const URL_FIELDS = new Set(['canonical', 'redirect_target', 'final_url']);
 const ANY_TEXT = 180;
+/** Counts of fails and of warnings, with the shape their headings have */
+const SHAPES: Record<string, 'fail' | 'warn'> = { scored_fails: 'fail', fails: 'fail', advisory_fails: 'fail', scored_warnings: 'warn', warnings: 'warn', advisory_warnings: 'warn' };
+/** The fails that have a bar beside them */
+const METERED = new Set(['scored_fails', 'fails']);
 
 /** A column of short values is as wide as the longest word of its heading, or as such a value */
-export function columnWidth({ name, type, label }: PageField): number {
+export function columnWidth(field: PageField): number {
+  const { name, type } = field;
   if (type === 'text') return TEXT_WIDTH[name] ?? (URL_FIELDS.has(name) ? 220 : ANY_TEXT);
-  const word = Math.max(...label.split(' ').map((part) => part.length));
-  const shape = name === 'fails' || name === 'warnings' ? 14 : 0;
-  // 7.3px a letter in the headings, their padding, the order's arrow
-  return Math.max(name === 'in_sitemap' ? 84 : type === 'choice' ? 132 : 68, Math.ceil(word * 7.3) + 28 + shape);
+  const word = Math.max(...screenLabel(field).split(' ').map((part) => part.length));
+  const shape = SHAPES[name] ? 14 : 0;
+  // 7.3px a letter in the headings, their padding, the order's arrow; the fails have a bar beside them
+  return Math.max(METERED.has(name) ? 104 : name === 'in_sitemap' ? 84 : type === 'choice' ? 132 : 68, Math.ceil(word * 7.3) + 28 + shape);
 }
 
 const shareOf = ({ name, type }: PageField): number => (type !== 'text' ? 0 : name === 'url' ? 2 : 1);
@@ -34,6 +41,7 @@ export function PageTable({
   panel,
   withHost = false,
   whole = false,
+  titled = false,
 }: {
   columns: readonly string[];
   rows: readonly PageRow[];
@@ -45,6 +53,8 @@ export function PageTable({
   withHost?: boolean;
   /** Addresses on as many lines as they need, not cut to one */
   whole?: boolean;
+  /** The title of a page under its address, and in no column */
+  titled?: boolean;
 }) {
   const fields = columns.map((name) => pageField(name)!);
   const least = fields.reduce((sum, field) => sum + columnWidth(field), 0);
@@ -65,6 +75,10 @@ export function PageTable({
   const shares = fields.reduce((sum, field) => sum + shareOf(field), 0);
   const widthOf = (field: PageField) => (room === null && field.type === 'text' ? undefined : columnWidth(field) + (shares > 0 ? (Math.max(0, (room ?? 0) - least) * shareOf(field)) / shares : 0));
 
+  // The longest bar of a count is the most on this page of the list
+  const most = (name: string) => Math.max(0, ...rows.map((row) => Number(row[name] ?? 0)));
+  const title = pageField('title')!;
+
   const open = (event: MouseEvent<HTMLTableRowElement>, url: string) => {
     // The link does this for the keyboard; a press anywhere on the row does the same, unless text is being selected
     if ((event.target as HTMLElement).closest('a') || window.getSelection()?.toString()) return;
@@ -83,14 +97,21 @@ export function PageTable({
           <tr>
             {fields.map((field) => {
               const sorted = sort?.name === field.name;
-              const hint = field.name === 'fails' || field.name === 'warnings' ? `${field.hint ? `${field.hint}. ` : ''}Advisory checks, which are never scored, are counted too` : field.hint;
+              const under = titled && field.name === 'url';
+              const bySortedTitle = under && sort?.name === 'title';
               return (
-                <th key={field.name} scope="col" className={field.type === 'number' ? 'num' : undefined} aria-sort={sorted ? (sort.descending ? 'descending' : 'ascending') : undefined}>
-                  <button type="button" className="tbl-sort" title={hint} onClick={() => onSort(nextSort(field, sort))}>
-                    {field.name === 'fails' ? <Shape status="fail" /> : field.name === 'warnings' ? <Shape status="warn" /> : null}
-                    {field.label}
+                <th key={field.name} scope="col" className={field.type === 'number' ? 'num' : undefined} aria-sort={sorted || bySortedTitle ? (sort!.descending ? 'descending' : 'ascending') : undefined}>
+                  <button type="button" className="tbl-sort" title={field.hint} onClick={() => onSort(nextSort(field, sort))}>
+                    {SHAPES[field.name] && <Shape status={SHAPES[field.name]!} />}
+                    {screenLabel(field)}
                     {sorted && <span aria-hidden="true">{sort.descending ? '↓' : '↑'}</span>}
                   </button>
+                  {under && (
+                    <button type="button" className="tbl-sort ml-3" title="The title is under the address" onClick={() => onSort(nextSort(title, sort))}>
+                      {title.label}
+                      {bySortedTitle && <span aria-hidden="true">{sort!.descending ? '↓' : '↑'}</span>}
+                    </button>
+                  )}
                 </th>
               );
             })}
@@ -105,7 +126,10 @@ export function PageTable({
                     <Link {...(panel.to(row.url) as LinkProps)} data-page={row.url} className="block font-mono text-xs leading-5 underline-offset-[3px] hover:underline">
                       <UrlText url={row.url} />
                     </Link>
+                    {titled && <Title value={row.title} />}
                   </td>
+                ) : SHAPES[field.name] && typeof row[field.name] === 'number' ? (
+                  <CountCell key={field.name} value={row[field.name] as number} most={METERED.has(field.name) ? most(field.name) : null} advisory={columns.includes(ADVISORY_BESIDE[field.name] ?? '') ? 0 : Number(row[ADVISORY_BESIDE[field.name] ?? ''] ?? 0)} />
                 ) : (
                   <Cell key={field.name} field={field} value={row[field.name]} />
                 )
@@ -118,11 +142,39 @@ export function PageTable({
   );
 }
 
+/** A count of checks, with its bar, and under it what advisory checks add: reported, never scored */
+function CountCell({ value, most, advisory }: { value: number; most: number | null; advisory: number }) {
+  const number = value.toLocaleString('en-US');
+  return (
+    <td className={`num figure ${value === 0 ? 'text-[var(--color-text-muted)]' : ''}`}>
+      {most === null ? (
+        number
+      ) : (
+        <span className="cell-meter">
+          {number}
+          <Meter value={value} total={most} tone="fail" />
+        </span>
+      )}
+      {advisory > 0 && ' '}
+      {advisory > 0 && <span className="block whitespace-nowrap font-sans text-xs leading-4 text-[var(--color-text-muted)]">+{advisory.toLocaleString('en-US')} advisory</span>}
+    </td>
+  );
+}
+
 const Shape = ({ status }: { status: 'fail' | 'warn' }) => (
   <span className="status">
     <StatusShape status={status} />
   </span>
 );
+
+function Title({ value }: { value: PageRow[string] | undefined }) {
+  const text = typeof value === 'string' && value !== '' ? value : null;
+  return (
+    <span className="block truncate text-xs leading-4 text-[var(--color-text-muted)]" title={text && text.length > 60 ? text : undefined}>
+      {text ?? 'No title'}
+    </span>
+  );
+}
 
 function Cell({ field, value }: { field: PageField; value: PageRow[string] | undefined }) {
   const text = pageValue(value, field);
@@ -141,7 +193,14 @@ function Cell({ field, value }: { field: PageField; value: PageRow[string] | und
           {URL_FIELDS.has(field.name) ? <UrlWords url={text} /> : text}
         </span>
       ) : (
-        text
+        <>
+          {broken && (
+            <span className="status mr-1.5">
+              <StatusShape status="fail" />
+            </span>
+          )}
+          {text}
+        </>
       )}
     </td>
   );

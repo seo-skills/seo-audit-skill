@@ -74,18 +74,18 @@ export const duplicateExactRule = defineRule({
           return notMeasured(
             'content-duplicate-exact',
             `Not compared: the HTML holds none of this page's own text, and ${others.length === 1 ? 'the page' : 'the pages'} with the same menu and footer ${others.length === 1 ? 'has another title' : 'have other titles'}`,
-            { url, sameFrame: listedUrls(others).urls },
+            { url, sameFrame: listedUrls(context.site, others).urls },
             'not-compared'
           );
         }
       }
-      const listed = listedUrls(others);
+      const listed = listedUrls(context.site, others);
       return fail(
         'content-duplicate-exact',
-        `Exact duplicate content detected on ${others.length + 1} pages (matches ${others[0]})`,
+        `Exact duplicate content detected on ${others.length + 1} pages (matches ${listed.urls[0]})`,
         {
           url,
-          duplicateOf: others[0],
+          duplicateOf: listed.urls[0],
           duplicateUrls: listed.urls,
           duplicateCount: listed.total,
           impact: 'Identical pages compete for the same queries and split the links that point at them',

@@ -298,8 +298,8 @@ program
 // Compare command
 program
   .command('compare [domain]')
-  .description('What changed between two audits of a site: scores, issues page by page, titles, status codes, robots.txt, sitemap')
-  .option('--against <auditId>', 'Compare against a specific audit id instead of the previous run')
+  .description('What changed between two audits of a site: scores, issues page by page, titles, status codes, robots.txt, sitemap. Compares the latest audit with the last one before it of the same kind (a crawl with a crawl, one page with one page), passing over a crawl that read less than half as many pages. With none of its kind it exits 2: name one with --from')
+  .option('--against <auditId>', 'Compare against this audit instead of the one picked')
   .option('--from <auditId>', 'The earlier audit (the same as --against)')
   .option('--to <auditId>', 'The later audit, instead of the latest one of the site')
   .option('--changed <kinds>', 'List only pages with these changes, comma-separated: title, status, indexability, issues-appeared, gone, new, …')
@@ -310,8 +310,8 @@ program
   .option('--trend', 'Show the score history for the domain instead of a two-run diff', false)
   .option('--issues', 'With --trend: the history of every check that had an issue, instead of the score', false)
   .option('-j, --json', 'Output as JSON', false)
-  .option('--fail-on-regression', 'Exit 1 when the score dropped or new failures appeared', false)
-  .option('--fail-on-new-issues', 'Exit 1 when an issue appeared on any page, or came with a new one', false)
+  .option('--fail-on-regression', 'Exit 1 when the score dropped or new failures appeared; exit 2 when there is nothing to compare with', false)
+  .option('--fail-on-new-issues', 'Exit 1 when an issue appeared on any page, or came with a new one; exit 2 when there is nothing to compare with', false)
   .action(runCompare);
 
 // Page diff command
@@ -430,7 +430,7 @@ program
   .command('files [target]')
   .description('The images, scripts and stylesheets the pages of a stored audit use: status, size, and on how many pages (an audit id, or a site for its latest audit)')
   .option('--kind <kind>', 'Only this kind: image, script or style')
-  .option('--check <state>', 'Only files that are ok, broken, redirect (they redirect), unverified (no clear answer) or not-checked')
+  .option('--check <state>', 'Only files that are ok, broken, redirect (they redirect), unverified (asked, no usable answer) or not-checked (never asked)')
   .option('--scope <scope>', 'own: on the audited site or a subdomain of it; other: on another site')
   .option('--search <text>', 'Only files with this text in the URL')
   .option('--file <url>', 'One file, with all the pages that use it')

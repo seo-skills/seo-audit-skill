@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
-import { canonicalElsewhere, noPageHere } from '../../site/groups.js';
+import { addressOf, canonicalElsewhere, noPageHere } from '../../site/groups.js';
 import { canonicalLanding, landingKey, redirectsTo } from '../../site/redirect-aliases.js';
 import type { SiteContext } from '../../types.js';
 import { asFarAsRead } from './partial-crawl.js';
@@ -40,7 +40,7 @@ export const inboundLowQualityRule = defineRule({
     }
 
     const page = redirectsTo(context.site!, context.url);
-    if (page !== undefined) return notMeasured('links-inbound-low-quality', `Not judged: redirects to ${page}, where links to this URL count`, undefined, 'not-compared');
+    if (page !== undefined) return notMeasured('links-inbound-low-quality', `Not judged: redirects to ${addressOf(context.site!, page)}, where links to this URL count`, undefined, 'not-compared');
 
     // An error page is no page that could pass anything on
     const edges = all.filter((edge) => noPageHere(context.site!, edge.from) === undefined);

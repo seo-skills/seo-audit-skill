@@ -15,10 +15,10 @@ import { getPageDetail, getPagesOverview, listAuditPages } from '../../src/dashb
 import { ColumnList } from '../components/pages/ColumnChooser.js';
 import { FilterForm } from '../components/pages/FilterBuilder.js';
 import { PageTable } from '../components/pages/PageTable.js';
-import { filterWords, nextSort, pageListState, pageValue } from '../lib/page-list.js';
+import { filterWords, listedColumns, nextSort, pageListState, pageValue } from '../lib/page-list.js';
 import { pagesHref } from '../lib/page-links.js';
 import { limitWords } from '../components/page-panel/Measurements.js';
-import { drawSection } from '../components/page-panel/test-panel.js';
+import { drawFacts, drawSection } from '../components/page-panel/test-panel.js';
 import type { SectionId } from '../lib/panel-address.js';
 import { usePanel } from '../components/page-panel/usePanel.js';
 
@@ -63,6 +63,22 @@ describe("the page list's address", () => {
     expect(state('view=nope').problem).toContain('nope');
   });
 
+  it('shows the counts that make the score, and writes the advisory ones beside them', () => {
+    const { query, ownColumns } = state('');
+    const { read, shown } = listedColumns(query.columns, ownColumns);
+    expect(shown.filter((name) => /fail|warn/.test(name))).toEqual(['scored_fails', 'scored_warnings']);
+    expect(read.filter((name) => /fail|warn/.test(name))).toEqual(['scored_fails', 'advisory_fails', 'scored_warnings', 'advisory_warnings']);
+    // One chosen as a column is not written twice
+    expect(listedColumns(['url', 'scored_fails', 'advisory_fails'], false).read).toEqual(['url', 'title', 'scored_fails', 'advisory_fails']);
+    const row = { url: `${SITE}gone`, scored_fails: 0, advisory_fails: 4, scored_warnings: 18, advisory_warnings: 0 };
+    const table = (columns: string[]) => words(draw(createElement(PageTable, { columns, rows: [row], sort: null, onSort: () => {}, panel: { to: (url: string) => ({ to: url }), open: () => {}, address: null } as never })));
+    expect(table(['url', 'scored_fails', 'scored_warnings'])).toMatch(/ 0 \+4 advisory .*18 $/);
+    expect(table(['url', 'scored_fails', 'advisory_fails'])).not.toContain('+4');
+    // The plain word is for the count that makes the score; the sum says that it is one
+    expect(table(['url', 'scored_fails', 'fails'])).toMatch(/ Fails .*Fails with advisory /);
+    expect(table(['url', 'scored_fails', 'fails'])).not.toContain('Scored');
+  });
+
   it('carries the pages of one check', () => {
     const query = pagesHref('a1', 'issue=core-h1-present').split('?')[1]!;
     expect(state(query).query.filters).toEqual(['issue=core-h1-present']);
@@ -103,7 +119,7 @@ describe('the table and its controls', () => {
     // In a crawl of several hosts the host is seen: a path alone does not say the page
     const Hosts = () => createElement(PageTable, { rows, columns, sort: null, onSort: () => {}, panel: usePanel(), withHost: true });
     expect(draw(createElement(Hosts), `/audits/${auditId}/pages`)).toMatch(/<span class="text-\[var\(--color-text-muted\)\]">shop\.test<\/span><span>\/gone/);
-    expect(html.match(/--color-fail\)">404/g)).toHaveLength(1);
+    expect(html.match(/<td[^>]*style="color:var\(--color-fail\)"/g)).toHaveLength(1);
     expect(words(html)).toContain('404 none');
   });
 
@@ -120,7 +136,7 @@ describe('the table and its controls', () => {
 
 describe('one page', () => {
   it('says what failed, and that the inlinks themselves are not stored', () => {
-    const page = detail('gone');
+    const page = words(drawFacts(db, auditId, `${SITE}gone`));
     expect(page).toContain('Status 404');
     expect(page).toContain('2 pages of the site link here');
     expect(page).toContain('Which ones is not stored.');
@@ -130,7 +146,7 @@ describe('one page', () => {
   });
 
   it('follows a redirect to its end', () => {
-    expect(detail('old')).toMatch(/301 to https:\/\/shop\.test\/new \. Ends at that address with 200/);
+    expect(words(drawFacts(db, auditId, `${SITE}old`))).toMatch(/301 to https:\/\/shop\.test\/new \. Ends at that address with 200/);
   });
 
   it('puts a number beside its limit', () => {

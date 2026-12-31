@@ -326,7 +326,7 @@ export async function loadRobotsSnapshot(siteUrl: string, options: RobotsLoadOpt
       await waitUnlessAborted(waitMs, signal);
       continue;
     }
-    if (status >= 400 && status < 500 && status !== 429) return { url, origin, outcome: 'absent', status };
+    if (status >= 400 && status < 500 && status !== 429) return { url, origin, outcome: 'absent', status, ...(redirects > 0 && { redirects }) };
     return { url, origin, outcome: 'error', status, problem: `HTTP ${status}` };
   }
 }
@@ -413,7 +413,7 @@ export function robotsSnapshotOf(context: {
 
 /** What a robots.txt that only redirects means: it is the site's to fix, and rerunning changes nothing */
 const endlessRedirectsMessage = (url: string): string =>
-  `${url} keeps redirecting and never reaches a file. Google stops after a few redirects and crawls as if there were no robots.txt, so none of its rules are read`;
+  `${url} keeps redirecting: no file after 20 redirects. Google stops after a few redirects and crawls as if there were no robots.txt, so none of its rules are read`;
 
 /**
  * The sentence a rule gives when robots.txt could not be read: which URL,

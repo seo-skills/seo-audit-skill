@@ -10,6 +10,7 @@ import { getPageDetail } from '../../../src/dashboard/pages.js';
 import { readPanel, type SectionId } from '../../lib/panel-address.js';
 import type { PageRead } from '../../lib/usePageRead.js';
 import { LinksView, linkQueryOf } from './Links.js';
+import { Facts } from './Overview.js';
 import { PanelSection, auditPair, sectionCounts, sourceAgainst } from './PagePanel.js';
 import { PanelContext, usePanel } from './usePanel.js';
 
@@ -23,6 +24,13 @@ export function readAll(db: AuditsDatabase, auditId: string, url: string, asked?
   const pair = auditPair(auditId, detail?.history ?? [], asked, undefined);
   const comparison = pair ? comparePage(db, pair.after, pair.before, url) : null;
   return { detail, links, contents, pair, comparison, counts: sectionCounts(detail, links, contents, comparison), against: sourceAgainst(auditId, detail, asked, undefined) };
+}
+
+/** What Overview has behind its "The page" row */
+export function drawFacts(db: AuditsDatabase, auditId: string, url: string): string {
+  const { detail, links } = readAll(db, auditId, url);
+  const Row = () => createElement(Facts, { detail: detail!, panel: usePanel(), linksIn: links.in, linksStored: links.stored });
+  return renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [`/audits/${auditId}/pages?${new URLSearchParams({ page: url })}`] }, createElement(Row)));
 }
 
 export function drawSection(db: AuditsDatabase, auditId: string, url: string, section: SectionId, more = ''): string {

@@ -32,7 +32,7 @@ export function FactValue({ fact, side }: { fact: FactChange; side: 'before' | '
 }
 
 /** The broken addresses that came and went on an issue. Only a new one is red; one that went is no fix of the issue, so it is not green */
-export function Addresses({ change: { added, gone, unknown }, most = Infinity }: { change: AddressChange; most?: number }) {
+export function Addresses({ change: { added, gone, addedUnnamed = 0, goneUnnamed = 0, unknown }, most = Infinity }: { change: AddressChange; most?: number }) {
   const list = (label: string, urls: readonly string[], color: string) =>
     urls.length > 0 && (
       <li style={{ color }}>
@@ -46,14 +46,24 @@ export function Addresses({ change: { added, gone, unknown }, most = Infinity }:
         {urls.length > most && ` and ${count(urls.length - most)} more`}
       </li>
     );
-  if (added.length + gone.length === 0 && !unknown) return null;
+  const unnamed = (label: string, more: number, named: readonly string[], color: string) =>
+    more > 0 && (
+      <li style={{ color }}>
+        {label}: at least {count(more)}
+        {named.length > 0 && ' more'}, which ones is not stored
+      </li>
+    );
+  const some = added.length + gone.length + addedUnnamed + goneUnnamed > 0;
+  if (!some && !unknown) return null;
   return (
     <ul className="mt-0.5 space-y-0.5">
       {list('Broken now', added, 'var(--color-fail)')}
+      {unnamed('Broken now', addedUnnamed, added, 'var(--color-fail)')}
       {list('No longer', gone, 'var(--color-text-secondary)')}
+      {unnamed('No longer', goneUnnamed, gone, 'var(--color-text-secondary)')}
       {unknown && (
         <li className="text-[var(--color-text-muted)]">
-          Not known of {added.length + gone.length > 0 ? 'the others' : 'its addresses'} whether they are the same: {unknown}
+          Not known of {some ? 'the others' : 'its addresses'} whether they are the same: {unknown}
         </li>
       )}
     </ul>
@@ -72,10 +82,13 @@ export function pagePlace(page: PageComparison | PageChange): { text: string; br
   return null;
 }
 
-export function Section({ id, title, note, children }: { /** Where a jump on the page lands */ id?: string; title: ReactNode; note?: ReactNode; children: ReactNode }) {
+export function Section({ id, title, aside, note, plain = false, children }: { /** Where a jump on the page lands */ id?: string; title: ReactNode; /** Beside the title */ aside?: ReactNode; note?: ReactNode; /** Without a line over it */ plain?: boolean; children: ReactNode }) {
   return (
-    <section id={id} className="border-t border-[var(--color-border)] pt-6 mt-10">
-      <h2 className="text-xl leading-7 font-semibold tracking-[-0.01em]">{title}</h2>
+    <section id={id} className={plain ? 'mt-10 min-w-0' : 'border-t border-[var(--color-border)] pt-6 mt-10'}>
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <h2 className="text-xl leading-7 font-semibold tracking-[-0.01em]">{title}</h2>
+        {aside && <span className="text-sm text-[var(--color-text-secondary)]">{aside}</span>}
+      </div>
       {note && <p className="mt-1 text-[13px] text-[var(--color-text-secondary)] max-w-[80ch]">{note}</p>}
       <div className="mt-4">{children}</div>
     </section>

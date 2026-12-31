@@ -13,8 +13,11 @@ import { AuditWriter } from '../storage/audit-writer.js';
 import { findInterrupted, RunJournal } from '../storage/run-journal.js';
 import { tempDatabase } from '../storage/audits-db/test-fixtures.js';
 import { saveAuditToDatabase } from '../storage/save-audit.js';
+import { coverageLine } from '../reporters/coverage-line.js';
 import type { AssetInfo, UrlInfo } from '../types.js';
-import { answerOfAsset, answerOfInfo, checkFiles, OUT_OF_BUDGET } from './file-checks.js';
+import { answerOfBrowser, answerOfInfo, checkFiles } from './file-checks.js';
+import { OUT_OF_BUDGET } from './file-words.js';
+import { resourceRequests } from './resource-requests.js';
 import { formatOf } from './file-records.js';
 
 let server: http.Server;
@@ -53,9 +56,9 @@ afterEach(() => new Promise((done) => server.close(done)));
 const settings = { perHostDelayMs: 0, delayMs: 0, measureCwv: false, keepLinks: true } as const;
 async function crawl(options: AuditorOptions = {}) {
   const auditor = new Auditor({ ...settings, ...options });
-  await auditor.auditWithCrawl(`${base}/`, PAGES, 3);
+  const result = await auditor.auditWithCrawl(`${base}/`, PAGES, 3);
   const { files, pages } = auditor.getPageFiles()!;
-  return { pages, file: (path: string) => files.find(({ url }) => url === base + path) };
+  return { pages, result, coverage: result.coverage, file: (path: string) => files.find(({ url }) => url === base + path) };
 }
 const requests = (path: string) => asked.filter((one) => one.endsWith(` ${path}`));
 
@@ -80,11 +83,14 @@ describe('the scripts and stylesheets of a crawl', () => {
     expect((await crawl({ respectRobots: false })).file('/private/x.js')).toMatchObject({ check: 'ok', status: 200 });
   });
 
-  it('stop at the limits of the image checks, the files on most pages first', async () => {
-    const { file } = await crawl({ ruleOptions: { 'images-broken': { max_urls: 2 } } });
+  it('stop at the limits of the image checks, and the coverage says how many were left', async () => {
+    const { file, coverage, result } = await crawl({ ruleOptions: { 'images-broken': { max_per_page: 2 } } });
     expect([file('/site.css')!.check, file('/old.js')!.check]).toEqual(['ok', 'ok']);
     expect(file('/gone.js')).toMatchObject({ check: 'not-checked', reason: OUT_OF_BUDGET });
     expect(requests('/gone.js')).toEqual([]);
+    expect(coverage).toMatchObject({ filesNotAsked: 1 });
+    expect(coverageLine(result as never)).toContain('1 image, script or stylesheet not asked for');
+    expect((await crawl()).coverage!.filesNotAsked).toBeUndefined();
   });
 
   it('are listed but not asked for when no check reads the answers', async () => {
@@ -164,6 +170,7 @@ it('a crawl continued after it was cut short has the files of a crawl that never
 describe('what a browser loaded', () => {
   const asset = (more: Partial<AssetInfo>): AssetInfo => ({ url: 'https://shop.test/app.js', resourceType: 'script', statusCode: 200, headers: {}, redirectChain: [], redirectLoop: false, ...more });
   const script = { url: 'https://shop.test/app.js', kind: 'script' } as const;
+  const answerOf = (row: AssetInfo) => answerOfBrowser(script, resourceRequests([row])[0]!);
 
   it('is not asked for again', async () => {
     const service = { get: () => Promise.reject(new Error('asked')), getMany: () => Promise.reject(new Error('asked')) };
@@ -173,9 +180,9 @@ describe('what a browser loaded', () => {
   });
 
   it('is broken for a loop or a 404, and has no size it does not know', () => {
-    expect(answerOfAsset(script, asset({ statusCode: 302, redirectLoop: true }))).toMatchObject({ check: 'broken', reason: 'redirects in a loop' });
-    expect(answerOfAsset(script, asset({ statusCode: 404, decodedBytes: 90 }))).toMatchObject({ check: 'broken', status: 404, bytes: null, transferBytes: null });
-    expect(answerOfAsset(script, asset({ headers: { 'content-encoding': 'br', 'content-length': '700' } }))).toMatchObject({ bytes: null, transferBytes: 700 });
+    expect(answerOf(asset({ statusCode: 302, redirectLoop: true }))).toMatchObject({ check: 'broken', reason: 'redirects in a loop' });
+    expect(answerOf(asset({ statusCode: 404, decodedBytes: 90 }))).toMatchObject({ check: 'broken', status: 404, bytes: null, transferBytes: null });
+    expect(answerOf(asset({ headers: { 'content-encoding': 'br', 'content-length': '700' } }))).toMatchObject({ bytes: null, transferBytes: 700 });
   });
 });
 

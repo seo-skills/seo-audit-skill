@@ -342,14 +342,15 @@ seomator report 2026-09-02-a1b2c3 --format json --all-findings  # Every finding 
 ### `seomator compare [domain]`
 
 What changed between two audits of a site: the latest and the last one of the same
-kind before it (a crawl for a crawl, one page for one page), or any two you name.
+kind before it (a crawl for a crawl, one page for one page), or any two you name. An
+earlier crawl that read less than half as many pages is passed over, and named.
 Requires at least two stored audits of the same domain.
 
 ```bash
 seomator audit https://example.com           # run before the deploy
 seomator audit https://example.com           # run after
 
-seomator compare example.com                 # diff the two most recent runs
+seomator compare example.com                 # the latest audit and the last like it
 seomator compare example.com --trend         # score history; marks each scoring model change
 seomator compare example.com --trend --issues   # on how many pages each issue was, audit by audit
 seomator compare example.com --trend --rule core-title-present   # one issue's history
@@ -487,9 +488,10 @@ seomator pages example.com --filter "schema_types~Product" --columns url,schema_
 ```
 
 An `error` is a name schema.org does not have or a field Google requires. A
-`warning` can be read, though not as it is meant to be. A `note` is no mistake
+`warning` can be read, though not as it is meant to be, or is a gap in an item
+where Google does not say whether it reads a result. A `note` is no mistake
 and is in no count: a term schema.org has replaced, a result Google no longer
-shows, or a gap in an item where Google does not say it reads a result.
+shows, or a value without a type.
 Without stored HTML the command says so and exits 2.
 
 ### `seomator links [target]`
@@ -609,14 +611,15 @@ seomator files example.com --file https://example.com/app.js   # every page that
 seomator files example.com --format csv -o files.csv    # a row per file
 ```
 
-A file is `ok`, `broken`, `unverified` (a refusal or no answer in time) or
-`not-checked`, with the reason. `--check redirect` lists those whose address
+A file is `ok`, `broken`, `unverified` (asked, and refused or not answered) or
+`not-checked` (never asked), with the reason. `--check redirect` lists those whose address
 redirects, whatever the end of it answers. `--scope`, `--status`, `--bytes`,
 `--pages`, `--host`, `--file-format` and `--search` narrow the list too.
 
 The size is the file's own, after decompression; the one the server sends is
-beside it in CSV and JSON. A size that is not known is `–`, never 0. An audit
-without `--cwv` has the files its HTML names; one with it also has those that
+beside it in CSV and JSON. A size that is not known is `–`, never 0, and `at
+least 10 MB` is a file too large to read to its end. An audit without `--cwv`
+has the files its HTML names, `srcset`, posters and `<noscript>` included; one with it also has those that
 scripts and styles ask for, such as background images. An audit stored by an
 older version has no list and says so.
 

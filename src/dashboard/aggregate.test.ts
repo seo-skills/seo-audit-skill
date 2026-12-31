@@ -53,7 +53,7 @@ const META: AuditMetaDto = {
   engineVersion: '3.4.0',
   crawl: true,
   change: null,
-  scoringModelChanged: null,
+  scoringModelChanged: null, coverageDiffers: null,
   totalRules: 0,
   run: null,
 };

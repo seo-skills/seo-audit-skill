@@ -1,7 +1,7 @@
 /** Addresses of an audit's other views: its report, one of its issues, a comparison, overview, links, files, issues by folder, issue history, duplicate groups */
 
 import type { DuplicateKind, FileQuery } from '../../electron/shared/ipc-types.js';
-import type { ReportSectionId } from '../../src/storage/audits-db/site-reports-model.js';
+import type { OverviewPart } from './site-reports.js';
 
 const address = (auditId: string, view: string, params: Record<string, string | undefined>): string => {
   const search = new URLSearchParams();
@@ -18,8 +18,8 @@ export const issueHref = (auditId: string, ruleId: string): string => `/audits/$
 /** An audit and the one before it of its kind, or the one named */
 export const compareHref = (auditId: string, against?: string): string => `/compare/${auditId}${against ? `/${against}` : ''}`;
 
-/** The crawl in numbers, at a section; `against` is an audit to compare with, or `none` */
-export const overviewHref = (auditId: string, { section, against }: { section?: ReportSectionId; against?: string } = {}): string => address(auditId, 'overview', { section, against });
+/** The crawl in numbers, at a section, or at a glance without one; `against` is an audit to compare with, or `none` */
+export const overviewHref = (auditId: string, { section, against }: { section?: OverviewPart; against?: string } = {}): string => address(auditId, 'overview', { section: section === 'glance' ? undefined : section, against });
 
 /** What a list of the audit's links can be opened with; `list` is one of `LINK_LISTS` */
 export type LinksAddress = Partial<Record<'list' | 'scope' | 'check' | 'type' | 'rel' | 'placement' | 'status' | 'search' | 'target' | 'anchor' | 'withoutAnchor' | 'self' | 'repeated' | 'sort', string>>;

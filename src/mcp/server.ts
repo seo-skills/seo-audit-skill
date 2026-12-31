@@ -46,7 +46,9 @@ import { compareStored } from '../dashboard/comparison.js';
 import { getPageSchema } from '../dashboard/page-schema.js';
 import { issueRows } from '../structured-data/model.js';
 import { getAuditDetail, listAudits } from '../dashboard/queries.js';
-import { storedComparison } from './stored-comparison.js';
+import { sourceOf } from './audit-standing.js';
+import { cursorOffset, withinList } from './offsets.js';
+import { RULE_LISTS, storedComparison } from './stored-comparison.js';
 import { storedFindings } from './stored-findings.js';
 import { CHANGE_KINDS, ISSUE_CHANGES } from '../storage/audits-db/crawl-diff-model.js';
 import { listAllLinks, listAuditLinks, listBrokenLinks } from '../dashboard/links.js';
@@ -56,6 +58,7 @@ import { REPORT_SECTIONS, type ReportSectionId } from '../storage/audits-db/site
 import { getRuleHistory, listAuditFolders, listDuplicateGroups } from '../dashboard/site-views.js';
 import { listAuditFiles } from '../dashboard/files.js';
 import { FILE_CHECKS, FILE_KINDS, FILE_SCOPES, type FileQuery } from '../storage/audits-db/files-model.js';
+import { previousOfAnyKind } from '../storage/audits-db/audit-kinds.js';
 import { PageQueryError } from '../storage/audits-db/page-explorer-model.js';
 import { proxyFor, proxyLabel, proxySettings } from '../net/proxy.js';
 import { allowHostKey, hostPortKey, policyForTarget, resolvesPublic, runWithNetPolicy } from '../net/policy.js';
@@ -236,6 +239,7 @@ function summarize(outcome: RunOutcome) {
           outOfScope: result.coverage.outOfScope,
           outOfScopeHosts: result.coverage.outOfScopeHosts ?? result.coverage.outOfScope.length,
         }),
+        ...(result.coverage.filesNotAsked && { filesNotAsked: result.coverage.filesNotAsked }),
         ...(result.coverage.sitemapEligible && {
           sitemapEligible: result.coverage.sitemapEligible,
           sitemapChecked: result.coverage.sitemapChecked ?? 0,
@@ -686,7 +690,8 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     'get_audit',
     {
       title: 'Read a stored audit',
-      description: 'A stored audit as the LLM report: scores, caps and ranked findings. ' + UNTRUSTED,
+      description:
+        'A stored audit as the LLM report: scores, caps, what to fix first by score points, and ranked findings. A second text, JSON, says which audit it is: id, date, version, how much of the site it read, and the tools that read the rest. ' + UNTRUSTED,
       inputSchema: input({
         id: z.string().describe('Audit id from audit_url, audit_status or list_audits'),
         maxFindings: z.number().int().min(1).max(500).optional().describe('Most findings to include (default 50)'),
@@ -698,7 +703,12 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         if (!detail) {
           return failure({ code: 'audit-not-found', message: `No stored audit with id ${id}.`, hint: 'Call list_audits for the ids.' });
         }
-        return { content: [{ type: 'text', text: renderLlmReport(detail.result, 'lines', maxFindings ?? 50) }] };
+        return {
+          content: [
+            { type: 'text', text: renderLlmReport(detail.result, 'lines', maxFindings ?? 50) },
+            { type: 'text', text: JSON.stringify({ source: sourceOf(detail) }) },
+          ],
+        };
       })
   );
 
@@ -712,6 +722,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         'With url: everything stored for that page; page-not-found when the audit does not have it. ' +
         'not-measured is not a pass, and alsoOnSomePages names rules with pages of a status their finding does not show. fix says how to repair it; detailsCut names what details leaves out. ' +
         'advisory: true marks a finding that is reported but not counted in the score. ' +
+        'points: what the score gains when the rule passes on every page; null when it was not measured. sort "points" answers what to fix first. ' +
         UNTRUSTED,
       inputSchema: input({
         id: z.string(),
@@ -719,18 +730,19 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         url: z.string().optional().describe('The findings of this page; with ruleId, their details in full'),
         status: z.enum(['fail', 'warn', 'not-measured']).optional(),
         limit: z.number().int().min(1).max(200).optional().describe('Default 50'),
-        cursor: z.string().optional(),
+        cursor: z.string().optional().describe('From the previous answer; pass the same sort and filters with it'),
+        sort: z.enum(['points']).optional().describe('Most score points first, the order of the dashboard. Default: failures, then warnings, by priority'),
         pageLimit: z.number().int().min(1).max(200).optional().describe('With ruleId: list its pages, at most this many (default 50)'),
         pageOffset: z.number().int().min(0).optional().describe('With ruleId: skip this many of its pages; nextPageOffset has the next'),
       }),
     },
-    async ({ id, ruleId, url, status, limit, cursor, pageLimit, pageOffset }) =>
+    async ({ id, ruleId, url, status, limit, cursor, sort, pageLimit, pageOffset }) =>
       guarded(() => {
         const detail = getAuditDetail(getAuditsDatabase(), id);
         if (!detail) {
           return failure({ code: 'audit-not-found', message: `No stored audit with id ${id}.`, hint: 'Call list_audits for the ids.' });
         }
-        const answer = storedFindings(getAuditsDatabase(), detail, { ruleId, url, status, limit, cursor, pageLimit, pageOffset });
+        const answer = storedFindings(getAuditsDatabase(), detail, { ruleId, url, status, limit, cursor, sort, pageLimit, pageOffset });
         // Without indentation: fifty findings with their details are to fit an agent's limit for one answer
         if (answer) return { content: [{ type: 'text', text: JSON.stringify({ ...answer, note: UNTRUSTED }) }] };
         const unfinished = detail.audit.status === 'completed' ? '' : ` It is ${detail.audit.status}, and has only the pages it got to.`;
@@ -786,7 +798,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         if (list === undefined && url === undefined && (direction ?? rel ?? type ?? placement ?? viaRedirects)) {
           return failure({ code: 'usage', message: 'direction, rel, type, placement and viaRedirects are for the links of one page.', hint: 'Pass url with them, or list for the whole audit.' });
         }
-        const offset = cursor ? Number.parseInt(cursor, 10) || 0 : 0;
+        const offset = cursorOffset(cursor);
         const query = { ...defined(filters), limit: limit ?? 50, offset };
         const links =
           list !== undefined
@@ -799,6 +811,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
             ? failure({ code: 'page-not-found', message: `Audit ${id} neither requested ${url} nor found a link to it.` })
             : failure({ code: 'audit-not-found', message: `No stored audit with id ${id}.`, hint: 'Call list_audits for the ids.' });
         }
+        withinList('cursor', offset, links.total);
         const next = offset + links.rows.length < links.total ? String(offset + links.rows.length) : null;
         return ok({ ...links, truncated: next !== null, ...(next !== null && { cursor: next }), note: UNTRUSTED });
       })
@@ -810,13 +823,13 @@ export function createMcpServer(options: McpServerOptions): McpServer {
       title: 'Compare two stored audits',
       description:
         'What changed between two stored audits (a is the newer one): scores, rules, and page by page. ' +
-        'rules lists only rules whose worst status changed; changes.issues has every rule whose pages changed, so 113 pages down to 27 is there: before, after, and resolved, the only number that is a fix. ' +
+        'rules lists only rules whose worst status changed, the first of each kind: rulesTotal has how many, and ruleList with ruleOffset the rest; changes.issues has every rule whose pages changed, so 113 pages down to 27 is there: before, after, and resolved, the only number that is a fix. changes.addressesUnknown names rules whose broken addresses could not be compared: that is not "the same". ' +
         'pages lists the changed pages, a slice at a time: pass cursor for the next. ruleId, issue and changed narrow it; url gives every difference of one page. ' +
         'Read comparable and notices first: they say when a difference is not the site\'s, and betterPair names two audits that compare better. ' +
         UNTRUSTED,
       inputSchema: input({
         a: z.string(),
-        b: z.string().optional().describe('Left out: the last completed audit before a of the same kind, a crawl for a crawl and one page for one page'),
+        b: z.string().optional().describe('Left out: the last completed audit before a of the same kind (a crawl for a crawl, one page for one page) that did not read far less of the site; notices name those passed over'),
         url: z.string().optional().describe('Everything that differs on this page'),
         ruleId: z.string().optional().describe('Only this rule, and the pages that have its issue in either audit'),
         issue: z.enum(ISSUE_CHANGES.map(({ change }) => change)).optional().describe('With ruleId: only pages where its issue went this way'),
@@ -825,6 +838,9 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         cursor: z.string().optional().describe('From pages.cursor: the next pages, without the rest of the comparison'),
         issueLimit: z.number().int().min(1).max(200).optional().describe('Most rules in changes.issues (default 40)'),
         issueOffset: z.number().int().min(0).optional().describe('Skip this many rules; changes.nextIssueOffset has the next'),
+        ruleList: z.enum(RULE_LISTS).optional().describe('Only this list of rules, a slice at a time, without the rest of the comparison'),
+        ruleLimit: z.number().int().min(1).max(200).optional().describe('With ruleList: most rules (default 40)'),
+        ruleOffset: z.number().int().min(0).optional().describe('With ruleList: skip this many; nextRuleOffset has the next'),
       }),
     },
     async ({ a, b, ...query }) =>
@@ -841,8 +857,10 @@ export function createMcpServer(options: McpServerOptions): McpServer {
                 hint: 'Give the full URL as crawled. Without url, pages lists the pages that changed.',
               });
         }
-        return b === undefined && db.getAudit(a)
-          ? failure({ code: 'nothing-to-compare', message: `Nothing to compare yet: no completed audit of the same kind came before ${a}.`, hint: 'Name another one as b; list_audits has the ids.' })
+        const asked = b === undefined ? db.getAudit(a) : null;
+        const other = asked && previousOfAnyKind(db.getDb(), asked.id);
+        return asked
+          ? failure({ code: 'nothing-to-compare', message: `Nothing to compare yet: no completed audit of the same kind came before ${a}.`, hint: other === null ? 'Audit the site again the same way.' : `compare_audits with a ${a} and b ${db.getAuditById(other)!.auditId} compares it with the last audit of another kind; list_audits has the others.` })
           : failure({ code: 'audit-not-found', message: b === undefined ? `No stored audit with id ${a}.` : `Could not compare ${a} with ${b}: one of them is not stored.` });
       })
   );
@@ -866,7 +884,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     {
       title: 'Issues by folder of a stored audit',
       description:
-        'Where the issues of an audit are: per host and URL folder, the pages, the pages with fails and warnings, and the checks on the most pages. Pass ruleId or category to see where one check fails, folder to open one. ' +
+        'Where the issues of an audit are: per host and URL folder, the pages, the pages with fails and warnings, and the checks on the most pages. scoredFails and scoredWarnings count for the score, advisoryFails and advisoryWarnings do not; fails and warnings are both together. Pass ruleId or category to see where one check fails, folder to open one. ' +
         UNTRUSTED,
       inputSchema: input({
         id: z.string(),
@@ -920,23 +938,27 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     {
       title: 'Images, scripts and stylesheets of a stored audit',
       description:
-        'The files the pages use, each once, with its status, size in bytes and the pages that use it. cells counts all of them by kind, check and scope. bytes is the size after decompression, transferBytes what the server sends; null means not known, never 0. stored false means the audit has no file list. ' +
+        'The files the pages use, each once, with its status, size in bytes and the pages that use it. cells counts all of them by kind, check and scope. bytes is the size after decompression, transferBytes what the server sends; null means not known, never 0; bytesAtLeast true means the file is larger than bytes. unverified files were asked for and gave no usable answer, not-checked ones were never asked; reason says why, pastLimit counts those past the limits. source is where the page names it. stored false means the audit has no file list. ' +
         UNTRUSTED,
       inputSchema: input({
         id: z.string(),
         kind: z.enum(FILE_KINDS).optional(),
-        check: z.enum(FILE_CHECKS).optional().describe('redirect: the address used redirects; unverified: no clear answer'),
+        check: z.enum(FILE_CHECKS).optional().describe('redirect: the address used redirects; unverified: asked, no usable answer; not-checked: never asked'),
         scope: z.enum(FILE_SCOPES).optional().describe('own: on the audited site or a subdomain of it'),
         search: z.string().optional().describe('Text in the URL'),
         file: z.string().optional().describe('One file by its URL, to read all the pages that use it'),
         status: z.string().optional().describe('404 or 4xx; none for no answer'),
-        bytes: z.string().optional().describe('Size range in bytes, e.g. 102400-'),
+        format: z.string().optional().describe('jpeg, js, css, …; none when not known'),
+        host: z.string().optional().describe('Host with its port'),
+        bytes: z.string().optional().describe('Size range in bytes, e.g. 102400-; none when not known'),
+        pages: z.string().optional().describe('Range of pages that use it, e.g. 1-1 or 101-'),
         sort: z.enum(['-pages', 'pages', '-bytes', 'bytes', '-status', 'status', 'url', '-url']).optional().describe('Default -pages'),
         limit: z.number().int().min(1).max(200).optional().describe('Most files (default 50)'),
         offset: z.number().int().min(0).optional(),
         uses: z.number().int().min(0).max(200).optional().describe('Most pages per file (default 3, 50 with file)'),
         usesOffset: z.number().int().min(0).optional(),
-      }),
+        // A filter it does not know would answer with every file, as if it had been applied
+      }).strict(),
     },
     async ({ id, limit, offset, uses, usesOffset, ...filters }) =>
       readStored(id, () =>

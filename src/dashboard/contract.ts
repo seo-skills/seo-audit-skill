@@ -63,6 +63,8 @@ export interface AuditSummaryDto {
   change: number | null;
   /** True when `change` crosses a change of scoring model, so it is not the site's alone; null with no `change` */
   scoringModelChanged: boolean | null;
+  /** True when one of the two crawls behind `change` read far less of the site than the other, so it is not the site's alone; null with no `change` */
+  coverageDiffers: boolean | null;
 }
 
 /** Everything about the stored audit row itself, without its results */
@@ -82,6 +84,8 @@ export interface ScoreTrendPointDto {
   scoringVersion: number | null;
   /** How many pages the score is of: one page and a crawl are not one trend */
   pagesAudited?: number;
+  /** Of a crawl, and not of an audit of one page */
+  crawl?: boolean;
 }
 
 /** Display metadata for a rule, resolved from the registry at read time */
@@ -172,11 +176,11 @@ export interface DomainSummary {
 
 /** Something to know before believing a difference between two audits */
 export interface ComparisonNotice {
-  code: 'same-audit' | 'different-site' | 'different-kind' | 'different-pages' | 'different-coverage' | 'partial' | 'reversed' | 'page-limit' | 'not-all-fetched' | 'no-page-data';
+  code: 'same-audit' | 'different-site' | 'different-kind' | 'other-address' | 'different-pages' | 'different-coverage' | 'passed-over' | 'partial' | 'reversed' | 'page-limit' | 'not-all-fetched' | 'no-page-data';
   /** The two are then not like-for-like, whatever their settings */
   material: boolean;
   message: string;
-  /** Two audits of the site that do compare, when these two do not and it has such a pair */
+  /** The newer of the two with an earlier audit that it does compare with, when these two do not and there is one */
   instead?: { previous: string; current: string; command: string };
 }
 
@@ -225,7 +229,7 @@ export function scoreOf(audit: { overallScore: number; pagesAudited: number }): 
 }
 
 /** Serialize a storage summary for transport */
-export function toAuditSummaryDto(summary: AuditSummary, standing: Pick<AuditSummaryDto, 'crawl' | 'change' | 'scoringModelChanged'>): AuditSummaryDto {
+export function toAuditSummaryDto(summary: AuditSummary, standing: Pick<AuditSummaryDto, 'crawl' | 'change' | 'scoringModelChanged' | 'coverageDiffers'>): AuditSummaryDto {
   return {
     id: summary.id,
     auditId: summary.auditId,
@@ -245,5 +249,6 @@ export function toAuditSummaryDto(summary: AuditSummary, standing: Pick<AuditSum
     crawl: standing.crawl,
     change: standing.change,
     scoringModelChanged: standing.scoringModelChanged,
+    coverageDiffers: standing.coverageDiffers,
   };
 }

@@ -1,6 +1,7 @@
 /**
  * The site-wide link graph of the pages a crawl returned.
  */
+import { stripUserinfo } from './url-filter.js';
 import { onlyRedirects } from '../pages/redirect-pages.js';
 import { withUpperCaseEscapes } from '../rules/url-text.js';
 import type { AuditContext, UrlObservation, DiscoverySource, SitePageInfo, SiteContext, InboundEdge } from '../types.js';
@@ -79,7 +80,8 @@ export function buildSiteGraph(crawl: CrawledSite): SiteContext {
     // Recorded for every result, including failed fetches (statusCode 0):
     // sitemap cross-reference rules need to see those too. Cheap primitives
     // only — no HTML is retained.
-    pages.set(from, crawl.infoOf(page));
+    const info = crawl.infoOf(page);
+    pages.set(from, page.url === from ? info : { ...info, address: stripUserinfo(page.url) });
 
     // A page that redirected off the host is not the site's, and a file is none: no page, no links
     if (page.error || page.offHost || page.notHtml) continue;

@@ -16,6 +16,7 @@ import { createHtmlRoutes } from '../src/dashboard/html-api.js';
 import { createLinkRoutes } from '../src/dashboard/links-api.js';
 import { createPageRoutes } from '../src/dashboard/pages-api.js';
 import { createServer, type Route } from '../src/dashboard/server.js';
+import { createSiteReportRoutes } from '../src/dashboard/site-reports-api.js';
 import { createSiteViewRoutes } from '../src/dashboard/site-views-api.js';
 import type { AuditsDatabase } from '../src/storage/audits-db/index.js';
 import { App } from './App.js';
@@ -37,7 +38,7 @@ export function useApp(database: () => AuditsDatabase, projectSettings: ApiDepen
     const db = database;
     routes.push(
       ...createReadRoutes({ db, capabilities: {} as never, startedAt: 0, invocation: 'npx', projectSettings, routes: () => routes }),
-      ...createHtmlRoutes({ db }), ...createPageRoutes({ db }), ...createLinkRoutes({ db }), ...createSiteViewRoutes({ db })
+      ...createHtmlRoutes({ db }), ...createPageRoutes({ db }), ...createLinkRoutes({ db }), ...createSiteViewRoutes({ db }), ...createSiteReportRoutes({ db })
     );
     ({ server } = createServer({ routes, token: 'token' }));
     await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
@@ -109,9 +110,9 @@ export function close(): void {
 }
 
 /** Opens the app anew at an address, as a reload does */
-export async function open(address: string): Promise<void> {
+export async function open(address: string, /** What the screen before hands over */ state?: unknown): Promise<void> {
   close();
-  window.history.pushState(null, '', address);
+  window.history.pushState(state === undefined ? null : { usr: state }, '', address);
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
   await act(async () => root!.render(createElement(App)));

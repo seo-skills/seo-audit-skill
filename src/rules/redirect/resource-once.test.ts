@@ -51,6 +51,10 @@ describe('redirect-resource-once', () => {
     ['a count that is not known', `${SITE}/a.js`, `${SITE}/b.js`, { redirects: null }],
     ['the newest version on a package CDN', 'https://cdn.shop.test/lib@latest/x.js', 'https://cdn.shop.test/lib@4.2.1/x.js', {}],
     ['an unversioned name for the newest version', 'https://cdn.shop.test/lib/x.js', 'https://cdn.shop.test/lib@4.2.1/x.js', {}],
+    ['a target named after its content', `${SITE}/widget.js`, `${SITE}/widget.0f3a9c1d.js`, {}],
+    ['a hash of a newer build tool', `${SITE}/app.css`, `${SITE}/assets/index-BkQ3x9zA.css`, {}],
+    ['a picture a build has hashed', `${SITE}/logo.png`, `${SITE}/logo.0f3a9c1d.png`, {}],
+    ['part of a version, for the whole of it', 'https://cdn.shop.test/lib@3.1/x.js', 'https://cdn.shop.test/lib@3.1.9/x.js', {}],
     ['a signed target', 'https://cdn.shop.test/a.png', 'https://files.shop.test/a.png?X-Amz-Signature=abc', {}],
     ['a web page in place of the image', 'https://blog.shop.test/a.png', 'https://shop.test/blog', { contentType: 'text/html; charset=utf-8' }],
     ['a target that is no file, when its type is not known', 'https://i.shop.test/abc.png', 'https://shop.test/abc', {}],
@@ -60,6 +64,17 @@ describe('redirect-resource-once', () => {
     ['a file that does not load', `${SITE}/a.js`, `${SITE}/b.js`, { check: 'broken', status: 404 }],
   ] as Array<[string, string, string, Partial<FileAnswer>]>)('leaves out %s', async (_, url, to, more) => {
     expect((await run(page([answer(url, to, more), answer(`${SITE}/fine.js`, null)]))).status).toBe('pass');
+  });
+
+  it.each([
+    ['a hashed file that moved, hash and all', `${SITE}/app.0f3a9c1d.js`, 'https://cdn.shop.test/app.0f3a9c1d.js'],
+    ['a date in the name', `${SITE}/menu.js`, `${SITE}/menu-20230915.js`],
+    ['a word that could be hex', `${SITE}/menu.js`, `${SITE}/js/feedface.js`],
+    ['a picture of a size', `${SITE}/a.png`, `${SITE}/a-1024x683.png`],
+    ['an upload that has a hash for a name', `${SITE}/team.png`, 'https://media.shop.test/0f3a9c1d2b4e.png'],
+    ['a version of its own', 'https://cdn.shop.test/lib-3.1.9.js', 'https://media.shop.test/lib-3.1.9.js'],
+  ])('still names %s', async (_, url, to) => {
+    expect((await one(url, to)).status).toBe('warn');
   });
 
   it('leaves a longer chain to redirect-resource-chain, whichever of the two saw it', async () => {

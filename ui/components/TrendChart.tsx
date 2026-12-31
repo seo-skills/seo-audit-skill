@@ -97,7 +97,7 @@ export function TrendChart({ points: all, height = 180 }: TrendChartProps) {
   const [low, high] = scoreScale(points.map(({ score }) => score));
   const y = (score: number) => PADDING.top + ((high - score) / (high - low)) * plotHeight;
 
-  const single = (point: ScoreTrendPointDto) => (point.pagesAudited ?? 2) <= 1;
+  const single = (point: ScoreTrendPointDto) => !(point.crawl ?? (point.pagesAudited ?? 2) > 1);
   const mixed = points.some(single) && !points.every(single);
 
   const bottom = PADDING.top + plotHeight;

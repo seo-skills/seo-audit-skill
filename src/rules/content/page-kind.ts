@@ -1,5 +1,6 @@
 import type { CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
+import { registrableDomain } from '../../crawler/scope.js';
 import { oncePerDocument } from '../../pages/page-document.js';
 import { extractJsonLdScripts } from '../schema/utils.js';
 import { inMainContent, isLinkIndex, linkShare } from './utils/text-extractor.js';
@@ -216,11 +217,14 @@ export function isArticlePage($: CheerioAPI, url: string): boolean {
   return isEntryOfSection(url) && !isListInSection($, url);
 }
 
+/** Folders that hold a site's posts */
+const POSTS = /^(?:blog|news|articles|posts)$/i;
+
 /** Whether an address is one under `/blog/` or `/news/` that names no list. `/docs/contribute/blog/` documents a blog */
 function isEntryOfSection(url: string): boolean {
   try {
     const segments = segmentsOf(url);
-    const section = segments.findIndex((segment) => /^(?:blog|news|articles|posts)$/i.test(segment));
+    const section = segments.findIndex((segment) => POSTS.test(segment));
     if (section === -1 || segments.slice(0, section).some((segment) => DOCUMENTATION.test(segment))) return false;
     const rest = segments.slice(section + 1);
     return rest.length > 0 && !LISTING_IN_SECTION.test(rest[0]) && !rest.some((segment) => LISTING_SEGMENT.test(segment));
@@ -369,6 +373,28 @@ function proseBeside($: CheerioAPI, cards: ReadonlySet<Element>): number {
 
 /** Sections that explain a product to those who use it: nobody asks who wrote them */
 const HELP_SECTION = /^(?:help|support|help-?cent(?:er|re)|knowledge-?base|yardim|destek|hilfe|ayuda|aide)$/i;
+
+/** A section of news in the languages {@link HELP_SECTION} knows. Only for telling a post from a help page: `POSTS` also says what an article is */
+const NEWS_SECTION = /^(?:haber|haberler|duyurular|aktuelles|nachrichten|noticias|actualit[eé]s)$/i;
+
+/**
+ * Whether an address is one of a help center: `support.example.com/x`,
+ * `/help/articles/x`. The last part names the page itself: `/help` may be anything.
+ * A post is none, in a blog's folder on support or in the news of a help center.
+ */
+export function isHelpUrl(url: string): boolean {
+  try {
+    const { hostname } = new URL(url);
+    const onHelpHost = registrableDomain(hostname) !== hostname && HELP_SECTION.test(hostname.split('.')[0]);
+    const folders = segmentsOf(url).slice(0, -1);
+    const help = onHelpHost ? -1 : folders.findIndex((folder) => HELP_SECTION.test(folder));
+    if (!onHelpHost && help === -1) return false;
+    // The articles of a help center are what it is made of
+    return !folders.some((folder, i) => (POSTS.test(folder) || NEWS_SECTION.test(folder)) && !(i > help && /^articles$/i.test(folder)));
+  } catch {
+    return false;
+  }
+}
 
 /** Sections that hold articles beside courses, tools and downloads */
 const GUIDE_SECTION = /^(?:guides?|learn|resources|insights)$/i;

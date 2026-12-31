@@ -3,6 +3,7 @@
  * The tables are described in `file-store.ts`.
  */
 import type Database from 'better-sqlite3';
+import { OUT_OF_BUDGET } from '../../site/file-words.js';
 import type { FilesState } from './file-store.js';
 import { extend, foldText } from './page-explorer.js';
 import { statusRange } from './links-model.js';
@@ -16,12 +17,17 @@ export const getFilesState = (db: Database.Database, auditId: number): FilesStat
 export const filesLeftOut = (db: Database.Database, auditId: number): number =>
   (db.prepare('SELECT files_left_out FROM audits WHERE id = ?').pluck().get(auditId) as number | null | undefined) ?? 0;
 
+/** Files the limits of the checks left out: found, and never asked for */
+export const filesPastLimit = (db: Database.Database, auditId: number): number =>
+  db.prepare("SELECT COUNT(*) FROM audit_files WHERE audit_id = ? AND verdict = 'not-checked' AND reason = ?").pluck().get(auditId, OUT_OF_BUDGET) as number;
+
 /** Whether a browser loaded any of the audit's pages: only then are files that scripts and styles ask for among them */
 export const wasRendered = (db: Database.Database, auditId: number): boolean =>
   db.prepare("SELECT 1 FROM audit_pages WHERE audit_id = ? AND render_state = 'done' LIMIT 1").get(auditId) !== undefined;
 
 const VERDICT = "COALESCE(f.verdict, 'not-checked')";
-const REDIRECTED = 'f.redirects_to IS NOT NULL';
+/** One in a loop, or cut off on the way, redirects as well: where it ends is not known */
+const REDIRECTED = '(f.redirects_to IS NOT NULL OR f.redirect_status IS NOT NULL)';
 const FILE_PAGES = '(SELECT COUNT(*) FROM audit_file_uses u WHERE u.file_id = f.id)';
 
 /** The filters as conditions on `audit_files f`, their values put in `params` */
@@ -79,12 +85,12 @@ export function readFiles(db: Database.Database, auditId: number, query: FileQue
   const key = { pages: 'pages', bytes: 'f.bytes', status: 'f.status', url: 'f.url COLLATE NOCASE' }[sort.replace('-', '') as 'pages'];
   const found = db
     .prepare(
-      `SELECT f.id, f.url, f.kind, f.format, f.own, ${VERDICT} AS "check", f.status, f.bytes, f.transfer_bytes AS transferBytes,
+      `SELECT f.id, f.url, f.kind, f.source, f.format, f.own, ${VERDICT} AS "check", f.status, f.bytes, f.bytes_at_least AS atLeast, f.transfer_bytes AS transferBytes,
          f.redirects_to AS redirectsTo, f.redirects, f.redirect_status AS redirectStatus, f.reason, ${FILE_PAGES} AS pages
        FROM audit_files f WHERE ${where}
        ORDER BY ${key} IS NULL, ${key} ${sort.startsWith('-') ? 'DESC' : 'ASC'}, f.url LIMIT @limit OFFSET @offset`
     )
-    .all({ ...params, limit: query.limit ?? 100, offset: query.offset ?? 0 }) as Array<Omit<FileRow, 'own' | 'usedOn'> & { id: number; own: number }>;
+    .all({ ...params, limit: query.limit ?? 100, offset: query.offset ?? 0 }) as Array<Omit<FileRow, 'own' | 'usedOn' | 'bytesAtLeast'> & { id: number; own: number; atLeast: number | null }>;
   const uses = db.prepare(`
     SELECT p.url, p.status_code AS status FROM audit_file_uses u CROSS JOIN audit_pages p ON p.id = u.page_id
     WHERE u.file_id = ? ORDER BY u.page_id LIMIT ? OFFSET ?
@@ -92,6 +98,6 @@ export function readFiles(db: Database.Database, auditId: number, query: FileQue
   const { uses: perFile = 10, usesOffset = 0 } = query;
   return {
     total,
-    rows: found.map(({ id, ...row }) => ({ ...row, own: row.own === 1, usedOn: perFile === 0 ? [] : (uses.all(id, perFile, usesOffset) as FileRow['usedOn']) })),
+    rows: found.map(({ id, atLeast, ...row }) => ({ ...row, bytesAtLeast: atLeast === 1, own: row.own === 1, usedOn: perFile === 0 ? [] : (uses.all(id, perFile, usesOffset) as FileRow['usedOn']) })),
   };
 }

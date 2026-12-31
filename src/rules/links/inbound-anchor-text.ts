@@ -1,5 +1,5 @@
 import { landingKey } from '../../site/redirect-aliases.js';
-import { canonicalElsewhere, crawlOf, noPageHere } from '../../site/groups.js';
+import { addressOf, canonicalElsewhere, crawlOf, noPageHere } from '../../site/groups.js';
 import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { asFarAsRead } from './partial-crawl.js';
@@ -80,7 +80,7 @@ function othersWith(site: SiteContext, from: string, anchor: string, own: string
     if (site.inboundEdgesByUrl?.get(url)?.some((edge) => edge.from === from && anchorKey(from, edge.anchor) === key)) others.add(page);
     if (others.size === MAX_OTHERS) break;
   }
-  return [...others];
+  return [...others].map((other) => addressOf(site, other));
 }
 
 export const inboundAnchorTextRule = defineRule({
@@ -127,7 +127,7 @@ export const inboundAnchorTextRule = defineRule({
       genericAnchorCount: generic.length,
       ...(shared.length > 0 && { sharedAnchorCount: shared.length }),
       genericAnchors: generic.slice(0, 5).map((edge) => ({
-        from: edge.from,
+        from: addressOf(context.site!, edge.from),
         anchor: edge.anchor,
         ...(isShared(edge) && { alsoLeadsTo: othersWith(context.site!, edge.from, edge.anchor, own), otherPages: pagesWith(edge) - 1 }),
       })),
@@ -149,7 +149,7 @@ export const inboundAnchorTextRule = defineRule({
         `${every(followed.length, 'followed inbound internal link')} ${agree(followed.length, 'uses', 'use')} ${
           shared.length === 0
             ? 'generic anchor text'
-            : `${shared.length === generic.length ? 'a text' : 'generic anchor text, or one'} that also leads to other pages: "${shared[0].anchor.trim()}" leads to ${pagesWith(shared[0]) - 1} others from ${shared[0].from}`
+            : `${shared.length === generic.length ? 'a text' : 'generic anchor text, or one'} that also leads to other pages: "${shared[0].anchor.trim()}" leads to ${pagesWith(shared[0]) - 1} others from ${addressOf(context.site!, shared[0].from)}`
         }`,
         {
           ...details,

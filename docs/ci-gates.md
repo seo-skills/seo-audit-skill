@@ -364,6 +364,43 @@ Exit 1: measured 4 of 5 pages; min-coverage 90; score 89 passed fail-under 70
   }
   ```
 
+## Gate on what changed
+
+`seomator compare` fails a job when the site got worse since an earlier audit:
+
+```bash
+seomator audit "$SITE_URL" --crawl
+seomator compare "$SITE_HOST" --fail-on-regression --fail-on-new-issues
+```
+
+It compares the latest audit with the last one before it of the same kind: a
+crawl with a crawl, one page with one page. It never picks the other kind,
+because the score of one page is not the score of a site.
+
+| Exit | When |
+|---|---|
+| `0` | Nothing got worse, or the two were not measured the same way, which the output says. |
+| `1` | `--fail-on-regression`: the score dropped or a check got a worse result. `--fail-on-new-issues`: a page has an issue it did not have, or a new broken link, image or fragment beside an old one. |
+| `2` | There is nothing to compare with (`nothing-to-compare`), or no page is in both crawls. It is not a pass. |
+
+**A job that audits one page against a stored crawl exits 2**, and so does a
+crawl after audits of one page. Up to 9.0.0 the two were compared. Do one of these:
+
+- Audit the same way in both places: `--crawl` in both, or in neither.
+- Name the baseline: `seomator compare "$SITE_HOST" --from <auditId> --fail-on-regression`.
+  A pair you name is compared whatever its kinds. The error's hint has this command
+  with the ids filled in.
+
+A crawl that stopped early is no baseline either. When the earlier crawl read
+less than half the pages of this one, and at least 5 fewer, `compare` passes over it,
+takes the crawl before it and says which it passed over. It does not do the
+reverse: a crawl that suddenly reads far fewer pages than the last may be a
+site that broke, so it is compared with the last.
+
+When every earlier crawl read that little, the last one is used, and the gates
+read only the pages both crawls have. They leave out the score and the checks
+that need the whole crawl, such as duplicate titles. With no page in both, the exit is 2.
+
 ## Check the config before the audit
 
 `audit` and `analyze` check `seomator.toml` before the first request and stop
@@ -572,6 +609,7 @@ seo:
 | `fail_ci rule <id> was not measured (... run with --crawl)` | The rule compares pages. Add `--crawl`, or drop `fail_ci` for that rule. |
 | `fail_ci rule <id> was not measured (https://…/robots.txt returned HTTP 503 …)` | robots.txt failed on the site's side. Run again; if it keeps failing, fix robots.txt on the server, which also stops Google crawling the site while it lasts. |
 | Exit 2, `Could not connect to the proxy ...` | The runner sets `HTTPS_PROXY` or `HTTP_PROXY`, which audits follow since 9.0. Correct it, or name the site in `NO_PROXY`. See [Proxy](./configuration.md#proxy). |
+| Exit 2, `Nothing to compare yet` from `compare` | The baseline is a crawl and this audit is of one page, or the other way round. Run the command in the hint, or audit the same way in both. See [Gate on what changed](#gate-on-what-changed). |
 | Exit 2, `redirect-loop` or `too-many-redirects` | The start URL never reaches a page. Fix the redirect on the server, or audit the URL the page should land on. |
 | Exit 2, `credentials-in-url` | The URL has `user:password@` in it, which SEOmator does not send, so nothing was requested. Remove the credentials from the URL. |
 | Exit 2, `Invalid configuration ... so its gate can never run` | A `fail_ci` rule is removed by `[rules] enable`/`disable` or by `--categories`. Keep its category in the run, or drop the gate. |

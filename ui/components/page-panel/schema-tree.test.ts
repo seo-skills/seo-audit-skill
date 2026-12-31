@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PageSchemaDto } from '../../../electron/shared/ipc-types.js';
 import { countIssues } from '../../../src/structured-data/model.js';
 import { checkedStructuredData } from '../../../src/structured-data/page-schema.js';
-import { SchemaTree } from './SchemaTree.js';
+import { schemaJson } from '../../lib/schema-json.js';
+import { SchemaTree, worstShape } from './SchemaTree.js';
 
 vi.stubGlobal('window', { location: { origin: 'https://app.test' } });
 
@@ -44,15 +45,31 @@ describe('the structured data tree', () => {
 
   it('counts in the filter exactly the issues it draws', async () => {
     const { page, $ } = await draw(GOOD, BAD, '{"@type": "Product",}');
-    expect($('.segment').toArray().map((one) => $(one).text())).toEqual(['All issues 4', 'Schema.org 2', 'Google 1']);
+    expect($('option').toArray().map((one) => $(one).text())).toEqual(['All issues 4', 'Schema.org 2', 'Google 1']);
+    expect($('.segment').toArray().map((one) => $(one).text())).toEqual(['All 3', 'With a problem 2']);
     const drawn = $('.schema-said .sr-only').toArray().filter((one) => $(one).text() !== 'Note: ');
     expect(drawn).toHaveLength(page.counts['schema.org'] + page.counts.google + page.counts.unread);
   });
 
   it('marks a note without counting it', async () => {
-    const { text } = await draw({ '@type': 'FAQPage', name: 'Questions' });
+    const { text, page } = await draw({ '@type': 'FAQPage', name: 'Questions' });
     expect(text).toContain('All issues 0');
-    expect(text).toContain('FAQPageJSON-LDNote');
+    expect(text).toContain('FAQPageJSON-LD1 note');
+    expect(text).toContain('With a problem 0');
+    expect(worstShape(page)).toBeNull();
+  });
+
+  it('has one shape for the page: that of its worst', async () => {
+    expect(worstShape((await draw(GOOD)).page)).toBeNull();
+    expect(worstShape((await draw(GOOD, BAD)).page)).toBe('fail');
+    expect(worstShape((await draw(GOOD, '{"a": 1,}')).page)).toBe('fail');
+  });
+
+  it('is copied as JSON, whatever syntax it was written in', async () => {
+    const { page } = await draw(GOOD, BAD, '{"a": 1,}');
+    expect(JSON.parse(schemaJson(page.entries))).toEqual([{ '@context': 'https://schema.org', ...GOOD }, { '@context': 'https://schema.org', ...BAD }]);
+    const microdata = await checkedStructuredData(load('<div itemscope itemtype="https://schema.org/Person"><b itemprop="name">Ada</b><b itemprop="name">A. L.</b></div>'), { url: URL_, baseUrl: URL_ });
+    expect(JSON.parse(schemaJson(microdata))).toEqual({ '@context': 'https://schema.org', '@type': 'Person', name: ['Ada', 'A. L.'] });
   });
 
   it('names the vocabulary and its license', async () => {

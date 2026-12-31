@@ -1,11 +1,13 @@
-/** Overview: how the page stands, what changed on it, what to fix first, and every fact stored about it */
+/** Overview: how the page stands, what to fix first, how it got here and what changed on it. Every fact stored about it is one press away. */
 
 import type { ReactNode } from 'react';
 import { formatDate, safeHref } from '../../lib/format.js';
 import { splitFix } from '../../lib/fixes.js';
+import { fixForKind } from '../../../src/reporters/fix-kinds.js';
 import { htmlGone } from '../../lib/page-html.js';
 import type { PageRead } from '../../lib/usePageRead.js';
-import { Status } from '../Status.js';
+import { StatusShape, type StatusKind } from '../Status.js';
+import { ClosedRow, ClosedRows } from '../charts/index.js';
 import { UrlWords } from '../UrlText.js';
 import { FactValue, count, metricValue } from '../compare/words.js';
 import { ISSUE_CHANGES, OTHER_ADDRESSES, addressesDiffer, issueChangeLabel, ownIssues, type PageComparison } from '../../../src/storage/audits-db/crawl-diff-model.js';
@@ -16,11 +18,14 @@ import { linksFrom, listedLinks, type LinkTotals } from './Links.js';
 import { groupIssues } from './Issues.js';
 import { atCheck } from '../../lib/panel-address.js';
 import type { Panel } from './usePanel.js';
-import { PageDuplicates } from '../site-views/PageDuplicates.js';
+import { KIND_LABELS } from '../../lib/duplicates.js';
+import { PageDuplicates, usePageDuplicates } from '../site-views/PageDuplicates.js';
+import { OverviewCharts } from './OverviewCharts.js';
+import './panel.css';
 import { Block, Muted, PlusAdvisory, SectionLink, Sentence, TableBox, named, nothingFound } from './parts.js';
 import { Link } from 'react-router-dom';
 
-/** Fixes and changes named here; the sections have them all */
+/** Fixes named here; the sections have them all */
 const FEW = 5;
 
 export function Overview({
@@ -50,17 +55,21 @@ export function Overview({
   return (
     <>
       {notice && <div className="mb-5"><Sentence>{notice}</Sentence></div>}
+      {page?.state === 'redirect' && (
+        <div className="mb-5">
+          <Sentence><OnlyRedirect page={page} panel={panel} /></Sentence>
+        </div>
+      )}
       <dl className="panel-cells">
-        <Cell label="Fails" color={fails.length > 0 ? 'var(--color-fail)' : undefined} value={count(fails.length)} delta={before && fails.length - (before.failCount - before.advisoryFails)} advisory={more('fail')} />
-        <Cell label="Warnings" value={count(warns.length)} delta={before && warns.length - (before.warnCount - before.advisoryWarns)} advisory={more('warn')} />
+        <Cell label="Fails" shape={fails.length > 0 ? 'fail' : undefined} value={count(fails.length)} delta={before && fails.length - (before.failCount - before.advisoryFails)} advisory={more('fail')} />
+        <Cell label="Warnings" shape={warns.length > 0 ? 'warn' : undefined} value={count(warns.length)} delta={before && warns.length - (before.warnCount - before.advisoryWarns)} advisory={more('warn')} />
         {linksStored === false && page?.inlinks != null ? (
           <Cell label="Pages linking in" value={count(page.inlinks)} />
         ) : (
           <Cell label="Links in" value={linksIn ? count(linksIn.links) : null} waiting={linksStored === undefined} note={linksIn && [linksIn.links > 0 && `from ${count(linksIn.pages)} ${linksIn.pages === 1 ? 'page' : 'pages'}`, listedLinks(linksIn) > linksIn.links && `+${count(listedLinks(linksIn) - linksIn.links)} canonical or redirect`].filter(Boolean).join(' ')} />
         )}
-        {page?.lcpMs != null ? <Cell label="LCP" value={metricValue(page.lcpMs, 'ms')} /> : <Cell label="Response time" value={page?.responseMs != null ? metricValue(page.responseMs, 'ms') : null} />}
+        {page?.lcpMs != null ? <Cell label="Main content appears" value={metricValue(page.lcpMs, 'ms')} delta={before?.lcpMs != null ? page.lcpMs - before.lcpMs : null} unit="ms" /> : <Cell label="Response time" value={page?.responseMs != null ? metricValue(page.responseMs, 'ms') : null} />}
       </dl>
-      {pair && <Changed panel={panel} comparison={comparison} pair={pair} history={history} source={detail.html.source} />}
       <Block title="Fix first on this page" aside={fails.length + warns.length > FEW && <SectionLink panel={panel} change={{ section: 'issues' }}>All {count(fails.length + warns.length)} issues</SectionLink>}>
         {first.length === 0 ? (
           <Sentence>{nothingFound(page?.state ?? null)}</Sentence>
@@ -69,15 +78,18 @@ export function Overview({
             <table className="tbl text-[13px]">
               <tbody>
                 {first.map((issue) => {
-                  const fix = ruleMetadata[issue.ruleId]?.fix;
+                  const fix = fixForKind(issue) ?? ruleMetadata[issue.ruleId]?.fix;
                   return (
                     <tr key={issue.ruleId}>
-                      <td className="w-[104px]"><Status status={issue.status} /></td>
+                      <td className="panel-first w-[34px] pr-0! align-top">
+                        <span className="flex h-5 items-center"><StatusShape status={issue.status} /></span>
+                        <span className="sr-only">{issue.status === 'fail' ? 'Fails' : 'Warning'}</span>
+                      </td>
                       <td className="[overflow-wrap:anywhere]">
                         <SectionLink panel={panel} change={{ section: 'issues', ...atCheck(panel.params, issue.ruleId) }} className="font-medium underline-offset-[3px] hover:underline">
                           {fix ? splitFix(fix).headline : issue.ruleName}
                         </SectionLink>
-                        <div className="mt-0.5 text-[var(--color-text-secondary)]">{issue.message}</div>
+                        <div className="mt-0.5 line-clamp-2 text-[var(--color-text-secondary)]">{issue.message}</div>
                       </td>
                     </tr>
                   );
@@ -87,21 +99,59 @@ export function Overview({
           </TableBox>
         )}
       </Block>
-      {page && page.state === 'audited' && (
-        <Block title="Duplicates of this page">
-          <PageDuplicates auditId={detail.audit.auditId} url={detail.url} />
-        </Block>
+      <OverviewCharts detail={detail} panel={panel} linksIn={linksStored ? linksIn : null} />
+      {pair && <Changed panel={panel} comparison={comparison} pair={pair} history={history} source={detail.html.source} />}
+      {page && (
+        <ClosedRows>
+          <ClosedRow id="page-facts" title="The page" answer={factsAnswer(page)} stays>
+            <Facts detail={detail} panel={panel} linksStored={linksStored} linksIn={linksIn} />
+          </ClosedRow>
+          {page.state === 'audited' && <Duplicates auditId={detail.audit.auditId} url={detail.url} />}
+        </ClosedRows>
       )}
-      {page && <Facts detail={detail} panel={panel} linksStored={linksStored} linksIn={linksIn} />}
     </>
   );
 }
 
-function Cell({ label, value, color, delta, advisory = 0, note, waiting = false }: { label: string; value: string | null; /** Beside the number */ note?: string | false | null; /** Still being read */ waiting?: boolean; color?: string; /** Since the audit compared with; null when that is not known */ delta?: number | null; /** Results of checks that are never scored */ advisory?: number }) {
+const OnlyRedirect = ({ page: { finalUrl }, panel }: { page: NonNullable<PageDetailDto['page']>; panel: Panel }) => (
+  <>Only the redirect was checked here; the page it ends at has the rest.{finalUrl && <> <Link {...panel.to(finalUrl)} className="underline underline-offset-[3px]">Open that page</Link></>}</>
+);
+
+/** Status, what search does with it and its canonical: what is most often looked up of a page */
+function factsAnswer(page: NonNullable<PageDetailDto['page']>): string {
+  const redirected = page.redirects > 0 && (page.state === 'audited' || page.state === 'redirect');
+  return [
+    page.firstStatus ? String(page.firstStatus) : page.state === 'audited' ? 'no answer' : named('state', page.state),
+    redirected ? 'redirects' : named('indexability', page.indexability).toLowerCase(),
+    'title, canonical, robots.txt, sitemap and links',
+  ].join(' · ');
+}
+
+/** Read before it is opened, for its sentence */
+function Duplicates({ auditId, url }: { auditId: string; url: string }) {
+  const { data, error } = usePageDuplicates(auditId, url);
+  const groups = data?.groups ?? [];
+  const answer = error
+    ? 'could not be read'
+    : !data
+      ? '…'
+      : groups.length > 0
+        ? groups.map((group) => `${KIND_LABELS[group.kind]} as ${count(group.size - 1)} other ${group.size === 2 ? 'page' : 'pages'}`).join(', ')
+        : data.stored
+          ? `no other page is a duplicate of it${data.kinds.some(({ unavailable }) => unavailable !== null) ? ', as far as is known' : ''}`
+          : 'not known';
+  return (
+    <ClosedRow id="page-duplicates" title="Duplicates of this page" answer={answer}>
+      <PageDuplicates auditId={auditId} url={url} />
+    </ClosedRow>
+  );
+}
+
+function Cell({ label, shape, value, delta, unit = 'count', advisory = 0, note, waiting = false }: { label: string; /** Before the name, when there is something wrong to count */ shape?: StatusKind; value: string | null; /** Beside the number */ note?: string | false | null; /** Still being read */ waiting?: boolean; /** Since the audit compared with; null when that is not known */ delta?: number | null; unit?: 'count' | 'ms'; /** Results of checks that are never scored */ advisory?: number }) {
   return (
     <div>
-      <dt className="label">{label}</dt>
-      <dd className="figure text-xl leading-[30px]" style={color ? { color } : undefined}>
+      <dt className="label">{shape && <StatusShape status={shape} />}{label}</dt>
+      <dd className="figure text-xl leading-[30px]">
         {value ?? <span className="font-sans text-[13px] text-[var(--color-text-muted)]">{waiting ? '…' : 'not known'}</span>}{' '}
         {note && <small className="font-sans text-xs text-[var(--color-text-muted)]">{note}</small>}
         {delta != null &&
@@ -110,8 +160,8 @@ function Cell({ label, value, color, delta, advisory = 0, note, waiting = false 
           ) : (
             <small className="text-xs" style={{ color: delta < 0 ? 'var(--color-pass)' : 'var(--color-fail)' }}>
               <span aria-hidden="true">{delta < 0 ? '▼' : '▲'}</span>
-              {count(Math.abs(delta))}
-              <span className="sr-only">{delta < 0 ? ' fewer' : ' more'} than in the audit compared with</span>
+              {unit === 'ms' ? metricValue(Math.abs(delta), 'ms') : count(Math.abs(delta))}
+              <span className="sr-only">{unit === 'ms' ? (delta < 0 ? ' sooner' : ' later') : delta < 0 ? ' fewer' : ' more'} than in the audit compared with</span>
             </small>
           ))}
         <PlusAdvisory n={advisory} />
@@ -120,6 +170,9 @@ function Cell({ label, value, color, delta, advisory = 0, note, waiting = false 
   );
 }
 
+const andList = (words: readonly string[]): string => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
+
+/** What changed, in a sentence; every value before and after is in Changes */
 function Changed({ panel, comparison, pair, history, source }: { panel: Panel; comparison: PageRead<PageComparison>; pair: AuditPair; history: readonly PageHistoryRow[]; source: boolean }) {
   const { data, error } = comparison;
   if (error || data === null) return null;
@@ -131,7 +184,6 @@ function Changed({ panel, comparison, pair, history, source }: { panel: Panel; c
       </Block>
     );
   }
-  const facts = data.facts.filter((fact) => fact.state === 'changed').slice(0, FEW);
   const once = onlyOnce(data, pair, history);
   if (once) {
     return (
@@ -146,57 +198,29 @@ function Changed({ panel, comparison, pair, history, source }: { panel: Panel; c
   const issues = [
     ...ISSUE_CHANGES.filter(({ change }) => change !== 'stayed').map(({ change }) => [issueChangeLabel(change, data), own.filter((issue) => issue.change === change)] as const),
     [OTHER_ADDRESSES, own.filter((issue) => issue.change === 'stayed' && addressesDiffer(issue))] as const,
-  ]
-    .filter(([, list]) => list.length > 0);
+  ].filter(([, list]) => list.length > 0);
+  const facts = data.facts.filter((fact) => fact.state === 'changed');
+  // Two numbers are read at a glance; two titles are not
+  const measured = facts.filter(({ before, after }) => typeof before === 'number' && typeof after === 'number');
+  const worded = facts.filter((fact) => !measured.includes(fact));
   const moved = data.metrics.filter((metric) => metric.state === 'changed').length;
   return (
     <Block title={since} aside={total > 0 && <SectionLink panel={panel} change={{ section: 'changes' }}>{total === 1 ? 'The change' : `All ${count(total)} changes`}</SectionLink>}>
       {total === 0 ? (
         <Sentence>{data.facts.length > 0 ? 'Nothing on the page changed.' : 'One of these audits stored nothing about its pages, and no issue of this one came or went.'}</Sentence>
       ) : (
-        <TableBox label={since}>
-          <table className="tbl text-[13px] md:min-w-[480px]">
-            <thead>
-              <tr>
-                <th scope="col" className="w-[18%]">What</th>
-                <th scope="col" className="w-[41%]">Before</th>
-                <th scope="col">After</th>
-              </tr>
-            </thead>
-            <tbody>
-              {facts.map((fact) => (
-                <tr key={fact.fact}>
-                  <td>{fact.label}</td>
-                  <td className="[overflow-wrap:anywhere] text-[var(--color-text-secondary)]"><FactValue fact={fact} side="before" /></td>
-                  <td className="[overflow-wrap:anywhere]"><FactValue fact={fact} side="after" /></td>
-                </tr>
-              ))}
-              {issues.length > 0 && (
-                <tr>
-                  <td>Issues</td>
-                  <td colSpan={2}>
-                    <SectionLink panel={panel} change={{ section: 'changes' }}>{issues.map(([label, list]) => `${label} ${tally(list)}`).join(', ')}</SectionLink>
-                  </td>
-                </tr>
-              )}
-              {moved > 0 && (
-                <tr>
-                  <td>Numbers</td>
-                  <td colSpan={2}>
-                    <SectionLink panel={panel} change={{ section: 'changes' }}>{count(moved)} moved</SectionLink>
-                  </td>
-                </tr>
-              )}
-              <tr>
-                <td>Page text</td>
-                <td colSpan={2}>
-                  {data.contentEdited ? 'Edited. ' : data.contentEdited === false ? 'The main content is the same. ' : ''}
-                  {bothStored ? <SectionLink panel={panel} change={{ section: 'source', against: pair.other }}>See it side by side</SectionLink> : <Muted>The HTML of both audits is not stored, so the text cannot be set side by side.</Muted>}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </TableBox>
+        <Sentence>
+          {worded.length > 0 && `${andList(worded.map(({ label }, i) => (i === 0 || /^[A-Z][A-Z\d]/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1))))} changed. `}
+          {measured.map((fact) => (
+            <span key={fact.fact}>
+              {fact.label} <FactValue fact={fact} side="before" /> → <FactValue fact={fact} side="after" />.{' '}
+            </span>
+          ))}
+          {issues.length > 0 && `Issues: ${issues.map(([label, list]) => `${label.charAt(0).toLowerCase()}${label.slice(1)} ${tally(list)}`).join(', ')}. `}
+          {moved > 0 && `${count(moved)} ${moved === 1 ? 'number' : 'numbers'} moved. `}
+          {data.contentEdited ? 'The text was edited. ' : data.contentEdited === false ? 'The main content is the same. ' : ''}
+          {bothStored ? <SectionLink panel={panel} change={{ section: 'source', against: pair.other }}>See it side by side</SectionLink> : <Muted>The HTML of both audits is not stored, so the text cannot be set side by side.</Muted>}
+        </Sentence>
       )}
     </Block>
   );
@@ -219,7 +243,7 @@ const Outside = ({ url }: { url: string }) => (
   </a>
 );
 
-function Facts({ detail, panel, linksStored, linksIn }: { detail: PageDetailDto; panel: Panel; linksIn: LinkTotals | null; /** Undefined while it is not known */ linksStored: boolean | undefined }) {
+export function Facts({ detail, panel, linksStored, linksIn }: { detail: PageDetailDto; panel: Panel; linksIn: LinkTotals | null; /** Undefined while it is not known */ linksStored: boolean | undefined }) {
   const { url, html, linkScore, robots, sitemap } = detail;
   const page = detail.page!;
   const redirected = page.redirects > 0;
@@ -232,8 +256,7 @@ function Facts({ detail, panel, linksStored, linksIn }: { detail: PageDetailDto;
     links(page.externalLinks, 'link to another site', 'links to other sites'),
   ].filter(Boolean);
   return (
-    <Block title="The page">
-      <TableBox label="The page">
+    <TableBox label="The page">
         <table className="tbl text-[13px]">
           <tbody>
             <Fact label="Status">
@@ -256,7 +279,7 @@ function Facts({ detail, panel, linksStored, linksIn }: { detail: PageDetailDto;
                   </Muted>
                 )}
                 {page.state === 'redirect' && (
-                  <> Only the redirect was checked here; the page it ends at has the rest.{page.finalUrl && <> <Link {...panel.to(page.finalUrl)} className="underline underline-offset-[3px]">Open that page</Link></>}</>
+                  <> <OnlyRedirect page={page} panel={panel} /></>
                 )}
               </Fact>
             )}
@@ -317,7 +340,6 @@ function Facts({ detail, panel, linksStored, linksIn }: { detail: PageDetailDto;
             </Fact>
           </tbody>
         </table>
-      </TableBox>
-    </Block>
+    </TableBox>
   );
 }

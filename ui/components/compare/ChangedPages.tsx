@@ -1,6 +1,7 @@
 /**
  * The pages that changed: one row each, filtered by kind of change, by rule and
- * by URL. The filters live in the address, so coming back from a page keeps them.
+ * by URL. The filters live in the address, so coming back from a page keeps them. It is
+ * the content of the closed row "Pages that changed".
  *
  * URLs only one of the crawls asked for come after the pages that did change
  * when there are many of them: a crawl that went further has hundreds, and they
@@ -10,20 +11,27 @@
 import { Link, useSearchParams, type LinkProps } from 'react-router-dom';
 import { getReads } from '../../lib/api-client.js';
 import { useAsync } from '../../lib/hooks.js';
-import { CHANGE_KINDS, addressesDiffer, isChangeKind, issueChangeLabel, ownIssues, type ChangeKind, type IssueChange, type PageChange, type PageChangeQuery } from '../../../src/storage/audits-db/crawl-diff-model.js';
+import { CHANGE_KINDS, ISSUE_CHANGES, addressesDiffer, isChangeKind, issueChangeLabel, ownIssues, type ChangeKind, type IssueChange, type PageChange, type PageChangeQuery } from '../../../src/storage/audits-db/crawl-diff-model.js';
 import type { CrawlChanges } from '../../../electron/shared/ipc-types.js';
 import { Paged } from '../Pager.js';
 import { SearchField } from '../SearchField.js';
 import { UrlWords } from '../UrlText.js';
 import { ReadProblem } from '../site-views/AuditScreen.js';
 import { ExportRows } from './ExportRows.js';
-import { Addresses, FactValue, Section, count, metricValue, pagePlace } from './words.js';
+import { PAGES_OF } from './PagesBar.js';
+import { Addresses, FactValue, count, metricValue, pagePlace } from './words.js';
 import { usePanel, usePanelList } from '../page-panel/usePanel.js';
 
 const PER_PAGE = 50;
 
-/** The section's place on the screen, for what jumps to it */
-export const CHANGED_PAGES = 'changed-pages';
+/** Where the list starts, for moving through it */
+const LIST = 'changed-pages-list';
+
+const PARTS = { both: 'Changed, in both audits', same: 'The same in both audits' } as const;
+const isPart = (value: string | null): value is keyof typeof PARTS => value !== null && Object.hasOwn(PARTS, value);
+
+/** The parameters of the address that are this list's: with one of them the row is open */
+export const LIST_PARAMS = ['kind', 'rule', 'issue', 'q', 'all', 'from', 'urls'] as const;
 
 /** More of them than this go to the end of the list */
 const FEW = 20;
@@ -38,12 +46,17 @@ export function ChangedPages({ changes, pageLimits }: { changes: CrawlChanges; /
   const [params, setParams] = useSearchParams();
   const kinds = (params.get('kind') ?? '').split(',').filter(isChangeKind);
   const rule = params.get('rule') ?? '';
+  // What became of that check's issue; it says nothing without the check
+  const issue = rule ? ISSUE_CHANGES.find(({ change }) => change === params.get('issue')) : undefined;
   const search = params.get('q') ?? '';
   const all = params.get('all') === '1';
   const crowd = crowding(pages.kinds);
   // Asking for a kind, a check or a URL is asking for all of it
-  const atEnd = all || kinds.length > 0 || rule || search ? [] : crowd;
-  const leaveOut = atEnd.length > 0 && params.get('urls') === 'changed';
+  // One part of the pages bar, for as long as no kind or check is asked for
+  const urls = params.get('urls');
+  const part = kinds.length === 0 && !rule && !all && isPart(urls) ? urls : null;
+  const atEnd = part || all || kinds.length > 0 || rule || search ? [] : crowd;
+  const leaveOut = atEnd.length > 0 && urls === 'changed';
   const offset = Math.max(0, Number.parseInt(params.get('from') ?? '0', 10) || 0);
 
   /** Change some filters; any change but a move through the list starts it over */
@@ -64,8 +77,10 @@ export function ChangedPages({ changes, pageLimits }: { changes: CrawlChanges; /
     ...(kinds.length > 0 && { kinds }),
     ...(atEnd.length > 0 && (leaveOut ? { notKinds: atEnd } : { lastKinds: atEnd })),
     ...(rule && { ruleId: rule }),
+    ...(issue && { issue: issue.change }),
     ...(search && { search }),
     unchanged: all,
+    ...(part && PAGES_OF[part]),
   };
   const listed = useAsync(
     () =>
@@ -74,46 +89,46 @@ export function ChangedPages({ changes, pageLimits }: { changes: CrawlChanges; /
         limit: PER_PAGE,
         offset,
       }),
-    [currentAuditId, previousAuditId, kinds.join(), rule, search, all, atEnd.join(), leaveOut, offset]
+    [currentAuditId, previousAuditId, kinds.join(), rule, issue, part, search, all, atEnd.join(), leaveOut, offset]
   );
   const total = listed.data?.total ?? 0;
   const panel = usePanel();
-  const urls = listed.loading ? [] : (listed.data?.pages ?? []).map((page) => page.url);
+  const onScreen = listed.loading ? [] : (listed.data?.pages ?? []).map((page) => page.url);
   usePanelList({
     key: `${currentAuditId} ${previousAuditId} ${JSON.stringify(query)}`,
-    urls,
+    urls: onScreen,
     offset,
     total,
     perPage: PER_PAGE,
     // Only the ends of a slice ask for this; a page that is not on the screen has no place that is cheap to find
     place: async (url) => {
-      const at = urls.indexOf(url);
+      const at = onScreen.indexOf(url);
       if (at < 0) return { total, position: null, previous: null, next: null };
       const beside = async (index: number) =>
         index < 0 || index >= total ? null : (await getReads().comparePages(currentAuditId, previousAuditId, { ...query, limit: 1, offset: index }))?.pages[0]?.url ?? null;
-      return { total, position: offset + at, previous: urls[at - 1] ?? (await beside(offset + at - 1)), next: urls[at + 1] ?? (await beside(offset + at + 1)) };
+      return { total, position: offset + at, previous: onScreen[at - 1] ?? (await beside(offset + at - 1)), next: onScreen[at + 1] ?? (await beside(offset + at + 1)) };
     },
   });
   const rows = listed.data?.pages ?? [];
   const ruleName = changes.issues.find((issue) => issue.ruleId === rule)?.ruleName ?? rule;
   const toggle = (kind: ChangeKind) =>
-    set({ kind: (kinds.includes(kind) ? kinds.filter((k) => k !== kind) : [...kinds, kind]).join(',') });
+    // A kind is asked for among all the pages, not within a part of them
+    set({ urls: part ? null : urls, kind: (kinds.includes(kind) ? kinds.filter((k) => k !== kind) : [...kinds, kind]).join(',') });
 
   return (
-    <Section
-      id={CHANGED_PAGES}
-      title="Pages that changed"
-      note={`${count(pages.changed)} ${pages.changed === 1 ? 'URL' : 'URLs'} changed. ${count(pages.both)} are in both audits: ${count(pages.before)} before, ${count(pages.after)} after.`}
-    >
+    <div id={LIST}>
+      <p className="mb-4 text-[13px] text-[var(--color-text-secondary)] max-w-[80ch]">
+        {count(pages.changed)} {pages.changed === 1 ? 'URL' : 'URLs'} changed. {count(pages.both)} are in both audits: {count(pages.before)} before, {count(pages.after)} after.
+      </p>
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <div className="segmented" role="group" aria-label="Which pages">
           {[false, true].map((value) => (
             <button
               key={String(value)}
               type="button"
-              aria-pressed={all === value}
-              onClick={() => set({ all: value ? '1' : null })}
-              className={`segment ${all === value ? 'segment-active' : ''}`}
+              aria-pressed={!part && all === value}
+              onClick={() => set({ all: value ? '1' : null, urls: part ? null : urls })}
+              className={`segment ${!part && all === value ? 'segment-active' : ''}`}
             >
               {value ? 'All pages' : 'Only changed'}
             </button>
@@ -121,9 +136,21 @@ export function ChangedPages({ changes, pageLimits }: { changes: CrawlChanges; /
         </div>
         <SearchField value={search} onChange={(q) => set({ q })} placeholder="Find in URL" label="Find pages by URL" />
         {rule && (
-          <button type="button" className="btn" onClick={() => set({ rule: null })} aria-label={`Stop filtering by ${ruleName}`}>
+          <button type="button" className="btn" onClick={() => set({ rule: null, issue: null })} aria-label={`Stop filtering by ${ruleName}`}>
             <span className="text-[var(--color-text-muted)]">Issue</span>
             <span className="truncate max-w-[40ch]">{ruleName}</span>
+            <span aria-hidden="true">×</span>
+          </button>
+        )}
+        {issue && (
+          <button type="button" className="btn" onClick={() => set({ issue: null })} aria-label={`Show all pages of ${ruleName}, not only: ${issue.label}`}>
+            <span className="truncate max-w-[40ch]">{issue.label}</span>
+            <span aria-hidden="true">×</span>
+          </button>
+        )}
+        {part && (
+          <button type="button" className="btn" onClick={() => set({ urls: null })} aria-label={`Stop showing only: ${PARTS[part]}`}>
+            <span>{PARTS[part]}</span>
             <span aria-hidden="true">×</span>
           </button>
         )}
@@ -169,7 +196,7 @@ export function ChangedPages({ changes, pageLimits }: { changes: CrawlChanges; /
         </ReadProblem>
       ) : rows.length === 0 ? (
         <p className="tbl p-4 text-[13px] text-[var(--color-text-secondary)]">
-          {listed.loading ? 'Reading the pages…' : total > 0 ? 'The list ends before this place.' : kinds.length > 0 || rule || search ? 'No page matches these filters.' : 'No page changed between these two audits.'}
+          {listed.loading ? 'Reading the pages…' : total > 0 ? 'The list ends before this place.' : kinds.length > 0 || rule || search || part ? 'No page matches these filters.' : 'No page changed between these two audits.'}
           {!listed.loading && total > 0 && (
             <>
               {' '}
@@ -180,7 +207,7 @@ export function ChangedPages({ changes, pageLimits }: { changes: CrawlChanges; /
           )}
         </p>
       ) : (
-        <Paged offset={offset} shown={rows.length} total={total} size={PER_PAGE} top={CHANGED_PAGES} onMove={(to) => set({ from: String(to) })}>
+        <Paged offset={offset} shown={rows.length} total={total} size={PER_PAGE} top={LIST} onMove={(to) => set({ from: String(to) })}>
           <div id="changed-pages-table" className="table-sticky" aria-busy={listed.loading}>
             <table className="tbl text-[13px] min-w-[720px]">
               <thead>
@@ -200,7 +227,7 @@ export function ChangedPages({ changes, pageLimits }: { changes: CrawlChanges; /
           </div>
         </Paged>
       )}
-    </Section>
+    </div>
   );
 }
 
@@ -279,7 +306,7 @@ export function PageRow({ page, link, current = false, rule }: { page: PageChang
   );
 }
 
-export function Figure({ value, color }: { value: number; color?: string }) {
+function Figure({ value, color }: { value: number; color?: string }) {
   return (
     <td className="num figure" style={{ color: value === 0 ? 'var(--color-text-muted)' : color }}>
       {value === 0 ? '–' : count(value)}

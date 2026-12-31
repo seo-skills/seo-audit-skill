@@ -75,7 +75,7 @@ const options = { perHostDelayMs: 0, delayMs: 0, measureCwv: false, externalLink
 /** What a stored audit says, without its ids and times, and what changed since the one before it */
 function readable(db: AuditsDatabase, auditId: string) {
   const { audit, result, ruleMetadata } = getAuditDetail(db, auditId)!;
-  const { id: _i, auditId: _a, startedAt: _s, completedAt: _c, change: _d, scoringModelChanged: _m, ...row } = audit;
+  const { id: _i, auditId: _a, startedAt: _s, completedAt: _c, change: _d, scoringModelChanged: _m, coverageDiffers: _v, ...row } = audit;
   const { timestamp: _t, extras: _e, origin: _o, ...rest } = result;
   const pages = db.listPages(audit.id, { limit: -1 }).pages.map(({ id, auditId: _, ...page }) => ({
     page,

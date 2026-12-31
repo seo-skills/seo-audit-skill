@@ -214,6 +214,7 @@ One row per page a rule did not pass on.
 | `status`, `score` | TEXT, INTEGER | `fail` (0), `warn` (50) or `not-measured` (50, never counted). |
 | `reason` | TEXT | Why a `not-measured` result took no reading. |
 | `message`, `details_json` | TEXT | What the rule said. `details.pageUrl` is left out: it is the page's URL. |
+| `addresses_json` | TEXT | Every broken address the finding counted, as a JSON array, for `images-broken` and `links-broken-fragment` when `details_json` lists only the first 10 or 5. Only Compare reads it; reports show what `details_json` lists. NULL when the details have them all, and on a finding stored before the column. |
 
 ### Page metrics
 
@@ -326,7 +327,7 @@ The images, scripts and stylesheets the pages use. A layout puts the same files 
 
 | Table | Columns | Contents |
 |---|---|---|
-| `audit_files` | `id`, `audit_id`, `url`, `kind`, `own`, `format`, `verdict`, `status`, `bytes`, `transfer_bytes`, `redirects_to`, `redirects`, `redirect_status`, `reason` | One row per file, by the address the pages use, without fragment or credentials. `kind` is `image`, `script` or `style`; `own` is 1 on the audited site or a subdomain. `verdict` is `ok`, `broken`, `unverified` or `not-checked`, NULL while the crawl runs. `bytes` is the size after decompression, `transfer_bytes` what the server sends; NULL when not known. |
+| `audit_files` | `id`, `audit_id`, `url`, `kind`, `source`, `own`, `format`, `verdict`, `status`, `bytes`, `bytes_at_least`, `transfer_bytes`, `redirects_to`, `redirects`, `redirect_status`, `reason` | One row per file, by the address the pages use, without fragment or credentials. `kind` is `image`, `script` or `style`; `source` is where the first page names it (`img`, `srcset`, `poster`, `input`, `svg`, `noscript`, `script`, `link`, `browser`), NULL in an older audit. `own` is 1 on the audited site or a subdomain. `verdict` is `ok`, `broken`, `unverified` or `not-checked`, NULL while the crawl runs. `bytes` is the size after decompression, `transfer_bytes` what the server sends; NULL when not known. `bytes_at_least` is 1 when the file is larger than `bytes`. |
 | `audit_file_uses` | `file_id`, `page_id` | One row per file on a page, however often the page uses it. |
 
 A crawl writes a page's files with the page, and what came of each with the end of the run. An interrupted crawl has the files of the pages it stored, none of them checked; `--resume` clears them with the pages and writes them again. Files only a script or a style asked for are listed up to 5,000 on other sites, because an advertising tag asks for a new address on every page. Both tables are deleted with their audit. A crawl of 1,000 pages with 1,667 files, 24 a page, takes 0.6 MB; one with 270 files a page took 4.3 MB for 598 pages.
@@ -447,6 +448,7 @@ There is no version table. Opening the database runs `CREATE TABLE IF NOT EXISTS
 | `audit_pages.redirect_target`, `audit_pages.in_sitemap` | TEXT, INTEGER |
 | `audit_pages.render_state`, the six vitals, `audit_pages.dom_nodes` | TEXT, REAL, INTEGER |
 | `audit_pages.schema_types` | TEXT |
+| `audit_findings.addresses_json` | TEXT |
 
 8.0 also creates two tables, each deleted with its audit through `ON DELETE CASCADE`: `audit_link_scores` (`audit_id`, `url` TEXT, `score` REAL), one row per crawled page with its internal Link Score, and `audit_custom_values` (`audit_id`, `extraction` TEXT, `url` TEXT, `position` INTEGER, `value` TEXT), one row per value a `[[custom.extract]]` pulled, in page order.
 
@@ -478,11 +480,14 @@ These parts of an `AuditResult` (`src/types.ts`) have no column:
 | `staging` | boolean, optional | The audit ran with `--staging`. Written only when true. | staging mode | Yes |
 | `ruleOptions` | object, optional | `[rule_options]` values that differ from the rules' defaults, by rule id. Absent when every rule ran on its defaults. | rule options | Yes |
 | `timeout` | number | Request timeout in milliseconds. | Not compared | |
+| `refresh` | boolean, optional | Every external link was checked again instead of read from the link cache (`--refresh`). Absent, like the next two, in an audit stored before it was recorded: not known. | Not compared | |
+| `ignoreCrawlDelay` | boolean, optional | The crawl did not wait out the site's `Crawl-delay`. Crawls only. | Not compared | |
+| `maxDuration` | number or null, optional | Seconds after which the crawl stopped asking for pages; null is no limit. Crawls only. | Not compared | |
 
 Example, from `seomator audit https://example.com --staging`:
 
 ```json
-{"crawl":false,"maxPages":10,"concurrency":3,"measureCwv":false,"mobile":false,"simulateInteraction":false,"categories":[],"scoringVersion":10,"enableRules":["*"],"disableRules":[],"staging":true,"timeout":30000}
+{"crawl":false,"maxPages":10,"concurrency":3,"measureCwv":false,"mobile":false,"simulateInteraction":false,"categories":[],"scoringVersion":10,"enableRules":["*"],"disableRules":[],"staging":true,"timeout":30000,"refresh":false}
 ```
 
 ### How the profile is assembled
@@ -542,12 +547,14 @@ $ seomator compare example.com --trend
 
 Score history — example.com
 
-  2026-11-02 10:00   66  █████████████████
-  2026-11-03 10:00   70  ██████████████████  ▲ +4
+  2026-11-02 10:00   66  █████████████████          crawl, 40 pages
+  2026-11-03 10:00   70  ██████████████████         crawl, 41 pages  ▲ +4
   ── scoring model 4 → 5: scores above and below this line are not comparable
-  2026-11-04 10:00   82  █████████████████████
-  2026-11-05 10:00   80  ████████████████████  ▼ -2
+  2026-11-04 10:00   82  █████████████████████      crawl, 41 pages
+  2026-11-05 10:00   80  ████████████████████       crawl, 41 pages  ▼ -2
 ```
+
+Each difference is from the audit `compare` would take: the last of the same kind that did not read far less of the site.
 
 ## Project databases (`projects/<domain>/project.db`)
 

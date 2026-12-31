@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { pageNumberInUrl } from '../../pages/indexability.js';
-import { canonicalElsewhere, noPageHere } from '../../site/groups.js';
+import { addressOf, canonicalElsewhere, noPageHere } from '../../site/groups.js';
 import { redirectsTo } from '../../site/redirect-aliases.js';
 import { getOwnPageInfo } from '../crawl/site-page-utils.js';
 import { searchSigns } from '../url/internal-search.js';
@@ -51,7 +51,7 @@ export const weakInboundRule = defineRule({
 
     const page = redirectsTo(context.site, context.url);
     if (page !== undefined) {
-      return notMeasured('links-weak-inbound', `Not judged: redirects to ${page}, where links to this URL count`, undefined, 'not-compared');
+      return notMeasured('links-weak-inbound', `Not judged: redirects to ${addressOf(context.site, page)}, where links to this URL count`, undefined, 'not-compared');
     }
 
     // More links help a page to be found in search, which this one asks not to be
@@ -90,7 +90,7 @@ export const weakInboundRule = defineRule({
 
     const redirected = throughRedirects === followed.length ? ', through a URL that redirects here' : '';
     const finding = warn('links-weak-inbound', `Only one page of the crawl links here with a followed internal link${redirected}`, {
-      from: linking[0].from,
+      from: addressOf(context.site, linking[0].from),
       anchor: followed[0].anchor,
       followed: followed.length,
       ...through,

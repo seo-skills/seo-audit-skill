@@ -132,6 +132,8 @@ describe('the page panel', () => {
     expect(countOf('Links in')).toBe(String(counts!.links));
     const cell = [...document.querySelectorAll('.panel-cells > div')].find((one) => one.firstElementChild!.textContent === 'Links in')!;
     expect(cell.querySelector('dd')!.textContent).toContain(`${counts!.links} from ${counts!.pages} pages`);
+    await click($('#page-facts summary')!);
+    await until(() => $('[aria-label="The page"]'));
     expect($('.panel-content')!.textContent).toContain(`${counts!.links} links from ${counts!.pages} pages.`);
 
     await click(tab('Links in')!);
@@ -430,7 +432,7 @@ describe('Back', () => {
     /** Where the named parts of the report stand in the document; everything else has no size */
     let stands: Record<string, number> = {};
     const real = Element.prototype.getBoundingClientRect;
-    const named = (name: string) => [...document.querySelectorAll('#main h2, #main summary, #main button, #main a')].find((one) => one.textContent === name) as HTMLElement;
+    const named = (name: string) => [...document.querySelectorAll('#main h2, #main h3, #main button, #main a')].find((one) => one.textContent === name) as HTMLElement;
     beforeEach(() => {
       Element.prototype.getBoundingClientRect = function (this: Element) {
         // The bar covers the first 56 pixels of the window
@@ -443,13 +445,13 @@ describe('Back', () => {
 
     it.each<[string, Record<string, number>, string, boolean?]>([
       ['a heading', { 'Where the points went': 1900 }, 'Where the points went'],
-      ['a button without an id', { 'Expand all': 1900 }, 'Expand all'],
-      ['a summary', { 'Show as a table': 1900 }, 'Show as a table'],
+      ['a button without an id', { 'Show as a table': 1900 }, 'Show as a table'],
+      ['a closed row', { 'All checks': 1900 }, 'All checks'],
       ['what is under the bar rather than what it covers', { 'Where the points went': 1710, 'All checks': 1800 }, 'All checks'],
       ['what the bar covers when there is nothing else', { 'Where the points went': 1710 }, 'Where the points went'],
-      ['the thing nearest to what was pressed', { 'Where the points went': 1800, 'Compare with previous': 2300, 'All checks': 2260 }, 'Compare with previous', true],
-      ['what is on the screen when what was pressed is above it', { 'All checks': 1800, 'Compare with previous': 900, 'Expand all': 1710 }, 'All checks', true],
-      ['what is on the screen when what was pressed is below it', { 'All checks': 1800, 'Compare with previous': 3900, 'Expand all': 2400 }, 'All checks', true],
+      ['the thing nearest to what was pressed', { 'Where the points went': 1800, 'Open the overview': 2300, 'All checks': 2260 }, 'Open the overview', true],
+      ['what is on the screen when what was pressed is above it', { 'All checks': 1800, 'Open the overview': 900, 'Show as a table': 1710 }, 'All checks', true],
+      ['what is on the screen when what was pressed is below it', { 'All checks': 1800, 'Open the overview': 3900, 'Show as a table': 2400 }, 'All checks', true],
       ['the first of two things, in their order in the window and not in the page', { 'Where the points went': 2100, 'All checks': 1800 }, 'All checks'],
     ])('holds the place by %s', async (_what, places, held, pressed) => {
       stands = { ...places };
@@ -459,7 +461,7 @@ describe('Back', () => {
       window.scrollTo({ top: 1700 });
       const was = named(held).getBoundingClientRect().top;
       // The menu's links are in the bar, this one is on the report itself
-      await click(pressed ? named('Compare with previous') : inMenu('All pages')!);
+      await click(pressed ? named('Open the overview') : inMenu('All pages')!);
       await until(() => !$('#fix-queue'));
       // Something came in above what held the place, and under everything else
       for (const name of Object.keys(stands)) if (stands[name]! >= places[held]!) stands[name]! += 157;
@@ -474,6 +476,8 @@ describe('Back', () => {
     await open(`/audits/${second}`);
     await click(await until(() => $('#fix-core-h1-present')));
     await until(() => $('#fix-core-h1-present')!.getAttribute('aria-expanded') === 'true');
+    await click($('#all-checks > summary')!);
+    await until(() => control('Expand all'));
     const category = [...document.querySelectorAll<HTMLElement>('#screen button[aria-expanded]')].find((one) => !one.id.startsWith('fix-') && one.textContent!.includes('Core'))!;
     await click(category);
     expect(category.getAttribute('aria-expanded')).toBe('true');

@@ -1,6 +1,6 @@
 # SEOmator Audit Rules Reference
 
-<!-- Updated: 2026-12-26 -->
+<!-- Updated: 2026-12-31 -->
 
 SEOmator ships **425 rules across 20 weighted categories**. Category weights
 sum to exactly 100. Each rule returns `pass` (100), `warn` (50), or `fail` (0);
@@ -80,3 +80,46 @@ September 2024). Never reference FID.
 an automated crawl does not perform, so `cwv-inp` always reports as unmeasured
 (weight 0, excluded from scoring). The thresholds above apply only if an INP
 value is supplied from field data. For real INP, use CrUX or your own RUM.
+
+## Score Caps
+
+While one of these holds, the overall score stays at or under its ceiling whatever the
+categories average, so fix it first. A crawl takes only the first two, read from its
+start page.
+
+| Condition | Ceiling |
+|-----------|---------|
+| `noindex` for Google (robots meta tag or `X-Robots-Tag`) | 20 |
+| robots.txt disallows the page for Googlebot | 20 |
+| No `<title>` and fewer than 20 words of main content | 30 |
+| Fewer than 20 words of main content | 49 |
+| No `<title>` | 69 |
+
+JSON has it in `scoreCap: { uncappedScore, caps: [{ id, ceiling, reason }] }`, the LLM
+report in `<score-cap>`. `--staging` waives the first two for a site kept out of search
+on purpose and lists them in `waivedCaps`: that list is what must change at launch.
+
+## Two Orders of Findings
+
+- **Points**: `points` in `seomator report <audit> --format json`, the order of the
+  dashboard, the HTML report, `<fix-first>` and "Fix First" in the LLM and Markdown
+  reports, and `get_findings` with `sort: "points"`. A `priority` in `[rules.override]`
+  moves a rule in it and leaves its points as they are. What the score gains when the rule passes on every page
+  it was measured on. While a cap holds, the shown score does not move.
+- **Priority**: the order of the issues in the LLM and Markdown reports, and of
+  `get_findings` without `sort`. Failures
+  before warnings, scored before advisory, then rule weight, category weight and share of
+  pages, scaled by a `priority` in `[rules.override]`.
+
+## What a Check Needs to Be Measured
+
+| Checks | Run with |
+|--------|----------|
+| Core Web Vitals, JavaScript rendering, `js-console-errors`, `js-failed-requests`, axe, unused code | `--cwv` |
+| `mobile-parity-*` | `--cwv --mobile` |
+| Click depth, orphan pages, duplicates, `core-title-unique`, sitemap orphans | `--crawl` |
+
+A check with nothing to grade, such as a JSON-LD validator on a page without JSON-LD,
+is also not measured. An audit with `--cwv` and one without are not like-for-like, nor
+are two scored under different models:
+[upgrading-to-9.md](https://github.com/seo-skills/seo-audit-skill/blob/main/docs/upgrading-to-9.md).

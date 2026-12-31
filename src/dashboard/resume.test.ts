@@ -90,6 +90,38 @@ describe('the run profile of an audit cut short', () => {
   }, 60_000);
 });
 
+describe('what a run records of how it was asked for', () => {
+  it('says on or off for the crawl-delay, the time limit and the link checks, whoever starts it', () => {
+    const at = { crawl: true, maxPages: PAGES, concurrency: 1 };
+    expect(runProfileOf(engine, at)).toMatchObject({ ignoreCrawlDelay: false, maxDuration: null, refresh: false });
+    const asked = auditorOptionsOf({ config: getDefaultConfig(), flags: { ignoreCrawlDelay: true, maxDuration: 90 } }, true);
+    expect(runProfileOf(asked, at)).toMatchObject({ ignoreCrawlDelay: true, maxDuration: 90, refresh: true });
+    // A single page waits for nothing and has no limit
+    const page = runProfileOf(asked, { ...at, crawl: false });
+    expect(page.refresh).toBe(true);
+    expect(page).not.toHaveProperty('ignoreCrawlDelay');
+    expect(page).not.toHaveProperty('maxDuration');
+    // They are for starting it again: Compare makes no difference of them
+    expect(compareRunProfiles(runProfileOf(engine, at), { ...runProfileOf(engine, at), ignoreCrawlDelay: true, maxDuration: 90, refresh: true })).toEqual([]);
+  });
+
+  it('keeps them in the audit of a dashboard crawl, and through a resume', async () => {
+    delay = 40;
+    const session = new AuditSession({ source: 'dashboard', auditorOptions: engine });
+    const stop = session.subscribe((state) => {
+      if (state.status === 'running' && (state.crawl?.crawled ?? 0) >= 4) session.cancel();
+    });
+    await expect(session.start({ url: base, crawl: true, maxPages: PAGES, concurrency: 1, ignoreCrawlDelay: true, maxDuration: 900, refresh: true })).rejects.toThrow();
+    stop();
+    delay = 0;
+    const auditId = session.getState().auditId!;
+    const recorded = { ignoreCrawlDelay: true, maxDuration: 900, refresh: true };
+    expect(getAuditsDatabase().getAudit(auditId)!.run).toMatchObject(recorded);
+    await session.resume(auditId);
+    expect(getAuditsDatabase().getAudit(auditId)).toMatchObject({ status: 'completed', run: recorded });
+  }, 60_000);
+});
+
 describe('run settings', () => {
   it('come back as the engine options they were written from', () => {
     const options: AuditorOptions = {

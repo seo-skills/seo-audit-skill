@@ -8,7 +8,7 @@ import { scoringModelDiffers, scoringVersionOf } from './scoring-model.js';
 import type { RuleHistoryQuery } from './site-views-model.js';
 
 /** The crawl flag of a run; an audit that kept no run options is a crawl when it has several pages */
-const IS_CRAWL = `COALESCE(CASE WHEN json_valid(run_json) THEN json_extract(run_json, '$.crawl') END, pages_audited > 1)`;
+export const IS_CRAWL = `COALESCE(CASE WHEN json_valid(run_json) THEN json_extract(run_json, '$.crawl') END, pages_audited > 1)`;
 
 /** The scoring model a run recorded */
 const SCORING_MODEL = `CASE WHEN json_valid(run_json) THEN json_extract(run_json, '$.scoringVersion') END`;
@@ -58,26 +58,65 @@ export function historyAudits(db: Database.Database, auditId: number, query: Pic
   return { ids: ids.reverse(), leftOut };
 }
 
+/** Fewer pages apart than this is a small site that grew, not another coverage */
+const FAR_APART = 5;
+
+/** Whether one audit read less than half of what the other did. One line for the warning of Compare, the audits it passes over and its gates */
+export function readFarLess(pages: number, than: number): boolean {
+  return pages * 2 < than && than - pages >= FAR_APART;
+}
+
+/** Whether two audits covered the site too differently for their scores to be held against each other, whichever read less. An audit of no page covered nothing to compare. */
+export function coverDifferently(a: number, b: number): boolean {
+  const [less, more] = a < b ? [a, b] : [b, a];
+  return less > 0 && readFarLess(less, more);
+}
+
 /**
- * The completed audit before one, of the same kind: a crawl is held against a
- * crawl and one page against one page, since a score of one page says nothing
- * of a site's. `audits.id`, or null when there is none. `allKinds` takes the
- * one before it whatever it is, to say that there is one.
+ * Which of the audits before one it is held against, the last first: the last
+ * that did not read far less of the site. One way only: a crawl that reads far
+ * less than the one before it may be a site that broke, so it is held against
+ * that one. With no better audit it is the last, and nothing is passed over.
  */
-export function previousOfKind(db: Database.Database, auditId: number, { allKinds = false } = {}): number | null {
-  const { ids } = historyAudits(db, auditId, { limit: 2, partial: false, allKinds });
+export function chooseBaseline<T>(earlier: Iterable<T>, pagesOf: (audit: T) => number, pages: number): { baseline: T | null; passedOver: T[] } {
+  const passedOver: T[] = [];
+  for (const baseline of earlier) {
+    if (!readFarLess(pagesOf(baseline), pages)) return { baseline, passedOver };
+    passedOver.push(baseline);
+  }
+  return { baseline: passedOver[0] ?? null, passedOver: [] };
+}
+
+/**
+ * The completed audit one is compared with when none is named, by `audits.id`,
+ * and the later ones passed over for it. It is of the same kind: a score of
+ * one page says nothing of a site's.
+ */
+export function baselineOf(db: Database.Database, auditId: number): { baseline: number | null; passedOver: number[] } {
+  const ids = historyAudits(db, auditId, { limit: Infinity, partial: false }).ids.reverse();
+  const pages = new Map(
+    db.prepare('SELECT id, pages_audited FROM audits WHERE id IN (SELECT value FROM json_each(?))').raw().all(JSON.stringify(ids)) as Array<[number, number]>
+  );
+  return chooseBaseline(ids.slice(1), (id) => pages.get(id)!, pages.get(auditId) ?? 0);
+}
+
+/** The completed audit before one, whatever its kind or size; null when there is none */
+export function previousOfAnyKind(db: Database.Database, auditId: number): number | null {
+  const { ids } = historyAudits(db, auditId, { limit: 2, partial: false, allKinds: true });
   return ids.length === 2 ? ids[0]! : null;
 }
 
-/** An audit next to the one `previousOfKind` gives */
+/** An audit next to the one `baselineOf` gives */
 export interface AuditStanding {
   crawl: boolean;
-  /** `audits.id` of the audit before it; null when there is none, and for an audit that is not completed */
+  /** `audits.id` of the audit it is held against; null when there is none, and for an audit that is not completed */
   previousId: number | null;
   /** Null with no audit before it, and when either audited no page, so has no score */
   change: number | null;
   /** Null when there is no `change` to believe or doubt */
   scoringModelChanged: boolean | null;
+  /** One of the two read far less of the site (`coverDifferently`); null when there is no `change` */
+  coverageDiffers: boolean | null;
   /** The scoring models behind `change`; null with no audit before it */
   scoringVersions: { previous: number | null; current: number | null } | null;
 }
@@ -91,13 +130,16 @@ export function auditStandings(db: Database.Database, domain?: string): Map<numb
        FROM audits ${domain === undefined ? '' : 'WHERE domain = @domain'} ORDER BY started_at, id`
     )
     .all(domain === undefined ? {} : { domain }) as Array<{ id: number; domain: string; status: string; score: number; pages: number; crawl: number; model: unknown }>;
-  const last = new Map<string, (typeof rows)[number]>();
+  // The last first
+  const earlier = new Map<string, typeof rows>();
   return new Map(
     rows.map((row): [number, AuditStanding] => {
       const kind = `${row.crawl} ${row.domain}`;
-      const previous = row.status === 'completed' ? last.get(kind) : undefined;
-      if (row.status === 'completed') last.set(kind, row);
-      const scored = previous !== undefined && previous.pages > 0 && row.pages > 0;
+      const before = earlier.get(kind) ?? [];
+      earlier.set(kind, before);
+      const previous = row.status === 'completed' ? chooseBaseline(before, ({ pages }) => pages, row.pages).baseline : null;
+      if (row.status === 'completed') before.unshift(row);
+      const scored = previous !== null && previous.pages > 0 && row.pages > 0;
       const scoringVersions = previous ? { previous: modelOf(previous), current: modelOf(row) } : null;
       return [
         row.id,
@@ -106,6 +148,7 @@ export function auditStandings(db: Database.Database, domain?: string): Map<numb
           previousId: previous?.id ?? null,
           change: scored ? row.score - previous.score : null,
           scoringModelChanged: scored && scoringVersions ? scoringModelDiffers(scoringVersions.previous, scoringVersions.current) : null,
+          coverageDiffers: scored ? coverDifferently(previous.pages, row.pages) : null,
           scoringVersions,
         },
       ];
@@ -130,6 +173,8 @@ export interface ScoreTrendPoint {
   scoringVersion: number | null;
   /** How many pages the score is of */
   pagesAudited: number;
+  /** Of a crawl, and not of an audit of one page */
+  crawl: boolean;
 }
 
 /** The last scores of a site's audits of one kind, by `trendKey`, oldest first */
@@ -142,12 +187,12 @@ export function kindTrends(db: Database.Database, limit: number): Map<string, Sc
          FROM (SELECT *, ${IS_CRAWL} AS crawl, ${SCORING_MODEL} AS model FROM audits WHERE status = 'completed' AND pages_audited > 0)
        ) WHERE place <= ? ORDER BY domain, place DESC`
     )
-    .all(limit) as Array<Omit<ScoreTrendPoint, 'date' | 'scoringVersion'> & { domain: string; crawl: number; date: string; model: unknown }>;
+    .all(limit) as Array<Omit<ScoreTrendPoint, 'date' | 'scoringVersion' | 'crawl'> & { domain: string; crawl: number; date: string; model: unknown }>;
   const trends = new Map<string, ScoreTrendPoint[]>();
   for (const row of rows) {
     const key = trendKey(row.domain, Boolean(row.crawl));
     const { auditId, score, engineVersion, pagesAudited } = row;
-    const point = { auditId, score, date: parseSqliteUtc(row.date), engineVersion, scoringVersion: modelOf(row), pagesAudited };
+    const point = { auditId, score, date: parseSqliteUtc(row.date), engineVersion, scoringVersion: modelOf(row), pagesAudited, crawl: Boolean(row.crawl) };
     trends.set(key, [...(trends.get(key) ?? []), point]);
   }
   return trends;

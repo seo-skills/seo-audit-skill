@@ -6,6 +6,8 @@
  * console and Markdown ones for the image rules that give no advice of their own.
  */
 
+import { fixForKind, type KindedFinding } from './fix-kinds.js';
+
 export const FIX_SUGGESTIONS: Record<string, string> = {
   // ============ Core SEO (24 rules) ============
   'core-title-present': 'Add <title> tag inside the <head> section',
@@ -481,8 +483,10 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
 };
 
 /**
- * Get fix suggestion for a rule, with fallback
+ * Get fix suggestion for a rule, with fallback. Pass the finding where there
+ * is one: a check that finds several kinds of thing has a text for each.
  */
-export function getFixSuggestion(ruleId: string): string {
-  return FIX_SUGGESTIONS[ruleId] || 'Review and fix this issue based on SEO best practices';
+export function getFixSuggestion(ruleId: string, finding?: Omit<KindedFinding, 'ruleId'>): string {
+  const own = finding && fixForKind({ ...finding, ruleId });
+  return own || FIX_SUGGESTIONS[ruleId] || 'Review and fix this issue based on SEO best practices';
 }

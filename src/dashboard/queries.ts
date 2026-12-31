@@ -41,7 +41,7 @@ export const SPARKLINE_POINTS = 10;
 export const TREND_POINTS = 7;
 
 function toMeta(db: AuditsDatabase, audit: HydratedAudit): AuditMetaDto {
-  const { crawl, change, scoringModelChanged } = auditStandings(db.getDb(), audit.domain).get(audit.id)!;
+  const { crawl, change, scoringModelChanged, coverageDiffers } = auditStandings(db.getDb(), audit.domain).get(audit.id)!;
   return {
     id: audit.id,
     auditId: audit.auditId,
@@ -61,6 +61,7 @@ function toMeta(db: AuditsDatabase, audit: HydratedAudit): AuditMetaDto {
     crawl,
     change,
     scoringModelChanged,
+    coverageDiffers,
     totalRules: audit.totalRules,
     run: audit.run,
   };
@@ -555,6 +556,7 @@ function storedCoverageDetail(value: unknown): Partial<AuditCoverage> {
     detail.sitemapCap = number('sitemapCap', stored['sitemapEligible']);
     detail.sitemapNotChecked = number('sitemapNotChecked', 0);
   }
+  if (typeof stored['filesNotAsked'] === 'number') detail.filesNotAsked = stored['filesNotAsked'];
   if (typeof stored['sitemapPages'] === 'number') detail.sitemapPages = stored['sitemapPages'];
   const hosts = hostRows<NonNullable<AuditCoverage['hosts']>[number]>(stored['hosts']);
   if (hosts) detail.hosts = hosts;

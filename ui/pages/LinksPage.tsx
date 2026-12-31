@@ -4,13 +4,13 @@
  * is in the address, so other screens can lead to any of these lists.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import { getReads } from '../lib/api-client.js';
 import { useAsync } from '../lib/hooks.js';
 import { useAddress } from '../lib/useAddress.js';
 import { readableUrl } from '../lib/url-display.js';
-import { LINKS_PER_PAGE, LINK_FILTERS, allLinksAddress, countSentences, nextLinkSort, plural } from '../lib/all-links.js';
+import { LINKS_PER_PAGE, LINK_FILTERS, allLinksAddress, checkParts, countSentences, nextLinkSort, plural } from '../lib/all-links.js';
 import type { LinkCheck, LinkList } from '../../src/storage/audits-db/links-model.js';
 import type { AllLinksDto } from '../../electron/shared/ipc-types.js';
 import { AuditScreen, Notice, ReadProblem, useAuditHead } from '../components/site-views/AuditScreen.js';
@@ -20,9 +20,10 @@ import { usePanel } from '../components/page-panel/usePanel.js';
 import { CHECK_WORDS, Pick, TYPE_WORDS, WHERE_WORDS } from '../components/page-panel/Links.js';
 import { Caret } from '../components/Caret.js';
 import { ExportCsv } from '../components/ExportCsv.js';
-import { Paged } from '../components/Pager.js';
+import { Pager } from '../components/Pager.js';
 import { SearchField } from '../components/SearchField.js';
-import { Segmented } from '../components/Segmented.js';
+import { Popover } from '../components/Popover.js';
+import { ListBar } from '../components/site-views/ListBar.js';
 import { count } from '../components/compare/words.js';
 
 /** What a row of each list is, and what its search reads */
@@ -31,7 +32,7 @@ const LISTS: Record<LinkList, { label: string; row: string; find: string; read: 
   targets: { label: 'Linked URLs', row: 'linked URL', find: 'Find in URL', read: 'Find linked URLs', title: 'Each URL that is linked, with how many links and pages' },
   anchors: { label: 'Anchor texts', row: 'anchor text', find: 'Find in text', read: 'Find anchor texts', title: 'Each text links have, with how many links, pages and URLs' },
 };
-const CHECK_TABS: ReadonlyArray<LinkCheck | 'redirect'> = ['broken', 'redirect', 'unverified', 'not-checked', 'ok'];
+const CHECKS: ReadonlyArray<LinkCheck | 'redirect'> = ['broken', 'redirect', 'unverified', 'not-checked', 'ok'];
 
 export function LinksPage() {
   const { id = '' } = useParams();
@@ -53,7 +54,7 @@ function LinksScreen({ auditId }: { auditId: string }) {
     <AuditScreen
       auditId={auditId}
       view="links"
-      title="Links"
+      title="All links"
       head={head}
       wide
       action={
@@ -100,7 +101,6 @@ function useFocusBack(): void {
 export function LinksView({ auditId, answer, domain, busy = false }: { auditId: string; answer: AllLinksDto; domain: string; busy?: boolean }) {
   const [params, setParams] = useAddress();
   const { query, offset } = allLinksAddress(params);
-  const [filters, setFilters] = useState(false);
   const { list, checks, counts, total, rows } = answer;
   if (!answer.stored || !checks || !counts) return <p className="tbl p-4 text-[13px] text-[var(--color-text-secondary)]">{answer.notice}</p>;
 
@@ -110,78 +110,80 @@ export function LinksView({ auditId, answer, domain, busy = false }: { auditId: 
   const picked = [query.scope, query.type, query.rel, query.placement, query.status, query.self, query.repeated].filter(Boolean).length;
   const narrowed = LINK_FILTERS.some((name) => query[name] !== undefined);
   const words = LISTS[list];
+  const pager = { offset, shown: rows.length, total, size: LINKS_PER_PAGE, top: LINKS_TABLE, onMove: (to: number) => setParams({ from: to > 0 ? String(to) : null }) };
+  const picks: ReadonlyArray<{ name: 'scope' | 'rel' | 'type' | 'placement' | 'status'; label: string; any: string; options: Record<string, string> }> = [
+    { name: 'scope', label: 'Where it leads', any: 'This site and others', options: { internal: 'This site', external: 'Other sites' } },
+    { name: 'rel', label: 'Rel', any: 'Any rel', options: { followed: 'Followed', nofollow: 'Nofollow', sponsored: 'Sponsored', ugc: 'UGC' } },
+    { name: 'type', label: 'Kind of link', any: 'Text and image links', options: TYPE_WORDS },
+    { name: 'placement', label: 'Place on the page', any: 'Anywhere on the page', options: WHERE_WORDS },
+    { name: 'status', label: 'Status of the linked URL', any: 'Any status', options: { '2xx': '2xx', '3xx': '3xx', '4xx': '4xx', '5xx': '5xx', ...(query.status && { [query.status]: query.status }) } },
+  ];
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 mb-3">
-        <Segmented
-          label="List the links as"
-          value={query.list}
-          options={(Object.keys(LISTS) as LinkList[]).map((value) => ({ value, label: LISTS[value].label, title: LISTS[value].title }))}
+      {answer.notice && <Notice>{answer.notice}</Notice>}
+      <p className="mb-3 text-[13px] leading-5 text-[var(--color-text-secondary)]">{countSentences(counts, query)}</p>
+      <ListBar
+        label={`${words.label} by what came of the check`}
+        unit={[words.row, `${words.row}s`]}
+        // The links of one text can be both broken and not: the texts by check are no parts of one whole
+        parts={list === 'anchors' ? null : checkParts(params, query, checks)}
+        by={{
+          label: 'List the links as',
+          value: query.list,
+          options: (Object.keys(LISTS) as LinkList[]).map((value) => ({ value, label: LISTS[value].label, title: LISTS[value].title })),
           // Each list has its own order, and searches what it shows
-          onChange={(value) => set({ list: value === 'links' ? null : value, sort: null })}
-        />
+          onChange: (value) => set({ list: value === 'links' ? null : value, sort: null }),
+        }}
+      />
+
+      <div className="list-tools">
         <SearchField value={query.search ?? ''} onChange={(search) => set({ search })} placeholder={LISTS[query.list].find} label={LISTS[query.list].read} />
-      </div>
-
-      <div className="segmented flex-wrap w-fit max-w-full mb-3" role="group" aria-label="What came of the check">
-        <CheckTab label="All" n={checks.all} on={!query.check} onPick={() => set({ check: null })} />
-        {CHECK_TABS.filter((one) => checks[one] > 0 || query.check === one).map((one) => (
-          <CheckTab key={one} label={CHECK_WORDS[one]} n={checks[one]} on={query.check === one} onPick={() => set({ check: one })} />
-        ))}
-      </div>
-
-      {/* On a narrow screen the filters would fill it before the first link: they are behind a button there */}
-      <div className="md:hidden mb-3">
-        <button type="button" className="btn" aria-expanded={filters} onClick={() => setFilters(!filters)}>
-          Filters
-          {picked > 0 && <span className="figure opacity-70">{picked}</span>}
-          <Caret />
-        </button>
-      </div>
-      <div className={`${filters ? 'flex' : 'hidden md:flex'} flex-wrap items-center gap-2 mb-3`}>
-        <Pick label="Where it leads" any="This site and others" value={query.scope} options={{ internal: 'This site', external: 'Other sites' }} onPick={(scope) => set({ scope })} />
-        <Pick label="Rel" any="Any rel" value={query.rel} options={{ followed: 'Followed', nofollow: 'Nofollow', sponsored: 'Sponsored', ugc: 'UGC' }} onPick={(rel) => set({ rel })} />
-        <Pick label="Kind of link" any="Text and image links" value={query.type} options={TYPE_WORDS} onPick={(type) => set({ type })} />
-        <Pick label="Place on the page" any="Anywhere on the page" value={query.placement} options={WHERE_WORDS} onPick={(placement) => set({ placement })} />
         <Pick
-          label="Status of the linked URL"
-          any="Any status"
-          value={query.status}
-          options={{ '2xx': '2xx', '3xx': '3xx', '4xx': '4xx', '5xx': '5xx', ...(query.status && { [query.status]: query.status }) }}
-          onPick={(status) => set({ status })}
+          label="What came of the check"
+          any={`Any check ${count(checks.all)}`}
+          value={query.check}
+          options={Object.fromEntries(CHECKS.filter((one) => checks[one] > 0 || query.check === one).map((one) => [one, `${CHECK_WORDS[one]} ${count(checks[one])}`]))}
+          onPick={(check) => set({ check })}
         />
-        {(counts.self > 0 || query.self) && <Include label={`With ${count(counts.self)} to the page itself`} on={query.self} onChange={(on) => set({ self: on ? '1' : null })} />}
-        {(counts.repeated > 0 || query.repeated) && (
-          <Include label={`With ${count(counts.repeated)} read twice`} title="Links read again on a URL that only redirects to the page they are on" on={query.repeated} onChange={(on) => set({ repeated: on ? '1' : null })} />
-        )}
-        {narrowed && (
-          <button type="button" className="btn btn-ghost" onClick={clear}>
-            Clear filters
-          </button>
-        )}
+        <Popover label="Filter the links" button={<>Filters{picked > 0 && <> <span className="figure text-[var(--color-text-muted)]">{picked}</span></>}<Caret /></>} width={320}>
+          {() => (
+            <div className="p-3 grid gap-3">
+              {picks.map(({ name, label, any, options }) => (
+                <label key={name} className="grid gap-1">
+                  <span className="label">{label}</span>
+                  <Pick label={label} any={any} value={query[name]} options={options} onPick={(value) => set({ [name]: value })} />
+                </label>
+              ))}
+              {(counts.self > 0 || query.self) && <Include label={`With ${count(counts.self)} to the page itself`} on={query.self} onChange={(on) => set({ self: on ? '1' : null })} />}
+              {(counts.repeated > 0 || query.repeated) && (
+                <Include label={`With ${count(counts.repeated)} read twice`} title="Links read again on a URL that only redirects to the page they are on" on={query.repeated} onChange={(on) => set({ repeated: on ? '1' : null })} />
+              )}
+            </div>
+          )}
+        </Popover>
+        {rows.length > 0 && <Pager {...pager} />}
       </div>
 
-      {(query.target || query.anchor || query.withoutAnchor) && (
+      {narrowed && (
         <div className="flex flex-wrap items-center gap-1.5 mb-3" role="group" aria-label="Only these links">
           {query.target && <Chip words={`To ${readableUrl(query.target)}`} title={query.target} onRemove={() => set({ target: null })} />}
           {query.anchor && <Chip words={`Text is “${query.anchor}”`} title={query.anchor} onRemove={() => set({ anchor: null })} />}
           {query.withoutAnchor && <Chip words="Without a text" onRemove={() => set({ withoutAnchor: null })} />}
+          {query.check && <Chip words={`Check: ${CHECK_WORDS[query.check]}`} onRemove={() => set({ check: null })} />}
+          {picks.map(({ name, label, options }) => query[name] && <Chip key={name} words={`${label}: ${options[query[name]]}`} onRemove={() => set({ [name]: null })} />)}
+          {query.self && <Chip words="With those to the page itself" onRemove={() => set({ self: null })} />}
+          {query.repeated && <Chip words="With those read twice" onRemove={() => set({ repeated: null })} />}
+          <button type="button" className="btn btn-ghost" onClick={clear}>
+            Clear filters
+          </button>
         </div>
       )}
-
-      {answer.notice && <Notice>{answer.notice}</Notice>}
-      <p className="mb-3 text-[13px] text-[var(--color-text-secondary)] max-w-[110ch]" aria-live="polite">
-        {narrowed || list !== 'links' ? (
-          <>
-            {plural(total, words.row)}
-            {list !== 'links' && total > 0 && ` with ${plural(answer.links, 'link')}`}
-            {narrowed && ` ${total === 1 ? 'matches' : 'match'} these filters`}.
-            {answer.list === 'anchors' && !query.search && answer.withoutAnchor.links > 0 && ` ${plural(answer.withoutAnchor.links, 'more link')} ${answer.withoutAnchor.links === 1 ? 'has' : 'have'} no text.`}
-          </>
-        ) : (
-          countSentences(counts, query)
-        )}
+      <p className={narrowed || list !== 'links' ? 'mb-3 text-[13px] text-[var(--color-text-secondary)]' : 'sr-only'} aria-live="polite">
+        {plural(total, words.row)}
+        {list !== 'links' && total > 0 && ` with ${plural(answer.links, 'link')}`}
+        {narrowed && ` ${total === 1 ? 'matches' : 'match'} these filters`}.
+        {answer.list === 'anchors' && !query.search && answer.withoutAnchor.links > 0 && ` ${plural(answer.withoutAnchor.links, 'more link')} ${answer.withoutAnchor.links === 1 ? 'has' : 'have'} no text.`}
       </p>
 
       {rows.length === 0 && !(list === 'anchors' && total === 0 && answer.withoutAnchor.links > 0) ? (
@@ -194,20 +196,14 @@ export function LinksView({ auditId, answer, domain, busy = false }: { auditId: 
           )}
         </p>
       ) : (
-        <Paged offset={offset} shown={rows.length} total={total} size={LINKS_PER_PAGE} top={LINKS_TABLE} onMove={(to) => setParams({ from: to > 0 ? String(to) : null })}>
+        <>
           <LinksTable auditId={auditId} answer={answer} query={query} domain={domain} first={offset === 0} busy={busy} onSort={(column) => set({ sort: nextLinkSort(column, query.sort) })} />
-        </Paged>
+          <Pager {...pager} />
+        </>
       )}
     </>
   );
 }
-
-const CheckTab = ({ label, n, on, onPick }: { label: string; n: number; on: boolean; onPick: () => void }) => (
-  <button type="button" aria-pressed={on} className={`segment gap-1.5 ${on ? 'segment-active' : ''}`} onClick={onPick}>
-    {label}{' '}
-    <span className="figure opacity-70">{count(n)}</span>
-  </button>
-);
 
 const Include = ({ label, title, on = false, onChange }: { label: string; title?: string; on?: boolean; onChange: (on: boolean) => void }) => (
   <label className="inline-flex items-center gap-2 px-1 min-h-8 text-[13px] cursor-pointer" title={title}>

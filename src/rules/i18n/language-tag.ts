@@ -130,6 +130,9 @@ const MISTAKEN_FOR: Record<string, string> = {
 /** Reserved codes that name a group of countries, so no single country can replace them */
 const GROUPINGS = new Set(['EU', 'EZ', 'UN']);
 
+/** Whether two letters can stand for a place: a country, or a group of them such as `eu` */
+export const isRegionCode = (code: string): boolean => isCountryCode(code) || GROUPINGS.has(code.toUpperCase());
+
 /** ISO 3166-1 keeps AA, QM to QZ, XA to XZ and ZZ for private use */
 function isPrivateUse(region: string): boolean {
   return region === 'AA' || region === 'ZZ' || /^Q[M-Z]$/.test(region) || /^X[A-Z]$/.test(region);

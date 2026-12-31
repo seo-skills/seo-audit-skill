@@ -1,0 +1,63 @@
+/*
+ * The overview (DESIGN.md, "The Overview"): a glance at every section, and a
+ * section's charts, figures and closed rows. Colours only from tokens.
+ * Unlayered: these classes stand on elements that take no utility that says
+ * the same.
+ */
+
+/* ── At a glance ── */
+.glance { border-top: 1px solid var(--color-border); }
+.glance-row { display: grid; grid-template-columns: 210px minmax(0, 1fr) 300px; align-items: center; gap: 4px 22px; min-height: 52px; padding: 5px 0; border-bottom: 1px solid var(--color-border); }
+.glance-name { min-width: 0; }
+.overview-name { display: inline-flex; align-items: center; min-height: 24px; font-size: 14px; font-weight: 500; line-height: 20px; }
+.glance-worst { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 24px; font-size: 13px; line-height: 18px; }
+.glance-change { flex: none; margin-left: auto; font-size: 12px; }
+/* There is none of it: a line, where "not measured" is a dashed box */
+.glance-none { display: block; border-top: 1px solid var(--color-border-control); }
+
+/* ── Links in a sentence or a heading ── */
+.overview-link { display: inline-block; min-height: 24px; line-height: 24px; text-decoration: underline; text-decoration-color: var(--color-border-control); text-underline-offset: 3px; }
+.glance-worst .overview-link { min-height: 0; padding-block: 3px; line-height: 18px; }
+
+/* ── A chart in its place ── */
+.overview-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 40px; align-items: start; }
+.overview-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; margin-bottom: 6px; }
+.overview-head > :is(h2, h4) { max-width: 100%; }
+.overview-hint { flex: 0 1 auto; min-width: 0; max-width: 80ch; font-size: 13px; line-height: 20px; color: var(--color-text-secondary); }
+.overview-toggle { min-height: 24px; margin-left: auto; font-size: 13px; line-height: 24px; color: var(--color-text-secondary); text-decoration: underline; text-decoration-color: var(--color-border-control); text-underline-offset: 3px; cursor: pointer; }
+.overview-figure { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; min-width: 0; font-size: 13px; line-height: 24px; }
+.overview-figure-hint { color: var(--color-text-muted); }
+.overview-same { font-size: 13px; line-height: 24px; }
+.overview-same .report-tone { display: inline-block; margin-right: 6px; }
+/* The same question of the title, the description and the H1: a name, and its parts beside it */
+.overview-part { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 0 12px; align-items: start; padding-block: 5px; }
+.overview-part .chart-bar { margin-top: 5px; }
+.overview-part .chart-key { margin-top: 2px; }
+
+/* The numbers of the statuses stand in the key of the bar right above the rows by depth */
+.overview-charts[data-section='pages'] > [data-chart='status']:has(.chart-key) + [data-chart='status-by-depth'] .chart-stack + .chart-key { display: none; }
+
+/* ── What no chart has ── */
+.overview-none { margin-top: 20px; font-size: 13px; line-height: 20px; color: var(--color-text-secondary); }
+.overview-facts { display: flex; flex-wrap: wrap; gap: 2px 28px; margin-top: 20px; font-size: 13px; line-height: 24px; color: var(--color-text-secondary); }
+.overview-facts > li { max-width: 100%; }
+.overview-facts .overview-figure { color: var(--color-text); }
+.overview-notes { max-width: 80ch; margin-top: 12px; font-size: 13px; line-height: 20px; color: var(--color-text-secondary); }
+
+@media (hover: hover) and (pointer: fine) {
+  .overview-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+  :is(.overview-link, .overview-toggle):hover { text-decoration-color: currentColor; }
+}
+
+/* A name with a line of its own need not be cut */
+@container (max-width: 430px) {
+  .overview-charts .chart-rows .chart-cut { white-space: normal; }
+}
+@media (max-width: 1199px) {
+  .glance-row { grid-template-columns: 170px minmax(0, 1fr) 250px; gap: 4px 16px; }
+}
+@media (max-width: 767px) {
+  .glance-row { grid-template-columns: minmax(0, 1fr); padding: 10px 0 12px; }
+  .overview-charts { grid-template-columns: minmax(0, 1fr); }
+  .overview-part { grid-template-columns: minmax(0, 1fr); }
+}

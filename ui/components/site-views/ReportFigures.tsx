@@ -1,11 +1,12 @@
-/** The numbers a section of the overview opens with, on one surface split by hairlines. A number the audit does not hold is a dash, never 0. */
+/** Numbers of the overview that stand beside a chart, or under the charts when none has them. One the audit does not hold is named, never 0. */
 
-import type { CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import type { ReportFigure } from '../../../src/storage/audits-db/site-reports-model.js';
 import { changeOf, linkOf, type Change } from '../../lib/site-reports.js';
+import { lower } from '../../lib/overview-view.js';
 import { count } from '../compare/words.js';
 import { StatusShape } from '../Status.js';
+import './overview.css';
 
 export function ChangeText({ change }: { change: Change }) {
   return (
@@ -27,39 +28,71 @@ export function ToneShape({ tone, value }: Pick<ReportFigure, 'tone' | 'value'>)
   );
 }
 
-export function ReportFigures({ auditId, figures, compared }: { auditId: string; figures: readonly ReportFigure[]; /** There is an audit before to differ from */ compared: boolean }) {
-  // Up to five in a row, and two rows as even as they get: no hole beside one left over
-  const columns = figures.length <= 5 ? figures.length : Math.min(5, Math.ceil(figures.length / 2));
+/** "■ 12 broken external links ▲3" */
+export function Figure({ auditId, figure, compared }: { auditId: string; figure: ReportFigure; /** There is an audit before to differ from */ compared: boolean }) {
+  const { id, label, value, previous, tone, hint } = figure;
+  if (value === null) return null;
+  const to = linkOf(auditId, figure);
+  const change = compared ? changeOf(value, previous, tone, figure.unit) : null;
+  const says = (
+    <>
+      <span className="figure font-medium">{count(value)}</span> <span>{lower(label)}</span>
+    </>
+  );
   return (
-    <ul className="report-figures" aria-label="In numbers" style={{ '--columns': columns } as CSSProperties}>
-      {figures.map((figure) => {
-        const { id, label, value, previous, tone, hint } = figure;
-        const to = linkOf(auditId, figure);
-        const change = compared ? changeOf(value, previous, tone) : null;
-        return (
-          <li key={id} data-figure={id} className={to ? 'row-link' : undefined}>
-            <span className="flex items-baseline gap-1.5 text-[13px] leading-[18px] text-[var(--color-text-secondary)]">
-              <ToneShape tone={tone} value={value} />
-              {to ? (
-                <Link to={to} className="row-link-target min-w-0">
-                  {label}
-                </Link>
-              ) : (
-                <span className="min-w-0">{label}</span>
-              )}
-            </span>
-            <span className="flex flex-wrap items-baseline gap-x-2">
-              <span className="report-number figure">
-                {value === null ? <span aria-hidden="true">–</span> : count(value)}
-              </span>
-              <span className="text-xs text-[var(--color-text-muted)]">
-                {value === null ? 'Not in this audit' : change ? change.short === '0' ? change.words : <ChangeText change={change} /> : compared ? 'not known before' : null}
-              </span>
-            </span>
-            {hint && <span className="text-xs leading-4 text-[var(--color-text-muted)]">{hint}</span>}
-          </li>
-        );
-      })}
+    <span data-figure={id} className="overview-figure">
+      <ToneShape tone={tone} value={value} />
+      {to ? (
+        <Link to={to} className="overview-link">
+          {says}
+        </Link>
+      ) : (
+        <span>{says}</span>
+      )}{' '}
+      {change && change.short !== '0' && (
+        <span className="text-xs">
+          <ChangeText change={change} />
+        </span>
+      )}{' '}
+      {hint && <span className="overview-figure-hint">{hint}</span>}
+    </span>
+  );
+}
+
+/** The figures no chart has. Those of 0, and those nobody counted, are a line each. */
+export function Facts({ auditId, figures, compared }: { auditId: string; figures: readonly ReportFigure[]; compared: boolean }) {
+  const none = figures.filter(({ value, previous }) => value === 0 && !(compared && previous));
+  const unknown = figures.filter(({ value }) => value === null);
+  const some = figures.filter((figure) => !none.includes(figure) && !unknown.includes(figure));
+  if (figures.length === 0) return null;
+  return (
+    <ul className="overview-facts" aria-label="Also counted">
+      {some.map((figure) => (
+        <li key={figure.id}>
+          <Figure auditId={auditId} figure={figure} compared={compared} />
+        </li>
+      ))}
+      {none.length > 0 && (
+        <li>
+          None in this audit: <Names figures={none} />.
+        </li>
+      )}
+      {unknown.length > 0 && (
+        <li>
+          <span className="report-tone">
+            <StatusShape status="not-measured" />
+          </span>{' '}
+          Not in this audit: <Names figures={unknown} />.
+        </li>
+      )}
     </ul>
   );
 }
+
+const Names = ({ figures }: { figures: readonly ReportFigure[] }) =>
+  figures.map(({ id, label }, i) => (
+    <span key={id} data-figure={id}>
+      {i > 0 && ', '}
+      {lower(label)}
+    </span>
+  ));

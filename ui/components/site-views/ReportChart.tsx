@@ -1,45 +1,87 @@
 /**
- * A chart of the overview. It is a table with a bar in each row, so its
- * numbers are always written, and a keyboard or a screen reader has the same
- * chart as everybody else. A row leads to the list it was counted from.
+ * A chart of the overview in its place: a heading with the figures that belong
+ * to it, the drawing, and the same chart as a table on request. The table has
+ * every number the engine gave, also the ones that are 0. Every number leads to
+ * the list it was counted from.
  */
 
 import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { ReportBar, ReportChart as Chart, ReportTone } from '../../../src/storage/audits-db/site-reports-model.js';
-import { amount, changeOf, counted, fillsOf, isAddress, isShare, lengthOf, linkOf, shareOf } from '../../lib/site-reports.js';
+import { UNITS, amount, changeOf, counted, fillsOf, isAddress, isShare, lengthOf, linkOf, shareOf } from '../../lib/site-reports.js';
+import { apart, partsOf, sameEverywhere, sameSentence, type Placed } from '../../lib/overview-view.js';
 import { percent } from '../../lib/folder-tree.js';
 import { readableUrl } from '../../lib/url-display.js';
+import { useEntryState } from '../../lib/useEntryState.js';
+import { Bars, Distribution, Nothing, StackedRows, type BarPart } from '../charts/index.js';
 import { count } from '../compare/words.js';
 import { UrlList, UrlText } from '../UrlText.js';
-import { ChangeText, ToneShape } from './ReportFigures.js';
+import { ChangeText, Figure, ToneShape } from './ReportFigures.js';
+import './overview.css';
 
 const COLOR: Record<ReportTone, string> = { neutral: 'var(--color-border-control)', warn: 'var(--color-warn)', fail: 'var(--color-fail)' };
 const fill = (tone: ReportTone) => ({ '--bar': COLOR[tone] }) as CSSProperties;
 
 const UNIT_HEAD: Record<Chart['unit'], string> = { pages: 'Pages', links: 'Links', files: 'Files', groups: 'Groups', crawlers: 'Crawlers', bytes: 'Size' };
 
-export function ReportChart({ auditId, chart, compared, wide = false, onMore }: { auditId: string; chart: Chart; compared: boolean; wide?: boolean; /** Reads a longer ranking; left out when there is none longer */ onMore?: () => void }) {
-  const title = `chart-${chart.id}`;
-  const empty = chart.bars.every(({ value }) => value === 0);
+export interface Reader {
+  auditId: string;
+  /** There is an audit before to differ from */
+  compared: boolean;
+  /** Reads longer rankings; left out when there are none longer */
+  onMore?: () => void;
+}
+
+export function PlacedChart({ auditId, compared, onMore, placed, wide = false, first = false, inside = false, named = true }: Reader & { placed: Placed; wide?: boolean; /** The section's first: the parts of a whole are one large bar */ first?: boolean; /** In a closed row, which is a heading itself */ inside?: boolean; /** Without its title on the screen: the row over it says it */ named?: boolean }) {
+  const { id, charts, said, hints } = placed;
+  const [table, setTable] = useEntryState(`table-${id}`, false);
+  const title = `chart-${id}`;
+  const Heading = inside ? 'h4' : 'h2';
+  const hint = table ? [charts[0]!.hint, ...hints].filter(Boolean).join(' ') : placed.hint;
+  const drawable = charts.some((chart) => chart.bars.some(({ value, previous }) => value > 0 || previous));
   return (
-    <section data-chart={chart.id} aria-labelledby={title} className={`min-w-0 ${wide ? 'report-wide' : ''}`}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <h3 id={title} className="text-sm font-semibold">
-          {chart.title}
-        </h3>
-        {chart.kind !== 'ranking' && <span className="figure text-xs text-[var(--color-text-muted)]">{chart.kind === 'coverage' ? `of ${counted(chart.total, chart.unit)}` : counted(chart.total, chart.unit)}</span>}
+    <section data-chart={id} aria-labelledby={title} className={`min-w-0 ${wide ? 'report-wide' : ''}`}>
+      <div className="overview-head">
+        <Heading id={title} className={named ? 'text-sm leading-6 font-semibold' : 'sr-only'}>
+          {placed.title}
+        </Heading>
+        {said.map((figure) => (
+          <Figure key={figure.id} auditId={auditId} figure={figure} compared={compared} />
+        ))}
+        {hint && <p className="overview-hint">{hint}</p>}
+        {drawable && (
+          <button type="button" className="overview-toggle" onClick={() => setTable(!table)}>
+            Show as a {table ? 'chart' : 'table'}
+            <span className="sr-only">: {placed.title}</span>
+          </button>
+        )}
       </div>
-      {chart.hint && <p className="text-[13px] leading-[18px] text-[var(--color-text-secondary)] max-w-[80ch]">{chart.hint}</p>}
-      <div className="h-2" />
-      {empty ? (
-        <p className="tbl p-3 text-[13px] text-[var(--color-text-secondary)]">None in this audit.</p>
-      ) : chart.rows?.length ? (
-        <StackTable auditId={auditId} chart={chart} compared={compared} title={title} />
-      ) : (
-        <BarTable auditId={auditId} chart={chart} compared={compared} title={title} />
-      )}
-      {!empty && (chart.more ?? 0) > 0 && (
+      {charts.length > 1
+        ? charts.map((chart) => (
+            <div key={chart.id} data-part-of={chart.id} className={table ? 'mt-4' : 'overview-part'}>
+              <h3 id={`chart-${chart.id}`} className="text-[13px] leading-6">{chart.title}</h3>
+              <Body auditId={auditId} compared={compared} chart={chart} table={table} title={`chart-${chart.id}`} whole height={14} />
+            </div>
+          ))
+        : <Body auditId={auditId} compared={compared} onMore={onMore} chart={charts[0]!} table={table} title={title} whole={first && charts[0]!.kind === 'parts'} height={28} />}
+    </section>
+  );
+}
+
+function Body({ auditId, compared, onMore, chart, table, title, whole, height }: Reader & { chart: Chart; table: boolean; title: string; whole: boolean; height: number }) {
+  const { drawn, rest } = apart(chart);
+  const same = sameEverywhere(chart);
+  return (
+    <>
+      {table ? (
+        <ReportTable auditId={auditId} chart={chart} compared={compared} title={title} />
+      ) : same ? (
+        <Same auditId={auditId} chart={chart} />
+      ) : drawn.length > 0 ? (
+        <Drawing auditId={auditId} compared={compared} chart={{ ...chart, bars: drawn }} whole={whole} height={height} />
+      ) : null}
+      {!table && !same && rest.length > 0 && <Rest chart={chart} drawn={drawn.length} rest={rest.length} />}
+      {(chart.more ?? 0) > 0 && (
         <p className="mt-2 text-[13px] text-[var(--color-text-secondary)]">
           <span className="figure">{count(chart.more!)}</span> more {chart.more === 1 ? 'is' : 'are'} not shown.{' '}
           {onMore && (
@@ -50,8 +92,94 @@ export function ReportChart({ auditId, chart, compared, wide = false, onMore }: 
           )}
         </p>
       )}
-    </section>
+    </>
   );
+}
+
+/** What the bars that are left out have in common */
+function Rest({ chart, drawn, rest }: { chart: Chart; drawn: number; rest: number }) {
+  const problems = chart.bars.some(({ tone }) => tone !== 'neutral');
+  return (
+    <p className="mt-2 text-[13px] leading-5 text-[var(--color-text-secondary)]">
+      {drawn > 0 ? 'The other ' : 'All '}
+      <span className="figure">{rest}</span>: {problems ? `no ${UNITS[chart.unit][0]}.` : `100% of the ${UNITS[chart.unit][1]}.`}
+    </p>
+  );
+}
+
+/** One part is all of it: a sentence says more than a full bar */
+function Same({ auditId, chart }: { auditId: string; chart: Chart }) {
+  const { before, number, after, bar } = sameSentence(chart);
+  const to = bar && linkOf(auditId, bar);
+  return (
+    <p className="overview-same">
+      {bar && <ToneShape tone={bar.tone} value={bar.value} />}
+      {before}
+      {to ? (
+        <Link to={to} className="figure overview-link">
+          {number}
+        </Link>
+      ) : (
+        <span className="figure">{number}</span>
+      )}
+      {after}
+    </p>
+  );
+}
+
+const NAME = { letter: 7.2, shape: 18, least: 72, most: 250, wide: 440 };
+/** As wide as the longest name, within limits */
+const nameWidth = (labels: readonly string[], most: number) => Math.round(Math.min(most, Math.max(NAME.least, ...labels.map((label) => label.length * NAME.letter + NAME.shape))));
+
+const KB = 1024;
+/** The parts write whole numbers: a size is in KB there, with its change as the table has it */
+const inKb = (value: number) => (value > 0 ? Math.max(1, Math.round(value / KB)) : 0);
+
+function Drawing({ auditId, chart, compared, whole, height }: Reader & { chart: Chart; whole: boolean; height: number }) {
+  const unit = chart.unit === 'bytes' ? (['KB', 'KB'] as const) : UNITS[chart.unit];
+  const parts = partsOf(auditId, chart, compared);
+  // What is not there and was not there is in the table
+  const some = parts.filter(({ value }, i) => value > 0 || (compared && chart.bars[i]!.previous));
+  if (chart.rows?.length) {
+    const rows = chart.rows.filter(({ total }) => total > 0);
+    const ids = new Set(some.map(({ id }) => id));
+    if (rows.length === 0) return <Nothing />;
+    return (
+      <StackedRows
+        label={chart.title}
+        unit={unit}
+        parts={some}
+        nameWidth={nameWidth(rows.map(({ label }) => label), 180)}
+        rows={rows.map((row) => ({ id: row.id, label: row.label, parts: row.bars.filter(({ id }) => ids.has(id)).map((bar) => ({ id: bar.id, value: bar.value, to: linkOf(auditId, bar) })) }))}
+      />
+    );
+  }
+  if (whole) return <Distribution label={chart.title} unit={unit} parts={some} total={chart.total} height={height} />;
+
+  const addresses = parts.filter(({ label }) => isAddress(label)).map(({ label }) => label);
+  const hosts = new Set(addresses.map((url) => new URL(url).host));
+  // A problem's bar is how many pages have it, not how many are without
+  const problems = chart.bars.some(({ tone }) => tone !== 'neutral');
+  const kind = chart.kind === 'ranking' ? 'ranking' : chart.kind === 'coverage' && !problems ? 'coverage' : 'ranges';
+  const shown = chart.kind === 'parts' ? some : parts;
+  const bars = shown.map((part): BarPart => ({
+    ...part,
+    ...(chart.unit === 'bytes' && { value: inKb(part.value) }),
+    ...(isAddress(part.label) && { name: <UrlText url={part.label} /> }),
+  }));
+  const drawn = <Bars label={chart.title} kind={kind} unit={unit} parts={bars} total={chart.total} nameWidth={addresses.length > 0 ? NAME.most : nameWidth(shown.map(({ label }) => label), NAME.wide)} />;
+  return addresses.length > 0 ? (
+    <UrlList urls={addresses} withHost={hosts.size > 1}>
+      {drawn}
+    </UrlList>
+  ) : (
+    drawn
+  );
+}
+
+/** Every number of a chart, for whoever reads tables or wants the ones that are 0 */
+export function ReportTable({ auditId, chart, compared, title }: { auditId: string; chart: Chart; compared: boolean; /** The id of its heading */ title: string }) {
+  return chart.rows?.length ? <StackTable auditId={auditId} chart={chart} compared={compared} title={title} /> : <BarTable auditId={auditId} chart={chart} compared={compared} title={title} />;
 }
 
 /** A row's name; as a link, all of its row is the target */

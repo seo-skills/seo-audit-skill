@@ -113,7 +113,7 @@ function Report() {
   );
   // The same two, page by page: slower on a large site, and the report does not wait for it
   const against = comparison.data?.previous.auditId;
-  const changes = useAsync(() => (against && comparison.data?.current.crawl ? reads.compareChanges(id, against) : Promise.resolve(null)), [id, against]);
+  const changes = useAsync(() => (against ? reads.compareChanges(id, against) : Promise.resolve(null)), [id, against]);
   // Every check over the site's audits, in one read. Asked for beside the report, not after it.
   const history = useIssueHistory(id, !running);
   const allFixes = useMemo(

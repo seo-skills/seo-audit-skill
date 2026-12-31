@@ -20,7 +20,7 @@ import { apart, passedOver, whyApart } from '../lib/issue-history.js';
 import { pairUnlikeWhy } from '../lib/score-change.js';
 import { compareHref, reportHref } from '../lib/site-view-links.js';
 import { ScoreMoved } from './AuditList.js';
-import { measuredOf, measuredRules, onlyMeasured } from './compare/Measured.js';
+import { ONLY_MEASURED, measuredOf, measuredRules, onlyMeasured, onlyMeasurementMoved } from './compare/Measured.js';
 import { ScoreMeter } from './ScoreMeter.js';
 import { Status } from './Status.js';
 import { FixText } from './FixText.js';
@@ -111,7 +111,7 @@ export function ScorePanel({ result, auditId, missing, crawl, comparison, change
             <span className="figure text-lg text-[var(--color-text-muted)]">/100</span>
           </span>
           <span className="text-xl leading-7 font-semibold">{getScoreLabel(result.overallScore)}</span>
-          {comparison && <Moved comparison={comparison} />}
+          {comparison && <Moved comparison={comparison} changes={changes} />}
           {interrupted && <Status status="warn" word="Interrupted" />}
         </div>
         <div className="mt-3 max-w-[560px]">
@@ -159,14 +159,14 @@ export function ScorePanel({ result, auditId, missing, crawl, comparison, change
   );
 }
 
-/** Green and red are for two audits that measure the same; across scoring models, settings or crawls of very different size the change is not the site's alone */
-function Moved({ comparison }: { comparison: StoredComparison }) {
+/** Green and red are for two audits that measure the same; across scoring models, settings or crawls of very different size, or where only the measurement moved, the change is not the site's alone */
+function Moved({ comparison, changes }: { comparison: StoredComparison; changes: CrawlChanges | null }) {
   if (comparison.scoreDelta === null) return null;
   // A lone 0 beside the grade reads as one more number
   if (comparison.scoreDelta === 0) return <span className="sr-only" data-moved="">no change in score</span>;
   return (
     <span className="figure text-base" data-moved="">
-      <ScoreMoved change={comparison.scoreDelta} unlike={pairUnlikeWhy(comparison)} />
+      <ScoreMoved change={comparison.scoreDelta} unlike={pairUnlikeWhy(comparison) ?? (changes && onlyMeasurementMoved(changes) ? ONLY_MEASURED : null)} />
     </span>
   );
 }

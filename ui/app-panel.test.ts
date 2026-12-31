@@ -311,7 +311,7 @@ describe('Overview', () => {
     await show(A, 'overview', counted);
     expect(leads(linkTo('See its source', block('New in this audit')!))).toEqual({ section: 'source', against: 'none' });
     await show(LEAD, 'overview', counted);
-    expect(clean(block(`Changed since ${day(12)}`)!.querySelector('p'))).toBe('Title changed. 1 number moved. The HTML of both audits is not stored, so the text cannot be set side by side.');
+    expect(clean(block(`Changed since ${day(12)}`)!.querySelector('p'))).toBe('Title changed. 1 number moved. The HTML of both audits is not stored, so the text cannot be set side by side. It is not known whether the page changed or the measurement: the HTML of the two audits was not compared.');
     expect(linkTo('All 2 changes')).toBeTruthy();
     // Against a later one it is not "since", and Before is still the older of the two
     await open(address(HUB, 'overview', { against: LATER }));

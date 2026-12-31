@@ -20,6 +20,7 @@ import { baselineOf, historyAudits, coverDifferently, isCrawl, readFarLess } fro
 import { SITE_RULES } from '../audit/site-rules.js';
 import { ofDifferentPages, ofOnePage, sameHref } from '../storage/audits-db/one-page.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
+import { issueNames, withIssueNames, type NameIssue } from './issue-names.js';
 import { endedWithoutPages, summaryOf } from './queries.js';
 import type { ComparisonNotice, CrawlChanges, StoredComparison } from './contract.js';
 
@@ -204,10 +205,11 @@ function noticesOf(db: AuditsDatabase, { current, previous, passedOver }: Compar
  * whose failing page was not crawled this time has a better worst status and
  * nothing fixed.
  */
-function withPages(rules: RuleDiff, diff: CrawlDiff, unmeasured: Map<string, string>, notRun: string): RuleDiff {
+function withPages(rules: RuleDiff, diff: CrawlDiff, unmeasured: Map<string, string>, notRun: string, name: NameIssue): RuleDiff {
   const byRule = new Map(diff.issues().map((rule) => [rule.ruleId, rule]));
-  const add = (change: RuleChange): RuleChange => {
-    const pages = byRule.get(change.ruleId);
+  const add = (one: RuleChange): RuleChange => {
+    const pages = byRule.get(one.ruleId);
+    const change = { ...one, issueName: name(one) };
     return pages ? { ...change, pages } : change;
   };
   return {
@@ -264,7 +266,7 @@ export function compareStored(db: AuditsDatabase, auditId: string, againstAuditI
     categoryDeltas: scored ? comparison.categoryDeltas : [],
     engineChanged: comparison.engineChanged,
     ...comparabilityOf(db, current, previous, passedOver),
-    rules: withPages(diffRuleSummaries(db.getRuleSummaries(previous.id), summaries), db.crawlDiff(current.id, previous.id), unmeasured, endedWithoutPages(current) ? 'No page was audited in the later audit' : 'The later audit did not run this check'),
+    rules: withPages(diffRuleSummaries(db.getRuleSummaries(previous.id), summaries), db.crawlDiff(current.id, previous.id), unmeasured, endedWithoutPages(current) ? 'No page was audited in the later audit' : 'The later audit did not run this check', issueNames(db, current.id, previous.id)),
   };
 }
 
@@ -282,13 +284,14 @@ export function compareChanges(
   if (!pair) return null;
   const { current, previous } = pair;
   const diff = db.crawlDiff(current.id, previous.id);
+  const name = issueNames(db, current.id, previous.id);
   return {
     currentAuditId: current.auditId,
     previousAuditId: previous.auditId,
     pageFacts: diff.hasFacts,
     pages: diff.counts(),
-    issues: diff.issues(),
-    siteFindings: diff.siteFindings(),
+    issues: withIssueNames(diff.issues(), name),
+    siteFindings: withIssueNames(diff.siteFindings(), name),
     site: getSiteChanges(db.getDb(), current.id, previous.id, options.sitemapUrls),
   };
 }
@@ -307,7 +310,8 @@ export function compareChangedPages(
 /** Every difference on one page; null when neither audit, or neither crawl, has it */
 export function comparePage(db: AuditsDatabase, auditId: string, againstAuditId: string | undefined, url: string): PageComparison | null {
   const pair = pairOf(db, auditId, againstAuditId);
-  return pair && db.crawlDiff(pair.current.id, pair.previous.id).page(url);
+  const page = pair && db.crawlDiff(pair.current.id, pair.previous.id).page(url);
+  return page && { ...page, issues: withIssueNames(page.issues, issueNames(db, pair.current.id, pair.previous.id)) };
 }
 
 /** What a gate reads of an audit whose only baseline read far less of the site */

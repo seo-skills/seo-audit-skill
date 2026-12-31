@@ -21,6 +21,7 @@ const STATUS_WORDS = { pass: 'Passes', warn: 'Warning', fail: 'Fails', 'not-meas
 import { fixForKind } from '../../src/reporters/fix-kinds.js';
 import { getFixSuggestion } from '../lib/fix-suggestions.js';
 import { ADVISORY_CHIP, INFORMATIONAL_CHIP, reasonInfo, reasonOf } from '../lib/audit-state.js';
+import { nameOfFinding } from '../lib/fixes.js';
 
 interface RuleCardProps {
   rule: RuleResult;
@@ -116,7 +117,9 @@ export function RuleCard({ rule, metadata, showPage = false, withHost = false, p
   const suggestion = (details.suggestion ?? details.recommendation ?? details.note) as string | undefined;
 
   // Rule name from metadata (main process registry) or fallback from ruleId
-  const ruleName = metadata?.name ?? formatRuleIdAsName(rule.ruleId);
+  const checkName = metadata?.name ?? formatRuleIdAsName(rule.ruleId);
+  // With an issue it is called what the queue calls it, and the check's own name stands beside it
+  const ruleName = nameOfFinding(rule, metadata);
   // Rule description from metadata
   const ruleDescription = metadata?.description;
   // Only show description if it's different from the message
@@ -168,6 +171,7 @@ export function RuleCard({ rule, metadata, showPage = false, withHost = false, p
             <span className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>
               {ruleName}
             </span>
+            {checkName !== ruleName && <span className="text-xs text-[var(--color-text-muted)]">{checkName}</span>}
             <span
               className="text-[11px] font-mono px-1.5 py-0.5 rounded"
               style={{
@@ -301,7 +305,7 @@ export function RuleCard({ rule, metadata, showPage = false, withHost = false, p
                         {formatKey(key)} ({items.length}{items.length >= 10 ? '+' : ''})
                       </div>
                       <div
-                        className="rounded-md p-2 space-y-0.5 max-h-48 overflow-y-auto"
+                        className="rounded-md p-2 relative space-y-0.5 max-h-48 overflow-y-auto"
                         style={{ backgroundColor: 'var(--color-bg)' }}
                       >
                         {items.map((item, i) => {

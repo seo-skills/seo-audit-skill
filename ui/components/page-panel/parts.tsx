@@ -71,9 +71,9 @@ export function pending(read: PageRead<unknown>, what: string): ReactNode {
 }
 
 /** A link to another section of the same page */
-export function SectionLink({ panel, change, children, className = LINK }: { panel: Panel; change: Parameters<Panel['at']>[0]; children: ReactNode; className?: string }) {
+export function SectionLink({ panel, change, children, className = LINK, title }: { title?: string; panel: Panel; change: Parameters<Panel['at']>[0]; children: ReactNode; className?: string }) {
   return (
-    <Link {...(panel.at(change) as LinkProps)} className={className}>
+    <Link {...(panel.at(change) as LinkProps)} className={className} title={title}>
       {children}
     </Link>
   );

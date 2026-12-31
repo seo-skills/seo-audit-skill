@@ -14,7 +14,8 @@ import { formatDate } from '../lib/format.js';
 import { useAsync } from '../lib/hooks.js';
 import { STAY } from '../lib/navigation.js';
 import { overviewHref } from '../lib/site-view-links.js';
-import { GLANCE, LONG_RANKING, comparedOf, overviewAddress, type OverviewPart } from '../lib/site-reports.js';
+import { GLANCE, LONG_RANKING, comparedOf, countedInUrls, overviewAddress, type OverviewPart } from '../lib/site-reports.js';
+import { urlsWords } from '../lib/url-counts.js';
 import { useAddress } from '../lib/useAddress.js';
 import { ExportCsv } from '../components/ExportCsv.js';
 import { AuditScreen, Notice, ReadProblem, useAuditHead } from '../components/site-views/AuditScreen.js';
@@ -32,7 +33,10 @@ export function OverviewPage() {
   const glance = useGlance(id, against, all);
   // With what it answers, so that one section is never shown under the name of another
   const asked = `${id} ${section} ${against}`;
-  const one = useAsync(async () => ({ asked, reports: all ? null : await getReads().getSiteReports(id, query) }), [asked, query.top]);
+  const one = useAsync(async () => {
+    const found = all ? null : await getReads().getSiteReports(id, query);
+    return { asked, reports: found && countedInUrls(found) };
+  }, [asked, query.top]);
   const read = all ? glance : one;
   const answer = all ? glance.answer : one.data?.asked === asked ? one.data.reports : undefined;
   const name = all ? 'the overview' : REPORT_SECTIONS[section];
@@ -68,11 +72,12 @@ export function Overview({ reports, section, against, glance = {}, onMore }: { r
   return (
     <>
       <p className="-mt-3 mb-4 text-[13px] leading-6 text-[var(--color-text-secondary)]">
+        {section === 'pages' && reports.urls && reports.urls.files > 0 && <>{urlsWords(reports.urls)}. </>}
         <Compared reports={reports} section={section} against={against} />
       </p>
       {reports.notice && <Notice>{reports.notice}</Notice>}
       {section === GLANCE ? (
-        <Glance auditId={reports.auditId} against={against} compared={compared} sections={glance} />
+        <Glance auditId={reports.auditId} against={against} compared={compared} sections={glance} urls={reports.urls} />
       ) : (
         <ReportSection key={section} auditId={reports.auditId} section={found ?? { id: section, title: REPORT_SECTIONS[section], figures: [], charts: [], notes: [] }} compared={compared} onMore={onMore} />
       )}

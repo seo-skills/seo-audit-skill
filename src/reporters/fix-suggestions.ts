@@ -6,6 +6,7 @@
  * console and Markdown ones for the image rules that give no advice of their own.
  */
 
+import { NO_OWN_FIX } from './fix-brief.js';
 import { fixForKind, type KindedFinding } from './fix-kinds.js';
 
 export const FIX_SUGGESTIONS: Record<string, string> = {
@@ -488,5 +489,5 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
  */
 export function getFixSuggestion(ruleId: string, finding?: Omit<KindedFinding, 'ruleId'>): string {
   const own = finding && fixForKind({ ...finding, ruleId });
-  return own || FIX_SUGGESTIONS[ruleId] || 'Review and fix this issue based on SEO best practices';
+  return own || FIX_SUGGESTIONS[ruleId] || NO_OWN_FIX;
 }

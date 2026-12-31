@@ -161,7 +161,8 @@ function SiteAudits({ domain, audit, audits, view }: { domain: string; audit: Au
   const when = audit && formatDate(audit.startedAt, times);
   return (
     <Menu
-      label={`${domain}${when ? `, ${when}` : ''}: audits of this site`}
+      // It begins with what is written on it, so that it can be called by that
+      label={`${domain} ${when ?? 'Audits'}: audits of this site`}
       className="audit-site"
       align="left"
       items={items}

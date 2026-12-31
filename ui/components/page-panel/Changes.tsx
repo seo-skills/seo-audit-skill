@@ -17,6 +17,7 @@ import { ISSUE_CHANGES, OTHER_ADDRESSES, addressesDiffer, issueChangeLabel, ownI
 import type { PageHistoryRow } from '../../../electron/shared/ipc-types.js';
 import type { Panel } from './usePanel.js';
 import { Block, LINK, SectionLink, Sentence, TableBox, Tally, pending } from './parts.js';
+import { issueNameOf } from '../../lib/fixes.js';
 
 /** The two audits a page is compared in, the older one first */
 export interface AuditPair {
@@ -335,7 +336,7 @@ function IssueList({ issues, aside }: { issues: readonly PageIssueRow[]; /** Wha
       {[...issues].sort((a, b) => Number(a.advisory) - Number(b.advisory)).map((issue) => (
         <li key={issue.ruleId} className="px-3 py-2 border-b border-[var(--color-border)] last:border-b-0">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <span className="font-medium">{issue.ruleName}</span>
+            <span className="font-medium" title={issue.ruleName}>{issueNameOf(issue)}</span>
             <code className="text-xs text-[var(--color-text-muted)]">
               {issue.ruleId}
               {issue.advisory && ' · advisory'}

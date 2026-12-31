@@ -41,7 +41,7 @@ export function AuditPickers({ current, previous }: { current: AuditSummaryDto; 
 
   const picker = (side: 'Before' | 'After', chosen: AuditSummaryDto, other: AuditSummaryDto, pick: (id: string) => void) => (
     <Menu
-      label={`${side}: ${formatDate(chosen.startedAt, [other.startedAt])}`}
+      label={`${side} ${formatDate(chosen.startedAt, [other.startedAt])}`}
       align="left"
       button={
         <>

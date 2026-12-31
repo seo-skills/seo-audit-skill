@@ -9,6 +9,7 @@ import { CSV_BOM, csvRecord, type CsvDelimiter } from '../shared/csv.js';
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import { PageQueryError } from '../storage/audits-db/page-explorer-model.js';
 import { REPORT_SECTIONS, type ReportBar, type ReportChart, type ReportSectionId, type ReportTarget, type SiteReportQuery, type SiteReports } from '../storage/audits-db/site-reports-model.js';
+import { urlCounts, type UrlCounts } from '../storage/audits-db/page-explorer.js';
 import { siteReports } from '../storage/audits-db/site-reports.js';
 import { comparabilityOf, pairOf } from './comparison.js';
 import { inlinksNotice } from './pages.js';
@@ -21,6 +22,8 @@ export interface SiteReportsDto extends SiteReports {
   notice: string | null;
   /** True when one of the two crawls read less than half as many pages as the other, so a change is also one of how much was read. Null without an audit to compare with. */
   coverageDiffers: boolean | null;
+  /** The URLs of the audit, as pages and files: a number of `pages` in a chart of all of them counts both. Null without a list of pages. */
+  urls: UrlCounts | null;
 }
 
 /** Section ids as a user names them. @throws {PageQueryError} */
@@ -38,7 +41,7 @@ export function reportSections(names: readonly string[]): ReportSectionId[] {
 export function getSiteReports(db: AuditsDatabase, auditId: string, query: SiteReportQuery = {}): SiteReportsDto | null {
   const audit = db.getAudit(auditId);
   if (!audit) return null;
-  const reports = siteReports(db.getDb(), audit.id, query);
+  const reports = { ...siteReports(db.getDb(), audit.id, query), urls: urlCounts(db.getDb(), audit.id) };
   const without = endedWithoutPages(audit);
   if (without) return { ...reports, notice: `${without}.`, coverageDiffers: null };
   const previous = reports.previous && db.getAudit(reports.previous.auditId);

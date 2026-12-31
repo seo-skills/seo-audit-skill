@@ -102,7 +102,7 @@ export interface SectionView {
 const sameTarget = (a: ReportTarget | null, b: ReportTarget | null) => a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b);
 const isBarOf = (chart: ReportChart, figure: ReportFigure): boolean =>
   figure.value !== null &&
-  figure.unit === chart.unit &&
+  (figure.unit === chart.unit || (figure.unit === 'pages' && chart.unit === 'urls')) &&
   [...chart.bars, ...(chart.rows ?? []).flatMap(({ bars }) => bars)].some((bar) => bar.value === figure.value && (sameTarget(bar.target, figure.target) || (MADE_OF_FIGURES.has(chart.id) && bar.id === figure.id)));
 
 const MADE_OF_FIGURES = new Set(['language', 'crawlers']);

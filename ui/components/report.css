@@ -79,7 +79,7 @@
 .issue-figures dd > small { font-size: 12px; font-weight: 400; }
 .issue-pages { table-layout: fixed; }
 .issue-pages th:first-child { width: 42%; }
-.issue-pages th:last-child { width: 104px; }
+.issue-pages th:last-child { width: 144px; }
 .issue-pages.has-links th:first-child { width: 26%; }
 .issue-pages.has-links th:nth-child(2) { width: 24%; }
 .issue-pages.has-links th:nth-child(4) { width: 17%; }

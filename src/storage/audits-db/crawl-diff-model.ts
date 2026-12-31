@@ -105,6 +105,8 @@ export interface RuleAddressChange {
 export interface RuleIssueChange {
   ruleId: string;
   ruleName: string;
+  /** What it is called as an issue: the headline of its fix. The dashboard's reads add it. */
+  issueName?: string;
   categoryId: string;
   /** Reported, never scored */
   advisory: boolean;
@@ -171,6 +173,8 @@ export interface SiteFindingSide {
 export interface SiteFindingChange {
   ruleId: string;
   ruleName: string;
+  /** What it is called as an issue: the headline of its fix. The dashboard's reads add it. */
+  issueName?: string;
   categoryId: string;
   advisory: boolean;
   /** Without `www.` */
@@ -289,6 +293,8 @@ export interface PageIssueChange {
 
 export interface PageIssueRow extends PageIssueChange {
   ruleName: string;
+  /** What it is called as an issue: the headline of its fix. The dashboard's reads add it. */
+  issueName?: string;
   categoryId: string;
   advisory: boolean;
   beforeMessage: string | null;

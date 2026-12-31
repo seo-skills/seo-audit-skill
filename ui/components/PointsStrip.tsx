@@ -167,7 +167,7 @@ export function PointsStrip({ categories, weights, fixes, active, onPick }: Poin
             The empty top of a column is what that category costs the score: hatched red where it has failures, amber where it only
             warns. Pick a category to filter the fix queue.
           </p>
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="tbl">
               <thead>
                 <tr>

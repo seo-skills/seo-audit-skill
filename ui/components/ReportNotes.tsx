@@ -13,8 +13,9 @@ import { checkState, checksOf } from '../lib/checks.js';
 import { ClosedRow } from './charts/index.js';
 import { named } from './ProjectSettings.js';
 import { StatusShape } from './Status.js';
+import { nameOfFinding } from '../lib/fixes.js';
 
-type Names = Record<string, { name: string } | undefined>;
+type Names = Record<string, { name: string; fix?: string } | undefined>;
 
 const times = (count: number, one: string, many: string) => `${count.toLocaleString('en-US')} ${count === 1 ? one : many}`;
 
@@ -31,7 +32,7 @@ export function MeasurementGaps({ result, hint, onShow }: { result: AuditResult;
           </Link>
         </p>
       )}
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="tbl">
           <thead>
             <tr>
@@ -105,12 +106,12 @@ export function AdvisoryNote({ result, names, onShow, onReveal }: { result: Audi
         </button>
       </p>
       <ul className="sm:columns-2 lg:columns-3 gap-x-8 text-[13px]">
-        {checks.map(({ ruleId, status }) => (
+        {checks.map(({ ruleId, status, ...rest }) => (
           <li key={ruleId} className="break-inside-avoid">
-            <button type="button" className="report-hit text-left hover:underline underline-offset-[3px]" title={ruleId} onClick={() => onReveal(ruleId)}>
+            <button type="button" className="report-hit text-left hover:underline underline-offset-[3px]" title={`${names[ruleId]?.name ?? ''} ${ruleId}`.trim()} onClick={() => onReveal(ruleId)}>
               <span className="queue-shape self-start mt-[7px]"><StatusShape status={status === 'fail' || status === 'warn' ? status : 'pass'} /></span>
               <span className="sr-only">{status === 'fail' ? 'Fails: ' : status === 'warn' ? 'Warning: ' : ''}</span>
-              {names[ruleId]?.name ?? formatRuleIdAsName(ruleId)}
+              {nameOfFinding({ ruleId, status, ...rest }, { name: names[ruleId]?.name ?? formatRuleIdAsName(ruleId), fix: names[ruleId]?.fix ?? '' })}
             </button>
           </li>
         ))}

@@ -213,7 +213,7 @@ export function FixQueue({ fixes, totalMissing, result, crawl, auditId, capped, 
                       )}
                       {trends?.drawn && (
                         <td data-cell="trend">
-                          <IssueTrend ruleId={fix.ruleId} name={fix.name} />
+                          <IssueTrend ruleId={fix.ruleId} name={fix.headline} />
                         </td>
                       )}
                       <td data-cell="points" className="num figure font-medium" title={capped ? 'Once the cap is lifted' : undefined}>
@@ -273,7 +273,7 @@ function Opened({ fix, auditId, crawl }: { fix: Fix; auditId: string; crawl: boo
         {/* Its column is not there under 900px */}
         {trends?.drawn && (
           <p className="mt-2 min-[900px]:hidden">
-            <IssueTrend ruleId={fix.ruleId} name={fix.name} width={160} />
+            <IssueTrend ruleId={fix.ruleId} name={fix.headline} width={160} />
           </p>
         )}
       </div>

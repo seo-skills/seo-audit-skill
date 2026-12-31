@@ -9,9 +9,10 @@ import { Link } from 'react-router-dom';
 import type { SiteReportsDto } from '../../electron/shared/ipc-types.js';
 import { getReads } from '../lib/api-client.js';
 import { useAsync } from '../lib/hooks.js';
-import { changeOf, comparedOf, linkOf, unlikeHint } from '../lib/site-reports.js';
+import { changeOf, comparedOf, countedInUrls, linkOf, unlikeHint } from '../lib/site-reports.js';
+import { rowUnit, urlsWords } from '../lib/url-counts.js';
 import { overviewHref } from '../lib/site-view-links.js';
-import { Distribution, PAGES, type ChartPart } from './charts/index.js';
+import { Distribution, type ChartPart } from './charts/index.js';
 import './report.css';
 
 /** The whole of a chart that is also cut by depth, as parts of one bar */
@@ -32,8 +33,10 @@ function partsOf(reports: SiteReportsDto, id: string): { total: number; parts: C
 
 export function CrawlInBrief({ auditId, children }: { auditId: string; /** How the run ended */ children?: ReactNode }) {
   const read = useAsync(() => getReads().getSiteReports(auditId, { sections: ['pages', 'indexability'] }), [auditId]);
-  const status = read.data && partsOf(read.data, 'status-by-depth');
-  const found = read.data && partsOf(read.data, 'by-depth');
+  const reports = read.data && countedInUrls(read.data);
+  const status = reports && partsOf(reports, 'status-by-depth');
+  const found = reports && partsOf(reports, 'by-depth');
+  const unit = rowUnit(reports?.urls);
   return (
     <section aria-labelledby="the-crawl" className="pt-8" aria-busy={read.loading}>
       <div className="flex flex-wrap items-baseline gap-x-3 mb-3">
@@ -47,15 +50,15 @@ export function CrawlInBrief({ auditId, children }: { auditId: string; /** How t
           {status && (
             <div className="min-w-0">
               <h3 className="mb-2 text-sm font-semibold">
-                Status of {status.total.toLocaleString('en-US')} {status.total === 1 ? 'address' : 'addresses'}
+                Status of {urlsWords(reports?.urls ?? { total: status.total, files: 0 })}
               </h3>
-              <Distribution label="Addresses by status" height={24} unit={['address', 'addresses']} total={status.total} parts={status.parts} />
+              <Distribution label={`${unit[1] === 'URLs' ? 'URLs' : 'Pages'} by status`} height={24} unit={unit} total={status.total} parts={status.parts} />
             </div>
           )}
           {found && (
             <div className="min-w-0">
               <h3 className="mb-2 text-sm font-semibold">Can be in search results</h3>
-              <Distribution label="Pages by whether they can be indexed" height={24} unit={PAGES} total={found.total} parts={found.parts} />
+              <Distribution label="Pages by whether they can be indexed" height={24} unit={unit} total={found.total} parts={found.parts} />
             </div>
           )}
         </div>

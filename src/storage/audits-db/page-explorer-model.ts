@@ -125,6 +125,8 @@ const metricFields: PageField[] = [
   unit,
   label: SHORT[name] ?? label,
   ...(SHORT[name] && { hint: label }),
+  // The panel counts links, this counts pages; a file keeps the name scripts read
+  ...(name === 'inlinks' && { screenLabel: 'Pages linking in' }),
   group: metricGroup(name, ruleId, render),
 }));
 

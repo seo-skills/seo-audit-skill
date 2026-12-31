@@ -13,6 +13,8 @@ import { STAY } from '../../lib/navigation.js';
 import { pagesHref } from '../../lib/page-links.js';
 import { OVERVIEW_PARTS } from '../../lib/site-reports.js';
 import { compareHref, duplicatesHref, filesHref, foldersHref, historyHref, linksHref, overviewHref, reportHref } from '../../lib/site-view-links.js';
+import { groupsWords } from '../../lib/duplicates.js';
+import { rowUnit, urlsWords } from '../../lib/url-counts.js';
 import { amount, number, type ChartUnit } from '../charts/model.js';
 
 export type AuditView = 'report' | 'overview' | 'pages' | 'links' | 'files' | 'folders' | 'duplicates' | 'history' | 'compare';
@@ -23,21 +25,34 @@ interface Entry {
   to: (auditId: string) => string;
   /** One page has no such screen: its numbers are its panel, it is in one folder, and a duplicate of nothing */
   crawl?: true;
-  count?: { of: Exclude<keyof MenuCounts, 'auditId'>; unit: ChartUnit };
+  /** How many rows its list opens with: beside its name, and in words */
+  count?: (counts: MenuCounts) => { short: string; words: string } | null;
 }
+
+const rows = (of: 'fixes' | 'links' | 'files', unit: ChartUnit): Entry['count'] => (counts) => {
+  const value = counts[of];
+  return value === null ? null : { short: number(value), words: amount(value, unit) };
+};
+
+/** With files among the URLs the number is not the heading's, so it says what it counts */
+const pageRows: Entry['count'] = ({ pages, urls }) => (pages === null ? null : { short: urls && urls.files > 0 ? amount(pages, rowUnit(urls)) : number(pages), words: urlsWords(urls ?? { total: pages, files: 0 }) });
+
+/** The list opens with every group, the open ones first */
+const groupRows: Entry['count'] = ({ openDuplicateGroups: open, duplicateGroups: all }) =>
+  open === null ? null : { short: open === (all ?? open) ? number(open) : `${number(open)} open`, words: groupsWords(all ?? open, open) };
 
 /** In groups: what to do, what there is, and over time */
 const MENU: ReadonlyArray<readonly Entry[]> = [
   [
-    { view: 'report', label: 'Report', to: reportHref, count: { of: 'fixes', unit: ['fix', 'fixes'] } },
+    { view: 'report', label: 'Report', to: reportHref, count: rows('fixes', ['fix', 'fixes']) },
     { view: 'overview', label: 'Overview', to: (id) => overviewHref(id), crawl: true },
   ],
   [
-    { view: 'pages', label: 'All pages', to: (id) => pagesHref(id), count: { of: 'pages', unit: ['page', 'pages'] } },
-    { view: 'links', label: 'All links', to: (id) => linksHref(id), count: { of: 'links', unit: ['link', 'links'] } },
-    { view: 'files', label: 'All files', to: (id) => filesHref(id), count: { of: 'files', unit: ['file', 'files'] } },
+    { view: 'pages', label: 'All pages', to: (id) => pagesHref(id), count: pageRows },
+    { view: 'links', label: 'All links', to: (id) => linksHref(id), count: rows('links', ['link', 'links']) },
+    { view: 'files', label: 'All files', to: (id) => filesHref(id), count: rows('files', ['file', 'files']) },
     { view: 'folders', label: 'By folder', to: (id) => foldersHref(id), crawl: true },
-    { view: 'duplicates', label: 'Duplicate groups', to: (id) => duplicatesHref(id), crawl: true, count: { of: 'openDuplicateGroups', unit: ['open group', 'open groups'] } },
+    { view: 'duplicates', label: 'Duplicate groups', to: (id) => duplicatesHref(id), crawl: true, count: groupRows },
   ],
   [
     { view: 'history', label: 'Issue history', to: (id) => historyHref(id) },
@@ -93,15 +108,15 @@ export function AuditMenu({
       {groups.map((group) => (
         <div key={group[0]!.view} className="audit-menu-group">
           {group.map(({ view, label, to, count }) => {
-            const rows = count && counts?.[count.of];
+            const counted = counts && count?.(counts);
             return (
               <Fragment key={view}>
                 <Link to={to(auditId)} aria-current={view === current ? 'page' : undefined} className="audit-menu-item" onClick={onPick}>
                   <span>{label}</span>
-                  {count && rows != null && (
-                    <span className="figure" title={amount(rows, count.unit)}>
+                  {counted && (
+                    <span className="figure whitespace-nowrap" title={counted.words}>
                       {' '}
-                      {number(rows)}
+                      {counted.short}
                     </span>
                   )}
                 </Link>

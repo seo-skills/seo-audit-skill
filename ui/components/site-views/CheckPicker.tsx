@@ -1,6 +1,6 @@
 /** Which check, or which category of checks, a view counts */
 
-import { CATEGORY_NAMES } from '../../lib/fixes.js';
+import { CATEGORY_NAMES, issueNameOf } from '../../lib/fixes.js';
 import { count } from '../compare/words.js';
 import { Menu } from '../Menu.js';
 import type { AuditCheck } from './AuditScreen.js';
@@ -38,11 +38,12 @@ export function CheckPicker({
 }) {
   const having = withIssue(checks);
   const categories = [...new Set(having.map(({ categoryId }) => categoryId))].sort((a, b) => (CATEGORY_NAMES[a] ?? a).localeCompare(CATEGORY_NAMES[b] ?? b));
-  const chosen = check ? (checks.find(({ ruleId }) => ruleId === check)?.ruleName ?? check) : (every ?? 'Choose a check');
+  const own = checks.find(({ ruleId }) => ruleId === check);
+  const chosen = check ? (own ? issueNameOf(own) : check) : (every ?? 'Choose a check');
   return (
     <>
       <Menu
-        label={`Check: ${chosen}`}
+        label={`Check ${chosen}`}
         align="left"
         filter="Find a check"
         button={
@@ -60,7 +61,8 @@ export function CheckPicker({
             .filter(({ categoryId }) => category === null || categoryId === category)
             .map((one) => ({
               id: one.ruleId,
-              label: one.ruleName,
+              label: issueNameOf(one),
+              also: `${one.ruleName} · ${one.ruleId}`,
               hint: count(onPages(one)),
               checked: one.ruleId === check,
               onSelect: () => onPick({ check: one.ruleId, category }),

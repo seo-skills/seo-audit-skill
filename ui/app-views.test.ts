@@ -9,7 +9,7 @@ import { forgetEntries } from './lib/entry-store.js';
 import { formatDate } from './lib/format.js';
 import { surfaces, offered } from './test-desktop.js';
 import { $, back, choose, click, close, control, csvColumn, exported, failing, open, page, press, text, type, until, useApp, inMenu } from './test-app.js';
-import { startOf, store, type StoredSite } from './test-site.js';
+import { called, startOf, store, type StoredSite } from './test-site.js';
 
 vi.mock('electron', async () => (await import('./test-desktop.js')).electron);
 
@@ -148,8 +148,8 @@ const DUPLICATES = store(db, {
 const read = (what: string) => until(() => (text('#screen h1 + *') || $('[role=alert] h1')) && !screen().includes(`Reading the ${what}`));
 const label = (name: string) => $<HTMLElement>(`[aria-label="${name}"]`)!;
 const pick = async (check: string) => {
-  await click([...document.querySelectorAll<HTMLElement>('#screen [aria-haspopup=menu]')].find((one) => one.getAttribute('aria-label')!.startsWith('Check: '))!);
-  await click([...document.querySelectorAll<HTMLElement>('[role=menuitemradio]')].find((one) => one.dataset.label === check)!);
+  await click([...document.querySelectorAll<HTMLElement>('#screen [aria-haspopup=menu]')].find((one) => one.getAttribute('aria-label')!.startsWith('Check '))!);
+  await click([...document.querySelectorAll<HTMLElement>('[role=menuitemradio]')].find((one) => one.dataset.label === (check.includes('-') ? called(check) : check))!);
 };
 /** The formats of an export, whichever screen it is on */
 const inEveryFormat = async (address: string, name: string, view: string, auditId: string, what: string) => {
@@ -182,24 +182,24 @@ describe('issues by folder', () => {
     expect([text('#screen h1'), text('#screen h1 + *')]).toEqual(['By folder', `views.test · ${day(16)} · 24 pages`]);
     // Two hosts: neither is opened on its own
     expect(table('folder-table')).toEqual([
-      ['views.test', '22', '8', '44%', '5', '6 +1 advisory', '0.3', `${TITLE} 5${H1} 4`],
-      ['help.views.test', '2', '2', '100%', '1 +1 advisory', '2 +1 advisory', '0.5', `${ADVICE} 2${H1} 2`],
+      ['views.test', '22', '8', '44%', '5', '6 +1 advisory', '0.3', `${called(TITLE)} 5${called(H1)} 4`],
+      ['help.views.test', '2', '2', '100%', '1 +1 advisory', '2 +1 advisory', '0.5', `${called(ADVICE)} 2${called(H1)} 2`],
     ]);
     await click(opener('views.test/')!);
     await click(opener('views.test/shop')!);
     expect(await until(() => !names().includes('Reading its folders…') && table('folder-table'))).toEqual([
-      ['views.test', '22', '8', '44%', '5', '6 +1 advisory', '0.3', `${TITLE} 5${H1} 4`],
-      ['/shop', '7', '4', '57%', '2', '3', '0.3', `${H1} 3${TITLE} 2`],
-      ['/shoes', '3', '2', '67%', '2', '1', '0.7', `${TITLE} 2${H1} 1`],
-      ['/hats', '2', '1', '50%', '0', '1', '0', `${H1} 1`],
+      ['views.test', '22', '8', '44%', '5', '6 +1 advisory', '0.3', `${called(TITLE)} 5${called(H1)} 4`],
+      ['/shop', '7', '4', '57%', '2', '3', '0.3', `${called(H1)} 3${called(TITLE)} 2`],
+      ['/shoes', '3', '2', '67%', '2', '1', '0.7', `${called(TITLE)} 2${called(H1)} 1`],
+      ['/hats', '2', '1', '50%', '0', '1', '0', `${called(H1)} 1`],
       ['Directly here', '2', '1', '', '0', '1', '', ''],
-      ['/news', '6', '3', '75%', '3', '0', '0.8', `${TITLE} 3`],
+      ['/news', '6', '3', '75%', '3', '0', '0.8', `${called(TITLE)} 3`],
       ['/clean', '5', '0', '0%', '0', '0', '0', ''],
       // Of what was not fetched nothing is known, which is not that nothing is wrong
       ['/down', '2', '0', '–', '0', '0', '–', ''],
-      ['/café', '1', '1', '100%', '0', '3 +1 advisory', '0', `${H1} 1${CANONICAL} 1`],
+      ['/café', '1', '1', '100%', '0', '3 +1 advisory', '0', `${called(H1)} 1${called(CANONICAL)} 1`],
       ['Directly here', '1', '0', '', '0', '0', '', ''],
-      ['help.views.test', '2', '2', '100%', '1 +1 advisory', '2 +1 advisory', '0.5', `${ADVICE} 2${H1} 2`],
+      ['help.views.test', '2', '2', '100%', '1 +1 advisory', '2 +1 advisory', '0.5', `${called(ADVICE)} 2${called(H1)} 2`],
     ]);
     expect(['views.test', '/shop', '/shoes', '/clean'].map((name) => link(name)!.closest('td')!.style.paddingLeft)).toEqual(['12px', '34px', '56px', '34px']);
     expect([opener('views.test/shop')!.getAttribute('aria-expanded'), opener('views.test/shop')!.getAttribute('aria-label'), opener('views.test/clean')]).toEqual(['true', 'Folders in https://views.test/shop'.replace('https://', ''), null]);
@@ -242,7 +242,7 @@ describe('issues by folder', () => {
 
   it.each<[string, string, string[][]]>([
     ['a check', `?check=${H1}`, [['views.test', '22', '4', '22%', '0', '4'], ['help.views.test', '2', '2', '100%', '0', '2']]],
-    ['a category', '?category=links', [['help.views.test', '2', '1', '50%', '1', '0', '0.5', `${DEPTH} 1`], ['views.test', '22', '1', '6%', '0', '1', '0', `${DEPTH} 1`]]],
+    ['a category', '?category=links', [['help.views.test', '2', '1', '50%', '1', '0', '0.5', `${called(DEPTH)} 1`], ['views.test', '22', '1', '6%', '0', '1', '0', `${called(DEPTH)} 1`]]],
     ['a check, those with an issue alone, by name', `?check=${TITLE}&affected=1&sort=-name`, [['views.test', '22', '5', '28%', '5', '0']]],
   ])('counts %s alone, on the screen and in both files', async (_by, narrowed, expected) => {
     await show(narrowed);
@@ -290,7 +290,7 @@ describe('issues by folder', () => {
     await click(box());
     await until(() => here() === '' && names().includes('/clean') === false && names().length > 1);
     await show(`?check=${LCP}&affected=1`);
-    expect(screen()).toContain(`${LCP} has an issue on 0 of the 0 pages it measured.`);
+    expect(screen()).toContain(`${called(LCP)}: an issue on 0 of the 0 pages it measured.`);
     expect(screen()).toContain(`No page was measured by ${LCP}: no issue there does not mean the pages are fine. No folder has a page with this issue. Show every folder`.replace('fine. No', 'fine.No'));
     expect(control('All 0 pages')).toBeUndefined();
     await click(control('Show every folder')!);
@@ -299,19 +299,19 @@ describe('issues by folder', () => {
 
   it('says what a chosen check found, and leads to its pages and its history', async () => {
     await show(`?check=${ADVICE}`);
-    expect(screen()).toContain(`${ADVICE} has an issue on 3 of the 20 pages it measured. It is advisory, and moves no score.All 3 pagesIts history`);
+    expect(screen()).toContain(`${called(ADVICE)}: an issue on 3 of the 20 pages it measured. It is advisory, and moves no score.All 3 pagesIts history`);
     expect([path(control('All 3 pages')), path(control('Its history'))]).toEqual([`/audits/${FOLDERS}/pages?f=issue=${ADVICE}`, `/audits/${FOLDERS}/history?check=${ADVICE}`]);
     await show(`?check=${CANONICAL}`);
-    expect(screen()).toContain(`${CANONICAL} has an issue on 1 of the 20 pages it measured.The pageIts history`);
+    expect(screen()).toContain(`${called(CANONICAL)}: an issue on 1 of the 20 pages it measured.The pageIts history`);
   });
 
   it('says which checks are worth asking about, those that fail first, and counts the one that is pressed', async () => {
     await show('?from=50');
-    const offers = () => [...document.querySelectorAll<HTMLElement>('#screen .btn[title^="On "]')].map((one) => [one.textContent, one.title]);
-    expect(offers()).toEqual([[`${TITLE}5`, 'On 5 of 20 pages'], [`${H1}6`, 'On 6 of 20 pages']]);
+    const offers = () => [...document.querySelectorAll<HTMLElement>('#screen .btn[title*=": on "]')].map((one) => [one.textContent, one.title]);
+    expect(offers()).toEqual([[`${called(TITLE)}5`, `${TITLE}: on 5 of 20 pages`], [`${called(H1)}6`, `${H1}: on 6 of 20 pages`]]);
     expect(screen()).toContain('Every check is counted, so nearly every folder has an issue. See where one is:');
     expect(screen()).toContain('The list ends before this place. Go to its start');
-    await click(control(`${H1}6`)!);
+    await click(control(`${called(H1)}6`)!);
     await until(() => here() === `?check=${H1}`);
     await show('?category=core');
     expect(screen()).toContain('Every check of Core is counted. See where one is:');
@@ -326,22 +326,23 @@ describe('issues by folder', () => {
 
   it('is asked for a check or a category from its menus, which start the list over', async () => {
     await show('?from=50&sort=name&affected=1');
-    await click(label('Check: Every check'));
+    await click(label('Check Every check'));
     const items = () => [...document.querySelectorAll<HTMLElement>('[role=menuitemradio]')].map((one) => [one.dataset.label, one.querySelector('.figure')?.textContent ?? null, one.getAttribute('aria-checked')]);
     // The widest first, by fails and warnings together
-    expect(items()).toEqual([['Every check', null, 'true'], [H1, '6', 'false'], [TITLE, '5', 'false'], [ADVICE, '3', 'false'], [DEPTH, '2', 'false'], [CANONICAL, '1', 'false']]);
-    await type(label('Find a check') as HTMLInputElement, 'TITLE');
-    expect(items().map(([name]) => name)).toEqual([TITLE]);
+    expect(items()).toEqual([['Every check', null, 'true'], [called(H1), '6', 'false'], [called(TITLE), '5', 'false'], [called(ADVICE), '3', 'false'], [called(DEPTH), '2', 'false'], [called(CANONICAL), '1', 'false']]);
+    // By the check's own name and id too, which its line does not have
+    await type(label('Find a check') as HTMLInputElement, 'TITLE-LENGTH');
+    expect(items().map(([name]) => name)).toEqual([called(TITLE)]);
     await click($<HTMLElement>('[role=menuitemradio]')!);
     await until(() => here() === `?check=${TITLE}&affected=1` || here() === `?affected=1&check=${TITLE}`);
-    expect(label(`Check: ${TITLE}`).textContent).toBe(`Check${TITLE}`);
+    expect(label(`Check ${called(TITLE)}`).textContent).toBe(`Check${called(TITLE)}`);
     const select = () => label('Category') as unknown as HTMLSelectElement;
     expect([...select().options].map((one) => [one.value, one.text])).toEqual([['', 'All categories'], ['geo', 'AI/GEO Readiness'], ['core', 'Core'], ['links', 'Links']]);
     await choose(select(), 'links');
     await until(() => here() === '?affected=1&category=links');
     expect(select().value).toBe('links');
-    await click(label('Check: Every check'));
-    expect(items().map(([name]) => name)).toEqual(['Every check', DEPTH]);
+    await click(label('Check Every check'));
+    expect(items().map(([name]) => name)).toEqual(['Every check', called(DEPTH)]);
     await click($<HTMLElement>('[role=menuitemradio]')!);
     await choose(select(), '');
     await until(() => here() === '?affected=1');
@@ -349,8 +350,8 @@ describe('issues by folder', () => {
 
   it('counts a check that is pressed in a row, and has two of them there', async () => {
     await show('?sort=name');
-    const button = control(`${H1} 2`)!;
-    expect(button.title).toBe(`Count ${H1} alone`);
+    const button = control(`${called(H1)} 2`)!;
+    expect(button.title).toBe(`Count this check alone: ${H1}`);
     await click(button);
     await until(() => here() === `?check=${H1}` && headOf('folder-table', 'With an issue').closest('th')!.hasAttribute('aria-sort'));
     expect([...document.querySelectorAll('#folder-table th')].at(-1)!.textContent).toContain('Warnings');
@@ -362,11 +363,11 @@ describe('issues by folder', () => {
       await click(opener('views.test/')!);
       return ['/shop', '/clean', '/café'].map((name) => [path(link(name))!.split('?')[1], link(name)!.title]);
     };
-    expect(await targets('')).toEqual([['f=folder=views.test/shop', 'The pages of views.test/shop'], ['f=folder=views.test/clean', 'The pages of views.test/clean'], ['f=folder=views.test/caf%C3%A9', 'The pages of views.test/caf%C3%A9']]);
+    expect(await targets('')).toEqual([['f=folder=views.test/shop', 'The pages of views.test/shop'], ['f=folder=views.test/clean', 'The pages of views.test/clean'], ['f=folder=views.test/caf%C3%A9', 'The pages of views.test/café']]);
     expect((await targets(`?check=${H1}`)).map(([to]) => to)).toEqual([`f=folder=views.test/shop&f=issue=${H1}`, 'f=folder=views.test/clean', `f=folder=views.test/caf%C3%A9&f=issue=${H1}`]);
     expect((await targets('?category=core')).map(([to]) => to)).toEqual([`f=folder=views.test/shop&f=issue=${H1},${TITLE},${CANONICAL}`, 'f=folder=views.test/clean', `f=folder=views.test/caf%C3%A9&f=issue=${H1},${TITLE},${CANONICAL}`]);
     await click(link('/shop')!);
-    await until(() => screen().includes('4 pages of 24'));
+    await until(() => screen().includes('4 of 24 pages'));
     // What was opened is open again after Back
     await back();
     await until(() => names().includes('/shop'));
@@ -441,20 +442,21 @@ describe('the history of every check', () => {
     await open(`/audits/${auditId}/history${more}`);
     await read('audits');
   };
-  const ids = () => [...document.querySelectorAll('#history-table tbody a[href*="check="]')].filter((one) => one.className.includes('font-medium')).map((one) => one.textContent);
+  const ids = () => [...document.querySelectorAll('#history-table tbody a[href*="check="]')].filter((one) => one.className.includes('font-medium'))  .map((one) => new URL(one.getAttribute('href')!, T).searchParams.get('check')!);
   const params = () => new URLSearchParams(window.location.search);
 
   it('has a check a row, with what it was, what it is and the difference', async () => {
     await show();
     expect(text('#screen h1')).toBe('Issue history');
     expect(screen()).toContain('6 checks with an issue in the last 4 audits.');
+    const named = (rule: string) => `${called(rule)}${rule} · ${rule}`;
     expect(table('history-table')).toEqual([
-      [`${ADVICE}${ADVICE} · advisory`, '', '1', '5', '+4', '50%', 'AI/GEO Readiness'],
-      [TITLE + TITLE, '', '3', '4', '+1', '40%', 'Core'],
-      [CANONICAL + CANONICAL, '', '3', '3', '0', '30%', 'Core'],
-      [DEPTH + DEPTH, '', '7', '2', '−5', '100%', 'Links'],
-      [H1 + H1, '', '5', '1', '−4', '10%', 'Core'],
-      [LCP + LCP, '', '4', '–', '–', '–', 'Performance'],
+      [`${called(ADVICE)}${ADVICE} · ${ADVICE} · advisory`, '', '1', '5', '+4', '50%', 'AI/GEO Readiness'],
+      [named(TITLE), '', '3', '4', '+1', '40%', 'Core'],
+      [named(CANONICAL), '', '3', '3', '0', '30%', 'Core'],
+      [named(DEPTH), '', '7', '2', '−5', '100%', 'Links'],
+      [named(H1), '', '5', '1', '−4', '10%', 'Core'],
+      [named(LCP), '', '4', '–', '–', '–', 'Performance'],
     ]);
     expect([...document.querySelectorAll<HTMLElement>('#history-table tbody td:nth-child(4)')].map((one) => one.title)).toEqual(['', '', '', '', '', 'It could measure no page']);
     expect([...document.querySelectorAll('#history-table svg')].map((one) => one.getAttribute('aria-label')).slice(1, 4)).toEqual([
@@ -465,7 +467,7 @@ describe('the history of every check', () => {
   });
 
   it.each([
-    ['Check', 'name', [H1, TITLE, CANONICAL, LCP, ADVICE, DEPTH].sort(), '-name'],
+    ['Check', 'name', [H1, TITLE, CANONICAL, LCP, ADVICE, DEPTH].sort((a, b) => called(a).localeCompare(called(b))), '-name'],
     ['Nov 14', '-before', [DEPTH, H1, LCP, CANONICAL, TITLE, ADVICE], 'before'],
     ['This audit', '-now', [ADVICE, TITLE, CANONICAL, DEPTH, H1, LCP], 'now'],
     ['Difference', '-change', [ADVICE, TITLE, CANONICAL, H1, DEPTH, LCP], 'change'],
@@ -488,7 +490,7 @@ describe('the history of every check', () => {
     await choose(label('Category') as unknown as HTMLSelectElement, 'core');
     expect([ids(), here()]).toEqual([[CANONICAL, H1, TITLE], '?sort=name&category=core']);
     expect(screen()).toContain('3 checks with an issue');
-    await type(label('Find a check by name or id') as HTMLInputElement, ' H1 ');
+    await type(label('Find a check by name or id') as HTMLInputElement, ' H1-PRESENT ');
     await until(() => params().get('q'));
     expect(ids()).toEqual([H1]);
     expect(screen()).toContain('1 check with an issue');
@@ -502,7 +504,7 @@ describe('the history of every check', () => {
     await show();
     expect(path(document.querySelector('#history-table tbody a'))).toBe(`/audits/${T4}/history?check=${ADVICE}`);
     await click($('#history-table tbody tr:nth-child(2) td:last-child')!);
-    await until(() => text('#screen h1') === `History of ${TITLE}`);
+    await until(() => text('#screen h1') === `Issue history: ${called(TITLE)}`);
     await back();
     await until(() => $('#history-table'));
   });
@@ -543,7 +545,7 @@ describe('the history of every check', () => {
   it('is asked for a check from its menu, and for every check again', async () => {
     await show('?from=1&category=core');
     await pick(H1);
-    await until(() => text('#screen h1') === `History of ${H1}`);
+    await until(() => text('#screen h1') === `Issue history: ${called(H1)}`);
     expect(here()).toBe(`?check=${H1}`);
     await pick('Every check');
     await until(() => $('#history-table'));
@@ -694,7 +696,7 @@ describe('groups of duplicates', () => {
   it('are listed with what they share, how many they are and whether there is something to do', async () => {
     await show();
     expect([text('#screen h1'), groups()]).toEqual(['Duplicate groups', ALL]);
-    expect(screen()).toContain('9 groups, open ones first');
+    expect(screen()).toContain('9 groups, 6 of them open, open ones first');
     const states = [...document.querySelectorAll<HTMLElement>('#groups > tbody > tr > td:nth-child(4)')].map((cell) => [cell.querySelector('.status')!.textContent, cell.title]);
     const [open, settled, quiet, unknown] = [['Open', 'Two or more of its pages can be indexed'], ['Settled by a canonical', 'Every page names the same canonical'], ['Not competing', 'At most one of its pages can be indexed'], ['Not known', 'The audit did not store what would tell']];
     expect(states).toEqual([open, open, open, open, open, open, unknown, settled, quiet]);
@@ -751,7 +753,7 @@ describe('groups of duplicates', () => {
     await until(() => groups().length === 1);
     expect(groups()).toEqual([ALL[2]]);
     await show('?from=50');
-    await until(() => screen().includes('9 groups, open ones firstThe list ends before this place. Go to its start'));
+    await until(() => screen().includes('9 groups, 6 of them open, open ones firstThe list ends before this place. Go to its start'));
     await click(control('Go to its start')!);
     await until(() => here() === '' && groups().length === 9);
   });

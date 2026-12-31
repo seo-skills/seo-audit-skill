@@ -18,6 +18,8 @@ export { ScreenHead };
 export interface AuditCheck {
   ruleId: string;
   ruleName: string;
+  /** What it is called as an issue */
+  issueName?: string;
   categoryId: string;
   advisory: boolean;
   fail: number;
@@ -36,8 +38,8 @@ export function headOf(history: RuleHistoryDto): AuditHead {
   return {
     domain: history.domain,
     audit: history.audits.at(-1)!,
-    checks: history.rules.map(({ ruleId, ruleName, categoryId, advisory, ...rule }) => ({
-      ruleId, ruleName, categoryId, advisory,
+    checks: history.rules.map(({ ruleId, ruleName, issueName, categoryId, advisory, ...rule }) => ({
+      ruleId, ruleName, issueName, categoryId, advisory,
       fail: rule.fail.at(-1) ?? 0, warn: rule.warn.at(-1) ?? 0, checked: rule.checked.at(-1) ?? 0,
     })),
   };

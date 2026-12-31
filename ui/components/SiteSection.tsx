@@ -158,7 +158,7 @@ export function SiteSection({ result, auditId, bare = false }: { result: StoredA
               {external.notChecked > 0 && `, ${external.notChecked} not checked`}.
             </p>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="relative overflow-x-auto">
               <table className="tbl text-[13px]">
                 <thead>
                   <tr>

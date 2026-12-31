@@ -167,6 +167,14 @@ export function ComparisonView({
                   {notices.map((notice) => (
                     <li key={notice.message}>
                       {notice.material && <Status status="warn" word="Not like for like" />} {notice.message}
+                      {notice.instead && (
+                        <>
+                          {' '}
+                          <Link to={`/compare/${notice.instead.current}/${notice.instead.previous}`} className="underline underline-offset-[3px]">
+                            Compare those two
+                          </Link>
+                        </>
+                      )}
                     </li>
                   ))}
                 </ul>

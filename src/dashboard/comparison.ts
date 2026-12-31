@@ -16,7 +16,8 @@ import { compareRunProfiles, hasMaterialDifference } from '../storage/audits-db/
 import { scoringModelDiffers, scoringVersionOf } from '../storage/audits-db/scoring-model.js';
 import { getSiteChanges } from '../storage/audits-db/site-diff.js';
 import { hasRuleCounts } from '../storage/audits-db/page-store.js';
-import { isCrawl } from '../storage/audits-db/audit-kinds.js';
+import { historyAudits, isCrawl } from '../storage/audits-db/audit-kinds.js';
+import { stripUserinfo } from '../crawler/url-filter.js';
 import { endedWithoutPages, summaryOf } from './queries.js';
 import type { ComparisonNotice, CrawlChanges, StoredComparison } from './contract.js';
 
@@ -56,10 +57,61 @@ function endOf(audit: HydratedAudit): { notFetched: number; atLimit: number | nu
   return { notFetched: left, atLimit: limit && requested >= limit ? limit : null };
 }
 
+/** An address without what does not make it another page: the scheme, `www.`, a last slash and the fragment */
+function pageKey(url: string, withHost: boolean): string {
+  try {
+    const { host, pathname, search } = new URL(url);
+    return `${withHost ? host.replace(/^www\./, '') : ''}${pathname.replace(/\/+$/, '')}${search}`;
+  } catch {
+    return url;
+  }
+}
+
+/** Every address of the page an audit of one page is about: the one asked for and where it led */
+function pageKeys(db: AuditsDatabase, audit: HydratedAudit, withHost: boolean): Set<string> {
+  const stored = db.getDb().prepare('SELECT url, final_url FROM audit_pages WHERE audit_id = ?').all(audit.id) as Array<{ url: string; final_url: string | null }>;
+  return new Set([audit.startUrl, ...stored.flatMap(({ url, final_url }) => (final_url === null ? [url] : [url, final_url]))].map((url) => pageKey(url, withHost)));
+}
+
+/** Audits of one page each, and not of the same one. On two sites only the path counts: a page there and its copy here are one page */
+function ofDifferentPages(db: AuditsDatabase, a: HydratedAudit, b: HydratedAudit): boolean {
+  if (a.id === b.id || isCrawl(a) || isCrawl(b)) return false;
+  const withHost = a.domain === b.domain;
+  const known = pageKeys(db, a, withHost);
+  return ![...pageKeys(db, b, withHost)].some((key) => known.has(key));
+}
+
+/** Fewer pages apart than this is a small site that grew, not another coverage */
+const FAR_APART = 5;
+
+/** Two whole crawls of which one read less than half of what the other did */
+function coverDifferently(a: HydratedAudit, b: HydratedAudit): boolean {
+  if (!isCrawl(a) || !isCrawl(b) || a.status !== 'completed' || b.status !== 'completed') return false;
+  const [less, more] = [a.pagesAudited, b.pagesAudited].sort((x, y) => x - y) as [number, number];
+  return less > 0 && less * 2 < more && more - less >= FAR_APART;
+}
+
+/** The completed audit of its kind before one that it can be compared with: measured the same way when there is one */
+function earlierMatch(db: AuditsDatabase, audit: HydratedAudit, matches: (other: HydratedAudit) => boolean): ComparisonNotice['instead'] {
+  if (audit.status !== 'completed') return undefined;
+  const { ids } = historyAudits(db.getDb(), audit.id, { limit: Infinity, partial: false });
+  let match: HydratedAudit | undefined;
+  for (const id of ids.slice(0, -1).reverse()) {
+    const other = db.getAuditById(id);
+    if (!other || other.pagesAudited === 0 || !matches(other)) continue;
+    match ??= other;
+    if (hasMaterialDifference(compareRunProfiles(other.run, audit.run))) continue;
+    match = other;
+    break;
+  }
+  return match && { previous: match.auditId, current: audit.auditId, command: `seomator compare --from ${match.auditId} --to ${audit.auditId}` };
+}
+
 /** Everything a reader has to know before believing a difference, beside the run settings */
 function noticesOf(db: AuditsDatabase, current: HydratedAudit, previous: HydratedAudit): ComparisonNotice[] {
   const notices: ComparisonNotice[] = [];
-  const add = (code: ComparisonNotice['code'], material: boolean, message: string) => notices.push({ code, material, message });
+  const add = (code: ComparisonNotice['code'], material: boolean, message: string, instead?: ComparisonNotice['instead']) =>
+    notices.push({ code, material, message, ...(instead && { instead }) });
 
   if (current.id === previous.id) add('same-audit', false, 'Both sides are the same audit, so nothing can differ.');
   if (current.domain !== previous.domain) {
@@ -72,6 +124,28 @@ function noticesOf(db: AuditsDatabase, current: HydratedAudit, previous: Hydrate
       'different-kind',
       false,
       `The earlier audit is ${kind(previous)}, the later one ${kind(current)}. One page's score is not a site's, and a page that only the crawl read looks new or missing.`
+    );
+  }
+  if (ofDifferentPages(db, current, previous)) {
+    const instead = earlierMatch(db, current, (other) => !ofDifferentPages(db, current, other));
+    add(
+      'different-pages',
+      true,
+      `These are audits of two different pages, ${stripUserinfo(previous.startUrl)} and ${stripUserinfo(current.startUrl)}. A difference is between the pages, not a change of either.${instead ? ` The later page has an earlier audit of its own, ${instead.previous}.` : ''}`,
+      instead
+    );
+  }
+  // Not material: what both crawls read still compares, and the pair and its exit code stay as they were
+  if (current.domain === previous.domain && coverDifferently(current, previous)) {
+    const near = (audit: HydratedAudit) => earlierMatch(db, audit, (other) => !coverDifferently(audit, other));
+    const instead = near(current) ?? near(previous);
+    add(
+      'different-coverage',
+      false,
+      `The earlier crawl read ${pagesOf(previous)}, the later one ${pagesOf(current)}. Scores and counts differ by how much was read, not only by what changed on the site. ${
+        instead ? `Two crawls closer in size are ${instead.previous} and ${instead.current}.` : 'No other pair of its crawls is closer in size: crawl it again to compare like with like.'
+      }`,
+      instead
     );
   }
   for (const [side, audit] of [['earlier', previous], ['later', current]] as const) {

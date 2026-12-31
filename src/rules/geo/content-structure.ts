@@ -4,8 +4,9 @@ import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import { countWords } from '../content/utils/text-extractor.js';
 import { isBotProtection } from '../../pages/bot-protection.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { staysOutOfSearch } from '../../pages/indexability.js';
 import { isVisitorUrl } from '../visitor-url.js';
-import { forwardsTo, textIsInScript } from '../content/utils/unread-page.js';
+import { forwardsTo, isUnread, textIsInScript } from '../content/utils/unread-page.js';
 
 /** An article with this many words of running text is content, not the card of a product or a post */
 const ARTICLE_WORDS = 100;
@@ -55,7 +56,7 @@ export const contentStructureRule = defineRule({
     if (isVisitorUrl(finalUrlOf(context))) {
       return notMeasured('geo-content-structure', "Not judged: a visitor's own page, such as a basket, a sign-in or a list of favourites", undefined, 'not-applicable');
     }
-    if (textIsInScript(context.$) && !context.rendered$) {
+    if (isUnread(context)) {
       return notMeasured('geo-content-structure', "Not judged: a script writes this page's content; audit it with rendering to read its structure", undefined, 'needs-render');
     }
     // Where a script writes the content, its structure is in the rendered page
@@ -147,6 +148,10 @@ export const contentStructureRule = defineRule({
         'Page has excellent content structure for AI extraction (all 4 signals present)',
         details
       );
+    }
+
+    if (staysOutOfSearch(context)) {
+      return notMeasured('geo-content-structure', 'Not judged: the page is noindex, so AI answers built on search do not show it', details, 'not-applicable');
     }
 
     if (signalCount === 3) {

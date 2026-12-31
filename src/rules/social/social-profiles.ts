@@ -3,7 +3,8 @@ import type { Cheerio, CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { siteName } from '../../shared/site-name.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { isVisitorUrl } from '../visitor-url.js';
 import { extractJsonLdScripts, extractTypedItems, resolveNode } from '../schema/utils.js';
 
 /**
@@ -16,7 +17,7 @@ const SOCIAL_PROFILE_PATTERNS = [
   // The follow button of X. intent/tweet and intent/post share a page
   { platform: 'Twitter/X', pattern: /^https?:\/\/((www|mobile)\.)?(twitter|x)\.com\/intent\/(follow|user)\/?\?(screen_name|user_id)=\w+$/i },
   { platform: 'Instagram', pattern: /^https?:\/\/(www\.)?instagram\.com\/[\w.]+\/?$/i },
-  { platform: 'LinkedIn', pattern: /^https?:\/\/([\w-]+\.)?linkedin\.com\/(company|in|school|showcase)\/[\w%-]+(\/(home|about|posts|mycompany))?\/?$/i },
+  { platform: 'LinkedIn', pattern: /^https?:\/\/([\w-]+\.)?linkedin\.com\/(company|in|school|showcase)\/[\w.%-]+(\/(home|about|posts|mycompany))?\/?$/i },
   { platform: 'YouTube', pattern: /^https?:\/\/((www|m)\.)?youtube\.com\/(@[\w.%-]+|channel\/[\w-]+|c\/[\w%-]+|user\/[\w-]+)\/?$/i },
   // The short address of a channel, youtube.com/angular, and a subscribe link
   { platform: 'YouTube', pattern: /^https?:\/\/((www|m)\.)?youtube\.com\/(?!(?:watch|playlist|embed|shorts|live|results|feed|hashtag|gaming|premium|music|redirect|about|t|c|user|channel|subscription_center)\/?$)[\w-]+\/?$/i },
@@ -89,8 +90,9 @@ function isOwnAccount($: CheerioAPI, link: Cheerio<Element>, site: string | unde
  * JSON-LD nodes of the page that may carry the site's `sameAs`: the top ones,
  * and those of an `@graph` but a person, who is a post's author. Whom a
  * `WebSite` names as its publisher is the site's owner, person or not, and
- * counts wherever the node with the owner's fields stands. Any other nested
- * node (a brand, a seller) is not the site's.
+ * counts wherever the node with the owner's fields stands. So does the
+ * `contactPoint` of any of them, where some shops write the accounts. Any other
+ * nested node (a brand, a seller) is not the site's.
  */
 function profileOwners($: CheerioAPI): Array<Record<string, unknown>> {
   const scripts = extractJsonLdScripts($);
@@ -107,7 +109,12 @@ function profileOwners($: CheerioAPI): Array<Record<string, unknown>> {
     const entries = graph.filter((entry) => entry !== null && typeof entry === 'object') as Array<Record<string, unknown>>;
     return [node, ...entries.filter((entry) => !isType(entry, 'Person'))];
   });
-  return [...publishers, ...stated];
+  const owners = [...publishers, ...stated];
+  const contactPoints = owners
+    .flatMap((owner) => [owner.contactPoint].flat())
+    .map((point) => resolveNode($, point))
+    .filter((point) => point !== null);
+  return [...owners, ...contactPoints];
 }
 
 /**
@@ -245,6 +252,10 @@ export const socialProfilesRule = defineRule({
           suggestion: 'Add links to major platforms like Facebook, Twitter/X, Instagram, or LinkedIn',
         }
       );
+    }
+
+    if (isVisitorUrl(finalUrlOf(context))) {
+      return notMeasured('social-profiles', "Not judged: a visitor's own page, such as a sign-in or a basket, is kept to its form", { hasProfiles: false, profileCount: 0 }, 'not-applicable');
     }
 
     // No profiles found

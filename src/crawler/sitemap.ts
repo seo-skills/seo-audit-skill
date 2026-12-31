@@ -2,6 +2,7 @@ import { gunzipSync } from 'node:zlib';
 import { getUserAgent } from './user-agent.js';
 import { rethrowIfAborted, throwIfAborted, waitUnlessAborted } from '../shared/errors.js';
 import { isHtmlDocument } from '../shared/html-document.js';
+import { isCutOff } from '../shared/sitemap-faults.js';
 import type { SitemapAlternate, SitemapDocument, SitemapEntry, SitemapFetchResult, SitemapGap } from '../types.js';
 import { netFetch, readBodyCapped, MAX_SITEMAP_BYTES } from '../net/fetch.js';
 
@@ -39,6 +40,9 @@ export function unpackSitemap(bytes: Uint8Array): string | null {
   }
 }
 
+/** Why a document has no text; empty when no answer came */
+type Unread = { status?: number; damaged?: true };
+
 /**
  * Fetch a sitemap URL, transparently decompressing a gzipped body.
  *
@@ -50,7 +54,7 @@ export function unpackSitemap(bytes: Uint8Array): string | null {
  * sitemap a single time, so one broken connection would leave out every page
  * only the sitemap lists.
  */
-async function fetchSitemapDocument(url: string, signal?: AbortSignal): Promise<{ xml: string } | { status?: number }> {
+async function fetchSitemapDocument(url: string, signal?: AbortSignal): Promise<{ xml: string } | Unread> {
   const first = await requestSitemapDocument(url, FETCH_TIMEOUT_MS, signal);
   if (first !== null) return first;
   await waitUnlessAborted(SECOND_TRY.waitMs, signal);
@@ -58,7 +62,7 @@ async function fetchSitemapDocument(url: string, signal?: AbortSignal): Promise<
 }
 
 /** One request for a sitemap document; null when no answer came */
-async function requestSitemapDocument(url: string, timeoutMs: number, signal?: AbortSignal): Promise<{ xml: string } | { status?: number } | null> {
+async function requestSitemapDocument(url: string, timeoutMs: number, signal?: AbortSignal): Promise<{ xml: string } | Unread | null> {
   throwIfAborted(signal);
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
@@ -75,7 +79,7 @@ async function requestSitemapDocument(url: string, timeoutMs: number, signal?: A
     // Capped while reading and while decompressing: the sitemap protocol
     // allows 50 MB uncompressed, and a small gzip can expand far past that.
     const xml = unpackSitemap(await readBodyCapped(response, MAX_SITEMAP_BYTES));
-    return xml === null ? {} : { xml };
+    return xml === null ? { damaged: true } : { xml };
   } catch (error) {
     rethrowIfAborted(error, signal);
     return null;
@@ -282,10 +286,10 @@ export async function fetchSitemap(
   let truncated = false;
 
   /** The document's XML, or null with the reason recorded */
-  const read = async (url: string): Promise<string | null> => {
-    const fetched = turn && !(await turn(url)) ? {} : await fetchSitemapDocument(url, signal);
+  const read = async (url: string, fromIndex = false): Promise<string | null> => {
+    const fetched: { xml: string } | Unread = turn && !(await turn(url)) ? {} : await fetchSitemapDocument(url, signal);
     if (!('xml' in fetched)) {
-      gaps.push({ kind: 'fetch-failed', url, ...(fetched.status !== undefined && { status: fetched.status }) });
+      gaps.push({ kind: 'fetch-failed', url, ...fetched, ...(fromIndex && { fromIndex }) });
       return null;
     }
     return fetched.xml;
@@ -296,7 +300,7 @@ export async function fetchSitemap(
     // says nothing about what the real sitemap would have listed
     const text = /<urlset[\s>]/i.test(xml) ? null : parseTextSitemap(xml);
     if (!text && !/<urlset[\s>]/i.test(xml)) {
-      gaps.push({ kind: /<(?:rss|feed|rdf:RDF)[\s>]/i.test(xml) ? 'feed' : 'invalid', url: documentUrl });
+      gaps.push(isHtmlDocument(xml) ? { kind: 'invalid', url: documentUrl, html: true } : { kind: /<(?:rss|feed|rdf:RDF)[\s>]/i.test(xml) ? 'feed' : 'invalid', url: documentUrl });
       return;
     }
     const parsed = text ? text.map((loc): SitemapEntry => ({ loc })) : parseSitemapEntries(xml);
@@ -307,6 +311,7 @@ export async function fetchSitemap(
       bytes: Buffer.byteLength(xml, 'utf8'),
       isIndex: false,
       ...(media && { media }),
+      ...(isCutOff(xml) && { cutOff: true as const }),
     });
     for (const entry of parsed) {
       entries.push(entry);
@@ -334,7 +339,7 @@ export async function fetchSitemap(
     if (xml === null) continue;
     // A web page is no sitemap: no rule is handed one to read as XML
     if (isHtmlDocument(xml)) {
-      gaps.push({ kind: 'invalid', url: start });
+      gaps.push({ kind: 'invalid', url: start, html: true });
       continue;
     }
 
@@ -343,7 +348,7 @@ export async function fetchSitemap(
 
     if (isSitemapIndex(xml)) {
       sawIndex = true;
-      documents.push({ url: start, urlCount: 0, bytes: Buffer.byteLength(xml, 'utf8'), isIndex: true });
+      documents.push({ url: start, urlCount: 0, bytes: Buffer.byteLength(xml, 'utf8'), isIndex: true, ...(isCutOff(xml) && { cutOff: true as const }) });
       const children = parseSitemapIndex(xml);
       for (const child of children) {
         // One robots.txt names as well is read as such, an index with its own files too
@@ -356,7 +361,7 @@ export async function fetchSitemap(
         seen.add(child);
         childBudget--;
 
-        const childXml = await read(child);
+        const childXml = await read(child, true);
         if (childXml === null) continue;
         sources.push(child);
         collectEntries(child, childXml);

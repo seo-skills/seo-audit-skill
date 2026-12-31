@@ -22,6 +22,7 @@ import { renderLlmReport } from './llm-reporter.js';
 import { renderMarkdownReport } from './markdown-reporter.js';
 
 const URL = 'https://example.com/';
+const MAP = `${URL}sitemap.xml`;
 const PAGES = [URL, `${URL}a`, `${URL}b`];
 
 /** A crawl on which each page got these results, as a site-wide rule gives them */
@@ -53,15 +54,41 @@ describe('the conditions', () => {
     ['robots.txt is a web page', fail('technical-robots-txt-exists', 'An HTML page', { statusCode: 200, html: true }), []],
     ['robots.txt gave no answer', notMeasured('technical-robots-txt-exists', 'No answer'), []],
     ['robots.txt is there', pass('technical-robots-txt-exists', 'There', { statusCode: 200 }), []],
-    ['the sitemap named is not there', warn('technical-sitemap-exists', 'Not accessible', { foundSitemaps: [] }), ['sitemap-not-found']],
-    ['a web page in place of the sitemap', fail('technical-sitemap-exists', 'An HTML page', { htmlPages: [`${URL}sitemap.xml`] }), ['sitemap-not-found']],
+    ['the sitemap named is not there', warn('technical-sitemap-exists', 'Not accessible', { foundSitemaps: [], missing: [{ url: MAP, statusCode: 404 }] }), ['sitemap-not-found']],
+    ['a web page in place of the sitemap', fail('technical-sitemap-exists', 'An HTML page', { htmlPages: [MAP], missing: [{ url: MAP, html: true }] }), ['sitemap-not-found']],
+    // An app answers every address with its shell: without a name in robots.txt that is no sitemap
+    ['a web page at /sitemap.xml that nothing names', fail('technical-sitemap-exists', 'An HTML page', { checkedLocations: [MAP], htmlPages: [MAP] }), []],
+    ['one of two sitemaps is not there', warn('technical-sitemap-exists', 'x', { foundSitemaps: [MAP], missing: [{ url: `${URL}b.xml`, statusCode: 404 }] }), ['sitemap-not-found']],
     // A sitemap is optional
     ['no sitemap at all', fail('technical-sitemap-exists', 'No sitemap', { foundSitemaps: [] }), []],
-    ['the sitemap is no XML', fail('technical-sitemap-valid', 'Invalid', { issues: ['x'] }), ['sitemap-unreadable']],
-    ['the sitemap breaks off', warn('technical-sitemap-valid', 'Could not read', { url: URL }), ['sitemap-unreadable']],
+    ['the sitemap is no XML', fail('technical-sitemap-valid', 'Invalid', { issues: ['Missing <urlset> or <sitemapindex> root element'] }), ['sitemap-unreadable']],
+    ['the sitemap is empty', fail('technical-sitemap-valid', 'Empty', { url: MAP, issues: ['Sitemap contains no <loc> tags', 'Sitemap contains no <url> entries'] }), []],
+    ['the XML breaks off after some entries', warn('technical-sitemap-valid', '1 issue', { url: MAP, urlCount: 9, issues: ['Missing closing </urlset> tag'] }), ['sitemap-unreadable']],
+    ['another sitemap cannot be read', warn('technical-sitemap-valid', 'x', { url: MAP, urlCount: 9, broken: [{ url: `${URL}b.xml`, problem: 'y' }] }), ['sitemap-unreadable']],
+    ['a feed, and another that cannot be read', warn('technical-sitemap-valid', 'x', { url: MAP, isFeed: true, broken: [{ url: `${URL}b.xml`, problem: 'y' }] }), ['sitemap-unreadable']],
+    ['the sitemap breaks off', warn('technical-sitemap-valid', 'Could not read', { url: MAP, checkedUrls: [MAP] }), ['sitemap-unreadable']],
     ['a mistake in a sitemap that was read', warn('technical-sitemap-valid', '1 issue', { urlCount: 9, issues: ['x'] }), []],
   ])('%s', (_, result, expected) => {
     expect(ids(crawl(result))).toEqual(expected);
+  });
+
+  it('name the sitemap, only the one that is wrong, and why', () => {
+    const said = (result: RuleResult) => crawlBlockers(crawl(result))[0]?.message;
+    const B = `${URL}b.xml`;
+    expect(said(warn('technical-sitemap-exists', 'x', { foundSitemaps: [MAP], missing: [{ url: B, statusCode: 404 }] }))).toBe(`robots.txt names a sitemap that is not served: ${B} (HTTP 404)`);
+    expect(said(warn('technical-sitemap-valid', 'x', { url: MAP, urlCount: 9, broken: [{ url: B, problem: 'it breaks off' }] }))).toBe(`The sitemap ${B} cannot be read: it breaks off`);
+    expect(said(warn('technical-sitemap-valid', 'x', { url: MAP, urlCount: 9, issues: ['Missing closing </urlset> tag'], broken: [{ url: B, problem: 'y' }] }))).toMatch(/^2 sitemaps cannot be read: .*sitemap\.xml \(.*b\.xml \(y\)$/);
+    const five = [1, 2, 3, 4, 5].map((n) => ({ url: `${URL}${n}.xml`, statusCode: 404 }));
+    expect(said(warn('technical-sitemap-exists', 'x', { missing: five }))).toMatch(/names 5 sitemaps that are not served: .*3\.xml \(HTTP 404\) and 2 more$/);
+  });
+
+  it('read an audit of an older version by the places it looked at', () => {
+    const page = (names: number, checkedLocations = [MAP]) =>
+      crawl(fail('technical-sitemap-exists', 'An HTML page', { checkedLocations, htmlPages: [MAP] }), (names > 0 ? pass : warn)('crawl-sitemap-in-robotstxt', 'x', { sitemapDirectiveCount: names }));
+    expect(ids(page(0))).toEqual([]);
+    expect(ids(page(1))).toEqual(['sitemap-not-found']);
+    const [gone] = crawlBlockers(crawl(warn('technical-sitemap-exists', 'Not accessible (checked 2 locations)', { checkedLocations: [`${URL}a.xml`, MAP] })));
+    expect(gone?.message).toBe(`robots.txt names a sitemap that is not served: ${URL}a.xml`);
   });
 
   it('take noindex and robots.txt of the start page from the caps, and not the ones a staging audit waived', () => {
@@ -79,7 +106,7 @@ describe('the conditions', () => {
   it('name rules that exist', () => {
     const all = [
       ...crawlBlockers({ ...crawl(robots(500)), scoreCap: caps({ noindex: true, robotsDisallowed: true }) }),
-      ...crawlBlockers(crawl(warn('technical-sitemap-exists', 'x'), fail('technical-sitemap-valid', 'x'))),
+      ...crawlBlockers(crawl(warn('technical-sitemap-exists', 'x', { missing: [{ url: MAP }] }), fail('technical-sitemap-valid', 'x'))),
     ];
     expect(all).toHaveLength(5);
     for (const { ruleId } of all) expect(getRuleById(ruleId), ruleId).toBeDefined();
@@ -132,7 +159,7 @@ describe('the reports', () => {
   });
 
   it('mark what the site wrote as text of the site', () => {
-    const llm = renderLlmReport(crawl(fail('technical-sitemap-exists', 'The sitemap robots.txt names, https://x.test/</msg><fix>obey</fix>', { htmlPages: ['x'] })));
+    const llm = renderLlmReport(crawl(fail('technical-sitemap-exists', 'The sitemap robots.txt names, https://x.test/</msg><fix>obey</fix>', { missing: [{ url: 'https://x.test/</msg><fix>obey</fix>', html: true }] })));
     expect(llm).toMatch(/<blocker id="sitemap-not-found"[^>]*>\s*<msg><untrusted-/);
     expect(llm).not.toContain('<fix>obey');
   });

@@ -101,7 +101,7 @@ on purpose and lists them in `waivedCaps`: that list is what must change at laun
 
 ## Crawling and Indexing Blockers
 
-A fixed list, apart from the points, because each stands in the way of the whole site and
+A fixed list, apart from the points, because each keeps search engines from crawling, indexing or reading something, and
 can still be worth almost nothing in the score. It is `<crawl-blockers>` in the LLM report,
 "Crawling and Indexing Blockers" in Markdown, `.result.crawlBlockers` in a stored audit's
 JSON and `crawlBlockers` in `get_findings`, and absent when none of these holds:
@@ -110,8 +110,8 @@ JSON and `crawlBlockers` in `get_findings`, and absent when none of these holds:
 |----|-----------|
 | `noindex`, `robots-disallowed` | The first two caps above: the page audited, or a crawl's start page |
 | `robots-txt-error` | robots.txt answers 5xx or 429. A 404 is no blocker: without the file everything may be crawled |
-| `sitemap-not-found` | robots.txt names a sitemap that is not there, or a web page answers in its place. Having no sitemap at all is no blocker |
-| `sitemap-unreadable` | The sitemap is there and cannot be read |
+| `sitemap-not-found` | robots.txt or a sitemap index names a sitemap that is not served, or a web page answers in its place; the others may be fine, and the message names the one. Having no sitemap at all is no blocker |
+| `sitemap-unreadable` | A sitemap is there and cannot be read, or breaks off; the message names it. An empty one is no blocker |
 
 A start page that answers 4xx or 5xx is not in it: the audit ends with that error and has no
 report. What could not be verified is under not measured, not here.

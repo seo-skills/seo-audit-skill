@@ -7,6 +7,7 @@ import { siteOriginOf } from '../../crawler/robots.js';
 import { namedSitemaps, readSitemap } from '../sitemap-text.js';
 import { noAnswer } from '../no-answer.js';
 import { counted } from '../count.js';
+import { missingSitemapsMessage, type MissingSitemap } from '../../shared/sitemap-faults.js';
 
 /**
  * Rule: Check that a sitemap exists
@@ -26,6 +27,8 @@ export const sitemapExistsRule = defineRule({
     const foundSitemaps: string[] = [];
     /** Places that answer 200 with a web page */
     const htmlPages: string[] = [];
+    /** What a place without a sitemap answered, when that is certain */
+    const absent = new Map<string, Pick<MissingSitemap, 'statusCode' | 'html'>>();
     /** The first place that gave no answer: a sitemap may be there */
     let silent: { url: string; why: unknown } | undefined;
     // What the run read as a sitemap is there, whatever a later request is told
@@ -37,13 +40,21 @@ export const sitemapExistsRule = defineRule({
         // A name that does not resolve or a closed port is an answer about the site
         if (status === 429 || (status === 0 && failure !== 'dns' && failure !== 'refused')) {
           silent ??= { url, why: status === 429 ? 'HTTP 429, too many requests' : (failure ?? 'network') };
-        } else if (status >= 500) {
+          return false;
+        }
+        if (status >= 500) {
           // An error of the server says nothing about the file
           silent ??= { url, why: `HTTP ${status}` };
-        } else if (status !== 200 && status !== 0 && status !== 404 && status !== 410 && isBotProtection(await getText(context, url))) {
-          silent ??= { url, why: `HTTP ${status}, bot protection stopped this audit` };
+          return false;
         }
-        if (status !== 200) return false;
+        if (status !== 200 && status !== 0 && status !== 404 && status !== 410 && isBotProtection(await getText(context, url))) {
+          silent ??= { url, why: `HTTP ${status}, bot protection stopped this audit` };
+          return false;
+        }
+        if (status !== 200) {
+          absent.set(url, status === 0 ? {} : { statusCode: status });
+          return false;
+        }
       } catch (error) {
         rethrowIfAborted(error, context.signal);
         silent ??= { url, why: error };
@@ -53,6 +64,7 @@ export const sitemapExistsRule = defineRule({
         const reading = await readSitemap(context, url);
         if (reading.xml === null && reading.problem === 'html') {
           htmlPages.push(url);
+          absent.set(url, { html: true });
           return false;
         }
       } catch (error) {
@@ -73,6 +85,20 @@ export const sitemapExistsRule = defineRule({
     if (foundSitemaps.length === 0 && !checkedLocations.includes(sitemapUrl)) await check(sitemapUrl);
     silent ??= named.silent;
 
+    // A web page in place of one of several is for technical-sitemap-valid to say
+    const missing: MissingSitemap[] = named.urls.flatMap((url) => {
+      const answer = absent.get(url);
+      return answer && !(answer.html && foundSitemaps.length > 0) ? [{ url, ...answer }] : [];
+    });
+    for (const gap of context.sitemapGaps ?? []) {
+      if (gap.kind === 'fetch-failed' && gap.fromIndex && (gap.status === 404 || gap.status === 410)) missing.push({ url: gap.url, statusCode: gap.status, fromIndex: true });
+    }
+
+    // The others being there does not make these less missing, and neither does one that gave no answer
+    if (missing.some((one) => !one.html) && (foundSitemaps.length > 0 || silent)) {
+      return warn('technical-sitemap-exists', missingSitemapsMessage(missing), { checkedLocations, foundSitemaps, missing });
+    }
+
     if (foundSitemaps.length > 0) {
       return pass(
         'technical-sitemap-exists',
@@ -86,12 +112,13 @@ export const sitemapExistsRule = defineRule({
 
     if (silent) return noAnswer('technical-sitemap-exists', silent.url, silent.why, { checkedLocations, foundSitemaps: [] });
 
-    if (htmlPages.length > 0) {
-      const [first] = htmlPages;
+    // At /sitemap.xml it is the sitemap robots.txt names, or the guess for a site that names none
+    const [first] = named.urls.length > 0 ? htmlPages.filter((url) => named.urls.includes(url)) : htmlPages;
+    if (first) {
       return fail(
         'technical-sitemap-exists',
         `${first === sitemapUrl ? '/sitemap.xml' : `The sitemap robots.txt names, ${first},`} answers with an HTML page, not a sitemap`,
-        { checkedLocations, foundSitemaps: [], htmlPages }
+        { checkedLocations, foundSitemaps: [], htmlPages, ...(missing.length > 0 && { missing }) }
       );
     }
 
@@ -112,6 +139,7 @@ export const sitemapExistsRule = defineRule({
       {
         checkedLocations,
         foundSitemaps: [],
+        missing,
       }
     );
   },

@@ -264,13 +264,13 @@ describe('fetchSitemap says when its inventory is partial', () => {
   it('names a child sitemap that could not be fetched', async () => {
     serveMap({ 'https://example.com/sitemap.xml': index(['https://example.com/one.xml', 'https://example.com/two.xml']), 'https://example.com/one.xml': urlset(1) });
     const result = await fetchSitemap('https://example.com/');
-    expect(result.gaps).toEqual([{ kind: 'fetch-failed', url: 'https://example.com/two.xml', status: 404 }]);
+    expect(result.gaps).toEqual([{ kind: 'fetch-failed', url: 'https://example.com/two.xml', status: 404, fromIndex: true }]);
   });
 
   it('names a document that is not a sitemap', async () => {
     serveMap({ 'https://example.com/sitemap.xml': '<!doctype html><html><body>Not here</body></html>' });
     const result = await fetchSitemap('https://example.com/');
-    expect(result.gaps).toEqual([{ kind: 'invalid', url: 'https://example.com/sitemap.xml' }]);
+    expect(result.gaps).toEqual([{ kind: 'invalid', url: 'https://example.com/sitemap.xml', html: true }]);
     expect(result.complete).toBe(false);
   });
 

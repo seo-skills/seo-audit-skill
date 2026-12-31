@@ -6,6 +6,7 @@ import type { CheerioAPI } from 'cheerio';
 import type { AssetInfo, AuditContext, FileKind, PageFile } from '../types.js';
 import { inTemplate } from '../crawler/image-source.js';
 import { imageTarget } from './image-checks.js';
+import { resourceRequests, type ResourceRequest } from './resource-requests.js';
 
 /** The URL to request for a file, without its fragment; null for one that is not http(s) */
 export const fileTarget = imageTarget;
@@ -25,33 +26,37 @@ export function linkedFiles($: CheerioAPI, baseUrl: string): PageFile[] {
     const address = ($el.attr(script ? 'src' : 'href') ?? '').trim();
     if (address === '' || !URL.canParse(address, baseUrl) || inTemplate(element)) continue;
     const url = fileTarget(new URL(address, baseUrl).href);
-    if (url && !found.has(url)) found.set(url, { url, kind: script ? 'script' : 'style' });
+    if (url && !found.has(url)) found.set(url, script ? { url, kind: 'script', source: 'script' } : { url, kind: 'style', source: 'link' });
   }
   return [...found.values()];
 }
 
 const ASSET_KINDS: Readonly<Record<string, FileKind>> = { image: 'image', script: 'script', stylesheet: 'style' };
 
-/** The address a browser asked for, before any redirect; null for a kind of file that is not listed */
-export function askedFile(asset: AssetInfo): PageFile | null {
-  const kind = ASSET_KINDS[asset.resourceType];
-  const url = kind && fileTarget(asset.redirectChain[0]?.url ?? asset.url);
-  return url ? { url, kind: kind!, rendered: true } : null;
+/** The files a browser asked for, by the address the page used, each with what came of it */
+export function browserFiles(assets: readonly AssetInfo[] | undefined): Array<{ file: PageFile; request: ResourceRequest }> {
+  return resourceRequests(assets ?? []).flatMap((request) => {
+    const kind = ASSET_KINDS[request.asset.resourceType];
+    const url = kind && fileTarget(request.url);
+    return url ? [{ file: { url, kind: kind!, source: 'browser' as const, rendered: true as const }, request }] : [];
+  });
 }
 
 /** Every file a page uses, each once. A page read without a browser has the ones its HTML names */
 export function pageFiles(context: Pick<AuditContext, 'images' | 'files' | 'assets'>): PageFile[] {
   const found = new Map<string, PageFile>();
-  const add = (file: PageFile | null) => {
-    if (file && !found.has(file.url)) found.set(file.url, file);
+  const add = (file: PageFile) => {
+    if (!found.has(file.url)) found.set(file.url, file);
   };
   for (const { src, loaded } of context.images ?? []) {
-    for (const address of [src, ...(loaded ?? [])]) {
+    const own = fileTarget(src);
+    if (own) add({ url: own, kind: 'image', source: 'img' });
+    for (const address of loaded ?? []) {
       const url = fileTarget(address);
-      add(url === null ? null : { url, kind: 'image' });
+      if (url) add({ url, kind: 'image', source: 'srcset' });
     }
   }
   for (const file of context.files ?? []) add(file);
-  for (const asset of context.assets ?? []) add(askedFile(asset));
+  for (const { file } of browserFiles(context.assets)) add(file);
   return [...found.values()];
 }

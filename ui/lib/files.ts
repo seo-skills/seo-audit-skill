@@ -20,8 +20,8 @@ export const FILE_CHECK_WORDS: Record<FileCheckFilter, { label: string; shape: S
   ok: { label: 'Works', shape: 'pass', hint: 'It answered with the file' },
   broken: { label: 'Broken', shape: 'fail', hint: 'Not there, a server error, or a host that does not exist' },
   redirect: { label: 'Redirects', shape: null, hint: 'The address the pages use redirects; also counted under what the end of it answers' },
-  unverified: { label: 'Not verified', shape: 'not-measured', hint: 'No clear answer: it refused the audit, or did not answer in time' },
-  'not-checked': { label: 'Not checked', shape: 'not-measured', hint: 'The audit did not ask for it' },
+  unverified: { label: 'Asked, no answer', shape: 'not-measured', hint: 'The audit asked for it, and it refused, asked to wait, was silent or did not finish' },
+  'not-checked': { label: 'Not asked', shape: 'not-measured', hint: 'The audit did not ask for it' },
 };
 
 const SCOPE_WORDS: Record<FileScope, string> = { own: 'This site', other: 'Other sites' };
@@ -90,8 +90,9 @@ export function extraFilters({ file, status, format, host, bytes, pages }: FileQ
 }
 
 /** A file's size, and what is sent of it when the server packs it; null when neither is known */
-export function sizeWords({ bytes, transferBytes }: Pick<FileRow, 'bytes' | 'transferBytes'>): { size: string; note: string | null } | null {
+export function sizeWords({ bytes, bytesAtLeast, transferBytes }: Pick<FileRow, 'bytes' | 'bytesAtLeast' | 'transferBytes'>): { size: string; note: string | null } | null {
   if (bytes === null) return transferBytes === null ? null : { size: bytesText(transferBytes), note: 'as sent' };
+  if (bytesAtLeast) return { size: `at least ${bytesText(bytes)}`, note: null };
   // A few bytes of framing are no compression
   return { size: bytesText(bytes), note: transferBytes !== null && transferBytes < bytes * 0.95 ? `${bytesText(transferBytes)} sent` : null };
 }

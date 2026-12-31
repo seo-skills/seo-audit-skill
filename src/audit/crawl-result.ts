@@ -34,7 +34,7 @@ export function crawlCoverage(
   { crawledPages, robots, site, sitemapData, hostSites }: CrawledSite,
   onSite: CrawledPage[],
   report: CrawlReport,
-  { maxPages, sitemapCap, shellPages }: { maxPages: number; sitemapCap: number; shellPages: number }
+  { maxPages, sitemapCap, shellPages, filesNotAsked = 0 }: { maxPages: number; sitemapCap: number; shellPages: number; filesNotAsked?: number }
 ) {
   const failed = onSite.filter((page) => page.error && !page.rateLimited).length;
   const finalUrls: Record<string, string> = {};
@@ -61,6 +61,7 @@ export function crawlCoverage(
     ...((report.loops ?? 0) > 0 && { loops: report.loops }),
     ...((report.offHost ?? 0) > 0 && { offHost: report.offHost, offHostSample: report.offHostSample ?? [] }),
     ...((report.notHtml ?? 0) > 0 && { notHtml: report.notHtml, notHtmlSample: report.notHtmlSample ?? [] }),
+    ...(filesNotAsked > 0 && { filesNotAsked }),
     ...((report.robotsBlocked ?? 0) > 0 && {
       robotsBlocked: report.robotsBlocked,
       robotsBlockedSample: report.robotsBlockedSample ?? [],

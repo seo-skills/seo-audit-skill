@@ -335,15 +335,22 @@ check counts more pages than its groups have: URLs that only redirect.
    - **Works**, **Broken**: what the address answers, after redirects.
    - **Redirects**: the pages use an address that redirects to the file. It is
      also counted under what the end of it answers.
-   - **Not verified**: the server refused the audit, or did not answer in time.
-   - **Not checked**: the audit did not ask; the row says why, such as
-     robots.txt or the limit of the checks.
+   - **Asked, no answer**: the audit asked, and the server refused it, told it to
+     come back later, was silent, or did not finish the file.
+   - **Not asked**: no request was made; the row says why, such as robots.txt or
+     the limit of the checks. A note says how many files that limit left out,
+     and which options raise it.
 3. Click a column to sort. **Size** is after decompression, with what the server
-   sends under it when that is less.
+   sends under it when that is less. `at least 10 MB` is a file the audit stopped
+   reading there, whose server states no size.
 4. Open a file for the pages that use it.
 
 **Export CSV** saves every file the filters keep. An audit that rendered no page
-lists what its HTML names. An audit stored before this list existed says so.
+lists what its HTML names: besides image tags, every size in `srcset` and
+`<picture>`, video posters, image buttons, images in an `<svg>`, and those in
+`<noscript>`. The row says which. Sizes that common screens do not load, and
+tracking pixels, are listed and not asked for. An audit stored before this list
+existed says so.
 
 ## Compare two runs of a site
 
@@ -1149,12 +1156,25 @@ that match, and `rows` has a slice of them. `stored` is false for an audit witho
 list, with the reason in `notice`. `complete` is false for a crawl that did not
 finish: its files are listed and none is checked. `rendered` says whether a browser
 loaded pages, and `leftOut` counts files of other sites past the 5,000 that are
-listed of those only a script or a style asked for.
+listed of those only a script or a style asked for. `pastLimit` counts the files
+not asked for because of `max_seconds`, `max_urls` or `max_per_page` of
+`images-broken`.
 
-A row has `url`, `kind`, `format`, `own`, `check`, `status` (after redirects),
-`bytes` (after decompression), `transferBytes` (as sent), `redirectsTo`,
-`redirects`, `redirectStatus`, `reason`, `pages` and `usedOn`. What is not known is
-`null`, never 0.
+A row has `url`, `kind`, `source`, `format`, `own`, `check`, `status` (after
+redirects), `bytes` (after decompression), `bytesAtLeast`, `transferBytes` (as
+sent), `redirectsTo`, `redirects`, `redirectStatus`, `reason`, `pages` and
+`usedOn`. What is not known is `null`, never 0.
+
+- **`source`** is where the first page that uses the file names it: `img`,
+  `srcset`, `poster`, `input`, `svg`, `noscript`, `script`, `link`, or `browser`
+  for one only a script or a style asked for.
+- **`check`** is `unverified` for a file that was asked for and gave no usable
+  answer, and `not-checked` only for one no request was made for.
+- **`bytesAtLeast`** is true for a file larger than `bytes`: reading stopped there.
+- **`redirects`** is `null` in a loop, while `redirectStatus` has the redirect's
+  status. Such a file is among `check=redirect` too.
+
+A query parameter that does not exist is answered with 400.
 
 ### Reports
 
@@ -1173,7 +1193,8 @@ A section this version does not read yet is left out.
   clicks.
 - **`target`** is the list a number opens, and that list has exactly as many
   rows. `{ view: "pages", filters }` takes the filters of `/pages`; `links`,
-  `duplicates` and `files` have a `query`. A bar in `bytes` is a size, and leads
+  `duplicates` and `files` have a `query`. A bar with `atLeast` is a file larger than
+  its value. A bar in `bytes` is a size, and leads
   to its one file. It is `null` when no list has those rows.
 - **`tone`** is `warn` or `fail` only where a check of the audit says so. Ranges
   of words, widths, sizes and times are cut at the limits of the checks.

@@ -3,8 +3,9 @@
  * (`storage/audits-db/file-store.ts`): what each page uses, and what came of
  * each file. The rules read `context.fileCheck` instead.
  */
-import type { AuditContext, FileAnswer, FileCheck, FileKind, PageFile } from '../types.js';
+import type { AuditContext, FileAnswer, FileCheck, FileKind, FileSource, PageFile } from '../types.js';
 import { finalUrlOf, stripUserinfo } from '../crawler/url-filter.js';
+import { NOT_ASKED } from './file-words.js';
 import { pageFiles } from './page-files.js';
 import { sameSite } from './resources.js';
 
@@ -13,6 +14,8 @@ export interface UsedFile {
   /** Without credentials */
   url: string;
   kind: FileKind;
+  /** Where the page names it */
+  source?: FileSource;
   /** On the audited site or a subdomain of it */
   own: boolean;
 }
@@ -87,7 +90,7 @@ export class FileRecords {
         }
         this.used.set(file.url, file);
       }
-      return [{ url: plain(file.url), kind: file.kind, own }];
+      return [{ url: plain(file.url), kind: file.kind, ...(file.source && { source: file.source }), own }];
     });
   }
 
@@ -96,7 +99,7 @@ export class FileRecords {
     const files = [...this.used.values()].map(({ url }): StoredFile => {
       const known = check?.results.get(url);
       const { contentType, ...answer } = known ?? {
-        check: 'not-checked' as const, status: null, bytes: null, transferBytes: null, contentType: null, redirectsTo: null, redirects: null, redirectStatus: null, reason: 'not asked in this run',
+        check: 'not-checked' as const, status: null, bytes: null, transferBytes: null, contentType: null, redirectsTo: null, redirects: null, redirectStatus: null, reason: NOT_ASKED,
       };
       return { ...answer, url: plain(url), redirectsTo: answer.redirectsTo && plain(answer.redirectsTo), format: formatOf({ url, check: answer.check, contentType }) };
     });

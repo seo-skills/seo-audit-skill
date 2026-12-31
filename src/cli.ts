@@ -430,7 +430,7 @@ program
   .command('files [target]')
   .description('The images, scripts and stylesheets the pages of a stored audit use: status, size, and on how many pages (an audit id, or a site for its latest audit)')
   .option('--kind <kind>', 'Only this kind: image, script or style')
-  .option('--check <state>', 'Only files that are ok, broken, redirect (they redirect), unverified (no clear answer) or not-checked')
+  .option('--check <state>', 'Only files that are ok, broken, redirect (they redirect), unverified (asked, no usable answer) or not-checked (never asked)')
   .option('--scope <scope>', 'own: on the audited site or a subdomain of it; other: on another site')
   .option('--search <text>', 'Only files with this text in the URL')
   .option('--file <url>', 'One file, with all the pages that use it')

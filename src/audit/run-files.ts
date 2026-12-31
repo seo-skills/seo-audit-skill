@@ -9,6 +9,7 @@ import type { UrlService } from '../net/url-service.js';
 import { checkFiles } from '../site/file-checks.js';
 import { SINGLE_PAGE_IMAGE_BUDGET_MS } from '../site/image-checks.js';
 import { sameSite } from '../site/resources.js';
+import type { Heard } from '../site/file-words.js';
 import type { ResolvedAuditorOptions } from './auditor-options.js';
 import type { CheckProgress } from './check-progress.js';
 import { imageLimitOptions, type ImageLimits } from './run-images.js';
@@ -27,12 +28,14 @@ export class RunFiles {
    * Hand each context what came of the run's files. Called when the image
    * checks are over: it reads their answers, and takes none of their time.
    *
-   * Its own requests, for scripts and stylesheets, have the limits of the image
-   * checks and keep the same gap between two requests to a host. A file of the
-   * site that robots.txt keeps from this crawler is not asked for, unless the
-   * run ignores robots.txt.
+   * Its own requests, for scripts, stylesheets and the images that are no
+   * `<img>`, have the speed and the limits of the image checks. A file of the
+   * site that robots.txt keeps from this crawler is not asked for, nor is one a
+   * redirect leads to, unless the run ignores robots.txt.
+   *
+   * @param heard - What the image checks heard of the images they dropped
    */
-  async ask(urls: UrlService | undefined, contexts: AuditContext[], crawl: boolean, limits: ImageLimits, progress?: CheckProgress): Promise<void> {
+  async ask(urls: UrlService | undefined, contexts: AuditContext[], crawl: boolean, limits: ImageLimits, progress?: CheckProgress, heard?: Heard): Promise<void> {
     if (contexts.length === 0) return;
     const { maxPerPage, maxUrls, maxSeconds } = imageLimitOptions(this.rules);
     const { signal, perHostDelayMs } = this.options;
@@ -49,6 +52,7 @@ export class RunFiles {
         onStart: (total, checked, left) => progress?.begin('files', total, checked, left),
       },
       refuse: this.refusals(contexts),
+      ...(heard && { heard }),
     });
     for (const context of contexts) context.fileCheck = check;
   }

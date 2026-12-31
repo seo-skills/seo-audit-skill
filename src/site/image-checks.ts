@@ -33,6 +33,7 @@
 import type { ImageCheck, ImageInfo, UrlInfo, UrlRequester } from '../types.js';
 import { RequestAbandonedError } from '../net/url-service.js';
 import { waitUnlessAborted } from '../shared/errors.js';
+import { listen, type Heard } from './file-words.js';
 
 /** A file larger than this is reported by `images-size` */
 export const HEAVY_BYTES = 200 * 1024;
@@ -60,6 +61,8 @@ export interface ImageBudget {
   signal?: AbortSignal;
   /** Ask for no file screens load in place of `src`: only `images-size` and `images-broken` read them */
   srcOnly?: boolean;
+  /** Where to note how far each request got that stops with the budget, for the list of files */
+  heard?: Heard;
   /** Told how many images the run is about to check, those already known among them, and how to read how many are answered */
   onStart?: (total: number, checked: () => number, left: () => string[]) => void;
 }
@@ -150,6 +153,8 @@ function split(images: ReadonlyArray<ImageRef>, { maxPerPage, srcOnly }: Pick<Im
 const delayFor = ({ hostDelayMs = 0 }: Pick<ImageBudget, 'hostDelayMs'>, host: string): number =>
   typeof hostDelayMs === 'function' ? hostDelayMs(host) : hostDelayMs;
 
+const hearing = ({ heard }: Pick<ImageBudget, 'heard'>, target: string) => heard && { heard: listen(heard, target) };
+
 /** Requests one host gets at a time from {@link EarlyImageChecks}: the service's own per-host default */
 const EARLY_PER_HOST = 2;
 
@@ -190,7 +195,7 @@ export class EarlyImageChecks {
 
   constructor(
     private readonly service: UrlRequester,
-    private readonly budget: Pick<ImageBudget, 'maxPerPage' | 'maxUrls' | 'hostDelayMs' | 'signal' | 'srcOnly'>
+    private readonly budget: Pick<ImageBudget, 'maxPerPage' | 'maxUrls' | 'hostDelayMs' | 'signal' | 'srcOnly' | 'heard'>
   ) {}
 
   /** Queue a page's images that are not on a host the crawl fetches pages from */
@@ -290,7 +295,7 @@ export class EarlyImageChecks {
       host.rest.delete(target);
       host.instead.delete(target);
       this.seen.add(target);
-      let info = await this.service.get(target, spaced ? { beforeFallback: () => turn(stop) } : {}, stop);
+      let info = await this.service.get(target, { ...hearing(this.budget, target), ...(spaced && { beforeFallback: () => turn(stop) }) }, stop);
       this.results.set(target, info);
       if (info.rateLimited) host.rateLimited = true;
       if (!isUnsized(info)) continue;
@@ -304,7 +309,7 @@ export class EarlyImageChecks {
 }
 
 /** Requests to one host queued at a time among the first images: enough to keep the host's slots full */
-const FIRST_LANES = 8;
+export const FIRST_LANES = 8;
 /**
  * The same for the others meanwhile, where they are spaced: about a third of
  * the host's turns, for the {@link FIRST_LANES} would leave one of them one in
@@ -411,7 +416,7 @@ export async function checkImages(
     await Promise.all([
       firsts,
       askWithin(queue, window, refusedBy, budget, async (target, stop, turn) => {
-        let info = await service.get(target, { beforeFallback: turn }, stop);
+        let info = await service.get(target, { beforeFallback: turn, ...hearing(budget, target) }, stop);
         results.set(target, info);
         // An answer from the link cache left the turn unused
         if (isUnsized(info)) {
@@ -449,7 +454,7 @@ export async function checkImages(
     };
     const confirmHeavy = () => confirm((target, info) => (statedSize(info) ?? 0) > heaviestOf(target));
     const askSize = async (target: string, stop?: AbortSignal, turn?: () => Promise<void>) => {
-      let info = results.get(target) ?? (await service.get(target, turn ? { beforeFallback: turn } : {}, stop));
+      let info = results.get(target) ?? (await service.get(target, { ...hearing(budget, target), ...(turn && { beforeFallback: turn }) }, stop));
       if (isUnsized(info)) {
         const sized = await service.get(target, { method: 'HEAD' }, stop);
         if (sized.status === 200) info = sized;
@@ -494,7 +499,7 @@ export async function checkImages(
   return { results, notChecked, sizeNotAsked };
 }
 
-function byHost(targets: string[]): Map<string, string[]> {
+export function byHost(targets: string[]): Map<string, string[]> {
   const hosts = new Map<string, string[]>();
   for (const target of targets) {
     const { host } = new URL(target);

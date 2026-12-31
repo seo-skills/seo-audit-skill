@@ -3,8 +3,10 @@
  * files it counts: it is read with the conditions the list runs for the same
  * filter.
  */
+import { bytesText } from '../../../shared/bytes.js';
 import type { FileKind } from '../../../types.js';
-import { fileConditions, filesLeftOut, getFilesState, wasRendered } from '../files.js';
+import { MAX_COUNTED_BYTES, pastLimitNote } from '../../../site/file-words.js';
+import { fileConditions, filesLeftOut, filesPastLimit, getFilesState, wasRendered } from '../files.js';
 import { FILE_KINDS, type FileQuery } from '../files-model.js';
 import { extend } from '../page-explorer.js';
 import type { ReportTarget, ReportTone } from '../site-reports-model.js';
@@ -61,8 +63,8 @@ class Counts {
     return this.read(`${expression} AS value, COUNT(*) AS files`, {}, 'GROUP BY 1 ORDER BY files DESC, value');
   }
 
-  bySize(): Array<{ url: string; bytes: number }> {
-    return this.read('f.url, f.bytes', { bytes: '0-' }, 'ORDER BY f.bytes DESC, f.url');
+  bySize(): Array<{ url: string; bytes: number; atLeast: number | null }> {
+    return this.read('f.url, f.bytes, f.bytes_at_least AS atLeast', { bytes: '0-' }, 'ORDER BY f.bytes DESC, f.url');
   }
 
   bar(id: string, label: string, query: FileQuery, tone?: ReportTone): BarDraft {
@@ -95,7 +97,8 @@ export function filesSection(source: ReportSource): SectionDraft {
     ...FILE_KINDS.map((kind) => figure(`${kind}s`, KIND_WORDS[kind], { kind })),
     figure('broken', 'Broken', { check: 'broken' }, { tone: 'fail', hint: 'Not there, a server error, or a host that does not exist' }),
     figure('redirected', 'Redirected', { check: 'redirect' }, { hint: 'Used under an address that redirects to the file' }),
-    figure('not-checked', 'Not checked', { check: 'not-checked' }),
+    figure('unverified', 'Asked, no answer', { check: 'unverified' }, { hint: 'Refused, told to come back later, silent, or not finished' }),
+    figure('not-checked', 'Not asked', { check: 'not-checked' }, { hint: 'No request was made; the list says why for each' }),
     figure('own', 'On this site', { scope: 'own' }),
   ];
   if (!listed) {
@@ -106,6 +109,7 @@ export function filesSection(source: ReportSource): SectionDraft {
   const notes = [
     !settled && 'This crawl did not finish: the files of the pages it stored are counted, and what came of each is not known.',
     !wasRendered(db, auditId) && 'No browser loaded these pages: files that only a script or a stylesheet asks for, such as background images, are not among them.',
+    pastLimitNote(filesPastLimit(db, auditId)),
     leftOut > 0 && `${leftOut.toLocaleString('en-US')} more files of other sites, asked for by scripts, were too many to list.`,
   ];
   const total = counts.files({});
@@ -113,6 +117,7 @@ export function filesSection(source: ReportSource): SectionDraft {
 
   const sized = counts.bySize();
   const largest = source.ranked(sized);
+  const cut = sized.filter(({ atLeast }) => atLeast === 1).length;
   const hosts = counts.by('url_host(f.url)');
   const served = source.ranked(hosts);
   return {
@@ -134,14 +139,14 @@ export function filesSection(source: ReportSource): SectionDraft {
       sized.length > 0 && {
         id: 'largest',
         title: 'Largest files',
-        hint: 'By size after decompression',
+        hint: `By size after decompression${cut > 0 ? `. ${cut.toLocaleString('en-US')} at ${bytesText(MAX_COUNTED_BYTES)} ${cut === 1 ? 'is' : 'are'} at least that large: reading stops there` : ''}`,
         unit: 'bytes',
         kind: 'ranking',
         of: sized.length,
         more: largest.more,
         // One whose size was not known is not one of 0 bytes
         absentUnknown: true,
-        bars: largest.rows.map(({ url, bytes }) => ({ id: url, label: url, value: bytes, target: targetOf({ file: url }) })),
+        bars: largest.rows.map(({ url, bytes, atLeast }) => ({ id: url, label: url, ...(atLeast && { atLeast: true as const }), value: bytes, target: targetOf({ file: url }) })),
       },
       {
         id: 'hosts',

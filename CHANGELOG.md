@@ -407,6 +407,18 @@ All seven are advisory: they are reported and do not change the score.
   `geo-rsl-license`, `geo-ai-bot-access`, `geo-markdown-page` and
   `geo-markdown-response` are not measured then. A robots.txt refused with a
   403 is no longer described as missing.
+- With `--render`, 21 rules about what a visitor meets (landmarks, labels, alt
+  text, headings, `lang`, links to the about, contact and privacy pages, social
+  profiles, internal links, hidden text) read the page again as the browser
+  shows it before they report something. What JavaScript adds is no longer
+  reported as missing. An error screen, a bot check, a sign-in form or a
+  half-loaded page clears nothing, and neither does one name that a script gives
+  to many links or images.
+- The windows of more cookie consent services are recognized, and their text no
+  longer counts as the page's own. A box with the class or id `header` inside
+  `<main>` or an article does count; menus and footers still do not.
+- An empty page whose script opens a document is no longer advised to be
+  removed, but to carry its text or a link to the document.
 - Clearer messages and advice in many rules, among them `perf-js-file-size`,
   `perf-lazy-above-fold`, `perf-cache-policy`, `content-text-html-ratio`,
   `images-size`, `images-picture-element`, `redirect-type`,
@@ -720,6 +732,10 @@ All seven are advisory: they are reported and do not change the score.
   first is only the logo.
 - `content-keyword-stuffing` no longer reads style sheets between the products
   of a list as text, and allows more for the words of the title and the H1.
+  Words repeated in the links to different pages count once, so a list of
+  products is not stuffing.
+- `content-heading-unique` leaves out a heading written once per screen size
+  with classes such as `hidden-phone`.
 - `content-unrendered-markup` no longer takes footnote marks, masked words or
   names in code (`__DIR__`) for Markdown. `content-meta-in-body` warns of a
   copy, and no longer of a lost signal, where `<body>` repeats a viewport with
@@ -743,7 +759,8 @@ All seven are advisory: they are reported and do not change the score.
 - `eeat-affiliate-disclosure` counts a link as an affiliate's only where its
   address says so. A link that is only marked `rel="sponsored"` is called a
   sponsored link, and one that wears its own "Sponsor" badge is accepted. The
-  site's own address in another country is no partner's.
+  site's own address in another country is no partner's, and the footer link of
+  whoever built the site is not sponsored.
 - `eeat-privacy-policy` knows more names of the page and no longer accepts a
   list of posts tagged "privacy". `eeat-terms-of-service` asks for terms where
   visitors can buy, sign up or write.
@@ -759,7 +776,8 @@ All seven are advisory: they are reported and do not change the score.
 #### AI search and JavaScript
 
 - `geo-schema-drift` compares both texts as a reader sees them, and only the
-  markup about the page itself.
+  markup about the page itself. An author named in two places of the JSON-LD is
+  one field.
 - `geo-content-structure` counts a table as structured data only when it has
   headers or a caption. Old pages that use tables for layout can go from a
   warning to an error.
@@ -879,7 +897,7 @@ All seven are advisory: they are reported and do not change the score.
 - `images-alt-present` counts apart the fallback image inside a `<video>` and
   other images no browser draws. `images-figure-captions` leaves out a loading
   icon, a figure in a link with words of its own, and a hidden copy of a
-  figure.
+  figure. With `--render` it reads the alt text a script fills in.
 - `images-broken` asks an image that timed out once more, no longer cuts an
   address in `srcset` at a no-break space, and leaves out an `<img>` whose
   `src` a framework has yet to fill in. It does not pass a page while an image

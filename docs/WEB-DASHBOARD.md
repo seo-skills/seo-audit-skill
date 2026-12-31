@@ -297,6 +297,7 @@ the fix, for the chart.
   is not 0.
 - An interrupted audit has a dashed mark beside the line. No later audit is held
   against it.
+- The line passes over a crawl that read less than half the pages of the next one.
 - The line breaks at a dashed rule where two audits ran with other settings or
   another scoring model.
 - **Audit by audit** gives the numbers, and how many pages of the audit before
@@ -349,7 +350,7 @@ lists what its HTML names. An audit stored before this list existed says so.
 1. Audit the same site at least twice. Audits from the dashboard and from the
    CLI go into the same history.
 2. In **History**, open the newer audit.
-3. Click **Compare with previous**. It compares the audit with the last completed
+3. Click **Compare** in the menu of an audit. It compares the audit with the last completed
    audit of the same kind before it: a crawl with a crawl, one page with one page.
    A crawl that read far fewer pages than this one is passed over, and the page says which.
    With none, the page says "Nothing to compare yet" and offers the site's other
@@ -720,7 +721,7 @@ The server sends no CORS headers.
 
 - Any path outside `/api` is a file from `dist/web`.
 - A path with no file extension that matches no file returns `index.html`. The
-  UI's own paths are `/`, `/run`, `/audits/<auditId>`, `/audits/<auditId>/pages`,
+  UI's own paths are `/`, `/run`, `/audits/<auditId>`, `/audits/<auditId>/issues/<ruleId>`, `/audits/<auditId>/pages`,
   `/audits/<auditId>/folders`, `/audits/<auditId>/duplicates`, `/audits/<auditId>/files`, `/audits/<auditId>/history`,
   `/compare/<auditId>` and `/compare/<auditId>/<baselineAuditId>`. On the page
   list and on a comparison, `page=<url>` opens the page panel, with `section`,
@@ -1114,7 +1115,8 @@ checks asked for that took no reading, where no issue does not mean none.
 is no reading: `checked` is `null` when the audit did not run the check and `0`
 when it could measure no page. One call without `rule` has every check.
 
-An audit's `since` holds it against the last completed audit before it:
+An audit's `since` holds it against the last completed audit before it that did not
+read far less of the site, as Compare does (`passed-over` in `notices` names the ones between):
 `missingPages` (checked then, not now), `newPages`, `runDifferences`,
 `scoringModel` and `engineChanged`. `partial` marks an audit that did not
 finish; nothing is held against one. A lower count is not proof of a fix: [`compare/changes`](#changes) has

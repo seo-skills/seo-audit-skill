@@ -43,7 +43,7 @@ it('names the file an audit used, marks a fix it moved and lists what it hides',
   await open(`/audits/${auditId}`);
   await until(() => $('#fix-queue'));
   expect(text('header.border-b')).toContain('settings from ~/shop/seomator.toml');
-  expect(document.querySelector('.tbl-queue')!.textContent).toContain('Moved up by config');
+  expect(document.querySelector('.queue')!.textContent).toContain('Moved up by config');
   expect(document.querySelector('#fix-core-title-present')).toBeNull();
   const ignored = $<HTMLDetailsElement>('#ignored-by-config')!;
   expect(ignored.open).toBe(false);

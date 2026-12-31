@@ -12,6 +12,7 @@ import { CSV_BOM, csvRecord, type CsvDelimiter, type CsvDelimiterName } from '..
 import { duplicateGroups, type DuplicateAnswer } from '../storage/audits-db/duplicate-groups.js';
 import { folderTree, type FolderAnswer } from '../storage/audits-db/folders.js';
 import { hasPageRows } from '../storage/audits-db/page-explorer.js';
+import { chooseBaseline } from '../storage/audits-db/audit-kinds.js';
 import { checkedUrls, historyAudits, isCrawl, pageOverlap, ruleHistory } from '../storage/audits-db/rule-history.js';
 import { scoringVersionOf } from '../storage/audits-db/scoring-model.js';
 import { DUPLICATE_STATES, type DuplicateQuery, type FolderQuery, type FolderRow, type RuleHistoryQuery, type RuleHistoryRow } from '../storage/audits-db/site-views-model.js';
@@ -104,8 +105,9 @@ export interface HistoryAudit {
   engineVersion: string | null;
   scoringVersion: number | null;
   /**
-   * Against the last completed audit before it in this list; null for the
-   * first. A partial audit is never what a later one is held against.
+   * Against the audit of this list Compare would take: the last completed one
+   * before it that did not read far less of the site. Null for the first. A
+   * partial audit is never what a later one is held against.
    */
   since:
     | (Comparability & {
@@ -142,17 +144,19 @@ export function getRuleHistory(db: AuditsDatabase, auditId: string, query: RuleH
   const { ids, leftOut } = historyAudits(raw, asked.id, query);
   const rules = ruleHistory(raw, ids, query);
 
-  let baseline: { audit: HydratedAudit; urls: Set<string> } | null = null;
+  /** The completed ones so far, the last first */
+  const earlier: Array<{ audit: HydratedAudit; urls: Set<string> }> = [];
   const audits = ids.map((id): HistoryAudit => {
     const audit = db.getAuditById(id)!;
     const urls = ids.length > 1 ? checkedUrls(raw, id) : new Set<string>();
+    const { baseline, passedOver } = chooseBaseline(earlier, (one) => one.audit.pagesAudited, audit.pagesAudited);
     const since = baseline && {
       auditId: baseline.audit.auditId,
       engineChanged: audit.engineVersion !== null && baseline.audit.engineVersion !== null && audit.engineVersion !== baseline.audit.engineVersion,
-      ...comparabilityOf(db, audit, baseline.audit),
+      ...comparabilityOf(db, audit, baseline.audit, passedOver.map((one) => one.audit)),
       ...pageOverlap(baseline.urls, urls),
     };
-    if (audit.status === 'completed') baseline = { audit, urls };
+    if (audit.status === 'completed') earlier.unshift({ audit, urls });
     return {
       auditId: audit.auditId,
       startedAt: audit.startedAt.toISOString(),

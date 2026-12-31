@@ -1,34 +1,36 @@
 /**
- * The two quiet sections under the fixes: what the audit could not measure,
- * and where its numbers come from. Both say plainly what counts for nothing,
- * so a score is never read as more complete than it was.
+ * The quiet rows at the end of the report: what the audit could not measure,
+ * what never ran, what is reported and not scored, and where its numbers come
+ * from. Each says plainly what counts for nothing, so a score is never read as
+ * more complete than it was. Closed, each still gives its answer.
  */
 
+import { Link } from 'react-router-dom';
 import type { AuditResult, NotMeasuredReason } from '../../src/types.js';
-import { notMeasuredByReason, reasonInfo } from '../lib/audit-state.js';
+import { advisoryCount, notMeasuredByReason, reasonInfo } from '../lib/audit-state.js';
+import { formatRuleIdAsName } from '../lib/format.js';
+import { checkState, checksOf } from '../lib/checks.js';
+import { ClosedRow } from './charts/index.js';
 import { named } from './ProjectSettings.js';
 import { StatusShape } from './Status.js';
 
-interface MeasurementGapsProps {
-  result: AuditResult;
-  advisory: number;
-  /** Lists the checks a row counts, in All checks */
-  onShow: (what: { state: 'advisory' } | { state: 'notmeasured'; reason: NotMeasuredReason }) => void;
-}
+type Names = Record<string, { name: string } | undefined>;
 
-export function MeasurementGaps({ result, advisory, onShow }: MeasurementGapsProps) {
+const times = (count: number, one: string, many: string) => `${count.toLocaleString('en-US')} ${count === 1 ? one : many}`;
+
+export function MeasurementGaps({ result, hint, onShow }: { result: AuditResult; /** A link back to the run form when checks need a render */ hint: { text: string; href: string } | null; /** Lists the checks a row counts, in All checks */ onShow: (reason: NotMeasuredReason) => void }) {
   const groups = notMeasuredByReason(result);
-  const total = groups.reduce((sum, g) => sum + g.ruleIds.length, 0);
-  if (total === 0 && advisory === 0) return null;
-
+  const total = groups.reduce((sum, group) => sum + group.ruleIds.length, 0);
+  if (total === 0) return null;
   return (
-    <section id="gaps" aria-labelledby="gaps-title" className="pt-10 scroll-mt-4">
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 mb-4">
-        <h2 id="gaps-title" className="text-xl leading-7 font-semibold tracking-[-0.01em]">What we could not measure</h2>
-        <span className="figure text-xs text-[var(--color-text-muted)]">
-          {total} check{total === 1 ? ' counts' : 's count'} for nothing, in either direction
-        </span>
-      </div>
+    <ClosedRow id="gaps" title="Not measured" answer={`${times(total, 'check counts', 'checks count')} for nothing: ${groups.map(({ ruleIds, label }) => `${ruleIds.length} ${ruleIds.length === 1 ? label : label.replace(/^needs /, 'need ')}`).join(', ')}`}>
+      {hint && (
+        <p className="mb-3 text-[13px]">
+          <Link to={hint.href} className="report-hit report-link">
+            {hint.text}
+          </Link>
+        </p>
+      )}
       <div className="overflow-x-auto">
         <table className="tbl">
           <thead>
@@ -39,53 +41,46 @@ export function MeasurementGaps({ result, advisory, onShow }: MeasurementGapsPro
             </tr>
           </thead>
           <tbody>
-            {groups.map((group) => (
-              <tr key={group.reason}>
+            {groups.map(({ reason, label, ruleIds }) => (
+              <tr key={reason}>
                 <td>
                   <span className="status">
                     <StatusShape status="not-measured" />
-                    <span className="text-[var(--color-text)]">{group.label.charAt(0).toUpperCase() + group.label.slice(1)}</span>
+                    <span className="text-[var(--color-text)]">{label.charAt(0).toUpperCase() + label.slice(1)}</span>
                   </span>
                 </td>
-                <td className="hidden md:table-cell text-[13px] text-[var(--color-text-secondary)]">
-                  {reasonInfo(group.reason).action ?? '–'}
-                </td>
+                <td className="hidden md:table-cell text-[13px] text-[var(--color-text-secondary)]">{reasonInfo(reason).action ?? '–'}</td>
                 <td className="num figure">
-                  <ShowChecks count={group.ruleIds.length} what={group.label} onClick={() => onShow({ state: 'notmeasured', reason: group.reason })} />
+                  <button type="button" className="min-w-6 min-h-6 text-right report-link" aria-label={`Show the ${ruleIds.length} checks: ${label}`} onClick={() => onShow(reason)}>
+                    {ruleIds.length}
+                  </button>
                 </td>
               </tr>
             ))}
-            {advisory > 0 && (
-              <tr>
-                <td>
-                  <span className="status">
-                    <StatusShape status="advisory" />
-                    <span className="text-[var(--color-text)]">Advisory: reported, not scored</span>
-                  </span>
-                </td>
-                <td className="hidden md:table-cell text-[13px] text-[var(--color-text-secondary)]">
-                  New checks earn a place in the score before they count; notes never do
-                </td>
-                <td className="num figure">
-                  <ShowChecks count={advisory} what="advisory" onClick={() => onShow({ state: 'advisory' })} />
-                </td>
-              </tr>
-            )}
           </tbody>
         </table>
       </div>
-    </section>
+    </ClosedRow>
   );
 }
 
-/** The checks an interrupted crawl never got to, by name; nothing for a run that reached its end */
-export function DidNotRun({ result, names }: { result: AuditResult; names: Record<string, { name: string }> }) {
+/** Nothing for a run that reached its end */
+export function DidNotRun({ result, names }: { result: AuditResult; names: Names }) {
   const skipped = result.interrupted?.skippedRules ?? [];
   if (skipped.length === 0) return null;
   return (
-    <section id="did-not-run" aria-labelledby="did-not-run-title" className="pt-10 scroll-mt-4">
-      <h2 id="did-not-run-title" className="text-xl leading-7 font-semibold tracking-[-0.01em]">What did not run</h2>
-      <p className="mt-1 mb-3 text-[13px] text-[var(--color-text-secondary)] max-w-[72ch]">
+    <ClosedRow id="did-not-run" title="Did not run" answer={`The crawl was interrupted before ${times(skipped.length, 'check', 'checks')}`}>
+      <DidNotRunList result={result} names={names} />
+    </ClosedRow>
+  );
+}
+
+/** The checks an interrupted crawl never got to, by name */
+export function DidNotRunList({ result, names }: { result: AuditResult; names: Names }) {
+  const skipped = result.interrupted?.skippedRules ?? [];
+  return (
+    <>
+      <p className="mb-3 text-[13px] text-[var(--color-text-secondary)] max-w-[72ch]">
         The crawl was interrupted before {skipped.length === 1 ? 'this check, which needs' : `these ${skipped.length} checks, which need`} the whole site.
       </p>
       <ul className="sm:columns-2 lg:columns-3 gap-x-8 text-[13px]">
@@ -93,41 +88,45 @@ export function DidNotRun({ result, names }: { result: AuditResult; names: Recor
           <li key={ruleId} className="py-0.5 break-inside-avoid" title={ruleId}>{names[ruleId]?.name ?? ruleId}</li>
         ))}
       </ul>
-    </section>
+    </>
   );
 }
 
-function ShowChecks({ count, what, onClick }: { count: number; what: string; onClick: () => void }) {
+export function AdvisoryNote({ result, names, onShow, onReveal }: { result: AuditResult; names: Names; /** Lists them in All checks */ onShow: () => void; onReveal: (ruleId: string) => void }) {
+  const count = advisoryCount(result);
+  if (count === 0) return null;
+  const checks = result.categoryResults.flatMap(checksOf).filter((check) => checkState(check) === 'advisory');
   return (
-    <button
-      type="button"
-      className="min-w-6 min-h-6 text-right underline underline-offset-[3px]"
-      aria-label={`Show the ${count} checks: ${what}`}
-      onClick={onClick}
-    >
-      {count}
-    </button>
+    <ClosedRow id="advisory" title="Advisory" answer={`${times(count, 'check is', 'checks are')} reported and not scored`}>
+      <p className="mb-2 text-[13px] text-[var(--color-text-secondary)] max-w-[72ch]">
+        New checks earn a place in the score before they count; notes never do.{' '}
+        <button type="button" className="report-hit report-link" onClick={onShow}>
+          List them with what they found
+        </button>
+      </p>
+      <ul className="sm:columns-2 lg:columns-3 gap-x-8 text-[13px]">
+        {checks.map(({ ruleId, status }) => (
+          <li key={ruleId} className="break-inside-avoid">
+            <button type="button" className="report-hit text-left hover:underline underline-offset-[3px]" title={ruleId} onClick={() => onReveal(ruleId)}>
+              <span className="queue-shape self-start mt-[7px]"><StatusShape status={status === 'fail' || status === 'warn' ? status : 'pass'} /></span>
+              <span className="sr-only">{status === 'fail' ? 'Fails: ' : status === 'warn' ? 'Warning: ' : ''}</span>
+              {names[ruleId]?.name ?? formatRuleIdAsName(ruleId)}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </ClosedRow>
   );
 }
 
-export function NumbersNote({
-  result,
-  missing,
-  fixCount,
-  engineVersion,
-}: {
-  result: AuditResult;
-  missing: number;
-  fixCount: number;
-  engineVersion: string | null | undefined;
-}) {
+export function NumbersNote({ result, missing, fixCount, engineVersion }: { result: AuditResult; missing: number; fixCount: number; engineVersion: string | null | undefined }) {
   const exact = 100 - missing;
-  const { run } = result;
+  const { run, scoreCap } = result;
   const config = run?.config;
   const settings = Object.keys(config?.settings ?? {});
+  const answer = scoreCap ? `Held at ${result.overallScore} by a cap; ${exact.toFixed(1)} + ${missing.toFixed(1)} = 100 without it` : `Exact score ${exact.toFixed(1)}; ${exact.toFixed(1)} + ${missing.toFixed(1)} = 100`;
   return (
-    <section aria-labelledby="numbers" className="pt-10 pb-12">
-      <h2 id="numbers" className="text-xl leading-7 font-semibold tracking-[-0.01em] mb-3">Where the numbers come from</h2>
+    <ClosedRow id="numbers" title="Where the numbers come from" answer={answer}>
       <ul className="list-disc pl-5 space-y-1.5 text-[13px] text-[var(--color-text-secondary)] max-w-[72ch]">
         <li>
           <b className="font-medium text-[var(--color-text)]">Score.</b> A weighted average of the categories that ran
@@ -136,12 +135,12 @@ export function NumbersNote({
         <li>
           <b className="font-medium text-[var(--color-text)]">Points.</b> What passing one check would add to the score,
           from the same weights. The {fixCount} fixes add up to the {missing.toFixed(1)} missing points
-          {!result.scoreCap && ` (the score is ${exact.toFixed(2)} before rounding)`}.
+          {!scoreCap && ` (the score is ${exact.toFixed(2)} before rounding)`}.
         </li>
         <li>
           <b className="font-medium text-[var(--color-text)]">Caps.</b>{' '}
-          {result.scoreCap
-            ? `${result.scoreCap.caps.map((c) => c.reason).join(' ')} The score is held at ${result.overallScore} until that is fixed.`
+          {scoreCap
+            ? `${scoreCap.caps.map((c) => c.reason).join(' ')} The score is held at ${result.overallScore} until that is fixed.`
             : 'None applied. When a page cannot be indexed the score is held at a ceiling, and the fix that lifts it is worth the whole gap.'}
         </li>
         <li>
@@ -157,6 +156,6 @@ export function NumbersNote({
           </li>
         )}
       </ul>
-    </section>
+    </ClosedRow>
   );
 }

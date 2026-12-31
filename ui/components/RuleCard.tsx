@@ -30,6 +30,8 @@ interface RuleCardProps {
   withHost?: boolean;
   /** The page list, filtered to the pages this check has an issue on */
   pagesHref?: string;
+  /** The screen of this check's issue, on an audit that has one */
+  issueHref?: string;
   /** What this audit stored about a page; the badge leads there, with the live page beside it */
   pageHref?: (url: string) => string;
   /** Starts as what the check said; how to fix it and its details open on a press */
@@ -89,7 +91,7 @@ function formatKey(key: string): string {
     .trim();
 }
 
-export function RuleCard({ rule, metadata, showPage = false, withHost = false, pagesHref, pageHref, collapsed = false, open: wanted = false }: RuleCardProps) {
+export function RuleCard({ rule, metadata, showPage = false, withHost = false, pagesHref, issueHref, pageHref, collapsed = false, open: wanted = false }: RuleCardProps) {
   const [open, setOpen] = useState(!collapsed || wanted);
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -144,7 +146,7 @@ export function RuleCard({ rule, metadata, showPage = false, withHost = false, p
       ref={card}
       // A row inside its category's surface, not a box of its own: the same
       // white and the same hairlines as every other table on the report.
-      className="px-4 py-3 border-t border-[var(--color-border)] first:border-t-0 hover:bg-[var(--color-bg-hover)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]"
+      className="px-4 py-3 border-t border-[var(--color-border)] first:border-t-0 hover:bg-[var(--color-bg-hover)] transition-colors scroll-mt-[calc(var(--header-height)+72px)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]"
       id={`rule-${rule.ruleId}`}
       // Not a tab stop, but focusable when the page jumps here from the issues
       // table. Without it the scroll moved the view and left focus behind in
@@ -217,9 +219,12 @@ export function RuleCard({ rule, metadata, showPage = false, withHost = false, p
             </div>
           )}
 
-          {open && pagesHref && (rule.status === 'warn' || rule.status === 'fail') && (
+          {open && (pagesHref || issueHref) && (rule.status === 'warn' || rule.status === 'fail') && (
             <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
-              {[{ to: pagesHref, label: 'Every page with this issue' }, ...issueLinks(trends, rule.ruleId)].map(({ to, label }) => (
+              {[
+                ...(issueHref ? [{ to: issueHref, label: 'Open the issue' }] : []),
+                ...(pagesHref ? [{ to: pagesHref, label: 'Every page with this issue' }, ...issueLinks(trends, rule.ruleId)] : []),
+              ].map(({ to, label }) => (
                 <Link key={to} to={to} className="underline underline-offset-[3px]">
                   {label}
                 </Link>

@@ -130,10 +130,15 @@ describe('in one row', () => {
   });
 });
 
-it('an issue has an address, which leads to its pages until it has a screen', async () => {
-  await open(`/audits/${now}/issues/core-title-present`);
-  await until(() => $('.tbl-pages'));
-  expect([window.location.pathname, new URLSearchParams(window.location.search).get('f')]).toEqual([`/audits/${now}/pages`, 'issue=core-title-present']);
+it('an issue has a screen at its address, in the menu of the report; the old address leads to it', async () => {
+  for (const address of [`/audits/${now}/issues/core-title-present?search=a`, `/audits/${now}?issue=core-title-present&search=a`]) {
+    await open(address);
+    await until(() => $('.issue-figures'));
+    expect(window.location.pathname + window.location.search).toBe(`/audits/${now}/issues/core-title-present?search=a`);
+    expect(inMenu('Report')!.getAttribute('aria-current')).toBe('page');
+    // The queue is on the report
+    expect([...document.querySelectorAll('.skip-link')].map((one) => one.textContent)).toEqual(['Skip to content']);
+  }
 });
 
 it('a report can be skipped to its queue', async () => {

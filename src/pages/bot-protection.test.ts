@@ -66,7 +66,8 @@ describe('an answer of bot protection', () => {
   it('FIXED is known with 200 when the whole answer is a firewall refusal', async () => {
     const refusal = "<html><head><title>Request Rejected</title></head><body>The requested URL was rejected. Please consult with your administrator.<br><br>Your support ID is: 1234567890123456789<br><br><a href='javascript:history.back();'>[Go Back]</a></body></html>";
     expect(isBotProtection(at(refusal, 200))).toBe(true);
-    expect(isBotProtection(at(refusal, 403))).toBe(true);
+    // The address is refused to every visitor: the 403 stays a finding
+    expect((await fourXxNon404Rule.run(at(refusal, 403))).status).toBe('fail');
     await loadAllRules();
     const options = { measureCwv: false, onCategoryStart() {}, onCategoryComplete() {}, onRuleComplete() {} };
     const runner = new RuleRunner({ categories: [categories.find(({ id }) => id === 'core')!], enabledIn: getRulesByCategory, optionsFor: () => undefined } as unknown as RuleSelection, options);

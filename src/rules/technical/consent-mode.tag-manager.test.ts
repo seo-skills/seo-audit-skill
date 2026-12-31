@@ -35,6 +35,15 @@ describe('technical-consent-mode and Tag Manager', () => {
     expect(await run(`${gtm}${ua}<script>fetch('https://www.google-analytics.com/collect?tid=UA-1234567-1')</script>`)).toMatchObject({ status: 'warn', message: expect.stringContaining('own script sends') });
   });
 
+  it('does not take the ID of a Google Optimize experiment for a container', async () => {
+    const optimize = "<script>ga('create', 'UA-1234567-1', 'auto'); ga('require', 'GTM-OPT4567');</script>";
+    for (const script of ['', '<script src="https://www.google-analytics.com/analytics.js"></script>']) {
+      expect(await run(script + optimize)).toMatchObject({ status: 'warn', message: expect.stringContaining('only Universal Analytics') });
+    }
+    const loaded = '<script src="https://www.googletagmanager.com/gtm.js?id=GTM-OPT4567"></script>';
+    expect(await run(optimize + loaded)).toMatchObject({ status: 'not-measured', details: { tagManager: true } });
+  });
+
   it('passes a container beside a consent default', async () => {
     const consent = `<script>gtag('consent','default',{ad_storage:'denied'})</script><script src="https://www.googletagmanager.com/gtm.js?id=GTM-ABC1234"></script>`;
     expect((await run(consent)).status).toBe('pass');

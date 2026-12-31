@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
-import { GA4_ID, renderedGoogleTags, tagCode, tagIdsInData } from './google-tags.js';
+import { GA4_ID, optimizeIds, renderedGoogleTags, tagCode, tagIdsInData } from './google-tags.js';
 
 /** An address a tag is loaded from, or its hits are sent to: the bare host name, as in a connection hint, is neither */
 const TAG_ADDRESS = /googletagmanager\.com\/(?:gtag\b|gtm\.js|ns\.html)|google-analytics\.com\/(?:analytics|ga|gtag|(?:[gjr]\/)?collect)\b/;
@@ -67,7 +67,9 @@ export const consentModeRule = defineRule({
         consent: true,
       });
     }
-    if (TAG_MANAGER.test(code) && !OWN_TAG.test(live)) {
+    // The ID of a Google Optimize experiment looks like a container's
+    const hasContainer = TAG_MANAGER.test(optimizeIds(code).reduce((rest, id) => rest.replaceAll(id, ''), code));
+    if (hasContainer && !OWN_TAG.test(live)) {
       return notMeasured(
         'technical-consent-mode',
         'The page loads Google Tag Manager; whether its container sets consent cannot be read from the page',
@@ -76,7 +78,7 @@ export const consentModeRule = defineRule({
       );
     }
     const sendsItself = OWN_SENDER.test(live) && !TAG_CALL.test(live);
-    if (TAG_MANAGER.test(code) && !GTAG_CONFIG.test(live) && !sendsItself && ids.length > 0 && ids.every((id) => id.startsWith('UA-'))) {
+    if (hasContainer && !GTAG_CONFIG.test(live) && !sendsItself && ids.length > 0 && ids.every((id) => id.startsWith('UA-'))) {
       return notMeasured(
         'technical-consent-mode',
         `The page loads Google Tag Manager; whether its container sets consent cannot be read from the page. Its own code configures only Universal Analytics (${ids.join(', ')}), which has processed no data since July 2024 and can be removed`,
@@ -84,7 +86,7 @@ export const consentModeRule = defineRule({
         'could-not-verify'
       );
     }
-    if (!TAG_MANAGER.test(code) && (ids.length > 0 ? ids.every((id) => id.startsWith('UA-')) : UNIVERSAL.test(code) && !TAG_CALL.test(live))) {
+    if (!hasContainer && (ids.length > 0 ? ids.every((id) => id.startsWith('UA-')) : UNIVERSAL.test(code) && !TAG_CALL.test(live))) {
       return warn('technical-consent-mode', 'The page loads only Universal Analytics, which has processed no data since July 2024', {
         googleTag: true,
         consent: false,

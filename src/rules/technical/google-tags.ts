@@ -65,3 +65,15 @@ export function tagIdsInData($: CheerioAPI): string[] {
   });
   return [...ids];
 }
+
+/** `ga('require', 'GTM-…')` loads an experiment of Google Optimize, which closed in 2023; the ID is no container */
+const OPTIMIZE = /\bga\s*\(\s*['"](?:[\w-]+\.)?require['"]\s*,\s*['"](GTM-[A-Z0-9]+)['"]/g;
+
+/** Whether the page loads an ID as a container: by its address, or by the call at the end of Google's snippet */
+const loadsContainer = (code: string, id: string): boolean =>
+  new RegExp(String.raw`(?:gtm\.js|ns\.html)\?(?:[^\s"'<>]*&(?:amp;)?)?id=${id}\b|['"]script['"]\s*,\s*['"][\w$]+['"]\s*,\s*['"]${id}['"]`).test(code);
+
+/** The IDs that the page's code names as an experiment of Google Optimize and never loads as a container */
+export function optimizeIds(code: string): string[] {
+  return [...code.matchAll(OPTIMIZE)].map(([, id]) => id!).filter((id) => !loadsContainer(code, id));
+}

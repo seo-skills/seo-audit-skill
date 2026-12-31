@@ -1,4 +1,5 @@
 import type { AuditContext } from '../../types.js';
+import { noRulesWords } from '../../crawler/robots.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { blockedBots } from './blocked-bots.js';
 
@@ -98,7 +99,7 @@ export const contentSignalsRule = defineRule({
     };
 
     if (!parsed.present) {
-      return pass('geo-content-signals', absent ? 'The site has no robots.txt, so no Content-Signal directive' : 'robots.txt has no Content-Signal directive', details);
+      return pass('geo-content-signals', absent ? `${noRulesWords(context.robotsTxt?.status)}, so no Content-Signal directive` : 'robots.txt has no Content-Signal directive', details);
     }
 
     if (parsed.errors.length > 0 || contradiction) {

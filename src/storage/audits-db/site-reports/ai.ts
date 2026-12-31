@@ -1,5 +1,5 @@
 /** Which crawlers of AI services the site's robots.txt lets in */
-import { onOrigin, RobotsMatcher } from '../../../crawler/robots.js';
+import { noRulesWords, onOrigin, RobotsMatcher } from '../../../crawler/robots.js';
 import { AI_BOTS_BY_PURPOSE } from '../../../rules/geo/ai-bot-access.js';
 import { blockedBots } from '../../../rules/geo/blocked-bots.js';
 import { getSiteFiles } from '../site-files.js';
@@ -39,7 +39,7 @@ export function aiSection(source: ReportSource): SectionDraft {
     notes: [
       robots === null && 'The robots.txt was not stored for this audit, so what it lets in is not known.',
       robots?.outcome === 'error' && `The robots.txt could not be read${robots.problem ? ` (${robots.problem})` : ''}, so what it lets in is not known.`,
-      robots?.outcome === 'absent' && 'The site has no robots.txt, which lets every crawler in.',
+      robots?.outcome === 'absent' && `${noRulesWords(robots.status)}, so every crawler is let in.`,
       robots?.truncated === true && 'Only the first part of the robots.txt was stored; the rest is not read here.',
       known && 'A firewall can still turn a crawler away that robots.txt lets in; an audit does not see that.',
     ],

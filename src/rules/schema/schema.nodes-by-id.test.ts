@@ -126,11 +126,21 @@ describe('schema-present', () => {
 });
 
 describe('schema-website-search', () => {
+  it('FIXED takes a page named by parameters for no homepage', async () => {
+    for (const html of ['', '<link rel="canonical" href="/?page=news&amp;id=3">']) {
+      expect(await run('schema-website-search', html, 'https://example.com/?page=news&id=3')).toMatchObject({ status: 'pass', details: { isHomepage: false } });
+    }
+  });
+
+  it('still judges the address the homepage redirects to', async () => {
+    expect((await run('schema-website-search', '<p>Hello</p>', 'https://example.com/', { finalUrl: 'https://example.com/?lang=en' })).status).toBe('warn');
+  });
+
   const noindex = '<meta name="robots" content="noindex,follow">';
 
   it('takes a noindex list under the path of the homepage for no homepage', async () => {
     expect((await run('schema-website-search', noindex, 'https://example.com/?selection=shoes')).status).toBe('pass');
-    for (const [html, url] of [['', 'https://example.com/'], [noindex, 'https://example.com/'], ['', 'https://example.com/?ref=mail']]) {
+    for (const [html, url] of [['', 'https://example.com/'], [noindex, 'https://example.com/'], ['<link rel="canonical" href="/">', 'https://example.com/?ref=mail']]) {
       expect((await run('schema-website-search', html, url)).status).toBe('warn');
     }
   });

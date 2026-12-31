@@ -122,11 +122,18 @@ export const ariaValidRule = defineRule({
     const details = { url, issues: issues.slice(0, 25), total: issues.length };
 
     if (issues.length > 0) {
-      return fail(
-        'a11y-aria-valid',
-        `${issues.length} invalid ARIA ${agree(issues.length, 'role or attribute', 'roles or attributes')} found — ${agree(issues.length, 'this is', 'these are')} ignored by assistive technology`,
-        details
-      );
+      const outdated = issues.filter(({ problem }) => problem === 'deprecated-role').map(({ detail }) => detail);
+      const invalid = issues.length - outdated.length;
+      const parts = [
+        ...(invalid > 0
+          ? [`${invalid} invalid ARIA ${agree(invalid, 'role or attribute', 'roles or attributes')} found — ${agree(invalid, 'this is', 'these are')} ignored by assistive technology`]
+          : []),
+        // Browsers still pass such a role on: it is not ignored
+        ...(outdated.length > 0
+          ? [`${outdated.length} deprecated ARIA ${agree(outdated.length, 'role', 'roles')} found (${[...new Set(outdated)].join(', ')}) — still read today, but the standard advises against ${agree(outdated.length, 'it', 'them')}: replace ${agree(outdated.length, 'it', 'them')}`]
+          : []),
+      ];
+      return fail('a11y-aria-valid', parts.join('; '), details);
     }
 
     return pass('a11y-aria-valid', 'ARIA roles and attributes are valid', details);

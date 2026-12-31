@@ -2,7 +2,8 @@
  * Whether an answer is an HTML page or a file: JSON, a feed, plain text, an
  * image. The header is not enough. A page sent as `text/plain` or `application/json` is
  * still a page, and its wrong header is a finding (`technical-bad-content-type`),
- * so an answer that does not say HTML is judged by how its body starts.
+ * so an answer that does not say HTML is judged by how its body starts. JSON
+ * sent as `text/html` is still a file.
  */
 
 const HTML_TYPES = new Set(['text/html', 'application/xhtml+xml']);
@@ -23,6 +24,17 @@ const DATA_START = /^(?:[[{]|<(?:rss|feed|rdf:RDF|urlset|sitemapindex|svg|opml)(
 /** Characters of the body read; a comment longer than this before the first tag is not a page's */
 const START_LENGTH = 65_536;
 
+/** Whether the whole body is one JSON object or list, not a template or a text that opens with a brace */
+function isJson(body: string): boolean {
+  if (!/^[\uFEFF\s]*[[{]/.test(body)) return false;
+  try {
+    JSON.parse(body.replace(/^\uFEFF/, ''));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** The type of a `Content-Type` header without its parameters, in lower case; '' when there is none */
 export function mediaTypeOf(contentType: string | null | undefined): string {
   return (contentType ?? '').split(';')[0]!.trim().toLowerCase();
@@ -31,15 +43,15 @@ export function mediaTypeOf(contentType: string | null | undefined): string {
 /**
  * Whether the answer is a page to audit.
  *
- * Sent as HTML, it is one, whatever its body holds: an empty page is a
- * finding. Sent as plain text, as unknown bytes or with no type, it is one
+ * Sent as HTML, it is one, unless its whole body is JSON: an empty page is a
+ * finding, and a piece of HTML is a page. Sent as plain text, as unknown bytes or with no type, it is one
  * when it starts like a document or like a piece of one. Sent as anything
  * else (JSON, XML, a script, an image), only a whole document counts, since
  * `<p>` or `<a>` can open an XML file too.
  */
 export function isHtmlAnswer(contentType: string | null | undefined, body: string): boolean {
   const type = mediaTypeOf(contentType);
-  if (HTML_TYPES.has(type)) return true;
+  if (HTML_TYPES.has(type)) return !isJson(body);
   const start = body.slice(0, START_LENGTH).replace(PREAMBLE, '');
   // Nothing says what an empty answer without a type is: it is judged, as an empty page
   if (start === '' && type === '') return true;

@@ -1,6 +1,7 @@
 import type { CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
 import { oncePerDocument } from '../../pages/page-document.js';
+import { cssByScope, scopeOf } from '../../pages/page-styles.js';
 
 /** The value an inline style gives a property, in lower case; '' when it gives none */
 export const styleValue = (style: string, name: string): string =>
@@ -84,11 +85,11 @@ function matchesAtRest($: CheerioAPI, el: Element, selector: string): boolean {
   }
 }
 
-const ownRules = oncePerDocument(($: CheerioAPI) => topLevelRules($('style').toArray().map((el) => $(el).text()).join('\n')));
+const ownRules = oncePerDocument(($: CheerioAPI) => new Map([...cssByScope($)].map(([scope, css]) => [scope, topLevelRules(css)])));
 
 /** The declarations of the plain rules in the page's own `<style>` that apply to an element at rest, in their order; a rule under `@media` is not read */
 export function ownDeclarations($: CheerioAPI, el: Element, about: RegExp): string[] {
-  return ownRules($).filter(({ selectors, body }) => about.test(body) && selectors.some((selector) => matchesAtRest($, el, selector))).map(({ body }) => body);
+  return (ownRules($).get(scopeOf($, el)) ?? []).filter(({ selectors, body }) => about.test(body) && selectors.some((selector) => matchesAtRest($, el, selector))).map(({ body }) => body);
 }
 
 /** Whether a plain rule of the page's own `<style>` whose declarations pass `test` applies to an element; a rule under `@media` is not read */

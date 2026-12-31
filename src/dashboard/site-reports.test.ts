@@ -341,6 +341,13 @@ describe('what an audit does not hold', () => {
     expect(section(reports, 'links')).toMatchObject({ charts: [], notes: ['This audit stored no page, so its links are not known.'] });
   });
 
+  it('tell a robots.txt that was refused from one that is not there', () => {
+    const notes = (status: number) => section(read(save({ files: filesOf({ outcome: 'absent', status, content: undefined }) })), 'ai').notes.join(' ');
+    expect(notes(403)).toContain('robots.txt answered HTTP 403, which crawlers take for a site without rules, so every crawler is let in.');
+    expect(notes(403)).not.toContain('has no robots.txt');
+    expect(notes(404)).toContain('The site has no robots.txt, so every crawler is let in.');
+  });
+
   it('says when a sitemap was not read in full, and when there is no robots.txt', () => {
     const reports = read(save({ files: filesOf({ outcome: 'absent', status: 404, content: undefined }, false) }));
     expect(section(reports, 'indexability').notes.join()).toContain('Not every sitemap');

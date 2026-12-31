@@ -24,7 +24,9 @@ const DOC = '<!doctype html><html lang="en"><head><title>T</title></head><body><
 describe('isHtmlAnswer', () => {
   it.each([
     ['text/html', ''],
-    ['text/html; charset=utf-8', '{}'],
+    ['text/html; charset=utf-8', '{{ header }}<h1>Hello</h1>'],
+    ['text/html', '[gallery] of the year'],
+    ['text/html', '<p>part</p>'],
     ['application/xhtml+xml', '<x/>'],
     ['TEXT/HTML', 'words'],
     ['text/plain', DOC],
@@ -44,6 +46,8 @@ describe('isHtmlAnswer', () => {
   ])('%s %j is a page', (type, body) => expect(isHtmlAnswer(type, body)).toBe(true));
 
   it.each([
+    ['text/html; charset=utf-8', '{"status":"ok","html":"<body></body>"}'],
+    ['text/html', '\uFEFF\n[1, 2]'],
     ['application/json', '{}'],
     ['application/json', ''],
     ['application/json', '{"html":"<!doctype html><html></html>"}'],

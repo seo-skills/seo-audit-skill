@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
-import { looksLikeHtml, probeOnce } from './probe.js';
+import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { leftOpen, looksLikeHtml, probeOnce, type ProbeResult } from './probe.js';
 import { siteOriginOf } from '../../crawler/robots.js';
 import { linkHeaderLinks } from '../../pages/indexability.js';
 
@@ -20,7 +20,8 @@ const LEGACY = '/.well-known/ai-plugin.json';
  *
  * Probes once per origin for an MCP server card or an agent card, and reads the
  * page's own `Link` header, which may name one under another path. A leftover
- * ChatGPT plugin file with no current manifest is called out on its own.
+ * ChatGPT plugin file with no current manifest is called out on its own. When
+ * nothing was found and the server left one of the paths open, it is not known.
  */
 export const wellKnownAgentRule = defineRule({
   id: 'geo-well-known',
@@ -35,8 +36,10 @@ export const wellKnownAgentRule = defineRule({
     }
 
     const found: string[] = [];
+    const checks: Array<{ path: string; result: ProbeResult | null }> = [];
     for (const path of MANIFESTS) {
       const result = await probeOnce(context, `${origin}${path}`, {});
+      checks.push({ path, result });
       if (result && result.status === 200 && !looksLikeHtml(result)) found.push(path);
     }
 
@@ -55,6 +58,12 @@ export const wellKnownAgentRule = defineRule({
         found: [LEGACY],
         recommendation: 'Replace the ChatGPT plugin file with an MCP server card or an agent card.',
       });
+    }
+
+    const open = await leftOpen(context, checks);
+    if (open.length > 0) {
+      const asked = open.map(({ path, why }) => `${path} (${why})`).join(', ');
+      return notMeasured('geo-well-known', `Whether there is an agent manifest is not known: ${asked}`, { found: [], unanswered: open.map(({ path }) => path) }, 'could-not-verify');
     }
 
     return warn('geo-well-known', `No MCP or agent-card manifest under ${origin}/.well-known`, {

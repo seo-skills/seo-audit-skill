@@ -119,6 +119,14 @@ export const sitemapUrlLimitRule = defineRule({
     }
 
     const isSplit = urlCount === MAX_URLS && files.filter((file) => file.urlCount === MAX_URLS).every((file) => goesOn(file, files));
+    if (urlCount === MAX_URLS && !isSplit && skippedSitemaps > 0) {
+      return notMeasured(
+        'crawl-sitemap-url-limit',
+        `${subject} is full, with ${MAX_URLS.toLocaleString()} URLs. ${counted(skippedSitemaps, 'more sitemap')} of the site ${skippedSitemaps === 1 ? 'was' : 'were'} not read, so whether the list goes on in another file is not known`,
+        details,
+        'could-not-verify'
+      );
+    }
     if (urlCount > WARN_THRESHOLD && !isSplit) {
       return warn(
         'crawl-sitemap-url-limit',

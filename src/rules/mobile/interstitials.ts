@@ -4,7 +4,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { inTemplate } from '../../crawler/image-source.js';
 import { isHidden, isMovedAwayByOwnRule, isOffScreen, styleValue } from './markup.js';
-import { NOT_ON_PAGE, neverDrawn, quoted } from '../a11y/visible-text.js';
+import { NOT_ON_PAGE, neverDrawn, quoted, shownText } from '../a11y/visible-text.js';
 import { CLOAK, bodyTextWithout } from '../content/utils/text-extractor.js';
 import { agree, counted } from '../count.js';
 import { withStreamedParts } from '../../pages/streamed.js';
@@ -26,6 +26,33 @@ const ACCEPTED_NAME = /cookie|consent|gdpr|privacy|age-verification|age-gate|log
 /** Whether the box, or one around it, is marked as the consent banner in an attribute: `<div data-consent-banner="open">` */
 const isConsent = ($: CheerioAPI, el: Element): boolean =>
   [el, ...$(el).parentsUntil('body').toArray()].some((box) => Object.keys((box as Element).attribs).some((name) => /^data-.*(?:cookie|consent|gdpr)/i.test(name)));
+
+/** A box called a disclaimer: `disclaimer-7`, `investor-disclaimer`; not one that has a disclaimer in it, `has-disclaimer` */
+const DISCLAIMER = /(?<![a-z])(?<!\b(?:has|with|no|without|show|hide)[-_]+)disclaimer/i;
+
+/** Words of an offer, a sign-up or an app, anywhere in a window: a price or a share off, a gift, a newsletter */
+const OFFERS =
+  /%|[$€£₺¥]\s?\d|\d\s?(?:[$€£₺]|(?:tl|try|usd|eur|gbp)\b)|\b(?:free|gifts?|win|coupons?|vouchers?|discounts?|promo\w*|newsletters?|notifications?|sign(?:ing)?[ -]?up|log ?in|(?:create|your) (?:an |your )?account|apps?|giveaway|gratis|kostenlos|gutschein|rabatt|gewinnspiel)\b|[iİ]ndirim|f[ıi]rsat|kampanya|hediye|kupon|b[üu]lten|bedava|[üu]cretsiz|çekili[şs]|[üu]ye ol|kay[ıi]t ol|haberdar/iu;
+/** The same in a title or on a button, where the words of a legal text do not stand */
+const SELLS = /\b(?:shop|buy|order|subscribe|register|join|download|get|save|sale|deals?|offers?|styles?)\b|sat[ıi]n al|sipari[şs]|abone/iu;
+
+/**
+ * Whether a window is a disclaimer to agree to before the page is read, which
+ * the law makes a site ask for. Known by the name of the window alone: what it
+ * says is no sign, for an offer has the same words in its small print. One that
+ * offers something, or has a field or a form of another site in it, is none
+ * whatever its name; in doubt it is reported.
+ */
+function isDisclaimer($: CheerioAPI, el: Element): boolean {
+  if (!DISCLAIMER.test(`${el.attribs['class'] ?? ''} ${el.attribs['id'] ?? ''}`)) return false;
+  const box = $(el);
+  if (box.find('input:not([type="hidden"], [type="submit"], [type="button"]), select, textarea, iframe').length > 0) return false;
+  const loud = box.find('h1, h2, h3, h4, h5, h6, button, a, [role="button"], input').toArray().map((node) => `${$(node).text()} ${node.attribs['value'] ?? ''}`).join(' ');
+  return !OFFERS.test(`${shownText($, el)} ${loud}`) && !SELLS.test(loud) && !POPUP_OFFER.test(`${el.attribs['class'] ?? ''} ${el.attribs['id'] ?? ''}`);
+}
+
+/** What a window for an offer is called */
+const POPUP_OFFER = /promo|offer|sale|discount|coupon|newsletter|subscribe|sign-?up|register|campaign|exit-intent/i;
 
 /** Whether an inline style lays the element over at least half of the screen */
 function coversScreen(style: string): boolean {
@@ -165,7 +192,7 @@ function overlaysIn($: CheerioAPI, isSource: boolean, rendered$?: CheerioAPI): {
     const el = node as Element;
     const { style = '', class: className = '', id = '' } = el.attribs;
     const names = `${className} ${id}`;
-    if (ACCEPTED_NAME.test(names) || isConsent($, el) || inTemplate(el) || isHidden($, el) || isOffScreen($, el) || isClosedByCss($, el)) return;
+    if (ACCEPTED_NAME.test(names) || isConsent($, el) || inTemplate(el) || isHidden($, el) || isOffScreen($, el) || isClosedByCss($, el) || isDisclaimer($, el)) return;
     if (isSource && startsClosed($, el)) return;
     const drawn = rendered$ && id ? rendered$(`[id="${quoted(id)}"]`).get(0) : undefined;
     if (rendered$ && drawn && isHidden(rendered$, drawn)) return;
@@ -199,8 +226,9 @@ function overlaysIn($: CheerioAPI, isSource: boolean, rendered$?: CheerioAPI): {
  * Rule: Intrusive Interstitials
  *
  * Finds overlays that cover the page when it opens (Google Search Central,
- * "Avoid intrusive interstitials and dialogs"). Cookie consent, age checks
- * and logins are accepted there and are not flagged.
+ * "Avoid intrusive interstitials and dialogs"). Cookie consent, age checks,
+ * disclaimers and logins are accepted there and are not flagged. They are known
+ * by their names in the markup, never by what they say.
  *
  * Only what is on the screen by itself counts. An element that its inline
  * style or utility classes fix over the screen fails; a popup that is fixed or

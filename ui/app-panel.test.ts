@@ -780,13 +780,13 @@ describe('Images', () => {
 });
 
 it('Structured data has every item with its type, format and properties, and what is wrong with it', async () => {
-  await show(HUB, 'structured-data', () => table('Structured data').length > 0);
-  expect(clean(block('3 items')!.querySelector('p'))).toBe('As written in the HTML the server sent. Whether each is complete is said by the schema checks, in Issues.');
-  const [head, product, broken, person] = table('Structured data');
-  expect(head).toEqual(['Type', 'Format', 'Properties']);
-  expect([product!.slice(0, 2), broken!.slice(0, 2), person]).toEqual([['Product, Thing', 'JSON-LD'], ['Not valid JSON', 'JSON-LD'], ['Person', 'Microdata', 'name']]);
-  expect(product![2]).toMatch(/^name, priceAs written\{ "@context"/);
-  expect(broken![2]).toMatch(/^Expected .*As written\{ "@type": "Broken", \}$/);
+  await show(HUB, 'structured-data', () => content().querySelectorAll('.schema-item').length > 0);
+  const items = [...content().querySelectorAll('.schema-item')].map(clean);
+  expect(said()).toMatch(/^All issues 3Schema\.org 1Google 13 items in the HTML the server sent\./);
+  expect(items).toHaveLength(3);
+  expect(items[0]).toMatch(/^Product and ThingJSON-LD2 issues.*Error: Google needs one of these for the "Product snippet" result\. GooglenameShoeprice5Warning: schema\.org lists price for .*As written\{ "@context"/);
+  expect(items[1]).toMatch(/^A script that cannot be readJSON-LD1 issue.*Error: Not valid JSON: .*As written\{ "@type": "Broken", \}$/);
+  expect(items[2]).toBe('PersonMicrodataNo issues');
   await show(A, 'structured-data', () => said().includes('no structured data'));
   expect(said()).toBe('This page has no structured data in its HTML: no JSON-LD, no microdata and no RDFa.');
   await show(LEAD, 'structured-data', () => said().includes('blocks are read'));

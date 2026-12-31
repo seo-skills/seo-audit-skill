@@ -58,7 +58,7 @@ A crawl run by `audit`, `seomator serve`, the desktop app or `seomator mcp` is s
 
 1. When the run starts, insert the `audits` row with `status = 'running'` and the process that writes it.
 2. As pages are scored, write each page's row, its findings and the counts of the rules that ran on it, in one transaction per ten pages or per second, whichever comes first. A page scored during the crawl is written again when the site-wide rules have run on it.
-3. At the end, in one transaction: the last pages, the categories, robots.txt and the sitemap, and the `audits` row's status, score and counts, then an `audit_comparisons` row when the same `domain` has an earlier completed audit.
+3. At the end, in one transaction: the last pages, the categories, robots.txt and the sitemap, and the `audits` row's status, score and counts, then an `audit_comparisons` row when the same `domain` has an earlier completed audit of the same kind (a crawl for a crawl, one page for one page).
 
 A single-page audit and `analyze` go through `saveAuditToDatabase()` in `src/storage/save-audit.ts`, which writes all of it in one transaction. So does a crawl whose page-by-page writes failed: nothing is lost as long as the run ends. With saving off, nothing is written at any point.
 
@@ -113,6 +113,7 @@ One row per stored audit.
 | `writer_pid`, `writer_host`, `heartbeat_at` | INTEGER, TEXT, TEXT | | The process writing a crawl, its machine, and when it last wrote. NULL on audits written in one transaction. |
 | `links_state` | TEXT | | What the audit has of its [links](#tables-audit_link_targets-audit_links-and-audit_link_edges): `complete`; `partial` while a crawl runs and when it was cut short; `missing` when it was stored without them. NULL when an older version stored it. |
 | `link_counts` | INTEGER | | `1` when `audit_pages.inlinks` counts each linking page once. NULL when the audit was stored before that, and a page and each URL redirecting to it were counted separately; the readers say so. |
+| `files_state`, `files_left_out` | TEXT, INTEGER | | What the audit has of its [files](#tables-audit_files-and-audit_file_uses), in the words of `links_state`, and how many files of other sites were not listed. |
 | `source` | TEXT | | The surface that saved the audit: `cli`, `dashboard`, `desktop`, `mcp` or `api`. `saveAuditToDatabase()` writes `cli` when the caller passes no source. No SEOmator surface writes `api`. NULL on rows written before 3.4.0 and on migrated rows. |
 | `engine_version` | TEXT | | SEOmator version that wrote the row, read from `package.json`. NULL on rows written before 3.4.0 and on migrated rows. |
 | `run_json` | TEXT | | The run profile. See [The run profile](#the-run-profile-run_json). NULL on rows written before 3.4.0 and on migrated rows. |
@@ -163,6 +164,7 @@ One row per URL a run requested, in crawl order. `id` is the page's identity wit
 | `status_code`, `first_status` | INTEGER | Status of the last response, and of the first: a 301 where the last is the 200 it led to. NULL when there was none. |
 | `redirects`, `redirect_target`, `final_url` | INTEGER, TEXT, TEXT | Redirects followed; where the first one pointed (NULL without any); and where they ended, which is the URL itself without any. |
 | `error` | TEXT | Why there is no page, when there is none. |
+| `schema_types` | TEXT | The schema.org types in the page's structured data, nested ones too: `Product, Offer`. Empty: the page has none. NULL: stored before the column, or not read. |
 | `content_type`, `lang`, `page_kind` | TEXT | From the response header, the `<html lang>`, and the page's schema and markup. |
 | `depth` | INTEGER | Clicks from the start page along followed links; a redirect is no click. NULL when none lead there. |
 | `indexability`, `indexability_reason` | TEXT | `indexable`, `noindex`, `blocked` (robots.txt), `canonicalised`, `redirect`, `error` or `not-a-page`, and why in words. |
@@ -318,6 +320,17 @@ A crawl writes a page's links with the page. What came of each URL is written wi
 
 There is no limit on their number. The JSON reports do not carry the list: `seomator links`, `/api/audits/:id/links`, `listAuditLinks()` and `listAllLinks()` query it. The lists of a whole audit (`src/storage/audits-db/all-links.ts`) use the indexes the lists of a page do, and need no others: over a million links a list takes about a second the first time.
 
+### Tables `audit_files` and `audit_file_uses`
+
+The images, scripts and stylesheets the pages use. A layout puts the same files on every page, so a file is stored once and a use is two numbers.
+
+| Table | Columns | Contents |
+|---|---|---|
+| `audit_files` | `id`, `audit_id`, `url`, `kind`, `own`, `format`, `verdict`, `status`, `bytes`, `transfer_bytes`, `redirects_to`, `redirects`, `redirect_status`, `reason` | One row per file, by the address the pages use, without fragment or credentials. `kind` is `image`, `script` or `style`; `own` is 1 on the audited site or a subdomain. `verdict` is `ok`, `broken`, `unverified` or `not-checked`, NULL while the crawl runs. `bytes` is the size after decompression, `transfer_bytes` what the server sends; NULL when not known. |
+| `audit_file_uses` | `file_id`, `page_id` | One row per file on a page, however often the page uses it. |
+
+A crawl writes a page's files with the page, and what came of each with the end of the run. An interrupted crawl has the files of the pages it stored, none of them checked; `--resume` clears them with the pages and writes them again. Files only a script or a style asked for are listed up to 5,000 on other sites, because an advertising tag asks for a new address on every page. Both tables are deleted with their audit. A crawl of 1,000 pages with 1,667 files, 24 a page, takes 0.6 MB; one with 270 files a page took 4.3 MB for 598 pages.
+
 ### Table `audit_results`
 
 One row per rule per page, passes included: how audits were stored through 8.1. Those audits are read from here, unchanged. New audits do not write to it; `db migrate` does. An audit is read from the new tables when it has `audit_rules` rows, and from this one when it has none.
@@ -370,7 +383,7 @@ Rule failures and warnings grouped per rule, with a priority. Only `db migrate` 
 
 ### Table `audit_comparisons`
 
-One row per saved audit that had an earlier completed audit of the same `domain`. "Earlier" means an earlier `started_at`, with `id` breaking ties.
+One row per saved audit that had an earlier completed audit of the same `domain` and the same kind: a crawl is held against a crawl, and one page against one page. "Earlier" means an earlier `started_at`, with `id` breaking ties. Rows stored by 8.x name the last audit of either kind and stay as they are.
 
 | Column | Type | Constraint, default | Contents |
 |---|---|---|---|
@@ -384,7 +397,7 @@ One row per saved audit that had an earlier completed audit of the same `domain`
 | `fixed_issues_count` | INTEGER | DEFAULT 0 | The same count in the other direction. |
 | `compared_at` | TEXT | DEFAULT `datetime('now')` | When the row was inserted. |
 
-The domain list in the dashboard and the desktop app (`listDomains()` in `src/dashboard/queries.ts`) reads `score_delta`, `new_issues_count` and `fixed_issues_count` from the row whose `current_audit_id` is each domain's latest audit. `seomator compare` and the dashboard's compare view do not read this table: they recompute with `buildComparison()` and `diffRules()`.
+The domain list in the dashboard and the desktop app (`listDomains()` in `src/dashboard/queries.ts`) reads `new_issues_count` and `fixed_issues_count` from the row whose `current_audit_id` is each domain's latest audit, and works them out when that row names an audit of the other kind. The score difference comes from the two audits. `seomator compare` and the dashboard's compare view do not read this table: they recompute with `buildComparison()` and `diffRules()`.
 
 ### Indexes
 
@@ -430,8 +443,10 @@ There is no version table. Opening the database runs `CREATE TABLE IF NOT EXISTS
 | `audit_results.advisory` | INTEGER |
 | `audits.writer_pid`, `audits.writer_host`, `audits.heartbeat_at` | INTEGER, TEXT, TEXT |
 | `audits.links_state`, `audits.link_counts` | TEXT, INTEGER |
+| `audits.files_state`, `audits.files_left_out` | TEXT, INTEGER |
 | `audit_pages.redirect_target`, `audit_pages.in_sitemap` | TEXT, INTEGER |
 | `audit_pages.render_state`, the six vitals, `audit_pages.dom_nodes` | TEXT, REAL, INTEGER |
+| `audit_pages.schema_types` | TEXT |
 
 8.0 also creates two tables, each deleted with its audit through `ON DELETE CASCADE`: `audit_link_scores` (`audit_id`, `url` TEXT, `score` REAL), one row per crawled page with its internal Link Score, and `audit_custom_values` (`audit_id`, `extraction` TEXT, `url` TEXT, `position` INTEGER, `value` TEXT), one row per value a `[[custom.extract]]` pulled, in page order.
 

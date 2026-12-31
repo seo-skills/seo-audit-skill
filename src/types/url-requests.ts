@@ -33,6 +33,8 @@ export interface UrlRequest {
   needBytes?: number | 'all';
   /** With `needBytes: 'all'`, the most to read (default: the page cap); part of the memo key */
   maxBytes?: number;
+  /** Read the body only to count it (`bodyBytes`), up to this many bytes; none of it is kept. Part of the memo key */
+  countBody?: number;
   /** This request's timeout in ms, instead of the service's; not part of the memo key */
   timeoutMs?: number;
   /** Say how long the answer took (`responseMs`), on a request of its own: 2 asks a second time. Part of the memo key */
@@ -59,10 +61,14 @@ export interface UrlInfo {
   finalUrl: string;
   /** What the URL itself answered, when a followed status check was redirected from it (301, 303) */
   redirectStatus?: number;
+  /** Redirects a followed request passed through; absent for none, and for an answer from the link cache */
+  redirects?: number;
   /** With `timed`: from sending the request until the response headers, redirects included, in ms; the wait for a turn is not counted */
   responseMs?: number;
   location?: string;
   bytes?: Uint8Array;
+  /** With `countBody`: the body's size after decompression; absent when it broke off */
+  bodyBytes?: number;
   verdict: UrlVerdict;
   /** Still 429 or 503 after the retries: could not verify, never broken */
   rateLimited?: boolean;

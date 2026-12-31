@@ -31,6 +31,8 @@ export interface RobotsSnapshot {
   status: number | null;
   /** The file, when `outcome` is `ok` */
   content?: string;
-  /** When `outcome` is `error`: `HTTP 503`, `timed out` or `network error` */
+  /** When `outcome` is `error`: `HTTP 503`, `timed out`, `network error` or `endless redirects` */
   problem?: string;
+  /** Redirects followed to the answer; absent when there were none, or when the reading did not count them */
+  redirects?: number;
 }

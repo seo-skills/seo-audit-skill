@@ -1,6 +1,6 @@
 ---
 name: seo-audit
-description: Run the SEOmator CLI on a site and score it against 418 rules across 20 categories (SEO, technical, content, security, JS rendering, AI readiness), with reports an LLM can act on. It can also diff two audits to show what a deploy changed. Reach for it to find out why a site underperforms in search, to review a site's health, or to check a release before and after.
+description: Run the SEOmator CLI on a site and score it against 425 rules across 20 categories (SEO, technical, content, security, JS rendering, AI readiness), with reports an LLM can act on. It can also diff two audits to show what a deploy changed. Reach for it to find out why a site underperforms in search, to review a site's health, or to check a release before and after.
 license: MIT
 compatibility: Requires Node.js 20.18.1+ and npm. Chrome/Chromium optional for Core Web Vitals and JS rendering.
 metadata:
@@ -11,7 +11,7 @@ allowed-tools: Bash(seomator:*)
 
 # SEO Audit Skill
 
-SEOmator is a command-line auditor. Point it at a URL and it fetches the page (or crawls the site), checks it against **418 rules** across **20 categories**, and prints every problem it finds with a severity, the URLs involved, and a fix.
+SEOmator is a command-line auditor. Point it at a URL and it fetches the page (or crawls the site), checks it against **425 rules** across **20 categories**, and prints every problem it finds with a severity, the URLs involved, and a fix.
 
 ## Links
 
@@ -21,25 +21,25 @@ SEOmator is a command-line auditor. Point it at a URL and it fetches the page (o
 
 ## Coverage
 
-The CLI runs **418 rules** in **20 categories**:
+The CLI runs **425 rules** in **20 categories**:
 
 - **Core** (28 rules): Canonical URLs, indexing directives, title uniqueness, canonical conflicts/loops
 - **Performance** (36 rules): LCP, CLS, FCP, TTFB, INP, compression, caching, minification, HTTP/2
 - **Links** (31 rules): Broken links, redirect chains, anchor text, localhost/fragment links, plus click depth and inbound internal links from the site graph (`--crawl`)
 - **Images** (16 rules): Alt text, dimensions, lazy loading, modern formats, alt length, background images
 - **Security** (27 rules): HTTPS, HSTS, CSP, external link safety, leaked secrets, SSL expiry/protocol, cookie flags and lifetime
-- **Technical SEO** (19 rules): robots.txt, sitemap.xml, URL structure, 404 pages, soft 404s, error codes
+- **Technical SEO** (20 rules): robots.txt, sitemap.xml, URL structure, 404 pages, soft 404s, error codes
 - **Crawlability** (41 rules): Sitemap conflicts, indexability signals, canonical chains, pagination issues, sitemap lastmod quality
-- **Structured Data** (21 rules): Schema.org markup, Article, Organization, FAQ, Product, Breadcrumb
+- **Structured Data** (25 rules): Schema.org markup, Article, Organization, FAQ, Product, Breadcrumb
 - **JavaScript Rendering** (17 rules): Rendered DOM checks, raw vs rendered mismatches, SSR detection, console errors, failed resource requests
 - **Accessibility** (46 rules): ARIA labels, color contrast, form labels, landmarks, touch targets
 - **Content** (27 rules): Word count, readability, keyword density, duplicate detection, pixel widths
 - **Social** (14 rules): Open Graph tags, Twitter cards, share buttons, profile links
 - **E-E-A-T** (16 rules): Author bylines, citations, trust signals, about/contact pages, YMYL detection
 - **URL Structure** (15 rules): Keyword slugs, stop words, uppercase, underscores, session IDs, tracking params
-- **Redirects** (11 rules): Redirect loops, types (301/302), meta refresh, JavaScript redirects, broken redirects
+- **Redirects** (12 rules): Redirect loops, types (301/302), meta refresh, JavaScript redirects, broken redirects
 - **Mobile** (13 rules): Font sizes, horizontal scroll, interstitials, viewport, mobile-first parity (content, title, canonical, structured data, links) via `--cwv --mobile`
-- **Internationalization** (14 rules): lang attribute, hreflang validation (return links, conflicts, mismatches)
+- **Internationalization** (15 rules): lang attribute, hreflang validation (return links, conflicts, mismatches)
 - **HTML Validation** (12 rules): Doctype, charset, head structure, lorem ipsum, multiple titles/descriptions
 - **AI/GEO Readiness** (13 rules): Semantic HTML, AI bot access, llms.txt, schema drift
 - **Legal Compliance** (1 rule): Cookie consent
@@ -251,7 +251,7 @@ Tools: `audit_url` (returns a `runId` at once, `waitS` up to 25), `audit_status`
 `cancel_run`, `list_audits`, `get_audit`, `get_findings` and `get_links` (paged), `compare_audits`,
 `list_rules`, `explain_rule`. Failures are `isError` with `{ code, message, hint }`.
 `cancel_run`, `list_audits`, `get_audit`, `get_findings` (paged), `compare_audits`,
-`get_issues_by_folder`, `get_issue_history`, `get_duplicate_groups`, `list_rules`, `explain_rule`. Failures are `isError` with `{ code, message, hint }`.
+`get_issues_by_folder`, `get_issue_history`, `get_duplicate_groups`, `get_audit_files`, `get_structured_data`, `list_rules`, `explain_rule`. Failures are `isError` with `{ code, message, hint }`.
 The full contract: [ai-agent-integration.md](https://github.com/seo-skills/seo-audit-skill/blob/main/docs/ai-agent-integration.md).
 
 ## Exit codes
@@ -396,13 +396,14 @@ seomator config --list     # Show all config values
 seomator explain <rule-id> # What a rule checks, its weight, the fix and override lines
 seomator report --list     # List stored audits with their IDs
 seomator report <auditId>  # One stored audit: score and counts per category
-seomator compare <domain>  # Diff the two most recent saved audits
+seomator compare <domain>  # Diff the latest audit and the last of its kind before it
 seomator pages <domain>    # Pages of the latest audit, filtered; --format csv exports them
 seomator links <url>       # Links to a page, or on it with --out: anchor, rel, status
 seomator links <domain> --broken  # Broken URLs and the pages that link to them
 seomator links <domain> --all     # Every link of the site; --list targets|anchors groups them
 seomator folders <domain>  # Which folders the issues are in; --rule for one check
 seomator duplicates <domain>  # Groups of duplicate pages; --state open for those to fix
+seomator files <domain>  # Images, scripts and stylesheets: status, size, pages; --check broken
 seomator diff <url>        # What changed on one page between two stored audits
 seomator db html <auditId> <url>  # The page's HTML as it was audited
 seomator db stats          # Show database statistics
@@ -703,7 +704,7 @@ seomator audit https://example.com
 3. **Enrich**: Fetches robots.txt and sitemap once per audit
 4. **Render** (if CWV enabled): Captures rendered DOM via Playwright, plus console errors and failed resource requests
 5. **Crawl** (if enabled): Discovers and fetches linked pages
-6. **Analyze**: Runs 418 audit rules against each page
+6. **Analyze**: Runs 425 audit rules against each page
 7. **Score**: Calculates category and overall weighted scores
 8. **Report**: Generates output in requested format
 
@@ -740,6 +741,6 @@ untrusted delimiters would dilute the signal.
 
 - **Categories, weights and example rule IDs**: `references/rules.md`, beside this file
 - **One rule**: `seomator explain <rule-id>`
-- **Every rule**: [SEO-AUDIT-RULES.md](https://github.com/seo-skills/seo-audit-skill/blob/main/docs/SEO-AUDIT-RULES.md) for all 418 rules
+- **Every rule**: [SEO-AUDIT-RULES.md](https://github.com/seo-skills/seo-audit-skill/blob/main/docs/SEO-AUDIT-RULES.md) for all 425 rules
 - **Storage**: [STORAGE-ARCHITECTURE.md](https://github.com/seo-skills/seo-audit-skill/blob/main/docs/STORAGE-ARCHITECTURE.md)
 - **CLI help**: `seomator --help` and `seomator <command> --help`

@@ -5,6 +5,7 @@
  * by chance.
  */
 import type { PageLink, LinkTarget } from '../src/site/page-links.js';
+import type { AuditFiles } from '../src/site/file-records.js';
 import type { PageRecord } from '../src/site/page-record.js';
 import type { SiteFiles } from '../src/storage/audits-db/site-files.js';
 import { HtmlRecorder } from '../src/storage/html-recorder.js';
@@ -38,6 +39,8 @@ export interface StoredSite {
   targets?: LinkTarget[];
   html?: Record<string, { source: string; rendered?: string }>;
   files?: SiteFiles;
+  /** The images, scripts and stylesheets of the pages, by their positions */
+  used?: AuditFiles;
   linkScores?: Record<string, number>;
   /** What a check found on a page, beside its message: by the check's id, then the page */
   details?: Record<string, Record<string, Record<string, unknown>>>;
@@ -47,7 +50,7 @@ export interface StoredSite {
 }
 
 /** Stores an audit as a crawl does, and gives its id */
-export function store(db: AuditsDatabase, { site, day, pages, rules, advisory = [], weights = {}, links, targets = [], html, files, linkScores, details = {}, run, engine, status = 'completed' }: StoredSite): string {
+export function store(db: AuditsDatabase, { site, day, pages, rules, advisory = [], weights = {}, links, targets = [], html, files, used, linkScores, details = {}, run, engine, status = 'completed' }: StoredSite): string {
   const result = makeAuditResult(site, rules);
   for (const category of result.categoryResults) {
     for (const one of category.results) {
@@ -63,6 +66,7 @@ export function store(db: AuditsDatabase, { site, day, pages, rules, advisory = 
     db,
     pages: pages.map(([url, more], i) => pageRecord(i, url, more)),
     ...(files && { site: files }),
+    ...(used && { files: used }),
     ...(run && { run }),
     ...(links && {
       links: {

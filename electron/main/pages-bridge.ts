@@ -23,6 +23,7 @@ import {
 import { getPageContents, type PageContentsDto } from '@core/dashboard/page-contents.js';
 import { allLinksCsv, allLinksFileName, auditLinksCsv, linksFileName, listAllLinks, listAuditLinks, listBrokenLinks, type AllLinksDto, type AuditLinksDto, type BrokenLinksDto } from '@core/dashboard/links.js';
 import { IPC_CHANNELS, type AllLinksQuery, type CsvDelimiterName, type LinkQuery, type LinkTargetQuery, type PageDocument, type PageQuery } from '../shared/ipc-types.js';
+import { getPageSchema, type PageSchemaDto } from '@core/dashboard/page-schema.js';
 
 import { saveCsv } from './csv-file.js';
 
@@ -50,6 +51,11 @@ export function registerPageHandlers(): void {
   ipcMain.handle(
     IPC_CHANNELS.DB_PAGE_CONTENTS,
     (_event, auditId: string, url: string, document?: PageDocument): PageContentsDto | null => getPageContents(AuditsDatabase.getInstance(), auditId, url, document)
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.DB_PAGE_SCHEMA,
+    (_event, auditId: string, url: string, document?: PageDocument): Promise<PageSchemaDto | null> => getPageSchema(AuditsDatabase.getInstance(), auditId, url, document)
   );
 
   ipcMain.handle(

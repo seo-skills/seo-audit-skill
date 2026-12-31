@@ -304,10 +304,13 @@ export function phaseLine(result: AuditResult): string | null {
     ['ownLinkChecks', 'own-link checks'],
     ['externalChecks', 'external checks'],
     ['imageChecks', 'image checks'],
+    ['fileChecks', 'script and stylesheet checks'],
     ['scoring', 'scoring'],
   ];
   const parts = names.flatMap(([key, label]) => {
     const reading = phases[key];
+    // Not part of a crawl an older version stored
+    if (key === 'fileChecks' && !reading) return [];
     const ms = typeof reading?.ms === 'number' ? reading.ms : 0;
     // Time spent scoring pages while the crawl went on: inside the crawl's
     // own time, and absent from a crawl stored before pages were scored early
@@ -724,7 +727,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
         const site = auditor.getSiteFiles();
         const saved = writer
           ? writer.complete(result, { pages, site })
-          : saveAuditToDatabase(result, { ...saveOptions, pages, site, links: auditor.getPageLinks(), ...(!isCrawlMode && { pageHtml: auditor.getPageHtml() }) });
+          : saveAuditToDatabase(result, { ...saveOptions, pages, site, links: auditor.getPageLinks(), files: auditor.getPageFiles(), ...(!isCrawlMode && { pageHtml: auditor.getPageHtml() }) });
         if (writer?.htmlProblem) {
           console.error(chalk.yellow(`  The HTML of some pages was not stored: ${writer.htmlProblem}. The audit itself is complete.`));
         }

@@ -7,7 +7,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { ReportBar, ReportChart as Chart, ReportTone } from '../../../src/storage/audits-db/site-reports-model.js';
-import { changeOf, counted, fillsOf, isAddress, isShare, lengthOf, linkOf, shareOf } from '../../lib/site-reports.js';
+import { amount, changeOf, counted, fillsOf, isAddress, isShare, lengthOf, linkOf, shareOf } from '../../lib/site-reports.js';
 import { percent } from '../../lib/folder-tree.js';
 import { readableUrl } from '../../lib/url-display.js';
 import { count } from '../compare/words.js';
@@ -17,7 +17,7 @@ import { ChangeText, ToneShape } from './ReportFigures.js';
 const COLOR: Record<ReportTone, string> = { neutral: 'var(--color-border-control)', warn: 'var(--color-warn)', fail: 'var(--color-fail)' };
 const fill = (tone: ReportTone) => ({ '--bar': COLOR[tone] }) as CSSProperties;
 
-const UNIT_HEAD: Record<Chart['unit'], string> = { pages: 'Pages', links: 'Links', files: 'Files', groups: 'Groups', crawlers: 'Crawlers' };
+const UNIT_HEAD: Record<Chart['unit'], string> = { pages: 'Pages', links: 'Links', files: 'Files', groups: 'Groups', crawlers: 'Crawlers', bytes: 'Size' };
 
 export function ReportChart({ auditId, chart, compared, wide = false, onMore }: { auditId: string; chart: Chart; compared: boolean; wide?: boolean; /** Reads a longer ranking; left out when there is none longer */ onMore?: () => void }) {
   const title = `chart-${chart.id}`;
@@ -107,7 +107,7 @@ function BarTable({ auditId, chart, compared, title }: { auditId: string; chart:
       <tbody>
         {chart.bars.map((bar) => {
           const to = linkOf(auditId, bar);
-          const change = changeOf(bar.value, bar.previous, bar.tone);
+          const change = changeOf(bar.value, bar.previous, bar.tone, chart.unit);
           return (
             <tr key={bar.id} data-bar={bar.id} className={to ? 'row-link' : undefined}>
               <th scope="row">
@@ -118,7 +118,7 @@ function BarTable({ auditId, chart, compared, title }: { auditId: string; chart:
                   {bar.value > 0 && <span className="report-fill" style={{ ...fill(bar.tone), width: `${lengthOf(chart, bar) * 100}%` }} />}
                 </span>
               </th>
-              <td className="num figure">{count(bar.value)}</td>
+              <td className="num figure">{amount(bar.value, chart.unit)}</td>
               {shares && <td className="num figure text-[var(--color-text-secondary)]">{percent(shareOf(chart, bar))}</td>}
               {changes && <td className="num">{change ? <ChangeText change={change} /> : <Unknown />}</td>}
             </tr>

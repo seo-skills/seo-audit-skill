@@ -10,12 +10,13 @@ import { parse } from 'csv-parse/sync';
 import '../rules/loader.js';
 import { Auditor } from '../audit/auditor.js';
 import { AuditWriter } from '../storage/audit-writer.js';
+import { saveAuditToDatabase } from '../storage/save-audit.js';
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
-import { asBeforeRedirectRows, saveLinkedAudit, tempDatabase } from '../storage/audits-db/test-fixtures.js';
-import { LINK_CHECKS, type AllLinksQuery, type AnchorSummary, type LinkRow, type TargetSummary } from '../storage/audits-db/links-model.js';
+import { asBeforeRedirectRows, makeAuditResult, saveLinkedAudit, simpleSpec, tempDatabase } from '../storage/audits-db/test-fixtures.js';
+import { LINK_CHECKS, LINK_LISTS, type AllLinksQuery, type AnchorSummary, type LinkRow, type TargetSummary } from '../storage/audits-db/links-model.js';
 import type { LinksOptions } from '../commands/links.js';
 import { createLinkRoutes } from './links-api.js';
-import { allLinksCsv, listAllLinks, listAuditLinks, listBrokenLinks, type AllLinksDto } from './links.js';
+import { allLinksCsv, allLinksJson, listAllLinks, listAuditLinks, listBrokenLinks, type AllLinksDto } from './links.js';
 import { createServer } from './server.js';
 
 const shared = vi.hoisted(() => ({ db: undefined as unknown }));
@@ -235,6 +236,87 @@ describe('a list', () => {
   });
 });
 
+describe('a list longer than what is read at a time', () => {
+  // Past the first 1,024 rows kept as numbers, and several of the 500 written at once
+  const MANY = 2_600;
+  const t = tempDatabase();
+  afterAll(t.cleanup);
+  const urls = Array.from({ length: MANY }, (_, i) => `https://long.test/to/${i}`);
+  let id: string;
+  beforeAll(() => {
+    id = saveLinkedAudit(t.db, 'https://long.test/');
+    const raw = t.db.getDb();
+    raw.exec('DELETE FROM audit_link_edges');
+    const [audit, page] = raw.prepare('SELECT audit_id, id FROM audit_pages ORDER BY position LIMIT 1').raw().get() as [number, number];
+    // Copies of a stored row, so that this says nothing of the other columns
+    const copy = (table: string, set: Record<string, string>) => {
+      const columns = (raw.prepare(`SELECT name FROM pragma_table_info('${table}') WHERE name <> 'id'`).pluck().all() as string[]).map((name) => [name, set[name] ?? name]);
+      return raw.prepare(`INSERT INTO ${table} (${columns.map(([name]) => name).join(', ')}) SELECT ${columns.map(([, value]) => value).join(', ')} FROM ${table} WHERE audit_id = @audit ORDER BY id LIMIT 1`);
+    };
+    const target = copy('audit_link_targets', { url: '@url' });
+    const link = copy('audit_links', { target_id: '@target', anchor: '@anchor' });
+    const edge = raw.prepare('INSERT INTO audit_link_edges (page_id, position, link_id) VALUES (?, ?, ?)');
+    raw.transaction(() => {
+      urls.forEach((url, i) => {
+        const { lastInsertRowid } = link.run({ audit, target: target.run({ audit, url }).lastInsertRowid, anchor: `Text ${i}` });
+        edge.run(page, i, lastInsertRowid);
+      });
+    })();
+  });
+
+  const LISTS = [
+    ['links', 'position', 'Target URL', (row: LinkRow) => row.target.url],
+    ['targets', 'url', 'Target URL', (row: TargetSummary) => row.target.url],
+    ['anchors', 'anchor', 'Anchor text', (row: AnchorSummary) => row.anchor],
+  ] as const;
+  it.each(LISTS)('has every row of %s once, in the answer and in both files', (list, sort, column, of) => {
+    const expected = list === 'anchors' ? urls.map((_, i) => `Text ${i}`) : urls;
+    const inOrder = list === 'links' ? expected : [...expected].sort();
+    const query = { list, sort, limit: -1 } as AllLinksQuery;
+    const names = (rows: readonly unknown[]) => (rows as never[]).map(of as (row: never) => string);
+    expect(names(listAllLinks(t.db, id, query)!.rows)).toEqual(inOrder);
+    expect(records([...allLinksCsv(t.db, id, query)!].join('')).map((row) => row[column])).toEqual(inOrder);
+    const json = JSON.parse([...allLinksJson(t.db, id, query)!.pieces].join('')) as AllLinksDto;
+    expect(json.total).toBe(MANY);
+    expect(names(json.rows)).toEqual(inOrder);
+  });
+
+  it.each(LISTS)('stops with an error, not short, when the audit of %s is deleted while a file is written', (list) => {
+    const gone = tempDatabase();
+    try {
+      const own = saveLinkedAudit(gone.db, 'https://gone.test/');
+      const files = [allLinksCsv(gone.db, own, { list })!, allLinksJson(gone.db, own, { list })!.pieces];
+      for (const file of files) file.next();
+      gone.db.getDb().exec('DELETE FROM audits');
+      for (const file of files) expect(() => [...file]).toThrow('deleted while its links were being read');
+    } finally {
+      gone.cleanup();
+    }
+  });
+});
+
+describe('an audit that ended before any page was read', () => {
+  it('has links that are not known, on every surface', async () => {
+    const t = tempDatabase();
+    const whole = shared.db;
+    try {
+      const { auditId: id } = saveAuditToDatabase(makeAuditResult('https://empty.test/', simpleSpec('https://empty.test/')), { db: t.db });
+      t.db.getDb().prepare("UPDATE audits SET links_state = 'partial', status = 'interrupted', pages_audited = 0").run();
+      const notice = 'This audit was interrupted before any page was audited, so there are no links to list.';
+      for (const list of LINK_LISTS) expect(listAllLinks(t.db, id, { list })).toMatchObject({ stored: false, notice, counts: null, checks: null, rows: [] });
+      expect(allLinksCsv(t.db, id)).toBeNull();
+      shared.db = t.db;
+      const { out } = await cli(id, { all: true, format: 'table' });
+      expect(out).toContain(notice);
+      expect(out).not.toMatch(/\b0\b/);
+      expect(await cli(id, { all: true, format: 'csv' })).toMatchObject({ out: '', code: 2, err: expect.stringContaining(notice) });
+    } finally {
+      shared.db = whole;
+      t.cleanup();
+    }
+  });
+});
+
 async function cli(target: string | undefined, options: Partial<LinksOptions>) {
   const out: string[] = [];
   const err: string[] = [];
@@ -294,8 +376,33 @@ describe('the command line and the API', () => {
     for (const options of [{ all: true, in: true }, { list: 'targets', out: true }, { broken: true, target: 'x' }, { anchor: 'x' }, { all: true, viaRedirects: true }, { all: true, sort: 'pages' }] as Array<Partial<LinksOptions>>) {
       expect((await cli(auditId, options)).code, JSON.stringify(options)).toBe(2);
     }
+    expect((await cli(undefined, { all: true })).out).toContain('seomator links example.com --all');
     expect((await get(`${auditId}/links/all?sort=size`)).status).toBe(400);
     expect((await get(`${auditId}/links/all.csv?list=pages`)).status).toBe(400);
     expect((await get('2020-01-01-abcdef/links/all')).status).toBe(404);
+  });
+
+  it('do not list the whole site for the address of one page', async () => {
+    const other = 'https://unrelated.example.com';
+    for (const [target, options] of [
+      [`${at}/page`, { all: true }],
+      [`${at.replace('http://', '')}/page`, { all: true }],
+      [`${at}/?p=1`, { list: 'targets' }],
+      [`${at}/page`, { all: true, broken: true }],
+      [`${at}/page`, { all: true, audit: auditId }],
+      [undefined, { all: true, audit: `${at}/page` }],
+    ] as Array<[string | undefined, Partial<LinksOptions>]>) {
+      const { out, code } = await cli(target, options);
+      const error = JSON.parse(out) as { message: string; hint: string };
+      expect([code, error.message], JSON.stringify([target, options])).toEqual([2, expect.stringContaining('is one page')]);
+      expect(error.hint).toContain('--in');
+    }
+    expect((await cli(other, { all: true, audit: auditId })).code).toBe(2);
+    // A site is one with or without its scheme and slash, beside its audit too
+    for (const [target, options] of [[`${at}/`, {}], [at.replace('http://', ''), {}], [at, { audit: auditId }], [auditId, { audit: auditId }]] as Array<[string, Partial<LinksOptions>]>) {
+      expect(JSON.parse((await cli(target, { all: true, ...options })).out).total, target).toBe(13);
+    }
+    // `--broken` alone still takes any address of the site for the site
+    expect(JSON.parse((await cli(`${at}/page`, { broken: true })).out)).toEqual(JSON.parse((await cli(auditId, { broken: true })).out));
   });
 });

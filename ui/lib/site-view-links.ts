@@ -1,6 +1,6 @@
-/** Addresses of an audit's other views: overview, links, issues by folder, issue history, duplicate groups */
+/** Addresses of an audit's other views: overview, links, issues by folder, issue history, duplicate groups, files */
 
-import type { DuplicateKind } from '../../electron/shared/ipc-types.js';
+import type { DuplicateKind, FileQuery } from '../../electron/shared/ipc-types.js';
 import type { ReportSectionId } from '../../src/storage/audits-db/site-reports-model.js';
 
 const address = (auditId: string, view: string, params: Record<string, string | undefined>): string => {
@@ -28,3 +28,6 @@ export const historyHref = (auditId: string, check?: string): string => address(
 /** Duplicate groups: of a kind, or the ones a page is in; `open` is a group's id */
 export const duplicatesHref = (auditId: string, { kind, url, open }: { kind?: DuplicateKind; url?: string; open?: string } = {}): string =>
   address(auditId, 'duplicates', { kind, url, open });
+
+/** The images, scripts and stylesheets the pages use, by the filters of the API */
+export const filesHref = (auditId: string, query: Omit<FileQuery, 'limit' | 'offset' | 'uses' | 'usesOffset'> = {}): string => address(auditId, 'files', query);

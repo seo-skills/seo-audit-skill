@@ -59,7 +59,7 @@ function withPart(url: string, part: 'protocol' | 'host', value: string): string
 const otherScheme = (url: string): string => withPart(url, 'protocol', url.startsWith('https:') ? 'http:' : 'https:');
 
 /** The URL as typed. Without a scheme it may be either: the audited site's own first, else https. */
-function typedUrls(target: string, audit: HydratedAudit | null): string[] {
+export function typedUrls(target: string, audit: HydratedAudit | null): string[] {
   if (target.includes('://')) return [target];
   const urls = [`https://${target}`, `http://${target}`];
   return audit?.startUrl.startsWith('http:') ? urls.reverse() : urls;
@@ -70,10 +70,18 @@ function typedUrls(target: string, audit: HydratedAudit | null): string[] {
  * scheme, or on the site's port when it was typed without one. A site is
  * found by a name that needs neither, and so is a page of it.
  */
-function nearUrls(target: string, audit: HydratedAudit): string[] {
+export function nearUrls(target: string, audit: HydratedAudit): string[] {
   const either = typedUrls(target, audit).flatMap((url) => [url, otherScheme(url)]);
   const portless = either.filter((url) => URL.canParse(url) && new URL(url).port === '' && audit.domain.startsWith(`${new URL(url).hostname}:`));
   return [...either, ...portless.map((url) => withPart(url, 'host', audit.domain))];
+}
+
+/** The address has a path or a query: a page, not a site or an audit id */
+function isPage(typed: string): boolean {
+  const url = typed.includes('://') ? typed : `https://${typed}`;
+  if (!URL.canParse(url)) return false;
+  const { pathname, search } = new URL(url);
+  return pathname !== '/' || search !== '';
 }
 
 /**
@@ -91,6 +99,13 @@ export async function runLinks(target: string | undefined, options: LinksOptions
   const pageless = everything ? null : (['target', 'anchor', 'withoutAnchor'] as const).find((name) => options[name]);
   if (pageless) return failed('invalid-option', `--${pageless === 'withoutAnchor' ? 'without-anchor' : pageless} is for the links of a whole site.`, 'Add --all to use it.');
   const siteWide = everything || (options.broken === true && !options.in && !options.out);
+  if (everything && !target && !options.audit) return failed('invalid-option', 'Name the site, or its audit.', 'seomator links example.com --all');
+  // Listing the whole site instead, without a word, would pass for the links of that page
+  const pageNamed = everything ? [target, options.audit].find((name) => name && isPage(name)) : undefined;
+  if (pageNamed) {
+    const flag = options.all ? '--all' : '--list';
+    return failed('invalid-option', `${flag} lists the links of a whole site, and ${pageNamed} is one page.`, `For the links to that page leave out ${flag}: seomator links ${pageNamed} --in (--out for those on it). For one linked URL in the list of the site: --target <url>`);
+  }
   if (!target && !(siteWide && options.audit)) {
     return failed('invalid-option', 'Name a page, or a site with --broken.', 'seomator links https://example.com/page --in, or seomator links example.com --broken');
   }
@@ -134,6 +149,10 @@ export async function runLinks(target: string | undefined, options: LinksOptions
         `No stored audit ${options.audit ? `"${options.audit}"` : `of "${target}"`}.`,
         otherPorts(site) ?? `${siteWide ? '' : `Name the audit, or the site it is of: seomator links ${target} --audit example.com. `}List them: seomator report --list`
       );
+    }
+
+    if (everything && target && options.audit && target !== audit.auditId && findSite(db, target).domain !== audit.domain) {
+      return failed('invalid-option', `Audit ${audit.auditId} is of ${audit.domain}, not of ${target}.`, 'Name one of the two. For one linked URL: --target <url>');
     }
 
     const { scope, status, search, sort } = options;

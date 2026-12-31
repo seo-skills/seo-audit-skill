@@ -6,6 +6,7 @@ export * from './types/page-elements.js';
 export * from './types/url-requests.js';
 export * from './types/robots.js';
 export * from './types/link-checks.js';
+export * from './types/files.js';
 export * from './types/render.js';
 export * from './types/sitemap.js';
 export * from './types/site.js';

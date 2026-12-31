@@ -40,7 +40,7 @@ export function drawSection(db: AuditsDatabase, auditId: string, url: string, se
       list
         ? createElement(LinksView, { data: list, query, panel, page: detail?.page ?? null, auditId })
         : createElement(PanelSection, {
-            panel, auditId, url, section, pair, detail: answered(detail), links: answered(links), contents: answered(contents), comparison: answered(comparison),
+            panel, auditId, url, section, pair, detail: answered(detail), links: answered(links), contents: answered(contents), schema: answered(undefined), comparison: answered(comparison),
             check: panel.address!.check, source: { view: panel.address!.source, against }, expanded: false,
           })
     );

@@ -564,6 +564,39 @@ input[type='number']::-webkit-outer-spin-button {
     .panel-cells > div:nth-child(2) { border-right: 0; }
     .panel-cells > div:nth-child(-n + 2) { border-bottom: 1px solid var(--color-border); }
   }
+  /* Structured data: a tree of items, each field on a hairline row */
+  .schema-tree { border: 1px solid var(--color-border); background: var(--color-bg-elevated); container-type: inline-size; }
+  .schema-item + .schema-item { border-top: 1px solid var(--color-border); }
+  .schema-fold { display: flex; align-items: baseline; gap: 8px; width: 100%; min-height: 32px; padding: 7px 12px 7px 0; font-size: 13px; line-height: 18px; text-align: left; cursor: pointer; }
+  .schema-fold > svg { flex: none; color: var(--color-text-muted); }
+  .schema-fold:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+  .schema-item > .schema-fold { min-height: 40px; padding: 11px 12px; }
+  @media (hover: hover) and (pointer: fine) {
+    .schema-fold:hover { background: var(--color-bg-hover); }
+  }
+  .schema-format { font-family: var(--font-mono); font-size: 11px; color: var(--color-text-muted); white-space: nowrap; }
+  .schema-tally { flex: none; margin-left: auto; align-self: center; }
+  .schema-rows { padding-left: 18px; }
+  .schema-item > .schema-rows { padding: 0 12px 8px 30px; }
+  .schema-row { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 2px 12px; padding: 7px 0; border-top: 1px solid var(--color-border); font-size: 13px; line-height: 18px; }
+  .schema-held { border-top: 1px solid var(--color-border); }
+  .schema-held > .schema-fold { padding-right: 0; }
+  .schema-name { font-family: var(--font-mono); font-size: 12px; color: var(--color-text-secondary); overflow-wrap: anywhere; }
+  .schema-value { min-width: 0; overflow-wrap: anywhere; }
+  /* The arrow stands in the column of the names, so a held item's type lines up with the values beside it */
+  .schema-held > .schema-fold > .schema-name { flex: 0 0 176px; }
+  .schema-gist { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .schema-said { display: flex; align-items: baseline; gap: 6px; }
+  .schema-said > svg { flex: none; width: 10px; height: 10px; }
+  .schema-value > :not(:first-child) { margin-top: 4px; }
+  @container (max-width: 519px) {
+    .schema-row { grid-template-columns: minmax(0, 1fr); }
+    .schema-rows { padding-left: 12px; }
+    .schema-item > .schema-rows { padding: 0 12px 8px 20px; }
+    .schema-held > .schema-fold { flex-wrap: wrap; }
+    .schema-held > .schema-fold > .schema-name { flex: 0 1 auto; }
+    .schema-gist { flex: 1 1 40%; }
+  }
   /* "Reading…" only once it has taken long enough to need saying */
   .late { animation: late 0s linear 200ms both; }
 

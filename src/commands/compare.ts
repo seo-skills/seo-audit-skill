@@ -5,6 +5,7 @@ import { getAuditsDatabase, closeAuditsDatabase } from '../storage/index.js';
 import { auditCommand } from '../storage/run-journal.js';
 import { findSite, likelyUrl, otherPorts, type FoundSite } from '../storage/site.js';
 import { didYouMean } from '../config/suggest.js';
+import { isCrawl, previousOfKind } from '../storage/audits-db/audit-kinds.js';
 import { ruleIdsOf } from '../storage/audits-db/rule-history.js';
 import { hasMaterialDifference } from '../storage/audits-db/run-profile.js';
 import { describeScoringModelChange, scoringModelChanges } from '../storage/audits-db/scoring-model.js';
@@ -16,6 +17,7 @@ import { compareChangedPages, compareChanges, comparePage, compareStored } from 
 import { sharesMinute } from '../shared/shared-minute.js';
 import type { HydratedAudit } from '../storage/types.js';
 import type { RuleChange } from '../storage/index.js';
+import type { ComparisonNotice } from '../dashboard/contract.js';
 import { printHistory } from './site-views.js';
 import { printIssues, printPage, printPages, printSite, printSiteFindings } from './compare-pages.js';
 import { counted } from '../rules/count.js';
@@ -102,6 +104,11 @@ export function formatDate(date: Date, shown: readonly Date[] = []): string {
   return shown.some((one) => sharesMinute(one, shown)) ? text.padEnd(text.length + 3) : text;
 }
 
+
+function printNotice(notice: ComparisonNotice, paint: (text: string) => string): void {
+  console.log(paint(`  ${notice.message}`));
+  if (notice.instead) console.log(`    ${notice.instead.command}`);
+}
 
 /** What to do about a site with no audits */
 const noAuditsHint = (site: FoundSite, target: string): string => otherPorts(site) ?? `Run: ${auditCommand(target.includes('://') ? target : likelyUrl(site.domain))}`;
@@ -215,7 +222,7 @@ function pageFilters(options: CompareOptions): { kinds?: ChangeKind[]; ruleId?: 
   };
 }
 
-/** The two audits to compare: the ones named, else the site's latest and the one before */
+/** The two audits to compare: the ones named, else the site's latest and the one of its kind before */
 function chooseAudits(target: string | undefined, options: CompareOptions): { current: HydratedAudit; previous: HydratedAudit } | Failure {
   const db = getAuditsDatabase();
   const notFound = (id: string): Failure => ({ code: 'audit-not-found', message: `Audit not found: ${id}`, hint: 'List what is stored with: seomator report --list' });
@@ -247,6 +254,15 @@ function chooseAudits(target: string | undefined, options: CompareOptions): { cu
   const previous = from ? db.getAudit(from) : db.getPreviousAudit(domain, current.auditId);
   if (!previous) {
     if (from) return notFound(from);
+    // Another kind is never picked: one page's score next to a site's reads as a jump. It can be named
+    const other = previousOfKind(db.getDb(), current.id, { allKinds: true });
+    if (other !== null) {
+      return {
+        code: 'nothing-to-compare',
+        message: `Nothing to compare yet: ${current.auditId} is ${isCrawl(current) ? 'a crawl' : 'an audit of one page'}, and no earlier audit of ${domain} is one.`,
+        hint: `Name the audit to compare it with: --from <auditId>, such as ${db.getAuditById(other)!.auditId}`,
+      };
+    }
     return options.to
       ? { code: 'nothing-to-compare', message: `${current.auditId} is the first stored audit of ${domain}.`, hint: 'Name the audit to compare it with: --from <auditId>' }
       : {
@@ -272,7 +288,7 @@ function chooseAudits(target: string | undefined, options: CompareOptions): { cu
 /**
  * Compare two audits of the same site.
  *
- * With no ids, compares the latest audit against the one before it, which is
+ * With no ids, compares the latest audit against the one of its kind before it, which is
  * the question people actually ask: did this deploy make things worse?
  */
 export async function runCompare(
@@ -334,7 +350,7 @@ export async function runCompare(
       if (options.json) {
         console.log(JSON.stringify({ domain, current: { auditId: current.auditId }, previous: { auditId: previous.auditId }, notices, page }, null, 2));
       } else {
-        for (const notice of notices) console.log(chalk.yellow(`  ${notice.message}`));
+        for (const notice of notices) printNotice(notice, chalk.yellow);
         printPage(page, comparison);
       }
       process.exitCode = 0;
@@ -414,7 +430,7 @@ export async function runCompare(
           );
         }
       }
-      for (const notice of notices) console.log((notice.material ? chalk.yellow : chalk.dim)(`  ${notice.message}`));
+      for (const notice of notices) printNotice(notice, notice.material || notice.code === 'different-coverage' ? chalk.yellow : chalk.dim);
       console.log();
 
       const moved = comparison.categoryDeltas.filter((d) => d.delta !== 0);
@@ -519,13 +535,15 @@ export async function runCompare(
     // check exists to avoid, not a signal worth acting on.
     const notComparable = !comparison.comparable;
     const regressionFound = !notComparable && ((scoreDelta ?? 0) < 0 || regressed.length > 0);
-    const newIssues = !notComparable && changes.issues.some((rule) => !rule.advisory && rule.appeared + rule.onNewPages + rule.onBrokenPages > 0);
+    const newIssues = !notComparable && changes.issues.some((rule) => !rule.advisory && rule.appeared + rule.onNewPages + rule.onBrokenPages + (rule.addresses?.pagesWithAdded ?? 0) > 0);
     if ((options.failOnRegression || options.failOnNewIssues) && notComparable) {
       // With --json, stdout is the JSON document alone (it already says
       // comparable: false); the note goes to stderr for whoever reads the log.
       (options.json ? console.error : console.log)(
         chalk.yellow(
-          '  Not failing on regression: the two audits were measured differently, so any difference is not attributable to the site.'
+          notices.some(({ code }) => code === 'different-pages')
+            ? '  Not failing on regression: the two audits are of different pages, so a difference is no change of either.'
+            : '  Not failing on regression: the two audits were measured differently, so any difference is not attributable to the site.'
         )
       );
     }

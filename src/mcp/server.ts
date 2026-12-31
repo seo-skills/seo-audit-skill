@@ -43,12 +43,17 @@ import { collectFindings } from '../reporters/findings.js';
 import { renderLlmReport } from '../reporters/llm-reporter.js';
 import { getAuditsDatabase, getGlobalDir, resumeCommand } from '../storage/index.js';
 import { compareStored } from '../dashboard/comparison.js';
+import { getPageSchema } from '../dashboard/page-schema.js';
+import { issueRows } from '../structured-data/model.js';
 import { getAuditDetail, listAudits } from '../dashboard/queries.js';
+import { storedFindings } from './stored-findings.js';
 import { listAllLinks, listAuditLinks, listBrokenLinks } from '../dashboard/links.js';
 import { LINK_CHECKS, LINK_LISTS, LINK_PLACEMENTS, LINK_RELS, LINK_SCOPES, LINK_TYPES } from '../storage/audits-db/links-model.js';
 import { getSiteReports } from '../dashboard/site-reports.js';
 import { REPORT_SECTIONS, type ReportSectionId } from '../storage/audits-db/site-reports-model.js';
 import { getRuleHistory, listAuditFolders, listDuplicateGroups } from '../dashboard/site-views.js';
+import { listAuditFiles } from '../dashboard/files.js';
+import { FILE_CHECKS, FILE_KINDS, FILE_SCOPES, type FileQuery } from '../storage/audits-db/files-model.js';
 import { PageQueryError } from '../storage/audits-db/page-explorer-model.js';
 import { proxyFor, proxyLabel, proxySettings } from '../net/proxy.js';
 import { allowHostKey, hostPortKey, policyForTarget, resolvesPublic, runWithNetPolicy } from '../net/policy.js';
@@ -701,53 +706,36 @@ export function createMcpServer(options: McpServerOptions): McpServer {
       title: 'Findings of a stored audit',
       description:
         'The ranked findings of a stored audit, filtered and paged: pass cursor from the previous page to continue. ' +
+        'Without url: one per rule, with a sample of its pages (pagesTruncated); message and details are those of the page in detailsOf. ruleId with pageLimit lists every page of a rule in rulePages. ' +
+        'With url: everything stored for that page; page-not-found when the audit does not have it. ' +
+        'not-measured is not a pass, and alsoOnSomePages names rules with pages of a status their finding does not show. fix says how to repair it; detailsCut names what details leaves out. ' +
         'advisory: true marks a finding that is reported but not counted in the score. ' +
         UNTRUSTED,
       inputSchema: input({
         id: z.string(),
         ruleId: z.string().optional(),
-        url: z.string().optional().describe('Only findings seen on this page'),
+        url: z.string().optional().describe('The findings of this page; with ruleId, their details in full'),
         status: z.enum(['fail', 'warn', 'not-measured']).optional(),
         limit: z.number().int().min(1).max(200).optional().describe('Default 50'),
         cursor: z.string().optional(),
+        pageLimit: z.number().int().min(1).max(200).optional().describe('With ruleId: list its pages, at most this many (default 50)'),
+        pageOffset: z.number().int().min(0).optional().describe('With ruleId: skip this many of its pages; nextPageOffset has the next'),
       }),
     },
-    async ({ id, ruleId, url, status, limit, cursor }) =>
+    async ({ id, ruleId, url, status, limit, cursor, pageLimit, pageOffset }) =>
       guarded(() => {
-        // A finding that needs a render says how to get one here. Its stored
-        // message says "add --render", a CLI flag; the message itself stays
-        // as stored.
-        const renderHint = 'Run the audit again with render: true, or with the option the message names, to take this reading.';
         const detail = getAuditDetail(getAuditsDatabase(), id);
         if (!detail) {
           return failure({ code: 'audit-not-found', message: `No stored audit with id ${id}.`, hint: 'Call list_audits for the ids.' });
         }
-        const all = collectFindings(detail.result).filter(
-          (f) =>
-            (!ruleId || f.ruleId === ruleId) &&
-            (!status || f.status === status) &&
-            (!url || f.pages.includes(url))
-        );
-        const offset = cursor ? Number.parseInt(cursor, 10) || 0 : 0;
-        const size = limit ?? 50;
-        const page = all.slice(offset, offset + size);
-        const next = offset + size < all.length ? String(offset + size) : null;
-        return ok({
-          total: all.length,
-          truncated: next !== null,
-          ...(next !== null && { cursor: next }),
-          findings: page.map((f) => ({
-            ruleId: f.ruleId,
-            category: f.categoryId,
-            status: f.status,
-            message: f.message,
-            pageCount: f.pageCount,
-            pages: f.pages.slice(0, 20),
-            priority: Math.round(f.priority * 100) / 100,
-            advisory: f.advisory,
-            ...((f.reason === 'needs-render' || f.reason === 'not-requested') && { reason: f.reason, hint: renderHint }),
-          })),
-          note: UNTRUSTED,
+        const answer = storedFindings(getAuditsDatabase(), detail, { ruleId, url, status, limit, cursor, pageLimit, pageOffset });
+        // Without indentation: fifty findings with their details are to fit an agent's limit for one answer
+        if (answer) return { content: [{ type: 'text', text: JSON.stringify({ ...answer, note: UNTRUSTED }) }] };
+        const unfinished = detail.audit.status === 'completed' ? '' : ` It is ${detail.audit.status}, and has only the pages it got to.`;
+        return failure({
+          code: 'page-not-found',
+          message: `Audit ${id} has no page ${stripUserinfo(url!)}, so nothing is known about it.${unfinished}`,
+          hint: `Give the address as the audit has it. \`seomator pages ${id} --search <text>\` lists its pages; get_links tells whether a page links to it.`,
         });
       })
   );
@@ -819,14 +807,16 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     {
       title: 'Compare two stored audits',
       description: 'Score and per-rule changes between two stored audits (a is the newer one). Says when the two were measured differently.',
-      inputSchema: input({ a: z.string(), b: z.string() }),
+      inputSchema: input({ a: z.string(), b: z.string().optional().describe('Left out: the last completed audit before a of the same kind, a crawl for a crawl and one page for one page') }),
     },
     async ({ a, b }) =>
       guarded(() => {
-        const comparison = compareStored(getAuditsDatabase(), a, b);
-        return comparison
-          ? ok(comparison)
-          : failure({ code: 'audit-not-found', message: `Could not compare ${a} with ${b}: one of them is not stored.` });
+        const db = getAuditsDatabase();
+        const comparison = compareStored(db, a, b);
+        if (comparison) return ok(comparison);
+        return b === undefined && db.getAudit(a)
+          ? failure({ code: 'nothing-to-compare', message: `Nothing to compare yet: no completed audit of the same kind came before ${a}.`, hint: 'Name another one as b; list_audits has the ids.' })
+          : failure({ code: 'audit-not-found', message: b === undefined ? `No stored audit with id ${a}.` : `Could not compare ${a} with ${b}: one of them is not stored.` });
       })
   );
 
@@ -899,6 +889,41 @@ export function createMcpServer(options: McpServerOptions): McpServer {
   );
 
   server.registerTool(
+    'get_audit_files',
+    {
+      title: 'Images, scripts and stylesheets of a stored audit',
+      description:
+        'The files the pages use, each once, with its status, size in bytes and the pages that use it. cells counts all of them by kind, check and scope. bytes is the size after decompression, transferBytes what the server sends; null means not known, never 0. stored false means the audit has no file list. ' +
+        UNTRUSTED,
+      inputSchema: input({
+        id: z.string(),
+        kind: z.enum(FILE_KINDS).optional(),
+        check: z.enum(FILE_CHECKS).optional().describe('redirect: the address used redirects; unverified: no clear answer'),
+        scope: z.enum(FILE_SCOPES).optional().describe('own: on the audited site or a subdomain of it'),
+        search: z.string().optional().describe('Text in the URL'),
+        file: z.string().optional().describe('One file by its URL, to read all the pages that use it'),
+        status: z.string().optional().describe('404 or 4xx; none for no answer'),
+        bytes: z.string().optional().describe('Size range in bytes, e.g. 102400-'),
+        sort: z.enum(['-pages', 'pages', '-bytes', 'bytes', '-status', 'status', 'url', '-url']).optional().describe('Default -pages'),
+        limit: z.number().int().min(1).max(200).optional().describe('Most files (default 50)'),
+        offset: z.number().int().min(0).optional(),
+        uses: z.number().int().min(0).max(200).optional().describe('Most pages per file (default 3, 50 with file)'),
+        usesOffset: z.number().int().min(0).optional(),
+      }),
+    },
+    async ({ id, limit, offset, uses, usesOffset, ...filters }) =>
+      readStored(id, () =>
+        listAuditFiles(getAuditsDatabase(), id, {
+          ...(Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== undefined)) as FileQuery),
+          limit: limit ?? 50,
+          offset: offset ?? 0,
+          uses: uses ?? (filters.file ? 50 : 3),
+          usesOffset: usesOffset ?? 0,
+        })
+      )
+  );
+
+  server.registerTool(
     'get_duplicate_groups',
     {
       title: 'Duplicate page groups of a stored audit',
@@ -938,11 +963,11 @@ export function createMcpServer(options: McpServerOptions): McpServer {
       title: 'A stored audit in numbers',
       description:
         'The crawl in numbers and distributions, one section per subject, beside the completed crawl before it: status codes, indexability, links, redirects, titles and descriptions, duplicates, social tags, languages, speed, AI crawlers. ' +
-        'Null is not known, not zero. A target names the filters that list what was counted. Ask for the sections you need: all of them are long. ' +
+        'Null is not known, not zero. A target names the filters that list what was counted. Name the sections you need: without sections the answer has all of them, which is often over 100,000 characters. ' +
         UNTRUSTED,
       inputSchema: input({
         id: z.string(),
-        sections: z.array(z.enum(Object.keys(REPORT_SECTIONS) as [ReportSectionId, ...ReportSectionId[]])).optional().describe('Default: all'),
+        sections: z.array(z.enum(Object.keys(REPORT_SECTIONS) as [ReportSectionId, ...ReportSectionId[]])).optional().describe('Recommended: one or two at a time. Default: all'),
         against: z.string().optional().describe('Compare with this audit id; none for no comparison'),
         top: z.number().int().min(1).max(50).optional().describe('Rows of a ranking (default 5)'),
       }),
@@ -951,6 +976,41 @@ export function createMcpServer(options: McpServerOptions): McpServer {
       readStored(id, () =>
         getSiteReports(getAuditsDatabase(), id, { ...(sections && { sections }), ...(against && { against: against === 'none' ? null : against }), top: top ?? 5 })
       )
+  );
+
+  server.registerTool(
+    'get_structured_data',
+    {
+      title: 'Structured data of a page',
+      description:
+        "What a page's JSON-LD, microdata and RDFa hold, and every issue with it by schema.org and by Google's rich result documentation, from the HTML a stored audit kept. " +
+        'level note is no mistake and is not counted. stored false means the HTML is not there. ' +
+        UNTRUSTED,
+      inputSchema: input({
+        id: z.string(),
+        url: z.string(),
+        rendered: z.boolean().optional().describe('Read the page as the browser rendered it'),
+        limit: z.number().int().min(1).max(500).optional().describe('Most issues (default 100)'),
+        offset: z.number().int().min(0).optional(),
+      }),
+    },
+    async ({ id, url, rendered, limit, offset }) => {
+      const page = await getPageSchema(getAuditsDatabase(), id, url, rendered ? 'rendered' : 'source').catch((error: unknown) => error);
+      return readStored(id, () => {
+        if (page instanceof Error) throw page;
+        const read = page as Awaited<ReturnType<typeof getPageSchema>>;
+        if (!read) return null;
+        const { entries, ...rest } = read;
+        const rows = issueRows(entries);
+        const from = offset ?? 0;
+        return {
+          ...rest,
+          items: entries.slice(0, 100).map((entry) => (entry.kind === 'item' ? { format: entry.item.format, types: entry.item.types.map(({ written }) => written), fields: entry.item.fields.map(({ written }) => written) } : { format: 'json-ld', error: entry.error })),
+          issueTotal: rows.length,
+          issues: rows.slice(from, from + (limit ?? 100)),
+        };
+      });
+    }
   );
 
   server.registerTool(

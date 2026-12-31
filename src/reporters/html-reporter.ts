@@ -29,7 +29,6 @@ import {
   statusHtml,
   MAX_LISTED_PAGES,
   STATUS_ICONS,
-  getScoreBackground,
 } from './html-report/format.js';
 import {
   buildRuleMetadataCache,
@@ -39,6 +38,7 @@ import {
   scoredRuleCounts,
   fixQueue,
 } from './html-report/issues.js';
+import { renderPointsStrip } from './html-report/points-strip.js';
 import { getIcon, SEOMATOR_FAVICON, SEOMATOR_TOOL_URL, SEOMATOR_WORDMARK } from './html-report/brand.js';
 import { generateStyles } from './html-report/styles.js';
 import { generateScript } from './html-report/script.js';
@@ -149,9 +149,8 @@ export function renderHtmlReport(result: StoredAuditResult): string {
           ${result.scoreCap ? '' : `<p class="score-next">${escapeHtml(nextGradeLine(exactScore, queueForGrade))}</p>`}`;
 
   const TOP_ISSUES = 10;
-  const issueTableRows = rankedIssues
-    .slice(0, TOP_ISSUES)
-    .map((issue) => {
+  const linked = new Set<string>();
+  const issueRows = rankedIssues.map((issue) => {
       const pageBits = encodePages(issue.pages.map(p => p.url), pageIndexOf, uniqueUrls.length);
       const pageDisplay = issue.pages.length === 0
         ? '-'
@@ -164,7 +163,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
         <td>
           <div class="issue-row-name">
             <div>
-              <div class="issue-row-text">${escapeHtml(splitFix(getFixSuggestion(issue.ruleId)).headline)}</div>
+              <div class="issue-row-text"><a href="#rule-${escapeHtml(issue.ruleId)}">${escapeHtml(splitFix(getFixSuggestion(issue.ruleId)).headline)}</a></div>
               <div class="issue-row-category">${escapeHtml(issue.ruleName)} · ${escapeHtml(issue.categoryName)}</div>
             </div>
           </div>
@@ -174,7 +173,20 @@ export function renderHtmlReport(result: StoredAuditResult): string {
         <td class="fb-num">${formatPoints(pointsOf(issue))}</td>
       </tr>
     `;
-    }).join('');
+  });
+  const fixTable = (rows: string[]) => `<table class="issues-table fix-table">
+          <thead>
+            <tr>
+              <th>Fix</th>
+              ${isMultiPageReport ? '<th>Page</th>' : ''}
+              <th>Status</th>
+              <th class="fb-num">Points</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.join('')}
+          </tbody>
+        </table>`;
 
   // Generate URL filter options
   const urlFilterOptions = uniqueUrls.length > 1 && canFilterByPage
@@ -193,24 +205,6 @@ export function renderHtmlReport(result: StoredAuditResult): string {
          </ul>
        </details>`
     : '';
-
-  // Generate sidebar links
-  const sidebarLinks = result.categoryResults.map(cat => {
-    const category = getCategoryById(cat.categoryId);
-    const categoryName = category?.name ?? cat.categoryId;
-    const issueCount = cat.failCount + cat.warnCount;
-    const countClass = cat.failCount > 0 ? 'fail' : cat.warnCount > 0 ? 'warn' : 'pass';
-
-    return `
-      <li>
-        <a class="sidebar-link" data-category="${cat.categoryId}">
-          <span class="sidebar-link-icon">${getIcon('category')}</span>
-          ${escapeHtml(categoryName)}
-          ${issueCount > 0 ? `<span class="sidebar-link-count ${countClass}">${issueCount}</span>` : ''}
-        </a>
-      </li>
-    `;
-  }).join('');
 
   // Helper function to generate pages list HTML
   // `total` is more than `pages` holds when a stored audit kept a sample.
@@ -330,9 +324,8 @@ export function renderHtmlReport(result: StoredAuditResult): string {
         : '';
 
       const advisory = issue.advisory && (issue.status === 'fail' || issue.status === 'warn');
-
-      return `
-        <div class="rule-card" data-status="${issue.status}" data-rule-id="${escapeHtml(issue.ruleId)}" data-pages="${pageBits}"${advisory ? ' data-advisory="true"' : ''}>
+      const card = `
+        <div class="rule-card"${linked.has(issue.ruleId) ? '' : ` id="rule-${escapeHtml(issue.ruleId)}"`} data-status="${issue.status}" data-rule-id="${escapeHtml(issue.ruleId)}" data-pages="${pageBits}"${advisory ? ' data-advisory="true"' : ''}>
           <div class="rule-header">
             <div class="rule-status-icon ${issue.status}">${statusIcon}</div>
             <div class="rule-content">
@@ -352,6 +345,9 @@ export function renderHtmlReport(result: StoredAuditResult): string {
           </div>
         </div>
       `;
+      // A rule can fail on some pages and warn on others: the fix leads to its first card
+      linked.add(issue.ruleId);
+      return card;
     };
 
     const actionableHtml = actionable.map(renderIssue).join('');
@@ -375,29 +371,41 @@ export function renderHtmlReport(result: StoredAuditResult): string {
     const rulesHtml = actionableHtml + quietHtml + ignoredHtml;
 
     return `
-      <section class="category-section" id="category-${cat.categoryId}">
-        <div class="category-header">
-          <div class="category-title">
+      <details class="category-section" id="category-${cat.categoryId}">
+        <summary class="category-header">
+          <span class="category-title">
             <span class="category-name">${escapeHtml(categoryName)}</span>
-            <span class="category-score" style="background: ${getScoreBackground(scored ? cat.score : null)}; color: ${categoryColor}">${scored ? `${cat.score}/100` : 'Not measured'}</span>
-          </div>
-          <div class="category-stats">
-            <span class="category-stat pass">${cat.passCount} passed</span>
-            <span class="category-stat warn">${cat.warnCount} warnings</span>
-            <span class="category-stat fail">${cat.failCount} failed</span>
+            <span class="category-score" style="color: ${categoryColor}">${scored ? `${cat.score}/100` : 'Not measured'}</span>
+          </span>
+          <span class="category-stats">
+            <span class="category-stat">${cat.passCount} passed</span>
+            <span class="category-stat${cat.warnCount > 0 ? ' warn' : ''}">${cat.warnCount} warnings</span>
+            <span class="category-stat${cat.failCount > 0 ? ' fail' : ''}">${cat.failCount} failed</span>
             ${
               (cat.notMeasuredCount ?? 0) > 0
                 ? `<span class="category-stat not-measured">${cat.notMeasuredCount} not measured</span>`
                 : ''
             }
-          </div>
-        </div>
+          </span>
+        </summary>
         <div class="category-rules">
           ${rulesHtml}
         </div>
-      </section>
+      </details>
     `;
   }).join('');
+
+  const pointsStrip = renderPointsStrip(result.categoryResults, issuePoints);
+  const snapshot = renderPageSnapshot(result.page, result.url);
+  const sections = [renderNotMeasured(result), renderDidNotRun(result), renderBrokenExternal(result), renderLinkScores(result), renderCustomChecks(result)].filter(Boolean);
+  const contents: Array<[id: string, label: string, count?: number]> = [
+    ['score', 'Score'],
+    ...(pointsStrip ? [['points', 'Where the points went'] as [string, string]] : []),
+    ...(failures.length + warnings.length > 0 ? [['fixes', 'Fixes', rankedIssues.length] as [string, string, number]] : []),
+    ...(snapshot ? [['page', 'The page'] as [string, string]] : []),
+    ['all-checks', 'All checks', ruleCounts.total],
+    ...sections.flatMap((html) => [...html.matchAll(/<details class="closed-row" id="([^"]+)" data-short="([^"]+)"/g)].map((match) => [match[1]!, match[2]!] as [string, string])),
+  ];
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -439,29 +447,18 @@ export function renderHtmlReport(result: StoredAuditResult): string {
     </div>
   </header>
 
-  <!-- Sidebar Navigation -->
-  <nav class="sidebar">
-    ${urlFilterOptions ? `
-    <div class="url-filter">
-      <label class="url-filter-label" for="url-filter">Filter by page</label>
-      <select id="url-filter" class="url-filter-select">
-        ${urlFilterOptions}
-      </select>
-    </div>
-    ` : pagesCovered ? `<div class="url-filter">${pagesCovered}</div>` : ''}
-    <div class="sidebar-section">
-      <div class="sidebar-title">Categories</div>
-      <ul class="sidebar-nav">
-        ${sidebarLinks}
-      </ul>
-    </div>
-  </nav>
-
   <!-- Main Content -->
   <main class="main">
     <div class="content">
+      <!-- Contents: the parts this report has, in their order -->
+      <nav aria-label="Contents">
+        <ul class="link-row contents">
+          ${contents.map(([id, label, count]) => `<li><a href="#${id}">${label}${count === undefined ? '' : ` <span class="link-row-count">${count}</span>`}</a></li>`).join('\n          ')}
+        </ul>
+      </nav>
+
       <!-- Score Overview -->
-      <div class="score-overview">
+      <div class="score-overview" id="score">
         <div class="score-figure">
           <div class="fb-label">Score</div>
           <div><span class="score-value" style="color: ${scoreColor}">${result.overallScore}</span><span class="score-of">/100</span></div>
@@ -496,12 +493,11 @@ export function renderHtmlReport(result: StoredAuditResult): string {
         </div>
       </div>
 
-      <!-- Page Snapshot -->
-      ${renderPageSnapshot(result.page, result.url)}
+      ${pointsStrip}
 
       ${failures.length + warnings.length > 0 ? `
       <!-- Issues Summary Table -->
-      <div class="issues-summary">
+      <div class="issues-summary" id="fixes">
         <div class="issues-summary-header">
           <span class="issues-summary-title">${
             rankedIssues.length > TOP_ISSUES
@@ -510,23 +506,32 @@ export function renderHtmlReport(result: StoredAuditResult): string {
           }</span>
           ${queueIntroHtml(rankedIssues, pointsOf, result, missingPoints)}
         </div>
-        <table class="issues-table">
-          <thead>
-            <tr>
-              <th>Fix</th>
-              ${isMultiPageReport ? '<th>Page</th>' : ''}
-              <th>Status</th>
-              <th class="fb-num">Points</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${issueTableRows}
-          </tbody>
-        </table>
+        ${fixTable(issueRows.slice(0, TOP_ISSUES))}
+        ${
+          issueRows.length > TOP_ISSUES
+            ? `<details class="more-fixes">
+          <summary>The other ${issueRows.length - TOP_ISSUES} ${issueRows.length - TOP_ISSUES === 1 ? 'fix' : 'fixes'}</summary>
+          ${fixTable(issueRows.slice(TOP_ISSUES))}
+        </details>`
+            : ''
+        }
       </div>
       ` : ''}
 
+      <!-- Page Snapshot -->
+      ${snapshot}
+
       <!-- Filter Tabs -->
+      <h2 class="block-title" id="all-checks">All checks, by category</h2>
+      <p class="block-note">Open a category for its findings, or choose what to list: the categories that have it open. <button type="button" class="text-button" id="open-all">Open every category</button></p>
+      ${urlFilterOptions ? `
+      <div class="url-filter">
+        <label class="url-filter-label" for="url-filter">Filter by page</label>
+        <select id="url-filter" class="url-filter-select">
+          ${urlFilterOptions}
+        </select>
+      </div>
+      ` : pagesCovered}
       <div class="filter-bar">
         <div class="filter-tabs">
           <button class="filter-tab active" data-filter="all">
@@ -549,43 +554,10 @@ export function renderHtmlReport(result: StoredAuditResult): string {
         </div>
       </div>
 
-      <!-- Category Scores -->
-      <!--
-        This sat inside the score card, where its 442px pushed the first
-        finding to y=976 on a 900px screen: a report whose whole job is to say
-        what to fix opened with nothing to fix in view. Scores are orientation,
-        findings are the work, so the findings go first.
-      -->
-          <!-- Category Progress Bars -->
-      <div class="category-progress-section">
-        <div class="category-progress-title">Category Scores</div>
-        <div class="category-progress-list">
-          ${result.categoryResults.map(cat => {
-            const category = getCategoryById(cat.categoryId);
-            const catName = category?.name ?? cat.categoryId;
-            const scored = hasCategoryScore(cat);
-            const catColor = getScoreColor(scored ? cat.score : null);
-            return `
-            <a href="#category-${cat.categoryId}" class="category-progress-item">
-              <span class="category-progress-name">${escapeHtml(catName)}</span>
-              <div class="category-progress-bar">
-                <div class="category-progress-fill" style="width: ${cat.score}%; background: ${catColor};"></div>
-              </div>
-              <span class="category-progress-value" style="color: ${catColor};"${scored ? '' : ' title="Not measured"'}>${scored ? `${cat.score}%` : '–'}</span>
-            </a>
-            `;
-          }).join('')}
-        </div>
-
-      </div>
-
       <!-- Category Sections -->
       ${categorySectionsHtml}
 
-      ${renderNotMeasured(result)}${renderDidNotRun(result)}
-      ${renderBrokenExternal(result)}
-      ${renderLinkScores(result)}
-      ${renderCustomChecks(result)}
+      ${sections.join('\n      ')}
 
       <!-- Footer -->
       <footer class="footer">

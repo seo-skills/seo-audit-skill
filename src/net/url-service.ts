@@ -9,7 +9,7 @@
  * are settled facts also persist across runs in the link cache.
  */
 import { isIP } from 'node:net';
-import { lookupUnder, netFetch, readBodyCapped, readBytesPrefix, refusePrivateLiteral, MAX_PAGE_BYTES } from './fetch.js';
+import { countBodyBytes, lookupUnder, netFetch, readBodyCapped, readBytesPrefix, refusePrivateLiteral, MAX_PAGE_BYTES } from './fetch.js';
 import { currentNetPolicy } from './policy.js';
 import { findPrivateAddressError } from './address.js';
 import { requestSignal } from './request-signal.js';
@@ -78,10 +78,10 @@ export const MEMO_BODY_BYTES = 64 * 1024 * 1024;
 const BROWSER_ACCEPT = 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8';
 
 /** Headers kept on a `UrlInfo` */
-const KEPT_HEADERS = ['x-robots-tag', 'link', 'content-type', 'content-length', 'content-range', 'location', 'cf-mitigated', 'x-amzn-waf-action'];
+const KEPT_HEADERS = ['x-robots-tag', 'link', 'content-type', 'content-length', 'content-encoding', 'content-range', 'location', 'cf-mitigated', 'x-amzn-waf-action'];
 
 /** The statuses `fetch` follows */
-const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+export const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 
 /** Server errors that are often gone on a second try */
 export const PASSING_ERRORS: ReadonlySet<number> = new Set([500, 502, 504]);
@@ -840,6 +840,7 @@ export class UrlService implements UrlRequester {
     /** The URL an answer is waited for: what the last redirect led to */
     let waitingFor: string | undefined = url;
     let redirectStatus: number | undefined;
+    let redirects = 0;
     const sent = performance.now();
     try {
       const response = await netFetch(
@@ -850,6 +851,7 @@ export class UrlService implements UrlRequester {
             learn?.(status, answered);
             const target = answered.get('location');
             if (waitingFor === url && follows && REDIRECTS.has(status) && target !== null) redirectStatus ??= status;
+            if (follows && REDIRECTS.has(status) && target !== null) redirects++;
             waitingFor = follows && REDIRECTS.has(status) && target !== null && URL.canParse(target, waitingFor) ? new URL(target, waitingFor).href : undefined;
           },
         }
@@ -857,9 +859,16 @@ export class UrlService implements UrlRequester {
       const responseMs = Math.round(performance.now() - sent);
       const kept = keptHeaders(response.headers);
       let bytes: Uint8Array | undefined;
+      let bodyBytes: number | undefined;
       if (request.needBytes === 'all') bytes = await readBodyCapped(response, request.maxBytes ?? MAX_PAGE_BYTES);
       else if (typeof request.needBytes === 'number') bytes = await readBytesPrefix(response, request.needBytes);
-      else await response.body?.cancel().catch(() => {});
+      else if (request.countBody !== undefined) {
+        bodyBytes = await countBodyBytes(response, request.countBody).catch((error: unknown) => {
+          // The status stands; only the size is not known
+          if (this.options.signal?.aborted || signal?.aborted) throw error;
+          return undefined;
+        });
+      } else await response.body?.cancel().catch(() => {});
       return {
         url,
         status: response.status,
@@ -868,9 +877,11 @@ export class UrlService implements UrlRequester {
         contentLength: fullLength(kept),
         finalUrl: response.url || url,
         ...(redirectStatus !== undefined && { redirectStatus }),
+        ...(redirects > 0 && { redirects }),
         ...(request.timed && { responseMs }),
         ...(kept['location'] && { location: new URL(kept['location'], url).href }),
         ...(bytes && { bytes }),
+        ...(bodyBytes !== undefined && { bodyBytes }),
         verdict: verdictFor(response.status),
       };
     } catch (error) {
@@ -925,7 +936,7 @@ function memoKey(url: string, request: UrlRequest): string {
         .map(([k, v]) => [k.toLowerCase(), v])
         .sort(([a], [b]) => a.localeCompare(b))
     : [];
-  return JSON.stringify([url, request.method ?? 'STATUS', request.followRedirects !== false, headers, request.needBytes ?? null, request.maxBytes ?? null, ...(request.timed ? [`timed ${Number(request.timed)}`] : [])]);
+  return JSON.stringify([url, request.method ?? 'STATUS', request.followRedirects !== false, headers, request.needBytes ?? null, request.maxBytes ?? null, ...(request.countBody !== undefined ? [`counted ${request.countBody}`] : []), ...(request.timed ? [`timed ${Number(request.timed)}`] : [])]);
 }
 
 /**

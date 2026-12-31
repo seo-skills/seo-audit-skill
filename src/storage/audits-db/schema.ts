@@ -271,6 +271,39 @@ export function initializeAuditsSchema(db: Database.Database): void {
     ) WITHOUT ROWID
   `).run();
 
+  // The images, scripts and stylesheets of the pages (see `file-store.ts`):
+  // every file once with what came of it, and which pages use it. `verdict` is
+  // ok, broken, unverified or not-checked, NULL while the crawl runs. `own`: on
+  // the audited site. `bytes` is the file's size and `transfer_bytes` what the
+  // server sends for it; `redirects` counts them. NULL is not known, never 0.
+  // `page_id` carries no foreign key, as the links' ids do not.
+  db.prepare(`
+    CREATE TABLE IF NOT EXISTS audit_files (
+      id INTEGER PRIMARY KEY,
+      audit_id INTEGER NOT NULL REFERENCES audits(id) ON DELETE CASCADE,
+      url TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      own INTEGER NOT NULL,
+      format TEXT,
+      verdict TEXT,
+      status INTEGER,
+      bytes INTEGER,
+      transfer_bytes INTEGER,
+      redirects_to TEXT,
+      redirects INTEGER,
+      redirect_status INTEGER,
+      reason TEXT,
+      UNIQUE(audit_id, url)
+    )
+  `).run();
+  db.prepare(`
+    CREATE TABLE IF NOT EXISTS audit_file_uses (
+      file_id INTEGER NOT NULL REFERENCES audit_files(id) ON DELETE CASCADE,
+      page_id INTEGER NOT NULL,
+      PRIMARY KEY (file_id, page_id)
+    ) WITHOUT ROWID
+  `).run();
+
   // Internal Link Score per page of a crawl: too many rows for extras_json
   db.prepare(`
     CREATE TABLE IF NOT EXISTS audit_link_scores (
@@ -372,6 +405,9 @@ export function initializeAuditsSchema(db: Database.Database): void {
   ensureColumn(db, 'audits', 'heartbeat_at', 'TEXT');
   // What the audit has of its pages' links; NULL: stored by a version without them
   ensureColumn(db, 'audits', 'links_state', 'TEXT');
+  // The same of its pages' files, and how many were too many to list
+  ensureColumn(db, 'audits', 'files_state', 'TEXT');
+  ensureColumn(db, 'audits', 'files_left_out', 'INTEGER');
   // 1: `audit_pages.inlinks` counts each linking page once. NULL: stored when a
   // page and every URL that redirects to it still counted as pages of their own
   ensureColumn(db, 'audits', 'link_counts', 'INTEGER');
@@ -387,6 +423,7 @@ export function initializeAuditsSchema(db: Database.Database): void {
   ensureColumn(db, 'audit_pages', 'ttfb_ms', 'REAL');
   ensureColumn(db, 'audit_pages', 'tbt_ms', 'REAL');
   ensureColumn(db, 'audit_pages', 'dom_nodes', 'INTEGER');
+  ensureColumn(db, 'audit_pages', 'schema_types', 'TEXT');
 
   namePorts(db);
 }

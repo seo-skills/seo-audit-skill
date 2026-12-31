@@ -200,7 +200,8 @@ list stays as it was behind it. The sections, on the panel's left:
 | **Issues** | Fails first, then warnings, the check that weighs most on top. Advisory results and checks that were not measured are listed apart |
 | **Changes** | What is different from the audit before, or from any audit under **Compare with**. A page that audit does not have is **New in this audit**: nothing is counted as a change, and its issues are listed |
 | **Links in**, **Links out** | Every link to the page and on it (the canonicals and redirects among them are counted in the list, and named in the sentence over it), with its anchor text, rel, kind and status; filters, a search and **Export CSV** |
-| **Images**, **Structured data** | What the stored HTML has. Without stored HTML the section says so |
+| **Images** | What the stored HTML has. Without stored HTML the section says so |
+| **Structured data** | Every item of the page's JSON-LD, microdata and RDFa as a tree. An issue is on the row of its field, a missing field has a row of its own, and each says whether it is schema.org's or Google's, with a link to where that is written. Items with an issue come open. The filter has the issues of one of the two. A circle is a note: no mistake, and in no count |
 | **Measurements** | Every number measured, beside the limit the check uses |
 | **Source** | The stored HTML or the text a visitor reads, as served or as rendered, alone or beside another audit's |
 | **History** | The page in the site's last audits |
@@ -323,14 +324,33 @@ The search looks in URLs and in the text a group shares. **Export CSV** saves
 every page of the groups the filters keep. A note under the list says when a
 check counts more pages than its groups have: URLs that only redirect.
 
+## Look through images, scripts and stylesheets
+
+1. Click **Files** over a report. The files on the most pages come first.
+2. Pick a kind, what came of them, and whether they are on this site or another.
+   Each button counts the files its press lists.
+   - **Works**, **Broken**: what the address answers, after redirects.
+   - **Redirects**: the pages use an address that redirects to the file. It is
+     also counted under what the end of it answers.
+   - **Not verified**: the server refused the audit, or did not answer in time.
+   - **Not checked**: the audit did not ask; the row says why, such as
+     robots.txt or the limit of the checks.
+3. Click a column to sort. **Size** is after decompression, with what the server
+   sends under it when that is less.
+4. Open a file for the pages that use it.
+
+**Export CSV** saves every file the filters keep. An audit that rendered no page
+lists what its HTML names. An audit stored before this list existed says so.
+
 ## Compare two runs of a site
 
 1. Audit the same site at least twice. Audits from the dashboard and from the
    CLI go into the same history.
 2. In **History**, open the newer audit.
-3. Click **Compare with previous** (a site's first audit has nothing to compare
-   with and says so). It compares the audit with the most recent
-   earlier audit of the same domain. To compare any other two, pick them in the
+3. Click **Compare with previous**. It compares the audit with the last completed
+   audit of the same kind before it: a crawl with a crawl, one page with one page.
+   With none, the page says "Nothing to compare yet" and offers the site's other
+   audits. To compare any other two, pick them in the
    **Before** and **After** menus.
 4. Read the result, from the top: the score before and after, and how many pages
    changed in which way.
@@ -345,6 +365,10 @@ check counts more pages than its groups have: URLs that only redirect.
    issue there. **Checks that changed** has the rules under **Regressed**,
    **Improved**, **New in this audit** and **No longer measured**, and
    **Categories that moved** their scores.
+
+   A check that is still there can name another broken link or image than before. The
+   row then says how many addresses are broken now and how many no longer are, and the
+   page counts as changed.
 
    **Pages that changed** lists one row per URL with each value before and after.
    **Only changed** is on by default; the buttons under it keep one or more kinds
@@ -693,7 +717,7 @@ The server sends no CORS headers.
 - Any path outside `/api` is a file from `dist/web`.
 - A path with no file extension that matches no file returns `index.html`. The
   UI's own paths are `/`, `/run`, `/audits/<auditId>`, `/audits/<auditId>/pages`,
-  `/audits/<auditId>/folders`, `/audits/<auditId>/duplicates`, `/audits/<auditId>/history`,
+  `/audits/<auditId>/folders`, `/audits/<auditId>/duplicates`, `/audits/<auditId>/files`, `/audits/<auditId>/history`,
   `/compare/<auditId>` and `/compare/<auditId>/<baselineAuditId>`. On the page
   list and on a comparison, `page=<url>` opens the page panel, with `section`,
   `against` (an audit id, or `none`) and `source` (`text`, `html` or `rendered`).
@@ -730,6 +754,7 @@ id.
 | `GET` | `/api/audits/:id/pages/overview` | | `200` `{ audit, stored, notice, total, views, rules, fields }`: pages per view, the checks to filter by, the fields with values |
 | `GET` | `/api/audits/:id/pages.csv` | those of `/pages` except `limit` and `offset`; `delimiter`: `comma` (default), `semicolon` or `tab` | `200` file download, every matching page |
 | `GET` | `/api/audits/:id/pages/place` | `url` (required); `filter`, `view`, `search` and `sort` of `/pages` | `200` `{ url, total, position, previous, next }`: where the page is in that list, from 0, and the pages beside it; `position` is null when the list does not have it |
+| `GET` | `/api/audits/:id/counts` | | `200` `{ auditId, pages, links, files, openDuplicateGroups, fixes }`: how many rows each list of the audit opens with. Null for a list the audit did not store |
 | `GET` | `/api/audits/:id/folders` | `folder` (`example.com/blog`), `depth` (1 to 20), `rule` and `category` (comma-separated), `affected` (`1`), `sort` (`affected`, `share`, `pages`, `fails`, `warnings`, `name`; `-` for the largest first), `limit` (1 to 500, default 50), `offset`, `rules` (0 to 50, default 5) | `200` [folders](#folders) |
 | `GET` | `/api/audits/:id/folders.csv` | `folder`, `rule`, `category`, `affected` and `sort` of `/folders`; `delimiter`: `comma` (default), `semicolon` or `tab` | `200` file download, every folder at every level |
 | `GET` | `/api/audits/:id/history` | `rule`, `category`, `affected` (`1`), `limit` (1 to 50 audits, default 10), `partial` (`0` leaves interrupted audits out), `all` (`1` takes crawls and single pages together) | `200` [issue history](#issue-history) up to this audit |
@@ -739,8 +764,11 @@ id.
 | `GET` | `/api/audits/:id/duplicates.csv` | `kind`, `state`, `search`, `url` and `group` of `/duplicates`; `delimiter` as above | `200` file download, every page of every matching group |
 | `GET` | `/api/audits/:id/reports` | `section` (`pages`, `indexability`, `links`, `redirects`, `content`, `duplicates`, `social`, `languages`, `speed`, `files`, `ai`; comma-separated, default all), `against` (an audit id, or `none`), `top` (rows of a ranking, 1 to 1000, default 10) | `200` [reports](#reports) |
 | `GET` | `/api/audits/:id/reports.csv` | those of `/reports`; `delimiter` as above | `200` file download, a row for each number |
+| `GET` | `/api/audits/:id/files` | `kind` (`image`, `script`, `style`), `check` (`ok`, `broken`, `redirect`, `unverified`, `not-checked`), `scope` (`own`, `other`), `search`, `file` (a whole URL), `status` (`404`, `4xx`, `none`), `format`, `host`, `bytes` and `pages` (`2-10`, `101-`), `sort` (`-pages` by default, `bytes`, `status`, `url`), `limit` (1 to 1000, default 100), `offset`, `uses` (pages per file, 0 to 1000, default 10), `usesOffset` | `200` [files](#files) |
+| `GET` | `/api/audits/:id/files.csv` | the filters and `sort` of `/files`; `delimiter` as above | `200` file download, every matching file |
 | `GET` | `/api/audits/:id/page` | `url` (required) | `200` [one page](#one-page) |
 | `GET` | `/api/audits/:id/page/contents` | `url` (required); `document`: `source` (default) or `rendered` | `200` `{ url, document, stored, message, removed, images: { total, inline, rows }, structured: { total, rows } }`, read from the stored HTML. `inline` counts images written into the HTML itself |
+| `GET` | `/api/audits/:id/page/structured-data` | `url` (required); `document`: `source` (default) or `rendered` | `200` `{ auditId, url, document, stored, message, removed, checkedAgainst, total, counts: { "schema.org", google, unread }, cutAt, entries }`. `entries` is the tree: items with their fields, the issues of each field, and the fields a Google result requires that are missing. `counts` is the number of issues in it that are not a `note`. `total` is `structured.total` of `/page/contents` |
 | `GET` | `/api/audits/:id/links` | `url` (required); `direction`: `in` (default) or `out`; `type`, `rel`, `scope`, `check`, `status`, `placement`, `search`, `self`, `viaRedirects`, `repeated`, `sort`, `limit` (1 to 1000, default 100), `offset` | `200` [link list](#link-lists) |
 | `GET` | `/api/audits/:id/links.csv` | those of `/links` except `limit` and `offset`; `delimiter`: `comma` (default), `semicolon` or `tab` | `200` file download, every matching link |
 | `GET` | `/api/audits/:id/links/broken` | `check` (default `broken`), `scope`, `status`, `search`, `sort`, `sources` (0 to 100, default 10), `limit` (1 to 1000, default 100), `offset` | `200` [broken links](#link-lists) |
@@ -781,9 +809,9 @@ Route details:
   with `Content-Type` `text/html`, `text/markdown`, `application/json` or
   `text/plain`. `json` is the audit detail, the same object
   `GET /api/audits/:id` returns.
-- `GET /api/audits/:id/compare`: without `against`, the baseline is the most
-  recent completed audit of the same domain that started earlier. `404
-  not-found` when there is none.
+- `GET /api/audits/:id/compare`: without `against`, the baseline is the last
+  completed audit of the same domain and kind that started earlier: a crawl for a
+  crawl, one page for one page. `200` with `null` when there is none.
 - `GET /api/audits/:id/pages` and `pages.csv`: a filter, view, column or order
   that does not exist is `400 invalid-option`, with the closest names in `hint`.
 - `GET /api/audits/:id/links`: `404 not-found` for a URL the audit neither
@@ -913,10 +941,12 @@ Failures: `400 invalid-option` with `details: { option, allowed, received }`;
 | `phase` | `starting`, `crawling`, `auditing`, `saving`, `done` | |
 | `startedAt`, `finishedAt` | ISO string or null | |
 | `crawl` | `{ crawled, total, discovered, maxPages, currentUrl, done }` or null | Page discovery; null without `crawl` |
+| `byStatus` | `{ 2xx, 3xx, 4xx, 5xx, none, other }` or null | The crawled pages by what their address answered first: a redirect counts as `3xx`, and `none` is a page that gave no answer. They add up to `crawl.crawled`. Null for one page and before the first answer. |
 | `pages` | `{ completed, total, currentUrl }` | Pages scored so far |
 | `firstPageAt`, `lastPageAt` | ISO string or null | When the first and the latest page finished scoring |
 | `categories` | `[{ categoryId, categoryName, score, passCount, warnCount, failCount, notMeasuredCount, pages }]` | One row per category, however many pages it was scored on |
 | `recentRules` | `[{ ruleId, ruleName, status, message }]` | The last 50 rule results |
+| `recentProblems` | `[{ ruleId, ruleName, status, message, pageUrl, advisory? }]` | The last 20 issues, newest last: `status` is `fail` or `warn`. `advisory` is `true` on one that is not scored. |
 | `activity` | string or null | What a phase without a moving count is doing, in words |
 | `waiting` | `{ host, reason, status, until }`, or absent | A host that answered `status` (such as 429) is asked again at `until`, an ISO time. `reason` is `rate-limited`. |
 | `crawlDelay` | `{ host, delayMs, projectedMs, checks }`, or absent | The pause between requests that robots.txt asks for, and how long the crawl may take with it. `checks` names the status checks counted in it. |
@@ -946,9 +976,13 @@ Failures: `400 invalid-option` with `details: { option, allowed, received }`;
 
 `id`, `auditId`, `domain`, `projectName`, `startUrl`, `overallScore`,
 `pagesAudited`, `passedCount`, `warningCount`, `failedCount`, `startedAt`,
-`completedAt`, `status`, `source` and `engineVersion`. `source` is `cli`,
+`completedAt`, `status`, `source`, `engineVersion`, `crawl` (a crawl, or one
+page), `change` and `scoringModelChanged`. `source` is `cli`,
 `dashboard`, `desktop`, `mcp` or `api`. `source` and `engineVersion` are null for
-audits stored before 3.4.0.
+audits stored before 3.4.0. `change` is the score movement since the last completed
+audit of the same kind, the audit Compare picks. It is null without one, for an
+audit that is not completed, and when either audited no page. `scoringModelChanged`
+says whether `change` crosses a change of scoring model; it is null with no `change`.
 
 ### Audit detail
 
@@ -981,9 +1015,10 @@ uncapped score and the reason. Audits stored before 8.0 have no `scoreCap`.
 `scoringVersions: { previous, current }` (the scoring model behind each side of
 `scoreDelta`, null for an audit that does not record one), `scoringModelChanged`
 (true when `scoreDelta` crosses a change of scoring model), `regressedRules`,
-`improvedRules` and `sparkline` (up to the last 10 scores, oldest first). The
-three deltas and `scoringVersions` are null for a domain with one audit. Only
-completed audits count.
+`improvedRules`, `sparkline` (up to the last 10 scores, oldest first) and `trend`
+(up to the last 7 audits of the latest one's kind, as `/trend` lists them). The
+three deltas are against the last audit of the same kind; they and
+`scoringVersions` are null without one. Only completed audits count.
 
 ### Comparison
 
@@ -999,7 +1034,13 @@ and where they apply `pages` (the rule's entry in `issues` below), `fixed`
 (false on an improved rule whose pages were not seen or not measured) and
 `whyNotMeasured`. `comparable` is false when a difference can move the score on
 its own or an audit is partial, `runDifferences` lists the settings that differ,
-and `notices` is `[{ code, material, message }]`.
+and `notices` is `[{ code, material, message, instead? }]`. `different-kind` says that a
+pair asked for by id is a crawl and one page; it leaves `comparable` as it is.
+`different-pages` says that the two are audits of one page each and not of the same
+page: it makes `comparable` false. `different-coverage` says that one crawl read less
+than half the pages of the other, and at least 5 fewer; it leaves `comparable` as it
+is. Both have `instead: { previous, current, command }` when the site has two audits
+that do compare.
 
 ### Changes
 
@@ -1009,12 +1050,17 @@ and `notices` is `[{ code, material, message }]`.
 `pages: { before, after, both, changed, kinds }`, `issues` and `site`. Each issue
 is a rule with `before` and `after` (pages affected), `appeared`, `onNewPages`,
 `onBrokenPages`, `resolved`, `onGonePages`, `onErrorPages`, `onUnseenPages`, `notMeasuredNow`,
-`newlyMeasured`, `stayed`, `worse` and `lighter`. `site.robots` has the diff as
+`newlyMeasured`, `stayed`, `worse` and `lighter`. The checks for broken links,
+images and fragments also have `addresses` when `stayed` is not 0: whether those pages
+name the same addresses, as `pages` (with one added or gone), `pagesWithAdded`,
+`pagesUnknown`, `added` and `gone` (distinct addresses) and `whyUnknown`. An audit
+stored before 9.0 has no list of its links, so there it is unknown. `site.robots` has the diff as
 `lines`; `site.sitemap` has `added` and `removed`, each `{ total, urls }`.
 
 `compare/pages`: each page has `url`, `presence`, `kinds`, `statusBefore`,
 `statusAfter`, `facts` and `metrics` (what changed, with `before` and `after`)
-and `issues` (`[{ ruleId, change, before, after }]`). A `kind` is one of `gone`, `not-seen`, `new`, `status`, `redirect`, `indexability`, `canonical`, `title`, `description`, `h1`, `sitemap`, `words`, `content`, `vitals`, `numbers`, `issues-appeared`, `issues-resolved`, `issues-severity`.
+and `issues` (`[{ ruleId, change, before, after }]`, with `addresses: { added, gone, unknown? }`
+on one that is still there and names other broken addresses). A `kind` is one of `gone`, `not-seen`, `new`, `status`, `redirect`, `indexability`, `canonical`, `title`, `description`, `h1`, `sitemap`, `words`, `content`, `vitals`, `numbers`, `issues-appeared`, `issues-resolved`, `issues-severity`, `issues-addresses`.
 `issue`, with `rule`, is one of `appeared`, `new-page`, `broken-page`,
 `resolved`, `gone`, `was-error`, `not-seen`, `not-measured-now`, `measured-now`, `worse`,
 `lighter`, `stayed`.
@@ -1080,6 +1126,22 @@ A group has `id`, `kind`, `value` (the shared text), `size`, `competing`,
 statusCode, indexability, canonical, outside, inlinks, redirectsHere, similarity
 }`. `group=<id>` with `members` and `memberOffset` pages through one.
 
+### Files
+
+`GET /api/audits/:id/files`, `seomator files --format json`, `db:files` and the
+MCP tool `get_audit_files`. `cells` counts every file of the audit by `kind`,
+`check`, `redirected` and `own`, whatever the query asks for; `total` counts those
+that match, and `rows` has a slice of them. `stored` is false for an audit without a
+list, with the reason in `notice`. `complete` is false for a crawl that did not
+finish: its files are listed and none is checked. `rendered` says whether a browser
+loaded pages, and `leftOut` counts files of other sites past the 5,000 that are
+listed of those only a script or a style asked for.
+
+A row has `url`, `kind`, `format`, `own`, `check`, `status` (after redirects),
+`bytes` (after decompression), `transferBytes` (as sent), `redirectsTo`,
+`redirects`, `redirectStatus`, `reason`, `pages` and `usedOn`. What is not known is
+`null`, never 0.
+
 ### Reports
 
 `GET /api/audits/:id/reports`, `seomator reports --format json`, `db:site-reports`
@@ -1096,14 +1158,21 @@ A section this version does not read yet is left out.
   has none. `rows` splits the same bars by a second subject, such as status by
   clicks.
 - **`target`** is the list a number opens, and that list has exactly as many
-  rows. `{ view: "pages", filters }` takes the filters of `/pages`; `links` and
-  `duplicates` have a `query`. It is `null` when no list has those rows.
+  rows. `{ view: "pages", filters }` takes the filters of `/pages`; `links`,
+  `duplicates` and `files` have a `query`. A bar in `bytes` is a size, and leads
+  to its one file. It is `null` when no list has those rows.
 - **`tone`** is `warn` or `fail` only where a check of the audit says so. Ranges
   of words, widths, sizes and times are cut at the limits of the checks.
 - **`previous`** is the last completed audit of the same kind (crawl or single
   page) before this one, and each number has its value there. A crawl that did
-  not finish is compared with none unless `against` names an audit. `notice`
-  says when the two ran with other options.
+  not finish is compared with none unless `against` names an audit, and
+  `notCompared` says why there is none. A number that one of the two audits did
+  not measure has `previous: null`: it did not rise from 0. The object
+  `previous` of the answer has the `auditId`, `domain` and `startedAt` of the
+  audit compared with. `notice` says when the two ran with other options, or
+  are of two sites.
+- **Checks** in `social` and `languages` have a `label` that names the problem on
+  the pages counted, not the name of the check. The `id` is the rule's.
 
 Links are the `<a>` links from one page to another address: not links of a page
 to itself, and a page is read once, whatever redirects to it.
@@ -1200,6 +1269,8 @@ links, checks, counts, rows }`.
 - `status` is of the linked URL. `search` reads what the list shows: the URL of a
   target, the text of an anchor, and for a link either of them or its page's URL.
   `target` and `anchor` are exact; `withoutAnchor=1` is for links that have no text.
+- An audit that ended before any page was read has `stored: false`, with `checks` and
+  `counts` null: its links are not known, which is not the same as none.
 - `total` counts rows and `links` the links behind them. `checks` is `total` for each
   value of `check`, and `all` without one. `counts` is of the whole audit, before any
   filter, with the names the link lists have, and `targets` for the different URLs.

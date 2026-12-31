@@ -54,7 +54,7 @@ export function pagesSection(source: ReportSource): SectionDraft {
           { id: 'links-and-sitemap', label: 'Links and a sitemap', filters: ['in_sitemap=yes', 'inlinks>0'] },
           { id: 'links', label: 'Links only', filters: ['in_sitemap=no', 'inlinks>0'] },
           { id: 'sitemap', label: 'A sitemap only', filters: ['in_sitemap=yes', 'inlinks=0'] },
-          { id: 'neither', label: 'Neither: the start page, or named by a redirect or canonical', filters: ['in_sitemap=no', 'inlinks=0'] },
+          { id: 'neither', label: 'Neither: the start page, or named by a redirect, canonical or hreflang', filters: ['in_sitemap=no', 'inlinks=0'] },
           { id: 'unknown', label: 'Not known', rare: true, filters: ['in_sitemap:empty'] },
           { id: 'unknown-links', label: 'Links not counted', rare: true, filters: ['in_sitemap:set', 'inlinks:empty'] },
         ],

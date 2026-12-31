@@ -11,6 +11,7 @@ import { countPages, explorePages, findPages, placeOfPage, hasPageRows, hostCoun
 import { PAGE_VIEWS, resolvePageQuery, type PageField, type PageQuery, type PageRows } from '../storage/audits-db/page-explorer-model.js';
 import { getPageByUrl, getPageFindings, getPageMetrics, METRICS, type MetricInfo, type PageFinding, type StoredPageRow } from '../storage/audits-db/pages.js';
 import { hasOlderInlinks } from '../storage/audits-db/page-aliases.js';
+import { getOldPageFindings } from '../storage/audits-db/finding-pages.js';
 import { hasRuleCounts, otherPasses, type DbAuditRule } from '../storage/audits-db/page-store.js';
 import { PAGE_METRICS } from '../pages/page-metrics.js';
 import { REDIRECT_RULES } from '../pages/redirect-pages.js';
@@ -59,7 +60,15 @@ export function listAuditPages(db: AuditsDatabase, auditId: string, query: PageQ
   const audit = db.getAudit(auditId);
   if (!audit) return null;
   const stored = hasPageRows(db.getDb(), audit.id);
-  return { auditId, stored, notice: pagesNotice(db, audit, stored), ...explorePages(db.getDb(), audit.id, query) };
+  const pages = explorePages(db.getDb(), audit.id, query);
+  return { auditId, stored, notice: pagesNotice(db, audit, stored) ?? (stored ? typesNotice(db, audit.id, query) : null), ...pages };
+}
+
+/** An audit from before the types of structured data were stored has no page with a Product as far as it knows, which is not "none" */
+function typesNotice(db: AuditsDatabase, auditRef: number, { filters = [], columns = [], sort = '' }: PageQuery): string | null {
+  if (![...filters, ...columns, sort].some((part) => part.includes('schema_types'))) return null;
+  const known = db.getDb().prepare('SELECT 1 FROM audit_pages WHERE audit_id = ? AND schema_types IS NOT NULL LIMIT 1').get(auditRef);
+  return known ? null : 'This audit was stored without the types of its structured data. Audit the site again to list pages by them.';
 }
 
 /** `GET /api/audits/:id/pages/overview`, and the desktop app's `db:pages-overview`: what a page list can be asked */
@@ -85,7 +94,7 @@ export function getPagesOverview(db: AuditsDatabase, auditId: string): PagesOver
   const stored = hasPageRows(raw, audit.id);
   const views = PAGE_VIEWS.map(({ id }) => ({ id, count: stored ? countPages(raw, audit.id, { view: id }) : 0 }));
   return {
-    audit: summaryOf(audit),
+    audit: summaryOf(db, audit),
     stored,
     notice: pagesNotice(db, audit, stored),
     total: views[0]!.count,
@@ -230,18 +239,11 @@ export function getPageDetail(db: AuditsDatabase, auditId: string, asked: string
 
   if (!page) {
     // An audit from before pages had rows has one result per check and page
-    const old = forms.map((form) => db.getResultsByPage(audit.id, form)).find((results) => results.length > 0);
+    const old = forms.map((form) => getOldPageFindings(raw, audit.id, form)).find(Boolean);
     if (!old) return null;
-    url = old[0]!.pageUrl;
-    const order = { fail: 0, warn: 1, 'not-measured': 2, pass: 3 };
-    for (const result of old) {
-      const status = result.weight === 0 ? 'not-measured' : result.status;
-      if (status === 'pass') continue;
-      const { categoryId, ruleId, ruleName, message, details, weight } = result;
-      issues.push({ categoryId, ruleId, ruleName, status, message, details, advisory: false, weight: weight ?? 1, reason: null });
-    }
-    issues.sort((a, b) => order[a.status] - order[b.status]);
-    passed = { count: old.length - issues.length, unknown: 0 };
+    url = old.url;
+    issues.push(...old.findings);
+    passed = { count: old.checks - issues.length, unknown: 0 };
   }
 
   // A crawl of several hosts stores the files of the one it started on
@@ -253,7 +255,7 @@ export function getPageDetail(db: AuditsDatabase, auditId: string, asked: string
   const scores = raw.prepare('SELECT MAX(score) FROM audit_link_scores WHERE audit_id = ? AND url = ?').pluck();
 
   return {
-    audit: summaryOf(audit),
+    audit: summaryOf(db, audit),
     url,
     page,
     notice: page

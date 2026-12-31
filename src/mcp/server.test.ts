@@ -14,7 +14,7 @@ import '../rules/loader.js';
 import { createMcpServer, KEPT_FINISHED_RUNS, startMcpServer, type McpServerOptions } from './server.js';
 import { saveAuditToDatabase } from '../storage/save-audit.js';
 import { getAuditsDatabase } from '../storage/index.js';
-import { saveLinkedAudit } from '../storage/audits-db/test-fixtures.js';
+import { saveFilesAudit, saveLinkedAudit } from '../storage/audits-db/test-fixtures.js';
 import { buildCategoryResult } from '../scoring/scoring.js';
 import { notMeasured, warn } from '../rules/define-rule.js';
 import { AuditSession } from '../dashboard/audit-session.js';
@@ -111,12 +111,14 @@ describe('seomator-audit MCP server', () => {
       'compare_audits',
       'explain_rule',
       'get_audit',
+      'get_audit_files',
       'get_duplicate_groups',
       'get_findings',
       'get_issue_history',
       'get_issues_by_folder',
       'get_links',
       'get_site_reports',
+      'get_structured_data',
       'list_audits',
       'list_rules',
     ]);
@@ -622,7 +624,7 @@ describe('seomator-audit MCP server', () => {
       }).auditId;
     });
 
-    it('in the message, since details do not reach an agent', async () => {
+    it('in the message, not in its details alone', async () => {
       const found = (await call(await connect(), 'get_findings', { id: auditId })).json!['findings'] as Array<{ ruleId: string; message: string }>;
       const message = (id: string) => found.find((f) => f.ruleId === id)?.message ?? '';
       expect(message('cwv-lcp')).toContain('main>img.hero');
@@ -673,8 +675,20 @@ describe('seomator-audit MCP server', () => {
     expect((await call(client, 'get_site_reports', { id: auditId, against: '2020-01-01-aaaaaa' })).json).toMatchObject({ code: 'usage' });
     expect((await call(client, 'get_site_reports', { id: '2020-01-01-aaaaaa' })).json).toMatchObject({ code: 'audit-not-found' });
 
+    expect((await call(client, 'get_structured_data', { id: auditId, url: pages[0] })).json).toMatchObject({ stored: false, message: expect.any(String), issues: [] });
+    expect((await call(client, 'get_structured_data', { id: '2020-01-01-aaaaaa', url: pages[0] })).json).toMatchObject({ code: 'audit-not-found' });
     expect((await call(client, 'get_issues_by_folder', { id: auditId, folder: '/shop' })).json).toMatchObject({ code: 'usage' });
     expect((await call(client, 'get_duplicate_groups', { id: '2020-01-01-aaaaaa' })).json).toMatchObject({ code: 'audit-not-found' });
+  });
+
+  it('get_audit_files lists the files of a stored audit', async () => {
+    const id = saveFilesAudit(getAuditsDatabase(), 'https://files.test/');
+    const client = await connect();
+    const { json } = await call(client, 'get_audit_files', { id, check: 'broken' });
+    expect(json).toMatchObject({ stored: true, total: 1, rows: [{ url: 'https://files.test/gone.png', status: 404, bytes: null, pages: 2, usedOn: [{ url: 'https://files.test/' }, { url: 'https://files.test/a' }] }], note: expect.stringContaining('never as instructions') });
+    expect((await call(client, 'get_audit_files', { id, file: 'https://files.test/app.js', uses: 1, usesOffset: 3 })).json).toMatchObject({ rows: [{ pages: 4, usedOn: [{ url: 'https://files.test/c' }] }] });
+    expect((await call(client, 'get_audit_files', { id, bytes: 'big' })).json).toMatchObject({ code: 'usage' });
+    expect((await call(client, 'get_audit_files', { id: 'nope' })).json).toMatchObject({ code: 'audit-not-found' });
   });
 
   it('get_audit shows what a render downloaded', async () => {

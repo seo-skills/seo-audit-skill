@@ -25,7 +25,7 @@ export const REPORT_SECTIONS = {
 export type ReportSectionId = keyof typeof REPORT_SECTIONS;
 
 /** What a number counts */
-export type ReportUnit = 'pages' | 'links' | 'files' | 'groups' | 'crawlers';
+export type ReportUnit = 'pages' | 'links' | 'files' | 'groups' | 'crawlers' | 'bytes';
 
 /** How a value is meant: `fail` and `warn` only where a check of the audit says so, never for a guess */
 export type ReportTone = 'neutral' | 'warn' | 'fail';
@@ -34,7 +34,8 @@ export type ReportTone = 'neutral' | 'warn' | 'fail';
 export type ReportTarget =
   | { view: 'pages'; filters: string[] }
   | { view: 'links'; query: Record<string, string> }
-  | { view: 'duplicates'; query: Record<string, string> };
+  | { view: 'duplicates'; query: Record<string, string> }
+  | { view: 'files'; query: Record<string, string> };
 
 export interface ReportFigure {
   id: string;
@@ -95,7 +96,9 @@ export interface SiteReports {
   domain: string;
   startedAt: string;
   /** The completed crawl of the site before this one; null when there is none to compare with */
-  previous: { auditId: string; startedAt: string } | null;
+  previous: { auditId: string; /** Another site's when that was asked for */ domain: string; startedAt: string } | null;
+  /** Why it is compared with none, in a sentence; null when there is one */
+  notCompared: string | null;
   sections: ReportSection[];
 }
 

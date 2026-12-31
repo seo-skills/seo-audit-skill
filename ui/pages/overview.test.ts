@@ -7,7 +7,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import type { ReportBar, ReportChart as Chart, ReportSectionId, SiteReports } from '../../src/storage/audits-db/site-reports-model.js';
+import type { ReportBar, ReportChart as Chart, ReportSectionId } from '../../src/storage/audits-db/site-reports-model.js';
+import type { SiteReportsDto } from '../../electron/shared/ipc-types.js';
 import { ReportChart } from '../components/site-views/ReportChart.js';
 import { httpApi } from '../lib/http-api.js';
 import { getReads } from '../lib/api-client.js';
@@ -18,7 +19,7 @@ import { Overview } from './OverviewPage.js';
 const ID = SHOP_REPORTS.auditId;
 const draw = (element: ReactElement) => renderToStaticMarkup(createElement(MemoryRouter, null, element));
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-const overview = (section: ReportSectionId, more: Partial<SiteReports> = {}, against: string | null = null) => draw(createElement(Overview, { reports: { ...SHOP_REPORTS, ...more }, section, against, onMore: () => {} }));
+const overview = (section: ReportSectionId, more: Partial<SiteReportsDto> = {}, against: string | null = null) => draw(createElement(Overview, { reports: { ...SHOP_REPORTS, ...more }, section, against, onMore: () => {} }));
 /** The part of the markup with this mark on it, up to the end of its element */
 const part = (html: string, mark: string, tag: string) => {
   const from = html.indexOf(mark);
@@ -102,14 +103,20 @@ describe('a number of the overview', () => {
 describe('what the numbers are compared with', () => {
   it('is said over them, with the way to the comparison', () => {
     expect(hrefs(overview('pages'))[0]).toBe(`/compare/${ID}/2026-12-24-shop00`);
-    expect(text(overview('pages'))).toContain('Changes are since Dec 24, 2026');
+    expect(text(overview('pages'))).toMatch(/Changes are since Dec 24, 2026, [^a]*, audit 2026-12-24-shop00 \. Compare the two audits/);
+    const other = overview('pages', { previous: { ...SHOP_REPORTS.previous!, domain: 'other.test' } }, '2026-12-24-shop00');
+    expect(text(other)).toContain('audit 2026-12-24-shop00 of other.test');
   });
 
   it('is nothing for a first crawl, or on request', () => {
-    const first = overview('pages', { previous: null });
+    const first = overview('pages', { previous: null, notCompared: 'There is no earlier crawl of this site to compare with.' });
     expect(text(first)).toContain('There is no earlier crawl of this site to compare with.');
     expect(text(first)).not.toMatch(/not known before|Change|[▲▼]/);
-    const none = overview('links', { previous: null }, 'none');
+    // A crawl that stopped has earlier ones, and is held against none of them
+    const stopped = text(overview('pages', { previous: null, notCompared: 'This crawl did not finish, so it is not compared.' }));
+    expect(stopped).toContain('This crawl did not finish, so it is not compared.');
+    expect(stopped).not.toContain('no earlier crawl');
+    const none = overview('links', { previous: null, notCompared: 'Not compared with another audit.' }, 'none');
     expect(text(none)).toContain('Not compared with another audit. Compare with the crawl before it');
     expect(hrefs(none)[0]).toBe(`/audits/${ID}/overview?section=links`);
   });

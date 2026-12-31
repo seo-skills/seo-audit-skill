@@ -34,10 +34,11 @@ const ABOUT_THE_PAGE: Record<string, readonly string[]> = {
     'links-inbound-all-nofollow', 'links-inbound-anchor-text', 'links-inbound-low-quality', 'links-inbound-mixed-follow', 'links-orphan-pages', 'links-redirect-chains', 'links-unreachable-pages', 'links-weak-inbound',
   ],
   'the images and scripts of the page': [
-    'crawl-blocked-images', 'images-broken', 'images-modern-format', 'images-oversized-delivery', 'images-responsive', 'images-size', 'js-blocked-resources', 'js-failed-requests', 'social-og-image-reachable',
+    'perf-download-weight', 'redirect-resource-once', 'crawl-blocked-images', 'images-broken', 'images-modern-format', 'images-oversized-delivery', 'images-responsive', 'images-size', 'js-blocked-resources', 'js-failed-requests', 'social-og-image-reachable',
   ],
   "the page's directives against robots.txt": ['crawl-indexability-conflict'],
   'the address of the page: its own Markdown, AMP or mobile version, and its redirects': ['geo-markdown-page', 'mobile-separate-urls', 'redirect-broken', 'redirect-type', 'technical-amp-pairing'],
+  'what one page says for every page of the crawl': ['i18n-hreflang-x-default-missing'],
   "the host of the page's canonical, before what www. answers": ['technical-www-redirect'],
   'only the @ids and names this page declares or refers to': ['schema-entity-conflict', 'schema-entity-dangling', 'schema-entity-split', 'schema-entity-type-drift'],
 };
@@ -161,9 +162,9 @@ describe('rules that answer for the site', () => {
 
   it('is not only silent there: most of them have an issue on the broken site', () => {
     const issues = Object.keys(SITE_FINDINGS).filter((id) => ['warn', 'fail'].includes([...crawls[1]!.get(id)!.answers.values()][0]!.status));
-    // Not on this server: an answer about http:// (it is on this computer), a certificate, a missing robots.txt or sitemap, a sitemap past its limits, and one in two sitemap files
+    // Not on this server: an answer about http:// (it is on this computer), a certificate, a missing or endlessly redirected robots.txt, a missing sitemap, a sitemap past its limits, and one in two sitemap files
     expect(Object.keys(SITE_FINDINGS).filter((id) => !issues.includes(id)).sort()).toEqual([
-      'crawl-sitemap-cross-duplicates', 'crawl-sitemap-size-limit', 'crawl-sitemap-url-limit', 'security-https-redirect', 'security-ssl-expiry', 'security-ssl-protocol', 'technical-robots-txt-exists', 'technical-sitemap-exists',
+      'crawl-sitemap-cross-duplicates', 'crawl-sitemap-size-limit', 'crawl-sitemap-url-limit', 'security-https-redirect', 'security-ssl-expiry', 'security-ssl-protocol', 'technical-robots-txt-exists', 'technical-robots-txt-redirects', 'technical-sitemap-exists',
     ]);
   });
 

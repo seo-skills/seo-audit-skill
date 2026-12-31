@@ -2,7 +2,7 @@
 import type { HostWait, PacedTime } from '../types/url-requests.js';
 import type { CheckKind, LinkCheckProgress } from './check-progress.js';
 
-const NAMES: Record<CheckKind, string> = { 'own-links': 'own links', 'external-links': 'external links', images: 'images' };
+const NAMES: Record<CheckKind, string> = { 'own-links': 'own links', 'external-links': 'external links', images: 'images', files: 'scripts and stylesheets' };
 
 /** `own links 120 of 926, images 88 of 310` */
 export function checkCounts({ parts }: Pick<LinkCheckProgress, 'parts'>): string {

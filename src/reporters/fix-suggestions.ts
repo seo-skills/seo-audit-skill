@@ -160,6 +160,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   // ============ Technical SEO (17 rules) ============
   'technical-robots-txt-exists': 'Serve a plain-text robots.txt at the site root with User-agent and sitemap directives',
   'technical-robots-txt-valid': 'Correct the lines the finding names in robots.txt; put a User-agent line above Allow and Disallow rules',
+  'technical-robots-txt-redirects': 'Serve robots.txt at the site root with status 200, or redirect to it once; end a redirect loop',
   'technical-sitemap-exists': 'Create an XML sitemap and name it in robots.txt',
   'technical-sitemap-valid': 'Fix sitemap XML errors; ensure all URLs are accessible',
   'technical-url-structure': 'Use short, descriptive URLs with hyphens between words, without underscores or special characters',
@@ -241,6 +242,10 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'schema-entity-type-drift': 'Keep the same @type for an @id on every page that declares that identifier',
   'schema-entity-split': 'Reuse one absolute @id for an organization or person name instead of minting a second one',
   'schema-main-entity-page': 'Set mainEntityOfPage to the page\'s own address, the canonical where it has one, language folder included',
+  'schema-google-required': 'Add the fields Google requires for the rich result, when visitors can see their content on the page',
+  'schema-vocabulary-terms': 'Write each type and property as schema.org spells it, upper and lower case included',
+  'schema-vocabulary-usage': 'Put each property on a type schema.org lists it for, with a value of a type it lists',
+  'schema-vocabulary-values': 'Write dates, durations, numbers and enumeration members in the form schema.org gives them',
 
   // ============ Content (25 rules) ============
   'content-word-count': 'Expand thin content to at least 300 words for informational pages',
@@ -409,6 +414,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'redirect-case-normalization': 'Ensure URLs are case-normalized; redirect mixed-case URLs to the canonical version, and write the canonical in the case the server serves',
   'redirect-resource-broken': 'Update resource URLs to point directly at a working destination instead of a broken redirect',
   'redirect-resource-chain': 'Update resource URLs to point directly at the final destination, skipping redirect hops; for files that another company\'s script asks for, remove the tags you do not need',
+  'redirect-resource-once': 'Write the address the file has now in the HTML, so the browser does not ask twice',
   'redirect-resource-loop': 'Fix the resource redirect target so the chain resolves to a final resource instead of looping',
 
   // ============ Mobile (12 rules) ============
@@ -439,6 +445,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'i18n-hreflang-incoming-invalid': 'Fix source pages to use valid hreflang codes (ISO 639-1 language, optional ISO 3166-1 region, e.g. "en-GB")',
   'i18n-hreflang-relative-url': 'Use absolute URLs in hreflang annotations; relative URLs are not valid',
   'i18n-hreflang-x-default': 'Confirm the overlap is intentional; x-default is a fallback, not a language claim',
+  'i18n-hreflang-x-default-missing': 'Add an hreflang="x-default" entry to each set of language versions, with the page meant for visitors of every other language; leave it out if there is no such page',
   'i18n-hreflang-region': 'Put a real country code after the language (en-GB, not en-UK), or write the language alone when the region is a group such as EU; the language stands first (el-BA, not ba-el)',
 
   // ============ HTML Validation (11 rules) ============

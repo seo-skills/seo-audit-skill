@@ -99,7 +99,8 @@ describe('renderHtmlReport — unmeasured checks are not warnings', () => {
 
   it('keeps unmeasured checks out of the issues-to-fix table', () => {
     const out = renderHtmlReport(buildResult());
-    const table = out.slice(out.indexOf('issues-summary'), out.indexOf('</table>'));
+    const queue = out.indexOf('<div class="issues-summary"');
+    const table = out.slice(queue, out.indexOf('</table>', queue));
     expect(table).toContain('perf-page-weight');
     expect(table).not.toContain('cwv-inp');
   });

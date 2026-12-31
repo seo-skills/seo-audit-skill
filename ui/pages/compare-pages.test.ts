@@ -10,6 +10,7 @@ import { ComparisonView } from './ComparePage.js';
 import { PageComparisonView, changeCount, changeSum } from '../components/page-panel/Changes.js';
 import { PageRow } from '../components/compare/ChangedPages.js';
 import { IssueChanges, IssueNumbers } from '../components/compare/IssueChanges.js';
+import { measuredOnPage, onlyMeasurementMoved } from '../components/compare/Measured.js';
 import { robotsAnswer, sitemapAnswer } from '../components/compare/SiteFiles.js';
 import { CheckChanges, checksAnswer } from '../components/compare/CheckChanges.js';
 import type { CrawlChanges, StoredComparison } from '../../src/dashboard/contract.js';
@@ -121,6 +122,44 @@ describe('one page in full', () => {
     draw(createElement(PageComparisonView, {
       page: { url: 'https://x.test/a', presence: 'both', kinds: [], before: null, after: null, contentEdited: false, facts: [], metrics: [], issues: [], ...over },
     }));
+
+  const full = (over: Partial<PageComparison>) => ({ url: 'https://x.test/a', presence: 'both', kinds: [], before: null, after: null, contentEdited: false, facts: [], metrics: [], issues: [], ...over }) as PageComparison;
+  const title = { fact: 'title', label: 'Title', before: 'a', after: 'b', state: 'changed' } as const;
+
+  it('says of each what the same HTML explains, and of the rest nothing', () => {
+    const sitemap = { fact: 'sitemap', label: 'In the sitemap', before: 'yes', after: 'no', state: 'changed' } as unknown as PageComparison['facts'][number];
+    expect(measuredOnPage(full({ html: 'same', facts: [{ ...title, sameHtml: true }] }))).toBe('all');
+    expect(measuredOnPage(full({ html: 'same', facts: [{ ...title, sameHtml: true }, sitemap] }))).toBe('some');
+    expect(measuredOnPage(full({ html: 'same', facts: [sitemap] }))).toBeNull();
+    // A check without an answer this time is no change beside it
+    expect(measuredOnPage(full({ html: 'same', facts: [{ ...title, sameHtml: true }], issues: [issue({ change: 'not-measured-now', before: 'warn', after: 'not-measured' }), issue({ ruleId: 'core-y', change: 'measured-now', before: 'not-measured', after: 'warn' })] }))).toBe('all');
+    const html = view({ html: 'same', facts: [{ ...title, sameHtml: true }, sitemap], metrics: [{ metric: 'images', label: 'Images', unit: 'count', before: 1, after: 9, state: 'changed', sameHtml: true }] as unknown as PageComparison['metrics'] });
+    expect(html).toContain('The HTML is the same in both audits. For what is read from it alone, the page did not change; the measurement did.');
+    expect(html).toContain('<td>HTML the same</td>');
+    // A group with one real fix in it is a fix
+    const resolved = issue({ change: 'resolved', before: 'fail', sameHtml: true });
+    expect(view({ html: 'same', issues: [resolved] })).not.toContain(GREEN);
+    expect(view({ html: 'same', issues: [resolved, issue({ ruleId: 'core-y', change: 'resolved', before: 'fail' })] })).toContain(GREEN);
+  });
+
+  it('does not doubt a change that is known: another answer, or a page only one audit has', () => {
+    expect(measuredOnPage(full({ facts: [title] }))).toBe('unknown');
+    expect(measuredOnPage(full({ html: 'changed', facts: [title] }))).toBeNull();
+    expect(measuredOnPage(full({ presence: 'new', facts: [title] }))).toBeNull();
+    expect(measuredOnPage(full({ kinds: ['status'], facts: [title] }))).toBeNull();
+    // Edited words of an unknown page are said as before, beside the doubt
+    const html = view({ contentEdited: true, facts: [title] });
+    expect(html).toContain('The main content was edited.');
+    expect(html).toContain('It is not known whether the page changed');
+  });
+
+  it('leaves a score its colour where a page came or a site file changed too', () => {
+    const measured = rule({ before: 1, resolved: 1, sameHtml: { appeared: 0, resolved: 1, severity: 0, unknown: 0 } });
+    const crawl = (kinds: object, siteFindings: object[] = []) => ({ issues: [measured], pages: { kinds: { new: 0, gone: 0, 'not-seen': 0, ...kinds } }, siteFindings }) as unknown as CrawlChanges;
+    expect(onlyMeasurementMoved(crawl({}))).toBe(true);
+    expect(onlyMeasurementMoved(crawl({ new: 1 }))).toBe(false);
+    expect(onlyMeasurementMoved(crawl({}, [{ change: 'resolved' }]))).toBe(false);
+  });
 
   it('says what is not compared and why, and never that it is the same', () => {
     const html = view({

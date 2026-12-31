@@ -25,7 +25,7 @@ import { CategoryPoints } from '../components/compare/CategoryPoints.js';
 import { ChangedPages, LIST_PARAMS } from '../components/compare/ChangedPages.js';
 import { CheckChanges, checksAnswer } from '../components/compare/CheckChanges.js';
 import { IssueChanges } from '../components/compare/IssueChanges.js';
-import { MEASURED, Measured, MeasuredNote, measuredAnswer, measuredOf, measuredRules, onlyMeasured } from '../components/compare/Measured.js';
+import { MEASURED, Measured, MeasuredNote, measuredAnswer, measuredOf, measuredRules, onlyMeasured, onlyMeasurementMoved, ONLY_MEASURED } from '../components/compare/Measured.js';
 import { PagesBar } from '../components/compare/PagesBar.js';
 import { RobotsChanges, SitemapChanges, robotsAnswer, sitemapAnswer } from '../components/compare/SiteFiles.js';
 import { SITE_FINDINGS, SiteFindings, siteFindingsAnswer } from '../components/compare/SiteFindings.js';
@@ -129,7 +129,6 @@ function Comparison({ comparison }: { comparison: StoredComparison }) {
   const empty = [previous, current].filter(nothingAudited);
   const why = unlike(comparison);
   // How much was read moves a score, and not what became of an issue on the pages of both
-  const scoreMuted = why !== null || notices.some(({ code }) => code === 'different-coverage');
   const pair = PAIR[current.crawl !== previous.crawl ? 'mixed' : current.crawl ? 'crawls' : 'pages'];
   // Read here, so the counts can stand beside the scores
   const changes = useAsync(
@@ -137,6 +136,8 @@ function Comparison({ comparison }: { comparison: StoredComparison }) {
     [current.auditId, previous.auditId, empty.length]
   );
   const measured = measuredRules(changes.data?.issues ?? []);
+  // Nor is a score the site's when only the measurement moved it
+  const scoreWhy = why ?? pairUnlikeWhy(comparison) ?? (changes.data && onlyMeasurementMoved(changes.data) ? ONLY_MEASURED : null);
   useAuditMenu({ auditId: current.auditId, domain: current.domain, current: 'compare', crawl: current.crawl });
 
   return (
@@ -158,7 +159,7 @@ function Comparison({ comparison }: { comparison: StoredComparison }) {
             {/* Across a change of scoring model, or between two kinds of audit, the change is not the
                 site's, so it loses the colour that reads as better or worse */}
             {empty.length === 0 && scoreDelta !== null && (
-              <span className="compare-delta"><Delta value={scoreDelta} muted={scoreMuted} why={scoreMuted ? (why ?? pairUnlikeWhy(comparison)) : null} /></span>
+              <span className="compare-delta"><Delta value={scoreDelta} muted={scoreWhy !== null} why={scoreWhy} /></span>
             )}
           </div>
           {changes.data && <ChangeCounts changes={changes.data} more={current.pagesAudited - previous.pagesAudited} muted={why !== null} />}
@@ -249,7 +250,7 @@ function Comparison({ comparison }: { comparison: StoredComparison }) {
             <p className="mt-10 text-[13px] text-[var(--color-text-muted)]">Comparing the pages…</p>
           )}
           <div className="compare-columns">
-            <CategoryPoints comparison={comparison} muted={scoreMuted} />
+            <CategoryPoints comparison={comparison} muted={scoreWhy !== null} />
             {changes.data && <PagesBar changes={changes.data} earlier={previous.startedAt} audited={current.pagesAudited} />}
           </div>
           <div className="mt-10">

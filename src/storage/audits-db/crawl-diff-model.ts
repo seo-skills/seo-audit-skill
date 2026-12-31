@@ -266,6 +266,9 @@ export const goneCount = ({ gone, goneUnnamed = 0 }: AddressChange): number => g
 const count = (n: number): string => n.toLocaleString('en-US');
 const pagesOf = (n: number): string => `${count(n)} ${n === 1 ? 'page' : 'pages'}`;
 
+/** What is said of a page whose HTML is the same in both audits and what was read from it is not, on every surface */
+export const MEASUREMENT_CHANGED = 'the page did not change; the measurement did';
+
 /** What a rule's issue did on pages whose HTML is the same: "resolved on 8 pages"; null when it did nothing there */
 export function sameHtmlWords({ sameHtml }: Pick<RuleIssueChange, 'sameHtml'>): string | null {
   if (!sameHtml) return null;
@@ -316,7 +319,7 @@ export function measurementChanged({ sameHtml, issues }: { sameHtml: SameHtmlCha
   const named = [...sameHtml.values.slice(0, most).map(({ label, pages }) => `${label} differs on ${pagesOf(pages)}`), ...rules.slice(0, most).map(({ ruleId, words }) => `${ruleId} ${words}`)];
   const more = sameHtml.values.length + rules.length - named.length;
   return (
-    `On ${pagesOf(sameHtml.pages)} the HTML is the same in both audits and what was read from it is not: the page did not change; the measurement did. ` +
+    `On ${pagesOf(sameHtml.pages)} the HTML is the same in both audits and what was read from it is not: ${MEASUREMENT_CHANGED}. ` +
     `${named.join('; ')}${more > 0 ? `; and ${more} more` : ''}. Such a difference comes from SEOmator's version or its settings. It is no edit and no fix, and an issue that appeared this way was there before.`
   );
 }

@@ -18,6 +18,7 @@ import { SearchField } from '../SearchField.js';
 import { UrlWords } from '../UrlText.js';
 import { ReadProblem } from '../site-views/AuditScreen.js';
 import { ExportRows } from './ExportRows.js';
+import { MEASURED_MARK } from './Measured.js';
 import { PAGES_OF } from './PagesBar.js';
 import { Addresses, FactValue, count, metricValue, pagePlace } from './words.js';
 import { usePanel, usePanelList } from '../page-panel/usePanel.js';
@@ -250,8 +251,6 @@ const ISSUE_COLORS: Partial<Record<IssueChange, string>> = {
   'broken-page': 'var(--color-fail)',
   worse: 'var(--color-fail)',
 };
-
-const MEASURED_MARK = <span className="text-[var(--color-text-muted)]"> (HTML the same)</span>;
 
 /** One changed page. Its issues are counted here and named on its own view. */
 export function PageRow({ page, link, current = false, rule }: { page: PageChange; /** Opens it */ link: LinkProps; /** It is open in the panel */ current?: boolean; /** The check the list is filtered by: the row says what became of it here */ rule?: { id: string; name: string } }) {

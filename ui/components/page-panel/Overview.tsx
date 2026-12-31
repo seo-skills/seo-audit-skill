@@ -8,6 +8,7 @@ import type { PageRead } from '../../lib/usePageRead.js';
 import { StatusShape, type StatusKind } from '../Status.js';
 import { ClosedRow, ClosedRows } from '../charts/index.js';
 import { UrlWords } from '../UrlText.js';
+import { measuredSentence } from '../compare/Measured.js';
 import { FactValue, count, metricValue } from '../compare/words.js';
 import { ISSUE_CHANGES, OTHER_ADDRESSES, addressesDiffer, issueChangeLabel, ownIssues, type PageComparison } from '../../../src/storage/audits-db/crawl-diff-model.js';
 import type { PageDetailDto, PageHistoryRow } from '../../../electron/shared/ipc-types.js';
@@ -50,6 +51,11 @@ export function Overview({
   const earlier = pair && pair.other === pair.before ? history.find(({ auditId }) => auditId === pair.other)?.page ?? null : null;
   // Fewer findings on an address that started to redirect is no progress: they are not of the same thing
   const before = earlier && page && (earlier.state === 'redirect') === (page.state === 'redirect') ? earlier : null;
+  // Fewer of them is no progress where only the measurement moved them
+  const measured = (status: 'fail' | 'warn') => {
+    const moved = (comparison.data?.issues ?? []).filter((issue) => !issue.advisory && (issue.before === status) !== (issue.after === status));
+    return moved.length > 0 && moved.every(({ sameHtml }) => sameHtml);
+  };
   const first = [...fails, ...warns].slice(0, FEW);
   return (
     <>
@@ -60,8 +66,8 @@ export function Overview({
         </div>
       )}
       <dl className="panel-cells">
-        <Cell label="Fails" shape={fails.length > 0 ? 'fail' : undefined} value={count(fails.length)} delta={before && fails.length - (before.failCount - before.advisoryFails)} advisory={more('fail')} />
-        <Cell label="Warnings" shape={warns.length > 0 ? 'warn' : undefined} value={count(warns.length)} delta={before && warns.length - (before.warnCount - before.advisoryWarns)} advisory={more('warn')} />
+        <Cell label="Fails" shape={fails.length > 0 ? 'fail' : undefined} value={count(fails.length)} delta={before && fails.length - (before.failCount - before.advisoryFails)} advisory={more('fail')} measured={measured('fail')} />
+        <Cell label="Warnings" shape={warns.length > 0 ? 'warn' : undefined} value={count(warns.length)} delta={before && warns.length - (before.warnCount - before.advisoryWarns)} advisory={more('warn')} measured={measured('warn')} />
         {linksStored === false && page?.inlinks != null ? (
           <Cell label="Pages linking in" value={count(page.inlinks)} />
         ) : (
@@ -146,7 +152,7 @@ function Duplicates({ auditId, url }: { auditId: string; url: string }) {
   );
 }
 
-function Cell({ label, shape, value, delta, unit = 'count', advisory = 0, note, waiting = false }: { label: string; /** Before the name, when there is something wrong to count */ shape?: StatusKind; value: string | null; /** Beside the number */ note?: string | false | null; /** Still being read */ waiting?: boolean; /** Since the audit compared with; null when that is not known */ delta?: number | null; unit?: 'count' | 'ms'; /** Results of checks that are never scored */ advisory?: number }) {
+function Cell({ label, shape, value, delta, unit = 'count', advisory = 0, note, waiting = false, measured = false }: { /** Only the measurement moved it, so the change has no colour */ measured?: boolean; label: string; /** Before the name, when there is something wrong to count */ shape?: StatusKind; value: string | null; /** Beside the number */ note?: string | false | null; /** Still being read */ waiting?: boolean; /** Since the audit compared with; null when that is not known */ delta?: number | null; unit?: 'count' | 'ms'; /** Results of checks that are never scored */ advisory?: number }) {
   return (
     <div>
       <dt className="label">{shape && <StatusShape status={shape} />}{label}</dt>
@@ -157,10 +163,10 @@ function Cell({ label, shape, value, delta, unit = 'count', advisory = 0, note, 
           (delta === 0 ? (
             <small className="text-xs text-[var(--color-text-muted)]">same</small>
           ) : (
-            <small className="text-xs" style={{ color: delta < 0 ? 'var(--color-pass)' : 'var(--color-fail)' }}>
+            <small className="text-xs" style={{ color: measured ? 'var(--color-text-muted)' : delta < 0 ? 'var(--color-pass)' : 'var(--color-fail)' }} title={measured ? 'Only measured differently: the HTML is the same in both audits' : undefined}>
               <span aria-hidden="true">{delta < 0 ? '▼' : '▲'}</span>
               {unit === 'ms' ? metricValue(Math.abs(delta), 'ms') : count(Math.abs(delta))}
-              <span className="sr-only">{unit === 'ms' ? (delta < 0 ? ' sooner' : ' later') : delta < 0 ? ' fewer' : ' more'} than in the audit compared with</span>
+              <span className="sr-only">{unit === 'ms' ? (delta < 0 ? ' sooner' : ' later') : delta < 0 ? ' fewer' : ' more'} than in the audit compared with{measured && ', only measured differently'}</span>
             </small>
           ))}
         <PlusAdvisory n={advisory} />
@@ -203,13 +209,18 @@ function Changed({ panel, comparison, pair, history, source }: { panel: Panel; c
   const measured = facts.filter(({ before, after }) => typeof before === 'number' && typeof after === 'number');
   const worded = facts.filter((fact) => !measured.includes(fact));
   const moved = data.metrics.filter((metric) => metric.state === 'changed').length;
+  const said = measuredSentence(data);
+  // What is not known is said last, after why it is not
+  const known = said !== null && data.html === 'same';
+  const reading = worded.every(({ sameHtml }) => sameHtml);
   return (
     <Block title={since} aside={total > 0 && <SectionLink panel={panel} change={{ section: 'changes' }}>{total === 1 ? 'The change' : `All ${count(total)} changes`}</SectionLink>}>
       {total === 0 ? (
         <Sentence>{data.facts.length > 0 ? 'Nothing on the page changed.' : 'One of these audits stored nothing about its pages, and no issue of this one came or went.'}</Sentence>
       ) : (
         <Sentence>
-          {worded.length > 0 && `${andList(worded.map(({ label }, i) => (i === 0 || /^[A-Z][A-Z\d]/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1))))} changed. `}
+          {known && `${said} `}
+          {worded.length > 0 && `${andList(worded.map(({ label }, i) => (i === 0 || /^[A-Z][A-Z\d]/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1))))} ${reading ? 'read differently' : 'changed'}. `}
           {measured.map((fact) => (
             <span key={fact.fact}>
               {fact.label} <FactValue fact={fact} side="before" /> → <FactValue fact={fact} side="after" />.{' '}
@@ -217,8 +228,9 @@ function Changed({ panel, comparison, pair, history, source }: { panel: Panel; c
           ))}
           {issues.length > 0 && `Issues: ${issues.map(([label, list]) => `${label.charAt(0).toLowerCase()}${label.slice(1)} ${tally(list)}`).join(', ')}. `}
           {moved > 0 && `${count(moved)} ${moved === 1 ? 'number' : 'numbers'} moved. `}
-          {data.contentEdited ? 'The text was edited. ' : data.contentEdited === false ? 'The main content is the same. ' : ''}
+          {data.contentEdited ? (data.html === 'same' ? 'The text was read differently, not edited. ' : 'The text was edited. ') : data.contentEdited === false ? 'The main content is the same. ' : ''}
           {bothStored ? <SectionLink panel={panel} change={{ section: 'source', against: pair.other }}>See it side by side</SectionLink> : <Muted>The HTML of both audits is not stored, so the text cannot be set side by side.</Muted>}
+          {said && !known && <Muted> {said}</Muted>}
         </Sentence>
       )}
     </Block>

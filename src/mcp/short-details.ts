@@ -1,5 +1,6 @@
 /**
- * A finding's details, small enough for a list of fifty findings. What is cut
+ * A finding's details, small enough for a list of fifty findings, and the
+ * same cut for the rows of a comparison. What is cut
  * is named with its full size, so a short list never passes for the whole one.
  */
 
@@ -25,7 +26,8 @@ export function shortened(details: Record<string, unknown> | undefined, page: st
   return result;
 }
 
-function cutTo(details: Record<string, unknown>, { items, characters }: (typeof SIZES)[number]): Short {
+/** Every list and text cut to one size; `cut` names each that was, by its path */
+export function cutTo(details: Record<string, unknown>, { items, characters }: { items: number; characters: number }): Short {
   const cut: Record<string, string> = {};
   const short = (value: unknown, path: string): unknown => {
     if (typeof value === 'string') {

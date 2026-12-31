@@ -46,7 +46,9 @@ import { compareStored } from '../dashboard/comparison.js';
 import { getPageSchema } from '../dashboard/page-schema.js';
 import { issueRows } from '../structured-data/model.js';
 import { getAuditDetail, listAudits } from '../dashboard/queries.js';
+import { storedComparison } from './stored-comparison.js';
 import { storedFindings } from './stored-findings.js';
+import { CHANGE_KINDS, ISSUE_CHANGES } from '../storage/audits-db/crawl-diff-model.js';
 import { listAllLinks, listAuditLinks, listBrokenLinks } from '../dashboard/links.js';
 import { LINK_CHECKS, LINK_LISTS, LINK_PLACEMENTS, LINK_RELS, LINK_SCOPES, LINK_TYPES } from '../storage/audits-db/links-model.js';
 import { getSiteReports } from '../dashboard/site-reports.js';
@@ -806,14 +808,39 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     'compare_audits',
     {
       title: 'Compare two stored audits',
-      description: 'Score and per-rule changes between two stored audits (a is the newer one). Says when the two were measured differently.',
-      inputSchema: input({ a: z.string(), b: z.string().optional().describe('Left out: the last completed audit before a of the same kind, a crawl for a crawl and one page for one page') }),
+      description:
+        'What changed between two stored audits (a is the newer one): scores, rules, and page by page. ' +
+        'rules lists only rules whose worst status changed; changes.issues has every rule whose pages changed, so 113 pages down to 27 is there: before, after, and resolved, the only number that is a fix. ' +
+        'pages lists the changed pages, a slice at a time: pass cursor for the next. ruleId, issue and changed narrow it; url gives every difference of one page. ' +
+        'Read comparable and notices first: they say when a difference is not the site\'s, and betterPair names two audits that compare better. ' +
+        UNTRUSTED,
+      inputSchema: input({
+        a: z.string(),
+        b: z.string().optional().describe('Left out: the last completed audit before a of the same kind, a crawl for a crawl and one page for one page'),
+        url: z.string().optional().describe('Everything that differs on this page'),
+        ruleId: z.string().optional().describe('Only this rule, and the pages that have its issue in either audit'),
+        issue: z.enum(ISSUE_CHANGES.map(({ change }) => change)).optional().describe('With ruleId: only pages where its issue went this way'),
+        changed: z.array(z.enum(CHANGE_KINDS.map(({ kind }) => kind))).optional().describe('Only pages with one of these changes'),
+        limit: z.number().int().min(1).max(200).optional().describe('Most pages (default 10)'),
+        cursor: z.string().optional().describe('From pages.cursor: the next pages, without the rest of the comparison'),
+        issueLimit: z.number().int().min(1).max(200).optional().describe('Most rules in changes.issues (default 40)'),
+        issueOffset: z.number().int().min(0).optional().describe('Skip this many rules; changes.nextIssueOffset has the next'),
+      }),
     },
-    async ({ a, b }) =>
+    async ({ a, b, ...query }) =>
       guarded(() => {
         const db = getAuditsDatabase();
         const comparison = compareStored(db, a, b);
-        if (comparison) return ok(comparison);
+        if (comparison) {
+          const answer = storedComparison(db, comparison, query);
+          return answer
+            ? { content: [{ type: 'text', text: JSON.stringify({ ...answer, note: UNTRUSTED }) }] }
+            : failure({
+                code: 'page-not-found',
+                message: `Neither audit has the page ${stripUserinfo(query.url!)}, so nothing is known about it.`,
+                hint: 'Give the full URL as crawled. Without url, pages lists the pages that changed.',
+              });
+        }
         return b === undefined && db.getAudit(a)
           ? failure({ code: 'nothing-to-compare', message: `Nothing to compare yet: no completed audit of the same kind came before ${a}.`, hint: 'Name another one as b; list_audits has the ids.' })
           : failure({ code: 'audit-not-found', message: b === undefined ? `No stored audit with id ${a}.` : `Could not compare ${a} with ${b}: one of them is not stored.` });

@@ -31,6 +31,7 @@ describe('i18n-hreflang-x-default-missing', () => {
     ['no hreflang', ''],
     ['one version', tag('en', '/')],
     ['the regions of one language', tag('en-US', '/') + tag('en-GB', '/uk') + tag('en', '/')],
+    ['a region written as a language, which the address gives away', tag('eu', '/en-eu/a') + tag('en-us', '/en-us/a')],
     ['two languages at one address', tag('en', '/') + tag('de', '/')],
     ['a code that is no language', tag('en', '/') + tag('zz', '/zz')],
   ])('says nothing for %s', async (_, tags) => {

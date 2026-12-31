@@ -11,6 +11,16 @@ const ID = 'i18n-hreflang-x-default-missing';
 type Annotation = readonly [code: string, url: string];
 
 /**
+ * The code a version stands for. `eu` is Basque, and shops write it for
+ * Europe: where the address says `/en-eu/`, the page is English for that region.
+ */
+function codeOf([code, url]: Annotation): string {
+  const written = code.toLowerCase();
+  const [, folder] = new URL(url).pathname.toLowerCase().split('/');
+  return folder !== written && isHreflangCode(folder ?? '') && folder!.endsWith(`-${written}`) ? folder! : written;
+}
+
+/**
  * Whether a set of versions is one a fallback belongs to, and has it.
  *
  * `none`: fewer than two languages at two addresses. The regions of one
@@ -20,7 +30,7 @@ type Annotation = readonly [code: string, url: string];
  */
 function fallbackOf(annotations: readonly Annotation[]): 'none' | 'named' | 'missing' {
   const versions = annotations.filter(([code]) => isHreflangCode(code) && !isXDefault(code));
-  const several = severalLanguages(versions.map(([code]) => code.toLowerCase())) && new Set(versions.map(([, url]) => url)).size > 1;
+  const several = severalLanguages(versions.map(codeOf)) && new Set(versions.map(([, url]) => url)).size > 1;
   if (!several) return 'none';
   return annotations.some(([code]) => isXDefault(code)) ? 'named' : 'missing';
 }

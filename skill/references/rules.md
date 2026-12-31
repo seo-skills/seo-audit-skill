@@ -102,9 +102,12 @@ on purpose and lists them in `waivedCaps`: that list is what must change at laun
 ## Two Orders of Findings
 
 - **Points**: `points` in `seomator report <audit> --format json`, the order of the
-  dashboard and the HTML report. What the score gains when the rule passes on every page
+  dashboard, the HTML report, `<fix-first>` and "Fix First" in the LLM and Markdown
+  reports, and `get_findings` with `sort: "points"`. A `priority` in `[rules.override]`
+  moves a rule in it and leaves its points as they are. What the score gains when the rule passes on every page
   it was measured on. While a cap holds, the shown score does not move.
-- **Priority**: the order of the LLM and Markdown reports and of the MCP tools. Failures
+- **Priority**: the order of the issues in the LLM and Markdown reports, and of
+  `get_findings` without `sort`. Failures
   before warnings, scored before advisory, then rule weight, category weight and share of
   pages, scaled by a `priority` in `[rules.override]`.
 

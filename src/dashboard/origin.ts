@@ -7,6 +7,7 @@
  * an address of the audited site has no place there.
  */
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
+import { isCrawl } from '../storage/audits-db/audit-kinds.js';
 import { getLinksState, readLinkTargets } from '../storage/audits-db/links.js';
 import { hasPageRows } from '../storage/audits-db/page-explorer.js';
 import type { HydratedAudit } from '../storage/types.js';
@@ -36,6 +37,7 @@ export function originOf(db: AuditsDatabase, audit: HydratedAudit): AuditOrigin 
   return {
     engineVersion: engineVersion || null,
     auditId,
+    crawl: isCrawl(audit),
     ...(previousAuditId && { previousAuditId }),
     commands: {
       findings: `seomator report ${auditId} --format json --all-findings -o ${auditId}-findings.json`,

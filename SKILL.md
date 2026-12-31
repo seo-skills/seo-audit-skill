@@ -19,7 +19,7 @@ SEOmator fetches a page or crawls a site, checks it against **425 rules** in **2
 2. If one covers the question, read it with the commands below. Otherwise run a new audit.
 3. In the answer, say which audit it comes from: its date, and how many pages it read.
 
-In every command below, `example.com` stands for a site, written as `domain` has it in the list (`www.` and a port count), and means its **latest finished audit**. That may be an audit of one page, where "no broken links" says nothing about the site: when the list shows a crawl that fits better, use its `auditId` in place of the site.
+In every command below, `example.com` stands for a site, written as `domain` has it in the list (a port counts; with or without `www.` finds the one that is stored), and means its **latest finished audit**. That may be an audit of one page, where "no broken links" says nothing about the site; an answer without a row says how much the audit read (`scope` in JSON). When the list shows a crawl that fits better, use its `auditId` in place of the site.
 
 **Audit again only when** nothing is stored for the site, the site changed since (a deploy, a fix to verify), the user asks for a fresh audit, the page is not in the audit, or the check was not measured and needs another flag. Not to see more pages or details of an audit you have.
 
@@ -54,9 +54,9 @@ In every command below, `example.com` stands for a site, written as `domain` has
 seomator report example.com --format json | jq -r '.result | "score \(.overallScore), cap \(.scoreCap)", ([.categoryResults[].results[] | select(.points > 0)] | sort_by(-.points)[:15][] | "\(.points * 100 | round / 100) \(.status) \(.ruleId) \(.affectedPages)/\(.measuredPages) pages: \(.message)")'
 ```
 
-`points` is what the score would gain if that rule passed on every page: the rule's weight, its category's weight and the share of pages, in one number. All points together are what the score is missing. This is the order of the dashboard and the HTML report.
+`points` is what the score would gain if that rule passed on every page: the rule's weight, its category's weight and the share of pages, in one number. All points together are what the score is missing. This is the order of the dashboard and the HTML report, and of the short list at the top of the other reports: `<fix-first>` with `--format llm`, "Fix First" in Markdown, `.result.fixFirst` in this JSON, the first ten each.
 
-- **Give the fixes in this order.** `--format llm` and Markdown order differently: failures before warnings, then impact.
+- **Give the fixes in this order.** The issues below that list in `--format llm` and Markdown are ordered differently: failures before warnings, then impact.
 - Points measure this score, not traffic or rankings. If you move something up for another reason (the key pages are noindex, the shop's pages answer 500), say that the order is yours and why.
 - **When `scoreCap` is not null, fix its cause first**: no other fix moves the score while it holds.
 - Advisory findings have 0 points. Mention them apart, as suggestions.
@@ -108,7 +108,7 @@ After fixing something, say what changed and which rule it answers, and run the 
 
 ## With MCP tools instead of a shell
 
-`list_audits` finds the audit. `get_findings {id, url}` is everything on one page; `get_findings {id, ruleId, pageLimit: 200}` every page of a rule. `get_links {id}` has the broken links and `compare_audits {a}` what changed, `a` being the newer audit. Findings there carry `priority`, not points. The others are in [references/commands.md](references/commands.md#mcp-tools).
+`list_audits` finds the audit. `get_findings {id, url}` is everything on one page; `get_findings {id, ruleId, pageLimit: 200}` every page of a rule. `get_links {id}` has the broken links and `compare_audits {a}` what changed, `a` being the newer audit. `get_findings {id, sort: "points"}` answers what to fix first: each finding has its `points`. The others are in [references/commands.md](references/commands.md#mcp-tools).
 
 ## When `seomator` is missing or is another program
 

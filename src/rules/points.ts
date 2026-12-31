@@ -92,7 +92,8 @@ export function pointsByRule(categories: CategoryResult[]): Map<string, number> 
   const points = new Map<string, number>();
   const summaries: CategoryResult[] = categories.map((category) => {
     const byRule = new Map<string, RuleSummary>();
-    if (category.results.some(isSummaryRow)) {
+    // A live category has its counts, and its rows may have to be read back from disk
+    if (!category.rules && category.results.some(isSummaryRow)) {
       // Already one summary per rule
       for (const result of category.results) byRule.set(result.ruleId, result as RuleSummary);
       return { ...category, results: [...byRule.values()] };

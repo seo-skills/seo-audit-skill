@@ -338,14 +338,15 @@ seomator report 2026-09-02-a1b2c3 --format json --all-findings  # Every finding 
 ### `seomator compare [domain]`
 
 What changed between two audits of a site: the latest and the last one of the same
-kind before it (a crawl for a crawl, one page for one page), or any two you name.
+kind before it (a crawl for a crawl, one page for one page), or any two you name. An
+earlier crawl that read less than half as many pages is passed over, and named.
 Requires at least two stored audits of the same domain.
 
 ```bash
 seomator audit https://example.com           # run before the deploy
 seomator audit https://example.com           # run after
 
-seomator compare example.com                 # diff the two most recent runs
+seomator compare example.com                 # the latest audit and the last like it
 seomator compare example.com --trend         # score history; marks each scoring model change
 seomator compare example.com --trend --issues   # on how many pages each issue was, audit by audit
 seomator compare example.com --trend --rule core-title-present   # one issue's history

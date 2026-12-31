@@ -101,7 +101,7 @@ describe('crawls of very different size', () => {
     const { comparable, previous, notices } = compared(now, cut);
     expect([comparable, previous.auditId]).toEqual([true, cut]);
     expect(notices).toEqual([expect.objectContaining({ code: 'different-coverage', material: false, instead: { previous: whole, current: now, command: `seomator compare --from ${whole} --to ${now}` } })]);
-    const { text, code } = await cli({ failOnRegression: true });
+    const { text, code } = await cli({ against: cut, failOnRegression: true });
     expect(text).toContain(`previous  ${cut}`);
     expect(text).toContain('The earlier crawl read 1 page, the later one 41 pages.');
     expect(text).toContain(`    seomator compare --from ${whole} --to ${now}`);

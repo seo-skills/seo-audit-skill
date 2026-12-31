@@ -7,7 +7,7 @@
  */
 import { stripUserinfo } from '../crawler/url-filter.js';
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
-import { previousOfKind } from '../storage/audits-db/audit-kinds.js';
+import { previousOfAnyKind } from '../storage/audits-db/audit-kinds.js';
 import type { HtmlState, StoredPageHtml } from '../storage/html-store.js';
 import type { AuditStatus, HydratedAudit } from '../storage/types.js';
 import { diffPages, type PageDiff, type PageDiffOptions } from './page-diff.js';
@@ -165,7 +165,7 @@ export function diffStoredPages(db: AuditsDatabase, options: StoredPageDiffOptio
     unavailable: !after
       ? why(missingHtml(db, auditId, url, document))
       : !previous
-        ? (previousOfKind(db.getDb(), current.id, { allKinds: true }) !== null
+        ? (previousOfAnyKind(db.getDb(), current.id) !== null
             ? "No earlier audit of this site has this page's HTML to compare with."
             : 'There is no earlier audit of this site to compare with.')
         : !before

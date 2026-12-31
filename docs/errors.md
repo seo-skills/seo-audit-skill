@@ -64,7 +64,7 @@ From `compare`, `report`, `pages`, `links`, `folders`, `duplicates`, `diff`,
 | `audit-not-found` | No audit has this id | `seomator report --list` |
 | `no-audits` | The site has no completed audit | Audit it |
 | `no-target` | `compare` was given no site | Name a domain or a URL |
-| `nothing-to-compare` | The site has only one audit | Audit it again, or name one with `--from` |
+| `nothing-to-compare` | The site has no earlier audit of the same kind: it has one audit, or its others are crawls and this one is of a single page, or the other way round | Run the command in the hint: it names the two audits with `--from` and `--to`. Or audit the site again the way the earlier audit ran. See [Gate on what changed](./ci-gates.md#gate-on-what-changed) |
 | `audit-not-complete` | One side of a comparison is running or was interrupted | Compare another, or pass `--allow-partial` |
 | `other-site` | The audit named with `--to` is of another site | `seomator report --list` |
 | `page-not-found` | The audit does not have this page | Give the full URL as crawled |

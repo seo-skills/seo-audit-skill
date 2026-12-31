@@ -82,6 +82,8 @@ export interface ScoreTrendPointDto {
   scoringVersion: number | null;
   /** How many pages the score is of: one page and a crawl are not one trend */
   pagesAudited?: number;
+  /** Of a crawl, and not of an audit of one page */
+  crawl?: boolean;
 }
 
 /** Display metadata for a rule, resolved from the registry at read time */
@@ -172,7 +174,7 @@ export interface DomainSummary {
 
 /** Something to know before believing a difference between two audits */
 export interface ComparisonNotice {
-  code: 'same-audit' | 'different-site' | 'different-kind' | 'different-pages' | 'different-coverage' | 'partial' | 'reversed' | 'page-limit' | 'not-all-fetched' | 'no-page-data';
+  code: 'same-audit' | 'different-site' | 'different-kind' | 'different-pages' | 'different-coverage' | 'passed-over' | 'partial' | 'reversed' | 'page-limit' | 'not-all-fetched' | 'no-page-data';
   /** The two are then not like-for-like, whatever their settings */
   material: boolean;
   message: string;

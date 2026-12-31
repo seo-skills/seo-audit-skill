@@ -20,7 +20,6 @@ async function readAndCheck($: CheerioAPI, { url, baseUrl }: { url: string; base
   if (!entries.some(({ kind }) => kind === 'item')) return entries;
   const vocabulary = await loadVocabulary();
   checkVocabulary(entries, vocabulary);
-  // "The home page of a domain or subdomain": the front page of a folder has no site name of its own
-  checkGoogle(entries, { vocabulary, isHomepage: URL.canParse(url) && new URL(url).pathname === '/' });
+  checkGoogle(entries, { vocabulary, url });
   return entries;
 }

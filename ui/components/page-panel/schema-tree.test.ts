@@ -52,7 +52,7 @@ describe('the structured data tree', () => {
   it('marks a note without counting it', async () => {
     const { text } = await draw({ '@type': 'FAQPage', name: 'Questions' });
     expect(text).toContain('All issues 0');
-    expect(text).toContain('FAQPageJSON-LDNote');
+    expect(text).toContain('FAQPageJSON-LD1 note');
   });
 
   it('names the vocabulary and its license', async () => {

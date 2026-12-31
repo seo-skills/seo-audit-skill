@@ -85,7 +85,7 @@ export const wholeTree = ({ folder, ruleIds, categories, affected, sort }: Folde
 export const wholeGroups = ({ kinds, state, url, search, group }: DuplicateQuery): DuplicateQuery => ({ kinds, state, url, search, group, limit: -1, members: -1 });
 
 /** What the file of a view is called. Excel opens a `.csv` by its commas, so one with tabs is a `.tsv`. */
-export const siteViewFileName = (audit: Pick<HydratedAudit, 'domain' | 'auditId'>, view: 'folders' | 'duplicates' | 'history', delimiter: CsvDelimiterName): string =>
+export const siteViewFileName = (audit: Pick<HydratedAudit, 'domain' | 'auditId'>, view: 'folders' | 'duplicates' | 'history' | 'files', delimiter: CsvDelimiterName): string =>
   `${audit.domain.replace(/[^a-z0-9.-]/gi, '-')}-${view}-${audit.auditId}.${delimiter === 'tab' ? 'tsv' : 'csv'}`;
 
 // ─── History ────────────────────────────────────────────────────────────────

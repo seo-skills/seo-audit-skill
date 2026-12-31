@@ -1,10 +1,12 @@
-/** Issues by folder, an issue's history and duplicate groups over HTTP */
+/** Issues by folder, an issue's history, duplicate groups and the pages' files over HTTP */
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import { DUPLICATE_KINDS, DUPLICATE_STATES, type DuplicateKind, type DuplicateQuery, type DuplicateState, type FolderQuery, type RuleHistoryQuery } from '../storage/audits-db/site-views-model.js';
+import { FILE_FILTERS, type FileQuery } from '../storage/audits-db/files-model.js';
 import { CSV_DELIMITERS, type CsvDelimiter } from '../shared/csv.js';
 import { auditIdParam, intParam } from './api.js';
 import { delimiterParam, sendCsv } from './csv-response.js';
 import { ApiError, notFound } from './errors.js';
+import { filesCsv, listAuditFiles, wholeFiles } from './files.js';
 import { checked } from './pages-api.js';
 import { HANDLED, type RequestContext, type Route } from './server.js';
 import { duplicatesCsv, foldersCsv, getRuleHistory, getSiteRuleHistory, listAuditFolders, listDuplicateGroups, ruleHistoryCsv, siteViewFileName, wholeGroups, wholeTree } from './site-views.js';
@@ -64,12 +66,21 @@ const historyQuery = (query: URLSearchParams): RuleHistoryQuery => ({
   limit: intParam(query, 'limit', { min: 1, max: 50, fallback: 10 }),
 });
 
+/** The values are checked where the query is run */
+const fileQuery = (query: URLSearchParams): FileQuery => ({
+  ...(Object.fromEntries([...FILE_FILTERS, 'sort'].flatMap((name) => (query.get(name) ? [[name, query.get(name)!]] : []))) as FileQuery),
+  limit: intParam(query, 'limit', { min: 1, max: 1000, fallback: 100 }),
+  offset: intParam(query, 'offset', { min: 0, max: 10_000_000, fallback: 0 }),
+  uses: intParam(query, 'uses', { min: 0, max: 1000, fallback: 10 }),
+  usesOffset: intParam(query, 'usesOffset', { min: 0, max: 10_000_000, fallback: 0 }),
+});
+
 export function createSiteViewRoutes(deps: { db: () => AuditsDatabase }): Route[] {
   const found = <T>(value: T | null, what: string): T => {
     if (value === null) throw notFound(what);
     return value;
   };
-  const download = async (context: RequestContext, id: string, view: 'folders' | 'duplicates' | 'history', csv: (delimiter: CsvDelimiter) => string): Promise<typeof HANDLED> => {
+  const download = async (context: RequestContext, id: string, view: 'folders' | 'duplicates' | 'history' | 'files', csv: (delimiter: CsvDelimiter) => string): Promise<typeof HANDLED> => {
     const delimiter = delimiterParam(context.query);
     const pieces = [csv(CSV_DELIMITERS[delimiter])].values();
     await sendCsv(context.res, siteViewFileName(deps.db().getAudit(id)!, view, delimiter), pieces.next(), pieces);
@@ -115,6 +126,27 @@ export function createSiteViewRoutes(deps: { db: () => AuditsDatabase }): Route[
         const id = auditIdParam(context);
         const { query } = context;
         return found(checked(() => listDuplicateGroups(deps.db(), id, duplicateQuery(query))), `Audit ${id}`);
+      },
+    },
+    {
+      method: 'GET',
+      path: '/api/audits/:id/files',
+      purpose:
+        'The images, scripts and stylesheets the pages use: ?kind=image|script|style, ?check=ok|broken|redirect|unverified|not-checked, ?scope=own|other, ?search=, ?file=<url>, ?status=404|4xx|none, ?format=, ?host=, ?bytes=<from>-<to>, ?pages=<from>-<to>, ?sort= (-pages, -bytes, status, url), ?limit=, ?offset=, ?uses=<pages per file>, ?usesOffset=',
+      handler: (context) => {
+        const id = auditIdParam(context);
+        const { query } = context;
+        return found(checked(() => listAuditFiles(deps.db(), id, fileQuery(query))), `Audit ${id}`);
+      },
+    },
+    {
+      method: 'GET',
+      path: '/api/audits/:id/files.csv',
+      purpose: 'Every file as CSV: the filters and ?sort= of /files, and ?delimiter=comma|semicolon|tab',
+      handler: async (context) => {
+        const id = auditIdParam(context);
+        const answer = found(checked(() => listAuditFiles(deps.db(), id, wholeFiles(fileQuery(context.query)))), `Audit ${id}`);
+        return download(context, id, 'files', (delimiter) => filesCsv(answer, delimiter));
       },
     },
     {

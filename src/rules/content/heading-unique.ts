@@ -14,8 +14,10 @@ interface DuplicateInfo {
 }
 
 /** `hidden md:block` and `md:hidden`: one block written twice, of which each screen shows one. Elementor names the screens it hides a block on, others the one it is for: `layout__mobile-view` */
-const HIDDEN_BY_DEFAULT = /(?:^|\s)(?:hidden|elementor-hidden-(?:mobile|phone)|[\w-]*[_-]desktop-view)(?:\s|$)/;
-const HIDDEN_FROM_A_WIDTH = /(?:^|\s)(?:(?:sm|md|lg|xl|2xl):hidden|elementor-hidden-(?:desktop|laptop)|[\w-]*[_-]mobile-view)(?:\s|$)/;
+const HIDDEN_BY_DEFAULT = /(?:^|\s)(?:hidden|(?:elementor-)?hidden-(?:mobile|phone)|[\w-]*[_-]desktop-view)(?:\s|$)/;
+const HIDDEN_FROM_A_WIDTH = /(?:^|\s)(?:(?:sm|md|lg|xl|2xl):hidden|elementor-hidden-(?:desktop|laptop)|hidden-(?:tablet|lap|laptop|desk|desktop)-and-up|[\w-]*[_-]mobile-view)(?:\s|$)/;
+const FROM_TABLETS_UP = /(?:^|\s)hidden-tablet-and-up(?:\s|$)/;
+const ON_PHONES = /(?:^|\s)hidden-phone(?:\s|$)/;
 
 /**
  * Rule: Check heading text is unique (warn if duplicates)
@@ -32,7 +34,7 @@ export const contentUniqueRule = defineRule({
       new Map();
 
     const inBoxOf = (el: Parameters<typeof $>[0], width: RegExp): boolean =>
-      $(el).parents('[class*="hidden"], [class*="-view"]').toArray().some((box) => width.test($(box).attr('class') ?? ''));
+      [el, ...$(el).parents('[class*="hidden"], [class*="-view"]').toArray()].some((box) => width.test($(box).attr('class') ?? ''));
     /** Headings only narrow screens show, and those only wide ones do */
     const narrow = new Set<string>();
     const wide = new Set<string>();
@@ -46,6 +48,8 @@ export const contentUniqueRule = defineRule({
       if (inTemplate(el)) return;
       // The first line of a table of contents, a copy of the H1 for the script alone
       if (isForNobody($, el)) return;
+      // Hidden from tablets up, and on phones: no screen is left
+      if (inBoxOf(el, FROM_TABLETS_UP) && inBoxOf(el, ON_PHONES)) return;
       const tagName = el.tagName?.toLowerCase() || '';
       const level = parseInt(tagName.replace('h', ''), 10);
       const text = visibleText(headingText($, el)).toLowerCase();

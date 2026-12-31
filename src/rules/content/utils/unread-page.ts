@@ -1,10 +1,15 @@
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import type { AuditContext } from '../../../types.js';
+import { finalUrlOf } from '../../../crawler/url-filter.js';
 import { oncePerDocument } from '../../../pages/page-document.js';
 import { instantRefreshTarget } from '../../../pages/refresh-pages.js';
 import { parseHtml } from '../../../pages/parse-html.js';
 import { isBareShell, shellSigns } from '../../../pages/script-shell.js';
+import { isInvisible, isOffPage, neverDrawn } from '../../a11y/visible-text.js';
+import { drawnSize } from '../../images/css-box.js';
+import { MEASUREMENT_HOST } from '../../js/failed-requests.js';
+import { AD_SERVERS } from '../../perf/image-encoding.js';
 import { countWords, extractMainContent, inMainContent, writtenText } from './text-extractor.js';
 
 /** A refresh this quick is a redirect: nobody reads the page */
@@ -120,8 +125,39 @@ export const textIsInScript = oncePerDocument(($: CheerioAPI): boolean => {
     });
 });
 
-/** Whether nothing of the page's body is in the HTML ({@link isBareShell}) and a script is there to write it; without one the page is empty */
-export const awaitsScript = (context: AuditContext): boolean => isBareShell(context) && shellSigns(context.$).runsScripts;
+/** Whether a visitor sees a frame: not one a tag manager or a widget hides, nor one of a pixel */
+function isSeen($: CheerioAPI, frame: Element): boolean {
+  if ($(frame).closest('noscript, [aria-hidden="true"]').length > 0 || isOffPage($, frame) || isInvisible($, frame)) return false;
+  if ([frame, ...$(frame).parents().toArray()].some((el) => neverDrawn($, el))) return false;
+  const { width, height } = drawnSize($, frame, 'laptop');
+  return (width === null || width > 1) && (height === null || height > 1);
+}
+
+/**
+ * The host of the frame that holds what a page shows, or null. A page whose
+ * body is a frame with a tour or a player, and has no text or heading, is
+ * written: its scripts count the visit, and a render finds no more words. An
+ * ad's frame, a tracker's and a hidden one show nothing of the page, and an
+ * empty application root beside a frame still waits for its script.
+ */
+export function framedHost(context: AuditContext): string | null {
+  const { $ } = context;
+  if (!isBareShell(context) || shellSigns($).emptyRoot !== null) return null;
+  for (const frame of $('body iframe').toArray()) {
+    const src = [frame.attribs['src'], frame.attribs['data-src'], frame.attribs['data-lazy-src']].find((written) => written?.trim() && !/^\s*about:/i.test(written));
+    const address = src && URL.canParse(src, finalUrlOf(context)) ? new URL(src, finalUrlOf(context)) : null;
+    if (!address || !/^https?:$/.test(address.protocol) || MEASUREMENT_HOST.test(address.hostname) || AD_SERVERS.test(address.hostname)) continue;
+    if (isSeen($, frame)) return address.hostname;
+  }
+  return null;
+}
+
+/**
+ * Whether nothing of the page's body is in the HTML ({@link isBareShell}) and a
+ * script is there to write it. Without one the page is empty, and with a frame
+ * that shows its content ({@link framedHost}) it is all there.
+ */
+export const awaitsScript = (context: AuditContext): boolean => isBareShell(context) && shellSigns(context.$).runsScripts && framedHost(context) === null;
 
 /**
  * Whether what the page says is not known, because a script writes it and no

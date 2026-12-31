@@ -1,11 +1,12 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
+import { counted } from '../count.js';
 import { extractMainContent, countWords } from './utils/text-extractor.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { staysOutOfSearch } from '../../pages/indexability.js';
 import { isContactOrDemoUrl, isVisitorUrl } from '../visitor-url.js';
 import { withStreamedParts } from '../../pages/streamed.js';
-import { forwardsTo, isUnread } from './utils/unread-page.js';
+import { forwardsTo, framedHost, isUnread } from './utils/unread-page.js';
 
 /**
  * Thresholds for word count
@@ -77,6 +78,7 @@ export const wordCountRule = defineRule({
     };
 
     if (wordCount < EXTREMELY_THIN_THRESHOLD) {
+      const framed = framedHost(context);
       return fail(
         'content-word-count',
         `Extremely thin content: ${wordCount} words (minimum ${EXTREMELY_THIN_THRESHOLD} recommended)`,
@@ -84,7 +86,9 @@ export const wordCountRule = defineRule({
           ...details,
           impact: 'Pages with very little content rarely rank well and may be seen as low quality',
           recommendation:
-            'Expand content to at least 300 words, or consider consolidating with other pages',
+            framed === null
+              ? 'Expand content to at least 300 words, or consider consolidating with other pages'
+              : `The page itself holds ${counted(wordCount, 'word')}: what it shows is in an iframe from ${framed}. Add a heading and a text about it`,
         }
       );
     }

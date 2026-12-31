@@ -41,3 +41,43 @@ describe('the empty root of an application', () => {
     expect(inScript(`<p>Short text</p><footer><div id="app"></div></footer>${SCRIPT}`)).toBe(false);
   });
 });
+
+describe('a page whose body is a frame', () => {
+  const tour = '<iframe src="https://tour.shop.test/show?m=1" width="100%" height="600"></iframe>';
+
+  it('is judged on its own words, and told where the rest is', async () => {
+    for (const frame of [tour, `<div><iframe data-src="https://tour.shop.test/show" src="about:blank"></iframe></div>`]) {
+      const [words, ...structure] = await results(`${frame}${SCRIPT}`);
+      expect(words, frame).toMatchObject({ status: 'fail', details: { wordCount: 0, recommendation: 'The page itself holds 0 words: what it shows is in an iframe from tour.shop.test. Add a heading and a text about it' } });
+      expect(structure.map(({ status }) => status), frame).toEqual(['fail', 'fail']);
+    }
+  });
+
+  it('is still a shell when nobody sees the frame, or it is of an ad or a tracker', async () => {
+    const src = 'src="https://tour.shop.test/show"';
+    for (const frame of [
+      '<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-X" height="0" width="0"></iframe></noscript>',
+      `<noscript><iframe ${src}></iframe></noscript>`,
+      '<iframe src="https://www.googletagmanager.com/ns.html?id=GTM-X"></iframe>',
+      '<iframe src="https://ads.doubleclick.net/slot" width="300" height="250"></iframe>',
+      `<iframe ${src} hidden></iframe>`,
+      `<iframe ${src} aria-hidden="true"></iframe>`,
+      `<iframe ${src} style="display:none"></iframe>`,
+      `<iframe ${src} style="visibility:hidden"></iframe>`,
+      `<div style="display:none"><iframe ${src}></iframe></div>`,
+      `<iframe ${src} width="1" height="1"></iframe>`,
+      `<iframe ${src} style="width:0;height:0;border:0"></iframe>`,
+      '<iframe src="about:blank"></iframe>',
+      '<iframe></iframe>',
+    ]) expect(await statuses(`${frame}${SCRIPT}`), frame).toEqual(['not-measured', 'not-measured', 'not-measured']);
+  });
+
+  it('is still a shell with the empty root of an application beside the frame', async () => {
+    expect(await statuses(`<div id="app"></div>${tour}${SCRIPT}`)).toEqual(['not-measured', 'not-measured', 'not-measured']);
+  });
+
+  it('is not said of a page with a heading of its own', async () => {
+    const [words] = await results(`<h1>Our house</h1>${tour}${SCRIPT}`);
+    expect(words).toMatchObject({ status: 'fail', details: { recommendation: expect.stringContaining('Expand content') } });
+  });
+});

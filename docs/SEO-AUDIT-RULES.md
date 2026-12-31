@@ -1142,7 +1142,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 | `content-title-pattern` | Title Template | 3 | warn | The title keeps the suffix most of the site uses (requires --crawl) |
 
 #### content-word-count
-- **Pass:** >= 300 words. **Warn:** 100-299 (thin). **Fail:** < 100 (extremely thin). A visitor's own page (basket, sign-in, lost password, favourites) with less than 300 is not measured, and neither is the empty shell of an application that was not rendered: an empty root with a script to fill it, a skip link beside it or not. The text of a closed accordion or tab counts, under `hidden` or `aria-hidden`; under `aria-hidden`, forms, menus, windows and copies of slides or titles do not. A menu of all pages inside `<main>`, before the title, and the content of a `<template>` are not counted. Text a framework streams in after the frame of the page is counted where its script puts it. Words of scripts without spaces, such as Chinese, are found by the segmenter of the runtime.
+- **Pass:** >= 300 words. **Warn:** 100-299 (thin). **Fail:** < 100 (extremely thin). A visitor's own page (basket, sign-in, lost password, favourites) with less than 300 is not measured, and neither is the empty shell of an application that was not rendered: an empty root with a script to fill it, a skip link beside it or not. A page whose body is one visible frame, such as a tour or a player, is no shell: its own words are counted, and the advice names the frame's host. The text of a closed accordion or tab counts, under `hidden` or `aria-hidden`; under `aria-hidden`, forms, menus, windows and copies of slides or titles do not. A menu of all pages inside `<main>`, before the title, and the content of a `<template>` are not counted. Text a framework streams in after the frame of the page is counted where its script puts it. Words of scripts without spaces, such as Chinese, are found by the segmenter of the runtime.
 - **Fix:** Expand content to 300+ words; 500+ for standard pages, 1000+ for articles.
 
 #### content-reading-level
@@ -1997,7 +1997,7 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 | `geo-pay-per-crawl` | Pay-Per-Crawl Response | 3 | warn | An HTTP 402 response includes payment terms |
 
 #### geo-semantic-html
-- **Not measured:** A noindex page that would warn or fail, since AI answers built on search do not show it (a staging site is judged), and a shell that a script fills, without a render. The same holds for `geo-content-structure`.
+- **Not measured:** A noindex page that would warn or fail, since AI answers built on search do not show it (a staging site is judged), and a shell that a script fills, without a render; a page that is one visible frame is judged. The same holds for `geo-content-structure`.
 - **`<article>`:** Proposed only on a page that reads as an article.
 - **Fix:** Use semantic elements (`<article>`, `<section>`, `<aside>`, `<nav>`, `<main>`) instead of generic `<div>` wrappers.
 

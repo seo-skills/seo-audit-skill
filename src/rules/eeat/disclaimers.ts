@@ -71,7 +71,7 @@ const isNewsReport = (context: AuditContext): boolean => findItemsByType(context
 const READ_LANGUAGES = ['en', ...Object.keys(DISCLAIMER_TEXT)];
 
 /** Sections that show what a firm did for a client or offer a form to copy. The client's trade is their subject, not advice on it */
-const SHOWS_WORK = /\/(?:customers?|(?:customer|client|success)-stories|case-stud(?:y|ies)|portfolio|showcase|(?:[a-z]+-)?templates)\/[^/]/i;
+const SHOWS_WORK = /\/(?:customers?|(?:customer|client|success)-stories|cases?|case-stud(?:y|ies)|portfolio|showcase|(?:[a-z]+-)?templates)\/[^/]/i;
 
 /** A headline about software or its marketing: "Building a Mental Health Chatbot" advises whoever builds one, not a patient */
 const ON_SOFTWARE = /\b(?:chatbots?|conversational (?:ai|artificial intelligence)|software|crm|marketing|web ?design)\b/i;

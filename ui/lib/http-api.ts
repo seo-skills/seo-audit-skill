@@ -19,6 +19,8 @@ import type {
   AuditDetail,
   AuditDuplicatesDto,
   AuditFoldersDto,
+  AllLinksDto,
+  AllLinksQuery,
   AuditHtmlDto,
   AuditLinksDto,
   AuditPagesDto,
@@ -188,6 +190,8 @@ const historyParams = ({ ruleIds, categories, affected, partial, allKinds, limit
   limit,
 });
 
+const allLinksParams = ({ withoutAnchor, self, repeated, ...query }: AllLinksQuery) => ({ ...query, withoutAnchor: withoutAnchor ? 1 : undefined, self: self ? 1 : undefined, repeated: repeated ? 1 : undefined });
+
 const duplicateParams = ({ kinds, ...query }: DuplicateQuery) => ({ kind: kinds?.join(','), ...query });
 
 /** The read half of the dashboard API, shaped like the Electron bridge */
@@ -269,6 +273,12 @@ export const httpApi = {
     orNull(request<AuditLinksDto>(`${auditPath(auditId)}/links${queryString({ url, ...query, self: self ? 1 : undefined, viaRedirects: viaRedirects ? 1 : undefined, repeated: repeated ? 1 : undefined })}`)),
 
   listBrokenLinks: (auditId: string, query: LinkTargetQuery = {}) => orNull(request<BrokenLinksDto>(`${auditPath(auditId)}/links/broken${queryString({ ...query })}`)),
+
+  listAllLinks: (auditId: string, query: AllLinksQuery = {}) => orNull(request<AllLinksDto>(`${auditPath(auditId)}/links/all${queryString(allLinksParams(query))}`)),
+
+  exportAllLinks: async (auditId: string, { limit: _, offset: __, ...query }: AllLinksQuery, delimiter: CsvDelimiterName): Promise<void> => {
+    window.location.href = `${auditPath(auditId)}/links/all.csv${queryString({ ...allLinksParams(query), delimiter })}`;
+  },
 
   getHtmlStatus: ({ auditId, url, document }: { auditId: string; url?: string; document?: DbPageHtmlArgs['document'] }) =>
     orNull(request<AuditHtmlDto>(`${auditPath(auditId)}/html${queryString({ url, document })}`)),

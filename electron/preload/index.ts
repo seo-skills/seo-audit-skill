@@ -12,6 +12,8 @@ import type {
   AuditDuplicatesDto,
   AuditFoldersDto,
   AuditHtmlDto,
+  AllLinksDto,
+  AllLinksQuery,
   AuditLinksDto,
   AuditPagesDto,
   BrokenLinksDto,
@@ -115,6 +117,10 @@ export interface ElectronAPI {
   listLinks: (auditId: string, url: string, query?: LinkQuery) => Promise<AuditLinksDto | null>;
   /** The audit's broken links, each URL with the pages that carry it */
   listBrokenLinks: (auditId: string, query?: LinkTargetQuery) => Promise<BrokenLinksDto | null>;
+  /** Every link of the audit, the URLs they lead to, or their texts */
+  listAllLinks: (auditId: string, query?: AllLinksQuery) => Promise<AllLinksDto | null>;
+  /** One of those lists as CSV, through a save dialog; null if cancelled */
+  exportAllLinks: (auditId: string, query: AllLinksQuery, delimiter: CsvDelimiterName) => Promise<string | null>;
 
   // Stored page HTML
   /** Whether an audit's HTML is stored; with `url`, also the audits that have that page */
@@ -207,6 +213,8 @@ const electronAPI: ElectronAPI = {
   exportPages: (auditId, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_PAGES, auditId, query, delimiter),
   listLinks: (auditId, url, query) => invoke(IPC_CHANNELS.DB_LIST_LINKS, auditId, url, query),
   listBrokenLinks: (auditId, query) => invoke(IPC_CHANNELS.DB_BROKEN_LINKS, auditId, query),
+  listAllLinks: (auditId, query) => invoke(IPC_CHANNELS.DB_ALL_LINKS, auditId, query),
+  exportAllLinks: (auditId, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_ALL_LINKS, auditId, query, delimiter),
 
   // Stored page HTML
   getHtmlStatus: (args) => invoke(IPC_CHANNELS.DB_HTML_STATUS, args),

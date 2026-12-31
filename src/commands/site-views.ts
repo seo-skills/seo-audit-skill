@@ -148,6 +148,10 @@ export async function runFolders(target: string | undefined, options: FoldersOpt
   });
 }
 
+/** `12 +4 advisory`: what counts for the score, then what does not */
+const counts = (scored: number, advisory: number, colour: (text: string) => string): string =>
+  `${scored > 0 ? colour(count(scored)) : '0'}${advisory > 0 ? chalk.dim(` +${count(advisory)} advisory`) : ''}`;
+
 function foldersTable(answer: AuditFoldersDto, offset: number): string {
   const rows = flatFolders([...(answer.parent ? [answer.parent] : []), ...answer.folders]);
   if (rows.length === 0) return 'No folder matches.';
@@ -163,8 +167,8 @@ function foldersTable(answer: AuditFoldersDto, offset: number): string {
       `${'  '.repeat(row.level - top)}${cut(printable(row.level === 0 ? row.host : `/${row.name}`), 44)}`,
       count(row.pages),
       `${count(row.affectedPages)}${chalk.dim(share.padStart(5))}`,
-      row.fails > 0 ? chalk.red(count(row.fails)) : '0',
-      row.warnings > 0 ? chalk.yellow(count(row.warnings)) : '0',
+      counts(row.scoredFails, row.advisoryFails, chalk.red),
+      counts(row.scoredWarnings, row.advisoryWarnings, chalk.yellow),
       row.topRules.slice(0, 2).map((rule) => `${rule.ruleId} ${count(rule.failPages + rule.warnPages)}`).join('\n') || chalk.dim('–'),
     ]);
   }

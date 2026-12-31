@@ -35,9 +35,23 @@ const EXPRESSIONS: Record<string, string> = {
     "CASE WHEN p.redirects > 0 AND p.state = 'audited' THEN 'redirects to ' || COALESCE(p.final_url, p.redirect_target) ELSE p.indexability_reason END",
   fails: 'p.fail_count',
   warnings: 'p.warn_count',
+  scored_fails: 'p.fail_count - COALESCE(unscored.fails, 0)',
+  scored_warnings: 'p.warn_count - COALESCE(unscored.warnings, 0)',
+  advisory_fails: 'COALESCE(unscored.fails, 0)',
+  advisory_warnings: 'COALESCE(unscored.warnings, 0)',
   unmeasured: 'p.not_measured_count',
   link_score: 'ls.score',
 };
+
+/**
+ * What advisory checks found, by the page's position. The index of the
+ * findings by check has all of it, so no finding is read.
+ */
+const UNSCORED = `LEFT JOIN (SELECT f.position, SUM(f.status = 'fail') AS fails, SUM(f.status = 'warn') AS warnings
+    FROM audit_rules r JOIN audit_findings f ON f.rule_ref = r.id AND f.status IN ('fail', 'warn')
+    WHERE r.audit_id = @audit AND r.advisory = 1 GROUP BY f.position) unscored
+  ON unscored.position = p.position`;
+const BY_ADVISORY = new Set(['scored_fails', 'scored_warnings', 'advisory_fails', 'advisory_warnings']);
 
 /** Fields that count the other indexable pages with the same value, and the column it is in */
 const DUPLICATES: Record<string, string> = {
@@ -120,6 +134,7 @@ class Query {
     if (name === 'link_score') {
       this.joins.set('ls', 'LEFT JOIN (SELECT url, MAX(score) AS score FROM audit_link_scores WHERE audit_id = @audit GROUP BY url) ls ON ls.url = p.url');
     }
+    if (BY_ADVISORY.has(name)) this.joins.set('unscored', UNSCORED);
     if (name === 'finding') {
       if (this.rules.length === 0) return 'NULL';
       return `(SELECT group_concat(f.message, ' · ') FROM audit_findings f JOIN audit_rules r ON r.id = f.rule_ref

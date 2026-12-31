@@ -9,7 +9,7 @@
  */
 import type Database from 'better-sqlite3';
 import { PageQueryError } from './page-explorer-model.js';
-import { affectedPages, chosenRules } from './affected.js';
+import { affectedPages, chosenRules, count } from './affected.js';
 import { FOLDER_SORTS, parseFolder, placeOf, type FolderQuery, type FolderRow, type FolderRule, type FolderSort } from './site-views-model.js';
 
 interface Node {
@@ -27,6 +27,8 @@ interface Node {
   affected: number;
   fails: number;
   warnings: number;
+  advisoryFails: number;
+  advisoryWarnings: number;
   row: FolderRow | null;
   shown: Array<{ index: number; fail: number; warn: number }>;
   /** Of the check being counted */
@@ -67,6 +69,8 @@ const VALUE: Record<Exclude<FolderSort, 'name'>, (node: Node) => number> = {
   pages: (node) => node.pages,
   fails: (node) => node.fails,
   warnings: (node) => node.warnings,
+  scored_fails: (node) => node.fails - node.advisoryFails,
+  scored_warnings: (node) => node.warnings - node.advisoryWarnings,
 };
 
 /** @throws {PageQueryError} */
@@ -78,7 +82,7 @@ export function folderTree(db: Database.Database, auditId: number, query: Folder
 
   const newNode = (host: string, segment: string, parent: Node | null): Node => ({
     host, segment, parent, level: parent ? parent.level + 1 : 0, below: new Map(), own: [],
-    pages: 0, checked: 0, failPages: 0, warnPages: 0, affected: 0, fails: 0, warnings: 0, row: null, shown: [], fail: 0, warn: 0,
+    pages: 0, checked: 0, failPages: 0, warnPages: 0, affected: 0, fails: 0, warnings: 0, advisoryFails: 0, advisoryWarnings: 0, row: null, shown: [], fail: 0, warn: 0,
   });
   const hosts = new Map<string, Node>();
   const at: Array<Node | null> = audit.pages.map(({ url }, index) => {
@@ -98,8 +102,8 @@ export function folderTree(db: Database.Database, auditId: number, query: Folder
   // With a filter, a page's fails are those of the chosen checks
   let { pages } = audit;
   if (filtered) {
-    pages = pages.map((page) => ({ ...page, fails: 0, warnings: 0 }));
-    for (const rule of rules) audit.on(rule, (page, status) => (status === 'fail' ? pages[page]!.fails++ : pages[page]!.warnings++));
+    pages = pages.map((page) => ({ ...page, fails: 0, warnings: 0, advisoryFails: 0, advisoryWarnings: 0 }));
+    for (const rule of rules) audit.on(rule, (page, status) => count(pages[page]!, status, rule.advisory));
   }
   pages.forEach((page, index) => {
     for (let node = at[index] ?? null; node; node = node.parent) {
@@ -107,6 +111,8 @@ export function folderTree(db: Database.Database, auditId: number, query: Folder
       if (page.checked) node.checked++;
       node.fails += page.fails;
       node.warnings += page.warnings;
+      node.advisoryFails += page.advisoryFails;
+      node.advisoryWarnings += page.advisoryWarnings;
       if (page.fails > 0) node.failPages++;
       if (page.warnings > 0) node.warnPages++;
       if (page.fails + page.warnings > 0) node.affected++;
@@ -142,6 +148,10 @@ export function folderTree(db: Database.Database, auditId: number, query: Folder
       warnPages: node.warnPages,
       fails: node.fails,
       warnings: node.warnings,
+      scoredFails: node.fails - node.advisoryFails,
+      scoredWarnings: node.warnings - node.advisoryWarnings,
+      advisoryFails: node.advisoryFails,
+      advisoryWarnings: node.advisoryWarnings,
       topRules: [],
       children: levels > 0 ? slice(inOrder(folders), 0).map((folder) => show(folder, levels - 1)) : null,
     });

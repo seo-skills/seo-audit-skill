@@ -6,7 +6,7 @@ Run `seomator serve` to browse your stored audits in a browser, start new
 audits, compare two runs of a site, and do the same from a script over a local
 HTTP API.
 
-This page has two parts: four tasks, then the [Reference](#reference) for every
+This page has two parts: tasks, then the [Reference](#reference) for every
 `serve` flag, the token, and each API route.
 
 ## Prerequisites
@@ -44,7 +44,8 @@ audits of one site and draws its score over time. **Audits** and **Sites** besid
 say how many there are of each: **Audits** has a row for each audit, and **Sites**
 (`/?view=sites`) one for each site, with its last score and the line that led to it.
 **Show 50 older** adds more audits. **Change** is from the audit **Compare** would take: a crawl
-against a crawl, and an audit marked **One page** against another of one page. A dash
+against a crawl, and an audit marked **One page** against another of one page. A crawl
+that was cut short after its first page is still a crawl, and its report says what stopped it. A dash
 means there is nothing to say, for example no earlier audit; a 0 was counted. A grey ▲ or ▼
 is not the site's alone: the scoring model changed, or one of the two crawls read far
 fewer pages than the other. A crawl that was stopped,
@@ -174,12 +175,34 @@ up in **History** and in `seomator compare <domain>`.
 - What a report shows is in its address (`fixes`, `category`, `find`, `open`,
   `checks`, `reason`), so a link opens the same view and Back returns to the
   place you left.
-- The links under the site's name lead to each section of the report, with the
-  keyboard focus, so **Tab** goes on from there.
+- The rows at the end of a report are closed, each with its answer beside its name. A link
+  to one of them opens it and moves the keyboard focus there, so **Tab** goes on from it.
 - `/` opens the form of a new audit with the cursor in its address, from any
   screen. In a page's panel it opens the search of the source instead.
 - The first report scored by a newer scoring model than the audit before it says
   so above the score. **Got it** puts the note away until the next model.
+
+## See an audit in numbers
+
+1. Click **Overview** in the menu of a crawl. **At a glance** has a row for each section:
+   what it counted, one bar of its parts, the worst number in it and the change since the
+   crawl before.
+2. Click a section, there or in the menu: **Pages**, **Indexability**, **Links**,
+   **Redirects**, **Content**, **Duplicates**, **Social tags**, **Languages**, **Speed and
+   size**, **Images, scripts and styles** or **AI search**. It opens on what is wrong first.
+   The rows under **More about** it are closed, each with its answer in a sentence and
+   its chart inside.
+3. Click a part of a chart or a number for the list it was counted from. The list has as
+   many rows as the number says.
+
+**Show as a table** gives the numbers of a chart with their shares and changes. The charts are
+bars, columns and lines; none is a ring, a pie or a gauge. Grey only counts: red and amber are
+what a check calls wrong. A change is green or red only where a check calls the number wrong,
+and never when one of the two crawls read far fewer pages than the other. What the audit did
+not measure is a dashed box, not 0.
+
+**Export CSV** saves the section, or every section from **At a glance**, closed rows
+included. The section and the audit compared with are in the address (`section`, `against`).
 
 ## Browse the pages of an audit
 
@@ -229,14 +252,20 @@ list stays as it was behind it. The sections, on the panel's left:
 
 - **Next page** and the arrow beside it go through the whole list, in its order
   and with its filters, past the end of what is on screen too.
+- **The page** in **Overview** has its status, title, canonical and the rest. Open it
+  once and it stays open on the next pages, until you close it.
 - **Copy link** copies the address of the page, its section and the list.
 - The button with two arrows gives the panel the whole window; press it again to
   put it back beside the list. The dashboard remembers which you chose.
 - **Esc** closes the panel, and focus returns to the row. Back does too, or goes to
   the page you were on before.
 
-Fails and warnings in the list include advisory results; the panel shows those
-beside its own counts (`4 +3 advisory`): in the menu, in **Overview** and in **Changes**. Audits stored before 9.0.0 have no link
+Fails and warnings are the ones that count for the score, in the list and in the
+panel. What advisory checks found stands beside them (`4 +3 advisory`). The
+columns **Fails with advisory** and **Warnings with advisory** have both together.
+In a CSV file, **Fails** and **Warnings** are still those sums, as in every version
+before; the numbers on the screen are its columns **Scored fails** and **Scored warnings**.
+Audits stored before 9.0.0 have no link
 lists: the panel then gives only how many pages link to it.
 
 **Read its HTML.** **Source** shows the page an audit kept, under three
@@ -303,8 +332,10 @@ Click a column's name to sort. **Only folders with an issue** leaves the clean
 ones out and says how many there were. **Export CSV** saves every folder at
 every level, not only the ones that are open.
 
-With every check counted, the fails and warnings include advisory checks, which
-are never scored. A line under the table says how many are theirs.
+Fails, warnings and fails a page are of the checks that count for the score.
+What advisory checks found stands beside them: `12 +4 advisory`. In the CSV file
+they are **Scored fails** and **Scored warnings**; **Fails** and **Warnings** there
+include advisory results.
 
 ## Follow an issue over audits
 
@@ -329,7 +360,8 @@ the fix, for the chart.
 audit beside the one before it. Crawls and single pages have separate histories.
 **Export CSV** saves a row for each check and audit, of the checks the search and
 the category keep, or of the one check that is open. A number an audit does not
-have is empty, not 0.
+have is empty, not 0. The chart of one check leaves out a crawl that read far less of
+the site than the next, and names it; the table under the chart has it.
 
 ## Work through duplicate pages
 
@@ -1145,7 +1177,9 @@ cuts every list, `offset` moves through the outermost.
 
 A row has `host`, `path`, `name`, `level`, `pages`, `checkedPages`,
 `directPages`, `folders` (directly below), `affectedPages`, `failPages`,
-`warnPages`, `fails`, `warnings`, `topRules` (`[{ ruleId, ruleName, categoryId,
+`warnPages`, `scoredFails`, `scoredWarnings`, `advisoryFails`,
+`advisoryWarnings`, `fails` and `warnings` (scored and advisory together),
+`topRules` (`[{ ruleId, ruleName, categoryId,
 advisory, failPages, warnPages }]`) and `children`. `children` is `null` when
 that level was not asked for: open it with `folder`. `unmeasured` names the
 checks asked for that took no reading, where no issue does not mean none.

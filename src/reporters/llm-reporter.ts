@@ -245,7 +245,7 @@ export function findingElements(finding: Pick<Finding, 'ruleId' | 'status' | 'de
   const lines: string[] = [];
   const oneLine = (text: string): string => oneLineOf(text, nl);
   // Advice on a problem nobody measured would read as one that was found
-  if (finding.status !== 'not-measured') lines.push(`${indent}<fix>${escapeXml(imageAdvice(finding) ?? getFixSuggestion(finding.ruleId))}</fix>${nl}`);
+  if (finding.status !== 'not-measured') lines.push(`${indent}<fix>${escapeXml(imageAdvice(finding) ?? getFixSuggestion(finding.ruleId, finding))}</fix>${nl}`);
   const names = imageNames(finding, true);
   if (names.length > 0) {
     // `more` is of the images the audit kept; a rule can count more of them

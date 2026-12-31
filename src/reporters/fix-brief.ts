@@ -37,6 +37,8 @@ export function byFixOrder(a: RankedFix, b: RankedFix): number {
 /** What the wording needs to know about the audit */
 export interface FixBriefAudit {
   crawledPages: number;
+  /** Whether it was a crawl; without it, an audit of more than one page is one */
+  run?: { crawl?: boolean };
   scoreCap?: unknown;
 }
 
@@ -92,7 +94,7 @@ export function capHeadline(capId: string): string {
  * printed when it is true and never as a slogan.
  */
 export function agentLine(fixes: readonly PointedFix[], result: FixBriefAudit, totalMissing?: number): string {
-  const where = result.crawledPages > 1 ? 'this site' : 'this page';
+  const where = (result.run?.crawl ?? result.crawledPages > 1) ? 'this site' : 'this page';
   if (result.scoreCap) return 'Lift the score cap first. Nothing in this queue moves the score until it is gone.';
   if (fixes.length === 0) return 'Nothing to fix in what we measured.';
 

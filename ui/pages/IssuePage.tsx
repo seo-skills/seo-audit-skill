@@ -57,7 +57,7 @@ export function IssuePage() {
   const { id = '', ruleId: rule = '' } = useParams();
   const detail = useAsync(() => getReads().getAuditDetail(id), [id]);
   const audit = detail.data?.audit;
-  useAuditMenu({ auditId: id, domain: audit?.domain, current: 'report', crawl: audit && audit.pagesAudited !== 1 });
+  useAuditMenu({ auditId: id, domain: audit?.domain, current: 'report', crawl: audit?.crawl });
 
   const failure = readFailure(detail) ?? (!detail.loading && !detail.data ? 'not-found' : null);
   if (failure && !(failure === 'read-failed' && detail.data)) {
@@ -92,7 +92,7 @@ export function IssuePage() {
 function Issue({ auditId, detail, categoryId, rule }: { auditId: string; detail: AuditDetail; categoryId: string; rule: RuleSummary }) {
   const { audit, result, ruleMetadata } = detail;
   const { ruleId } = rule;
-  const crawl = (result.crawledPages ?? audit.pagesAudited) > 1;
+  const { crawl } = audit;
   const meta = ruleMetadata[ruleId];
   const fix = fixOf(categoryId, rule, meta);
   const queue = useMemo(() => rankedFixes({ ...result, overallScore: result.overallScore ?? 0 }, ruleMetadata), [result, ruleMetadata]);

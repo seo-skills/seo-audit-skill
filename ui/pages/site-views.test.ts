@@ -90,7 +90,7 @@ describe('the folder tree', () => {
   it('accounts for the pages in no folder below, and for the folders a filter leaves out', () => {
     const one = read({ ruleIds: [RULE] });
     const here = treeRows(one.folders, none, opened('shop.test/'), false).at(-1);
-    expect(here).toMatchObject({ type: 'here', pages: 1, counts: { affectedPages: 0, fails: 0, warnings: 0 } });
+    expect(here).toMatchObject({ type: 'here', pages: 1, counts: { affectedPages: 0, scoredFails: 0, scoredWarnings: 0, advisoryFails: 0, advisoryWarnings: 0 } });
     const affected = read({ ruleIds: [RULE], affected: true });
     expect(named(treeRows(affected.folders, none, opened('shop.test/'), true))).toEqual(['0 folder shop.test/', '1 folder shop.test/blog', '1 clean']);
   });

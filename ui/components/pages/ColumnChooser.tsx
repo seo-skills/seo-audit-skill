@@ -1,7 +1,7 @@
 /** Which columns the page list shows: any fact or number stored about a page */
 
 import { useState } from 'react';
-import { PAGE_FIELDS, PAGE_FIELD_GROUPS } from '../../../src/storage/audits-db/page-explorer-model.js';
+import { PAGE_FIELDS, PAGE_FIELD_GROUPS, screenLabel } from '../../../src/storage/audits-db/page-explorer-model.js';
 import { Popover } from '../Popover.js';
 
 export function ColumnChooser({
@@ -32,7 +32,7 @@ export function ColumnChooser({
 export function ColumnList({ columns, fields, isDefault, whole = false, onWhole, onChange }: Parameters<typeof ColumnChooser>[0]) {
   const [text, setText] = useState('');
   const wanted = text.trim().toLowerCase();
-  const matching = PAGE_FIELDS.filter((field) => !wanted || `${field.label} ${field.hint ?? ''} ${field.name}`.toLowerCase().includes(wanted));
+  const matching = PAGE_FIELDS.filter((field) => !wanted || `${screenLabel(field)} ${field.hint ?? ''} ${field.name}`.toLowerCase().includes(wanted));
   const toggle = (name: string) => onChange(columns.includes(name) ? columns.filter((one) => one !== name) : [...columns, name]);
   return (
     <div className="p-3">
@@ -71,7 +71,7 @@ export function ColumnList({ columns, fields, isDefault, whole = false, onWhole,
                       disabled={field.name === 'url'}
                       onChange={() => toggle(field.name)}
                     />
-                    {field.label}
+                    {screenLabel(field)}
                     {field.name === 'title' && !columns.includes('title') && <span className="ml-auto text-[var(--color-text-muted)]">under the address</span>}
                     {empty && <span className="ml-auto">no values</span>}
                   </label>

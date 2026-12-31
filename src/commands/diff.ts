@@ -3,6 +3,9 @@ import { diffStoredPages, listPageVersions, type DiffCell, type DiffRow, type Di
 import { notAPage } from '../diff/stored.js';
 import { domainOf } from '../storage/domain.js';
 import { getAuditsDatabase, closeAuditsDatabase } from '../storage/index.js';
+import type { AuditsDatabase } from '../storage/audits-db/index.js';
+import { findSite, openedInstead } from '../storage/site.js';
+import { nearUrls } from './links.js';
 import { emitCommandError } from './machine-error.js';
 
 export interface DiffOptions {
@@ -24,7 +27,7 @@ export interface DiffOptions {
  * With no audit given, the last two that have the page; with one, that one
  * against the last.
  */
-export async function runDiff(url: string, before: string | undefined, after: string | undefined, options: DiffOptions): Promise<void> {
+export async function runDiff(typed: string, before: string | undefined, after: string | undefined, options: DiffOptions): Promise<void> {
   const failed = (code: string, message: string, hint?: string, details?: Record<string, unknown>) =>
     emitCommandError({ json: options.json, code, message, ...(hint && { hint }), ...(details && { details }), exitCode: 2 });
   try {
@@ -35,6 +38,7 @@ export async function runDiff(url: string, before: string | undefined, after: st
       }
     }
     const document: PageDocument = options.rendered ? 'rendered' : 'source';
+    const url = storedAddress(db, typed, document);
     let [older, newer] = [before, after];
     newer ??= listPageVersions(db, url, document).find((one) => one.status === 'completed' && one.auditId !== before)?.auditId;
     if (newer === undefined) {
@@ -66,6 +70,18 @@ export async function runDiff(url: string, before: string | undefined, after: st
   } finally {
     closeAuditsDatabase();
   }
+}
+
+/** The address as an audit has it, found as `seomator links` finds a page: with or without `www.`, under either scheme, on the site's port */
+function storedAddress(db: AuditsDatabase, typed: string, document: PageDocument): string {
+  const known = (url: string) => listPageVersions(db, url, document).length > 0;
+  if (known(typed)) return typed;
+  const site = findSite(db, typed);
+  const audit = db.getLatestAudit(site.domain);
+  const near = audit && nearUrls(typed, audit).find(known);
+  if (!near) return typed;
+  console.error(chalk.dim(openedInstead(site) ?? `No audit has the HTML of ${printable(typed)}. This is ${printable(near)}.`));
+  return near;
 }
 
 /** Page content is untrusted: a control character in it must not reach the terminal */

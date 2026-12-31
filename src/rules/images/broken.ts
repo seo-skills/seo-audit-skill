@@ -1,10 +1,12 @@
 import type { AuditContext, ImageCheck, RuleOptionValues } from '../../types.js';
-import { defineRule, pass, fail, notMeasured, readRuleOptions } from '../define-rule.js';
+import { defineRule, pass, fail, notMeasured, readRuleOptions, withAllAddresses } from '../define-rule.js';
 import { urlServiceFor } from '../../net/url-service.js';
 import { SINGLE_PAGE_IMAGE_BUDGET_MS, checkImages, pageImages } from '../../site/image-checks.js';
 import { agree, counted, every } from '../count.js';
 
 const ID = 'images-broken';
+/** Broken images the details list */
+const LISTED = 10;
 
 /** The run's image check, or this page's own when the rule is called alone */
 export async function imageCheckFor(context: AuditContext, options?: RuleOptionValues): Promise<ImageCheck> {
@@ -81,9 +83,9 @@ export const brokenRule = defineRule({
     const unread = page.notChecked > 0 ? `; ${page.notChecked} more ${agree(page.notChecked, 'was', 'were')} not checked (request budget)` : '';
 
     if (page.broken.length > 0) {
-      return fail(ID, `Found ${counted(page.broken.length, 'broken image')} of ${page.checked} checked${unread}${unanswered}${aside}`, {
+      const found = fail(ID, `Found ${counted(page.broken.length, 'broken image')} of ${page.checked} checked${unread}${unanswered}${aside}`, {
         ...details,
-        brokenImages: page.broken.slice(0, 10).map((info) => ({
+        brokenImages: page.broken.slice(0, LISTED).map((info) => ({
           src: info.url,
           status: info.status,
           ...(info.failure && { reason: info.failure }),
@@ -92,6 +94,7 @@ export const brokenRule = defineRule({
         })),
         suggestion: 'Fix or remove broken image references',
       });
+      return withAllAddresses(found, page.broken.map(({ url }) => url), LISTED);
     }
     if (page.notChecked > 0) {
       return notMeasured(

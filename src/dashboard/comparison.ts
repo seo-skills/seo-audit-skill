@@ -18,6 +18,7 @@ import { getSiteChanges } from '../storage/audits-db/site-diff.js';
 import { hasRuleCounts } from '../storage/audits-db/page-store.js';
 import { baselineOf, historyAudits, isCrawl, readFarLess } from '../storage/audits-db/audit-kinds.js';
 import { SITE_RULES } from '../audit/site-rules.js';
+import { ofDifferentPages, ofOnePage, sameHref } from '../storage/audits-db/one-page.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
 import { endedWithoutPages, summaryOf } from './queries.js';
 import type { ComparisonNotice, CrawlChanges, StoredComparison } from './contract.js';
@@ -64,29 +65,6 @@ function endOf(audit: HydratedAudit): { notFetched: number; atLimit: number | nu
   return { notFetched: left, atLimit: limit && requested >= limit ? limit : null };
 }
 
-/** An address without what does not make it another page: the scheme, `www.`, a last slash and the fragment */
-function pageKey(url: string, withHost: boolean): string {
-  try {
-    const { host, pathname, search } = new URL(url);
-    return `${withHost ? host.replace(/^www\./, '') : ''}${pathname.replace(/\/+$/, '')}${search}`;
-  } catch {
-    return url;
-  }
-}
-
-/** Every address of the page an audit of one page is about: the one asked for and where it led */
-function pageKeys(db: AuditsDatabase, audit: HydratedAudit, withHost: boolean): Set<string> {
-  const stored = db.getDb().prepare('SELECT url, final_url FROM audit_pages WHERE audit_id = ?').all(audit.id) as Array<{ url: string; final_url: string | null }>;
-  return new Set([audit.startUrl, ...stored.flatMap(({ url, final_url }) => (final_url === null ? [url] : [url, final_url]))].map((url) => pageKey(url, withHost)));
-}
-
-/** Audits of one page each, and not of the same one. On two sites only the path counts: a page there and its copy here are one page */
-function ofDifferentPages(db: AuditsDatabase, a: HydratedAudit, b: HydratedAudit): boolean {
-  if (a.id === b.id || isCrawl(a) || isCrawl(b)) return false;
-  const withHost = a.domain === b.domain;
-  const known = pageKeys(db, a, withHost);
-  return ![...pageKeys(db, b, withHost)].some((key) => known.has(key));
-}
 
 /** Two whole crawls of which one read less than half of what the other did */
 function coverDifferently(a: HydratedAudit, b: HydratedAudit): boolean {
@@ -128,7 +106,16 @@ function noticesOf(db: AuditsDatabase, { current, previous, passedOver }: Compar
   const passed = passedOverNote({ current, passedOver });
   if (passed) add('passed-over', false, passed);
   if (current.id === previous.id) add('same-audit', false, 'Both sides are the same audit, so nothing can differ.');
-  if (current.domain !== previous.domain) {
+  const later = Number(current.startedAt) - Number(previous.startedAt);
+  const reversed = later < 0 || (later === 0 && current.id < previous.id);
+  // The one a reader wants to know about: another pair is only of use when it is in it
+  const newest = reversed ? previous : current;
+  const onePage = ofOnePage(db.getDb(), current, previous);
+  if (onePage && !sameHref(current.startUrl, previous.startUrl)) {
+    add('other-address', false, `The two audits asked for one page as ${stripUserinfo(previous.startUrl)} and as ${stripUserinfo(current.startUrl)}. It is compared as one page.`);
+  }
+  // With and without `www.` is one site when it is about one page of it
+  if (current.domain !== previous.domain && !onePage) {
     add('different-site', false, `These are audits of two sites, ${previous.domain} and ${current.domain}. Pages are matched by their full URL, so few or none will match.`);
   }
   // Never an automatic pair, and not material: a pair asked for by name keeps its verdict and its exit code
@@ -140,24 +127,23 @@ function noticesOf(db: AuditsDatabase, { current, previous, passedOver }: Compar
       `The earlier audit is ${kind(previous)}, the later one ${kind(current)}. One page's score is not a site's, and a page that only the crawl read looks new or missing.`
     );
   }
-  if (ofDifferentPages(db, current, previous)) {
-    const instead = earlierMatch(db, current, (other) => !ofDifferentPages(db, current, other));
+  if (ofDifferentPages(db.getDb(), current, previous)) {
+    const instead = earlierMatch(db, newest, (other) => !ofDifferentPages(db.getDb(), newest, other));
     add(
       'different-pages',
       true,
-      `These are audits of two different pages, ${stripUserinfo(previous.startUrl)} and ${stripUserinfo(current.startUrl)}. A difference is between the pages, not a change of either.${instead ? ` The later page has an earlier audit of its own, ${instead.previous}.` : ''}`,
+      `These are audits of two different pages, ${stripUserinfo(previous.startUrl)} and ${stripUserinfo(current.startUrl)}. A difference is between the pages, not a change of either.${instead ? ` The page audited last has an earlier audit of its own, ${instead.previous}.` : ''}`,
       instead
     );
   }
   // Not material: what both crawls read still compares, and the pair and its exit code stay as they were
   if (current.domain === previous.domain && coverDifferently(current, previous)) {
-    const near = (audit: HydratedAudit) => earlierMatch(db, audit, (other) => !coverDifferently(audit, other));
-    const instead = near(current) ?? near(previous);
+    const instead = earlierMatch(db, newest, (other) => !coverDifferently(newest, other));
     add(
       'different-coverage',
       false,
       `The earlier crawl read ${pagesOf(previous)}, the later one ${pagesOf(current)}. Scores and counts differ by how much was read, not only by what changed on the site. ${
-        instead ? `Two crawls closer in size are ${instead.previous} and ${instead.current}.` : 'No other pair of its crawls is closer in size: crawl it again to compare like with like.'
+        instead ? `Closer in size to ${instead.current} is ${instead.previous}.` : 'The newer one has no earlier crawl closer to it in size: crawl the site again to compare like with like.'
       }`,
       instead
     );
@@ -181,8 +167,7 @@ function noticesOf(db: AuditsDatabase, { current, previous, passedOver }: Compar
         : 'Pages it did not reach are listed as not crawled this time, and nothing on them counts as resolved.';
     add('partial', true, `The ${side} audit (${audit.auditId}) ${how} ${pagesOf(audit)}. It covers part of the site, without the checks that need all of it. ${meaning}`);
   }
-  const later = Number(current.startedAt) - Number(previous.startedAt);
-  if (later < 0 || (later === 0 && current.id < previous.id)) {
+  if (reversed) {
     add('reversed', false, 'The audit compared from is the newer of the two, so "appeared" and "resolved" run backwards in time.');
   }
   for (const [side, audit] of [['earlier', previous], ['later', current]] as const) {

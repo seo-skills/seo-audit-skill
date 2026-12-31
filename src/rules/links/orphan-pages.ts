@@ -1,8 +1,8 @@
 import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
-import { formsNaming } from '../../site/canonical-forms.js';
 import { canonicalElsewhere, noPageHere, oncePerCrawl, pageOutcome } from '../../site/groups.js';
 import { addressesOf, landingKey, linkingPageCount, redirectsTo } from '../../site/redirect-aliases.js';
+import { linksToForms } from './inbound.js';
 import { asFarAsRead, folderAdvice } from './partial-crawl.js';
 import { counted } from '../count.js';
 
@@ -83,18 +83,8 @@ export const orphanPagesRule = defineRule({
     // The rest are the page's `inlinks`: pages that name this address itself
     const throughRedirects = inbound.size - linkingPageCount(site, url);
 
-    const { forms, others } = formsNaming(site, own);
-    const same = new Set([own, ...forms.map((form) => landingKey(site, form))]);
-    const linkedFormFrom = new Set<string>();
-    for (const form of forms) {
-      for (const address of addressesOf(site, form)) {
-        for (const linker of site.inboundLinksByUrl.get(address) ?? []) {
-          const from = landingKey(site, linker);
-          // One form of the page linking to another is the page linking to itself
-          if (!same.has(from) && !inbound.has(from)) linkedFormFrom.add(from);
-        }
-      }
-    }
+    const { from: linkedFormFrom, others } = linksToForms(site, url);
+    for (const from of inbound) linkedFormFrom.delete(from);
     const throughCanonicals = linkedFormFrom.size;
     for (const from of linkedFormFrom) inbound.add(from);
     const inboundCount = inbound.size;

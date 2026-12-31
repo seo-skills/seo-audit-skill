@@ -119,7 +119,7 @@ describe('a page of the help center about accounts', () => {
 
 describe('the advice for a page without links', () => {
   const advice = (url: string, ...crawled: string[]) =>
-    folderAdvice(context('', url, { site: { pages: new Map(crawled.map((page) => [page, {}])), normalize: (u: string) => u.replace(/\/$/, '') } as unknown as SiteContext }));
+    folderAdvice(context('', url, { site: { pages: new Map(crawled.map((page) => [page, {}])), inboundLinksByUrl: new Map(), normalize: (u: string) => u.replace(/\/$/, '') } as unknown as SiteContext }));
   it('names the page of its folder where the crawl met no link to it', () => {
     expect(advice('https://example.org/help/account/add')).toContain('https://example.org/help/account either');
     expect(advice('https://example.org/help/account/add', 'https://example.org/help/account')).toBe('');

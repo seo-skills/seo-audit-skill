@@ -1,8 +1,8 @@
-import type { AuditContext, DiscoverySource, RuleResult } from '../../types.js';
+import type { AuditContext, DiscoverySource, RuleResult, SiteContext } from '../../types.js';
 import { canonicalElsewhere, noPageHere, oncePerCrawl } from '../../site/groups.js';
 import { linkingPageCount, linksInFrom } from '../../site/redirect-aliases.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
-import { linkingPages } from '../links/inbound.js';
+import { linkingPages, linksToForms } from '../links/inbound.js';
 import { asFarAsRead, folderAdvice } from '../links/partial-crawl.js';
 import { getOwnPageInfo } from './site-page-utils.js';
 
@@ -63,6 +63,49 @@ function isolated(context: AuditContext, message: string, details: Record<string
   return asFarAsRead(context, fail('crawl-isolated-url', message, details));
 }
 
+/** A page that only isolated pages link to */
+function isolatedLinkersOnly(context: AuditContext, linkers: string[], sources: ReadonlySet<DiscoverySource>): RuleResult {
+  return isolated(
+    context,
+    `URL is only linked from other isolated URLs: ${linkers.slice(0, 3).join(', ')}`,
+    {
+      isolationKind: 'isolated-linkers-only',
+      discoverySources: [...sources],
+      inboundLinkers: linkers,
+      impact:
+        'The only links to this page come from pages that are themselves unreachable by links, so the whole chain is invisible to link-based discovery.',
+      recommendation:
+        'Link to this page - or to the pages linking to it - from ordinarily linked, indexable content.',
+    }
+  );
+}
+
+/** The result of a page linked only by another address of it, one that redirects here or whose canonical names it; undefined without such a link */
+function throughOtherAddress(context: AuditContext, site: SiteContext, url: string, sources: ReadonlySet<DiscoverySource>): RuleResult | undefined {
+  const isolatedPropagated = isolatedUrls(site);
+  const redirected = [...linkingPages(site, url).keys()];
+  const forms = [...linksToForms(site, url).from];
+  // A page with a depth is a click path from the start page away, even where each step of the path redirects
+  const reached = site.depthByUrl.has(url) ? redirected : redirected.filter((from) => !isolatedPropagated.has(from));
+  if (reached.length > 0) {
+    return pass('crawl-isolated-url', 'URL is reachable through internal links to an address that redirects to it', {
+      discoverySources: [...sources],
+      inboundLinkerCount: reached.length,
+      throughRedirects: true,
+    });
+  }
+  const reachedForms = forms.filter((from) => !isolatedPropagated.has(from));
+  if (reachedForms.length > 0) {
+    return pass('crawl-isolated-url', 'URL is reachable through internal links to an address whose canonical names it', {
+      discoverySources: [...sources],
+      inboundLinkerCount: reachedForms.length,
+      throughCanonicals: true,
+    });
+  }
+  const linkers = [...new Set([...redirected, ...forms])];
+  return linkers.length > 0 ? isolatedLinkersOnly(context, linkers, sources) : undefined;
+}
+
 export const crawlIsolatedUrlRule = defineRule({
   id: 'crawl-isolated-url',
   name: 'Isolated URL',
@@ -101,15 +144,8 @@ export const crawlIsolatedUrlRule = defineRule({
     }
 
     if (!sources.has('link')) {
-      // A link to an address that redirects here leads here too, as `links-weak-inbound` counts it
-      const through = [...linkingPages(site, url).keys()].filter((from) => !isolatedPropagated.has(from));
-      if (through.length > 0) {
-        return pass('crawl-isolated-url', 'URL is reachable through internal links to an address that redirects to it', {
-          discoverySources: [...sources],
-          inboundLinkerCount: through.length,
-          throughRedirects: true,
-        });
-      }
+      const through = throughOtherAddress(context, site, url, sources);
+      if (through) return through;
       const foundVia = REPORTABLE_SOURCES.filter((s) => sources.has(s)).map(
         (s) => SOURCE_LABELS[s]
       );
@@ -131,6 +167,8 @@ export const crawlIsolatedUrlRule = defineRule({
     if (!linkers || linkers.size === 0) {
       // The link graph leaves out a page's links to itself; how the crawl found the URL counts them
       if (context.links.some((link) => link.isInternal && site.normalize(link.href) === url)) {
+        const through = throughOtherAddress(context, site, url, sources);
+        if (through) return through;
         const foundVia = REPORTABLE_SOURCES.filter((s) => sources.has(s)).map((s) => SOURCE_LABELS[s]);
         return isolated(context, 'URL is isolated: no other page of the crawl links to it', {
           isolationKind: 'no-inbound-links',
@@ -182,19 +220,7 @@ export const crawlIsolatedUrlRule = defineRule({
       }
     }
     if (allLinkersIsolated) {
-      return isolated(
-        context,
-        `URL is only linked from other isolated URLs: ${named.slice(0, 3).join(', ')}`,
-        {
-          isolationKind: 'isolated-linkers-only',
-          discoverySources: [...sources],
-          inboundLinkers: named,
-          impact:
-            'The only links to this page come from pages that are themselves unreachable by links, so the whole chain is invisible to link-based discovery.',
-          recommendation:
-            'Link to this page - or to the pages linking to it - from ordinarily linked, indexable content.',
-        }
-      );
+      return isolatedLinkersOnly(context, named, sources);
     }
 
     return pass('crawl-isolated-url', 'URL is reachable through internal links', {

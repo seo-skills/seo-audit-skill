@@ -40,6 +40,12 @@ describe('required fields', () => {
     expect(await missing({ ...PRODUCT, name: ' ', offers: OFFER })).toEqual(['error Product.name']);
   });
 
+  it('does not also recommend a field it says is missing', async () => {
+    const [bare] = await items({ ...PRODUCT });
+    expect(bare!.missing.map(({ names }) => names)).toEqual([['offers', 'review', 'aggregateRating']]);
+    expect(bare!.recommended.flatMap(({ fields }) => fields)).not.toContain('offers');
+  });
+
   it('looks inside the item a field is held by', async () => {
     expect(await missing({ '@type': 'Event', name: 'Fair', startDate: '2026-05-01', location: { '@type': 'Place', name: 'Hall' } })).toEqual(['error Place.address']);
     expect(await missing({ '@type': 'Event', name: 'Fair', startDate: '2026-05-01', location: 'Hall, Berlin' })).toEqual([]);

@@ -202,7 +202,10 @@ export function checkGoogle(entries: readonly SchemaEntry[], { vocabulary, isHom
       }
     }
     if (standing !== 'result') return;
+    // Already said as missing: one of a group that Google requires one of
+    const asked = feature.required.filter((field) => !has(item, field)).flatMap((field) => field.split('|'));
     const fields = feature.recommended.filter((field) => {
+      if (asked.includes(field)) return false;
       const [holder, ...rest] = field.split('.');
       return !has(item, field) && (rest.length === 0 || (field.split('|').length === 1 && graph.values(item, holder!).length > 0));
     });

@@ -4,6 +4,7 @@ import { pageNumberInUrl } from '../../pages/indexability.js';
 import { canonicalElsewhere, noPageHere } from '../../site/groups.js';
 import { redirectsTo } from '../../site/redirect-aliases.js';
 import { getOwnPageInfo } from '../crawl/site-page-utils.js';
+import { searchSigns } from '../url/internal-search.js';
 import { asFarAsRead, folderAdvice } from './partial-crawl.js';
 import { getInboundEdges, linkingPages, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
 
@@ -62,6 +63,11 @@ export const weakInboundRule = defineRule({
     const canonical = canonicalElsewhere(context.site, context.url);
     if (canonical !== undefined) {
       return notMeasured('links-weak-inbound', `Not judged: the page names ${canonical} as its canonical, so that is the page to link to`, undefined, 'not-applicable');
+    }
+
+    // A search result is to be kept out of the index, not given more links
+    if (searchSigns(new URL(context.url))) {
+      return notMeasured('links-weak-inbound', 'Not judged: the URL looks like an internal search result, which url-internal-search reports', undefined, 'not-applicable');
     }
 
     // Links that lead here, whichever address they name; a nofollow link passes nothing

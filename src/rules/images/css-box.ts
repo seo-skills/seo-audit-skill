@@ -89,17 +89,53 @@ const conditionOf = (prelude: string): When | null => {
   return media ? screensOf(media[1]!) : { ...ALWAYS, maybe: true };
 };
 
+/** One selector of a rule, with the specificity its place in the stylesheet gives it */
+interface Selector {
+  text: string;
+  specificity: number;
+}
+
+/** The selectors of a rule's prelude, each with those of the rules it is nested in; worked out when asked, for most rules set no size */
+type Selectors = () => Selector[];
+
+const outermost = (prelude: string): Selector[] =>
+  selectorsOf(prelude).map((written) => ({ text: written.trim(), specificity: specificityOf(written.trim()) }));
+
+/**
+ * The selectors of a rule written inside another one (CSS Nesting Module Level
+ * 1): `&` is an element the outer rule matches, and a selector without it is
+ * about what is inside one. `&` counts as much as the most specific of the
+ * outer selectors, whichever of them matched.
+ */
+function nested(prelude: string, outer: Selector[]): Selector[] {
+  const around = outer.filter(({ text }) => text !== '');
+  if (around.length === 0) return [];
+  const most = Math.max(...around.map(({ specificity }) => specificity));
+  return selectorsOf(prelude).flatMap((written) => {
+    const inner = written.trim();
+    // `&-title` is Sass, which no browser reads; an `&` in quotes or after a backslash is a character
+    if (inner === '' || /&[\w-]|["'\\][^"']*&/.test(inner)) return [];
+    const relative = inner.includes('&') ? inner : `& ${inner}`;
+    const times = relative.split('&').length - 1;
+    const text =
+      around.length === 1 && times === 1 && relative.startsWith('&')
+        ? around[0]!.text + relative.slice(1)
+        : relative.replaceAll('&', () => `:is(${around.map(({ text }) => text).join(', ')})`);
+    return [{ text, specificity: specificityOf(relative.replaceAll('&', '')) + times * most }];
+  });
+}
+
 /** Every style rule of `css` that sets a size, in source order */
-function readRules(css: string, within: When, add: (selector: string, declarations: Declaration[], when: When) => void): void {
+function readRules(css: string, within: When, add: (selectors: Selector[], declarations: Declaration[], when: When) => void): void {
   const text = css.replace(/\/\*[\s\S]*?\*\//g, '');
   // What each open brace belongs to: a rule's selector, a group of rules, or something to pass over
-  const open: Array<{ selector: string | null; skipped: boolean; when: When }> = [];
+  const open: Array<{ selectors: Selectors | null; skipped: boolean; when: When }> = [];
   const mark = /[{};]|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g;
   let from = 0;
   let own = '';
   const flush = () => {
     const at = open[open.length - 1];
-    if (at?.selector && !at.skipped && SIZING.test(own)) add(at.selector, declarationsOf(own), at.when);
+    if (at?.selectors && !at.skipped && SIZING.test(own)) add(at.selectors(), declarationsOf(own), at.when);
     own = '';
   };
   for (let match = mark.exec(text); match; match = mark.exec(text)) {
@@ -112,10 +148,11 @@ function readRules(css: string, within: When, add: (selector: string, declaratio
       from = match.index + 1;
       flush();
       const at = open[open.length - 1];
-      const inherited = { selector: at?.selector ?? null, skipped: at?.skipped ?? false, when: at?.when ?? within };
+      const inherited = { selectors: at?.selectors ?? null, skipped: at?.skipped ?? false, when: at?.when ?? within };
       if (!prelude.startsWith('@')) {
-        // A rule nested in another one is left out: its selector needs its parent's
-        open.push({ ...inherited, selector: prelude, skipped: inherited.skipped || inherited.selector !== null });
+        const outer = inherited.selectors;
+        let read: Selector[] | undefined;
+        open.push({ ...inherited, selectors: () => (read ??= outer ? nested(prelude, outer()) : outermost(prelude)) });
       } else if (UNCONDITIONAL.test(prelude)) open.push(inherited);
       else {
         const when = CONDITIONAL.test(prelude) ? conditionOf(prelude) : null;
@@ -177,13 +214,12 @@ function sizeRules($: CheerioAPI): SizeRules {
     const media = (el.attribs['media'] ?? '').trim().toLowerCase();
     const screens = media === '' ? ALWAYS : screensOf(media);
     if (!screens || $(el).closest('noscript, template').length > 0) return;
-    readRules($(el).text(), screens, (prelude, declarations, when) => {
+    readRules($(el).text(), screens, (selectors, declarations, when) => {
       order++;
-      for (const written of selectorsOf(prelude)) {
-        const selector = written.trim();
+      for (const { text: selector, specificity } of selectors) {
         const key = selector && selector.length <= MAX_SELECTOR && keyOf(selector);
         if (!key) continue;
-        const rule = { selector, when, declarations, specificity: specificityOf(selector), order };
+        const rule = { selector, when, declarations, specificity, order };
         const known = rules.get(key);
         if (known) known.push(rule);
         else rules.set(key, [rule]);

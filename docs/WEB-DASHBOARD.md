@@ -1190,7 +1190,7 @@ with the HTML the same.
 and `rows`: one object per page, by column name, always with `url`. `stored` is
 false, and `notice` says why, for an audit that kept no list of pages.
 
-`filter` is written as in [`seomator pages`](../README.md#seomator-pages-target):
+`filter` is written as in [`seomator pages`](./cli-reference.md#seomator-pages-target):
 `word_count<300`, `title~price`, `host=support.example.com`, `title:empty`, `status=4xx,5xx`,
 `issue=<rule id>` (also `fail`, `warn` and `not_measured`). Text is compared
 without case or accents. A page with no value for a field matches only `:empty`.
@@ -1393,7 +1393,7 @@ a link to, on another site too.
   of the three), `nofollow`, `sponsored` or `ugc`; `scope` is `internal` or
   `external`; `placement` is `content` or `navigation`.
 - `check` is `ok`, `broken`, `unverified` or `not-checked` ([what each
-  means](../README.md#seomator-links-target)), or `redirect` for URLs that redirect.
+  means](./cli-reference.md#seomator-links-target)), or `redirect` for URLs that redirect.
 - `status` (`404`, `4xx`), `search`, and the orders `url` and `status` are about
   the other end: the linking page with `direction=in`, the linked URL with `out`.
   `search` reads the anchor text too. `sort` also takes `position` (the default:

@@ -759,9 +759,9 @@ With a URL, prints the page's stored HTML to stdout, exactly as stored. Without 
 | `-o`, `--output <path>` | | Write to a file. |
 | `-j`, `--json` | `false` | The page with its hash and sizes, or the list, as JSON. |
 
-`seomator pages [target]` lists an audit's pages or writes them as CSV. See the [README](../README.md#seomator-pages-target).
+`seomator pages [target]` lists an audit's pages or writes them as CSV. See the [command reference](./cli-reference.md#seomator-pages-target).
 
-`seomator diff <url> [before] [after]` compares a page between two audits. See the [README](../README.md#seomator-diff-url-before-after).
+`seomator diff <url> [before] [after]` compares a page between two audits. See the [command reference](./cli-reference.md#seomator-diff-url-before-after).
 
 ### `seomator db restore`
 

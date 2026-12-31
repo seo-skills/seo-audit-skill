@@ -5,23 +5,102 @@
 [![node](https://img.shields.io/node/v/@seomator/seo-audit.svg)](https://www.npmjs.com/package/@seomator/seo-audit)
 [![license: MIT](https://img.shields.io/npm/l/@seomator/seo-audit.svg)](./LICENSE)
 
-**SEOmator is a comprehensive SEO audit tool that scans any website against 425 rules across 20 categories** — technical SEO, Core Web Vitals, structured data, accessibility, security headers, and AI/GEO search readiness — and returns a prioritized, actionable report. It ships as a **command-line tool**, an **Electron desktop app**, and a **Claude Code skill**, so you can run an SEO audit from a terminal, a visual dashboard, or directly inside an AI coding agent.
+SEOmator checks a web page or a whole site for SEO problems and tells you what to fix first. It runs on your computer, against 425 rules across 20 categories: titles, canonicals, broken links, redirects, sitemaps, structured data, speed, accessibility, security headers, and how readable the site is to AI search.
+
+```bash
+npm install -g @seomator/seo-audit
+
+seomator audit https://example.com                    # one page
+seomator audit https://example.com --crawl -m 50      # a site, up to 50 pages
+seomator serve                                        # look through the results in your browser
+```
+
+You get a score out of 100, the issues in each category and a fix for each. Every audit is kept on your computer, so you can go through its pages, links and files later, or see what changed after a deploy.
 
 ![seomator audit https://books.toscrape.com in a terminal: the categories fill in as they run, then the report opens with an 88/100 score, a bar per category and the first issues](docs/assets/cli-demo.gif)
+
+The same audits open in a [desktop app](#desktop-app), and AI agents can run and read them through a [Claude Code skill](#claude-code-skill) or an [MCP server](#mcp-server). It needs Node.js 20.18.1 or later ([requirements](#requirements)).
 
 > **Prefer a web interface?** Try our [Free SEO Audit Tool](https://seomator.com/free-seo-audit-tool) for a visual, browser-based SEO analysis.
 
 > **Downloads and updates:** [downloads.seomator.com](https://downloads.seomator.com/index.html) · [npm](https://www.npmjs.com/package/@seomator/seo-audit). Update an install with `seomator self update`.
 
-## Where SEOmator fits
+## Contents
 
-SEOmator is an SEO audit you can automate and trust the answer of.
+- [Quick Start (CLI)](#quick-start-cli)
+- [Where SEOmator fits](#where-seomator-fits)
+- [Features](#features)
+- [Installation](#installation)
+- [Desktop App and dashboard](#desktop-app)
+- [Commands](#commands): what each one is for, with examples
+- [MCP server](#mcp-server)
+- [Claude Code Skill](#claude-code-skill)
+- [Dashboard troubleshooting](#dashboard-troubleshooting)
+- [Exit Codes](#exit-codes)
+- [Categories & Rules](#categories--rules-425-total)
+- [Configuration](#configuration)
+- [Output Formats](#output-formats)
+- [CI/CD Integration](#cicd-integration)
+- [Programmatic Usage](#programmatic-usage)
+- [FAQ](#faq)
+- [Requirements](#requirements)
+- [Command reference](./docs/cli-reference.md): every command and option in full
+- [Upgrading from 8.1 to 9.0](./docs/upgrading-to-9.md): report layouts, CI gates, scores and defaults that changed
+- [Full documentation](./docs/README.md): guides, references and every config key
+
+## Quick Start (CLI)
+
+Audit a page, or a site:
+
+```bash
+seomator audit https://example.com
+
+# Render the page in a browser too: Core Web Vitals, accessibility, unused code (slower)
+seomator audit https://example.com --render
+
+# Only some categories
+seomator audit https://example.com -c core,security,perf
+
+# A site: follow its links, up to 20 pages
+seomator audit https://example.com --crawl --max-pages 20
+```
+
+Then ask the stored audit. A site's name stands for its latest audit, here the crawl, and none of these requests the site again:
+
+```bash
+seomator links example.com --broken                        # broken links, and the pages that carry them
+seomator pages example.com --view non-indexable            # pages search engines cannot index, and why
+seomator report example.com --url https://example.com/pricing   # everything found on one page
+seomator compare example.com                               # what changed since the audit before
+```
+
+Write a report, or hand it to an AI agent:
+
+```bash
+seomator audit https://example.com --format html -o report.html
+seomator audit https://example.com --format json
+seomator audit https://example.com --format llm | claude "rank these issues by impact and fix the top ones"
+```
+
+Larger crawls:
+
+```bash
+# The whole domain: support., docs., ... each at its own pace
+seomator audit https://example.com --crawl -m 500 --include-subdomains
+
+# More requests at once, a longer timeout, JSON to a file
+seomator audit https://example.com --crawl -m 50 --concurrency 5 --timeout 60000 --format json -o results.json
+```
+
+The [quickstart](docs/quickstart.md) goes through a first audit step by step.
+
+## Where SEOmator fits
 
 - **Built to run unattended.** A CLI with stable exit codes (0 pass, 1 a gate
   failed, 2 the run could not happen), JSON output, CI gates on score,
   coverage and chosen rules, your own checks in `seomator.toml`, and an MCP
   server so an AI agent can run audits and read the findings.
-- **Honest about what it measured.** A check it could not take a reading for
+- **It says what it did not measure.** A check it could not take a reading for
   says so and why ("needs a browser render", "could not verify") instead of
   passing. New checks are reported as advisory until they have earned a
   place in the score. A crawl says how many pages it measured, and a site
@@ -41,52 +120,34 @@ spreadsheet view, or a source of search-traffic data. A crawl here is sized
 for an audit (10 pages by default, up to 10,000 per run on the command line),
 and Search Console data is not part of the audit yet.
 
-## Contents
-
-- [Where SEOmator fits](#where-seomator-fits)
-- [Features](#features)
-- [Installation](#installation)
-- [Desktop App](#desktop-app)
-- [Quick Start (CLI)](#quick-start-cli)
-- [Commands](#commands): audit, serve, compare, pages, diff, report and the rest
-- [Dashboard troubleshooting](#dashboard-troubleshooting)
-- [Exit Codes](#exit-codes)
-- [Categories & Rules](#categories--rules-425-total)
-- [Configuration](#configuration)
-- [Output Formats](#output-formats)
-- [CI/CD Integration](#cicd-integration)
-- [Programmatic Usage](#programmatic-usage)
-- [Claude Code Skill](#claude-code-skill)
-- [FAQ](#faq)
-- [Upgrading from 8.1 to 9.0](./docs/upgrading-to-9.md): report layouts, CI gates, scores and defaults that changed
-- [Requirements](#requirements)
-- [Full documentation](./docs/README.md): guides, references and every config key
-
 ## Features
 
-- **425 SEO Audit Rules** across 20 categories
-- **Desktop App** - Visual audit dashboard with real-time progress, interactive results, score history, and light/dark theme
-- **CLI Tool** - Single page & crawl mode with 6 output formats
-- **Core Web Vitals** - LCP, CLS, FCP, TTFB, INP measurement via Playwright
-- **JavaScript Rendering Analysis** - Compare raw vs rendered DOM for SPA/CSR sites
-- **Per-Asset Checks** - Cache policy, text compression, image sizing, and redirect chains for every subresource loaded during render
-- **6 Output Formats** - Console, JSON, NDJSON, HTML, Markdown, and LLM-optimized XML
-- **Actionable Reports** - Every rule ships a specific fix suggestion; unmeasurable checks report as "not measured" instead of fake passes
-- **AI/GEO Readiness** - Check semantic HTML, AI bot access, and llms.txt
-- **Redirect Chain Detection** - Loops, broken redirects, meta/JS redirects
-- **HTML Validation** - Doctype, charset, head structure, lorem ipsum detection
-- **Cross-Page Analysis** - Sitemap URLs cross-checked against status/canonical/robots.txt, canonical chains & loops, hreflang target validation and reciprocity, duplicate content & H1s, orphan & isolated pages, inbound link quality
-- **Concurrent Crawling** - Fast multi-page audits with configurable concurrency
-- **SQLite Storage** - Persistent crawl data with compression and audit history
-- **Compare Audits** - What changed between any two runs, rule by rule and page by page, in the CLI, the dashboard and the desktop app
-- **Page Lists and CSV** - Filter, sort and export every page of an audit with its status, title, canonical, word count and measured numbers
-- **Issues by Folder** - Which part of the site the problems are in, folder by folder
-- **Duplicate and Similar Pages** - Pages grouped by the same or nearly the same content, title, meta description or H1
-- **Link Lists and CSV** - Every link of a crawl: where it is, where it points, its anchor text and what the target answered
-- **Page HTML History** - Each audit keeps the HTML it saw (compressed, on your machine, [easy to turn off](./docs/configuration.md#storage)), so `seomator diff` can show what changed on a page
-- **Resumable Crawls** - `--resume` continues a crawl that was stopped, without fetching its pages again
-- **CI/CD Ready** - Exit codes, JSON output, GitHub Actions & GitLab CI examples
-- **TOML Configuration** - Project-level settings with presets and inheritance
+**What it checks**
+
+- **425 SEO Audit Rules** across 20 categories, each with what to do about it. A check that could not be measured is reported as "not measured", not as a pass
+- **Sites, not only pages**: sitemap URLs checked against status, canonical and robots.txt, canonical chains and loops, hreflang targets and return links, duplicate content and H1s, orphan and isolated pages, internal link quality
+- **Structured data**: JSON-LD, microdata and RDFa, checked against schema.org's vocabulary and against what Google's rich results require
+- **Links and files**: links, images, scripts and stylesheets are requested, and the broken ones listed with the pages that use them
+- **Redirects**: chains, loops, broken redirects, meta refresh and JavaScript redirects
+- **HTML**: doctype, charset, head structure, leftover lorem ipsum
+- **AI/GEO Readiness**: AI crawlers in robots.txt, llms.txt, semantic HTML
+- **With `--render`**: Core Web Vitals (LCP, CLS, FCP, TTFB, INP), raw against rendered HTML for JavaScript sites, accessibility (axe-core), unused code, and the cache policy, compression, size and redirects of every file the page loads
+
+**What you do with an audit**
+
+- **Fix the right thing first**: fixes in the order of the score points each returns, and apart from them whatever stops the site from being crawled or indexed at all
+- **Go through it**: every [page](#seomator-pages-target), [link](#seomator-links-target) and [file](#seomator-files-target), filtered, sorted and exported as CSV
+- **See patterns**: [issues by folder](#seomator-folders-target), [duplicate and similar pages](#seomator-duplicates-target), and the crawl [in numbers](#seomator-reports-target)
+- **Compare two audits**: [what changed](#seomator-compare-domain) rule by rule and page by page, down to [the text and HTML of a page](#seomator-diff-url-before-after). An audit keeps the HTML it saw, compressed, on your machine; it is [easy to turn off](./docs/configuration.md#storage)
+
+**How it runs**
+
+- **Three ways in**: a command line, a dashboard in your browser, and a desktop app, over the same stored audits. Light and dark theme
+- **Six output formats**: console, JSON, NDJSON, HTML, Markdown, and XML made for language models
+- **Crawls**: several pages at a time, at the pace the site asks for. `--resume` goes on with one that was stopped, without fetching its pages again
+- **In CI**: exit codes, gates on score, coverage and chosen rules, with GitHub Actions and GitLab CI examples
+- **Configuration**: `seomator.toml` for a project, with presets, and [your own checks](./docs/custom-checks.md)
+- **Storage**: SQLite files on your computer
 
 ## Installation
 
@@ -100,7 +161,7 @@ npm install -g @seomator/seo-audit
 seomator audit https://example.com
 ```
 
-> **Note:** The CLI automatically uses your system Chrome, Chromium, or Edge browser for Core Web Vitals measurement (`--cwv`). No additional browser installation is required if you have Chrome installed.
+> **Note:** The CLI automatically uses your system Chrome, Chromium, or Edge browser for Core Web Vitals measurement (`--render`). No additional browser installation is required if you have Chrome installed.
 
 ### Update
 
@@ -140,11 +201,34 @@ seomator audit https://example.com
 
 ## Desktop App
 
-The desktop app provides a visual audit dashboard with real-time progress streaming, interactive results, score history, and light/dark theme support.
+The desktop app shows every audit you have run and starts new ones.
 
 ![The SEOmator desktop app: audit history, a crawl's report opening on its score and a fix queue ranked by score points, the points strip filtering the queue to one category, the lists of pages, folders and duplicates, and a new audit started from the run form](docs/assets/desktop-app.gif)
 
 `seomator serve` shows the same screens in your browser.
+
+### The screens
+
+An audit has its own menu, with the same screens in the app and in the browser:
+
+| Screen | What it is for |
+|---|---|
+| **History** | Every audit on your computer, by date or by site, with the change since the one before and a site's score over time |
+| **Report** | The score and what the next grade costs, then the fixes, the one worth the most points first. **Where the points went** shows what each category costs; click one to keep only its fixes. Under them, every check |
+| **Overview** | A crawl in numbers: status codes, indexability, links, redirects, content, speed and more, each beside the crawl before. Click a part of a chart for the list it counts |
+| **All pages** | Every URL of the crawl, with ready-made views, filters, a choice of columns and export |
+| **All links** | Every link: the page it is on, where it leads, its text and what the target answered. Or one row for each linked URL or anchor text |
+| **All files** | Images, scripts and stylesheets: broken, redirected or too large, and the pages that use them |
+| **By folder** | Which part of the site an issue is in |
+| **Duplicate groups** | Pages with the same or similar content, title, description or H1, and whether a canonical settles it |
+| **Issue history** | On how many pages each issue was, audit by audit |
+| **Compare** | Two audits side by side: issues resolved and new, points by category, and every page that changed |
+
+Click a page in any list and it opens in a **panel** beside the list: its issues,
+what changed since the last audit, the links to it and on it, its images, its
+structured data as a tree, every measurement, its HTML, and its history.
+
+A crawl or a single page starts from the same window, and shows its progress as it runs. Step by step: [Use the local dashboard](docs/WEB-DASHBOARD.md).
 
 ### Download for Mac
 
@@ -171,506 +255,311 @@ npm run electron:build    # Production build
 npm run electron:pack     # Build + package distributable
 ```
 
-### Desktop App Features
-
-- **Real-time progress** - Live category-by-category progress as the audit runs
-- **The score, then what to fix** - Each audit opens on its score, with a meter and what the next grade costs, then one fix queue ranked by the score points each fix returns. A "Where the points went" strip shows what each category costs the score; pick a column to filter the queue
-- **Interactive results** - Expandable rule cards with rule descriptions, affected items, page URL badges, and inline fix suggestions
-- **Filter & navigate** - Filter by status (All/Failed/Warnings/Passed/Not measured), click a fix to open its evidence
-- **Score history** - Track audit scores over time per domain with trend charts
-- **Compare two audits** - Every page that changed, with the old and new title, text or HTML side by side
-- **Pages, folders and duplicates** - Filter and export the page list, see which folder the issues are in, and open groups of similar pages
-- **Light/dark theme** - Follows your system preference or toggle manually
-
-## Quick Start (CLI)
-
-```bash
-# Basic audit
-seomator audit https://example.com
-
-# Render in a browser for Core Web Vitals and rendered-page checks (slower)
-seomator audit https://example.com --cwv
-
-# Audit specific categories
-seomator audit https://example.com -c core,security,perf
-
-# JSON output (for CI/CD or parsing)
-seomator audit https://example.com --format json
-
-# HTML report
-seomator audit https://example.com --format html -o report.html
-
-# LLM-optimized output (pipe to Claude)
-seomator audit https://example.com --format llm | claude "rank these issues by impact and fix the top ones"
-
-# Crawl multiple pages
-seomator audit https://example.com --crawl --max-pages 20
-
-# Crawl the whole domain: support., docs., ... each at its own pace
-seomator audit https://example.com --crawl -m 500 --include-subdomains
-
-# Full options
-seomator audit https://example.com --crawl -m 50 --concurrency 5 --timeout 60000 --format json -o results.json
-```
-
 ## Commands
+
+`seomator <command> --help` lists every option. The [command reference](docs/cli-reference.md) has them all with their rules and limits; here is what each command is for.
+
+| I want to | Command |
+|---|---|
+| Audit a page or a site | [`audit`](#seomator-audit-url) |
+| Look through audits in a browser | [`serve`](#seomator-serve) |
+| Read a stored audit as a report, or one page of it | [`report`](#seomator-report-query) |
+| See what changed between two audits | [`compare`](#seomator-compare-domain), and [`diff`](#seomator-diff-url-before-after) for the text and HTML of one page |
+| List pages, links, or images, scripts and stylesheets | [`pages`](#seomator-pages-target), [`links`](#seomator-links-target), [`files`](#seomator-files-target) |
+| Check a page's structured data | [`schema`](#seomator-schema-url) |
+| Find where on the site the issues are, and which pages are duplicates | [`folders`](#seomator-folders-target), [`duplicates`](#seomator-duplicates-target) |
+| See a crawl in numbers | [`reports`](#seomator-reports-target) |
+| Know what a rule checks | [`explain`](#seomator-explain-rule-id) |
+| Let an AI agent use it | [`skill`](#claude-code-skill), [`mcp`](#mcp-server) |
+| Set up, configure, clean up | [`init`, `config`, `db`, `self`, `crawl`, `analyze`](#setup-and-maintenance) |
+
+Commands that read a stored audit take an audit id, or a site's name for its latest audit.
 
 ### `seomator audit <url>`
 
-Run SEO audit on a URL.
+```bash
+seomator audit https://example.com                         # one page
+seomator audit https://example.com --crawl -m 50           # up to 50 pages
+seomator audit https://example.com --crawl --resume        # go on with a crawl that was stopped
+seomator audit https://staging.example.com --staging       # a site that blocks search engines on purpose
+```
 
-| Option | Alias | Description | Default |
-|--------|-------|-------------|---------|
-| `--format <type>` | `-f` | Output format: console, json, html, markdown, llm, ndjson | console |
-| `--output <path>` | `-o` | Output file path | - |
-| `--categories <list>` | `-c` | Comma-separated categories to audit | All |
-| `--json` | `-j` | Output as JSON (deprecated, use --format json) | false |
-| `--crawl` | - | Enable crawl mode for multiple pages | false |
-| `--max-pages <n>` | `-m` | Maximum pages to crawl | 10 |
-| `--concurrency <n>` | - | Concurrent requests | 3 |
-| `--timeout <ms>` | - | Request timeout in milliseconds | 30000 |
-| `--render` | `--cwv` | Render each page in a browser for Core Web Vitals, JavaScript rendering, rendered-asset, accessibility (axe-core), unused code and image sizing checks (slower). `--no-cwv` is still accepted | false |
-| `--mobile` | - | Second render at a mobile viewport + mobile-first parity checks (single-page). Implies `--cwv` | false |
-| `--simulate-interaction` | - | Scroll and click the page so INP can be measured (reported as synthetic, unscored). Implies `--cwv` | false |
-| `--staging` | - | Audit a staging site: waive the noindex and robots.txt caps, and crawl past robots.txt | false |
-| `--fail-under <n>` | - | Exit 1 when the score is below n (overrides `[ci] fail_under`) | 70 |
-| `--min-coverage <pct>` | - | With `--crawl`: exit 1 when fewer than pct% of the attempted pages were measured | 0 |
-| `--max-duration <s>` | - | With `--crawl`: stop requesting pages after s seconds and score what was fetched. Scripts and stylesheets are not asked for after it. Link checks and scoring come after it and are not limited, except that checks of a site that spaces its requests (Crawl-delay, HTTP 429) get at most as long again | no limit |
-| `--resume` | - | With `--crawl`: continue the last interrupted crawl of this URL, with its settings and without fetching its pages again | off |
-| `--compact` | - | With `--format llm`: the whole report on one line instead of one line per element | off |
-| `--json-compact` | - | With `--format json`: no indentation, about a third smaller | off |
-| `--include-passed` | - | List every passing check page by page in the JSON report (about 170 KB a page) | off |
-| `--ignore-crawl-delay` | - | With `--crawl`: do not honour the site's robots.txt `Crawl-delay` | false |
-| `--no-check-sitemap-urls` | - | With `--crawl`: do not check the status of sitemap URLs the crawl did not reach (up to 500 or `--max-pages`). Also leaves them out of the audit | checks on |
-| `--no-crawl-sitemap-urls` | - | With `--crawl`: only check the status of sitemap URLs no link led to, instead of auditing them with the page slots left over | audited |
-| `--include-subdomains` | - | With `--crawl`: crawl every host under the URL's domain, each with its own robots.txt and pace | start host only |
-| `--hosts <list>` | - | With `--crawl`: also crawl these hosts, comma-separated (`*.example.com` is every host under it) | - |
-| `--exclude-hosts <list>` | - | Leave these hosts out of a crawl of several | - |
-| `--max-pages-per-host <n>` | - | Most pages one host may take of `--max-pages` in a crawl of several | no limit |
-| `--phone-layout` | - | With `--crawl --render`: also lay each page out at a phone's width, for font size, horizontal scroll and tap targets | off |
-| `--refresh` | `-r` | Check every external link again instead of using the link cache | false |
-| `--verbose` | `-v` | Show progress | false |
-| `--config <path>` | - | Config file path | - |
-| `--no-save` | - | Do not store this audit in your history | - |
-| `--no-save-html` | - | Store the audit without its pages' HTML | - |
-| `--json-report` | - | Also write the legacy JSON report to .seomator/reports/ | false |
+The options you are most likely to need:
 
-Audits are stored in `~/.seomator/audits.db` by default, which is what
-`seomator report`, `seomator compare` and the desktop app read. Set
-`SEOMATOR_HOME` to keep that data elsewhere, or `[output] save = false` in
-`seomator.toml` to opt a project out.
+| Option | What it does | Default |
+|--------|-------------|---------|
+| `--crawl` | Follow the site's links instead of auditing one page | off |
+| `-m, --max-pages <n>` | Most pages to crawl | 10 |
+| `--render` | Open each page in a browser too: Core Web Vitals, accessibility, unused code, image sizes (slower). `--cwv` is its old name and still works | off |
+| `-c, --categories <list>` | Only these categories | all |
+| `-f, --format <type>` | `console`, `json`, `ndjson`, `html`, `markdown`, `llm` | `console` |
+| `-o, --output <path>` | Write the report to a file | - |
+| `--include-subdomains` | Crawl every host under the domain | start host only |
+| `--fail-under <n>` | Exit 1 when the score is below n | 70 |
+| `--max-duration <s>` | Stop asking for pages after s seconds, and score what was fetched | no limit |
+| `--no-save` | Do not store the audit | stored |
 
-Each audited page's HTML is stored too, compressed, in `html.db` in the same
-folder: for the last 5 crawls of a site and up to 1 GB in all. Past either
-limit the oldest HTML goes and its audit stays. `seomator diff` compares it and
-`seomator db html` prints it; `--no-save-html` or `[storage] save_html = false`
-turns it off. See [`[storage]`](docs/configuration.md#storage).
+[All options of `audit`](docs/cli-reference.md#seomator-audit-url).
+
+Audits are stored in `~/.seomator/audits.db`, which every other command, the dashboard and the desktop app read. Set
+`SEOMATOR_HOME` to keep that data elsewhere. Pages' HTML is stored beside it, for the last 5 crawls of a site and up to 1 GB;
+`--no-save-html` leaves it out. See [`[storage]`](docs/configuration.md#storage).
 
 ### `seomator serve`
 
-Run the local dashboard: every audit you have run, in your browser, laid out as
-the desktop app lays it out (the score, then the fix queue ranked by score points).
+The local dashboard: every audit you have run, in your browser.
 
 ```bash
-seomator serve                   # opens http://127.0.0.1:7360
-seomator serve --port 0          # pick a free port
-seomator serve --no-open         # do not open a browser
+seomator serve                                   # opens http://127.0.0.1:7360
+seomator serve --port 0                          # pick a free port
+seomator serve --no-open                         # do not open a browser
+seomator serve --audit https://example.com --crawl --render   # start an audit with it
 ```
 
-It reads the same `~/.seomator/audits.db` the CLI writes, binds to loopback
-only, and makes no outbound requests apart from the audits you start. Every `/api` request needs the per-launch
-token, which is printed once and written to `~/.seomator/serve.json` for agents:
-
-```bash
-TOKEN=$(jq -r .token ~/.seomator/serve.json)
-curl -s -H "X-SEOmator-Token: $TOKEN" http://127.0.0.1:7360/api/audits | jq
-```
-
-Full reference: [docs/WEB-DASHBOARD.md](docs/WEB-DASHBOARD.md).
-
-### `seomator init`
-
-Create a `seomator.toml` config file.
-
-```bash
-seomator init                    # Interactive setup
-seomator init -y                 # Use defaults
-seomator init --preset blog      # Blog preset
-seomator init --preset ecommerce # E-commerce preset
-seomator init --preset ci        # Minimal CI config
-```
-
-### `seomator crawl <url>`
-
-Crawl website without running analysis. Saves data for later analysis with `seomator analyze`.
-
-```bash
-seomator crawl https://example.com -m 20
-seomator crawl https://example.com --ignore-crawl-delay   # Skip the site's robots.txt Crawl-delay
-seomator crawl https://example.com --resume   # Go on with a crawl that was stopped
-```
-
-### `seomator analyze [crawl-id]`
-
-Run rules on stored crawl data.
-
-```bash
-seomator analyze                           # Analyze latest crawl
-seomator analyze --latest                  # Stored in your history by default
-seomator analyze 2026-01-23-abc123         # Specific crawl
-seomator analyze --min-coverage 90         # Exit 1 when the crawl measured under 90% of its pages
-```
+It answers on your computer only, and makes no outbound requests apart from the audits you start and the daily
+[update check](#update-check-and-privacy). Scripts can use [its HTTP API](docs/WEB-DASHBOARD.md#script-the-dashboard-over-http).
 
 ### `seomator report [query]`
 
-View and query past audits. Reads your history, falling back to the legacy
-JSON reports under `.seomator/reports/`.
+A stored audit as a report, or the list of them.
 
 ```bash
-seomator report --list                     # List stored audits
-seomator report --project mysite           # Filter by project
-seomator report --list --since 2026-09-01  # Stored on or after a date
-seomator report 2026-09-02-a1b2c3          # Show one audit
-seomator report example.com                # A site's latest finished audit
-seomator report example.com --format llm                        # As audit --format prints it; also markdown and html
-seomator report example.com --format markdown -o report.md      # To a file
-seomator report example.com --url https://example.com/pricing   # Everything found on one page; also json, markdown and llm
-seomator report 2026-09-02-a1b2c3 --format json                 # Summary: one entry per check
-seomator report 2026-09-02-a1b2c3 --format json --all-findings  # Every finding on every page
+seomator report --list                                         # stored audits
+seomator report example.com                                    # a site's latest finished audit
+seomator report example.com --format markdown -o report.md     # also html, llm and json
+seomator report example.com --url https://example.com/pricing  # one page
 ```
+
+With `--url` you get every fail, warning and check that could not be measured on that page, each with how to fix it, and
+whether the page can be indexed. As a table, or with `--format json`, `markdown` or `llm`.
+[More about `report`](docs/cli-reference.md#seomator-report-query).
 
 ### `seomator compare [domain]`
 
-What changed between two audits of a site: the latest and the last one of the same
-kind before it (a crawl for a crawl, one page for one page), or any two you name. An
-earlier crawl that read less than half as many pages is passed over, and named.
-Requires at least two stored audits of the same domain.
+What changed between two audits of a site.
 
 ```bash
-seomator audit https://example.com           # run before the deploy
-seomator audit https://example.com           # run after
-
-seomator compare example.com                 # the latest audit and the last like it
-seomator compare example.com --trend         # score history; marks each scoring model change
-seomator compare example.com --trend --issues   # on how many pages each issue was, audit by audit
-seomator compare example.com --trend --rule core-title-present   # one issue's history
-seomator compare example.com --against 2026-08-31-a1b2c3
-seomator compare example.com --json          # machine-readable diff
+seomator compare example.com                                       # the latest audit and the last like it
 seomator compare --from 2026-08-31-a1b2c3 --to 2026-09-14-d4e5f6   # any two
+seomator compare example.com --rule core-title-present,images-broken   # only pages with these issues
 seomator compare example.com --changed title,indexability          # only pages with these changes
-seomator compare example.com --rule core-title-present             # only pages with this issue
-seomator compare example.com --rule core-title-present,images-broken   # several issues, one after another
 seomator compare example.com --page https://example.com/pricing    # everything on one page
-seomator compare example.com --fail-on-regression   # exit 1 if worse (for CI)
-seomator compare example.com --fail-on-new-issues   # exit 1 if an issue appeared on any page
+seomator compare example.com --trend                               # the score over time
+seomator compare example.com --fail-on-regression                  # for CI
 ```
 
-Rules are diffed by ID, so a rule that broke and a different one that got fixed
-are reported separately rather than cancelling out in a count.
+- **Which audits.** The latest, and the last one of the same kind before it: a crawl with a crawl, one page with one page.
+  A crawl that read less than half as many pages is passed over, and named.
+- **What counts as fixed.** *Resolved* means the page was read again and now passes. A page that is gone, was not crawled or
+  was not measured this time is never counted as fixed. When a page's HTML is the same in both audits, the output says that
+  the page did not change; the measurement did.
+- **Still broken, but not the same.** A page whose broken links, images or fragments are other ones than before is listed,
+  with the addresses that are broken now and those that no longer are.
 
-For crawls it also goes page by page: title, description, H1, canonical,
-indexability, status code, redirect target, word count and measured numbers
-before and after, pages that are new, gone or not crawled this time, the lines
-that changed in robots.txt and the URLs the sitemaps gained and lost. Issues are
-counted per page: *resolved* means the page was crawled again and now passes. A
-finding about the site, such as a redirecting URL in the sitemap, is on every page;
-it is listed once under *Site findings* and makes no page "changed". A
-page that is gone, was not crawled or was not measured this time is never
-counted as fixed. When the HTML of a
-page is the same in both audits and a value or an issue is not, the output says that
-the page did not change; the measurement did. An interrupted audit is refused unless you pass
-`--allow-partial`. Audits stored by 8.1 or earlier have no page data, so only
-their issues are compared, and the output says so.
+| Exit code | When |
+|---|---|
+| `0` | It compared the two. With one of the options below: nothing got worse, or the two were not measured alike, which the output says |
+| `1` | `--fail-on-regression`: the score dropped or a check got worse. `--fail-on-new-issues`: an issue, or a new broken address, appeared on a page |
+| `2` | Nothing to compare: no earlier audit of the same kind, or, with one of these options, no page that both crawls read. Name an audit with `--from` |
 
-### `seomator mcp`
+[More about `compare`](docs/cli-reference.md#seomator-compare-domain) · [Use it as a CI gate](docs/ci-gates.md#gate-on-what-changed)
 
-The audit engine as MCP tools for AI agents, over stdio, registered as
-`seomator-audit`.
+### `seomator diff <url> [before] [after]`
+
+What changed on one page: its text, or its HTML.
+
+```bash
+seomator diff https://example.com/pricing                 # what a visitor reads
+seomator diff https://example.com/pricing --html          # the HTML source
+seomator diff https://example.com/pricing 2026-08-31-a1b2c3 2026-09-07-d4e5f6
+```
+
+What a new build changes by itself, such as hashed file names and nonces, is left out and counted.
+[More about `diff`](docs/cli-reference.md#seomator-diff-url-before-after).
+
+### `seomator pages [target]`
+
+The pages of an audit, filtered, sorted or exported.
+
+```bash
+seomator pages example.com --view non-indexable               # a ready-made view
+seomator pages example.com --filter issue=core-title-present  # pages with one issue
+seomator pages example.com --filter "word_count<300" --filter status=200 --sort=-inlinks
+seomator pages example.com --columns url,status,title,lcp_ms --format csv -o pages.csv
+seomator pages --list-fields                                  # every column, filter and view
+```
+
+`--view redirects` lists the redirecting addresses the crawl requested. When links lead to more of them, it says how many
+and which command lists them. [Filters, CSV and older audits](docs/cli-reference.md#seomator-pages-target).
+
+### `seomator links [target]`
+
+Who links to a page, what it links to, and every broken link of a site.
+
+```bash
+seomator links example.com --broken                 # each broken URL, with the pages that link to it
+seomator links https://example.com/pricing          # links to this page, with their anchor text
+seomator links https://example.com/pricing --out    # links on it, and what each answered
+seomator links example.com --all --scope external --rel followed   # every link that matches
+seomator links example.com --list anchors --format csv -o anchors.csv   # each anchor text; or targets
+```
+
+```
+$ seomator links example.com --broken
+example.com · 2026-12-31-49a128
+3 broken URLs, 35 links to them
+
+404  https://example.com/privacy
+  26 links on 26 pages
+  https://example.com/  "Privacy"
+  https://example.com/shop  "Privacy"
+  https://example.com/blog  "Privacy"
+  and 23 more pages
+```
+
+A link is `ok`, `broken`, `unverified` (a 403, 429 or timeout on another site is often a bot wall) or `not-checked`.
+[How links are counted, and every filter](docs/cli-reference.md#seomator-links-target).
+
+### `seomator files [target]`
+
+The images, scripts and stylesheets the pages use: what each answers, its size, and on how many pages it is.
+
+```bash
+seomator files example.com --check broken --uses 5            # broken ones, and pages that use them
+seomator files example.com --kind image --bytes 102400-       # images of 100 KB or more
+seomator files example.com --kind script --sort=-bytes        # the largest scripts first
+seomator files example.com --file https://example.com/app.js  # every page that uses one
+```
+
+Without `--render` the list has the files a page's HTML names; with it, also those that scripts and styles ask for.
+[More about `files`](docs/cli-reference.md#seomator-files-target).
+
+### `seomator schema <url>`
+
+A page's structured data as a tree, with each issue under its field: what schema.org does not know, and what a Google rich
+result requires and is missing.
+
+```bash
+seomator schema https://example.com/mug                     # the latest audit's copy of the page
+seomator schema https://example.com/mug --issues            # only the issues
+seomator schema https://example.com/mug --source google     # only Google's; or schema.org
+```
+
+It reads the HTML a stored audit kept. [Errors, warnings and notes](docs/cli-reference.md#seomator-schema-url).
+
+### `seomator folders [target]`
+
+Which part of the site the issues are in.
+
+```bash
+seomator folders example.com                                # hosts and their first folders
+seomator folders example.com --folder example.com/blog      # what is in one folder
+seomator folders example.com --rule core-title-present --affected   # where one check has issues
+```
+
+[More about `folders`](docs/cli-reference.md#seomator-folders-target).
+
+### `seomator duplicates [target]`
+
+Groups of pages with the same or similar content, or the same title, meta description or H1.
+
+```bash
+seomator duplicates example.com --state open                # groups a canonical or noindex does not settle
+seomator duplicates example.com --kind title
+seomator duplicates example.com --page https://example.com/pricing
+```
+
+[More about `duplicates`](docs/cli-reference.md#seomator-duplicates-target).
+
+### `seomator reports [target]`
+
+A crawl in numbers and distributions, beside the crawl before it: the dashboard's Overview in the terminal. Not to be
+confused with `report`, which lists the issues.
+
+```bash
+seomator reports example.com                               # every section
+seomator reports example.com --section links,redirects     # only these
+seomator reports example.com --format csv -o reports.csv   # a row per number
+```
+
+The sections are `pages`, `indexability`, `links`, `redirects`, `content`, `duplicates`, `social`, `languages`, `speed`,
+`files` and `ai`. [More about `reports`](docs/cli-reference.md#seomator-reports-target).
+
+### `seomator explain [rule-id]`
+
+```bash
+seomator explain core-canonical-present    # what it checks, its weight, and how to fix what it finds
+seomator explain --list security           # the rule ids in one category
+```
+
+### Setup and maintenance
+
+```bash
+seomator init                              # create a seomator.toml, with questions; -y for the defaults
+seomator config --list                     # the settings in use
+seomator config validate                   # check them (exit 2 on an error)
+seomator crawl https://example.com -m 20   # crawl now...
+seomator analyze                           # ...and run the rules on it later
+seomator db stats -v                       # how much space audits take
+seomator db prune --older-than 90d --keep-latest 5 --dry-run   # what a clean-up would delete
+seomator self doctor -v                    # check the installation
+seomator self update                       # update the CLI and the skill
+```
+
+In full: [`init`](docs/cli-reference.md#seomator-init), [`config`](docs/cli-reference.md#seomator-config-key-value),
+[`crawl`](docs/cli-reference.md#seomator-crawl-url), [`analyze`](docs/cli-reference.md#seomator-analyze-crawl-id),
+[`db`](docs/cli-reference.md#seomator-db), [`self`](docs/cli-reference.md#seomator-self-doctor).
+
+## MCP server
+
+`seomator mcp` gives an AI agent the audit engine as tools, over stdio. In Claude Code:
 
 ```bash
 claude mcp add seomator-audit -- npx -y @seomator/seo-audit mcp
 claude mcp add seomator-audit -- npx -y @seomator/seo-audit mcp --allow-private   # local and intranet sites too
 ```
 
-Destinations that resolve to loopback, private or link-local addresses are
-refused unless the server runs with `--allow-private` (or `--allow-host
-<host:port>`), for the audit's own requests and for every request a browser
-render makes. See [AI agent integration](docs/ai-agent-integration.md#use-seomator-as-an-mcp-server).
+| The agent wants to | Tools |
+|---|---|
+| Run an audit | `audit_url`, `audit_status`, `cancel_run` |
+| Read one | `list_audits`, `get_audit`, `get_findings` |
+| Look up links, files and structured data | `get_links`, `get_audit_files`, `get_structured_data` |
+| See the whole site | `get_site_reports`, `get_issues_by_folder`, `get_duplicate_groups` |
+| See what changed | `compare_audits`, `get_issue_history` |
+| Know a rule | `list_rules`, `explain_rule` |
 
-### `seomator explain [rule-id]`
+Addresses on your own machine or a private network are refused unless the server runs with `--allow-private` (or
+`--allow-host <host:port>`), for the audit's own requests and for every request a browser render makes. Every tool with its
+parameters: [AI agent integration](docs/ai-agent-integration.md#use-seomator-as-an-mcp-server).
 
-What a rule checks, how much it counts, how to fix what it finds, and the
-`[rules.override]` lines to re-rank it or gate CI on it.
+## Claude Code Skill
 
-```bash
-seomator explain core-canonical-present    # One rule
-seomator explain --list                    # Every rule id
-seomator explain --list security           # The ids in one category
-seomator explain url-underscores --json    # For scripts and agents
-```
+The skill teaches [Claude Code](https://claude.ai/claude-code) which command answers which question. It reads the audits you
+already have before it runs a new one, and looks at how a rule was measured before it calls an issue fixed.
 
-An unknown id exits 2 and names the closest ids.
-
-### `seomator config [key] [value]`
-
-View or modify configuration.
+### Setup
 
 ```bash
-seomator config --list                     # Show all config
-seomator config crawler.max_pages 50       # Set value (a key that does not exist is refused)
-seomator config validate                   # Validate config (exit 2 on an error)
-seomator config validate --config ci.toml --json
+npm install -g @seomator/seo-audit
+seomator skill install
 ```
 
-### `seomator diff <url> [before] [after]`
+This installs the skill that matches your CLI into `~/.claude/skills/seo-audit/` (`--project` puts it in `./.claude/skills/`, `--dir <path>` anywhere else). `seomator self update` keeps the CLI and the skill in step; `seomator skill update` updates the skill alone. A copy installed another way, such as a git clone, is left alone, and the command prints how to replace it with a backup kept.
 
-Show what changed on one page between two stored audits. With no audit ids it
-takes the last two that have the page's HTML.
+`npx skills add seo-skills/seo-audit-skill` also works.
 
-```bash
-seomator diff https://example.com/pricing                 # what a visitor reads
-seomator diff https://example.com/pricing --html          # the HTML source
-seomator diff https://example.com/pricing 2026-08-31-a1b2c3 2026-09-07-d4e5f6
-seomator diff https://example.com/pricing --html --raw    # also hashes, nonces, build ids
-seomator diff https://example.com/pricing --context 10    # more unchanged lines around each change (default 3)
-seomator diff https://example.com/pricing --rich          # headings, lists and link targets marked
-seomator diff https://example.com/pricing --json          # side by side, as JSON
+### Usage
+
+Ask in your own words:
+
+```
+"Run an SEO audit on https://example.com"
+"Audit https://example.com with a 20-page crawl and tell me what to fix first"
+"Which pages of example.com have broken links?"
+"What changed on example.com since the last audit?"
 ```
 
-What a new build or request changes by itself (hashed file names, nonces, build
-ids, tokens, timestamps, generated class names) is left out, and the last lines
-say how many such differences there were. A link that points elsewhere, or a
-heading of another level, under the same words is counted in the last lines and
-shown with `--rich`, as are the alternative texts of images. `--rendered` compares the
-browser-rendered DOM of audits run with `--render`.
-
-### `seomator pages [target]`
-
-List the pages of a stored audit, filtered and sorted, or export them as CSV.
-`target` is an audit id, or a site for its latest audit.
-
-```bash
-seomator pages example.com                                  # the latest audit's pages
-seomator pages example.com --view non-indexable             # a ready-made filter
-seomator pages example.com --filter "word_count<300" --filter status=200 --sort=-inlinks
-seomator pages example.com --filter issue=core-title-present   # pages a check fails or warns on
-seomator pages example.com --search pricing --limit 50 --offset 50   # text in the URL or title, second fifty
-seomator pages example.com --columns url,status,title,lcp_ms --format csv -o pages.csv
-seomator pages example.com --format csv --delimiter semicolon -o sayfalar.csv   # Excel in Turkish
-seomator pages --list-fields                                # every column, filter and view
-```
-
-A filter is a field, a comparison (`=`, `!=`, `<`, `<=`, `>`, `>=`, `~` for
-"contains", `!~`, `:empty`, `:set`) and a value; several values are separated by
-commas. Quote filters with `<` or `>`, which the shell reads otherwise. All
-filters must match. The table shows 50 pages unless `--limit` says more; CSV and
-JSON have them all. The dashboard's page list runs the same query and gives the
-same file.
-
-The CSV is UTF-8 with a byte order mark, so Excel reads it as it is. A text that
-a spreadsheet would run as a formula (it starts with `=`, `+`, `-` or `@`) gets a
-`'` in front.
-
-An audit stored by 8.1.0 or earlier has no list of pages: the command says so
-and exits 2. With `--format json` it exits 0 with `"stored": false` and the reason
-in `notice`.
-
-### `seomator schema <url>`
-
-Show a page's structured data as a tree, with every issue under the field it is
-about: what schema.org's vocabulary does not know or cannot read, and what a
-Google rich result requires and is missing. JSON-LD, microdata and RDFa, read
-from the HTML a stored audit kept.
-
-```bash
-seomator schema https://example.com/mug                     # the latest audit's copy of the page
-seomator schema https://example.com/mug --issues            # only the issues
-seomator schema https://example.com/mug --source google     # only Google's; or schema.org
-seomator schema https://example.com/mug --format csv -o issues.csv   # a row per issue
-seomator pages example.com --filter "schema_types~Product" --columns url,schema_types   # pages by type
-```
-
-An `error` is a name schema.org does not have or a field Google requires. A
-`warning` can be read, though not as it is meant to be, or is a gap in an item
-where Google does not say whether it reads a result. A `note` is no mistake
-and is in no count: a term schema.org has replaced, a result Google no longer
-shows, or a value without a type.
-Without stored HTML the command says so and exits 2.
-
-### `seomator links [target]`
-
-Which pages link to a page, what a page links to, which pages carry a broken
-link, and every link of a site, from a stored audit.
-
-```bash
-seomator links https://example.com/pricing                  # links to it: page, status, anchor text, rel
-seomator links https://example.com/pricing --out            # links on it, and what each URL answered
-seomator links https://example.com/pricing --out --broken   # only its broken ones
-seomator links example.com --broken                         # every broken URL of the site, with the pages that link to it
-seomator links https://example.com/pricing --in --rel nofollow --search demo
-seomator links example.com --broken --format csv -o broken.csv   # one record per link; tsv and json too
-seomator links https://example.com/pricing --audit 2026-12-26-a1b2c3   # another audit than the latest
-seomator links https://partner.com/offer                    # links to another site: from the latest audit that has one
-seomator links https://partner.com/offer --audit example.com   # from the latest audit of that site
-seomator links example.com --all --scope external --rel followed   # every link of the site that matches
-seomator links example.com --list targets                   # each linked URL: how many links, on how many pages
-seomator links example.com --list anchors --format csv -o anchors.csv   # each anchor text, the same way
-```
-
-Each row is one link, also a second one to the same page, with its place
-(`content`, or `navigation` for nav, header and footer) and its type: `link`,
-`image` (an image is the link; its alt text is the anchor), `canonical` or
-`redirect`. The line above the table counts them:
-
-- **links** are the `<a>` links on other pages to this address, and **pages** the
-  pages that carry them, each once. `seomator pages` shows that second number as
-  `inlinks`.
-- **Canonicals** and **redirects** that name the address are listed and counted
-  apart: they are not links.
-- **Links to a URL that redirects here** are counted apart; `--via-redirects` lists
-  them.
-- **Links read again** on a URL that only redirects to the page carrying them are
-  left out; `--repeated` lists them.
-- **The page's links to itself** are left out; `--self` lists them.
-
-`--type`, `--rel`, `--scope`, `--check`, `--placement` and `--status`
-narrow the list, `--sort`, `--limit` and `--offset` order and page it. The table
-shows 50 rows; CSV, TSV and JSON have them all.
-
-`--all` lists the whole site instead of one page, and `--list` says as what:
-`links` (each one, the default), `targets` (each linked URL) or `anchors` (each
-text, with its case; for an image the alt text). `--list` alone means `--all` too.
-Both take a site or an audit id, not the address of a page.
-The filters are the same for all three, so a URL or a text with 12 links has 12
-rows under `--list links --target <url>`, or `--anchor <text>`. Links without a
-text are counted on a line of their own; `--without-anchor` lists them. Canonicals
-and redirects are no links, so they are left out unless `--type` asks for them,
-as are links read again (`--repeated`) and links of a page to itself (`--self`).
-
-A linked URL is `ok`, `broken`, `unverified` or `not-checked`. On your site any
-4xx or 5xx is broken. On another site 404, 410, a 5xx other than 503, a domain
-that does not resolve and a refused connection are; a 403, 429 or timeout there
-is `unverified`, because it is often a bot wall. Listing asks no URL again: one
-the audit did not request is `not-checked`, and so is a mail address Cloudflare
-hid, which a script on the page restores.
-
-An audit stored by an older version has no list of links. The command says so,
-JSON has `"stored": false` with the reason in `notice`, and both exit 0. CSV and
-TSV have no place to say it, so they write nothing and exit 2.
-
-### `seomator folders [target]`
-
-Where the issues of a stored audit are: for each host and URL folder its pages,
-the pages with an issue, fails, warnings, and the checks on the most pages.
-`target` is an audit id, or a site for its latest audit.
-
-```bash
-seomator folders example.com                                # hosts and their first folders
-seomator folders example.com --folder example.com/blog      # what is in one folder
-seomator folders example.com --rule core-title-present --affected   # where one check has issues
-seomator folders example.com --category images --sort=-share
-seomator folders example.com --depth 5 --format csv -o folders.csv
-seomator pages example.com --filter folder=/blog            # the pages of a folder
-```
-
-A path is a folder when the audit has a URL below it: `/blog/post` makes `/blog`
-one. A folder's own address counts as a page in it, and a slash at the end or a
-query makes no other folder. Percentages are of the pages the checks ran on.
-There is no score per folder: an audit does not store a score per page.
-
-### `seomator duplicates [target]`
-
-Pages of a stored crawl that are duplicates of each other, as groups: the same
-content, similar content (with how similar), the same title, meta description or
-H1.
-
-```bash
-seomator duplicates example.com                             # every kind, open groups first
-seomator duplicates example.com --kind title --state open
-seomator duplicates example.com --page https://example.com/pricing
-seomator duplicates example.com --group <id>                # one group with all its pages
-seomator duplicates example.com --format csv -o duplicates.csv      # a row per page
-```
-
-A group is `open` when two or more of its pages can be indexed, `canonicalised`
-when its pages all name one canonical, and `not-competing` when at most one can
-be indexed otherwise, such as with `noindex`. A URL that redirects counts as the
-page it leads to, so the groups can hold fewer pages than the check reports; the
-table says how many were left out.
-
-For an audit stored by 8.1.0 or earlier the groups come from what its checks
-reported, their state is `unknown`, and a kind it did not store says so.
-
-### `seomator files [target]`
-
-The images, scripts and stylesheets the pages of a stored audit use: what each
-answers, its size, and on how many pages it is.
-
-```bash
-seomator files example.com                              # the files on most pages first
-seomator files example.com --check broken --uses 5      # broken ones, and pages that use them
-seomator files example.com --kind script --sort=-bytes  # the largest scripts
-seomator files example.com --file https://example.com/app.js   # every page that uses it
-seomator files example.com --format csv -o files.csv    # a row per file
-```
-
-A file is `ok`, `broken`, `unverified` (asked, and refused or not answered) or
-`not-checked` (never asked), with the reason. `--check redirect` lists those whose address
-redirects, whatever the end of it answers. `--scope`, `--status`, `--bytes`,
-`--pages`, `--host`, `--file-format` and `--search` narrow the list too.
-
-The size is the file's own, after decompression; the one the server sends is
-beside it in CSV and JSON. A size that is not known is `–`, never 0, and `at
-least 10 MB` is a file too large to read to its end. An audit without `--cwv`
-has the files its HTML names, `srcset`, posters and `<noscript>` included; one with it also has those that
-scripts and styles ask for, such as background images. An audit stored by an
-older version has no list and says so.
-
-### `seomator reports [target]`
-
-A stored audit in numbers and distributions, with the change since the crawl
-before it: status codes, indexability, links, redirects, titles and
-descriptions, duplicates, social tags, languages, speed, and which AI crawlers
-robots.txt lets in.
-
-```bash
-seomator reports example.com                               # every section
-seomator reports example.com --section links,redirects     # only these
-seomator reports example.com --against <audit-id>          # or none, for no comparison
-seomator reports example.com --top 50                      # longer rankings
-seomator reports example.com --format csv -o reports.csv   # a row per number
-```
-
-A number the audit does not hold is "not known", with the reason, and not 0. In
-JSON and CSV each number has the filters that list what it counted, for
-`seomator pages --filter`.
-
-### `seomator db`
-
-Database management.
-
-```bash
-seomator db migrate              # Migrate JSON to SQLite
-seomator db migrate --dry-run    # Preview migration
-seomator db stats -v             # Database statistics, and the disk space page HTML takes
-seomator db html <audit>         # List the pages whose HTML an audit has
-seomator db html <audit> <url>   # Print one page's stored HTML (-o writes a file)
-seomator db prune --older-than 90d --keep-latest 5 --dry-run   # What a clean-up would delete
-seomator db restore              # Rollback migration
-```
-
-Audits are kept until you delete them. `db prune` deletes those older than
-`--older-than` (`90d`, `12w`, `48h`), except the newest `--keep-latest` of each
-domain; give one or both. It lists the audits first and asks, or needs `--yes` where
-it cannot ask. It never deletes an audit that is running or can be resumed.
-
-### `seomator self doctor`
-
-Check system setup and dependencies.
-
-```bash
-seomator self doctor -v          # Verbose diagnostics
-```
+Other agents can use the same commands: [Use SEOmator from an AI agent](docs/ai-agent-integration.md).
 
 ## Dashboard troubleshooting
 
@@ -701,7 +590,9 @@ The dashboard UI ships in the package as `dist/web`. In an installed package, re
 | 2 | The command could not do its job: bad flag, invalid config, unreachable URL, an expired certificate, a start page that stays rate-limited, a missing database module |
 | 130 | The run was cancelled (Ctrl-C or SIGTERM) |
 
-`seomator self update --check` uses `1` for "an update is available".
+Some commands use the codes for their own answer: [`compare`](#seomator-compare-domain) exits `1` only with
+`--fail-on-regression` or `--fail-on-new-issues`, and `2` when there is nothing to compare, and `seomator self update --check` uses `1` for "an update is available"
+and `2` for "could not check".
 
 Gate a build on the rules that matter to you, whatever the score:
 
@@ -788,10 +679,10 @@ the launch checklist.
 | `perf-cache-policy` | Static assets should have cache headers |
 | `perf-minify-css` | CSS should be minified (with a render: judged from each file's text) |
 | `perf-minify-js` | JavaScript should be minified (with a render: judged from each file's text) |
-| `perf-unused-js` | JavaScript loaded but not run, needs `--cwv` (advisory) |
-| `perf-unused-css` | CSS loaded but unused, needs `--cwv` (advisory) |
-| `perf-lcp-subparts` | When LCP is slow, which of its four sub-parts takes the longest, needs `--cwv` (advisory) |
-| `perf-cls-unsized-image` | When CLS is high, whether an image without dimensions caused the largest shift, needs `--cwv` (advisory) |
+| `perf-unused-js` | JavaScript loaded but not run, needs `--render` (advisory) |
+| `perf-unused-css` | CSS loaded but unused, needs `--render` (advisory) |
+| `perf-lcp-subparts` | When LCP is slow, which of its four sub-parts takes the longest, needs `--render` (advisory) |
+| `perf-cls-unsized-image` | When CLS is high, whether an image without dimensions caused the largest shift, needs `--render` (advisory) |
 | `perf-response-time` | Time to first byte without a render: 800ms or less passes; over 1800ms fails |
 | `perf-http2` | Site should serve its own static files over HTTP/2 or HTTP/3 (with a render: the protocol each file arrived over) |
 | `perf-page-weight` | HTML document under 100KB compressed passes; over 300KB fails |
@@ -856,8 +747,8 @@ the launch checklist.
 | `images-size` | Image files should be under 200KB |
 | `images-responsive` | Use srcset for responsive images |
 | `images-broken` | Images should not return 404 |
-| `images-oversized-delivery` | Images not served much larger than shown, needs `--cwv` (advisory) |
-| `images-loaded-not-shown` | Images downloaded but hidden or without a box on screen, needs `--cwv` (advisory) |
+| `images-oversized-delivery` | Images not served much larger than shown, needs `--render` (advisory) |
+| `images-loaded-not-shown` | Images downloaded but hidden or without a box on screen, needs `--render` (advisory) |
 | `images-figure-captions` | Figure elements should have figcaption |
 | `images-filename-quality` | Use descriptive filenames |
 | `images-inline-svg-size` | Inline SVGs should be <5KB |
@@ -1036,16 +927,16 @@ the launch checklist.
 | `a11y-touch-targets` | Tap targets of at least 24x24px |
 | `a11y-video-captions` | Videos have captions or transcripts |
 | `a11y-zoom-disabled` | Viewport doesn't disable user zoom |
-| `a11y-axe-names` | Accessible Names problems found by axe-core, needs `--cwv` (advisory) |
-| `a11y-axe-landmarks` | Landmarks problems found by axe-core, needs `--cwv` (advisory) |
-| `a11y-axe-keyboard` | Keyboard and Focus problems found by axe-core, needs `--cwv` (advisory) |
-| `a11y-axe-tables` | Tables problems found by axe-core, needs `--cwv` (advisory) |
-| `a11y-axe-lists` | Lists problems found by axe-core, needs `--cwv` (advisory) |
-| `a11y-axe-media` | Media and Motion problems found by axe-core, needs `--cwv` (advisory) |
-| `a11y-axe-frames` | Frames problems found by axe-core, needs `--cwv` (advisory) |
-| `a11y-axe-aria` | ARIA Validity problems found by axe-core, needs `--cwv` (advisory) |
-| `a11y-axe-language` | Document Language problems found by axe-core, needs `--cwv` (advisory) |
-| `a11y-axe-other` | Other Accessibility problems found by axe-core, needs `--cwv` (advisory) |
+| `a11y-axe-names` | Accessible Names problems found by axe-core, needs `--render` (advisory) |
+| `a11y-axe-landmarks` | Landmarks problems found by axe-core, needs `--render` (advisory) |
+| `a11y-axe-keyboard` | Keyboard and Focus problems found by axe-core, needs `--render` (advisory) |
+| `a11y-axe-tables` | Tables problems found by axe-core, needs `--render` (advisory) |
+| `a11y-axe-lists` | Lists problems found by axe-core, needs `--render` (advisory) |
+| `a11y-axe-media` | Media and Motion problems found by axe-core, needs `--render` (advisory) |
+| `a11y-axe-frames` | Frames problems found by axe-core, needs `--render` (advisory) |
+| `a11y-axe-aria` | ARIA Validity problems found by axe-core, needs `--render` (advisory) |
+| `a11y-axe-language` | Document Language problems found by axe-core, needs `--render` (advisory) |
+| `a11y-axe-other` | Other Accessibility problems found by axe-core, needs `--render` (advisory) |
 | `a11y-iframe-title` | Iframes and frames have title attributes |
 | `a11y-object-alt` | `<object>` elements provide a text alternative |
 | `a11y-empty-heading` | No empty or inaccessible headings |
@@ -1192,11 +1083,11 @@ the launch checklist.
 | `mobile-image-maps` | No `<map>`/`<area>` image maps |
 | `mobile-separate-urls` | A separate mobile URL loads and points back (advisory) |
 | `mobile-viewport-content` | Viewport directives: width, initial-scale, no minimum-scale |
-| `mobile-parity-content` | Mobile render carries as much content as desktop (`--cwv --mobile`) |
-| `mobile-parity-title` | Title and meta description match mobile vs desktop (`--cwv --mobile`) |
-| `mobile-parity-canonical` | Canonical matches mobile vs desktop (`--cwv --mobile`) |
-| `mobile-parity-structured-data` | JSON-LD present on mobile as on desktop (`--cwv --mobile`) |
-| `mobile-parity-links` | Comparable internal link count mobile vs desktop (`--cwv --mobile`) |
+| `mobile-parity-content` | Mobile render carries as much content as desktop (`--render --mobile`) |
+| `mobile-parity-title` | Title and meta description match mobile vs desktop (`--render --mobile`) |
+| `mobile-parity-canonical` | Canonical matches mobile vs desktop (`--render --mobile`) |
+| `mobile-parity-structured-data` | JSON-LD present on mobile as on desktop (`--render --mobile`) |
+| `mobile-parity-links` | Comparable internal link count mobile vs desktop (`--render --mobile`) |
 
 ### Internationalization (15 rules) - 2% weight
 
@@ -1319,43 +1210,79 @@ A crawl (`audit --crawl`) also computes an internal **Link Score** for each page
 
 ### Terminal Output
 
+The last part of a crawl's output, shortened where it says `...`:
+
 ```
-╔══════════════════════════════════════════════════════════════╗
-║  SEOmator Audit Report                                      ║
-╚══════════════════════════════════════════════════════════════╝
+✓ Audited 29 pages in 6.0s
+  Saved as 2026-12-31-49a128 — compare with: seomator compare --from 2026-12-31-0a952c --to 2026-12-31-49a128
 
-URL:       https://example.com
-Score:     88/100  [B]
+──────────────────────────────────────────────────
+SEOMATOR REPORT
+example.com • 29 pages • 92/100 (A)
+──────────────────────────────────────────────────
 
-┌──────────────────────────┬───────┬────────┬──────────┬────────┐
-│ Category                 │ Score │ Passed │ Warnings │ Failed │
-├──────────────────────────┼───────┼────────┼──────────┼────────┤
-│ Core                     │ 97    │ 18     │ 1        │ 0      │
-│ Performance              │ 85    │ 18     │ 3        │ 1      │
-│ JavaScript Rendering     │ 100   │ 13     │ 0        │ 0      │
-│ ...                      │       │        │          │        │
-└──────────────────────────┴───────┴────────┴──────────┴────────┘
+Health Score: 92/100 (A)
+...
+Category Breakdown:
+--------------------------------------------------
+Social               ██░░░░░░░░ 19%
+  Passed: 0 | Warnings: 32 | Failed: 52 | Not measured: 280
+AI/GEO Readiness     ██████░░░░ 61%
+  Passed: 133 | Warnings: 157 | Failed: 24
+Links                ████████░░ 83%
+  Passed: 654 | Warnings: 22 | Failed: 26 | Not measured: 20
+...
+ISSUES
+
+Social (52 errors, 32 warnings, 280 not measured)
+  social-og-title Open Graph Title (error)
+    ✗ social-og-title: No Open Graph tags in <head>: share previews will guess the title, description and image (26 pages), on every page checked
+      → /
+      → /shop
+...
 ```
 
 ### JSON Output
 
+The fields you are most likely to read, from the same kind of crawl. Lists are cut to their first entry:
+
 ```json
 {
+  "schemaVersion": 10,
   "url": "https://example.com",
-  "overallScore": 88,
+  "overallScore": 92,
+  "crawledPages": 29,
   "categoryResults": [
     {
       "categoryId": "core",
-      "score": 97,
-      "passCount": 18,
-      "warnCount": 1,
-      "failCount": 0,
-      "rules": [...],
-      "results": [...]
+      "score": 99,
+      "passCount": 489,
+      "warnCount": 5,
+      "failCount": 26,
+      "notMeasuredCount": 78,
+      "results": [
+        {
+          "ruleId": "core-favicon-present",
+          "status": "fail",
+          "message": "No favicon link tag found in the document",
+          "score": 0,
+          "details": { "found": false, "pageUrl": "https://example.com/" }
+        }
+      ]
     }
   ],
-  "timestamp": "2026-01-23T16:00:00.000Z",
-  "crawledPages": 1
+  "fixFirst": {
+    "total": 50,
+    "fixes": [
+      {
+        "ruleId": "links-broken-internal",
+        "status": "fail",
+        "points": 1.2759170653907497,
+        "pages": 26
+      }
+    ]
+  },
+  "gate": { "failUnder": 70, "score": 92, "failedCiRules": [], "unevaluated": [], "skipped": [], "exitCode": 0 }
 }
 ```
 
@@ -1395,34 +1322,11 @@ const result = await auditor.audit('https://example.com');
 console.log(`Overall Score: ${result.overallScore}`);
 ```
 
-## Claude Code Skill
-
-Use SEOmator directly in [Claude Code](https://claude.ai/claude-code) as an AI skill for automated SEO auditing.
-
-### Setup
-
-```bash
-npm install -g @seomator/seo-audit
-seomator skill install
-```
-
-This installs the skill that matches your CLI into `~/.claude/skills/seo-audit/` (`--project` puts it in `./.claude/skills/`, `--dir <path>` anywhere else). `seomator self update` keeps the CLI and the skill in step; `seomator skill update` updates the skill alone. A copy installed another way, such as a git clone, is left alone, and the command prints how to replace it with a backup kept.
-
-`npx skills add seo-skills/seo-audit-skill` also works.
-
-### Usage
-
-```
-"Run an SEO audit on https://example.com"
-"Audit https://mysite.com and tell me what to fix first"
-"Check SEO health of https://example.com with 20-page crawl"
-```
-
 ## FAQ
 
 ### What is SEOmator?
 
-SEOmator is an SEO audit tool that checks a website against 425 rules across 20 categories — covering technical SEO, Core Web Vitals, structured data, accessibility, security headers, content quality, and AI/GEO search readiness — and returns a scored, prioritized report of what to fix first. It's available as an open-source CLI, an Electron desktop app, and a Claude Code skill.
+SEOmator is an SEO audit tool that checks a website against 425 rules across 20 categories, such as technical SEO, Core Web Vitals, structured data, accessibility, security headers, content quality and AI search readiness, and returns a score with what to fix first. It is an open-source command-line tool with a browser dashboard, a desktop app, a Claude Code skill and an MCP server.
 
 ### How is SEOmator different from Lighthouse or PageSpeed Insights?
 
@@ -1442,7 +1346,23 @@ Yes. It returns exit code `0` for a passing run, `1` when a gate fails (a score 
 
 ### Can I use SEOmator with Claude or other AI agents?
 
-Yes. The `--format llm` flag outputs token-efficient, injection-hardened XML designed for AI agents, and the [Claude Code skill](#claude-code-skill) lets you run audits directly from a prompt like "Audit https://example.com and tell me what to fix first."
+Yes. The [Claude Code skill](#claude-code-skill) runs audits and answers questions from a prompt like "Audit https://example.com and tell me what to fix first." Any agent that speaks MCP can use the [MCP server](#mcp-server). `--format llm` prints a compact XML report for a language model, with text taken from the audited site marked as untrusted.
+
+### Does an audit send my data anywhere?
+
+No. Audits run on your computer and are stored there. The tool requests the site you audit, the addresses its pages link to and the files they use, and once a day asks [whether a newer version exists](#update-check-and-privacy), which you can turn off.
+
+### How do I know a fix worked?
+
+Audit the site again the same way and run `seomator compare example.com`. An issue is *resolved* only when its page was read again and now passes; pages that were not crawled this time are listed apart.
+
+### Why does an old audit have no links, files or pages to list?
+
+Audits stored by older versions did not keep those lists. The command says so; audit the site again to get them.
+
+### What is the difference between `--render` and `--cwv`?
+
+None. `--render` is the name, `--cwv` the older one, and both work.
 
 ## Requirements
 

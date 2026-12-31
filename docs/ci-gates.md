@@ -380,8 +380,8 @@ because the score of one page is not the score of a site.
 | Exit | When |
 |---|---|
 | `0` | Nothing got worse, or the two were not measured the same way, which the output says. |
-| `1` | `--fail-on-regression`: the score dropped or a check got a worse result. `--fail-on-new-issues`: a page has an issue it did not have. |
-| `2` | There is nothing to compare with (`nothing-to-compare`). |
+| `1` | `--fail-on-regression`: the score dropped or a check got a worse result. `--fail-on-new-issues`: a page has an issue it did not have, or a new broken link, image or fragment beside an old one. |
+| `2` | There is nothing to compare with (`nothing-to-compare`), or no page is in both crawls. It is not a pass. |
 
 **A job that audits one page against a stored crawl exits 2**, and so does a
 crawl after audits of one page. Up to 9.0.0 the two were compared. Do one of these:

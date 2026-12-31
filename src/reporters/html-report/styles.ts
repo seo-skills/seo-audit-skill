@@ -1329,7 +1329,7 @@ ${REPORT_FONT_FACES}
         min-height: 0;
       }
       .content { max-width: none; }
-      .scroll-box { overflow: visible; }
+      .scroll-box, .heading-outline, .pages-list { overflow: visible; max-height: none; }
       .scroll-box td { min-width: 0; }
       /* A finding, a row and a heading with what it is of stay on one page */
       .rule-card, .score-overview, .strip, .issues-table tr, .issues-summary-header {
@@ -1345,7 +1345,7 @@ ${REPORT_FONT_FACES}
       .pages-toggle[open] summary::before { content: none; }
       /* Ten addresses in a column took more paper than the finding */
       .pages-toggle .pages-list { display: flex; flex-flow: row wrap; gap: 2px 14px; max-height: none; padding: 0; background: none; }
-      .pages-toggle .pages-list a, .pages-toggle .pages-more { padding: 0; min-height: 0; overflow-wrap: anywhere; }
+      .pages-toggle .pages-list a, .pages-toggle .pages-more { max-width: 100%; padding: 0; min-height: 0; overflow-wrap: anywhere; }
     }
   `;
 }

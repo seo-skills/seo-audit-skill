@@ -77,3 +77,15 @@ it('has no green for a pass, and no colour for a count of nothing', () => {
 it('draws the chosen filter in the colour meant for the accent', () => {
   expect(/\.filter-tab\.active \{([^}]*)\}/.exec(generateStyles())![1]).toContain('color: var(--color-on-accent)');
 });
+
+it('keeps the counts, the previews and the heading outline of the page in a closed row of their own', () => {
+  const html = renderHtmlReport({
+    ...result,
+    page: { title: 'A shop', description: 'Sells things', og: { title: 'A shop, shared' }, headings: [{ level: 1, text: 'Welcome in' }], metrics: { wordCount: 321, internalLinks: 4, externalLinks: 5, images: 6, textRatio: 7 } },
+  });
+  document.documentElement.innerHTML = html.slice(html.indexOf('<head>'), html.indexOf('</html>'));
+  const row = document.querySelector<HTMLDetailsElement>('details#page')!;
+  expect(row.open).toBe(false);
+  for (const kept of ['321', '7%', 'A shop', 'Sells things', 'A shop, shared', 'Welcome in']) expect(row.textContent).toContain(kept);
+  expect(document.querySelector('.contents a[href="#page"]')).not.toBeNull();
+});

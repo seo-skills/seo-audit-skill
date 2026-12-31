@@ -46,7 +46,9 @@ import { compareStored } from '../dashboard/comparison.js';
 import { getPageSchema } from '../dashboard/page-schema.js';
 import { issueRows } from '../structured-data/model.js';
 import { getAuditDetail, listAudits } from '../dashboard/queries.js';
-import { storedComparison } from './stored-comparison.js';
+import { sourceOf } from './audit-standing.js';
+import { cursorOffset, withinList } from './offsets.js';
+import { RULE_LISTS, storedComparison } from './stored-comparison.js';
 import { storedFindings } from './stored-findings.js';
 import { CHANGE_KINDS, ISSUE_CHANGES } from '../storage/audits-db/crawl-diff-model.js';
 import { listAllLinks, listAuditLinks, listBrokenLinks } from '../dashboard/links.js';
@@ -687,7 +689,8 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     'get_audit',
     {
       title: 'Read a stored audit',
-      description: 'A stored audit as the LLM report: scores, caps and ranked findings. ' + UNTRUSTED,
+      description:
+        'A stored audit as the LLM report: scores, caps and ranked findings. A second text, JSON, says which audit it is: id, date, version, how much of the site it read, and the tools that read the rest. ' + UNTRUSTED,
       inputSchema: input({
         id: z.string().describe('Audit id from audit_url, audit_status or list_audits'),
         maxFindings: z.number().int().min(1).max(500).optional().describe('Most findings to include (default 50)'),
@@ -699,7 +702,12 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         if (!detail) {
           return failure({ code: 'audit-not-found', message: `No stored audit with id ${id}.`, hint: 'Call list_audits for the ids.' });
         }
-        return { content: [{ type: 'text', text: renderLlmReport(detail.result, 'lines', maxFindings ?? 50) }] };
+        return {
+          content: [
+            { type: 'text', text: renderLlmReport(detail.result, 'lines', maxFindings ?? 50) },
+            { type: 'text', text: JSON.stringify({ source: sourceOf(detail) }) },
+          ],
+        };
       })
   );
 
@@ -787,7 +795,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         if (list === undefined && url === undefined && (direction ?? rel ?? type ?? placement ?? viaRedirects)) {
           return failure({ code: 'usage', message: 'direction, rel, type, placement and viaRedirects are for the links of one page.', hint: 'Pass url with them, or list for the whole audit.' });
         }
-        const offset = cursor ? Number.parseInt(cursor, 10) || 0 : 0;
+        const offset = cursorOffset(cursor);
         const query = { ...defined(filters), limit: limit ?? 50, offset };
         const links =
           list !== undefined
@@ -800,6 +808,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
             ? failure({ code: 'page-not-found', message: `Audit ${id} neither requested ${url} nor found a link to it.` })
             : failure({ code: 'audit-not-found', message: `No stored audit with id ${id}.`, hint: 'Call list_audits for the ids.' });
         }
+        withinList('cursor', offset, links.total);
         const next = offset + links.rows.length < links.total ? String(offset + links.rows.length) : null;
         return ok({ ...links, truncated: next !== null, ...(next !== null && { cursor: next }), note: UNTRUSTED });
       })
@@ -811,7 +820,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
       title: 'Compare two stored audits',
       description:
         'What changed between two stored audits (a is the newer one): scores, rules, and page by page. ' +
-        'rules lists only rules whose worst status changed; changes.issues has every rule whose pages changed, so 113 pages down to 27 is there: before, after, and resolved, the only number that is a fix. ' +
+        'rules lists only rules whose worst status changed, the first of each kind: rulesTotal has how many, and ruleList with ruleOffset the rest; changes.issues has every rule whose pages changed, so 113 pages down to 27 is there: before, after, and resolved, the only number that is a fix. changes.addressesUnknown names rules whose broken addresses could not be compared: that is not "the same". ' +
         'pages lists the changed pages, a slice at a time: pass cursor for the next. ruleId, issue and changed narrow it; url gives every difference of one page. ' +
         'Read comparable and notices first: they say when a difference is not the site\'s, and betterPair names two audits that compare better. ' +
         UNTRUSTED,
@@ -826,6 +835,9 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         cursor: z.string().optional().describe('From pages.cursor: the next pages, without the rest of the comparison'),
         issueLimit: z.number().int().min(1).max(200).optional().describe('Most rules in changes.issues (default 40)'),
         issueOffset: z.number().int().min(0).optional().describe('Skip this many rules; changes.nextIssueOffset has the next'),
+        ruleList: z.enum(RULE_LISTS).optional().describe('Only this list of rules, a slice at a time, without the rest of the comparison'),
+        ruleLimit: z.number().int().min(1).max(200).optional().describe('With ruleList: most rules (default 40)'),
+        ruleOffset: z.number().int().min(0).optional().describe('With ruleList: skip this many; nextRuleOffset has the next'),
       }),
     },
     async ({ a, b, ...query }) =>

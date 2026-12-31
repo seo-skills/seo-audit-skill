@@ -13,10 +13,13 @@ import { getRulePages } from '../dashboard/queries.js';
 import { collectFindings, type Finding } from '../reporters/findings.js';
 import { getFixSuggestion } from '../reporters/fix-suggestions.js';
 import { imageAdvice } from '../reporters/image-names.js';
+import { countOfList } from '../reporters/listed-addresses.js';
 import { isIgnoredByConfig } from '../rules/overrides.js';
 import { listRuleFindingPages, type FindingStatus } from '../storage/audits-db/finding-pages.js';
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import { PageQueryError } from '../storage/audits-db/page-explorer-model.js';
+import { unfinished } from './audit-standing.js';
+import { cursorOffset, withinList } from './offsets.js';
 import { shortened } from './short-details.js';
 
 export interface FindingsQuery {
@@ -38,6 +41,23 @@ const pagesOf = (n: number): string => `${n} ${n === 1 ? 'page' : 'pages'}`;
 
 const notMeasuredOn = (rule: RuleSummary | undefined): number => (rule ? rule.totalPages - rule.measuredPages : 0);
 
+/** Which lists in a finding's details the audit itself kept only the start of, and what has the rest; null when it kept all */
+function shortLists({ ruleId, details = {} }: Finding, about: string | undefined): string | null {
+  const said = Object.entries(details).flatMap(([field, list]) => {
+    if (!Array.isArray(list)) return [];
+    // The rule counts its fragments, and lists some of the links that have them beside
+    if (field === 'brokenLinks' && Array.isArray(details['brokenFragments'])) return [];
+    const counted = field === 'brokenFragments' ? details['brokenCount'] : details[`${field.replace(/s$/, '')}Count`];
+    const count = Math.max(countOfList(details, field, list.length), typeof counted === 'number' ? counted : 0);
+    if (count <= list.length) return [];
+    const scope = field === 'brokenLinks' && about && LINK_RULES[ruleId];
+    return scope
+      ? [`${list.length} of ${count} broken links. For all: get_links with url "${about}", direction "out", check "broken" and scope "${scope}".`]
+      : [`${list.length} of ${count} in ${field}: the audit kept no more, so the others are not named anywhere.`];
+  });
+  return said.length > 0 ? said.join(' ') : null;
+}
+
 /** One finding as it is sent; `whole` leaves its details as they are stored */
 function row(f: Finding, about: string | undefined, rule: RuleSummary | undefined, whole: boolean) {
   const unmeasured = f.status === 'not-measured';
@@ -47,9 +67,7 @@ function row(f: Finding, about: string | undefined, rule: RuleSummary | undefine
   const notMeasured = notMeasuredOn(rule);
   const pages = f.pages.slice(0, 20);
   const all = unmeasured ? notMeasured : f.pageCount;
-  const linkScope = LINK_RULES[f.ruleId];
-  const { brokenCount, brokenLinks } = f.details ?? {};
-  const moreLinks = linkScope && about && typeof brokenCount === 'number' && Array.isArray(brokenLinks) && brokenCount > brokenLinks.length;
+  const notKept = shortLists(f, about);
   return {
     ruleId: f.ruleId,
     category: f.categoryId,
@@ -67,9 +85,7 @@ function row(f: Finding, about: string | undefined, rule: RuleSummary | undefine
     ...(about !== undefined && { detailsOf: about }),
     ...(details && { details }),
     ...(cut && { detailsCut: cut }),
-    ...(moreLinks && {
-      detailsNote: `${brokenLinks.length} of ${brokenCount} broken links. For all: get_links with url "${about}", direction "out", check "broken" and scope "${linkScope}".`,
-    }),
+    ...(notKept && { detailsNote: notKept }),
     ...((f.reason === 'needs-render' || f.reason === 'not-requested') && { reason: f.reason, hint: RENDER_HINT }),
   };
 }
@@ -101,6 +117,7 @@ function nothingFound(id: string, ruleId: string, rule: RuleSummary | undefined)
 function rulePages(db: AuditsDatabase, detail: AuditDetail, rule: RuleSummary, { status, pageLimit = 50, pageOffset = 0 }: FindingsQuery) {
   const statuses: FindingStatus[] = status ? [status] : rule.affectedPages > 0 ? ['fail', 'warn'] : ['not-measured'];
   const { total, pages } = listRuleFindingPages(db.getDb(), detail.audit.id, rule.ruleId, statuses, pageLimit, pageOffset);
+  withinList('pageOffset', pageOffset, total);
   const next = pageOffset + pages.length < total && pages.length > 0 ? pageOffset + pages.length : null;
   return {
     ruleId: rule.ruleId,
@@ -123,7 +140,7 @@ function onPage(db: AuditsDatabase, detail: AuditDetail, url: string, query: Fin
   const count = (status: FindingStatus) => shown.filter((issue) => issue.status === status).length;
   const findings = shown.filter((issue) => (!query.ruleId || issue.ruleId === query.ruleId) && (!query.status || issue.status === query.status));
 
-  const notices = [page.notice];
+  const notices = [unfinished(detail), page.notice];
   if (query.ruleId && !shown.some(({ ruleId }) => ruleId === query.ruleId)) {
     const rule = rules.get(query.ruleId);
     if (!rule || isIgnoredByConfig(rule)) notices.push(nothingFound(auditId, query.ruleId, rule));
@@ -158,6 +175,7 @@ function onSite(db: AuditsDatabase, detail: AuditDetail, query: FindingsQuery) {
   const findings = collectFindings(detail.result).filter((f) => (!query.ruleId || f.ruleId === query.ruleId) && (!query.status || f.status === query.status));
   const rule = query.ruleId ? rules.get(query.ruleId) : undefined;
   const also = alsoOnSomePages(rules, query);
+  const notice = [unfinished(detail), query.ruleId && findings.length === 0 && nothingFound(detail.audit.auditId, query.ruleId, rule)].filter(Boolean).join(' ');
   const wantsPages = query.pageLimit !== undefined || query.pageOffset !== undefined;
   return {
     findings,
@@ -165,7 +183,7 @@ function onSite(db: AuditsDatabase, detail: AuditDetail, query: FindingsQuery) {
     // A stored finding speaks with the words of its worst page
     about: (f: Finding) => f.pages[0] ?? detail.result.url,
     extra: {
-      ...(query.ruleId && findings.length === 0 && { notice: nothingFound(detail.audit.auditId, query.ruleId, rule) }),
+      ...(notice && { notice }),
       ...(also.length > 0 && { alsoOnSomePages: also }),
       ...(wantsPages && rule && !isIgnoredByConfig(rule) && { rulePages: rulePages(db, detail, rule, query) }),
     },
@@ -184,7 +202,8 @@ export function storedFindings(db: AuditsDatabase, detail: AuditDetail, query: F
   const answer = query.url ? onPage(db, detail, query.url, query) : onSite(db, detail, query);
   if (!answer) return null;
   const { findings, rules, about, extra } = answer;
-  const offset = query.cursor ? Number.parseInt(query.cursor, 10) || 0 : 0;
+  const offset = cursorOffset(query.cursor);
+  withinList('cursor', offset, findings.length);
   const size = query.limit ?? 50;
   const next = offset + size < findings.length ? String(offset + size) : null;
   const rows = findings.slice(offset, offset + size).map((f) => row(f, about(f), rules.get(f.ruleId), query.ruleId !== undefined));
@@ -192,6 +211,8 @@ export function storedFindings(db: AuditsDatabase, detail: AuditDetail, query: F
     total: findings.length,
     truncated: next !== null,
     ...(next !== null && { cursor: next }),
+    // Said beside the count: 0 findings of an audit that read nothing is no clean site
+    ...(detail.audit.status !== 'completed' && { auditStatus: detail.audit.status, pagesAudited: detail.audit.pagesAudited }),
     ...extra,
     findings: rows,
     ...(rows.some((r) => r.pagesTruncated) && {

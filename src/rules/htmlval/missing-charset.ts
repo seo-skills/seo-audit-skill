@@ -13,6 +13,10 @@ import { scanSource } from './source-scanner.js';
  * encoding"): browsers look no further before they start to decode. One that
  * ends later still passes when the Content-Type header or a byte order mark
  * names the encoding, since browsers read those first; else it warns.
+ *
+ * Those bytes are searched before anything is parsed, so a declaration there
+ * works outside <head> too: a box printed above the doctype moves the whole
+ * head into the body, which htmlval-missing-doctype reports.
  */
 const PRESCAN_BYTES = 1024;
 
@@ -49,13 +53,26 @@ export const missingCharsetRule = defineRule({
       );
     }
 
+    const outside = declaredOutsideHead(context);
+    if (outside && outside.endByte <= PRESCAN_BYTES) {
+      return pass(
+        'htmlval-missing-charset',
+        `Charset is declared via <meta>, outside <head> but in the first ${PRESCAN_BYTES.toLocaleString('en-US')} bytes, where browsers look for it`,
+        { method: outside.method, value: outside.value, inHead: false, endByte: outside.endByte }
+      );
+    }
+    const misplaced = outside && { inHead: false, endByte: outside.endByte };
+    const tooLate = outside && `The charset <meta> is not in <head> and ends at byte ${outside.endByte.toLocaleString('en-US')}, after the first ${PRESCAN_BYTES.toLocaleString('en-US')} where browsers look for it`;
+
     // Check Content-Type header as fallback
     const contentType = headers['content-type'] || '';
     if (/charset=/i.test(contentType)) {
       return warn(
         'htmlval-missing-charset',
-        'Charset is only declared in the HTTP Content-Type header, not in HTML. Add <meta charset="utf-8"> to <head>',
-        { method: 'header-only', headerValue: contentType }
+        tooLate
+          ? `${tooLate}; only the HTTP Content-Type header declares it in time. Move <meta charset="utf-8"> to the very top of <head>`
+          : 'Charset is only declared in the HTTP Content-Type header, not in HTML. Add <meta charset="utf-8"> to <head>',
+        { method: 'header-only', headerValue: contentType, ...misplaced }
       );
     }
 
@@ -63,18 +80,33 @@ export const missingCharsetRule = defineRule({
     if (context.encoding?.source === 'bom') {
       return warn(
         'htmlval-missing-charset',
-        `Charset is only declared by the file's byte order mark (${context.encoding.name}). Save the page as UTF-8 and add <meta charset="utf-8"> to <head>`,
-        { method: 'bom', value: context.encoding.name }
+        tooLate
+          ? `${tooLate}; only the file's byte order mark (${context.encoding.name}) declares it in time. Save the page as UTF-8 and move <meta charset="utf-8"> to the very top of <head>`
+          : `Charset is only declared by the file's byte order mark (${context.encoding.name}). Save the page as UTF-8 and add <meta charset="utf-8"> to <head>`,
+        { method: 'bom', value: context.encoding.name, ...misplaced }
       );
     }
 
     return fail(
       'htmlval-missing-charset',
-      'No charset declaration found. Put <meta charset="utf-8"> at the very top of <head>',
-      { found: false }
+      tooLate ? `${tooLate}. Move <meta charset="utf-8"> to the very top of <head>` : 'No charset declaration found. Put <meta charset="utf-8"> at the very top of <head>',
+      { found: false, ...misplaced }
     );
   },
 });
+
+/** The first <meta> of the source that names an encoding, for a page whose <head> holds none; not one in a comment, a script or a template */
+function declaredOutsideHead({ $, html }: AuditContext): { method: string; value: string; endByte: number } | null {
+  for (const { name, closing, start, end } of scanSource(html).tags) {
+    if (name !== 'meta' || closing) continue;
+    const tag = $(html.slice(start, end));
+    const named = tag.attr('charset')?.trim();
+    const content = /^content-type$/i.test(tag.attr('http-equiv')?.trim() ?? '') ? tag.attr('content') : undefined;
+    const value = named || (/charset\s*=\s*[^\s;]/i.test(content ?? '') ? content : undefined);
+    if (value) return { method: named ? 'meta-charset' : 'http-equiv', value, endByte: Buffer.byteLength(html.slice(0, end), 'utf8') };
+  }
+  return null;
+}
 
 /** What to say when the declaration ends past the bytes a browser searches, or null when it does not */
 function lateDeclaration(context: AuditContext): RuleResult | null {

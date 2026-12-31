@@ -6,14 +6,19 @@ import { rethrowIfAborted } from '../../shared/errors.js';
 import { endsBroken, internalLinkTargets } from './link-targets.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { counted, every } from '../count.js';
-import { endsAtHome } from './lost-page.js';
+import { AT_SECTION_ADVICE, endsAtHome, endsAtSection } from './lost-page.js';
 import { isActionUrl, isSignInUrl, isVisitorUrl } from '../visitor-url.js';
 import { addsLanguage } from '../language-redirect.js';
 
 const UPDATE = 'Update links to point directly to final destination URLs';
 
-/** What to do about the links, those apart that lost their page: an inner address sent to the home page */
+/** What to do about the links, those apart that may have lost their page: an inner address sent to the home page, or to the section above it */
 function recommend(links: ReadonlyArray<{ url: string; finalUrl: string }>): string {
+  const advice = adviceFor(links);
+  return links.some(endsAtSection) ? `${advice}. ${AT_SECTION_ADVICE}` : advice;
+}
+
+function adviceFor(links: ReadonlyArray<{ url: string; finalUrl: string }>): string {
   const lost = links.filter(endsAtHome).length;
   if (lost === 0) return UPDATE;
   const find = 'find the page the link means, or remove the link: an address that redirects to the home page has often lost its page or is mistyped';

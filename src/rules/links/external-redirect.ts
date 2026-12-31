@@ -6,7 +6,7 @@ import { finalUrlOf, stripUserinfo } from '../../crawler/url-filter.js';
 import { endsAtErrorPage } from '../../net/error-destination.js';
 import { agree, counted } from '../count.js';
 import { isSignInUrl } from '../visitor-url.js';
-import { endsAtHome, endsAtSection } from './lost-page.js';
+import { AT_SECTION_ADVICE, endsAtHome, endsAtSection } from './lost-page.js';
 import { addsLanguage, leadsToLocalHome } from '../language-redirect.js';
 
 const ID = 'links-external-redirect';
@@ -196,7 +196,7 @@ export const externalRedirectRule = defineRule({
       const atSection = redirecting.some(endsAtSection);
       const advice = [
         ...(atHome ? ['Where a link ends at a home page, the page it named is probably gone: find its new address or another source, or remove the link.'] : []),
-        ...(atSection ? ['Where a link ends at the section above it, the page it named may be gone: see whether the section still says what you link to.'] : []),
+        ...(atSection ? [AT_SECTION_ADVICE] : []),
         `Point each ${atHome || atSection ? 'other ' : ''}link at the URL it ends at, after checking that page is still the one you meant. Leave a partner or campaign link as it is: its address is what counts the visit.`,
       ];
       return warn(ID, `${what} ${agree(redirecting.length, 'redirects', 'redirect')}; first, ${first.url} goes to ${first.finalUrl}`, {

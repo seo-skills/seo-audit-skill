@@ -18,7 +18,7 @@ import { HomePage } from './pages/HomePage.js';
 import { AuditDetailPage } from './pages/AuditDetailPage.js';
 import { ComparePage } from './pages/ComparePage.js';
 import { PagesPage } from './pages/PagesPage.js';
-
+import { LinksPage } from './pages/LinksPage.js';
 import { FoldersPage } from './pages/FoldersPage.js';
 import { DuplicatesPage } from './pages/DuplicatesPage.js';
 import { IssueHistoryPage } from './pages/IssueHistoryPage.js';
@@ -58,6 +58,7 @@ export function App() {
           <Route path="/audits/:id/page/html" element={<MovedPage from="html" />} />
           <Route path="/audits/:id/page/diff" element={<MovedPage from="diff" />} />
 
+          <Route path="/audits/:id/links" element={<LinksPage />} />
           <Route path="/audits/:id/folders" element={<FoldersPage />} />
           <Route path="/audits/:id/duplicates" element={<DuplicatesPage />} />
           <Route path="/audits/:id/history" element={<IssueHistoryPage />} />

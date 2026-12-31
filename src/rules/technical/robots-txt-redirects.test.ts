@@ -12,14 +12,14 @@ afterEach(() => {
 });
 
 /** Reads a robots.txt that redirects `hops` times before the file, or for ever, and counts the requests */
-async function read(hops: number): Promise<{ robots: RobotsSnapshot; requests: number }> {
+async function read(hops: number, status = 200): Promise<{ robots: RobotsSnapshot; requests: number }> {
   let requests = 0;
   const server = http.createServer((req, res) => {
     requests++;
     const step = Number(new URL(req.url!, 'http://x').searchParams.get('step') ?? 0);
     if (hops === Infinity) return void res.writeHead(302, { location: step === 0 ? '/robots.txt?step=1' : '/robots.txt' }).end();
     if (step < hops) return void res.writeHead(301, { location: `/robots.txt?step=${step + 1}` }).end();
-    res.writeHead(200, { 'content-type': 'text/plain' }).end('User-agent: *\nDisallow: /private\n');
+    res.writeHead(status, { 'content-type': 'text/plain' }).end('User-agent: *\nDisallow: /private\n');
   });
   servers.push(server);
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
@@ -49,6 +49,18 @@ describe('technical-robots-txt-redirects', () => {
     const { redirects, exists } = await judge(robots);
     expect(redirects).toMatchObject({ status: 'warn', details: { redirects: 6, maxRedirects: 5 } });
     expect(exists.status).toBe('pass');
+  });
+
+  it.each([1, 6])('says that %i redirects end at a 404, where no rule goes unread', async (hops) => {
+    const { robots } = await read(hops, 404);
+    expect(robots).toMatchObject({ outcome: 'absent', status: 404, redirects: hops });
+    const { redirects } = await judge(robots);
+    expect(redirects).toMatchObject({ status: 'pass', details: { redirects: hops } });
+    expect(redirects.message).toMatch(/ends at HTTP 404: there is no robots\.txt/);
+  });
+
+  it('says a missing file is not redirected when it is not', async () => {
+    expect((await judge((await read(0, 404)).robots)).redirects.message).toBe('robots.txt is not redirected');
   });
 
   it('names a loop, asks for it once, and the scored rule still takes no reading', async () => {

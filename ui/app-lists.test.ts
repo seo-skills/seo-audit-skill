@@ -589,6 +589,7 @@ describe('a comparison with a crawl that went further', () => {
 
   it('lists what changed before the URLs that are only new, and saves it in that order', async () => {
     await open(`/compare/${pair}`);
+    await click(await until(() => $('#changed-pages > summary')));
     await until(() => pages().length === 26);
     expect(pages()[0]).toBe(`${site}about`);
     expect(csvColumn(await exported(LABEL), 'URL')).toEqual(pages());
@@ -596,6 +597,7 @@ describe('a comparison with a crawl that went further', () => {
 
   it('leaves the new ones out of the file when they are left out of the list', async () => {
     await open(`/compare/${pair}`);
+    await click(await until(() => $('#changed-pages > summary')));
     await click(await until(() => control('Leave them out')));
     await until(() => pages().length === 1);
     expect(csvColumn(await exported(LABEL), 'URL')).toEqual([`${site}about`]);

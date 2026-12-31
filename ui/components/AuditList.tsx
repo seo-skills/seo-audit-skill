@@ -130,10 +130,7 @@ export const OnePage = () => <span className="shrink-0 text-xs text-[var(--color
 
 /** A dash and why, never a zero nobody counted */
 export const Unknown = ({ words }: { words: string }) => (
-  <span className="font-normal text-[var(--color-text-muted)]">
-    <span aria-hidden="true">–</span>
-    <span className="sr-only">{words}</span>
-  </span>
+  <span role="img" aria-label={words} className="font-normal text-[var(--color-text-muted)]">–</span>
 );
 
 /** A change of score; one that is not the site's alone stands in grey and says why */

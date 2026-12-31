@@ -929,6 +929,19 @@ function wwwTwins(a: string, b: string): boolean {
   return a !== '' && b !== '' && bare(a) === bare(b);
 }
 
+/** Every list a context keeps of what its document holds */
+export function documentLists($: CheerioAPI, baseUrl: string, internalHosts: { has(host: string): boolean }) {
+  return {
+    ...extractLinks($, baseUrl, internalHosts),
+    images: extractImages($, baseUrl),
+    files: [...linkedFiles($, baseUrl), ...namedImages($, baseUrl)],
+    specialLinks: extractSpecialLinks($),
+    figures: extractFigures($, baseUrl),
+    inlineSvgs: extractInlineSvgs($),
+    pictureElements: extractPictureElements($),
+  };
+}
+
 /**
  * Build full AuditContext from fetch result
  * @param url - The URL that was fetched (the requested URL)
@@ -963,12 +976,11 @@ export function createAuditContext(
   const servedHost = hostOf(finalUrl);
   if (servedHost && servedHost !== originHost && wwwTwins(servedHost, originHost)) internalHosts.add(servedHost);
   const { isInternalHost } = options;
-  const { links, invalidLinks } = extractLinks(
+  const lists = documentLists(
     $,
     baseUrl,
     isInternalHost ? { has: (host) => internalHosts.has(host) || isInternalHost(host) } : internalHosts
   );
-  const specialLinks = extractSpecialLinks($);
 
   return {
     url,
@@ -980,14 +992,7 @@ export function createAuditContext(
     statusCode,
     responseTime,
     cwv,
-    links,
-    images: extractImages($, baseUrl),
-    files: [...linkedFiles($, baseUrl), ...namedImages($, baseUrl)],
-    invalidLinks,
-    specialLinks,
-    figures: extractFigures($, baseUrl),
-    inlineSvgs: extractInlineSvgs($),
-    pictureElements: extractPictureElements($),
+    ...lists,
     ...(encoding && { encoding }),
     ...(receivedBytes !== undefined && { receivedBytes }),
     // Passed through as-is: undefined means unknown, [] means none were set.

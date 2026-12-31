@@ -25,9 +25,10 @@ const NOT_TEXT = new Set(['script', 'style', 'noscript']);
  * @param shownOnly - Leave out what an inline `display: none` hides, such as a
  *   closed list of countries. Not asked of the HTML as it was served: a page
  *   may hide its content there until its script is ready
+ * @param besides - More elements to leave out
  */
-export function textLength($: CheerioAPI, shownOnly: boolean): number {
-  const left = cookieDialogs($);
+export function textLength($: CheerioAPI, shownOnly: boolean, besides: readonly AnyNode[] = []): number {
+  const left = new Set([...cookieDialogs($), ...besides]);
   const parts: string[] = [];
   const walk = (node: AnyNode): void => {
     if (node.type === 'text') parts.push(node.data);

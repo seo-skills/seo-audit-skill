@@ -19,6 +19,12 @@ Every rule returns one result for each audited page.
 
 A rule reports `not-measured` when its input is missing: the audit skipped the browser render (it runs only with `--cwv`), the check compares pages and the audit was not a crawl, or the page has nothing for the rule to grade. In JSON output such a result still carries `"score": 50`, next to `"weight": 0`, and the weight keeps it out of the score. A rule that throws an error is recorded as `not-measured`, with reason `rule-error`.
 
+### Served HTML and the rendered page
+
+Rules read the HTML the server sends. When the audit renders the page (`--render`), these 21 rules about what a visitor meets read it a second time as the browser shows it, and only when they are about to warn or fail: `a11y-aria-labels`, `a11y-form-labels`, `a11y-landmark-regions`, `a11y-link-text`, `a11y-main-landmark`, `a11y-skip-link`, `a11y-table-caption`, `content-heading-hierarchy`, `content-hidden-text`, `eeat-about-page`, `eeat-contact-page`, `eeat-privacy-policy`, `i18n-lang-attribute`, `images-alt-present`, `images-alt-quality`, `images-figure-captions`, `links-dead-end-pages`, `links-internal-present`, `schema-breadcrumb`, `schema-present` and `social-profiles`. A page that is in order there passes, with a message that starts "Once JavaScript has run". The two schema rules still warn, because no `js-*` rule reports structured data that only a script writes. A render does not count when it is empty, holds less than half of the served text, shows an error, a bot check or another page, hides the page behind an open dialog, or when only its cookie dialog has what was missing. A fault in a menu or an answer that a script only closed is still reported.
+
+The other rules that read the HTML keep to what the server sends, on purpose: `content-broken-html` and `htmlval-*`, because a browser repairs broken HTML; the `core-*` head tags, `core-h1-present` and `social-og-*`, because the `js-*` rules compare the served and the rendered head, and link previews run no JavaScript; `geo-content-structure` and `geo-semantic-html`, because many AI crawlers run none either; `perf-*`, `images-lazy-loading` and `images-dimensions`, because they judge the first response and the first paint; and `schema-valid`, because the server really sends the faulty value.
+
 To read individual results, filter the JSON report by rule ID. Without `--include-passed` the report lists only what did not pass, and counts passes per rule in `categoryResults[].rules`:
 
 ```bash

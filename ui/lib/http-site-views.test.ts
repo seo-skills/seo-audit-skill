@@ -76,7 +76,8 @@ it('for the menu: each number is what its list opens with', async () => {
   db.getDb().prepare("UPDATE audit_pages SET title = 'Same title' WHERE audit_id = ?").run(db.getAudit(linked)!.id);
   // Its fixture checks one page of the two
   db.getDb().prepare('UPDATE audits SET pages_audited = 2 WHERE audit_id = ?').run(linked);
-  for (const id of [auditId, linked]) {
+  const withFiles = saveFilesAudit(db, 'https://menu-files.test/');
+  for (const id of [auditId, linked, withFiles]) {
     const counts = getMenuCounts(db, id)!;
     expect(await httpApi.getMenuCounts(id)).toEqual(counts);
     const pages = listAuditPages(db, id)!;
@@ -87,12 +88,15 @@ it('for the menu: each number is what its list opens with', async () => {
     expect(counts.openDuplicateGroups).toBe(known ? listDuplicateGroups(db, id, { state: 'open' })!.total : null);
     const { result, ruleMetadata } = getAuditDetail(db, id)!;
     expect(counts.fixes).toBe(rankedFixes(result as never, ruleMetadata).length);
-    expect(counts.files).toBeNull();
+    const files = listAuditFiles(db, id)!;
+    expect(counts.files).toBe(files.stored ? files.total : null);
   }
+  expect(getMenuCounts(db, withFiles)!.files).toBe(7);
   expect(getMenuCounts(db, linked)).toMatchObject({ pages: 2, links: 3, openDuplicateGroups: 1 });
   // An audit whose results alone were kept has no list to count, which is not a list of nothing
   expect(getMenuCounts(db, saveAuditToDatabase(makeAuditResult('https://bare.test/', simpleSpec('https://bare.test/', 'fail')), { db }).auditId)).toMatchObject({
     links: null,
+    files: null,
     openDuplicateGroups: null,
     fixes: 1,
   });

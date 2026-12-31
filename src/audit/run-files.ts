@@ -15,7 +15,7 @@ import { imageLimitOptions, type ImageLimits } from './run-images.js';
 import type { RuleSelection } from './rule-selection.js';
 
 /** The rules about the files of a page: with none of them on, no script or stylesheet is requested */
-export const FILE_RULES: readonly string[] = ['redirect-resource-broken', 'redirect-resource-chain', 'redirect-resource-loop'];
+export const FILE_RULES: readonly string[] = ['redirect-resource-broken', 'redirect-resource-chain', 'redirect-resource-loop', 'redirect-resource-once', 'perf-download-weight'];
 
 export class RunFiles {
   constructor(

@@ -6,6 +6,7 @@ import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import { duplicateGroups } from '../storage/audits-db/duplicate-groups.js';
 import { countPages, hasPageRows } from '../storage/audits-db/page-explorer.js';
 import { getAuditDetail } from './queries.js';
+import { listAuditFiles } from './files.js';
 import { listAllLinks } from './links.js';
 
 /** Null is a list this audit did not store, which is not a list of nothing */
@@ -13,7 +14,6 @@ export interface MenuCounts {
   auditId: string;
   pages: number | null;
   links: number | null;
-  /** Null: no audit stores a list of its files yet */
   files: number | null;
   /** Groups of duplicates that nothing settles yet; null for one page, and when their state is not known */
   openDuplicateGroups: number | null;
@@ -29,6 +29,7 @@ export function getMenuCounts(db: AuditsDatabase, auditId: string): MenuCounts |
   const raw = db.getDb();
   const stored = hasPageRows(raw, audit.id);
   const links = listAllLinks(db, auditId, { limit: 0 })!;
+  const files = listAuditFiles(db, auditId, { limit: 0 })!;
   // Without page rows the groups are known, and which of them are open is not
   const kinds = stored ? duplicateGroups(raw, audit.id, { limit: 0, members: 0 }).kinds.filter((kind) => kind.unavailable === null) : [];
   const rules = result.categoryResults.flatMap((category) => category.results);
@@ -36,7 +37,7 @@ export function getMenuCounts(db: AuditsDatabase, auditId: string): MenuCounts |
     auditId,
     pages: stored ? countPages(raw, audit.id, {}) : null,
     links: links.stored ? links.total : null,
-    files: null,
+    files: files.stored ? files.total : null,
     openDuplicateGroups: kinds.length > 0 ? kinds.reduce((sum, kind) => sum + kind.openGroups, 0) : null,
     fixes:
       audit.pagesAudited > 0

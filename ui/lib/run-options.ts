@@ -3,6 +3,8 @@
  * of them between audits, and what they come to in words and as a command.
  */
 
+import type { AuditRunArgs, Capabilities } from '../../electron/shared/ipc-types.js';
+
 export const HOUR = 3600;
 /** When a crawl from this form stops asking for pages, in seconds: 10,000 pages of a site that takes two seconds for each are in by then */
 export const TIME_LIMIT = 6 * HOUR;
@@ -115,6 +117,37 @@ export function rememberOption<K extends keyof RunFormOptions>(key: K, value: Ru
 
 /** The crawl may leave the start host */
 export const coversHosts = (o: Pick<RunFormOptions, 'includeSubdomains' | 'hosts'>): boolean => o.includeSubdomains || o.hosts.length > 0;
+
+/** What is sent for these options: only what this host can do, and only what the run would use */
+export function runArgs(o: RunFormOptions, capabilities: Capabilities | null): Omit<AuditRunArgs, 'url'> {
+  const can = (one: keyof Capabilities) => capabilities?.[one] !== false;
+  const render = o.measureCwv && can('browserRender');
+  return {
+    measureCwv: render,
+    ...(o.measureCwv && can('mobileParity') && { mobile: o.mobile }),
+    ...(o.measureCwv && can('simulateInteraction') && { simulateInteraction: o.simulateInteraction }),
+    crawl: o.crawl,
+    ...(o.crawl && {
+      maxPages: o.maxPages,
+      concurrency: o.concurrency,
+      ignoreCrawlDelay: o.ignoreCrawlDelay,
+      // What the form shows is what runs: said even when it is off, or a project's own setting would come in its place
+      maxDuration: o.maxDuration > 0 ? o.maxDuration : TIME_LIMIT,
+      checkSitemapUrls: o.checkSitemapUrls,
+      crawlSitemapUrls: o.checkSitemapUrls && o.crawlSitemapUrls,
+      includeSubdomains: o.includeSubdomains,
+      hosts: o.hosts,
+      excludeHosts: coversHosts(o) ? o.excludeHosts : [],
+      maxPagesPerHost: coversHosts(o) ? o.maxPagesPerHost : 0,
+      phoneLayout: render && can('phoneLayout') && o.phoneLayout,
+    }),
+    staging: o.staging,
+    ...(o.categories.length > 0 && { categories: o.categories }),
+    timeout: o.timeout * 1000,
+    refresh: o.refresh,
+    save: o.save && can('persistence'),
+  };
+}
 
 /** Seconds as minutes, for reading and for typing: 90 is 1.5 */
 export const minutes = (seconds: number): number => Math.round((seconds / 60) * 100) / 100;

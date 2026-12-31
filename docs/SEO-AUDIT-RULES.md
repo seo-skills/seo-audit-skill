@@ -1850,7 +1850,7 @@ Mobile-friendliness checks for font size, viewport, and responsive layout.
 
 #### mobile-interstitials
 - **What it checks:** An element that its inline style, or utility classes such as `fixed inset-0`, fix over the screen fails. A popup fixed on the page, a `<dialog open>`, a modal in its open state, or an inline script that opens a dialog as the page loads warns. A window whose `x-show`, `v-show` or `ng-show` state starts closed is not open; where the HTML does not say how it starts, a cloak (`x-cloak`) on it decides. One the page's own `<style>` takes off the screen, or a `<template>` holds, is not open. Nor is a "loading" screen that the HTML's own stream replaces, or a box the page itself scrolls in: one that holds the main content or the H1, and at least half of the text, with no main content outside it, and is not called a dialog or a popup. With `--render` the page after its scripts ran is read too, and a window that is closed there is not reported.
-- **Skips:** Login dialogs, and what the law asks for: cookie consent, GDPR, age verification, a disclaimer to agree to. They are known by their class names or id, or by what the window says: cookies or an age and a button that agrees, or a disclaimer in its title and such a button. A window with a field to type in is none of these.
+- **Skips:** Cookie consent, GDPR, age verification, login dialogs and disclaimers, known by the class names or id of the window and not by what it says. A window called a disclaimer that offers something, or holds a field to fill in or a frame, is reported all the same.
 - **Fix:** Remove popups covering main content. Use compact banners instead of full-screen overlays.
 
 #### mobile-viewport-width

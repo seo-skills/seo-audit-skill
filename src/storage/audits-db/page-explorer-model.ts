@@ -11,6 +11,7 @@
 import { COLUMN_METRICS, PAGE_METRICS, type MetricUnit } from '../../pages/page-metrics.js';
 import { parseFolder } from './site-views-model.js';
 import type { Indexability, PageState, RenderState } from '../../site/page-record.js';
+import type { HtmlCompression } from '../../pages/page-says.js';
 
 export type PageFieldType = 'text' | 'number' | 'choice' | 'yesno';
 
@@ -31,6 +32,8 @@ export interface PageField {
   hint?: string;
   group: PageFieldGroup;
   unit?: MetricUnit;
+  /** A text that holds several values, as `de, en-gb`: `=` finds the pages that have this one among them */
+  list?: true;
   /** Every value a `choice` can have, with its words */
   choices?: ReadonlyArray<{ value: string; label: string }>;
 }
@@ -68,6 +71,22 @@ const CANONICAL: Record<string, string> = {
   self: 'The page itself',
   other: 'Another page',
   none: 'None',
+};
+
+const ROBOTS: Record<string, string> = {
+  'index-follow': 'index, follow',
+  'noindex-follow': 'noindex, follow',
+  'index-nofollow': 'index, nofollow',
+  'noindex-nofollow': 'noindex, nofollow',
+};
+
+const COMPRESSION: Record<HtmlCompression, string> = {
+  br: 'Brotli',
+  gzip: 'gzip',
+  zstd: 'Zstandard',
+  deflate: 'deflate',
+  other: 'Another kind',
+  none: 'Not compressed',
 };
 
 const choices = (words: Record<string, string>) => Object.entries(words).map(([value, label]) => ({ value, label }));
@@ -142,6 +161,8 @@ const FIELDS: PageField[] = [
   { name: 'canonical_to', type: 'choice', label: 'Canonical names', hint: 'Which page its canonical names; empty for a URL that is not a page', group: 'Page', choices: choices(CANONICAL) },
   { name: 'in_sitemap', type: 'yesno', label: 'In sitemap', group: 'Page' },
   { name: 'nofollow', type: 'yesno', label: 'Nofollow', hint: 'Its robots meta tag or header says not to follow its links', group: 'Page' },
+  { name: 'robots', type: 'choice', label: 'Robots directives', hint: 'Its robots meta tag and X-Robots-Tag header together; index, follow without one', group: 'Page', choices: choices(ROBOTS) },
+  { name: 'compression', type: 'choice', label: 'HTML compression', hint: 'How the HTML came compressed', group: 'Page', choices: choices(COMPRESSION) },
   { name: 'redirect_target', type: 'text', label: 'Redirects to', hint: 'Where the first redirect points', group: 'Page' },
   { name: 'final_url', type: 'text', label: 'Final URL', hint: 'Where the redirects ended', group: 'Page' },
   { name: 'state', type: 'choice', label: 'Crawl result', group: 'Page', choices: choices(STATES) },
@@ -155,6 +176,9 @@ const FIELDS: PageField[] = [
   { name: 'description', type: 'text', label: 'Description', hint: 'The meta description', group: 'Content' },
   { name: 'h1', type: 'text', label: 'H1', group: 'Content' },
   { name: 'lang', type: 'text', label: 'Language', group: 'Content' },
+  { name: 'hreflang', type: 'text', list: true, label: 'Hreflang', hint: 'The hreflang codes in its HTML or HTTP header; = finds the pages that name one code', group: 'Content' },
+  { name: 'modified_on', type: 'text', label: 'Last changed', hint: 'The day the page itself says it was last changed', group: 'Content' },
+  { name: 'modified_days', type: 'number', unit: 'days', label: 'Days since last changed', hint: 'From the day the page says it was last changed to the day of the audit', group: 'Content' },
   { name: 'duplicates', type: 'number', label: 'Exact duplicates', hint: 'Other indexable pages with the same content', group: 'Content' },
   { name: 'title_duplicates', type: 'number', label: 'Same title', hint: 'Other indexable pages with the same title', group: 'Content' },
   { name: 'description_duplicates', type: 'number', label: 'Same description', hint: 'Other indexable pages with the same meta description', group: 'Content' },

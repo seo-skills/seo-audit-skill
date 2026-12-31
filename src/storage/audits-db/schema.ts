@@ -434,6 +434,10 @@ export function initializeAuditsSchema(db: Database.Database): void {
   ensureColumn(db, 'audit_pages', 'tbt_ms', 'REAL');
   ensureColumn(db, 'audit_pages', 'dom_nodes', 'INTEGER');
   ensureColumn(db, 'audit_pages', 'schema_types', 'TEXT');
+  ensureColumn(db, 'audit_pages', 'noindex', 'INTEGER');
+  ensureColumn(db, 'audit_pages', 'hreflang', 'TEXT');
+  ensureColumn(db, 'audit_pages', 'modified_on', 'TEXT');
+  ensureColumn(db, 'audit_pages', 'compression', 'TEXT');
   // NULL in a finding stored before the column: whether its details have them all shows in their own count
   ensureColumn(db, 'audit_findings', 'addresses_json', 'TEXT');
 

@@ -74,6 +74,7 @@ export const UNITS: Record<ReportUnit, [one: string, many: string]> = {
   files: ['file', 'files'],
   groups: ['group', 'groups'],
   crawlers: ['crawler', 'crawlers'],
+  codes: ['code', 'codes'],
   bytes: ['byte', 'bytes'],
 };
 

@@ -459,3 +459,33 @@ describe('the types of structured data', () => {
     expect(listAuditPages(db, auditId, {})!.notice).toBeNull();
   });
 });
+
+describe('what pages say of themselves', () => {
+  // The fixture's checks name pages without a record too: nothing is stored of those
+  const urls = (filter: string) => listAuditPages(db, auditId, { filters: [filter, 'compression:set'] })!.rows.map(({ url }) => String(url).slice(SITE.length));
+  it('is a filter each', () => {
+    const pages = [
+      record(0, '', { noindex: false, nofollow: false, hreflangCodes: '', modifiedOn: '', compression: 'none' }),
+      record(1, 'mug', { noindex: true, nofollow: true, hreflangCodes: 'en-gb, x-default', modifiedOn: '2020-02-29', compression: 'br' }),
+      record(2, 'cup', { noindex: false, nofollow: true, hreflangCodes: 'de, en', modifiedOn: '2021-01-01', compression: 'gzip' }),
+    ];
+    ({ auditId } = saveAuditToDatabase(makeAuditResult(SITE, RULES), { db, pages }));
+    expect(urls('robots=noindex-nofollow')).toEqual(['mug']);
+    expect(urls('robots=index-follow')).toEqual(['']);
+    expect(urls('compression!=none')).toEqual(['mug', 'cup']);
+    // One of the codes, whole and in any case
+    expect(urls('hreflang=EN')).toEqual(['cup']);
+    expect(urls('hreflang!=en')).toEqual(['', 'mug']);
+    expect(urls('hreflang~en')).toEqual(['mug', 'cup']);
+    expect(urls('hreflang:empty')).toEqual(['']);
+    expect(urls('modified_on~2020')).toEqual(['mug']);
+    expect(urls('modified_days>0')).toEqual(['mug', 'cup']);
+    expect(urls('modified_days:empty')).toEqual(['']);
+  });
+
+  it('says when the audit did not keep it, and only when it was asked for', () => {
+    for (const filter of ['robots=index-follow', 'compression=br', 'hreflang:empty', 'modified_days>90']) expect(listAuditPages(db, auditId, { filters: [filter] })!.notice, filter).toContain('This audit was stored without');
+    expect(listAuditPages(db, auditId, { sort: '-modified_on' })!.notice).toContain('the dates its pages give');
+    expect(listAuditPages(db, auditId, { filters: ['title~robots'] })!.notice).toBeNull();
+  });
+});

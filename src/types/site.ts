@@ -251,6 +251,10 @@ export interface SitePageInfo {
   pageKind?: 'article' | 'product' | 'other';
   /** Every schema.org type in the page's structured data, nested ones too, as `Product, Offer`; empty when it has none */
   schemaTypes?: string;
+  /** The hreflang codes the page names in its HTML or `Link` header, as `de, en-gb`; empty when it names none */
+  hreflangCodes?: string;
+  /** The day the page itself says it was last changed (`2026-05-01`); empty when it says none */
+  modifiedOn?: string;
   /**
    * Compact JSON-LD nodes from this page, for crawl-wide identity checks.
    * Omitted when the page has no parseable typed nodes.

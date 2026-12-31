@@ -100,15 +100,27 @@ export function listAuditPages(db: AuditsDatabase, auditId: string, query: PageQ
   const stored = hasPageRows(db.getDb(), audit.id);
   const pages = explorePages(db.getDb(), audit.id, query);
   const linked = stored && asksForRedirects(query) ? linkedRedirects(db, audit) : null;
-  return { auditId, stored, notice: pagesNotice(db, audit, stored) ?? (stored ? typesNotice(db, audit.id, query) : null), ...(linked && { linkedRedirects: linked }), ...pages };
+  return { auditId, stored, notice: pagesNotice(db, audit, stored) ?? (stored ? laterFieldsNotice(db, audit.id, query) : null), ...(linked && { linkedRedirects: linked }), ...pages };
 }
 
 /** An audit from before the types of structured data were stored has no page with a Product as far as it knows, which is not "none" */
-function typesNotice(db: AuditsDatabase, auditRef: number, { filters = [], columns = [], sort = '' }: PageQuery): string | null {
-  if (![...filters, ...columns, sort].some((part) => part.includes('schema_types'))) return null;
-  const known = db.getDb().prepare('SELECT 1 FROM audit_pages WHERE audit_id = ? AND schema_types IS NOT NULL LIMIT 1').get(auditRef);
-  return known ? null : 'This audit was stored without the types of its structured data. Audit the site again to list pages by them.';
+function laterFieldsNotice(db: AuditsDatabase, auditRef: number, { filters = [], columns = [], sort = '' }: PageQuery): string | null {
+  // The name stands first in all three; `title~robots` asks for no robots directives
+  const asked = new Set([...filters, ...columns, sort].map((part) => /^[\s-]*([a-z][a-z0-9_]*)/.exec(part)?.[1]));
+  const missing = LATER_FIELDS.filter(({ names }) => names.some((name) => asked.has(name)))
+    .filter(({ column }) => !db.getDb().prepare(`SELECT 1 FROM audit_pages WHERE audit_id = ? AND ${column} IS NOT NULL LIMIT 1`).get(auditRef))
+    .map(({ words }) => words);
+  return missing.length === 0 ? null : `This audit was stored without ${missing.join(' and ')}. Audit the site again to list pages by them.`;
 }
+
+/** Fields older audits do not have, and the column that tells */
+const LATER_FIELDS: ReadonlyArray<{ names: readonly string[]; column: string; words: string }> = [
+  { names: ['schema_types'], column: 'schema_types', words: 'the types of its structured data' },
+  { names: ['robots'], column: 'noindex', words: 'the robots directives of its pages' },
+  { names: ['compression'], column: 'compression', words: 'the compression of its pages' },
+  { names: ['hreflang'], column: 'hreflang', words: 'the hreflang codes of its pages' },
+  { names: ['modified_on', 'modified_days'], column: 'modified_on', words: 'the dates its pages give' },
+];
 
 /** `GET /api/audits/:id/pages/overview`, and the desktop app's `db:pages-overview`: what a page list can be asked */
 export interface PagesOverviewDto {

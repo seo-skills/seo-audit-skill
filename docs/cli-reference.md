@@ -265,12 +265,13 @@ seomator pages example.com --filter issue=core-title-present   # pages a check f
 seomator pages example.com --search pricing --limit 50 --offset 50   # text in the URL or title, second fifty
 seomator pages example.com --columns url,status,title,lcp_ms --format csv -o pages.csv
 seomator pages example.com --format csv --delimiter semicolon -o sayfalar.csv   # Excel in Turkish
+seomator pages example.com --filter robots=noindex-follow --columns url,robots,hreflang,compression,modified_on   # what pages say of themselves
 seomator pages --list-fields                                # every column, filter and view
 ```
 
 A filter is a field, a comparison (`=`, `!=`, `<`, `<=`, `>`, `>=`, `~` for
 "contains", `!~`, `:empty`, `:set`) and a value; several values are separated by
-commas. Quote filters with `<` or `>`, which the shell reads otherwise. All
+commas. `hreflang=en` finds the pages that name that code among others. Quote filters with `<` or `>`, which the shell reads otherwise. All
 filters must match. The table shows 50 pages unless `--limit` says more; CSV and
 JSON have them all. The dashboard's page list runs the same query and gives the
 same file.

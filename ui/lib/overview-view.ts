@@ -19,7 +19,7 @@ export const LEAD: Partial<Record<ReportSectionId, readonly string[]>> = {
   content: ['words', 'tags'],
   duplicates: ['groups'],
   social: ['present', 'missing'],
-  languages: ['language', 'languages'],
+  languages: ['language', 'languages', 'hreflang-use'],
   speed: ['response-time', 'lcp'],
   files: ['status', 'largest'],
   ai: ['crawlers', 'search-crawlers', 'training-crawlers'],
@@ -45,6 +45,7 @@ const ROWS: Partial<Record<ReportSectionId, readonly RowPlan[]>> = {
     { id: 'top-hosts', title: 'Most linked sites', charts: ['top-hosts'] },
     { id: 'anchors', title: 'Most used link texts', charts: ['internal-anchors', 'external-anchors'] },
   ],
+  redirects: [{ id: 'types', title: 'Types of redirect', charts: ['types', 'types-by-depth'] }],
   content: [
     { id: 'title', title: 'Length of the titles', charts: ['title-width', 'title-length'] },
     { id: 'description', title: 'Length of the descriptions', charts: ['description-width', 'description-length'] },
@@ -57,11 +58,13 @@ const ROWS: Partial<Record<ReportSectionId, readonly RowPlan[]>> = {
 const SAID_WITH: Partial<Record<ReportSectionId, Record<string, string>>> = {
   pages: { total: 'status' },
   links: { internal: 'internal-check', external: 'external-check', 'internal-no-text': 'internal-anchors' },
+  indexability: { noindex: 'robots' },
   redirects: { total: 'final-status', broken: 'final-status', chains: 'chain-length' },
   content: { pages: 'words', thin: 'words' },
   social: { incomplete: 'missing' },
-  languages: { 'hreflang-issues': 'hreflang' },
+  languages: { 'hreflang-issues': 'hreflang', 'hreflang-codes': 'hreflang-codes' },
   speed: { slow: 'response-time', large: 'html-transfer', 'slow-lcp': 'lcp', shifting: 'cls', 'slow-inp': 'inp' },
+  ai: { dated: 'modified' },
   files: { files: 'status' },
 };
 
@@ -105,7 +108,7 @@ const isBarOf = (chart: ReportChart, figure: ReportFigure): boolean =>
   (figure.unit === chart.unit || (figure.unit === 'pages' && chart.unit === 'urls')) &&
   [...chart.bars, ...(chart.rows ?? []).flatMap(({ bars }) => bars)].some((bar) => bar.value === figure.value && (sameTarget(bar.target, figure.target) || (MADE_OF_FIGURES.has(chart.id) && bar.id === figure.id)));
 
-const MADE_OF_FIGURES = new Set(['language', 'crawlers']);
+const MADE_OF_FIGURES = new Set(['language', 'hreflang-use', 'crawlers']);
 
 /** A whole of figures that are its parts, under these names or their own; none when one of them is not known */
 function ofFigures(id: string, title: string, unit: ReportUnit, figures: readonly ReportFigure[], names: Record<string, string | null>): ReportChart[] {
@@ -121,6 +124,7 @@ const MADE: Record<string, (section: ReportSection) => ReportChart[]> = {
   status: ({ id, charts }) => charts.filter((chart) => id === 'pages' && chart.id === 'status-by-depth').map(({ rows: _, ...chart }) => ({ ...chart, id: 'status', title: 'Status of the URLs' })),
   tags: ({ charts }) => TAGS.flatMap((id) => charts.filter((chart) => chart.id === id)),
   language: ({ figures }) => ofFigures('language', 'Language of the pages', 'pages', figures, { 'with-language': 'With a language', 'no-language': 'Without one' }),
+  'hreflang-use': ({ figures }) => ofFigures('hreflang-use', 'Hreflang', 'pages', figures, { 'with-hreflang': 'With hreflang', 'no-hreflang': 'Without hreflang' }),
   crawlers: ({ figures }) => ofFigures('crawlers', 'Known crawlers and robots.txt', 'crawlers', figures, { 'search-allowed': null, 'training-allowed': null, 'training-blocked': null, 'search-blocked': null }),
 };
 
@@ -252,7 +256,7 @@ export function viewOf(section: ReportSection): SectionView {
   };
 }
 
-const ONE = /\b(link|page|chain|loop|shift|crawler|script|image|stylesheet|file)s\b/i;
+const ONE = /\b(code|link|page|chain|loop|shift|crawler|script|image|stylesheet|file)s\b/i;
 
 /** Labels that are no noun, after one, after more, and by themselves */
 const PHRASES: Record<string, [one: string, many: string, alone: string]> = {

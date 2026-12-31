@@ -25,7 +25,7 @@ export const REPORT_SECTIONS = {
 export type ReportSectionId = keyof typeof REPORT_SECTIONS;
 
 /** What a number counts. `urls` is only a screen's word for `pages` where files are counted with them; no answer has it. */
-export type ReportUnit = 'pages' | 'urls' | 'links' | 'files' | 'groups' | 'crawlers' | 'bytes';
+export type ReportUnit = 'pages' | 'urls' | 'links' | 'files' | 'groups' | 'crawlers' | 'codes' | 'bytes';
 
 /** How a value is meant: `fail` and `warn` only where a check of the audit says so, never for a guess */
 export type ReportTone = 'neutral' | 'warn' | 'fail';

@@ -166,8 +166,10 @@ up in **History** and in `seomator compare <domain>`.
 
 ## Browse the pages of an audit
 
-1. Open an audit and click **Pages** in the bar over it, beside **Report**,
-   **Links**, **By folder**, **Duplicates** and **Issue history**. The list has every URL the crawl requested.
+1. Open an audit and click **All pages** in the menu at its left (on a narrow
+   window, the row under the toolbar opens it). The menu has every screen of the
+   audit, with the number of rows of its lists, and the site's name at its top opens
+   the site's other audits. The list has every URL the crawl requested.
 2. Pick a ready-made view, such as **Non-indexable**, **Redirects**, **Not in
    sitemap**, **Thin content** or **Duplicate titles**. Each button counts its
    pages; a view with none is left out.
@@ -251,7 +253,7 @@ from a link, with what the checks said and a note of what is missing.
 
 ## Look through the links of an audit
 
-1. Click **Links** in the bar over an audit. The list has every link of every page:
+1. Click **All links** in the menu of an audit. The list has every link of every page:
    the page it is on, where it leads, its text, what the linked URL answered, whether
    it is in the content or the navigation, and its rel.
 2. Pick what to list them as. **Linked URLs** has each URL once, **Anchor texts** each
@@ -301,7 +303,7 @@ the fix, for the chart.
   were not checked this time. Fewer pages with an issue is not proof of a fix:
   **Compare** tells which pages were resolved and which were not crawled.
 
-**Issue history** over a report lists every check that had an issue, with this
+**Issue history** in the menu of an audit lists every check that had an issue, with this
 audit beside the one before it. Crawls and single pages have separate histories.
 **Export CSV** saves a row for each check and audit, of the checks the search and
 the category keep, or of the one check that is open. A number an audit does not
@@ -309,7 +311,7 @@ have is empty, not 0.
 
 ## Work through duplicate pages
 
-1. Click **Duplicates** over a crawl's report. Groups that still need work come
+1. Click **Duplicate groups** in the menu of a crawl. Groups that still need work come
    first.
 2. Pick what is the same: content, similar content, title, meta description or
    H1. Then pick a state:
@@ -326,7 +328,7 @@ check counts more pages than its groups have: URLs that only redirect.
 
 ## Look through images, scripts and stylesheets
 
-1. Click **Files** over a report. The files on the most pages come first.
+1. Click **All files** in the menu of an audit. The files on the most pages come first.
 2. Pick a kind, what came of them, and whether they are on this site or another.
    Each button counts the files its press lists.
    - **Works**, **Broken**: what the address answers, after redirects.
@@ -401,7 +403,8 @@ other, for example) it says the diff is not like-for-like and
 `--fail-on-regression` does not fail.
 
 **Read a site's score trend.** In **History**, pick the site in the **Site**
-menu, or follow "← <domain> history" from one of its audits. The chart above
+menu, or click the site's name in the menu of one of its audits, then **All audits of
+this site**. The chart above
 the list draws its last 20 scores, on a scale that covers them. Crawls and audits
 of one page are two lines, because their scores are not of the same thing; a
 point opens its audit. Where the scoring model

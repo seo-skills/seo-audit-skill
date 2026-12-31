@@ -31,6 +31,9 @@ colors:
   agent-text: "#B83800"         # the agent speaking, 5.8:1 on surface
   on-agent: "#FFFFFF"           # text on an orange fill: white, as seomator.com; 3.3:1, AA large only (owner call)
   strip: "#E5E5E5"              # the kept part of a points-strip column
+  chart-1: "#525252"            # the second part of a chart, 7.5:1 on page
+  chart-2: "#8A8A8A"            # the largest part, and bars of one colour, 3.3:1 on page
+  chart-3: "#C4C4C4"            # the third part and past columns; 1.7:1, so always inside a 1px chart-2 line
 
 typography:
   phase:                        # the live phase on the run screen, and its form heading
@@ -244,6 +247,12 @@ token test. The change the reader is at has an ink bar on its left edge.
 | agent / agent-hover / on-agent | `#FE5000` / `#E64800` / `#FFFFFF` | same |
 | agent-text | `#B83800` | `#FE5000` (5.4:1) |
 | strip | `#E5E5E5` | `#262626` |
+| chart-1 | `#525252` | `#B4B4B4` (9.6:1) |
+| chart-2 | `#8A8A8A` | `#7C7C7C` (4.7:1) |
+| chart-3 | `#C4C4C4` | `#4A4A4A` (2.2:1) |
+
+The three chart greys follow the order of a chart's parts and mean nothing. A
+fourth part is hatched. The token test holds chart-1 and chart-2 to 3:1.
 
 Dark surfaces keep hierarchy by stepping lightness (page → surface → hover), not
 by shadow or glow. Every text pair above clears WCAG AA in both themes; the
@@ -280,27 +289,41 @@ separated by a hairline and 40px of space. No stacked rounded cards: a surface
 is a table, a field or a menu, never a box around a section.
 
 **The report, top to bottom:**
-1. **Bar.** Left: "← {domain} history". Right: Compare (ghost), Export ▾ (HTML, Markdown, JSON, LLM text), ⋯ (copy link, open data folder, then Delete), Run again (the orange).
-2. **Identity.** The host as the page title (20px), then one mono meta line: URL · date and time · pages · rendered or not · engine version · checks.
-3. **Score**, the full width, split 8/4 by a hairline:
-   - left: label, `91/100` and the grade word, the meter with its grade notches, and the next grade in the queue's terms; while a cap holds, the cap instead ("Holds the score", the fix that lifts it, its reason, the ceiling and the uncapped score);
-   - right: Missing / scored / not measured / advisory, each with its number, then completion, then "Since {time}": what was fixed (green), what regressed (red), and checks that are new since then.
-4. **Fix queue** (rank · status · fix + what we saw · category · pages on a crawl only · points), from 01, with no fix singled out above it. The docked agent (`focused`, 28px) introduces it with its one sentence. Eight rows, then "Show N more". A row opens in place to evidence (what we saw, Full check result, Copy for a developer | why it matters, how to fix, the rule id and its points). Filter: All / Fails / Warnings.
-5. **Where the points went.** The points strip (below), and "Show as a table".
-6. **What we could not measure.** Reasons with counts: needs a crawl, needs a mobile render, does not apply, could not check; then advisory. Site findings sit here as one quiet line.
-7. **All checks.** Filters and search over every result, grouped by category, collapsed. Tabs and categories count checks; on a crawl one sentence under the tabs says how many times the fails and warnings occur over all pages, and the second line of a category has its results page by page.
-8. **Where the numbers come from.** How the score, the points and caps are computed, and the engine and scoring versions.
+1. **Head.** The title "Report" (20px), then one mono meta line: URL · date and time · pages · rendered or not · engine version · checks. Right: Export ▾ (HTML, Markdown, JSON, LLM text), ⋯ (copy link, open data folder, then Delete), Run again (the orange). The site's name and Compare are in the menu.
+2. **Score**, split 5/6. Left: `82/100`, the grade word and the change, the meter with its grade notches, one sentence on the next grade (while a cap holds, the cap instead: "Holds the score", the fix that lifts it, its reason, the ceiling and the uncapped score), then "Since {date}": page issues resolved (green) and new (red). Right: the score of the last crawls as a line; it is left out with fewer than two audits of the same kind.
+3. **Where the points went.** The points strip (below), and "Show as a table".
+4. **Fix queue** (rank · status · fix, with its category and what we saw on one line under it · pages as a bar of all pages, on a crawl only · trend over the last crawls · points), from 01, with no fix singled out above it. The docked agent (`focused`, 28px) introduces it with its one sentence. Eight rows, then "Show N more". A row opens in place to how to fix it, where most of it is, and "Open the issue: all N pages". Filter: All / Fails / Warnings.
+5. **The crawl**, on a crawl: status and indexability, one bar each, and the way to the Overview.
+6. **Closed rows**, each with its answer in one sentence: Not measured, Did not run, Advisory, Your own checks, All checks, Where the numbers come from. A row that is asked for by a link opens itself. Not measured gives reasons with counts: needs a crawl, needs a mobile render, does not apply, could not check. All checks has filters and search over every result, grouped by category; tabs and categories count checks, and on a crawl one sentence under the tabs says how many times the fails and warnings occur over all pages. Where the numbers come from says how the score, the points and caps are computed, and the engine and scoring versions.
 
-The report page has no category sidebar: the strip and the table replace it.
+**An issue** has its own address in an audit. It opens on what it is worth, how
+many pages have it and the change; then how to fix it and why; pages with it crawl
+by crawl; where it is, by folder and by what it points to; then its pages, with
+Export CSV. Next issue follows the queue.
+
+The report has no category menu: the strip and the table are its categories.
 
 **The points strip:** one row of 20 columns in the engine's category order
 (`src/categories`, the same between audits so two reports line up), each as
-wide as its category weight, 168px tall. The kept part is `strip`; the empty top is what the category
+wide as its category weight, 84px tall. What every category kept is not drawn: the
+strip starts at the smallest kept share, rounded down to 5%, and says so ("The lower
+65%, which every category kept, is not drawn"). Lost areas keep their proportion to
+each other. When a category kept nothing the strip is drawn whole. The kept part is
+`strip`; the empty top is what the category
 costs the score, hatched `fail` when it has failures and `warn` when it only
 warns, with its points ("−2.3") above when they reach 0.3. A column's area is
-its lost points. Labels show where they fit; every column has an
+still its lost points. Labels show where they fit; every column has an
 `aria-label` and a title with name, score, weight and points, and the table
-fallback lists them all. Clicking a column filters the queue.
+fallback lists them all. Clicking a column filters the queue. Under 640px the
+buttons under the strip are the eight categories that lost most; the table has all
+twenty.
+
+**The Overview** opens on "At a glance": a row for each section with its subject, one
+bar of its parts, the worst number in it and the change. A section opens on one to
+three charts, what is wrong first. The rest are closed rows under "More about …": a
+name, the answer in one sentence, a small bar; the whole chart is inside. A chart
+whose parts are all the same is a sentence instead. No number is on a screen twice,
+and none is left out: what is closed is in the export too.
 
 **Run screen:** the form is one centred column, 820px at most, and fits a laptop window without
 scrolling. Before a run, the left side is the form: the agent's sentence (the
@@ -323,27 +346,40 @@ the same run as a `seomator audit` command, each flag kept whole when it wraps. 
 file in use, and what is wrong with it, is named under the address. During a run the
 screen has the 8/4 split, the headline becomes the phase ("Auditing
 seomator.com"), the agent is `crawling` beside one sentence that updates per
-step, a 2px orange line shows pages done, then elapsed time, the latest three
-events and a full log on request. The right column is the run's scope and Stop.
+step, a 2px orange line shows pages done, then elapsed time. **Read so far** shows the
+pages read by status, and **Found so far** the last three problems, not the last
+three events; it says that it is no ranking. The full log keeps every event. The right column is the run's scope and Stop.
 The queue is not ranked live: it appears once, complete, when the run ends.
 
-**History:** one ledger table (when · URL · score · pages · fails · warnings)
-with ink counts and separators, and a **Site** menu in its header listing every
+Under the form, **Audit again**: the last five sites with their score; one click runs
+with the settings of the last run.
+
+**History:** one ledger table (site · when · score · change · pages · fails ·
+warnings) with ink counts and separators. The change is from the audit of the same
+kind before it; an audit of one page says "One page". A **Site** menu in its header lists every
 site with its latest score and change. Picking a site narrows the table and
 opens that site's trend: crawls and one-page audits are two lines, on a scale that
-covers the scores, and each point is a link. No row of site cards above the table (owner,
+covers the scores, and each point is a link. Beside the menu, Audits / Sites: Sites is
+the same table with a row for each site, its last score, change and trend. Audits is
+the default. Under 640px a row has two lines, with every number in it. No row of site cards above the table (owner,
 2026-11-18: "i dont like the website list on top"), and no green or red count
 columns.
 
 **Compare:** what got worse comes first. The two scores and one line of counts,
-then issues page by page, checks that changed, categories that moved, the pages
-that changed, robots.txt and sitemaps. A click on an issue goes to its pages. New
+then the issues that moved, resolved to the left and new to the right of one line;
+the points by category; the pages as one bar (same, changed, new), with those not
+found again beside it. Then closed rows with their answer: checks that changed, pages
+that changed, site findings, robots.txt, sitemaps. A click on an issue goes to its pages. New
 and not-crawled URLs are counted, and stand after the pages that changed when they
-would crowd them; a link leaves them out.
+would crowd them; a link leaves them out. **The audit before** is the last completed
+audit of the same kind, crawl or one page. A pair of two kinds can be chosen; its
+changes are `text-muted` and it says why.
 
 **The page list** takes the window's width, not the container's: its columns are
 the content. When the chosen columns do not fit, the table scrolls inside a box
-and its URL column stays.
+and its URL column stays. The title of a page stands under its address, muted. Above
+the table one bar shows the pages by status, search results or depth, and a part of it
+filters the list. The filters are one row, with the pager and its count at the right.
 
 **URLs in a list** are one line, spelled with their letters (`/çanta`, not
 `/%C3%A7anta`), without the host unless the list has several. One that is too long
@@ -353,10 +389,15 @@ over several lines. The page list writes them all out on request. The whole addr
 is a tip on hover and on focus, and is what is copied. A character that cannot be seen or that turns the text around
 stays its escape.
 
-**Every screen of an audit**, a comparison too, starts with one bar: "← <site>
-history", then Report, Pages, By folder, Duplicates, Files and Issue history. Under it the
-title and the audit it is of, with **Export CSV** at the right when the screen is
-one table. A pager stands above and below its table. An empty list says why inside the
+**Every screen of an audit**, a comparison too, has the audit's menu at its left,
+208px: the site and the audit's time, which open the list of its audits; Report and
+Overview; All pages, All links, All files, By folder and Duplicate groups; Issue
+history and Compare. A count stands at the right of a name when the audit holds it. The
+sections of the Overview stand under it while it is open. The menu lists screens, never
+categories. The app bar above keeps History and New audit. Under 900px the menu is one
+row, "<site> <screen>", that opens the same list; Esc and a choice close it. The screen
+starts with its title and the audit it is of, with **Export CSV** at the right when the
+screen is one table. A pager stands above and below its table. An empty list says why inside the
 table's own box, with the way out of it. A pager of more than two pages has a field for
 the number of a page; Enter, Tab and a phone's "Done" go there. It is one line at any
 width: with little room its two buttons have arrows for words.
@@ -374,6 +415,13 @@ to the row; page, section and filters are in the address. A count nobody took is
 left out, never 0. The numbers are advisory-free; advisory is said beside them.
 A page only one of the two audits has is "New in this audit" or "Not in this
 audit": there is nothing to compare, so no changes are counted.
+**Structured data** is an item each, open when something is wrong with it: a row for
+each property, nested ones indented; what is missing is named with its shape and what
+needs it; what is only advised is `○` and not counted; the item as written is one click
+away.
+
+**The HTML report** has the report's order and its chart parts, no sidebar badges, and
+no green for a pass. It is closed by category; printing opens everything.
 
 **While a run is live** its segment in the toolbar reads "Running 23 / 60" with an
 orange dot, on every screen. A crawl shows no category scores until it is scored:
@@ -394,7 +442,7 @@ behind it is out of reach, and its sections run sideways under the header. Its
 link lists are stacked, status first, with their filters behind one button. The
 line under the title wraps between its parts, never through one.
 
-**Under 900px:** the score, then its counts and since-last-run, then the queue as one block per fix (rank,
+**Under 900px:** the score, then since-last-run, the points strip, then the queue as one block per fix (rank,
 status and points on the first line; fix and what we saw under it). Other
 tables scroll inside their own box. The strip keeps proportions and drops its
 labels; every category it cannot label or that is under 24px across is a named
@@ -425,8 +473,23 @@ not measured ⬚ dashed square · advisory ○ open circle.
 - **Field.** 40px, surface, `line-control`; focus turns the border ink and adds a 3px `text`/12% halo. Labels sit above in the label style.
 - **Segmented control.** A `hover` track with the active segment on surface (dark: `line-strong`), for History/New audit and the queue filters.
 - **Export and ⋯ menus.** 6px panels, 4px items; Delete is last, after a divider, in `fail`, and confirms before it acts.
-- **Fix-queue row.** Hover is `hover`; an open row loses its line and shows evidence on `page` below it. Evidence is two columns (what we saw, Full check result, Copy for a developer | why it matters, how to fix, rule id · category · points).
+- **Fix-queue row.** Hover is `hover`; an open row loses its line and shows how to fix it on `page` below it. The whole evidence (what we saw, Full check result, Copy for a developer, why it matters, rule id · category · points) is on the issue.
 - **Empty, loading and error states.** History empty: the house illustration (`ui/assets/audit-history-empty-*.webp`) with the agent `idle`. Zero fixes: the queue keeps its heading, the agent says "Nothing to fix in what we measured." and the table is left out; the not-measured count stays in the score band. A failed load says what failed and offers a retry; a stale dashboard token asks for a reload.
+
+**Charts** are bars, stacked rows, columns and lines, drawn in SVG and CSS without a
+library (`ui/components/charts`). Still no ring, gauge or donut.
+- *Distribution:* the parts of one whole in one bar, 20px, what is wrong at the right end, a 2px gap between parts, the key with every number under it.
+- *Ranges, ranking, coverage:* a row each: name, bar, number, share, change on one line; under 640px the bar goes under the name. A coverage bar has a track; the part without it is hatched when a check calls that wrong.
+- *Stacked rows:* one row for each depth, on one scale.
+- *Line:* the score over time, 2px ink, only audits of the same kind, broken at a new scoring model.
+- *Columns:* one number crawl by crawl, the last one stronger.
+- *Two directions:* resolved to the left in green, new to the right in red.
+
+The points strip and the line are one Tab stop each; the arrow keys go through their
+parts. Every number is written, every part leads to the list it was counted from, and
+a part under 3px is drawn at 3px. A chart is a table or a list to a screen reader. None
+is "None in this audit."; not measured is a dashed box, a dash and what would measure
+it.
 
 ## The agent in the product
 
@@ -460,7 +523,7 @@ data, never a slogan, never a claim the numbers don't support. Examples:
 
 ## Do's and Don'ts
 
-- **Do** open every report on the score, then the queue from 01, on every host. No fix is featured above the queue.
+- **Do** open every report on the score, then where its points went, then the queue from 01, on every host. No fix is featured above the queue.
 - **Do** compute every number on a report from the stored result, and show where it came from.
 - **Do** pair every status colour with its shape and its word.
 - **Do** keep the orange to the budget above. Count it: one primary per screen.
@@ -487,9 +550,6 @@ data, never a slogan, never a claim the numbers don't support. Examples:
 - **Report fonts** are inlined at build time: `tsup.config.ts` for the CLI and library, `scripts/vite-plugin-inline-assets.mjs` for the Electron main process and Vitest (Vite leaves `?inline` fonts as files in those builds). A test asserts both faces arrive as data URLs.
 - **Radius** is clamped in `ui/styles/tailwind.css` (`--radius-lg` through `--radius-3xl` are 6px), so older `rounded-xl` utilities follow the cap.
 
-**Open work**
-- The HTML report's sidebar badges and category cards keep their earlier styling; its header, score and fix queue follow this file.
-
 ## Decisions Log
 
 | Date | Decision | Rationale |
@@ -515,3 +575,9 @@ data, never a slogan, never a claim the numbers don't support. Examples:
 | 2026-12-26 | Two versions of a page are red and green rows with stronger words, and `−`/`+` on every changed row; the old view was grey | Owner: the grey diff could not be read. An exception to "green only for change since the previous run" in form, not in meaning: it is a change since another audit |
 | 2026-12-28 | Run form: the whole site by default, as a choice under the address; the settings of a crawl and of a render move into closed rows | Owner: somebody who typed a domain got one page and could take it for the site; and the open settings "look cluttered". With a crawl and a render on, the form was 1,095px high; it now fits 800px at 1280 wide |
 | 2026-12-28 | Run form: one closed row, More settings, holds every setting that is not needed each time, Core Web Vitals too, under plain titles; the "This run" list is gone, and so is the line about what the host cannot do | Owner: the settings take less room under one row, a row that opens inside another makes no sense, and one that says "nothing to add in this app" has no reason to be there. The closed row names what was changed, so nothing chosen is out of sight |
+| 2026-12-31 | The screens of an audit are a menu at the left, one row under 900px, in place of a bar of tabs | Owner: simplicity and charts. Nine screens and eleven sections do not fit a bar; its tabs already took two rows on a phone. It lists screens, never categories, so R4 stands |
+| 2026-12-31 | The report: score with its trend, where the points went, the queue, the crawl, then closed rows that say their answer | Owner: simplicity and charts. The strip stood under the whole queue, and most of a long page answered questions few readers ask. Every number stays, one click away |
+| 2026-12-31 | The points strip is 84px and starts at the share every category kept, in words beside it | On a good site the lost points were a few pixels of 168. The areas keep their proportion; a cut scale that is not said would mislead |
+| 2026-12-31 | Charts of our own in SVG and CSS, with three greys; a ring, gauge or donut stays forbidden | Owner: simplicity and charts. The bars were 6px under a name and read as a table. Grey is a count, red and amber only what a check calls wrong |
+| 2026-12-31 | History: the change since the audit of the same kind, and a Sites view in place of the table on request | Scores from 93 to 99 cannot be told apart as bars. The list of sites does not come back above the table (owner, 2026-11-18) |
+| 2026-12-31 | Compare opens on charts, and picks the audit before of the same kind | It was words only, and held a crawl of a whole site against an audit of one page |

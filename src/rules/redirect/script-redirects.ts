@@ -265,11 +265,45 @@ const FRAME = '(?:window\\s*\\.\\s*)?(?:self|top|parent|window)(?:\\s*\\.\\s*loc
 /** `self !== top`: the page is shown in a frame of another one */
 const FRAME_CHECK = new RegExp(`^(${FRAME})\\s*([!=])={1,2}\\s*(${FRAME})$`);
 
+/** A value kept from an earlier visit, by its fixed name: search engines and new visitors come without one */
+const STORED = new RegExp(`^(?:window\\s*\\.\\s*)?(?:(?:localStorage|sessionStorage)\\s*\\.\\s*getItem|getCookie|readCookie|Cookies\\s*\\.\\s*get)\\(\\s*(${QUOTED})\\s*\\)$`);
+const READS_STORED = /(?:(?:localStorage|sessionStorage)\s*\.\s*getItem|\bgetCookie|\breadCookie|\bCookies\s*\.\s*get)\(\s*([^()]*?)\s*\)/g;
+/** The end of a function that found nothing */
+const RETURNS_NOTHING = /\breturn\s+(?:null|false|undefined|""|'')\s*;?\s*$/;
+const NOTHING = /^(?:null|false|undefined|""|'')?$/;
+/** A value of its own that a function gives where nothing is stored: `return 'en'`, `|| 'en'` */
+const HAS_DEFAULT = /(?:\breturn|\|\||\?\?|:)\s*(?:(["'`])(?!null\1)[^"'`]+\1|true\b|[1-9]|[{[])/;
+
+/** Whether a function gives what it reads from storage, and nothing where there is none */
+function givesOnlyStored(body: string): boolean {
+  if (!RETURNS_NOTHING.test(body) || HAS_DEFAULT.test(body)) return false;
+  return [...body.matchAll(/\breturn\b\s*([^;}\n]*)/g)].every(([, returned]) => {
+    const value = returned.trim();
+    if (NOTHING.test(value) || STORED.test(value)) return true;
+    if (!/^[\w$]+$/.test(value)) return false;
+    const sets = [...body.matchAll(new RegExp(`(?<![\\w$.])${value.replace(/\$/g, '\\$&')}\\s*=(?![=>])([^;]*)`, 'g'))];
+    return sets.length === 1 && sets[0][1].search(READS_STORED) !== -1;
+  });
+}
+
+/** Whether a user agent pattern asks for Internet Explorer and nothing else */
+function isOldBrowserOnly(pattern: string): boolean {
+  return !/\(\?!|\[\^/.test(pattern) && pattern.split('|').every((name) => /MSIE|Trident|Internet Explorer/i.test(name));
+}
+
 /** What a script says about itself and about the address it runs at, as far as reading it can tell */
 class Reader {
   private readonly page: URL | undefined;
+  /** Where the condition being read stands */
+  private at = 0;
 
-  constructor(private readonly script: string, private readonly code: string, pageUrl: string | undefined) {
+  constructor(
+    private readonly script: string,
+    private readonly code: string,
+    pageUrl: string | undefined,
+    /** The functions around a place, innermost first */
+    private readonly functionsAt: (at: number) => Block[]
+  ) {
     try {
       this.page = pageUrl === undefined ? undefined : new URL(pageUrl);
     } catch {
@@ -277,11 +311,21 @@ class Reader {
     }
   }
 
-  /** What a variable is set to, when the script sets it once and gives no function a parameter of its name, up to the end of the statement */
+  /** The function whose own variable a name is at a place; undefined for one of the whole script */
+  private declaredIn(word: string, at: number): Block | undefined {
+    const declared = [...this.code.matchAll(new RegExp(`\\b(?:var|let|const)\\s+${word}(?![\\w$])`, 'g'))].map(({ index }) => this.functionsAt(index)[0]);
+    return this.functionsAt(at).find((block) => declared.includes(block));
+  }
+
+  /** What a variable is set to, when the script sets it once, another function's variable of that name aside, and gives no function a parameter of its name, up to the end of the statement */
   private valueOf(name: string): string | undefined {
     const word = `(?<![\\w$.])${name.replace(/\$/g, '\\$&')}`;
     if (new RegExp(`(?:\\bfunction\\b[^(){}]*\\([^(){}]*${word}(?![\\w$])[^(){}]*\\)|\\([^(){}]*${word}(?![\\w$])[^(){}]*\\)\\s*(?:=>|\\{)|${word}\\s*=>)`).test(this.code.replace(/\b(?:if|while|for|switch|catch)\s*\([^(){}]*\)/g, ''))) return undefined;
-    const sets = [...this.code.matchAll(new RegExp(`${word}\\s*[-+*/|&?]{0,2}=(?![=>])`, 'g'))];
+    let sets = [...this.code.matchAll(new RegExp(`${word}\\s*[-+*/|&?]{0,2}=(?![=>])`, 'g'))];
+    if (sets.length > 1) {
+      const own = this.declaredIn(word, this.at);
+      sets = sets.filter(({ index }) => this.declaredIn(word, index) === own);
+    }
     if (sets.length !== 1) return undefined;
     const from = sets[0].index + sets[0][0].length;
     const length = this.code.slice(from).search(/[;\n]|,\s*[\w$]+\s*=(?![=>])/);
@@ -320,7 +364,53 @@ class Reader {
     return value !== undefined && this.isFragment(value, steps + 1);
   }
 
-  truthOf(condition: string): Truth {
+  /** The body of a function the script defines under a name */
+  private bodyOf(name: string, parameters: string): string | undefined {
+    const word = name.replace(/\$/g, '\\$&');
+    const at = new RegExp(`(?:\\bfunction\\s+${word}|(?<![\\w$.])${word}\\s*=\\s*(?:function\\b)?)\\s*\\(${parameters}\\)\\s*(?:=>\\s*)?\\{`).exec(this.code);
+    if (!at) return undefined;
+    const from = at.index + at[0].length;
+    let depth = 1;
+    let end = from;
+    for (; end < this.code.length && depth > 0; end++) depth += this.code[end] === '{' ? 1 : this.code[end] === '}' ? -1 : 0;
+    return this.script.slice(from, end - 1);
+  }
+
+  /** Whether the script stores a value under this name before the condition is read */
+  private isStoredBefore(name: string): boolean {
+    const word = name.replace(/^["'`]|["'`]$/g, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?:setItem|setCookie|createCookie|writeCookie|Cookies\\s*\\.\\s*set)\\(\\s*["'\`]?${word}["'\`]?\\s*[,)]|document\\s*\\.\\s*cookie\\s*=\\s*["'\`]${word}=`).test(this.script.slice(0, this.at));
+  }
+
+  /** Whether an expression is a value a first visit has none of: a cookie, a stored value, the name of Internet Explorer */
+  private isAbsent(expression: string, steps = 0): boolean {
+    if (steps > 5) return false;
+    const stored = STORED.exec(expression)?.[1];
+    if (stored !== undefined) {
+      const reader = /^(getCookie|readCookie)\b/.exec(expression)?.[1];
+      const body = reader && this.bodyOf(reader, '[^()]*');
+      return !this.isStoredBefore(stored) && !(body && HAS_DEFAULT.test(body));
+    }
+    const browser = /^(?:window\s*\.\s*)?navigator\s*\.\s*userAgent\s*\.\s*match\(\s*\/((?:\\.|[^\\/])+)\/[a-z]*\s*\)$/.exec(expression)?.[1];
+    if (browser !== undefined) return isOldBrowserOnly(browser);
+    const called = /^([\w$]+)\(\s*\)$/.exec(expression)?.[1];
+    if (called !== undefined) {
+      const body = this.bodyOf(called, '\\s*');
+      if (body === undefined || !givesOnlyStored(body)) return false;
+      const names = [...body.matchAll(READS_STORED)].map(([, name]) => name);
+      return names.length > 0 && !names.some((name) => this.isStoredBefore(name));
+    }
+    const value = /^[\w$]+$/.test(expression) ? this.valueOf(expression) : undefined;
+    return value !== undefined && this.isAbsent(value, steps + 1);
+  }
+
+  /** Whether the condition that stands at a place holds */
+  truthAt(condition: string, at: number): Truth {
+    this.at = at;
+    return this.truthOf(condition);
+  }
+
+  private truthOf(condition: string): Truth {
     const text = condition.trim();
     const either = partsOf(text, '||');
     if (either.length > 1) {
@@ -341,6 +431,7 @@ class Reader {
   }
 
   private factOf(text: string): Truth {
+    if (this.isAbsent(text)) return false;
     const frame = FRAME_CHECK.exec(text);
     if (frame) return frame[1].replace(/\s/g, '') === frame[3].replace(/\s/g, '') ? undefined : frame[2] === '=';
 
@@ -389,6 +480,8 @@ function waitsForSecondLoad(condition: string, listener: string): boolean {
  * How often an inline script changes the address as the page loads, and how
  * often only once the visitor acts, comes with a #fragment, or is on another
  * address than `pageUrl`: one script may serve every page and ask which it is on.
+ * An address changed only for a returning visitor or for Internet Explorer is
+ * among the later ones: a first visit, which a crawler's always is, stays.
  */
 export function addressChanges(script: string, pageUrl?: string): { onLoad: string[]; later: number } {
   const onLoad: string[] = [];
@@ -431,7 +524,12 @@ export function addressChanges(script: string, pageUrl?: string): { onLoad: stri
     return true;
   };
 
-  const reader = new Reader(script, code, pageUrl);
+  const functionsAt = (at: number): Block[] => {
+    const around: Block[] = [];
+    for (let block = innermost(at); block; block = block.parent) if (block.mode !== null) around.push(block);
+    return around;
+  };
+  const reader = new Reader(script, code, pageUrl, functionsAt);
   /** Every `if (...) return` of the script whose condition holds here, and the block it leaves */
   const leaves = [...code.matchAll(/\breturn\b/g)].flatMap(({ index }) => {
     let at = index;
@@ -442,7 +540,7 @@ export function addressChanges(script: string, pageUrl?: string): { onLoad: stri
       block = block.parent;
     }
     const condition = conditionBefore(code, script, at);
-    return condition !== undefined && reader.truthOf(condition) === true ? [{ at: index, block }] : [];
+    return condition !== undefined && reader.truthAt(condition, at) === true ? [{ at: index, block }] : [];
   });
   /** Whether what stands at `at` is not run on this page: a condition around it does not hold, or the function was left before */
   function isSkipped(at: number): boolean {
@@ -455,7 +553,7 @@ export function addressChanges(script: string, pageUrl?: string): { onLoad: stri
       }
       if (leaves.some((left) => left.block === block && left.at < at)) return true;
     }
-    return conditions.some((condition) => condition !== undefined && reader.truthOf(condition) === false);
+    return conditions.some((condition) => condition !== undefined && reader.truthAt(condition, at) === false);
   }
 
   for (const { index, 0: text } of changes) {

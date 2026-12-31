@@ -70,6 +70,11 @@ function audited(site: string, urls: readonly string[], fail: (url: string) => b
   const outcomes = urls.map((pageUrl) => ({ pageUrl, status: fail(pageUrl) ? ('fail' as const) : ('pass' as const) }));
   return saveAuditToDatabase(makeAuditResult(site, { core: { [RULE]: outcomes } }), { db, pages: urls.map((url, i) => record(i, url, title(url))) }).auditId;
 }
+/** The whole-address choice, in the menu of the columns */
+const wholeAddresses = async () => {
+  await click(await until(() => [...document.querySelectorAll<HTMLElement>('#screen button')].find((one) => /^Columns/.test(one.textContent!))));
+  return until(() => $<HTMLInputElement>('label[title^="Each address"] input'));
+};
 const move = async (name: 'Next' | 'Previous') => click(await until(() => control(name)));
 
 const here = () => new URLSearchParams(window.location.search);
@@ -254,14 +259,15 @@ describe('the page list', () => {
 
   it('starts over when it is narrowed', async () => {
     await open(`/audits/${id}/pages?from=100`);
-    await click(await until(() => [...document.querySelectorAll<HTMLElement>('#screen [aria-label=Views] button')].find((one) => !one.textContent!.startsWith('All'))));
-    expect(here().has('from')).toBe(false);
+    await click(await until(() => control('View: All URLs')));
+    await click([...document.querySelectorAll<HTMLElement>('[role=menuitemradio]')].find((one) => !one.dataset.label!.startsWith('All'))!);
+    expect([here().has('from'), here().has('view')]).toEqual([false, true]);
   });
 
   it('shows whole addresses on request, and keeps that in the address', async () => {
     await open(`/audits/${id}/pages`);
-    const box = await until(() => $<HTMLInputElement>('label[title^="Each address"] input'));
     await until(() => $('.tbl-pages'));
+    const box = await wholeAddresses();
     expect($('.urls-whole')).toBeNull();
     await click(box);
     expect(here().get('wrap')).toBe('1');
@@ -274,7 +280,7 @@ describe('the page list', () => {
   it('stays where it is in the list when its addresses are written out', async () => {
     await open(`/audits/${id}/pages?from=100`);
     await until(() => text('#screen')!.includes('101–200 of 251'));
-    await click($<HTMLInputElement>('label[title^="Each address"] input')!);
+    await click(await wholeAddresses());
     await until(() => $('.urls-whole'));
     expect(here().get('from')).toBe('100');
     expect(text('#screen')).toContain('101–200 of 251');
@@ -340,8 +346,7 @@ describe('the page list', () => {
     // Where the press is what was wanted: the list is moved by it or not at all, and never by the number too
     it.each<[string, () => HTMLElement | undefined | null, () => unknown]>([
       ['a row', () => $('.tbl-pages tbody tr:nth-child(4) .cursor-pointer, .tbl-pages tbody tr.cursor-pointer:nth-child(4)'), () => $('.page-panel')],
-      ['a label', () => $('label[title^="Each address"]'), () => $('.urls-whole')],
-      ['a checkbox', () => $('label[title^="Each address"] input'), () => $('.urls-whole')],
+      ['a choice of the bar', () => control('Depth'), () => here().get('bar') === 'depth'],
       ['a link', () => $(`#screen a[data-page], #screen [data-page]`), () => $('.page-panel')],
       ['a button', () => [...document.querySelectorAll<HTMLElement>('#screen button')].find((one) => /^Columns/.test(one.textContent!)), () => $('[aria-expanded=true]')],
     ])('is let go of by a press on %s, in Chrome and in Safari', async (_what, target, done) => {

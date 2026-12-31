@@ -67,6 +67,12 @@ describe('values', () => {
     expect(said({ '@type': 'Event', startDate })).toEqual([expect.stringMatching(/warning: Not a date/)]);
   });
 
+  it('says how to write a date and a time that have a space between them', () => {
+    expect(said({ '@type': 'Event', startDate: '2026-02-28 09:30:00 +0300' })).toEqual([
+      'Event: warning: Not a date in ISO 8601, which has a T before the time and no space: 2026-02-28T09:30:00+0300',
+    ]);
+  });
+
   it('checks a duration, a number, a price and an address', () => {
     expect(said({ '@type': 'Recipe', cookTime: 'PT30M', prepTime: '30 minutes' })).toEqual(['Recipe: warning: Not a duration in ISO 8601 (PT1H30M)']);
     expect(said({ '@type': 'AggregateRating', ratingCount: '1.204', reviewCount: 12 })).toEqual(['AggregateRating: warning: Not a whole number']);

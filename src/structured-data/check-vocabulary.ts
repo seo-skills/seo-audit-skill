@@ -184,6 +184,9 @@ function textProblem(value: string | number | boolean, ranges: readonly string[]
   ];
   const asked = forms.filter(([range]) => ranges.includes(range));
   if (asked.length === 0 || asked.some(([, fits]) => fits(text))) return null;
+  // The one slip that a reader of "not a date" would not see
+  const joined = text.replace(/^(\d{4}-\d{2}-\d{2}) +(?=\d{2}:)/, '$1T').replace(/ +(?=[+-]\d{2}:?\d{2}$)/, '');
+  if (joined !== text && asked.some(([, fits]) => fits === isDate) && isDate(joined)) return `Not a date in ISO 8601, which has a T before the time and no space: ${joined}`;
   // Date and DateTime are one thing to say
   const words = asked.filter(([range]) => range !== 'DateTime' || !ranges.includes('Date')).map(([, , said]) => said);
   return `Not ${words.join(' or ')}`;

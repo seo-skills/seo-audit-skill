@@ -18,7 +18,7 @@ import { blockedBots as blockedOf } from './blocked-bots.js';
  * legitimate, common editorial choice with no direct effect on AI-search
  * visibility, so it should not be reported the same way.
  */
-const AI_BOTS_BY_PURPOSE = {
+export const AI_BOTS_BY_PURPOSE = {
   citation: [
     'OAI-SearchBot', // ChatGPT search index
     'ChatGPT-User', // ChatGPT user-triggered browsing

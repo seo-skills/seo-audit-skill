@@ -141,6 +141,18 @@ export function duplicateGroups(db: Database.Database, auditId: number, query: D
   };
 }
 
+/**
+ * The pages the groups are made of, and how many have nothing to compare: no
+ * title, or too little text for a content hash. Null for an audit without a
+ * list of its pages. Similar content does not say which pages it left out.
+ */
+export function duplicateUniverse(db: Database.Database, auditId: number): { pages: number; without: Record<DuplicateKind, number> } | null {
+  if (!hasPageRows(db, auditId)) return null;
+  const pages = [...readPages(db, auditId).values()];
+  const without = (kind: keyof typeof KEY) => pages.filter((page) => KEY[kind](page) === undefined).length;
+  return { pages: pages.length, without: { content: without('content'), near: 0, title: without('title'), description: without('description'), h1: without('h1') } };
+}
+
 // ─── Pages ──────────────────────────────────────────────────────────────────
 
 function readPages(db: Database.Database, auditId: number): Map<string, Page> {

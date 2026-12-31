@@ -1889,8 +1889,8 @@ Checks language declarations and multi-language hreflang implementation.
 - **Fix:** Resolve conflicting hreflang declarations. Each language/region pair should map to exactly one URL, and each URL, the page itself included, to one language.
 
 #### i18n-hreflang-lang-mismatch
-- **What it checks:** The primary language subtag of `<html lang>` against that of the hreflang entry pointing at this page, so `en-US` matches `en`, and `pt_BR` matches `pt-BR`. An entry points at this page when it has the same path and parameters (tracking ones aside), or, when none does, the path alone. The page text is not analysed. Without a lang attribute or a self-reference, the rule passes.
-- **Fix:** Make `<html lang>` and the page's own hreflang code name the same language.
+- **What it checks:** The primary language subtag of `<html lang>` against that of the hreflang entry pointing at this page, so `en-US` matches `en`, and `pt_BR` matches `pt-BR`. An entry points at this page when it has the same path and parameters (tracking ones aside), or, when none does, the path alone. The page text is not analysed. In a crawl, a page that does not list itself is compared with the codes other pages that answered 200 give it, and warns when none of them is its language. Without a lang attribute, or with neither kind of code, the rule passes.
+- **Fix:** Make `<html lang>` and the page's hreflang code name the same language. `eu` is Basque, not Europe: a code starts with a language, and a region is a country after it (`en-GB`).
 
 #### i18n-hreflang-multiple-methods
 - **What it checks:** Hreflang declared both in HTML `<link rel="alternate" hreflang>` tags and in an HTTP `Link` header on the same page. Hreflang in the XML sitemap is not read.

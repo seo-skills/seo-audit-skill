@@ -47,6 +47,15 @@ export function isTwoLetterLanguage(code: string): boolean {
   return LANGUAGE_NAMES.of(code.toLowerCase()) !== undefined;
 }
 
+/** The English name of a language code, `Basque` of `eu`; undefined for a code that names none */
+export function languageName(code: string): string | undefined {
+  try {
+    return LANGUAGE_NAMES.of(code);
+  } catch {
+    return undefined;
+  }
+}
+
 /** A well-formed BCP 47 tag whose two-letter primary language, if it has one, exists */
 export function isLanguageTag(tag: string): boolean {
   if (!LANGUAGE_TAG.test(tag)) return false;

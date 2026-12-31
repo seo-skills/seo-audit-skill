@@ -21,15 +21,18 @@ const SHAPES: Record<IssueLevel, StatusKind> = { error: 'fail', warning: 'warn',
 const shows = (which: Which) => (issue: SchemaIssue): boolean => which === 'all' || issue.source === which;
 
 interface Found {
-  /** Errors and warnings. A note is not counted, and still has to be findable. */
+  /** Errors and warnings */
   wrong: number;
+  /** No issues, and still to be found */
+  notes: number;
   worst: IssueLevel | null;
 }
 
 /** What is said of an item and of everything in it */
 function foundIn(item: SchemaItem, which: Which): Found {
   const levels = [...itemsIn(item)].flatMap((one) => issuesOf(one).filter(shows(which)).map(({ level }) => level));
-  return { wrong: levels.filter((level) => level !== 'note').length, worst: (['error', 'warning', 'note'] as const).find((level) => levels.includes(level)) ?? null };
+  const notes = levels.filter((level) => level === 'note').length;
+  return { wrong: levels.length - notes, notes, worst: (['error', 'warning', 'note'] as const).find((level) => levels.includes(level)) ?? null };
 }
 
 export function SchemaTree({ page }: { page: PageSchemaDto }) {
@@ -108,11 +111,11 @@ function Fold({ open: first, head, className, children }: { open: boolean; head:
   );
 }
 
-function Tally({ found: { wrong, worst } }: { found: Found }) {
+function Tally({ found: { wrong, notes, worst } }: { found: Found }) {
   return (
     <span className="status schema-tally">
       <StatusShape status={worst ? SHAPES[worst] : 'pass'} />
-      <span>{wrong > 0 ? `${count(wrong)} ${wrong === 1 ? 'issue' : 'issues'}` : worst ? 'Note' : 'No issues'}</span>
+      <span>{wrong > 0 ? `${count(wrong)} ${wrong === 1 ? 'issue' : 'issues'}` : notes > 0 ? `${count(notes)} ${notes === 1 ? 'note' : 'notes'}` : 'No issues'}</span>
     </span>
   );
 }
@@ -127,7 +130,7 @@ function Entry({ entry, which }: { entry: SchemaEntry; which: Which }) {
           <>
             <span className="font-semibold">A script that cannot be read</span>
             <span className="schema-format">JSON-LD</span>
-            <Tally found={{ wrong: 1, worst: 'error' }} />
+            <Tally found={{ wrong: 1, notes: 0, worst: 'error' }} />
           </>
         )}
       >

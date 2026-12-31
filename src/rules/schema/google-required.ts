@@ -9,7 +9,7 @@ const ID = 'schema-google-required';
  * For the fields no other rule reports: those of `schema-product`,
  * `schema-review`, `schema-video`, `schema-local-business`,
  * `schema-breadcrumb`, `schema-website-search` and `schema-required-fields`
- * stay theirs (`scoredBy` in `google-features.ts`).
+ * stay theirs (`scoredBy` in `google-features.ts`), on the items they look at.
  */
 export const googleRequiredRule = defineRule({
   id: ID,

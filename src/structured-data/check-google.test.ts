@@ -72,10 +72,19 @@ describe('required fields', () => {
 });
 
 describe('where an item stands', () => {
-  it('only notes what is missing where Google does not say it reads a result', async () => {
-    const [, app] = await items({ '@type': 'WebPage', about: { '@type': 'SoftwareApplication', name: 'App', operatingSystem: 'Web' } });
-    expect(app!.missing.map(({ names, issue }) => [names[0], issue.level])).toEqual([['offers', 'note'], ['aggregateRating', 'note']]);
-    expect(app!.missing[0]!.issue.message).toMatch(/Google does not say/);
+  const app = { '@type': 'SoftwareApplication', name: 'App', operatingSystem: 'Web' };
+  it('warns of what is missing where Google does not say it reads a result, and says so', async () => {
+    const [, inside] = await items({ '@type': 'WebPage', about: app });
+    expect(inside!.missing.map(({ names, issue }) => [names[0], issue.level, issue.scoredBy])).toEqual([['offers', 'warning', undefined], ['aggregateRating', 'warning', undefined]]);
+    expect(inside!.missing[0]!.issue.message).toBe('If Google reads this item for the "Software app" result, it requires this field. Its documentation does not say whether it reads an item in this place');
+  });
+
+  it('asks nothing of a pointer to an item described elsewhere', async () => {
+    expect(await missing({ '@type': 'WebPage', about: { ...app, '@id': 'https://example.com/app#app' } })).toEqual([]);
+    expect(await missing({ '@type': 'WebPage', mentions: app })).toEqual([]);
+    expect(await missing({ '@type': 'Article', publisher: { '@type': 'Bakery', name: 'Shop', telephone: '1' } })).toEqual([]);
+    // Here it is the page's own item, all of it on this page
+    expect(await missing([{ '@type': 'WebPage', about: { '@id': '#app' } }, { ...app, '@id': 'https://example.com/mug#app' }])).toEqual(['error SoftwareApplication.offers', 'error SoftwareApplication.aggregateRating|review']);
   });
 
   it('asks nothing of an item that is only named', async () => {
@@ -108,6 +117,109 @@ describe('reviews', () => {
   it('says when Google shows no stars for the thing', async () => {
     expect(await google({ '@type': 'Service', name: 'Repair', review })).toMatchObject([{ code: 'not-supported', message: 'Google shows no review stars for Service' }]);
     expect(await google({ '@type': 'Bakery', name: 'Shop', review })).toEqual([]);
+  });
+});
+
+describe('what one field asks of another', () => {
+  const policy = (more: object) => ({ ...PRODUCT, offers: { ...OFFER, hasMerchantReturnPolicy: { '@type': 'MerchantReturnPolicy', applicableCountry: 'DE', ...more } } });
+  it('needs the days of a return window that ends', async () => {
+    expect(await missing(policy({ returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow' }))).toEqual(['error MerchantReturnPolicy.merchantReturnDays']);
+    expect(await missing(policy({ returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow', merchantReturnDays: 30 }))).toEqual([]);
+    expect(await missing(policy({ returnPolicyCategory: 'https://schema.org/MerchantReturnUnlimitedWindow' }))).toEqual([]);
+  });
+  it('needs the amount of a fee for the return', async () => {
+    const category = { returnPolicyCategory: 'MerchantReturnUnlimitedWindow' };
+    expect(await missing(policy({ ...category, returnFees: 'https://schema.org/ReturnShippingFees' }))).toEqual(['error MerchantReturnPolicy.returnShippingFeesAmount']);
+    expect(await missing(policy({ ...category, returnFees: 'https://schema.org/FreeReturn' }))).toEqual([]);
+  });
+  it('needs jobLocationType of a job with no place to go to, and the country of one with', async () => {
+    const job = { '@type': 'JobPosting', title: 'Potter', description: 'Make mugs', datePosted: '2026-01-01', hiringOrganization: 'Shop' };
+    expect(await missing({ ...job, applicantLocationRequirements: { '@type': 'Country', name: 'DE' } })).toEqual(['error JobPosting.jobLocationType']);
+    expect(await missing({ ...job, jobLocation: { '@type': 'Place', address: { '@type': 'PostalAddress', addressLocality: 'Berlin' } } })).toEqual(['error PostalAddress.addressCountry']);
+    expect(await missing({ ...job, jobLocation: { '@type': 'Place', name: 'Workshop' } })).toEqual(['error Place.address.addressCountry']);
+    expect(await missing({ ...job, jobLocation: { '@type': 'Place', address: { '@type': 'PostalAddress', addressCountry: 'DE' } }, experienceInPlaceOfEducation: true })).toEqual(['error JobPosting.experienceRequirements', 'error JobPosting.educationRequirements']);
+  });
+  it('needs the servings beside the calories', async () => {
+    const recipe = { '@type': 'Recipe', name: 'Soup', image: 'a.png', nutrition: { '@type': 'NutritionInformation', calories: '200 calories' } };
+    expect(await missing(recipe)).toEqual(['error Recipe.recipeYield']);
+    expect(await missing({ ...recipe, recipeYield: 4 })).toEqual([]);
+  });
+  it('needs a name of a video\'s maker, when it names one', async () => {
+    const video = { '@type': 'VideoObject', name: 'Tour', thumbnailUrl: 'a.png', uploadDate: '2026-01-01' };
+    expect(await missing({ ...video, creator: { '@type': 'Person', url: 'https://example.com/ada' } })).toEqual(['error Person.name|alternateName']);
+    expect(await missing({ ...video, author: { '@type': 'Person', alternateName: 'ada' } })).toEqual([]);
+    expect(await missing(video)).toEqual([]);
+  });
+  it('recommends the old date of an event that has a new one', async () => {
+    const event = { '@type': 'Event', name: 'Fair', startDate: '2026-05-01', location: 'Hall, Berlin' };
+    const advised = async (data: object) => (await items(data))[0]!.recommended.flatMap(({ fields }) => fields);
+    expect(await advised({ ...event, eventStatus: 'https://schema.org/EventRescheduled' })).toContain('previousStartDate');
+    expect(await advised(event)).not.toContain('previousStartDate');
+  });
+});
+
+describe('what each result asks', () => {
+  it('shows no event that is online only', async () => {
+    const event = { '@type': 'Event', name: 'Talk', startDate: '2026-05-01' };
+    const online = { '@type': 'VirtualLocation', url: 'https://example.com/live' };
+    expect(await google({ ...event, location: online })).toMatchObject([{ code: 'not-supported', level: 'warning', message: 'Google shows no event that is online only' }]);
+    expect(await missing({ ...event, location: online })).toEqual([]);
+    expect(await google({ ...event, location: [online, { '@type': 'Place', address: 'Hall, Berlin' }] })).toEqual([]);
+  });
+  it('asks the same of every kind of event, and nothing of a broadcast or a course\'s run', async () => {
+    for (const type of ['ConferenceEvent', 'PerformingArtsEvent', 'Hackathon']) expect(await missing({ '@type': type, name: 'Fair' })).toEqual([`error ${type}.startDate`, `error ${type}.location`]);
+    for (const type of ['OnDemandEvent', 'CourseInstance', 'DeliveryEvent']) expect(await missing({ '@type': type })).toEqual([]);
+  });
+  it('needs a name, a start and an address of a clip', async () => {
+    const video = { '@type': 'VideoObject', name: 'Tour', thumbnailUrl: 'a.png', uploadDate: '2026-01-01' };
+    expect(await missing({ ...video, hasPart: { '@type': 'Clip' } })).toEqual(['error Clip.name', 'error Clip.startOffset', 'error Clip.url']);
+    expect(await missing({ ...video, hasPart: { '@type': 'Clip', name: 'Start', startOffset: 0, url: 'https://example.com/tour?t=0' } })).toEqual([]);
+  });
+  it('takes the xpath of a speakable part as Google writes it', async () => {
+    const page = (speakable: object) => ({ '@type': 'WebPage', speakable: { '@type': 'SpeakableSpecification', ...speakable } });
+    expect(await missing(page({ xPath: '/html/head/title' }))).toEqual([]);
+    expect(await missing(page({}))).toEqual(['error SpeakableSpecification.cssSelector|xpath']);
+  });
+  it('asks a vacation rental for what its own page lists, not for the address of a business', async () => {
+    const rental = { '@type': 'VacationRental', name: 'Hut', identifier: '1', latitude: 1.12345, longitude: 2.12345, image: Array.from({ length: 8 }, (_, i) => `${i}.png`) };
+    expect(await missing({ ...rental, containsPlace: { '@type': 'Accommodation', occupancy: { '@type': 'QuantitativeValue' } } })).toEqual(['error QuantitativeValue.value']);
+    expect(await missing({ ...rental, containsPlace: { '@type': 'Accommodation' } })).toEqual(['error Accommodation.occupancy']);
+    expect(await google({ ...rental, image: ['1.png'] })).toMatchObject([{ message: 'Google asks for 8 photos or more' }]);
+  });
+  it('wants the name of what a review is about', async () => {
+    const rating = { '@type': 'AggregateRating', ratingValue: 4, ratingCount: 2 };
+    expect(await missing({ ...rating, itemReviewed: { '@type': 'Movie' } })).toEqual(['error Movie.name']);
+    expect(await missing({ '@type': 'Book', aggregateRating: rating })).toEqual(['error Book.name']);
+    expect(await missing({ ...rating, itemReviewed: { '@type': 'Movie', name: 'Mugs' } })).toEqual([]);
+  });
+  it('knows where the content of a post may be', async () => {
+    const post = { '@type': 'DiscussionForumPosting', author: { '@type': 'Person', name: 'Ada' }, datePublished: '2026-01-01' };
+    const lacks = ['error DiscussionForumPosting.text|image|video'];
+    expect(await missing({ ...post, url: 'https://example.com/mug#post' })).toEqual(lacks);
+    expect(await missing({ ...post, url: 'https://example.com/other' })).toEqual([]);
+    expect(await missing({ ...post, sharedContent: { '@type': 'WebPage', url: 'https://example.com/other' } })).toEqual(lacks);
+    expect(await missing({ ...post, sharedContent: { '@type': 'ImageObject', url: 'a.png' } })).toEqual([]);
+    expect(await missing({ ...post, text: 'Hi', comment: { '@type': 'Comment', author: 'Bo', datePublished: '2026-01-01', text: 'Ho', interactionStatistic: { '@type': 'InteractionCounter' } } })).toEqual(['error InteractionCounter.userInteractionCount', 'error InteractionCounter.interactionType']);
+  });
+  it('asks a comment for its text on a Q&A page, and not on an article', async () => {
+    const comment = { '@type': 'Comment', author: 'Bo' };
+    const question = { '@type': 'Question', name: 'Why?', answerCount: 1, comment, acceptedAnswer: { '@type': 'Answer', text: 'So' } };
+    expect(await missing({ '@type': 'QAPage', mainEntity: question })).toEqual(['error Comment.text']);
+    expect(await missing({ '@type': 'Article', comment })).toEqual([]);
+    expect(await missing({ '@type': 'QAPage', mainEntity: { '@type': 'Question', name: 'Why?', answerCount: 0 } })).toEqual([]);
+  });
+  it('asks for numbers of a delivery time', async () => {
+    const shippingDetails = { '@type': 'OfferShippingDetails', shippingRate: { '@type': 'MonetaryAmount', value: 0, currency: 'EUR' }, shippingDestination: { '@type': 'DefinedRegion', addressCountry: 'DE' }, deliveryTime: { '@type': 'ShippingDeliveryTime', transitTime: { '@type': 'QuantitativeValue', minValue: 1, maxValue: 2 } } };
+    expect(await missing({ ...PRODUCT, offers: { ...OFFER, shippingDetails } })).toEqual(['error QuantitativeValue.unitCode']);
+  });
+  it('holds a price of 0 against a merchant listing', async () => {
+    expect(await google({ ...PRODUCT, offers: { ...OFFER, price: '0.00' } })).toMatchObject([{ level: 'warning', message: 'Google shows a merchant listing only for a price above 0' }]);
+  });
+  it('wants no image of a product that others sell', async () => {
+    expect(await missing({ '@type': 'Product', name: 'Mug', offers: { '@type': 'AggregateOffer', lowPrice: 1, priceCurrency: 'EUR' } })).toEqual([]);
+  });
+  it('meets one item under two spellings of its @id', async () => {
+    expect(await missing([{ '@type': 'Product', '@id': '#p', name: 'Mug', image: 'a.png' }, { '@type': 'Product', '@id': 'https://example.com/mug#p', offers: OFFER }])).toEqual([]);
   });
 });
 

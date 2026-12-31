@@ -2,6 +2,7 @@
  * What an audit returns: scores, counts per rule, findings, coverage, and how
  * it was measured.
  */
+import type { AuditOrigin } from './audit-origin.js';
 import type { ExternalLinksExtras } from './link-checks.js';
 import type { StoredResources } from './stored-resources.js';
 import type { CustomResults } from './custom-results.js';
@@ -525,6 +526,12 @@ export interface AuditResult {
   run?: AuditRunOptions;
   /** The numbers measured on each audited page, in crawl order. Absent on a stored audit and before schema 10. */
   pageMetrics?: PageMetrics[];
+  /**
+   * The stored audit behind this result, the version that ran it and the
+   * commands that read more of it. Set by the commands and for a stored audit;
+   * absent on a result straight from `Auditor`, and before 9.1.
+   */
+  origin?: AuditOrigin;
   /** URL that was audited */
   url: string;
   /** Overall score (0-100), after any {@link AuditResult.scoreCap} */

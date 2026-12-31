@@ -39,6 +39,8 @@ import { applyRuleOverrides } from '../rules/overrides.js';
 import { describeSkippedGates, evaluateGate } from '../scoring/gate.js';
 import { replayManifestPath } from '../net/replay.js';
 import { counted } from '../rules/count.js';
+import { savedLine } from '../reporters/next-steps.js';
+import { originOfRun } from './run-origin.js';
 
 /**
  * Output formats the audit command can render.
@@ -711,6 +713,8 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
       saveReport(process.cwd(), report);
     }
 
+    result.origin = originOfRun();
+
     // The history database, which `seomator compare`, `seomator report` and
     // the desktop app read. On by default; never let a storage failure lose
     // the report the user is waiting on, and never hide the failure either.
@@ -725,9 +729,11 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
           console.error(chalk.yellow(`  The HTML of some pages was not stored: ${writer.htmlProblem}. The audit itself is complete.`));
         }
         journal?.remove();
-        if (outputFormat === 'console') {
-          console.log(chalk.dim(`  Saved as ${saved.auditId} — compare with: seomator compare ${saved.domain}`));
-        }
+        result.origin = originOfRun(saved);
+        // Beside a report in a file, on stderr: the id is what every other command asks for
+        const line = chalk.dim(`  ${savedLine(result.origin)}`);
+        if (outputFormat === 'console') console.log(line);
+        else if (outputPath) console.error(line);
       } catch (error) {
         console.error(
           chalk.yellow(`  Could not store this audit in ${getAuditsDbPath()}:`),

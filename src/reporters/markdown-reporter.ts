@@ -14,6 +14,7 @@ import { notMeasuredGroups } from './not-measured.js';
 import { scoreToVerdict } from '../scoring/verdict.js';
 import { getCategoryById } from '../categories/index.js';
 import { describePair } from '../shared/contrast-pairs.js';
+import { WHERE_COMMANDS_WORK, nextSteps } from './next-steps.js';
 import { hasCategoryScore } from '../scoring/category-score.js';
 
 /**
@@ -225,7 +226,15 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
   if (result.crawledPages > 1) {
     lines.push(`**Pages Audited:** ${result.crawledPages}`);
   }
+  if (result.origin?.auditId) lines.push(`**Audit:** ${codeSpan(result.origin.auditId)}`);
+  if (result.origin?.engineVersion) lines.push(`**SEOmator:** ${result.origin.engineVersion}`);
   lines.push('');
+  const steps = nextSteps(result.origin);
+  if (steps.length > 0) {
+    lines.push(`To read more of this audit, run one of these. ${WHERE_COMMANDS_WORK}`, '');
+    for (const { what, command } of steps) lines.push(`- ${what}: ${codeSpan(command)}`);
+    lines.push('');
+  }
 
   // Overall Score
   lines.push('## Overall Score');

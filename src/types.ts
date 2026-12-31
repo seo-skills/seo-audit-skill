@@ -13,5 +13,6 @@ export * from './types/audit-context.js';
 export * from './types/rule.js';
 export * from './types/stored-resources.js';
 export * from './types/custom-results.js';
+export * from './types/audit-origin.js';
 export * from './types/audit-result.js';
 

@@ -12,6 +12,7 @@ import { otherPasses, type DbAuditRule } from '../storage/audits-db/page-store.j
 import { resumablePages, resumeCommand } from '../storage/run-journal.js';
 import { scoringModelDiffers, scoringVersionOfStoredRun } from '../storage/audits-db/scoring-model.js';
 import { categories as categoryDefinitions } from '../categories/index.js';
+import { originOf } from './origin.js';
 import { RuleSelection } from '../audit/rule-selection.js';
 import { getRuleById } from '../rules/registry.js';
 import { PASSED_MESSAGE } from '../scoring/rule-tally.js';
@@ -287,6 +288,7 @@ export function getAuditDetail(db: AuditsDatabase, auditId: string): AuditDetail
   const interrupted = interruptedCrawl(audit, summaries);
 
   const result: StoredAuditResult = {
+    origin: originOf(db, audit),
     url: audit.startUrl,
     ...scoreOf(audit),
     categoryResults,

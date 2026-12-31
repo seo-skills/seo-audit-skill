@@ -85,6 +85,10 @@ describe('JSON-LD names', () => {
     expect(items(jsonLd([{ '@context': 'https://schema.org', '@type': 'Thing', '@id': '#p' }, { '@context': ['https://schema.org', { '@base': 'https://example.com/a/' }], '@type': 'Thing', '@id': 'b' }])).map(({ id }) => id)).toEqual([`${PAGE}#p`, 'https://example.com/a/b']);
   });
 
+  it('takes an empty @id for no pointer at all', () => {
+    expect(items(jsonLd({ '@context': 'https://schema.org', '@type': 'WebPage', author: { '@id': '' } }))[0]!.fields[0]!.values).toEqual([{ kind: 'reference', id: '' }]);
+  });
+
   it('takes a text for a pointer only when the page has the item', () => {
     const context = ['https://schema.org', { brand: { '@id': 'schema:brand', '@type': '@id' } }];
     const [a, b] = items(jsonLd({ '@context': context, '@graph': [{ '@type': 'Product', brand: '#ada' }, { '@type': 'Product', brand: '#bo' }, { '@type': 'Brand', '@id': '#ada' }] }));

@@ -486,7 +486,7 @@ An `error` is a name schema.org does not have or a field Google requires. A
 `warning` can be read, though not as it is meant to be, or is a gap in an item
 where Google does not say whether it reads a result. A `note` is no mistake
 and is in no count: a term schema.org has replaced, a result Google no longer
-shows, or a page's item that has no type.
+shows, or a value without a type.
 Without stored HTML the command says so and exits 2.
 
 ### `seomator links [target]`

@@ -135,8 +135,8 @@ function meaningOf(written: string, context: Context, depth = 0): string | null 
   return context.vocabulary === 'schema.org' && !context.unknown ? written : null;
 }
 
-/** `#mug` and `https://example.com/mug#mug` are one item on that page */
-const idOf = (written: string, { terms, base }: Context): string => (written.startsWith('_:') ? written : resolved(withoutPrefix(written, terms) ?? written, base));
+/** `#mug` and `https://example.com/mug#mug` are one item on that page. An empty one would be the page itself, and is a plugin's way to say nothing. */
+const idOf = (written: string, { terms, base }: Context): string => (written === '' || written.startsWith('_:') ? written : resolved(withoutPrefix(written, terms) ?? written, base));
 
 const doesPropagate = (context: unknown, unsaid: boolean): boolean => {
   const said = [context].flat().find((one) => isObject(one) && '@propagate' in one) as Record<string, unknown> | undefined;
@@ -149,7 +149,7 @@ const MAPS = new Set(['@language', '@index', '@type', '@id']);
 const literal = (value: unknown): SchemaValue => ({ kind: 'text', text: typeof value === 'object' ? JSON.stringify(value) : (value as string | number | boolean) });
 
 /** `application/ld+json; charset=utf-8` is JSON-LD too */
-const isJsonLd = (type: string | undefined): boolean => type?.split(';')[0]!.trim().toLowerCase() === 'application/ld+json';
+const isJsonLd = (type = ''): boolean => type.split(';')[0]!.trim().toLowerCase() === 'application/ld+json';
 
 const SUFFIX = /-(input|output)$/;
 

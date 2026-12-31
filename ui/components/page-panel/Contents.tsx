@@ -4,14 +4,14 @@ import { useState } from 'react';
 import { htmlGone } from '../../lib/page-html.js';
 import { readableUrl } from '../../lib/url-display.js';
 import type { PageRead } from '../../lib/usePageRead.js';
-import type { PageContentsDto, PageDetailDto, PageImage } from '../../../electron/shared/ipc-types.js';
+import type { PageContentsDto, PageDetailDto, PageImage, PageSchemaDto } from '../../../electron/shared/ipc-types.js';
 import { LivePage } from '../LivePage.js';
 import { SearchField } from '../SearchField.js';
 import { Segmented } from '../Segmented.js';
-import { Status } from '../Status.js';
 import { UrlList, UrlText } from '../UrlText.js';
 import { count } from '../compare/words.js';
-import { Block, Muted, Sentence, TableBox, pending } from './parts.js';
+import { Muted, Sentence, pending } from './parts.js';
+import { SchemaTree } from './SchemaTree.js';
 
 /** Rows drawn until more are asked for */
 const FIRST = 200;
@@ -123,46 +123,11 @@ function ImageRow({ image }: { image: PageImage }) {
   );
 }
 
-const FORMATS = { 'json-ld': 'JSON-LD', microdata: 'Microdata', rdfa: 'RDFa' } as const;
-
-export function StructuredData({ read }: { read: PageRead<PageContentsDto> }) {
+/** `contents` says whether there is any; the tree itself is read when the section is opened */
+export function StructuredData({ read, schema }: { read: PageRead<PageContentsDto>; schema: PageRead<PageSchemaDto> }) {
   if (!read.data) return read.data === null ? <Sentence>This audit is no longer stored.</Sentence> : <>{pending(read, 'The structured data')}</>;
-  const { structured, stored } = read.data;
-  if (!stored) return <Gone contents={read.data} what="Structured data blocks" />;
-  if (structured.total === 0) return <Sentence>This page has no structured data in its HTML: no JSON-LD, no microdata and no RDFa.</Sentence>;
-  return (
-    <Block
-      title={`${count(structured.total)} ${structured.total === 1 ? 'item' : 'items'}`}
-      note={`As written in the HTML the server sent.${structured.rows.length < structured.total ? ` The first ${count(structured.rows.length)} are listed.` : ''} Whether each is complete is said by the schema checks, in Issues.`}
-    >
-      <TableBox label="Structured data">
-        <table className="tbl text-[13px] min-w-[520px]">
-          <thead>
-            <tr>
-              <th scope="col" className="w-[28%]">Type</th>
-              <th scope="col" className="w-[96px]">Format</th>
-              <th scope="col">Properties</th>
-            </tr>
-          </thead>
-          <tbody>
-            {structured.rows.map((item, i) => (
-              <tr key={i}>
-                <td className="font-medium [overflow-wrap:anywhere]">{item.error ? <Status status="fail" word="Not valid JSON" /> : item.types.join(', ') || <Muted>no type</Muted>}</td>
-                <td className="text-[var(--color-text-secondary)]">{FORMATS[item.format]}</td>
-                <td className="[overflow-wrap:anywhere]">
-                  {item.error ?? (item.fields.join(', ') || <Muted>none</Muted>)}
-                  {item.source && (
-                    <details className="mt-1">
-                      <summary className="cursor-pointer text-[var(--color-text-secondary)]">As written</summary>
-                      <pre className="mt-1 max-h-80 overflow-auto p-2 bg-[var(--color-bg)] font-mono text-xs whitespace-pre-wrap" tabIndex={0}>{item.source}</pre>
-                    </details>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </TableBox>
-    </Block>
-  );
+  if (!read.data.stored) return <Gone contents={read.data} what="Structured data blocks" />;
+  if (read.data.structured.total === 0) return <Sentence>This page has no structured data in its HTML: no JSON-LD, no microdata and no RDFa.</Sentence>;
+  if (!schema.data) return schema.data === null ? <Sentence>This audit is no longer stored.</Sentence> : <>{pending(schema, 'The structured data')}</>;
+  return <SchemaTree key={schema.data.url} page={schema.data} />;
 }

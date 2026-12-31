@@ -96,7 +96,7 @@ export const resourceOnceRule = defineRule({
     const rest = unknown > 0 ? ` (${counted(unknown, 'more file')} could not be checked)` : '';
     if (moved.length > 0) {
       const one = moved[0]!;
-      return warn(ID, `${counted(moved.length, 'file')} in the HTML ${agree(moved.length, 'has', 'have')} permanently moved, so a first visit asks for ${agree(moved.length, 'it', 'each')} twice: ${one.url} redirects to ${one.redirectsTo}`, {
+      return warn(ID, `${counted(moved.length, 'file')} in the HTML ${agree(moved.length, 'has', 'have')} permanently moved, so a first visit asks for ${agree(moved.length, 'it', 'them')} twice: ${one.url} redirects to ${one.redirectsTo}`, {
         ...details,
         redirectedCount: moved.length,
         resources: moved.slice(0, MAX_LISTED),

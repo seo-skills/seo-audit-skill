@@ -46,6 +46,7 @@ const PAGE_COLUMNS: Array<[column: string, read: (page: PageRecord) => string | 
   ['canonical', (p) => p.canonical],
   ['lang', (p) => p.lang],
   ['page_kind', (p) => p.pageKind],
+  ['schema_types', (p) => p.schemaTypes ?? null],
   ['word_count', (p) => p.wordCount],
   ['response_ms', (p) => p.responseMs],
   ['size_bytes', (p) => p.sizeBytes],

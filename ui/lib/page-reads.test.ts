@@ -7,6 +7,8 @@ import { HtmlRecorder } from '../../src/storage/html-recorder.js';
 import { saveLinkedAudit, tempDatabase } from '../../src/storage/audits-db/test-fixtures.js';
 import { createLinkRoutes } from '../../src/dashboard/links-api.js';
 import { getPageContents } from '../../src/dashboard/page-contents.js';
+import { getPageSchema } from '../../src/dashboard/page-schema.js';
+import { issueRows } from '../../src/structured-data/model.js';
 import { createPageRoutes } from '../../src/dashboard/pages-api.js';
 import { getPageDetail, getPagePlace } from '../../src/dashboard/pages.js';
 import { createServer } from '../../src/dashboard/server.js';
@@ -79,6 +81,28 @@ describe('what a stored page holds', () => {
     expect((await httpApi.getPageContents(auditId, SITE, 'rendered'))!.images.rows[0]!.alt).toBe('Z');
     expect(await httpApi.getPageContents('2020-01-01-abcdef', SITE)).toBeNull();
     await expect(httpApi.getPageContents(auditId, SITE, 'other' as 'source')).rejects.toThrow('document');
+  });
+});
+
+describe('the structured data of a stored page', () => {
+  it('has as many items as the page contents say, and a row for each issue it counts', async () => {
+    const page = (await getPageSchema(db, auditId, SITE))!;
+    expect(page.total).toBe(getPageContents(db, auditId, SITE)!.structured.total);
+    expect(page.entries).toHaveLength(page.total);
+    const rows = issueRows(page.entries).filter(({ level }) => level !== 'note');
+    expect(rows).toHaveLength(page.counts['schema.org'] + page.counts.google + page.counts.unread);
+    expect(page.counts.unread).toBe(1);
+  });
+
+  it('says when the HTML is not there', async () => {
+    expect(await getPageSchema(db, bare, SITE)).toMatchObject({ stored: false, message: expect.any(String), total: 0, entries: [] });
+    expect(await getPageSchema(db, 'nope', SITE)).toBeNull();
+  });
+
+  it('is the same over HTTP', async () => {
+    expect(await httpApi.getPageSchema(auditId, SITE)).toEqual(await getPageSchema(db, auditId, SITE));
+    expect(await httpApi.getPageSchema(auditId, SITE, 'rendered')).toMatchObject({ stored: true, total: 0 });
+    expect(await httpApi.getPageSchema('2020-01-01-abcdef', SITE)).toBeNull();
   });
 });
 

@@ -5,7 +5,7 @@
 [![node](https://img.shields.io/node/v/@seomator/seo-audit.svg)](https://www.npmjs.com/package/@seomator/seo-audit)
 [![license: MIT](https://img.shields.io/npm/l/@seomator/seo-audit.svg)](./LICENSE)
 
-**SEOmator is a comprehensive SEO audit tool that scans any website against 421 rules across 20 categories** — technical SEO, Core Web Vitals, structured data, accessibility, security headers, and AI/GEO search readiness — and returns a prioritized, actionable report. It ships as a **command-line tool**, an **Electron desktop app**, and a **Claude Code skill**, so you can run an SEO audit from a terminal, a visual dashboard, or directly inside an AI coding agent.
+**SEOmator is a comprehensive SEO audit tool that scans any website against 425 rules across 20 categories** — technical SEO, Core Web Vitals, structured data, accessibility, security headers, and AI/GEO search readiness — and returns a prioritized, actionable report. It ships as a **command-line tool**, an **Electron desktop app**, and a **Claude Code skill**, so you can run an SEO audit from a terminal, a visual dashboard, or directly inside an AI coding agent.
 
 ![seomator audit https://books.toscrape.com in a terminal: the categories fill in as they run, then the report opens with an 88/100 score, a bar per category and the first issues](docs/assets/cli-demo.gif)
 
@@ -51,7 +51,7 @@ and Search Console data is not part of the audit yet.
 - [Commands](#commands): audit, serve, compare, pages, diff, report and the rest
 - [Dashboard troubleshooting](#dashboard-troubleshooting)
 - [Exit Codes](#exit-codes)
-- [Categories & Rules](#categories--rules-421-total)
+- [Categories & Rules](#categories--rules-425-total)
 - [Configuration](#configuration)
 - [Output Formats](#output-formats)
 - [CI/CD Integration](#cicd-integration)
@@ -64,7 +64,7 @@ and Search Console data is not part of the audit yet.
 
 ## Features
 
-- **421 SEO Audit Rules** across 20 categories
+- **425 SEO Audit Rules** across 20 categories
 - **Desktop App** - Visual audit dashboard with real-time progress, interactive results, score history, and light/dark theme
 - **CLI Tool** - Single page & crawl mode with 6 output formats
 - **Core Web Vitals** - LCP, CLS, FCP, TTFB, INP measurement via Playwright
@@ -467,6 +467,27 @@ An audit stored by 8.1.0 or earlier has no list of pages: the command says so
 and exits 2. With `--format json` it exits 0 with `"stored": false` and the reason
 in `notice`.
 
+### `seomator schema <url>`
+
+Show a page's structured data as a tree, with every issue under the field it is
+about: what schema.org's vocabulary does not know or cannot read, and what a
+Google rich result requires and is missing. JSON-LD, microdata and RDFa, read
+from the HTML a stored audit kept.
+
+```bash
+seomator schema https://example.com/mug                     # the latest audit's copy of the page
+seomator schema https://example.com/mug --issues            # only the issues
+seomator schema https://example.com/mug --source google     # only Google's; or schema.org
+seomator schema https://example.com/mug --format csv -o issues.csv   # a row per issue
+seomator pages example.com --filter "schema_types~Product" --columns url,schema_types   # pages by type
+```
+
+An `error` is a name schema.org does not have or a field Google requires. A
+`warning` can be read, though not as it is meant to be. A `note` is no mistake
+and is in no count: a term schema.org has replaced, a result Google no longer
+shows, or a gap in an item where Google does not say it reads a result.
+Without stored HTML the command says so and exits 2.
+
 ### `seomator links [target]`
 
 Which pages link to a page, what a page links to, which pages carry a broken
@@ -676,7 +697,7 @@ A staging site is blocked on purpose: audit it with `--staging`. That waives the
 noindex and robots.txt caps, crawls past robots.txt, and lists what it waived as
 the launch checklist.
 
-## Categories & Rules (421 total)
+## Categories & Rules (425 total)
 
 ### Core (28 rules) - 11% weight
 
@@ -912,7 +933,7 @@ the launch checklist.
 | `crawl-sitemap-date-drift` | Sitemap lastmod and schema dateModified fall on the same day |
 | `crawl-pdf-size` | Linked PDF files are at most 10 MB |
 
-### Structured Data (21 rules) - 5% weight
+### Structured Data (25 rules) - 5% weight
 
 | Rule | Description |
 |------|-------------|
@@ -937,6 +958,10 @@ the launch checklist.
 | `schema-entity-type-drift` | One absolute @id keeps the same @type (requires `--crawl`) |
 | `schema-entity-split` | One organization or person name is not published under two absolute @ids (requires `--crawl`) |
 | `schema-main-entity-page` | mainEntityOfPage names this page or its canonical |
+| `schema-google-required` | Fields Google requires for a rich result, where no other rule reports them (advisory) |
+| `schema-vocabulary-terms` | Type and property names are ones schema.org has (advisory) |
+| `schema-vocabulary-usage` | Properties are on types schema.org lists them for (advisory) |
+| `schema-vocabulary-values` | Dates, numbers and enumeration members are in schema.org's form (advisory) |
 
 ### JavaScript Rendering (17 rules) - 5% weight
 
@@ -1362,7 +1387,7 @@ This installs the skill that matches your CLI into `~/.claude/skills/seo-audit/`
 
 ### What is SEOmator?
 
-SEOmator is an SEO audit tool that checks a website against 421 rules across 20 categories — covering technical SEO, Core Web Vitals, structured data, accessibility, security headers, content quality, and AI/GEO search readiness — and returns a scored, prioritized report of what to fix first. It's available as an open-source CLI, an Electron desktop app, and a Claude Code skill.
+SEOmator is an SEO audit tool that checks a website against 425 rules across 20 categories — covering technical SEO, Core Web Vitals, structured data, accessibility, security headers, content quality, and AI/GEO search readiness — and returns a scored, prioritized report of what to fix first. It's available as an open-source CLI, an Electron desktop app, and a Claude Code skill.
 
 ### How is SEOmator different from Lighthouse or PageSpeed Insights?
 
@@ -1396,4 +1421,4 @@ npm run rebuild:electron
 
 ## License
 
-MIT
+MIT. The [schema.org](https://schema.org) vocabulary that structured data is checked against (`dist/schema-org-data-*.js`, from `src/structured-data/schema-org-data.ts`) is the work of the sponsors and contributors of Schema.org, shortened here to its names, and stays under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).

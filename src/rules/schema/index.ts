@@ -28,6 +28,10 @@ import { entityDanglingRule } from './entity-dangling.js';
 import { entityTypeDriftRule } from './entity-type-drift.js';
 import { entitySplitRule } from './entity-split.js';
 import { mainEntityPageRule } from './main-entity-page.js';
+import { googleRequiredRule } from './google-required.js';
+import { vocabularyTermsRule } from './vocabulary-terms.js';
+import { vocabularyUsageRule } from './vocabulary-usage.js';
+import { vocabularyValuesRule } from './vocabulary-values.js';
 
 // Export all rules
 export {
@@ -52,6 +56,10 @@ export {
   entityTypeDriftRule,
   entitySplitRule,
   mainEntityPageRule,
+  googleRequiredRule,
+  vocabularyTermsRule,
+  vocabularyUsageRule,
+  vocabularyValuesRule,
 };
 
 // Register all rules
@@ -76,3 +84,7 @@ registerRule(entityDanglingRule);
 registerRule(entityTypeDriftRule);
 registerRule(entitySplitRule);
 registerRule(mainEntityPageRule);
+registerRule(googleRequiredRule);
+registerRule(vocabularyTermsRule);
+registerRule(vocabularyUsageRule);
+registerRule(vocabularyValuesRule);

@@ -243,6 +243,8 @@ export interface SitePageInfo {
   wordCount?: number;
   /** Coarse page kind used to compare a page with others of the same kind */
   pageKind?: 'article' | 'product' | 'other';
+  /** Every schema.org type in the page's structured data, nested ones too, as `Product, Offer`; empty when it has none */
+  schemaTypes?: string;
   /**
    * Compact JSON-LD nodes from this page, for crawl-wide identity checks.
    * Omitted when the page has no parseable typed nodes.

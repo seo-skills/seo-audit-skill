@@ -46,6 +46,7 @@ import type {
   PageContentsDto,
   PageDetailDto,
   PageDocument,
+  PageSchemaDto,
   PagePlaceDto,
   PageHtmlDto,
   PageLinesDto,
@@ -112,6 +113,8 @@ export interface ElectronAPI {
   getPagePlace: (auditId: string, url: string, query?: PageQuery) => Promise<PagePlaceDto | null>;
   /** The images and structured data in a page's stored HTML, or why there are none to read */
   getPageContents: (auditId: string, url: string, document?: PageDocument) => Promise<PageContentsDto | null>;
+  /** A page's structured data as a tree with its issues, or why there is none to read */
+  getPageSchema: (auditId: string, url: string, document?: PageDocument) => Promise<PageSchemaDto | null>;
   /** A page's links as CSV, through a save dialog; null if cancelled */
   exportLinks: (auditId: string, url: string, query: LinkQuery, delimiter: CsvDelimiterName) => Promise<string | null>;
   /** Every matching page as CSV, through a save dialog; resolves with the written path, or null if cancelled */
@@ -217,6 +220,7 @@ const electronAPI: ElectronAPI = {
   getPageDetail: (auditId, url) => invoke(IPC_CHANNELS.DB_PAGE_DETAIL, auditId, url),
   getPagePlace: (auditId, url, query) => invoke(IPC_CHANNELS.DB_PAGE_PLACE, auditId, url, query),
   getPageContents: (auditId, url, document) => invoke(IPC_CHANNELS.DB_PAGE_CONTENTS, auditId, url, document),
+  getPageSchema: (auditId, url, document) => invoke(IPC_CHANNELS.DB_PAGE_SCHEMA, auditId, url, document),
   exportLinks: (auditId, url, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_LINKS, auditId, url, query, delimiter),
   exportPages: (auditId, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_PAGES, auditId, query, delimiter),
   listLinks: (auditId, url, query) => invoke(IPC_CHANNELS.DB_LIST_LINKS, auditId, url, query),

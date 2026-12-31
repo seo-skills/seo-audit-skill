@@ -2,7 +2,7 @@
 
 <!-- Updated: 2026-12-26 -->
 
-SEOmator ships **421 rules across 20 weighted categories**. Category weights
+SEOmator ships **425 rules across 20 weighted categories**. Category weights
 sum to exactly 100. Each rule returns `pass` (100), `warn` (50), or `fail` (0);
 the category score is the average of its rule results weighted by each rule's
 declared `weight`, and the overall score is the weighted average of category
@@ -24,7 +24,7 @@ never scored) is reported and marked, and counts toward no score either.
 | `security` | Security | 8% | 27 | HTTPS, HSTS, CSP, X-Frame-Options, mixed content, SSL, leaked secrets, cookie flags |
 | `technical` | Technical SEO | 7% | 20 | robots.txt, sitemap, URL hygiene, www redirect, custom 404, trailing slash |
 | `crawl` | Crawlability | 5% | 41 | noindex, robots directives, sitemap coverage, lastmod quality, canonical chains, pagination, hreflang targets |
-| `schema` | Structured Data | 5% | 21 | JSON-LD presence/validity, required fields, entity links between pages |
+| `schema` | Structured Data | 5% | 25 | JSON-LD presence/validity, required fields, entity links between pages |
 | `content` | Content | 5% | 27 | Word count, thin content, readability, duplicate content |
 | `js` | JavaScript Rendering | 5% | 17 | CSR vs SSR, rendered-DOM diff, JS-dependent content, console errors, failed requests |
 | `a11y` | Accessibility | 7% | 46 | ARIA, contrast, form labels, skip links, focus management, touch targets, duplicate IDs |

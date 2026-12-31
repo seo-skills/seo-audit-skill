@@ -200,7 +200,8 @@ list stays as it was behind it. The sections, on the panel's left:
 | **Issues** | Fails first, then warnings, the check that weighs most on top. Advisory results and checks that were not measured are listed apart |
 | **Changes** | What is different from the audit before, or from any audit under **Compare with**. A page that audit does not have is **New in this audit**: nothing is counted as a change, and its issues are listed |
 | **Links in**, **Links out** | Every link to the page and on it (the canonicals and redirects among them are counted in the list, and named in the sentence over it), with its anchor text, rel, kind and status; filters, a search and **Export CSV** |
-| **Images**, **Structured data** | What the stored HTML has. Without stored HTML the section says so |
+| **Images** | What the stored HTML has. Without stored HTML the section says so |
+| **Structured data** | Every item of the page's JSON-LD, microdata and RDFa as a tree. An issue is on the row of its field, a missing field has a row of its own, and each says whether it is schema.org's or Google's, with a link to where that is written. Items with an issue come open. The filter has the issues of one of the two. A circle is a note: no mistake, and in no count |
 | **Measurements** | Every number measured, beside the limit the check uses |
 | **Source** | The stored HTML or the text a visitor reads, as served or as rendered, alone or beside another audit's |
 | **History** | The page in the site's last audits |
@@ -743,6 +744,7 @@ id.
 | `GET` | `/api/audits/:id/reports.csv` | those of `/reports`; `delimiter` as above | `200` file download, a row for each number |
 | `GET` | `/api/audits/:id/page` | `url` (required) | `200` [one page](#one-page) |
 | `GET` | `/api/audits/:id/page/contents` | `url` (required); `document`: `source` (default) or `rendered` | `200` `{ url, document, stored, message, removed, images: { total, inline, rows }, structured: { total, rows } }`, read from the stored HTML. `inline` counts images written into the HTML itself |
+| `GET` | `/api/audits/:id/page/structured-data` | `url` (required); `document`: `source` (default) or `rendered` | `200` `{ auditId, url, document, stored, message, removed, checkedAgainst, total, counts: { "schema.org", google, unread }, cutAt, entries }`. `entries` is the tree: items with their fields, the issues of each field, and the fields a Google result requires that are missing. `counts` is the number of issues in it that are not a `note`. `total` is `structured.total` of `/page/contents` |
 | `GET` | `/api/audits/:id/links` | `url` (required); `direction`: `in` (default) or `out`; `type`, `rel`, `scope`, `check`, `status`, `placement`, `search`, `self`, `viaRedirects`, `repeated`, `sort`, `limit` (1 to 1000, default 100), `offset` | `200` [link list](#link-lists) |
 | `GET` | `/api/audits/:id/links.csv` | those of `/links` except `limit` and `offset`; `delimiter`: `comma` (default), `semicolon` or `tab` | `200` file download, every matching link |
 | `GET` | `/api/audits/:id/links/broken` | `check` (default `broken`), `scope`, `status`, `search`, `sort`, `sources` (0 to 100, default 10), `limit` (1 to 1000, default 100), `offset` | `200` [broken links](#link-lists) |

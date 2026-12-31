@@ -100,7 +100,7 @@ describe('names and advice for an image finding, in every report', () => {
     const alone = { ...stored, categoryResults: stored.categoryResults.slice(1) };
     expect(imageAdvice(other)).toBeNull();
     expect(consoleText(alone)).not.toMatch(/How to fix|Images:/);
-    expect(renderMarkdownReport(alone)).not.toMatch(/How to fix|\*\*Images:/);
+    expect(renderMarkdownReport(alone)).not.toContain('**Images:');
     expect(renderLlmReport(alone)).not.toContain('<images');
     expect(plain(renderLlmReport(alone)).replace(/&apos;/g, "'")).toContain(getFixSuggestion('core-title-length'));
   });

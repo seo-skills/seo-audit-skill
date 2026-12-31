@@ -30,3 +30,8 @@ export function savedLine({ auditId, commands }: AuditOrigin): string {
   if (commands?.compare) return `Saved as ${auditId} — compare with: ${commands.compare}`;
   return `Saved as ${auditId} — list its pages: seomator pages ${auditId}`;
 }
+
+/** Every broken link of one kind, with all the pages that carry it; undefined when no list of them is stored */
+export function brokenLinksCommand(origin: AuditOrigin | undefined, scope: 'internal' | 'external'): string | undefined {
+  return origin?.commands?.links && `seomator links ${origin.auditId} --broken --scope ${scope} --format json`;
+}

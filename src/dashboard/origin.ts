@@ -7,10 +7,25 @@
  * an address of the audited site has no place there.
  */
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
-import { getLinksState } from '../storage/audits-db/links.js';
+import { getLinksState, readLinkTargets } from '../storage/audits-db/links.js';
 import { hasPageRows } from '../storage/audits-db/page-explorer.js';
 import type { HydratedAudit } from '../storage/types.js';
-import { RULE_PLACEHOLDER, type AuditOrigin } from '../types.js';
+import { REPORTED_PAGES, REPORTED_TARGETS } from '../reporters/internal-links-section.js';
+import { RULE_PLACEHOLDER, type AuditOrigin, type AuditResult } from '../types.js';
+
+/** What only the database knows of an audit and its reports show: where it comes from, and its broken internal links */
+export function storedFacts(db: AuditsDatabase, audit: HydratedAudit): Pick<AuditResult, 'origin' | 'brokenInternalLinks'> {
+  const origin = originOf(db, audit);
+  if (!origin.commands?.links) return { origin };
+  const { total, rows } = readLinkTargets(db.getDb(), audit.id, { scope: 'internal', limit: REPORTED_TARGETS, sources: REPORTED_PAGES });
+  return {
+    origin,
+    brokenInternalLinks: {
+      total,
+      targets: rows.map(({ target, carriers, sources }) => ({ url: target.url, reason: target.reason ?? 'no response', pages: sources.map(({ url }) => url), pageCount: carriers })),
+    },
+  };
+}
 
 export function originOf(db: AuditsDatabase, audit: HydratedAudit): AuditOrigin {
   const { id, auditId, domain, status, engineVersion } = audit;

@@ -16,7 +16,7 @@ import {
   type StoredPage,
 } from '../storage/index.js';
 import { savedLine } from '../reporters/next-steps.js';
-import { originOfRun } from './run-origin.js';
+import { factsOfRun } from './run-origin.js';
 import { resolvePersistence, SAVE_DEPRECATION_NOTICE } from './persistence.js';
 import { ProgressReporter, renderTerminalReport, outputJsonReport } from '../reporters/index.js';
 import { buildAuditResult } from '../scoring/scoring.js';
@@ -363,7 +363,7 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
       console.error(chalk.green(`Report saved: ${report.id}`));
     }
 
-    result.origin = originOfRun();
+    Object.assign(result, factsOfRun());
     if (persistence.database) {
       try {
         const saved = saveAuditToDatabase(result, {
@@ -390,8 +390,8 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
             timeout: config.crawler.timeout_ms,
           },
         });
-        result.origin = originOfRun(saved);
-        console.error(chalk.dim(`  ${savedLine(result.origin)}`));
+        const { origin } = Object.assign(result, factsOfRun(saved));
+        console.error(chalk.dim(`  ${savedLine(origin)}`));
       } catch (error) {
         console.error(
           chalk.yellow(`  Could not store this analysis in ${getAuditsDbPath()}:`),

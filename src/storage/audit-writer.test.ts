@@ -76,7 +76,7 @@ const options = { perHostDelayMs: 0, delayMs: 0, measureCwv: false, externalLink
 function readable(db: AuditsDatabase, auditId: string) {
   const { audit, result, ruleMetadata } = getAuditDetail(db, auditId)!;
   const { id: _i, auditId: _a, startedAt: _s, completedAt: _c, ...row } = audit;
-  const { timestamp: _t, extras: _e, ...rest } = result;
+  const { timestamp: _t, extras: _e, origin: _o, ...rest } = result;
   const pages = db.listPages(audit.id, { limit: -1 }).pages.map(({ id, auditId: _, ...page }) => ({
     page,
     findings: db.getPageFindings(id),

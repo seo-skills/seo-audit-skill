@@ -40,7 +40,7 @@ import { describeSkippedGates, evaluateGate } from '../scoring/gate.js';
 import { replayManifestPath } from '../net/replay.js';
 import { counted } from '../rules/count.js';
 import { savedLine } from '../reporters/next-steps.js';
-import { originOfRun } from './run-origin.js';
+import { factsOfRun } from './run-origin.js';
 
 /**
  * Output formats the audit command can render.
@@ -713,7 +713,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
       saveReport(process.cwd(), report);
     }
 
-    result.origin = originOfRun();
+    Object.assign(result, factsOfRun());
 
     // The history database, which `seomator compare`, `seomator report` and
     // the desktop app read. On by default; never let a storage failure lose
@@ -729,9 +729,9 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
           console.error(chalk.yellow(`  The HTML of some pages was not stored: ${writer.htmlProblem}. The audit itself is complete.`));
         }
         journal?.remove();
-        result.origin = originOfRun(saved);
+        const { origin } = Object.assign(result, factsOfRun(saved));
         // Beside a report in a file, on stderr: the id is what every other command asks for
-        const line = chalk.dim(`  ${savedLine(result.origin)}`);
+        const line = chalk.dim(`  ${savedLine(origin)}`);
         if (outputFormat === 'console') console.log(line);
         else if (outputPath) console.error(line);
       } catch (error) {

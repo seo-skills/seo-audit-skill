@@ -1,5 +1,5 @@
 import type { CheerioAPI } from 'cheerio';
-import type { Element } from 'domhandler';
+import type { AnyNode, Element } from 'domhandler';
 import { inTemplate } from '../../crawler/image-source.js';
 import { oncePerDocument } from '../../pages/page-document.js';
 import { isDrawn } from '../images/css-box.js';
@@ -36,8 +36,13 @@ export const NOT_ON_PAGE = `dialog:not([open]), ${NOT_DRAWN}`;
  * in a `<template>`, which no selector tells, since its content is a document
  * of its own.
  */
-export function isOffPage($: CheerioAPI, el: Element): boolean {
-  return $(el).closest(NOT_ON_PAGE).length > 0 || inTemplate(el);
+export function isOffPage(_$: CheerioAPI, el: Element): boolean {
+  // Read from the attributes: asked of every link of a page, the selector is most of what the rule costs
+  for (let at: AnyNode | null = el; at && 'attribs' in at; at = at.parent) {
+    const { hidden, open, style } = at.attribs;
+    if (hidden !== undefined || (at.name === 'dialog' && open === undefined) || (style !== undefined && /display: ?none/i.test(style))) return true;
+  }
+  return inTemplate(el);
 }
 
 /** What an inline style makes invisible, box and all its controls; a part inside may be made visible again */

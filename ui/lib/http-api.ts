@@ -18,6 +18,7 @@ import type {
   ProjectSettingsDto,
   AuditDetail,
   AuditDuplicatesDto,
+  AuditFilesDto,
   AuditFoldersDto,
   AuditHtmlDto,
   AuditLinksDto,
@@ -35,6 +36,7 @@ import type {
   LinkQuery,
   LinkTargetQuery,
   DuplicateQuery,
+  FileQuery,
   FolderQuery,
   PageChange,
   PageChangeQuery,
@@ -294,6 +296,8 @@ export const httpApi = {
   listDuplicates: (auditId: string, query: DuplicateQuery = {}) =>
     orNull(request<AuditDuplicatesDto>(`${auditPath(auditId)}/duplicates${queryString(duplicateParams(query))}`)),
 
+  listFiles: (auditId: string, query: FileQuery = {}) => orNull(request<AuditFilesDto>(`${auditPath(auditId)}/files${queryString({ ...query })}`)),
+
   exportFolders: async (auditId: string, query: FolderQuery, delimiter: CsvDelimiterName): Promise<void> => {
     window.location.href = `${auditPath(auditId)}/folders.csv${queryString({ ...folderParams(query), delimiter })}`;
   },
@@ -304,6 +308,10 @@ export const httpApi = {
 
   exportDuplicates: async (auditId: string, query: DuplicateQuery, delimiter: CsvDelimiterName): Promise<void> => {
     window.location.href = `${auditPath(auditId)}/duplicates.csv${queryString({ ...duplicateParams(query), delimiter })}`;
+  },
+
+  exportFiles: async (auditId: string, { limit: _, offset: __, uses: ___, usesOffset: ____, ...query }: FileQuery, delimiter: CsvDelimiterName): Promise<void> => {
+    window.location.href = `${auditPath(auditId)}/files.csv${queryString({ ...query, delimiter })}`;
   },
 
   deleteAudit: (auditId: string): Promise<void> =>

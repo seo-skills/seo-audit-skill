@@ -1,4 +1,4 @@
-/** `seomator folders` and `seomator duplicates`, and the history `compare --trend` prints for a check */
+/** `seomator folders`, `seomator duplicates` and `seomator files`, and the history `compare --trend` prints for a check */
 import chalk from 'chalk';
 import { CSV_DELIMITERS, type CsvDelimiterName } from '../shared/csv.js';
 import { writeOutput } from '../shared/write-file.js';
@@ -13,11 +13,14 @@ import {
   type HistoryAudit,
   type RuleHistoryDto,
 } from '../dashboard/site-views.js';
+import { filesCsv, listAuditFiles, type AuditFilesDto } from '../dashboard/files.js';
 import { closeAuditsDatabase, getAuditsDatabase } from '../storage/index.js';
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import { findSite, otherPorts } from '../storage/site.js';
 import type { HydratedAudit } from '../storage/types.js';
 import { PageQueryError } from '../storage/audits-db/page-explorer-model.js';
+import { countFiles, FILE_KINDS, type FileQuery, type FileRow } from '../storage/audits-db/files-model.js';
+import { bytesText } from '../shared/bytes.js';
 import { DUPLICATE_KINDS, DUPLICATE_STATES, type DuplicateKind, type DuplicateState, type RuleHistoryRow } from '../storage/audits-db/site-views-model.js';
 import { emitCommandError } from './machine-error.js';
 import { createTable } from './table.js';
@@ -47,6 +50,16 @@ export interface DuplicatesOptions extends ViewOptions {
   page?: string;
   search?: string;
   members?: number;
+}
+
+export interface FilesOptions extends ViewOptions, Pick<FileQuery, 'search' | 'file' | 'status' | 'host' | 'bytes' | 'pages' | 'uses'> {
+  /** Checked where the query is run, as the other filters are */
+  kind?: string;
+  check?: string;
+  scope?: string;
+  sort?: string;
+  /** `format` is the output's */
+  fileFormat?: string;
 }
 
 const list = (text: string | undefined): string[] => (text ?? '').split(',').map((one) => one.trim()).filter(Boolean);
@@ -213,6 +226,76 @@ function groupsTable(answer: AuditDuplicatesDto, offset: number): string {
   else if (answer.groups.length < answer.total) {
     lines.push('', chalk.dim(`${count(offset + 1)}–${count(offset + answer.groups.length)} of ${count(answer.total)} groups. --limit and --offset move through them; --format csv has them all.`));
   }
+  return lines.join('\n');
+}
+
+const TABLE_FILES = 50;
+const KIND_WORDS = { image: ['image', 'images'], script: ['script', 'scripts'], style: ['stylesheet', 'stylesheets'] } as const;
+
+export async function runFiles(target: string | undefined, options: FilesOptions): Promise<void> {
+  const { fileFormat, format, limit, offset, uses, delimiter: _, output: __, ...filters } = options;
+  const table = format === 'table';
+  show<AuditFilesDto>(target, options, 'files', {
+    read: (db, audit) =>
+      listAuditFiles(db, audit.auditId, {
+        ...(filters as FileQuery),
+        ...(fileFormat && { format: fileFormat }),
+        limit: limit ?? (table ? TABLE_FILES : -1),
+        offset: offset ?? 0,
+        uses: uses ?? (options.file ? -1 : table ? 0 : format === 'csv' ? 1 : 10),
+      })!,
+    csv: filesCsv,
+    table: (answer) => filesTable(answer, offset ?? 0),
+    missing: (answer) => (answer.stored ? null : answer.notice),
+  });
+}
+
+/** A file's size, else what the server sends of it, else that it is not known */
+function sizeText({ bytes, transferBytes }: FileRow): string {
+  if (bytes !== null) return bytesText(bytes);
+  return transferBytes === null ? chalk.dim('–') : `${bytesText(transferBytes)} ${chalk.dim('sent')}`;
+}
+
+function filesTable({ cells, rows, total, rendered, leftOut }: AuditFilesDto, offset: number): string {
+  const all = countFiles(cells, {});
+  const facts = [
+    ...FILE_KINDS.map((kind) => {
+      const files = countFiles(cells, { kind });
+      return `${count(files)} ${KIND_WORDS[kind][files === 1 ? 0 : 1]}`;
+    }),
+    `${count(countFiles(cells, { check: 'broken' }))} broken`,
+    `${count(countFiles(cells, { check: 'redirect' }))} redirected`,
+    `${count(countFiles(cells, { check: 'not-checked' }))} not checked`,
+  ];
+  const lines = [`${counted(all, 'file')}: ${facts.join(', ')}`];
+  if (!rendered) lines.push(chalk.dim('No browser loaded the pages, so files only a script or a stylesheet asks for are not listed.'));
+  if (leftOut > 0) lines.push(chalk.dim(`${count(leftOut)} more files of other sites were too many to list.`));
+  if (rows.length === 0) return [...lines, total > 0 ? 'The list ends before this place.' : 'No file matches.'].join('\n');
+  const table = createTable({
+    head: ['File', 'Kind', 'Status', 'Size', 'Pages'],
+    colAligns: ['left', 'left', 'left', 'right', 'right'],
+    style: { head: ['bold'], border: ['dim'], compact: true },
+  });
+  for (const row of rows) {
+    const status = `${row.status ?? '–'} ${row.check}`;
+    const used = row.usedOn.map(({ url }) => `\n${chalk.dim(`  on ${cutUrl(printable(url), 72)}`)}`).join('');
+    const why = row.reason && row.check !== 'not-checked' && !row.reason.includes(String(row.status)) ? `\n${chalk.dim(cut(printable(row.reason), 40))}` : '';
+    table.push([
+      `${cutUrl(printable(row.url), 76)}${row.redirectsTo ? `\n${chalk.dim(`  → ${cutUrl(printable(row.redirectsTo), 72)}`)}` : ''}${used}`,
+      row.kind,
+      `${row.check === 'broken' ? chalk.red(status) : row.check === 'unverified' ? chalk.yellow(status) : status}${why}`,
+      sizeText(row),
+      count(row.pages),
+    ]);
+  }
+  lines.push(table.toString());
+  lines.push(
+    chalk.dim(
+      rows.length < total
+        ? `${count(offset + 1)}–${count(offset + rows.length)} of ${count(total)} files. --limit and --offset move through them; --format csv has them all.`
+        : '--file <url> lists the pages that use a file.'
+    )
+  );
   return lines.join('\n');
 }
 

@@ -8,7 +8,7 @@
 
 import { getAPI as getElectronAPI } from './ipc-client.js';
 import { httpApi, httpRuns, subscribeToRun } from './http-api.js';
-import type { AppInfoIpc, ProjectSettingsDto, UpdateStatusDto, AuditHtmlDto, AuditLinksDto, AuditPagesDto, BrokenLinksDto, CsvDelimiterName, PageContentsDto, PageDetailDto, PagePlaceDto, PageQuery, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditStartResult, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, LinkQuery, LinkTargetQuery, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, ReportFormat, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions, AuditDuplicatesDto, AuditFoldersDto, DbRuleHistoryArgs, DuplicateQuery, FolderQuery, HistoryExportQuery, RuleHistoryDto, ComparisonCsvKind } from '../../electron/shared/ipc-types.js';
+import type { AppInfoIpc, ProjectSettingsDto, UpdateStatusDto, AuditHtmlDto, AuditLinksDto, AuditPagesDto, BrokenLinksDto, CsvDelimiterName, PageContentsDto, PageDetailDto, PagePlaceDto, PageQuery, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditStartResult, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, LinkQuery, LinkTargetQuery, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, ReportFormat, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions, AuditDuplicatesDto, AuditFilesDto, AuditFoldersDto, DbRuleHistoryArgs, DuplicateQuery, FileQuery, FolderQuery, HistoryExportQuery, RuleHistoryDto, ComparisonCsvKind } from '../../electron/shared/ipc-types.js';
 
 
 export type Host = 'electron' | 'web';
@@ -70,10 +70,14 @@ export interface DashboardReads {
   getRuleHistory(args: DbRuleHistoryArgs): Promise<RuleHistoryDto | null>;
   /** Pages that are duplicates of each other, as groups */
   listDuplicates(auditId: string, query?: DuplicateQuery): Promise<AuditDuplicatesDto | null>;
+  /** The images, scripts and stylesheets the pages use */
+  listFiles(auditId: string, query?: FileQuery): Promise<AuditFilesDto | null>;
   /** Save the whole folder tree as CSV, whatever is open on the screen */
   exportFolders(auditId: string, query: FolderQuery, delimiter: CsvDelimiterName): Promise<void>;
   /** Save every page of every group that matches as CSV */
   exportDuplicates(auditId: string, query: DuplicateQuery, delimiter: CsvDelimiterName): Promise<void>;
+  /** Save every file that matches as CSV */
+  exportFiles(auditId: string, query: FileQuery, delimiter: CsvDelimiterName): Promise<void>;
   /** Save a history of checks as CSV, a record for each check and audit */
   exportHistory(auditId: string, query: HistoryExportQuery, delimiter: CsvDelimiterName): Promise<void>;
   deleteAudit(auditId: string): Promise<void>;
@@ -185,6 +189,7 @@ export function getReads(): DashboardReads {
     listFolders: (auditId, query) => electron.listFolders(auditId, query),
     getRuleHistory: (args) => electron.getRuleHistory(args),
     listDuplicates: (auditId, query) => electron.listDuplicates(auditId, query),
+    listFiles: (auditId, query) => electron.listFiles(auditId, query),
     exportFolders: async (auditId, query, delimiter) => {
       await electron.exportFolders(auditId, query, delimiter);
     },
@@ -193,6 +198,9 @@ export function getReads(): DashboardReads {
     },
     exportDuplicates: async (auditId, query, delimiter) => {
       await electron.exportDuplicates(auditId, query, delimiter);
+    },
+    exportFiles: async (auditId, query, delimiter) => {
+      await electron.exportFiles(auditId, query, delimiter);
     },
     deleteAudit: (auditId) => electron.deleteAudit(auditId),
     exportUrl: (auditId, format) => `/api/audits/${auditId}/export?format=${format}`,

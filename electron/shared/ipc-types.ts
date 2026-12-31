@@ -85,6 +85,10 @@ export type {
   RuleHistoryRow,
 } from '../../src/storage/audits-db/site-views-model.js';
 
+export type { AuditFilesDto } from '../../src/dashboard/files.js';
+export type { FileCell, FileCheckFilter, FileQuery, FileRow, FileScope } from '../../src/storage/audits-db/files-model.js';
+export type { FileKind, FileVerdict } from '../../src/types/files.js';
+
 export type { RuleChange, RuleDiff } from '../../src/storage/audits-db/rule-diff.js';
 
 export type {
@@ -227,6 +231,7 @@ export const IPC_CHANNELS = {
   DB_BROKEN_LINKS: 'db:broken-links',
   DB_EXPORT_FOLDERS: 'db:export-folders',
   DB_EXPORT_DUPLICATES: 'db:export-duplicates',
+  DB_EXPORT_FILES: 'db:export-files',
   DB_EXPORT_HISTORY: 'db:export-history',
   DB_HTML_STATUS: 'db:html-status',
   DB_PAGE_HTML: 'db:page-html',
@@ -235,6 +240,7 @@ export const IPC_CHANNELS = {
   DB_FOLDERS: 'db:folders',
   DB_RULE_HISTORY: 'db:rule-history',
   DB_DUPLICATES: 'db:duplicates',
+  DB_FILES: 'db:files',
   APP_GET_INFO: 'app:get-info',
   /** The configuration the next run reads */
   PROJECT_SETTINGS: 'project:settings',

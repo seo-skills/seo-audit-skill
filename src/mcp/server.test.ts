@@ -111,6 +111,7 @@ describe('seomator-audit MCP server', () => {
       'compare_audits',
       'explain_rule',
       'get_audit',
+      'get_audit_files',
       'get_duplicate_groups',
       'get_findings',
       'get_issue_history',

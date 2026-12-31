@@ -82,9 +82,21 @@ describe('the second timing', () => {
 
   it('leaves a site alone that is slow each time', async () => {
     const { base, asked } = await serve((_, __, res) => void setTimeout(() => ok(res), 1850));
-    await run(base, Array.from({ length: 8 }, (_, i) => slowPage(`${base}/${i}`)));
+    const pages = Array.from({ length: 8 }, (_, i) => slowPage(`${base}/${i}`));
+    await run(base, pages);
     expect(new Set(asked).size).toBe(5);
     expect(asked).toHaveLength(10);
+    // Both ends were slow: what one reading says of the others stands
+    expect(pages.some((page) => page.responseTimeUnconfirmed)).toBe(false);
+  }, 30_000);
+
+  it('asks from both ends of the crawl, so a late page can say that the line was slow', async () => {
+    const { base, asked } = await serve((path, _, res) => void setTimeout(() => ok(res), path === '/11' ? 0 : 850));
+    const pages = Array.from({ length: 12 }, (_, i) => slowPage(`${base}/${i}`, 1200));
+    await run(base, pages);
+    // The first, the last, and five more that are slow again
+    expect([...new Set(asked)]).toEqual(['/0', '/11', '/1', '/10', '/2', '/9', '/3']);
+    expect(pages.filter((page) => page.responseTimeUnconfirmed).map((page) => new URL(page.url).pathname)).toEqual(['/4', '/5', '/6', '/7', '/8']);
   }, 30_000);
 
   it('asks for at most 100 pages', async () => {

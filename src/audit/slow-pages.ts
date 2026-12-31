@@ -31,6 +31,18 @@ function cameOutSlow({ statusCode, responseTime, cwv }: AuditContext): boolean {
   return cwv?.ttfb === undefined ? responseTime > TTFB_GOOD_MS : cwv.ttfb > TTFB_POOR_MS && responseTime > TTFB_GOOD_MS;
 }
 
+/** From both ends of the crawl in turn: the line can have been slow for one part of it alone */
+function fromBothEnds<T>(pages: readonly T[]): T[] {
+  return pages.map((_, i) => pages[i % 2 === 0 ? i / 2 : pages.length - (i + 1) / 2]!);
+}
+
+/** The poorest first, for what the limits leave no time to ask. So few that all are asked keep the crawl's order */
+function inAskingOrder(pages: readonly AuditContext[]): AuditContext[] {
+  const isPoor = (page: AuditContext) => page.responseTime > TTFB_POOR_MS;
+  const groups = [pages.filter(isPoor), pages.filter((page) => !isPoor(page))];
+  return groups.flatMap((group) => (pages.length > SLOW_IN_A_ROW ? fromBothEnds(group) : group));
+}
+
 /**
  * Request each page that came out slow once more, one at a time, and leave the
  * reading on its context as `responseTimeAgain`. The requests take the crawl's
@@ -47,9 +59,8 @@ export async function timeSlowPagesAgain(
 ): Promise<void> {
   // A replayed run has each page's recorded time, and no second one
   if (!urls || currentReplay() || !READERS.some((id) => rules.willRun(id))) return;
-  // The poorest first, for what the limits leave no time to ask
   const all = pages.filter(cameOutSlow);
-  const slow = [...all].sort((a, b) => Number(b.responseTime > TTFB_POOR_MS) - Number(a.responseTime > TTFB_POOR_MS)).slice(0, MAX_PAGES);
+  const slow = inAskingOrder(all).slice(0, MAX_PAGES);
   if (slow.length === 0) return;
   const budget = new AbortController();
   const timer = setTimeout(() => budget.abort(), BUDGET_MS);

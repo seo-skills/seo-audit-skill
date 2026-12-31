@@ -209,7 +209,8 @@ line while a run is live; the one primary action on a screen ("Run again", "Run 
 - Scores are ink at 80 and above, `warn` from 70 to 79, `fail` under 70. The grade word ("Excellent", "Good", "Fair", "Needs Work", "Poor") is always ink.
 - The D-grade orange `#c2410c` is retired. Nothing in the ladder is orange.
 - `improved` (green) appears only for change since the previous run: "fixed", "▲5", a score that went up. Regressions use `fail`.
-- No score ring, gauge or donut on any surface.
+- A change between two audits that are not alike (another scoring model or settings, or crawls of very different size) keeps its number in `text-muted`, with the reason in its tip and to a screen reader.
+- No score ring, pie, gauge or donut on any surface.
 
 **Diff colours** (the source viewer only). Red is what a page said before, green
 what it says now. They are not a verdict, and never the only sign: a removed row
@@ -356,7 +357,8 @@ with the settings of the last run.
 
 **History:** one ledger table (site · when · score · change · pages · fails ·
 warnings) with ink counts and separators. The change is from the audit of the same
-kind before it; an audit of one page says "One page". A **Site** menu in its header lists every
+kind before it; an audit of one page says "One page". A crawl cut short after one page does not: what
+was asked for makes the kind, not how many pages came. A **Site** menu in its header lists every
 site with its latest score and change. Picking a site narrows the table and
 opens that site's trend: crawls and one-page audits are two lines, on a scale that
 covers the scores, and each point is a link. Beside the menu, Audits / Sites: Sites is
@@ -380,6 +382,13 @@ the content. When the chosen columns do not fit, the table scrolls inside a box
 and its URL column stays. The title of a page stands under its address, muted. Above
 the table one bar shows the pages by status, search results or depth, and a part of it
 filters the list. The filters are one row, with the pager and its count at the right.
+
+**All links, All files and Duplicate groups** have the same build: a bar of what the
+list is made of, whose parts are its filters, then one row of filters with the search,
+then the table and its pager. All links can be read link by link, by the URL they lead
+to or by their text; a number in one opens the links it counts. All files has a row for
+each image, script and stylesheet, with what it answers and its size, and opens to the
+pages that use it. A list that is no whole of parts has no bar.
 
 **URLs in a list** are one line, spelled with their letters (`/çanta`, not
 `/%C3%A7anta`), without the host unless the list has several. One that is too long
@@ -477,7 +486,8 @@ not measured ⬚ dashed square · advisory ○ open circle.
 - **Empty, loading and error states.** History empty: the house illustration (`ui/assets/audit-history-empty-*.webp`) with the agent `idle`. Zero fixes: the queue keeps its heading, the agent says "Nothing to fix in what we measured." and the table is left out; the not-measured count stays in the score band. A failed load says what failed and offers a retry; a stale dashboard token asks for a reload.
 
 **Charts** are bars, stacked rows, columns and lines, drawn in SVG and CSS without a
-library (`ui/components/charts`). Still no ring, gauge or donut.
+library (`ui/components/charts`). Still no ring, pie, gauge or donut,
+and no chart library.
 - *Distribution:* the parts of one whole in one bar, 20px, what is wrong at the right end, a 2px gap between parts, the key with every number under it.
 - *Ranges, ranking, coverage:* a row each: name, bar, number, share, change on one line; under 640px the bar goes under the name. A coverage bar has a track; the part without it is hatched when a check calls that wrong.
 - *Stacked rows:* one row for each depth, on one scale.

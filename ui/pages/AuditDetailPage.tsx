@@ -98,7 +98,7 @@ function Report() {
 
   const detail = useAsync(() => reads.getAuditDetail(id), [id]);
   const status = detail.data?.audit.status;
-  useAuditMenu({ auditId: id, domain: detail.data?.audit.domain, current: 'report', crawl: detail.data?.audit.pagesAudited !== 1 });
+  useAuditMenu({ auditId: id, domain: detail.data?.audit.domain, current: 'report', crawl: detail.data?.audit.crawl });
   const running = status === 'running';
   usePolling(detail.reload, RUNNING_REFRESH_MS, running);
 
@@ -336,7 +336,8 @@ function Report() {
   };
 
   const missing = missingPoints(allFixes);
-  const crawl = result.crawledPages > 1;
+  // How it was started: a crawl cut short after one page is still one
+  const { crawl } = audit;
   const severalHosts = coversSeveralHosts(result);
   // A stored audit keeps its run options on the audit row, not on the result;
   // reading only `result.run` lost them, so "Run again" dropped the render.
@@ -368,8 +369,8 @@ function Report() {
       )}
     </>
   );
-  // A crawl that ran to its end says so under "The crawl"; any other way of ending is said at the top
-  const endedAbove = audit.status !== 'completed' || (!crawl && completion !== 'Completed.');
+  // A crawl that ran to its end says so under "The crawl"; any other way of ending, one page of many too, is said at the top
+  const endedAbove = audit.status !== 'completed' || ((!crawl || result.crawledPages === 1) && completion !== 'Completed.');
   // A run that just finished gets one reaction: delighted when the score went
   // up, alert when it found failures. Decided once the comparison has loaded.
   // Where the two are not alike, as across a new scoring model, a higher score
@@ -450,7 +451,7 @@ function Report() {
       <FixQueue
         fixes={fixes}
         totalMissing={missing}
-        result={result}
+        result={measured}
         crawl={crawl}
         auditId={audit.auditId}
         capped={Boolean(result.scoreCap)}

@@ -6,7 +6,7 @@ Run `seomator serve` to browse your stored audits in a browser, start new
 audits, compare two runs of a site, and do the same from a script over a local
 HTTP API.
 
-This page has two parts: four tasks, then the [Reference](#reference) for every
+This page has two parts: tasks, then the [Reference](#reference) for every
 `serve` flag, the token, and each API route.
 
 ## Prerequisites
@@ -44,7 +44,8 @@ audits of one site and draws its score over time. **Audits** and **Sites** besid
 say how many there are of each: **Audits** has a row for each audit, and **Sites**
 (`/?view=sites`) one for each site, with its last score and the line that led to it.
 **Show 50 older** adds more audits. **Change** is from the audit **Compare** would take: a crawl
-against a crawl, and an audit marked **One page** against another of one page. A dash
+against a crawl, and an audit marked **One page** against another of one page. A crawl
+that was cut short after its first page is still a crawl, and its report says what stopped it. A dash
 means there is nothing to say, for example no earlier audit; a 0 was counted. A grey ▲ or ▼
 is not the site's alone: the scoring model changed, or one of the two crawls read far
 fewer pages than the other. A crawl that was stopped,
@@ -174,12 +175,34 @@ up in **History** and in `seomator compare <domain>`.
 - What a report shows is in its address (`fixes`, `category`, `find`, `open`,
   `checks`, `reason`), so a link opens the same view and Back returns to the
   place you left.
-- The links under the site's name lead to each section of the report, with the
-  keyboard focus, so **Tab** goes on from there.
+- The rows at the end of a report are closed, each with its answer beside its name. A link
+  to one of them opens it and moves the keyboard focus there, so **Tab** goes on from it.
 - `/` opens the form of a new audit with the cursor in its address, from any
   screen. In a page's panel it opens the search of the source instead.
 - The first report scored by a newer scoring model than the audit before it says
   so above the score. **Got it** puts the note away until the next model.
+
+## See an audit in numbers
+
+1. Click **Overview** in the menu of a crawl. **At a glance** has a row for each section:
+   what it counted, one bar of its parts, the worst number in it and the change since the
+   crawl before.
+2. Click a section, there or in the menu: **Pages**, **Indexability**, **Links**,
+   **Redirects**, **Content**, **Duplicates**, **Social tags**, **Languages**, **Speed and
+   size**, **Images, scripts and styles** or **AI search**. It opens on what is wrong first.
+   The rows under **More about** it are closed, each with its answer in a sentence and
+   its chart inside.
+3. Click a part of a chart or a number for the list it was counted from. The list has as
+   many rows as the number says.
+
+**Show as a table** gives the numbers of a chart with their shares and changes. The charts are
+bars, columns and lines; none is a ring, a pie or a gauge. Grey only counts: red and amber are
+what a check calls wrong. A change is green or red only where a check calls the number wrong,
+and never when one of the two crawls read far fewer pages than the other. What the audit did
+not measure is a dashed box, not 0.
+
+**Export CSV** saves the section, or every section from **At a glance**, closed rows
+included. The section and the audit compared with are in the address (`section`, `against`).
 
 ## Browse the pages of an audit
 

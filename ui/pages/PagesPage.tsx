@@ -62,7 +62,7 @@ function PagesScreen({ auditId, overview }: { auditId: string; overview: PagesOv
   const { audit, stored, notice } = overview;
   return (
     <div className="audit-page is-wide">
-      <AuditBar auditId={auditId} domain={audit.domain} current="pages" crawl={audit.pagesAudited !== 1} />
+      <AuditBar auditId={auditId} domain={audit.domain} current="pages" crawl={audit.crawl} />
       {stored ? (
         <PageList auditId={auditId} overview={overview} />
       ) : (

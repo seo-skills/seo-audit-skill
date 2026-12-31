@@ -132,14 +132,14 @@ function Comparison({ comparison }: { comparison: StoredComparison }) {
     () => (empty.length > 0 ? Promise.resolve(null) : getReads().compareChanges(current.auditId, previous.auditId)),
     [current.auditId, previous.auditId, empty.length]
   );
-  useAuditMenu({ auditId: current.auditId, domain: current.domain, current: 'compare', crawl: current.pagesAudited !== 1 });
+  useAuditMenu({ auditId: current.auditId, domain: current.domain, current: 'compare', crawl: current.crawl });
 
   return (
     <div className="audit-page">
       <AuditHead
         title="Compare"
         domain={current.domain}
-        facts={`${pair}, ${count(previous.pagesAudited)} and ${count(current.pagesAudited)} pages, ${comparison.runDifferences.length === 0 ? 'same settings' : 'not the same settings'}`}
+        facts={`${pair}, ${count(previous.pagesAudited)} and ${count(current.pagesAudited)} ${current.pagesAudited === 1 ? 'page' : 'pages'}, ${comparison.runDifferences.length === 0 ? 'same settings' : 'not the same settings'}`}
         action={<RunAgain auditId={current.auditId} startUrl={current.startUrl} />}
       />
 

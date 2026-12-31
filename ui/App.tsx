@@ -18,6 +18,7 @@ import { HomePage } from './pages/HomePage.js';
 import { AuditDetailPage } from './pages/AuditDetailPage.js';
 import { ComparePage } from './pages/ComparePage.js';
 import { PagesPage } from './pages/PagesPage.js';
+import { OverviewPage } from './pages/OverviewPage.js';
 
 import { FoldersPage } from './pages/FoldersPage.js';
 import { DuplicatesPage } from './pages/DuplicatesPage.js';
@@ -52,6 +53,7 @@ export function App() {
           {/* The old two-tab shell linked here; keep the URL working. */}
           <Route path="/history" element={<Navigate to="/" replace />} />
           <Route path="/audits/:id" element={<AuditDetailPage />} />
+          <Route path="/audits/:id/overview" element={<OverviewPage />} />
           <Route path="/audits/:id/pages" element={<PagesPage />} />
           {/* A page had screens of its own before the panel; their addresses are bookmarked and shared */}
           <Route path="/audits/:id/page" element={<MovedPage from="page" />} />

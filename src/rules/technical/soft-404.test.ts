@@ -147,3 +147,28 @@ describe('soft-404 on hostile input', () => {
     expect(performance.now() - started).toBeLessThan(5000);
   });
 });
+
+describe('a phrase about a case', () => {
+  const notes = (text: string) => page('Release 1.10', 20, text, '1.10');
+
+  it('is not the page speaking of itself', async () => {
+    expect(await status(notes('Fixed a regression when the cache dir does not exist.'))).toBe('pass');
+    expect(await status(notes('Changed the exit code of the check command if the lock file does not exist'))).toBe('pass');
+  });
+
+  it('does not hide the same words said outright', async () => {
+    expect(await status(notes('This product is no longer available.'))).toBe('fail');
+    expect(await status(notes('The page you requested could not be found.'))).toBe('fail');
+    expect(await status(notes('If you typed the address, the page could not be found.'))).toBe('fail');
+    expect(await status(notes('Tell us when a file does not exist. This file does not exist.'))).toBe('fail');
+    expect(await status(notes('Not sure whether you typed it right \u2013 this page does not exist.'))).toBe('fail');
+  });
+
+  it('ends with its paragraph, list item or line, full stop or not', async () => {
+    const shop = (body: string) => status(`<html><head><title>Shop</title></head><body>${body}</body></html>`);
+    expect(await shop('<ul><li><a>When to see a doctor</a></li><li><a>Shoes</a></li></ul><p>The page you requested could not be found</p>')).toBe('fail');
+    expect(await shop('<h1>Oops</h1><p>Check if you typed it right</p><p>This page does not exist</p>')).toBe('fail');
+    expect(await shop('<p>Check if you typed it right<br>This page does not exist</p>')).toBe('fail');
+    expect(await shop('<ul><li>Fixed a crash when the <code>cache</code> dir does not exist</li></ul>')).toBe('pass');
+  });
+});

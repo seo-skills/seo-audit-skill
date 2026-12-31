@@ -20,7 +20,7 @@ const INDEXING_CRITICAL_TYPES = new Set(['script', 'stylesheet', 'document', 'fe
 const DATA_TYPES = new Set(['fetch', 'xhr', 'ping']);
 
 /** Hosts that only count visits, or record them and their errors: nothing a page shows comes from there */
-const MEASUREMENT_HOST =
+export const MEASUREMENT_HOST =
   /(?:^|\.)(?:google-analytics\.com|analytics\.google\.com|googletagmanager\.com|doubleclick\.net|clarity\.ms|hotjar\.(?:com|io)|connect\.facebook\.net|mxpnl\.com|mixpanel\.com|segment\.(?:com|io)|mc\.yandex\.(?:ru|com)|bat\.bing\.com|analytics\.tiktok\.com|ingest(?:\.[a-z]+)?\.sentry\.io)$/i;
 
 /**

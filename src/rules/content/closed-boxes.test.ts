@@ -110,3 +110,44 @@ describe('a11y-form-labels', () => {
     expect((await formLabelsRule.run(form('<div><input name="q"></div>'))).status).toBe('fail');
   });
 });
+
+describe('a panel closed with aria-hidden', () => {
+  it.each([
+    ['an accordion', '<div class="Faq_accordion"><div class="Faq_panel" role="region" aria-hidden="true"><p>Made of steel</p></div></div>'],
+    ['a tab set', '<div role="tabpanel" aria-hidden="true"><p>Made of steel</p></div>'],
+    ['a collapse', '<div class="collapse" aria-hidden="true"><p>Made of steel</p></div>'],
+    ['an accordion with an item on cookies', '<div class="accordion"><div id="cookies-accordionitem"><div aria-hidden="true"><p>Made of steel</p></div></div></div>'],
+    ['an accordion of a banner in the text', '<div class="link-banner"><div class="accordion"><div aria-hidden="true"><p>Made of steel</p></div></div></div>'],
+    ['a panel with a small form below its text', '<div role="tabpanel" aria-hidden="true"><p>Made of steel, and it lasts for many years</p><form><label>Email</label><input></form></div>'],
+  ])('is read in %s', (_, box) => {
+    expect(text(page(box))).toContain('Made of steel');
+  });
+
+  it.each([
+    ['an icon', '<div class="accordion"><span aria-hidden="true">Made of steel</span><div class="accordion-icon" aria-hidden="true">Made of steel</div></div>'],
+    ['a hidden box elsewhere', '<div class="teaser" aria-hidden="true"><p>Made of steel</p></div>'],
+    ['a menu of links', '<div class="collapse" aria-hidden="true"><a href="/a">Made of</a> <a href="/b">steel</a></div>'],
+    ['the menu in the navigation', '<nav><div class="collapse" aria-hidden="true"><p>Made of steel</p></div></nav>'],
+    ['the copy of a slide', '<div class="accordion"><div class="slick-cloned" aria-hidden="true"><p>Made of steel</p></div></div>'],
+    ['a window', '<div class="accordion"><div class="modal" aria-hidden="true"><p>Made of steel</p></div></div>'],
+    ['a drawing in an open tab', '<div role="tabpanel"><div class="demo" aria-hidden="true"><p>Made of steel</p></div></div>'],
+    ['a table with collapsed borders', '<div class="border-collapse"><div aria-hidden="true"><p>Made of steel</p></div></div>'],
+    ['a page with a collapsed sidebar', '<div class="sidebar-collapse"><div aria-hidden="true"><p>Made of steel</p></div></div>'],
+    ['the choices of a cookie window', '<div class="cookie-settings modal"><div class="accordion"><div aria-hidden="true"><p>Made of steel</p></div></div></div>'],
+    ['the copy of a slide with another name', '<div class="accordion"><div class="swiper-slide-duplicate" aria-hidden="true"><p>Made of steel</p></div></div>'],
+    ['a form for one of several subjects', '<div role="tabpanel" aria-hidden="true"><form><label>Made of steel</label><input></form></div>'],
+    ['a box where only the body is named for a collapse', '<section class="promo"><div aria-hidden="true"><p>Made of steel</p></div></section>'],
+  ])('leaves out %s', (_, box) => {
+    expect(text(page(box).replace('<body>', '<body class="sidebar-collapse">'))).not.toContain('Made of steel');
+  });
+
+  it('reads the copy of a title once', () => {
+    const item = (copy: string) => page(`<div class="accordion-header"><div>Made of steel</div>${copy}</div>`);
+    expect(text(item('<div aria-hidden="true">Made of steel</div>'))).toBe(text(item('')));
+  });
+
+  it('does not count the labels that several forms share as repeated headings', async () => {
+    const forms = '<div role="tabpanel" aria-hidden="true"><form><h3>Your details</h3><label>First name</label><input></form></div>'.repeat(2);
+    expect((await contentUniqueRule.run(createTestContext(page(forms)))).status).toBe('pass');
+  });
+});

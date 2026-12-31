@@ -670,7 +670,7 @@ export interface AuditExtras {
   overrides?: Record<string, RuleOverrideMark>;
   /** Broken external link targets with the pages that link to each */
   externalLinks?: ExternalLinksExtras;
-  /** Internal Link Score, 0 to 100, by normalised page URL (crawls only) */
+  /** Internal Link Score, 0 to 100, by the page's address as the crawl asked for it (crawls only) */
   linkScores?: Record<string, number>;
   /** The ten best-linked pages and the ten weakest indexable ones */
   linkScoreSummary?: LinkScoreSummary;

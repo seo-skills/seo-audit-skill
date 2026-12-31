@@ -1,9 +1,10 @@
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
-import { isUnrenderedScriptShell } from '../../pages/script-shell.js';
-import { registrableDomain } from '../../crawler/scope.js';
-import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { isUnrenderedScriptShell, isWrittenByApplication } from '../../pages/script-shell.js';
+import { hasOwnLink } from '../../pages/site-links.js';
+
+export { leadsToAnotherSite, leadsToOwnSite } from '../../pages/site-links.js';
 
 /**
  * The elements whose class or id holds a word at the start of a word: "member"
@@ -41,37 +42,14 @@ export function shopParts($: CheerioAPI, word: string): Element[] {
   });
 }
 
-const withoutWww = (host: string): string => host.replace(/^www\./, '');
-
-/** Whether a link leads to the audited site, written as a path or in full; null when it leads to no page */
-export function leadsToOwnSite(context: AuditContext, href: string): boolean | null {
-  try {
-    const target = new URL(href, baseUrlOf(context));
-    if (!/^https?:$/.test(target.protocol)) return null;
-    return withoutWww(target.host) === withoutWww(new URL(finalUrlOf(context)).host) || context.isInternalHost?.(target.host) === true;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Whether a link leads to a site that is not the audited one's. A host under
- * the same registered name (`support.example.com` from `www.example.com`) is
- * the owner's too, whether or not the crawl covers it.
- */
-export function leadsToAnotherSite(context: AuditContext, href: string): boolean {
-  if (leadsToOwnSite(context, href) !== false) return false;
-  const domain = registrableDomain(new URL(href, baseUrlOf(context)).hostname);
-  return domain === null || domain !== registrableDomain(new URL(finalUrlOf(context)).hostname);
-}
-
 /**
  * Whether the page's links are not known: it is the shell a script fills, no
- * browser rendered it, and it holds no link yet. A short page the server wrote,
- * such as a login form, has links of its own, and they are all it has.
+ * browser rendered it, and it holds no link of the site yet. Where it has links to
+ * other sites, something must say that a script writes the rest. A short page the server
+ * wrote, such as a login form, has links of its own, and they are all it has.
  */
 export function linksNeedRender(context: AuditContext): boolean {
-  return context.$('a[href]').length === 0 && isUnrenderedScriptShell(context);
+  return isUnrenderedScriptShell(context) && !hasOwnLink(context) && (context.$('a[href]').length === 0 || isWrittenByApplication(context));
 }
 
 /** What a rule says of a page a protection service sent: it holds none of the site's links */

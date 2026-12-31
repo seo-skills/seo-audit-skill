@@ -49,10 +49,13 @@ describe('the empty shell of an application', () => {
     expect(result).toMatchObject({ status: 'not-measured', reason: 'needs-render' });
   });
 
-  it('is one only with the root, the script and no word', async () => {
+  it('is one only with a script to fill it and nothing of the page in it', async () => {
     expect((await run('<div id="root"></div>')).status).toBe('fail');
-    expect((await run(SCRIPT)).status).toBe('fail');
-    expect((await run(`<div id="root">Two words</div>${SCRIPT}`)).status).toBe('fail');
+    expect((await run(`<h1>Plans</h1>${SCRIPT}`)).status).toBe('fail');
+    expect((await run(`<a href="/">Two words</a>${SCRIPT}`)).status).toBe('fail');
+    // The core rules call these a shell too, whatever the root is called or says while it loads
+    expect((await run(SCRIPT)).status).toBe('not-measured');
+    expect((await run(`<div id="root">Loading plans</div>${SCRIPT}`)).status).toBe('not-measured');
   });
 });
 

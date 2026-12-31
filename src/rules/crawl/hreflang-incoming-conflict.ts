@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { severalLanguages } from '../i18n/language-tag.js';
+import { addressOf } from '../../site/groups.js';
 import { incomingHreflang } from './site-page-utils.js';
 
 /**
@@ -32,7 +33,7 @@ export const hreflangIncomingConflictRule = defineRule({
       if (source === ownKey || repeated) continue;
       const normalizedCode = code.trim().toLowerCase();
       if (!sourcesByCode.has(normalizedCode)) sourcesByCode.set(normalizedCode, new Set());
-      sourcesByCode.get(normalizedCode)!.add(source);
+      sourcesByCode.get(normalizedCode)!.add(addressOf(site, source));
     }
 
     sourcesByCode.delete('x-default');

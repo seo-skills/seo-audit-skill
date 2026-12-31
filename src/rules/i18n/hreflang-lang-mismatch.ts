@@ -1,7 +1,7 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
-import { pageStatus } from '../../site/groups.js';
+import { addressOf, pageStatus } from '../../site/groups.js';
 import { redirectsTo } from '../../site/redirect-aliases.js';
 import { incomingHreflang } from '../crawl/site-page-utils.js';
 import { isTrackingParam } from '../url/tracking-params.js';
@@ -36,7 +36,7 @@ function codesFromOthers(context: AuditContext): Map<string, string> {
   for (const { source, code, repeated } of incomingHreflang(site, finalUrlOf(context))) {
     const written = code.trim().toLowerCase();
     if (repeated || written === 'x-default' || codes.has(written) || pageStatus(site.pages.get(source)!) !== 200) continue;
-    codes.set(written, source);
+    codes.set(written, addressOf(site, source));
   }
   return codes;
 }

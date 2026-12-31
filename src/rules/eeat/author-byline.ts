@@ -1,5 +1,5 @@
 import type { CheerioAPI } from 'cheerio';
-import { isArticlePage, readsAsArticle } from '../content/page-kind.js';
+import { isArticlePage, isHelpUrl, readsAsArticle } from '../content/page-kind.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import type { Element } from 'domhandler';
 import { canNameAuthor, LINE_MAX, showsCustomerReviews, underTitle } from './page-elements.js';
@@ -211,6 +211,10 @@ export const authorBylineRule = defineRule({
 
     if (!isArticle) {
       return notMeasured('eeat-author-byline', 'Not an article, so it needs no byline', undefined, 'not-applicable');
+    }
+
+    if (isHelpUrl(pageUrl)) {
+      return notMeasured('eeat-author-byline', 'A page of a help center speaks for the company, so it needs no byline', undefined, 'not-applicable');
     }
 
     if (brokenSchemaAuthor) {

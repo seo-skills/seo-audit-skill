@@ -1,6 +1,6 @@
 import type { AuditContext, RuleOptionValues, SiteContext, SitePageInfo } from '../../types.js';
 import { defineRule, pass, warn, notMeasured, readRuleOptions } from '../define-rule.js';
-import { ELIGIBILITY_RULE_OPTIONS, areAlternates, duplicatesOf, eligibilityFrom, pageEligibility } from '../../site/groups.js';
+import { ELIGIBILITY_RULE_OPTIONS, addressOf, areAlternates, duplicatesOf, eligibilityFrom, pageEligibility } from '../../site/groups.js';
 import type { CheerioAPI } from 'cheerio';
 import { isOffPage, visibleText } from '../a11y/visible-text.js';
 import { writtenText } from './utils/text-extractor.js';
@@ -98,7 +98,7 @@ export const duplicateH1Rule = defineRule({
           url: context.url,
           h1,
           duplicateCount: duplicateUrls.length,
-          duplicateUrls: duplicateUrls.slice(0, 10),
+          duplicateUrls: duplicateUrls.slice(0, 10).map((other) => addressOf(site, other)),
           pagesCrawled: site.pageCount,
           impact:
             'Identical H1s across pages suggest templated or duplicated content and blur the topical difference between URLs.',

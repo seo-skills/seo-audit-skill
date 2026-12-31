@@ -4,7 +4,7 @@ import type { AuditContext } from '../../../types.js';
 import { oncePerDocument } from '../../../pages/page-document.js';
 import { instantRefreshTarget } from '../../../pages/refresh-pages.js';
 import { parseHtml } from '../../../pages/parse-html.js';
-import { shellSigns } from '../../../pages/script-shell.js';
+import { isBareShell, isFilledRoot, shellSigns } from '../../../pages/script-shell.js';
 import { countWords, extractMainContent, inMainContent, writtenText } from './text-extractor.js';
 
 /** A refresh this quick is a redirect: nobody reads the page */
@@ -94,20 +94,19 @@ const CLIENT_TEMPLATE = 'script[type*="kendo-t" i], script[type*="handlebars" i]
  * list of quotes in `var data = [...]` and a loop that appends them. Without a
  * render, such a page reads as empty to the audit and full to a visitor. A list
  * filled from a template is the same: its HTML holds the filter above it. So is
- * an application's `<div id="root"></div>` on a page without a word: its script
- * is in a file of its own, and nothing here says what it draws. An empty `<main>`
+ * an application's empty `<div id="root"></div>` in the content, with a skip link
+ * or a line beside it or none: its script is in a file of its own, and nothing
+ * here says what it draws. An empty `<main>`
  * and an empty box named for React or Vue say as much.
  */
 export const textIsInScript = oncePerDocument(($: CheerioAPI): boolean => {
   const own = countWords(extractMainContent($));
   if (own >= LITTLE_TEXT) return false;
   if ($(CLIENT_TEMPLATE).length > 0) return true;
-  if (own === 0) {
-    const { emptyRoot, runsScripts } = shellSigns($);
-    if (emptyRoot !== null && runsScripts) return true;
-  }
+  const { emptyRoot, runsScripts } = shellSigns($);
+  if (emptyRoot !== null && runsScripts && inMainContent($, $(emptyRoot).get(0)!) && (own === 0 || !isFilledRoot($, emptyRoot))) return true;
   if (wordsInAttributes($) > Math.max(own, 50)) return true;
-  if (shellSigns($).runsScripts) {
+  if (runsScripts) {
     if (hasEmptyMain($)) return true;
     if ($(DRAWS_NOTHING_YET).toArray().some((el) => FRAMEWORK.test(el.attribs['id']!) && $(el).children().length === 0 && $(el).text().trim() === '' && inMainContent($, el))) return true;
   }
@@ -120,3 +119,14 @@ export const textIsInScript = oncePerDocument(($: CheerioAPI): boolean => {
       return WRITES.test(code) && sentencesIn(code) > Math.max(own, 50);
     });
 });
+
+/** Whether nothing of the page's body is in the HTML ({@link isBareShell}) and a script is there to write it; without one the page is empty */
+export const awaitsScript = (context: AuditContext): boolean => isBareShell(context) && shellSigns(context.$).runsScripts;
+
+/**
+ * Whether what the page says is not known, because a script writes it and no
+ * browser rendered it. The rules that count words or read the structure ask here.
+ */
+export function isUnread(context: AuditContext, $: CheerioAPI = context.$): boolean {
+  return !context.rendered$ && (textIsInScript($) || awaitsScript(context));
+}

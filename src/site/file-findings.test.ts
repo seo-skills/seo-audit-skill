@@ -65,9 +65,11 @@ it('are measured in a crawl without a render, stored and reported', async () => 
   expect(of('perf-download-weight').details).toMatchObject({ oversized: [{ url: `${base}/big.css`, decodedBytes: OVER_2_MB.length }] });
 });
 
-it.each(['redirect', 'perf'])('are measured when only the %s category is on', async (category) => {
-  const of = await stored({ categories: [category] });
-  expect(of(category === 'perf' ? 'perf-download-weight' : 'redirect-resource-once').pages).toEqual(PAGES);
+it.each(['redirect-resource-once', 'perf-download-weight'])('are measured when %s is the only check about files', async (ruleId) => {
+  // Named here and not read from the list of file rules: a rule missing there would then stay on
+  const others = ['redirect-resource-broken', 'redirect-resource-chain', 'redirect-resource-loop', 'redirect-resource-once', 'perf-download-weight'].filter((id) => id !== ruleId);
+  const of = await stored({ disableRules: others });
+  expect(of(ruleId).pages).toEqual(PAGES);
 });
 
 it('a page is listed at the address the crawl asked for, slash and all', async () => {

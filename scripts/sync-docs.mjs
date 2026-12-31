@@ -294,6 +294,7 @@ for (const file of ['skill/SKILL.md']) {
 const COPIES = [
   ['skill/SKILL.md', 'SKILL.md'],
   ['skill/references/rules.md', 'references/rules.md'],
+  ['skill/references/commands.md', 'references/commands.md'],
 ];
 for (const [source, copy] of COPIES) {
   const text = readFileSync(join(root, source), 'utf8');

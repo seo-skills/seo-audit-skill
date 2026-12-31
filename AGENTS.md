@@ -16,7 +16,7 @@ scores and reports.
 - `ui/` — the React app that the desktop app and `seomator serve` both render
 - `docs/` — documentation, including `SEO-AUDIT-RULES.md` (rule reference)
 - `skill/` — the published agent skill. `SKILL.md` and `references/` in the root
-  are copies of its files: change both, they must stay identical
+  are copies of its files: edit `skill/`, then `npm run sync:docs` writes them
 
 ## Commands
 

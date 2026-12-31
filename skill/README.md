@@ -4,13 +4,13 @@ A Claude Code skill for running comprehensive SEO audits and providing actionabl
 
 ## What This Skill Does
 
-When you ask Claude to audit a website, this skill:
+When you ask Claude about a site's SEO, this skill:
 
-1. **Runs the SEOmator CLI** with appropriate options
-2. **Reads the report** (`--format llm`, or JSON when it needs every page) to identify issues
+1. **Looks for a stored audit** that answers the question, and runs the SEOmator CLI when there is none
+2. **Reads what it needs**: one page, one issue on every page, broken links, or the whole report
 3. **Evaluates findings** by severity and category
 4. **Provides recommendations** with specific fixes
-5. **Prioritizes actions** based on SEO impact
+5. **Orders the fixes** by the score points each one returns
 
 ## Capabilities
 
@@ -52,6 +52,8 @@ When you ask Claude to audit a website, this skill:
 "Audit https://mysite.com and tell me what to fix first"
 "Check the SEO health of https://example.com with a 20-page crawl"
 "What SEO issues does https://example.com have?"
+"Is anything wrong with https://example.com/pricing?"
+"What changed on example.com since the last audit?"
 ```
 
 ## Installation

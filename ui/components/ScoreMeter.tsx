@@ -74,7 +74,7 @@ export function ScoreMeter({ value, score, size = 'sm', animate = false, label }
           />
         ))}
       </div>
-      <div aria-hidden="true" className="relative h-4 mt-1 figure text-[10px] leading-4 text-[var(--color-text-muted)]">
+      <div aria-hidden="true" className="relative h-4 mt-1 figure text-[11px] leading-4 text-[var(--color-text-muted)]">
         {/* Only where grades start: 0 and 100 are implied, and 100 collided with 90 */}
         {GRADE_TICKS.map((tick) => (
           <span key={tick} className="absolute -translate-x-1/2" style={{ left: `${tick}%` }}>

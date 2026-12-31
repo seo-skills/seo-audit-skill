@@ -3,7 +3,8 @@ import type { AuditContext } from '../../types.js';
 import { staysOutOfSearch } from '../../pages/indexability.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import type { CheerioAPI } from 'cheerio';
-import { findJsonLdItemsByType, hasField } from './utils.js';
+import { counted } from '../count.js';
+import { findJsonLdItemsByType, hasField, isFilled, resolveNode } from './utils.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 
 type BreadcrumbSyntax = 'JSON-LD' | 'RDFa' | 'microdata';
@@ -14,7 +15,45 @@ interface FoundBreadcrumb {
   itemCount: number;
   /** Why itemListElement cannot be counted, when it cannot */
   problem?: string;
+  /** What is wrong with the entries themselves */
+  itemProblems?: string[];
 }
+
+/**
+ * What the entries of a JSON-LD list lack. Google, "Breadcrumb structured data",
+ * requires `name`, `item` in all but the last, and `position`, of which "Position 1
+ * signifies the beginning of the trail". The entries may stand in any order. One
+ * given by an `@id` that this page does not describe is not judged.
+ */
+function itemProblems($: CheerioAPI, entries: unknown[]): string[] {
+  const read = entries.map((entry) => {
+    const step = resolveNode($, entry);
+    if (!step || onlyPoints(step)) return null;
+    const item = resolveNode($, step.item);
+    return {
+      position: isFilled(step.position) ? Number(step.position) : NaN,
+      named: isFilled(step.name) || (item !== null && (isFilled(item.name) || onlyPoints(item))),
+      linked: isFilled(step.item),
+    };
+  });
+  const problems: string[] = [];
+  const positions = read.map((step) => step?.position ?? NaN);
+  const numbered = !positions.some(Number.isNaN);
+  const start = Math.min(...positions);
+  if (numbered && start !== 1) problems.push(`BreadcrumbList positions start at ${start}, and the first item has to be position 1`);
+
+  const last = numbered ? positions.indexOf(Math.max(...positions)) : read.length - 1;
+  const tell = (missing: number[], what: string): void => {
+    if (missing.length > 0) problems.push(`BreadcrumbList has ${counted(missing.length, 'item')} without ${what}: ${missing.length === 1 ? 'it is' : 'the first is'} item ${missing[0]! + 1} of ${read.length}`);
+  };
+  const where = (lacks: (step: NonNullable<(typeof read)[number]>, i: number) => boolean) => read.flatMap((step, i) => (step && lacks(step, i) ? [i] : []));
+  tell(where((step) => !step.named), 'a name');
+  tell(where((step, i) => !step.linked && i !== last), 'the address of its page ("item", which only the last may leave out)');
+  return problems;
+}
+
+/** Whether a node is an `@id` and nothing the page says of it */
+const onlyPoints = (node: Record<string, unknown>): boolean => typeof node['@id'] === 'string' && Object.keys(node).every((key) => key.startsWith('@'));
 
 /**
  * BreadcrumbLists declared in the markup itself. RDFa and microdata are both
@@ -60,6 +99,7 @@ function findMarkupBreadcrumbs($: CheerioAPI): FoundBreadcrumb[] {
  * - Homepage: breadcrumb not required
  * - Non-homepage: should have BreadcrumbList schema
  * - If present: must have itemListElement with at least 2 items
+ * - In JSON-LD: each item named, linked, and counted from position 1
  */
 export const structuredDataBreadcrumbRule = defineRule({
   id: 'schema-breadcrumb',
@@ -85,7 +125,7 @@ export const structuredDataBreadcrumbRule = defineRule({
         }
         const itemListElement = item.data.itemListElement;
         return Array.isArray(itemListElement)
-          ? { syntax: 'JSON-LD', itemCount: itemListElement.length }
+          ? { syntax: 'JSON-LD', itemCount: itemListElement.length, itemProblems: itemListElement.length < 2 ? [] : itemProblems($, itemListElement) }
           : { syntax: 'JSON-LD', itemCount: 0, problem: 'itemListElement should be an array' };
       }),
       ...findMarkupBreadcrumbs($),
@@ -132,6 +172,8 @@ export const structuredDataBreadcrumbRule = defineRule({
         issues.push(
           `BreadcrumbList should have at least 2 items, found ${breadcrumb.itemCount}`
         );
+      } else {
+        issues.push(...(breadcrumb.itemProblems ?? []).filter((problem) => !issues.includes(problem)));
       }
     }
 
@@ -144,6 +186,10 @@ export const structuredDataBreadcrumbRule = defineRule({
           syntax,
           issues,
           isHomepage,
+          ...(breadcrumbs.some((breadcrumb) => breadcrumb.itemProblems?.length) && {
+            recommendation:
+              'In the BreadcrumbList JSON-LD, number the items from 1, and give each a "name" and an "item" with the address of its page. The last item, the page itself, may leave "item" out.',
+          }),
         }
       );
     }

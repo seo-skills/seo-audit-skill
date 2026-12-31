@@ -372,7 +372,7 @@ export function AuditDetailPage() {
 
   return (
     <IssueTrends auditId={audit.auditId} crawl={crawl} history={history.data}>
-    <div className="max-w-[var(--content-max-width)] mx-auto px-4 md:px-6">
+    <div className="audit-page">
       <AuditBar auditId={audit.auditId} domain={audit.domain} current="report" crawl={crawl}>
         {comparison.data === null && !comparison.loading && !comparison.error ? (
           <span className="px-3 text-[13px] text-[var(--color-text-muted)]">{crawl ? 'First crawl of this site' : 'First one-page audit of this site'}</span>
@@ -475,7 +475,7 @@ export function AuditDetailPage() {
       <section aria-labelledby="all-checks" className="pt-10">
         {/* Pinned under the app bar while the reader is in the list: with a
             category open, the filters used to scroll away with the heading. */}
-        <div className="md:sticky top-[var(--header-height)] z-10 -mx-4 md:-mx-6 px-4 md:px-6 py-3 mb-3 flex flex-wrap items-center gap-3 bg-[var(--color-bg)] border-b border-[var(--color-border)]">
+        <div className="md:sticky top-[var(--header-height)] z-10 -mx-4 min-[900px]:-mx-7 px-4 min-[900px]:px-7 py-3 mb-3 flex flex-wrap items-center gap-3 bg-[var(--color-bg)] border-b border-[var(--color-border)]">
           <h2 id="all-checks" className="text-xl leading-7 font-semibold tracking-[-0.01em] mr-auto">All checks</h2>
           <div className="w-52 [&_input]:w-full">
             <SearchField value={find} onChange={(next) => show({ find: next })} placeholder="Find a check" label="Find a check by name, id or message" />
@@ -542,7 +542,7 @@ function ReportSkeleton() {
   if (!visible) return <div className="min-h-[60vh]" aria-busy="true" />;
   const bar = 'block bg-[var(--color-bg-hover)] rounded-[2px]';
   return (
-    <div className="max-w-[var(--content-max-width)] mx-auto px-4 md:px-6" aria-busy="true" aria-label="Loading the audit">
+    <div className="audit-page" aria-busy="true" aria-label="Loading the audit">
       <div className="py-4 flex justify-end gap-2">
         <span className={`${bar} w-24 h-8`} /><span className={`${bar} w-24 h-8`} />
       </div>

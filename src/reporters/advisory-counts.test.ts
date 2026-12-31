@@ -8,6 +8,9 @@ import '../rules/loader.js';
 import { categories } from '../categories/index.js';
 import { buildAuditResult, buildCategoryResult } from '../scoring/scoring.js';
 import { tallyResults } from '../scoring/rule-tally.js';
+import { getAuditDetail } from '../dashboard/queries.js';
+import { saveAuditToDatabase } from '../storage/save-audit.js';
+import { tempDatabase } from '../storage/audits-db/test-fixtures.js';
 import type { AuditResult, RuleResult } from '../types.js';
 import { renderHtmlReport } from './html-reporter.js';
 import { renderLlmReport } from './llm-reporter.js';
@@ -86,5 +89,34 @@ describe('findings of advisory rules beside the totals that leave them out', () 
     expect(terminal(scored)).not.toContain('advisory, not scored');
     expect(renderLlmReport(scored)).not.toMatch(/advisory(?:Warnings|Failures)?="/);
     expect(renderHtmlReport(scored)).not.toContain('class="filter-tab-advisory"');
+  });
+});
+
+describe('a stored audit, which has one row for all pages of a rule', () => {
+  it('counts what advisory rules found by page, as the run itself did', () => {
+    const { db, cleanup } = tempDatabase();
+    try {
+      const on = (ruleId: string, status: 'pass' | 'warn' | 'fail', page: number, advisory = true) => ({ ...row(ruleId, status, advisory), details: { pageUrl: `${PAGE}${page}` } });
+      const rows = [
+        // One rule that fails on some pages and warns on others: its row says "fail"
+        ...[1, 2, 3].map((page) => on('core-canonical-loop', 'fail', page)),
+        ...[4, 5].map((page) => on('core-canonical-loop', 'warn', page)),
+        ...[1, 2, 3, 4].map((page) => on('core-canonical-header', 'warn', page)),
+        on('core-canonical-header', 'pass', 5),
+        ...[1, 2, 3, 4, 5].map((page) => on('core-description-length', 'fail', page, false)),
+      ];
+      const live = { ...audit(rows), crawledPages: 5 };
+      const { auditId } = saveAuditToDatabase(live, { db });
+      const stored = getAuditDetail(db, auditId)!.result as AuditResult;
+      const attribute = 'advisoryWarnings="6" advisoryFailures="3"';
+      expect(renderLlmReport(live)).toContain(attribute);
+      expect(renderLlmReport(stored)).toContain(attribute);
+      const total = /advisory, not scored: 3 errors, 6 warnings/;
+      expect(terminal(live)).toMatch(total);
+      vi.restoreAllMocks();
+      expect(terminal(stored)).toMatch(total);
+    } finally {
+      cleanup();
+    }
   });
 });

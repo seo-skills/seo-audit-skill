@@ -7,10 +7,10 @@
  * that is not the whole of something says so, and says what gives the rest:
  * an agent reads a missing row as "no problem here".
  */
-import { getPageDetail, type PageDetailDto } from '../dashboard/pages.js';
+import { getPageFindings, rulesOf } from '../dashboard/page-findings.js';
 import type { AuditDetail, RuleSummary } from '../dashboard/contract.js';
 import { getRulePages } from '../dashboard/queries.js';
-import { collectFindings, reportRank, type Finding } from '../reporters/findings.js';
+import { collectFindings, type Finding } from '../reporters/findings.js';
 import { getFixSuggestion } from '../reporters/fix-suggestions.js';
 import { imageAdvice } from '../reporters/image-names.js';
 import { isIgnoredByConfig } from '../rules/overrides.js';
@@ -35,11 +35,6 @@ const RENDER_HINT = 'Run the audit again with render: true, or with the option t
 const LINK_RULES: Record<string, 'internal' | 'external'> = { 'links-broken-internal': 'internal', 'links-external-valid': 'external' };
 
 const pagesOf = (n: number): string => `${n} ${n === 1 ? 'page' : 'pages'}`;
-
-/** The stored rules the config does not hide, by id */
-function rulesOf(detail: AuditDetail): Map<string, RuleSummary> {
-  return new Map(detail.result.categoryResults.flatMap(({ results }) => results as RuleSummary[]).map((rule) => [rule.ruleId, rule]));
-}
 
 const notMeasuredOn = (rule: RuleSummary | undefined): number => (rule ? rule.totalPages - rule.measuredPages : 0);
 
@@ -118,50 +113,17 @@ function rulePages(db: AuditsDatabase, detail: AuditDetail, rule: RuleSummary, {
   };
 }
 
-/** Why the findings of a page are not all there could be; null for a page every rule had its turn on */
-function pageNotice({ page, notice }: PageDetailDto): string | null {
-  if (!page) return notice;
-  if (page.state === 'audited') return null;
-  if (page.state === 'redirect') return `This URL redirects to ${page.finalUrl ?? page.redirectTarget}: only the redirect was checked. Ask for that URL for the findings of the page.`;
-  const why = [page.state, page.statusCode ? `HTTP ${page.statusCode}` : '', page.error ?? ''].filter(Boolean).join(', ');
-  return `The crawl got no page to check here (${why}), so no findings does not mean no problems.`;
-}
-
 /** The findings of one page, from its own rows */
 function onPage(db: AuditsDatabase, detail: AuditDetail, url: string, query: FindingsQuery) {
   const { auditId } = detail.audit;
-  const found = getPageDetail(db, auditId, url);
-  if (!found) return null;
   const rules = rulesOf(detail);
-  const shown = found.issues.filter(({ ruleId }) => !rules.has(ruleId) || !isIgnoredByConfig(rules.get(ruleId)!));
-  const hidden = found.issues.length - shown.length;
+  const page = getPageFindings(db, detail, url, rules);
+  if (!page) return null;
+  const { found, findings: shown, hidden } = page;
   const count = (status: FindingStatus) => shown.filter((issue) => issue.status === status).length;
-  const findings = shown
-    .filter((issue) => (!query.ruleId || issue.ruleId === query.ruleId) && (!query.status || issue.status === query.status))
-    .map((issue): Finding => {
-      const rule = rules.get(issue.ruleId);
-      const measured = issue.status !== 'not-measured';
-      const sample = (rule?.samplePages ?? []).filter((page) => (measured ? page.status === 'fail' || page.status === 'warn' : page.status === 'not-measured'));
-      return {
-        ruleId: issue.ruleId,
-        ruleName: issue.ruleName,
-        categoryId: issue.categoryId,
-        categoryName: issue.categoryId,
-        status: issue.status,
-        message: issue.message,
-        details: issue.details ?? undefined,
-        pages: [...new Set([found.url, ...sample.map((page) => page.pageUrl)])],
-        pageCount: rule?.affectedPages ?? 1,
-        measuredPages: rule?.measuredPages ?? 1,
-        // The rule's place in the whole audit, so that a page's list has the order of the site's
-        priority: measured ? (rule?.priority ?? 0) : 0,
-        advisory: issue.advisory,
-        ...(issue.reason && { reason: issue.reason as Finding['reason'] }),
-      };
-    })
-    .sort((a, b) => reportRank(a) - reportRank(b) || b.priority - a.priority || a.ruleId.localeCompare(b.ruleId));
+  const findings = shown.filter((issue) => (!query.ruleId || issue.ruleId === query.ruleId) && (!query.status || issue.status === query.status));
 
-  const notices = [pageNotice(found)];
+  const notices = [page.notice];
   if (query.ruleId && !shown.some(({ ruleId }) => ruleId === query.ruleId)) {
     const rule = rules.get(query.ruleId);
     if (!rule || isIgnoredByConfig(rule)) notices.push(nothingFound(auditId, query.ruleId, rule));

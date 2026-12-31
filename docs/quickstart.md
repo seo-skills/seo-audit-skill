@@ -105,7 +105,7 @@ Auditing: example.com
   ✗ AI/GEO Readiness      45 4 passed, 4 warnings, 2 failed, 2 not measured
 
 ✓ Audited 1 page in 3.9s
-  Saved as 2026-12-25-05a700 — compare with: seomator compare example.com
+  Saved as 2026-12-25-05a700 — compare with: seomator compare --from 2026-12-24-91c3e2 --to 2026-12-25-05a700
 
 ──────────────────────────────────────────────────
 SEOMATOR REPORT

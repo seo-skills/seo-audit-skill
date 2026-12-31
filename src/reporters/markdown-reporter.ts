@@ -1,9 +1,12 @@
-import type { AuditResult, CategoryResult, LinkScoreSummary, StoredAuditResult } from '../types.js';
+import type { AuditOrigin, AuditResult, CategoryResult, LinkScoreSummary, StoredAuditResult } from '../types.js';
 import { printedDetails } from './details.js';
-import { hasScore } from '../types.js';
+import { RULE_PLACEHOLDER, hasScore } from '../types.js';
 import { SITE_WIDE_LABEL, siteWideKind } from './site-wide.js';
 import { advisoryPart, advisoryReadings } from '../scoring/rule-tally.js';
 import { collectFindings, copiesNote, splitNote, wordingNote, type Finding, type Wording } from './findings.js';
+import { getFixSuggestion } from './fix-suggestions.js';
+import { brokenInternalSection } from './internal-links-section.js';
+import { LISTED_ENTRIES, commandForList, countOfList, cutText, isAddress, wholeAddress } from './listed-addresses.js';
 import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
 import { collectIgnoredFindings } from '../rules/overrides.js';
 import { coverageLine } from './coverage-line.js';
@@ -14,6 +17,7 @@ import { notMeasuredGroups } from './not-measured.js';
 import { scoreToVerdict } from '../scoring/verdict.js';
 import { getCategoryById } from '../categories/index.js';
 import { describePair } from '../shared/contrast-pairs.js';
+import { WHERE_COMMANDS_WORK, brokenLinksCommand, nextSteps, unverifiedLinksCommand } from './next-steps.js';
 import { hasCategoryScore } from '../scoring/category-score.js';
 
 /**
@@ -54,7 +58,7 @@ function getStatusIcon(status: string): string {
  * the audited site. Line breaks collapse to a space so a value cannot break
  * out of a table row, and control characters are dropped.
  */
-function escapeMarkdown(text: string | null | undefined): string {
+export function escapeMarkdown(text: string | null | undefined): string {
   if (text == null) return '';
   return text
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, '')
@@ -72,7 +76,7 @@ function escapeMarkdown(text: string | null | undefined): string {
  * literally. A fence longer than any run of backticks in the value keeps the
  * value from closing the span.
  */
-function codeSpan(text: string): string {
+export function codeSpan(text: string): string {
   const value = text
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, '')
     .replace(/\r\n|[\r\n]/g, ' ');
@@ -117,16 +121,16 @@ function pageAttribution(finding: Finding): string {
 const checksIn = (findings: readonly Finding[]): Finding[] => [...new Map(findings.map((finding) => [finding.ruleId, finding])).values()];
 
 /** The images an image rule names, a line each; none for another rule */
-function imageNameLines(result: Parameters<typeof imageNames>[0]): string[] {
+function imageNameLines(result: Parameters<typeof imageNames>[0], origin?: AuditOrigin): string[] {
   const names = imageNames(result);
   const more = names.length - NAMED_IMAGES;
-  return [...names.slice(0, NAMED_IMAGES).map((name) => `  - ${escapeMarkdown(name)}`), ...(more > 0 ? [`  - and ${more} more`] : [])];
+  return [...names.slice(0, NAMED_IMAGES).map((name) => `  - ${escapeMarkdown(name)}`), ...(more > 0 ? [`  - ${moreEntries(names.length, names.length, commandForList(origin, result.ruleId, 'images'))}`] : [])];
 }
 
-/** The images an image rule's finding names, and how to fix it; nothing for another rule */
-function imageLines(finding: Finding): string[] {
-  const names = imageNameLines(finding);
-  const advice = imageAdvice(finding);
+/** The images an image rule's finding names, and how to fix any finding: what the LLM report says of it */
+function fixLines(finding: Finding, origin: AuditOrigin | undefined): string[] {
+  const names = imageNameLines(finding, origin);
+  const advice = imageAdvice(finding) ?? getFixSuggestion(finding.ruleId);
   return [
     ...(names.length > 0 ? ['- **Images:**', ...names] : []),
     ...(advice ? [`- **How to fix:** ${escapeMarkdown(advice)}`] : []),
@@ -134,30 +138,40 @@ function imageLines(finding: Finding): string[] {
 }
 
 /** A finding's details, one field a line */
-function detailLines(details: Record<string, unknown> | undefined, indent: string): string[] {
+function detailLines({ ruleId, details }: Finding, origin: AuditOrigin | undefined, indent: string): string[] {
   return printedDetails(details).flatMap(([key, value]) => {
     const list = details?.[key];
     // Cut as JSON, a list showed the start of its first entry; an entry a line can be read
     if (value.length > SHORT_VALUE && Array.isArray(list)) {
-      const more = list.length - LISTED_ENTRIES;
+      const left = moreEntries(countOfList(details!, key, list.length), list.length, commandForList(origin, ruleId, key));
       return [
         `${indent}- ${escapeMarkdown(key)}:`,
         ...list.slice(0, LISTED_ENTRIES).map((entry) => `${indent}  - ${codeSpan(cut(entryText(entry)))}`),
-        ...(more > 0 ? [`${indent}  - and ${more.toLocaleString('en-US')} more in the JSON report`] : []),
+        ...(left ? [`${indent}  - ${left}`] : []),
       ];
     }
     return [`${indent}- ${escapeMarkdown(key)}: ${codeSpan(cut(value))}`];
   });
 }
 
+/** What a cut list leaves out, of all there were, and where to read it; empty when nothing is left out */
+function moreEntries(total: number, recorded: number, rest: ReturnType<typeof commandForList>): string {
+  const more = total - LISTED_ENTRIES;
+  if (more <= 0) return '';
+  const start = `and ${more.toLocaleString('en-US')} more`;
+  if (rest?.complete) return `${start}: ${codeSpan(rest.command)}`;
+  // A rule can count more than it keeps
+  const kept = total > recorded ? `, ${Math.max(0, recorded - LISTED_ENTRIES).toLocaleString('en-US')} of them` : '';
+  return `${start}${kept} in the JSON report${rest ? `: ${codeSpan(rest.command)}` : ''}`;
+}
+
 /** A list whose JSON is no longer than this stays on one line */
 const SHORT_VALUE = 100;
-/** Entries of a longer list a report prints; the JSON has them all */
-const LISTED_ENTRIES = 5;
 /** Longest value printed; past it, it is page text and not what the rule says */
 const LONGEST_VALUE = 500;
 
-const cut = (text: string, longest = LONGEST_VALUE): string => (text.length > longest ? `${text.slice(0, longest - 3)}...` : text);
+/** An address alone is never cut, and no text is cut inside one */
+const cut = (text: string, longest = LONGEST_VALUE): string => (isAddress(text) ? wholeAddress(text) : cutText(text, longest));
 
 /** The same for a page beside the first, short: there can be hundreds */
 function shortDetailLines(details: Record<string, unknown> | undefined, indent: string): string[] {
@@ -213,6 +227,26 @@ function otherWordings(finding: Finding): string[] {
   ];
 }
 
+/** What to change, how to fix it, and the details of a finding */
+export function findingLines(finding: Finding, origin: AuditOrigin | undefined): string[] {
+  const details = detailLines(finding, origin, '  ');
+  return [...pairLines(finding), ...(finding.status === 'not-measured' ? [] : fixLines(finding, origin)), ...(details.length > 0 ? ['- **Details:**', ...details] : [])];
+}
+
+/** Where a finding's other pages are: a stored audit's JSON is a summary too, and names five */
+function everyPage(origin: AuditOrigin | undefined): string {
+  if (!origin?.commands) return 'the JSON report lists them all.';
+  const { pages, findings } = origin.commands;
+  return pages ? `this lists them all, with the check's id for ${RULE_PLACEHOLDER}: ${codeSpan(pages)}` : `this lists them all: ${codeSpan(findings)}`;
+}
+
+/** The end of a table of links that was cut: how many are left, and where they are */
+function moreLinks(more: number, inJson: number, what: string, command: string | undefined): string[] {
+  if (more <= 0) return [];
+  if (command) return [`+${more} more${what}: ${codeSpan(command)}`, ''];
+  return [`+${more} more${what}${inJson < more ? `, ${inJson} of them` : ''} in the JSON report.`, ''];
+}
+
 export function renderMarkdownReport(result: StoredAuditResult): string {
   const lines: string[] = [];
   const timestamp = new Date(result.timestamp).toLocaleString();
@@ -225,7 +259,15 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
   if (result.crawledPages > 1) {
     lines.push(`**Pages Audited:** ${result.crawledPages}`);
   }
+  if (result.origin?.auditId) lines.push(`**Audit:** ${codeSpan(result.origin.auditId)}`);
+  if (result.origin?.engineVersion) lines.push(`**SEOmator:** ${result.origin.engineVersion}`);
   lines.push('');
+  const steps = nextSteps(result.origin);
+  if (steps.length > 0) {
+    lines.push(`To read more of this audit, run one of these. ${WHERE_COMMANDS_WORK}`, '');
+    for (const { what, command } of steps) lines.push(`- ${what}: ${codeSpan(command)}`);
+    lines.push('');
+  }
 
   // Overall Score
   lines.push('## Overall Score');
@@ -292,7 +334,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
   }
   lines.push('');
   if ((result.crawledPages ?? 1) > 1) {
-    lines.push('Each count is one check on one page, so a problem of the whole site counts once for every page.', '', 'A finding names three of its pages; the JSON report lists them all.', '');
+    lines.push('Each count is one check on one page, so a problem of the whole site counts once for every page.', '', `A finding names three of its pages; ${everyPage(result.origin)}`, '');
   }
 
   const coverage = coverageLine(result);
@@ -317,18 +359,14 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
     lines.push('');
 
     for (const f of failures) {
-      lines.push(`### ${escapeMarkdown(f.ruleId)}`);
+      lines.push(`### ${codeSpan(f.ruleId)}`);
       lines.push('');
       lines.push(`- **Category:** ${escapeMarkdown(f.categoryName)}`);
       lines.push(`- **Status:** ${getStatusIcon(f.status)} Failed${f.advisory ? ' (advisory: not scored)' : ''}`);
       lines.push(`- **Message${f.ofFirstPage ? ' (first page; others may differ)' : wordingNote(f.pageCount, f.others, f.numbersVary)}:** ${escapeMarkdown(f.message)}`);
       const where = pageAttribution(f);
       if (where) lines.push(where);
-      lines.push(...pairLines(f));
-      lines.push(...imageLines(f));
-
-      const details = detailLines(f.details, '  ');
-      if (details.length > 0) lines.push('- **Details:**', ...details);
+      lines.push(...findingLines(f, result.origin));
       lines.push(...otherWordings(f));
       lines.push('');
     }
@@ -342,18 +380,14 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
     lines.push('');
 
     for (const f of warnings) {
-      lines.push(`### ${escapeMarkdown(f.ruleId)}`);
+      lines.push(`### ${codeSpan(f.ruleId)}`);
       lines.push('');
       lines.push(`- **Category:** ${escapeMarkdown(f.categoryName)}`);
       lines.push(`- **Status:** ${getStatusIcon(f.status)} Warning${f.advisory ? ' (advisory: not scored)' : ''}`);
       lines.push(`- **Message${f.ofFirstPage ? ' (first page; others may differ)' : wordingNote(f.pageCount, f.others, f.numbersVary)}:** ${escapeMarkdown(f.message)}`);
       const where = pageAttribution(f);
       if (where) lines.push(where);
-      lines.push(...pairLines(f));
-      lines.push(...imageLines(f));
-
-      const details = detailLines(f.details, '  ');
-      if (details.length > 0) lines.push('- **Details:**', ...details);
+      lines.push(...findingLines(f, result.origin));
       lines.push(...otherWordings(f));
       lines.push('');
     }
@@ -404,6 +438,17 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
   const totalAdvisory = total(advisoryReadings);
   const totalChecks = totalPassed + totalWarnings + totalFailures + totalNotMeasured + totalAdvisory;
 
+  const brokenInternal = brokenInternalSection(result, 50);
+  if (brokenInternal) {
+    lines.push('## Broken internal links', '', '| Target | Answer | Linked from |', '|--------|--------|-------------|');
+    for (const { url, reason, pages, pageCount } of brokenInternal.targets) {
+      const more = pageCount - pages.length;
+      const from = pages.length > 0 ? `${pages.map(escapeMarkdown).join(', ')}${more > 0 ? `, +${more} more` : ''}` : 'no other page';
+      lines.push(`| ${escapeMarkdown(url)} | ${escapeMarkdown(reason)} | ${from} |`);
+    }
+    lines.push('', ...moreLinks(brokenInternal.moreTargets, brokenInternal.moreTargets, ' broken targets', brokenLinksCommand(result.origin, 'internal')));
+  }
+
   const brokenExternal = brokenExternalSection(result, 50, 3);
   if (brokenExternal) {
     lines.push('## Broken external links');
@@ -415,7 +460,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
       lines.push(`| ${escapeMarkdown(target.url)} | ${escapeMarkdown(target.reason)} | ${target.pages.map(escapeMarkdown).join(', ')}${more} |`);
     }
     lines.push('');
-    if (brokenExternal.moreTargets > 0) lines.push(`+${brokenExternal.moreTargets} more broken targets in the JSON report.`);
+    lines.push(...moreLinks(brokenExternal.moreTargets, brokenExternal.moreInJson, ' broken targets', brokenLinksCommand(result.origin, 'external')));
     if (brokenExternal.aside) lines.push(`Also: ${brokenExternal.aside}.`);
     lines.push('');
   }
@@ -426,7 +471,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
     lines.push('| Target | Reason | Pages |', '|--------|--------|-------|');
     for (const target of unverified.targets) lines.push(`| ${escapeMarkdown(target.url)} | ${escapeMarkdown(target.reason)} | ${target.linkedFromCount} |`);
     lines.push('');
-    if (unverified.moreTargets > 0) lines.push(`+${unverified.moreTargets} more in the JSON report.`, '');
+    lines.push(...moreLinks(unverified.moreTargets, unverified.moreInJson, '', unverifiedLinksCommand(result.origin)));
   }
 
   const custom = customResults(result);

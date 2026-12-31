@@ -331,6 +331,10 @@ seomator report --list                     # List stored audits
 seomator report --project mysite           # Filter by project
 seomator report --list --since 2026-09-01  # Stored on or after a date
 seomator report 2026-09-02-a1b2c3          # Show one audit
+seomator report example.com                # A site's latest finished audit
+seomator report example.com --format llm                        # As audit --format prints it; also markdown and html
+seomator report example.com --format markdown -o report.md      # To a file
+seomator report example.com --url https://example.com/pricing   # Everything found on one page; also json, markdown and llm
 seomator report 2026-09-02-a1b2c3 --format json                 # Summary: one entry per check
 seomator report 2026-09-02-a1b2c3 --format json --all-findings  # Every finding on every page
 ```

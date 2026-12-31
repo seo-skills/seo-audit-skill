@@ -24,7 +24,9 @@ const SIMILAR_THRESHOLD = 0.6;
  * other's through MinHash candidate pairs confirmed by exact Jaccard
  * similarity of word trigrams (see `site/near-duplicates.ts`). A page's
  * verdict comes from its most similar page; the finding lists every page
- * above the warning threshold.
+ * above the warning threshold. Versions of the page for other regions of its
+ * language, linked with hreflang, are meant to read the same: they are listed
+ * apart and no verdict comes from them.
  */
 export const duplicateNearRule = defineRule({
   id: 'content-duplicate-near',
@@ -93,7 +95,7 @@ export const duplicateNearRule = defineRule({
       );
     }
 
-    const similar = analysis.similar.get(site.normalize(url)) ?? { nearest: [], count: 0 };
+    const similar = analysis.similar.get(site.normalize(url)) ?? { nearest: [], count: 0, versions: undefined };
     const highest = similar.nearest[0];
     // Further down the two may have nothing in common
     const startOnly = highest !== undefined && [self.wordCount, site.pages!.get(highest.url)?.wordCount].some((words) => (words ?? 0) > MAX_WORDS);
@@ -106,6 +108,7 @@ export const duplicateNearRule = defineRule({
       // One per URL above, in the same order
       similarities: similar.nearest.map((p) => Math.round(p.similarity * 100) / 100),
       similarCount: similar.count,
+      ...(similar.versions && { regionalVersions: listedUrls(similar.versions).urls }),
       ...(startOnly && { comparedWords: MAX_WORDS }),
       thresholds: { duplicate: failAbove, similar: warnAbove },
     };
@@ -122,7 +125,7 @@ export const duplicateNearRule = defineRule({
         ? shared
         : `${shared} If both are meant to read the same, link them with hreflang or a canonical.`
       : alternates
-        ? 'The two are linked with hreflang already. If they are for different languages, translate the one that is not in its language; versions of one language for different regions may share their text.'
+        ? 'The two are linked with hreflang, but not as versions of one language for different regions. If they are for different languages, translate the one that is not in its language. If both are for one language, list both on both pages, each with a code of that language and its own region (en-GB, en-US): such versions may share their text. If they are one page at two addresses, redirect one to the other or name one as canonical on both.'
         : undefined;
     // Linked versions are swapped for each other in results, so they do not compete
     const untranslatedImpact = alternates
@@ -157,6 +160,10 @@ export const duplicateNearRule = defineRule({
       );
     }
 
-    return pass('content-duplicate-near', 'Content is sufficiently unique', details);
+    return pass(
+      'content-duplicate-near',
+      similar.versions ? 'Only the versions of this page for other regions, linked with hreflang, share its text' : 'Content is sufficiently unique',
+      details
+    );
   },
 });

@@ -8,7 +8,7 @@ import { filesOf, tempDatabase, type PageOutcome } from '../src/storage/audits-d
 import { forgetEntries } from './lib/entry-store.js';
 import { formatDate } from './lib/format.js';
 import { surfaces, offered } from './test-desktop.js';
-import { $, back, choose, click, close, control, csvColumn, exported, failing, open, page, press, text, type, until, useApp } from './test-app.js';
+import { $, back, choose, click, close, control, csvColumn, exported, failing, open, page, press, text, type, until, useApp, inMenu } from './test-app.js';
 import { startOf, store, type StoredSite } from './test-site.js';
 
 vi.mock('electron', async () => (await import('./test-desktop.js')).electron);
@@ -419,16 +419,17 @@ describe('issues by folder', () => {
     expect(text('#screen [role=alert]')).toContain('This audit did not run a check "no-such".');
   });
 
-  it('has a place in the bar of the audit, and a way up to the audits of the site', async () => {
+  it('has a place in the menu of the audit', async () => {
     await show();
-    expect([...document.querySelectorAll('[aria-label="Views of this audit"] a')].map((one) => [one.textContent, path(one), one.getAttribute('aria-current')])).toEqual([
-      ['Report', `/audits/${FOLDERS}`, null], ['Overview', `/audits/${FOLDERS}/overview`, null], ['Pages', `/audits/${FOLDERS}/pages`, null], ['Links', `/audits/${FOLDERS}/links`, null], ['By folder', `/audits/${FOLDERS}/folders`, 'page'], ['Duplicates', `/audits/${FOLDERS}/duplicates`, null], ['Files', `/audits/${FOLDERS}/files`, null], ['Issue history', `/audits/${FOLDERS}/history`, null],
+    const at = (view: string) => `/audits/${FOLDERS}${view}`;
+    await until(() => inMenu('By folder'));
+    expect([...document.querySelectorAll('.audit-menu-item')].map((one) => [one.firstElementChild!.textContent, path(one), one.getAttribute('aria-current')])).toEqual([
+      ['Report', at(''), null], ['Overview', at('/overview'), null], ['All pages', at('/pages'), null], ['All links', at('/links'), null], ['All files', at('/files'), null], ['By folder', at('/folders'), 'page'], ['Duplicate groups', at('/duplicates'), null], ['Issue history', at('/history'), null], ['Compare', `/compare/${FOLDERS}`, null],
     ]);
-    expect(path(control('← views.test history'))).toBe('/?domain=views.test');
     // One page is in one folder and a duplicate of nothing
     await open(`/audits/${ALONE}/history`);
     await read('audits');
-    expect([...document.querySelectorAll('[aria-label="Views of this audit"] a')].map((one) => one.textContent)).toEqual(['Report', 'Pages', 'Links', 'Files', 'Issue history']);
+    expect([...document.querySelectorAll('.audit-menu-item')].map((one) => one.firstElementChild!.textContent)).toEqual(['Report', 'All pages', 'All links', 'All files', 'Issue history', 'Compare']);
     await open('/audits/2020-01-01-aaaaaa/folders');
     await until(() => /not (stored|found)|no such|no longer/i.test(document.body.textContent!));
     expect($('[aria-label="Views of this audit"]')).toBeNull();

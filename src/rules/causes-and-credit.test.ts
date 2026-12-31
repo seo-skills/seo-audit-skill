@@ -55,7 +55,7 @@ describe('a11y-color-contrast', () => {
     const stored = getAuditDetail(t.db, saved.auditId)!;
     for (const result of [audit, stored.result, aggregateResult(audit, stored.audit).result]) {
       const markdown = renderMarkdownReport(result).replace(/\\/g, '');
-      expect(markdown.match(/^### a11y-color-contrast$/gm)).toHaveLength(1);
+      expect(markdown.match(/^### `a11y-color-contrast`$/gm)).toHaveLength(1);
       expect(markdown).toContain('- **Colours to change:**\n  - #737373 on #0a0a0a (4.17:1, needs 4.5:1): 9 elements on 3 pages\n  - #cc4444 on #222222 (3.1:1, needs 4.5:1): 1 element on 1 page');
     }
   });

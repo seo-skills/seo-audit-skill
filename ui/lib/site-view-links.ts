@@ -1,4 +1,4 @@
-/** Addresses of an audit's other views: overview, links, issues by folder, issue history, duplicate groups, files */
+/** Addresses of an audit's other views: its report, one of its issues, a comparison, overview, links, files, issues by folder, issue history, duplicate groups */
 
 import type { DuplicateKind, FileQuery } from '../../electron/shared/ipc-types.js';
 import type { ReportSectionId } from '../../src/storage/audits-db/site-reports-model.js';
@@ -9,6 +9,14 @@ const address = (auditId: string, view: string, params: Record<string, string | 
   const query = search.toString();
   return `/audits/${auditId}/${view}${query ? `?${query}` : ''}`;
 };
+
+export const reportHref = (auditId: string): string => `/audits/${auditId}`;
+
+/** One issue of the audit: what it is worth, how to fix it, and its pages */
+export const issueHref = (auditId: string, ruleId: string): string => `/audits/${auditId}/issues/${encodeURIComponent(ruleId)}`;
+
+/** An audit and the one before it of its kind, or the one named */
+export const compareHref = (auditId: string, against?: string): string => `/compare/${auditId}${against ? `/${against}` : ''}`;
 
 /** The crawl in numbers, at a section; `against` is an audit to compare with, or `none` */
 export const overviewHref = (auditId: string, { section, against }: { section?: ReportSectionId; against?: string } = {}): string => address(auditId, 'overview', { section, against });

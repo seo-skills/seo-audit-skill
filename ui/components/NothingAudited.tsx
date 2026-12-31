@@ -38,7 +38,7 @@ export function NothingAudited({ detail, actions, resume, children }: { detail: 
   const warnings = (result.warnings ?? []).filter((warning) => !/\bafter 0 pages\b/.test(warning));
   const run = result.run ? result : { ...result, ...(audit.run && { run: audit.run }) };
   return (
-    <div className="max-w-[var(--content-max-width)] mx-auto px-4 md:px-6 pb-10">
+    <div className="audit-page">
       <AuditBar auditId={audit.auditId} domain={audit.domain} current="report">
         {actions}
         <Link to={rerunHref(audit.startUrl, run, false, audit.auditId)} className="btn btn-primary">

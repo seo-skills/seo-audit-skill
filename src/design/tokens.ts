@@ -96,6 +96,13 @@ export const LIGHT = {
   // The kept part of a "Where the points went" column.
   'color-strip': '#e5e5e5',
 
+  // Parts of a chart that no check calls wrong: first, as a rule the largest (chart-2), the
+  // second (chart-1), the third (chart-3). That is under 3:1, so it stands in a
+  // 1px line of chart-2; a fourth has a pattern.
+  'color-chart-1': '#525252',
+  'color-chart-2': '#8a8a8a',
+  'color-chart-3': '#c4c4c4',
+
   // Two versions of a page (DESIGN.md "Diff colours"): red is what was there
   // before, green what is there now. Not a verdict: a sign says the same.
   'color-diff-removed': '#fee2e2',
@@ -174,6 +181,10 @@ export const DARK = {
   'color-on-agent': '#ffffff',
   'color-agent-text': '#fe5000',
   'color-strip': '#262626',
+
+  'color-chart-1': '#b4b4b4',
+  'color-chart-2': '#7c7c7c',
+  'color-chart-3': '#4a4a4a',
 
   'color-diff-removed': '#371e1e',
   'color-diff-removed-word': '#7d2c2c',
@@ -267,6 +278,11 @@ export const TEXT_PAIRS: readonly TextPair[] = [
 export const EDGE_PAIRS: readonly TextPair[] = [
   { fg: 'color-border-control', bg: 'color-bg-elevated' },
   { fg: 'color-border-control', bg: 'color-bg' },
+  // The parts of a chart; chart-3 is told by the line of chart-2 around it
+  { fg: 'color-chart-1', bg: 'color-bg' },
+  { fg: 'color-chart-1', bg: 'color-bg-elevated' },
+  { fg: 'color-chart-2', bg: 'color-bg' },
+  { fg: 'color-chart-2', bg: 'color-bg-elevated' },
   // The strip beside a page's source, and the signs and edges of its changes
   { fg: 'color-diff-removed-mark', bg: 'color-bg' },
   { fg: 'color-diff-added-mark', bg: 'color-bg' },

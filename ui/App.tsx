@@ -7,11 +7,14 @@
  */
 
 import { useEffect } from 'react';
-import { HashRouter, BrowserRouter, Routes, Route, Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { HashRouter, BrowserRouter, Routes, Route, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { AuditShell } from './components/shell/AuditShell.js';
+import { ChartTips } from './components/charts/ChartTips.js';
 import { Header } from './components/Header.js';
 import { JumpLink } from './components/JumpLink.js';
 import { PageError } from './components/PageError.js';
 import { copyWholeUrls } from './lib/copy-urls.js';
+import { pagesHref } from './lib/page-links.js';
 import { RouteEffects } from './lib/navigation.js';
 import { movedPageAddress, type OLD_PAGE_VIEWS } from './lib/panel-address.js';
 import { HomePage } from './pages/HomePage.js';
@@ -42,11 +45,10 @@ export function App() {
       <RouteEffects />
       <Shortcuts />
       {host === 'electron' && <MenuCommands />}
-      <JumpLink to="main" className="skip-link">
-        Skip to content
-      </JumpLink>
+      <SkipLinks />
       <Header canRunAudits />
-      <main id="main" className="pt-[var(--header-height)]">
+      <AuditShell>
+      <main id="main">
         {/* All but the page panel, which stands beside it: covered by the panel, it is put out of reach */}
         <div id="screen">
         <Routes>
@@ -61,6 +63,7 @@ export function App() {
           <Route path="/audits/:id/page/html" element={<MovedPage from="html" />} />
           <Route path="/audits/:id/page/diff" element={<MovedPage from="diff" />} />
 
+          <Route path="/audits/:id/issues/:ruleId" element={<IssueRoute />} />
           <Route path="/audits/:id/links" element={<LinksPage />} />
           <Route path="/audits/:id/folders" element={<FoldersPage />} />
           <Route path="/audits/:id/duplicates" element={<DuplicatesPage />} />
@@ -74,6 +77,8 @@ export function App() {
         </Routes>
         </div>
       </main>
+      </AuditShell>
+      <ChartTips />
       {host === 'electron' && <FindBar />}
     </Router>
   );
@@ -84,6 +89,29 @@ function MovedPage({ from }: { from: (typeof OLD_PAGE_VIEWS)[number] }) {
   const [params] = useSearchParams();
   const to = movedPageAddress(from, id, against, params);
   return to ? <Navigate to={to} replace /> : <PageError kind="not-found" message="This address names no page." />;
+}
+
+/** A report is long: its queue is one step from the start of the page */
+function SkipLinks() {
+  const { pathname } = useLocation();
+  return (
+    <>
+      <JumpLink to="main" className="skip-link">
+        Skip to content
+      </JumpLink>
+      {/^\/audits\/[^/]+\/?$/.test(pathname) && (
+        <JumpLink to="fix-queue" className="skip-link">
+          Skip to the fix queue
+        </JumpLink>
+      )}
+    </>
+  );
+}
+
+/** An issue has no screen of its own yet: its address leads to its pages */
+function IssueRoute() {
+  const { id = '', ruleId = '' } = useParams();
+  return <Navigate to={pagesHref(id, `issue=${ruleId}`)} replace />;
 }
 
 function NotFound() {

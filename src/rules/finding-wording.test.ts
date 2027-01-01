@@ -29,6 +29,22 @@ describe('a11y-autocomplete', () => {
     expect(both).toContain('autocomplete="fax tel"');
   });
 
+  it('explains the choice where one field takes either number', async () => {
+    for (const html of ['<label>Telefon / Faks <input type="tel" name="contact"></label>', '<input type="tel" name="phoneFax">', '<input type="tel" placeholder="Tel/Fax">']) {
+      const { recommendation, missing } = await advice(html);
+      expect(missing, html).toEqual([expect.objectContaining({ either: true })]);
+      expect(missing[0], html).not.toHaveProperty('token');
+      expect(recommendation, html).toMatch(/"tel" where .*"fax tel" where/);
+    }
+  });
+
+  it('gives an email field its own token, whatever its name', async () => {
+    const { recommendation, missing } = await advice('<input type="email" name="fax_email">');
+    expect(missing[0]).not.toHaveProperty('token');
+    expect(recommendation).toContain('autocomplete="email"');
+    expect(recommendation).not.toContain('fax');
+  });
+
   it('passes a fax field with its token', async () => {
     expect((await autocompleteRule.run(createTestContext('<input type="tel" name="fax" autocomplete="fax tel">'))).status).toBe('pass');
   });
@@ -37,7 +53,7 @@ describe('a11y-autocomplete', () => {
 describe('js-document-write', () => {
   const run = async (code: string) => documentWriteRule.run(createTestContext(`<script>${code}</script>`));
 
-  it.each(['document.write(new Date().getFullYear());', 'var y = new Date(); document.write(y.getFullYear())', `document.write('<a href="mailto:' + who + '">' + who + '</a>')`, `document.write("(" + formatDate('2026-01-02') + ")")`])(
+  it.each(['document.write(new Date().getFullYear());', 'var y = new Date(); document.write(y.getFullYear())', "document.write('<b>' + new Date().getFullYear() + '</b>')", 'document.write(`&copy; ${new Date().getFullYear()} Shop`)', `document.write('<p>Hello</p>')`])(
     'says that a few words cost little: %s',
     async (code) => {
       const { status, message } = await run(code);
@@ -53,6 +69,19 @@ describe('js-document-write', () => {
       expect((await run(code)).message).toContain('delays the first paint');
     }
   );
+
+  it.each([
+    `document.write('<div>' + adCode + '</div>')`, 'document.write(`<p>${code}</p>`)', `document.write("(" + formatDate('2026-01-02') + ")")`, 'document.write(unescape("%41%42"))', `document.write('\\x41\\x42')`, `document.write('<b>a</b>'`,
+    `document.write('<script>start()<\\/script>')`, `var tag = 'plain'; document.write(tag)`,
+  ])('does not call it cheap where the content is not known: %s', async (code) => {
+    const { message } = await run(code);
+    expect(message).toContain('for long where that is a script');
+    expect(message).not.toContain('costs little');
+  });
+
+  it.each([`var tag = '<script src="/a.js"><\\/script>'; document.write(tag)`, `var s = '<scr' + 'ipt src="' + host + '/a.js">'; document.write('<div>' + s + '</div>')`])('knows a script the same code put in a variable: %s', async (code) => {
+    expect((await run(code)).message).toContain('delays the first paint');
+  });
 
   it('does not guess what a variable holds, and speaks of the call that costs most', async () => {
     expect((await run('document.write(code)')).message).toContain('for long where that is a script');
@@ -81,6 +110,7 @@ describe('links-redirect-chains', () => {
     const text = await advice({ chat: 'https://team.chat.example/join/zt-1', old: `${HOME}new` });
     expect(text).toMatch(/^Update links to point directly/);
     expect(text).toContain(`${HOME}chat`);
+    expect(await advice({ shop: 'https://other.example/' })).toMatch(/^Find the page the link means/);
     expect(await advice({ old: `${HOME}new` })).toBe('Update links to point directly to final destination URLs');
   });
 });
@@ -95,6 +125,12 @@ describe('content-duplicate-exact', () => {
     expect(status).toBe('fail');
     expect(message).toContain('(matches https://example.com/b/, where https://example.com/b redirects)');
     expect(details).toMatchObject({ duplicateUrls: ['https://example.com/b'], redirectedCopies: [{ url: 'https://example.com/b', endsAt: 'https://example.com/b/' }] });
+  });
+
+  it('keeps the address of a copy in a loop', async () => {
+    const { site, contexts } = await createTestSite([{ url: 'https://example.com/a', html }, { url: 'https://example.com/b', html }]);
+    site.formStatus = new Map([['https://example.com/b', { status: 301, location: 'https://example.com/c' }], ['https://example.com/c', { status: 301, location: 'https://example.com/d' }], ['https://example.com/d', { status: 301, location: 'https://example.com/c' }]]);
+    expect((await duplicateExactRule.run(contexts.get('https://example.com/a')!)).message).toContain('(matches https://example.com/b)');
   });
 
   it('says nothing of redirects where there are none', async () => {

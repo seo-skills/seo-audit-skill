@@ -43,11 +43,30 @@ function takesAnotherNumber(attribs: Record<string, string>, tokens: string[]): 
 /** Names of boxes for a fax number, in the languages the forms of the other lists are read in */
 const FAX_NAME = /(?:^|[^\p{L}])(?:tele)?(?:fax|faks|telecopie|belgegecer)(?:$|[^\p{L}]|n(?:o|r|um|umber|ummer|umarasi)(?:$|[^\p{L}]))/iu;
 
-/** Whether a `type="tel"` box takes a fax number, by its name, its label or its example */
-function takesFax($: CheerioAPI, el: Element): boolean {
+/** Names of boxes for a phone number. "Telefax" is none of them */
+const PHONE_NAME = /(?:^|[^\p{L}])(?:tel|telefon\p{L}*|telephone|phone|gsm|cep|mobile|mobil)(?:$|[^\p{L}])/iu;
+
+/** What a `type="tel"` box takes, by its name, its label and its example: a fax number, or a phone or a fax number ("Telefon / Faks") */
+function faxIn($: CheerioAPI, el: Element): 'fax' | 'either' | null {
   const { name, id, placeholder, 'aria-label': label } = el.attribs;
   const labels = [$(el).closest('label').text(), ...(id ? $('label').toArray().filter((one) => one.attribs['for'] === id).map((one) => $(one).text()) : [])];
-  return [name, id, placeholder, label, ...labels].some((text) => FAX_NAME.test(foldAccents((text ?? '').replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')).replace(/ı/g, 'i')));
+  const texts = [name, id, placeholder, label, ...labels].map((text) => foldAccents((text ?? '').replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')).replace(/ı/g, 'i'));
+  if (!texts.some((text) => FAX_NAME.test(text))) return null;
+  return texts.some((text) => PHONE_NAME.test(text)) ? 'either' : 'fax';
+}
+
+/** What to set, by the kinds of field that lack it */
+function advice(missing: ReadonlyArray<{ token?: string; either?: true }>): string {
+  const parts: string[] = [];
+  if (missing.some(({ token, either }) => !token && !either)) {
+    parts.push('Set autocomplete="email" on email fields (or "username" where it signs in to an account) and autocomplete="tel" on telephone fields that ask for the visitor\'s own data.');
+  }
+  if (missing.some(({ token }) => token)) parts.push('Set autocomplete="fax tel" on a field for the visitor\'s own fax number; "tel" alone fills in the phone number.');
+  if (missing.some(({ either }) => either)) {
+    parts.push('A field for a phone or a fax number takes one token: "tel" where a phone number is what you need, "fax tel" where it is the fax number. A field for each lets the browser fill in both.');
+  }
+  parts.push("A field for somebody else's address or number needs none.");
+  return parts.join(' ');
 }
 
 /**
@@ -65,7 +84,7 @@ export const autocompleteRule = defineRule({
   category: 'a11y',
   weight: 3,
   run: (context: AuditContext) => {
-    const missing: Array<{ type: string; name?: string; token?: string }> = [];
+    const missing: Array<{ type: string; name?: string; token?: string; either?: true }> = [];
 
     const $ = withStreamedParts(context.$);
     $('input[type="email"], input[type="tel"]').each((_, el) => {
@@ -78,7 +97,8 @@ export const autocompleteRule = defineRule({
       // A trap for bots, off the page, is filled by no visitor's browser
       if (node.closest(NOT_DRAWN).length > 0 || inTemplate(el)) return;
       if (type === 'tel' && takesAnotherNumber(el.attribs, tokens)) return;
-      missing.push({ type, ...(node.attr('name') ? { name: node.attr('name') } : {}), ...(type === 'tel' && takesFax($, el) && { token: FAX }) });
+      const fax = type === 'tel' ? faxIn($, el) : null;
+      missing.push({ type, ...(node.attr('name') ? { name: node.attr('name') } : {}), ...(fax === 'fax' && { token: FAX }), ...(fax === 'either' && { either: true as const }) });
     });
 
     if (missing.length === 0) {
@@ -87,15 +107,12 @@ export const autocompleteRule = defineRule({
       });
     }
 
-    const fax = missing.filter(({ token }) => token === FAX).length;
-    const onPhone = `Set autocomplete="email" on email fields (or "username" where it signs in to an account) and autocomplete="tel" on telephone fields that ask for the visitor's own data.`;
-    const onFax = `Set autocomplete="${FAX}" on a field for the visitor's own fax number; "tel" alone fills in the phone number.`;
     return warn(
       'a11y-autocomplete',
       `${counted(missing.length, 'email or telephone input')} ${agree(missing.length, 'is', 'are')} missing the matching autocomplete token, needed where ${agree(missing.length, 'it asks', 'they ask')} for the visitor's own data`,
       {
         missing,
-        recommendation: `${[...(fax < missing.length ? [onPhone] : []), ...(fax > 0 ? [onFax] : [])].join(' ')} A field for somebody else's address or number needs none.`,
+        recommendation: advice(missing),
       }
     );
   },

@@ -54,16 +54,19 @@ function writesNewDocument(before: string): boolean {
 const WRITES_SCRIPT = /^\s*(?:unescape\s*\(\s*)?["'`]\s*(?:<|%3C|\\x3C)script\b[^>]*?\ssrc\s*=\s*\\?["']?([^"'\\\s>]+)/i;
 
 /** Markup that makes the parser fetch a file before it goes on, plain or escaped */
-const LOADS_FILE = /(?:<|%3C|\\x3C|\\u003C)\s*(?:script|link|iframe)\b/i;
+const LOADS_FILE = /(?:<|%3C|\\x3C|\\u003C)\s*(?:script\b[^>]*?\bsrc\s*=|(?:link|iframe)\b)/i;
+/** A script, whether it has a file or its code in place */
+const SCRIPT = /(?:<|%3C|\\x3C|\\u003C)\s*script\b/i;
 /** Text whose content cannot be read here: escaped, encoded, or put together by code */
 const ENCODED = /unescape|decodeURI|atob|fromCharCode|%[0-9a-f]{2}|\\x[0-9a-f]{2}|\\u[0-9a-f]{4}/i;
-/** A piece of written text, or a part of a date: `new Date().getFullYear()` */
-const TEXT = /["'`]|\.(?:get(?:UTC)?(?:FullYear|Month|Date|Day)|to(?:Locale)?(?:Date|Time)?String)\s*\(/;
+/** A part of a date: `new Date().getFullYear()`, `today.getMonth()` */
+const DATE_PART = /(?:new\s+Date\s*\(\s*\)|[\w$]+)\s*\.\s*(?:get(?:UTC)?(?:FullYear|Month|Date|Day)|to(?:Locale)?(?:Date|Time)String)\s*\([^()]*\)/g;
+const NAME = /[\p{L}_$][\w$]*/u;
 
 type Written = 'text' | 'file' | 'unknown';
 
 /** What a call writes: a file the browser has to fetch, a few words (the year in a footer), or what cannot be told */
-function writtenBy(call: string): Written {
+function writtenBy(call: string, source: string): Written {
   let depth = 1;
   let end = 0;
   // To the bracket that closes the call, brackets within strings left out
@@ -76,8 +79,16 @@ function writtenBy(call: string): Written {
   // `'<scr' + 'ipt'` hides the tag from the HTML parser, not from this
   const argument = call.slice(0, end).replace(/(["'`])\s*\+\s*\1/g, '');
   if (LOADS_FILE.test(argument)) return 'file';
-  return depth === 0 && TEXT.test(argument) && !ENCODED.test(argument) ? 'text' : 'unknown';
+  // A variable may hold anything; where this script gives it its markup, that tells
+  const code = argument.replace(STRING_OR_COMMENT, (part) => (part[0] === '`' ? [...part.matchAll(/\$\{([^}]*)\}/g)].map(([, inner]) => `+${inner}`).join('') : ''));
+  const names = code.replace(DATE_PART, '').match(new RegExp(NAME, 'gu')) ?? [];
+  if (names.some((name) => givenMarkup(name, source))) return 'file';
+  return depth === 0 && names.length === 0 && !ENCODED.test(argument) && !SCRIPT.test(argument) ? 'text' : 'unknown';
 }
+
+/** Whether a script sets a variable to markup that loads a file: `var tag = '<script src="…">'` */
+const givenMarkup = (name: string, source: string): boolean =>
+  [...source.matchAll(/(?<![\w$.])([\w$]+)\s*\+?=(?!=)([^;\n]*)/g)].some(([, set, value]) => set === name && LOADS_FILE.test(value.replace(/(["'`])\s*\+\s*\1/g, '')));
 
 /** What to say of several: the one that costs most */
 const heaviest = (all: readonly Written[]): Written => (['file', 'unknown', 'text'] as const).find((one) => all.includes(one)) ?? 'unknown';
@@ -155,7 +166,7 @@ export const documentWriteRule = defineRule({
       occurrences.push({
         snippet: source.slice(Math.max(0, index - 20), index + 60).replace(/\s+/g, ' ').trim(),
         count: running.length,
-        writes: heaviest(running.map((call) => writtenBy(source.slice(call.index + call[0].length)))),
+        writes: heaviest(running.map((call) => writtenBy(source.slice(call.index + call[0].length), source))),
       });
     });
 

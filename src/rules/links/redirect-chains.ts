@@ -2,6 +2,7 @@ import { observationFor, observedRedirectEnd } from '../../site/first-hops.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { redirectChain, urlServiceFor } from '../../net/url-service.js';
+import { advisedAddress } from '../../shared/advised-address.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
 import { LINKS_FOLLOWED, endsBroken, internalLinkTargets } from './link-targets.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
@@ -30,7 +31,7 @@ const leavesTheSite = (link: { url: string; finalUrl: string }): boolean =>
 function recommend(all: ReadonlyArray<{ url: string; finalUrl: string }>): string {
   const own = all.filter((link) => !leavesTheSite(link));
   const out = all.find(leavesTheSite);
-  const kept = out && `An address of yours that leads to another site (${out.url}) is best linked as it is where it stands for something that changes, such as an invitation: one change to the redirect then mends every link. Only make sure that it still leads there, in one step`;
+  const kept = out && `An address of yours that leads to another site (${advisedAddress(out.url)}) is best linked as it is where it stands for something that changes, such as an invitation: one change to the redirect then mends every link. Only make sure that it still leads there, in one step`;
   return [...(own.length > 0 ? [adviceOn(own)] : []), ...(kept ? [kept] : [])].join('. ');
 }
 

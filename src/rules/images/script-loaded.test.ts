@@ -31,6 +31,7 @@ describe('images-lazy-loading, on images a script loads', () => {
     ['the same file under another name of the attribute', '<img src="/f.jpg" data-lazy-src="/f.jpg">'],
     ['the file of src in the set', '<img src="/f.jpg" data-lazy-srcset="/f-300.jpg 300w, /f.jpg 1024w">'],
     ['the full-size file a click opens', '<img src="/f-600.jpg" data-original="/f.jpg">'],
+    ['a switch that names no file', '<img src="/f.jpg" data-lazy="true">'],
     ['an empty attribute', '<img src="/f.jpg" data-src="">'],
   ])('still asks for lazy loading: %s', async (_, img) => {
     expect(await status(img)).toBe('warn');

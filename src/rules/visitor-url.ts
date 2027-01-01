@@ -66,7 +66,7 @@ function isAuthWithReturn(url: string, segments: readonly string[]): boolean {
 }
 
 /** A folder of written pages: `/docs/cli/account/login` tells of a command. The form of a closed one is right in it, `/docs/login` */
-const ARTICLES = /^(?:docs|documentation|knowledge-?base|bilgi-?bankasi|wiki|blog)$/i;
+const ARTICLES = /^(?:docs?|documentation|knowledge-?base|bilgi-?bankasi|wiki|blog)$/i;
 
 /** Whether a URL is a sign-in form: `/account/login/`, `accounts.google.com/v3/signin/identifier` */
 export function isSignInUrl(url: string): boolean {
@@ -77,7 +77,7 @@ export function isSignInUrl(url: string): boolean {
 }
 
 /** One path segment that names a help center: `/help/account` lists the articles about accounts */
-const HELP = /^(?:help|help-?cent(?:er|re)|docs|documentation|knowledge-?base|yardim|hilfe|aide|ayuda|ajuda)$/i;
+const HELP = /^(?:help|help-?cent(?:er|re)|docs?|documentation|knowledge-?base|yardim|hilfe|aide|ayuda|ajuda)$/i;
 
 /** Whether a URL ends on a page of the visitor's own, the sign-in form included. An article below one (`/account/how-to-close`) is none */
 export function isVisitorUrl(url: string): boolean {

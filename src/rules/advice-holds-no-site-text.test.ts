@@ -55,7 +55,7 @@ const REVIEWED: Record<string, string[]> = {
   'rules/images/loaded-not-shown.ts': ['add', 'hidden', 'lazy', 'why'],
   'rules/links/orphan-pages.ts': ['folderAdvice(context)'],
   'rules/links/partial-crawl.ts': ['folder', 'forms[0]', 'origin'],
-  'rules/links/redirect-chains.ts': ['AT_SECTION_ADVICE', 'UPDATE', 'advice', 'find'],
+  'rules/links/redirect-chains.ts': ['AT_SECTION_ADVICE', 'UPDATE', 'advice', 'advisedAddress(out.url)', 'find'],
   'rules/links/weak-inbound.ts': ['folderAdvice(context)'],
   'rules/mobile/font-size.ts': ['LEGIBLE_FONT_PX'],
   'rules/mobile/separate-urls.ts': ['self'],

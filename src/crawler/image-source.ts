@@ -26,7 +26,8 @@ export function namesLaterFile({ attribs }: Element, names: readonly string[] = 
   const src = attribs['src']?.trim() ?? '';
   return names.some((name) => {
     const value = attribs[name]?.trim();
-    if (!value) return false;
+    // `data-lazy="true"` is a switch and names no file
+    if (!value || /^(?:true|false|\d)$/i.test(value)) return false;
     return LAZY_SRCSET.includes(name) ? srcsetUrls(value).every((url) => url !== src) : value !== src;
   });
 }

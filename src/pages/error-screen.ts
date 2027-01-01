@@ -38,7 +38,7 @@ const TITLE_PHRASES = [
  * i, ı, İ and I. "BULUNAMADI" in lower case is "bulunamadi" to JavaScript,
  * and "bulunamadı" to a reader of Turkish.
  */
-function fold(text: string): string {
+export function fold(text: string): string {
   return foldAccents(text).replace(/ı/g, 'i').replace(/ß/g, 'ss');
 }
 

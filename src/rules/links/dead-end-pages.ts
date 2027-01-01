@@ -2,7 +2,6 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isUnrenderedScriptShell } from '../../pages/script-shell.js';
-import { notAPage } from './not-a-page.js';
 import { counted } from '../count.js';
 import { hasLinksInTemplates } from '../../crawler/page-anchors.js';
 
@@ -44,8 +43,6 @@ export const deadEndPagesRule = defineRule({
     });
 
     if (outgoingInternalLinks.length === 0) {
-      const noPage = notAPage('links-dead-end-pages', context);
-      if (noPage) return noPage;
       if (isUnrenderedScriptShell(context)) {
         return notMeasured(
           'links-dead-end-pages',

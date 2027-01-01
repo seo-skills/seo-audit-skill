@@ -7,6 +7,7 @@ import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { ComparisonView } from './ComparePage.js';
+import { CategoryPoints } from '../components/compare/CategoryPoints.js';
 import { PageComparisonView, changeCount, changeSum } from '../components/page-panel/Changes.js';
 import { PageRow } from '../components/compare/ChangedPages.js';
 import { IssueChanges, IssueNumbers } from '../components/compare/IssueChanges.js';
@@ -209,6 +210,15 @@ it('says why robots.txt was not compared', () => {
   } as const;
   expect(robotsAnswer(site as never)).toBe('Not compared: the later crawl could not read it (HTTP 503).');
   expect(sitemapAnswer(site as never)).toBe('2 → 2 URLs, the same URLs');
+});
+
+it('draws no fall for a category that one of the two audits took no reading in', () => {
+  const delta = (categoryId: string, categoryName: string, current: boolean) => ({ categoryId, categoryName, previousScore: 100, currentScore: 0, delta: -100, measured: { previous: true, current } });
+  const comparison = { current: { auditId: 'b' }, previous: { auditId: 'a' }, categoryDeltas: [delta('legal', 'Legal', false), delta('core', 'Core', true)], scoringVersions: { previous: 5, current: 5 }, runDifferences: [], notices: [], comparable: true } as unknown as StoredComparison;
+  const html = draw(createElement(CategoryPoints, { comparison, muted: false }));
+  expect(html).toContain('Not measured in one of the two, so without a change: Legal.');
+  expect(html.match(/Legal/g)).toHaveLength(1);
+  expect(html).toContain('Core');
 });
 
 it('keeps a check whose pages were not seen out of Improved', () => {

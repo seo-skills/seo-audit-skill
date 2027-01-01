@@ -1,3 +1,4 @@
+import { runRules } from '../testing/run-rules.js';
 import { ownAdvice } from '../reporters/own-advice.js';
 import { describe, expect, it } from 'vitest';
 import { createTestContext } from '../testing/test-context.js';
@@ -120,7 +121,8 @@ describe('an error page that answers 200', () => {
   it.each([['Sayfa Bulunamadı | Shop', 'Sayfa Bulunamadı'], ['Sunucu Hatası - Shop', 'Sunucu Hatası']])('%s is reported once, by technical-soft-404', async (title, h1) => {
     const context = page(title, h1, 150, { text: SORRY });
     expect((await soft404Rule.run(context)).status).toBe('fail');
-    for (const rule of ASK_FOR_CONTENT) expect(await rule.run(context), rule.id).toMatchObject({ status: 'not-measured', reason: 'not-applicable', message: expect.stringContaining('technical-soft-404 reports') });
+    const results = await runRules(context, ASK_FOR_CONTENT.map(({ id }) => id));
+    for (const { id } of ASK_FOR_CONTENT) expect(results[id], id).toMatchObject({ status: 'not-measured', reason: 'not-applicable', message: expect.stringContaining('technical-soft-404 reports') });
   });
 
   it('a server error is told to answer 5xx, not 404', async () => {

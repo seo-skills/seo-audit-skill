@@ -22,6 +22,7 @@
  */
 import type { AuditContext, AuditResult, ScoreCap } from '../types.js';
 import { isNoindex } from '../pages/indexability.js';
+import { noPage, type NoPage } from '../pages/no-page.js';
 import { DOCUMENT_TITLE } from '../rules/document-title.js';
 import { extractMainContent, countWords } from '../rules/content/utils/text-extractor.js';
 import { judgeAgainstRobots, onOrigin, robotsSnapshotOf } from '../crawler/robots.js';
@@ -41,6 +42,8 @@ export interface PageFacts {
    * shell and the audit did not render it.
    */
   mainContentWords: number | null;
+  /** What the answer is in place of a page (`pages/no-page.ts`); absent for a page */
+  noPage?: NoPage['kind'];
 }
 
 /**
@@ -73,6 +76,7 @@ function isAppShell($: AuditContext['$']): boolean {
  * HTML and headers, which Google reads before it decides to render.
  */
 export function readPageFacts(context: AuditContext): PageFacts {
+  const instead = noPage(context);
   const { $ } = context;
   const page = context.rendered$ ?? $;
   const unread = !context.rendered$ && isAppShell($);
@@ -85,6 +89,7 @@ export function readPageFacts(context: AuditContext): PageFacts {
     robotsDisallowed: robots !== undefined && onOrigin(served, robots.origin) && !judgeAgainstRobots(robots, served, 'Googlebot').allowed,
     hasTitle: page(DOCUMENT_TITLE).first().text().trim().length > 0,
     mainContentWords: unread ? null : countWords(extractMainContent(page)),
+    ...(instead && { noPage: instead.kind }),
   };
 }
 
@@ -150,41 +155,42 @@ export function indexabilityCaps(facts: PageFacts, subject = 'this page', stagin
   return caps;
 }
 
+const errorReason = (has: string) => `This URL answered 200 but shows an error screen, with ${has}: there is no page here for a search engine to index.`;
+const ERROR_FIX = 'Bring the page back, or answer with the status of the error (404, 410 or 5xx)';
+
 /**
  * Caps for a page that gives a search engine nothing to be found for.
  *
  * "Almost no content" is fewer than 20 words, far below the 100 at which
  * `content-word-count` fails. Google sets no minimum length, and an ordinary
  * short page — a contact page, the baseline fixture's 80 words — must not be
- * capped. A page whose words could not be counted gets no content cap.
+ * capped. A page whose words could not be counted gets no content cap, and
+ * neither does an answer that is no page, whose title no rule asks for. An
+ * error screen sent with status 200 is the exception: the URL is offered to
+ * search engines as a page and holds none, so the reason names that.
  *
  * @param facts - What was read from the page
  */
 export function contentCaps(facts: PageFacts): ScoreCap[] {
   const caps: ScoreCap[] = [];
+  const isError = facts.noPage === 'error-screen';
+  if (facts.noPage && !isError) return caps;
   const count = facts.mainContentWords;
   const thin = count !== null && count < MIN_CONTENT_WORDS;
+  const add = (id: string, ceiling: number, has: string, reason: string): void => {
+    caps.push({ id, ceiling, ...(isError ? { reason: errorReason(has), fix: ERROR_FIX } : { reason }) });
+  };
 
   // One content cap, the most specific: an empty page is also untitled and
   // thin, and listing all three would say the same thing three times.
   if (thin && !facts.hasTitle) {
-    caps.push({
-      id: 'empty-page',
-      ceiling: 30,
-      reason: `The page has no <title> and ${words(count)} of main content: nothing for a search engine to index.`,
-    });
+    const has = `no <title> and ${words(count)} of main content`;
+    add('empty-page', 30, has, `The page has ${has}: nothing for a search engine to index.`);
   } else if (thin) {
-    caps.push({
-      id: 'thin-content',
-      ceiling: 49,
-      reason: `The page has ${words(count)} of main content: too little for a search engine to match to any query.`,
-    });
+    const has = `${words(count)} of main content`;
+    add('thin-content', 49, has, `The page has ${has}: too little for a search engine to match to any query.`);
   } else if (!facts.hasTitle) {
-    caps.push({
-      id: 'no-title',
-      ceiling: 69,
-      reason: 'The page has no <title>, which search engines use as the headline of its result; they will write one of their own.',
-    });
+    add('no-title', 69, 'no <title>', 'The page has no <title>, which search engines use as the headline of its result; they will write one of their own.');
   }
 
   return caps;

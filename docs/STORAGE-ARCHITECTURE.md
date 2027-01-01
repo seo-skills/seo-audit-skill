@@ -397,7 +397,7 @@ One row per saved audit that had an earlier completed audit of the same `domain`
 | `previous_audit_id` | INTEGER | references `audits(id)` | The audit it was compared with. |
 | `domain` | TEXT | NOT NULL | The shared domain. |
 | `score_delta` | INTEGER | NOT NULL | Current `overall_score` minus previous `overall_score`. |
-| `category_deltas_json` | TEXT | | JSON array, one entry per category of the current audit: `{ categoryId, categoryName, previousScore, currentScore, delta }`. `previousScore` is 0 for a category the previous audit did not have. |
+| `category_deltas_json` | TEXT | | JSON array, one entry per category of the current audit: `{ categoryId, categoryName, previousScore, currentScore, delta, measured: { previous, current } }`. `previousScore` is 0 for a category the previous audit did not have. `measured` says whether each audit has a score for it: where one is `false` its 0 is no score and `delta` no change. Rows stored before 9.1 have no `measured`. |
 | `new_issues_count` | INTEGER | DEFAULT 0 | Rules with a `fail` row in the current audit that have a non-`fail` row, or no row, in the previous audit. |
 | `fixed_issues_count` | INTEGER | DEFAULT 0 | The same count in the other direction. |
 | `compared_at` | TEXT | DEFAULT `datetime('now')` | When the row was inserted. |

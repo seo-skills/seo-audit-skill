@@ -102,7 +102,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'links-localhost': 'Replace links whose host is localhost, a 127.x address or 0.0.0.0, or that use a development port of a private host or your own domain, with production URLs; a path that only mentions localhost is fine, and an address of the reader\'s own server belongs in <code>, not in a link',
   'links-local-file': 'Replace file: URLs and Windows drive or network (\\\\host\\share) paths with http(s) URLs; site routes such as /home/ are fine',
   'links-broken-fragment': 'Fix or remove fragment links (#anchor) pointing to non-existent IDs on the page',
-  'links-excessive': 'Reduce total number of links on the page; too many links dilute PageRank and confuse crawlers',
+  'links-excessive': 'Give a long list of links pages or sections of its own, and keep in the menu and footer only what visitors use there; links to places on the same page do not count',
   'links-onclick': 'Replace onclick navigation with proper <a href="..."> links for crawlability and accessibility',
   'links-whitespace-href': 'Trim whitespace, no-break spaces included, from href attributes; ensure URLs are clean and properly formatted',
   'links-inbound-all-nofollow': 'Remove nofollow from internal links pointing to this page if it should receive ranking signal',

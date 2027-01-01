@@ -1,9 +1,7 @@
-import { onErrorScreen } from '../error-screen.js';
 import type { AuditContext } from '../../types.js';
 import { NOT_SHOWN, shownAddress } from './search-address.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { pathText } from '../url-text.js';
-import { isVerificationFile } from '../../pages/verification-file.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
 import { hreflangRegionIssue, isHreflangCode } from '../i18n/language-tag.js';
 
@@ -241,11 +239,6 @@ export const slugKeywordsRule = defineRule({
     const shown = shownAddress(context);
     if (shown === undefined) return notMeasured('url-slug-keywords', NOT_SHOWN, { url }, 'not-applicable');
     const { address, subject } = shown;
-    if (isVerificationFile(context)) {
-      return pass('url-slug-keywords', 'A file that proves to Google who owns the site; Google gives it its name', { url });
-    }
-    const error = onErrorScreen('url-slug-keywords', context);
-    if (error) return error;
     const analysis = analyzeSlug(address, `${$(DOCUMENT_TITLE).first().text()} ${$('h1').first().text()}`);
 
     const details = {

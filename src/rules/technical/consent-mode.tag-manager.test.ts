@@ -83,6 +83,12 @@ describe('technical-consent-mode and Tag Manager', () => {
     expect((await consentModeRule.run(page('data-sku="G-SHOCK"'))).status).toBe('pass');
   });
 
+  it('does not say that Universal Analytics is the only thing that measures visits', async () => {
+    const result = await run('<script src="https://www.google-analytics.com/analytics.js"></script><script defer src="https://stats.example/js/count.js"></script>');
+    expect(result).toMatchObject({ status: 'warn', message: expect.stringContaining("Of Google's tags the page loads only Universal Analytics") });
+    expect(result.details?.recommendation).toContain('If it was the only source of your visitor numbers');
+  });
+
   it('sees the frame Tag Manager puts in noscript', async () => {
     const frame = '<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-ABC1234"></iframe></noscript>';
     expect((await run('', frame)).status).toBe('not-measured');

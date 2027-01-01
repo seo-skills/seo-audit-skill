@@ -6,6 +6,7 @@ import type {
   HydratedAuditCategory,
 } from '../types.js';
 import { getCategoryById } from '../../categories/index.js';
+import { hasCategoryScore } from '../../scoring/category-score.js';
 import { getAuditById } from './audits.js';
 import { getCategories } from './results.js';
 import { hasRuleCounts } from './page-store.js';
@@ -58,6 +59,7 @@ function calculateCategoryDeltas(
       previousScore,
       currentScore: current.score,
       delta: current.score - previousScore,
+      measured: { previous: previous !== undefined && hasCategoryScore(previous), current: hasCategoryScore(current) },
     });
   }
 

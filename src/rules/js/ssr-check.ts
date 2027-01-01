@@ -29,7 +29,7 @@ export const ssrCheckRule = defineRule({
     const blocked = protectionAnswered('js-ssr-check', context);
     if (blocked) return blocked;
 
-    const { bodyTextLength, emptyRoot, noscriptMessage, runsScripts } = shellSigns($);
+    const { bodyTextLength, emptyRoot, hasFilledRoot, noscriptMessage, runsScripts } = shellSigns($);
     // A short page has a main with a line of text and links to go on; a shell has neither
     const isShortPage = emptyRoot !== null && $(emptyRoot).find('main').text().trim() !== '' && $(emptyRoot).find('a[href]').length > 0;
     const rootSelector = isShortPage ? null : emptyRoot;
@@ -76,7 +76,8 @@ export const ssrCheckRule = defineRule({
       );
     }
 
-    if (hasJsRequiredNoscript && bodyTextLength < 500) {
+    // The note stands in every page of some frameworks; a root with text in it says that the server drew this one
+    if (hasJsRequiredNoscript && !hasFilledRoot && bodyTextLength < 500) {
       return warn(
         'js-ssr-check',
         'Page indicates JavaScript is required and has minimal HTML content',

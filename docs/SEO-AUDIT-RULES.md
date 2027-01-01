@@ -25,6 +25,8 @@ Rules read the HTML the server sends. When the audit renders the page (`--render
 
 The other rules that read the HTML keep to what the server sends, on purpose: `content-broken-html` and `htmlval-*`, because a browser repairs broken HTML; the `core-*` head tags, `core-h1-present` and `social-og-*`, because the `js-*` rules compare the served and the rendered head, and link previews run no JavaScript; `geo-content-structure` and `geo-semantic-html`, because many AI crawlers run none either; `perf-*`, `images-lazy-loading` and `images-dimensions`, because they judge the first response and the first paint; and `schema-valid`, because the server really sends the faulty value.
 
+**Answers that are no page.** A crawl also holds documents that nobody reads as a page of the site: the body of a redirect (3xx), an error shown with status 200, a sign-in form that a redirect led to (by its address, and by a password field or a form that asks who signs in), an RSS or Atom feed or another XML file sent as `text/html`, a document that only sends the browser on (a refresh of a second or less, or a script in an empty body), and the file that proves to Google who owns the site. The rules that ask for a page's content, or judge the words of its address, are not measured there (reason `not-applicable`), and the message says what the answer is; a single-page audit's score has no ceiling for a missing title or thin content there either, except on an error screen sent with status 200, where the reason names the error. The rules about the answer itself still run: its status and redirects, its headers and security, its links, and its robots, canonical and hreflang tags. A visitor does use two of these answers, the sign-in form and the error screen, so the rules about the screen run on them too: accessibility, forms, layout on a phone, speed, images and the structure of the HTML. Most of these answers are reported once, by `technical-soft-404`, a `redirect-*` rule or `content-mime-type`. For an error, the page needs more than one sign: title and H1 agree, or the text or the description says it too. A page that is only called "404", such as a video, is judged as any other.
+
 To read individual results, filter the JSON report by rule ID. Without `--include-passed` the report lists only what did not pass, and counts passes per rule in `categoryResults[].rules`:
 
 ```bash
@@ -311,7 +313,7 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix FCP:** Reduce render-blocking resources, inline critical CSS
 
 #### perf-dom-size
-- **Thresholds:** more than 800 nodes warns, more than 1,500 fails; nesting deeper than 32 warns, deeper than 48 fails; an element with more than 60 children warns, unless it is a closed drop-down or its own markup hides it (`hidden`, `display:none`). Without a render, HTML that is only a shell scripts fill (as `js-ssr-check` reads it, and with no image) is not measured, reason `needs-render`, unless it is over a limit as it is
+- **Thresholds:** more than 800 nodes warns, more than 1,500 fails; nesting deeper than 32 warns, deeper than 48 fails; an element with more than 60 children warns, unless it is a closed drop-down or its own markup hides it (`hidden`, `display:none`). Children that get no box (`script`, `style`, `template`, `noscript`, `link`, `meta`) do not count toward the 60, only toward the nodes. Without a render, HTML that is only a shell scripts fill (as `js-ssr-check` reads it, and with no image) is not measured, reason `needs-render`, unless it is over a limit as it is
 - **Fix:** Remove unused elements, use virtualization for long lists
 
 #### perf-css-file-size / perf-inline-css-size / perf-js-file-size
@@ -430,7 +432,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 | `links-localhost` | No Localhost Links | 8 | fail | Detects links whose host is localhost, `*.localhost`, 127.0.0.0/8, 0.0.0.0 or ::1, or that use a common dev-server port (:3000, :8080, :5173 and others) on a private host or the site's own domain; the words in a path do not count |
 | `links-local-file` | No Local File References | 8 | fail | Detects `file:` URLs, Windows drive paths (`C:\`) and Windows network paths (`\\host\share`) in `href` or `src`; site routes such as `/home/` pass |
 | `links-broken-fragment` | No Broken Fragment Links | 6 | warn | Detects #anchor links with no matching ID; not measured where a script of the page answers them |
-| `links-excessive` | Reasonable Link Count | 5 | warn/fail | Warns above 1,000 links on the page and fails above 3,000 |
+| `links-excessive` | Reasonable Link Count | 5 | warn/fail | Warns above 1,000 links to other addresses and fails above 3,000; links to places on the page itself (`#install`) are counted apart, in `samePageLinks` |
 | `links-onclick` | No Onclick Navigation | 5 | fail | Detects onclick-based navigation with no crawlable href: an `<a>` whose href a crawler can follow passes, and so does a handler whose address another link of the page names |
 | `links-whitespace-href` | No Whitespace in Hrefs | 4 | warn | Detects href values of nothing but whitespace; whitespace around an address is advisory |
 | `links-non-http-protocol` | No Non-HTTP Protocol Links | 4 | warn | Detects anchor links using protocols other than HTTP(S), tel: or mailto: (e.g. ftp:, file:, intent:) |
@@ -464,7 +466,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **In a crawl of several hosts:** a page on another host than the start page's is judged from its own host's home page when that is nearer, or when no link leads to it from the start page. `depth` stays the distance from the start page; `depthOnHost` is the one judged.
 
 #### links-dead-end-pages / links-internal-present
-- **Not measured (`needs-render`)** without a render when the HTML has no internal link and is a shell a script fills, by the signs `js-ssr-check` reads: an empty framework root or a "JavaScript is required" note with little text, or next to no text and scripts that may add some. Not measured either for a file that only proves who owns the site (`google-site-verification: …`), for a feed sent as `text/html`, for a page that sends its visitors straight on (a meta refresh or `Refresh` header of no delay, which `redirect-meta-refresh` and `redirect-http-refresh` report), and where bot protection or a sign-in form answered in place of the page.
+- **Not measured (`needs-render`)** without a render when the HTML has no internal link and is a shell a script fills, by the signs `js-ssr-check` reads: an empty framework root or a "JavaScript is required" note with little text, or next to no text and scripts that may add some.
 - **Fix:** Add navigation links, related content, or breadcrumbs.
 
 #### links-redirect-chains
@@ -568,7 +570,7 @@ Each finding names up to ten images in the JSON report and up to five in the con
 - **What the image rules read:** When `src` is missing or a placeholder (a `data:` image, or a file such as `blank.gif`, `w-lazy-load.jpg` or `photo_1x1.jpg` beside a lazy attribute), the address in `data-src`, `data-lazy-src`, `data-original`, `data-srcset` and similar attributes, a `<picture>` source, or the `<noscript>` copy next to it, or right after up to three elements that hold nothing but the placeholder. An image found through that copy is described by it: its `srcset`, `sizes`, alt, width and height, with the placeholder's used for what the copy leaves out. The two tags are one image. An inline `data:` image with no other address is left out, and so is an `<img>` inside a `<template>`, which the page does not show; a declarative shadow root (`shadowrootmode`) is part of the page.
 
 #### images-dimensions
-- **What it checks:** Whether anything the HTML holds keeps the image's place while it loads: both attributes, or, in its `style` or the page's `<style>` blocks, a width and a height, one of them with an `aspect-ratio`, `position: absolute` or `fixed`, or a full height in a parent whose own height is set. Rules nested in another rule (`.card { img { … } }`) are read too. Rules are read in the order a browser applies them, at widths from 360 to 2000 px: a size only some screens get holds nothing. `width="100%"` or `height="auto"` as attributes hold nothing either. An image that no width displays because two media queries exclude each other (hidden from 1024 px, in a box shown from 1280 px) moves nothing and is left out (`neverShown`). One hidden at every width is still judged, for a script may show it: a tab, a menu.
+- **What it checks:** Whether anything the HTML holds keeps the image's place while it loads: both attributes, or, in its `style` or the page's `<style>` blocks, a width and a height, one of them with an `aspect-ratio`, `position: absolute` or `fixed`, or a full height in a parent whose own height is set. So does a box that holds only the image, has a known width and height (an `aspect-ratio` counts) and cuts off what is larger (`overflow: hidden`). Rules nested in another rule (`.card { img { … } }`) are read too. Rules are read in the order a browser applies them, at widths from 360 to 2000 px: a size only some screens get holds nothing. `width="100%"` or `height="auto"` as attributes hold nothing either. An image that no width displays because two media queries exclude each other (hidden from 1024 px, in a box shown from 1280 px) moves nothing and is left out (`neverShown`). One hidden at every width is still judged, for a script may show it: a tab, a menu.
 - **External stylesheets are not read.** When the page has one and is recognised as built with Tailwind CSS or Bootstrap, by the stylesheet's address or by class names only that framework writes (`md:flex`, `size-4`; `col-md-6`, `img-fluid`), its class names are taken as that framework defines them: `h-6 w-6`, `aspect-video w-full`, `absolute inset-0`, or `h-full w-full` in a box of a set height. `w-100 h-100` in Bootstrap is all of the box, which holds nothing when nothing sizes the box. The message says how many images pass by class name alone and by which framework (`heldByClassNames`, `classNamesOf`). An image sized by any other class of an external stylesheet still warns, although it may not move: put the two attributes on it, which is right either way.
 - **What the message says:** Which dimension is missing: a width, a height, or either. An image with a height and no width pushes aside what stands next to it in a row; nothing below it moves.
 - **Fix:** Add `width` and `height` attributes to all images, or give them a fixed size or an `aspect-ratio` in CSS.
@@ -816,7 +818,7 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 
 #### technical-soft-404
 - **What it checks:** A page that answers 200 and says that it does not exist, in English, German, Spanish, French, Italian, Dutch, Portuguese or Turkish. The title or the first H1 has to be such a phrase as a whole, beside a site name ("Page not found | Shop", "404 - Sayfa bulunamadı"), on a page under 500 words; or the text says so on a page under 100 words. In the languages other than English, an error number alone ("Fehler 404"), a phrase that goes on after a colon ("Page introuvable : que faire ?") and a page marked up as an article need a page under 100 words too, since articles about the error start that way. An English phrase in a condition ("when the file does not exist") does not count; the condition ends with its sentence, paragraph or list item. A server error shown with status 200 fails too, and is named as one: a title or H1 that is "Internal Server Error", "500 - Sunucu Hatası" or the like, on a page under 500 words. From 100 words up the title and the H1 both have to say it, and the text has to speak to the visitor ("try again later"). A heading that goes on to a subject ("502 Bad Gateway: How to Fix It"), an article, a documentation page and a help page are left out. An entry that explains the error passes: its H1 asks what the error is, and its text names HTTP.
-- **Rules that ask for content:** `url-slug-keywords`, `social-profiles`, `core-h1-present`, `core-description-present`, `social-og-title`, `social-og-description`, `social-og-image`, `social-og-url`, `social-twitter-card` and `geo-content-structure` are not measured on a page that says it is an error page with more than one sign: title and H1 agree, or the text or the description says it too. A page that is only called "404", such as a video, is judged as any other.
+- **Rules that ask for content:** are not measured on a page that says with more than one sign that it is an error page; see "Answers that are no page" at the top.
 - **Options:** `min_words`, `min_words_body`, `extra_title_phrases` and `extra_body_phrases` (for another language, or your CMS).
 - **Fix:** Return proper 404 status codes for pages that don't exist, and 5xx where the server failed. Don't serve error content with 200.
 
@@ -836,7 +838,7 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 - **Fix:** Set `method="post"` on the form
 
 #### technical-consent-mode
-- **What it checks:** A page that loads a Google tag, or calls `gtag()`, also names a consent parameter or calls `gtag('consent', …)`. A connection hint, an ID in the page's data and a code sample load nothing. Not measured when the consent call may be where the page does not show it: only a Tag Manager container, an ID that a script reads, or a `gtag()` that is defined and never called. A container beside code for Universal Analytics alone is not measured either, and the message says that code can go. A page with only Universal Analytics warns that the code does nothing any more; one that sends hits with a script of its own is not told to call `gtag`.
+- **What it checks:** A page that loads a Google tag, or calls `gtag()`, also names a consent parameter or calls `gtag('consent', …)`. A connection hint, an ID in the page's data and a code sample load nothing. Not measured when the consent call may be where the page does not show it: only a Tag Manager container, an ID that a script reads, or a `gtag()` that is defined and never called. A container beside code for Universal Analytics alone is not measured either, and the message says that code can go. A page whose only Google tag is Universal Analytics warns that the code does nothing any more, whatever other analytics tool it has; one that sends hits with a script of its own is not told to call `gtag`.
 - **Fix:** Call `gtag('consent', 'default', …)` with `ad_storage`, `ad_user_data` and `ad_personalization` before the tag loads.
 
 #### technical-duplicate-gtm / technical-duplicate-ga
@@ -1317,7 +1319,7 @@ Compares the served HTML with the DOM after JavaScript runs, and checks the rend
 - **Fix:** Allow the scripts that write content in robots.txt. A script that only counts visits can stay blocked.
 
 #### js-ssr-check
-- **What it checks:** An empty framework root or a "JavaScript is required" note with little text around it. A root that holds a `<main>` with text and a link is a short page, not an empty root. When the server sent the frame and the heading (`data-server-rendered`), the message says that only the content is missing.
+- **What it checks:** An empty framework root or a "JavaScript is required" note with little text around it. A root that holds a `<main>` with text and a link is a short page, not an empty root. The note alone is no sign where a framework root holds 200 characters of text or more: the server drew that page. When the server sent the frame and the heading (`data-server-rendered`), the message says that only the content is missing.
 - **Fix:** Implement SSR, SSG, or pre-rendering for JavaScript-heavy sites. Verify with `view-source:` that content is in the HTML.
 
 ---
@@ -1393,7 +1395,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Add `aria-label`, visible text content, or `title` to interactive elements (buttons, links, inputs).
 
 #### a11y-color-contrast
-- **What it checks:** With `--cwv`, axe-core's `color-contrast` result on the rendered page, from computed colours: no violation passes, a serious or critical one fails, any other warns. Without a render, inline `style` colours only, by heuristic: a text and background colour set together with a ratio under 3:1 (or two names from a known low-contrast list), light grey text, and text over a `background-image` with no `background-color`. Only text somebody sees counts. Light grey text is left alone on a background it has a ratio of 4.5:1 with, set inline or in the page's own `<style>`, unless a class on the way could set another one; a gradient is not an image. Where only a stylesheet can say what is behind light grey text, it is counted in `lightTextOnUnknownColour` and not warned about; for text on an image the warning says that the stylesheets were not read. White text alone is not reported: its background is set elsewhere. The heuristic is not measured when no element has an inline colour or background image.
+- **What it checks:** With `--cwv`, axe-core's `color-contrast` result on the rendered page, from computed colours: no violation passes, a serious or critical one fails, any other warns. Without a render, inline `style` colours only, by heuristic: a text and background colour set together with a ratio under 3:1 (or two names from a known low-contrast list), light grey text, and text over a `background-image` with no `background-color`. Only text somebody sees counts. That of a control that is switched off (`disabled`, `aria-disabled`, `cursor: not-allowed`) does not, as in WCAG 1.4.3. Light grey text is left alone on a background it has a ratio of 4.5:1 with, set inline or in the page's own `<style>`, unless a class on the way could set another one; a gradient is not an image. Where only a stylesheet can say what is behind light grey text, it is counted in `lightTextOnUnknownColour` and not warned about; for text on an image the warning says that the stylesheets were not read. White text alone is not reported: its background is set elsewhere. Of two colours in one `style` the later one holds, and one marked `!important` before both; a `color()` or `oklch()` after a plain value is the same colour for other screens, and the plain one is read. The heuristic is not measured when no element has an inline colour or background image.
 - **Colours:** With a render, the message names the pair of colours most elements fail on, with the ratio measured and the one needed, and `violations[].colors` lists up to ten pairs of the page. The Markdown report counts the pages and elements of each pair over the whole site: one colour of a theme is one thing to change.
 - **Fix:** Ensure minimum 4.5:1 contrast ratio for normal text, 3:1 for large text.
 
@@ -1452,7 +1454,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Make IDs unique, especially any that ARIA or a label targets.
 
 #### a11y-empty-heading
-- **What it checks:** What a screen reader reads of each heading: its text without `aria-hidden` parts and characters that draw nothing, the alt of an image inside, or an ARIA label. A part the page streams in (`<div hidden id="S:0">`) is read where its script puts it.
+- **What it checks:** What a screen reader reads of each heading: its text without `aria-hidden` parts and characters that draw nothing, the alt of an image inside, or an ARIA label. A part the page streams in (`<div hidden id="S:0">`) is read where its script puts it. A heading whose text a script writes by an attribute (`v-text`, `x-text`, `data-wp-text`, `data-bind="text: …"`, `data-i18n`) or that holds the key of a translation (`data-translate="stores.nearest"`) is not measured without a render.
 - **Fix:** Give the heading text, or remove it. An image inside a heading needs non-empty `alt`.
 
 #### a11y-form-multiple-labels
@@ -1463,6 +1465,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Make the link text or `aria-label` unique per destination, or correct the address when one of them is wrong.
 
 #### a11y-iframe-title
+- **What it checks:** A frame that is hidden itself needs no title. One in a hidden box does, for it is met when the box opens, unless it has no address (or `about:blank`) and nothing but a name, a class or a style: a form sends its answer there. One with `allow`, a size, an `id` alone or an address under another name (`data-consent-src`) is one that a script fills as the box opens.
 - **Fix:** Add `title="..."` describing the frame's contents.
 
 #### a11y-input-image-alt
@@ -1684,7 +1687,6 @@ These rules read the address as written, not its percent-encoding: `/t%C3%BCrk%C
 - **A name the page uses:** `/tr/qr`, `/es2019` and `/iso27001` pass when the page's title or H1 writes "QR", "ES2019" or "ISO 27001". A plain number, a UUID and `/product-12345` never do.
 - **Archives of a month or a day:** `/2004/12/` and `/04/12/` pass when the title or H1 names the year.
 - **Any script counts:** `/обувь` and `/東京` are words; `/ürün-12345` is an id, like `/product-12345`.
-- **Error pages:** one that answers 200 is `technical-soft-404`'s finding, and its address is not judged.
 - **Good:** `/blue-running-shoes`. **Bad:** `/product-12345`, `/?p=123`.
 - **Fix:** Use descriptive keywords in URL slugs. Avoid numeric IDs and query parameters.
 
@@ -1696,11 +1698,11 @@ These rules read the address as written, not its percent-encoding: `/t%C3%BCrk%C
 
 #### url-uppercase
 - **What it checks:** The letters of the path, in any script: `/Ürün` has one uppercase letter, `/ürün` none. The hex digits of an escape (`%C3%BC`) are not letters of the address, and a folder that names a language and region in its usual case (`/en-US/`, `/zh-Hant/`) is a code.
-- **Advice:** An address that already redirects to a lowercase one needs its links and canonical updated. For an identifier such as `TzM5U7mAX3VN` no lowercase form is suggested.
+- **Advice:** An address that already redirects to a lowercase one needs its links and canonical updated. An identifier such as `QrT4W8kBY6ZL`, a signed token and a user name keep their case: an address with capitals only there passes, and `keptNames` lists them. Words run together (`Best10Lamps`) are no identifier. A user name is one after `@` or in a folder of users that the address starts with (`/users/`, `/u/`), or one that the page's title (`@name`) or its JSON-LD `Person` has.
 - **Fix:** Use lowercase URLs. Set up redirects from uppercase to lowercase versions.
 
 #### url-underscores
-- **What it checks:** Underscores between two letters or digits of the path. One at an end of a name (`/_next`, `/draft_`) separates no words.
+- **What it checks:** Underscores between two letters or digits of the path. One at an end of a name (`/_next`, `/draft_`) separates no words. One in a user name, known as in `url-uppercase`, stays: another spelling is another account.
 - **Fix:** Use hyphens (`-`) instead of underscores (`_`). Google treats hyphens as word separators.
 
 #### url-double-slash

@@ -1127,7 +1127,9 @@ three deltas are against the audit Compare takes; they and
 ### Comparison
 
 `current` and `previous` (audit summaries), `scoreDelta`, `categoryDeltas`
-(`[{ categoryId, categoryName, previousScore, currentScore, delta }]`),
+(`[{ categoryId, categoryName, previousScore, currentScore, delta, measured: { previous, current } }]`;
+where `measured` is `false` for an audit, every check of the category took no reading
+there, its score is written as 0 and `delta` is no change),
 `engineChanged` (true when both engine versions are known and differ),
 `scoringVersions: { previous, current }` (each audit's scoring model, null when
 it does not record one), `scoringModelChanged` (true when the two differ; one

@@ -2,6 +2,7 @@
  * Links that work, and were reported as broken, empty or badly written; and
  * the words said about those that do not.
  */
+import { runRules } from '../../testing/run-rules.js';
 import { describe, expect, it } from 'vitest';
 import * as cheerio from 'cheerio';
 import { createAuditContext, type FetchResult } from '../../crawler/fetcher.js';
@@ -113,7 +114,7 @@ describe('links-broken-fragment: links a script answers', () => {
 describe('a file that proves who owns the site needs no links', () => {
   it.each([deadEndPagesRule, internalPresentRule])('$id', async (rule) => {
     const text = 'google-site-verification: google72a.html';
-    expect((await run(rule, page(text))).status).toBe('not-measured');
+    expect((await runRules(page(text), [rule.id]))[rule.id].status).toBe('not-measured');
     expect((await run(rule, page(`<p>${text}</p><p>and more</p>`))).status).toBe('warn');
   });
 });

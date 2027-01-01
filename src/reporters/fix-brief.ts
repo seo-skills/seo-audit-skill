@@ -96,8 +96,8 @@ const CAP_HEADLINES: Record<string, string> = {
   'no-title': 'Add a <title>',
 };
 
-export function capHeadline(capId: string): string {
-  return CAP_HEADLINES[capId] ?? 'Lift the score cap';
+export function capHeadline({ id, fix }: { id: string; fix?: string }): string {
+  return fix ?? CAP_HEADLINES[id] ?? 'Lift the score cap';
 }
 
 /**

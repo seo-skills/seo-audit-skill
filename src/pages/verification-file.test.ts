@@ -1,17 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import '../rules/loader.js';
-import { RuleRunner } from '../audit/rule-runner.js';
-import type { RuleSelection } from '../audit/rule-selection.js';
-import { getRuleById } from '../rules/registry.js';
+import { runRules } from '../testing/run-rules.js';
 import { createTestContext } from '../testing/test-context.js';
 
 async function answers(html: string) {
-  const rules = ['core-title-present', 'core-favicon-present', 'core-nosnippet'].map((id) => getRuleById(id)!);
-  const selection = { categories: [{ id: 'core', name: 'Core' }], enabledIn: () => rules, optionsFor: () => undefined } as unknown as RuleSelection;
-  const quiet = () => {};
-  const runner = new RuleRunner(selection, { measureCwv: false, signal: undefined, onCategoryStart: quiet, onCategoryComplete: quiet, onRuleComplete: quiet });
-  const [{ results }] = await runner.runCategories(createTestContext(html, { url: 'https://example.com/google0a1b.html' }), { kind: 'all' });
-  return Object.fromEntries(results.map((result) => [result.ruleId, result.reason ?? result.status]));
+  const results = await runRules(createTestContext(html, { url: 'https://example.com/google0a1b.html' }), ['core-title-present', 'core-favicon-present', 'core-nosnippet']);
+  return Object.fromEntries(Object.values(results).map((result) => [result.ruleId, result.reason ?? result.status]));
 }
 
 describe('a file that proves who owns the site', () => {

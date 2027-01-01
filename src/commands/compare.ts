@@ -16,12 +16,14 @@ import { endedWithoutPages } from '../dashboard/queries.js';
 import { COVERAGE_RULES, FOLLOWED_LINKS } from '../audit/coverage-rules.js';
 import { compareChangedPages, compareChanges, comparePage, compareStored, newlyBrokenOf, pairOf, sharedPagesOf } from '../dashboard/comparison.js';
 import { sharesMinute } from '../shared/shared-minute.js';
-import type { HydratedAudit } from '../storage/types.js';
+import type { CategoryDelta, HydratedAudit } from '../storage/types.js';
 import type { RuleChange } from '../storage/index.js';
 import type { ComparisonNotice } from '../dashboard/contract.js';
 import { printHistory } from './site-views.js';
 import { printIssues, printPage, printPages, printSite, printSiteFindings, type RulePages } from './compare-pages.js';
 import { counted } from '../rules/count.js';
+
+const isMeasuredInBoth = ({ measured }: CategoryDelta): boolean => measured === undefined || (measured.previous && measured.current);
 
 export interface CompareOptions {
   /** Compare against this audit id instead of the previous run */
@@ -471,19 +473,21 @@ export async function runCompare(
       for (const notice of notices) printNotice(notice, notice.material || notice.code === 'different-coverage' || notice.code === 'passed-over' || notice.code === 'measurement-changed' ? chalk.yellow : chalk.dim);
       console.log();
 
-      const moved = comparison.categoryDeltas.filter((d) => d.delta !== 0);
+      const moved = comparison.categoryDeltas.filter((d) => d.delta !== 0 || d.measured?.previous !== d.measured?.current);
       if (moved.length > 0) {
         const table = createTable({
           head: ['Category', 'Before', 'After', 'Change'],
-          colWidths: [24, 9, 9, 10],
+          colWidths: [24, 14, 14, 10],
           style: { head: ['dim'] },
         });
-        for (const delta of moved.sort((a, b) => a.delta - b.delta)) {
+        // A category one of the two has no score for did not move: last, and without a number
+        const points = (d: CategoryDelta) => (isMeasuredInBoth(d) ? d.delta : Infinity);
+        for (const delta of moved.sort((a, b) => (points(a) === points(b) ? 0 : points(a) - points(b)))) {
           table.push([
             delta.categoryName,
-            String(delta.previousScore),
-            String(delta.currentScore),
-            apart ? chalk.dim(`${delta.delta > 0 ? '+' : ''}${delta.delta}`) : formatDelta(delta.delta),
+            delta.measured?.previous === false ? 'not measured' : String(delta.previousScore),
+            delta.measured?.current === false ? 'not measured' : String(delta.currentScore),
+            !isMeasuredInBoth(delta) ? chalk.dim('-') : apart ? chalk.dim(`${delta.delta > 0 ? '+' : ''}${delta.delta}`) : formatDelta(delta.delta),
           ]);
         }
         console.log(table.toString());

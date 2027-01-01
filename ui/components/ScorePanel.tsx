@@ -127,7 +127,7 @@ export function ScorePanel({ result, auditId, missing, crawl, comparison, change
               </span>
             </div>
             <p className="mt-1 text-base leading-6 font-semibold">
-              <FixText text={capHeadline(binding.id)} />
+              <FixText text={capHeadline(binding)} />
             </p>
             <p className="mt-1 text-[13px] text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">{binding.reason}</p>
           </div>

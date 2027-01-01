@@ -173,6 +173,8 @@ mostly up. The JSON schema is still 10.
 
 #### Compare
 
+- `compare` says "not measured" for a category one of the two audits has no score
+  for, instead of a fall to 0. `categoryDeltas` has a new field `measured`.
 - `compare` lists the addresses that are broken now and those that no longer
   are, on pages that had broken links, images or fragments before too. In the
   terminal, `--json`, CSV, the dashboard and the desktop app, under the new
@@ -378,6 +380,15 @@ All seven are advisory: they are reported and do not change the score.
 
 #### Several rules
 
+- Rules that ask for the content of a page no longer judge an answer that is
+  none: the body of a redirect, an error screen sent with status 200, a sign-in
+  form in place of the page, a feed, or a page that only sends the visitor on.
+  They say "not measured". A sign-in form and an error screen are still checked
+  for security, accessibility, forms, speed and layout, and the rules about the
+  answer itself still report it.
+- The score of a single page is no longer capped for a missing title or thin
+  content where the answer is no page. An error screen sent with status 200
+  still caps it, and the reason now names the error.
 - A page that asks to stay out of search (`noindex`) is no longer judged by
   `content-description-pixel-width`, `content-word-count`,
   `content-thin-vs-site`, `schema-present`, `schema-breadcrumb`,
@@ -457,6 +468,7 @@ All seven are advisory: they are reported and do not change the score.
 
 #### Links
 
+- `links-excessive` counts links to places on the page itself apart.
 - `links-broken-internal` asks a link that answered 500, 502 or 504 once more
   before it reports it, and says "leads to a server error" when that is what it
   found. It lists links that redirect in a loop apart (`loopingLinks`).
@@ -609,6 +621,8 @@ All seven are advisory: they are reported and do not change the score.
 
 #### Titles, headings and technical checks
 
+- `technical-consent-mode` says that it speaks of Google tags only when the page
+  loads just Universal Analytics.
 - `core-h1-present` reads the first H1 with text, and is not measured without a
   render when a script writes the text.
 - `core-title-unique` no longer compares a page with its own address or its
@@ -710,6 +724,8 @@ All seven are advisory: they are reported and do not change the score.
 
 #### URLs
 
+- `url-uppercase`, `url-underscores` and `technical-url-structure` leave user
+  names, identifiers and signed tokens in an address as they are.
 - `url-repetitive-path` reads two equal numbers as two numbers: `/05/05/` is a
   date. A repeated word still fails.
 - `url-slug-keywords` takes the last part of an address for a name when the
@@ -820,6 +836,8 @@ All seven are advisory: they are reported and do not change the score.
 
 #### AI search and JavaScript
 
+- `js-ssr-check` no longer takes a page with its text in the HTML for an empty
+  shell because of its `noscript` note.
 - `geo-schema-drift` compares both texts as a reader sees them, and only the
   markup about the page itself. An author named in two places of the JSON-LD is
   one field.
@@ -862,6 +880,13 @@ All seven are advisory: they are reported and do not change the score.
 
 #### Accessibility
 
+- `a11y-iframe-title` leaves out a frame without an address in a hidden box,
+  unless something says that a script will fill it.
+- `a11y-empty-heading` and `core-h1-present` are not measured for a heading whose
+  text a script writes.
+- `a11y-color-contrast` reads the colour that holds when a `style` names two, and
+  leaves out controls that are switched off.
+- `a11y-autocomplete` names a fax input as one.
 - `a11y-color-contrast` names the colours, the ratio measured and the one
   needed. It leaves out text nobody sees, and looks for the background in
   inline styles, the page's own `<style>` and common utility classes. Light
@@ -929,6 +954,7 @@ All seven are advisory: they are reported and do not change the score.
 
 #### Images
 
+- `images-dimensions` accepts an image in a clipped box whose size the page sets.
 - `images-lazy-loading` and the rules about the first screen know an image that
   a script loads late by `data-lazy-src` and the like, without a class that says
   so. They no longer take an image for lazy when `src` already loads the file
@@ -963,6 +989,8 @@ All seven are advisory: they are reported and do not change the score.
 
 #### Performance
 
+- `perf-dom-size` no longer counts scripts and styles among the children of the
+  widest element.
 - `perf-response-time` asks a page slower than 800 ms again before it says so,
   and once more when it is still slow. It and `technical-timeout` do not judge
   a slow page that could not be asked again when other pages show that the

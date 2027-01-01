@@ -6,9 +6,11 @@
  * no browser rendered.
  */
 import type { CheerioAPI } from 'cheerio';
+import { isTag } from 'domhandler';
 import type { AuditContext } from '../types.js';
 import { counted } from '../rules/count.js';
 import { bodyText } from '../rules/content/utils/visible-text.js';
+import { shownText } from '../rules/a11y/visible-text.js';
 import { refreshTarget } from '../rules/js/utils/refresh-page.js';
 import { framedHost, hasOwnText, isAddOnHost, opensDocument, picturesSeen, webAddress } from './shown-parts.js';
 import { hasOwnLink } from './site-links.js';
@@ -47,6 +49,8 @@ export interface ShellSigns {
   bodyTextLength: number;
   /** The first framework root that holds next to nothing, or null */
   emptyRoot: string | null;
+  /** Whether a framework root holds text of its own: the server drew the page, whatever its <noscript> says */
+  hasFilledRoot: boolean;
   /** What a <noscript> says when it asks for JavaScript, or null */
   noscriptMessage: string | null;
   /** Whether the page has a script the browser runs */
@@ -69,6 +73,7 @@ export function shellSigns($: CheerioAPI): ShellSigns {
   return {
     bodyTextLength: bodyText($).length,
     emptyRoot,
+    hasFilledRoot: emptyRoot === null && CSR_ROOT_SELECTORS.some((selector) => $(selector).toArray().filter(isTag).some((el) => shownText($, el).trim().length >= THIN_TEXT)),
     noscriptMessage,
     runsScripts: $('script').toArray().some((el) => isRunnableType(el.attribs['type'])),
   };
@@ -84,8 +89,8 @@ export function shellSigns($: CheerioAPI): ShellSigns {
  */
 export function isUnrenderedScriptShell(context: AuditContext): boolean {
   if (context.rendered$) return false;
-  const { bodyTextLength, emptyRoot, noscriptMessage, runsScripts } = shellSigns(context.$);
-  if (bodyTextLength < ENOUGH_TEXT && (emptyRoot !== null || noscriptMessage !== null)) return true;
+  const { bodyTextLength, emptyRoot, hasFilledRoot, noscriptMessage, runsScripts } = shellSigns(context.$);
+  if (bodyTextLength < ENOUGH_TEXT && (emptyRoot !== null || (noscriptMessage !== null && !hasFilledRoot))) return true;
   if (context.$(FORM_FIELDS).length > 0) return false;
   return bodyTextLength < THIN_TEXT && runsScripts && !refreshTarget(context);
 }

@@ -47,7 +47,7 @@ interface SizeRule {
 /** A page's rules that set a size or a position, by what the selector's last part asks of the element */
 type SizeRules = Map<string, SizeRule[]>;
 
-const PROPERTIES = 'width|height|min-height|aspect-ratio|position|display|inset|top|bottom|flex-direction|flex-flow|flex-wrap|align-items|align-self';
+const PROPERTIES = 'width|height|min-height|aspect-ratio|position|display|inset|top|bottom|overflow|flex-direction|flex-flow|flex-wrap|align-items|align-self';
 const SIZING = new RegExp(`(?:^|[;{\\s])(?:${PROPERTIES})\\s*:`, 'i');
 const DECLARATION = new RegExp(`(?:^|;)\\s*(${PROPERTIES})\\s*:\\s*([^;]+)`, 'gi');
 
@@ -368,6 +368,32 @@ class At {
     return parent !== null && this.stretched(el, parent) && this.definite(parent, depth + 1);
   }
 
+  /** Whether an element's width is known without what is in it: a length, or that of the block it fills */
+  private hasOwnWidth(el: Element): boolean {
+    if (this.all(el, 'width', isWidth)) return true;
+    const parent = el.parent && isTag(el.parent) ? el.parent : null;
+    return (
+      this.all(el, 'width', (value) => value === undefined || value === 'auto') &&
+      this.all(el, 'position', (value) => !isPlaced(value)) &&
+      this.all(el, 'display', (value) => (value === undefined ? BLOCKS.has(el.name) : /^(?:block|flex|grid|flow-root)$/.test(value))) &&
+      parent !== null &&
+      this.all(parent, 'display', (value) => value === undefined || !value.includes('flex'))
+    );
+  }
+
+  /**
+   * Whether the image stands alone in a box that is as large before the file is
+   * there as after it, and cuts off what is larger: `aspect-ratio: 3/4; overflow: hidden`
+   */
+  private boxed(el: Element): boolean {
+    let box = el.parent;
+    for (let depth = 0; depth < BOX_DEPTH && box && isTag(box); depth++, box = box.parent) {
+      if (this.$(box).text().trim() !== '' || this.$(box).find('img').length !== 1) return false;
+      if (this.all(box, 'overflow', (value) => value === 'hidden' || value === 'clip') && this.definite(box) && this.hasOwnWidth(box)) return true;
+    }
+    return false;
+  }
+
   /** Which sides of the image's place wait for its file; none when it takes the same place before and after */
   unknown(el: Element, attribute: Attribute): Sides {
     if (this.all(el, 'position', isPlaced)) return NONE;
@@ -378,6 +404,7 @@ class At {
     // One that fills its parent has a height when the parent has one without the image
     const height = known('height', isFixed) || (known('height', isShare) && this.definite(parent));
     if ((width || height) && this.all(el, 'aspect-ratio', isRatio)) return NONE;
+    if ((!width || !height) && this.boxed(el)) return NONE;
     return { width: !width, height: !height };
   }
 
@@ -434,6 +461,10 @@ function pixelsOf(value: Value, screen: number): number | null {
 }
 
 const MAX_PARENTS = 8;
+/** Elements between an image and the box that holds its place: a wrapper, a link, a `<picture>` */
+const BOX_DEPTH = 3;
+/** Elements that fill the width they are given where no CSS says otherwise */
+const BLOCKS: ReadonlySet<string> = new Set(['div', 'figure', 'section', 'article', 'li', 'p', 'header', 'footer', 'main', 'aside']);
 
 const shown = new WeakMap<Element, readonly boolean[]>();
 const EVERYWHERE = SCREENS.map(() => true);

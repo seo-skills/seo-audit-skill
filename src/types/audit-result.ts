@@ -516,6 +516,8 @@ export interface ScoreCap {
   ceiling: number;
   /** One sentence naming the condition, printed beside the score */
   reason: string;
+  /** What lifts the cap, where the usual advice for its `id` does not fit the cause */
+  fix?: string;
 }
 
 /** What a crawl that was stopped before its end did not do. The checks that need the whole site run last */

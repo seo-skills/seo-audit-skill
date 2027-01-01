@@ -6,15 +6,15 @@ import { redactUserinfo, redactUserinfoDeep, stripUserinfo } from '../crawler/ur
 import { replayScope } from '../net/replay.js';
 import { isBotProtection } from '../pages/bot-protection.js';
 import { ERROR_PAGE_RULES, isErrorPage } from '../pages/error-pages.js';
-import { instantRefreshTarget, NOT_ASKED_OF_REFRESH } from '../pages/refresh-pages.js';
+import { noPage } from '../pages/no-page.js';
 import { runOnPage } from './rendered-verdict.js';
-import { isVerificationFile } from '../pages/verification-file.js';
 import { isBareShell, NOT_KNOWN_OF_SHELL } from '../pages/script-shell.js';
 import { notMeasured, RENDER_NOT_REQUESTED } from '../rules/define-rule.js';
 import { getRulesByCategory } from '../rules/registry.js';
 import { buildCategoryResult } from '../scoring/scoring.js';
 import { rethrowIfAborted, throwIfAborted } from '../shared/errors.js';
 import type { ResolvedAuditorOptions } from './auditor-options.js';
+import { isAskedOf } from './page-rules.js';
 import type { RuleSelection } from './rule-selection.js';
 import { pageOnlyViews, SITE_RULES } from './site-rules.js';
 
@@ -128,6 +128,16 @@ export class RuleRunner {
     context: AuditContext,
     watch?: ReturnType<ReturnType<typeof pageOnlyViews>>
   ): Promise<RuleResult | undefined> {
+    // A redirect, an error screen, a feed, a sign-in form: no page to ask
+    const instead = noPage(context);
+    if (instead && !isAskedOf(rule.id, instead.kind)) {
+      const result: RuleResult = {
+        ...notMeasured(rule.id, redactUserinfo(instead.message), { pageUrl: stripUserinfo(context.url) }, 'not-applicable'),
+        ...(rule.advisory && { advisory: true }),
+      };
+      this.options.onRuleComplete(rule.id, rule.name, result);
+      return result;
+    }
     // A render-only rule on a page with no render: not measured, without
     // running it, and the same answer from every such rule
     // A render-optional rule likewise, except that a run which did not ask
@@ -150,35 +160,7 @@ export class RuleRunner {
       this.options.onRuleComplete(rule.id, rule.name, result);
       return result;
     }
-    // A page that only sends the reader on has no reader of its own
-    const goesTo = NOT_ASKED_OF_REFRESH.has(rule.id) ? instantRefreshTarget(context) : undefined;
-    if (goesTo !== undefined) {
-      const result: RuleResult = {
-        ...notMeasured(
-          rule.id,
-          redactUserinfo(`This page only redirects, by an instant refresh to ${goesTo}; redirect-meta-refresh reports it`),
-          { pageUrl: stripUserinfo(context.url) },
-          'not-applicable'
-        ),
-        ...(rule.advisory && { advisory: true }),
-      };
-      this.options.onRuleComplete(rule.id, rule.name, result);
-      return result;
-    }
-    if (NOT_ASKED_OF_REFRESH.has(rule.id) && isVerificationFile(context)) {
-      const result: RuleResult = {
-        ...notMeasured(
-          rule.id,
-          'This is the file that proves to Google who owns the site, not a page for readers',
-          { pageUrl: stripUserinfo(context.url) },
-          'not-applicable'
-        ),
-        ...(rule.advisory && { advisory: true }),
-      };
-      this.options.onRuleComplete(rule.id, rule.name, result);
-      return result;
-    }
-    // Nor is what is missing from the body known before a script fills it
+    // What is missing from the body is not known before a script fills it
     if (NOT_KNOWN_OF_SHELL.has(rule.id) && isBareShell(context)) {
       const result: RuleResult = {
         ...notMeasured(

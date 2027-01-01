@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import '../rules/loader.js';
-import { RuleRunner } from '../audit/rule-runner.js';
-import type { RuleSelection } from '../audit/rule-selection.js';
-import { getRuleById } from '../rules/registry.js';
 import { createTestContext, createTestSite } from '../testing/test-context.js';
+import { runRules } from '../testing/run-rules.js';
 import { titleUniqueRule } from '../rules/core/title-unique.js';
-import { instantRefreshTarget, NOT_ASKED_OF_REFRESH } from './refresh-pages.js';
+import { instantRefreshTarget } from './refresh-pages.js';
 
 /** What angular.dev serves at /docs */
 const stub = (content: string) =>
@@ -13,12 +10,8 @@ const stub = (content: string) =>
 const at = (html: string, overrides = {}) => createTestContext(html, { url: 'https://example.com/docs', ...overrides });
 
 async function statuses(html: string, ids: string[]) {
-  const rules = ids.map((id) => getRuleById(id)!);
-  const selection = { categories: [{ id: 'core', name: 'Core' }], enabledIn: () => rules, optionsFor: () => undefined } as unknown as RuleSelection;
-  const quiet = () => {};
-  const runner = new RuleRunner(selection, { measureCwv: false, signal: undefined, onCategoryStart: quiet, onCategoryComplete: quiet, onRuleComplete: quiet });
-  const [category] = await runner.runCategories(at(html), { kind: 'all' });
-  return Object.fromEntries(category.results.map((result) => [result.ruleId, result.status]));
+  const results = await runRules(at(html), ids);
+  return Object.fromEntries(Object.values(results).map((result) => [result.ruleId, result.status]));
 }
 
 describe('a page that is only an instant refresh', () => {
@@ -45,10 +38,6 @@ describe('a page that is only an instant refresh', () => {
     });
     // The closest page people do read: it waits five seconds
     expect((await statuses(stub('5; url=/overview'), ids))['core-description-present']).toBe('fail');
-  });
-
-  it('names rules that exist', () => {
-    for (const id of NOT_ASKED_OF_REFRESH) expect(getRuleById(id), id).toBeDefined();
   });
 });
 

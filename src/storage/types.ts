@@ -549,9 +549,12 @@ export interface DbAuditComparison {
 export interface CategoryDelta {
   categoryId: string;
   categoryName: string;
+  /** 0 also for a category without a score: see `measured` */
   previousScore: number;
   currentScore: number;
   delta: number;
+  /** Whether each audit has a score for it. Where one has none, every check took no reading and `delta` is no change. Absent from rows stored before 9.1 */
+  measured?: { previous: boolean; current: boolean };
 }
 
 /**

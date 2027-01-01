@@ -70,7 +70,7 @@ const REVIEWED: Record<string, string[]> = {
   'rules/technical/amp-pairing.ts': ['self'],
   'rules/technical/www-redirect.ts': ['askedHost', 'currentHostname'],
   'rules/url/stop-words.ts': ["shorter.join('/')"],
-  'rules/url/uppercase.ts': ['finalUrl', "ids.join(', ')", "segments.map((segment) => (isLocaleSegment(segment) ? segment : lowerCaseAddress(segment))).join('/')"],
+  'rules/url/uppercase.ts': ['finalUrl', "left.join(', ')", 'lower'],
   'rules/js/utils/compare-dom.ts': ['tag'],
   'pages/script-shell.ts': ["counted(pictures, 'picture')", 'host'],
 };

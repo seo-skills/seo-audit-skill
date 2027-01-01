@@ -5,6 +5,7 @@ import { oncePerDocument } from '../../pages/page-document.js';
 import { cssByScope, scopeOf, type StyleScope } from '../../pages/page-styles.js';
 import { isDrawn } from '../images/css-box.js';
 import { topLevelRules } from '../mobile/markup.js';
+import { isHreflangCode } from '../i18n/language-tag.js';
 
 /**
  * Characters that take part in text and draw nothing: zero-width spaces and
@@ -135,7 +136,7 @@ const openedIds = oncePerDocument(($: CheerioAPI): Set<string> => {
     .flatMap(({ attribs }) => ['aria-controls', 'popovertarget', 'data-target', 'data-bs-target', 'href'].flatMap((name) => (attribs[name] ?? '').split(/\s+/)));
   return new Set(ids.map((id) => id.replace(/^#/, '')).filter(Boolean));
 });
-const DIALOG = 'dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"], .modal';
+export const DIALOG = 'dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"], .modal';
 
 /**
  * Whether a hidden element waits in a part that opens: a closed window, menu
@@ -156,8 +157,14 @@ export function neverDrawn($: CheerioAPI, el: Element): boolean {
   return isDrawn($, el, 'phone') === false && isDrawn($, el, 'laptop') === false;
 }
 
-/** The attributes by which Vue, Alpine and Angular write an element's text once their script runs */
-const WRITES_TEXT = ['v-html', 'v-text', 'x-text', 'x-html', 'ng-bind', 'ng-bind-html', 'data-ng-bind', ':innerhtml', ':textcontent'];
+/** The attributes by which Vue, Alpine, Angular, WordPress, i18next and some shop systems write an element's text once their script runs */
+const WRITES_TEXT = ['v-html', 'v-text', 'x-text', 'x-html', 'ng-bind', 'ng-bind-html', 'data-ng-bind', 'data-ng-bind-html', ':innerhtml', ':textcontent', 'data-wp-text', 'data-bind-html', 'data-bind-text', 'data-i18n'];
+/** An attribute that holds the key of a translation, whatever the shop calls it: `shop-lang="Stores_Nearest"`, `data-translate="stores.nearest"`. A language (`data-lang="tr_TR"`) is no key */
+const TRANSLATED = /-(?:lang|i18n|l10n|translate)(?:-key)?$/;
+const isTranslated = ({ attribs }: Element): boolean =>
+  Object.entries(attribs).some(([name, value]) => TRANSLATED.test(name) && /^[\w-]*[\p{L}\d][._][\p{L}\d][\w.-]*$/u.test(value) && !isHreflangCode(value.replace(/_/g, '-')));
+/** Knockout names what it binds in the value: `data-bind="text: title"` */
+const KNOCKOUT_TEXT = /(?:^|,)\s*(?:text|html)\s*:/;
 
 /** `document.querySelector(".lang").textContent = current`: an inline script sets the text of one element to a value */
 const SETS_TEXT = /\bdocument\s*\.\s*(?:querySelector\(\s*(["'])([.#][\w-]+)\1|getElementById\(\s*(["'])([\w-]+)\3)\s*\)\s*\.\s*(?:innerHTML|innerText|textContent)\s*=(?!=|\s*["'`])/g;
@@ -180,7 +187,7 @@ const writtenInline = oncePerDocument(($: CheerioAPI): ReadonlySet<Element> => {
 /** Whether a script writes the text of an element, or of a part of it: the HTML then says nothing of what is read */
 export function isWrittenByScript($: CheerioAPI, el: Element): boolean {
   return [el, ...$(el).find('*').toArray()].some(
-    (part) => (WRITES_TEXT.some((name) => part.attribs[name]) || writtenInline($).has(part)) && $(part).closest('[aria-hidden="true"]').length === 0
+    (part) => (WRITES_TEXT.some((name) => part.attribs[name]) || KNOCKOUT_TEXT.test(part.attribs['data-bind'] ?? '') || isTranslated(part as Element) || writtenInline($).has(part)) && $(part).closest('[aria-hidden="true"]').length === 0
   );
 }
 

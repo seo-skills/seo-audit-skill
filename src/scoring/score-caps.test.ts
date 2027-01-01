@@ -18,6 +18,7 @@ import {
   contentCaps,
   type PageFacts,
 } from './score-caps.js';
+import { capHeadline } from '../reporters/fix-brief.js';
 import type { AuditResult, ScoreCap } from '../types.js';
 
 const BODY = '<body><main><p>Five words of main content.</p></main></body>';
@@ -121,6 +122,41 @@ const facts = (over: Partial<PageFacts> = {}): PageFacts => ({
   ...over,
 });
 const ids = (caps: ScoreCap[]) => caps.map((cap) => `${cap.id}:${cap.ceiling}`);
+
+describe('an answer that is no page', () => {
+  it('has no cap for a title or for words that no rule asks of it', () => {
+    const form = '<html><head></head><body><form><input type="password"></form></body></html>';
+    const caps = (finalUrl?: string) => pageCaps(readPageFacts(createTestContext(form, { url: 'https://shop.test/orders', ...(finalUrl && { finalUrl }) }))).caps.map(({ id }) => id);
+    expect(caps()).toEqual(['empty-page']);
+    expect(caps('https://shop.test/login?next=/orders')).toEqual([]);
+  });
+
+  it.each([
+    ['thin-content:49', '<title>Page not found</title>', 'with 9 words of main content'],
+    ['empty-page:30', '', 'with no <title> and 9 words of main content'],
+  ])('keeps the cap %s on an error screen sent with status 200, and names the error', (expected, title, has) => {
+    const html = `<html><head>${title}</head><body><main><h1>Page not found</h1><p>Sorry, we could not find it.</p></main></body></html>`;
+    const { caps } = pageCaps(readPageFacts(createTestContext(html, { url: 'https://shop.test/lamp' })));
+    expect(ids(caps)).toEqual([expected]);
+    expect(caps[0].reason).toContain('answered 200 but shows an error screen');
+    expect(caps[0].reason).toContain(has);
+    expect(capHeadline(caps[0])).toContain('answer with the status of the error');
+  });
+
+  it('keeps the cap for a longer error screen without a title, and the usual words for a page', () => {
+    const [error] = contentCaps(facts({ hasTitle: false, noPage: 'error-screen' }));
+    expect(error).toMatchObject({ id: 'no-title', ceiling: 69, reason: expect.stringContaining('error screen, with no <title>') });
+    for (const kind of ['redirect', 'ownership-file', 'feed', 'sends-on', 'sign-in'] as const) expect(contentCaps(facts({ hasTitle: false, mainContentWords: 1, noPage: kind })), kind).toEqual([]);
+    const [thin] = contentCaps(facts({ mainContentWords: 4 }));
+    expect(thin).toEqual({ id: 'thin-content', ceiling: 49, reason: 'The page has 4 words of main content: too little for a search engine to match to any query.' });
+    expect(capHeadline(thin)).toBe('Add main content to the page');
+  });
+
+  it('is still capped where search engines are kept out', () => {
+    const context = createTestContext(page('<meta name="robots" content="noindex">').replace('</main>', '<input type="password"></main>'), { url: 'https://shop.test/orders', finalUrl: 'https://shop.test/login' });
+    expect(pageCaps(readPageFacts(context)).caps.map(({ id }) => id)).toEqual(['noindex']);
+  });
+});
 
 describe('the cap policy for a page', () => {
   const applied = (f: PageFacts) => ids(pageCaps(f).caps);

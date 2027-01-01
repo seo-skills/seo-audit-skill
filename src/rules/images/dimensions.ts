@@ -14,7 +14,7 @@ const isPixels = (size: string | undefined): boolean => isSizeAttribute(size) &&
  * Missing dimensions can cause Cumulative Layout Shift (CLS) issues. An image
  * whose place CSS holds moves nothing: its own `style`, or a rule of the
  * page's `<style>` blocks, that positions it or gives it both sizes, or one
- * and an `aspect-ratio`, or a parent whose padding in percent makes its place. Class names of Tailwind CSS and Bootstrap that say
+ * and an `aspect-ratio`, or a parent whose padding in percent makes its place, or a box of known size that cuts off what is larger. Class names of Tailwind CSS and Bootstrap that say
  * the same (`size-6`, `absolute inset-0`, `h-full w-full` in a box of known
  * height) count too, as does a box named for its aspect ratio
  * (`aspect-ratio-box`); they are counted apart, for their stylesheet is not read.

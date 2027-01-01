@@ -20,6 +20,20 @@ const WP_BACKGROUND = /(?:^|\s)has-[\w-]+-background-color(?:\s|$)/;
 /** The classes by which Bootstrap gives a background colour: `bg-light`, `bg-primary-subtle`, `text-bg-dark` */
 const BOOTSTRAP_BACKGROUND = /(?:^|\s)(?:text-)?bg-(?:primary|secondary|success|danger|warning|info|light|dark|white|black|body)(?:-subtle)?(?:\s|$)/;
 
+const COLOUR = /(?:^|;)\s*color\s*:\s*([^;]+)/gi;
+const BACKGROUND = /(?:^|;)\s*background(?:-color)?\s*:\s*([^;]+)/gi;
+const IMPORTANT = /!\s*important/i;
+/** A notation for screens with more colours. Written after a plain value, it is the same colour again, and the plain one is for older browsers */
+const WIDE_COLOUR = /^\s*(?:color|lab|lch|oklab|oklch)\(/i;
+
+/** The value a style attribute ends up with: of two declarations the later one holds, and one marked important before both */
+function declared(style: string, property: RegExp): string | undefined {
+  const all = [...style.matchAll(property)].map(([, value]) => value!);
+  const plain = all.filter((value) => !WIDE_COLOUR.test(value));
+  const values = plain.length > 0 ? plain : all;
+  return (values.filter((value) => IMPORTANT.test(value)).at(-1) ?? values.at(-1))?.replace(IMPORTANT, '').trim().toLowerCase();
+}
+
 interface ContrastIssue {
   /** Element selector/description */
   element: string;
@@ -77,14 +91,10 @@ export const colorContrastRule = defineRule({
       const $el = $(el);
       const style = $el.attr('style') || '';
 
-      // Extract color values
-      const colorMatch = style.match(/(?:^|;)\s*color\s*:\s*([^;]+)/i);
-      const bgMatch = style.match(/background(?:-color)?\s*:\s*([^;]+)/i);
+      const color = declared(style, COLOUR);
+      const bg = declared(style, BACKGROUND);
 
-      if (colorMatch && bgMatch && seenText($, el as Element) !== '') {
-        const color = colorMatch[1].trim().toLowerCase();
-        const bg = bgMatch[1].trim().toLowerCase();
-
+      if (color && bg && seenText($, el as Element) !== '') {
         // Check for obviously problematic combinations
         if (isLowContrastPair(color, bg)) {
           const tag = el.tagName?.toLowerCase() || 'element';
@@ -105,11 +115,9 @@ export const colorContrastRule = defineRule({
     // Check for light gray text (common issue)
     $('[style*="color"]').each((_, el) => {
       const $el = $(el);
-      const style = $el.attr('style') || '';
-      const colorMatch = style.match(/(?:^|;)\s*color\s*:\s*([^;]+)/i);
+      const color = declared($el.attr('style') || '', COLOUR);
 
-      if (colorMatch) {
-        const color = colorMatch[1].trim().toLowerCase();
+      if (color) {
         const behind = isLightGray(color) ? inlineBackground($, el as Element) : null;
         const text = colorOf(color);
         // On a dark block light grey is the readable choice: 4.5:1 is enough for text of any size
@@ -178,12 +186,14 @@ export const colorContrastRule = defineRule({
 
 /** Never drawn as words: what hides its text, and the name a drawing or a media element gives to a screen reader */
 const NOT_SEEN = `noscript, script, style, template, svg title, svg desc, video, audio, object, option, ${NOT_ON_PAGE}, ${FOR_SCREEN_READERS}`;
+/** A control that cannot be used: WCAG 1.4.3 asks no contrast of it */
+const INACTIVE = '[disabled], [aria-disabled="true"], [style*="not-allowed"]';
 /** The old way to put a picture in the place of words: they are pushed off the page */
 const PUSHED_AWAY = /(?:^|;)\s*text-indent\s*:\s*-\d{3,}/i;
 
-/** The text of an element that has a colour on the page; '' for one with no words, or whose words nobody sees */
+/** The text of an element that has a colour on the page; '' for one with no words, whose words nobody sees, or that is switched off */
 function seenText($: CheerioAPI, el: Element): string {
-  if ($(el).closest(NOT_SEEN).length > 0 || isOffPage($, el) || isInvisible($, el) || hiddenByClass($, el) === 'stated') return '';
+  if ($(el).closest(`${NOT_SEEN}, ${INACTIVE}`).length > 0 || isOffPage($, el) || isInvisible($, el) || hiddenByClass($, el) === 'stated') return '';
   if ([el, ...$(el).parents().toArray()].some((node) => PUSHED_AWAY.test(node.attribs['style'] ?? ''))) return '';
   return visibleText(shownText($, el, NOT_SEEN));
 }
@@ -262,8 +272,7 @@ const SEE_THROUGH = /^(?:none|transparent|initial|unset|rgba\([^)]*,\s*0?\.?0+\s
  */
 function inlineBackground($: CheerioAPI, el: Element): [number, number, number] | null {
   for (const node of [el, ...$(el).parents().toArray()] as Element[]) {
-    const stated = (node.attribs['style'] ?? '').match(/(?:^|;)\s*background(?:-color)?\s*:\s*([^;]+)/gi)?.at(-1);
-    const value = stated?.slice(stated.indexOf(':') + 1).replace(/!important/i, '').trim();
+    const value = declared(node.attribs['style'] ?? '', BACKGROUND);
     if (/background-image/i.test(node.attribs['style'] ?? '')) return null;
     if (value && !SEE_THROUGH.test(value)) return colorOf(value);
     if (value) continue;
@@ -274,8 +283,6 @@ function inlineBackground($: CheerioAPI, el: Element): [number, number, number] 
   }
   return null;
 }
-
-const BACKGROUND = /(?:^|;)\s*background(?:-color)?\s*:\s*([^;]+)/gi;
 
 /** The backgrounds the page's own `<style>` gives an element, one for each rule that does */
 const ownBackgrounds = ($: CheerioAPI, el: Element): string[] =>

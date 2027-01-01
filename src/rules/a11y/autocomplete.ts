@@ -107,9 +107,11 @@ export const autocompleteRule = defineRule({
       });
     }
 
+    const withFax = missing.filter(({ token, either }) => token || either).length;
+    const kind = withFax === 0 ? 'email or telephone input' : withFax === missing.length && missing.every(({ token }) => token) ? 'fax number input' : 'email, telephone or fax input';
     return warn(
       'a11y-autocomplete',
-      `${counted(missing.length, 'email or telephone input')} ${agree(missing.length, 'is', 'are')} missing the matching autocomplete token, needed where ${agree(missing.length, 'it asks', 'they ask')} for the visitor's own data`,
+      `${counted(missing.length, kind)} ${agree(missing.length, 'is', 'are')} missing the matching autocomplete token, needed where ${agree(missing.length, 'it asks', 'they ask')} for the visitor's own data`,
       {
         missing,
         recommendation: advice(missing),

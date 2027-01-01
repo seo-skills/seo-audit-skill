@@ -1,18 +1,14 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
-import { onErrorScreen } from '../error-screen.js';
 import type { Cheerio, CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
-import { isLoading, visibleText } from '../a11y/visible-text.js';
+import { isLoading, isWrittenByScript, visibleText } from '../a11y/visible-text.js';
 
 /** What a heading says: its text, else the alt of its images (a logo), else its ARIA label. '' when nobody can see any of it */
 function headingText($: CheerioAPI, h1: Cheerio<Element>): string {
   const alts = h1.find('img[alt], input[type="image"][alt]').toArray().map((img) => visibleText($(img).attr('alt')));
   return visibleText(h1.text()) || alts.filter(Boolean).join(' ') || visibleText(h1.attr('aria-label'));
 }
-
-/** Whether a script of the page's framework writes the element's text: the served HTML holds only the instruction */
-const WRITTEN_BY_SCRIPT = '[v-html], [v-text]';
 
 /**
  * Rule: Check that at least one <h1> tag exists in the document
@@ -29,8 +25,6 @@ export const h1PresentRule = defineRule({
   // accessibility.
   weight: 15,
   run: async (context: AuditContext) => {
-    const error = onErrorScreen('core-h1-present', context);
-    if (error) return error;
     const { $ } = context;
     const h1Elements = $('h1');
 
@@ -46,10 +40,10 @@ export const h1PresentRule = defineRule({
     // An empty one beside it is a11y-empty-heading's finding
     const h1Text = headings.map((el) => headingText($, $(el))).find(Boolean);
 
-    if (!h1Text && !context.rendered$ && headings.some((el) => $(el).is(WRITTEN_BY_SCRIPT) || $(el).find(WRITTEN_BY_SCRIPT).length > 0)) {
+    if (!h1Text && !context.rendered$ && headings.some((el) => isWrittenByScript($, el))) {
       return notMeasured(
         'core-h1-present',
-        'The H1 is empty in the HTML the server sends, and a script writes its text (v-html or v-text): rerun with --render',
+        'The H1 is empty in the HTML the server sends, and a script writes its text: rerun with --render',
         { found: true, writtenByScript: true, count: h1Elements.length },
         'needs-render'
       );

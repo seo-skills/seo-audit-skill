@@ -21,7 +21,7 @@ export interface DomStats {
   maxChildren: number;
   deepestSelector: string;
   widestSelector: string;
-  /** Most children the browser lays out, given when the widest element is a closed list (a drop-down, a datalist) or hidden in its own markup */
+  /** Most children the browser lays out, given when it is not `maxChildren`: a closed list (a drop-down, a datalist), what the markup hides, and scripts and styles get no box */
   widestLaidOut?: { children: number; selector: string };
 }
 
@@ -37,6 +37,9 @@ function isClosedList(el: Element): boolean {
   const select = name === 'optgroup' ? (writtenParent(el) as Element | null) : el;
   return select?.name?.toLowerCase() === 'select' && !('multiple' in select.attribs) && !(parseInt(select.attribs['size'] ?? '', 10) > 1);
 }
+
+/** Elements that never get a box, wherever they stand */
+const NO_BOX: ReadonlySet<string> = new Set(['script', 'style', 'template', 'noscript', 'link', 'meta']);
 
 /** Hidden by its own markup: nothing in it is laid out until a script shows it */
 const isHidden = ({ attribs }: Element): boolean => 'hidden' in attribs || /(?:^|;)\s*display\s*:\s*none/i.test(attribs['style'] ?? '');
@@ -74,13 +77,16 @@ export function calculateDomStats($: AuditContext['$']): DomStats {
       deepestSelector = describe(el);
     }
 
-    const childCount = writtenChildren(el).filter(isTag).length;
+    const children = writtenChildren(el).filter(isTag);
+    const childCount = children.length;
     if (childCount > maxChildren) {
       maxChildren = childCount;
       widestSelector = describe(el);
     }
     if (childCount > laidOut && !hidden.has(el) && !isClosedList(el)) {
-      laidOut = childCount;
+      const boxes = children.filter((child) => !NO_BOX.has(child.name)).length;
+      if (boxes <= laidOut) return;
+      laidOut = boxes;
       laidOutSelector = describe(el);
     }
   });
@@ -102,7 +108,7 @@ export function calculateDomStats($: AuditContext['$']): DomStats {
  * and cause expensive reflows. Recommended limits:
  * - Total nodes: <800 (good), <1500 (acceptable)
  * - Max depth: <32 levels
- * - Max children per element: <60, the options of a drop-down and what the markup hides left out
+ * - Max children per element: <60, the options of a drop-down, scripts, styles and what the markup hides left out
  *
  * With a render, the DOM the browser ended with is measured, scripts' elements
  * included, as Lighthouse does; without one, the HTML's own. The numbers
@@ -146,8 +152,8 @@ export const domSizeRule = defineRule({
       if (severity === 'pass') severity = 'warn';
     }
 
-    // Check max children, a closed list's options left out: they get no
-    // layout, and a list of countries cannot be made shorter
+    // Check max children, those left out that get no layout: a closed list's
+    // options (a list of countries cannot be made shorter), scripts, styles
     const widest = stats.widestLaidOut ?? { children: stats.maxChildren, selector: stats.widestSelector };
     if (widest.children > THRESHOLDS.children.good) {
       issues.push(`Max children: ${widest.children} in ${widest.selector} (recommended: <${THRESHOLDS.children.good})`);

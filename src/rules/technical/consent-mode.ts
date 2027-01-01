@@ -87,11 +87,11 @@ export const consentModeRule = defineRule({
       );
     }
     if (!hasContainer && (ids.length > 0 ? ids.every((id) => id.startsWith('UA-')) : UNIVERSAL.test(code) && !TAG_CALL.test(live))) {
-      return warn('technical-consent-mode', 'The page loads only Universal Analytics, which has processed no data since July 2024', {
+      return warn('technical-consent-mode', "Of Google's tags the page loads only Universal Analytics, which has processed no data since July 2024", {
         googleTag: true,
         consent: false,
         universalAnalytics: true,
-        recommendation: 'Remove the Universal Analytics code. If you still need the numbers, set up Google Analytics 4 with a consent default before its tag loads.',
+        recommendation: 'Remove the Universal Analytics code. If it was the only source of your visitor numbers, set up Google Analytics 4 with a consent default before its tag loads; another analytics tool on the page can stay as it is.',
       });
     }
     if (sendsItself) {

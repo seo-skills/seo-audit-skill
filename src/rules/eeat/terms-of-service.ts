@@ -138,8 +138,8 @@ export const termsOfServiceRule = defineRule({
     // Check if site likely needs ToS (e-commerce, SaaS indicators)
     const likelyNeedsToS = detectSiteType(context);
 
-    const hub = likelyNeedsToS ? legalHubLink(context) : null;
-    if (hub) {
+    const hub = likelyNeedsToS ? legalHubLink(context, 'terms') : null;
+    if (hub && !hub.empty) {
       return notMeasured(
         'eeat-terms-of-service',
         `No link names terms of service; the footer's "${hub.text}" page may hold them, which this page does not show`,
@@ -166,9 +166,12 @@ export const termsOfServiceRule = defineRule({
         ruleId: 'eeat-terms-of-service',
         status: 'warn',
         score: 50,
-        message: 'No terms of service link found - recommended for this site type',
+        message: hub
+          ? `No link names terms of service, and the footer's "${hub.text}" page has none`
+          : 'No terms of service link found - recommended for this site type',
         details: {
           hasTermsOfService: false,
+          ...(hub && { legalPage: hub.href }),
           siteType: likelyNeedsToS,
           recommendation: 'Add a link to your terms of service on every page, for example in the footer',
         },

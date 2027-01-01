@@ -31,6 +31,23 @@ describe('eeat-about-page', () => {
     }
   });
 
+  it('takes the first word of the name where the address says the same', async () => {
+    const jane = 'https://www.janedoe.test/';
+    expect(await status(link('About Jane', '/about-jane'), jane)).toBe('pass');
+    expect(await status(`<meta property="og:site_name" content="Jane Doe">${link('About Jane', 'https://www.janedoe.test/about-jane/')}`, jane)).toBe('pass');
+    expect(await status(link('About Jane', '/blog/about-jane'), jane)).toBe('warn');
+    expect(await status(link('About Jane', '/p/12'), jane)).toBe('warn');
+    expect(await status(link('About Doe', '/about-doe'), jane)).toBe('warn');
+    expect(await status(link('About lamps', '/about-lamps'), jane)).toBe('warn');
+  });
+
+  it('knows the site by what it is, and by a name without its kind', async () => {
+    expect(await status(link('About the University'))).toBe('pass');
+    expect(await status(link('About the museum'))).toBe('pass');
+    expect(await status(link('About the museum heist'))).toBe('warn');
+    expect(await status(`<meta property="og:site_name" content="Acme Software">${link('About Acme')}`, 'https://www.shop.test/')).toBe('pass');
+  });
+
   it('knows it in the other languages, with an article or a short name', async () => {
     for (const text of ['Over Example', 'Om Example', 'Über Example', 'Über die Example', 'Wer ist Example?', 'À propos de Example', 'À propos d’Example', 'Sobre Example', 'Sobre a Example', 'Acerca de Example', '¿Quién es Example?', 'Informazioni su Example', "Chi è Example", 'Tentang Example', 'Az Example-ről', 'Derbarê Example de', 'Example haqqında', 'Om oss']) {
       expect(await status(link(text)), text).toBe('pass');

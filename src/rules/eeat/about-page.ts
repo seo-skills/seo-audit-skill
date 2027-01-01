@@ -19,6 +19,7 @@ const ABOUT_PATTERNS = {
     /^about\s*(?:us|me)$/i,
     /^about$/i,
     /^about\s+the\s+(company|team|author)/i,
+    /^about\s+the\s+(?:university|college|school|institute|institution|museum|library|foundation|association|organi[sz]ation|agency|firm)$/i,
     /^about\s+this\s+(?:blog|site|website)$/i,
     /^who\s+we\s+are$/i,
     /^our\s+(story|mission|team|company)$/i,
@@ -53,7 +54,7 @@ const MENU_HEADING = ['nav', 'header', '[role="navigation"]']
 const ABOUT_NAME = [/^about\s+(.+)$/i, /^(.+?)\s+who\s*\??$/i, ...everyLanguage(ABOUT_NAME_TEXT)];
 
 /** What a site writes behind its name and nobody says in a link: "Example Project", "Example GmbH" */
-const KIND_OF_OWNER = /\s+(?:project|foundation|group|company|corporation|corp|inc|llc|ltd|limited|gmbh|ag|bv|nv|ab|aps|oy|srl|spa|sarl|ltda|vakfi|dernegi)$/;
+const KIND_OF_OWNER = /\s+(?:project|foundation|group|holding|software|company|corporation|corp|inc|llc|ltd|limited|gmbh|ag|bv|nv|ab|aps|oy|srl|spa|sarl|ltda|vakfi|dernegi)$/;
 
 /** Whether an address lies in the about section of a site that names itself in it: `/over-example/team` */
 function inSectionOnSite(context: AuditContext, href: string): boolean {
@@ -67,9 +68,10 @@ function inSectionOnSite(context: AuditContext, href: string): boolean {
  * "Example Hakkında" in Turkish, "Over Example" in Dutch. "Örnek Kimdir?" asks
  * who the site is. "About this documentation" and "About cookies" are about
  * something else, and so is a part of the name: "About coffee" on a site called
- * Coffee Roasters.
+ * Coffee Roasters. The first word of the name is enough only for a link whose
+ * address says the same, as a person's site has it: "About Jane", `/about-jane`.
  */
-function namesThisSite(context: AuditContext, text: string): boolean {
+function namesThisSite(context: AuditContext, text: string, href = ''): boolean {
   // A host name has no accents: "Örnek Hakkında" is about ornek.com
   const words = (value: string): string => foldAccents(value).toLowerCase().replace(/ı/g, 'i').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const plain = foldAccents(text);
@@ -79,6 +81,10 @@ function namesThisSite(context: AuditContext, text: string): boolean {
   // "Investing | Example" names a section too: of several parts only the one the host bears out is the name
   const parts = (context.$('meta[property="og:site_name" i]').attr('content') ?? '').split(/\s+[|·•–—-]\s+/).map(words);
   const own = parts.length === 1 ? parts[0]! : (parts.find((part) => host !== '' && part.replace(/ /g, '').startsWith(host)) ?? '');
+  // At the top of the site: an article about a subject stands in a folder
+  const path = foldHref(href).replace(/[?#].*$/, '').replace(/^https?:\/\/[^/]*/i, '').replace(/^\/|\/$/g, '');
+  const sameInAddress = path !== '' && !path.includes('/') && words(path) === words(text);
+  if (sameInAddress && names.some((name) => (own === '' ? name.length > 2 : name === own.split(' ')[0]) && host.startsWith(name))) return true;
   return names.some((name) => name === own || name === own.replace(KIND_OF_OWNER, '') || name.replace(/ /g, '') === host);
 }
 
@@ -110,7 +116,7 @@ export const aboutPageRule = defineRule({
       if (!href || leadsToOwnSite(context, href) === null || leadsToAnotherSite(context, href)) return;
 
       // Check link text
-      if (readsAs(text, ABOUT_PATTERNS.linkText) || (href.trim() !== '#' && namesThisSite(context, text))) {
+      if (readsAs(text, ABOUT_PATTERNS.linkText) || (href.trim() !== '#' && namesThisSite(context, text, href))) {
         foundLinks.push({ href, text: text.slice(0, 50), location: detectLocation($, el) });
         return;
       }

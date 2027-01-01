@@ -7,7 +7,7 @@
  */
 
 import { NO_OWN_FIX } from './fix-brief.js';
-import { fixForKind, type KindedFinding } from './fix-kinds.js';
+import { fixForFinding, type KindedFinding } from './fix-kinds.js';
 
 export const FIX_SUGGESTIONS: Record<string, string> = {
   // ============ Core SEO (24 rules) ============
@@ -62,7 +62,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'perf-private-static-cache':
     'Drop "private" from the Cache-Control of files that are the same for every visitor, and send them with "public, max-age=..." so a CDN can serve them',
   'perf-preconnect-unused':
-    'Remove the preconnect hint for each origin named, or point it at an origin the page loads from early; check the crossorigin attribute matches how the files are fetched',
+    'Remove the preconnect hint for each origin named, or point it at an origin the page loads from early; check that the crossorigin attribute matches how the files are fetched, and look at other pages of the same template first, because one load can end before a late request',
   'perf-cls-unsized-image':
     'Add width and height attributes, or a CSS aspect-ratio, to the image named, so its space is held before it loads',
   'perf-text-compression': 'Enable gzip or Brotli compression on the server for text-based responses (HTML, CSS, JS)',
@@ -134,7 +134,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   // ============ Security (24 rules) ============
   'security-https': 'Install SSL certificate and redirect all HTTP traffic to HTTPS',
   'security-https-redirect': 'Ensure HTTP to HTTPS redirect is in place',
-  'security-hsts': 'Send Strict-Transport-Security with a max-age of at least 1 year; max-age=0 switches it off',
+  'security-hsts': 'Send Strict-Transport-Security with a max-age of at least 1 year; try a short one first, since browsers refuse http:// until it ends, and max-age=0 switches it off',
   'security-csp': 'Send a Content-Security-Policy that limits scripts: add script-src or default-src to the header, or to the policy you already send, and try it first as Content-Security-Policy-Report-Only',
   'security-x-frame-options': 'Add X-Frame-Options: DENY or SAMEORIGIN to prevent clickjacking',
   'security-x-content-type-options': 'Add X-Content-Type-Options: nosniff header',
@@ -148,14 +148,14 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'security-protocol-relative': 'Replace protocol-relative URLs (//example.com) with explicit https:// URLs',
   'security-ssl-expiry': 'Renew the TLS certificate now, load the new one on every server or CDN that answers for this host, and turn on automatic renewal; a page served without HTTPS has no certificate to renew, so fix security-https instead',
   'security-ssl-protocol': 'Turn on TLS 1.2 and 1.3 on the server or CDN, and turn off TLS 1.0 and 1.1',
-  'security-hsts-directives': 'Add includeSubDomains to Strict-Transport-Security once every subdomain works over HTTPS, and preload on the registered domain (example.com, not www.example.com)',
+  'security-hsts-directives': 'Add includeSubDomains to Strict-Transport-Security once every subdomain works over HTTPS, and preload last, on the registered domain (example.com, not www.example.com), since browsers keep to it for months after you take it out',
   'security-cookie-flags': 'Set Secure and SameSite on all cookies, and HttpOnly on session cookies',
   'security-cookie-lifetime': 'Reduce cookie expiry below the 400-day browser cap; long-lived identifiers raise privacy obligations',
-  'security-coop': 'Add Cross-Origin-Opener-Policy: same-origin (or same-origin-allow-popups) header',
+  'security-coop': 'Add Cross-Origin-Opener-Policy: same-origin header; use same-origin-allow-popups where a sign-in or payment opens in a popup',
   'security-csp-xss': "Allow scripts by nonce or hash with 'strict-dynamic' instead of unsafe-inline, data:, wildcards or a list of hosts; set object-src and base-uri",
   'security-info-disclosure': 'Suppress or genericise headers that reveal software versions (Server, X-Powered-By, X-Generator)',
   'security-paste-blocking': 'Remove onpaste handlers that cancel pasting; blocking paste breaks password managers',
-  'security-trusted-types': "Add require-trusted-types-for 'script' to the Content-Security-Policy to block DOM XSS sinks",
+  'security-trusted-types': "Add require-trusted-types-for 'script' to the Content-Security-Policy to block DOM XSS sinks; try it as Content-Security-Policy-Report-Only first, since it stops scripts that write HTML from plain text",
   'security-sri': 'Add an integrity hash and crossorigin="anonymous" to files loaded from a public CDN at an exact version; leave tag managers, analytics and other files that change without one, since a hash would block them',
   'security-obfuscated-script': 'Remove inline scripts that hide their text or names and that you do not recognise',
   'security-brand-impersonation': 'Point Sign in with Google, Microsoft, or Apple at that brand, your own site or the sign-in service you use',
@@ -185,7 +185,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'crawl-schema-noindex-conflict': 'First check whether the noindex is meant: remove it if the page should be found in search; if not, nothing is lost and the markup may stay or go',
   'crawl-pagination-canonical': 'Each paginated page should have self-referencing canonical; do not canonicalize all pages to page 1',
   'crawl-sitemap-domain': 'Remove cross-domain URLs from sitemap; all URLs must match sitemap host domain, use https:// when the site is served on https, and list the host the site is served on, with or without www., not the one that redirects to it',
-  'crawl-noindex-in-sitemap': 'Either remove noindexed page from sitemap or remove the noindex directive',
+  'crawl-noindex-in-sitemap': 'Take noindexed pages out of the sitemap; remove the noindex only from a page that should be found in search',
   'crawl-indexability-conflict': 'To keep the page out of search, use noindex and let robots.txt allow the page, so that crawlers can read it; to have it indexed, only lift the robots.txt block',
   'crawl-canonical-redirect': 'Point the canonical at an address that answers 200 without redirecting: the final URL when that is a page to index, else the address of this page itself (a page with no canonical is core-canonical-present\'s finding)',
   'crawl-sitemap-url-limit': 'Split sitemaps with >50,000 URLs into multiple files using a sitemap index',
@@ -194,7 +194,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'crawl-sitemap-orphan-urls': 'Add internal links to sitemap-only pages or remove them from the sitemap if they are unimportant',
   'crawl-blocked-resources': 'Unblock CSS and JS files in robots.txt so search engines can render pages correctly',
   'crawl-crawl-delay': 'Remove or reduce crawl-delay in robots.txt; excessive delays slow indexing',
-  'crawl-sitemap-in-robotstxt': 'Add Sitemap: https://example.com/sitemap.xml directive to robots.txt',
+  'crawl-sitemap-in-robotstxt': 'Name your sitemap in robots.txt; add the line Sitemap: https://example.com/sitemap.xml, and create the sitemap first if the site has none',
   'crawl-pagination-broken': 'Fix broken rel=prev/next links; ensure paginated URLs are accessible and return 200',
   'crawl-pagination-loop': 'Fix pagination loop where pages link back to earlier pages in the sequence',
   'crawl-pagination-sequence': 'Ensure pagination follows correct sequential order (page 1 → 2 → 3); fix gaps or misordering',
@@ -207,7 +207,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'crawl-canonical-to-noindex': 'Point the canonical at an indexable URL that exists, or remove noindex from the canonical target',
   'crawl-hreflang-disallowed-target': 'Remove the robots.txt disallow for this URL, or remove the hreflang annotations pointing at it',
   'crawl-hreflang-incoming-conflict': 'Give each URL one language on every page of the hreflang cluster; several regions of that language are fine',
-  'crawl-hreflang-reciprocity': 'Annotate each page with its own translation, and have that page annotate this URL in return; a page of a list or a section front page that many pages name is not the translation of each',
+  'crawl-hreflang-reciprocity': 'Make the hreflang annotations of a page and its translation name each other; where one names an address that redirects, or a list or section page that many pages name, correct it or remove it instead of adding a tag back',
   'crawl-hreflang-to-disallowed': 'Remove the robots.txt disallow for the hreflang targets, or drop the annotations pointing at them',
   'crawl-hreflang-to-noindex': 'Remove noindex from hreflang targets, or drop the annotations pointing at them',
   'crawl-hreflang-target-canonicalized': 'Point each hreflang annotation at the URL the target page names as its canonical',
@@ -268,7 +268,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'content-description-pixel-width': 'Keep meta description under ~920px pixel width to avoid truncation in search results',
   'content-duplicate-exact': 'Remove or consolidate pages with identical content; use canonical tags for intentional duplicates',
   'content-duplicate-near': 'Differentiate pages with near-duplicate content, or consolidate them with canonical tags; translate the main content of language versions that share it',
-  'content-duplicate-h1': 'Give each page a unique H1 that reflects its specific topic; where the addresses show one page, redirect or name a canonical instead',
+  'content-duplicate-h1': 'Give each page a unique H1 that reflects its specific topic; where the addresses show one page, redirect or name a canonical instead, and link language versions with hreflang',
   'content-title-same-as-description': 'Write a distinct meta description that expands on the title and encourages clicks',
   'content-mojibake': 'Re-save the page as UTF-8 and serve charset=utf-8 so curly quotes and accented letters are not shown corrupted',
   'content-unrendered-markup': 'Render Markdown to HTML before publishing so visitors do not see literal **bold** or [label](url)',
@@ -347,7 +347,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'social-duplicate-og': 'Write a distinct og:title, og:description, twitter:title and twitter:description for each page',
   'social-tags-in-body': 'Move the og:* and twitter:* <meta> tags from <body> into <head>, where share previews read them; for a page streamed by Next.js, test with a preview debugger first',
   'htmlval-body-structure': 'Keep one <body> inside <html>, with nothing but whitespace or comments before <head>; write a tag that the text only names as &lt;body&gt;',
-  'crawl-indexable-not-in-sitemap': 'Add the page to the XML sitemap, or noindex it if it should not be found',
+  'crawl-indexable-not-in-sitemap': 'Add the page to the XML sitemap, or noindex it if it should not be found; where another address has the same content, redirect or canonicalise one to the other and list only that one',
   'js-ajax-crawling-scheme': 'Replace #! URLs with real paths (History API) and render their content on the server',
   'mobile-separate-urls': 'Make the mobile page name the desktop page as its canonical, and make sure it loads',
   'technical-amp-pairing': 'Make the AMP page load and name this page as its canonical',
@@ -484,10 +484,11 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
 };
 
 /**
- * Get fix suggestion for a rule, with fallback. Pass the finding where there
- * is one: a check that finds several kinds of thing has a text for each.
+ * What to do about a check's finding, for every surface: what the check itself
+ * says of it, else the text for its kind, else the check's general text. Pass the
+ * finding where there is one; without it, the general text is all there is.
  */
 export function getFixSuggestion(ruleId: string, finding?: Omit<KindedFinding, 'ruleId'>): string {
-  const own = finding && fixForKind({ ...finding, ruleId });
+  const own = finding && fixForFinding({ ...finding, ruleId });
   return own || FIX_SUGGESTIONS[ruleId] || NO_OWN_FIX;
 }

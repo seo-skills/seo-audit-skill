@@ -1,3 +1,4 @@
+import { advisedAddress } from '../../shared/advised-address.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { urlServiceFor, type UrlInfo } from '../../net/url-service.js';
@@ -183,10 +184,10 @@ export const canonicalRedirectRule = defineRule({
       const unfit = unfitEnd(context, finalUrl, redirectInfo.end, url);
       const recommendation =
         unfit !== undefined
-          ? `Do not point the canonical at ${finalUrl}, where it leads: that ${unfit}. Name this page's own address, ${url}`
+          ? `Do not point the canonical at ${advisedAddress(finalUrl)}, where it leads: that ${unfit}. Name this page's own address, ${url}`
           : comparableUrl(finalUrl) === normalizedUrl
-            ? `Update canonical to point directly to ${finalUrl}`
-            : `Update canonical to point directly to ${finalUrl} if this page repeats that one; if not, name this page's own address, ${url}`;
+            ? `Update canonical to point directly to ${advisedAddress(finalUrl)}`
+            : `Update canonical to point directly to ${advisedAddress(finalUrl)} if this page repeats that one; if not, name this page's own address, ${url}`;
       const severity = redirectInfo.chainLength > 2 ? 'fail' : 'warn';
       const message =
         redirectInfo.chainLength > 1

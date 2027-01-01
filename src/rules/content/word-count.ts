@@ -104,7 +104,7 @@ export const wordCountRule = defineRule({
           impact:
             'Thin content may struggle to rank for competitive queries',
           recommendation:
-            'Add more comprehensive content covering the topic thoroughly. Aim for 500+ words for standard pages, 1000+ for in-depth articles.',
+            'Check that the page says what a visitor came for, and add what is missing. The check asks for 300 words; past that, length is no aim in itself.',
         }
       );
     }

@@ -35,7 +35,7 @@ function topBar($: AuditContext['$']): string {
   const nav = $('nav, [role="navigation"]').first();
   if (nav.length === 0 || nav.closest('main, [role="main"], footer').length > 0) return '';
   const name = nav.attr('id') ? `id="${nav.attr('id')}"` : nav.attr('class')?.trim() ? `class="${nav.attr('class')!.trim().split(/\s+/)[0]}"` : '';
-  return name ? ` (<${nav.prop('tagName')?.toLowerCase()} ${name}>)` : '';
+  return name ? `<${nav.prop('tagName')?.toLowerCase()} ${name}>` : '';
 }
 
 /**
@@ -170,7 +170,7 @@ export const landmarkRegionsRule = defineRule({
     }
 
     if (missing.includes('main')) {
-      // Missing main is more serious
+      // Missing main is more serious; alone it is counted above, so another is missing too
       const others = missing.filter((name) => name !== 'main');
       return warn(
         'a11y-landmark-regions',
@@ -179,7 +179,7 @@ export const landmarkRegionsRule = defineRule({
           missing,
           landmarks,
           warnings,
-          recommendation: 'Add <main> landmark to wrap primary content',
+          recommendation: `Add <main> landmark to wrap primary content; the page also lacks ${others.join(', ')}`,
         }
       );
     }
@@ -198,10 +198,11 @@ export const landmarkRegionsRule = defineRule({
         missing,
         landmarks,
         warnings,
+        ...(contentHeader && topBar($) && { topBar: topBar($) }),
         recommendation: [
           ...(missing.length > toMove.length + Number(contentHeader) ? ['Add landmark regions for better screen reader navigation'] : []),
           ...(toMove.length > 0 ? [`Move the page's ${toMove.join(' and ')} out of the element ${toMove.length > 1 ? 'they are' : 'it is'} in, beside <main>`] : []),
-          ...(contentHeader ? [`Leave the content's own <header> where it is, and put the site's top bar${topBar($)} in a <header> beside <main>`] : []),
+          ...(contentHeader ? ["Leave the content's own <header> where it is, and put the site's top bar in a <header> beside <main>"] : []),
           ...(unlabelledNavs > 0 ? ['Give each <nav> its own aria-label, so a screen reader can tell them apart'] : []),
           ...(mainElements.length > 1 ? ['Keep one <main> element'] : []),
         ].join('. '),

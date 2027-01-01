@@ -81,11 +81,14 @@ describe('the text for the kind of finding', () => {
     const result = await run('perf-image-encoding', '', { assets: [LARGE] });
     expect(fixForKind({ ...result, failedPages: 0, warnedPages: 3 })).toContain('Compress');
     expect(fixForKind({ ...result, failedPages: 1, warnedPages: 3 })).toBeNull();
+    // As a report's finding holds the two
+    expect(getFixSuggestion(result.ruleId, { ...result, split: { failed: 1, warned: 3 } })).toBe(FIX_SUGGESTIONS[result.ruleId]);
   });
 
   it('covers every check that has kinds, and keeps the general text where the kind is not known', () => {
     const covered = new Set(FOUND.filter(([, , , expected]) => expected).map(([ruleId]) => ruleId));
-    expect(RULES_WITH_KINDS.filter((ruleId) => !covered.has(ruleId))).toEqual(['images-picture-element']);
+    // The kinds told by the check's own advice are in own-advice.test.ts
+    expect(RULES_WITH_KINDS.filter((ruleId) => !covered.has(ruleId) && /^(?:perf|images)-/.test(ruleId))).toEqual(['images-picture-element']);
     expect(fixForKind({ ruleId: 'images-picture-element', details: { suggestion: 'They hold no image and no <source>' } })).toContain('<figure>');
     for (const ruleId of RULES_WITH_KINDS) {
       expect(getRuleById(ruleId), ruleId).toBeTruthy();

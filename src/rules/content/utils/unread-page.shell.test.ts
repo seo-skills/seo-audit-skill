@@ -50,13 +50,52 @@ describe('the empty root of an application', () => {
   });
 });
 
+describe('a part React left to the browser', () => {
+  const left = (reason = '', fallback = '<div class="spin"></div>') => `<!--$!--><template${reason && ` data-dgst="${reason}"`}></template>${fallback}<!--/$-->`;
+  const list = (part: string) => `<header><a href="/">Home</a></header><main><h1>All articles</h1><div>${part}</div></main>${SCRIPT}`;
+
+  it('is where the text of the main content will be', async () => {
+    for (const part of [left(), left('BAILOUT_TO_CLIENT_SIDE_RENDERING', ''), left('1234', '<p>Loading</p>')]) {
+      const [words, structure] = await results(list(part));
+      expect(words, part).toMatchObject({ status: 'not-measured', reason: 'needs-render' });
+      expect(structure, part).toMatchObject({ status: 'not-measured', reason: 'needs-render' });
+    }
+  });
+
+  it('does not excuse a page that is short with it', async () => {
+    const short = (body: string) => `${body}${SCRIPT}`;
+    for (const body of [
+      // A banner, a message box, a menu
+      short(`${left('BAILOUT_TO_CLIENT_SIDE_RENDERING', '')}<main><h1>Patents</h1><p>We hold two.</p></main>`),
+      short(`<main><h1>Patents</h1><p>We hold two.</p><nav>${left()}</nav></main>`),
+      // A like button, a share count, a field
+      list(`<p>Read by ${left('', '')} people</p>`),
+      list(`<button>${left()}</button>`),
+      list(`<ul><li>${left()}</li></ul>`),
+      // The server found no such page
+      list(left('NEXT_HTTP_ERROR_FALLBACK;404', '')),
+      list(left('NEXT_NOT_FOUND', '')),
+      // Drawn on the server, or late
+      list('<!--$--><p>Two</p><!--/$-->'),
+      list('<!--$?--><template id="B:0"></template><!--/$-->'),
+    ]) expect((await results(body))[0]!.status, body).toBe('fail');
+  });
+
+  it('says nothing beside enough text, or with no script to draw it', () => {
+    const inScript = (body: string) => textIsInScript(load(page(body)));
+    expect(inScript(list(`<p>${'word '.repeat(120)}</p>${left()}`))).toBe(false);
+    expect(inScript(list(left()))).toBe(true);
+    expect(inScript(list(left()).replace(SCRIPT, ''))).toBe(false);
+  });
+});
+
 describe('a page whose body is a frame', () => {
   const tour = '<iframe src="https://tour.shop.test/show?m=1" width="100%" height="600"></iframe>';
 
   it('is judged on its own words, and told where the rest is', async () => {
     for (const frame of [tour, `<div><iframe data-src="https://tour.shop.test/show" src="about:blank"></iframe></div>`]) {
       const [words, ...structure] = await results(`${frame}${SCRIPT}`);
-      expect(words, frame).toMatchObject({ status: 'fail', details: { wordCount: 0, recommendation: 'The page itself holds 0 words: what it shows is in an iframe from tour.shop.test. Add a heading and a text about it' } });
+      expect(words, frame).toMatchObject({ status: 'fail', details: { wordCount: 0, recommendation: 'The page itself holds 0 words: what it shows is in an iframe from https://tour.shop.test. Add a heading and a text about it' } });
       expect(structure.map(({ status }) => status), frame).toEqual(['fail', 'fail']);
     }
   });

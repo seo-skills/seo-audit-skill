@@ -69,7 +69,7 @@ export const zoomDisabledRule = defineRule({
       issues,
       wcagReference: 'WCAG 2.1 SC 1.4.4 Resize Text (Level AA)',
       recommendation:
-        'Remove user-scalable=no and ensure maximum-scale > 1 (or remove it entirely)',
+        'Let visitors zoom: take user-scalable=no and maximum-scale out of the viewport tag',
       fixedViewport: 'width=device-width, initial-scale=1',
     });
   },

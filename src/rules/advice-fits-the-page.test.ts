@@ -19,7 +19,9 @@ describe('security-csp', () => {
     expect(status).toBe('warn');
     expect(details!['recommendation']).toMatch(/^Keep the policy you send and add default-src, script-src/);
     expect(details!['recommendation']).toContain('Report-Only');
-    expect((await judge("script-src 'self'; style-src 'self'; img-src 'self'; frame-ancestors 'self'")).details!['recommendation']).not.toContain('Report-Only');
+    // Any new directive can stop a host the page uses, not only one for scripts
+    const rest = (await judge("script-src 'self'; style-src 'self'; img-src 'self'; frame-ancestors 'self'")).details!['recommendation'];
+    expect(rest).toMatch(/^Keep the policy you send and add default-src to it\. .*Content-Security-Policy-Report-Only first$/);
     expect((await judge()).details!['recommendation']).toBeUndefined();
   });
 });

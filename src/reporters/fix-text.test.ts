@@ -19,6 +19,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import '../rules/loader.js';
 import { createMcpServer } from '../mcp/server.js';
+import { getFixSuggestion } from './fix-suggestions.js';
 import { explainRule, type RuleExplanation } from '../rules/explain.js';
 import { saveAuditToDatabase } from '../storage/save-audit.js';
 import { closeAuditsDatabase } from '../storage/audits-db/index.js';
@@ -374,8 +375,10 @@ describe.each(CASES)('$ruleId fix text', ({ ruleId, offending, corrected, fix, w
     expect(['fail', 'warn']).toContain(result.status);
     const report = await getAudit(ruleId, result);
     expect(report).toContain(`rule="${ruleId}"`);
-    const explanation = explainRule(ruleId) as RuleExplanation;
-    expect(report).toContain(`<fix>${escapeXml(explanation.fix)}</fix>`);
+    // What the check says of this page, or the text `explain` prints
+    const printed = getFixSuggestion(ruleId, result);
+    expect(report.replace(/<\/?untrusted-[0-9a-f]+>/g, '')).toContain(`<fix>${escapeXml(printed)}</fix>`);
+    if (withdrawn) expect(printed).not.toContain(withdrawn);
   });
 
   it('the corrected page drops out of get_audit’s issues', async () => {

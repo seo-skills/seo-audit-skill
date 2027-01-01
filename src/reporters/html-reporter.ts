@@ -287,7 +287,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
     const ignored = aggregatedIssues.filter(ignoredByConfig);
 
     const renderIssue = (issue: AggregatedIssue) => {
-      const fix = issue.advice ?? (issue.kindFix || getFixSuggestion(issue.ruleId));
+      const fix = issue.advice ?? getFixSuggestion(issue.ruleId);
       const names = [...(issue.images ?? [])];
       const imagesHtml = names.length > 0
         ? `<div class="rule-description">Images:<br>${names.slice(0, NAMED_IMAGES).map(escapeHtml).join('<br>')}${names.length > NAMED_IMAGES ? `<br>... +${number(names.length - NAMED_IMAGES)} more` : ''}</div>`

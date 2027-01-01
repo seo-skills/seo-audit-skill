@@ -11,6 +11,7 @@ import {
   pageEligibility,
 } from '../../site/groups.js';
 import { MAX_WORDS, MIN_SHINGLES } from '../../site/near-duplicates.js';
+import { nameable } from '../i18n/language-tag.js';
 
 /** Similarity above which a page fails: near-duplicate content */
 const DUPLICATE_THRESHOLD = 0.8;
@@ -121,7 +122,7 @@ export const duplicateNearRule = defineRule({
     const other = highest && language(site.pages!.get(highest.url)?.lang);
     const alternates = highest !== undefined && areAlternates(site, url, highest.url);
     const mixed = own && other && own !== other;
-    const shared = `This page says it is in "${own}" and the other in "${other}", yet they share most of their text: translate the one that is not in its language.`;
+    const shared = `This page says it is in ${nameable(own, 'one language')} and the other in ${nameable(other || undefined, 'another')}, yet they share most of their text: translate the one that is not in its language.`;
     const untranslated = mixed
       ? alternates
         ? shared

@@ -72,7 +72,7 @@ export const nonHttpProtocolRule = defineRule({
           ...(phones.length > 0 && { mistypedTel: phones.length }),
           nonHttpLinks: found.slice(0, 10),
           recommendation:
-            (phones.length > 0 ? `Write tel: in place of "${phones[0].protocol}:" in front of a phone number. ` : '') +
+            (phones.length > 0 ? 'Write tel: in front of a phone number. ' : '') +
             'Review links using non-HTTP protocols; browsers hand them to external handlers, so prefer HTTP(S) URLs unless the protocol is intentional',
         }
       );

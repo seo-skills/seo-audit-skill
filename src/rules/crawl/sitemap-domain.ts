@@ -350,7 +350,7 @@ export const sitemapDomainRule = defineRule({
       return (share > 10 ? fail : warn)(
         'crawl-sitemap-domain',
         `${counted(glued, 'sitemap URL lacks', 'sitemap URLs lack')} the slash after the domain, so ${glued === 1 ? 'it names' : 'they name'} a host that does not exist${formText ? `; ${formText}` : ''}`,
-        { ...details, missingSlashCount: glued, recommendation: `Write the slash between ${expectedHostname} and the path${formText ? `. ${formAdvice}` : ''}` }
+        { ...details, missingSlashCount: glued, recommendation: `Write the slash between the domain and the path${formText ? `. ${formAdvice}` : ''}` }
       );
     }
 

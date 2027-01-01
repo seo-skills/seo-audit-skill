@@ -352,7 +352,7 @@ export const sitemapNon200Rule = defineRule({
           impact:
             'Sitemaps should list final destination URLs; redirects and timeouts waste crawl budget.',
           recommendation:
-            'Replace redirected URLs with their final targets and investigate timed-out pages.',
+            `Replace redirected URLs with their final targets${a.timedOut.length > 0 ? ', and find out why the others gave no answer' : ''}`,
         }
       );
     }

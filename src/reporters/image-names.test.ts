@@ -4,7 +4,7 @@ import type { AuditResult, RuleResult, StoredAuditResult } from '../types.js';
 import { normalizeMessage } from './findings.js';
 import { getFixSuggestion } from './fix-suggestions.js';
 import { renderHtmlReport } from './html-reporter.js';
-import { imageAdvice, imageNames } from './image-names.js';
+import { imageNames } from './image-names.js';
 import { renderJsonReport } from './json.js';
 import { renderLlmReport } from './llm-reporter.js';
 import { renderMarkdownReport } from './markdown-reporter.js';
@@ -63,7 +63,7 @@ describe('names and advice for an image finding, in every report', () => {
       timestamp: '2026-12-27T00:00:00.000Z',
       categoryResults: [category('images', results[0]!), category('core', results[1]!)],
     } as unknown as StoredAuditResult;
-    return { stored, advice: imageAdvice(alt)! };
+    return { stored, advice: getFixSuggestion(alt.ruleId, alt) };
   }
 
   function consoleText(stored: StoredAuditResult): string {
@@ -95,19 +95,28 @@ describe('names and advice for an image finding, in every report', () => {
     expect(text).toContain(JSON.stringify(advice));
   });
 
-  it('adds nothing to a finding of another rule', async () => {
+  it('names no images for a finding of another rule', async () => {
     const { stored } = await report();
     const alone = { ...stored, categoryResults: stored.categoryResults.slice(1) };
-    expect(imageAdvice(other)).toBeNull();
-    expect(consoleText(alone)).not.toMatch(/How to fix|Images:/);
+    expect(consoleText(alone)).not.toContain('Images:');
+    expect(consoleText(alone)).toContain(`How to fix: ${getFixSuggestion('core-title-length')}`);
     expect(renderMarkdownReport(alone)).not.toContain('**Images:');
     expect(renderLlmReport(alone)).not.toContain('<images');
     expect(plain(renderLlmReport(alone)).replace(/&apos;/g, "'")).toContain(getFixSuggestion('core-title-length'));
   });
 
-  it('falls back to the general advice, and gives none for a check that took no reading', () => {
-    expect(imageAdvice({ ruleId: 'images-broken', status: 'fail', weight: 5, details: {} })).toBe(getFixSuggestion('images-broken'));
-    expect(imageAdvice({ ruleId: 'images-broken', status: 'warn', weight: 0, reason: 'could-not-verify', details: {} })).toBeNull();
+  it('prints no fix for a check that took no reading, but what the check says to do about that', () => {
+    const unread = (details: object) =>
+      consoleText({
+        url: 'https://example.com/',
+        overallScore: 80,
+        crawledPages: 1,
+        timestamp: '2026-12-27T00:00:00.000Z',
+        categoryResults: [{ categoryId: 'images', score: 50, passCount: 0, warnCount: 0, failCount: 0, results: [{ ruleId: 'images-broken', status: 'warn', score: 50, weight: 0, reason: 'could-not-verify', message: 'Not checked', details }] }],
+      } as unknown as StoredAuditResult);
+    expect(unread({})).not.toContain('How to fix');
+    vi.restoreAllMocks();
+    expect(unread({ suggestion: 'Raise max_urls in the config' })).toContain('How to fix: Raise max_urls in the config');
   });
 
   it('groups a finding that names its one file across pages', () => {

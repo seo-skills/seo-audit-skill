@@ -1,3 +1,4 @@
+import { advisedAddress } from '../../shared/advised-address.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
@@ -127,11 +128,11 @@ export const canonicalLoopRule = defineRule({
           canonicalRedirectsTo: redirect.finalUrl,
           recommendation: back
             ? isKeptOut(context)
-              ? `Serve the page at ${canonicalUrl.href} without redirecting: the address it redirects to is noindex or blocked by robots.txt.`
+              ? `Serve the page at ${advisedAddress(canonicalUrl.href)} without redirecting: the address it redirects to is noindex or blocked by robots.txt.`
               : `Point the canonical at this page's own URL (${url}).`
             : (await knownError(context, redirect.finalUrl))
-              ? `Point the canonical at this page: ${redirect.finalUrl} answers with an error.`
-              : `Point the canonical at ${redirect.finalUrl}, or at this page if it should rank on its own.`,
+              ? `Point the canonical at this page: ${advisedAddress(redirect.finalUrl)} answers with an error.`
+              : `Point the canonical at ${advisedAddress(redirect.finalUrl)}, or at this page if it should rank on its own.`,
         }
       );
     }

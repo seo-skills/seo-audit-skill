@@ -294,7 +294,7 @@ describe('verdict by the crawl', () => {
     const { contexts } = await createTestSite([{ url: HOME, html: page('en') }, { url: HOME + 'de', html: page('de') }]);
     const result = await judge('content-duplicate-near', contexts, HOME + 'de');
     expect(result.status).toBe('fail');
-    expect(result.details?.recommendation).toContain('in "de" and the other in "en"');
+    expect(result.details?.recommendation).toContain('in de and the other in en');
   });
 
   it('links-chrome-inbound expects a homepage to be linked from the header', async () => {

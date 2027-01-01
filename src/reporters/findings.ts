@@ -27,6 +27,7 @@ import { isIgnoredByConfig } from '../rules/overrides.js';
 import { measuredPages, pagesOfResult, ruleTallies } from '../scoring/rule-tally.js';
 import type { NotMeasuredReason, OverridePriority } from '../types.js';
 import { CONTRAST_RULE, contrastPairsOf, pairsAcrossPages, type ContrastPair, type SitePair } from '../shared/contrast-pairs.js';
+import { adviceSpread, type AdviceDiffers } from './fix-kinds.js';
 import { addressesIn, withoutNames } from './varying-names.js';
 
 /** What a rule said on some of a finding's pages: the same problem, naming something else */
@@ -86,6 +87,8 @@ export interface Finding {
   contrastPairs?: SitePair[];
   /** Why a not-measured finding took no reading */
   reason?: NotMeasuredReason;
+  /** The check gave its pages different advice, so that of `details` is not the finding's */
+  adviceDiffers?: AdviceDiffers;
 }
 
 /** A stored audit arrives already ranked server-side; a live one does not. */
@@ -94,6 +97,8 @@ interface Grouping {
   wordings: Map<string, Wording>;
   /** What each page's row says of its colours */
   pairs: ContrastPair[][];
+  /** The details of each page, for the advice in them */
+  pageDetails: Array<RuleResult['details']>;
   storedPriority: number | undefined;
 }
 
@@ -272,11 +277,13 @@ export function collectFindings(result: StoredAuditResult): Finding[] {
           advisory: ruleResult.advisory === true,
           ...(status === 'not-measured' && ruleResult.reason && { reason: ruleResult.reason }),
         };
-        group = { finding, wordings: new Map(), pairs: [], storedPriority: summary.priority };
+        group = { finding, wordings: new Map(), pairs: [], pageDetails: [], storedPriority: summary.priority };
+        if (summary.adviceDiffers) finding.adviceDiffers = summary.adviceDiffers;
         if (summary.contrastPairs) finding.contrastPairs = summary.contrastPairs;
         byKey.set(key, group);
       }
 
+      group.pageDetails.push(ruleResult.details);
       addWording(group.wordings, ruleResult, pagesOfResult(ruleResult, page).urls, 1);
       if (summary.affectedPages === undefined) {
         group.finding.pageCount++;
@@ -287,7 +294,7 @@ export function collectFindings(result: StoredAuditResult): Finding[] {
   }
 
   const copies = pagesNamingAnother(result);
-  const findings = [...byKey.values()].map(({ finding, wordings, pairs, storedPriority }) => {
+  const findings = [...byKey.values()].map(({ finding, wordings, pairs, pageDetails, storedPriority }) => {
     if (pairs.length > 0) finding.contrastPairs = pairsAcrossPages(pairs);
     const [most, ...others] = mostCommonFirst(wordings);
     finding.message = most.message;
@@ -298,6 +305,8 @@ export function collectFindings(result: StoredAuditResult): Finding[] {
     if (named > 0) finding.copies = named;
     if (others.length > 0) finding.others = others;
     if (most.numbersVary) finding.numbersVary = true;
+    const adviceDiffers = adviceSpread(finding.ruleId, pageDetails);
+    if (adviceDiffers) finding.adviceDiffers = adviceDiffers;
     // `storedPriority ?? compute` and not `finding.priority ?? compute`: the
     // field is initialised to 0, and `0 ?? x` is 0, so reading it back left
     // every finding ranked zero and the order fell through to page count.

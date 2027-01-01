@@ -246,7 +246,7 @@ field it names is no longer returned.
 
 | To change | Open |
 |---|---|
-| What one rule says | `src/rules/<category>/<rule-name>.ts`; its fix text in `src/reporters/fix-suggestions.ts`, and by kind of finding in `fix-kinds.ts` |
+| What one rule says | `src/rules/<category>/<rule-name>.ts`; its fix text in `src/reporters/fix-suggestions.ts`, and by kind of finding in `fix-kinds.ts`. A `recommendation` in the details goes before both, on every surface (`own-advice.ts`) |
 | The order an audit runs in | `src/audit/auditor.ts`; its options in `auditor-options.ts` |
 | How one page's rules are run, and which are on | `src/audit/rule-runner.ts`, `rule-selection.ts` |
 | What is scored during a crawl and what after it | `src/audit/page-scorer.ts`; the checks asked first in `request-checks.ts`, `run-images.ts` |

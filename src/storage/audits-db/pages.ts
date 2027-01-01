@@ -248,6 +248,8 @@ export interface PageFinding {
   /** Why it took no reading, on a not-measured one */
   reason: string | null;
   details: Record<string, unknown> | null;
+  /** Set on a finding of an audit older than the advice in its details holds for */
+  adviceDiffers?: 'older';
 }
 
 /** What did not pass on one page: fails, then warnings, then what was not measured */

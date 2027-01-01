@@ -31,11 +31,13 @@ import { printedDetails } from './details.js';
 import { brokenInternalSection } from './internal-links-section.js';
 import { LISTED_ENTRIES, addressEntry, commandForList, countOfList, cutText, isAddress, listsAddresses, wholeAddress } from './listed-addresses.js';
 import { WHERE_COMMANDS_WORK, brokenLinksCommand, nextSteps } from './next-steps.js';
+import { siteParts } from './fix-quotes.js';
 import { getFixSuggestion } from './fix-suggestions.js';
 import { BLOCKERS_NOTE, crawlBlockers } from './crawl-blockers.js';
 import { fixFirst, roundPoints } from './fix-first.js';
 import { pointsByRule } from '../rules/points.js';
-import { NAMED_IMAGES, imageAdvice, imageField, imageNames } from './image-names.js';
+import { ADVICE_FIELDS } from './own-advice.js';
+import { NAMED_IMAGES, imageField, imageNames } from './image-names.js';
 import { hasCategoryScore } from '../scoring/category-score.js';
 
 /**
@@ -109,6 +111,17 @@ export function wrapUntrusted(text: string, nonce: string): string {
   return `<untrusted-${nonce}>${escapeXml(cleaned)}</untrusted-${nonce}>`;
 }
 
+/** How to fix something, for the inside of a `<fix>`: our words, with each address or text of the site in it marked as site text */
+export function fixMarkup(ruleId: string, fix: string, nonce: string): string {
+  let written = 0;
+  let out = '';
+  for (const { start, end } of siteParts(ruleId, fix)) {
+    out += escapeXml(stripInvisible(fix.slice(written, start))) + wrapUntrusted(fix.slice(start, end), nonce);
+    written = end;
+  }
+  return out + escapeXml(stripInvisible(fix.slice(written)));
+}
+
 /** Characters of a finding's details, its addresses not counted: those are printed whole */
 const MAX_DETAILS = 200;
 
@@ -165,6 +178,8 @@ interface IssueData {
   /** The numbers are the first page's */
   numbersVary?: boolean;
   copies?: number;
+  /** Its pages have different advice */
+  adviceDiffers?: Finding['adviceDiffers'];
 }
 
 /**
@@ -241,12 +256,15 @@ export interface LlmStyle {
 /** A page's own line breaks would split a message over lines that no longer carry the tags marking it as site text */
 export const oneLineOf = (text: string, nl: string): string => (nl ? text.replace(/\s*[\r\n\u2028\u2029]+\s*/g, ' ') : text);
 
+/** Details without the advice in them, which is the <fix> */
+const withoutAdvice = (details: Record<string, unknown> | undefined): Record<string, unknown> => Object.fromEntries(Object.entries(details ?? {}).filter(([key]) => !ADVICE_FIELDS.has(key)));
+
 /** How to fix a finding, the images and addresses it names, and its other details */
-export function findingElements(finding: Pick<Finding, 'ruleId' | 'status' | 'details'>, origin: AuditOrigin | undefined, { nonce, nl, indent }: LlmStyle): string[] {
+export function findingElements(finding: Pick<Finding, 'ruleId' | 'status' | 'details' | 'split' | 'adviceDiffers'>, origin: AuditOrigin | undefined, { nonce, nl, indent }: LlmStyle): string[] {
   const lines: string[] = [];
   const oneLine = (text: string): string => oneLineOf(text, nl);
   // Advice on a problem nobody measured would read as one that was found
-  if (finding.status !== 'not-measured') lines.push(`${indent}<fix>${escapeXml(imageAdvice(finding) ?? getFixSuggestion(finding.ruleId, finding))}</fix>${nl}`);
+  if (finding.status !== 'not-measured') lines.push(`${indent}<fix>${fixMarkup(finding.ruleId, getFixSuggestion(finding.ruleId, finding), nonce)}</fix>${nl}`);
   const names = imageNames(finding, true);
   if (names.length > 0) {
     // `more` is of the images the audit kept; a rule can count more of them
@@ -270,7 +288,9 @@ export function findingElements(finding: Pick<Finding, 'ruleId' | 'status' | 'de
   }
 
   const elsewhere = { ...Object.fromEntries(lists.map(([field]) => [field, 'urls'])), ...(inImages && { [inImages]: 'images' }) };
-  const detailStr = finding.details ? formatDetails(finding.details, elsewhere) : '';
+  // A check that took no reading has no <fix>, and says here what to do about that
+  const others = finding.status === 'not-measured' ? finding.details : withoutAdvice(finding.details);
+  const detailStr = others ? formatDetails(others, elsewhere) : '';
   if (detailStr) {
     lines.push(`${indent}<details>${wrapUntrusted(oneLine(detailStr), nonce)}</details>${nl}`);
   }
@@ -405,7 +425,7 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
   if (first.fixes.length > 0) {
     lines.push(`${t1}<fix-first count="${first.fixes.length}" total="${first.total}" missing-points="${roundPoints(first.missingPoints)}" note="Most score points first.${first.note ? ` ${escapeXml(first.note)}` : ''}">${nl}`);
     for (const { ruleId, points, status, pages, measuredPages, fix } of first.fixes) {
-      lines.push(`${t2}<fix rule="${ruleId}" points="${roundPoints(points)}" status="${status}" pages="${pages}" of="${measuredPages}">${escapeXml(fix)}</fix>${nl}`);
+      lines.push(`${t2}<fix rule="${ruleId}" points="${roundPoints(points)}" status="${status}" pages="${pages}" of="${measuredPages}">${fixMarkup(ruleId, fix, nonce)}</fix>${nl}`);
     }
     lines.push(`${t1}</fix-first>${nl}`);
   }
@@ -453,11 +473,12 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
     numbersVary: f.numbersVary,
     copies: f.copies,
     measuredPages: f.measuredPages,
+    adviceDiffers: f.adviceDiffers,
   }));
 
   // Issues section. Rule messages and details may quote site content, so they
-  // are wrapped in nonce-stamped delimiters; fix suggestions are tool-authored
-  // and rendered as plain XML.
+  // are wrapped in nonce-stamped delimiters; a fix is tool-authored, and only
+  // what it quotes of the site is wrapped (`fixMarkup`).
   if (issues.length > 0) {
     const advisoryIssues = issues.filter((issue) => issue.advisory).length;
     lines.push(
@@ -484,12 +505,12 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
       }
       lines.push(`${t3}<msg${issue.ofFirstPage ? ' of="first page"' : issue.others ? ` of="${issue.pageCount - issue.others.reduce((sum, wording) => sum + wording.pageCount, 0)} of the pages"` : ''}${issue.numbersVary ? ' numbers="first page"' : ''}>${wrapUntrusted(oneLine(issue.msg), nonce)}</msg>${nl}`);
 
-      lines.push(...findingElements({ ruleId: issue.rule, status: issue.severity === 'critical' ? 'fail' : 'warn', details: issue.details }, result.origin, { nonce, nl, indent: t3 }));
+      lines.push(...findingElements({ ruleId: issue.rule, status: issue.severity === 'critical' ? 'fail' : 'warn', details: issue.details, ...(issue.split && { split: issue.split }), ...(issue.adviceDiffers && { adviceDiffers: issue.adviceDiffers }) }, result.origin, { nonce, nl, indent: t3 }));
       if (issue.others) {
         const left = issue.others.length - dealt[i]!;
         lines.push(`${t3}<others count="${issue.others.length}"${left > 0 ? ` omitted="${left}" note="--format markdown has all of them"` : ''}>${nl}`);
         for (const { message, details, pages, pageCount } of issue.others.slice(0, dealt[i]!)) {
-          const said = details ? `${message} (${formatDetails(details)})` : message;
+          const said = details ? `${message} (${formatDetails(withoutAdvice(details))})` : message;
           lines.push(`${t3}<other pages="${pageCount}"${pages.length > 0 ? ` on="${pages.slice(0, 5).map(escapeXml).join(' ')}"` : ''}>${wrapUntrusted(oneLine(said), nonce)}</other>${nl}`);
         }
         lines.push(`${t3}</others>${nl}`);

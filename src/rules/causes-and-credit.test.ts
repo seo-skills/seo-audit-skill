@@ -166,7 +166,8 @@ describe('the Markdown report', () => {
 
   it('prints advice whole and says where every page is listed', () => {
     const advice = `${'Point each link at the page it names. '.repeat(6)}Done.`;
-    expect(report({ recommendation: advice })).toContain(advice);
+    // Markdown's own marks are escaped in it, a full stop too
+    expect(report({ recommendation: advice }).replace(/\\(?=\.)/g, '')).toContain(advice);
     expect(report({})).toContain('the JSON report lists them all');
   });
 });

@@ -119,7 +119,7 @@ export const sslExpiryRule = defineRule({
         ...details,
         recommendation:
           outside.kind === 'expired'
-            ? 'Renew the certificate now and load the new one on every server that answers for this host'
+            ? 'Renew the certificate now, load the new one on every server or CDN that answers for this host, and turn on automatic renewal'
             : 'Serve a certificate that is already valid, or check the clock of the server that issued it',
       });
     }
@@ -134,12 +134,12 @@ export const sslExpiryRule = defineRule({
 
     const remaining = `expires in ${daysOrHours(left)}, on ${dateOf(validTo)}`;
     if (left < failUnder) {
-      return fail(id, `${which} ${remaining}`, { ...details, recommendation: 'Renew the certificate now' });
+      return fail(id, `${which} ${remaining}`, { ...details, recommendation: 'Renew the certificate now, load the new one on every server or CDN that answers for this host, and turn on automatic renewal' });
     }
     if (left < warnUnder) {
       return warn(id, `${which} ${remaining}`, {
         ...details,
-        recommendation: 'Renew the certificate; if it renews automatically, find out why the last renewal did not happen',
+        recommendation: 'Renew the certificate and load the new one on every server or CDN that answers for this host; if it renews automatically, find out why the last renewal did not happen',
       });
     }
     return pass(id, `${which} ${remaining}`, details);

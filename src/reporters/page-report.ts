@@ -12,7 +12,7 @@ import type { PageDetailDto } from '../dashboard/pages.js';
 import type { AuditOrigin } from '../types.js';
 import type { Finding } from './findings.js';
 import { getFixSuggestion } from './fix-suggestions.js';
-import { imageAdvice, imageNames } from './image-names.js';
+import { imageNames } from './image-names.js';
 import { escapeXml, findingElements, oneLineOf, securityNotice, wrapUntrusted } from './llm-reporter.js';
 import { codeSpan, escapeMarkdown, findingLines } from './markdown-reporter.js';
 import { notMeasuredReason } from './not-measured.js';
@@ -82,7 +82,7 @@ export function pageReport({ audit }: AuditDetail, { found, findings, hidden, no
         status: finding.status,
         advisory: finding.advisory,
         message: finding.message,
-        ...(finding.status !== 'not-measured' && { fix: imageAdvice(finding) ?? getFixSuggestion(finding.ruleId, finding) }),
+        ...(finding.status !== 'not-measured' && { fix: getFixSuggestion(finding.ruleId, finding) }),
         ...(finding.reason && { reason: finding.reason }),
         ...(action && { action }),
         pageCount: finding.pageCount,
@@ -219,7 +219,7 @@ export function renderPageTerminal(report: PageReport, { findings }: PageFinding
       lines.push(`  ${mark[status]} ${finding.ruleId}: ${plain(finding.message)}${finding.advisory ? chalk.dim(' [advisory: not scored]') : ''}`);
       const names = imageNames(finding, true);
       lines.push(...names.map((name) => `      ${plain(name)}`));
-      const todo = status === 'not-measured' ? actionFor(finding) : `Fix: ${imageAdvice(finding) ?? getFixSuggestion(finding.ruleId, finding)}`;
+      const todo = status === 'not-measured' ? actionFor(finding) : `Fix: ${getFixSuggestion(finding.ruleId, finding)}`;
       if (todo) lines.push(chalk.dim(`      ${plain(todo)}`));
     }
   }

@@ -173,6 +173,11 @@ mostly up. The JSON schema is still 10.
 
 #### Compare
 
+- An issue is no longer called resolved when its address answers 200 and shows no
+  page now, such as an error screen. It counts as not measured, with `noPageNow`
+  beside it. A score that went up only because pages went away is marked
+  `gainNotFixed` and has no colour.
+- The category table says "not measured" in words.
 - `compare` says "not measured" for a category one of the two audits has no score
   for, instead of a fall to 0. `categoryDeltas` has a new field `measured`.
 - `compare` lists the addresses that are broken now and those that no longer
@@ -272,6 +277,9 @@ All seven are advisory: they are reported and do not change the score.
 
 #### Command line and reports
 
+- The HTML, Markdown, LLM and terminal reports say how to lift a score cap.
+- The advice for an error page answered with 200 names the status of the error,
+  not 404 alone.
 - An interrupted crawl says which checks wait for its end, and for how many pages,
   in every report and on the audit page (`interrupted.waitingRules` in JSON).
 - A site is found with or without `www.` when only the other form is stored.

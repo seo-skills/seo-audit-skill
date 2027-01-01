@@ -9,6 +9,20 @@ const status = async (html: string): Promise<string> => (await run(html)).status
 const post = (line: string, rest = ''): string => `<main><h1>A post</h1>${line}<p>${'word '.repeat(40)}</p>${rest}</main>`;
 
 describe('a name shown under the title', () => {
+  it('FIXED is a byline where the folder of author pages has a name in another language', async () => {
+    for (const folder of ['yazar', 'yazarlar', 'autor', 'autoren', 'auteur', 'autore']) expect(await status(UNSIGNED + post(`<div><a href="/${folder}/ada-bell">Ada Bell</a><div>${folder}</div></div>`)), folder).toBe('pass');
+    for (const href of ['/yazar/', '/yazarkasa/x', '/autorradio/x', '/people/ada-bell']) expect(await status(UNSIGNED + post(`<div><a href="${href}">Ada Bell</a></div>`)), href).toBe('warn');
+    expect(await status(UNSIGNED + post('', '<p>We met <a href="/yazar/ada-bell">Ada Bell</a>.</p>'))).toBe('warn');
+  });
+
+  it('FIXED is not the name under a quotation', async () => {
+    const speaker = '<p class="author">Ada Bell</p>';
+    for (const box of [`<blockquote>Good work.${speaker}</blockquote>`, `<div class="c-quote"><p>Good work.</p>${speaker}</div>`, `<section class="Testimonials">${speaker}</section>`]) expect(await status(UNSIGNED + post('', box)), box).toBe('warn');
+    // The page's own box may have the class of a post that quotes
+    expect(await status(`${UNSIGNED}<article class="post format-quote">${post(speaker)}</article>`)).toBe('pass');
+    expect(await status(UNSIGNED + post(speaker, '<blockquote>Good work.</blockquote>'))).toBe('pass');
+  });
+
   it('is a byline when it is linked, has an account, or stands beside its picture', async () => {
     for (const line of [
       '<div><a href="/now/author/jane-doe"><span>Jane Doe</span></a><time>May 1, 2020</time></div>',

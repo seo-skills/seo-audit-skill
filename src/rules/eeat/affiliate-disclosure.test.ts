@@ -75,3 +75,26 @@ describe('eeat-affiliate-disclosure: the signature of whoever built the site', (
     expect((await run(link(href, 'rel="sponsored"'))).status).toBe('warn');
   });
 });
+
+describe('eeat-affiliate-disclosure: a site that speaks of itself by its name', () => {
+  const beside = async (text: string) => (await run(`${link('https://bookshop.org/books/x?aid=572')}<p>${text}</p>`)).status;
+
+  it.each([
+    'Example Review receives a small percentage commission from sales made via the links.',
+    'Shop Test earns an affiliate commission.',
+    'The magazine earns 4.5% commission on books.',
+    'Example Review receives a commission on every sale.',
+    'Example Review receives commission from qualifying purchases.',
+  ])('FIXED is a disclosure: %s', async (text) => {
+    expect(await beside(text)).toBe('pass');
+  });
+
+  it.each([
+    'The shop receives your payment (less a commission) by bank transfer.',
+    'Each partner earns a 10% commission.',
+    'She receives a commission from the city for a mural.',
+    'The bank receives the money. A small commission applies.',
+  ])('is none in: %s', async (text) => {
+    expect(await beside(text)).toBe('warn');
+  });
+});

@@ -17,6 +17,7 @@ describe('eeat-author-expertise: who is the author', () => {
     ['the publisher with its full name', '', '<meta name="author" content="SÁMPLE – The Foundation of Samples">'],
     ['the publisher\'s blog', '', '<meta name="author" content="Sample Blog">'],
     ['the authors of a list in boxes of any name', '<div><div class="entry"><h2><a href="/blog/a">A</a></h2><p class="entry-author">Ada Bell</p></div><div class="entry"><h2><a href="/blog/b">B</a></h2><p class="entry-author">Cora Finch</p></div></div>', ''],
+    ['the speaker of a quotation', '<blockquote class="c-quote"><p>Good work.</p><span class="c-quote__author">Ada Bell</span></blockquote>', ''],
     ['the authors of other posts', '<ul><li><h3><a href="/blog/a">A</a></h3><span class="author">Ada Bell</span></li><li><h3><a href="/blog/b">B</a></h3><span class="author">Cora Finch</span></li></ul>', ''],
   ])('does not ask %s for credentials', async (_, body, head) => {
     expect((await run(body, head)).reason).toBe('not-applicable');

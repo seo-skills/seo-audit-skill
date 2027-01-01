@@ -63,6 +63,19 @@ function affiliateMark(context: AuditContext, href: string): 'network' | 'url-pa
   return ref ? 'ref' : null;
 }
 
+/** What kind of commission a disclosure speaks of: "a small percentage commission" */
+const KIND_OF_COMMISSION = '(?:(?:small|modest|percentage|affiliate|referral|sales|\\d+(?:\\.\\d+)?\\s?%)\\s+)';
+
+/**
+ * A site that speaks of itself by its name: "Example receives a small percentage
+ * commission from sales". A partner who "earns a 10% commission" is offered one,
+ * and an artist receives one for a work, so a bare "commission" has to come from sales.
+ */
+const SITE_RECEIVES = new RegExp(
+  `(?<!\\b(?:affiliates?|partners?|agents?|brokers?|sellers?|members?|who)\\s)\\b(?:earns|receives)\\s+(?:an?\\s+)?(?:${KIND_OF_COMMISSION}{1,3}commission\\b|commission\\s+(?:on|from)\\s+(?:\\w+\\s+){0,2}(?:sales?|purchases?|orders?)\\b)`,
+  'i'
+);
+
 /**
  * Disclosure patterns (FTC compliant)
  */
@@ -70,6 +83,7 @@ const DISCLOSURE_PATTERNS = {
   explicit: [
     /affiliate\s*(link|disclosure|commission)/i,
     /we\s*(may\s+)?(earn|receive)\s*(a\s+)?commission/i,
+    SITE_RECEIVES,
     /paid\s*(partnership|promotion|sponsorship)/i,
     /sponsored\s+by/i,
     /\bthis\s+(?:(?:is|was)\s+(?:a\s+)?|(?:post|article|page|content|episode|video)\s+(?:is|was)\s+)sponsored/i,

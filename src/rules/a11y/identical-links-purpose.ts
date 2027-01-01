@@ -1,3 +1,4 @@
+import { advisedAddress } from '../../shared/advised-address.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
@@ -146,7 +147,7 @@ export const identicalLinksPurposeRule = defineRule({
       ambiguous,
       ...(first && {
         wrongLanguage,
-        recommendation: `Keep the text and correct the address: the link to ${first.other} should go to ${first.own}, the same page in this page's language`,
+        recommendation: `Keep the text and correct the address: the link to ${advisedAddress(first.other)} should go to ${advisedAddress(first.own)}, the same page in this page's language`,
       }),
     };
 

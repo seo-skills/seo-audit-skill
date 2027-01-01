@@ -1,3 +1,4 @@
+import { advisedAddress } from '../../shared/advised-address.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { pageStatus } from '../../site/groups.js';
@@ -22,7 +23,7 @@ function advice(httpCount: number, redirecting: Redirecting[]): string {
     );
   }
   if (blocked.length > 0) {
-    parts.push(`${blocked[0].finalUrl} is disallowed by robots.txt, so do not write it in the set either: let the address in the set answer without a redirect.`);
+    parts.push(`${advisedAddress(blocked[0].finalUrl)} is disallowed by robots.txt, so do not write it in the set either: let the address in the set answer without a redirect.`);
   }
   if (httpCount > 0 || redirecting.length > elsewhere.length + blocked.length) {
     parts.push(`Update ${parts.length > 0 ? 'the other' : 'hreflang'} URLs to point at the final HTTPS destination to avoid redirect chains`);

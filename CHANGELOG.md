@@ -276,6 +276,16 @@ All seven are advisory: they are reported and do not change the score.
   ids as code, and shows the first five entries of a long list in a finding's
   details.
 - The advice for ten image and performance rules fits what was found.
+- **Every report gives the check's own advice where it has some**, such as
+  "create a sitemap first" on a site with none. Until now only the image checks
+  did. A finding whose pages need different things done shows advice that holds
+  for all of them, and the page view has the advice for one page. An audit
+  stored by an older version shows the general advice.
+- Advice on security headers and `noindex` says what to try or check first,
+  before a change that can break a site.
+- Advice holds no free text of the audited site. An address of the site in a
+  fix is marked in the LLM report and listed in the new `fixQuotes` of MCP
+  `get_findings`, so an agent can tell it from our words.
 - Reports say when the numbers in a message are those of the first of several
   pages, and how many of a finding's pages name another URL as their canonical.
   "Found N failing checks" counts each rule once, and no report says "on every
@@ -382,9 +392,10 @@ All seven are advisory: they are reported and do not change the score.
   no longer asked for an author or a date.
 - The empty shell of an application that was not rendered is not judged by
   `content-word-count`, `geo-content-structure` and `geo-semantic-html`. It
-  counts as a shell only when something says that a script writes the page. A
-  shell whose links all lead to other sites is not said to lack a contact page,
-  an about page or a privacy policy.
+  counts as a shell only when something says that a script writes the page. The
+  first two do not judge a page of under 100 words either whose main part React
+  left to the browser. A shell whose links all lead to other sites is not said
+  to lack a contact page, an about page or a privacy policy.
 - The text of an accordion or tab panel closed with `aria-hidden` counts as the
   page's own, as one closed with `hidden` did. Tooltips that are hidden until
   asked for do not. The rules that read the main text also count a page that

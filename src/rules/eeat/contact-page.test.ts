@@ -7,7 +7,7 @@ const status = async (html: string, url?: string): Promise<string> => (await run
 
 describe('the link to the contact page', () => {
   it('is known by its name in other languages and in capitals', async () => {
-    for (const text of ['Contatto', 'BİZE ULAŞIN', 'İletişim Formu', 'İLETİŞİM BİLGİLERİ', 'اتصل بنا', 'About/Contact', 'Hilfe & Kontakt']) {
+    for (const text of ['Contatto', 'BİZE ULAŞIN', 'İletişim Formu', 'İLETİŞİM BİLGİLERİ', 'اتصل بنا', 'About/Contact', 'Hilfe & Kontakt', 'Mentions légales et contact', 'Yardım ve İletişim', 'Künye/İletişim', 'Contact en openingstijden', 'Öppettider och kontakt', 'FAQ & Contact', 'Datenschutz und Kontakt', 'Contact and opening hours']) {
       expect(await status(`<a href="/p/12">${text}</a>`), text).toBe('pass');
     }
   });
@@ -16,7 +16,7 @@ describe('the link to the contact page', () => {
     for (const text of ['Mentions légales et contact', 'Impressum und Kontakt', 'Aviso legal y contacto', 'Ajuda e contato', 'Hulp en contact', 'Yardım ve İletişim', 'Pomoc i kontakt', 'Pomoc a kontakt', 'Hjälp och kontakt', 'Kontakt und Anfahrt', 'Support and contact', 'Contact us and support', 'Contact et accès']) {
       expect(await status(`<a href="/p/12">${text}</a>`), text).toBe('pass');
     }
-    for (const text of ['Contact and lens care', 'Contact a friend', 'Request a contact', 'Kontaktgrill und Pfanne', 'News, press and contact', 'Kontakt, Pfanne und Grill', 'Restez en contact', 'Mantente en contacto']) {
+    for (const text of ['Contact and lens care', 'Contact a friend', 'Request a contact', 'Kontaktgrill und Pfanne', 'News, press and contact', 'Kontakt, Pfanne und Grill', 'Kontakt, Datenschutz und Pfanne', 'Restez en contact', 'Mantente en contacto', 'Lenses and contact', 'Körper und Kontakt', 'Nähe und Kontakt', 'Eczéma et contact', 'Contacto y piel', 'Kadın ve İletişim', 'Medya ve İletişim', 'Bilgi ve İletişim', 'Gardez en contact', 'Comunicación y contacto', 'Contact a team']) {
       expect(await status(`<a href="/p/12">${text}</a>`), text).toBe('warn');
     }
   });

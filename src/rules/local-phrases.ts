@@ -377,24 +377,54 @@ export function readsAs(text: string, patterns: readonly RegExp[]): boolean {
 /** What stands between two names in one link: "Hilfe & Kontakt", "Mentions légales et contact" */
 const JOINER = /\s*[/&|+,]\s*|\s+(?:and|und|et|en|och|og|ve|v(?:ə|e)|(?:é|e)s|dan|(?:û|u)|y|e|i|a)\s+|\s+و\s*(?=\p{L})/giu;
 
-/** French, Spanish and Portuguese ask a reader to stay "en contact", for a newsletter or an account elsewhere */
-const STAY = /(?:^|\s)(?:rest(?:e|er|ez|ons)|manten\w*|sig\w+)$/i;
+/**
+ * What else a site calls a page of its own that stands in one link with another:
+ * help, questions, where it is and when it is open, who works there. Read
+ * without accents. "Media", "advertising" and "information" are left out: they
+ * are subjects too ("Medya ve İletişim" is a degree).
+ */
+const OWN_PAGE_TEXT: LinkText = {
+  de: [/^(?:hilfe|impressum|anfahrt|adressen?|standorte?|offnungszeiten|karriere|stellenangebote|presse|kundenservice|kundendienst|barrierefreiheit)$/i],
+  fr: [/^(?:aide|assistance|adresses?|horaires?(?:\s+d['’]ouverture)?|plan(?:\s+d['’]acces)?|acces|itineraire|carrieres?|recrutement|presse|service\s+clients?|accessibilite|questions\s+frequentes)$/i],
+  es: [/^(?:ayuda|soporte|direccion(?:es)?|ubicacion(?:es)?|horarios?|como\s+llegar|empleo|prensa|atencion\s+al\s+cliente|accesibilidad|preguntas\s+frecuentes)$/i],
+  hu: [/^(?:segitseg|impresszum|nyitvatartas|cim|megkozelites|karrier|sajto|rolunk)$/i],
+  id: [/^(?:bantuan|alamat|lokasi|karier|tentang(?:\s+kami)?)$/i],
+  it: [/^(?:aiuto|assistenza|indirizz[io]|sed[ei]|dove\s+siamo|orari(?:\s+di\s+apertura)?|lavora\s+con\s+noi|stampa|servizio\s+clienti|accessibilita|domande\s+frequenti)$/i],
+  nl: [/^(?:help|hulp|klantenservice|adres(?:sen)?|locaties?|route(?:beschrijving)?|bereikbaarheid|openingstijden|vacatures|pers|toegankelijkheid|veelgestelde\s+vragen)$/i],
+  pt: [/^(?:ajuda|suporte|enderecos?|localizacao|horarios?|como\s+chegar|carreiras|imprensa|atendimento(?:\s+ao\s+cliente)?|acessibilidade|perguntas\s+frequentes)$/i],
+  tr: [/^(?:yard[ıi]m|destek|adres(?:ler|imiz)?|ulas[ıi]m|konum|subeler(?:imiz)?|cal[ıi]sma\s+saatleri|kariyer|bas[ıi]n|musteri\s+hizmetleri|erisilebilirlik|s[ıi]kca\s+sorulan\s+sorular|sss|hakk[ıi]nda)$/i],
+  az: [/^(?:komek|yardim|unvan|destek)$/i],
+  sv: [/^(?:hjalp|hjelp|hjælp|support|oppettider|apningstider|åpningstider|abningstider|åbningstider|hitta\s+hit|adress(?:er)?|jobba\s+hos\s+oss|tillganglighet)$/i],
+};
+
+/** The same in English, and the words every language borrowed */
+const OWN_PAGE_ENGLISH =
+  /^(?:about(?:\s+us)?|help|support|customer\s+(?:service|support|care)|faqs?|faq['’]s|legal(?:\s+(?:notices?|information))?|imprint|(?:our\s+)?(?:team|staff|people)|address(?:es)?|directions|(?:our\s+)?(?:locations?|offices?)|maps?|(?:opening|business)\s+hours|hours|accessibility|press|careers|jobs|vacancies|feedback)$/i;
+
+/** Every name of a page of the site's own. "Datenschutz und Kontakt" joins the policy, which the lists below name within a longer text */
+const OWN_PAGES: readonly RegExp[] = [
+  OWN_PAGE_ENGLISH,
+  /^(?:privacy|terms)\b/i,
+  /^contact(?:\s*us)?$/i,
+  // "Help" in Polish, Croatian, Czech, Slovak and Romanian, whose word for contact is the German one or near it
+  /^(?:pomoc|napoveda|ajutor)$/i,
+  ...[OWN_PAGE_TEXT, CONTACT_LINK_TEXT, ABOUT_LINK_TEXT, LEGAL_LINK_TEXT, EDITORIAL_LINK_TEXT, PRIVACY_LINK_TEXT, TERMS_LINK_TEXT].flatMap(everyLanguage),
+];
 
 /**
- * Whether a link names a page by a text that joins two names, one of them this:
- * "Legal notice and contact". The English "contact" may describe what follows
- * "and" ("Contact and lens care"), and "a" and "i" are English words too
- * ("Contact a friend"), so there it is not read.
+ * Whether a link names a page by a text that joins two names of a site's own
+ * pages, one of them this: "Legal notice and contact", "Hilfe & Kontakt".
+ * Beside anything else the word is a subject ("Körper und Kontakt", "Kadın ve
+ * İletişim") or a verb ("Restez en contact"). "a" and "i" join two words in
+ * Czech and Polish; after the English "contact" they do not ("Contact a team").
  */
 export function joinsName(text: string, patterns: readonly RegExp[]): boolean {
   const joiners = [...text.matchAll(JOINER)];
   if (joiners.length !== 1) return false;
   const [{ 0: joiner, index }] = joiners;
   const parts = [text.slice(0, index), text.slice(index + joiner.length)];
-  const english = /^\s+[ai]\s+$/i.test(joiner) ? parts : /^\s+and\s+$/i.test(joiner) ? [parts[0]!] : [];
-  if (english.some((part) => /^contact$/i.test(part.trim()))) return false;
-  if (/^\s+en\s+$/i.test(joiner) && STAY.test(foldAccents(parts[0]!))) return false;
-  return parts.some((part) => readsAs(part, patterns));
+  if (/^\s+[ai]\s+$/i.test(joiner) && /^contact$/i.test(parts[0]!.trim())) return false;
+  return [parts, [...parts].reverse()].some(([name, other]) => readsAs(name!, patterns) && readsAs(other!, OWN_PAGES));
 }
 
 /** The patterns of every language in one list */

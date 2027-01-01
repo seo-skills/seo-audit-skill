@@ -16,7 +16,19 @@ describe('eeat-about-page', () => {
   it('knows "About" with the name of the site, in either order', async () => {
     expect(await status(link('Example Hakkında'))).toBe('pass');
     expect(await status(link('Çınarlı Hakkında'), 'https://cinarli.edu.tr/')).toBe('pass');
-    expect(await status(link('About Jane'), 'https://www.janedoe.com/')).toBe('pass');
+    expect(await status(link('About Jane Doe'), 'https://www.janedoe.com/')).toBe('pass');
+  });
+
+  it('takes a part of the name for a subject', async () => {
+    const named = (text: string, name: string) => `<meta property="og:site_name" content="${name}">${link(text)}`;
+    expect(await status(named('Over Garden Lamps', 'Garden Lamps'), 'https://www.shop.test/')).toBe('pass');
+    for (const [text, name, url] of [
+      ['Over garden', 'Garden Lamps', 'https://www.gardenlamps.test/'],
+      ['About life', 'Life Weekly', 'https://www.lifeweekly.test/'],
+      ['Wer ist Exam?', 'Example', 'https://example.com/'],
+    ] as const) {
+      expect(await status(named(text, name), url), text).toBe('warn');
+    }
   });
 
   it('knows it in the other languages, with an article or a short name', async () => {

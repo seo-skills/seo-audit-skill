@@ -52,8 +52,8 @@ const MENU_HEADING = ['nav', 'header', '[role="navigation"]']
 /** "About Example" and "Example Who?", then the same in the other languages */
 const ABOUT_NAME = [/^about\s+(.+)$/i, /^(.+?)\s+who\s*\??$/i, ...everyLanguage(ABOUT_NAME_TEXT)];
 
-/** A shorter word after "About" names a subject as often as the site, unless it is the site's whole name */
-const MIN_NAME = 4;
+/** What a site writes behind its name and nobody says in a link: "Example Project", "Example GmbH" */
+const KIND_OF_OWNER = /\s+(?:project|foundation|group|company|corporation|corp|inc|llc|ltd|limited|gmbh|ag|bv|nv|ab|aps|oy|srl|spa|sarl|ltda|vakfi|dernegi)$/;
 
 /** Whether an address lies in the about section of a site that names itself in it: `/over-example/team` */
 function inSectionOnSite(context: AuditContext, href: string): boolean {
@@ -62,10 +62,12 @@ function inSectionOnSite(context: AuditContext, href: string): boolean {
 }
 
 /**
- * Whether a link's text is "About" and the name of this site: "About Example" where
- * the site calls itself "Example" or "Example Project", "About Jane" on
- * janedoe.com, "Example Hakkında" in Turkish, "Over Example" in Dutch. "About this documentation" and
- * "About cookies" are about something else. "Örnek Kimdir?" asks who the site is.
+ * Whether a link's text is "About" and the name of this site: "About Example" on
+ * example.com or where the site calls itself "Example" or "Example Project",
+ * "Example Hakkında" in Turkish, "Over Example" in Dutch. "Örnek Kimdir?" asks
+ * who the site is. "About this documentation" and "About cookies" are about
+ * something else, and so is a part of the name: "About coffee" on a site called
+ * Coffee Roasters.
  */
 function namesThisSite(context: AuditContext, text: string): boolean {
   // A host name has no accents: "Örnek Hakkında" is about ornek.com
@@ -77,11 +79,7 @@ function namesThisSite(context: AuditContext, text: string): boolean {
   // "Investing | Example" names a section too: of several parts only the one the host bears out is the name
   const parts = (context.$('meta[property="og:site_name" i]').attr('content') ?? '').split(/\s+[|·•–—-]\s+/).map(words);
   const own = parts.length === 1 ? parts[0]! : (parts.find((part) => host !== '' && part.replace(/ /g, '').startsWith(host)) ?? '');
-  return names.some((name) => {
-    const joined = name.replace(/ /g, '');
-    if (name === own || joined === host) return true;
-    return name.length >= MIN_NAME && (`${own} `.startsWith(`${name} `) || host.startsWith(joined));
-  });
+  return names.some((name) => name === own || name === own.replace(KIND_OF_OWNER, '') || name.replace(/ /g, '') === host);
 }
 
 /**

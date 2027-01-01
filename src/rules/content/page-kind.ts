@@ -430,8 +430,8 @@ function runningWords($: CheerioAPI): number {
  *
  * Legal texts, prices, tools, short page names (`/about`, `/alternatives`),
  * developer documentation and the homepage are left out however much they say,
- * and so is a page whose own markup calls it a plain WebPage: length alone does
- * not overrule it. A translation gets the answer of the page it translates.
+ * and so is a page whose own markup calls it a plain WebPage, a Product or a
+ * Service: length alone does not overrule it. A translation gets the answer of the page it translates.
  */
 export function readsAsArticle($: CheerioAPI, url: string): boolean {
   return isArticlePage($, url) || hasTheMakeOfAnArticle($, url);
@@ -459,7 +459,8 @@ function hasTheMakeOfAnArticle($: CheerioAPI, url: string): boolean {
   if ([segments, ...translated].some((parts) => parts.slice(0, -1).some((segment) => HELP_SECTION.test(segment)))) return false;
 
   // A post's address says what it is about; one or two words name a section
-  if (topTypes($).has('WebPage') || statesOwnList($, url)) return false;
+  const types = topTypes($);
+  if (types.has('WebPage') || types.has('Product') || types.has('Service') || statesOwnList($, url)) return false;
   if ([segments, ...translated].some((parts) => namesSection(parts[parts.length - 1] ?? ''))) return false;
   return $('h2').length >= 3 && $('details, [aria-expanded]').length < MANY_FOLDS && runningWords($) >= 700;
 }

@@ -12,4 +12,16 @@ describe('content-unrendered-markup', () => {
   it.each(['Read **this part** first', 'The date: **INVOICE DATE **', '商品は**無料配送**です'])('still reports "%s"', async (text) => {
     expect((await run(text)).status).toBe('warn');
   });
+
+  it('passes the marks a guide shows, in any markup language or beside their effect', async () => {
+    for (const language of ['Markdown', 'AsciiDoc', 'reStructuredText', 'CommonMark']) {
+      expect((await run(`Write ${language} here, for example: **bold**`)).status, language).toBe('pass');
+    }
+    const table = (effect: string) => `<table><tr><td>_**italic and bold**_</td><td>${effect}</td></tr></table>`;
+    expect((await run(table('<em><strong>italic and bold</strong></em>'))).status).toBe('pass');
+    expect((await run(table('italic and bold'))).status).toBe('warn');
+    expect((await run(table('<strong>Price</strong>'))).status).toBe('warn');
+    // The same marks left in the text too are still a mistake, and so is a text that only names the language
+    expect((await run(`Our team writes AsciiDoc and **ships fast**`)).status).toBe('warn');
+  });
 });

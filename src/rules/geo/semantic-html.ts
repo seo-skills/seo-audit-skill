@@ -6,7 +6,7 @@ import { isVisitorUrl } from '../visitor-url.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { awaitsScript, forwardsTo } from '../content/utils/unread-page.js';
 import { readsAsArticle } from '../content/page-kind.js';
-import { staysOutOfSearch } from '../../pages/indexability.js';
+import { whyNotInSearch } from '../../pages/shown-instead.js';
 
 /**
  * Semantic HTML5 elements that help AI systems understand content structure.
@@ -110,8 +110,9 @@ export const semanticHtmlRule = defineRule({
       return notMeasured('geo-semantic-html', "Not judged: a script writes this page's content; audit it with rendering to read its structure", details, 'needs-render');
     }
 
-    if (staysOutOfSearch(context)) {
-      return notMeasured('geo-semantic-html', 'Not judged: the page is noindex, so AI answers built on search do not show it', details, 'not-applicable');
+    const hidden = whyNotInSearch(context);
+    if (hidden) {
+      return notMeasured('geo-semantic-html', `Not judged: ${hidden}, so AI answers built on search do not show it`, details, 'not-applicable');
     }
 
     if (distinctCount >= 3) {

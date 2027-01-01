@@ -1,6 +1,6 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, notMeasured } from '../define-rule.js';
-import { ABOUT_LINK_TEXT, everyLanguage, readsAs } from '../local-phrases.js';
+import { ABOUT_LINK_TEXT, ABOUT_NAME_TEXT, everyLanguage, readsAs } from '../local-phrases.js';
 import { isBotProtection } from '../../pages/bot-protection.js';
 import { NOT_THE_SITE, leadsToAnotherSite, leadsToOwnSite, linksNeedRender } from './page-elements.js';
 import type { CheerioAPI } from 'cheerio';
@@ -49,23 +49,37 @@ const MENU_HEADING = ['nav', 'header', '[role="navigation"]']
   .flatMap((menu) => ['a:not([href])', 'a[href=""]', 'a[href^="#"]', 'a[href^="javascript:"]', 'button'].map((opener) => `${menu} li ${opener}`))
   .join(', ');
 
-/** A shorter word after "About" names a subject as often as the site */
-const MIN_NAME = 4;
+/** "About Example" and "Example Who?", then the same in the other languages */
+const ABOUT_NAME = [/^about\s+(.+)$/i, /^(.+?)\s+who\s*\??$/i, ...everyLanguage(ABOUT_NAME_TEXT)];
+
+/** What a site writes behind its name and nobody says in a link: "Example Project", "Example GmbH" */
+const KIND_OF_OWNER = /\s+(?:project|foundation|group|company|corporation|corp|inc|llc|ltd|limited|gmbh|ag|bv|nv|ab|aps|oy|srl|spa|sarl|ltda|vakfi|dernegi)$/;
+
+/** Whether an address lies in the about section of a site that names itself in it: `/over-example/team` */
+function inSectionOnSite(context: AuditContext, href: string): boolean {
+  const folders = foldHref(href).replace(/[?#].*$/, '').replace(/^https?:\/\/[^/]*/i, '').split('/');
+  return folders.some((folder) => /[-_]/.test(folder) && namesThisSite(context, folder.replace(/[-_]+/g, ' ')));
+}
 
 /**
- * Whether a link's text is "About" and the name of this site: "About Example" where
- * the site calls itself "Example" or "Example Project", "About Jane" on
- * janedoe.com, "Example Hakkında" in Turkish. "About this documentation" and
- * "About cookies" are about something else. "Örnek Kimdir?" asks who the site is.
+ * Whether a link's text is "About" and the name of this site: "About Example" on
+ * example.com or where the site calls itself "Example" or "Example Project",
+ * "Example Hakkında" in Turkish, "Over Example" in Dutch. "Örnek Kimdir?" asks
+ * who the site is. "About this documentation" and "About cookies" are about
+ * something else, and so is a part of the name: "About coffee" on a site called
+ * Coffee Roasters.
  */
 function namesThisSite(context: AuditContext, text: string): boolean {
   // A host name has no accents: "Örnek Hakkında" is about ornek.com
   const words = (value: string): string => foldAccents(value).toLowerCase().replace(/ı/g, 'i').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  const [, after, before] = /^(?:about\s+(.+)|(.+?)\s+(?:hakk[ıi]nda|k[ıi]md[ıi]r\s*\??|who\s*\??))$/is.exec(foldAccents(text)) ?? [];
-  const name = words(after ?? before ?? '');
-  if (name.length < MIN_NAME) return false;
-  const own = words(context.$('meta[property="og:site_name" i]').attr('content') ?? '');
-  return `${own} `.startsWith(`${name} `) || words(siteName(new URL(finalUrlOf(context)).hostname) ?? '').startsWith(name.replace(/ /g, ''));
+  const plain = foldAccents(text);
+  const names = ABOUT_NAME.map((pattern) => words(pattern.exec(plain)?.[1] ?? '')).filter(Boolean);
+  if (names.length === 0) return false;
+  const host = words(siteName(new URL(finalUrlOf(context)).hostname) ?? '').replace(/ /g, '');
+  // "Investing | Example" names a section too: of several parts only the one the host bears out is the name
+  const parts = (context.$('meta[property="og:site_name" i]').attr('content') ?? '').split(/\s+[|·•–—-]\s+/).map(words);
+  const own = parts.length === 1 ? parts[0]! : (parts.find((part) => host !== '' && part.replace(/ /g, '').startsWith(host)) ?? '');
+  return names.some((name) => name === own || name === own.replace(KIND_OF_OWNER, '') || name.replace(/ /g, '') === host);
 }
 
 /**
@@ -96,7 +110,7 @@ export const aboutPageRule = defineRule({
       if (!href || leadsToOwnSite(context, href) === null || leadsToAnotherSite(context, href)) return;
 
       // Check link text
-      if (readsAs(text, ABOUT_PATTERNS.linkText) || namesThisSite(context, text)) {
+      if (readsAs(text, ABOUT_PATTERNS.linkText) || (href.trim() !== '#' && namesThisSite(context, text))) {
         foundLinks.push({ href, text: text.slice(0, 50), location: detectLocation($, el) });
         return;
       }
@@ -115,7 +129,7 @@ export const aboutPageRule = defineRule({
     // Check navigation specifically
     const navAbout = $('nav a, header a, [role="navigation"] a').filter((_, el) => {
       const href = $(el).attr('href') || '';
-      return IN_ABOUT_SECTION.test(href) && leadsToOwnSite(context, href) !== null && !leadsToAnotherSite(context, href);
+      return (IN_ABOUT_SECTION.test(href) || inSectionOnSite(context, href)) && leadsToOwnSite(context, href) !== null && !leadsToAnotherSite(context, href);
     });
 
     // The heading of a menu that opens the about pages, and has no address itself

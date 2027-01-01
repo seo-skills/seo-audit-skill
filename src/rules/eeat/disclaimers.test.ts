@@ -22,6 +22,13 @@ describe('eeat-disclaimers', () => {
   it('asks neither a customer story nor a template for one', async () => {
     expect(await status(page('Diabetes treatment', ADVICE), '/customers/acme-clinic')).toBe('pass');
     expect(await status(page('Diabetes treatment', ADVICE), '/form-templates/patient-intake')).toBe('pass');
+    expect(await status(page('Diabetes treatment', ADVICE), '/en/case/acme-clinic')).toBe('pass');
+  });
+
+  it('takes a diet of news for no diet', async () => {
+    const text = 'Anxiety and depression are often in the feed. Talk about nutrition of the mind and of anxiety.';
+    expect(await status(page('A healthier social media diet', text))).toBe('pass');
+    expect(await status(page('A healthier low-carb diet', text))).toBe('warn');
   });
 
   it('reads the page and not its menu', async () => {

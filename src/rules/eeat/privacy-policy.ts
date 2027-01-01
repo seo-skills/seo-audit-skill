@@ -160,8 +160,8 @@ export const privacyPolicyRule = defineRule({
       };
     }
 
-    const hub = legalHubLink(context);
-    if (hub) {
+    const hub = legalHubLink(context, 'privacy');
+    if (hub && !hub.empty) {
       return notMeasured(
         'eeat-privacy-policy',
         `No link names a privacy policy; the footer's "${hub.text}" page may hold it, which this page does not show`,
@@ -188,9 +188,12 @@ export const privacyPolicyRule = defineRule({
       ruleId: 'eeat-privacy-policy',
       status: 'warn',
       score: 50,
-      message: 'No privacy policy link found - important for trust and legal compliance',
+      message: hub
+        ? `No link names a privacy policy, and the footer's "${hub.text}" page has none`
+        : 'No privacy policy link found - important for trust and legal compliance',
       details: {
         hasPrivacyPolicy: false,
+        ...(hub && { legalPage: hub.href }),
         recommendation: 'Add a link to your privacy policy on every page, for example in the footer',
       },
     };

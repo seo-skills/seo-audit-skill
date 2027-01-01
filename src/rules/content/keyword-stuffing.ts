@@ -1,7 +1,7 @@
 import type { CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
-import { staysOutOfSearch } from '../../pages/indexability.js';
+import { whyNotInSearch } from '../../pages/shown-instead.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import {
   inMainContent,
@@ -297,8 +297,9 @@ export const keywordStuffingRule = defineRule({
     overusedWords.sort((a, b) => b.density - a.density);
     severelyOverusedWords.sort((a, b) => b.density - a.density);
 
-    if (overusedWords.length + severelyOverusedWords.length > 0 && staysOutOfSearch(context)) {
-      return notMeasured('content-keyword-stuffing', 'Not judged: the page is noindex, so repeated words are not weighed in search', { contentWords: contentWords.length }, 'not-applicable');
+    const hidden = overusedWords.length + severelyOverusedWords.length > 0 ? whyNotInSearch(context) : undefined;
+    if (hidden) {
+      return notMeasured('content-keyword-stuffing', `Not judged: ${hidden}, so repeated words are not weighed in search`, { contentWords: contentWords.length }, 'not-applicable');
     }
 
     const details = {

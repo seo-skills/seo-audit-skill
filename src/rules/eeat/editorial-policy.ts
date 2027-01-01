@@ -72,6 +72,19 @@ const EDITORIAL_SIGNALS = {
 /** Sections of a site that explain its product. Their pages may be marked up as articles; no reader asks who edits them */
 const PRODUCT_SECTION = /^(?:integrations?|help(?:-cent(?:er|re))?|support|docs|documentation|features?|products?|solutions)$/i;
 
+/** Folders of what a company announces about itself. It has no editors to answer for it */
+const ANNOUNCES =
+  /^(?:(?:press|media|news|corporate|stock-exchange|investor)-releases?|pressemitteilung(?:en)?|communiques?-de-presse|comunicados?(?:-de-(?:prensa|imprensa))?|comunicati-stampa|persberichten|pressmeddelanden|basin-bulten(?:i|leri))$/i;
+
+/** Whether a page stands in such a folder: `/media/press-releases/new-plant` */
+function isAnnouncement(url: string): boolean {
+  try {
+    return new URL(url).pathname.split('/').filter(Boolean).slice(0, -1).some((folder) => ANNOUNCES.test(folder));
+  } catch {
+    return false;
+  }
+}
+
 const absolute = (href: string, base: string): string => {
   try {
     return new URL(href, base).href;
@@ -110,7 +123,7 @@ export const editorialPolicyRule = defineRule({
     // Only an article has editorial standards to point to; a class name with
     // "blog" or "article" in it is on most marketing pages
     const url = finalUrlOf(context);
-    const isContentSite = isArticlePage($, url) && !isInProductSection(url);
+    const isContentSite = isArticlePage($, url) && !isInProductSection(url) && !isAnnouncement(url);
     const foundSignals: string[] = [];
 
     // Check for editorial policy links

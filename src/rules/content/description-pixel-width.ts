@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { staysOutOfSearch } from '../../pages/indexability.js';
+import { whyNotInSearch } from '../../pages/shown-instead.js';
 import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import { estimatePixelWidth, DESCRIPTION_FONT_PX } from './utils/pixel-width.js';
 
@@ -55,8 +55,9 @@ export const descriptionPixelWidthRule = defineRule({
       },
     };
 
-    if (staysOutOfSearch(context)) {
-      return notMeasured('content-description-pixel-width', 'Not judged: the page is noindex, so no search result shows its description', details, 'not-applicable');
+    const hidden = whyNotInSearch(context);
+    if (hidden) {
+      return notMeasured('content-description-pixel-width', `Not judged: ${hidden}, so no search result shows its description`, details, 'not-applicable');
     }
 
     if (estimatedWidth > MAX_WARN_WIDTH) {

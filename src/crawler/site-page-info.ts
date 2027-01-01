@@ -19,6 +19,7 @@ import { fileSize } from './html-answer.js';
 import { isBotProtection } from '../pages/bot-protection.js';
 import type { PageRenderResult, CrawledPage } from './crawl-types.js';
 import { parseHtml } from '../pages/parse-html.js';
+import { lacksLegalTexts } from '../rules/eeat/legal-texts.js';
 import { schemaTypesOf } from '../structured-data/read.js';
 import { hreflangCodesOf, modifiedDayOf } from '../pages/page-says.js';
 
@@ -217,6 +218,8 @@ export function buildSitePageInfo(
   info.schemaTypes = schemaTypesOf($, baseUrlOf(page.context));
   info.hreflangCodes = hreflangCodesOf($, headers);
   info.modifiedOn = modifiedDayOf($);
+  const lacking = lacksLegalTexts(page.context, main);
+  if (lacking) info.lacksLegalTexts = lacking;
 
   return info;
 }

@@ -107,6 +107,13 @@ export interface SiteContext {
    */
   canonicalEnds?: ReadonlyMap<string, string>;
   /**
+   * What the last address of that way answered, by the same key: an error, or
+   * no answer and why. Absent where the crawl has a record of the page it ends
+   * at, and where the host kept refusing. Read it through `isLostTarget` in
+   * `site/canonical-target.ts`.
+   */
+  canonicalAnswers?: ReadonlyMap<string, UrlObservation>;
+  /**
    * The origin the crawl stayed on: where the start URL landed when that was
    * the `www.` form of the same name or its https version, otherwise the
    * start URL's own. Internal links, robots.txt and the sitemap belong to it.
@@ -312,7 +319,17 @@ export interface SitePageInfo {
   botProtected?: boolean;
   /** The URL answered with a file (JSON, a feed, an image), not an HTML page */
   notHtml?: boolean;
+  /**
+   * On a page for legal texts, those it neither holds nor links, by the words of
+   * eight languages. Absent on any other page, and where that is not known: a
+   * script or a frame writes the page, it says next to nothing, or it is in
+   * another language.
+   */
+  lacksLegalTexts?: readonly LegalText[];
 }
+
+/** The two texts a site may keep on one page for all that is legal */
+export type LegalText = 'privacy' | 'terms';
 
 /** A linked URL that answered with a file, as a coverage names it */
 export interface NotHtmlAnswer {

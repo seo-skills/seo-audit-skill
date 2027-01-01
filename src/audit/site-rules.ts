@@ -42,7 +42,8 @@ export const SITE_FIELDS = [
 /**
  * Rules known to read one of {@link SITE_FIELDS}: not tried during the crawl.
  * The rules about response time are not here: they read `responseTimeAgain` on
- * a slow page only, and judge every other page while the crawl runs.
+ * a slow page only, and judge every other page while the crawl runs. Nor are
+ * those of {@link SITE_ON_SOME_PAGES}.
  */
 export const SITE_RULES: ReadonlySet<string> = new Set<string>([
   'a11y-identical-links-purpose',
@@ -134,6 +135,31 @@ export const SITE_RULES: ReadonlySet<string> = new Set<string>([
   'technical-sitemap-exists',
   'technical-sitemap-valid',
   'technical-www-redirect',
+]);
+
+/**
+ * Rules that read the site on a few pages only, and judge every other page while
+ * the crawl runs. Most ask where a canonical that names another page leads
+ * (`canonicalOfAnotherPage`): a page with one is no search result, unless that
+ * address is dead. The two about legal texts ask what the crawl found on the one
+ * page the footer links for all of them (`legalHubLink`).
+ *
+ * The site decides only whether these measure the page. What they say of a page
+ * they measure, its own HTML decides.
+ */
+export const SITE_ON_SOME_PAGES: ReadonlySet<string> = new Set<string>([
+  'content-description-pixel-width',
+  'content-keyword-stuffing',
+  'content-title-pixel-width',
+  'content-word-count',
+  'core-description-length',
+  'eeat-privacy-policy',
+  'eeat-terms-of-service',
+  'geo-content-structure',
+  'geo-semantic-html',
+  'schema-article-missing',
+  'schema-breadcrumb',
+  'schema-present',
 ]);
 
 /** Thrown to a rule that reads site data before there is any */

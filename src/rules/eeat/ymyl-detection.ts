@@ -12,7 +12,7 @@ export const YMYL_CATEGORIES = {
     name: 'Health & Medical',
     patterns: [
       /\b(symptoms?|diagnos(?:is|es|ed)|medications?|dosages?|prescriptions?|diseases?|illness(?:es)?|surgery|medical|doctors?|physicians?|nurses?|hospitals?|clinics?|patients?|(?<!\b(?:window|surface|floor|wall|wood|water|heat)\s)treatments?|remed(?:y|ies)|therap(?:y|ies)|vaccines?|infections?)\b/gi,
-      /\b(cancer|diabetes|blood\s*pressure|cholesterol|depression|anxiety|mental\s*health|addiction|pregnancy|fertility|weight\s*loss|nutrition|diets?|supplements?|vitamins?)\b/gi,
+      /\b(cancer|diabetes|blood\s*pressure|cholesterol|depression|anxiety|mental\s*health|addiction|pregnancy|fertility|weight\s*loss|nutrition|(?<!\b(?:media|information|news|digital|data)\s)diets?|supplements?|vitamins?)\b/gi,
     ],
     threshold: 5, // Minimum pattern matches
   },

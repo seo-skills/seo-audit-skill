@@ -8,7 +8,7 @@ import { foldAccents } from './eeat/fold-accents.js';
  * Add a language here, not in a rule.
  */
 
-export type LocalLanguage = 'ar' | 'az' | 'de' | 'es' | 'fr' | 'hu' | 'id' | 'it' | 'ku' | 'nl' | 'pt' | 'tr';
+export type LocalLanguage = 'ar' | 'az' | 'de' | 'es' | 'fr' | 'hu' | 'id' | 'it' | 'ku' | 'nl' | 'pt' | 'sv' | 'tr';
 
 type LinkText = Partial<Record<LocalLanguage, RegExp[]>>;
 
@@ -49,6 +49,31 @@ export const ABOUT_LINK_TEXT: LinkText = {
   pt: [/^(?:quem\s+(?:somos|sou)|sobre\s+(?:n(?:ó|o)s|mim))$/i],
   nl: [/^over\s+(?:ons|mij)$/i],
   ku: [/^derbar(?:ê|e)\s+me(?:\s+de)?$/i],
+  // Danish and Norwegian write "om os" and "om oss"
+  sv: [/^om\s+(?:oss?|mig|meg)$/i],
+};
+
+/**
+ * The same link where the site writes its own name in it: "Über Example",
+ * "Example hakkında". The group is the name. Matched without accents; a rule
+ * has to compare the name, as "Over privacy" is about something else.
+ */
+export const ABOUT_NAME_TEXT: LinkText = {
+  // An address writes "ueber"
+  de: [/^ue?ber\s+(?:(?:die|das|den)\s+)?(.+)$/i, /^wer\s+ist\s+(.+?)\s*\??$/i],
+  fr: [/^a\s+propos\s+(?:de\s+(?:la\s+|l['’]\s*)?|du\s+|des\s+|d['’]\s*)(.+)$/i, /^qui\s+est\s+(.+?)\s*\??$/i],
+  es: [/^(?:sobre|acerca\s+de)\s+(?:(?:el|la|los|las)\s+)?(.+)$/i, /^¿?\s*quien\s+es\s+(.+?)\s*\??$/i],
+  // Not bare: "Control" ends the same way
+  hu: [/^az?\s+(.+?)-?r[oe]l$/i, /^(.+?)-r[oe]l$/i],
+  id: [/^tentang\s+(.+)$/i],
+  it: [/^(?:informazioni\s+)?su(?:l|lla|ll['’])?\s+(.+)$/i, /^chi\s+e\s+(.+?)\s*\??$/i],
+  tr: [/^(.+?)\s+(?:hakk[ıi]nda|k[ıi]md[ıi]r\s*\??)$/i],
+  ar: [/^(?:نبذة\s+)?(?:عن|حول)\s+(.+)$/],
+  az: [/^(.+?)\s+haqq[ıi]nda$/i],
+  pt: [/^sobre\s+(?:[oa]s?\s+)?(.+)$/i, /^quem\s+e\s+(.+?)\s*\??$/i],
+  nl: [/^over\s+(?:(?:de|het)\s+)?(.+)$/i],
+  ku: [/^derbare\s+(.+?)(?:\s+de)?$/i],
+  sv: [/^om\s+(.+)$/i],
 };
 
 /**
@@ -181,7 +206,7 @@ export interface MissingPagePhrases {
  * A body phrase names the page ("sayfa bulunamadı") or says that something is
  * gone for good; "bulunamadı" alone is also what a search without results says.
  */
-export const MISSING_PAGE: Record<Exclude<LocalLanguage, 'ar' | 'az' | 'hu' | 'id' | 'ku'>, MissingPagePhrases> = {
+export const MISSING_PAGE: Record<Exclude<LocalLanguage, 'ar' | 'az' | 'hu' | 'id' | 'ku' | 'sv'>, MissingPagePhrases> = {
   de: {
     heading: [
       'nicht gefunden',
@@ -374,6 +399,59 @@ export const ERROR_APOLOGY: Record<'en' | keyof typeof MISSING_PAGE, readonly st
 export function readsAs(text: string, patterns: readonly RegExp[]): boolean {
   const plain = foldAccents(text);
   return patterns.some((pattern) => pattern.test(text) || pattern.test(plain));
+}
+
+/** What stands between two names in one link: "Hilfe & Kontakt", "Mentions légales et contact" */
+const JOINER = /\s*[/&|+,]\s*|\s+(?:and|und|et|en|och|og|ve|v(?:ə|e)|(?:é|e)s|dan|(?:û|u)|y|e|i|a)\s+|\s+و\s*(?=\p{L})/giu;
+
+/**
+ * What else a site calls a page of its own that stands in one link with another:
+ * help, questions, where it is and when it is open, who works there. Read
+ * without accents. "Media", "advertising" and "information" are left out: they
+ * are subjects too ("Medya ve İletişim" is a degree).
+ */
+const OWN_PAGE_TEXT: LinkText = {
+  de: [/^(?:hilfe|impressum|anfahrt|adressen?|standorte?|offnungszeiten|karriere|stellenangebote|presse|kundenservice|kundendienst|barrierefreiheit)$/i],
+  fr: [/^(?:aide|assistance|adresses?|horaires?(?:\s+d['’]ouverture)?|plan(?:\s+d['’]acces)?|acces|itineraire|carrieres?|recrutement|presse|service\s+clients?|accessibilite|questions\s+frequentes)$/i],
+  es: [/^(?:ayuda|soporte|direccion(?:es)?|ubicacion(?:es)?|horarios?|como\s+llegar|empleo|prensa|atencion\s+al\s+cliente|accesibilidad|preguntas\s+frecuentes)$/i],
+  hu: [/^(?:segitseg|impresszum|nyitvatartas|cim|megkozelites|karrier|sajto|rolunk)$/i],
+  id: [/^(?:bantuan|alamat|lokasi|karier|tentang(?:\s+kami)?)$/i],
+  it: [/^(?:aiuto|assistenza|indirizz[io]|sed[ei]|dove\s+siamo|orari(?:\s+di\s+apertura)?|lavora\s+con\s+noi|stampa|servizio\s+clienti|accessibilita|domande\s+frequenti)$/i],
+  nl: [/^(?:help|hulp|klantenservice|adres(?:sen)?|locaties?|route(?:beschrijving)?|bereikbaarheid|openingstijden|vacatures|pers|toegankelijkheid|veelgestelde\s+vragen)$/i],
+  pt: [/^(?:ajuda|suporte|enderecos?|localizacao|horarios?|como\s+chegar|carreiras|imprensa|atendimento(?:\s+ao\s+cliente)?|acessibilidade|perguntas\s+frequentes)$/i],
+  tr: [/^(?:yard[ıi]m|destek|adres(?:ler|imiz)?|ulas[ıi]m|konum|subeler(?:imiz)?|cal[ıi]sma\s+saatleri|kariyer|bas[ıi]n|musteri\s+hizmetleri|erisilebilirlik|s[ıi]kca\s+sorulan\s+sorular|sss|hakk[ıi]nda)$/i],
+  az: [/^(?:komek|yardim|unvan|destek)$/i],
+  sv: [/^(?:hjalp|hjelp|hjælp|support|oppettider|apningstider|åpningstider|abningstider|åbningstider|hitta\s+hit|adress(?:er)?|jobba\s+hos\s+oss|tillganglighet)$/i],
+};
+
+/** The same in English, and the words every language borrowed */
+const OWN_PAGE_ENGLISH =
+  /^(?:about(?:\s+us)?|help|support|customer\s+(?:service|support|care)|faqs?|faq['’]s|legal(?:\s+(?:notices?|information))?|imprint|(?:our\s+)?(?:team|staff|people)|address(?:es)?|directions|(?:our\s+)?(?:locations?|offices?)|maps?|(?:opening|business)\s+hours|hours|accessibility|press|careers|jobs|vacancies|feedback)$/i;
+
+/** Every name of a page of the site's own. "Datenschutz und Kontakt" joins the policy, which the lists below name within a longer text */
+const OWN_PAGES: readonly RegExp[] = [
+  OWN_PAGE_ENGLISH,
+  /^(?:privacy|terms)\b/i,
+  /^contact(?:\s*us)?$/i,
+  // "Help" in Polish, Croatian, Czech, Slovak and Romanian, whose word for contact is the German one or near it
+  /^(?:pomoc|napoveda|ajutor)$/i,
+  ...[OWN_PAGE_TEXT, CONTACT_LINK_TEXT, ABOUT_LINK_TEXT, LEGAL_LINK_TEXT, EDITORIAL_LINK_TEXT, PRIVACY_LINK_TEXT, TERMS_LINK_TEXT].flatMap(everyLanguage),
+];
+
+/**
+ * Whether a link names a page by a text that joins two names of a site's own
+ * pages, one of them this: "Legal notice and contact", "Hilfe & Kontakt".
+ * Beside anything else the word is a subject ("Körper und Kontakt", "Kadın ve
+ * İletişim") or a verb ("Restez en contact"). "a" and "i" join two words in
+ * Czech and Polish; after the English "contact" they do not ("Contact a team").
+ */
+export function joinsName(text: string, patterns: readonly RegExp[]): boolean {
+  const joiners = [...text.matchAll(JOINER)];
+  if (joiners.length !== 1) return false;
+  const [{ 0: joiner, index }] = joiners;
+  const parts = [text.slice(0, index), text.slice(index + joiner.length)];
+  if (/^\s+[ai]\s+$/i.test(joiner) && /^contact$/i.test(parts[0]!.trim())) return false;
+  return [parts, [...parts].reverse()].some(([name, other]) => readsAs(name!, patterns) && readsAs(other!, OWN_PAGES));
 }
 
 /** The patterns of every language in one list */

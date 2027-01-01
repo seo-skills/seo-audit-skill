@@ -5,7 +5,7 @@ import { onErrorScreen } from '../error-screen.js';
 import { countWords } from '../content/utils/text-extractor.js';
 import { isBotProtection } from '../../pages/bot-protection.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
-import { staysOutOfSearch } from '../../pages/indexability.js';
+import { whyNotInSearch } from '../../pages/shown-instead.js';
 import { isVisitorUrl } from '../visitor-url.js';
 import { forwardsTo, isUnread, textIsInScript } from '../content/utils/unread-page.js';
 
@@ -153,8 +153,9 @@ export const contentStructureRule = defineRule({
       );
     }
 
-    if (staysOutOfSearch(context)) {
-      return notMeasured('geo-content-structure', 'Not judged: the page is noindex, so AI answers built on search do not show it', details, 'not-applicable');
+    const hidden = whyNotInSearch(context);
+    if (hidden) {
+      return notMeasured('geo-content-structure', `Not judged: ${hidden}, so AI answers built on search do not show it`, details, 'not-applicable');
     }
 
     if (signalCount === 3) {

@@ -10,6 +10,10 @@
  * What a page is taken for (its status, noindex and canonical) is stored with
  * it, and a comparison checks that it is the same before it reads this list.
  *
+ * The rules of `SITE_ON_SOME_PAGES` ask the crawl whether a page is theirs to
+ * measure. They stay here: a comparison calls it a change of the measurement only
+ * where a page was measured both times.
+ *
  * `site-rules.test.ts` runs every rule, looks at what it reads, and fails when
  * a rule is on the wrong side. A rule that is not listed is only not spoken of.
  */

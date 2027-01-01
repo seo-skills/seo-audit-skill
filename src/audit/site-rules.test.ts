@@ -12,7 +12,7 @@ import { loadAllRules } from '../rules/loader.js';
 import { indexSelections } from '../pages/page-document.js';
 import { ANY_COVERAGE_RULES, COVERAGE_RULES } from './coverage-rules.js';
 import { RENDERED_HTML_RULES, SERVED_HTML_RULES } from './html-rules.js';
-import { SITE_FIELDS, SITE_RULES, pageOnlyViews } from './site-rules.js';
+import { SITE_FIELDS, SITE_ON_SOME_PAGES, SITE_RULES, pageOnlyViews } from './site-rules.js';
 
 /** A page with something for most rules to look at */
 const FULL = `<!doctype html><html lang="en"><head><title>Blue widgets and how to choose one</title>
@@ -91,7 +91,7 @@ describe('the rules that wait for the crawl to end', () => {
         if (await reachesForSite(rule, contextOf(url, html))) found.add(rule.id);
       }
     }
-    expect([...found].filter((id) => !SITE_RULES.has(id)).sort(), 'add these to SITE_RULES').toEqual([]);
+    expect([...found].filter((id) => !SITE_RULES.has(id) && !SITE_ON_SOME_PAGES.has(id)).sort(), 'add these to SITE_RULES').toEqual([]);
     expect([...SITE_RULES].filter((id) => !getRuleById(id)), 'no such rule').toEqual([]);
     expect([...SITE_RULES].filter((id) => !found.has(id)).sort(), 'these read their page alone').toEqual([]);
   });
@@ -114,6 +114,23 @@ describe('the rules that wait for the crawl to end', () => {
     expect(await waiting(4000, {})).toEqual(['perf-response-time', 'technical-timeout']);
     expect(await waiting(4000, { ttfb: 4000, fcp: 5000, lcp: 5000 })).toEqual(ids);
     expect(await waiting(300, { ttfb: 300, fcp: 5000, lcp: 5000 })).toEqual([]);
+  });
+
+  it('has a copy and a footer with one legal page wait, and no other page', async () => {
+    const waiting = async (canonical: string, footer: string) => {
+      const words = 'Lamps shine. Buy lamps, sell lamps, clean lamps daily. ';
+      const html = `<html lang="en"><head><title>${words.repeat(3)}</title><meta name="description" content="${words.repeat(9)}"><link rel="canonical" href="${canonical}"></head>
+<body><div><h1>Lamps</h1><p>${words.repeat(30)}</p><button class="add-to-cart">Add to cart</button></div><footer>${footer}</footer></body></html>`;
+      const found: string[] = [];
+      for (const id of SITE_ON_SOME_PAGES) if (await reachesForSite(getRuleById(id)!, contextOf('https://example.com/blog/lamps/short', html))) found.push(id);
+      return found.sort();
+    };
+    const all = [...SITE_ON_SOME_PAGES].sort();
+    const legal = all.filter((id) => id.startsWith('eeat-'));
+    expect(await waiting('https://example.com/blog/lamps/short', '<a href="/contact">Contact</a>')).toEqual([]);
+    expect(await waiting('https://example.com/all-lamps', '<a href="/contact">Contact</a>')).toEqual(all.filter((id) => !legal.includes(id)));
+    expect(await waiting('https://example.com/blog/lamps/short', '<a href="/legal">Legal notice</a>')).toEqual(legal);
+    expect([...SITE_ON_SOME_PAGES].filter((id) => SITE_RULES.has(id)), 'these wait on every page').toEqual([]);
   });
 
   it('catches a rule that swallows the error, and tells rules apart', async () => {
@@ -189,7 +206,9 @@ describe('the rules a page\'s HTML decides alone', () => {
     expect(listed.filter((id) => !getRuleById(id)), 'no such rule').toEqual([]);
     expect(new Set(listed).size, 'listed twice').toBe(listed.length);
     expect(listed.filter((id) => SITE_RULES.has(id)), 'these read the site').toEqual([]);
-    expect(listed.filter((id) => beside(reads.get(id)!).length > 0).map((id) => [id, beside(reads.get(id)!)]), 'these read more than the HTML').toEqual([]);
+    // A canonical may come in the `Link` header, and is in the page's indexability either way
+    const more = (id: string) => beside(reads.get(id)!).filter((name) => !(['site', 'header:link'].includes(name) && SITE_ON_SOME_PAGES.has(id)));
+    expect(listed.filter((id) => more(id).length > 0).map((id) => [id, more(id)]), 'these read more than the HTML').toEqual([]);
     expect([...SERVED_HTML_RULES].filter((id) => [...FROM_DOM].some((name) => reads.get(id)!.has(name))), 'move these to RENDERED').toEqual([]);
     const others = [...reads].filter(([id, read]) => !listed.includes(id) && beside(read).length === 0).map(([id]) => id);
     expect(others.sort(), 'add these to html-rules.ts, or to NOT_BY_HTML').toEqual(NOT_BY_HTML);

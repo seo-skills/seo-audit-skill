@@ -10,7 +10,7 @@ import { loadAllRules } from '../rules/loader.js';
 import type { UrlService } from '../net/url-service.js';
 import { getRuleById } from '../rules/registry.js';
 import { createTestSite } from '../testing/test-context.js';
-import { SITE_RULES } from './site-rules.js';
+import { SITE_ON_SOME_PAGES, SITE_RULES } from './site-rules.js';
 
 let reads = 0;
 
@@ -114,5 +114,18 @@ describe('the rules that read the whole crawl', () => {
     for (const id of ['content-title-pattern', 'i18n-hreflang-incoming-invalid', 'crawl-hreflang-incoming-conflict', 'crawl-isolated-url', 'schema-entity-split', 'crawl-sitemap-non-canonical', 'crawl-sitemap-duplicate-urls']) {
       expect(small.get(id), id).toBeLessThanOrEqual(8 * 22);
     }
+  });
+
+  it('read it once for all copies of a page, however many ask where their canonical leads', async () => {
+    const walked = async (size: number): Promise<number> => {
+      const copy = (path: string) => ({ url: `${HOST}${path}`, html: `<html lang="en"><head><title>Lamps</title><link rel="canonical" href="/start-page"></head><body><h1>Lamps</h1><p>Two lamps.</p></body></html>` });
+      const { site, contexts } = await createTestSite([copy('/'), ...Array.from({ length: size }, (_, i) => copy(`/copy-${i}`))]);
+      site.pages = new CountingMap(site.pages);
+      reads = 0;
+      for (const id of SITE_ON_SOME_PAGES) for (const context of contexts.values()) await getRuleById(id)!.run(context);
+      return reads;
+    };
+    expect(await walked(20)).toBe(21);
+    expect(await walked(80)).toBe(81);
   });
 });

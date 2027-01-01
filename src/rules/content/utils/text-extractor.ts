@@ -341,6 +341,9 @@ export function stripUrls(text: string): string {
   return text.replace(EMAIL_PATTERN, ' ').replace(URL_PATTERN, ' ');
 }
 
+/** Characters that show nothing and stand inside a word: a soft hyphen, and the zero-width space, joiners and byte order mark */
+const INVISIBLE = /[\u00AD\u200B-\u200D\u2060\uFEFF]/g;
+
 /**
  * Tokenize text into words
  *
@@ -348,10 +351,12 @@ export function stripUrls(text: string): string {
  * `\w` is ASCII-only in JavaScript, so the old `[^\w\s]` deleted every
  * Cyrillic letter and cut accented words in two: a 400-word Russian page
  * counted as 18 words (issue #17). Plain ASCII text tokenizes exactly as before.
+ * A soft hyphen says where a word may break at the end of a line, and is no end of it.
  */
 export function tokenize(text: string): string[] {
   return text
     .toLowerCase()
+    .replace(INVISIBLE, '')
     .replace(/[^\p{L}\p{M}\p{N}_\s]/gu, ' ')
     .split(/\s+/)
     .filter((word) => word.length > 0);

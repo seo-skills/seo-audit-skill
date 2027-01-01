@@ -79,3 +79,14 @@ describe('issue #17: words in any script', () => {
     }
   });
 });
+
+describe('characters that show nothing inside a word', () => {
+  it('FIXED end no word', () => {
+    for (const code of [0xad, 0x200b, 0x200c, 0x200d, 0x2060, 0xfeff]) {
+      const mark = String.fromCharCode(code);
+      expect(tokenize(`Donau${mark}dampf${mark}schiff fährt`), code.toString(16)).toEqual(['donaudampfschiff', 'fährt']);
+      expect(countWords(`բա${mark}ռա${mark}րան և այլն`), code.toString(16)).toBe(3);
+    }
+    expect(countWords('one-two three\u00A0four')).toBe(4);
+  });
+});

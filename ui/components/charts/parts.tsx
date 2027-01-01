@@ -28,14 +28,14 @@ export function Tone({ tone }: { tone: ChartTone }) {
   ) : null;
 }
 
-export function ChangeMark({ change }: { change: ChartChange | null }) {
+export function ChangeMark({ change, unknown = 'not known before' }: { change: ChartChange | null; /** Why there is none, in place of the dash for a screen reader */ unknown?: string }) {
   return change ? (
     <span style={{ color: change.color }}>
       <span aria-hidden="true">{change.short}</span>
       <span className="sr-only">{change.words}</span>
     </span>
   ) : (
-    <Dash words="not known before" />
+    <Dash words={unknown} />
   );
 }
 

@@ -20,6 +20,8 @@ export interface TwoWayRow {
   left: number | null;
   right: number | null;
   to: string | null;
+  /** This row alone has no colour: its number is neither better nor worse */
+  muted?: boolean;
 }
 
 export function TwoWay({
@@ -43,13 +45,13 @@ export function TwoWay({
 }) {
   const most = Math.max(0, ...rows.flatMap(({ left, right }) => [left ?? 0, right ?? 0]));
   if (rows.length === 0) return <Nothing />;
-  const side = (value: number | null, which: 'left' | 'right') => (
+  const side = (value: number | null, which: 'left' | 'right', plain = muted) => (
     <span className="chart-side" data-side={which}>
       <span className={`figure ${value ? 'font-medium' : 'text-[var(--color-text-muted)]'}`}>
         <span className="sr-only">{names[which === 'left' ? 0 : 1]}: </span>
         {value === null ? <Dash words="not known" /> : format(value)}
       </span>
-      {value !== null && value > 0 && <span aria-hidden="true" className="chart-side-bar" data-way={muted ? 'muted' : which === better ? 'better' : 'worse'} style={{ '--part': value / most } as React.CSSProperties} />}
+      {value !== null && value > 0 && <span aria-hidden="true" className="chart-side-bar" data-way={plain ? 'muted' : which === better ? 'better' : 'worse'} style={{ '--part': value / most } as React.CSSProperties} />}
     </span>
   );
   return (
@@ -63,7 +65,7 @@ export function TwoWay({
         {rows.map((row) => (
           <li key={row.id} data-row={row.id}>
             <Mark to={row.to} className="chart-two-row" {...tip(row.label, `${names[0]} ${known(row.left, format, unit)} · ${names[1]} ${known(row.right, format, unit)}`)}>
-              <TwoWayName row={row} /> {side(row.left, 'left')} {side(row.right, 'right')}
+              <TwoWayName row={row} /> {side(row.left, 'left', muted || row.muted)} {side(row.right, 'right', muted || row.muted)}
             </Mark>
           </li>
         ))}

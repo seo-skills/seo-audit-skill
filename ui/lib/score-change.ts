@@ -19,6 +19,7 @@ export function scoreChange(by: number | null, unlike: string | null = null): Ch
 }
 
 export const MODEL_CHANGED = 'the scoring model changed';
+export const NOTHING_FIXED = 'nothing was fixed: pages with the issues now answer with an error, redirect or show no page';
 export const COVERAGE_DIFFERS = 'one of the two crawls read less than half as many pages as the other';
 
 /** Why the change of an audit is not the site's alone; null when it is, or when there is none */

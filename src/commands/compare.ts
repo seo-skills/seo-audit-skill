@@ -406,6 +406,7 @@ export async function runCompare(
             current: { auditId: current.auditId, score: comparison.current.overallScore, date: current.startedAt },
             previous: { auditId: previous.auditId, score: comparison.previous.overallScore, date: previous.startedAt },
             scoreDelta,
+            ...(comparison.gainNotFixed && { gainNotFixed: true }),
             engineChanged,
             comparable: comparison.comparable,
             runDifferences: profileDifferences,
@@ -447,7 +448,7 @@ export async function runCompare(
       console.log(
         scoreDelta === null
           ? `  Overall  not comparable: no pages were audited in ${comparison.previous.overallScore === null && comparison.current.overallScore === null ? 'either' : 'one of the two'}`
-          : `  Overall  ${previous.overallScore} → ${current.overallScore}  ${apart ? apartDelta(scoreDelta, comparison.previous.pagesAudited) : `${trendGlyph(scoreDelta)} ${formatDelta(scoreDelta)}`}`
+          : `  Overall  ${previous.overallScore} → ${current.overallScore}  ${apart ? apartDelta(scoreDelta, comparison.previous.pagesAudited) : comparison.gainNotFixed ? chalk.dim(`+${scoreDelta} (nothing was fixed)`) : `${trendGlyph(scoreDelta)} ${formatDelta(scoreDelta)}`}`
       );
       if (engineChanged) {
         console.log(
@@ -470,7 +471,7 @@ export async function runCompare(
           );
         }
       }
-      for (const notice of notices) printNotice(notice, notice.material || notice.code === 'different-coverage' || notice.code === 'passed-over' || notice.code === 'measurement-changed' ? chalk.yellow : chalk.dim);
+      for (const notice of notices) printNotice(notice, notice.material || notice.code === 'different-coverage' || notice.code === 'passed-over' || notice.code === 'measurement-changed' || notice.code === 'no-page-now' ? chalk.yellow : chalk.dim);
       console.log();
 
       const moved = comparison.categoryDeltas.filter((d) => d.delta !== 0 || d.measured?.previous !== d.measured?.current);
@@ -487,10 +488,11 @@ export async function runCompare(
             delta.categoryName,
             delta.measured?.previous === false ? 'not measured' : String(delta.previousScore),
             delta.measured?.current === false ? 'not measured' : String(delta.currentScore),
-            !isMeasuredInBoth(delta) ? chalk.dim('-') : apart ? chalk.dim(`${delta.delta > 0 ? '+' : ''}${delta.delta}`) : formatDelta(delta.delta),
+            !isMeasuredInBoth(delta) ? chalk.dim('-') : apart || delta.gainNotFixed ? chalk.dim(`${delta.delta > 0 ? '+' : ''}${delta.delta}${delta.gainNotFixed ? '*' : ''}`) : formatDelta(delta.delta),
           ]);
         }
         console.log(table.toString());
+        if (moved.some(({ gainNotFixed }) => gainNotFixed)) console.log(chalk.dim('  * Nothing of it was fixed: pages with its issues now answer with an error, redirect or show no page.'));
         console.log();
       } else {
         console.log(chalk.dim(scoreDelta === null ? '  No category scores to compare.' : '  No category scores changed.'));
@@ -531,7 +533,7 @@ export async function runCompare(
       if (unseen.length > 0) {
         console.log(chalk.bold(`  Not seen this time, not fixed (${unseen.length})`));
         for (const change of unseen.slice(0, 10)) {
-          console.log(`    ${chalk.dim('·')} ${chalk.bold(change.ruleId)} ${chalk.dim(`was ${change.from}, on URLs that now redirect or answer an error, or were not crawled or not measured`)}`);
+          console.log(`    ${chalk.dim('·')} ${chalk.bold(change.ruleId)} ${chalk.dim(`was ${change.from}, on URLs that now redirect, answer an error or show no page, or were not crawled or not measured`)}`);
         }
         if (unseen.length > 10) {
           console.log(chalk.dim(`    …and ${unseen.length - 10} more`));

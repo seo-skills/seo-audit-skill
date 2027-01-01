@@ -1154,6 +1154,10 @@ they are compared as one page. In a crawl every address is a page of its own.
 `measurement-changed` says that values or issues differ on pages whose HTML does not:
 the page did not change; the measurement did, with SEOmator's version or its settings.
 It leaves `comparable` and the exit codes as they are.
+`no-page-now` says that addresses answer 200 and show no page any more, such as an error
+screen: the issues they had are no longer checked, and not fixed. It leaves the same as they are.
+`gainNotFixed: true` beside `scoreDelta`, or on a category, says that the score went up and
+no scored issue was fixed: pages with the issues now answer with an error, redirect or show no page.
 
 ### Changes
 
@@ -1181,6 +1185,20 @@ on one that is still there and names other broken addresses). A `kind` is one of
 `issue`, with `rule`, is one of `appeared`, `new-page`, `broken-page`,
 `resolved`, `gone`, `was-error`, `not-seen`, `not-measured-now`, `measured-now`, `worse`,
 `lighter`, `stayed`.
+
+#### Addresses that show no page now
+
+An error screen with status 200 has no images, so the check of their `alt` passes there. That is
+no fix. Where an address answers 200 with something that is no page (an error screen, a feed, a
+document that only sends on, a sign-in form) and did not before, an issue that is gone counts in
+`notMeasuredNow`, never in `resolved`, and one that is lighter counts as still there. Findings
+about the site are not touched.
+
+- `compare/changes` has `noPage: { pages, why }`, or `null`: how many such addresses there are, and
+  what the audit says of the first. An issue has `noPageNow`, the part of `notMeasuredNow` on them.
+- An address that answers 4xx or 5xx, or redirects, is `gone` as before, and counts in `onGonePages`.
+- It is known from what the checks of content say on the page. An audit stored before they said
+  it compares as it always has.
 
 #### Pages whose HTML is the same
 

@@ -22,7 +22,7 @@
  *   of them reports what is wrong with the answer, such as
  *   `technical-soft-404` or `redirect-meta-refresh`.
  */
-import type { NoPage } from '../pages/no-page.js';
+import type { NoPage } from '../pages/no-page-messages.js';
 
 const idsOf = (list: string): ReadonlySet<string> => new Set(list.trim().split(/\s+/));
 

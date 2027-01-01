@@ -17,7 +17,7 @@ import type { RuleHistoryDto } from '../../electron/shared/ipc-types.js';
 import { sharesMinute } from '@core/shared/shared-minute.js';
 import { getScoreColor, getScoreLabel } from '../lib/format.js';
 import { apart, passedOver, whyApart } from '../lib/issue-history.js';
-import { pairUnlikeWhy } from '../lib/score-change.js';
+import { NOTHING_FIXED, pairUnlikeWhy } from '../lib/score-change.js';
 import { compareHref, reportHref } from '../lib/site-view-links.js';
 import { ScoreMoved } from './AuditList.js';
 import { ONLY_MEASURED, measuredOf, measuredRules, onlyMeasured, onlyMeasurementMoved } from './compare/Measured.js';
@@ -28,7 +28,7 @@ import { RowLink } from './ReportHead.js';
 import { PAGES, TrendLine, amount, type TrendPoint } from './charts/index.js';
 import { PARTIAL_SCORE, checksNotRun } from '../../src/reporters/interrupted.js';
 import { capHeadline, nextGradeLine, type Fix } from '../lib/fixes.js';
-import { ownIssues } from '../../src/storage/audits-db/crawl-diff-model.js';
+import { noLongerChecked, ownIssues } from '../../src/storage/audits-db/crawl-diff-model.js';
 import { rowUnit } from '../lib/url-counts.js';
 import { describeScoringModelChange } from '../../src/storage/audits-db/scoring-model.js';
 import './report.css';
@@ -166,7 +166,7 @@ function Moved({ comparison, changes }: { comparison: StoredComparison; changes:
   if (comparison.scoreDelta === 0) return <span className="sr-only" data-moved="">no change in score</span>;
   return (
     <span className="figure text-base" data-moved="">
-      <ScoreMoved change={comparison.scoreDelta} unlike={pairUnlikeWhy(comparison) ?? (changes && onlyMeasurementMoved(changes) ? ONLY_MEASURED : null)} />
+      <ScoreMoved change={comparison.scoreDelta} unlike={pairUnlikeWhy(comparison) ?? (changes && onlyMeasurementMoved(changes) ? ONLY_MEASURED : null) ?? (comparison.gainNotFixed ? NOTHING_FIXED : null)} />
     </span>
   );
 }
@@ -192,16 +192,20 @@ function Since({ comparison, changes, auditId, crawl }: { comparison: StoredComp
   const worse = comparison.rules.regressed;
   const differently = measuredRules(changes?.issues ?? []);
   const among = (rules: typeof worse) => measuredNote({ all: rules.length, measured: rules.filter(({ ruleId }) => differently.has(ruleId)).length }, 'checks');
+  const lost = noLongerChecked(changes?.issues ?? []);
+  const gone = lost > 0 ? [{ to: '', n: lost, one: 'issue no longer checked, not fixed', many: 'issues no longer checked, not fixed', mark: '', color: 'inherit', measured: null }] : [];
   const lines = crawl
     ? kinds && [
         { to: '?kind=issues-resolved', n: kinds['issues-resolved'], one: 'page with an issue resolved', many: 'pages with an issue resolved', mark: '▼', color: 'var(--color-pass)', measured: measured('resolved') },
         { to: '?kind=issues-appeared', n: kinds['issues-appeared'], one: 'with a new issue', many: 'with a new issue', mark: '▲', color: 'var(--color-fail)', measured: measured('appeared') },
+        ...gone,
         ...(kinds.new > 0 ? [{ to: '?kind=new', n: kinds.new, one: `new ${one}`, many: `new ${many}`, mark: '', color: 'inherit', measured: null }] : []),
       ]
     : // On one page the checks say it: a list of one page would be 1 for any number of them
       [
         { to: '', n: better.length, one: 'check got better', many: 'checks got better', mark: '▼', color: 'var(--color-pass)', measured: among(better) },
         { to: '', n: worse.length, one: 'check got worse', many: 'checks got worse', mark: '▲', color: 'var(--color-fail)', measured: among(worse) },
+        ...gone,
       ];
   return (
     <div className="mt-3">

@@ -9,7 +9,7 @@
  */
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import type { CrawlDiff } from '../storage/audits-db/crawl-diff.js';
-import { measurementChanged, type PageChange, type PageChangeQuery, type PageComparison, type SharedPages } from '../storage/audits-db/crawl-diff-model.js';
+import { measurementChanged, noPageSentence, type RuleIssueChange, type PageChange, type PageChangeQuery, type PageComparison, type SharedPages } from '../storage/audits-db/crawl-diff-model.js';
 import type { HydratedAudit } from '../storage/types.js';
 import { diffRuleSummaries, type RuleChange, type RuleDiff } from '../storage/audits-db/rule-diff.js';
 import { compareRunProfiles, hasMaterialDifference } from '../storage/audits-db/run-profile.js';
@@ -226,6 +226,15 @@ function withPages(rules: RuleDiff, diff: CrawlDiff, unmeasured: Map<string, str
   };
 }
 
+/**
+ * Whether a better score of these rules is of pages that went away: issues went
+ * with a page that is gone or none now, and not one of the scored was fixed.
+ */
+function nothingFixed(issues: readonly RuleIssueChange[]): boolean {
+  const scored = issues.filter(({ advisory }) => !advisory);
+  return scored.some((rule) => rule.noPageNow + rule.onGonePages > 0) && scored.every((rule) => rule.resolved + rule.lighter === 0);
+}
+
 /** How far two audits can be compared, whatever is compared of them */
 export type Comparability = Pick<StoredComparison, 'scoringVersions' | 'scoringModelChanged' | 'comparable' | 'runDifferences' | 'notices'>;
 
@@ -260,6 +269,9 @@ export function compareStored(db: AuditsDatabase, auditId: string, againstAuditI
   // Not material: the rest of the two compares, and the exit codes keep their meaning
   const measured = measurementChanged({ sameHtml: diff.sameHtml(), issues: diff.issues() });
   if (measured) standing.notices.push({ code: 'measurement-changed', material: false, message: measured });
+  const issues = diff.issues();
+  const gone = noPageSentence({ noPage: diff.noPageNow(), issues });
+  if (gone) standing.notices.push({ code: 'no-page-now', material: false, message: gone });
   const unmeasured = new Map(summaries.filter((rule) => rule.notMeasured).map((rule) => [rule.ruleId, rule.message]));
 
   // An audit without a page has no scores: what its row holds is a 0 nobody measured
@@ -268,7 +280,10 @@ export function compareStored(db: AuditsDatabase, auditId: string, againstAuditI
     current: summaryOf(db, current),
     previous: summaryOf(db, previous),
     scoreDelta: scored ? comparison.scoreDelta : null,
-    categoryDeltas: scored ? comparison.categoryDeltas : [],
+    ...(scored && comparison.scoreDelta > 0 && nothingFixed(issues) && { gainNotFixed: true as const }),
+    categoryDeltas: scored
+      ? comparison.categoryDeltas.map((row) => (row.delta > 0 && nothingFixed(issues.filter(({ categoryId }) => categoryId === row.categoryId)) ? { ...row, gainNotFixed: true as const } : row))
+      : [],
     engineChanged: comparison.engineChanged,
     ...standing,
     rules: withPages(diffRuleSummaries(db.getRuleSummaries(previous.id), summaries), diff, unmeasured, endedWithoutPages(current) ? 'No page was audited in the later audit' : 'The later audit did not run this check', issueNames(db, current.id, previous.id)),
@@ -297,6 +312,7 @@ export function compareChanges(
     pages: diff.counts(),
     issues: withIssueNames(diff.issues(), name),
     sameHtml: diff.sameHtml(),
+    noPage: diff.noPageNow(),
     siteFindings: withIssueNames(diff.siteFindings(), name),
     site: getSiteChanges(db.getDb(), current.id, previous.id, options.sitemapUrls),
   };

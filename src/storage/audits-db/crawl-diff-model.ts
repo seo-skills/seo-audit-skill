@@ -186,6 +186,12 @@ export interface RuleIssueChange {
   onUnseenPages: number;
   /** Had it, on a page of both crawls where the check took no reading this time */
   notMeasuredNow: number;
+  /**
+   * Of `notMeasuredNow`: the address now answers 200 with something that is no
+   * page, such as an error screen or a feed. Whether the check has nothing to
+   * read there or passes for want of content, nothing was fixed.
+   */
+  noPageNow: number;
   /** Has it, on a page of both crawls where the check took no reading before */
   newlyMeasured: number;
   /** Has it in both, whatever its severity */
@@ -271,6 +277,21 @@ const pagesOf = (n: number): string => `${count(n)} ${n === 1 ? 'page' : 'pages'
 /** What is said of a page whose HTML is the same in both audits and what was read from it is not, on every surface */
 export const MEASUREMENT_CHANGED = 'the page did not change; the measurement did';
 
+/** What is said of an issue on an address that shows no page now, on every surface */
+export const NO_PAGE_NOW = 'no longer checked: the address shows no page now, which fixes nothing';
+
+/** How many issues are no longer checked because their page is none now, site findings left out */
+export const noLongerChecked = (issues: readonly RuleIssueChange[]): number => ownIssues(issues).reduce((sum, rule) => sum + rule.noPageNow, 0);
+
+/** The same of the whole comparison, in a sentence; null when every page still is one */
+export function noPageSentence({ noPage, issues }: { noPage: { pages: number; why: string } | null; issues: readonly RuleIssueChange[] }): string | null {
+  if (!noPage) return null;
+  const { pages, why } = noPage;
+  const lost = noLongerChecked(issues);
+  const had = lost > 0 ? ` ${count(lost)} ${lost === 1 ? 'issue' : 'issues'} ${pages === 1 ? 'it' : 'they'} had ${lost === 1 ? 'is' : 'are'} no longer checked, and not fixed.` : '';
+  return `${count(pages)} ${pages === 1 ? 'address of both audits answers' : 'addresses of both audits answer'} 200 and ${pages === 1 ? 'shows' : 'show'} no page now.${had} ${pages === 1 ? 'What the audit says of it' : 'What the audit says of the first of them'}: ${why}.`;
+}
+
 /** What a rule's issue did on pages whose HTML is the same: "resolved on 8 pages"; null when it did nothing there */
 export function sameHtmlWords({ sameHtml }: Pick<RuleIssueChange, 'sameHtml'>): string | null {
   if (!sameHtml) return null;
@@ -285,13 +306,14 @@ export function sameHtmlWords({ sameHtml }: Pick<RuleIssueChange, 'sameHtml'>): 
  * to the two totals.
  */
 export function issueSummary(rule: RuleIssueChange): string {
+  const lost = rule.noPageNow > 0 ? ` (${rule.noPageNow < rule.notMeasuredNow ? `${count(rule.noPageNow)} of them ` : ''}${NO_PAGE_NOW})` : '';
   const same = (pages: number | undefined, meaning: string) => (pages ? ` (${count(pages)} with the same HTML: ${meaning})` : '');
   const parts = [
     `${count(rule.resolved)} resolved${same(rule.sameHtml?.resolved, 'measured differently, not fixed')}`,
     `${count(rule.appeared)} appeared${same(rule.sameHtml?.appeared, 'measured differently, not new')}`,
     ...(
       [
-        [rule.notMeasuredNow, 'not measured now'],
+        [rule.notMeasuredNow, `not measured now${lost}`],
         [rule.newlyMeasured, 'not measured before'],
         [rule.onNewPages, 'on new pages'],
         [rule.onBrokenPages, 'on addresses that now redirect or answer an error'],

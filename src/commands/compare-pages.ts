@@ -4,7 +4,7 @@
  */
 import chalk from 'chalk';
 import { createTable } from './table.js';
-import { CHANGE_KINDS, ISSUE_CHANGES, SITE_FINDING_FATES, OTHER_ADDRESSES, addressesDiffer, answerNow, issueCarried, issueChangeLabel, issueMoved, ownIssues, issueSummary, sameHtmlWords, type AddressChange, type ChangeKind, type FactChange, type PageChange, type PageComparison, type RuleIssueChange, type SiteFindingSide } from '../storage/audits-db/crawl-diff-model.js';
+import { CHANGE_KINDS, ISSUE_CHANGES, NO_PAGE_NOW, SITE_FINDING_FATES, OTHER_ADDRESSES, addressesDiffer, answerNow, issueCarried, issueChangeLabel, issueMoved, ownIssues, issueSummary, sameHtmlWords, type AddressChange, type ChangeKind, type FactChange, type PageChange, type PageComparison, type RuleIssueChange, type SiteFindingSide } from '../storage/audits-db/crawl-diff-model.js';
 import { sameWords } from '../rules/count.js';
 import type { CrawlChanges, StoredComparison } from '../dashboard/contract.js';
 
@@ -130,7 +130,7 @@ function printIssueTable(changes: CrawlChanges): void {
       cell(rule.resolved, rule.resolved > (rule.sameHtml?.resolved ?? 0) ? chalk.green : undefined),
       cell(rule.appeared, chalk.red),
       named([rule.sameHtml?.resolved, 'resolved'], [rule.sameHtml?.appeared, 'appeared'], [rule.sameHtml?.severity, 'severity'], [rule.sameHtml?.unknown, 'not known']),
-      named([rule.notMeasuredNow, 'now'], [rule.newlyMeasured, 'before']),
+      named([rule.notMeasuredNow - rule.noPageNow, 'now'], [rule.noPageNow, 'no page now'], [rule.newlyMeasured, 'before']),
       cell(rule.onNewPages + rule.onBrokenPages, chalk.red),
       cell(rule.onGonePages + rule.onErrorPages + rule.onUnseenPages),
       chalk.dim(`${count(rule.before)}, ${count(rule.after)}`),
@@ -140,6 +140,7 @@ function printIssueTable(changes: CrawlChanges): void {
   if (moved.length > LISTED_ISSUES) console.log(chalk.dim(`  …and ${moved.length - LISTED_ISSUES} more: --json lists them all`));
   if (carried > 0) console.log(chalk.dim(`  ${moved.length > 0 ? '…and ' : ''}${plural(carried, 'rule')} moved only because pages with the issue are new, gone, not crawled this time, or were an error or a redirect before`));
   console.log(chalk.dim('  * Same HTML: of the pages resolved and appeared, those whose HTML is the same in both audits. They were measured differently, and neither fixed nor broken. Not known: the HTML is not stored in both, or was not compared.'));
+  if (moved.some(({ noPageNow }) => noPageNow > 0)) console.log(chalk.dim(`  Unmeasured, no page now: ${NO_PAGE_NOW}.`));
   console.log(chalk.dim('  * Before, after: all pages with the issue in each audit. The difference is no number of fixes: pages not measured, gone or not crawled are in it.'));
   console.log(chalk.dim('  * New/redirects/errors: a new URL, or a page whose address now redirects or answers an error. Gone/not crawled: not fixes, and neither is an issue read from an error page that works now.'));
   console.log();

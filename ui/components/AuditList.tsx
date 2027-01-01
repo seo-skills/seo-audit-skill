@@ -135,11 +135,11 @@ export const Unknown = ({ words }: { words: string }) => (
 );
 
 /** A change of score; one that is not the site's alone stands in grey and says why */
-export function ScoreMoved({ change, unlike }: { change: number | null; unlike: string | null }) {
+export function ScoreMoved({ change, unlike, unknown }: { change: number | null; unlike: string | null; /** Why there is no change */ unknown?: string }) {
   const why = change === null ? null : unlike;
   return (
     <span title={why ? `${why.charAt(0).toUpperCase()}${why.slice(1)}` : undefined}>
-      <ChangeMark change={scoreChange(change, why)} />
+      <ChangeMark change={scoreChange(change, why)} unknown={unknown} />
     </span>
   );
 }

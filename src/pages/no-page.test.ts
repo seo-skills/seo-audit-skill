@@ -5,6 +5,7 @@ import { createAuditContext } from '../crawler/fetcher.js';
 import { runRules } from '../testing/run-rules.js';
 import type { AuditContext } from '../types.js';
 import { noPage } from './no-page.js';
+import { saysNoPage } from './no-page-messages.js';
 
 const URL_ = 'https://shop.test/Blue_Packages';
 const TEXT = `<p>${'Words of a page that anybody can read. '.repeat(20)}</p>`;
@@ -46,6 +47,7 @@ describe('an answer that is no page', () => {
   ])('%s is asked for nothing a page has', async (_what, html, more, kind, says) => {
     const context = read(html, more);
     expect(noPage(context)?.kind).toBe(kind);
+    expect(saysNoPage(noPage(context)!.message)).toBe(true);
     const results = await runRules(context, ASK);
     // A visitor meets these two, in the character set and the layout the document asks for
     const asked = ['sign-in', 'error-screen'].includes(kind) ? ASK.filter((id) => !id.startsWith('htmlval-')) : ASK;

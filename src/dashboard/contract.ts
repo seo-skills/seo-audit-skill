@@ -184,7 +184,7 @@ export interface DomainSummary {
 
 /** Something to know before believing a difference between two audits */
 export interface ComparisonNotice {
-  code: 'same-audit' | 'different-site' | 'different-kind' | 'other-address' | 'different-pages' | 'different-coverage' | 'passed-over' | 'partial' | 'reversed' | 'page-limit' | 'not-all-fetched' | 'no-page-data' | 'measurement-changed';
+  code: 'same-audit' | 'different-site' | 'different-kind' | 'other-address' | 'different-pages' | 'different-coverage' | 'passed-over' | 'partial' | 'reversed' | 'page-limit' | 'not-all-fetched' | 'no-page-data' | 'measurement-changed' | 'no-page-now';
   /** The two are then not like-for-like, whatever their settings */
   material: boolean;
   message: string;
@@ -198,6 +198,8 @@ export interface StoredComparison {
   previous: AuditSummaryDto;
   /** null when one of the two has no score, because no page was audited */
   scoreDelta: number | null;
+  /** As on a category: the score went up and no issue was fixed. Absent otherwise */
+  gainNotFixed?: true;
   categoryDeltas: CategoryDelta[];
   /** True when both engine versions are known and differ */
   engineChanged: boolean;
@@ -228,6 +230,8 @@ export interface CrawlChanges {
   issues: RuleIssueChange[];
   /** What differs on pages whose HTML does not: the measurement changed there, not the page */
   sameHtml: SameHtmlChanges;
+  /** Addresses that answer 200 now and show no page, which they did not before, and what the audit says of the first; null when there is none */
+  noPage: { pages: number; why: string } | null;
   /** The findings about the site, once each: they change no page */
   siteFindings: SiteFindingChange[];
   site: SiteChanges;

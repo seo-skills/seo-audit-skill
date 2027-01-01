@@ -22,6 +22,7 @@ const ISSUE_COLUMNS = [
   'Pages with other broken addresses', 'Addresses broken now', 'Addresses no longer broken', 'Pages where the addresses are not known',
   'More broken now, not stored which (at least)', 'More no longer broken, not stored which (at least)',
   'Appeared, HTML the same', 'Resolved, HTML the same', 'Severity changed, HTML the same', 'Moved, HTML not compared',
+  'No longer checked (the address shows no page now)',
 ];
 
 const PAGE_COLUMNS = [
@@ -72,6 +73,7 @@ export function* comparisonCsv(
             rule.onGonePages, rule.onUnseenPages, rule.notMeasuredNow, rule.newlyMeasured, rule.worse, rule.lighter, rule.whyNotMeasured, rule.onErrorPages, rule.site === true,
             ...(rule.addresses ? [rule.addresses.pages, rule.addresses.added, rule.addresses.gone, rule.addresses.pagesUnknown, rule.addresses.addedUnnamed ?? 0, rule.addresses.goneUnnamed ?? 0] : [null, null, null, null, null, null]),
             ...(rule.sameHtml ? [rule.sameHtml.appeared, rule.sameHtml.resolved, rule.sameHtml.severity, rule.sameHtml.unknown] : [null, null, null, null]),
+            rule.noPageNow,
           ],
           delimiter
         )

@@ -20,14 +20,9 @@ import { writtenText } from '../rules/content/utils/text-extractor.js';
 import { addressChanges } from '../rules/redirect/script-redirects.js';
 import { isSignInUrl } from '../rules/visitor-url.js';
 import { showsErrorPage } from './error-screen.js';
+import { noPageAs, type NoPage } from './no-page-messages.js';
 import { hasSignInForm } from './sign-in-form.js';
 import { isVerificationFile } from './verification-file.js';
-
-export interface NoPage {
-  kind: 'redirect' | 'error-screen' | 'ownership-file' | 'feed' | 'sends-on' | 'sign-in';
-  /** What a rule that asks for a page says in place of a finding */
-  message: string;
-}
 
 /** What may stand before the first tag: byte order mark, space, comments, XML declarations */
 const PREAMBLE = /^(?:[\uFEFF\s]+|<!--[\s\S]*?-->|<\?[\s\S]*?\?>)+/;
@@ -51,22 +46,18 @@ function onlyLeavesByScript({ $, url, finalUrl }: AuditContext): boolean {
   return $('script').toArray().some((script) => addressChanges($(script).text(), address).onLoad.length > 0);
 }
 
-const not = (kind: NoPage['kind'], message: string): NoPage => ({ kind, message });
-
 function read(context: AuditContext): NoPage | null {
   const { statusCode, url } = context;
-  if (statusCode >= 300 && statusCode < 400) return not('redirect', `Not judged: the URL answered ${statusCode}, a redirect, so its body is no page`);
-  if (isVerificationFile(context)) return not('ownership-file', 'This is the file that proves to Google who owns the site, not a page for readers');
-  if (isXmlFile(context)) return not('feed', 'Not judged: this is a feed or another XML file sent as text/html, not a page');
+  if (statusCode >= 300 && statusCode < 400) return noPageAs('redirect', statusCode);
+  if (isVerificationFile(context)) return noPageAs('ownershipFile');
+  if (isXmlFile(context)) return noPageAs('feed');
   const byRefresh = forwardsTo(context);
-  if (byRefresh !== null) return not('sends-on', `This page only redirects, by an instant refresh to ${byRefresh}; redirect-meta-refresh reports it`);
-  if (onlyLeavesByScript(context)) return not('sends-on', 'This page only redirects, by a script in an empty body; redirect-javascript reports it');
+  if (byRefresh !== null) return noPageAs('refresh', byRefresh);
+  if (onlyLeavesByScript(context)) return noPageAs('script');
   const error = showsErrorPage(context);
-  if (error !== null) return not('error-screen', `Not judged: the page answered 200 but shows an error ("${error}"), which technical-soft-404 reports`);
+  if (error !== null) return noPageAs('errorScreen', error);
   const finalUrl = finalUrlOf(context);
-  if (isSignInUrl(finalUrl) && !isSignInUrl(url) && hasSignInForm(context)) {
-    return not('sign-in', `Not judged: this URL leads to a sign-in form (${finalUrl}), which answered in place of the page`);
-  }
+  if (isSignInUrl(finalUrl) && !isSignInUrl(url) && hasSignInForm(context)) return noPageAs('signIn', finalUrl);
   return null;
 }
 

@@ -555,6 +555,8 @@ export interface CategoryDelta {
   delta: number;
   /** Whether each audit has a score for it. Where one has none, every check took no reading and `delta` is no change. Absent from rows stored before 9.1 */
   measured?: { previous: boolean; current: boolean };
+  /** Went up, and no issue of it was fixed: pages that had some now answer with an error, redirect or show no page. Absent otherwise, and from a stored row */
+  gainNotFixed?: true;
 }
 
 /**

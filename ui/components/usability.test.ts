@@ -149,7 +149,7 @@ describe('the score trend', () => {
 
 describe('compare', () => {
   const kinds = (over: object) => ({ ...Object.fromEntries(CHANGE_KINDS.map(({ kind }) => [kind, 0])), ...over }) as Record<(typeof CHANGE_KINDS)[number]['kind'], number>;
-  const rule = { ruleId: 'core-title', ruleName: 'Title present', before: 1, after: 2, appeared: 1, resolved: 0, onNewPages: 0, onBrokenPages: 0, onGonePages: 0, onErrorPages: 0, onUnseenPages: 0, notMeasuredNow: 0, newlyMeasured: 0, stayed: 1, worse: 0, lighter: 0, advisory: false, categoryId: 'core', change: 1, whyNotMeasured: null } as RuleIssueChange;
+  const rule = { ruleId: 'core-title', ruleName: 'Title present', before: 1, after: 2, appeared: 1, resolved: 0, onNewPages: 0, onBrokenPages: 0, onGonePages: 0, onErrorPages: 0, onUnseenPages: 0, notMeasuredNow: 0, noPageNow: 0, newlyMeasured: 0, stayed: 1, worse: 0, lighter: 0, advisory: false, categoryId: 'core', change: 1, whyNotMeasured: null } as RuleIssueChange;
   const changes = { currentAuditId: 'b', previousAuditId: 'a', issues: [rule], pages: { before: 500, after: 1181, both: 500, changed: 700, kinds: kinds({ new: 681, title: 19 }) } } as unknown as CrawlChanges;
 
   it('lists many new URLs after the pages that changed, counts them, says why, and can leave them out', () => {

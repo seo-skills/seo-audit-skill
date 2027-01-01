@@ -48,7 +48,7 @@ export function CheckChanges({ rules, measured = NONE, muted }: { rules: Rules; 
         tone="muted"
         changes={unseen}
         earlier
-        note="The pages that had these are gone, were not crawled or were not measured this time."
+        note="The pages that had these are gone, show no page now, were not crawled or were not measured this time."
       />
       <RuleChangeList title="New in this audit" tone="muted" changes={rules.added} />
       <RuleChangeList title="No longer measured" tone="muted" changes={rules.removed} note="Neither fixed nor worse." />

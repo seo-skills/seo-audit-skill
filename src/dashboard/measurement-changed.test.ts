@@ -107,9 +107,9 @@ describe('a measurement that changed', () => {
     expect((await cli({ page: ALL[2]! })).out).toContain('The HTML is the same in both audits');
     expect((await call({ url: ALL[2] })).page).toMatchObject({ html: 'same' });
     const csv = await (await request(`/api/audits/${after}/compare/csv?rows=issues&against=${before}`)).text();
-    // The last four columns: appeared, resolved, severity, not known
-    expect(csv.split(/\r?\n/).find((line) => line.includes(WORDS))).toMatch(/,0,3,0,0$/);
-    expect(csv.split(/\r?\n/).find((line) => line.includes(HEADER))).toMatch(/,,,,$/);
+    // Before the last column: appeared, resolved, severity, not known
+    expect(csv.split(/\r?\n/).find((line) => line.includes(WORDS))).toMatch(/,0,3,0,0,0$/);
+    expect(csv.split(/\r?\n/).find((line) => line.includes(HEADER))).toMatch(/,,,,,0$/);
     expect(csv).toContain('Resolved, HTML the same');
     const { total } = (await (await request(`/api/audits/${after}/compare/pages?against=${before}&html=same`)).json()) as { total: number };
     expect(total).toBe(6);

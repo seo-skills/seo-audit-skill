@@ -12,8 +12,8 @@ import { getReads } from '../lib/api-client.js';
 import { useAsync, type AsyncState } from '../lib/hooks.js';
 import { RUN_AGAIN, RUN_AGAIN_HINT, rerunHref } from '../lib/audit-state.js';
 import { formatDate, getScoreColor } from '../lib/format.js';
-import { MODEL_CHANGED, pairUnlikeWhy } from '../lib/score-change.js';
-import { ownIssues } from '../../src/storage/audits-db/crawl-diff-model.js';
+import { MODEL_CHANGED, NOTHING_FIXED, pairUnlikeWhy } from '../lib/score-change.js';
+import { noLongerChecked, ownIssues } from '../../src/storage/audits-db/crawl-diff-model.js';
 import { settingsLead } from '../../src/storage/audits-db/run-profile.js';
 import { nothingAudited } from '../components/NothingAudited.js';
 import { PageError, readFailure } from '../components/PageError.js';
@@ -138,6 +138,8 @@ function Comparison({ comparison }: { comparison: StoredComparison }) {
   const measured = measuredRules(changes.data?.issues ?? []);
   // Nor is a score the site's when only the measurement moved it
   const scoreWhy = why ?? pairUnlikeWhy(comparison) ?? (changes.data && onlyMeasurementMoved(changes.data) ? ONLY_MEASURED : null);
+  // The categories have their own reason, each for itself
+  const deltaWhy = scoreWhy ?? (comparison.gainNotFixed ? NOTHING_FIXED : null);
   useAuditMenu({ auditId: current.auditId, domain: current.domain, current: 'compare', crawl: current.crawl });
 
   return (
@@ -159,7 +161,7 @@ function Comparison({ comparison }: { comparison: StoredComparison }) {
             {/* Across a change of scoring model, or between two kinds of audit, the change is not the
                 site's, so it loses the colour that reads as better or worse */}
             {empty.length === 0 && scoreDelta !== null && (
-              <span className="compare-delta"><Delta value={scoreDelta} muted={scoreWhy !== null} why={scoreWhy} /></span>
+              <span className="compare-delta"><Delta value={scoreDelta} muted={deltaWhy !== null} why={deltaWhy} /></span>
             )}
           </div>
           {changes.data && <ChangeCounts changes={changes.data} more={current.pagesAudited - previous.pagesAudited} muted={why !== null} />}
@@ -313,6 +315,7 @@ function PageRows({ changes, pageLimits }: { changes: CrawlChanges; pageLimits?:
 /** What there is to read below, in one line; a number of pages leads to them */
 export function ChangeCounts({ changes: { issues, pages, siteFindings }, more, muted }: { changes: CrawlChanges; /** Pages the later audit has more than the earlier one, by the numbers above */ more: number; muted: boolean }) {
   const own = ownIssues(issues);
+  const lost = noLongerChecked(issues);
   const site = (['appeared', 'resolved'] as const).map((fate) => ({ fate, n: siteFindings.filter(({ change }) => change === fate).length })).filter(({ n }) => n > 0);
   const issueLine = (of: 'resolved' | 'appeared', words: string, color: string) => {
     const by = measuredOf(own, of);
@@ -332,6 +335,7 @@ export function ChangeCounts({ changes: { issues, pages, siteFindings }, more, m
   return (
     <ul className="compare-line" aria-label="What changed, in numbers">
       {issueLine('resolved', 'page issues resolved', 'var(--color-pass)')}
+      {lost > 0 && <li><span className="figure font-medium">{count(lost)}</span> no longer checked, not fixed</li>}
       {issueLine('appeared', 'new', 'var(--color-fail)')}
       <li>{more === 0 ? 'as many pages as before' : <><span className="figure font-medium">{count(Math.abs(more))}</span> {more > 0 ? 'more' : 'fewer'} {Math.abs(more) === 1 ? 'page' : 'pages'}</>}</li>
       {pages.kinds.gone > 0 && (

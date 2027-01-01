@@ -38,6 +38,8 @@ export interface PageOutcome {
   message?: string;
   /** 0 marks a not-measured reading */
   weight?: number;
+  /** Why there is no reading */
+  reason?: RuleResult['reason'];
   /** What the rule stored with it */
   details?: Record<string, unknown>;
 }
@@ -65,6 +67,7 @@ export function makeAuditResult(url: string, spec: RuleSpec, overallScore = 80):
           message: o.message ?? `${ruleId} ${o.status} on ${o.pageUrl}`,
           details: { ...o.details, pageUrl: o.pageUrl },
           weight: o.weight ?? 1,
+          ...(o.reason && { reason: o.reason }),
         });
       }
     }

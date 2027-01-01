@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import '../../rules/loader.js';
 import { saveAuditToDatabase } from '../save-audit.js';
 import type { PageRecord } from '../../site/page-record.js';
+import { noPageAs } from '../../pages/no-page-messages.js';
 import { metricChanged } from './crawl-diff-model.js';
 import { diffLines, getSiteChanges } from './site-diff.js';
 import { writeSiteFiles, type SiteFiles } from './site-files.js';
@@ -107,6 +108,45 @@ describe('issues in two crawls', () => {
     const [rule] = db.crawlDiff(now.id, was.id).issues();
     expect(rule).toMatchObject({ before: 5, after: 500, change: 495, appeared: 495, stayed: 5, resolved: 0 });
     expect(db.crawlDiff(was.id, now.id).issues()[0]).toMatchObject({ resolved: 495, appeared: 0 });
+  });
+
+  it('resolves nothing on a page that shows an error with status 200 now, nor makes it lighter', () => {
+    const db = open();
+    const paths = ['a', 'b'];
+    const pages = paths.map((path, i) => record(i, path));
+    const both = (a: PageOutcome, b: PageOutcome['status']) => [a, outcome('b', b)];
+    const was = save(db, pages, {
+      'core-title-length': both(outcome('a', 'pass'), 'pass'),
+      'images-alt-present': both(outcome('a', 'fail'), 'fail'),
+      'perf-dom-size': both(outcome('a', 'fail'), 'fail'),
+      'technical-404-page': both(outcome('a', 'fail'), 'fail'),
+    });
+    const after = (message: string) =>
+      save(db, pages, {
+        // No check of the title's presence ran: any check of content says it
+        'core-title-length': both({ ...outcome('a', 'not-measured'), reason: 'not-applicable', message }, 'pass'),
+        'images-alt-present': both(outcome('a', 'pass'), 'pass'),
+        'perf-dom-size': both(outcome('a', 'warn'), 'warn'),
+        'technical-404-page': both(outcome('a', 'pass'), 'pass'),
+      });
+    const read = (now: { id: number }) => {
+      const diff = db.crawlDiff(now.id, was.id);
+      return { diff, rules: Object.fromEntries(diff.issues().map((rule) => [rule.ruleId, rule])) };
+    };
+    const { diff, rules } = read(after(noPageAs('errorScreen', 'Server "error"').message));
+    expect(rules['images-alt-present']).toMatchObject({ resolved: 1, notMeasuredNow: 1, noPageNow: 1 });
+    expect(rules['perf-dom-size']).toMatchObject({ stayed: 2, lighter: 1, noPageNow: 0 });
+    // The site's own answer does not hang on what this address shows
+    expect(rules['technical-404-page']).toMatchObject({ resolved: 2, noPageNow: 0 });
+    expect(diff.noPageNow()).toMatchObject({ pages: 1, why: expect.stringContaining('shows an error') });
+    expect(diff.pages({ kinds: ['issues-resolved'] }).pages.map(({ url }) => url)).toEqual([`${SITE}b`]);
+    // Another reason of the same kind says nothing of the page
+    const other = read(after('The title is not judged here'));
+    expect(other.rules['images-alt-present']).toMatchObject({ resolved: 2, notMeasuredNow: 0, noPageNow: 0 });
+    expect(other.diff.noPageNow()).toBeNull();
+    // It showed the error before too: what differs there is a change of the error screen
+    const again = after(noPageAs('errorScreen', 'Server "error"').message);
+    expect(db.crawlDiff(again.id, again.id).noPageNow()).toBeNull();
   });
 
   it('calls a check that took no reading neither fixed nor new', () => {

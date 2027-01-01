@@ -22,7 +22,8 @@
  */
 import type { AuditContext, AuditResult, ScoreCap } from '../types.js';
 import { isNoindex } from '../pages/indexability.js';
-import { noPage, type NoPage } from '../pages/no-page.js';
+import { noPage } from '../pages/no-page.js';
+import type { NoPage } from '../pages/no-page-messages.js';
 import { DOCUMENT_TITLE } from '../rules/document-title.js';
 import { extractMainContent, countWords } from '../rules/content/utils/text-extractor.js';
 import { judgeAgainstRobots, onOrigin, robotsSnapshotOf } from '../crawler/robots.js';

@@ -10,7 +10,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useEntryState } from '../../lib/useEntryState.js';
-import { issueCarried, issueMoved, ownIssues, type IssueChange, type RuleIssueChange } from '../../../src/storage/audits-db/crawl-diff-model.js';
+import { NO_PAGE_NOW, issueCarried, issueMoved, ownIssues, type IssueChange, type RuleIssueChange } from '../../../src/storage/audits-db/crawl-diff-model.js';
 import type { CrawlChanges } from '../../../electron/shared/ipc-types.js';
 import { ExportRows } from './ExportRows.js';
 import { measuredOf, onlyMeasured } from './Measured.js';
@@ -80,7 +80,8 @@ function notesOf(rule: RuleIssueChange): string[] {
     ...measured,
     ...(rule.worse > 0 ? ['now fails where it warned'] : []),
     ...(rule.lighter > 0 ? ['now only warns where it failed'] : []),
-    ...(rule.notMeasuredNow > 0 ? [`${rule.notMeasuredNow < rule.before ? 'some ' : ''}not measured this time`] : []),
+    ...(rule.noPageNow > 0 ? [`${rule.noPageNow < rule.before ? 'some ' : ''}no longer checked: the address shows no page now`] : []),
+    ...(rule.notMeasuredNow > rule.noPageNow ? [`${rule.notMeasuredNow < rule.before ? 'some ' : ''}not measured this time`] : []),
     ...(rule.newlyMeasured > 0 ? [`${rule.newlyMeasured < rule.after ? 'some ' : ''}not measured before`] : []),
     ...((rule.addresses?.pages ?? 0) > 0 ? ['not the same addresses'] : []),
     ...((rule.addresses?.pagesUnknown ?? 0) > 0 ? ['some addresses not known to be the same'] : []),
@@ -168,7 +169,7 @@ function Numbers({ rule }: { rule: RuleIssueChange }) {
     ['gone', rule.onGonePages, 'had it, and the address now redirects or answers an error: not a fix'],
     ['was-error', rule.onErrorPages, 'had it only as an error page or a redirect: not a fix'],
     ['not-seen', rule.onUnseenPages, 'had it, and was not crawled this time: not a fix'],
-    ['not-measured-now', rule.notMeasuredNow, 'had it, and was not measured this time'],
+    ['not-measured-now', rule.notMeasuredNow, `had it, and was not measured this time${rule.noPageNow > 0 ? `; ${count(rule.noPageNow)} of them ${NO_PAGE_NOW}` : ''}`],
     ['measured-now', rule.newlyMeasured, 'has it, and was not measured before'],
   ];
   const id = encodeURIComponent(rule.ruleId);

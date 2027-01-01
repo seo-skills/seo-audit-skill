@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import { ComparisonView } from './ComparePage.js';
-import { CategoryPoints } from '../components/compare/CategoryPoints.js';
+import { ChangeCounts, ComparisonView } from './ComparePage.js';
+import { CategoryPoints, CategoryScores } from '../components/compare/CategoryPoints.js';
 import { PageComparisonView, changeCount, changeSum } from '../components/page-panel/Changes.js';
 import { PageRow } from '../components/compare/ChangedPages.js';
 import { IssueChanges, IssueNumbers } from '../components/compare/IssueChanges.js';
@@ -58,7 +58,7 @@ describe('a changed page in the list', () => {
 
 const rule = (over: Partial<RuleIssueChange>): RuleIssueChange => ({
   ruleId: 'core-x', ruleName: 'X', categoryId: 'core', advisory: false, before: 0, after: 0, change: 0, appeared: 0, onNewPages: 0, onBrokenPages: 0, resolved: 0,
-  onGonePages: 0, onErrorPages: 0, onUnseenPages: 0, notMeasuredNow: 0, newlyMeasured: 0, stayed: 0, worse: 0, lighter: 0, whyNotMeasured: null, ...over,
+  onGonePages: 0, onErrorPages: 0, onUnseenPages: 0, notMeasuredNow: 0, noPageNow: 0, newlyMeasured: 0, stayed: 0, worse: 0, lighter: 0, whyNotMeasured: null, ...over,
 });
 const issues = (...rules: RuleIssueChange[]) => draw(createElement(IssueChanges, { changes: { issues: rules } as CrawlChanges }));
 
@@ -106,6 +106,18 @@ describe('issues, page by page', () => {
     expect(issues(rule({ before: 4, notMeasuredNow: 4 }))).toContain('>not measured this time<');
     expect(html).toContain('Not measured this time: The answer is from an earlier check');
     expect(issues(rule({ before: 1, resolved: 1 }))).toContain(GREEN);
+  });
+
+  it('says of an issue on an address that shows no page now that it is no longer checked, and has nothing green', () => {
+    const gone = rule({ before: 1, notMeasuredNow: 1, noPageNow: 1 });
+    const html = issues(gone) + behind(gone);
+    expect(html).not.toContain(GREEN);
+    expect(html).toContain('>no longer checked: the address shows no page now<');
+    expect(html).not.toContain('>not measured this time<');
+    expect(html).toContain('1 of them no longer checked: the address shows no page now, which fixes nothing');
+    const counts = draw(createElement(ChangeCounts, { changes: { issues: [gone], pages: { kinds: {} }, siteFindings: [] } as unknown as CrawlChanges, more: 0, muted: false }));
+    expect(counts.replace(/<[^>]*>/g, '')).toContain('1 no longer checked, not fixed');
+    expect(counts).not.toContain(GREEN);
   });
 
   it('sets aside rules that moved only with pages coming and going', () => {
@@ -219,6 +231,31 @@ it('draws no fall for a category that one of the two audits took no reading in',
   expect(html).toContain('Not measured in one of the two, so without a change: Legal.');
   expect(html.match(/Legal/g)).toHaveLength(1);
   expect(html).toContain('Core');
+});
+
+describe('the scores of the categories', () => {
+  const comparison = (...categoryDeltas: object[]) => ({ current: { auditId: 'b' }, previous: { auditId: 'a' }, categoryDeltas, scoringVersions: { previous: 5, current: 5 }, runDifferences: [], notices: [], comparable: true }) as unknown as StoredComparison;
+  const table = (...rows: object[]) => {
+    // The table is closed at first: its state is the visit's
+    const shown = draw(createElement(CategoryScores, { comparison: comparison(...rows), rows: rows as never, muted: false }));
+    return shown.replace(/<span class="sr-only">/g, ' [').replace(/<[^>]*>/g, ' ');
+  };
+  const row = { categoryId: 'legal', categoryName: 'Legal', previousScore: 79, currentScore: 0, delta: -79 };
+
+  it('says which of the two audits has none, in words that can be seen', () => {
+    expect(table({ ...row, measured: { previous: true, current: false } })).toMatch(/79\s+not measured\s+–\s+\[not measured this time/);
+    expect(table({ ...row, measured: { previous: false, current: true } })).toMatch(/not measured\s+0\s+–\s+\[not measured before/);
+    expect(table({ ...row, measured: { previous: false, current: false } })).toContain('[not measured in either');
+  });
+
+  it('gives a gain that fixed nothing no colour, and says so', () => {
+    const gain = { categoryId: 'links', categoryName: 'Links', previousScore: 60, currentScore: 85, delta: 25, measured: { previous: true, current: true } };
+    const html = draw(createElement(CategoryPoints, { comparison: comparison({ ...gain, gainNotFixed: true }, { ...gain, categoryId: 'core', categoryName: 'Core' }), muted: false }));
+    expect(html).toContain('No gain of Links is a fix');
+    expect(html.match(/data-way="muted"/g)).toHaveLength(1);
+    expect(html.match(/data-way="better"/g)).toHaveLength(1);
+    expect(draw(createElement(CategoryScores, { comparison: comparison(), rows: [{ ...gain, gainNotFixed: true }], muted: false }))).not.toContain(GREEN);
+  });
 });
 
 it('keeps a check whose pages were not seen out of Improved', () => {

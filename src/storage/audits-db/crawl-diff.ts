@@ -69,6 +69,8 @@ import { hasRuleCounts } from './page-store.js';
 import { SameHtml, pagePairs, ruleReads, valueReads, type PagePair, type ReadFrom, type Same } from './same-html.js';
 import { ERROR_PAGE_RULES } from '../../pages/error-pages.js';
 import { REDIRECT_RULES } from '../../pages/redirect-pages.js';
+import { saysNoPage } from '../../pages/no-page-messages.js';
+import { CONTENT_RULES } from '../../audit/page-rules.js';
 import { SITE_FINDINGS, isSiteFinding, namedBy } from '../../audit/site-findings.js';
 import { sameWords } from '../../rules/count.js';
 import { PAGE_METRICS } from '../../pages/page-metrics.js';
@@ -301,6 +303,27 @@ const ITSELF = (p: string, other: string) =>
 /** The rules that did not run on the row: all but those on the redirect */
 const NOT_RUN = (side: 'now' | 'was') => `(p.${side}_redirect AND NOT r.on_redirects)`;
 
+/** Answered with a page, or an error that said so, and with neither now. What is about the site is true whatever the address shows */
+const LOST = '(p.now_instead IS NOT NULL AND p.was_instead IS NULL AND NOT r.about_site)';
+
+/**
+ * Note on each page that answered with no page (an error screen with status
+ * 200, a feed, a document that only sends on) why it is none. Every check of
+ * content says so there, so one of them that ran is enough. An audit from
+ * before they did has none of these, and compares as it always has.
+ */
+function markNoPages(db: Database.Database, t: string, side: 'now' | 'was', audit: AuditRef): void {
+  if (!audit.counted) return;
+  const ref = db
+    .prepare(`SELECT ${side}_ref FROM ${t}_rules WHERE ${side}_ref IS NOT NULL AND rule_id IN (SELECT value FROM json_each(?)) ORDER BY rule_id = 'core-title-present' DESC, n LIMIT 1`)
+    .pluck()
+    .get(JSON.stringify([...CONTENT_RULES])) as number | undefined;
+  if (ref === undefined) return;
+  const said = db.prepare(`SELECT page_id, message FROM audit_findings WHERE rule_ref = ? AND status = 'not-measured' AND reason = 'not-applicable'`).all(ref) as Array<{ page_id: number; message: string }>;
+  const mark = db.prepare(`UPDATE ${t}_pages SET ${side}_instead = ? WHERE ${side}_id = ?`);
+  for (const { page_id, message } of said) if (saysNoPage(message)) mark.run(message, page_id);
+}
+
 /** The earlier audit's pages; the one page of a pair that wrote its address in two ways, by the later audit's */
 function respelledPages(db: Database.Database, now: AuditRef, was: AuditRef): { sql: string; params: string[] } {
   const sql = pagesSql(was);
@@ -321,6 +344,7 @@ function build(db: Database.Database, t: string, now: AuditRef, was: AuditRef): 
     was_there INTEGER NOT NULL, was_scored INTEGER NOT NULL, was_self INTEGER NOT NULL,
     now_audited INTEGER NOT NULL, was_audited INTEGER NOT NULL, now_error INTEGER NOT NULL, was_error INTEGER NOT NULL,
     now_redirect INTEGER NOT NULL, was_redirect INTEGER NOT NULL,
+    now_instead TEXT, was_instead TEXT,
     kinds INTEGER NOT NULL DEFAULT 0
   )`);
   const columns = `url, now_id, was_id, now_status, was_status, now_there, now_answered, now_scored, now_self, was_there, was_scored, was_self, now_audited, was_audited, now_error, was_error, now_redirect, was_redirect`;
@@ -417,16 +441,20 @@ function build(db: Database.Database, t: string, now: AuditRef, was: AuditRef): 
     }
   }
 
+  for (const [side, audit] of [['now', now], ['was', was]] as const) markNoPages(db, t, side, audit);
+
   const site = siteRows(db, t);
 
   // What became of each issue. The order of the cases is the meaning: whether
-  // the page can be compared at all is settled before the rule is asked.
+  // the page can be compared at all is settled before the rule is asked. An
+  // error screen passes what it has nothing of, such as images without an alt:
+  // where the page is gone, a pass and a lighter result are no fix.
   run(`CREATE TEMP TABLE ${t}_issues (n INTEGER NOT NULL, pid INTEGER NOT NULL, change TEXT NOT NULL, was INTEGER, now INTEGER, PRIMARY KEY (n, pid)) WITHOUT ROWID`);
   run(
     `INSERT INTO ${t}_issues
      SELECT i.n, i.pid,
        CASE
-         WHEN i.now > 0 AND i.was > 0 THEN CASE WHEN i.now > i.was THEN 'worse' WHEN i.now < i.was THEN 'lighter' ELSE 'stayed' END
+         WHEN i.now > 0 AND i.was > 0 THEN CASE WHEN i.now > i.was THEN 'worse' WHEN i.now < i.was AND NOT ${LOST} THEN 'lighter' ELSE 'stayed' END
          WHEN i.now > 0 THEN CASE
            WHEN NOT p.was_there THEN 'new-page'
            WHEN NOT p.was_scored THEN 'measured-now'
@@ -438,7 +466,7 @@ function build(db: Database.Database, t: string, now: AuditRef, was: AuditRef): 
            WHEN NOT p.now_there OR NOT p.now_answered THEN 'not-seen'
            WHEN NOT p.now_scored OR (p.was_self AND NOT p.now_self) THEN 'gone'
            WHEN NOT p.was_self AND (NOT r.on_errors OR ${NOT_RUN('now')}) THEN 'was-error'
-           WHEN i.now = 0 OR NOT r.now_quiet THEN 'not-measured-now'
+           WHEN i.now = 0 OR NOT r.now_quiet OR ${LOST} THEN 'not-measured-now'
            ELSE 'resolved' END
        END,
        i.was, i.now
@@ -661,8 +689,9 @@ export class CrawlDiff {
            SUM(i.was > 0) AS before, SUM(i.now > 0) AS after,
            ${sum('appeared', 'appeared')}, ${sum('new-page', 'onNewPages')}, ${sum('broken-page', 'onBrokenPages')}, ${sum('resolved', 'resolved')}, ${sum('gone', 'onGonePages')}, ${sum('was-error', 'onErrorPages')},
            ${sum('not-seen', 'onUnseenPages')}, ${sum('not-measured-now', 'notMeasuredNow')}, ${sum('measured-now', 'newlyMeasured')},
+           SUM(i.change = 'not-measured-now' AND ${LOST}) AS noPageNow,
            SUM(i.change IN ('stayed', 'worse', 'lighter')) AS stayed, ${sum('worse', 'worse')}, ${sum('lighter', 'lighter')}
-         FROM ${this.tables}_issues i JOIN ${this.tables}_rules r ON r.n = i.n
+         FROM ${this.tables}_issues i JOIN ${this.tables}_rules r ON r.n = i.n JOIN ${this.tables}_pages p ON p.pid = i.pid
          GROUP BY i.n
          ORDER BY appeared DESC, resolved DESC, onNewPages + onBrokenPages DESC, before + after DESC, r.rule_id`
       )
@@ -926,11 +955,21 @@ export class CrawlDiff {
     return { status, message: said?.message ?? null, items: status === 'not-measured' ? [] : namedBy(rule.rule_id, said?.details_json ? JSON.parse(said.details_json) : null), pages: tally.affected };
   }
 
-  /** What the rule itself said on the first page it could not read this time */
+  /** Addresses of both audits that answer 200 now and show no page, which they did not before, and what the first of them said */
+  noPageNow(): { pages: number; why: string } | null {
+    const found = this.db
+      .prepare(`SELECT COUNT(*) AS pages, MIN(pid) AS first FROM ${this.tables}_pages WHERE now_instead IS NOT NULL AND was_instead IS NULL AND was_scored AND now_self`)
+      .get() as { pages: number; first: number | null };
+    if (found.first === null) return null;
+    return { pages: found.pages, why: this.db.prepare(`SELECT now_instead FROM ${this.tables}_pages WHERE pid = ?`).pluck().get(found.first) as string };
+  }
+
+  /** What the rule itself said on the first page it could not read this time, or why there was no page to read */
   private whyNotMeasured(n: number, ruleId: string, ref: number | null): string {
     const page = this.db
-      .prepare(`SELECT p.now_id, p.url FROM ${this.tables}_issues i JOIN ${this.tables}_pages p ON p.pid = i.pid WHERE i.n = ? AND i.change = 'not-measured-now' ORDER BY i.pid LIMIT 1`)
-      .get(n) as { now_id: number | null; url: string } | undefined;
+      .prepare(`SELECT p.now_id, p.url, CASE WHEN ${LOST} THEN p.now_instead END AS instead FROM ${this.tables}_issues i JOIN ${this.tables}_rules r ON r.n = i.n JOIN ${this.tables}_pages p ON p.pid = i.pid WHERE i.n = ? AND i.change = 'not-measured-now' ORDER BY i.pid LIMIT 1`)
+      .get(n) as { now_id: number | null; url: string; instead: string | null } | undefined;
+    if (page?.instead) return page.instead;
     const said = this.now.counted
       ? this.db.prepare('SELECT message FROM audit_findings WHERE rule_ref = ? AND page_id = ? LIMIT 1').pluck().get(ref, page?.now_id)
       : this.db.prepare('SELECT message FROM audit_results WHERE audit_id = ? AND rule_id = ? AND page_url_hash = ? LIMIT 1').pluck().get(this.now.id, ruleId, hashUrl(page?.url ?? ''));
@@ -1071,7 +1110,8 @@ export class CrawlDiff {
       before: statusOfRank(issue.was),
       after: statusOfRank(issue.now),
       beforeMessage: before.get(issue.rule_id) ?? null,
-      afterMessage: after.get(issue.rule_id) ?? null,
+      // A check that passed there for want of a page has nothing to say, and the address does
+      afterMessage: after.get(issue.rule_id) ?? (issue.change === 'not-measured-now' ? row.now_instead : null),
       ...(issue.was! > 0 && issue.now! > 0 && namesAddresses(issue.rule_id) && { addresses: this.addresses.get(issue.rule_id)?.get(row.pid) ?? { added: [], gone: [] } }),
       ...(issue.about_site && { site: true as const }),
     }));
@@ -1104,6 +1144,8 @@ interface DiffPageRow extends PairRow {
   was_status: number | null;
   now_there: number;
   was_there: number;
+  /** Why the address shows no page now: see `markNoPages` */
+  now_instead: string | null;
   kinds: number;
 }
 

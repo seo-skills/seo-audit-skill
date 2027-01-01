@@ -144,9 +144,20 @@ describe('issues in two crawls', () => {
     const other = read(after('The title is not judged here'));
     expect(other.rules['images-alt-present']).toMatchObject({ resolved: 2, notMeasuredNow: 0, noPageNow: 0 });
     expect(other.diff.noPageNow()).toBeNull();
-    // It showed the error before too: what differs there is a change of the error screen
-    const again = after(noPageAs('errorScreen', 'Server "error"').message);
-    expect(db.crawlDiff(again.id, again.id).noPageNow()).toBeNull();
+  });
+
+  it('compares an error screen with an error screen, and a new one with nothing', () => {
+    const db = open();
+    const shown = { ...outcome('a', 'not-measured'), reason: 'not-applicable', message: noPageAs('errorScreen', 'Server error').message } as const;
+    const screen = (alt: PageOutcome['status']) => save(db, [record(0, 'a')], { 'core-title-length': [shown], 'images-alt-present': [outcome('a', alt)] });
+    const [broken, fixed] = [screen('fail'), screen('pass')];
+    // It showed the error before too, so the image on it was fixed
+    const diff = db.crawlDiff(fixed.id, broken.id);
+    expect(diff.issues().find(({ ruleId }) => ruleId === 'images-alt-present')).toMatchObject({ resolved: 1, notMeasuredNow: 0, noPageNow: 0 });
+    expect(diff.noPageNow()).toBeNull();
+    // An address only the later audit has was no page that went away
+    const other = save(db, [record(0, 'b')], { 'core-title-length': [outcome('b', 'pass')] });
+    expect(db.crawlDiff(fixed.id, other.id).noPageNow()).toBeNull();
   });
 
   it('calls a check that took no reading neither fixed nor new', () => {

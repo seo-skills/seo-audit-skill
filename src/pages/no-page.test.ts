@@ -24,6 +24,11 @@ const EMAIL = '<form action="/s"><input type="email" name="email"></form>';
 const LED = { finalUrl: 'https://shop.test/login' };
 const ERROR = `<html><head><title>Page not found | Shop</title></head><body><h1>Page not found</h1><p>Sorry, we could not find it.</p></body></html>`;
 
+it('knows the sentence by its end too: a check may begin one of its own in the same way', () => {
+  expect(saysNoPage('Not judged: the URL answered 200, and no title was asked for')).toBe(false);
+  expect(saysNoPage('Not judged: the page answered 200 but shows an error ("x"), and so on')).toBe(false);
+});
+
 describe('an answer that is no page', () => {
   it.each<[string, string, Partial<AuditContext>, string, string]>([
     ['the body of a redirect', `<html><body>${TEXT}</body></html>`, { statusCode: 308 }, 'redirect', '308'],

@@ -18,6 +18,7 @@ import { createMcpServer } from '../mcp/server.js';
 import { AuditWriter } from '../storage/audit-writer.js';
 import { closeAuditsDatabase, getAuditsDatabase, saveAuditToDatabase } from '../storage/index.js';
 import { noLongerChecked } from '../storage/audits-db/crawl-diff-model.js';
+import { makeAuditResult, page as pageRecord, type PageOutcome } from '../storage/audits-db/test-fixtures.js';
 import { comparisonCsv } from './comparison-csv.js';
 import { compareChanges, comparePage, compareStored, pairOf } from './comparison.js';
 
@@ -187,5 +188,42 @@ describe('a page that shows an error with status 200 now', () => {
     const [head, ...rows] = [...comparisonCsv(db, pairOf(db, ids.error, ids.page)!, 'issues')].join('').trim().split(/\r?\n/);
     expect(head).toMatch(/No longer checked \(the address shows no page now\)$/);
     expect(rows.find((line) => line.includes('images-alt-present'))).toMatch(/,1$/);
+  });
+});
+
+describe('a better score of a category', () => {
+  const SITE = 'https://lamps.test/';
+  const urls = [`${SITE}a`, `${SITE}b`];
+  const gone = { statusCode: 404, firstStatus: 404 };
+  /** What the checks said on the two pages, before and after the first of them answers 404 */
+  const images = (before: Record<string, PageOutcome[]>, after: Record<string, PageOutcome[]>) => {
+    const db = getAuditsDatabase();
+    const save = (rules: Record<string, PageOutcome[]>, answers404: boolean) =>
+      saveAuditToDatabase(makeAuditResult(SITE, { images: rules }), { db, pages: urls.map((url, i) => ({ ...pageRecord(i, url), ...(answers404 && i === 0 && gone) })) }).auditId;
+    const was = save(before, false);
+    return compareStored(db, save(after, true), was)!.categoryDeltas[0]!;
+  };
+  const on = (page: 0 | 1, status: PageOutcome['status'], more: Partial<PageOutcome> = {}): PageOutcome => ({ pageUrl: urls[page]!, status, ...more });
+  const lost = { 'images-alt-present': [on(0, 'fail'), on(1, 'pass')] };
+  const left = { 'images-alt-present': [on(1, 'pass')] };
+
+  it('is no fix where the page with the issue answers 404 now', () => {
+    const row = images(lost, left);
+    expect(row.delta).toBeGreaterThan(0);
+    expect(row.gainNotFixed).toBe(true);
+  });
+
+  it('is one where an issue elsewhere was resolved, or only warns now', () => {
+    for (const status of ['pass', 'warn'] as const) {
+      const row = images({ ...lost, 'images-dimensions': [on(0, 'pass'), on(1, 'fail')] }, { ...left, 'images-dimensions': [on(1, status)] });
+      expect(row.delta).toBeGreaterThan(0);
+      expect(row.gainNotFixed, status).toBeUndefined();
+    }
+  });
+
+  it('is none for a check that does not count in the score', () => {
+    const advisory = { advisory: true } as const;
+    const row = images({ ...lost, 'images-dimensions': [on(0, 'pass', advisory), on(1, 'fail', advisory)] }, { ...left, 'images-dimensions': [on(1, 'pass', advisory)] });
+    expect(row.gainNotFixed).toBe(true);
   });
 });

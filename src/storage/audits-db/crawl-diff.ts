@@ -309,8 +309,9 @@ const LOST = '(p.now_instead IS NOT NULL AND p.was_instead IS NULL AND NOT r.abo
 /**
  * Note on each page that answered with no page (an error screen with status
  * 200, a feed, a document that only sends on) why it is none. Every check of
- * content says so there, so one of them that ran is enough. An audit from
- * before they did has none of these, and compares as it always has.
+ * content says so there, so one of them that ran is enough. An audit without
+ * any (`--categories perf`), or from before they did, has none of these, and
+ * compares without it.
  */
 function markNoPages(db: Database.Database, t: string, side: 'now' | 'was', audit: AuditRef): void {
   if (!audit.counted) return;

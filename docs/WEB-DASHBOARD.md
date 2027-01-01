@@ -1190,15 +1190,20 @@ on one that is still there and names other broken addresses). A `kind` is one of
 
 An error screen with status 200 has no images, so the check of their `alt` passes there. That is
 no fix. Where an address answers 200 with something that is no page (an error screen, a feed, a
-document that only sends on, a sign-in form) and did not before, an issue that is gone counts in
+document that only sends on) and did not before, an issue that is gone counts in
 `notMeasuredNow`, never in `resolved`, and one that is lighter counts as still there. Findings
 about the site are not touched.
 
 - `compare/changes` has `noPage: { pages, why }`, or `null`: how many such addresses there are, and
   what the audit says of the first. An issue has `noPageNow`, the part of `notMeasuredNow` on them.
 - An address that answers 4xx or 5xx, or redirects, is `gone` as before, and counts in `onGonePages`.
-- It is known from what the checks of content say on the page. An audit stored before they said
-  it compares as it always has.
+- A sign-in form is known as one only where the address redirects to it, and that is `gone` too. An
+  address that answers 200 with a form of its own, as `/login` does, is a page: one audit cannot
+  tell that something else was there before. Where a page starts to ask for a sign-in at the same
+  address, the issues it had therefore show as `resolved`.
+- It is known from what the checks of content say on the page. An audit in which none of them ran,
+  such as one of `--categories perf` alone, or one stored before they said it, compares without it:
+  an issue that an error screen passes shows as `resolved` there.
 
 #### Pages whose HTML is the same
 

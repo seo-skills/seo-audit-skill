@@ -38,6 +38,8 @@ export interface PageOutcome {
   message?: string;
   /** 0 marks a not-measured reading */
   weight?: number;
+  /** Reported, and not scored */
+  advisory?: true;
   /** Why there is no reading */
   reason?: RuleResult['reason'];
   /** What the rule stored with it */
@@ -68,6 +70,7 @@ export function makeAuditResult(url: string, spec: RuleSpec, overallScore = 80):
           details: { ...o.details, pageUrl: o.pageUrl },
           weight: o.weight ?? 1,
           ...(o.reason && { reason: o.reason }),
+          ...(o.advisory && { advisory: true }),
         });
       }
     }
@@ -91,7 +94,7 @@ export function simpleSpec(url: string, status: RuleStatus = 'pass'): RuleSpec {
 }
 
 /** A page that answered, with nothing on it */
-const page = (position: number, url: string): PageRecord => ({
+export const page = (position: number, url: string): PageRecord => ({
   position, url, finalUrl: null, state: 'audited', statusCode: 200, firstStatus: 200, redirects: 0, redirectTarget: null, error: null,
   contentType: 'text/html', depth: position, indexability: 'indexable', indexabilityReason: null, nofollow: false, title: url, description: null, h1: null,
   canonical: null, lang: 'en', pageKind: null, wordCount: 1, responseMs: 1, sizeBytes: 1, images: 0, inlinks: 0, outlinks: 0, externalLinks: 0, inSitemap: null,

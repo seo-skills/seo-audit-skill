@@ -24,6 +24,9 @@ const NAME_AND_HANDLE = new RegExp(`^${NAME.source}\\s*[·•|,–—-]?\\s*@\\s
 /** The label of a list of facts beside an article */
 const AUTHOR_LABEL = /^(?:authors?|written\s+by|yazar(?:lar)?|autor(?:en|es)?|auteurs?|autori?)\s*:?$/i;
 
+/** The folder of a site's author pages, in the languages of the label */
+const AUTHOR_PAGE = /\/(?:authors?|yazar(?:lar)?|autor(?:en|es)?|auteurs?|autor[ei])\/./i;
+
 const plain = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -46,7 +49,7 @@ function namedBesideTitle($: CheerioAPI): string | null {
 
   for (const el of underTitle($).filter((el) => canNameAuthor($, el))) {
     const text = plain($(el).text());
-    if (el.name === 'a' && /\/authors?\/./i.test($(el).attr('href') ?? '') && text && text.length < LINE_MAX) return text;
+    if (el.name === 'a' && AUTHOR_PAGE.test($(el).attr('href') ?? '') && text && text.length < LINE_MAX) return text;
     if (el.name === 'a' && /^@\s?[\w.-]+$/.test(text)) {
       // The name and the account may stand in boxes of their own
       const spaced = plain($(el).parent().text()) === text ? plain($(el).parent().parent().text()) : line(el);

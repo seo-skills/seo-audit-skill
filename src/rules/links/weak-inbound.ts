@@ -5,6 +5,7 @@ import { addressOf, canonicalElsewhere, noPageHere } from '../../site/groups.js'
 import { redirectsTo } from '../../site/redirect-aliases.js';
 import { getOwnPageInfo } from '../crawl/site-page-utils.js';
 import { searchSigns } from '../url/internal-search.js';
+import { onErrorScreen } from '../error-screen.js';
 import { asFarAsRead, folderAdvice } from './partial-crawl.js';
 import { getInboundEdges, linkingPages, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
 
@@ -34,6 +35,10 @@ export const weakInboundRule = defineRule({
 
     const missing = noPageHere(context.site, context.url);
     if (missing !== undefined) return notMeasured('links-weak-inbound', `Not judged: ${missing}`, undefined, 'not-compared');
+
+    // Nobody is to be led to an error, whatever status it is sent with
+    const error = onErrorScreen('links-weak-inbound', context);
+    if (error) return error;
 
     if (context.site.normalize(context.url) === context.site.normalize(context.site.entryUrl)) {
       return pass('links-weak-inbound', 'The crawl entry URL is not judged for a single inbound link', {

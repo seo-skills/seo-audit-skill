@@ -75,12 +75,12 @@ describe('links-nofollow-appropriate: the word "sponsored"', () => {
 });
 
 describe('links-weak-inbound: a search result', () => {
-  const judge = (url: string) => {
+  const judge = (url: string, html = '<html></html>') => {
     const site = {
       entryUrl: 'https://shop.test/', pageCount: 2, depthByUrl: new Map(), inboundLinksByUrl: new Map(), outboundLinksByUrl: new Map(),
       inboundEdgesByUrl: new Map([[url, [{ from: 'https://shop.test/', nofollow: false, anchor: 'x', chrome: false }]]]), normalize: (one: string) => one,
     } as unknown as SiteContext;
-    return weakInboundRule.run(createTestContext('<html></html>', { url, site }));
+    return weakInboundRule.run(createTestContext(html, { url, site }));
   };
 
   it('FIXED is not to be given more links', async () => {
@@ -89,5 +89,10 @@ describe('links-weak-inbound: a search result', () => {
 
   it.each(['/authors?keyword=R', '/people', '/people?dept=3'])('still asks for them at %s', async (path) => {
     expect((await judge(`https://shop.test${path}`)).status).toBe('warn');
+  });
+
+  it('FIXED asks for no links to an error that is sent with status 200', async () => {
+    const shown = '<html><head><title>404 - Page not found | Shop</title></head><body><h1>Page not found</h1><p>Sorry.</p></body></html>';
+    expect(await judge('https://shop.test/people', shown)).toMatchObject({ status: 'not-measured', reason: 'not-applicable', message: expect.stringContaining('technical-soft-404') });
   });
 });

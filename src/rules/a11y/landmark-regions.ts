@@ -172,7 +172,7 @@ export const landmarkRegionsRule = defineRule({
     }
 
     if (missing.includes('main')) {
-      // Missing main is more serious; alone it is counted above, so another is missing too
+      // Missing main is more serious; alone it is counted above, so another is missing too, or the menus have no labels
       const others = missing.filter((name) => name !== 'main');
       return warn(
         'a11y-landmark-regions',
@@ -181,7 +181,7 @@ export const landmarkRegionsRule = defineRule({
           missing,
           landmarks,
           warnings,
-          recommendation: `Add <main> landmark to wrap primary content; the page also lacks ${others.join(', ')}`,
+          recommendation: `Add <main> landmark to wrap primary content${others.length > 0 ? `; the page also lacks ${others.join(', ')}` : ', and give each <nav> its own aria-label'}`,
         }
       );
     }

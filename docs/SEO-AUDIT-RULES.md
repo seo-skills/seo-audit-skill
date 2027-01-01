@@ -287,7 +287,7 @@ Core Web Vitals measurements and static performance optimization hints.
 | `perf-js-file-size` | Inline JS Size | 5 (advisory) | warn/fail | Total inline JavaScript in `<script>` tags without `src`: over 50KB warns, over 150KB fails |
 | `perf-inline-css-size` | Inline CSS Size | 5 (advisory) | warn/fail | Total CSS in `<style>` elements, in bytes: over 50KB warns, over 100KB fails |
 | `perf-video-for-animations` | Video for Animations | 4 | warn | Warns on any GIF image and suggests `<video>`; it cannot tell whether the GIF is animated |
-| `perf-legacy-javascript` | Legacy JavaScript | 5 | warn | Detects polyfills and transpiler runtimes modern browsers do not need. A file only named `polyfills` is not reported on an Angular page, where it holds zone.js, nor as `type="module"` |
+| `perf-legacy-javascript` | Legacy JavaScript | 5 | warn | Detects polyfills and transpiler runtimes modern browsers do not need. A file only named `polyfills` is not reported on an Angular page, where it holds zone.js, nor beside a `nomodule` file `polyfills-es5`, nor as `type="module"` |
 | `perf-duplicate-js` | Duplicate JavaScript Libraries | 4 | warn | A known library is not loaded from more than one script URL |
 | `perf-source-maps` | Exposed Source Maps | 2 | warn | No sourceMappingURL comment in the site's scripts, no SourceMap header; script files are read with `--render` and not measured without it |
 
@@ -441,7 +441,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 | `links-inbound-low-quality` | Inbound Links Passing No Link Equity | 3 | warn | Every inbound internal link is nofollow or comes from a page canonicalized elsewhere (requires --crawl) |
 | `links-inbound-anchor-text` | Descriptive Inbound Anchor Text | 2 | warn | All followed inbound internal links use generic anchor text like "click here" (requires --crawl) |
 | `links-nofollow-internal` | Nofollow On Internal Links | 4 | warn | Same-host links must not carry rel=nofollow, except to an action, a visitor's own page, an address that only passes the visitor on (a temporary redirect) or one robots.txt disallows; paid (`rel=sponsored`) and empty hidden links are left out |
-| `links-weak-inbound` | Single Inbound Link | 3 | warn | A non-entry page is linked with a followed link from more than one distinct page (requires --crawl); a noindex page, one whose canonical names another page, or an internal search result (`url-internal-search`) is not judged |
+| `links-weak-inbound` | Single Inbound Link | 3 | warn | A non-entry page is linked with a followed link from more than one distinct page (requires --crawl); a noindex page, one whose canonical names another page, an internal search result (`url-internal-search`), or an error shown with status 200 (`technical-soft-404`) is not judged |
 | `links-chrome-inbound` | Chrome-Only Inbound Links | 4 | warn | At least one inbound link sits outside nav, header, and footer (requires --crawl) |
 | `links-unreachable-pages` | Pages No Click Path Reaches | 3 | warn | Pages that link to this one can be reached by clicking from the start page or the host's home page (requires --crawl). Advisory |
 
@@ -1223,7 +1223,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Use an HTML validator, and start with the nesting errors.
 
 #### content-meta-in-body
-- **What it checks:** `<meta>` and icon links written in `<body>`; a `<title>` there is `htmlval-title-outside-head`'s finding. Microdata `<meta itemprop>` and RDFa `<meta property>` inside a `typeof` or `vocab` element are structured data and pass. Position is read from the source: tags written in `<head>` after an element that closes it early are noted in `details.afterHeadBreak` and left to `htmlval-invalid-head`. `initial-scale=1` and `initial-scale=1.0` are one value. A canonical in `<body>` is `core-canonical-outside-head`'s finding, and an `og:*` or `twitter:*` tag in `<body>` is missing for the share-preview rules (`social-tags-in-body` names it), so neither is counted here.
+- **What it checks:** `<meta>` and icon links written in `<body>`, counted apart; a `<title>` there is `htmlval-title-outside-head`'s finding. Microdata `<meta itemprop>` and RDFa `<meta property>` inside a `typeof` or `vocab` element are structured data and pass. Position is read from the source: tags written in `<head>` after an element that closes it early are noted in `details.afterHeadBreak` and left to `htmlval-invalid-head`. `initial-scale=1` and `initial-scale=1.0` are one value. A canonical in `<body>` is `core-canonical-outside-head`'s finding, and an `og:*` or `twitter:*` tag in `<body>` is missing for the share-preview rules (`social-tags-in-body` names it), so neither is counted here.
 - **Fix:** Move document `<meta>` and `<title>` tags to `<head>`.
 
 #### content-mime-type
@@ -1609,6 +1609,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 
 #### eeat-affiliate-disclosure
 - **What counts as an affiliate link:** the host of an affiliate network, a shop address with the partner's tag (`tag=name-20`, Booking's `aid=`), or a parameter such as `aff=`, `partner=`, `ref=jane42` or `utm_source=affiliate`. A `ref=` that names the linking site or a place on the page (`ref=sidebar`) says where a visitor came from and does not count, and neither do the numbers in `pid=`, `tag=` or `clickid=`, a link without a tag to a shop, or the link that credits a picture.
+- **What counts as a disclosure:** a sentence about affiliate links, or about the commission the site gets, with "we" or with the site's name ("Example receives a small percentage commission from sales").
 - **Not measured:** A page whose only sign is a `?ref=` that may be a partner's or a place on the site.
 - **Sponsored links:** a link with `rel="sponsored"` and none of these is reported as a sponsored link that the page does not name as paid. Under a heading that says "Sponsors" it is disclosed. A link to another site's home page whose campaign value names the footer and this site (`utm_source=footer_www.example.com`) is the signature of whoever built the site, and does not count.
 - **Fix:** Say near the links what they are: "This post contains affiliate links", or "Sponsored".
@@ -1617,7 +1618,8 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 - **What counts as an article:** The page says so in its own data (an Article type in JSON-LD, or in microdata around the H1), or shows it by more than one sign: `og:type` article with a publication time, a date or an author with the H1 on a page inside a section of posts (`/blog/x`), or three of `og:type` article, that time, an `<article>` around the H1, a date beside the H1, an author beside the H1 and an address inside a section of posts, of which one is a date or an author. A line such as "This article was published on" with a `<time>` is enough alone, in eight languages. A long text, an address or a date alone is no evidence. A homepage, a list, documentation, a help center, a legal text, and a page that calls itself a product, an event, a service or a profile is none. `eeat-content-dates`, `eeat-citations`, `eeat-editorial-policy`, `social-share-buttons` and `geo-semantic-html` use the same test, `schema-article-missing` the one without the page's own data. Most of them are not measured on other pages.
 - **Advisory:** Both. Whether a page needs a named author is a judgement, so they move no score.
 - **Who is asked about:** An author who is the publisher itself is not asked for credentials, nor is a team or a department in the meta author ("The Example Team") when no person is named beside it. Neither is what stands in an author's place: a meta author that is a domain, the site's designer or a sentence about the company, a "Press Release" label, and the authors on the cards of other posts.
-- **What counts as expertise:** Credentials, a bio in any of the page's author elements, a job title in the markup or under the name, social profiles, or the author's own page on this site, named in the author markup or linked with `rel="author"`. An author given by `@id` alone is read from the node that declares it. The writers of customers' reviews are not the page's authors.
+- **What counts as expertise:** Credentials, a bio in any of the page's author elements, a job title in the markup or under the name, social profiles, or the author's own page on this site, named in the author markup or linked with `rel="author"`. An author given by `@id` alone is read from the node that declares it. The writers of customers' reviews are not the page's authors, nor is the speaker named under a quotation or a testimonial.
+- **A byline without markup:** On an article, a name under the H1 counts when it links to a page in a folder of authors (`/author/`, `/yazar/`, `/autor/`, `/auteur/`), stands with its account, or stands beside its picture.
 - **What counts as a byline:** "Sponsored by" names no author. Article markup's author, `rel="author"`, a meta author tag, an element named byline or author, a name between the H1 and the text of the article (after "by", or beside the author's picture and the date), and a credit to a group in the text ("by MDN contributors").
 - **Fix:** Add visible author name with link to bio page. Include credentials, professional background, and social links.
 
@@ -1999,8 +2001,8 @@ Validates HTML document structure, DOCTYPE, charset, and common markup issues.
 | `htmlval-body-structure` | Document Structure | 5 (advisory) | fail | Raw source: a second `<body>`, a `<body>` before `<html>`, or content between `<html>` and `<head>` |
 
 #### htmlval-missing-doctype
-- **What it checks:** A DOCTYPE before anything but white space, a byte order mark and comments, which HTML allows there.
-- **Fix:** Add `<!DOCTYPE html>` as the first line of every HTML document.
+- **What it checks:** A DOCTYPE before anything but white space, a byte order mark and comments, which HTML allows there. An XML declaration (`<?xml …?>`) is read as a comment. Where the DOCTYPE stands behind anything else, browsers ignore it, and the message says that it is there but not first.
+- **Fix:** Add `<!DOCTYPE html>` as the first line of every HTML document, or remove what stands before it.
 
 #### htmlval-missing-charset
 - **What it checks:** A charset in the `Content-Type` header or in the HTML. A page whose only sign is a byte order mark warns. Browsers look for the `<meta>` in the first 1,024 bytes before they parse, so one there passes outside `<head>` too, as on a page with a notice printed above its doctype (`htmlval-missing-doctype` reports that). One outside `<head>` and after those bytes counts as none, and the message says where it is.

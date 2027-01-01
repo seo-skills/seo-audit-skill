@@ -21,6 +21,10 @@ const POLYFILL_BUNDLE = { pattern: /\bpolyfills?[-.]/i, label: 'polyfill bundle'
 
 /** Angular's own `polyfills-….js` holds zone.js, which the application needs in every browser */
 const ANGULAR = '[ng-version], script#ng-state, app-root';
+/** One of several applications of a site: `<app-root-shop>` */
+const NAMED_ROOT = /^app-root-./;
+/** What Angular builds for old browsers stands apart and is not downloaded by others, so `polyfills.js` beside it is for all */
+const OLD_BROWSERS_APART = 'script[nomodule][src*="polyfills-es5"]';
 
 /** Transpiler runtime markers that only appear in ES5 output */
 const LEGACY_INLINE_PATTERNS: { pattern: RegExp; label: string }[] = [
@@ -48,7 +52,7 @@ export const legacyJavascriptRule = defineRule({
     const { $, url } = context;
 
     const found = new Map<string, string>();
-    const isAngular = $(ANGULAR).length > 0;
+    const isAngular = $(`${ANGULAR}, ${OLD_BROWSERS_APART}`).length > 0 || $('body *').toArray().some((el) => el.type === 'tag' && NAMED_ROOT.test(el.name));
 
     $('script[src]:not([nomodule])').each((_, el) => {
       const src = $(el).attr('src');

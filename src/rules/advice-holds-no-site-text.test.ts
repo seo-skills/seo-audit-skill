@@ -128,6 +128,33 @@ describe('the advice the checks write', () => {
   });
 });
 
+/** Lists written into advice without a condition, each read and found never to be empty there */
+const NEVER_EMPTY = [
+  "rules/core/obsolete-robots-directives.ts: names.join(' and ')",
+  "rules/core/robots-meta.ts: correct.join(', ')",
+  "rules/eeat/disclaimers.ts: ymylResult.categories.join(', ')",
+  "rules/htmlval/invalid-head.ts: misplaced.join(', ')",
+  "rules/schema/entity-id.ts: types.join(', ') || 'item'",
+  "rules/security/csp.ts: missingRecommended.join(', ')",
+  "rules/security/hsts-directives.ts: missing.join(' and ')",
+  "rules/url/stop-words.ts: shorter.join('/')",
+];
+
+describe('a list in advice', () => {
+  /** Whether the words around it are left out when something does not hold */
+  const onCondition = (node: ts.Node): boolean => {
+    for (let at = node.parent; at && !ts.isStatement(at); at = at.parent) if (ts.isConditionalExpression(at)) return true;
+    return false;
+  };
+
+  it('has something in it, or its words go with it ("the page also lacks ")', () => {
+    const bare = [...written].flatMap(([file, { templates }]) =>
+      templates.flatMap((template) => template.templateSpans.filter(({ expression }) => !ts.isConditionalExpression(expression) && expression.getText().includes('.join(') && !onCondition(template)).map(({ expression }) => `${file}: ${expression.getText()}`))
+    );
+    expect([...new Set(bare)].sort()).toEqual(NEVER_EMPTY);
+  });
+});
+
 describe('marking the site in a fix', () => {
   const unmarked = (markup: string) =>
     markup.replace(/<\/?untrusted-n>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');

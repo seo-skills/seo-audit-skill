@@ -37,7 +37,7 @@ const REVIEWED: Record<string, string[]> = {
   'rules/core/obsolete-robots-directives.ts': ["names.join(' and ')"],
   'rules/core/robots-meta.ts': ["correct.join(', ')"],
   'rules/crawl/canonical-chain.ts': ['advisedAddress(walk.target)', 'advisedAddress(walk.targetCanonical)', 'walk.endStatus'],
-  'rules/crawl/canonical-form-drift.ts': ['own'],
+  'rules/crawl/canonical-form-drift.ts': ['advisedAddress(own)'],
   'rules/crawl/canonical-redirect.ts': ['advisedAddress(finalUrl)', 'unfit', 'url'],
   'rules/crawl/crawl-delay.ts': ['EXCESSIVE_DELAY_THRESHOLD'],
   'rules/crawl/hreflang-reciprocity.ts': ['addReturn.slice(1)', 'addReturn[0]!.toLowerCase()', 'advisedAddress(alias)', 'advisedAddress(bare.target)', 'advisedAddress(first.redirectsTo)', 'advisedAddress(first.target)', 'advisedAddress(shared.target)', 'correct', "nameable(bare.code, 'that version')", "nameable(first.code, 'that version')", "nameable(ownCode, 'same')", "nameable(shared.code, 'that version')"],

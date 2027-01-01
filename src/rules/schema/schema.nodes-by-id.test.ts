@@ -119,6 +119,8 @@ describe('schema-present', () => {
     const other = await run('schema-present', '<img typeof="foaf:Image"><div typeof="sioc:Item foaf:Document"></div>');
     expect(other.status).toBe('warn');
     expect(other.message).toContain('another vocabulary than schema.org (foaf:Image, sioc:Item foaf:Document)');
+    const unnamed = await run('schema-present', '<div typeof=""></div>');
+    expect(unnamed.message).toBe('The only structured data is RDFa of another vocabulary than schema.org, which search engines show no rich results for');
     for (const html of ['<div typeof="schema:Product"></div>', '<div vocab="https://schema.org/" typeof="Product"></div>', '<img typeof="foaf:Image"><div itemscope></div>']) {
       expect((await run('schema-present', html)).message).toContain('consider using JSON-LD');
     }

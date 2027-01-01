@@ -93,7 +93,7 @@ export const structuredDataPresentRule = defineRule({
       const types = [...new Set(rdfaElements.toArray().map((el) => $(el).attr('typeof')?.trim() ?? ''))].filter(Boolean);
       return warn(
         'schema-present',
-        `The only structured data is RDFa of another vocabulary than schema.org (${types.slice(0, 3).join(', ')}), which search engines show no rich results for`,
+        `The only structured data is RDFa of another vocabulary than schema.org${types.length > 0 ? ` (${types.slice(0, 3).join(', ')})` : ''}, which search engines show no rich results for`,
         {
           jsonLdCount: 0,
           microdataCount: 0,

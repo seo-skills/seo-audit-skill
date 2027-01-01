@@ -513,8 +513,9 @@ All seven are advisory: they are reported and do not change the score.
 - `links-orphan-pages` names the address at which the same content is linked,
   and asks for a redirect or a canonical to it. A page without links in is also
   told about the page of its folder.
-- `links-weak-inbound` leaves out later pages of a list and internal search
-  results, which `url-internal-search` reports.
+- `links-weak-inbound` leaves out later pages of a list, internal search
+  results, which `url-internal-search` reports, and error pages sent with
+  status 200, which `technical-soft-404` reports.
 - `links-inbound-low-quality` counts a source whose canonical is its own `www.`
   or `https` form, or the linked page itself, as passing its link on, and
   leaves out sources that answered with an error. `links-inbound-anchor-text`
@@ -676,7 +677,8 @@ All seven are advisory: they are reported and do not change the score.
   between two letters or digits, as `url-underscores` does.
 - `htmlval-missing-charset` accepts a charset declared outside `<head>` within
   the first 1,024 bytes, where browsers read it. `htmlval-missing-doctype`
-  allows a comment before the DOCTYPE.
+  allows a comment or an XML declaration before the DOCTYPE. Where anything
+  else stands before it, the rule asks to remove that, not to add a DOCTYPE.
 - `htmlval-invalid-head` no longer takes an apostrophe in a value for the start
   of another, nor reports elements inside comments. `htmlval-lorem-ipsum`
   passes a sentence, a link or a tag about lorem ipsum.
@@ -761,6 +763,9 @@ All seven are advisory: they are reported and do not change the score.
 
 #### Content
 
+- A soft hyphen or a zero-width character no longer cuts a word in two, so word
+  counts are right on pages that use them.
+- `content-meta-in-body` counts meta elements and icon links apart.
 - `content-keyword-stuffing` reads running text only, and does not count the names
   of the site, its company and its products.
 - `content-word-count` does not count template patterns such as `${item.title}` as
@@ -831,6 +836,11 @@ All seven are advisory: they are reported and do not change the score.
 - `eeat-disclaimers` measures only pages that state a health or finance type, or
   are a calculator on such a subject. `eeat-editorial-policy` measures only the
   articles of a site that marks itself as a publication.
+- `eeat-author-byline` knows a name that links to a folder of authors in other
+  languages (`/yazar/`, `/autor/`, `/auteur/`). It and `eeat-author-expertise`
+  no longer take the speaker of a quotation for the author.
+- `eeat-affiliate-disclosure` reads a disclosure that names the site ("Example
+  receives a small percentage commission from sales").
 - `eeat-affiliate-disclosure` no longer takes a `?ref=` parameter alone for a paid
   link, and `eeat-citations` warns on articles only.
 - `eeat-about-page` and `eeat-contact-page` read a link by its accessible name
@@ -917,6 +927,8 @@ All seven are advisory: they are reported and do not change the score.
 
 #### Accessibility
 
+- `a11y-landmark-regions` asks for labels on the menus where only they and
+  `<main>` are missing. Its advice ended there with "the page also lacks".
 - `a11y-iframe-title` leaves out a frame without an address in a hidden box,
   unless something says that a script will fill it.
 - `a11y-empty-heading` and `core-h1-present` are not measured for a heading whose
@@ -1051,7 +1063,8 @@ All seven are advisory: they are reported and do not change the score.
   Google tag scripts for static files. `perf-cache-policy` gives a page the
   same answer whether Vercel sent it from its cache or from the origin.
 - `perf-image-encoding` does not judge the pictures of ad servers.
-- `perf-legacy-javascript` does not call Angular's `polyfills` file legacy.
+- `perf-legacy-javascript` does not call Angular's `polyfills` file legacy,
+  whatever the application's root element is called.
   `perf-duplicate-js` does not take `jquery_browser.js` for a second jQuery.
   `perf-minify-js` reads no comment inside the page data of Next.js, Remix or
   SvelteKit, and `perf-js-file-size` calls that data by its name.

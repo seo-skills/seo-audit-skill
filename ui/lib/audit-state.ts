@@ -4,7 +4,7 @@
  * site was measured. Pure functions, so the wording is tested once and both
  * surfaces (desktop and web) say the same thing.
  */
-import { MOST_PAGES, type RunFormOptions } from './run-options.js';
+import { MOST_PAGES, MOST_TIME, type RunFormOptions } from './run-options.js';
 import type { AuditResult, NotMeasuredReason, RuleResult, StoredAuditResult } from '../../src/types.js';
 import type { AuditStatus } from '../../src/storage/types.js';
 import { coverageLine } from '../../src/reporters/coverage-line.js';
@@ -102,6 +102,7 @@ export function runSummary(result: AuditResult, status: AuditStatus = 'completed
   if (coverage?.notRendered) said.push(`${n(coverage.notRendered)} ${coverage.notRendered === 1 ? 'page' : 'pages'} not rendered.`);
   if (coverage?.robotsTxtProblem) said.push('robots.txt could not be read.');
   if (coverage?.sitemapProblems?.length) said.push(coverage.sitemapProblems.length === 1 ? 'A sitemap could not be read.' : `${n(coverage.sitemapProblems.length)} sitemaps could not be read.`);
+  if (coverage?.shellPages) said.push(`${n(coverage.shellPages)} ${coverage.shellPages === 1 ? 'page is' : 'pages are'} filled by a script and not read: run again with rendering.`);
   return said.join(' ');
 }
 
@@ -115,6 +116,10 @@ export const INFORMATIONAL_CHIP = 'Advisory · a note, never counted in the scor
 export function advisoryCount(result: AuditResult): number {
   return allResults(result).filter((rule) => rule.advisory && !isNotMeasured(rule)).length;
 }
+
+/** The way back to the form with an audit's settings. The dots say that nothing starts yet, unlike "Run again now" under the form. */
+export const RUN_AGAIN = 'Run again…';
+export const RUN_AGAIN_HINT = "Opens the form with this audit's settings; nothing starts until you run it";
 
 /**
  * The run page link for "Run again", carrying the stored run options. What the
@@ -149,9 +154,14 @@ export function rerunHref(startUrl: string, result: Pick<AuditResult, 'run'> & P
     // Checks turned off turn this off too: then it says nothing of its own
     else if (run.crawlSitemapUrls === false) params.set('sitemapPages', '0');
     if (run.phoneLayout) params.set('phoneLayout', '1');
+    // Written off as well as on; an audit from before they were recorded says nothing of them
+    if (run.ignoreCrawlDelay !== undefined) params.set('ignoreCrawlDelay', run.ignoreCrawlDelay ? '1' : '0');
+    // 0 is the form's own limit: it starts no crawl without one
+    if (run.maxDuration !== undefined) params.set('maxDuration', String(Math.round(run.maxDuration ?? 0)));
   }
   if (run.categories?.length) params.set('categories', run.categories.join(','));
   if (run.staging) params.set('staging', '1');
+  if (run.refresh !== undefined) params.set('refresh', run.refresh ? '1' : '0');
   if (run.timeout) params.set('timeout', String(Math.round(run.timeout / 1000)));
   return `/run?${params.toString()}`;
 }
@@ -185,6 +195,7 @@ export function rerunOptions(params: URLSearchParams): Partial<RunFormOptions> {
     ...(maxPages !== null && { maxPages }),
     ...(concurrency !== null && { concurrency }),
     ...(timeout !== null && { timeout }),
+    ...(params.has('refresh') && { refresh: on('refresh') }),
     ...(params.has('crawl') && {
       crawl: on('crawl'),
       mobile: on('mobile'),
@@ -201,6 +212,8 @@ export function rerunOptions(params: URLSearchParams): Partial<RunFormOptions> {
       checkSitemapUrls: params.get('sitemapChecks') !== '0',
       crawlSitemapUrls: params.get('sitemapPages') !== '0',
       phoneLayout: on('phoneLayout'),
+      ...(params.has('ignoreCrawlDelay') && { ignoreCrawlDelay: on('ignoreCrawlDelay') }),
+      ...(params.has('maxDuration') && { maxDuration: number('maxDuration', MOST_TIME) ?? 0 }),
     }),
   };
 }

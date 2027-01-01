@@ -67,6 +67,22 @@ describe('broken external links in reports', () => {
     expect(printed).toContain('+9 more');
   });
 
+  it('markdown and html name the links that could not be verified, with none broken too', () => {
+    for (const broken of [1, 0]) {
+      const report = result();
+      const links = report.extras!.externalLinks!;
+      Object.assign(links, { broken, brokenTargets: broken ? links.brokenTargets : [], unverifiedTargets: [{ url: 'https://loop.test/', status: 0, reason: 'redirects without end', linkedFromCount: 4 }] });
+      const md = renderMarkdownReport(report);
+      expect(md).toContain('## External links that could not be verified');
+      expect(md).toContain('| https://loop\\.test/ | redirects without end | 4 |');
+      // Counted, and past what the run kept
+      expect(md).toContain('+1 more, 0 of them in the JSON report.');
+      const html = renderHtmlReport(report);
+      expect(html).toContain('External links that could not be verified (2)');
+      expect(html).toContain('redirects without end');
+    }
+  });
+
   it('says nothing when no external link is broken', () => {
     const clean = result();
     (clean.extras!.externalLinks as { broken: number }).broken = 0;

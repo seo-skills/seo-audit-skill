@@ -2,7 +2,8 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
-import { goesWithH1 } from './page-kind.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { goesWithH1, listsOtherPages } from './page-kind.js';
 import { extractJsonLdScripts, extractTypedItems } from '../schema/utils.js';
 
 interface DatedSource {
@@ -37,6 +38,19 @@ function isUpdateDate($: CheerioAPI, el: Element): boolean {
   return UPDATED.test(words.slice(-30)) || UPDATED.test($(el).text());
 }
 
+/** Whether a date stands in a box named for related pages: `related-posts`, `post_related` */
+const inRelatedBox = ($: CheerioAPI, el: Element): boolean =>
+  $(el).closest('[class*="related" i]').length > 0 &&
+  $(el).parents('[class*="related" i]').addBack('[class*="related" i]').toArray().some((box) => /(?:^|[\s_-])related(?:$|[\s_-])/i.test($(box).attr('class') ?? ''));
+
+/** Whether a date stands in an article whose title is a link to another page: an entry of a list */
+function inEntry($: CheerioAPI, el: Element, page: string): boolean {
+  const href = $(el).closest('article').find('h1, h2, h3, h4').first().find('a[href]').attr('href');
+  if (href === undefined || !URL.canParse(href, page)) return false;
+  const pathOf = (url: URL): string => url.pathname.replace(/\/+$/, '');
+  return pathOf(new URL(href, page)) !== pathOf(new URL(page));
+}
+
 /**
  * Rule: Published dates disagree
  *
@@ -54,13 +68,17 @@ export const dateAgreementRule = defineRule({
   weight: 5,
   run: (context: AuditContext) => {
     let published: number | null = null;
+    // The first issue of 2027 comes out in December 2026, and its address names the issue
+    let isIssue = false;
     // A page often shows only when it was last updated
     const modified = new Set<number>();
     for (const script of extractJsonLdScripts(context.$)) {
       for (const item of extractTypedItems(script)) {
         const updated = yearOf(item.data.dateModified);
         if (updated !== null) modified.add(updated);
-        published ??= yearOf(item.data.datePublished);
+        if (published !== null) continue;
+        published = yearOf(item.data.datePublished);
+        isIssue = published !== null && [item.data['@type']].flat().includes('PublicationIssue');
       }
     }
 
@@ -69,7 +87,10 @@ export const dateAgreementRule = defineRule({
     const hasH1 = $('h1').length > 0;
     const severalArticles = $('article').length > 1 && hasH1;
     const visible = new Set<number>();
+    // Without an H1 every date is read, but on a list each is that of an entry
+    const listsEntries = !hasH1 && listsOtherPages($, finalUrlOf(context));
     $('time[datetime]').each((_, el) => {
+      if (listsEntries || inRelatedBox($, el) || inEntry($, el, finalUrlOf(context))) return;
       const article = $(el).closest('article');
       if (severalArticles && article.length > 0 && article.find('h1').length === 0) return;
       // So is one under a lower heading: "Related posts", and the title and day of each
@@ -95,7 +116,7 @@ export const dateAgreementRule = defineRule({
         `schema datePublished ${published} is not among visible time years ${[...visible].join(', ')}`
       );
     }
-    if (published !== null && urlYear !== null && published !== urlYear) {
+    if (published !== null && urlYear !== null && published !== urlYear && !isIssue) {
       conflicts.push(`schema datePublished ${published} disagrees with URL year ${urlYear}`);
     }
     if (urlYear !== null && visible.size > 0 && !visible.has(urlYear)) {

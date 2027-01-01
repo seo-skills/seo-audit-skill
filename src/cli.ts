@@ -8,13 +8,12 @@ import { OUTPUT_FORMATS, type AuditOptions } from './commands/audit.js';
 import type { AnalyzeOptions } from './commands/analyze.js';
 import type { ServeOptions } from './commands/serve.js';
 import { CONFIG_PRESETS } from './config/writer.js';
-import { LINK_CHECKS, LINK_PLACEMENTS, LINK_RELS, LINK_SCOPES, LINK_TYPES } from './storage/audits-db/links-model.js';
+import { LINK_CHECKS, LINK_LISTS, LINK_PLACEMENTS, LINK_RELS, LINK_SCOPES, LINK_TYPES } from './storage/audits-db/links-model.js';
 import { MAX_PAGES_PER_HOST_RANGE, MAX_PAGES_RANGE } from './config/validator.js';
+import { REPORT_FORMATS } from './commands/report.js';
 import { likelyUrl } from './storage/site.js';
 import { parseHosts, parseIntValue } from './commands/cli-values.js';
 
-/** Formats the `report` command can render. */
-const REPORT_FORMATS = ['table', 'json'] as const;
 import './rules/loader.js'; // side-effect: registers every rule so the count below is accurate
 import { getRuleCount } from './rules/registry.js';
 import {
@@ -32,8 +31,11 @@ import {
   runDiff,
   runPages,
   runLinks,
+  runSchema,
   runFolders,
   runDuplicates,
+  runFiles,
+  runReports,
   runSelfDoctor,
   runExplain,
 } from './commands/index.js';
@@ -157,7 +159,7 @@ program
   // Still parses so existing scripts keep working; skipping the render is the default now.
   .addOption(new Option('--no-cwv').hideHelp())
   .option('--mobile', 'Also render at a mobile viewport and run mobile-first parity checks (single-page; implies --render)', false)
-  .option('--simulate-interaction', 'Click and scroll the page so INP can be measured (reported as synthetic; implies --cwv)', false)
+  .option('--simulate-interaction', 'Click and scroll the page so INP can be measured (reported as synthetic; implies --render)', false)
   .option('--staging', 'Audit a staging site: waive the noindex and robots.txt caps, and crawl past robots.txt', false)
   .option('-r, --refresh', 'Check every external link again instead of using the link cache', false)
   .option('--resume', 'With --crawl: continue the last interrupted crawl of this URL, without fetching its pages again', false)
@@ -172,7 +174,7 @@ program
   .option('--compact', 'With --format llm: the whole report on one line, as before 9.0', false)
   .option('--fail-under <n>', 'Exit 1 when the score is below n (default 70, or [ci] fail_under)', (v) => parseIntValue(v, 'fail-under', 0, 100))
   .option('--min-coverage <pct>', 'With --crawl: exit 1 when fewer than pct% of the attempted pages were measured', (v) => parseIntValue(v, 'min-coverage', 0, 100))
-  .option('--max-duration <s>', 'With --crawl: stop requesting pages after s seconds and score what was fetched. Link checks and scoring come after it and are not limited', (v) => parseIntValue(v, 'max-duration', 1, 86400))
+  .option('--max-duration <s>', 'With --crawl: stop requesting pages after s seconds and score what was fetched. Scripts and stylesheets are not asked for after it. Link checks and scoring come after it and are not limited, except that checks of a site that spaces its requests (Crawl-delay, HTTP 429) get at most as long again', (v) => parseIntValue(v, 'max-duration', 1, 86400))
   .option('--ignore-crawl-delay', "With --crawl: do not honour the site's robots.txt Crawl-delay", false)
   .option('--no-check-sitemap-urls', 'With --crawl: do not check the status of sitemap URLs the crawl did not reach')
   .option('--no-crawl-sitemap-urls', 'With --crawl: only check the status of sitemap URLs no link led to, instead of auditing them with the page slots left over')
@@ -208,22 +210,23 @@ program
   .option('--audit <url>', 'Audit this URL as soon as the server starts', validateUrl)
   .option('--crawl', 'With --audit: crawl the site', false)
   .option('-m, --max-pages <n>', 'With --audit: max pages to crawl', (v) => parseIntValue(v, 'max-pages', 1, 10000))
-  .option('--cwv', 'With --audit: render in a browser for Core Web Vitals (slower)')
+  .option('--render', 'With --audit: render in a browser for Core Web Vitals and the other browser checks (slower)')
+  .option('--cwv', 'Same as --render')
   .addOption(new Option('--no-cwv').hideHelp())
   .option('-c, --categories <list>', 'With --audit: categories to run', parseCategories)
-  .option('--mobile', 'With --audit: also render at a mobile viewport (implies --cwv)', false)
-  .option('--simulate-interaction', 'With --audit: click and scroll so INP can be measured (implies --cwv)', false)
+  .option('--mobile', 'With --audit: also render at a mobile viewport (implies --render)', false)
+  .option('--simulate-interaction', 'With --audit: click and scroll so INP can be measured (implies --render)', false)
   .option('--no-check-sitemap-urls', 'With --audit --crawl: do not check the status of sitemap URLs the crawl did not reach')
   .option('--no-crawl-sitemap-urls', 'With --audit --crawl: only check the status of sitemap URLs no link led to, instead of auditing them')
   .option('--include-subdomains', "With --audit --crawl: crawl every host under the URL's domain")
   .option('--hosts <list>', 'With --audit --crawl: also crawl these hosts, comma-separated', parseHosts)
   .option('--exclude-hosts <list>', 'With --include-subdomains or --hosts: leave these hosts out, comma-separated', parseHosts)
   .option('--max-pages-per-host <n>', 'With --include-subdomains or --hosts: most pages one host may take (0: no limit of its own)', (v) => parseIntValue(v, 'max-pages-per-host', MAX_PAGES_PER_HOST_RANGE.min, MAX_PAGES_PER_HOST_RANGE.max))
-  .option('--phone-layout', "With --audit --crawl --cwv: also lay each page out at a phone's width")
+  .option('--phone-layout', "With --audit --crawl --render: also lay each page out at a phone's width")
   .action(async (options: ServeOptions) => {
     // Imported lazily so `seomator audit` does not pay for the server module.
     const { runServe } = await import('./commands/serve.js');
-    await runServe(options);
+    await runServe({ ...options, ...((options as { render?: boolean }).render && { cwv: true }) });
   });
 
 // Init command
@@ -278,36 +281,38 @@ program
 // Report command
 program
   .command('report [query]')
-  .description('View and query past reports')
+  .description('A stored audit as a report (an audit id, or a site for its latest audit), or the list of them')
   .option('--list', 'List all reports', false)
   .option('--project <name>', 'Filter by project')
   .option('--since <date>', 'Filter by date (ISO format)')
   .option(
     '--format <type>',
-    'Output format (table, json)',
+    'Output format (table, json; for one audit also markdown, html, llm)',
     (v) => parseEnum(v, 'format', REPORT_FORMATS),
     'table'
   )
+  .option('-o, --output <path>', 'Write the report of one audit to a file; not with the table')
+  .option('--url <page>', 'Everything the audit found on this page, with how to fix it: every fail, warning and check not measured (table, json, markdown, llm)')
   .option('--all-findings', 'With --format json: every finding on every page, not one entry per check', false)
   .action(runReport);
 
 // Compare command
 program
   .command('compare [domain]')
-  .description('What changed between two audits of a site: scores, issues page by page, titles, status codes, robots.txt, sitemap')
-  .option('--against <auditId>', 'Compare against a specific audit id instead of the previous run')
+  .description('What changed between two audits of a site: scores, issues page by page, titles, status codes, robots.txt, sitemap. Compares the latest audit with the last one before it of the same kind (a crawl with a crawl, one page with one page), passing over a crawl that read less than half as many pages. With none of its kind it exits 2: name one with --from')
+  .option('--against <auditId>', 'Compare against this audit instead of the one picked')
   .option('--from <auditId>', 'The earlier audit (the same as --against)')
   .option('--to <auditId>', 'The later audit, instead of the latest one of the site')
   .option('--changed <kinds>', 'List only pages with these changes, comma-separated: title, status, indexability, issues-appeared, gone, new, …')
-  .option('--rule <ruleId>', 'List only pages this rule has an issue on, in either audit; with --trend, on how many pages it had one in each audit')
+  .option('--rule <ruleIds>', 'List only pages this rule has an issue on, in either audit; several, comma-separated, are listed one after another. With --trend, on how many pages each had one in each audit')
   .option('--page <url>', 'Everything that changed on one page')
   .option('--limit <n>', 'Most pages listed (default: 20; all with --json)')
   .option('--allow-partial', 'Compare an audit that was interrupted, with a warning', false)
   .option('--trend', 'Show the score history for the domain instead of a two-run diff', false)
   .option('--issues', 'With --trend: the history of every check that had an issue, instead of the score', false)
   .option('-j, --json', 'Output as JSON', false)
-  .option('--fail-on-regression', 'Exit 1 when the score dropped or new failures appeared', false)
-  .option('--fail-on-new-issues', 'Exit 1 when an issue appeared on any page, or came with a new one', false)
+  .option('--fail-on-regression', 'Exit 1 when the score dropped or new failures appeared; exit 2 when there is nothing to compare with', false)
+  .option('--fail-on-new-issues', 'Exit 1 when an issue appeared on any page, or came with a new one; exit 2 when there is nothing to compare with', false)
   .action(runCompare);
 
 // Page diff command
@@ -344,14 +349,32 @@ program
   .option('--list-fields', 'Show every column, filter and view', false)
   .action(runPages);
 
+// Structured data of one page
+program
+  .command('schema <url>')
+  .description("Show a page's structured data as a tree, with what schema.org or Google's rich result documentation finds wrong in it (from a stored audit)")
+  .option('--audit <id>', "Audit to read, or a site for its latest one (default: the latest of the URL's own site)")
+  .option('--rendered', 'Read the page as the browser rendered it, on an audit made with --render', false)
+  .option('--issues', 'Only the issues, without the tree', false)
+  .option('--source <name>', 'Only the issues of one of them: schema.org, google', (v) => parseEnum(v, 'source', ['schema.org', 'google'] as const))
+  .option('--format <format>', 'Output format: table, json, csv (one row per issue)', (v) => parseEnum(v, 'format', ['table', 'json', 'csv'] as const), 'table')
+  .option('--delimiter <name>', 'CSV delimiter: comma, semicolon (Excel with a decimal comma, as in Turkish), tab', (v) => parseEnum(v, 'delimiter', ['comma', 'semicolon', 'tab'] as const), 'comma')
+  .option('-o, --output <path>', 'Write to a file')
+  .action(runSchema);
+
 // Link lists
 program
   .command('links [target]')
-  .description("List the links to a page of a stored audit (--in) or on it (--out); with only --broken, a site's broken links and the pages that carry them")
+  .description("List the links to a page of a stored audit (--in) or on it (--out); with only --broken, a site's broken links and the pages that carry them; with --all, every link of a site")
   .option('--audit <id>', "Audit to read, or a site for its latest one (default: the latest of the URL's own site, else the latest that links to it)")
   .option('--in', 'Links to the page (default)')
   .option('--out', 'Links on the page')
   .option('--broken', 'Only broken links; without --in or --out, those of the whole site')
+  .option('--all', 'Every link of the whole site, filtered by the options below')
+  .option('--list <what>', 'With --all: links (each one, the default), targets (each linked URL) or anchors (each text), with how many links and pages', (v) => parseEnum(v, 'list', LINK_LISTS))
+  .option('--target <url>', 'With --all: only links to exactly this URL')
+  .option('--anchor <text>', 'With --all: only links with exactly this text')
+  .option('--without-anchor', 'With --all: only links without a text')
   .option('--type <type>', 'Only these: link, image (an image is the link), canonical, redirect', (v) => parseEnum(v, 'type', LINK_TYPES))
   .option('--rel <rel>', 'Only these: followed, nofollow, sponsored, ugc', (v) => parseEnum(v, 'rel', LINK_RELS))
   .option('--scope <scope>', 'Only links to the site itself or to others: internal, external', (v) => parseEnum(v, 'scope', LINK_SCOPES))
@@ -362,7 +385,7 @@ program
   .option('--self', "Include the page's links to itself")
   .option('--via-redirects', 'Include, among the links to a page, those to a URL that redirects to it')
   .option('--repeated', 'Include links read again on a URL that only redirects to the page carrying them')
-  .option('--sort <field>', 'position, url, anchor, status or type; with only --broken: pages, links, url or status. A - before it puts the largest first, e.g. --sort=-status')
+  .option('--sort <field>', 'position, url, anchor, status or type; with only --broken: pages, links, url or status; with --all also source, and targets, anchors or nofollow where the list has them. A - before it puts the largest first, e.g. --sort=-status')
   .option('--limit <n>', 'Most rows listed (default: 50 in a table, all in csv, tsv and json)', (v) => parseIntValue(v, 'limit', 1, 100_000_000))
   .option('--offset <n>', 'Rows to skip', (v) => parseIntValue(v, 'offset', 0, 100_000_000), 0)
   .option('--format <format>', 'Output format: table, json, csv, tsv', (v) => parseEnum(v, 'format', ['table', 'json', 'csv', 'tsv'] as const), 'table')
@@ -402,6 +425,41 @@ program
   .option('--delimiter <name>', 'CSV delimiter: comma, semicolon, tab', (v) => parseEnum(v, 'delimiter', ['comma', 'semicolon', 'tab'] as const), 'comma')
   .option('-o, --output <path>', 'Write to a file')
   .action(runDuplicates);
+
+// The files the pages use
+program
+  .command('files [target]')
+  .description('The images, scripts and stylesheets the pages of a stored audit use: status, size, and on how many pages (an audit id, or a site for its latest audit)')
+  .option('--kind <kind>', 'Only this kind: image, script or style')
+  .option('--check <state>', 'Only files that are ok, broken, redirect (they redirect), unverified (asked, no usable answer) or not-checked (never asked)')
+  .option('--scope <scope>', 'own: on the audited site or a subdomain of it; other: on another site')
+  .option('--search <text>', 'Only files with this text in the URL')
+  .option('--file <url>', 'One file, with all the pages that use it')
+  .option('--status <code>', 'Only this status, 404 or 4xx; none for no answer, or not asked')
+  .option('--file-format <format>', 'Only this format, e.g. jpeg, svg, js; none when it is not known')
+  .option('--host <host>', 'Only files on this host')
+  .option('--bytes <range>', 'Only files of this size in bytes, e.g. 102400- for 100 KB or more; none when it is not known')
+  .option('--pages <range>', 'Only files that this many pages use, e.g. 1-1 or 101-')
+  .option('--sort <field>', 'pages, bytes, status or url; a - before it puts the largest first, e.g. --sort=-bytes (default: -pages)')
+  .option('--uses <n>', 'Most pages listed per file (default: 10 in json, none in a table, all with --file; csv has the first)', (v) => parseIntValue(v, 'uses', 0, 10_000_000))
+  .option('--limit <n>', 'Most files listed (default: 50 in a table, all in csv and json)', (v) => parseIntValue(v, 'limit', 1, 100_000_000))
+  .option('--offset <n>', 'Files to skip', (v) => parseIntValue(v, 'offset', 0, 100_000_000), 0)
+  .option('--format <format>', 'Output format: table, json, csv', (v) => parseEnum(v, 'format', ['table', 'json', 'csv'] as const), 'table')
+  .option('--delimiter <name>', 'CSV delimiter: comma, semicolon, tab', (v) => parseEnum(v, 'delimiter', ['comma', 'semicolon', 'tab'] as const), 'comma')
+  .option('-o, --output <path>', 'Write to a file')
+  .action(runFiles);
+
+// The crawl in numbers
+program
+  .command('reports [target]')
+  .description('A stored audit in numbers and distributions, beside the crawl before it: pages, indexability, links, redirects, content, duplicates, social tags, languages, speed, files, AI crawlers (an audit id, or a site for its latest audit)')
+  .option('--section <ids>', 'Only these, comma-separated: pages, indexability, links, redirects, content, duplicates, social, languages, speed, files, ai')
+  .option('--against <audit>', 'Compare with this audit instead of the completed crawl before; none for no comparison')
+  .option('--top <n>', 'Rows of a ranking (default: 10)', (v) => parseIntValue(v, 'top', 1, 1000))
+  .option('--format <format>', 'Output format: table, json, csv', (v) => parseEnum(v, 'format', ['table', 'json', 'csv'] as const), 'table')
+  .option('--delimiter <name>', 'CSV delimiter: comma, semicolon, tab', (v) => parseEnum(v, 'delimiter', ['comma', 'semicolon', 'tab'] as const), 'comma')
+  .option('-o, --output <path>', 'Write to a file')
+  .action(runReports);
 
 // MCP server
 program

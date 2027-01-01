@@ -5,8 +5,8 @@ import { LISTED, listed } from './markup.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { agree, counted, every } from '../count.js';
 
-/** A number and nothing else: 12345.jpg */
-const NUMBER_NAME = /^\d+\.(jpg|png|gif|webp|avif)/i;
+/** A number and nothing else, or with the size a CMS made it in: 12345.jpg, 12345_mini.jpg */
+const NUMBER_NAME = /^\d+(?:_(?:mini|thumb|small|large))?\.(jpg|png|gif|webp|avif)/i;
 
 /**
  * Patterns that indicate poor filename quality

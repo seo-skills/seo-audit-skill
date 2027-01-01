@@ -19,9 +19,9 @@ import { LINK, Muted, PageAddress, Sentence, pending } from './parts.js';
 const PER_PAGE = 100;
 const TABLE = 'panel-links';
 
-const TYPE_WORDS = { link: 'Text', image: 'Image', canonical: 'Canonical', redirect: 'Redirect' } as const;
-const CHECK_WORDS = { ok: 'Works', broken: 'Broken', unverified: 'Not verified', 'not-checked': 'Not checked', redirect: 'Redirects' } as const;
-const WHERE_WORDS = { content: 'Content', navigation: 'Navigation' } as const;
+export const TYPE_WORDS = { link: 'Text', image: 'Image', canonical: 'Canonical', redirect: 'Redirect' } as const;
+export const CHECK_WORDS = { ok: 'Works', broken: 'Broken', unverified: 'Not verified', 'not-checked': 'Not checked', redirect: 'Redirects' } as const;
+export const WHERE_WORDS = { content: 'Content', navigation: 'Navigation' } as const;
 
 /** The address's `l.` parameters as the query the server runs; what cannot be asked is left out */
 export function linkQueryOf(params: URLSearchParams, direction: 'in' | 'out'): LinkQuery & { offset: number; limit: number } {
@@ -260,7 +260,7 @@ const hostOf = (url: string): string => {
   }
 };
 
-function Pick({ label, any, value, options, onPick }: { label: string; any: string; value: string | undefined; options: Record<string, string>; onPick: (value: string | null) => void }) {
+export function Pick({ label, any, value, options, onPick }: { label: string; any: string; value: string | undefined; options: Record<string, string>; onPick: (value: string | null) => void }) {
   return (
     <select className="field panel-pick" aria-label={label} value={value ?? ''} onChange={(event) => onPick(event.target.value || null)}>
       <option value="">{any}</option>
@@ -273,11 +273,13 @@ function Pick({ label, any, value, options, onPick }: { label: string; any: stri
   );
 }
 
+export const relWords = ({ nofollow, sponsored, ugc }: LinkRow): string => [nofollow && 'nofollow', sponsored && 'sponsored', ugc && 'ugc'].filter(Boolean).join(' ');
+
 function Row({ row, out, panel }: { row: LinkRow; out: boolean; panel: Panel }) {
   const { source, target, anchor, type } = row;
   const end = out ? target : source;
-  const rel = [row.nofollow && 'nofollow', row.sponsored && 'sponsored', row.ugc && 'ugc'].filter(Boolean).join(' ');
-  const bad = out ? target.check === 'broken' : (source.status ?? 0) >= 400;
+  const rel = relWords(row);
+  const bad = (source.status ?? 0) >= 400;
   return (
     <tr>
       <td data-cell="wide">
@@ -286,15 +288,27 @@ function Row({ row, out, panel }: { row: LinkRow; out: boolean; panel: Panel }) 
           <div className="mt-0.5 text-xs text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">redirects to <UrlWords url={end.redirectsTo} /></div>
         )}
       </td>
-      <td data-cell="wide" className="break-words">{anchor || <Muted>{type === 'image' ? 'image without alt text' : type === 'link' ? 'no text' : '–'}</Muted>}</td>
+      <td data-cell="wide" className="break-words">{anchor || <Muted>{noText(type)}</Muted>}</td>
       <td className="text-[var(--color-text-secondary)]">{type === 'canonical' || type === 'redirect' ? '–' : WHERE_WORDS[row.placement]}</td>
       <td className="text-[var(--color-text-secondary)]">{rel || 'followed'}</td>
       <td className="text-[var(--color-text-secondary)]">{TYPE_WORDS[type]}</td>
       <td data-cell="first" className="[overflow-wrap:anywhere]">
-        <span className="figure" style={bad ? { color: 'var(--color-fail)' } : undefined}>{end.status ?? (out ? '' : '–')}</span>
-        {out && target.check !== 'ok' && <span className="text-[var(--color-text-secondary)]">{end.status !== null && ' '}{CHECK_WORDS[target.check]}</span>}
-        {out && target.reason && target.reason !== `HTTP ${target.status}` && <div className="text-xs text-[var(--color-text-secondary)]">{target.reason}</div>}
+        {out ? <Outcome target={target} /> : <span className="figure" style={bad ? { color: 'var(--color-fail)' } : undefined}>{source.status ?? '–'}</span>}
       </td>
     </tr>
+  );
+}
+
+/** What stands where a link has no text */
+export const noText = (type: LinkRow['type']): string => (type === 'image' ? 'image without alt text' : type === 'link' ? 'no text' : '–');
+
+/** What a linked address answered, and why where the status does not say */
+export function Outcome({ target: { check, status, reason } }: { target: LinkRow['target'] }) {
+  return (
+    <>
+      <span className="figure" style={check === 'broken' ? { color: 'var(--color-fail)' } : undefined}>{status ?? ''}</span>
+      {check !== 'ok' && <span className="text-[var(--color-text-secondary)]">{status !== null && ' '}{CHECK_WORDS[check]}</span>}
+      {reason && reason !== `HTTP ${status}` && <div className="text-xs text-[var(--color-text-secondary)]">{reason}</div>}
+    </>
   );
 }

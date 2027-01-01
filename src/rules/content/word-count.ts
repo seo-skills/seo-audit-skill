@@ -1,9 +1,15 @@
+import type { CheerioAPI } from 'cheerio';
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
-import { extractMainContent, countWords } from './utils/text-extractor.js';
+import { counted } from '../count.js';
+import { extractMainContent, countWords, inMainContent } from './utils/text-extractor.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
-import { isVisitorUrl } from '../visitor-url.js';
-import { forwardsTo, textIsInScript } from './utils/unread-page.js';
+import { whyNotInSearch } from '../../pages/shown-instead.js';
+import { isContactOrDemoUrl, isVisitorUrl } from '../visitor-url.js';
+import { shownInsteadOfText } from '../../pages/script-shell.js';
+import { withStreamedParts } from '../../pages/streamed.js';
+import { isDocumentationUrl } from './page-kind.js';
+import { forwardsTo, isUnread } from './utils/unread-page.js';
 
 /**
  * Thresholds for word count
@@ -12,6 +18,25 @@ const EXTREMELY_THIN_THRESHOLD = 100; // Fail
 const THIN_CONTENT_THRESHOLD = 300; // Warn
 const OPTIMAL_MIN = 500;
 const OPTIMAL_MAX = 2500;
+
+/** A place a script fills: `${item.title}`, `{{ product.name }}` */
+const TO_FILL = /\$\{[^{}]{1,200}\}|\{\{[^{}]{1,200}\}\}/g;
+
+/**
+ * Where such a place says nothing about the page's text: in shown code, in the
+ * basket, which is empty for a new visitor, and in a box that opens over the page
+ */
+const BESIDE_THE_TEXT = [
+  'pre, code, script, style, dialog, [role="dialog"], [hidden]',
+  ...['cart', 'basket', 'modal', 'popup', 'overlay', 'drawer', 'offcanvas', 'notification'].map((name) => `[class*="${name}" i], [id*="${name}" i]`),
+].join(', ');
+
+/** Whether the page's own content holds such places. Documentation writes them as an example */
+function holdsUnfilledParts($: CheerioAPI, url: string): boolean {
+  return !isDocumentationUrl(url) && $('body *').toArray().some(
+    (el) => el.children.some((node) => node.type === 'text' && node.data.search(TO_FILL) !== -1) && $(el).closest(BESIDE_THE_TEXT).length === 0 && inMainContent($, el)
+  );
+}
 
 /**
  * Rule: Check for thin content based on word count
@@ -26,10 +51,12 @@ export const wordCountRule = defineRule({
   category: 'content',
   weight: 4,
   run: async (context: AuditContext) => {
-    const { $ } = context;
+    // React sends slow parts last, and a script puts them where they belong
+    const $ = withStreamedParts(context.$);
 
     // Extract main content (excludes nav, footer, scripts, etc.)
-    const served = countWords(extractMainContent($));
+    const text = extractMainContent($);
+    const served = countWords(text.replace(TO_FILL, ' '));
 
     const target = forwardsTo(context);
     if (target !== null) {
@@ -46,13 +73,31 @@ export const wordCountRule = defineRule({
     const rendered = served < THIN_CONTENT_THRESHOLD && context.rendered$ ? countWords(extractMainContent(context.rendered$)) : 0;
     const wordCount = Math.max(served, rendered);
 
-    if (wordCount < THIN_CONTENT_THRESHOLD && !context.rendered$ && textIsInScript($)) {
+    if (wordCount < THIN_CONTENT_THRESHOLD && isUnread(context, $)) {
       return notMeasured(
         'content-word-count',
         `Not judged: a script writes this page's text, and the HTML holds ${served} words; audit it with rendering to count them`,
         { wordCount: served },
         'needs-render'
       );
+    }
+
+    if (wordCount < THIN_CONTENT_THRESHOLD && !context.rendered$ && holdsUnfilledParts($, finalUrlOf(context))) {
+      return notMeasured(
+        'content-word-count',
+        `Not judged: a script fills parts of this page, whose HTML holds their patterns and ${served} words; audit it with rendering to count them`,
+        { wordCount: served },
+        'needs-render'
+      );
+    }
+
+    const hidden = wordCount < THIN_CONTENT_THRESHOLD ? whyNotInSearch(context) : undefined;
+    if (hidden) {
+      return notMeasured('content-word-count', `Not judged: ${hidden}, so its ${wordCount} words are not weighed in search`, { wordCount }, 'not-applicable');
+    }
+
+    if (wordCount < THIN_CONTENT_THRESHOLD && isContactOrDemoUrl(finalUrlOf(context))) {
+      return notMeasured('content-word-count', `Not judged: a contact or demo page is as long as its form needs, here ${wordCount} words`, { wordCount }, 'not-applicable');
     }
 
     const details = {
@@ -66,6 +111,7 @@ export const wordCountRule = defineRule({
     };
 
     if (wordCount < EXTREMELY_THIN_THRESHOLD) {
+      const shown = shownInsteadOfText(context);
       return fail(
         'content-word-count',
         `Extremely thin content: ${wordCount} words (minimum ${EXTREMELY_THIN_THRESHOLD} recommended)`,
@@ -73,7 +119,9 @@ export const wordCountRule = defineRule({
           ...details,
           impact: 'Pages with very little content rarely rank well and may be seen as low quality',
           recommendation:
-            'Expand content to at least 300 words, or consider consolidating with other pages',
+            shown === null
+              ? 'Expand content to at least 300 words, or consider consolidating with other pages'
+              : `The page itself holds ${counted(wordCount, 'word')}: ${shown}`,
         }
       );
     }
@@ -87,7 +135,7 @@ export const wordCountRule = defineRule({
           impact:
             'Thin content may struggle to rank for competitive queries',
           recommendation:
-            'Add more comprehensive content covering the topic thoroughly. Aim for 500+ words for standard pages, 1000+ for in-depth articles.',
+            'Check that the page says what a visitor came for, and add what is missing. The check asks for 300 words; past that, length is no aim in itself.',
         }
       );
     }

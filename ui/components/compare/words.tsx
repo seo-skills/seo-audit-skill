@@ -2,7 +2,8 @@
 
 import type { ReactNode } from 'react';
 import type { MetricUnit } from '../../../src/pages/page-metrics.js';
-import { answerNow, type FactChange, type PageChange, type PageComparison } from '../../../src/storage/audits-db/crawl-diff-model.js';
+import { UrlWords } from '../UrlText.js';
+import { answerNow, type AddressChange, type FactChange, type PageChange, type PageComparison } from '../../../src/storage/audits-db/crawl-diff-model.js';
 
 export const count = (value: number): string => value.toLocaleString('en-US');
 
@@ -30,6 +31,45 @@ export function FactValue({ fact, side }: { fact: FactChange; side: 'before' | '
   );
 }
 
+/** The broken addresses that came and went on an issue. Only a new one is red; one that went is no fix of the issue, so it is not green */
+export function Addresses({ change: { added, gone, addedUnnamed = 0, goneUnnamed = 0, unknown }, most = Infinity }: { change: AddressChange; most?: number }) {
+  const list = (label: string, urls: readonly string[], color: string) =>
+    urls.length > 0 && (
+      <li style={{ color }}>
+        {label}:{' '}
+        {urls.slice(0, most).map((url, index) => (
+          <span key={url} className="font-mono text-xs [overflow-wrap:anywhere]">
+            {index > 0 && ', '}
+            <UrlWords url={url} />
+          </span>
+        ))}
+        {urls.length > most && ` and ${count(urls.length - most)} more`}
+      </li>
+    );
+  const unnamed = (label: string, more: number, named: readonly string[], color: string) =>
+    more > 0 && (
+      <li style={{ color }}>
+        {label}: at least {count(more)}
+        {named.length > 0 && ' more'}, which ones is not stored
+      </li>
+    );
+  const some = added.length + gone.length + addedUnnamed + goneUnnamed > 0;
+  if (!some && !unknown) return null;
+  return (
+    <ul className="mt-0.5 space-y-0.5">
+      {list('Broken now', added, 'var(--color-fail)')}
+      {unnamed('Broken now', addedUnnamed, added, 'var(--color-fail)')}
+      {list('No longer', gone, 'var(--color-text-secondary)')}
+      {unnamed('No longer', goneUnnamed, gone, 'var(--color-text-secondary)')}
+      {unknown && (
+        <li className="text-[var(--color-text-muted)]">
+          Not known of {some ? 'the others' : 'its addresses'} whether they are the same: {unknown}
+        </li>
+      )}
+    </ul>
+  );
+}
+
 /** What became of the page itself, when it is not simply in both crawls. Only an address that answers an error is a failure; one that redirects is not. */
 export function pagePlace(page: PageComparison | PageChange): { text: string; broke: boolean } | null {
   if (page.presence === 'new') return { text: 'New URL', broke: false };
@@ -42,10 +82,13 @@ export function pagePlace(page: PageComparison | PageChange): { text: string; br
   return null;
 }
 
-export function Section({ id, title, note, children }: { /** Where a jump on the page lands */ id?: string; title: ReactNode; note?: ReactNode; children: ReactNode }) {
+export function Section({ id, title, aside, note, plain = false, children }: { /** Where a jump on the page lands */ id?: string; title: ReactNode; /** Beside the title */ aside?: ReactNode; note?: ReactNode; /** Without a line over it */ plain?: boolean; children: ReactNode }) {
   return (
-    <section id={id} className="border-t border-[var(--color-border)] pt-6 mt-10">
-      <h2 className="text-xl leading-7 font-semibold tracking-[-0.01em]">{title}</h2>
+    <section id={id} className={plain ? 'mt-10 min-w-0' : 'border-t border-[var(--color-border)] pt-6 mt-10'}>
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <h2 className="text-xl leading-7 font-semibold tracking-[-0.01em]">{title}</h2>
+        {aside && <span className="text-sm text-[var(--color-text-secondary)]">{aside}</span>}
+      </div>
       {note && <p className="mt-1 text-[13px] text-[var(--color-text-secondary)] max-w-[80ch]">{note}</p>}
       <div className="mt-4">{children}</div>
     </section>

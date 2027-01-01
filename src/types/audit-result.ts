@@ -2,7 +2,8 @@
  * What an audit returns: scores, counts per rule, findings, coverage, and how
  * it was measured.
  */
-import type { ExternalLinksExtras } from './link-checks.js';
+import type { AuditOrigin } from './audit-origin.js';
+import type { BrokenInternalLinks, ExternalLinksExtras } from './link-checks.js';
 import type { StoredResources } from './stored-resources.js';
 import type { CustomResults } from './custom-results.js';
 import type { RuleResult, RuleOverrideMark } from './rule.js';
@@ -222,7 +223,8 @@ export interface PageSnapshot {
  * left out. `coverage.sitemapPages`, `coverage.hosts`, `coverage.outOfScope`
  * and `coverage.outOfScopeHosts` say how many pages came from the sitemap
  * alone, which hosts were crawled and which linked ones were not.
- * `interrupted` says what a stored crawl that was stopped did not run.
+ * `interrupted` says what a stored crawl that was stopped did not run, and in
+ * `waitingRules` which checks did not get to all of its pages.
  */
 export const AUDIT_SCHEMA_VERSION = 10;
 
@@ -279,6 +281,14 @@ export interface AuditRunOptions {
   maxPagesPerHost?: number;
   /** Rendered pages were also laid out at a phone's width (`phone_layout`) */
   phoneLayout?: boolean;
+  // The next three are for starting the run again; Compare makes no difference of them.
+  // Absent in an audit stored before they were recorded: not known, and not off.
+  /** A crawl did not wait out the site's robots.txt Crawl-delay */
+  ignoreCrawlDelay?: boolean;
+  /** Seconds after which a crawl stopped asking for pages; null is no limit */
+  maxDuration?: number | null;
+  /** Every external link was checked again instead of read from the link cache */
+  refresh?: boolean;
   /** The configuration in force, kept with a stored audit; absent when every setting was at its default */
   config?: ConfigUsed;
 }
@@ -338,8 +348,8 @@ export interface AuditCoverage {
   /** The first of `errorPages`, up to 50: what a stored audit keeps of them */
   errorPagesSample?: string[];
   /**
-   * URLs of `errorResponses` where bot protection answered this audit in place
-   * of the site (`src/pages/bot-protection.ts`), and the first 50 of them, in
+   * URLs where bot protection answered this audit in place of the site, with an
+   * error or with 202 (`src/pages/bot-protection.ts`), and the first 50 of them, in
    * crawl order: fetched, but what the site serves there was not measured.
    */
   botProtected?: number;
@@ -388,6 +398,16 @@ export interface AuditCoverage {
   notHtml?: number;
   /** The first 50 of those, in crawl order */
   notHtmlSample?: NotHtmlAnswer[];
+  /**
+   * Images, scripts and stylesheets the pages use that were not asked for,
+   * being past the limits of the checks, or on a host that stopped answering or kept refusing.
+   * Not a gap in the pages.
+   */
+  filesNotAsked?: number;
+  /** Of those, the ones on a host that stopped answering, or that kept answering HTTP 429 */
+  filesHostStopped?: number;
+  /** Images, scripts and stylesheets pages loaded past the resources a render records of each: not listed */
+  filesNotListed?: number;
   /** Internal URLs found as links and not crawled because robots.txt disallows them */
   robotsBlocked?: number;
   /** The first 50 of those, in the order the crawl found them */
@@ -421,6 +441,16 @@ export interface AuditCoverage {
    * `HTTP 503`. The first 10.
    */
   sitemapProblems?: Array<{ url: string; problem: string }>;
+  /** Sitemaps left unread because a crawl reads 10 files of sitemap indexes and 50,000 URLs a host: a limit of this program, no fault of the site */
+  sitemapsNotRead?: number;
+  /** Set when a host's sitemaps list more URLs than the crawl keeps: that limit. The URLs past it were dropped */
+  sitemapUrlLimit?: number;
+  /**
+   * Pages whose HTML is a shell a script fills, scored without a render: what
+   * their body holds was not read. Absent when none, when the pages were
+   * rendered, and in an audit stored before it was counted.
+   */
+  shellPages?: number;
   /**
    * Pages whose browser render did not finish: scored from their HTML, with
    * every check that needs the render not measured. A single page whose
@@ -487,16 +517,62 @@ export interface ScoreCap {
   ceiling: number;
   /** One sentence naming the condition, printed beside the score */
   reason: string;
+  /** What lifts the cap, where the usual advice for its `id` does not fit the cause */
+  fix?: string;
 }
 
 /** What a crawl that was stopped before its end did not do. The checks that need the whole site run last */
 export interface InterruptedCrawl {
   /** Pages it had scored */
   pages: number;
-  /** How many rules the run was asked for */
-  rulesAsked: number;
-  /** Those of them that never ran, sorted */
+  /** How many rules the run was asked for; null when the audit did not record it (one by an earlier version), so that how many did not run is not known either */
+  rulesAsked: number | null;
+  /** How many rules have a result: stored with every audit, so known for any */
+  rulesRan?: number;
+  /** With `rulesAsked` null only: that `skippedRules` is today's list, and its length no count of what was skipped then */
+  skippedRulesNote?: string;
+  /** Those of them that never ran, sorted. With `rulesAsked` null: the checks of today that need the whole site and have no result, of which the run may not have known every one */
   skippedRules: string[];
+  /** Rules that answered for some of the pages only: on the others they wait for what the whole crawl knows. Absent when there are none */
+  waitingRules?: Array<{ ruleId: string; /** Pages it has no answer for yet */ pages: number }>;
+}
+
+/** One check to fix, as {@link FixFirst} lists it */
+export interface FixFirstEntry {
+  ruleId: string;
+  categoryId: string;
+  /** Its worst: a rule that failed one page and warned on others is a `fail` */
+  status: 'fail' | 'warn';
+  /** Score points the audit gains when the rule passes on every page */
+  points: number;
+  /** Pages it failed or warned on, of the pages it was measured on */
+  pages: number;
+  measuredPages: number;
+  fix: string;
+}
+
+/** What to fix first: the checks worth the most score points, in the dashboard's order */
+export interface FixFirst {
+  /** Checks that failed or warned and count toward the score; `fixes` has the first of them */
+  total: number;
+  /** What the score is short of 100, before any cap: the points of all of them, those the config hides included */
+  missingPoints: number;
+  /** Set while a cap holds the score */
+  note?: string;
+  fixes: FixFirstEntry[];
+}
+
+/** One condition that keeps a site, or its start page, from being crawled or indexed. The list of them is in `src/reporters/crawl-blockers.ts` */
+export interface CrawlBlocker {
+  /** `noindex`, `robots-disallowed`, `robots-txt-error`, `sitemap-not-found` or `sitemap-unreadable` */
+  id: string;
+  /** The rule that has more on it */
+  ruleId: string;
+  /** What the audit found */
+  message: string;
+  /** What a search engine does then */
+  effect: string;
+  fix: string;
 }
 
 export interface AuditResult {
@@ -515,6 +591,21 @@ export interface AuditResult {
   run?: AuditRunOptions;
   /** The numbers measured on each audited page, in crawl order. Absent on a stored audit and before schema 10. */
   pageMetrics?: PageMetrics[];
+  /**
+   * The stored audit behind this result, the version that ran it and the
+   * commands that read more of it. Set by the commands and for a stored audit;
+   * absent on a result straight from `Auditor`, and before 9.1.
+   */
+  origin?: AuditOrigin;
+  /**
+   * The broken internal links of the whole audit, read from its stored list of
+   * links. Absent, which is not the same as none, when it has no such list.
+   */
+  brokenInternalLinks?: BrokenInternalLinks;
+  /** What keeps the site from being crawled or indexed, whatever its points. Set in the JSON reports alone, and only when there is any */
+  crawlBlockers?: CrawlBlocker[];
+  /** Set in the JSON reports alone, which have no other list in this order */
+  fixFirst?: FixFirst;
   /** URL that was audited */
   url: string;
   /** Overall score (0-100), after any {@link AuditResult.scoreCap} */
@@ -608,7 +699,7 @@ export interface AuditExtras {
   overrides?: Record<string, RuleOverrideMark>;
   /** Broken external link targets with the pages that link to each */
   externalLinks?: ExternalLinksExtras;
-  /** Internal Link Score, 0 to 100, by normalised page URL (crawls only) */
+  /** Internal Link Score, 0 to 100, by the page's address as the crawl asked for it (crawls only) */
   linkScores?: Record<string, number>;
   /** The ten best-linked pages and the ten weakest indexable ones */
   linkScoreSummary?: LinkScoreSummary;

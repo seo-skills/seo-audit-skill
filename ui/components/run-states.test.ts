@@ -51,6 +51,36 @@ describe('a run in progress', () => {
     expect(progress({ ...slow, phase: 'auditing' })).not.toContain('One request every');
   });
 
+  it('says what the pages answered, and the last three problems before the whole log', () => {
+    const problem = (n: number) => ({ ruleId: `core-${n}`, name: `Check ${n}`, status: 'fail', message: `Said ${n}`, pageUrl: `https://x.test/p${n}` });
+    const run = running({
+      phase: 'crawling', args: args({}), byStatus: { '2xx': 1200, '3xx': 30, '4xx': 4, '5xx': 0, other: 0, none: 0 }, recentProblems: [1, 2, 3, 4].map(problem), recentRules: [1, 2, 3, 4].map(problem),
+      crawl: { crawled: 1234, total: 3000, discovered: 3000, maxPages: 10_000, currentUrl: 'https://x.test/a', done: false },
+    } as never);
+    const html = progress(run);
+    expect(html).toContain('Read so far');
+    expect(html).toContain('1,200');
+    const found = html.slice(html.indexOf('Found so far'), html.indexOf('Full log'));
+    expect([...found.matchAll(/>Said (\d)/g)].map(([, n]) => n)).toEqual(['4', '3', '2']);
+    // An issue is called what the fix queue calls it, not by the name of the check that is right
+    const named = progress({ ...run, recentProblems: [{ ...problem(5), ruleName: 'Privacy Policy', issueName: 'Link the privacy policy' }] } as never);
+    expect(named).toContain('title="Privacy Policy">Link the privacy policy</span>');
+    // One page has no pages to count
+    expect(progress({ ...run, args: args({ crawl: false }), crawl: null } as never)).not.toContain('Read so far');
+  });
+
+  it('has the same parts before the first page as after it, so that none comes in and moves the others', () => {
+    const parts = (html: string) => [...html.matchAll(/<h[12][^>]*id="([^"]+)"/g)].map(([, id]) => id);
+    const crawl = (currentUrl: string | null) => ({ crawled: 0, total: 1, discovered: 1, maxPages: 10, currentUrl, done: false });
+    const first = running({ phase: 'crawling', args: args({}), crawl: crawl(null) } as never);
+    const long = { ruleId: 'core-1', ruleName: 'Check', status: 'fail', message: 'Said. '.repeat(80), pageUrl: `https://x.test/${'long-'.repeat(40)}` };
+    const later = { ...first, byStatus: { '2xx': 3, '3xx': 0, '4xx': 0, '5xx': 0, other: 0, none: 0 }, recentProblems: [long], crawl: crawl(long.pageUrl) } as never;
+    expect(parts(progress(first))).toEqual(['read-so-far', 'found-so-far']);
+    expect(parts(progress(later))).toEqual(parts(progress(first)));
+    // What a problem says is cut, and whole under the pointer
+    expect(progress(later)).toContain(`truncate text-[var(--color-text-secondary)]" title="${long.message}"`);
+  });
+
   it('counts one page in the categories asked for', () => {
     const html = progress(running({ phase: 'auditing', args: args({ crawl: false, categories: ['core', 'links'] }), categories: [category('core')] }));
     expect(html).toContain('1 of 2 categories');

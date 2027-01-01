@@ -53,6 +53,13 @@ describe('Crawler — rendered DOM reaches the audit context', () => {
     expect(context.rendered$!('h1').text()).toBe('Rendered');
   });
 
+  it('keeps where the browser ended and what it was answered, where the renderer tells', async () => {
+    const told = await crawlOnce(async () => ({ cwv: {}, html: RENDERED_HTML, finalUrl: 'https://example.com/login', statusCode: 403 }));
+    expect(told).toMatchObject({ renderedUrl: 'https://example.com/login', renderedStatus: 403 });
+    const untold = await crawlOnce(async () => ({ cwv: {}, html: RENDERED_HTML, statusCode: 0 }));
+    expect('renderedUrl' in untold || 'renderedStatus' in untold).toBe(false);
+  });
+
   it('keeps the HTTP response as the raw html, so the two can be compared', async () => {
     const context = await crawlOnce(async () => ({ cwv: {}, html: RENDERED_HTML }));
 

@@ -25,6 +25,7 @@ export type Property =
   | 'inset'
   | 'top'
   | 'bottom'
+  | 'overflow'
   | 'flex-direction'
   | 'flex-flow'
   | 'flex-wrap'

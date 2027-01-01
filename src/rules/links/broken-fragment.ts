@@ -1,7 +1,10 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { defineRule, notMeasured, pass, warn, withAllAddresses } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { counted, every } from '../count.js';
+
+/** Broken fragments the details list */
+const LISTED = 5;
 
 /** A fragment as an id may spell it; one that is no valid percent-encoding stands as it is */
 function decoded(fragment: string): string {
@@ -51,11 +54,29 @@ function fragmentsRead($: AuditContext['$']): (fragment: string) => boolean {
   return (fragment) => named.has(fragment);
 }
 
-/** Names a script scrolls to: `<div data-anchor="puzzle-300">`. A link that carries its own name proves no target */
+/** `/portal/signup`, `!/about`: an address within a script's own pages, not the name of an element */
+const ROUTE = /^!?\//;
+
+/** Attributes by which a script knows its links: a filter, a video, a panel to open, the address it loads (`data-href`) */
+const HANDLED = /^data-(?:[\w-]+-)?(?:filter|media|modal|toggle|target|lightbox|fancybox|popup|portal|href)$/;
+
+/** The fragments an inline script picks links by (`a[href="#chat"]`), and those of links that carry an attribute a script acts on */
+function fragmentsHandled($: AuditContext['$']): Set<string> {
+  const names = new Set<string>();
+  for (const el of $('script:not([src])').toArray()) {
+    for (const [, name] of $(el).text().matchAll(/\[\s*href\s*[$*]?=\s*\\?["']?#([^"'\]\\]+)\\?["']?\s*\]/g)) names.add(name);
+  }
+  $('a[href*="#"]').each((_, el) => {
+    if (Object.keys(el.attribs).some((name) => HANDLED.test(name))) names.add(el.attribs.href.trim().slice(el.attribs.href.trim().indexOf('#') + 1));
+  });
+  return names;
+}
+
+/** Names a script scrolls to: `<div data-anchor="puzzle-300">`, `<section data-name="contact">`. A link that carries its own name proves no target */
 function scriptAnchors($: AuditContext['$']): Set<string> {
   const names = new Set<string>();
   $('body *:not(a)').each((_, el) => {
-    for (const [name, value] of Object.entries(el.attribs)) if (/^data-(?:[\w-]+-)?anchor(?:-(?:id|name))?$/.test(name)) names.add(value.replace(/^#/, ''));
+    for (const [name, value] of Object.entries(el.attribs)) if (/^data-(?:(?:[\w-]+-)?anchor(?:-(?:id|name))?|name|label)$/.test(name)) names.add(value.replace(/^#/, ''));
   });
   return names;
 }
@@ -153,7 +174,8 @@ export const brokenFragmentRule = defineRule({
       // `/countries#A` opens the countries under A: the script, not an id, answers
       const isRead = fragmentsRead($);
       const anchors = scriptAnchors($);
-      const unanswered = unmatched.filter((fragment) => !isRead(fragment) && !anchors.has(fragment) && !anchors.has(decoded(fragment)));
+      const handled = fragmentsHandled($);
+      const unanswered = unmatched.filter((fragment) => !ROUTE.test(fragment) && !handled.has(fragment) && !isRead(fragment) && !anchors.has(fragment) && !anchors.has(decoded(fragment)));
       const brokenFragments = unanswered.length > 0 ? unanswered : unmatched;
       const byScript = unmatched.length - unanswered.length;
       // Map broken fragments back to the full hrefs for actionable details
@@ -164,7 +186,7 @@ export const brokenFragmentRule = defineRule({
       const details = {
         brokenCount: brokenFragments.length,
         totalFragmentLinks: fragmentLinks.length,
-        brokenFragments: brokenFragments.slice(0, 5),
+        brokenFragments: brokenFragments.slice(0, LISTED),
         ...(byScript > 0 && { leftToScript: byScript }),
         brokenLinks: brokenLinks.map((l) => ({
           href: l.href,
@@ -174,16 +196,18 @@ export const brokenFragmentRule = defineRule({
       if (unanswered.length === 0) {
         return notMeasured(
           'links-broken-fragment',
-          `${counted(brokenFragments.length, 'fragment has', 'fragments have')} no matching ID, but a script of the page reads the fragment, or an element is marked as its anchor`,
+          `${counted(brokenFragments.length, 'fragment has', 'fragments have')} no matching ID, but a script of the page answers the link, or an element is marked as its anchor`,
           details,
           'could-not-verify'
         );
       }
 
-      return warn('links-broken-fragment', `Found ${counted(brokenFragments.length, 'fragment link')} pointing to non-existent IDs`, {
+      const found = warn('links-broken-fragment', `Found ${counted(brokenFragments.length, 'fragment link')} pointing to non-existent IDs`, {
         ...details,
+        ...(!context.rendered$ && { note: 'Read from the HTML: a target a script adds later is seen only with --render' }),
         recommendation: 'Add matching id attributes to target elements or update the fragment references',
       });
+      return withAllAddresses(found, brokenFragments, LISTED);
     }
 
     return pass(

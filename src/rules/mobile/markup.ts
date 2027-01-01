@@ -1,18 +1,20 @@
 import type { CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
+import { oncePerDocument } from '../../pages/page-document.js';
+import { cssByScope, scopeOf } from '../../pages/page-styles.js';
 
 /** The value an inline style gives a property, in lower case; '' when it gives none */
 export const styleValue = (style: string, name: string): string =>
   new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`, 'i').exec(style)?.[1].trim().toLowerCase() ?? '';
 
-/** Taken out of the layout by its own markup, on a phone at least: `hidden xl:grid` has no box there */
+/** Taken out of the layout by its own markup, on a phone at least: `hidden xl:grid` and `max-md:hidden` have no box there */
 function removesItsBox(el: Element): boolean {
   const { style = '', class: className = '' } = el.attribs;
   return (
     'hidden' in el.attribs ||
     (el.name === 'dialog' && !('open' in el.attribs)) ||
     styleValue(style, 'display') === 'none' ||
-    /(?:^|\s)(?:hidden|d-none)(?:\s|$)/.test(className)
+    /(?:^|\s)(?:hidden|d-none|max-(?:sm|md|lg|xl|2xl):!?hidden)(?:\s|$)/.test(className)
   );
 }
 
@@ -71,6 +73,38 @@ export function isOffScreen($: CheerioAPI, el: AnyNode): boolean {
     const { style = '', class: className = '' } = (node as Element).attribs;
     return MOVED_AWAY.test(className) || MOVED_BY_STYLE.test(styleValue(style, 'transform'));
   });
+}
+
+/** Whether a selector names the element as it is when the page opens, not under a pointer or a focus */
+function matchesAtRest($: CheerioAPI, el: Element, selector: string): boolean {
+  try {
+    return !/:(?!not|is|where|first|last|nth|only|root)/.test(selector) && $(el).is(selector);
+  } catch {
+    // A selector this parser does not know
+    return false;
+  }
+}
+
+const ownRules = oncePerDocument(($: CheerioAPI) => new Map([...cssByScope($)].map(([scope, css]) => [scope, topLevelRules(css)])));
+
+/** The declarations of the plain rules in the page's own `<style>` that apply to an element at rest, in their order; a rule under `@media` is not read */
+export function ownDeclarations($: CheerioAPI, el: Element, about: RegExp): string[] {
+  return (ownRules($).get(scopeOf($, el)) ?? []).filter(({ selectors, body }) => about.test(body) && selectors.some((selector) => matchesAtRest($, el, selector))).map(({ body }) => body);
+}
+
+/** Whether a plain rule of the page's own `<style>` whose declarations pass `test` applies to an element; a rule under `@media` is not read */
+export function hasOwnRule($: CheerioAPI, el: Element, test: RegExp): boolean {
+  return ownDeclarations($, el, test).length > 0;
+}
+
+/**
+ * Whether every plain rule of the page's own `<style>` that moves the element
+ * moves it off the screen: `.drawer{transform:translate3d(100%,0,0)}`, with no
+ * other rule that brings it back.
+ */
+export function isMovedAwayByOwnRule($: CheerioAPI, el: Element): boolean {
+  const moves = ownDeclarations($, el, /(?:^|;)\s*transform\s*:/i);
+  return moves.length > 0 && moves.every((body) => MOVED_BY_STYLE.test(styleValue(body, 'transform')));
 }
 
 /** The plain rules of a stylesheet: comments and every @-block (media, keyframes, layers) left out */

@@ -14,6 +14,7 @@ import { colorContrastRule } from './color-contrast.js';
 import { Auditor } from '../../audit/auditor.js';
 import { fetchPageWithPlaywright, closeBrowser, initBrowser } from '../../crawler/playwright-fetcher.js';
 import { AXE_PROBE, type AxeViolation } from '../../render/axe.js';
+import { contrastPairsOf } from '../../shared/contrast-pairs.js';
 import { getRuleById } from '../registry.js';
 import { resolveRuleOptions } from '../define-rule.js';
 import { evaluateGate } from '../../scoring/gate.js';
@@ -44,6 +45,16 @@ describe('grouped axe rules', () => {
     expect((await rule('media').run(context)).status).toBe('fail');
     expect((await rule('landmarks').run(context)).status).toBe('warn');
     expect((await rule('tables').run(context)).status).toBe('pass');
+  });
+
+  it("are not measured on the page a protection service shows, and are on the site's own that holds its script", async () => {
+    const at = (html: string) => {
+      const { $ } = createTestContext(html);
+      return { ...rendered([violation('region', 'moderate')]), renderedHtml: html, rendered$: $ };
+    };
+    const check = '<html><head><title>Just a moment...</title><script>window._cf_chl_opt = {}</script></head><body><div id="challenge"></div></body></html>';
+    expect(await rule('landmarks').run(at(check))).toMatchObject({ status: 'not-measured', message: expect.stringContaining('Bot protection') });
+    expect((await rule('landmarks').run(at(check.replace('<div id="challenge"></div>', '<h1>Kettles</h1>')))).status).toBe('warn');
   });
 
   it('says nothing of a <blink> with nothing in it, and does of one with text', async () => {
@@ -349,6 +360,7 @@ describe.skipIf(!hasChromium)('axe in a real browser', () => {
     expect(byId.get('a11y-axe-aria')?.status).toBe('fail');
     expect(byId.get('a11y-axe-landmarks')?.status).toBe('warn');
     expect(byId.get('a11y-color-contrast')).toMatchObject({ status: 'fail', details: expect.objectContaining({ engine: expect.stringContaining('axe-core') }) });
+    expect(contrastPairsOf(byId.get('a11y-color-contrast')?.details)).toEqual([{ text: '#777777', background: '#888888', ratio: expect.any(Number), needed: 4.5, elements: 1 }]);
   }, 60_000);
 
   it('adds under 1.5 s to a render', async () => {

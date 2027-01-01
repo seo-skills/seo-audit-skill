@@ -156,10 +156,16 @@ export function calculateCategoryScore(results: RuleResult[]): number {
  *     a content hash although they are sent with no-cache or must-revalidate.
  *     A share image that does not load is scored, and a broken internal link
  *     weighs 15, as a broken image does, instead of 1.
+ *     Files only the CDN adds, and a lazy avatar that is not the LCP element,
+ *     are not measured; duplicate IDs that read as the same description warn.
  *     Otherwise
  *     single pages score as in 10.
+ * 12 — the rules of every category corrected after a check on more than a
+ *     hundred sites they had not been tuned on: what they reported wrongly is
+ *     no longer charged, and a few check more than they did. eeat-disclaimers
+ *     is advisory. The changes are listed by rule in the changelog of 9.1.0.
  */
-export const SCORING_VERSION = 11;
+export const SCORING_VERSION = 12;
 
 /**
  * Calculate the overall audit score from category results

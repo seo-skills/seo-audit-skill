@@ -11,9 +11,9 @@
 import type { AuditResult } from '../../src/types.js';
 import type { RuleMetadata, RuleSummary } from '../../src/dashboard/contract.js';
 import { formatRuleIdAsName } from './format.js';
-import { splitFix } from '../../src/reporters/fix-brief.js';
+import { byFixOrder, headlineOf, splitFix } from '../../src/reporters/fix-brief.js';
+import { fixForFinding, fixForKind } from '../../src/reporters/fix-kinds.js';
 import { categories } from '../../src/categories/index.js';
-import { overridePriorityFactor } from '../../src/rules/overrides.js';
 
 export {
   agentLine,
@@ -25,6 +25,7 @@ export {
   splitFix,
   tied,
 } from '../../src/reporters/fix-brief.js';
+
 
 /** The registry's names, so a category reads the same here as in every report */
 export const CATEGORY_NAMES: Record<string, string> = Object.fromEntries(
@@ -42,6 +43,12 @@ export interface Fix {
   headline: string;
   /** The rest of the fix text, sentence-cased; empty when there is none */
   rest: string;
+  /**
+   * How to fix it, whole, as every report says it: what the check itself says of
+   * these pages, else the headline and the rest. The headline is the issue's
+   * name, the same on every screen, so it does not change with an address
+   */
+  howTo: string;
   /** What the check saw: on every page it is about, or on `messageFrom` alone */
   message: string;
   /** The one page `message` is about, when other pages have a message of their own */
@@ -54,6 +61,8 @@ export interface Fix {
   points: number;
   /** `[rules.override]` placement, which re-ranks without changing points */
   override?: 'high' | 'normal' | 'low' | 'ignore';
+  /** Reported and not scored, so in no queue */
+  advisory: boolean;
   priority: number;
   affectedPages: number;
   measuredPages: number;
@@ -87,6 +96,54 @@ export function matchesFind(find: string, ...texts: Array<string | null | undefi
   return words.every((word) => text.includes(word));
 }
 
+const sentence = (text: string): string => (/[.!?]["”)]?$/.test(text) ? text : `${text}.`);
+
+/** One failing or warning check as something to fix; null for a check in any other state */
+export function fixOf(categoryId: string, rule: RuleSummary, meta: RuleMetadata | undefined): Fix | null {
+  if (rule.status !== 'fail' && rule.status !== 'warn') return null;
+  const text = fixForKind(rule) || meta?.fix;
+  const headline = headlineOf(text, meta?.name ?? formatRuleIdAsName(rule.ruleId));
+  const { rest } = splitFix(text ?? '');
+  const advice = fixForFinding(rule);
+  return {
+    ruleId: rule.ruleId,
+    categoryId,
+    categoryName: CATEGORY_NAMES[categoryId] ?? categoryId,
+    status: rule.status,
+    name: meta?.name ?? formatRuleIdAsName(rule.ruleId),
+    headline,
+    rest,
+    howTo: advice && advice !== text ? sentence(advice) : sentence([headline, rest].filter(Boolean).join('. ')),
+    message: rule.message,
+    messageFrom: onePageMessage(rule),
+    samples: (rule.samplePages ?? [])
+      .filter((page) => page.pageUrl && (page.status === 'fail' || page.status === 'warn'))
+      .map((page) => ({ url: page.pageUrl, message: page.message })),
+    description: meta?.description ?? '',
+    points: rule.points ?? 0,
+    ...(rule.overridden?.priority && { override: rule.overridden.priority }),
+    advisory: rule.advisory ?? false,
+    priority: rule.priority ?? 0,
+    affectedPages: rule.affectedPages ?? 1,
+    measuredPages: rule.measuredPages ?? 1,
+    split: rule.failedPages && rule.warnedPages ? { failed: rule.failedPages, warned: rule.warnedPages } : null,
+    details: rule.details,
+  };
+}
+
+/**
+ * What an issue is called, on every screen that is not the queue itself: the
+ * headline the server read of the fix, which the queue has too. An answer from
+ * before 9.1 has only the check's name.
+ */
+export const issueNameOf = ({ issueName, ruleName }: { issueName?: string; ruleName: string }): string => issueName ?? ruleName;
+
+/** The same for a finding that came whole, of a page or of an audit; a check without an issue keeps its name */
+export const nameOfFinding = (rule: Pick<RuleSummary, 'ruleId' | 'status' | 'message' | 'failedPages' | 'warnedPages'> & { details?: Record<string, unknown> | null }, meta: Pick<RuleMetadata, 'name' | 'fix'> | undefined): string => {
+  const name = meta?.name ?? formatRuleIdAsName(rule.ruleId);
+  return rule.status === 'fail' || rule.status === 'warn' ? headlineOf(fixForKind(rule) || meta?.fix, name) : name;
+};
+
 /**
  * Every scored failure and warning, most points first.
  *
@@ -94,50 +151,18 @@ export function matchesFind(find: string, ...texts: Array<string | null | undefi
  * "what to fix first". Ignored findings are left out unless `includeIgnored`
  * is set, so score totals can still include them. High and low overrides scale
  * the order without changing the points shown.
- * The report lists advisories with the measurement gaps.
+ * The report lists advisories in a row of their own.
  */
 export function rankedFixes(
   result: AuditResult,
   ruleMetadata: Record<string, RuleMetadata> | undefined,
   options: { includeIgnored?: boolean } = {}
 ): Fix[] {
-  const fixes: Fix[] = [];
-  for (const category of result.categoryResults) {
-    for (const rule of category.results as RuleSummary[]) {
-      if (rule.status !== 'fail' && rule.status !== 'warn') continue;
-      if (rule.advisory) continue;
-      if (!options.includeIgnored && rule.overridden?.priority === 'ignore') continue;
-      const meta = ruleMetadata?.[rule.ruleId];
-      const { headline, rest } = splitFix(meta?.fix || meta?.name || formatRuleIdAsName(rule.ruleId));
-      fixes.push({
-        ruleId: rule.ruleId,
-        categoryId: category.categoryId,
-        categoryName: CATEGORY_NAMES[category.categoryId] ?? category.categoryId,
-        status: rule.status,
-        name: meta?.name ?? formatRuleIdAsName(rule.ruleId),
-        headline,
-        rest,
-        message: rule.message,
-        messageFrom: onePageMessage(rule),
-        samples: (rule.samplePages ?? [])
-          .filter((page) => page.pageUrl && (page.status === 'fail' || page.status === 'warn'))
-          .map((page) => ({ url: page.pageUrl, message: page.message })),
-        description: meta?.description ?? '',
-        points: rule.points ?? 0,
-        ...(rule.overridden?.priority && { override: rule.overridden.priority }),
-        priority: rule.priority ?? 0,
-        affectedPages: rule.affectedPages ?? 1,
-        measuredPages: rule.measuredPages ?? 1,
-        split: rule.failedPages && rule.warnedPages ? { failed: rule.failedPages, warned: rule.warnedPages } : null,
-        details: rule.details,
-      });
-    }
-  }
-  // Overrides scale the points-only sort key, not the points printed or the
-  // score. The server's priority breaks ties and orders an older payload that
-  // sent no points; the rule id makes the order total.
-  const rank = (fix: Fix) => fix.points * overridePriorityFactor(fix.override);
-  return fixes.sort(
-    (a, b) => rank(b) - rank(a) || b.priority - a.priority || a.ruleId.localeCompare(b.ruleId)
+  const fixes = result.categoryResults.flatMap((category) =>
+    (category.results as RuleSummary[]).flatMap((rule) => {
+      if (rule.advisory || (!options.includeIgnored && rule.overridden?.priority === 'ignore')) return [];
+      return fixOf(category.categoryId, rule, ruleMetadata?.[rule.ruleId]) ?? [];
+    })
   );
+  return fixes.sort(byFixOrder);
 }

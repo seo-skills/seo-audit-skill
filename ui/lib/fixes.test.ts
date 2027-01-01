@@ -48,6 +48,14 @@ describe('splitFix', () => {
     // "4.5:1" has no space after the colon
     expect(splitFix('Ensure text has minimum 4.5:1 contrast ratio against background').rest).toBe('');
   });
+
+  it('does not split on the colon of a header, a property or a scheme', () => {
+    for (const fix of ['Add X-Frame-Options: DENY or SAMEORIGIN', 'Give the box position: relative', 'Set font-display: swap in @font-face', 'Replace javascript: links with buttons', 'Add a Sitemap: line to robots.txt', 'Serve it for requests with Accept: text/markdown', 'Set the header (for example, max-age: 1)']) {
+      expect(splitFix(fix), fix).toEqual({ headline: fix, rest: '' });
+    }
+    // The first mark that does part two sentences still does
+    expect(splitFix('Add X-Frame-Options: DENY; frame-ancestors does the same')).toEqual({ headline: 'Add X-Frame-Options: DENY', rest: 'Frame-ancestors does the same' });
+  });
 });
 
 describe('rankedFixes', () => {

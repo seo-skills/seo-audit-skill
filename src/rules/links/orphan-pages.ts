@@ -1,9 +1,32 @@
-import type { AuditContext } from '../../types.js';
+import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
-import { formsNaming } from '../../site/canonical-forms.js';
-import { canonicalElsewhere, noPageHere } from '../../site/groups.js';
+import { addressOf, canonicalElsewhere, noPageHere, oncePerCrawl, pageOutcome } from '../../site/groups.js';
 import { addressesOf, landingKey, linkingPageCount, redirectsTo } from '../../site/redirect-aliases.js';
+import { linksToForms } from './inbound.js';
+import { followsAForm } from './linked-by-design.js';
+import { asFarAsRead, folderAdvice } from './partial-crawl.js';
 import { counted } from '../count.js';
+
+/** The crawled pages by their main content, where they have any */
+const byContent = oncePerCrawl((site) => {
+  const pages = new Map<string, string[]>();
+  for (const [url, info] of site.pages ?? []) {
+    const hash = info.mainHash ?? info.contentHash;
+    if (hash === undefined || pageOutcome(info) !== 'ok' || redirectsTo(site, url) !== undefined) continue;
+    const same = pages.get(hash);
+    if (same) same.push(url);
+    else pages.set(hash, [url]);
+  }
+  return pages;
+});
+
+/** Another address with the same main content that pages do link to: `/guide` for `/guide.html` */
+function linkedTwin(site: SiteContext, url: string): string | undefined {
+  const info = site.pages?.get(url);
+  const hash = info?.mainHash ?? info?.contentHash;
+  const same = hash === undefined ? [] : (byContent(site).get(hash) ?? []);
+  return same.find((other) => other !== url && linkingPageCount(site, other) > 0);
+}
 
 /**
  * Rule: Inbound Internal Links
@@ -25,6 +48,10 @@ import { counted } from '../count.js';
  * names it: a search engine takes such a link for one to this page. A
  * different page that names this one as canonical, as when a template puts the
  * home page there on every page, does not count: its links lead to that page.
+ *
+ * A page whose content also stands at an address that pages do link to is that
+ * page's old or second address: the finding names the other one. Where the crawl
+ * left many linked pages unread, a link may be on one of them (`asFarAsRead`).
  *
  * Requires the site-wide link graph, so it runs in crawl mode only.
  */
@@ -57,18 +84,8 @@ export const orphanPagesRule = defineRule({
     // The rest are the page's `inlinks`: pages that name this address itself
     const throughRedirects = inbound.size - linkingPageCount(site, url);
 
-    const { forms, others } = formsNaming(site, own);
-    const same = new Set([own, ...forms.map((form) => landingKey(site, form))]);
-    const linkedFormFrom = new Set<string>();
-    for (const form of forms) {
-      for (const address of addressesOf(site, form)) {
-        for (const linker of site.inboundLinksByUrl.get(address) ?? []) {
-          const from = landingKey(site, linker);
-          // One form of the page linking to another is the page linking to itself
-          if (!same.has(from) && !inbound.has(from)) linkedFormFrom.add(from);
-        }
-      }
-    }
+    const { from: linkedFormFrom, others } = linksToForms(site, url);
+    for (const from of inbound) linkedFormFrom.delete(from);
     const throughCanonicals = linkedFormFrom.size;
     for (const from of linkedFormFrom) inbound.add(from);
     const inboundCount = inbound.size;
@@ -80,7 +97,7 @@ export const orphanPagesRule = defineRule({
       ...(throughCanonicals > 0 && { throughCanonicals }),
       outboundInternalLinkCount: outboundCount,
       pagesCrawled: site.pageCount,
-      linkedFrom: Array.from(inbound).slice(0, 5),
+      linkedFrom: Array.from(inbound).slice(0, 5).map((from) => addressOf(site, from)),
     };
 
     // The entry URL is where the crawl began; nothing inside the crawl is
@@ -104,7 +121,7 @@ export const orphanPagesRule = defineRule({
 
     const page = redirectsTo(site, url);
     if (page !== undefined) {
-      return notMeasured('links-orphan-pages', `Not judged: redirects to ${page}, where links to this URL count`, details, 'not-compared');
+      return notMeasured('links-orphan-pages', `Not judged: redirects to ${addressOf(site, page)}, where links to this URL count`, details, 'not-compared');
     }
 
     if (inboundCount === 0) {
@@ -112,18 +129,29 @@ export const orphanPagesRule = defineRule({
       if (canonical !== undefined) {
         return notMeasured('links-orphan-pages', `Not judged: the page names ${canonical} as its canonical, so that is the page to link to`, details, 'not-applicable');
       }
-      return fail(
+      const twin = linkedTwin(site, url);
+      if (twin !== undefined) {
+        return asFarAsRead(context, fail('links-orphan-pages', `No internal links point to this page across ${site.pageCount} crawled pages; the same content is linked at ${addressOf(site, twin)}`, {
+          ...details,
+          linkedTwin: addressOf(site, twin),
+          recommendation: 'Do not add links to this address: redirect it (301) to the linked one, or name that one in its canonical, and list only that one in the sitemap.',
+        }));
+      }
+      return asFarAsRead(context, fail(
         'links-orphan-pages',
         `No internal links point to this page across ${site.pageCount} crawled pages${
           others.length > 0 ? `; ${counted(others.length, 'different page names', 'different pages name')} it as canonical, and links to those do not count` : ''
         }`,
         {
           ...details,
-          ...(others.length > 0 && { otherPagesNamingThisCanonical: others.length, examplePagesNamingThisCanonical: others.slice(0, 5) }),
+          ...(others.length > 0 && { otherPagesNamingThisCanonical: others.length, examplePagesNamingThisCanonical: others.slice(0, 5).map((other) => addressOf(site, other)) }),
           impact:
             'Crawlers find pages by following links. An orphan is discoverable only via the sitemap or an external link, receives no internal link equity, and is easily missed during site changes.',
+          recommendation: followsAForm(context)
+            ? 'This page thanks a visitor for a form that was sent, so it needs no links. Take it out of the sitemap, and give it noindex so that nobody lands on it from a search.'
+            : `Link to this page from a relevant page.${folderAdvice(context)}`,
         }
-      );
+      ));
     }
 
     if (inboundCount === 1) {

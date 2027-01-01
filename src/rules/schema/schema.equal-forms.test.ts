@@ -90,7 +90,7 @@ describe('schema-organization names the node it means', () => {
 });
 
 describe('schema-article-missing', () => {
-  const run = (json: string) => structuredDataArticleMissingRule.run(createTestContext(script(json), { url: 'https://example.com/blog/a-post' }));
+  const run = (json: string) => structuredDataArticleMissingRule.run(createTestContext(`<meta property="og:type" content="article"><meta property="article:published_time" content="2026-01-02">${script(json)}`, { url: 'https://example.com/blog/a-post' }));
 
   it('FIXED leaves an article whose JSON is broken to schema-valid', async () => {
     const result = await run('{"@type": "BlogPosting", "headline": "A", "dateModified": }');

@@ -13,7 +13,7 @@ function contextOf(html: string): AuditContext {
 }
 
 const pair = (media: string) =>
-  `<html><head><style media="${media}">#wide{display:block}@media (max-width:600px){#wide{display:none}}</style></head><body><div id="wide"><div style="width:700px">Chart</div></div></body></html>`;
+  `<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style media="${media}">#wide{display:block}@media (max-width:600px){#wide{display:none}}</style></head><body><div id="wide"><div style="width:700px">Chart</div></div></body></html>`;
 
 describe('mobile-horizontal-scroll', () => {
   it.each(['', 'screen', 'screen,print', 'print, screen'])('leaves out what the page takes off a phone, in <style media="%s">', async (media) => {

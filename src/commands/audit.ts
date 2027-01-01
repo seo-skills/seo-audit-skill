@@ -39,6 +39,9 @@ import { applyRuleOverrides } from '../rules/overrides.js';
 import { describeSkippedGates, evaluateGate } from '../scoring/gate.js';
 import { replayManifestPath } from '../net/replay.js';
 import { counted } from '../rules/count.js';
+import { withFixFirst } from '../reporters/fix-first.js';
+import { savedLine } from '../reporters/next-steps.js';
+import { factsOfRun } from './run-origin.js';
 
 /**
  * Output formats the audit command can render.
@@ -302,10 +305,13 @@ export function phaseLine(result: AuditResult): string | null {
     ['ownLinkChecks', 'own-link checks'],
     ['externalChecks', 'external checks'],
     ['imageChecks', 'image checks'],
+    ['fileChecks', 'script and stylesheet checks'],
     ['scoring', 'scoring'],
   ];
   const parts = names.flatMap(([key, label]) => {
     const reading = phases[key];
+    // Not part of a crawl an older version stored
+    if (key === 'fileChecks' && !reading) return [];
     const ms = typeof reading?.ms === 'number' ? reading.ms : 0;
     // Time spent scoring pages while the crawl went on: inside the crawl's
     // own time, and absent from a crawl stored before pages were scored early
@@ -575,7 +581,8 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     progress.start();
 
     // A resumed crawl goes on with the settings it was started with, and its audit names them already
-    const used = resumed ? getAuditsDatabase().getAudit(resumed.auditId)?.run?.config : configUsed(config, configPath);
+    const firstRun = resumed && getAuditsDatabase().getAudit(resumed.auditId)?.run;
+    const used = resumed ? firstRun?.config : configUsed(config, configPath);
     const saveOptions = {
       projectName: config.project.name || 'default',
       config,
@@ -586,6 +593,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
           maxPages: config.crawler.max_pages,
           concurrency: config.crawler.concurrency,
         }),
+        ...(resumed && !options.refresh && { refresh: firstRun?.refresh }),
         ...(used && { config: used }),
       },
       html,
@@ -711,6 +719,8 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
       saveReport(process.cwd(), report);
     }
 
+    Object.assign(result, factsOfRun());
+
     // The history database, which `seomator compare`, `seomator report` and
     // the desktop app read. On by default; never let a storage failure lose
     // the report the user is waiting on, and never hide the failure either.
@@ -720,14 +730,16 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
         const site = auditor.getSiteFiles();
         const saved = writer
           ? writer.complete(result, { pages, site })
-          : saveAuditToDatabase(result, { ...saveOptions, pages, site, links: auditor.getPageLinks(), ...(!isCrawlMode && { pageHtml: auditor.getPageHtml() }) });
+          : saveAuditToDatabase(result, { ...saveOptions, pages, site, links: auditor.getPageLinks(), files: auditor.getPageFiles(), ...(!isCrawlMode && { pageHtml: auditor.getPageHtml() }) });
         if (writer?.htmlProblem) {
           console.error(chalk.yellow(`  The HTML of some pages was not stored: ${writer.htmlProblem}. The audit itself is complete.`));
         }
         journal?.remove();
-        if (outputFormat === 'console') {
-          console.log(chalk.dim(`  Saved as ${saved.auditId} — compare with: seomator compare ${saved.domain}`));
-        }
+        const { origin } = Object.assign(result, factsOfRun(saved));
+        // Beside a report in a file, on stderr: the id is what every other command asks for
+        const line = chalk.dim(`  ${savedLine(origin)}`);
+        if (outputFormat === 'console') console.log(line);
+        else if (outputPath) console.error(line);
       } catch (error) {
         console.error(
           chalk.yellow(`  Could not store this audit in ${getAuditsDbPath()}:`),
@@ -741,9 +753,9 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     switch (outputFormat) {
       case 'json':
         if (outputPath) {
-          writeReport(outputPath, (write) => streamJson(result, write, jsonIndent), 'Report');
+          writeReport(outputPath, (write) => streamJson(withFixFirst(result), write, jsonIndent), 'Report');
         } else {
-          outputJsonReport(result, jsonIndent);
+          outputJsonReport(withFixFirst(result), jsonIndent);
         }
         break;
 

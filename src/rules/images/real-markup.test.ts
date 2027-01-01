@@ -380,6 +380,31 @@ describe('images-modern-format: the format browsers get', () => {
     });
   });
 
+  describe('a Shopify address, which keeps the name of the upload', () => {
+    const shot = '<img src="https://shop.test/cdn/shop/files/shoe.jpg?v=1&amp;width=533" alt="A"><img src="https://cdn.shopify.com/s/files/1/0001/2/bag.png" alt="B">';
+    const answered = async (contentType?: string) => {
+      const context = page(shot);
+      for (const answer of context.imageCheck!.results.values()) if (contentType) answer.contentType = contentType;
+      return judge('images-modern-format', context);
+    };
+
+    it('is not measured without the answer of its server', async () => {
+      const result = await answered();
+      expect(result).toMatchObject({ status: 'not-measured', reason: 'could-not-verify', details: { unknownFormatCount: 2 } });
+      expect(result.message).toContain('their image service may convert them for the browser');
+    });
+
+    it('goes by the answer: an old format sent is an old format', async () => {
+      expect((await answered('image/avif')).status).toBe('pass');
+      expect(await answered('image/jpeg')).toMatchObject({ status: 'warn', details: { legacyImageCount: 2 } });
+    });
+  });
+
+  it('reads the file behind a placeholder named "load"', async () => {
+    const { details } = await judge('images-modern-format', page('<img src="/images/load.svg" data-src="/photo.jpg" alt="A">'));
+    expect(details).toMatchObject({ legacyImageCount: 1, modernImageCount: 0 });
+  });
+
   it('believes the answer the image check got for a WebP under an old name', async () => {
     const sent = async (contentType: string) => {
       const context = page('<img src="/a.png" alt="A">');

@@ -13,8 +13,9 @@ import { pageHref } from '../../lib/page-links.js';
 import { SECTIONS, checkOfList, type SectionId } from '../../lib/panel-address.js';
 import { readableUrl } from '../../lib/url-display.js';
 import { usePageRead, type PageRead } from '../../lib/usePageRead.js';
-import type { PageContentsDto, PageDetailDto, PageHistoryRow } from '../../../electron/shared/ipc-types.js';
+import type { PageContentsDto, PageDetailDto, PageSchemaDto, PageHistoryRow } from '../../../electron/shared/ipc-types.js';
 import type { PageComparison } from '../../../src/storage/audits-db/crawl-diff-model.js';
+import { StatusShape } from '../Status.js';
 import { UrlEnds, UrlWords } from '../UrlText.js';
 import { count } from '../compare/words.js';
 import { Changes, changeCount, type AuditPair } from './Changes.js';
@@ -24,8 +25,11 @@ import { Issues, groupIssues } from './Issues.js';
 import { Links, listedLinks, type LinkTotals } from './Links.js';
 import { Measurements } from './Measurements.js';
 import { Overview } from './Overview.js';
+import { worstShape } from './SchemaTree.js';
+import { passCovered } from './covered.js';
 import { SourceSlot } from './SourceSlot.js';
 import { Block, LINK, Sentence, Tally, named, pending } from './parts.js';
+import './panel.css';
 import { PanelContext, PanelListContext, neighboursIn, usePanel, type Neighbours, type Panel, type PanelList } from './usePanel.js';
 
 const EXPANDED = 'seomator-page-panel-expanded';
@@ -37,6 +41,7 @@ export function PanelHost({
   against,
   back,
   sectionFirst = 'overview',
+  check,
   children,
 }: {
   auditId: string;
@@ -46,6 +51,8 @@ export function PanelHost({
   back: string;
   /** What a page opens at when neither the address nor the list says */
   sectionFirst?: SectionId;
+  /** The check the whole list is about, where its address does not say so: a page opens at its result, and so does the next */
+  check?: string;
   children: ReactNode;
 }) {
   const panel = usePanel();
@@ -59,6 +66,12 @@ export function PanelHost({
       const row = [...document.querySelectorAll<HTMLElement>('[data-page]')].find((one) => one.dataset.page === last.current);
       row?.focus({ preventScroll: true });
       row?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      // A page that is not on this part of the list has no row: the screen's own name is next best to nothing
+      const name = document.querySelector<HTMLElement>('#screen h1');
+      if (!row && name && document.activeElement === document.body) {
+        name.tabIndex = -1;
+        name.focus({ preventScroll: true });
+      }
     }
     last.current = url;
   }, [url]);
@@ -66,7 +79,7 @@ export function PanelHost({
   return (
     <PanelListContext.Provider value={setList}>
       {children}
-      {panel.address && <PagePanel panel={panel} auditId={auditId} against={against} back={back} sectionFirst={sectionFirst} list={list} />}
+      {panel.address && <PagePanel panel={panel} auditId={auditId} against={against} back={back} sectionFirst={sectionFirst} ofList={check} list={list} />}
     </PanelListContext.Provider>
   );
 }
@@ -140,7 +153,7 @@ export function sourceAgainst(auditId: string, detail: PageDetailDto | null, ask
 
 type PageLinks = { stored: boolean; in: LinkTotals | null; out: LinkTotals | null };
 
-function PagePanel({ panel, auditId, against, back, sectionFirst, list }: { panel: Panel; auditId: string; against?: string; back: string; sectionFirst: SectionId; list: PanelList | null }) {
+function PagePanel({ panel, auditId, against, back, sectionFirst, ofList, list }: { /** `check` of the host */ ofList?: string; panel: Panel; auditId: string; against?: string; back: string; sectionFirst: SectionId; list: PanelList | null }) {
   const { url, against: asked, source } = panel.address!;
   const page = `${auditId} ${url}`;
   const detail = usePageRead<PageDetailDto>(page, () => getReads().getPageDetail(auditId, url));
@@ -156,9 +169,10 @@ function PagePanel({ panel, auditId, against, back, sectionFirst, list }: { pane
     pair && known !== undefined && (known === null || !contents.loading) ? `${pair.after} ${pair.before} ${url}` : null,
     () => getReads().comparePage(pair!.after, pair!.before, url)
   );
-  const check = panel.address!.check ?? checkOfList(panel.params);
+  const check = panel.address!.check ?? ofList ?? checkOfList(panel.params);
   const checkHere = check && known?.issues.some((issue) => issue.ruleId === check) ? check : null;
   const section = panel.address!.section ?? (known === null && pair ? 'changes' : checkHere && sectionFirst === 'overview' ? 'issues' : sectionFirst);
+  const schema = usePageRead<PageSchemaDto>(known && contents.data?.structured.total ? page : null, () => getReads().getPageSchema(auditId, url));
   const neighbours = useNeighbours(list, url);
   const step = (to: string, by: number) => panel.open(to, { step: true, ...(neighbours?.position != null && list && { from: Math.floor((neighbours.position + by) / list.perPage) * list.perPage }) });
 
@@ -171,12 +185,12 @@ function PagePanel({ panel, auditId, against, back, sectionFirst, list }: { pane
         detail={known ?? null}
         neighbours={neighbours}
         onStep={step}
-        rail={<Rail panel={panel} section={section} detail={known} links={links} contents={contents} comparison={comparison} pair={pair} />}
+        rail={<Rail panel={panel} section={section} detail={known} links={links} contents={contents} schema={schema} comparison={comparison} pair={pair} />}
         section={section}
       >
         {(expanded) => (
           <PanelSection
-            {...{ panel, auditId, url, section, detail, links, contents, comparison, pair, check: checkHere, expanded }}
+            {...{ panel, auditId, url, section, detail, links, contents, schema, comparison, pair, check: checkHere, expanded }}
             source={{ view: source, against: sourceAgainst(auditId, known ?? null, asked, against) }}
           />
         )}
@@ -193,6 +207,7 @@ export function PanelSection({
   detail,
   links,
   contents,
+  schema,
   comparison,
   pair,
   check,
@@ -206,6 +221,7 @@ export function PanelSection({
   detail: PageRead<PageDetailDto>;
   links: PageRead<PageLinks>;
   contents: PageRead<PageContentsDto>;
+  schema: PageRead<PageSchemaDto>;
   comparison: PageRead<PageComparison>;
   pair: AuditPair | null;
   check: string | null;
@@ -248,9 +264,9 @@ export function PanelSection({
     case 'links-out':
       return <Links auditId={auditId} url={data.url} direction={section === 'links-in' ? 'in' : 'out'} panel={panel} page={data.page} />;
     case 'images':
-      return <Images read={contents} page={data.page} />;
+      return <Images read={contents} page={data.page} audit={data.audit} />;
     case 'structured-data':
-      return <StructuredData read={contents} />;
+      return <StructuredData read={contents} schema={schema} audit={data.audit} />;
     case 'measurements':
       return <Measurements numbers={data.numbers} state={data.page?.state ?? null} />;
     case 'source':
@@ -279,9 +295,13 @@ export function sectionCounts(
   };
 }
 
-function Rail({ panel, section, detail, links, contents, comparison, pair }: { panel: Panel; section: SectionId; detail: PageDetailDto | null | undefined; links: PageRead<PageLinks>; contents: PageRead<PageContentsDto>; comparison: PageRead<PageComparison>; pair: AuditPair | null }) {
+/** Sections read from the page's stored HTML; without it they have nothing to show */
+const FROM_HTML: ReadonlySet<SectionId> = new Set(['images', 'structured-data', 'source']);
+
+function Rail({ panel, section, detail, links, contents, schema, comparison, pair }: { schema: PageRead<PageSchemaDto>; panel: Panel; section: SectionId; detail: PageDetailDto | null | undefined; links: PageRead<PageLinks>; contents: PageRead<PageContentsDto>; comparison: PageRead<PageComparison>; pair: AuditPair | null }) {
   const counts = sectionCounts(detail, links.data, contents.data, pair ? comparison.data : null);
   const advisory = groupIssues(detail?.issues ?? []).advisory.length;
+  const wrong = schema.data ? worstShape(schema.data) : null;
   const rail = useRef<HTMLElement>(null);
   useEffect(() => {
     // On a narrow screen the list runs sideways, and the current one can be out of it
@@ -297,6 +317,18 @@ function Rail({ panel, section, detail, links, contents, comparison, pair }: { p
       {shown.map(({ id, label, ...rest }) => (
         <Link key={id} {...(panel.at({ section: id }) as LinkProps)} aria-current={id === section ? 'true' : undefined} className={`panel-tab ${'group' in rest ? 'panel-group' : ''}`}>
           <span>{label}</span>
+          {FROM_HTML.has(id) && contents.data?.stored === false && (
+            <span title="The HTML of this page is not stored">
+              <StatusShape status="not-measured" />
+              <span className="sr-only">: the page&rsquo;s HTML is not stored</span>
+            </span>
+          )}
+          {id === 'structured-data' && wrong && (
+            <span className="ml-auto flex" title={wrong === 'fail' ? 'Has errors' : 'Has warnings'}>
+              <StatusShape status={wrong} />
+              <span className="sr-only">{wrong === 'fail' ? 'has errors, ' : 'has warnings, '}</span>
+            </span>
+          )}
           {counts[id] !== undefined && <Tally scored={counts[id]} advisory={id === 'issues' ? advisory : 0} />}
         </Link>
       ))}
@@ -350,14 +382,27 @@ function PanelFrame({
 
   useEffect(() => {
     if (!host || !covers) return;
-    const behind = [document.getElementById('screen'), ...(narrow ? [document.querySelector<HTMLElement>('.toolbar'), document.querySelector<HTMLElement>('.skip-link')] : [])];
-    for (const one of behind) one?.setAttribute('inert', '');
+    const behind = new Set<Element>();
+    const shut = () => {
+      for (const one of document.querySelectorAll(`#screen, .audit-rail${narrow ? ', .toolbar, .skip-link' : ''}`)) {
+        behind.add(one);
+        if (!one.hasAttribute('inert')) one.setAttribute('inert', '');
+      }
+    };
+    shut();
+    // Opened by its address, the panel is there before the sidebar has what it shows
+    const later = new MutationObserver(shut);
+    later.observe(document.body, { childList: true, subtree: true });
     document.documentElement.style.overflow = 'hidden';
     return () => {
-      for (const one of behind) one?.removeAttribute('inert');
+      later.disconnect();
+      for (const one of behind) one.removeAttribute('inert');
       document.documentElement.style.overflow = '';
     };
   }, [host, covers, narrow]);
+
+  // Beside the list the panel lies over its right part, which Tab passes over
+  useEffect(() => (host && !covers && root.current ? passCovered(root.current) : undefined), [host, covers]);
 
   // Opened, or another page: focus is on what it is, unless the reader is already at the panel's controls
   useEffect(() => {

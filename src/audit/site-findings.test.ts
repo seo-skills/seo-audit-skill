@@ -11,7 +11,7 @@ import '../rules/loader.js';
 import { Auditor } from './auditor.js';
 import { getAllRules, getRuleById } from '../rules/registry.js';
 import { SITE_FINDINGS, isSiteFinding, namedBy } from './site-findings.js';
-import { SITE_FIELDS, SITE_RULES } from './site-rules.js';
+import { SITE_FIELDS, SITE_ON_SOME_PAGES, SITE_RULES } from './site-rules.js';
 import type { AuditContext, RuleResult } from '../types.js';
 
 /** What a page carries that is the site's or the host's, beside {@link SITE_FIELDS} */
@@ -26,20 +26,22 @@ const ABOUT_THE_PAGE: Record<string, readonly string[]> = {
   'where the canonical and the hreflang of the page lead, and who names it': [
     'core-canonical-loop', 'crawl-canonical-chain', 'crawl-canonical-loop', 'crawl-canonical-redirect', 'crawl-canonical-to-disallowed', 'crawl-canonical-to-noindex',
     'crawl-hreflang-disallowed-target', 'crawl-hreflang-incoming-conflict', 'crawl-hreflang-reciprocity', 'crawl-hreflang-target-canonicalized', 'crawl-hreflang-to-disallowed', 'crawl-hreflang-to-noindex',
-    'i18n-hreflang', 'i18n-hreflang-incoming-invalid', 'i18n-hreflang-to-broken', 'i18n-hreflang-to-redirect',
+    'i18n-hreflang', 'i18n-hreflang-incoming-invalid', 'i18n-hreflang-lang-mismatch', 'i18n-hreflang-to-broken', 'i18n-hreflang-to-redirect',
   ],
+  "the page's own text, which the crawl decides only whether to measure": [...SITE_ON_SOME_PAGES],
   "the page's own entry in the sitemap, or that it has none": ['crawl-indexable-not-in-sitemap', 'crawl-noindex-in-sitemap', 'crawl-sitemap-date-drift', 'crawl-sitemap-hreflang'],
   'the links on the page, or to it': [
     'a11y-identical-links-purpose', 'crawl-isolated-url', 'crawl-pagination-isolated', 'crawl-pdf-size', 'links-avoidable-redirect', 'links-broken-internal', 'links-chrome-inbound', 'links-depth', 'links-external-redirect', 'links-external-valid', 'links-nofollow-internal',
     'links-inbound-all-nofollow', 'links-inbound-anchor-text', 'links-inbound-low-quality', 'links-inbound-mixed-follow', 'links-orphan-pages', 'links-redirect-chains', 'links-unreachable-pages', 'links-weak-inbound',
   ],
   'the images and scripts of the page': [
-    'crawl-blocked-images', 'images-broken', 'images-modern-format', 'images-oversized-delivery', 'images-responsive', 'images-size', 'js-blocked-resources', 'js-failed-requests', 'social-og-image-reachable',
+    'perf-download-weight', 'redirect-resource-once', 'crawl-blocked-images', 'images-broken', 'images-modern-format', 'images-oversized-delivery', 'images-responsive', 'images-size', 'js-blocked-resources', 'js-failed-requests', 'social-og-image-reachable',
   ],
   "the page's directives against robots.txt": ['crawl-indexability-conflict'],
   'the address of the page: its own Markdown, AMP or mobile version, and its redirects': ['geo-markdown-page', 'mobile-separate-urls', 'redirect-broken', 'redirect-type', 'technical-amp-pairing'],
+  'what one page says for every page of the crawl': ['i18n-hreflang-x-default-missing'],
   "the host of the page's canonical, before what www. answers": ['technical-www-redirect'],
-  'only the @ids this page declares or refers to': ['schema-entity-conflict', 'schema-entity-dangling', 'schema-entity-type-drift'],
+  'only the @ids and names this page declares or refers to': ['schema-entity-conflict', 'schema-entity-dangling', 'schema-entity-split', 'schema-entity-type-drift'],
 };
 
 const TEXT = 'Widgets come in many sizes, and every size has its own use around the house and in the garden. ';
@@ -161,9 +163,9 @@ describe('rules that answer for the site', () => {
 
   it('is not only silent there: most of them have an issue on the broken site', () => {
     const issues = Object.keys(SITE_FINDINGS).filter((id) => ['warn', 'fail'].includes([...crawls[1]!.get(id)!.answers.values()][0]!.status));
-    // Not on this server: an answer about http:// (it is on this computer), a certificate, a missing robots.txt or sitemap, a sitemap past its limits, and one in two sitemap files
+    // Not on this server: an answer about http:// (it is on this computer), a certificate, a missing or endlessly redirected robots.txt, a missing sitemap, a sitemap past its limits, and one in two sitemap files
     expect(Object.keys(SITE_FINDINGS).filter((id) => !issues.includes(id)).sort()).toEqual([
-      'crawl-sitemap-cross-duplicates', 'crawl-sitemap-size-limit', 'crawl-sitemap-url-limit', 'security-https-redirect', 'security-ssl-expiry', 'security-ssl-protocol', 'technical-robots-txt-exists', 'technical-sitemap-exists',
+      'crawl-sitemap-cross-duplicates', 'crawl-sitemap-size-limit', 'crawl-sitemap-url-limit', 'security-https-redirect', 'security-ssl-expiry', 'security-ssl-protocol', 'technical-robots-txt-exists', 'technical-robots-txt-redirects', 'technical-sitemap-exists',
     ]);
   });
 

@@ -14,8 +14,10 @@
 import { Auditor, runProfileOf, type AuditorOptions } from '../audit/auditor.js';
 import { hostPatternProblem } from '../crawler/scope.js';
 import type { LinkCheckProgress } from '../audit/check-progress.js';
-import { checkCounts } from '../audit/check-words.js';
+import { aboutTime, checkCounts } from '../audit/check-words.js';
 import { countedChecks, type StatusCheckProgress } from '../crawler/crawler.js';
+import type { StatusCounts } from '../crawler/crawl-types.js';
+import { isNotMeasured } from '../rules/define-rule.js';
 import type { HostWait } from '../types.js';
 import { resolveBrowserRender } from '../audit/browser-render.js';
 import type { AuditResult, CategoryResult, ConfigUsed, RuleResult } from '../types.js';
@@ -31,12 +33,14 @@ import { auditorOptionsOf, runSettingsOf, type RunSettings } from '../config/run
 import { getUserAgent, setUserAgent } from '../crawler/user-agent.js';
 import type { HtmlPolicy } from '../storage/html-store.js';
 import type { PageHtml } from '../audit/audit-recorder.js';
+import type { AuditFiles } from '../site/file-records.js';
 import type { AuditLinks } from '../site/page-links.js';
 import { configuredHtmlPolicy } from '../config/storage-policy.js';
 import { generateId } from '../storage/utils/hash.js';
 import type { AuditRunOptions, AuditSource } from '../storage/types.js';
 import { buildRuleMetadata } from './queries.js';
 import { applyRuleOverrides } from '../rules/overrides.js';
+import { nameOfResult } from './issue-names.js';
 import { ruleTallies } from '../scoring/rule-tally.js';
 import { getDefaultConfig } from '../config/defaults.js';
 import type { RuleOverride } from '../config/schema.js';
@@ -45,6 +49,8 @@ import type { PageRecord } from '../site/page-record.js';
 
 /** Rule results kept in the live state; older ones are dropped */
 export const MAX_RECENT_RULES = 50;
+/** Issues kept for the same feed */
+export const MAX_RECENT_PROBLEMS = 20;
 
 /**
  * How long a finished run stays available after it ends.
@@ -166,6 +172,8 @@ export interface RunState {
     currentUrl: string;
     done: boolean;
   } | null;
+  /** The crawled pages by the status they answered first; they add up to `crawl.crawled`. Null for one page, and until a page has answered */
+  byStatus: StatusCounts | null;
   /** Page scoring */
   pages: { completed: number; total: number; currentUrl: string | null };
   /**
@@ -190,7 +198,9 @@ export interface RunState {
    */
   lastPageAt: string | null;
   categories: CategoryProgress[];
-  recentRules: Array<{ ruleId: string; ruleName: string; status: RuleResult['status']; message: string }>;
+  recentRules: Array<{ ruleId: string; ruleName: string; /** What the issue is called, when it is one */ issueName?: string; status: RuleResult['status']; message: string }>;
+  /** The last issues found, newest last: `recentRules` holds mostly passes. `advisory` marks one that is not scored */
+  recentProblems: Array<{ ruleId: string; ruleName: string; issueName?: string; status: 'fail' | 'warn'; message: string; pageUrl: string | null; advisory?: true }>;
   /**
    * What a long, quiet phase is doing: "Checking 312 external links",
    * "Waiting on example.com, 12 s". Null when the progress bar says enough.
@@ -441,11 +451,13 @@ const IDLE_STATE: RunState = {
   startedAt: null,
   finishedAt: null,
   crawl: null,
+  byStatus: null,
   pages: { completed: 0, total: 0, currentUrl: null },
   firstPageAt: null,
   lastPageAt: null,
   categories: [],
   recentRules: [],
+  recentProblems: [],
   activity: null,
   auditId: null,
   overallScore: null,
@@ -493,6 +505,7 @@ export class AuditSession {
   private retainedJournal: RunJournal | null = null;
   private retainedHtml: PageHtml | undefined;
   private retainedLinks: AuditLinks | undefined;
+  private retainedFiles: AuditFiles | undefined;
 
   readonly capabilities: Capabilities;
   private readonly options: Required<Pick<AuditSessionOptions, 'source'>> & AuditSessionOptions;
@@ -557,9 +570,10 @@ export class AuditSession {
     const site = this.retainedSite;
     const pageHtml = this.retainedHtml;
     const links = this.retainedLinks;
+    const files = this.retainedFiles;
     const saved = this.retainedWriter
       ? this.retainedWriter.complete(outcome.result, { pages, site })
-      : save(outcome.result, { ...this.retainedSave, pages, site, pageHtml, links });
+      : save(outcome.result, { ...this.retainedSave, pages, site, pageHtml, links, files });
     this.retainedJournal?.remove();
     this.retainedJournal = null;
 
@@ -581,6 +595,7 @@ export class AuditSession {
     this.retainedSite = undefined;
     this.retainedHtml = undefined;
     this.retainedLinks = undefined;
+    this.retainedFiles = undefined;
   }
 
   /** The engine options of a run asked for here: the host's, with the run's own choices over them */
@@ -742,7 +757,8 @@ export class AuditSession {
         },
         save: {
           source: this.options.source,
-          run: { ...runProfileOf(engine, args), ...(args.config && { config: args.config }) },
+          // Whether the links were to be checked again is of the first start, and not of this one
+          run: { ...runProfileOf(engine, args), refresh: audit.run?.refresh, ...(args.config && { config: args.config }) },
           html,
         },
         ruleOverrides: config.rules.override,
@@ -908,6 +924,7 @@ export class AuditSession {
             currentUrl: progress.currentUrl,
             done: progress.done,
           },
+          byStatus: progress.byStatus ?? null,
           ...(progress.done && {
             pages: { ...this.state.pages, total: progress.crawled },
           }),
@@ -917,15 +934,29 @@ export class AuditSession {
         this.recordCategory(categoryId, categoryName, result);
       },
       onRuleComplete: (ruleId, ruleName, result) => {
+        const problem = (result.status === 'fail' || result.status === 'warn') && !isNotMeasured(result);
+        const named = { ruleId, ruleName, ...(problem && { issueName: nameOfResult(result, ruleName) }) };
         const recentRules = [
           ...this.state.recentRules,
-          { ruleId, ruleName, status: result.status, message: result.message },
+          { ...named, status: result.status, message: result.message },
         ];
         this.patch({
           recentRules:
             recentRules.length > MAX_RECENT_RULES
               ? recentRules.slice(recentRules.length - MAX_RECENT_RULES)
               : recentRules,
+          ...(problem && {
+              recentProblems: [
+                ...this.state.recentProblems.slice(1 - MAX_RECENT_PROBLEMS),
+                {
+                  ...named,
+                  status: result.status as 'fail' | 'warn',
+                  message: result.message,
+                  pageUrl: typeof result.details?.['pageUrl'] === 'string' ? result.details['pageUrl'] : null,
+                  ...(result.advisory && { advisory: true as const }),
+                },
+              ],
+            }),
         });
       },
       // The phases where the bar stands still say what they are doing
@@ -950,7 +981,7 @@ export class AuditSession {
         }
         const [wait] = linkChecks.waits;
         this.patch({
-          activity: `Checking ${checkCounts(linkChecks)}`,
+          activity: `Checking ${checkCounts(linkChecks)}${linkChecks.timeLeft ? `, ${aboutTime(linkChecks.timeLeft.ms)} left` : ''}`,
           waiting: wait && { ...wait, until: new Date(wait.until ?? this.now().getTime()).toISOString() },
           linkChecks,
         });
@@ -1007,10 +1038,11 @@ export class AuditSession {
       const site = auditor.getSiteFiles?.();
       const pageHtml = args.crawl ? undefined : auditor.getPageHtml?.();
       const links = auditor.getPageLinks?.();
+      const files = auditor.getPageFiles?.();
       if (args.save) {
         this.patch({ phase: 'saving' });
         try {
-          outcome.saved = writer ? writer.complete(result, { pages, site }) : save(result, { ...plan.save, pages, site, pageHtml, links });
+          outcome.saved = writer ? writer.complete(result, { pages, site }) : save(result, { ...plan.save, pages, site, pageHtml, links, files });
           journal?.remove();
         } catch (error) {
           // A finished audit is worth showing even when it could not be
@@ -1026,6 +1058,7 @@ export class AuditSession {
       // Only a run whose save failed is saved again
       this.retainedHtml = outcome.saved ? undefined : pageHtml;
       this.retainedLinks = outcome.saved ? undefined : links;
+      this.retainedFiles = outcome.saved ? undefined : files;
       this.retainedWriter = writer;
       this.retainedJournal = outcome.saved ? null : journal;
       this.retainedUntil = this.now().getTime() + RUN_RETENTION_MS;

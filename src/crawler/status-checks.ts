@@ -111,6 +111,11 @@ export async function checkStatuses(urls: string[], run: StatusCheckRun): Promis
         notChecked++;
         continue;
       }
+      // The service gives up at once on a pause that ends after the limit: no answer either
+      if (info.retryCut || info.failure === 'time-limit') {
+        notChecked++;
+        continue;
+      }
       observed.set(url, observationOf(info));
       report(false);
     }

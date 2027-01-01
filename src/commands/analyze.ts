@@ -15,6 +15,9 @@ import {
   type StoredCrawl,
   type StoredPage,
 } from '../storage/index.js';
+import { withFixFirst } from '../reporters/fix-first.js';
+import { savedLine } from '../reporters/next-steps.js';
+import { factsOfRun } from './run-origin.js';
 import { resolvePersistence, SAVE_DEPRECATION_NOTICE } from './persistence.js';
 import { ProgressReporter, renderTerminalReport, outputJsonReport } from '../reporters/index.js';
 import { buildAuditResult } from '../scoring/scoring.js';
@@ -361,11 +364,13 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
       console.error(chalk.green(`Report saved: ${report.id}`));
     }
 
+    Object.assign(result, factsOfRun());
     if (persistence.database) {
       try {
         const saved = saveAuditToDatabase(result, {
           pages: auditor.getPageRecords(),
           links: auditor.getPageLinks(),
+          files: auditor.getPageFiles(),
           projectName: crawl.project || config.project.name || 'default',
           config,
           source: 'cli',
@@ -387,9 +392,8 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
             timeout: config.crawler.timeout_ms,
           },
         });
-        console.error(
-          chalk.dim(`  Saved as ${saved.auditId} — compare with: seomator compare ${saved.domain}`)
-        );
+        const { origin } = Object.assign(result, factsOfRun(saved));
+        console.error(chalk.dim(`  ${savedLine(origin)}`));
       } catch (error) {
         console.error(
           chalk.yellow(`  Could not store this analysis in ${getAuditsDbPath()}:`),
@@ -400,7 +404,7 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
 
     // Output results
     if (options.json) {
-      outputJsonReport(result);
+      outputJsonReport(withFixFirst(result));
     } else {
       renderTerminalReport(result);
     }

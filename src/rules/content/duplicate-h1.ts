@@ -1,8 +1,9 @@
 import type { AuditContext, RuleOptionValues, SiteContext, SitePageInfo } from '../../types.js';
 import { defineRule, pass, warn, notMeasured, readRuleOptions } from '../define-rule.js';
-import { ELIGIBILITY_RULE_OPTIONS, areAlternates, duplicatesOf, eligibilityFrom, pageEligibility } from '../../site/groups.js';
-import { visibleText } from '../a11y/visible-text.js';
-import { counted } from '../count.js';
+import { ELIGIBILITY_RULE_OPTIONS, addressOf, areAlternates, duplicatesOf, eligibilityFrom, pageEligibility } from '../../site/groups.js';
+import type { CheerioAPI } from 'cheerio';
+import { isOffPage, visibleText } from '../a11y/visible-text.js';
+import { writtenText } from './utils/text-extractor.js';
 
 const nameKey = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
@@ -24,6 +25,25 @@ function differInLanguage(site: SiteContext, url: string, other: string): boolea
   if (!a || !b) return false;
   const language = (lang: string | undefined): string | undefined => lang?.trim().toLowerCase().split(/[-_]/)[0] || undefined;
   return language(a.lang) !== undefined && language(b.lang) !== undefined && language(a.lang) !== language(b.lang);
+}
+
+/** What the H1s on the page say, each on one line */
+const headingsOf = ($: CheerioAPI): string[] =>
+  $('h1').toArray().filter((el) => !isOffPage($, el)).map((el) => visibleText(writtenText($, el)).replace(/\s+/g, ' ')).filter(Boolean);
+
+/** An address without what a server adds to the same page: `/guide.html`, `/guide/index.html` */
+const bareAddress = (url: string): string => url.replace(/(?:\/index)?\.html?(?=$|\?)/i, '').replace(/\/$/, '');
+
+/** What to do depends on why the pages share an H1 */
+function adviceFor(site: SiteContext, url: string, hasOtherH1: boolean, others: readonly string[]): string {
+  const hash = site.pages?.get(url)?.contentHash;
+  const isCopy = (other: string): boolean => bareAddress(other) === bareAddress(url) || (hash !== undefined && site.pages?.get(other)?.contentHash === hash);
+  if (others.every(isCopy)) return 'These addresses show one page: redirect to one of them, or name it as the canonical of the others. The H1 can stay.';
+  if (hasOtherH1) return "This page has another H1. Keep as H1 only the one that says what this page is about, and write what the pages share, such as the site's name in a logo, in another element.";
+  if (others.every((other) => differInLanguage(site, url, other))) {
+    return 'The other pages are in another language. Where they are translations of this one, link the versions with hreflang; where the H1 was left untranslated, translate it.';
+  }
+  return 'Give each page a unique H1 that reflects its specific topic.';
 }
 
 export const duplicateH1Rule = defineRule({
@@ -70,19 +90,20 @@ export const duplicateH1Rule = defineRule({
     );
 
     if (duplicateUrls.length > 0) {
+      const own = headingsOf(context.$).find((text) => text !== h1.replace(/\s+/g, ' '));
       return warn(
         'content-duplicate-h1',
-        `This page's H1 is identical to ${counted(duplicateUrls.length, 'other crawled page')}`,
+        `${own ? `The first H1 of this page, "${h1}",` : "This page's H1"} is identical to ${duplicateUrls.length === 1 ? 'that of 1 other crawled page' : `that of ${duplicateUrls.length} other crawled pages`}`,
         {
           url: context.url,
           h1,
           duplicateCount: duplicateUrls.length,
-          duplicateUrls: duplicateUrls.slice(0, 10),
+          duplicateUrls: duplicateUrls.slice(0, 10).map((other) => addressOf(site, other)),
           pagesCrawled: site.pageCount,
           impact:
             'Identical H1s across pages suggest templated or duplicated content and blur the topical difference between URLs.',
-          recommendation:
-            'Give each page a unique H1 that reflects its specific topic.',
+          ...(own && { otherH1: own }),
+          recommendation: adviceFor(site, url, own !== undefined, duplicateUrls),
         }
       );
     }

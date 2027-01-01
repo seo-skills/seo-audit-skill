@@ -93,8 +93,15 @@ export const LIGHT = {
   'color-on-agent': '#ffffff',
   // The agent speaking: its one sentence on the report and the run screen.
   'color-agent-text': '#b83800',
-  // The kept part of a "Where the points went" column.
+  // The track under a bar that is a share of a whole.
   'color-strip': '#e5e5e5',
+
+  // Parts of a chart that no check calls wrong: first, as a rule the largest (chart-2), the
+  // second (chart-1), the third (chart-3). That is under 3:1, so it stands in a
+  // 1px line of chart-2; a fourth has a pattern.
+  'color-chart-1': '#525252',
+  'color-chart-2': '#8a8a8a',
+  'color-chart-3': '#c4c4c4',
 
   // Two versions of a page (DESIGN.md "Diff colours"): red is what was there
   // before, green what is there now. Not a verdict: a sign says the same.
@@ -148,7 +155,7 @@ export const DARK = {
   'color-text': '#ededed',
   'color-text-secondary': '#a1a1a1',
   // Zinc's #71717a was 3.63:1 on the elevated surface.
-  'color-text-muted': '#8b8b8b',
+  'color-text-muted': '#8f8f8f',
 
   'color-pass': '#34d399',
   'color-pass-bg': 'rgba(16, 185, 129, 0.12)',
@@ -174,6 +181,10 @@ export const DARK = {
   'color-on-agent': '#ffffff',
   'color-agent-text': '#fe5000',
   'color-strip': '#262626',
+
+  'color-chart-1': '#b4b4b4',
+  'color-chart-2': '#7c7c7c',
+  'color-chart-3': '#4a4a4a',
 
   'color-diff-removed': '#371e1e',
   'color-diff-removed-word': '#7d2c2c',
@@ -232,6 +243,8 @@ export const TEXT_PAIRS: readonly TextPair[] = [
   { fg: 'color-text-secondary', bg: 'color-bg-elevated' },
   { fg: 'color-text-muted', bg: 'color-bg-elevated' },
   { fg: 'color-text-muted', bg: 'color-bg' },
+  // Under the pointer, and on a row or menu entry that is picked
+  { fg: 'color-text-muted', bg: 'color-bg-hover' },
   { fg: 'color-pass', bg: 'color-bg-elevated' },
   { fg: 'color-pass', bg: 'color-pass-bg' },
   { fg: 'color-warn', bg: 'color-bg-elevated' },
@@ -267,6 +280,11 @@ export const TEXT_PAIRS: readonly TextPair[] = [
 export const EDGE_PAIRS: readonly TextPair[] = [
   { fg: 'color-border-control', bg: 'color-bg-elevated' },
   { fg: 'color-border-control', bg: 'color-bg' },
+  // The parts of a chart; chart-3 is told by the line of chart-2 around it
+  { fg: 'color-chart-1', bg: 'color-bg' },
+  { fg: 'color-chart-1', bg: 'color-bg-elevated' },
+  { fg: 'color-chart-2', bg: 'color-bg' },
+  { fg: 'color-chart-2', bg: 'color-bg-elevated' },
   // The strip beside a page's source, and the signs and edges of its changes
   { fg: 'color-diff-removed-mark', bg: 'color-bg' },
   { fg: 'color-diff-added-mark', bg: 'color-bg' },

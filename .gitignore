@@ -45,6 +45,11 @@ seo-report-*.html
 # stamps the bundle from it, so a clone without it packages with the default
 # Electron icon. Regenerate with `npm run gen:icons`.
 !electron/resources/icon.png
+# ...and the pictures in the README, of an invented shop. Take them again with
+# `node docs/assets/screens.mjs`.
+!docs/assets/screen-overview.png
+!docs/assets/screen-page.png
+!docs/assets/screen-report.png
 
 # Playwright MCP data
 .playwright-mcp/

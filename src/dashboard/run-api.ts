@@ -14,7 +14,7 @@ import { hostPatternProblem } from '../crawler/scope.js';
 import { classifyError } from '../shared/classify-error.js';
 import { ApiError, notFound } from './errors.js';
 import { HANDLED, Responded, readJsonBody, type RequestContext, type Route } from './server.js';
-import { RUN_LIMITS, unknownCategories, unknownCategoriesMessage, type AuditRunArgs, type AuditSession } from './audit-session.js';
+import { RUN_LIMITS, unknownCategories, unknownCategoriesMessage, type AuditRunArgs, type AuditSession, SESSION_MAX_DURATION_MS } from './audit-session.js';
 import { auditIdParam } from './api.js';
 import { aggregateResult } from './aggregate.js';
 import type { AuditMetaDto } from './contract.js';
@@ -182,6 +182,11 @@ function unsavedMeta(session: AuditSession, runId: string): AuditMetaDto {
     status: 'completed',
     source: 'dashboard',
     engineVersion: getVersion(),
+    // Not stored, so nothing came before it
+    crawl: state.args?.crawl ?? (outcome?.result.crawledPages ?? 0) > 1,
+    change: null,
+    scoringModelChanged: null,
+    coverageDiffers: null,
     totalRules: 0,
     run: state.args
       ? {
@@ -193,6 +198,11 @@ function unsavedMeta(session: AuditSession, runId: string): AuditMetaDto {
           simulateInteraction: state.args.simulateInteraction,
           categories: state.args.categories,
           timeout: state.args.timeout,
+          refresh: state.args.refresh,
+          ...(state.args.crawl && {
+            ignoreCrawlDelay: state.args.ignoreCrawlDelay,
+            maxDuration: state.args.maxDuration ?? SESSION_MAX_DURATION_MS / 1000,
+          }),
           ...(state.args.includeSubdomains && { includeSubdomains: true }),
           ...(state.args.hosts && { hosts: state.args.hosts }),
           ...(state.args.excludeHosts && { excludeHosts: state.args.excludeHosts }),

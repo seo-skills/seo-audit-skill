@@ -2,6 +2,7 @@ import type { AuditContext, RuleOptionValues } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured, readRuleOptions } from '../define-rule.js';
 import { textIsInScript } from './utils/unread-page.js';
 import {
+  addressOf,
   areAlternates,
   ELIGIBILITY_RULE_OPTIONS,
   eligibilityFrom,
@@ -10,6 +11,7 @@ import {
   pageEligibility,
 } from '../../site/groups.js';
 import { MAX_WORDS, MIN_SHINGLES } from '../../site/near-duplicates.js';
+import { nameable } from '../i18n/language-tag.js';
 
 /** Similarity above which a page fails: near-duplicate content */
 const DUPLICATE_THRESHOLD = 0.8;
@@ -24,7 +26,9 @@ const SIMILAR_THRESHOLD = 0.6;
  * other's through MinHash candidate pairs confirmed by exact Jaccard
  * similarity of word trigrams (see `site/near-duplicates.ts`). A page's
  * verdict comes from its most similar page; the finding lists every page
- * above the warning threshold.
+ * above the warning threshold. Versions of the page for other regions of its
+ * language, linked with hreflang, are meant to read the same: they are listed
+ * apart and no verdict comes from them.
  */
 export const duplicateNearRule = defineRule({
   id: 'content-duplicate-near',
@@ -93,19 +97,21 @@ export const duplicateNearRule = defineRule({
       );
     }
 
-    const similar = analysis.similar.get(site.normalize(url)) ?? { nearest: [], count: 0 };
+    const similar = analysis.similar.get(site.normalize(url)) ?? { nearest: [], count: 0, versions: undefined };
     const highest = similar.nearest[0];
+    const nearestAddress = highest && addressOf(site, highest.url);
     // Further down the two may have nothing in common
     const startOnly = highest !== undefined && [self.wordCount, site.pages!.get(highest.url)?.wordCount].some((words) => (words ?? 0) > MAX_WORDS);
     const compared = startOnly ? `, comparing the first ${MAX_WORDS} words of each` : '';
     const details = {
       url,
       highestSimilarity: highest ? Math.round(highest.similarity * 100) / 100 : 0,
-      mostSimilarUrl: highest?.url ?? null,
-      similarUrls: listedUrls(similar.nearest.map((p) => p.url)).urls,
+      mostSimilarUrl: nearestAddress ?? null,
+      similarUrls: listedUrls(site, similar.nearest.map((p) => p.url)).urls,
       // One per URL above, in the same order
       similarities: similar.nearest.map((p) => Math.round(p.similarity * 100) / 100),
       similarCount: similar.count,
+      ...(similar.versions && { regionalVersions: listedUrls(site, similar.versions).urls }),
       ...(startOnly && { comparedWords: MAX_WORDS }),
       thresholds: { duplicate: failAbove, similar: warnAbove },
     };
@@ -116,13 +122,13 @@ export const duplicateNearRule = defineRule({
     const other = highest && language(site.pages!.get(highest.url)?.lang);
     const alternates = highest !== undefined && areAlternates(site, url, highest.url);
     const mixed = own && other && own !== other;
-    const shared = `This page says it is in "${own}" and the other in "${other}", yet they share most of their text: translate the one that is not in its language.`;
+    const shared = `This page says it is in ${nameable(own, 'one language')} and the other in ${nameable(other || undefined, 'another')}, yet they share most of their text: translate the one that is not in its language.`;
     const untranslated = mixed
       ? alternates
         ? shared
         : `${shared} If both are meant to read the same, link them with hreflang or a canonical.`
       : alternates
-        ? 'The two are linked with hreflang already. If they are for different languages, translate the one that is not in its language; versions of one language for different regions may share their text.'
+        ? 'The two are linked with hreflang, but not as versions of one language for different regions. If they are for different languages, translate the one that is not in its language. If both are for one language, list both on both pages, each with a code of that language and its own region (en-GB, en-US): such versions may share their text. If they are one page at two addresses, redirect one to the other or name one as canonical on both.'
         : undefined;
     // Linked versions are swapped for each other in results, so they do not compete
     const untranslatedImpact = alternates
@@ -132,7 +138,7 @@ export const duplicateNearRule = defineRule({
     if (highest && highest.similarity > failAbove) {
       return fail(
         'content-duplicate-near',
-        `Near-duplicate content detected: ${Math.round(highest.similarity * 100)}% similar to ${highest.url}${compared}`,
+        `Near-duplicate content detected: ${Math.round(highest.similarity * 100)}% similar to ${nearestAddress}${compared}`,
         {
           ...details,
           impact: untranslatedImpact ?? 'Near-duplicate pages compete for the same queries, and a search engine may rank a different one than you intend',
@@ -146,7 +152,7 @@ export const duplicateNearRule = defineRule({
     if (highest) {
       return warn(
         'content-duplicate-near',
-        `Similar content detected: ${Math.round(highest.similarity * 100)}% similar to ${highest.url}${compared}`,
+        `Similar content detected: ${Math.round(highest.similarity * 100)}% similar to ${nearestAddress}${compared}`,
         {
           ...details,
           impact: untranslatedImpact ?? 'Highly similar content may compete with itself in search rankings',
@@ -157,6 +163,10 @@ export const duplicateNearRule = defineRule({
       );
     }
 
-    return pass('content-duplicate-near', 'Content is sufficiently unique', details);
+    return pass(
+      'content-duplicate-near',
+      similar.versions ? 'Only the versions of this page for other regions, linked with hreflang, share its text' : 'Content is sufficiently unique',
+      details
+    );
   },
 });

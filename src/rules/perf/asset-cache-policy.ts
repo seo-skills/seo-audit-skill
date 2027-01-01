@@ -1,5 +1,5 @@
 import type { AssetInfo, AuditContext } from '../../types.js';
-import { defineRule, pass, warn, renderRecordMissing } from '../define-rule.js';
+import { defineRule, notMeasured, pass, warn, renderRecordMissing } from '../define-rule.js';
 import {
   CACHEABLE_TYPES,
   cacheLifetimeSeconds,
@@ -10,6 +10,7 @@ import {
   revalidatesEveryUse,
   sameSite,
 } from '../../site/resources.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 import { agree, counted, every } from '../count.js';
 
 const DAY_SECONDS = 24 * 60 * 60;
@@ -35,6 +36,20 @@ function isAddedByCdn(url: string): boolean {
   return /^\/cdn-cgi\/(?!image)/.test(pathname) || hostname === 'static.cloudflareinsights.com';
 }
 
+/**
+ * A request another domain counts a visit with, not a file: an image address
+ * with a query and no file name, on a path or host named for it
+ * (`/collect?…`, `/pixel/?…`, `/generate_204?…`). A script is a file all the same.
+ */
+function isMeasurement({ url, resourceType }: AssetInfo, pageUrl: string): boolean {
+  if (resourceType !== 'image' || !URL.canParse(url) || sameSite(url, pageUrl)) return false;
+  const { hostname, pathname, search } = new URL(url);
+  // Google Tag Manager reports how a container ran to `/a?id=GTM-…`
+  if (hostname === 'www.googletagmanager.com' && pathname === '/a') return true;
+  if (search === '' || /\.[a-z\d]{2,5}\/?$/i.test(pathname)) return false;
+  return /(?:^|[/_-])(?:collect|pixel|px|spx|tr|generate_204|\w*sync\w*)(?=[/_-]|$)/i.test(pathname) || /^(?:px|pixel|\w*sync)\./i.test(hostname);
+}
+
 /** Whose the listed files are, where the site does not set their headers; empty when all are its own */
 function whoseTheyAre(urls: string[], pageUrl: string): { note: string; cdn: number; others: number } {
   const known = urls.filter((url) => URL.canParse(url));
@@ -42,11 +57,11 @@ function whoseTheyAre(urls: string[], pageUrl: string): { note: string; cdn: num
   const others = known.filter((url) => !isAddedByCdn(url) && !sameSite(url, pageUrl)).length;
   const parts = [
     cdn > 0 && `${cdn} ${agree(cdn, 'is', 'are')} added by the CDN (Cloudflare)`,
-    others > 0 && `${others} ${agree(others, 'comes', 'come')} from another domain`,
+    others > 0 && `${others} ${agree(others, 'comes', 'come')} from another domain (if you run that server, set the header there)`,
   ].filter(Boolean);
   if (parts.length === 0) return { note: '', cdn, others };
   const all = cdn + others === urls.length;
-  return { note: `; ${all ? 'none is a file of the site itself' : 'of these'}: ${parts.join(' and ')}, where ${agree(cdn + others, 'its', 'their')} owner sets the header`, cdn, others };
+  return { note: `; ${all ? '' : 'of these: '}${parts.join(' and ')}, where ${agree(cdn + others, 'its', 'their')} owner sets the header`, cdn, others };
 }
 
 /**
@@ -59,7 +74,8 @@ function whoseTheyAre(urls: string[], pageUrl: string): { note: string; cdn: num
  * no-cache, no-store, must-revalidate or private has opted out on purpose and
  * is not judged, unless no-cache or must-revalidate is all it says and its name
  * carries a content hash: that file never changes, so asking for it again
- * gains nothing (`optsOutOfLongCaching`). Only assets observed during a rendered page load can be
+ * gains nothing (`optsOutOfLongCaching`). A request another domain only counts
+ * a visit with is no static asset. Only assets observed during a rendered page load can be
  * checked, so the rule is not measured without render data.
  */
 export const assetCachePolicyRule = defineRule({
@@ -84,19 +100,22 @@ export const assetCachePolicyRule = defineRule({
       );
     }
 
-    const staticAssets = assets.filter(
+    const pageUrl = finalUrlOf(context);
+    const received = assets.filter(
       (a) => fromNetwork(a) && CACHEABLE_TYPES.has(a.resourceType) && a.statusCode >= 200 && a.statusCode < 300
     );
+    const staticAssets = received.filter((a) => !isMeasurement(a, pageUrl));
+    const measurements = received.length - staticAssets.length;
     const optedOut = staticAssets.filter(optsOutOfLongCaching);
 
     const offenders = staticAssets
       .filter((a) => hasShortCacheLifetime(a, now))
       .map((a) => {
         const maxAge = cacheLifetimeSeconds(a, now);
-        return { url: a.url, maxAge, label: lifetimeLabel(a, maxAge), hashed: revalidatesEveryUse(a) };
+        return { url: a.url, maxAge, label: lifetimeLabel(a, maxAge), hashed: revalidatesEveryUse(a), own: sameSite(a.url, pageUrl) };
       })
-      // Worst first: no lifetime at all, then the shortest
-      .sort((a, b) => a.maxAge - b.maxAge);
+      // The site's own first; in each part no lifetime at all, then the shortest
+      .sort((a, b) => Number(b.own) - Number(a.own) || a.maxAge - b.maxAge);
 
     // Only a file named by a content hash is judged although it revalidates
     const hashed = offenders.filter((o) => o.hashed).length;
@@ -105,6 +124,7 @@ export const assetCachePolicyRule = defineRule({
       staticAssetCount: staticAssets.length,
       uncachedCount: offenders.length,
       optedOutCount: optedOut.length,
+      ...(measurements > 0 && { measurementRequests: measurements }),
       ...(hashed > 0 && { hashedRevalidatedCount: hashed }),
       thresholds: THRESHOLDS,
     };
@@ -123,7 +143,21 @@ export const assetCachePolicyRule = defineRule({
         hashed > 0
           ? `; ${hashed} of them ${agree(hashed, 'has', 'have')} a content hash in the name and ${agree(hashed, 'is', 'are')} still checked with the server on every use: send max-age=31536000, immutable`
           : '';
-      const owners = whoseTheyAre(offenders.map((o) => o.url), context.url);
+      const owners = whoseTheyAre(offenders.map((o) => o.url), pageUrl);
+      // The site can neither set their headers nor host them itself
+      if (owners.cdn === offenders.length) {
+        return notMeasured(
+          'perf-asset-cache-policy',
+          `Every file of the page that is kept for less than ${THRESHOLDS.minMaxAgeSeconds / DAY_SECONDS} days is added by the CDN (Cloudflare), which sets its header: ${listed.join(', ')}${suffix}${optedOutNote}`,
+          {
+            ...details,
+            offenders: offenders.map((o) => o.url),
+            addedByCdnCount: owners.cdn,
+            recommendation: 'Nothing to set on this server. Switch off the CDN feature that adds a file if you do not use it.',
+          },
+          'not-applicable'
+        );
+      }
       return warn(
         'perf-asset-cache-policy',
         `${offenders.length} of ${counted(judged, 'static asset')} can be reused from cache for less than ${THRESHOLDS.minMaxAgeSeconds / DAY_SECONDS} days: ${listed.join(', ')}${suffix}${owners.note}${hashedNote}${optedOutNote}`,
@@ -133,7 +167,7 @@ export const assetCachePolicyRule = defineRule({
           ...(owners.cdn > 0 && { addedByCdnCount: owners.cdn }),
           ...(owners.others > 0 && { otherDomainCount: owners.others }),
           ...(owners.cdn + owners.others === offenders.length && {
-            recommendation: "Nothing to set on your own server: switch off the CDN feature that adds a file if you do not use it, and host another domain's file yourself only if its owner allows it.",
+            recommendation: "Nothing to set on this domain's server. If you run the other domain, set the header there; if not, host its file yourself only if its owner allows it. Switch off the CDN feature that adds a file if you do not use it.",
           }),
         }
       );

@@ -1,7 +1,9 @@
 import { gunzipSync } from 'node:zlib';
 import { getUserAgent } from './user-agent.js';
+import { robotsUrl } from './robots.js';
 import { rethrowIfAborted, throwIfAborted, waitUnlessAborted } from '../shared/errors.js';
 import { isHtmlDocument } from '../shared/html-document.js';
+import { isCutOff } from '../shared/sitemap-faults.js';
 import type { SitemapAlternate, SitemapDocument, SitemapEntry, SitemapFetchResult, SitemapGap } from '../types.js';
 import { netFetch, readBodyCapped, MAX_SITEMAP_BYTES } from '../net/fetch.js';
 
@@ -29,6 +31,11 @@ function isGzip(bytes: Uint8Array): boolean {
   return bytes.length > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
 }
 
+/** Whether an address is a sitemap file and no page: a list of pages may name the site's other sitemaps */
+export function isSitemapFile(url: string): boolean {
+  return URL.canParse(url) && /\.xml(?:\.gz)?$/i.test(new URL(url).pathname);
+}
+
 /** A sitemap document's bytes as text, unpacked when they are a gzip file; null for one that does not unpack */
 export function unpackSitemap(bytes: Uint8Array): string | null {
   if (!isGzip(bytes)) return new TextDecoder('utf-8').decode(bytes);
@@ -38,6 +45,9 @@ export function unpackSitemap(bytes: Uint8Array): string | null {
     return null;
   }
 }
+
+/** Why a document has no text; empty when no answer came */
+type Unread = { status?: number; damaged?: true };
 
 /**
  * Fetch a sitemap URL, transparently decompressing a gzipped body.
@@ -50,7 +60,7 @@ export function unpackSitemap(bytes: Uint8Array): string | null {
  * sitemap a single time, so one broken connection would leave out every page
  * only the sitemap lists.
  */
-async function fetchSitemapDocument(url: string, signal?: AbortSignal): Promise<{ xml: string } | { status?: number }> {
+async function fetchSitemapDocument(url: string, signal?: AbortSignal): Promise<{ xml: string } | Unread> {
   const first = await requestSitemapDocument(url, FETCH_TIMEOUT_MS, signal);
   if (first !== null) return first;
   await waitUnlessAborted(SECOND_TRY.waitMs, signal);
@@ -58,7 +68,7 @@ async function fetchSitemapDocument(url: string, signal?: AbortSignal): Promise<
 }
 
 /** One request for a sitemap document; null when no answer came */
-async function requestSitemapDocument(url: string, timeoutMs: number, signal?: AbortSignal): Promise<{ xml: string } | { status?: number } | null> {
+async function requestSitemapDocument(url: string, timeoutMs: number, signal?: AbortSignal): Promise<{ xml: string } | Unread | null> {
   throwIfAborted(signal);
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
@@ -75,7 +85,7 @@ async function requestSitemapDocument(url: string, timeoutMs: number, signal?: A
     // Capped while reading and while decompressing: the sitemap protocol
     // allows 50 MB uncompressed, and a small gzip can expand far past that.
     const xml = unpackSitemap(await readBodyCapped(response, MAX_SITEMAP_BYTES));
-    return xml === null ? {} : { xml };
+    return xml === null ? { damaged: true } : { xml };
   } catch (error) {
     rethrowIfAborted(error, signal);
     return null;
@@ -91,7 +101,7 @@ function tagText(fragment: string, tag: string): string | undefined {
 }
 
 /** Resolve the five predefined XML entities plus numeric references */
-function decodeXml(value: string): string {
+export function decodeXml(value: string): string {
   return value
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
     .replace(/&lt;/g, '<')
@@ -197,19 +207,39 @@ export function parseSitemapIndex(xml: string): string[] {
 }
 
 /**
- * Every sitemap URL declared in robots.txt.
+ * The URLs of a plain text sitemap: one absolute address on every line, and
+ * nothing else. Null for any other text.
+ */
+export function parseTextSitemap(text: string): string[] | null {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r\n|\r|\n/).map((line) => line.trim()).filter(Boolean);
+  return lines.length > 0 && lines.every((line) => /^https?:\/\/\S+$/i.test(line) && URL.canParse(line)) ? lines : null;
+}
+
+const MEDIA = ['image', 'news', 'video'] as const;
+
+/** The extension every `<url>` of a sitemap carries, when they all do */
+function mediaOf(xml: string): (typeof MEDIA)[number] | undefined {
+  // Most sitemaps have none, and no need to be cut in blocks again
+  const candidates = MEDIA.filter((name) => xml.includes(`<${name}:`));
+  if (candidates.length === 0) return undefined;
+  const blocks = xml.match(/<url[\s>][\s\S]*?<\/url>/gi) ?? [];
+  return blocks.length === 0 ? undefined : candidates.find((name) => blocks.every((block) => block.includes(`<${name}:`)));
+}
+
+/**
+ * Every sitemap URL declared in robots.txt, in its order, each once. A path
+ * alone is read against robots.txt's own address.
  *
  * The previous implementation used a non-global match and kept only the first,
  * silently truncating sites that split their sitemaps by section.
  */
-export function parseSitemapDeclarations(robotsTxtContent: string): string[] {
-  const declarations: string[] = [];
-  const regex = /^\s*Sitemap:\s*(\S+)\s*$/gim;
-  let match: RegExpExecArray | null;
-  while ((match = regex.exec(robotsTxtContent)) !== null) {
-    declarations.push(match[1].trim());
+export function parseSitemapDeclarations(robotsTxtContent: string, robotsTxtUrl: string): string[] {
+  const urls = new Set<string>();
+  for (const [, named] of robotsTxtContent.matchAll(/^[^\S\n]*sitemap:[^\S\n]*([^\s#]\S*)/gim)) {
+    if (URL.canParse(named)) urls.add(named);
+    else if (URL.canParse(named, robotsTxtUrl)) urls.add(new URL(named, robotsTxtUrl).href);
   }
-  return declarations;
+  return [...urls];
 }
 
 /**
@@ -245,7 +275,7 @@ export async function fetchSitemap(
     return empty;
   }
 
-  const declared = robotsTxtContent ? parseSitemapDeclarations(robotsTxtContent) : [];
+  const declared = robotsTxtContent ? parseSitemapDeclarations(robotsTxtContent, robotsUrl(origin)) : [];
   const startingPoints = declared.length > 0 ? declared : [`${origin}/sitemap.xml`];
 
   const entries: SitemapEntry[] = [];
@@ -262,10 +292,10 @@ export async function fetchSitemap(
   let truncated = false;
 
   /** The document's XML, or null with the reason recorded */
-  const read = async (url: string): Promise<string | null> => {
-    const fetched = turn && !(await turn(url)) ? {} : await fetchSitemapDocument(url, signal);
+  const read = async (url: string, fromIndex = false): Promise<string | null> => {
+    const fetched: { xml: string } | Unread = turn && !(await turn(url)) ? {} : await fetchSitemapDocument(url, signal);
     if (!('xml' in fetched)) {
-      gaps.push({ kind: 'fetch-failed', url, ...(fetched.status !== undefined && { status: fetched.status }) });
+      gaps.push({ kind: 'fetch-failed', url, ...fetched, ...(fromIndex && { fromIndex }) });
       return null;
     }
     return fetched.xml;
@@ -274,16 +304,24 @@ export async function fetchSitemap(
   const collectEntries = (documentUrl: string, xml: string): void => {
     // An HTML page or an error body at the sitemap's URL lists nothing, and
     // says nothing about what the real sitemap would have listed
-    if (!/<urlset[\s>]/i.test(xml)) {
-      gaps.push({ kind: 'invalid', url: documentUrl });
+    const text = /<urlset[\s>]/i.test(xml) ? null : parseTextSitemap(xml);
+    if (!text && !/<urlset[\s>]/i.test(xml)) {
+      if (isSitemapIndex(xml)) {
+        gaps.push({ kind: 'invalid', url: documentUrl, nested: true });
+        return;
+      }
+      gaps.push(isHtmlDocument(xml) ? { kind: 'invalid', url: documentUrl, html: true } : { kind: /<(?:rss|feed|rdf:RDF)[\s>]/i.test(xml) ? 'feed' : 'invalid', url: documentUrl });
       return;
     }
-    const parsed = parseSitemapEntries(xml);
+    const parsed = text ? text.map((loc): SitemapEntry => ({ loc })) : parseSitemapEntries(xml);
+    const media = text ? undefined : mediaOf(xml);
     documents.push({
       url: documentUrl,
       urlCount: parsed.length,
       bytes: Buffer.byteLength(xml, 'utf8'),
       isIndex: false,
+      ...(media && { media }),
+      ...(isCutOff(xml) && { cutOff: true as const }),
     });
     for (const entry of parsed) {
       entries.push(entry);
@@ -311,7 +349,7 @@ export async function fetchSitemap(
     if (xml === null) continue;
     // A web page is no sitemap: no rule is handed one to read as XML
     if (isHtmlDocument(xml)) {
-      gaps.push({ kind: 'invalid', url: start });
+      gaps.push({ kind: 'invalid', url: start, html: true });
       continue;
     }
 
@@ -320,10 +358,11 @@ export async function fetchSitemap(
 
     if (isSitemapIndex(xml)) {
       sawIndex = true;
-      documents.push({ url: start, urlCount: 0, bytes: Buffer.byteLength(xml, 'utf8'), isIndex: true });
+      documents.push({ url: start, urlCount: 0, bytes: Buffer.byteLength(xml, 'utf8'), isIndex: true, ...(isCutOff(xml) && { cutOff: true as const }) });
       const children = parseSitemapIndex(xml);
       for (const child of children) {
-        if (seen.has(child)) continue;
+        // One robots.txt names as well is read as such, an index with its own files too
+        if (seen.has(child) || startingPoints.includes(child)) continue;
         if (childBudget <= 0 || entries.length >= MAX_URLS) {
           skippedSitemaps++;
           gaps.push({ kind: 'unread', url: child });
@@ -332,7 +371,7 @@ export async function fetchSitemap(
         seen.add(child);
         childBudget--;
 
-        const childXml = await read(child);
+        const childXml = await read(child, true);
         if (childXml === null) continue;
         sources.push(child);
         collectEntries(child, childXml);
@@ -387,6 +426,7 @@ export function describeSitemapGaps(gaps: SitemapGap[]): string {
   const parts = [
     count('fetch-failed') > 0 ? `${sitemaps(count('fetch-failed'))} could not be fetched` : '',
     count('invalid') > 0 ? `${sitemaps(count('invalid'))} could not be parsed` : '',
+    count('feed') > 0 ? `${count('feed')} RSS or Atom ${count('feed') === 1 ? 'feed was' : 'feeds were'} not read` : '',
     count('unread') > 0 ? `${sitemaps(count('unread'))} were not read (limit reached)` : '',
     count('truncated') > 0 ? 'URLs past 50,000 were dropped' : '',
   ];

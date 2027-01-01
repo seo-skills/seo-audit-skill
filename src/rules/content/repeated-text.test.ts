@@ -20,8 +20,8 @@ it('does not call two translations alike for the time zones in their forms', asy
   expect(await similarity(`<p>${words('event', 60)}</p>${form}`, `<p>${words('event', 60)}</p>${form}`)).toBe('fail');
 });
 
-const stuffing = async (extra: string) =>
-  (await keywordStuffingRule.run(createTestContext(`<html lang="en"><body><main><h1>Notes</h1><p>${words('plain', 260)}</p>${extra}</main></body></html>`))).status;
+const keywords = (extra: string) => keywordStuffingRule.run(createTestContext(`<html lang="en"><body><main><h1>Notes</h1><p>${words('plain', 260)}</p>${extra}</main></body></html>`));
+const stuffing = async (extra: string) => (await keywords(extra)).status;
 const TIP = 'Squash merge: joins the commits of a branch together into a single commit, before the branch lands.';
 
 it('counts the hidden explanation of a term once, however often the term is used', async () => {
@@ -37,7 +37,17 @@ it('still counts repeated text that only says hidden, and text that shows', asyn
 it('does not answer "too simple" with "simplify", nor with harder words', async () => {
   const easy = `<p>${'The cat sat on the mat. The dog ran to the man. '.repeat(20)}</p>`;
   const result = await readingLevelRule.run(createTestContext(`<html lang="en"><body><main><h1>Cat</h1>${easy}</main></body></html>`));
-  expect(result).toMatchObject({ status: 'warn', message: expect.stringContaining('too simplistic') });
+  expect(result).toMatchObject({ status: 'warn', message: expect.stringContaining('reads very easily') });
   expect(result.details?.recommendation).toMatch(/meant to be this easy to read .* leave it/);
   expect(getFixSuggestion('content-reading-level')).toMatch(/Under 50.*over 80/);
+});
+
+it('does not read the same short words of 40 lines, linked or not', async () => {
+  const stories = (text: (i: number) => string) => Array.from({ length: 40 }, (_, i) => text(i)).join('');
+  expect(await stuffing(stories((i) => `<div><a href="/stories/${i}"><p>Read story</p></a></div>`))).toBe('pass');
+  expect(await stuffing(stories((i) => `<p><a href="/stories/${i}">Read story</a></p>`))).toBe('pass');
+  expect(await stuffing(stories(() => '<p>Read story</p>'))).toBe('pass');
+  // A sentence is no label, whatever it links to
+  const sentences = await keywords(stories((i) => `<p>As our reader${i} from town${i} wrote last week: <a href="/stories/${i}">Boats for rent, cheap boats, fast boats and more boats in every harbour town</a>, and we agree.</p>`));
+  expect(sentences).toMatchObject({ status: 'warn', message: expect.stringContaining('"boats" appears 160 times') });
 });

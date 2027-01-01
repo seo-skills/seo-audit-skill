@@ -2,7 +2,9 @@ import type { AssetInfo, AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, notMeasured, notRecorded } from '../define-rule.js';
 import { assetContentLength, partitionBySizeKnown, unsizedReason } from './asset-size.js';
 import { judgeExternalFromText, MIN_SAVINGS_BYTES } from './minify-external.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 import { agree, counted } from '../count.js';
+import { isPageData } from './page-data.js';
 
 const THRESHOLDS = {
   minBytesToCheck: 500,
@@ -73,7 +75,8 @@ function checkInlineJs(context: AuditContext): RuleResult {
     }
     if (content.trim().length > 0) {
       totalInlineJs += content;
-      blockCommentBytes += countBlockCommentBytes(content);
+      // In a framework's page data a comment is part of a text, which no minifier can drop
+      if (!isPageData(content)) blockCommentBytes += countBlockCommentBytes(content);
       scriptTagCount++;
     }
   });
@@ -178,6 +181,7 @@ export const minifyJsRule = defineRule({
         'script',
         inlineResult,
         context.coverage.js,
+        finalUrlOf(context),
         assets,
         context.resourceLedger?.byType['script']
       );

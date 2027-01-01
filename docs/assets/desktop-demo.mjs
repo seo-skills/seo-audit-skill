@@ -57,11 +57,11 @@ await show(3400);
 await jump(380);
 await show(2000);
 
-// The points strip, then one column of it filtering the queue
+// The points list, then one row of it filtering the queue
 await page.getByText('Where the points went').first().scrollIntoViewIfNeeded();
 await jump(-120);
 await show(1900);
-await page.locator('[aria-label^="Security:"]').first().click();
+await page.locator('.points-row').nth(1).click();
 await page.getByText('Fix queue').first().scrollIntoViewIfNeeded();
 await show(2600);
 

@@ -18,8 +18,10 @@ import { LivePage } from './LivePage.js';
 import { IssueTrend, issueLinks, useIssueTrends } from './site-views/IssueTrends.js';
 
 const STATUS_WORDS = { pass: 'Passes', warn: 'Warning', fail: 'Fails', 'not-measured': 'Not measured' } as const;
+import { fixForFinding } from '../../src/reporters/fix-kinds.js';
 import { getFixSuggestion } from '../lib/fix-suggestions.js';
 import { ADVISORY_CHIP, INFORMATIONAL_CHIP, reasonInfo, reasonOf } from '../lib/audit-state.js';
+import { nameOfFinding } from '../lib/fixes.js';
 
 interface RuleCardProps {
   rule: RuleResult;
@@ -30,6 +32,8 @@ interface RuleCardProps {
   withHost?: boolean;
   /** The page list, filtered to the pages this check has an issue on */
   pagesHref?: string;
+  /** The screen of this check's issue, on an audit that has one */
+  issueHref?: string;
   /** What this audit stored about a page; the badge leads there, with the live page beside it */
   pageHref?: (url: string) => string;
   /** Starts as what the check said; how to fix it and its details open on a press */
@@ -89,7 +93,7 @@ function formatKey(key: string): string {
     .trim();
 }
 
-export function RuleCard({ rule, metadata, showPage = false, withHost = false, pagesHref, pageHref, collapsed = false, open: wanted = false }: RuleCardProps) {
+export function RuleCard({ rule, metadata, showPage = false, withHost = false, pagesHref, issueHref, pageHref, collapsed = false, open: wanted = false }: RuleCardProps) {
   const [open, setOpen] = useState(!collapsed || wanted);
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -106,14 +110,18 @@ export function RuleCard({ rule, metadata, showPage = false, withHost = false, p
     rule.status === 'warn' || rule.status === 'fail'
       ? // Fix text comes from the main-process registry metadata; the local
         // fix-suggestions map is the offline fallback only.
-        (metadata?.fix ?? getFixSuggestion(rule.ruleId))
+        (fixForFinding(rule) ?? metadata?.fix ?? getFixSuggestion(rule.ruleId))
       : null;
   const details = rule.details ?? {};
   const pageUrl = details.pageUrl as string | undefined;
-  const suggestion = (details.suggestion ?? details.recommendation ?? details.note) as string | undefined;
+  // With a fix below, the check's advice is that fix, or was left out as one page's
+  const advice = details.suggestion ?? details.recommendation;
+  const suggestion = (fixText !== null && advice ? undefined : (advice ?? details.note)) as string | undefined;
 
   // Rule name from metadata (main process registry) or fallback from ruleId
-  const ruleName = metadata?.name ?? formatRuleIdAsName(rule.ruleId);
+  const checkName = metadata?.name ?? formatRuleIdAsName(rule.ruleId);
+  // With an issue it is called what the queue calls it, and the check's own name stands beside it
+  const ruleName = nameOfFinding(rule, metadata);
   // Rule description from metadata
   const ruleDescription = metadata?.description;
   // Only show description if it's different from the message
@@ -144,7 +152,7 @@ export function RuleCard({ rule, metadata, showPage = false, withHost = false, p
       ref={card}
       // A row inside its category's surface, not a box of its own: the same
       // white and the same hairlines as every other table on the report.
-      className="px-4 py-3 border-t border-[var(--color-border)] first:border-t-0 hover:bg-[var(--color-bg-hover)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]"
+      className="px-4 py-3 border-t border-[var(--color-border)] first:border-t-0 hover:bg-[var(--color-bg-hover)] transition-colors scroll-mt-[calc(var(--header-height)+72px)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]"
       id={`rule-${rule.ruleId}`}
       // Not a tab stop, but focusable when the page jumps here from the issues
       // table. Without it the scroll moved the view and left focus behind in
@@ -165,6 +173,7 @@ export function RuleCard({ rule, metadata, showPage = false, withHost = false, p
             <span className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>
               {ruleName}
             </span>
+            {checkName !== ruleName && <span className="text-xs text-[var(--color-text-muted)]">{checkName}</span>}
             <span
               className="text-[11px] font-mono px-1.5 py-0.5 rounded"
               style={{
@@ -217,9 +226,12 @@ export function RuleCard({ rule, metadata, showPage = false, withHost = false, p
             </div>
           )}
 
-          {open && pagesHref && (rule.status === 'warn' || rule.status === 'fail') && (
+          {open && (pagesHref || issueHref) && (rule.status === 'warn' || rule.status === 'fail') && (
             <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
-              {[{ to: pagesHref, label: 'Every page with this issue' }, ...issueLinks(trends, rule.ruleId)].map(({ to, label }) => (
+              {[
+                ...(issueHref ? [{ to: issueHref, label: 'Open the issue' }] : []),
+                ...(pagesHref ? [{ to: pagesHref, label: 'Every page with this issue' }, ...issueLinks(trends, rule.ruleId)] : []),
+              ].map(({ to, label }) => (
                 <Link key={to} to={to} className="underline underline-offset-[3px]">
                   {label}
                 </Link>
@@ -295,7 +307,7 @@ export function RuleCard({ rule, metadata, showPage = false, withHost = false, p
                         {formatKey(key)} ({items.length}{items.length >= 10 ? '+' : ''})
                       </div>
                       <div
-                        className="rounded-md p-2 space-y-0.5 max-h-48 overflow-y-auto"
+                        className="rounded-md p-2 relative space-y-0.5 max-h-48 overflow-y-auto"
                         style={{ backgroundColor: 'var(--color-bg)' }}
                       >
                         {items.map((item, i) => {

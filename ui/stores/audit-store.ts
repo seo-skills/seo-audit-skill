@@ -29,6 +29,8 @@ export const IDLE_RUN_STATE: RunState = {
   lastPageAt: null,
   categories: [],
   recentRules: [],
+  recentProblems: [],
+  byStatus: null,
   activity: null,
   auditId: null,
   overallScore: null,

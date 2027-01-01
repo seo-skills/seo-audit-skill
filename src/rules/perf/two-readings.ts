@@ -35,6 +35,9 @@ export function askedAgain(responseTimeAgainMs: number): string {
   return `${responseTimeAgainMs}ms when asked again with nothing else under way`;
 }
 
+/** Why one slow reading is not judged, for a message */
+export const UNCONFIRMED = 'could not be confirmed: other pages show that the network this audit ran on was slow';
+
 /** All the numbers, for a message */
 export function describeReadings({ renderTtfbMs, responseTimeMs, responseTimeAgainMs }: TwoReadings): string {
   const first = `${renderTtfbMs}ms in the render, ${responseTimeMs}ms in the audit's own request of the page`;

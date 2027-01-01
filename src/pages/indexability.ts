@@ -103,9 +103,21 @@ export function noindexSources(page: Pick<IndexabilityInput, '$' | 'headers'>): 
   return [...new Set(places)];
 }
 
+/** The same of a response whose body was not read, by its X-Robots-Tag alone */
+export const saysNoindexInHeader = (header: string | undefined): boolean => saysNoindex(googleHeaderDirectives(header));
+
 /** Whether Google is told not to index the page */
 export function isNoindex(page: Pick<IndexabilityInput, '$' | 'headers'>): boolean {
   return saysNoindex(googleRobotsDirectives(page));
+}
+
+/**
+ * Whether the page asks to stay out of search, so what would help it rank or
+ * look good there does not apply to it. A staging site is noindex until it
+ * opens, and is judged as it will be then.
+ */
+export function staysOutOfSearch(page: Pick<IndexabilityInput, '$' | 'headers'> & { staging?: boolean }): boolean {
+  return page.staging !== true && isNoindex(page);
 }
 
 /** Whether Google is told not to follow the page's links */
@@ -196,7 +208,7 @@ const PAGE_PARAMS: Array<{ name: string; items?: boolean }> = [
  * The path segment before a page number, in the languages sites use it in.
  * `pages` is left out: `/pages/12` is as often the page with the id 12.
  */
-const PAGE_WORDS = new Set([
+export const PAGE_WORDS: ReadonlySet<string> = new Set([
   'page', 'sayfa', 'seite', 'pagina', 'página', 'pàgina', 'side', 'sida', 'sivu', 'strona', 'strana', 'stránka',
   'stranica', 'oldal', 'trang', 'halaman', 'страница', 'сторінка', 'σελίδα', 'ページ', '페이지',
 ]);

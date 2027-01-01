@@ -1,8 +1,13 @@
 import type { CheerioAPI } from 'cheerio';
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
+import { onErrorScreen } from '../error-screen.js';
 import { countWords } from '../content/utils/text-extractor.js';
-import { forwardsTo, textIsInScript } from '../content/utils/unread-page.js';
+import { isBotProtection } from '../../pages/bot-protection.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { whyNotInSearch } from '../../pages/shown-instead.js';
+import { isVisitorUrl } from '../visitor-url.js';
+import { forwardsTo, isUnread, textIsInScript } from '../content/utils/unread-page.js';
 
 /** An article with this many words of running text is content, not the card of a product or a post */
 const ARTICLE_WORDS = 100;
@@ -42,11 +47,19 @@ export const contentStructureRule = defineRule({
   category: 'geo',
   weight: 25,
   run: (context: AuditContext) => {
+    const error = onErrorScreen('geo-content-structure', context);
+    if (error) return error;
+    if (isBotProtection(context)) {
+      return notMeasured('geo-content-structure', 'Not judged: a bot protection page answered in place of this page', undefined, 'could-not-verify');
+    }
     const target = forwardsTo(context);
     if (target !== null) {
       return notMeasured('geo-content-structure', `Not judged: the page forwards to ${target} at once`, undefined, 'not-applicable');
     }
-    if (textIsInScript(context.$) && !context.rendered$) {
+    if (isVisitorUrl(finalUrlOf(context))) {
+      return notMeasured('geo-content-structure', "Not judged: a visitor's own page, such as a basket, a sign-in or a list of favourites", undefined, 'not-applicable');
+    }
+    if (isUnread(context)) {
       return notMeasured('geo-content-structure', "Not judged: a script writes this page's content; audit it with rendering to read its structure", undefined, 'needs-render');
     }
     // Where a script writes the content, its structure is in the rendered page
@@ -110,13 +123,14 @@ export const contentStructureRule = defineRule({
 
     // Signal 4: Has structured lists or tables for data
     const hasLists = $('ul, ol, dl').length > 0;
-    const hasTables = $('table').length > 0;
+    // An old page lays its columns out in a table; one with headers or a caption holds data
+    const hasTables = $('table').not('[role="presentation" i], [role="none" i]').toArray().some((el) => $(el).find('th, caption').length > 0);
     const hasStructuredData = hasLists || hasTables;
 
     if (hasStructuredData) {
       signals.push('structured data (lists/tables)');
     } else {
-      missingSignals.push('structured data (<ul>, <ol>, <dl>, or <table> elements)');
+      missingSignals.push('structured data (<ul>, <ol>, <dl>, or a <table> with <th>)');
     }
 
     const signalCount = signals.length;
@@ -139,10 +153,15 @@ export const contentStructureRule = defineRule({
       );
     }
 
+    const hidden = whyNotInSearch(context);
+    if (hidden) {
+      return notMeasured('geo-content-structure', `Not judged: ${hidden}, so AI answers built on search do not show it`, details, 'not-applicable');
+    }
+
     if (signalCount === 3) {
       return warn(
         'geo-content-structure',
-        `Good content structure (${signalCount}/4 signals). Missing: ${missingSignals.join('; ')}`,
+        `Partial content structure (${signalCount}/4 signals). Missing: ${missingSignals.join('; ')}`,
         details
       );
     }

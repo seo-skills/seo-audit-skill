@@ -9,7 +9,7 @@ import { FixQueue } from './FixQueue.js';
 import { PageError, readFailure } from './PageError.js';
 import { ProgressStream } from './ProgressStream.js';
 import { RunningAudit } from './RunningAudit.js';
-import { TrendChart, scoreScale } from './TrendChart.js';
+import { TrendChart, readTooLittle, scoreScale } from './TrendChart.js';
 import { ChangedPages, PageRow, crowding } from './compare/ChangedPages.js';
 import { IssueChanges } from './compare/IssueChanges.js';
 import { IDLE_RUN_STATE, useAuditStore } from '../stores/audit-store.js';
@@ -50,7 +50,7 @@ describe('an audit that is still running', () => {
   it('has no category scores of its first page while it crawls', () => {
     const html = draw(createElement(ProgressStream, { run: crawling, onStop: () => {}, onRestartWithoutDelay: () => {} }));
     expect(html).toContain('23 pages read · 40 found · limit 60');
-    expect(html).toContain('data-title="Crawling 23 / 60"');
+    expect(html).toContain('data-title="Crawling 23 of 40 found"');
     expect(html).not.toContain('>91<');
   });
 
@@ -59,7 +59,7 @@ describe('an audit that is still running', () => {
     const audit = (auditId: string) => ({ auditId, startUrl: 'https://x.test/', startedAt: '2026-12-01T00:00:00Z', status: 'running', overallScore: 0, pagesAudited: 7, failedCount: 0, warningCount: 0 }) as AuditSummaryDto;
     const html = draw(createElement(AuditList, { audits: [audit('live'), audit('other')], loading: false, linkTo: (id: string) => `/audits/${id}` }));
     expect(html).toContain('href="/run"');
-    expect(html).toContain('23 / 60');
+    expect(html).toContain('23 of 40 found');
     expect(html).toContain('href="/audits/other"');
     // More than the pages the checks judged
     expect(html).toContain('title="Every URL of the site the audit asked for, redirects and errors included">Pages<');
@@ -83,7 +83,7 @@ it('asks before deleting as a dialog that says what is lost', () => {
 
 describe('the fix queue', () => {
   const fix = (over: Partial<Fix>): Fix =>
-    ({ ruleId: 'a', name: 'A', headline: 'Fix A', rest: '', message: 'm', messageFrom: null, samples: [], status: 'fail', points: 1, categoryId: 'core', categoryName: 'Core', affectedPages: 3, measuredPages: 9, ...over }) as Fix;
+    ({ ruleId: 'a', name: 'A', headline: 'Fix A', rest: '', howTo: 'Do it.', message: 'm', messageFrom: null, samples: [], status: 'fail', points: 1, categoryId: 'core', categoryName: 'Core', affectedPages: 3, measuredPages: 9, ...over }) as Fix;
   const queue = (at: string) =>
     draw(createElement(FixQueue, {
       fixes: [fix({}), fix({ ruleId: 'links-depth', name: 'Depth', headline: 'Bring deep pages closer', status: 'warn', message: 'Page is 6 clicks away', messageFrom: 'https://x.test/deep', samples: [{ url: 'https://x.test/deep', message: 'Page is 6 clicks away' }] })],
@@ -97,7 +97,8 @@ describe('the fix queue', () => {
     const html = queue('/audits/id?find=depth&open=links-depth');
     expect(html).not.toContain('Fix A');
     expect(html).toContain('aria-expanded="true"');
-    expect(html).toContain('All 3 pages, with what we saw on each');
+    expect(html).toContain('Open the issue: all 3 pages');
+    expect(html).toContain('href="/audits/id/issues/links-depth"');
   });
 });
 
@@ -118,6 +119,27 @@ describe('the score trend', () => {
     expect(html).toContain('500 pages, redirects and errors included');
     expect(html).not.toContain('1 page,');
   });
+  it('draws a line from two audits of one kind, and says what is missing before that', () => {
+    const drawn = (...points: ScoreTrendPointDto[]) => draw(createElement(TrendChart, { points }));
+    const two = drawn(point(61, 500, 0), point(64, 510, 1));
+    expect(two.split('<polyline').length - 1).toBe(1);
+    expect(two).not.toContain('starts a line');
+    expect(drawn(point(61, 500, 0))).toContain('One score of this site so far. The next audit starts a line.');
+    const mixed = drawn(point(90, 1, 0), point(61, 500, 1));
+    expect(mixed).not.toContain('<svg');
+    expect(mixed).toContain('One crawl and one audit of one page so far.');
+  });
+  it('leaves out a crawl that read too little of the site, as the report does, and names it', () => {
+    const cut = { ...point(95, 1, 1), crawl: true };
+    const html = draw(createElement(TrendChart, { points: [point(61, 500, 0), cut, point(64, 510, 2)] }));
+    expect(html).toContain('Score history: 61, 64');
+    expect(html).toMatch(/Without [^<]*2026[^<]*\(1 page\)[^<]*: read too little of the site\./);
+    // Read less than the one before it, which may be a site that broke: it stays, as in Compare
+    expect(readTooLittle([point(61, 500, 0), cut])).toEqual([]);
+    // Nothing better to hold the last one against
+    expect(readTooLittle([cut, point(61, 500, 2)])).toEqual([]);
+    expect(readTooLittle([point(61, 500, 0), cut, { ...cut, auditId: 'b' }, point(64, 510, 3)]).map(({ auditId }) => auditId)).toEqual(['a1', 'b']);
+  });
   it('has a scale the movement can be seen on', () => {
     expect(scoreScale([72, 75, 71])).toEqual([60, 80]);
     expect(scoreScale([99, 100, 100])).toEqual([80, 100]);
@@ -127,7 +149,7 @@ describe('the score trend', () => {
 
 describe('compare', () => {
   const kinds = (over: object) => ({ ...Object.fromEntries(CHANGE_KINDS.map(({ kind }) => [kind, 0])), ...over }) as Record<(typeof CHANGE_KINDS)[number]['kind'], number>;
-  const rule = { ruleId: 'core-title', ruleName: 'Title present', before: 1, after: 2, appeared: 1, resolved: 0, onNewPages: 0, onBrokenPages: 0, onGonePages: 0, onErrorPages: 0, onUnseenPages: 0, notMeasuredNow: 0, newlyMeasured: 0, stayed: 1, worse: 0, lighter: 0, advisory: false, categoryId: 'core', change: 1, whyNotMeasured: null } as RuleIssueChange;
+  const rule = { ruleId: 'core-title', ruleName: 'Title present', before: 1, after: 2, appeared: 1, resolved: 0, onNewPages: 0, onBrokenPages: 0, onGonePages: 0, onErrorPages: 0, onUnseenPages: 0, notMeasuredNow: 0, noPageNow: 0, newlyMeasured: 0, stayed: 1, worse: 0, lighter: 0, advisory: false, categoryId: 'core', change: 1, whyNotMeasured: null } as RuleIssueChange;
   const changes = { currentAuditId: 'b', previousAuditId: 'a', issues: [rule], pages: { before: 500, after: 1181, both: 500, changed: 700, kinds: kinds({ new: 681, title: 19 }) } } as unknown as CrawlChanges;
 
   it('lists many new URLs after the pages that changed, counts them, says why, and can leave them out', () => {

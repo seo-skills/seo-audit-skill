@@ -122,8 +122,23 @@ export function advisoryReadings(category: CategoryResult): number {
  * totals, but in every list of findings, so a report prints both.
  */
 export function advisoryFindings(categories: ReadonlyArray<Pick<CategoryResult, 'rules' | 'results'>>): { failed: number; warned: number } {
-  const rules = categories.flatMap(ruleTallies).filter((rule) => rule.advisory);
-  return { failed: rules.reduce((n, rule) => n + rule.failed, 0), warned: rules.reduce((n, rule) => n + rule.warned, 0) };
+  const found = { failed: 0, warned: 0 };
+  for (const category of categories) {
+    // A stored audit's row speaks for every page of its rule, and its status is the worst of them
+    const rows = category.rules ? [] : category.results.filter(isSummaryRow);
+    for (const row of rows as Array<RuleResult & Partial<RuleSummary>>) {
+      if (!row.advisory || isNotMeasured(row)) continue;
+      const failed = row.failedPages ?? (row.status === 'fail' ? (row.affectedPages ?? 0) : 0);
+      found.failed += failed;
+      found.warned += row.warnedPages ?? (row.affectedPages ?? 0) - failed;
+    }
+    for (const rule of ruleTallies(rows.length > 0 ? { results: category.results.filter((row) => !isSummaryRow(row)) } : category)) {
+      if (!rule.advisory) continue;
+      found.failed += rule.failed;
+      found.warned += rule.warned;
+    }
+  }
+  return found;
 }
 
 /** `4 advisory, not scored`, or nothing: said beside a count of listed findings, which has them, or of scored ones, which does not */

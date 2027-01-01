@@ -9,7 +9,7 @@
 import { isBrowserLaunchError } from '../render/time-limit.js';
 import { findPrivateAddressError } from '../net/address.js';
 import { proxyFailure } from '../net/proxy.js';
-import { findBodyReadError, requestFailureWords, type BodyProblem } from '../net/failure-words.js';
+import { codeOf, findBodyReadError, requestFailureWords, type BodyProblem } from '../net/failure-words.js';
 import { AuditAbortedError, AuditError, isAbortError } from './errors.js';
 
 /** What to do about an answer that broke off: the site did answer, so "nothing answered" would send the reader the wrong way */
@@ -72,8 +72,19 @@ export function classifyError(error: unknown): AuditError {
   if (/ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENETUNREACH|EPIPE|UND_ERR_SOCKET/.test(causeCode)) {
     return new AuditError('unreachable', words, { cause: error });
   }
-  if (/CERT|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_TLS|ERR_SSL/.test(causeCode)) {
+  if (/ERR_SSL|EPROTO/.test(causeCode)) {
+    // No certificate was seen, so the one hint about certificates would name another reason
+    return new AuditError('tls', words, { cause: error, hint: 'If the site is served without HTTPS, audit its http:// address.' });
+  }
+  if (/CERT|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_TLS/.test(causeCode)) {
     return new AuditError('tls', words, { cause: error });
+  }
+  if (codeOf(error) === 'UND_ERR_CONNECT_TIMEOUT') {
+    // The connection has a limit of its own, which --timeout does not move
+    return new AuditError('timeout', introduced('The site did not respond in time'), {
+      cause: error,
+      hint: 'No connection to the server came about. Check your network, VPN or firewall, and whether the site blocks this address, then try again.',
+    });
   }
   if (/TimeoutError|timed out|timeout|ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT|UND_ERR_HEADERS_TIMEOUT/i.test(text)) {
     return new AuditError('timeout', introduced('The site did not respond in time'), { cause: error });

@@ -2,9 +2,10 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { pathText } from '../url-text.js';
 import { counted } from '../count.js';
+import { keptNames } from './kept-names.js';
 
-/** Underscores that join two words; one at an end of a name (`/_next`) separates nothing */
-const BETWEEN_WORDS = /(?<=[\p{L}\p{M}\p{N}])_+(?=[\p{L}\p{N}])/gu;
+/** Underscores that join two words; one at an end of a name (`/_next`) separates nothing. Global, so not for `test()`, which keeps its place */
+export const BETWEEN_WORDS = /(?<=[\p{L}\p{M}\p{N}])_+(?=[\p{L}\p{N}])/gu;
 
 /**
  * Rule: Check if URL path uses underscores instead of hyphens
@@ -35,16 +36,20 @@ export const underscoresRule = defineRule({
       }
 
       const address = pathText(urlObj);
-      const underscoreMatches = address.match(BETWEEN_WORDS)?.join('');
+      const names = keptNames(context, address);
+      const underscoreMatches = names.words.match(BETWEEN_WORDS)?.join('');
 
       if (!underscoreMatches || underscoreMatches.length === 0) {
-        return pass('url-underscores', address.includes('_') ? 'URL path has no underscores between words' : 'URL path uses no underscores', {
+        const left = names.kept.filter((name) => name.includes('_'));
+        const none = left.length > 0 ? `URL path has underscores only in ${left.join(', ')}, a name or an identifier that stays as it is` : 'URL path has no underscores between words';
+        return pass('url-underscores', address.includes('_') ? none : 'URL path uses no underscores', {
           url,
           path: pathname,
+          ...(left.length > 0 && { keptNames: left }),
         });
       }
 
-      const suggestedPath = address.replace(BETWEEN_WORDS, (run) => '-'.repeat(run.length));
+      const suggestedPath = names.rewrite((words) => words.replace(BETWEEN_WORDS, (run) => '-'.repeat(run.length)));
 
       return warn(
         'url-underscores',

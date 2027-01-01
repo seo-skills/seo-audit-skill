@@ -1,22 +1,10 @@
-import { readsAsArticle } from '../content/page-kind.js';
+import { isCertainArticle } from '../content/certain-article.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { OTHER_DATE, VISIBLE_DATE, dateBesideTitle } from './title-date.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
-/** The day a person was born or an event is held is no publication date */
-const OTHER_DATE = /born|birth|death|died|event|due|expir|deadline|(?:start|end)[-_]?date|delivery/i;
-
-/** A date in figures, or with the month in words before or after the day, in any script */
-const VISIBLE_DATE = new RegExp(
-  [
-    /\d{1,4}[-/]\d{1,2}[-/]\d{1,4}/.source,
-    /\d{1,2}\.\s?\d{1,2}\.\s?\d{4}/.source,
-    /[\p{L}\p{N}_]+\.?\s+\d{1,2},?\s+\d{4}/u.source,
-    // "31 May 2022", "31. Mai 2022", "31 de mayo de 2022", "31 مايو - أيار 2022"
-    /\d{1,2}\.?\s+(?:de\s+)?\p{L}+\.?(?:\s*[-/]\s*\p{L}+)?\s+(?:de\s+)?\d{4}/u.source,
-  ].join('|'),
-  'iu'
-);
+const DUBLIN_CORE_DATE = /^dc(?:terms)?\.(?:date(?:\.?(?:issued|modified|created|published))?|issued|modified|created)$/i;
 
 const DAY = 86_400_000;
 
@@ -37,6 +25,8 @@ function isTimeOfAnswer(lastModified: string, answered: string | undefined, now:
  * - Schema.org datePublished/dateModified in JSON-LD
  * - <time> element with datetime attribute
  * - article:published_time / article:modified_time meta tags
+ * - Dublin Core dates in meta tags
+ * - A date shown beside the title, which is a finding of its own: readers see it, machines must guess
  * - Last-Modified HTTP header, where it is more than a day older than the answer
  */
 export const contentDatesRule = defineRule({
@@ -104,6 +94,13 @@ export const contentDatesRule = defineRule({
       signals.push({ type: 'article:modified_time', value: ogModified });
     }
 
+    // Dublin Core, as governments and libraries state their dates: dcterms.modified, DC.date.issued
+    $('meta[name^="dc" i][content]').each((_, el) => {
+      const name = $(el).attr('name') ?? '';
+      const value = $(el).attr('content')?.trim() ?? '';
+      if (DUBLIN_CORE_DATE.test(name) && /\d{4}/.test(value)) signals.push({ type: name, value });
+    });
+
     // 4. Check for Last-Modified header
     const lastModified = headers['last-modified'] || headers['Last-Modified'];
     if (lastModified && !isTimeOfAnswer(lastModified, headers['date'] || headers['Date'], context.now ?? Date.now())) {
@@ -115,7 +112,7 @@ export const contentDatesRule = defineRule({
     for (const selector of dateClasses) {
       const element = $(selector).filter((_, el) => !OTHER_DATE.test($(el).attr('class') ?? '')).first();
       if (element.length > 0) {
-        const text = element.text().trim();
+        const text = element.text().replace(/\s+/g, ' ').trim();
         // Basic date pattern check (avoid false positives)
         if (text && text.length < 50 && VISIBLE_DATE.test(text)) {
           signals.push({ type: `Visible date (${selector})`, value: text });
@@ -140,8 +137,18 @@ export const contentDatesRule = defineRule({
       );
     }
 
-    if (!readsAsArticle($, finalUrlOf(context))) {
-      return notMeasured('eeat-content-dates', 'Not an article, so it needs no publication date', undefined, 'not-applicable');
+    if (!isCertainArticle($, finalUrlOf(context))) {
+      return notMeasured('eeat-content-dates', 'Nothing says for certain that this page is an article, so no publication date is asked of it', undefined, 'not-applicable');
+    }
+
+    const visible = dateBesideTitle($);
+    if (visible) {
+      return warn('eeat-content-dates', `The page shows a date beside its title ("${visible}"), but in no form that search engines read for certain`, {
+        signals: [],
+        visibleDate: visible,
+        recommendation: 'State the same date as datePublished in Article markup, or in the datetime attribute of a <time> element',
+        impact: 'A search engine has to guess which date on the page is the publication date, and may show another one or none',
+      });
     }
 
     return warn('eeat-content-dates', 'No content date signals found', {

@@ -25,9 +25,7 @@ function countUnread(context: AuditContext, site: SiteContext, robots: RobotsSna
   const governs = (url: string) => !context.isInternalHost || robots === undefined || onOrigin(url, robots.origin);
   const blocked = (url: string) => robots !== undefined && governs(url) && !judgeAgainstRobots(robots, url, getUserAgent()).allowed;
   let unread = 0;
-  for (const [key, linkers] of site.inboundLinksByUrl) {
-    // Found on a sitemap page alone: no link of the crawl proper was left unread
-    if (site.unreached && [...linkers].every((from) => site.unreached!.has(from))) continue;
+  for (const key of site.inboundLinksByUrl.keys()) {
     if (site.pages.has(key) || site.redirectTargetByUrl?.has(key)) continue;
     // A file holds no links to follow, and a page robots.txt keeps the crawl
     // from is never read, however large the crawl

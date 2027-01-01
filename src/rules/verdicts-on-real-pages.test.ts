@@ -56,7 +56,7 @@ const MARKUP: Case[] = [
   ['geo-schema-drift', 'a schema name that is the title', doc('<h1>Something else entirely</h1>', '<script type="application/ld+json">{"@type":"WebPage","name":"Example page"}</script>'), 'pass'],
   ['geo-schema-drift', 'a schema name found nowhere', doc('<h1>Something else entirely</h1>', '<script type="application/ld+json">{"@type":"WebPage","name":"Unrelated product name"}</script>'), 'fail'],
   ['eeat-author-expertise', 'the authors of the posts a homepage lists', doc('<a class="author" href="/author/ada">Ada</a><a class="author" href="/author/bo">Bo</a>'), 'not-measured'],
-  ['eeat-author-expertise', 'an article by a bare name', doc('<span class="author">Ada</span>'), 'warn', POST],
+  ['eeat-author-expertise', 'an article by a name alone', doc('<span class="author">Ada Bell</span>', '<script type="application/ld+json">{"@type":"BlogPosting","headline":"Post"}</script>'), 'warn', POST],
   ['url-slug-keywords', 'the homepage of a language', doc(''), 'pass', 'https://example.com/pt-br'],
   ['url-slug-keywords', 'a page named by a number', doc(''), 'fail', 'https://example.com/12345'],
   ['url-stop-words', 'the about page', doc(''), 'pass', 'https://example.com/about'],
@@ -87,7 +87,7 @@ const MARKUP: Case[] = [
   ['eeat-about-page', 'an about page in Turkish', doc('<a href="/tr/hakkimizda">Hakkımızda</a>'), 'pass'],
   ['eeat-about-page', 'no about page', doc('<a href="/tr/fiyatlar">Fiyatlar</a>'), 'warn'],
   ['eeat-affiliate-disclosure', 'a ref parameter that names the source site', doc('<a href="https://partner.example/?ref=example.com">Partner</a>'), 'pass'],
-  ['eeat-affiliate-disclosure', 'a ref parameter that names a partner', doc('<a href="https://shop.example/?ref=jane42">Shop</a>'), 'warn'],
+  ['eeat-affiliate-disclosure', 'a ref parameter that may name a partner', doc('<a href="https://shop.example/?ref=jane42">Shop</a>'), 'not-measured'],
   ['a11y-aria-hidden-focusable', 'a closed panel that is inert', doc('<div aria-hidden="true" inert><a href="/a">A</a></div>'), 'pass'],
   ['a11y-aria-hidden-focusable', 'a closed panel that still takes focus', doc('<div aria-hidden="true"><a href="/a">A</a></div>'), 'fail'],
   ['a11y-form-labels', 'a hidden trap for spam bots', doc('<form><input hidden aria-hidden="true" name="website"><label>Name <input name="n"></label></form>'), 'pass'],
@@ -125,10 +125,10 @@ const MARKUP: Case[] = [
   ['content-date-agreement', 'a visible update date', doc('<time datetime="2026-03-01">Updated March 1, 2026</time>', `<script type="application/ld+json">{"@type":"Article","headline":"A","datePublished":"2023-02-01","dateModified":"2026-03-01"}</script>`), 'pass', POST],
   ['content-reading-level', 'a card grid with no full stops', doc(`<main>${'<div>Popup builder for online stores and small teams</div>'.repeat(20)}</main>`), 'not-measured'],
   // E-E-A-T, asked of articles only
-  ['eeat-editorial-policy', 'a landing page with a "blog" class', doc('<main class="blog-teaser">Plans</main>'), 'pass', 'https://example.com/pricing'],
-  ['eeat-editorial-policy', 'a page an SEO plugin marks og:type article', doc('<main>Plans</main>', '<meta property="og:type" content="article">'), 'pass', 'https://example.com/pricing'],
+  ['eeat-editorial-policy', 'a landing page with a "blog" class', doc('<main class="blog-teaser">Plans</main>'), 'not-measured', 'https://example.com/pricing'],
+  ['eeat-editorial-policy', 'a page an SEO plugin marks og:type article', doc('<main>Plans</main>', '<meta property="og:type" content="article">'), 'not-measured', 'https://example.com/pricing'],
   ['eeat-citations', 'a landing page that links to app stores', doc('<main><a href="https://store.example.net/">Store</a></main>'), 'pass', 'https://example.com/pricing'],
-  ['eeat-citations', 'an article with no authoritative source', doc('<main><a href="https://store.example.net/">Store</a></main>'), 'warn', POST],
+  ['eeat-citations', 'an article with no authoritative source', doc('<main><a href="https://store.example.net/">Store</a></main>', '<script type="application/ld+json">{"@type":"BlogPosting","headline":"Post"}</script>'), 'warn', POST],
   ['social-share-buttons', 'a landing page', doc('<main>Plans</main>'), 'not-measured', 'https://example.com/pricing'],
   // Structured data
   ['schema-article', 'a headline, an author, dates and an image', ld({ '@type': 'Article', headline: 'A', author: { '@type': 'Person', name: 'B' }, datePublished: '2026-01-01', dateModified: '2026-01-02', image: 'https://example.com/a.png' }), 'pass', POST],
@@ -146,10 +146,11 @@ const MARKUP: Case[] = [
   ['schema-breadcrumb', 'a page two levels down', doc('<p>Text</p>'), 'warn', 'https://example.com/help/billing'],
   ['schema-required-fields', 'a type with no requirement', ld({ '@type': 'WebPage', name: 'A' }), 'not-measured'],
   // New checks
-  ['schema-article-missing', 'a blog post without Article markup', ld({ '@type': 'BreadcrumbList' }), 'warn', POST],
-  ['schema-article-missing', 'a customer story without Article markup', doc('<p>Text</p>'), 'warn', 'https://example.com/customer-stories/acme'],
+  ['schema-article-missing', 'a blog post without Article markup', doc('<p>Text</p>', '<meta property="og:type" content="article"><meta property="article:published_time" content="2026-01-02"><script type="application/ld+json">{"@type":"BreadcrumbList"}</script>'), 'warn', POST],
+  ['schema-article-missing', 'a customer story without Article markup', doc('<p>Text</p>', '<meta property="og:type" content="article"><meta property="article:published_time" content="2026-01-02">'), 'warn', 'https://example.com/customer-stories/acme'],
   ['schema-article-missing', 'a post with BlogPosting', ld({ '@type': 'BlogPosting', headline: 'A' }), 'pass', POST],
   ['schema-article-missing', 'a post with microdata', doc('<article itemscope itemtype="https://schema.org/NewsArticle">Text</article>'), 'pass', POST],
+  ['schema-article-missing', 'an address in a blog alone', doc('<p>Text</p>'), 'not-measured', POST],
   ['schema-article-missing', 'a landing page', doc('<p>Text</p>'), 'not-measured', 'https://example.com/pricing'],
   ['schema-article-missing', 'the index of the blog', doc('<p>Text</p>'), 'not-measured', 'https://example.com/blog'],
 ];
@@ -294,7 +295,7 @@ describe('verdict by the crawl', () => {
     const { contexts } = await createTestSite([{ url: HOME, html: page('en') }, { url: HOME + 'de', html: page('de') }]);
     const result = await judge('content-duplicate-near', contexts, HOME + 'de');
     expect(result.status).toBe('fail');
-    expect(result.details?.recommendation).toContain('in "de" and the other in "en"');
+    expect(result.details?.recommendation).toContain('in de and the other in en');
   });
 
   it('links-chrome-inbound expects a homepage to be linked from the header', async () => {

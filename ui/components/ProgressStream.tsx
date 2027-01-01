@@ -4,8 +4,12 @@
  * The agent is `crawling` — the one loop in the product, and only while a run
  * is live — beside one sentence that says what it is doing. The phase is the
  * headline, a 2px orange line shows the work done, and the right column is the
- * run's scope and Stop. Nothing is ranked yet: the fix queue appears once,
+ * run's scope and Stop. Under the line: how the pages read so far answered, the
+ * last three problems, and every event of late in a closed row. Nothing is ranked yet: the fix queue appears once,
  * complete, when the run ends, so rows never re-sort under the reader.
+ *
+ * Nothing on it moves while the run goes on: what changes with every page has
+ * its room from the start, and what can grow stands last.
  *
  * Driven by the run state streamed from the server or the main process, so a
  * crawl shows one row per category rather than one per category per page.
@@ -16,11 +20,56 @@ import type { RunState } from '../../electron/shared/ipc-types.js';
 import { pageLabel } from '../../src/pages/page-label.js';
 import { runTiming, formatDuration } from '../lib/eta.js';
 import { Agent } from './Logo.js';
-import { CATEGORY_NAMES } from '../lib/fixes.js';
+import { CATEGORY_NAMES, issueNameOf } from '../lib/fixes.js';
 import { runProgress } from '../lib/run-progress.js';
 import { crawlDelay, rateLimit } from '../lib/run-waits.js';
 import { StatusShape } from './Status.js';
+import { ClosedRow, ClosedRows, Distribution, PAGES, type ChartTone } from './charts/index.js';
 import { hasCategoryScore } from '@core/scoring/category-score.js';
+
+/** In the order and the colours of the report's own chart */
+const STATUS_PARTS: ReadonlyArray<{ id: keyof NonNullable<RunState['byStatus']>; label: string; tone: ChartTone }> = [
+  { id: '2xx', label: '2xx', tone: 'neutral' },
+  { id: '3xx', label: '3xx', tone: 'neutral' },
+  { id: 'other', label: 'Other', tone: 'neutral' },
+  { id: '4xx', label: '4xx', tone: 'fail' },
+  { id: '5xx', label: '5xx', tone: 'fail' },
+  { id: 'none', label: 'No answer', tone: 'fail' },
+];
+
+/** What one check found, on one page */
+function Event({ event, page }: { event: RunState['recentRules'][number] & { advisory?: true }; page: string | null }) {
+  return (
+    <li className="flex items-baseline gap-3 px-3 py-2.5 [&+li]:border-t border-[var(--color-border)] text-[13px] min-w-0">
+      <span className="status shrink-0 translate-y-[1px]">
+        <StatusShape status={event.advisory ? 'advisory' : event.status} />
+      </span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        <span className="font-medium" title={event.ruleName}>{issueNameOf(event)}</span>{' '}
+        <span className="text-[var(--color-text-secondary)]">{event.message}</span>
+        {page && <span className="figure text-xs text-[var(--color-text-muted)]"> {page}</span>}
+      </span>
+    </li>
+  );
+}
+
+/** The same on two lines, whatever it says: a new one takes the place of the last and moves nothing */
+function Found({ problem, page }: { problem: RunState['recentProblems'][number]; page: string | null }) {
+  return (
+    <li className="flex items-start gap-3 h-[60px] px-3 py-2.5 [&+li]:border-t border-[var(--color-border)] text-[13px] leading-5">
+      <span className="status shrink-0 h-5">
+        <StatusShape status={problem.advisory ? 'advisory' : problem.status} />
+      </span>
+      <span className="flex-1 min-w-0">
+        <span className="block truncate font-medium" title={problem.ruleName}>{issueNameOf(problem)}</span>
+        <span className="flex items-baseline gap-2">
+          <span className="min-w-0 truncate text-[var(--color-text-secondary)]" title={problem.message}>{problem.message}</span>
+          {page && <span className="figure shrink-0 max-w-[45%] truncate text-xs text-[var(--color-text-muted)]" title={problem.pageUrl ?? undefined}>{page}</span>}
+        </span>
+      </span>
+    </li>
+  );
+}
 
 interface ProgressStreamProps {
   run: RunState;
@@ -91,6 +140,10 @@ export function ProgressStream({ run, onStop, onRestartWithoutDelay }: ProgressS
           ? 'Scoring the pages.'
           : 'Starting the run.';
 
+  const read = run.byStatus && STATUS_PARTS.map(({ id, label, tone }) => ({ id, label, tone, value: run.byStatus![id], to: null })).filter(({ value }) => value > 0);
+  // The last three, the newest first
+  const found = run.recentProblems.slice(-3).reverse();
+
   return (
     <div className="grid lg:grid-cols-[8fr_4fr] min-h-[440px]">
       <div className="py-10 lg:pr-12 min-w-0">
@@ -105,15 +158,16 @@ export function ProgressStream({ run, onStop, onRestartWithoutDelay }: ProgressS
           {limited && `. ${limited.announced}`}
         </p>
 
-        <div className="flex items-center gap-2.5 mb-6">
+        <div className="flex items-center gap-2.5 min-h-10 mb-6">
           <Agent state="crawling" size={40} label="SEOmator agent, crawling" />
-          <span className="agent-say">{sentence}</span>
+          {/* An address can be long; what a limit says is read whole */}
+          <span className={`agent-say min-w-0 ${limited ? '' : 'line-clamp-2'}`}>{sentence}</span>
         </div>
         <h1
           data-title={`${crawling ? 'Crawling' : run.phase === 'saving' ? 'Saving' : 'Auditing'} ${short}`}
           className="text-[32px] leading-[36px] lg:text-[40px] lg:leading-[44px] font-semibold tracking-[-0.02em] [overflow-wrap:anywhere]"
         >
-          {crawling ? 'Crawling' : run.phase === 'saving' ? 'Saving' : 'Auditing'} {host}
+          <span className="max-sm:block">{crawling ? 'Crawling' : run.phase === 'saving' ? 'Saving' : 'Auditing'}</span> {host}
         </h1>
         <div
           className="track mt-7"
@@ -126,47 +180,47 @@ export function ProgressStream({ run, onStop, onRestartWithoutDelay }: ProgressS
         >
           <span style={{ transform: `scaleX(${Math.min(1, value / total)})` }} />
         </div>
-        <p className="mt-4 figure text-xs text-[var(--color-text-muted)]">
+        <p className="mt-4 max-sm:min-h-8 figure text-xs leading-4 text-[var(--color-text-muted)]">
           {progress} · {formatDuration(timing.elapsedSeconds)} elapsed
           {timing.remainingSeconds !== null && ` · about ${formatDuration(timing.remainingSeconds)} left`}
         </p>
-        {currentUrl && (
-          <p className="mt-1 figure text-xs text-[var(--color-text-secondary)] truncate">{currentUrl}</p>
+        <p className="mt-1 h-4 figure text-xs leading-4 text-[var(--color-text-secondary)] truncate">{currentUrl}</p>
+
+        {multiPage && (
+          <section aria-labelledby="read-so-far" className="mt-8">
+            <h2 id="read-so-far" className="mb-2 text-sm font-semibold">Read so far</h2>
+            {/* No links: the lists are of a stored audit, and this one is not finished */}
+            <div className="min-h-[57px] max-sm:min-h-[85px]">
+              {read?.length ? (
+                <Distribution label="Pages read so far, by status" unit={PAGES} parts={read} height={24} />
+              ) : (
+                <p className="text-[13px] text-[var(--color-text-muted)]">No page yet.</p>
+              )}
+            </div>
+          </section>
         )}
 
-        {delay && (
-          <div className="mt-8 pt-4 border-t border-[var(--color-border)] max-w-[72ch] text-[13px]">
-            <div className="font-medium">{delay.pace}</div>
-            <p className="mt-1 text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">
-              {delay.cost} On a site of your own you can start again from the first page without it.
-            </p>
-            <button type="button" className="btn mt-3" onClick={onRestartWithoutDelay}>
-              Restart without the delay
-            </button>
+        <section aria-labelledby="found-so-far" className="mt-8">
+          <h2 id="found-so-far" className="text-sm font-semibold">Found so far</h2>
+          <p className="mb-2 text-sm text-[var(--color-text-secondary)]">Not a ranking. The fix queue comes when the run ends.</p>
+          {/* Room for three */}
+          <div className="h-[182px] border border-[var(--color-border)] bg-[var(--color-bg-elevated)]">
+            {found.length > 0 ? (
+              <ul>
+                {found.map((problem, i) => (
+                  <Found key={`${problem.ruleId}-${problem.pageUrl}-${i}`} problem={problem} page={multiPage && problem.pageUrl ? pageLabel(problem.pageUrl, severalHosts, { query: true }) : null} />
+                ))}
+              </ul>
+            ) : (
+              <p className="px-3 py-2.5 text-[13px] text-[var(--color-text-muted)]">Nothing yet.</p>
+            )}
           </div>
-        )}
-
-        {run.recentRules.length > 0 && (
-          <div className="mt-8">
-            <div className="label mb-2">Latest</div>
-            <ul>
-              {run.recentRules.slice(0, 3).map((rule, i) => (
-                <li key={`${rule.ruleId}-${i}`} className="flex items-baseline gap-3 py-1.5 border-t border-[var(--color-border)] text-[13px] min-w-0">
-                  <span className="status shrink-0 translate-y-[1px]">
-                    <StatusShape status={rule.status} />
-                  </span>
-                  <span className="font-medium shrink-0">{rule.ruleName}</span>
-                  <span className="truncate text-[var(--color-text-muted)]">{rule.message}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+        </section>
 
         {/* In a crawl these would be the scores of its first page alone */}
         {!multiPage && (
           <div className="mt-8">
-            <div className="label mb-2">Categories</div>
+            <h2 className="mb-2 text-sm font-semibold">Categories</h2>
             <ul className="grid grid-cols-2 gap-x-6">
               {categories.map((id) => {
                 const score = scores.get(id);
@@ -186,15 +240,29 @@ export function ProgressStream({ run, onStop, onRestartWithoutDelay }: ProgressS
             </ul>
           </div>
         )}
+
+        {run.recentRules.length > 0 && (
+          <div className="mt-6">
+            <ClosedRows>
+              <ClosedRow id="full-log" title="Full log" answer={run.recentRules.length === 1 ? 'the last check, whatever it found' : `the last ${run.recentRules.length} checks, whatever they found`}>
+                <ul tabIndex={0} aria-label="The last checks, the newest first" className="h-[360px] overflow-y-scroll">
+                  {[...run.recentRules].reverse().map((rule, i) => (
+                    <Event key={i} event={rule} page={null} />
+                  ))}
+                </ul>
+              </ClosedRow>
+            </ClosedRows>
+          </div>
+        )}
       </div>
 
       <aside aria-label="This run" className="py-10 lg:pl-8 border-t lg:border-t-0 lg:border-l border-[var(--color-border)] min-w-0">
-        <div className="label">This run</div>
+        <h2 className="text-sm font-semibold">This run</h2>
         <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-[13px]">
           <dt className="text-[var(--color-text-muted)]">Site</dt>
           <dd className="figure text-right truncate">{host}</dd>
           <dt className="text-[var(--color-text-muted)]">Pages</dt>
-          <dd className="figure text-right">{multiPage ? `up to ${args?.maxPages ?? '—'}` : '1'}</dd>
+          <dd className="figure text-right">{multiPage ? args?.maxPages ? `up to ${args.maxPages.toLocaleString('en-US')}` : 'no limit named' : '1'}</dd>
           <dt className="text-[var(--color-text-muted)]">Browser render</dt>
           <dd className="text-right">{args?.measureCwv ? 'On' : 'Off'}</dd>
           <dt className="text-[var(--color-text-muted)]">Categories</dt>
@@ -204,8 +272,19 @@ export function ProgressStream({ run, onStop, onRestartWithoutDelay }: ProgressS
           Stop
         </button>
         <p className="mt-6 text-xs text-[var(--color-text-muted)]">
-          You can leave this screen: the run goes on, and the bar at the top counts it. What to fix comes when it ends.
+          You can leave this screen; the run goes on.
         </p>
+        {delay && (
+          <div className="mt-8 pt-4 border-t border-[var(--color-border)] max-w-[72ch] text-[13px]">
+            <div className="font-medium">{delay.pace}</div>
+            <p className="mt-1 text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">
+              {delay.cost} On a site of your own you can start again from the first page without it.
+            </p>
+            <button type="button" className="btn mt-3" onClick={onRestartWithoutDelay}>
+              Restart without the delay
+            </button>
+          </div>
+        )}
       </aside>
     </div>
   );

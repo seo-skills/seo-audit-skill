@@ -110,6 +110,8 @@ export const IMAGE_SIZING_PROBE: RenderProbe = {
       const src = img.currentSrc || img.src;
       if (box.width < 1 || box.height < 1 || style.display === 'none' || style.visibility === 'hidden') {
         if (img.naturalWidth > 2 && img.naturalHeight > 2 && (img.naturalWidth > ${TRACKING_PX} || img.naturalHeight > ${TRACKING_PX})) {
+          // One written in the page itself (data:) came with it: nothing was fetched
+          if (/^data:/i.test(src)) continue;
           hidden.add(src);
           if (img.loading !== 'lazy') hiddenEager.add(src);
         }
@@ -130,7 +132,7 @@ export const IMAGE_SIZING_PROBE: RenderProbe = {
       });
     }
     const notShown = [...hidden].filter((src) => !shown.has(src));
-    const sample = notShown.filter((src) => !/^data:/i.test(src)).slice(0, 10);
+    const sample = notShown.slice(0, 10);
     return { images, loadedNotShown: notShown.length, loadedNotShownLazy: notShown.filter((src) => !hiddenEager.has(src)).length, loadedNotShownSample: sample, notLoaded, notLoadedCount, screenHeight: window.innerHeight };
   })()`,
 };

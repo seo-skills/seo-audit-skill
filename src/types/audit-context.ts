@@ -3,6 +3,7 @@
  */
 import type { CheerioAPI } from 'cheerio';
 import type { AssetInfo, CodeCoverage, CookieInfo, CoreWebVitals, RenderDiagnostics, RenderProblem, ResourceLedger } from './render.js';
+import type { FileCheck, PageFile } from './files.js';
 import type { ExternalLinkCheck, ImageCheck } from './link-checks.js';
 import type { RobotsSnapshot, RobotsTxtOutcome } from './robots.js';
 import type { TlsReading, UrlRequester } from './url-requests.js';
@@ -56,12 +57,20 @@ export interface AuditContext {
    * not every one of those (`audit/slow-pages.ts`).
    */
   responseTimeAgain?: number;
+  /** The page came out slow and was not timed again, while others that were show that the audit's own network was slow */
+  responseTimeUnconfirmed?: true;
   /** Core Web Vitals metrics (if available) */
   cwv: CoreWebVitals;
   /** Links found on the page */
   links: LinkInfo[];
   /** Images found on the page */
   images: ImageInfo[];
+  /**
+   * The scripts and stylesheets the HTML names. Read a page's files through
+   * `pageFiles()` (`site/page-files.ts`), which adds its images and what a
+   * browser loaded. Absent on a context assembled by hand.
+   */
+  files?: PageFile[];
   /** Invalid links found on the page */
   invalidLinks: InvalidLinkInfo[];
   /** Special protocol links (tel:, mailto:) */
@@ -74,6 +83,8 @@ export interface AuditContext {
   pictureElements: PictureElementInfo[];
   /** The encoding the page was read in; absent for a stored page, which is kept as text */
   encoding?: PageEncoding;
+  /** Bytes of the page's body as they arrived, compressed when the server compressed it; absent for a stored or replayed page */
+  receivedBytes?: number;
   /**
    * Cookies set by the server on this response.
    *
@@ -141,6 +152,9 @@ export interface AuditContext {
 
   /** HTML after JavaScript rendering */
   renderedHtml?: string;
+  /** The address the browser ended on, and the status it was answered with; absent when the renderer does not tell */
+  renderedUrl?: string;
+  renderedStatus?: number;
   /** Why the page has no render, when one was asked for and did not finish */
   renderProblem?: RenderProblem;
   /** The same for the mobile render */
@@ -204,6 +218,12 @@ export interface AuditContext {
 
   /** Every image of the run, asked once each before rules run */
   imageCheck?: ImageCheck;
+
+  /**
+   * Every image, script and stylesheet of the run with what came of it, by the
+   * address a page asks for. Absent when no rule that reads it runs.
+   */
+  fileCheck?: FileCheck;
 
   /**
    * Results of the render probes, by probe id (see `render/probes.ts`).

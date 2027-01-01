@@ -33,13 +33,15 @@ describe('a long page that nowhere says it is an article', () => {
     [authorBylineRule, 'https://example.com/docs/api/guides/styling-the-codes'],
     [contentDatesRule, 'https://docs.example.com/howto/write-a-custom-field'],
   ])('is not asked for a byline or a date in developer documentation', async (rule, url) => {
-    expect((await rule.run(createTestContext(html(LONG), { url }))).status).toBe('not-measured');
-    expect((await rule.run(createTestContext(html(LONG), { url: 'https://example.com/guides/styling-the-codes' }))).status).toBe('warn');
+    // What a template says on every page: Open Graph's type, an <article> and an author's profile
+    const said = html(`<article>${LONG}</article>`).replace('<head>', `<head><meta property="og:type" content="article">${rule === authorBylineRule ? '<meta property="article:published_time" content="2026-01-02">' : '<meta property="article:author" content="https://social.test/ada">'}`);
+    expect((await rule.run(createTestContext(said, { url }))).status).toBe('not-measured');
+    expect((await rule.run(createTestContext(said, { url: 'https://example.com/guides/styling-the-codes' }))).status).toBe('warn');
   });
 });
 
 describe('schema-article-missing', () => {
-  const judge = async (url: string, links?: Record<string, string>) => (await structuredDataArticleMissingRule.run(createTestContext(html('<h1>A story</h1>', links), { url }))).status;
+  const judge = async (url: string, links?: Record<string, string>) => (await structuredDataArticleMissingRule.run(createTestContext(html('<h1>A story</h1>', links).replace('<head>', '<head><meta property="og:type" content="article"><meta property="article:published_time" content="2026-01-02">'), { url }))).status;
 
   it('finds a customer story in another language by its English address', async () => {
     expect(await judge('https://example.com/customer-stories/acme')).toBe('warn');

@@ -10,9 +10,13 @@ import type { AuditQueryOptions, AuditStatus, DbAudit, HydratedAudit } from '../
 import { toAuditSummary } from '../storage/audits-db/audits.js';
 import { otherPasses, type DbAuditRule } from '../storage/audits-db/page-store.js';
 import { resumablePages, resumeCommand } from '../storage/run-journal.js';
-import { scoringModelDiffers, scoringVersionOfStoredRun } from '../storage/audits-db/scoring-model.js';
+import type { ScoreTrendPoint } from '../storage/audits-db/comparisons.js';
+import { auditStandings, kindTrends, trendKey } from '../storage/audits-db/audit-kinds.js';
 import { categories as categoryDefinitions } from '../categories/index.js';
-import { RuleSelection } from '../audit/rule-selection.js';
+import { storedFacts } from './origin.js';
+import { TODAYS_LIST } from '../reporters/interrupted.js';
+import { askedRules } from '../audit/rule-selection.js';
+import { SITE_ON_SOME_PAGES, SITE_RULES } from '../audit/site-rules.js';
 import { getRuleById } from '../rules/registry.js';
 import { PASSED_MESSAGE } from '../scoring/rule-tally.js';
 import { REDIRECT_RULES } from '../pages/redirect-pages.js';
@@ -35,7 +39,11 @@ import {
 /** Scores kept per domain for the overview sparkline */
 export const SPARKLINE_POINTS = 10;
 
-function toMeta(audit: HydratedAudit): AuditMetaDto {
+/** Scores kept per domain for the trend of one kind of audit */
+export const TREND_POINTS = 7;
+
+function toMeta(db: AuditsDatabase, audit: HydratedAudit): AuditMetaDto {
+  const { crawl, change, scoringModelChanged, coverageDiffers } = auditStandings(db.getDb(), audit.domain).get(audit.id)!;
   return {
     id: audit.id,
     auditId: audit.auditId,
@@ -52,13 +60,17 @@ function toMeta(audit: HydratedAudit): AuditMetaDto {
     status: audit.status,
     source: audit.source,
     engineVersion: audit.engineVersion,
+    crawl,
+    change,
+    scoringModelChanged,
+    coverageDiffers,
     totalRules: audit.totalRules,
     run: audit.run,
   };
 }
 
-export function summaryOf(audit: HydratedAudit): AuditSummaryDto {
-  const meta = toMeta(audit);
+export function summaryOf(db: AuditsDatabase, audit: HydratedAudit): AuditSummaryDto {
+  const meta = toMeta(db, audit);
   const { totalRules: _totalRules, run: _run, ...summary } = meta;
   return summary;
 }
@@ -74,7 +86,9 @@ export function listAudits(
 ): AuditSummaryDto[] {
   const { status = 'completed', ...rest } = options;
   if (status !== 'completed') db.sweepInterrupted();
-  return db.listAudits({ ...rest, ...(status !== 'all' && { status }) }).map((audit) => toAuditSummaryDto(withPagesSoFar(db, audit)));
+  const audits = db.listAudits({ ...rest, ...(status !== 'all' && { status }) });
+  const standings = auditStandings(db.getDb(), options.domain);
+  return audits.map((audit) => toAuditSummaryDto(withPagesSoFar(db, audit), standings.get(audit.id)!));
 }
 
 /** How many audits there are, of every state: what a list cut to a slice is a slice of */
@@ -113,13 +127,17 @@ function unfinishedNotice(audit: HydratedAudit): string | null {
 }
 
 /** What an interrupted crawl was asked for and did not get to; null for any other audit, and for one of no page */
-function interruptedCrawl(audit: HydratedAudit, stored: Array<{ ruleId: string }>): InterruptedCrawl | null {
+function interruptedCrawl(audit: HydratedAudit, stored: Array<{ ruleId: string; totalPages: number }>): InterruptedCrawl | null {
   if (audit.status !== 'interrupted' || audit.pagesAudited === 0) return null;
-  const { categories = [], enableRules = [], disableRules = [] } = audit.run ?? {};
-  const selection = new RuleSelection({ categories, enableRules, disableRules, ruleOptions: {} });
-  const asked = selection.categories.flatMap((category) => selection.enabledIn(category.id)).map((rule) => rule.id);
   const ran = new Set(stored.map((rule) => rule.ruleId));
-  return { pages: audit.pagesAudited, rulesAsked: asked.length, skippedRules: asked.filter((id) => !ran.has(id)).sort() };
+  const recorded = audit.askedRules;
+  // A rule that reads its page alone runs on each page as it comes. One without a result did not wait for the end: that version did not have it
+  const asked = recorded ?? askedRules(audit.run).filter((id) => ran.has(id) || SITE_RULES.has(id));
+  const waiting = stored
+    .filter((rule) => SITE_ON_SOME_PAGES.has(rule.ruleId) && rule.totalPages < audit.pagesAudited)
+    .map(({ ruleId, totalPages }) => ({ ruleId, pages: audit.pagesAudited - totalPages }))
+    .sort((a, b) => a.ruleId.localeCompare(b.ruleId));
+  return { pages: audit.pagesAudited, rulesAsked: recorded ? recorded.length : null, rulesRan: ran.size, ...(!recorded && { skippedRulesNote: TODAYS_LIST }), skippedRules: asked.filter((id) => !ran.has(id)).sort(), ...(waiting.length > 0 && { waitingRules: waiting }) };
 }
 
 /** How an interrupted crawl can go on, when the pages it fetched are still here */
@@ -196,6 +214,8 @@ export function getAuditDetail(db: AuditsDatabase, auditId: string): AuditDetail
       warnedPages: s.affectedPages - s.failedPages,
       notMeasured: s.notMeasured,
       samplePages: s.samplePages,
+      ...(s.contrastPairs && { contrastPairs: s.contrastPairs }),
+      ...(s.adviceDiffers && { adviceDiffers: s.adviceDiffers }),
       ...(s.advisory && { advisory: true }),
       ...(s.notMeasured && s.reason && { reason: s.reason as RuleSummary['reason'] }),
     };
@@ -286,6 +306,7 @@ export function getAuditDetail(db: AuditsDatabase, auditId: string): AuditDetail
   const interrupted = interruptedCrawl(audit, summaries);
 
   const result: StoredAuditResult = {
+    ...storedFacts(db, audit),
     url: audit.startUrl,
     ...scoreOf(audit),
     categoryResults,
@@ -301,7 +322,7 @@ export function getAuditDetail(db: AuditsDatabase, auditId: string): AuditDetail
   };
 
   return {
-    audit: toMeta(audit),
+    audit: toMeta(db, audit),
     result,
     ruleMetadata: buildRuleMetadata([...summaries, ...(interrupted?.skippedRules ?? []).map((ruleId) => ({ ruleId, ruleName: ruleId }))]),
     categoryWeights: Object.fromEntries(categoryDefinitions.map((c) => [c.id, c.weight])),
@@ -387,23 +408,19 @@ export function getRulePages(
   );
 }
 
+const toTrendPoint = (point: ScoreTrendPoint): ScoreTrendPointDto => ({ ...point, date: point.date.toISOString() });
+
 /**
  * A domain's score history, oldest first.
  */
 export function getTrend(db: AuditsDatabase, domain: string, limit = SPARKLINE_POINTS): ScoreTrendPointDto[] {
-  return db.getScoreTrend(domain, limit).map((p) => ({
-    auditId: p.auditId,
-    score: p.score,
-    date: p.date.toISOString(),
-    engineVersion: p.engineVersion,
-    scoringVersion: p.scoringVersion,
-    pagesAudited: p.pagesAudited,
-  }));
+  return db.getScoreTrend(domain, limit).map(toTrendPoint);
 }
 
 /**
  * One row per audited domain: its latest audit, how the score moved, and a
- * sparkline. Two queries however many domains there are.
+ * sparkline. A comparison is read as it was stored with the audit, and worked
+ * out only where the stored one is with an audit of another kind.
  */
 export function listDomains(db: AuditsDatabase): DomainSummary[] {
   const raw = db.getDb();
@@ -418,25 +435,13 @@ export function listDomains(db: AuditsDatabase): DomainSummary[] {
       FROM audits a
       WHERE status = 'completed'
     )
-    SELECT r.*,
-      (SELECT score_delta FROM audit_comparisons c WHERE c.current_audit_id = r.id ORDER BY c.id DESC LIMIT 1) AS score_delta,
-      (SELECT new_issues_count FROM audit_comparisons c WHERE c.current_audit_id = r.id ORDER BY c.id DESC LIMIT 1) AS regressed_rules,
-      (SELECT fixed_issues_count FROM audit_comparisons c WHERE c.current_audit_id = r.id ORDER BY c.id DESC LIMIT 1) AS improved_rules,
-      (SELECT p.run_json FROM audit_comparisons c JOIN audits p ON p.id = c.previous_audit_id
-        WHERE c.current_audit_id = r.id ORDER BY c.id DESC LIMIT 1) AS previous_run_json
-    FROM ranked r
+    SELECT * FROM ranked
     WHERE rn = 1
     ORDER BY started_at DESC, id DESC
   `
     )
     .all() as Array<
-    DbAudit & {
-      audit_count: number;
-      score_delta: number | null;
-      regressed_rules: number | null;
-      improved_rules: number | null;
-      previous_run_json: string | null;
-    }
+    DbAudit & { audit_count: number }
   >;
 
   const sparkRows = raw
@@ -461,24 +466,27 @@ export function listDomains(db: AuditsDatabase): DomainSummary[] {
     else sparklines.set(row.domain, [row.overall_score]);
   }
 
+  const standings = auditStandings(raw);
+  const trends = kindTrends(raw, TREND_POINTS);
+
   return latestRows.map((row) => {
-    // The models behind the stored delta: a delta across a new model is not
-    // the site's alone, and the Site menu must not show it as a rise or fall
-    const scoringVersions =
-      row.score_delta === null
+    const standing = standings.get(row.id)!;
+    const { previousId, change, scoringVersions, scoringModelChanged } = standing;
+    const compared =
+      previousId === null
         ? null
-        : { previous: scoringVersionOfStoredRun(row.previous_run_json), current: scoringVersionOfStoredRun(row.run_json) };
+        : [db.getComparison(row.id)].find((stored) => stored?.previousAuditId === previousId) ?? db.buildComparison(row.id, previousId);
     return {
       domain: row.domain,
       auditCount: row.audit_count,
-      latest: toAuditSummaryDto(toAuditSummary(row)),
-      scoreDelta: row.score_delta,
+      latest: toAuditSummaryDto(toAuditSummary(row), standing),
+      scoreDelta: change,
       scoringVersions,
-      scoringModelChanged:
-        scoringVersions !== null && scoringModelDiffers(scoringVersions.previous, scoringVersions.current),
-      regressedRules: row.regressed_rules,
-      improvedRules: row.improved_rules,
+      scoringModelChanged: scoringModelChanged === true,
+      regressedRules: compared?.newIssuesCount ?? null,
+      improvedRules: compared?.fixedIssuesCount ?? null,
       sparkline: sparklines.get(row.domain) ?? [],
+      trend: (trends.get(trendKey(row.domain, standing.crawl)) ?? []).map(toTrendPoint),
     };
   });
 }
@@ -555,6 +563,7 @@ function storedCoverageDetail(value: unknown): Partial<AuditCoverage> {
     detail.sitemapCap = number('sitemapCap', stored['sitemapEligible']);
     detail.sitemapNotChecked = number('sitemapNotChecked', 0);
   }
+  for (const name of ['filesNotAsked', 'filesHostStopped', 'filesNotListed'] as const) if (typeof stored[name] === 'number') detail[name] = stored[name];
   if (typeof stored['sitemapPages'] === 'number') detail.sitemapPages = stored['sitemapPages'];
   const hosts = hostRows<NonNullable<AuditCoverage['hosts']>[number]>(stored['hosts']);
   if (hosts) detail.hosts = hosts;
@@ -582,6 +591,10 @@ function storedCoverageDetail(value: unknown): Partial<AuditCoverage> {
       (row): row is { url: string; problem: string } => typeof row?.url === 'string' && typeof row?.problem === 'string'
     );
     if (problems.length > 0) detail.sitemapProblems = problems;
+  }
+  for (const count of ['sitemapsNotRead', 'sitemapUrlLimit', 'shellPages'] as const) {
+    const value = stored[count];
+    if (typeof value === 'number') detail[count] = value;
   }
   const finalUrls = stored['finalUrls'];
   if (finalUrls && typeof finalUrls === 'object' && !Array.isArray(finalUrls)) {

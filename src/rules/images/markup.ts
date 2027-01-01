@@ -6,8 +6,11 @@ import { imageFormat } from '../../crawler/image-proxy.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
 import { isSizeAttribute, placeOf, type Place } from './css-box.js';
 
+/** Whether lazysizes picks the file by the screen: `data-src="a_{width}x.jpg"` with the widths to choose from */
+const hasWidths = ({ attribs }: Element): boolean => /\{width\}/.test(attribs['data-src'] ?? '') && (attribs['data-widths']?.match(/\d+/g) ?? []).length > 1;
+
 /** Whether an `<img>` lists its sizes, in `srcset` or where a lazy loader keeps it */
-const hasSrcset = ({ attribs }: Element): boolean => ['srcset', ...LAZY_SRCSET].some((name) => name in attribs);
+const hasSrcset = (tag: Element): boolean => ['srcset', ...LAZY_SRCSET].some((name) => name in tag.attribs) || hasWidths(tag);
 
 const inPicture = (tag: Element): boolean => {
   for (let at = tag.parent; at; at = at.parent) if ('name' in at && at.name === 'picture') return true;

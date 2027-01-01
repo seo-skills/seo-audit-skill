@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { findOgTag, hasOpenGraphTags, nameAttributeMessage } from './open-graph.js';
+import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { onErrorScreen } from '../error-screen.js';
+import { STREAMED_METADATA, findOgTag, hasOpenGraphTags, isStreamedTag, nameAttributeMessage } from './open-graph.js';
 import { headTags$, isShareTag, sharedInBody, withHeadBreakNote } from '../htmlval/head-source.js';
 
 /**
@@ -24,11 +25,16 @@ const check = defineRule({
   category: 'social',
   weight: 1,
   run: async (context: AuditContext) => {
+    const error = onErrorScreen('social-og-title', context);
+    if (error) return error;
     // Only tags written in <head> count: share previews do not read <body>
     const $ = headTags$(context);
     const tag = findOgTag($, 'og:title');
 
     if (!tag) {
+      if (isStreamedTag(context, 'og:title')) {
+        return notMeasured('social-og-title', `og:title is written in <body> here. ${STREAMED_METADATA}`, { found: false, inBody: true }, 'could-not-verify');
+      }
       const inBody = sharedInBody(context, 'og:title') ? '; one is written in <body>, where share previews do not read it' : '';
       if (!hasOpenGraphTags($)) {
         return fail(

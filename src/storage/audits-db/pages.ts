@@ -10,6 +10,7 @@ import type Database from 'better-sqlite3';
 import type { PageMetricValues } from '../../types.js';
 import { COLUMN_METRICS, PAGE_METRICS, type MetricUnit } from '../../pages/page-metrics.js';
 import type { Indexability, PageState, RenderState } from '../../site/page-record.js';
+import type { HtmlCompression } from '../../pages/page-says.js';
 import type { RuleResultStatus } from '../types.js';
 
 /** A stored page. `id` is stable: refer to it to store more about the page. */
@@ -31,12 +32,22 @@ export interface StoredPageRow {
   indexability: Indexability | null;
   indexabilityReason: string | null;
   nofollow: boolean;
+  /** Its own robots directives say noindex; null when it was not stored */
+  noindex?: boolean | null;
   title: string | null;
   description: string | null;
   h1: string | null;
   canonical: string | null;
   lang: string | null;
   pageKind: string | null;
+  /** Types of its structured data (`Product, Offer`); empty when it has none, null when it was not stored */
+  schemaTypes?: string | null;
+  /** The hreflang codes it names; empty when it names none, null when it was not stored */
+  hreflangCodes?: string | null;
+  /** The day it says it was last changed; empty when it says none, null when it was not stored */
+  modifiedOn?: string | null;
+  /** How its HTML came compressed; null when it was not stored */
+  compression?: HtmlCompression | null;
   wordCount: number | null;
   responseMs: number | null;
   sizeBytes: number | null;
@@ -81,12 +92,17 @@ const COLUMNS: Record<keyof StoredPageRow, string> = {
   indexability: 'indexability',
   indexabilityReason: 'indexability_reason',
   nofollow: 'nofollow',
+  noindex: 'noindex',
   title: 'title',
   description: 'description',
   h1: 'h1',
   canonical: 'canonical',
   lang: 'lang',
   pageKind: 'page_kind',
+  schemaTypes: 'schema_types',
+  hreflangCodes: 'hreflang',
+  modifiedOn: 'modified_on',
+  compression: 'compression',
   wordCount: 'word_count',
   responseMs: 'response_ms',
   sizeBytes: 'size_bytes',
@@ -115,8 +131,8 @@ const SELECT = Object.entries(COLUMNS)
   .join(', ');
 
 function hydrate(row: Record<string, unknown>): StoredPageRow {
-  const listed = row['inSitemap'];
-  return { ...row, nofollow: row['nofollow'] === 1, inSitemap: listed === null ? null : listed === 1 } as StoredPageRow;
+  const known = (value: unknown) => (value === null ? null : value === 1);
+  return { ...row, nofollow: row['nofollow'] === 1, noindex: known(row['noindex']), inSitemap: known(row['inSitemap']) } as StoredPageRow;
 }
 
 export interface PageListOptions {
@@ -232,6 +248,8 @@ export interface PageFinding {
   /** Why it took no reading, on a not-measured one */
   reason: string | null;
   details: Record<string, unknown> | null;
+  /** Set on a finding of an audit older than the advice in its details holds for */
+  adviceDiffers?: 'older';
 }
 
 /** What did not pass on one page: fails, then warnings, then what was not measured */

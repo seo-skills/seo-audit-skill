@@ -3,6 +3,7 @@ import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isUnrenderedScriptShell } from '../../pages/script-shell.js';
 import { counted } from '../count.js';
+import { hasLinksInTemplates } from '../../crawler/page-anchors.js';
 
 /**
  * Rule: Check for dead-end pages (no outgoing internal links)
@@ -46,6 +47,14 @@ export const deadEndPagesRule = defineRule({
         return notMeasured(
           'links-dead-end-pages',
           'The HTML holds no internal links and little text; whether scripts add them takes a browser render to see',
+          { internalLinkCount: 0 },
+          'needs-render'
+        );
+      }
+      if (!context.rendered$ && hasLinksInTemplates(context.$)) {
+        return notMeasured(
+          'links-dead-end-pages',
+          'The internal links of this page stand in a <template>; whether a script puts them on the page takes a browser render to see',
           { internalLinkCount: 0 },
           'needs-render'
         );

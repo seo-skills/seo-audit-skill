@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
-import { askedAgain } from '../perf/two-readings.js';
+import { UNCONFIRMED, askedAgain } from '../perf/two-readings.js';
 
 /**
  * Response time thresholds in milliseconds
@@ -33,6 +33,10 @@ export const timeoutRule = defineRule({
 
     if (again !== undefined && again < SLOW_RESPONSE_MS) {
       return notMeasured('technical-timeout', `Not judged: page response time was ${both}`, { ...readings, threshold: SLOW_RESPONSE_MS }, 'could-not-verify');
+    }
+
+    if (again === undefined && responseTime >= SLOW_RESPONSE_MS && context.responseTimeUnconfirmed) {
+      return notMeasured('technical-timeout', `Not judged: a page response time of ${responseTime}ms ${UNCONFIRMED}`, { ...readings, threshold: SLOW_RESPONSE_MS }, 'could-not-verify');
     }
 
     if (Math.min(responseTime, again ?? responseTime) > TIMEOUT_THRESHOLD_MS) {

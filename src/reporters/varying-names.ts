@@ -31,7 +31,8 @@ const ADDRESS_LIST = /…(?:, …)+(?:,? and \d+ more)?/g;
  * rule failed, which parameter a URL carries.
  */
 const NAMES: Readonly<Record<string, RegExp>> = {
-  'a11y-duplicate-id': /(?<= references: | found: ).+$/,
+  'a11y-color-contrast': /(?<=; colours: ).+$/,
+  'a11y-duplicate-id': /(?<= references: | found: | read is right: ).+$/,
   'a11y-form-multiple-labels': /(?<= labels: ).+$/,
   'a11y-identical-links-purpose': /(?<= destinations: ).+$/,
   'a11y-touch-targets': /(?<=, such as ).+$/,
@@ -39,21 +40,25 @@ const NAMES: Readonly<Record<string, RegExp>> = {
   'content-placeholder-text': /(?<= template syntax: | author notes: ).+$/,
   'content-unrendered-markup': /(?<= Markdown: ).+$/,
   'core-canonical-to-homepage': /(?<= page path is ").+(?="$)/,
-  'crawl-hreflang-reciprocity': /(?<=; for )\S+(?= the set names )/,
+  'crawl-canonical-form-drift': /(?<= of this page names )\S+(?=, which )/,
+  'crawl-hreflang-reciprocity': /(?<=; for )\S+(?= the set names )|(?<= is also the )\S+(?= version of )/,
   'core-title-length': /(?<= words? \(").+(?="\): )/,
   'cwv-cls': /(?<=the largest shift moved ).+$/,
   'cwv-lcp': /(?<=; LCP element: ).+$/,
   // How long a file is kept varies with the page's files; the note about hashed
   // names is a second thing to do
-  'perf-asset-cache-policy': /(?<= days: ).+?(?=; \d+ of them (?:has|have) a content hash|; \d+ sent with no-cache|$)/,
+  'perf-asset-cache-policy': /(?<= days: | sets its header: ).+?(?=; \d+ of them (?:has|have) a content hash|; \d+ sent with no-cache|$)/,
   'perf-asset-compression': /(?<= without compression: ).+$/,
   'perf-dom-size': /(?<=Max children: \d+ in ).+?(?= \(recommended: |$)|(?<=Max depth: \d+ at )[^;]+/g,
   'perf-image-encoding': /(?<= over 100KB: | exceeds? 100KB: |WebP or AVIF: ).+?(?=; \d+ images? also |$)/g,
-  'perf-lazy-above-fold': /(?<=the LCP element, ).+(?=, does not\))|(?<=^The LCP element \().+(?=\) has )|(?<=^The image )\S+/,
+  'perf-lazy-above-fold': /(?<=the LCP element, ).+(?=, does not\))|(?<=^The LCP element \().+(?=\) (?:has|loads) )|(?<=^The image )\S+/,
   'perf-lcp-hints': /(?<=^The LCP image \S+ \().+(?=\) (?:is|has) )|(?<=^The page preloads )\S+/,
   'perf-lcp-subparts': /(?<= \(LCP element: ).+(?=\)$)/,
+  'eeat-author-expertise': /(?<=^The page names ).+(?= as its author )/,
+  'eeat-terms-of-service': /(?<=; the page shows ).+(?=, so visitors )/,
   'mobile-horizontal-scroll': /(?<= past the edge at ).+$/,
   'mobile-font-size': /(?<=, such as ).+$/,
+  'schema-entity-split': /(?<= than one @id: ).+$/,
   'security-cookie-flags': /(?<= HttpOnly: | by browsers: | attribute: |\(longest: ).+$/,
   'social-og-image': /(?<= absolute URL: ").+(?="$)/,
   'social-og-url': /(?<= absolute URL: ").+(?="$)/,
@@ -75,6 +80,9 @@ const NOT_LOOKED_AT: Readonly<Record<string, RegExp>> = {
   'perf-asset-cache-policy': /; \d+ sent with no-cache.+$/,
 };
 
+/** The link of the page that comes closest to one a rule did not find, where there is any: `eeat/missing-link.ts` */
+const CLOSEST_LINK = /; the closest is ".+" \(.+?\)(?=\. |; the page shows |$)/;
+
 /** Which element axe met first, after the axe rule that failed on it */
 const AXE_ELEMENT = /(?<=\(\d+ elements?, first ).+?(?=\)(?:;|$))/g;
 
@@ -82,11 +90,14 @@ const AXE_ELEMENT = /(?<=\(\d+ elements?, first ).+?(?=\)(?:;|$))/g;
 export function withoutNames(ruleId: string, message: string): string {
   const names = ruleId.startsWith('a11y-axe-') ? AXE_ELEMENT : NAMES[ruleId];
   const aside = NOT_LOOKED_AT[ruleId];
-  const said = aside ? message.replace(aside, '') : message;
+  const said = (aside ? message.replace(aside, '') : message).replace(CLOSEST_LINK, '');
   return (names ? said.replace(names, '…') : said).replace(ADDRESS, '…').replace(ADDRESS_LIST, '…');
 }
 
-/** The addresses in a message, as written */
+/** A colour as a stylesheet writes it: its digits are its name, not a quantity */
+const COLOUR = /#[\da-f]{6}\b/gi;
+
+/** The addresses and the colours in a message, as written */
 export function addressesIn(message: string): string[] {
-  return message.match(ADDRESS) ?? [];
+  return [...(message.match(ADDRESS) ?? []), ...(message.match(COLOUR) ?? [])];
 }

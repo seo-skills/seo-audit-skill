@@ -3,22 +3,27 @@ import { emitCommandError } from './machine-error.js';
 import { createTable } from './table.js';
 import { getAuditsDatabase, closeAuditsDatabase } from '../storage/index.js';
 import { auditCommand } from '../storage/run-journal.js';
-import { findSite, likelyUrl, otherPorts, type FoundSite } from '../storage/site.js';
+import { findSite, openedInstead, likelyUrl, otherPorts, type FoundSite } from '../storage/site.js';
 import { didYouMean } from '../config/suggest.js';
+import { chooseBaseline, isCrawl, previousOfAnyKind, coverDifferently } from '../storage/audits-db/audit-kinds.js';
 import { ruleIdsOf } from '../storage/audits-db/rule-history.js';
-import { hasMaterialDifference } from '../storage/audits-db/run-profile.js';
-import { describeScoringModelChange, scoringModelChanges } from '../storage/audits-db/scoring-model.js';
-import { CHANGE_KINDS, isChangeKind, type ChangeKind } from '../storage/audits-db/crawl-diff-model.js';
+import { hasMaterialDifference, settingsLead } from '../storage/audits-db/run-profile.js';
+import { describeScoringModelChange, scoringModelChanges, scoringModelDiffers } from '../storage/audits-db/scoring-model.js';
+import { CHANGE_KINDS, isChangeKind, sameHtmlWords, type ChangeKind } from '../storage/audits-db/crawl-diff-model.js';
 import { getSiteRuleHistory } from '../dashboard/site-views.js';
 import { PageQueryError } from '../storage/audits-db/page-explorer-model.js';
 import { endedWithoutPages } from '../dashboard/queries.js';
-import { compareChangedPages, compareChanges, comparePage, compareStored } from '../dashboard/comparison.js';
+import { COVERAGE_RULES, FOLLOWED_LINKS } from '../audit/coverage-rules.js';
+import { compareChangedPages, compareChanges, comparePage, compareStored, newlyBrokenOf, pairOf, sharedPagesOf } from '../dashboard/comparison.js';
 import { sharesMinute } from '../shared/shared-minute.js';
-import type { HydratedAudit } from '../storage/types.js';
+import type { CategoryDelta, HydratedAudit } from '../storage/types.js';
 import type { RuleChange } from '../storage/index.js';
+import type { ComparisonNotice } from '../dashboard/contract.js';
 import { printHistory } from './site-views.js';
-import { printIssues, printPage, printPages, printSite, printSiteFindings } from './compare-pages.js';
+import { printIssues, printPage, printPages, printSite, printSiteFindings, type RulePages } from './compare-pages.js';
 import { counted } from '../rules/count.js';
+
+const isMeasuredInBoth = ({ measured }: CategoryDelta): boolean => measured === undefined || (measured.previous && measured.current);
 
 export interface CompareOptions {
   /** Compare against this audit id instead of the previous run */
@@ -31,7 +36,7 @@ export interface CompareOptions {
   allowPartial?: boolean;
   /** Only pages with one of these kinds of change, comma-separated */
   changed?: string;
-  /** Only pages this rule has an issue on, in either audit; with `trend`, this check's history */
+  /** Only pages one of these rules (comma-separated) has an issue on, in either audit; with `trend`, their history */
   rule?: string;
   /** Everything that changed on this one page */
   page?: string;
@@ -72,11 +77,22 @@ function pageCount(change: RuleChange): string {
   return `on ${change.affectedPages} of ${change.totalPages} pages`;
 }
 
+/** Beside a rule that changed status: on how many pages the HTML is the same and only the measurement changed */
+function measuredWords({ pages }: RuleChange): string {
+  const words = pages && sameHtmlWords(pages);
+  return words ? `; ${words} whose HTML is the same: the measurement changed, not the page` : '';
+}
+
 /** A short arrow showing which way a score moved */
 function trendGlyph(delta: number): string {
   if (delta > 0) return chalk.green('▲');
   if (delta < 0) return chalk.red('▼');
   return chalk.dim('=');
+}
+
+/** A change between two crawls of very different size: how much was read moved it too, so no colour, and why */
+function apartDelta(delta: number, pages: number): string {
+  return chalk.dim(`${delta > 0 ? '▲ +' : delta < 0 ? '▼ ' : '= '}${delta}, against a crawl of ${counted(pages, 'page')}`);
 }
 
 /**
@@ -102,6 +118,11 @@ export function formatDate(date: Date, shown: readonly Date[] = []): string {
   return shown.some((one) => sharesMinute(one, shown)) ? text.padEnd(text.length + 3) : text;
 }
 
+
+function printNotice(notice: ComparisonNotice, paint: (text: string) => string): void {
+  console.log(paint(`  ${notice.message}`));
+  if (notice.instead) console.log(`    ${notice.instead.command}`);
+}
 
 /** What to do about a site with no audits */
 const noAuditsHint = (site: FoundSite, target: string): string => otherPorts(site) ?? `Run: ${auditCommand(target.includes('://') ? target : likelyUrl(site.domain))}`;
@@ -145,7 +166,6 @@ function renderTrend(site: FoundSite, target: string, json: boolean): number {
 
   const changeAt = new Map(changes.map((change) => [change.index, change]));
   const dates = trend.map((point) => point.date);
-  let previousScore: number | null = null;
   trend.forEach((point, index) => {
     const change = changeAt.get(index);
     if (change) {
@@ -155,15 +175,20 @@ function renderTrend(site: FoundSite, target: string, json: boolean): number {
         )
       );
     }
-    // No delta across a change of model: that difference is the model's.
-    const delta = previousScore === null || change ? null : point.score - previousScore;
+    // Against the audit Compare would take. No delta across a change of model: that difference is the model's
+    const { baseline } = chooseBaseline(
+      trend.slice(0, index).reverse().filter(({ crawl }) => crawl === point.crawl),
+      ({ pagesAudited }) => pagesAudited,
+      point.pagesAudited
+    );
+    const delta = baseline === null || scoringModelDiffers(baseline.scoringVersion, point.scoringVersion) ? null : point.score - baseline.score;
+    const apart = baseline !== null && coverDifferently(baseline.pagesAudited, point.pagesAudited);
     const bar = '█'.repeat(Math.max(1, Math.round(point.score / 4)));
     const scoreColor = point.score >= 80 ? chalk.green : point.score >= 60 ? chalk.yellow : chalk.red;
     console.log(
       `  ${chalk.dim(formatDate(point.date, dates))}  ${scoreColor(String(point.score).padStart(3))}  ` +
-        `${scoreColor(bar)}${delta === null ? '' : `  ${trendGlyph(delta)} ${formatDelta(delta)}`}`
+        `${scoreColor(bar.padEnd(25))}  ${chalk.dim(point.crawl ? `crawl, ${counted(point.pagesAudited, 'page')}` : 'one page')}${delta === null ? '' : apart ? `  ${apartDelta(delta, baseline!.pagesAudited)}` : `  ${trendGlyph(delta)} ${formatDelta(delta)}`}`
     );
-    previousScore = point.score;
   });
   console.log();
   return 0;
@@ -181,7 +206,7 @@ function renderIssueTrend(site: FoundSite, target: string, options: CompareOptio
     return 2;
   };
   try {
-    const ruleIds = (options.rule ?? '').split(',').map((id) => id.trim()).filter(Boolean);
+    const ruleIds = rulesAsked(options);
     const one = ruleIds.length > 0;
     const history = getSiteRuleHistory(getAuditsDatabase(), domain, { ruleIds, affected: !one, limit: HISTORY_AUDITS });
     if (!history) return refuse('no-audits', `No stored audits for ${domain}.`, noAuditsHint(site, target));
@@ -197,25 +222,31 @@ function renderIssueTrend(site: FoundSite, target: string, options: CompareOptio
 /** What is wrong with the request itself, or the two audits it means */
 type Failure = { code: string; message: string; hint?: string };
 
+/** The checks `--rule` names, each once */
+const rulesAsked = ({ rule }: Pick<CompareOptions, 'rule'>): string[] => [...new Set((rule ?? '').split(',').map((id) => id.trim()).filter(Boolean))];
+
 /** The filters `--changed`, `--rule` and `--limit` ask for */
-function pageFilters(options: CompareOptions): { kinds?: ChangeKind[]; ruleId?: string; limit?: number } | Failure {
+function pageFilters(options: CompareOptions): { kinds?: ChangeKind[]; ruleId?: string; ruleIds?: string[]; limit?: number } | Failure {
   const kinds = (options.changed ?? '').split(',').map((kind) => kind.trim()).filter(Boolean);
   const unknown = kinds.find((kind) => !isChangeKind(kind));
   if (unknown !== undefined) {
     return { code: 'invalid-option', message: `"${unknown}" is not a kind of change.`, hint: `One or more of: ${CHANGE_KINDS.map(({ kind }) => kind).join(', ')}` };
   }
+  const rules = rulesAsked(options);
+  if (options.rule && rules.length === 0) return { code: 'invalid-option', message: '--rule needs the id of a check.', hint: 'seomator explain lists every check by its id.' };
   const limit = options.limit === undefined ? undefined : /^\d+$/.test(options.limit.trim()) ? Number(options.limit) : NaN;
   if (Number.isNaN(limit)) {
     return { code: 'invalid-option', message: `--limit must be a whole number, not "${options.limit}".` };
   }
   return {
     ...(kinds.length > 0 && { kinds: kinds as ChangeKind[] }),
-    ...(options.rule && { ruleId: options.rule }),
+    ...(rules.length === 1 && { ruleId: rules[0]! }),
+    ...(rules.length > 1 && { ruleIds: rules }),
     ...(limit !== undefined && { limit }),
   };
 }
 
-/** The two audits to compare: the ones named, else the site's latest and the one before */
+/** The two audits to compare: the ones named, else the site's latest and the one `pairOf` takes */
 function chooseAudits(target: string | undefined, options: CompareOptions): { current: HydratedAudit; previous: HydratedAudit } | Failure {
   const db = getAuditsDatabase();
   const notFound = (id: string): Failure => ({ code: 'audit-not-found', message: `Audit not found: ${id}`, hint: 'List what is stored with: seomator report --list' });
@@ -242,11 +273,22 @@ function chooseAudits(target: string | undefined, options: CompareOptions): { cu
     if (!current) {
       return { code: 'no-audits', message: `No stored audits for ${domain}.`, hint: noAuditsHint(site, target!) };
     }
+    const instead = openedInstead(site);
+    if (instead) console.error(chalk.dim(instead));
   }
 
-  const previous = from ? db.getAudit(from) : db.getPreviousAudit(domain, current.auditId);
+  const previous = from ? db.getAudit(from) : (pairOf(db, current.auditId)?.previous ?? null);
   if (!previous) {
     if (from) return notFound(from);
+    // Another kind is never picked: one page's score next to a site's reads as a jump. It can be named
+    const other = previousOfAnyKind(db.getDb(), current.id);
+    if (other !== null) {
+      return {
+        code: 'nothing-to-compare',
+        message: `Nothing to compare yet: ${current.auditId} is ${isCrawl(current) ? 'a crawl' : 'an audit of one page'}, and no earlier audit of ${domain} is one.`,
+        hint: `seomator compare --from ${db.getAuditById(other)!.auditId} --to ${current.auditId}${options.failOnRegression ? ' --fail-on-regression' : ''}${options.failOnNewIssues ? ' --fail-on-new-issues' : ''}`,
+      };
+    }
     return options.to
       ? { code: 'nothing-to-compare', message: `${current.auditId} is the first stored audit of ${domain}.`, hint: 'Name the audit to compare it with: --from <auditId>' }
       : {
@@ -272,7 +314,7 @@ function chooseAudits(target: string | undefined, options: CompareOptions): { cu
 /**
  * Compare two audits of the same site.
  *
- * With no ids, compares the latest audit against the one before it, which is
+ * With no ids, compares the latest audit against the one of its kind before it, which is
  * the question people actually ask: did this deploy make things worse?
  */
 export async function runCompare(
@@ -294,6 +336,8 @@ export async function runCompare(
       // Returning rather than exiting lets stdout drain and lets the finally
       // below actually close the database — process.exit() skips finally.
       const site = findSite(getAuditsDatabase(), target);
+      const instead = openedInstead(site);
+      if (instead) console.error(chalk.dim(instead));
       process.exitCode = options.rule || options.issues ? renderIssueTrend(site, target, options) : renderTrend(site, target, options.json);
       return;
     }
@@ -304,21 +348,24 @@ export async function runCompare(
     if ('code' in chosen) return refuse(chosen);
     const { current, previous } = chosen;
     const domain = current.domain;
+    const named = options.from ?? options.against;
 
     // Reads only: a comparison is computed on demand here and stored once,
     // by the save path, when the audit is written.
     const db = getAuditsDatabase();
-    if (options.rule) {
+    const asked = rulesAsked(options);
+    if (asked.length > 0) {
       const known = ruleIdsOf(db.getDb(), [previous.id, current.id]);
-      if (!known.includes(options.rule)) {
+      const unknown = asked.filter((ruleId) => !known.includes(ruleId));
+      if (unknown.length > 0) {
         return refuse({
           code: 'invalid-option',
-          message: `Neither audit ran a check "${options.rule}".${didYouMean(options.rule, known)}`,
+          message: unknown.map((ruleId) => `Neither audit ran a check "${ruleId}".${didYouMean(ruleId, known)}`).join(' '),
           hint: 'seomator explain lists every check by its id.',
         });
       }
     }
-    const comparison = compareStored(db, current.auditId, previous.auditId)!;
+    const comparison = compareStored(db, current.auditId, named ? previous.auditId : undefined)!;
     const { regressed, improved, added, removed } = comparison.rules;
     const { scoreDelta, engineChanged, notices, runDifferences: profileDifferences } = comparison;
 
@@ -334,7 +381,7 @@ export async function runCompare(
       if (options.json) {
         console.log(JSON.stringify({ domain, current: { auditId: current.auditId }, previous: { auditId: previous.auditId }, notices, page }, null, 2));
       } else {
-        for (const notice of notices) console.log(chalk.yellow(`  ${notice.message}`));
+        for (const notice of notices) printNotice(notice, chalk.yellow);
         printPage(page, comparison);
       }
       process.exitCode = 0;
@@ -342,7 +389,14 @@ export async function runCompare(
     }
 
     const changes = compareChanges(db, current.auditId, previous.auditId, { sitemapUrls: options.json ? Infinity : 5 })!;
-    const listed = compareChangedPages(db, current.auditId, previous.auditId, { ...filters, limit: filters.limit ?? (options.json ? -1 : LISTED_PAGES) })!;
+    const limit = filters.limit ?? (options.json ? -1 : LISTED_PAGES);
+    const listed = compareChangedPages(db, current.auditId, previous.auditId, { ...filters, limit })!;
+    // Several rules: each with its own counts and pages, beside the pages of any of them
+    const byRule = (filters.ruleIds ?? []).map((ruleId): RulePages => ({
+      ruleId,
+      issue: changes.issues.find((rule) => rule.ruleId === ruleId) ?? null,
+      ...compareChangedPages(db, current.auditId, previous.auditId, { ...(filters.kinds && { kinds: filters.kinds }), ruleId, limit })!,
+    }));
 
     if (options.json) {
       console.log(
@@ -352,6 +406,7 @@ export async function runCompare(
             current: { auditId: current.auditId, score: comparison.current.overallScore, date: current.startedAt },
             previous: { auditId: previous.auditId, score: comparison.previous.overallScore, date: previous.startedAt },
             scoreDelta,
+            ...(comparison.gainNotFixed && { gainNotFixed: true }),
             engineChanged,
             comparable: comparison.comparable,
             runDifferences: profileDifferences,
@@ -369,6 +424,7 @@ export async function runCompare(
             // app's handlers answer with
             changes,
             pages: listed,
+            ...(byRule.length > 0 && { byRule }),
           },
           null,
           2
@@ -388,10 +444,11 @@ export async function runCompare(
         )
       );
       console.log();
+      const apart = notices.some(({ code }) => code === 'different-coverage');
       console.log(
         scoreDelta === null
           ? `  Overall  not comparable: no pages were audited in ${comparison.previous.overallScore === null && comparison.current.overallScore === null ? 'either' : 'one of the two'}`
-          : `  Overall  ${previous.overallScore} → ${current.overallScore}  ${trendGlyph(scoreDelta)} ${formatDelta(scoreDelta)}`
+          : `  Overall  ${previous.overallScore} → ${current.overallScore}  ${apart ? apartDelta(scoreDelta, comparison.previous.pagesAudited) : comparison.gainNotFixed ? chalk.dim(`+${scoreDelta} (nothing was fixed)`) : `${trendGlyph(scoreDelta)} ${formatDelta(scoreDelta)}`}`
       );
       if (engineChanged) {
         console.log(
@@ -404,7 +461,7 @@ export async function runCompare(
         const material = hasMaterialDifference(profileDifferences);
         const lead = material
           ? '  These audits were not measured the same way, so this diff is not a like-for-like comparison:'
-          : '  These audits covered different amounts of the site:';
+          : `  ${settingsLead(previous.pagesAudited, current.pagesAudited)}:`;
         console.log(material ? chalk.yellow(lead) : chalk.dim(lead));
         for (const difference of profileDifferences) {
           console.log(
@@ -414,25 +471,28 @@ export async function runCompare(
           );
         }
       }
-      for (const notice of notices) console.log((notice.material ? chalk.yellow : chalk.dim)(`  ${notice.message}`));
+      for (const notice of notices) printNotice(notice, notice.material || notice.code === 'different-coverage' || notice.code === 'passed-over' || notice.code === 'measurement-changed' || notice.code === 'no-page-now' ? chalk.yellow : chalk.dim);
       console.log();
 
-      const moved = comparison.categoryDeltas.filter((d) => d.delta !== 0);
+      const moved = comparison.categoryDeltas.filter((d) => d.delta !== 0 || d.measured?.previous !== d.measured?.current);
       if (moved.length > 0) {
         const table = createTable({
           head: ['Category', 'Before', 'After', 'Change'],
-          colWidths: [24, 9, 9, 10],
+          colWidths: [24, 14, 14, 10],
           style: { head: ['dim'] },
         });
-        for (const delta of moved.sort((a, b) => a.delta - b.delta)) {
+        // A category one of the two has no score for did not move: last, and without a number
+        const points = (d: CategoryDelta) => (isMeasuredInBoth(d) ? d.delta : Infinity);
+        for (const delta of moved.sort((a, b) => (points(a) === points(b) ? 0 : points(a) - points(b)))) {
           table.push([
             delta.categoryName,
-            String(delta.previousScore),
-            String(delta.currentScore),
-            formatDelta(delta.delta),
+            delta.measured?.previous === false ? 'not measured' : String(delta.previousScore),
+            delta.measured?.current === false ? 'not measured' : String(delta.currentScore),
+            !isMeasuredInBoth(delta) ? chalk.dim('-') : apart || delta.gainNotFixed ? chalk.dim(`${delta.delta > 0 ? '+' : ''}${delta.delta}${delta.gainNotFixed ? '*' : ''}`) : formatDelta(delta.delta),
           ]);
         }
         console.log(table.toString());
+        if (moved.some(({ gainNotFixed }) => gainNotFixed)) console.log(chalk.dim('  * Nothing of it was fixed: pages with its issues now answer with an error, redirect or show no page.'));
         console.log();
       } else {
         console.log(chalk.dim(scoreDelta === null ? '  No category scores to compare.' : '  No category scores changed.'));
@@ -443,7 +503,7 @@ export async function runCompare(
         console.log(chalk.red.bold(`  Regressed (${regressed.length})`));
         for (const change of regressed.slice(0, 15)) {
           console.log(
-            `    ${chalk.red('✗')} ${chalk.bold(change.ruleId)} ${chalk.dim(`${change.from} → ${change.to}`)}`
+            `    ${chalk.red('✗')} ${chalk.bold(change.ruleId)} ${chalk.dim(`${change.from} → ${change.to}${measuredWords(change)}`)}`
           );
           console.log(`      ${chalk.dim(change.message.slice(0, 100))}`);
         }
@@ -458,7 +518,7 @@ export async function runCompare(
         console.log(chalk.green.bold(`  Improved (${fixed.length})`));
         for (const change of fixed.slice(0, 10)) {
           console.log(
-            `    ${chalk.green('✓')} ${chalk.bold(change.ruleId)} ${chalk.dim(`${change.from} → ${change.to}`)}`
+            `    ${chalk.green('✓')} ${chalk.bold(change.ruleId)} ${chalk.dim(`${change.from} → ${change.to}${measuredWords(change)}`)}`
           );
         }
         if (fixed.length > 10) {
@@ -473,7 +533,7 @@ export async function runCompare(
       if (unseen.length > 0) {
         console.log(chalk.bold(`  Not seen this time, not fixed (${unseen.length})`));
         for (const change of unseen.slice(0, 10)) {
-          console.log(`    ${chalk.dim('·')} ${chalk.bold(change.ruleId)} ${chalk.dim(`was ${change.from}, on URLs that now redirect or answer an error, or were not crawled or not measured`)}`);
+          console.log(`    ${chalk.dim('·')} ${chalk.bold(change.ruleId)} ${chalk.dim(`was ${change.from}, on URLs that now redirect, answer an error or show no page, or were not crawled or not measured`)}`);
         }
         if (unseen.length > 10) {
           console.log(chalk.dim(`    …and ${unseen.length - 10} more`));
@@ -511,23 +571,53 @@ export async function runCompare(
       printSiteFindings(changes);
       printIssues(changes);
       printSite(changes);
-      printPages(changes, listed, filters);
+      printPages(changes, listed, filters, byRule);
     }
 
     // A run measured differently is not a regression. Failing CI because the
     // baseline came from a surface with different defaults is the bug this
     // check exists to avoid, not a signal worth acting on.
     const notComparable = !comparison.comparable;
+    // With --json, stdout is the JSON document alone: a note goes to stderr for whoever reads the log
+    const gated = options.failOnRegression || options.failOnNewIssues;
+    const onPages = (rules: ReadonlyArray<{ ruleId: string; pages: number }>) => rules.map(({ ruleId, pages }) => `${ruleId} on ${counted(pages, 'page')}`).join(', ');
+    const note = (text: string) => (options.json ? console.error : console.log)(chalk.yellow(`  ${text}`));
+    // Against a crawl that read far less, every other page looks new and the score is another site's
+    const shared = gated && !named && !notComparable ? sharedPagesOf(db, current, previous) : null;
+    if (shared?.pages === 0) {
+      note(`No verdict: the earlier crawl read far less of the site and no address is in both. Name another: seomator compare --from <auditId> --to ${current.auditId}`);
+      process.exitCode = 2;
+      return;
+    }
+    if (shared) {
+      const worse = [...new Set([...(options.failOnRegression ? shared.regressed : []), ...(options.failOnNewIssues ? shared.appeared : [])])];
+      note(`The earlier crawl read far less of the site, so the gate reads only the ${counted(shared.pages, 'page')} in both, without the score and the checks that judge a page by the rest of the crawl: ${worse.length > 0 ? `worse in ${worse.join(', ')}` : shared.notCheckedBefore.length + shared.notCheckedNow.length + shared.unknown.length > 0 ? 'nothing is known to be worse' : 'nothing is worse'}.`);
+      const more = (text: string) => (options.json ? console.error : console.log)(`    ${text}`);
+      if (shared.notCheckedBefore.length > 0) more(`Not checked before, so not known to be new: ${onPages(shared.notCheckedBefore)}`);
+      if (shared.notCheckedNow.length > 0) more(`Not all checked this time, so a new fault may not show: ${onPages(shared.notCheckedNow)}`);
+      for (const { ruleId, pages, why } of shared.unknown) more(`Whether an address is newly broken cannot be told: ${ruleId} on ${counted(pages, 'page')}, ${why}`);
+      if (shared.leftOut.length > 0) more(`Worse on these pages, and left out since more of the site was read: ${shared.leftOut.join(', ')}`);
+      more(`Checks left out: ${[...COVERAGE_RULES].sort().map((ruleId) => (FOLLOWED_LINKS.has(ruleId) ? `${ruleId} (on pages with over ${FOLLOWED_LINKS.get(ruleId)} internal links, or whose links are not stored)` : ruleId)).join(', ')}`);
+      process.exitCode = worse.length > 0 ? 1 : 0;
+      return;
+    }
     const regressionFound = !notComparable && ((scoreDelta ?? 0) < 0 || regressed.length > 0);
-    const newIssues = !notComparable && changes.issues.some((rule) => !rule.advisory && rule.appeared + rule.onNewPages + rule.onBrokenPages > 0);
-    if ((options.failOnRegression || options.failOnNewIssues) && notComparable) {
-      // With --json, stdout is the JSON document alone (it already says
-      // comparable: false); the note goes to stderr for whoever reads the log.
-      (options.json ? console.error : console.log)(
-        chalk.yellow(
-          '  Not failing on regression: the two audits were measured differently, so any difference is not attributable to the site.'
-        )
+    // Pages a check had no answer on count as measured now, not as appeared: a new broken address there is still new
+    const broken = options.failOnNewIssues && !notComparable ? newlyBrokenOf(db, current, previous) : [];
+    if (broken.length > 0) note(`Newly broken addresses on pages the earlier audit could not check in full: ${onPages(broken)}`);
+    const newIssues = broken.length > 0 || (!notComparable && changes.issues.some((rule) => !rule.advisory && rule.appeared + rule.onNewPages + rule.onBrokenPages + (rule.addresses?.pagesWithAdded ?? 0) > 0));
+    if (gated && notComparable) {
+      note(
+          notices.some(({ code }) => code === 'different-pages')
+            ? 'Not failing on regression: the two audits are of different pages, so a difference is no change of either.'
+            : 'Not failing on regression: the two audits were measured differently, so any difference is not attributable to the site.'
       );
+    }
+    const undecided = changes.issues.filter((rule) => !rule.advisory && (rule.addresses?.pagesUnknown ?? 0) > 0);
+    if (options.failOnNewIssues && !newIssues && !notComparable && undecided.length > 0) {
+      // A gate that passes must say what it could not look at
+      (options.json ? console.error : console.log)(chalk.yellow('  No new issue is known. On some pages that had an issue before, whether an address is newly broken cannot be told:'));
+      for (const { ruleId, addresses } of undecided) (options.json ? console.error : console.log)(`    ${ruleId}: ${counted(addresses!.pagesUnknown, 'page')}, ${addresses!.whyUnknown}`);
     }
     process.exitCode = (options.failOnRegression && regressionFound) || (options.failOnNewIssues && newIssues) ? 1 : 0;
   } finally {

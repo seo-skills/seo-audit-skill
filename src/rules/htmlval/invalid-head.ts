@@ -75,7 +75,7 @@ export const invalidHeadRule = defineRule({
         `<head> is closed early by ${headBreak.closedBy} (line ${headBreak.line}), so the ${misplaced.join(', ')} ${agree(misplaced.length, 'tag', 'tags')} written after it ${agree(misplaced.length, 'is', 'are')} read as part of <body> and may be ignored`,
         {
           ...details,
-          recommendation: `Move ${headBreak.closedBy} out of <head>, or move the ${misplaced.join(', ')} ${agree(misplaced.length, 'tag', 'tags')} above it.`,
+          recommendation: `Move what closes <head> early into <body>, or move the ${misplaced.join(', ')} ${agree(misplaced.length, 'tag', 'tags')} above it: Google reads ${agree(misplaced.length, 'it', 'them')} only in <head>.`,
         }
       );
     }
@@ -85,7 +85,7 @@ export const invalidHeadRule = defineRule({
       `<head> contains content that belongs in <body>: ${headBreak.closedBy} (line ${headBreak.line}) closes it early`,
       {
         ...details,
-        recommendation: `Move ${headBreak.closedBy} into <body>; only title, meta, script, style, link, base, noscript and template belong in <head>.`,
+        recommendation: 'Move what closes <head> early into <body>; only title, meta, script, style, link, base, noscript and template belong in <head>. Keep the canonical and hreflang tags above anything else.',
       }
     );
   },

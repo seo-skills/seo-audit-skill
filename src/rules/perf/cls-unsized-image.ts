@@ -1,5 +1,6 @@
 import type { AuditContext, LayoutShiftImage } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { readImageSizing } from '../../render/image-sizing.js';
 import { CLS_GOOD } from './cls.js';
 
 /**
@@ -16,12 +17,15 @@ const LOADED_AFTER_MS = 250;
  * the first node that moved, displayed, with nothing holding its box (width
  * and height, a CSS aspect-ratio or a CSS height), and loaded just before the
  * shift. Images come nearest first.
+ *
+ * @param least - The least an image has to be tall to make the shift, in pixels
  */
-export function shiftingImage(images: LayoutShiftImage[], shiftTime: number): LayoutShiftImage | undefined {
+export function shiftingImage(images: LayoutShiftImage[], shiftTime: number, least = 0): LayoutShiftImage | undefined {
   return images.find(
     (image) =>
       !image.sized &&
       image.height > 0 &&
+      image.height >= least &&
       image.loadedAt >= shiftTime - LOADED_BEFORE_MS &&
       image.loadedAt <= shiftTime + LOADED_AFTER_MS
   );
@@ -76,7 +80,10 @@ export const clsUnsizedImageRule = defineRule({
       );
     }
 
-    const image = shiftingImage(shift.precedingImages, shift.time);
+    // A shift scores at most how far things moved over the screen's longer side
+    // (web.dev, "Cumulative Layout Shift"), which its height never exceeds
+    const least = shift.value * (readImageSizing(context.probes?.['imageSizing'])?.screenHeight ?? 0);
+    const image = shiftingImage(shift.precedingImages, shift.time, least);
     const details = { cls, shift, ...(image && { image }) };
     const moved = shift.sources[0];
     if (!image) {

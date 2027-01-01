@@ -1,23 +1,24 @@
 import type { CheerioAPI } from 'cheerio';
-import type { AnyNode, Element } from 'domhandler';
+import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
+import { whyNotInSearch } from '../../pages/shown-instead.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import {
-  inMainContent,
-  isLinkList,
-  mainContentWithout,
+  BLOCK,
   nonContentElements,
   stripUrls,
   tokenize,
   getWordFrequency,
+  extractMainContent,
   notEnglishBecause,
   readsAsEnglish,
   declaredLanguage,
 } from './utils/text-extractor.js';
 import { listsOtherPages, teaserCards } from './page-kind.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { siteName } from '../../shared/site-name.js';
+import { extractJsonLdScripts, extractTypedItems } from '../schema/utils.js';
 import { getKeywordWords } from './utils/stopwords.js';
-import { nodesAbove, nodesWithin, withDescendants } from './utils/nesting.js';
 
 /**
  * Keyword density thresholds
@@ -62,96 +63,99 @@ const DATE_LINE = new RegExp(
 /** "52 min", "12 min read": the length a list prints under each video or post */
 const DURATION = /(?<!\d)\d+\s*(?:-\s*)?(?:min(?:ute)?s?|sec(?:ond)?s?|hrs?|hours?)\b(?:\s+(?:read|watch))?/gi;
 
-/** Code repeats its own names: `100px`, `width`, `color-mix()` */
-const NOT_WRITING = 'table, [role="table"], time, pre, code, samp, kbd, select, textarea';
+/** What is no running text, whatever its length: a list, a table, a heading, a label, a form, code */
+const NOT_WRITING = new Set('li dl table h1 h2 h3 h4 h5 h6 button label form select textarea pre code samp kbd time nav script style noscript iframe template'.split(' '));
 
-/** A label is short: "Price", "Add to compare" */
-const MAX_LABEL_CHARS = 60;
-
-/** Text to compare: "4.5 out of 5 stars" and "3 out of 5 stars" are one label */
-const wording = (text: string): string => text.replace(/\d+(?:[.,]\d+)*/g, '0').replace(/\s+/g, ' ').trim().toLowerCase();
-
-/**
- * The labels a template prints on every card, all but the first: "Price",
- * "Review", "Compare" on each of 40 products are one choice of words, not 40.
- *
- * Only a label is left out, a short text beside other text in its box. A list
- * item or a paragraph that says nothing but the repeated words is counted each time.
- */
-function repeatedLabels($: CheerioAPI): Set<AnyNode> {
-  const dropped = nonContentElements($);
-  const byText = new Map<string, AnyNode[]>();
-  $('body span, body div, body button, body a, body strong, body b, body em, body small').each((_, el) => {
-    if (el.children.length !== 1 || el.children[0].type !== 'text' || dropped.has(el)) return;
-    const text = wording(el.children[0].data);
-    // "52 min" goes with the word after it ("watch"), below
-    if (!text || text.length > MAX_LABEL_CHARS || text.replace(DURATION, '').trim() === '') return;
-    const same = byText.get(text);
-    if (same) same.push(el);
-    else byText.set(text, [el]);
-  });
-
-  const labels = new Set<AnyNode>();
-  for (const [text, elements] of byText) {
-    if (elements.length < 3) continue;
-    for (const el of elements.slice(1)) {
-      let box: AnyNode = el;
-      while (box.parent && 'name' in box && !/^(?:li|p|td|dd|h[1-6])$/.test(box.name) && wording($(box).text()) === text) box = box.parent as AnyNode;
-      // Three lines in a row that say the same are written so, whatever stands around them
-      const alike = $(box).children().toArray().filter((child) => wording($(child).text()) === text).length;
-      if (alike < 3 && wording($(box).text()) !== text) labels.add(el);
-    }
-  }
-  return labels;
-}
-
-/**
- * The hidden explanations a glossary writes beside every use of a term, all but
- * the first: a reader opens one at a time. Any other text kept under `hidden` counts.
- */
-function repeatedDescriptions($: CheerioAPI): Element[] {
-  const described = new Set($('[aria-describedby]').toArray().flatMap((el) => ($(el).attr('aria-describedby') ?? '').split(/\s+/)));
-  const seen = new Set<string>();
-  return ($('[hidden][id]').toArray() as Element[]).filter((el) => {
-    if (!described.has(el.attribs.id)) return false;
-    const text = wording($(el).text());
-    if (seen.has(text)) return true;
-    seen.add(text);
-    return false;
-  });
-}
+/** A number that is a word of its own: "5.49", not "town5" */
+const FIGURE = /(?<![\p{L}\d])\d+(?:[.,]\d+)*(?![\p{L}\d])/gu;
 
 /** A block this long is text, a shorter one a label */
-const TEXT_BLOCK_WORDS = 15;
+export const TEXT_BLOCK_WORDS = 15;
 
-/** The text of a listing outside its cards: the paragraphs a shop writes under its products */
-function textAboutTheList($: CheerioAPI, cards: ReadonlySet<Element>): string {
-  const holdsBlocks = nodesAbove($, 'p, div, ul, ol, table, section, article, h1, h2, h3, h4');
-  const besides = nodesWithin($, 'a, li, article, table');
-  const inCards = withDescendants(cards);
-  const headings = new Map<AnyNode | null, number>();
-  const linkedHeadingsBeside = (el: Element): number => {
-    let count = headings.get(el.parent);
-    if (count === undefined) headings.set(el.parent, (count = $(el).parent().find('h2 a, h3 a, h4 a, a h2, a h3, a h4').length));
-    return count;
+/**
+ * What the page writes: every line of a sentence or more, in a paragraph or
+ * straight in its box, outside lists, tables and the cards of other pages.
+ * Repetition is a matter of writing: a list of sizes, a label on each of 40
+ * products and the names of 30 guides repeat a word and say nothing of how the
+ * text reads.
+ *
+ * @param listing - Whether the page lists others, whose first lines stand in
+ *   `<article>`s and beside one linked heading each
+ */
+function runningText($: CheerioAPI, cards: ReadonlySet<Element>, listing: boolean): string {
+  // What a glossary keeps hidden beside every use of a term, for a reader to open
+  const described = new Set($('[aria-describedby]').toArray().flatMap((el) => ($(el).attr('aria-describedby') ?? '').split(/\s+/)));
+  const chrome = nonContentElements($);
+  const leftOut = (el: Element): boolean =>
+    NOT_WRITING.has(el.name) || chrome.has(el) || cards.has(el) || el.attribs.role === 'table' || (listing && el.name === 'article') || ('hidden' in el.attribs && described.has(el.attribs.id));
+  const linkedHeadings = new Map<Element, number>();
+  const isBesideOne = (el: Element): boolean => {
+    const box = el.parent as Element | null;
+    if (!box) return false;
+    let count = linkedHeadings.get(box);
+    if (count === undefined) linkedHeadings.set(box, (count = $(box).find('h2 a, h3 a, h4 a, a h2, a h3, a h4').length));
+    return count === 1;
   };
-  return $('p, div, section')
-    .toArray()
-    .filter((el) => (el.name === 'p' || !holdsBlocks.has(el)) && !besides.has(el) && !inCards.has(el) && inMainContent($, el))
-    // Beside one linked heading stand the first lines of the page it leads to
-    .filter((el) => linkedHeadingsBeside(el) !== 1)
-    .map((el) => $(el).text())
-    .filter((text) => tokenize(text).length >= TEXT_BLOCK_WORDS)
-    .join('\n');
+
+  const lines: string[] = [];
+  // A sentence with a figure that comes back with this or another one is a
+  // template's: the note under each of 60 prices is written once
+  const withFigures = new Set<string>();
+  let line = '';
+  let linked = '';
+  const end = (block: Element): void => {
+    const words = tokenize(line).length;
+    // More links than text: a picture with the names of the products on it. A paragraph may quote a long title, and is a card when all of it is one link
+    if (words >= TEXT_BLOCK_WORDS && tokenize(linked).length < (block.name === 'p' ? words : words / 2) && !(listing && isBesideOne(block))) {
+      const same = line.replace(FIGURE, ' ').replace(/\s+/g, ' ').trim();
+      const hasFigure = same !== line.replace(/\s+/g, ' ').trim();
+      if (!hasFigure || !withFigures.has(same)) lines.push(line);
+      if (hasFigure) withFigures.add(same);
+    }
+    line = linked = '';
+  };
+  const walk = (parent: Element, block: Element, inLink: boolean): void => {
+    for (const node of parent.children) {
+      if (node.type === 'text') {
+        line += node.data;
+        if (inLink) linked += node.data;
+      } else if ('attribs' in node) {
+        const isBlock = BLOCK.has(node.name) && node.name !== 'br';
+        if (isBlock) end(block);
+        if (!leftOut(node)) walk(node, isBlock ? node : block, inLink || node.name === 'a');
+        if (isBlock) end(node);
+        else if (node.name === 'br' || NOT_WRITING.has(node.name)) line += ' ';
+      }
+    }
+  };
+  for (const body of $('body').toArray()) {
+    walk(body, body, false);
+    end(body);
+  }
+  return lines.join('\n');
 }
 
-/** Lists of links to other pages: "Slogan Generator", "Name Generator" are those pages' names, not this one's writing */
-function linkLists($: CheerioAPI): Element[] {
-  return $('ul, ol').toArray().filter((el) => $(el).find('a[href]').length >= FEW_LINKS && isLinkList($, el));
+/** "Email:" before each address in a list of offices. A word before it may stand close: "+1 555 010 24Email:" */
+const CONTACT_LABEL = /(?<!\p{L})(?:e-?mail|tel|telephone|phone|mobile|fax)\s*:/giu;
+
+/** An entity that was escaped twice and stands in the text as `&amp;nbsp;` */
+const ENTITY = /&?\b(?:amp|nbsp|lt|gt|quot|apos|#\d{2,5});/gi;
+
+/** Nodes of the page's data that name a site, a company or a product */
+const NAMED_TYPE = /^(?:WebSite|Brand|Product|ProductGroup|SoftwareApplication|WebApplication|MobileApplication|Corporation|LocalBusiness|\w*Organization)$/;
+
+/** The words of the names the page gives its site, its company and its products: there is no other word to use for them */
+function wordsOfNames($: CheerioAPI, url: string): Set<string> {
+  const names = $('meta[property="og:site_name" i], meta[name="application-name" i]').toArray().map((el) => $(el).attr('content') ?? '');
+  for (const { type, data } of extractJsonLdScripts($).flatMap((script) => extractTypedItems(script))) {
+    if (typeof type === 'string' && NAMED_TYPE.test(type) && typeof data.name === 'string') names.push(data.name);
+  }
+  names.push((siteName(new URL(url).hostname) ?? '').replace(/-/g, ' '));
+  return new Set(names.filter((name) => tokenize(name).length <= MAX_NAME_WORDS).flatMap((name) => tokenize(name)));
 }
 
-/** A list with fewer links than this may be part of the text */
-const FEW_LINKS = 3;
+/** A longer "name" is a headline */
+const MAX_NAME_WORDS = 6;
 
 interface OverusedWord {
   word: string;
@@ -172,28 +176,26 @@ interface OverusedWord {
 export const keywordStuffingRule = defineRule({
   id: 'content-keyword-stuffing',
   name: 'Keyword Stuffing',
-  description: 'Flags body text that repeats one term far more than natural writing would',
+  description: 'Flags running text that repeats one term far more than natural writing would',
   category: 'content',
   weight: 5,
   run: async (context: AuditContext) => {
     const { $ } = context;
 
-    // Main content without URLs, whose domains tokenize into fragments like
-    // "com"; without tables, where every ticked cell repeats "Included";
-    // without code; without the labels each card repeats and the titles of
-    // other pages, a list of yearly reports with one name; and without the
-    // date and length a listing prints under each post
+    // Running text without URLs, whose domains tokenize into fragments like
+    // "com", and without the date and length a listing prints under each post.
     // A list of guides to CSS says CSS in each title: there, only what is
     // written about the list is read
-    const listing = listsOtherPages($, finalUrlOf(context), true);
-    const cards = teaserCards($, finalUrlOf(context));
-    const plain = (text: string): string => stripUrls(text).replace(DATE_LINE, ' ').replace(DURATION, ' ');
-    const besides = listing ? [] : [...repeatedLabels($), ...repeatedDescriptions($), ...cards];
-    const allWords = tokenize(plain(listing ? textAboutTheList($, cards) : mainContentWithout($, NOT_WRITING, besides)));
+    const url = finalUrlOf(context);
+    const listing = listsOtherPages($, url, true);
+    const wordsIn = (text: string): string[] => tokenize(stripUrls(text.replace(ENTITY, ' ').replace(CONTACT_LABEL, ' ')).replace(DATE_LINE, ' ').replace(DURATION, ' '));
+    const allWords = wordsIn(runningText($, teaserCards($, url), listing));
 
     // The stopword list and the density thresholds are English: on another
-    // language, its everyday words would read as stuffing (issue #17)
-    if (!readsAsEnglish($, allWords)) {
+    // language, its everyday words would read as stuffing (issue #17). The whole
+    // page tells the language: its running text may be a line or two
+    const pageWords = wordsIn(extractMainContent($));
+    if (!readsAsEnglish($, allWords) || !readsAsEnglish($, pageWords)) {
       const lang = declaredLanguage($);
       return notMeasured(
         'content-keyword-stuffing',
@@ -214,7 +216,7 @@ export const keywordStuffingRule = defineRule({
         'content-keyword-stuffing',
         listing
           ? `The page lists other pages, and the text about the list is too short for keyword analysis (${contentWords.length} content words)`
-          : `Content too short for keyword analysis (${contentWords.length} content words)`,
+          : `Too little running text for keyword analysis (${contentWords.length} content words)`,
         {
           totalWords: allWords.length,
           contentWords: contentWords.length,
@@ -226,12 +228,13 @@ export const keywordStuffingRule = defineRule({
       );
     }
 
-    // The names of the pages a list links to are part of this page's length, but
-    // "Slogan Generator", "Quiz Generator" repeat nothing the page says itself
-    const lists = listing ? [] : linkLists($);
-    const frequency = getWordFrequency(
-      lists.length === 0 ? contentWords : contentWordsOf(tokenize(plain(mainContentWithout($, NOT_WRITING, [...besides, ...lists]))))
-    );
+    const frequency = getWordFrequency(contentWords);
+    // A few sentences between code samples say the name of the function often. A
+    // page is stuffed when the whole of it repeats the word as well; that of a
+    // list repeats the names of what it lists
+    const whole = listing ? contentWords : contentWordsOf(pageWords);
+    const inWhole = listing ? frequency : getWordFrequency(whole);
+    const names = wordsOfNames($, url);
 
     // The most frequent content word is, on almost any real page, the subject
     // of the page rather than an attempt to game rankings. A video platform
@@ -245,26 +248,37 @@ export const keywordStuffingRule = defineRule({
       }
     }
 
+    // So are the other words of its title and headline: a page on "error correction codes" has three
+    const subject = new Set([topicTerm, ...contentWordsOf(tokenize(`${$('title').first().text()} ${$('h1').first().text()}`))]);
+    // "forms" in the title is the "form" of the text
+    const isSubject = (word: string): boolean => subject.has(word) || subject.has(`${word}s`) || (word.endsWith('s') && subject.has(word.slice(0, -1)));
+
     const overusedWords: OverusedWord[] = [];
     const severelyOverusedWords: OverusedWord[] = [];
 
     for (const [word, count] of frequency.entries()) {
       // Absolute floor first: repetition has to be sustained, not incidental.
-      if (count < MIN_OCCURRENCES) continue;
+      if (count < MIN_OCCURRENCES || names.has(word)) continue;
 
       const density = parseFloat(((count / contentWords.length) * 100).toFixed(2));
+      const ofWhole = ((inWhole.get(word) ?? 0) / whole.length) * 100;
       const threshold =
-        word === topicTerm ? TOPIC_DENSITY_ALLOWANCE : WARN_DENSITY;
+        isSubject(word) ? TOPIC_DENSITY_ALLOWANCE : WARN_DENSITY;
 
-      if (density >= SEVERE_DENSITY) {
+      if (Math.min(density, ofWhole) >= SEVERE_DENSITY) {
         severelyOverusedWords.push({ word, count, density });
-      } else if (density >= threshold) {
+      } else if (Math.min(density, ofWhole) >= threshold) {
         overusedWords.push({ word, count, density });
       }
     }
 
     overusedWords.sort((a, b) => b.density - a.density);
     severelyOverusedWords.sort((a, b) => b.density - a.density);
+
+    const hidden = overusedWords.length + severelyOverusedWords.length > 0 ? whyNotInSearch(context) : undefined;
+    if (hidden) {
+      return notMeasured('content-keyword-stuffing', `Not judged: ${hidden}, so repeated words are not weighed in search`, { contentWords: contentWords.length }, 'not-applicable');
+    }
 
     const details = {
       totalWords: allWords.length,
@@ -280,7 +294,7 @@ export const keywordStuffingRule = defineRule({
       overusedWords: overusedWords.slice(0, 10),
       severelyOverusedWords,
       note:
-        `"${topicTerm}" is treated as this page's primary topic and allowed up to ` +
+        `"${topicTerm}" is treated as this page's primary topic; it and the words of the title and H1 are allowed up to ` +
         `${TOPIC_DENSITY_ALLOWANCE}% density before being flagged.`,
     };
 

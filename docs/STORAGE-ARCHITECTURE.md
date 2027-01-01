@@ -58,7 +58,7 @@ A crawl run by `audit`, `seomator serve`, the desktop app or `seomator mcp` is s
 
 1. When the run starts, insert the `audits` row with `status = 'running'` and the process that writes it.
 2. As pages are scored, write each page's row, its findings and the counts of the rules that ran on it, in one transaction per ten pages or per second, whichever comes first. A page scored during the crawl is written again when the site-wide rules have run on it.
-3. At the end, in one transaction: the last pages, the categories, robots.txt and the sitemap, and the `audits` row's status, score and counts, then an `audit_comparisons` row when the same `domain` has an earlier completed audit.
+3. At the end, in one transaction: the last pages, the categories, robots.txt and the sitemap, and the `audits` row's status, score and counts, then an `audit_comparisons` row when the same `domain` has an earlier completed audit of the same kind (a crawl for a crawl, one page for one page).
 
 A single-page audit and `analyze` go through `saveAuditToDatabase()` in `src/storage/save-audit.ts`, which writes all of it in one transaction. So does a crawl whose page-by-page writes failed: nothing is lost as long as the run ends. With saving off, nothing is written at any point.
 
@@ -113,6 +113,7 @@ One row per stored audit.
 | `writer_pid`, `writer_host`, `heartbeat_at` | INTEGER, TEXT, TEXT | | The process writing a crawl, its machine, and when it last wrote. NULL on audits written in one transaction. |
 | `links_state` | TEXT | | What the audit has of its [links](#tables-audit_link_targets-audit_links-and-audit_link_edges): `complete`; `partial` while a crawl runs and when it was cut short; `missing` when it was stored without them. NULL when an older version stored it. |
 | `link_counts` | INTEGER | | `1` when `audit_pages.inlinks` counts each linking page once. NULL when the audit was stored before that, and a page and each URL redirecting to it were counted separately; the readers say so. |
+| `files_state`, `files_left_out`, `files_uncounted` | TEXT, INTEGER, INTEGER | | What the audit has of its [files](#tables-audit_files-and-audit_file_uses), in the words of `links_state`, how many files of other sites were not listed, and how many files pages loaded past the 500 resources a render records of each. |
 | `source` | TEXT | | The surface that saved the audit: `cli`, `dashboard`, `desktop`, `mcp` or `api`. `saveAuditToDatabase()` writes `cli` when the caller passes no source. No SEOmator surface writes `api`. NULL on rows written before 3.4.0 and on migrated rows. |
 | `engine_version` | TEXT | | SEOmator version that wrote the row, read from `package.json`. NULL on rows written before 3.4.0 and on migrated rows. |
 | `run_json` | TEXT | | The run profile. See [The run profile](#the-run-profile-run_json). NULL on rows written before 3.4.0 and on migrated rows. |
@@ -163,10 +164,15 @@ One row per URL a run requested, in crawl order. `id` is the page's identity wit
 | `status_code`, `first_status` | INTEGER | Status of the last response, and of the first: a 301 where the last is the 200 it led to. NULL when there was none. |
 | `redirects`, `redirect_target`, `final_url` | INTEGER, TEXT, TEXT | Redirects followed; where the first one pointed (NULL without any); and where they ended, which is the URL itself without any. |
 | `error` | TEXT | Why there is no page, when there is none. |
+| `schema_types` | TEXT | The schema.org types in the page's structured data, nested ones too: `Product, Offer`. Empty: the page has none. NULL: stored before the column, or not read. |
 | `content_type`, `lang`, `page_kind` | TEXT | From the response header, the `<html lang>`, and the page's schema and markup. |
 | `depth` | INTEGER | Clicks from the start page along followed links; a redirect is no click. NULL when none lead there. |
 | `indexability`, `indexability_reason` | TEXT | `indexable`, `noindex`, `blocked` (robots.txt), `canonicalised`, `redirect`, `error` or `not-a-page`, and why in words. |
 | `nofollow` | INTEGER | `1` when a robots directive says nofollow. |
+| `noindex` | INTEGER | `1` when a robots directive says noindex, also on a page that `indexability` gives another reason for. NULL: stored before the column, or no page. |
+| `hreflang` | TEXT | The hreflang codes in the page's HTML and `Link` header, in lower case: `de, en-gb`. Empty: none. NULL as above. |
+| `modified_on` | TEXT | The day the page itself says it was last changed: `2026-05-01`. Empty: it says none. NULL as above. |
+| `compression` | TEXT | How its HTML came compressed: `br`, `gzip`, `zstd`, `deflate`, `other` or `none`. NULL as above, or without response headers. |
 | `title`, `description`, `h1`, `canonical` | TEXT | From the served HTML. |
 | `word_count`, `response_ms`, `size_bytes`, `images` | INTEGER | Words of main content, time to the response, size of the HTML, images. |
 | `inlinks`, `outlinks`, `external_links` | INTEGER | Pages of the site with an `<a>` link here, each counted once whatever URLs redirect to it (see `audits.link_counts`); pages of the site linked from here; links to other sites. |
@@ -212,6 +218,7 @@ One row per page a rule did not pass on.
 | `status`, `score` | TEXT, INTEGER | `fail` (0), `warn` (50) or `not-measured` (50, never counted). |
 | `reason` | TEXT | Why a `not-measured` result took no reading. |
 | `message`, `details_json` | TEXT | What the rule said. `details.pageUrl` is left out: it is the page's URL. |
+| `addresses_json` | TEXT | Every broken address the finding counted, as a JSON array, for `images-broken` and `links-broken-fragment` when `details_json` lists only the first 10 or 5. Only Compare reads it; reports show what `details_json` lists. NULL when the details have them all, and on a finding stored before the column. |
 
 ### Page metrics
 
@@ -316,7 +323,18 @@ Every link of every page, canonicals and redirects included. Links repeat (a men
 
 A crawl writes a page's links with the page. What came of each URL is written with the end of the run, from the pages and the checks the run made: nothing is requested for it. An interrupted crawl has the links of the pages it stored, and knows only the URLs that are exactly one of those pages. `--resume` clears the links with the pages and writes them again. All three are deleted with their audit.
 
-There is no limit on their number. The JSON reports do not carry the list: `seomator links`, `/api/audits/:id/links` and `listAuditLinks()` query it.
+There is no limit on their number. The JSON reports do not carry the list: `seomator links`, `/api/audits/:id/links`, `listAuditLinks()` and `listAllLinks()` query it. The lists of a whole audit (`src/storage/audits-db/all-links.ts`) use the indexes the lists of a page do, and need no others: over a million links a list takes about a second the first time.
+
+### Tables `audit_files` and `audit_file_uses`
+
+The images, scripts and stylesheets the pages use. A layout puts the same files on every page, so a file is stored once and a use is two numbers.
+
+| Table | Columns | Contents |
+|---|---|---|
+| `audit_files` | `id`, `audit_id`, `url`, `kind`, `source`, `own`, `format`, `verdict`, `status`, `bytes`, `bytes_at_least`, `transfer_bytes`, `redirects_to`, `redirects`, `redirect_status`, `reason` | One row per file, by the address the pages use, without fragment or credentials. `kind` is `image`, `script` or `style`; `source` is where the first page names it (`img`, `srcset`, `poster`, `input`, `svg`, `noscript`, `script`, `link`, `browser`), NULL in an older audit. `own` is 1 on the audited site or a subdomain. `verdict` is `ok`, `broken`, `unverified` or `not-checked`, NULL while the crawl runs. `bytes` is the size after decompression, `transfer_bytes` what the server sends; NULL when not known. `bytes_at_least` is 1 when the file is larger than `bytes`. |
+| `audit_file_uses` | `file_id`, `page_id` | One row per file on a page, however often the page uses it. |
+
+A crawl writes a page's files with the page, and what came of each with the end of the run. An interrupted crawl has the files of the pages it stored, none of them checked; `--resume` clears them with the pages and writes them again. Files only a script or a style asked for are listed up to 5,000 on other sites, because an advertising tag asks for a new address on every page. Both tables are deleted with their audit. A crawl of 1,000 pages with 1,667 files, 24 a page, takes 0.6 MB; one with 270 files a page took 4.3 MB for 598 pages.
 
 ### Table `audit_results`
 
@@ -370,7 +388,7 @@ Rule failures and warnings grouped per rule, with a priority. Only `db migrate` 
 
 ### Table `audit_comparisons`
 
-One row per saved audit that had an earlier completed audit of the same `domain`. "Earlier" means an earlier `started_at`, with `id` breaking ties.
+One row per saved audit that had an earlier completed audit of the same `domain` and the same kind: a crawl is held against a crawl, and one page against one page. "Earlier" means an earlier `started_at`, with `id` breaking ties. Rows stored by 8.x name the last audit of either kind and stay as they are.
 
 | Column | Type | Constraint, default | Contents |
 |---|---|---|---|
@@ -379,12 +397,12 @@ One row per saved audit that had an earlier completed audit of the same `domain`
 | `previous_audit_id` | INTEGER | references `audits(id)` | The audit it was compared with. |
 | `domain` | TEXT | NOT NULL | The shared domain. |
 | `score_delta` | INTEGER | NOT NULL | Current `overall_score` minus previous `overall_score`. |
-| `category_deltas_json` | TEXT | | JSON array, one entry per category of the current audit: `{ categoryId, categoryName, previousScore, currentScore, delta }`. `previousScore` is 0 for a category the previous audit did not have. |
+| `category_deltas_json` | TEXT | | JSON array, one entry per category of the current audit: `{ categoryId, categoryName, previousScore, currentScore, delta, measured: { previous, current } }`. `previousScore` is 0 for a category the previous audit did not have. `measured` says whether each audit has a score for it: where one is `false` its 0 is no score and `delta` no change. Rows stored before 9.1 have no `measured`. |
 | `new_issues_count` | INTEGER | DEFAULT 0 | Rules with a `fail` row in the current audit that have a non-`fail` row, or no row, in the previous audit. |
 | `fixed_issues_count` | INTEGER | DEFAULT 0 | The same count in the other direction. |
 | `compared_at` | TEXT | DEFAULT `datetime('now')` | When the row was inserted. |
 
-The domain list in the dashboard and the desktop app (`listDomains()` in `src/dashboard/queries.ts`) reads `score_delta`, `new_issues_count` and `fixed_issues_count` from the row whose `current_audit_id` is each domain's latest audit. `seomator compare` and the dashboard's compare view do not read this table: they recompute with `buildComparison()` and `diffRules()`.
+The domain list in the dashboard and the desktop app (`listDomains()` in `src/dashboard/queries.ts`) reads `new_issues_count` and `fixed_issues_count` from the row whose `current_audit_id` is each domain's latest audit, and works them out when that row names an audit of the other kind. The score difference comes from the two audits. `seomator compare` and the dashboard's compare view do not read this table: they recompute with `buildComparison()` and `diffRules()`.
 
 ### Indexes
 
@@ -430,8 +448,12 @@ There is no version table. Opening the database runs `CREATE TABLE IF NOT EXISTS
 | `audit_results.advisory` | INTEGER |
 | `audits.writer_pid`, `audits.writer_host`, `audits.heartbeat_at` | INTEGER, TEXT, TEXT |
 | `audits.links_state`, `audits.link_counts` | TEXT, INTEGER |
+| `audits.files_state`, `audits.files_left_out` | TEXT, INTEGER |
 | `audit_pages.redirect_target`, `audit_pages.in_sitemap` | TEXT, INTEGER |
 | `audit_pages.render_state`, the six vitals, `audit_pages.dom_nodes` | TEXT, REAL, INTEGER |
+| `audit_pages.schema_types` | TEXT |
+| `audit_pages.noindex`, `audit_pages.hreflang`, `audit_pages.modified_on`, `audit_pages.compression` | INTEGER, TEXT, TEXT, TEXT |
+| `audit_findings.addresses_json` | TEXT |
 
 8.0 also creates two tables, each deleted with its audit through `ON DELETE CASCADE`: `audit_link_scores` (`audit_id`, `url` TEXT, `score` REAL), one row per crawled page with its internal Link Score, and `audit_custom_values` (`audit_id`, `extraction` TEXT, `url` TEXT, `position` INTEGER, `value` TEXT), one row per value a `[[custom.extract]]` pulled, in page order.
 
@@ -463,11 +485,14 @@ These parts of an `AuditResult` (`src/types.ts`) have no column:
 | `staging` | boolean, optional | The audit ran with `--staging`. Written only when true. | staging mode | Yes |
 | `ruleOptions` | object, optional | `[rule_options]` values that differ from the rules' defaults, by rule id. Absent when every rule ran on its defaults. | rule options | Yes |
 | `timeout` | number | Request timeout in milliseconds. | Not compared | |
+| `refresh` | boolean, optional | Every external link was checked again instead of read from the link cache (`--refresh`). Absent, like the next two, in an audit stored before it was recorded: not known. | Not compared | |
+| `ignoreCrawlDelay` | boolean, optional | The crawl did not wait out the site's `Crawl-delay`. Crawls only. | Not compared | |
+| `maxDuration` | number or null, optional | Seconds after which the crawl stopped asking for pages; null is no limit. Crawls only. | Not compared | |
 
 Example, from `seomator audit https://example.com --staging`:
 
 ```json
-{"crawl":false,"maxPages":10,"concurrency":3,"measureCwv":false,"mobile":false,"simulateInteraction":false,"categories":[],"scoringVersion":10,"enableRules":["*"],"disableRules":[],"staging":true,"timeout":30000}
+{"crawl":false,"maxPages":10,"concurrency":3,"measureCwv":false,"mobile":false,"simulateInteraction":false,"categories":[],"scoringVersion":10,"enableRules":["*"],"disableRules":[],"staging":true,"timeout":30000,"refresh":false}
 ```
 
 ### How the profile is assembled
@@ -527,12 +552,14 @@ $ seomator compare example.com --trend
 
 Score history — example.com
 
-  2026-11-02 10:00   66  █████████████████
-  2026-11-03 10:00   70  ██████████████████  ▲ +4
+  2026-11-02 10:00   66  █████████████████          crawl, 40 pages
+  2026-11-03 10:00   70  ██████████████████         crawl, 41 pages  ▲ +4
   ── scoring model 4 → 5: scores above and below this line are not comparable
-  2026-11-04 10:00   82  █████████████████████
-  2026-11-05 10:00   80  ████████████████████  ▼ -2
+  2026-11-04 10:00   82  █████████████████████      crawl, 41 pages
+  2026-11-05 10:00   80  ████████████████████       crawl, 41 pages  ▼ -2
 ```
+
+Each difference is from the audit `compare` would take: the last of the same kind that did not read far less of the site.
 
 ## Project databases (`projects/<domain>/project.db`)
 
@@ -737,9 +764,9 @@ With a URL, prints the page's stored HTML to stdout, exactly as stored. Without 
 | `-o`, `--output <path>` | | Write to a file. |
 | `-j`, `--json` | `false` | The page with its hash and sizes, or the list, as JSON. |
 
-`seomator pages [target]` lists an audit's pages or writes them as CSV. See the [README](../README.md#seomator-pages-target).
+`seomator pages [target]` lists an audit's pages or writes them as CSV. See the [command reference](./cli-reference.md#seomator-pages-target).
 
-`seomator diff <url> [before] [after]` compares a page between two audits. See the [README](../README.md#seomator-diff-url-before-after).
+`seomator diff <url> [before] [after]` compares a page between two audits. See the [command reference](./cli-reference.md#seomator-diff-url-before-after).
 
 ### `seomator db restore`
 
@@ -762,8 +789,10 @@ The package root (`@seomator/seo-audit`) exports these storage functions and typ
 | `diffPages` | `(before: string, after: string, { view?, raw?, rich?, addresses?, context?, maxRows?, range? }) => PageDiff`, for any two HTML strings. `addresses` (`{ before?, after? }`) makes the links absolute. |
 | `compareChanges`, `compareChangedPages`, `comparePage` | Two audits page by page, from `src/dashboard/comparison.ts`: the one read behind `compare`, the dashboard and the desktop app. See [Comparing two audits](#comparing-two-audits). |
 | `listAuditPages`, `getPagesOverview`, `getPageDetail`, `pagesCsv` | `(db, auditId, query)`: the page list behind `seomator pages`, the dashboard and the desktop app, from `src/dashboard/pages.ts`. `query` is `{ filters?, view?, search?, columns?, sort?, limit?, offset? }`; `PAGE_FIELDS` and `PAGE_VIEWS` list what it accepts, and a bad one throws `PageQueryError`. `getPageDetail(db, auditId, url)` is one page in full. |
+| `listAllLinks`, `allLinksCsv` | `(db, auditId, query)` and `(db, auditId, query, delimiter)`, from `src/dashboard/links.ts`: [every link of an audit](./WEB-DASHBOARD.md#every-link-of-an-audit), and the same as CSV, a piece at a time. A bad query throws `PageQueryError`. |
 | `listAuditLinks`, `listBrokenLinks`, `linksCsv` | `(db, auditId, url, query)` and `(db, auditId, query)`, from `src/dashboard/links.ts`: the [link lists](./WEB-DASHBOARD.md#link-lists) behind `seomator links`, the dashboard, the desktop app and MCP. A bad query throws `PageQueryError`. |
 | `listAuditFolders`, `getRuleHistory`, `getSiteRuleHistory`, `listDuplicateGroups` | `(db, auditId, query?)`, or a domain for `getSiteRuleHistory`: issues by folder, an issue's history and duplicate groups, from `src/dashboard/site-views.ts`. See [Folders, histories and duplicates](#folders-histories-and-duplicates). |
+| `getSiteReports`, `siteReportsCsv` | `(db, auditId, { sections?, against?, top? })`, from `src/dashboard/site-reports.ts`: the audit in numbers and distributions. Read from the tables above when asked for; nothing is stored for it. See [Reports](./WEB-DASHBOARD.md#reports). |
 | `AuditRunOptions`, `AuditSource` | Types for `run_json` and `source`. |
 
 ### Reading pages

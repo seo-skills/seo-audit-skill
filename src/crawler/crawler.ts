@@ -8,7 +8,7 @@ import { throwIfAborted, rethrowIfAborted, AuditError } from '../shared/errors.j
 import type { SitePageInfo, SiteContext } from '../types.js';
 import { CrawlUrlFilter, type UrlFilter } from './url-filter.js';
 import type { RobotsSnapshot } from './robots.js';
-import { requestFailureWords } from '../net/failure-words.js';
+import { isHeadersOverflow, requestFailureWords } from '../net/failure-words.js';
 import { failureOf, type RequestPace } from '../net/url-service.js';
 import { parkPage } from './park.js';
 import { OldGenerationWatch, processOldGenerationLimit } from './heap.js';
@@ -22,6 +22,7 @@ import {
   type CrawledHost,
   type PageRenderResult,
   type StatusCheckProgress,
+  type StatusCounts,
 } from './crawl-types.js';
 import { type CrawlLanding, crawlLanding } from './landing.js';
 import {
@@ -42,6 +43,7 @@ import { PageQueue, type TakenPage } from './page-queue.js';
 import { LinkDiscovery, isNonHtmlResource } from './link-discovery.js';
 import { atOrigin } from '../site/address-scheme.js';
 import { FirstAnswers } from './first-answers.js';
+import { fetchStartPage } from './start-page.js';
 import { IdleWorkers } from './idle-workers.js';
 import { checkStatuses, checksReserveMs, type StatusCheckResult } from './status-checks.js';
 import { buildSiteGraph } from './site-graph.js';
@@ -96,10 +98,17 @@ export class Crawler {
   private readonly pacing: HostPacing;
   /** The hosts requested, each with its robots.txt */
   private readonly hosts: CrawledHosts;
+  /** The class of each result's first answer, by index, and how many have each */
+  private statusOf: Array<keyof StatusCounts> = [];
+  private byStatus = noStatuses();
   /** What is left to fetch, and the page budget */
   private readonly queue: PageQueue;
   /** What each page's links and tags add to the queue */
   private readonly discovery: LinkDiscovery;
+  /** Pages whose one request got no answer, each with how many answers its host had given by then */
+  private unanswered: Array<{ url: string; key: string; answersThen: number }> = [];
+  /** Those asked once more after the crawl (see `askUnansweredAgain`) */
+  private readonly askedLate = new Set<string>();
   /** What each exact URL requested or checked answered first; see `SiteContext.formStatus` */
   private readonly answers: FirstAnswers;
 
@@ -211,7 +220,11 @@ export class Crawler {
     this.hosts.reset();
     this.pacing.reset();
     this.answers.reset();
+    this.unanswered = [];
+    this.askedLate.clear();
     this.results = [];
+    this.statusOf = [];
+    this.byStatus = noStatuses();
     this.pageInfo = new WeakMap();
     this.linksSeen = 0;
     this.idle.reset();
@@ -247,6 +260,7 @@ export class Crawler {
     // Process queue with concurrency control
     await this.processQueue();
     await this.crawlSitemapPages();
+    await this.askUnansweredAgain();
 
     // The other forms audited pages were linked in, asked what they answer
     await this.checkOtherForms();
@@ -275,6 +289,37 @@ export class Crawler {
         const key = this.normalizeUrl(form);
         if (this.queue.has(key)) continue;
         this.queue.queueFromSitemap(form, key);
+        queued++;
+      }
+      if (queued === 0) return;
+      await this.processQueue();
+    }
+  }
+
+  /**
+   * Ask the pages that gave no answer once more, when the rest of the crawl
+   * is over: a short break in the connection fails several pages in a row,
+   * and only the first of them had its second request (see `mayAskAgain`).
+   *
+   * Only a host that has answered since is asked, and no page a third time.
+   * The new answer takes the place of the old result, so it takes no page
+   * slot; the links it shows are crawled as any page's are.
+   */
+  private async askUnansweredAgain(): Promise<void> {
+    while (!this.report.stoppedByDeadline && !this.report.stoppedByMemory) {
+      const { deadline } = this.options;
+      if (deadline !== undefined && Date.now() >= deadline - this.checksReserveMs()) return;
+      const waiting = this.unanswered;
+      this.unanswered = [];
+      let queued = 0;
+      for (const page of waiting) {
+        const state = this.pacing.state(hostOf(page.url));
+        const index = this.queue.outcomes.get(page.key)?.result;
+        // Another linked form of the page may have answered meanwhile
+        if (state.abandoned || state.answers <= page.answersThen || index === undefined || this.results[index]?.url !== page.url) continue;
+        this.pacing.countAttempt(page.url);
+        this.askedLate.add(page.url);
+        this.queue.askAgain(page.url, page.key);
         queued++;
       }
       if (queued === 0) return;
@@ -481,6 +526,7 @@ export class Crawler {
     // Only the start page's first fetch can end the run
     const isEntry = key === this.entryUrl && isNew;
     const asked = this.options.isAnswered?.(url) !== true;
+    const late = this.askedLate.has(url);
     this.queue.outcomes.startFetch(key, url);
     try {
       // Report progress
@@ -490,11 +536,14 @@ export class Crawler {
       // Fetch the page
       let fetchResult: FetchResult;
       try {
-        fetchResult = await this.options.fetchPage!(url, this.options.timeout, {
-          trackRedirects: true,
-          keepRedirectFailure: true,
-          ...(this.options.signal && { signal: this.options.signal }),
-        });
+        const ask = () =>
+          this.options.fetchPage!(url, this.options.timeout, {
+            trackRedirects: true,
+            keepRedirectFailure: true,
+            ...(this.options.signal && { signal: this.options.signal }),
+          });
+        // One that was rate limited had its further requests already
+        fetchResult = isEntry && !this.pacing.wasAskedAgain(url) ? await fetchStartPage(ask, this.startPageLimits()) : await ask();
       } catch (error) {
         // A page that failed to load is a finding; a cancelled run is not.
         rethrowIfAborted(error, this.options.signal);
@@ -510,11 +559,19 @@ export class Crawler {
           this.queue.requeue(taken, key);
           return;
         }
+        if (NO_ANSWER.has(failure) && !this.pacing.wasAskedAgain(url)) {
+          this.unanswered.push({ url, key, answersThen: this.pacing.state(host).answers });
+        }
+        if (late) this.answers.forget(url);
         this.answers.observe(url, { status: 0, failure, finalStatus: 0 });
         this.settle(key, { url, context: emptyContext(url), error: requestFailureWords(error) }, false, true);
-        this.pacing.noteFailure(host);
+        // An answer larger than is read still is one: the host works
+        if (failure === 'too-large' || isHeadersOverflow(error)) this.pacing.noteSuccess(host, asked);
+        else this.pacing.noteFailure(host);
         return;
       }
+
+      if (late) this.answers.forget(url);
 
       // Redirects that never reach a page. At the start URL there is nothing
       // to crawl from, so the run stops naming the loop; anywhere else the
@@ -537,8 +594,9 @@ export class Crawler {
       // rate-limited rather than score a 4xx we caused.
       if (fetchResult.statusCode === 429 || fetchResult.statusCode === 503) {
         const attempt = this.pacing.countAttempt(url);
-        if (attempt <= MAX_RATE_LIMIT_RETRIES) {
-          this.pacing.backOff(url, fetchResult.statusCode, fetchResult.headers['retry-after'], attempt);
+        if (late || attempt <= MAX_RATE_LIMIT_RETRIES) this.pacing.backOff(url, fetchResult.statusCode, fetchResult.headers['retry-after'], attempt);
+        // A page asked again after the crawl had its last request with that
+        if (!late && attempt <= MAX_RATE_LIMIT_RETRIES) {
           this.queue.requeue(taken, key);
           return;
         }
@@ -552,7 +610,7 @@ export class Crawler {
           {
             url,
             context: createAuditContext(url, fetchResult, {}),
-            error: `rate-limited (HTTP ${fetchResult.statusCode}) after ${MAX_RATE_LIMIT_RETRIES} retries`,
+            error: `rate-limited (HTTP ${fetchResult.statusCode})${late ? '' : ` after ${MAX_RATE_LIMIT_RETRIES} retries`}`,
             rateLimited: true,
           },
           false,
@@ -676,9 +734,25 @@ export class Crawler {
     }
   }
 
+  /** When the start page may be asked a second time: as far from the first as any two requests, and within the time limit */
+  private startPageLimits(): Parameters<typeof fetchStartPage>[1] {
+    const { signal, delayMs, perHostDelayMs, deadline } = this.options;
+    return {
+      waitMs: Math.max(delayMs ?? 0, perHostDelayMs ?? 0),
+      ...(signal && { signal }),
+      ...(deadline !== undefined && { stopAt: deadline - this.checksReserveMs() }),
+    };
+  }
+
   /** Put a content fetch's result under its page key (see `PageQueue.settle`) */
   private settle(key: string, page: CrawledPage, ok: boolean, moveOn: boolean): void {
     this.queue.settle(key, page, this.results, ok, moveOn);
+    const index = this.queue.outcomes.get(key)?.result;
+    if (index === undefined || this.results[index] !== page) return;
+    // Another form of the page, or a second request for it, replaces its answer
+    const before = this.statusOf[index];
+    if (before) this.byStatus[before]--;
+    this.byStatus[(this.statusOf[index] = statusClassOf(page))]++;
   }
 
   /**
@@ -875,6 +949,7 @@ export class Crawler {
       discovered: this.queue.discovered,
       maxPages: this.options.maxPages,
       done,
+      byStatus: { ...this.byStatus },
     });
   }
 
@@ -886,6 +961,16 @@ export class Crawler {
   releaseRest(): void {
     this.pacing.releaseRest();
   }
+}
+
+const noStatuses = (): StatusCounts => ({ '2xx': 0, '3xx': 0, '4xx': 0, '5xx': 0, none: 0, other: 0 });
+
+/** By the first answer, as a page's record has it (`firstStatus` in `site/page-record.ts`) */
+function statusClassOf({ context }: CrawledPage): keyof StatusCounts {
+  const status = context?.redirectChain?.[0]?.statusCode ?? context?.statusCode ?? 0;
+  if (status === 0) return 'none';
+  const name = `${Math.floor(status / 100)}xx`;
+  return name === '2xx' || name === '3xx' || name === '4xx' || name === '5xx' ? name : 'other';
 }
 
 /**

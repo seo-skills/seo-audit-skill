@@ -1,11 +1,48 @@
-import type { AuditContext } from '../../types.js';
+import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { addressOf, pageStatus } from '../../site/groups.js';
+import { redirectsTo } from '../../site/redirect-aliases.js';
+import { incomingHreflang } from '../crawl/site-page-utils.js';
+import { isTrackingParam } from '../url/tracking-params.js';
+import { hasNoHreflangCode, isCountryCode, isHreflangCode, isTwoLetterLanguage, languageName, meansLanguage } from './language-tag.js';
 
 /** Bokmål (`nb`) and Nynorsk (`nn`) are both Norwegian (`no`), and not each other */
 const NORWEGIAN = new Set(['nb', 'nn']);
 const sameLanguage = (a: string, b: string): boolean =>
   a === b || (a === 'no' && NORWEGIAN.has(b)) || (b === 'no' && NORWEGIAN.has(a));
+
+/** `pt` of `pt-BR` and of `pt_BR`: the underscore is i18n-lang-attribute's finding */
+const primaryOf = (tag: string): string => tag.split(/[-_]/)[0]!;
+
+/** A URL's parameters but those that only say where a visit came from, in one order */
+function parametersOf(url: URL): string {
+  return [...url.searchParams]
+    .filter(([name]) => !isTrackingParam(name))
+    .map(([name, value]) => `${name}=${value}`)
+    .sort()
+    .join('&');
+}
+
+/**
+ * The codes other pages of the crawl give this address, and the first page that
+ * gives each. None for an address that redirects, which hreflang-to-redirect
+ * reports, or that answered with an error: the language there is not a version's.
+ */
+function codesFromOthers(context: AuditContext): Map<string, string> {
+  const codes = new Map<string, string>();
+  const { site } = context;
+  if (!site?.pages || context.statusCode !== 200 || redirectsTo(site, context.url) !== undefined) return codes;
+  for (const { source, code, repeated } of incomingHreflang(site, finalUrlOf(context))) {
+    const written = code.trim().toLowerCase();
+    if (repeated || written === 'x-default' || codes.has(written) || pageStatus(site.pages.get(source)!) !== 200) continue;
+    codes.set(written, addressOf(site, source));
+  }
+  return codes;
+}
+
+/** `eu` is Basque, `uk` Ukrainian and `se` Northern Sami: a code without a region that somebody may have taken for one */
+const readsAsRegion = (code: string): boolean => code === 'eu' || code === 'uk' || isCountryCode(code);
 
 /**
  * Rule: Hreflang Lang Mismatch
@@ -17,8 +54,12 @@ const sameLanguage = (a: string, b: string): boolean =>
  * search engines receive conflicting signals about the page language. This can
  * cause the wrong language version to appear in search results.
  *
- * Comparison is done on the primary language subtag (first 2 characters),
- * so "en-US" matches hreflang "en" and vice versa.
+ * Comparison is done on the primary language subtag, so "en-US" matches
+ * hreflang "en" and vice versa.
+ *
+ * A page that does not list itself is held to the codes other pages of the
+ * crawl give it, and warns when none of them is its language. Codes that name no
+ * language (`cn`, `us`) are left to i18n-hreflang-incoming-invalid.
  */
 export const hreflangLangMismatchRule = defineRule({
   id: 'i18n-hreflang-lang-mismatch',
@@ -36,8 +77,37 @@ export const hreflangLangMismatchRule = defineRule({
     const htmlLang = ($('html').attr('lang') || '').trim().toLowerCase();
     const hreflangElements = $('link[rel="alternate"][hreflang]');
 
+    const fromOthers = (): RuleResult | null => {
+      if (!htmlLang) return null;
+      const codes = codesFromOthers(context);
+      const primary = primaryOf(htmlLang);
+      if (hasNoHreflangCode(primary) || [...codes.keys()].some((code) => sameLanguage(primary, primaryOf(code)))) return null;
+      const valid = [...codes].filter(([code]) => isHreflangCode(code));
+      if (valid.length === 0 || valid.some(([code]) => meansLanguage(primary, primaryOf(code)))) return null;
+      const [code, source] = valid[0]!;
+      const name = languageName(primaryOf(code));
+      const langIsCode = primary.length === 2 && isTwoLetterLanguage(primary);
+      return warn(
+        'i18n-hreflang-lang-mismatch',
+        `Other pages give this page the hreflang “${code}”${name ? ` (“${name}”)` : ''}, but its HTML lang is “${htmlLang}”; first, ${source}`,
+        {
+          htmlLang,
+          hreflangLang: code,
+          langPrimary: primary,
+          hreflangPrimary: primaryOf(code),
+          match: false,
+          hasSelfReference: false,
+          incomingCodes: [...codes.keys()],
+          source,
+          recommendation: !langIsCode ? `Correct the html lang: it is not written with a two-letter language code (ISO 639-1). If the page is in ${name ?? `“${code}”`}, write lang="${primaryOf(code)}"; the hreflang is then right. If the lang names the language of the page, change the hreflang instead.` : `If the page is in “${primary}”, change hreflang="${code}" to a code that starts with "${primary}" on every page that links to it, and add the same entry to the page itself. If it is not, correct its html lang.${
+            readsAsRegion(code) ? ` hreflang="${code}" names a language${name ? `, ${name}` : ''}, and never a region: for a region, write the language and a country, as in "en-GB", one entry for each country, or "${primary}" alone.` : ''
+          }`,
+        }
+      );
+    };
+
     if (hreflangElements.length === 0) {
-      return pass('i18n-hreflang-lang-mismatch', 'No hreflang tags found, no mismatch possible', {
+      return fromOthers() ?? pass('i18n-hreflang-lang-mismatch', 'No hreflang tags found, no mismatch possible', {
         hasHreflang: false,
       });
     }
@@ -63,11 +133,13 @@ export const hreflangLangMismatchRule = defineRule({
       });
     }
 
-    // Iterated with a plain loop rather than .each() so the assignment below is
-    // visible to control-flow analysis. Assigning inside a callback leaves the
-    // variable narrowed to its initialiser, which made the later guard look
-    // like it always returned and the code after it unreachable.
-    let selfReferenceHreflang: string | null = null;
+    // The codes given to this address with its parameters, and to the same path
+    // without any. `/about?language=es` is another page than `/about`
+    const exact: string[] = [];
+    const bare: string[] = [];
+    /** The codes given to other addresses */
+    const others: string[] = [];
+    const ownParameters = parametersOf(currentUrl);
 
     for (const el of hreflangElements.toArray()) {
       const $el = $(el);
@@ -82,15 +154,25 @@ export const hreflangLangMismatchRule = defineRule({
           hrefUrl.host === currentUrl.host &&
           hrefUrl.pathname === currentUrl.pathname
         ) {
-          selfReferenceHreflang = hreflang;
-        }
+          const parameters = parametersOf(hrefUrl);
+          if (parameters === ownParameters) exact.push(hreflang);
+          else if (parameters === '') bare.push(hreflang);
+        } else others.push(hreflang);
       } catch {
         // Invalid URL, skip
       }
     }
 
-    if (!selfReferenceHreflang) {
-      return pass(
+    const langPrimary = primaryOf(htmlLang);
+    // `/?setLang=en` shows the English version, which hreflang names at another
+    // address, under that of the Turkish one: no tag speaks of this address
+    const isAnotherVersion =
+      exact.length === 0 && !bare.some((code) => sameLanguage(langPrimary, primaryOf(code))) && others.some((code) => sameLanguage(langPrimary, primaryOf(code)));
+    const codes = exact.length > 0 ? exact : isAnotherVersion ? [] : bare;
+    const selfReferenceHreflang = codes.find((code) => sameLanguage(langPrimary, primaryOf(code))) ?? codes.at(-1);
+
+    if (selfReferenceHreflang === undefined) {
+      return fromOthers() ?? pass(
         'i18n-hreflang-lang-mismatch',
         'No hreflang self-reference found, cannot compare with lang attribute',
         {
@@ -102,9 +184,7 @@ export const hreflangLangMismatchRule = defineRule({
       );
     }
 
-    // Compare primary language subtags (first 2 characters)
-    const langPrimary = htmlLang.split('-')[0];
-    const hreflangPrimary = selfReferenceHreflang.split('-')[0];
+    const hreflangPrimary = primaryOf(selfReferenceHreflang);
 
     if (sameLanguage(langPrimary, hreflangPrimary)) {
       return pass(

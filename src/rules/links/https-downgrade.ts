@@ -1,5 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { countedUnder, defineRule, pass, warn } from '../define-rule.js';
+import { isIP } from 'node:net';
+import { isBlockedAddress } from '../../net/address.js';
 import { isLocalUrl } from './localhost.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { agree, counted } from '../count.js';
@@ -34,7 +36,10 @@ export const httpsDowngradeRule = defineRule({
     const httpLinks = links.filter((link) => {
       try {
         const linkUrl = new URL(link.href);
-        return linkUrl.protocol === 'http:';
+        if (linkUrl.protocol !== 'http:') return false;
+        // A device on the reader's own network (http://192.168.1.1) has no certificate to serve
+        const address = linkUrl.hostname.replace(/^\[|\]$/g, '');
+        return !(isIP(address) && isBlockedAddress(address)) || isLocalUrl(link.href, context);
       } catch {
         return false;
       }

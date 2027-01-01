@@ -18,6 +18,8 @@ import { saveAuditToDatabase } from '../storage/save-audit.js';
 import type { PageRecord } from '../site/page-record.js';
 import { csvRecord } from '../shared/csv.js';
 import type { PagesOptions } from '../commands/pages.js';
+import type { PageLink } from '../site/page-links.js';
+import { listAllLinks } from './links.js';
 import { createServer } from './server.js';
 import { createPageRoutes } from './pages-api.js';
 import { getPageDetail, getPagesOverview, listAuditPages, pagesCsv } from './pages.js';
@@ -283,6 +285,37 @@ describe('the command and the API', () => {
     }
   });
 
+  it('keep what advisory checks found apart from the counts that make the score, everywhere', async () => {
+    db.getDb().prepare("UPDATE audit_rules SET advisory = 1 WHERE rule_id IN ('core-h1-present', 'cwv-lcp')").run();
+    const counted = { gone: [1, 0, 0, 1, 1, 1], slow: [1, 0, 0, 1, 1, 1], '': [0, 0, 0, 0, 0, 0] };
+    const names = ['scored_fails', 'advisory_fails', 'scored_warnings', 'advisory_warnings', 'fails', 'warnings'];
+    const answer = (await (await get(`/api/audits/${auditId}/pages?limit=1000`)).json()) as { rows: Array<Record<string, unknown>> };
+    const sheet = parse((await cli(auditId, { format: 'csv' })).out, { bom: true, columns: true }) as Array<Record<string, string>>;
+    const labels = ['Scored fails', 'Advisory fails', 'Scored warnings', 'Advisory warnings', 'Fails', 'Warnings'];
+    // Scripts read these files: the older headings keep their place and their meaning, and what is new comes after
+    const heads = 'URL,Status,Indexability,Title,Words,Depth,Inlinks,In sitemap,Fails,Warnings,Response time (ms)';
+    const added = 'Scored fails,Advisory fails,Scored warnings,Advisory warnings';
+    const first = async (options: Parameters<typeof cli>[1]) => (await cli(auditId, { format: 'csv', ...options })).out.replace('\uFEFF', '').split('\r\n')[0];
+    expect(await first({})).toBe(`${heads},${added}`);
+    expect(await first({ view: 'slow-lcp' })).toBe(`${heads},LCP (ms),${added}`);
+    expect(await first({ columns: 'url,fails,warnings,scored_fails' })).toBe('URL,Fails,Warnings,Scored fails');
+    for (const [url, expected] of Object.entries(counted)) {
+      expect(names.map((name) => answer.rows.find((row) => row.url === SITE + url)![name]), url).toEqual(expected);
+      expect(labels.map((label) => Number(sheet.find((row) => row.URL === SITE + url)![label])), url).toEqual(expected);
+    }
+    // The table of a terminal has them in one column
+    const line = (text: string, url: string) => text.split('\n').find((one) => one.includes(`${url} `))!;
+    const printed = (await cli(auditId, { format: 'table' })).out;
+    expect(line(printed, 'shop.test/gone')).toMatch(/ 1 .* 0 \+1 advisory /);
+    expect(printed).not.toContain('Advisory');
+
+    // A filter opens as many rows as it counts; the older names mean what they did
+    expect([filtered('scored_warnings>0'), filtered('advisory_warnings>0'), filtered('warnings>0')]).toEqual([[], ['gone', 'slow'], ['gone', 'slow']]);
+    db.getDb().prepare("UPDATE audit_rules SET advisory = rule_id = 'core-title-present'").run();
+    expect([filtered('scored_fails>0'), filtered('fails>0'), ...['scored-failing', 'failing'].flatMap((view) => [listAuditPages(db, auditId, { view, columns: ['url'] })!.rows.length, getPagesOverview(db, auditId)!.views.find(({ id }) => id === view)!.count])]).toEqual([[], ['gone', 'slow'], 0, 0, 2, 2]);
+    expect(listAuditPages(db, auditId, { sort: '-scored_warnings', columns: ['url'], limit: 2 })!.rows.map(({ url }) => url)).toEqual([`${SITE}gone`, `${SITE}slow`]);
+  });
+
   it('give the same CSV, byte for byte', async () => {
     const response = await get(`/api/audits/${auditId}/pages.csv?filter=status%3D200&sort=title&delimiter=semicolon`);
     expect(response.headers.get('content-type')).toBe('text/csv; charset=utf-8');
@@ -304,6 +337,33 @@ describe('the command and the API', () => {
     expect(out).toContain('1 page');
     expect((await cli(auditId, { format: 'table' })).out).toContain('Views (--view): non-indexable 4');
     expect((await cli(undefined, { listFields: true, format: 'table' })).out).toContain('word_count');
+  });
+
+  it('say that links lead to other addresses that redirect, how many, and what lists them', async () => {
+    const site = 'https://linked.test/';
+    const link = (url: string): PageLink => ({ url, internal: true, type: 'link', anchor: 'x', nofollow: false, sponsored: false, ugc: false, navigation: false });
+    const target = (url: string, page: number | null, redirectsTo: string | null, internal = true) => ({ url, internal, page, check: 'ok' as const, status: 200, reason: null, redirectsTo });
+    const at = (position: number, url: string, facts: Partial<PageRecord> = {}) => ({ ...record(position, '', facts), url });
+    const save = (targets: ReturnType<typeof target>[]) =>
+      saveAuditToDatabase(makeAuditResult(site, { core: { 'core-title-present': [{ pageUrl: site, status: 'pass' }] } }), {
+        db,
+        pages: [at(0, site), at(1, `${site}old`, { state: 'redirect', firstStatus: 301, redirects: 1, redirectTarget: site, finalUrl: site })],
+        links: { pages: new Map([[0, targets.map(({ url, internal }) => ({ ...link(url), internal }))]]), targets },
+      }).auditId;
+    const listed = target(`${site}old`, 1, site);
+    const id = save([listed, target(`${site}older`, null, site), target(`${site}oldest`, null, site), target(`${site}fine`, null, null), target('https://other.test/', null, 'https://other.test/en', false)]);
+
+    const command = `seomator links ${id} --all --list targets --check redirect --scope internal`;
+    expect(JSON.parse((await cli(id, { view: 'redirects' })).out)).toMatchObject({ total: 1, linkedRedirects: { total: 3, notListed: 2, command } });
+    expect(listAllLinks(db, id, { list: 'targets', check: 'redirect', scope: 'internal' })!.total).toBe(3);
+    const said = `lead to 2 internal addresses that redirect and are not in this list. All 3 linked ones: ${command}`;
+    expect((await cli(id, { view: 'redirects', format: 'table' })).out).toContain(said);
+    expect((await cli(id, { filter: ['redirects>0'], format: 'csv' })).err).toContain(said);
+    // Not a question about redirects
+    for (const query of [{}, { filters: ['redirects=0'] }, { view: 'errors' }]) expect(listAuditPages(db, id, query)).not.toHaveProperty('linkedRedirects');
+    // The list has them all, or the audit has no links
+    expect(listAuditPages(db, save([listed]), { view: 'redirects' })).not.toHaveProperty('linkedRedirects');
+    expect(listAuditPages(db, auditId, { view: 'redirects' })).not.toHaveProperty('linkedRedirects');
   });
 
   it('refuse what cannot be answered, in the same words', async () => {
@@ -383,5 +443,49 @@ describe('an audit stored by 8.1.0', () => {
     } finally {
       old.close();
     }
+  });
+});
+
+describe('the types of structured data', () => {
+  const query: PageQuery = { filters: ['schema_types~Product'], columns: ['url', 'schema_types'] };
+  it('finds the pages that have one', () => {
+    const pages = [record(0, '', { schemaTypes: '' }), record(1, 'mug', { schemaTypes: 'Product, Offer' })];
+    ({ auditId } = saveAuditToDatabase(makeAuditResult(SITE, RULES), { db, pages }));
+    expect(listAuditPages(db, auditId, query)).toMatchObject({ notice: null, total: 1, rows: [{ url: `${SITE}mug`, schema_types: 'Product, Offer' }] });
+  });
+
+  it('says when the audit did not keep them, which is not a site without any', () => {
+    expect(listAuditPages(db, auditId, query)).toMatchObject({ total: 0, notice: expect.stringContaining('without the types') });
+    expect(listAuditPages(db, auditId, {})!.notice).toBeNull();
+  });
+});
+
+describe('what pages say of themselves', () => {
+  // The fixture's checks name pages without a record too: nothing is stored of those
+  const urls = (filter: string) => listAuditPages(db, auditId, { filters: [filter, 'compression:set'] })!.rows.map(({ url }) => String(url).slice(SITE.length));
+  it('is a filter each', () => {
+    const pages = [
+      record(0, '', { noindex: false, nofollow: false, hreflangCodes: '', modifiedOn: '', compression: 'none' }),
+      record(1, 'mug', { noindex: true, nofollow: true, hreflangCodes: 'en-gb, x-default', modifiedOn: '2020-02-29', compression: 'br' }),
+      record(2, 'cup', { noindex: false, nofollow: true, hreflangCodes: 'de, en', modifiedOn: '2021-01-01', compression: 'gzip' }),
+    ];
+    ({ auditId } = saveAuditToDatabase(makeAuditResult(SITE, RULES), { db, pages }));
+    expect(urls('robots=noindex-nofollow')).toEqual(['mug']);
+    expect(urls('robots=index-follow')).toEqual(['']);
+    expect(urls('compression!=none')).toEqual(['mug', 'cup']);
+    // One of the codes, whole and in any case
+    expect(urls('hreflang=EN')).toEqual(['cup']);
+    expect(urls('hreflang!=en')).toEqual(['', 'mug']);
+    expect(urls('hreflang~en')).toEqual(['mug', 'cup']);
+    expect(urls('hreflang:empty')).toEqual(['']);
+    expect(urls('modified_on~2020')).toEqual(['mug']);
+    expect(urls('modified_days>0')).toEqual(['mug', 'cup']);
+    expect(urls('modified_days:empty')).toEqual(['']);
+  });
+
+  it('says when the audit did not keep it, and only when it was asked for', () => {
+    for (const filter of ['robots=index-follow', 'compression=br', 'hreflang:empty', 'modified_days>90']) expect(listAuditPages(db, auditId, { filters: [filter] })!.notice, filter).toContain('This audit was stored without');
+    expect(listAuditPages(db, auditId, { sort: '-modified_on' })!.notice).toContain('the dates its pages give');
+    expect(listAuditPages(db, auditId, { filters: ['title~robots'] })!.notice).toBeNull();
   });
 });

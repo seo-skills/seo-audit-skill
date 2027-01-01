@@ -1,6 +1,7 @@
 import { oncePerList } from '../../site/groups.js';
 import type { AuditContext, SitemapEntry } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { isTrackingParam } from '../url/tracking-params.js';
 import { siteAddress } from '../../site/address-scheme.js';
 import { siteOriginOf } from '../../crawler/robots.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
@@ -19,14 +20,25 @@ function utcDay(value: unknown): string | null {
   return Number.isNaN(time) ? null : new Date(time).toISOString().slice(0, 10);
 }
 
-/** One address however its scheme, `www.`, last slash, query or fragment is written; what is no URL is only itself */
+/** One address however its scheme, `www.`, last slash, tracking parameters or fragment are written: `/?profile=ada` is another page than `/`; what is no URL is only itself */
 function resourceKey(url: string, home: string): string {
   try {
-    const { origin, pathname } = new URL(url);
-    return siteAddress(origin + (pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname), home);
+    const { origin, pathname, searchParams } = new URL(url);
+    for (const name of [...searchParams.keys()]) if (isTrackingParam(name)) searchParams.delete(name);
+    searchParams.sort();
+    const query = searchParams.size > 0 ? `?${searchParams}` : '';
+    return siteAddress(origin + (pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname) + query, home);
   } catch {
     return `not a URL: ${url}`;
   }
+}
+
+/** What the markup's lists hold: an event in an `ItemList` has a date of its own, which is not the page's */
+function entriesOfLists(data: unknown, inList = false, found = new Set<object>()): Set<object> {
+  if (!data || typeof data !== 'object') return found;
+  if (inList) found.add(data);
+  for (const [key, value] of Object.entries(data)) entriesOfLists(value, inList || key === 'itemListElement', found);
+  return found;
 }
 
 /** The sitemap's first entry for each address, once for all the pages of a run */
@@ -62,7 +74,9 @@ export const sitemapDateDriftRule = defineRule({
     let modified: string | null = null;
     let modifiedUtc: string | null = null;
     for (const script of extractJsonLdScripts(context.$)) {
+      const listed = entriesOfLists(script);
       for (const item of extractTypedItems(script)) {
+        if (listed.has(item.data)) continue;
         modified = day(item.data.dateModified);
         modifiedUtc = utcDay(item.data.dateModified);
         if (modified) break;

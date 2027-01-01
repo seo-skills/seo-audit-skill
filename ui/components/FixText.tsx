@@ -1,8 +1,8 @@
 /**
  * Fix text with its code set in mono: `loading="lazy"`, `<title>`, `<head>`.
  *
- * Split into React nodes, never HTML: the fix text is ours, but a test keeps
- * raw HTML out of the renderer and there is no reason to make an exception.
+ * Split into React nodes, never HTML: the advice of a check can quote the site's
+ * own headings and addresses.
  */
 
 const CODE = /([a-z-]+="[^"]*"|<[a-z0-9]+>)/gi;

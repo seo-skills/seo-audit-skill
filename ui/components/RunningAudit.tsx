@@ -13,36 +13,34 @@ import { pagesHref } from '../lib/page-links.js';
 import { isThisRun, runProgress } from '../lib/run-progress.js';
 import { useAuditStore } from '../stores/audit-store.js';
 import { Agent } from './Logo.js';
+import { ReportHead } from './ReportHead.js';
 
 export function RunningAudit({ audit, more, children }: { audit: AuditMetaDto; more: ReactNode; children?: ReactNode }) {
   const run = useAuditStore((state) => state.run);
   const here = isThisRun(run, audit.auditId);
   return (
-    <div className="max-w-[var(--content-max-width)] mx-auto px-4 md:px-6">
-      <div className="flex flex-wrap items-center gap-2 py-4">
-        <Link to={`/?domain=${encodeURIComponent(audit.domain)}`} className="text-[13px] text-[var(--color-text-muted)] hover:text-[var(--color-text)] mr-auto">
-          ← {audit.domain} history
-        </Link>
-        {audit.pagesAudited > 0 && (
-          <Link to={pagesHref(audit.auditId)} className="btn btn-ghost">
-            Pages so far
-          </Link>
-        )}
-        {more}
-        {here && (
-          <Link to="/run" className="btn btn-primary">
-            Watch this run
-          </Link>
-        )}
-      </div>
-      {children}
-      <header className="pt-1 pb-10">
-        <h1 data-title={`${audit.domain} · running`} className="text-xl leading-7 font-semibold [overflow-wrap:anywhere]">
-          {audit.domain}
-        </h1>
-        <p className="mt-1 figure text-xs text-[var(--color-text-muted)] [overflow-wrap:anywhere]">
-          {audit.startUrl} · started {formatDate(audit.startedAt)}
-        </p>
+    <div className="audit-page">
+      <ReportHead
+        title={`${audit.domain} · running`}
+        facts={<>{audit.startUrl} · started {formatDate(audit.startedAt)}</>}
+        actions={
+          <>
+            {audit.pagesAudited > 0 && (
+              <Link to={pagesHref(audit.auditId)} className="btn btn-ghost">
+                Pages so far
+              </Link>
+            )}
+            {more}
+            {here && (
+              <Link to="/run" className="btn btn-primary">
+                Watch this run
+              </Link>
+            )}
+          </>
+        }
+      />
+      <div className="pt-4 empty:hidden">{children}</div>
+      <div className="pb-10">
         <div className="mt-8 flex items-center gap-2.5">
           <Agent state="crawling" size={40} label="SEOmator agent, crawling" />
           <span className="agent-say" aria-live="polite">
@@ -56,7 +54,7 @@ export function RunningAudit({ audit, more, children }: { audit: AuditMetaDto; m
           {here ? '' : 'This run was started in another window or in a terminal. '}
           The report opens here by itself when the run ends.
         </p>
-      </header>
+      </div>
     </div>
   );
 }

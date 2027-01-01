@@ -28,11 +28,12 @@ describe('content-placeholder-text', () => {
     }
   });
 
-  it('still finds such an address elsewhere, and a bare tag in documentation', async () => {
+  it('still finds such an address elsewhere, and takes a bare tag in documentation for an example', async () => {
     expect((await run(placeholderTextRule, address, { url: 'https://example.com/pricing' })).status).toBe('fail');
     const url = 'https://example.com/docs/publish';
-    expect((await run(placeholderTextRule, '<p>Hello {{name}}</p>', { url })).status).toBe('fail');
-    expect((await run(placeholderTextRule, '<p>https://shop.test/{{app_id}} by {{author}}</p>', { url })).status).toBe('fail');
+    expect((await run(placeholderTextRule, '<p>Hello {{name}}</p>', { url })).status).toBe('pass');
+    expect((await run(placeholderTextRule, '<p>https://shop.test/{{app_id}} by {{author}}</p>', { url })).status).toBe('pass');
+    expect((await run(placeholderTextRule, '<p>Hello {{name}}</p>')).message).toContain('Unless the page shows it as an example');
   });
 });
 

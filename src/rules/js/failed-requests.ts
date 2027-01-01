@@ -1,8 +1,9 @@
 import type { AuditContext, FailedRequestInfo } from '../../types.js';
 import { defineRule, pass, warn, fail, renderRecordMissing } from '../define-rule.js';
-import { missingFilesHost } from '../../site/missing-files.js';
+import { isAdFile, missingFilesHost } from '../../site/missing-files.js';
 import { sameSite } from '../../site/resources.js';
 import { agree, counted } from '../count.js';
+import { protectionAnswered } from './utils/refresh-page.js';
 
 /**
  * Resource types whose failure can change what a crawler indexes.
@@ -19,18 +20,19 @@ const INDEXING_CRITICAL_TYPES = new Set(['script', 'stylesheet', 'document', 'fe
 const DATA_TYPES = new Set(['fetch', 'xhr', 'ping']);
 
 /** Hosts that only count visits, or record them and their errors: nothing a page shows comes from there */
-const MEASUREMENT_HOST =
+export const MEASUREMENT_HOST =
   /(?:^|\.)(?:google-analytics\.com|analytics\.google\.com|googletagmanager\.com|doubleclick\.net|clarity\.ms|hotjar\.(?:com|io)|connect\.facebook\.net|mxpnl\.com|mixpanel\.com|segment\.(?:com|io)|mc\.yandex\.(?:ru|com)|bat\.bing\.com|analytics\.tiktok\.com|ingest(?:\.[a-z]+)?\.sentry\.io)$/i;
 
 /**
  * Whether a request only measures the visit: it goes to a measurement host, or
- * is Google Analytics' `/g/collect` sent through the site's own address, as a
- * first-party tag gateway does. Its property id tells it from a path of the site.
+ * is Google Analytics' `/g/collect`, or its short form `/g/c`, sent through the
+ * site's own address, as a first-party tag gateway does. Its property id tells
+ * it from a path of the site.
  */
 function isMeasurement({ url }: FailedRequestInfo): boolean {
   if (!URL.canParse(url)) return false;
   const { hostname, pathname, searchParams } = new URL(url);
-  return MEASUREMENT_HOST.test(hostname) || (pathname.endsWith('/g/collect') && /^G-/.test(searchParams.get('tid') ?? ''));
+  return MEASUREMENT_HOST.test(hostname) || (/\/g\/c(?:ollect)?$/.test(pathname) && /^G-/.test(searchParams.get('tid') ?? ''));
 }
 
 /**
@@ -44,7 +46,8 @@ function isCancelled(request: FailedRequestInfo): boolean {
   if (request.failure !== 'net::ERR_ABORTED') return false;
   // A player stops a download itself once it has enough of the video
   if (request.resourceType === 'media') return true;
-  return request.cancelled !== undefined || DATA_TYPES.has(request.resourceType) || isMeasurement(request);
+  // "other" is what the browser asks for on its own or a script probes; no part of the page waits for it
+  return request.cancelled !== undefined || request.resourceType === 'other' || DATA_TYPES.has(request.resourceType) || isMeasurement(request);
 }
 
 /**
@@ -236,9 +239,13 @@ export const failedRequestsRule = defineRule({
         'js-failed-requests',
         context,
         'failed requests',
-        'Rendered DOM not available - run with --cwv to capture failed resource requests'
+        'Rendered DOM not available - run with --render to capture failed resource requests'
       );
     }
+
+    // What a protection service's check asked for is not the page's
+    const blocked = protectionAnswered('js-failed-requests', context);
+    if (blocked) return blocked;
 
     const notTheSites = diagnostics.failedRequests.filter(isNotTheSites);
     const theSites = diagnostics.failedRequests.filter((request) => !isNotTheSites(request));
@@ -249,7 +256,7 @@ export const failedRequestsRule = defineRule({
     // the page's own files: counted beside the failures, never among them
     const notRequested = diagnostics.blockedRequests ?? [];
     const critical = failures.filter(
-      (request) => INDEXING_CRITICAL_TYPES.has(request.resourceType) && !isMeasurement(request) && !isRefusedMeasurement(request, context.url) && !isFontStylesheet(request) && !isInOthersFrame(request, context.url)
+      (request) => INDEXING_CRITICAL_TYPES.has(request.resourceType) && !isMeasurement(request) && !isAdFile(request.url) && !isRefusedMeasurement(request, context.url) && !isFontStylesheet(request) && !isInOthersFrame(request, context.url)
     );
     // What visitors lose is said first
     critical.sort((a, b) => Number(isOwnServerError(b, context.url)) - Number(isOwnServerError(a, context.url)));

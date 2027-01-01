@@ -1,5 +1,11 @@
 import type { AuditContext } from '../../types.js';
-import { countedUnder, defineRule, pass, warn } from '../define-rule.js';
+import { inTemplate } from '../../crawler/image-source.js';
+import { withStreamedParts } from '../../pages/streamed.js';
+import { isInvisible, isOffPage } from './visible-text.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isAccountFormUrl, isSignInUrl } from '../visitor-url.js';
+import { countedUnder, defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { isPagePart, PAGE_PART } from '../../pages/page-part.js';
 
 interface LandmarkInfo {
   /** Landmark type */
@@ -30,7 +36,7 @@ function topBar($: AuditContext['$']): string {
   const nav = $('nav, [role="navigation"]').first();
   if (nav.length === 0 || nav.closest('main, [role="main"], footer').length > 0) return '';
   const name = nav.attr('id') ? `id="${nav.attr('id')}"` : nav.attr('class')?.trim() ? `class="${nav.attr('class')!.trim().split(/\s+/)[0]}"` : '';
-  return name ? ` (<${nav.prop('tagName')?.toLowerCase()} ${name}>)` : '';
+  return name ? `<${nav.prop('tagName')?.toLowerCase()} ${name}>` : '';
 }
 
 /**
@@ -56,15 +62,19 @@ export const landmarkRegionsRule = defineRule({
   category: 'a11y',
   weight: 6,
   run: (context: AuditContext) => {
-    const { $ } = context;
+    if (isPagePart(context)) return notMeasured('a11y-landmark-regions', PAGE_PART, undefined, 'not-applicable');
+    const $ = withStreamedParts(context.$);
 
     const landmarks: Record<string, LandmarkInfo> = {};
     const missing: string[] = [];
+    // A sign-in, registration or lost-password page is often its form alone, without the site's menu, header and footer
+    const url = finalUrlOf(context);
+    const formAlone = isSignInUrl(url) || (isAccountFormUrl(url) && $('form').length > 0);
     const warnings: string[] = [];
     let unlabelledNavs = 0;
 
     // Check for main landmark
-    const mainElements = $('main, [role="main"]');
+    const mainElements = $('main, [role="main"]').filter((_, el) => !inTemplate(el));
     if (mainElements.length === 0) {
       missing.push('main');
     } else {
@@ -77,13 +87,17 @@ export const landmarkRegionsRule = defineRule({
     // Check for navigation landmark
     const navElements = $('nav, [role="navigation"]');
     if (navElements.length === 0) {
-      missing.push('navigation');
+      if (!formAlone) missing.push('navigation');
     } else {
       landmarks.navigation = { type: 'navigation', count: navElements.length };
       // Multiple navs are okay, but should have labels
-      if (navElements.length > 1) {
+      // Only the ones a screen reader lists: not hidden ones, and not `<nav role="dialog">`
+      const listed = navElements.filter(
+        (_, el) => ['', 'navigation'].includes(($(el).attr('role') ?? '').trim().toLowerCase()) && $(el).closest('[aria-hidden="true"]').length === 0 && !isOffPage($, el) && !isInvisible($, el)
+      );
+      if (listed.length > 1) {
         let labelled = 0;
-        navElements.each((_, el) => {
+        listed.each((_, el) => {
           const $el = $(el);
           if (
             $el.attr('aria-label') ||
@@ -93,10 +107,10 @@ export const landmarkRegionsRule = defineRule({
             labelled++;
           }
         });
-        unlabelledNavs = navElements.length - labelled;
+        unlabelledNavs = listed.length - labelled;
         if (unlabelledNavs > 0) {
           warnings.push(
-            `${navElements.length} nav landmarks found; ${unlabelledNavs} lack labels`
+            `${listed.length} nav landmarks found; ${unlabelledNavs} lack labels`
           );
         }
       }
@@ -113,12 +127,15 @@ export const landmarkRegionsRule = defineRule({
         landmarks[type] = { type, count: own.length };
         continue;
       }
-      missing.push(name);
       const inside = $(`${tag}:not([role])`).first().closest(SECTIONING);
+      if (formAlone && inside.length === 0) continue;
+      missing.push(name);
       if (inside.length === 0) continue;
       misplaced.push(`the <${tag}> is inside ${describe(inside)}, so it is not the page's own`);
       // The heading of the text is where it belongs: it is the site's bar that lacks an element
-      const isContent = inside.is('article') || $(`${tag}:not([role])`).first().find('h1').length > 0;
+      const first = $(`${tag}:not([role])`).first();
+      const headsSection = inside.is('section') && first.find('h2, h3').length > 0 && topBar($) !== '';
+      const isContent = inside.is('article') || first.find('h1').length > 0 || headsSection;
       if (!isContent) toMove.push(tag);
       else if (tag === 'header') contentHeader = true;
     }
@@ -137,7 +154,7 @@ export const landmarkRegionsRule = defineRule({
 
     // Determine result
     if (missing.length === 0 && warnings.length === 0) {
-      return pass('a11y-landmark-regions', 'All essential landmark regions present', {
+      return pass('a11y-landmark-regions', formAlone && !(landmarks.navigation && landmarks.banner && landmarks.contentinfo) ? 'The sign-in or account form page has <main>; a menu, a header and a footer are not asked of it' : 'All essential landmark regions present', {
         landmarks,
         recommendation: 'Consider adding role="search" to search forms',
       });
@@ -155,7 +172,7 @@ export const landmarkRegionsRule = defineRule({
     }
 
     if (missing.includes('main')) {
-      // Missing main is more serious
+      // Missing main is more serious; alone it is counted above, so another is missing too, or the menus have no labels
       const others = missing.filter((name) => name !== 'main');
       return warn(
         'a11y-landmark-regions',
@@ -164,7 +181,7 @@ export const landmarkRegionsRule = defineRule({
           missing,
           landmarks,
           warnings,
-          recommendation: 'Add <main> landmark to wrap primary content',
+          recommendation: `Add <main> landmark to wrap primary content${others.length > 0 ? `; the page also lacks ${others.join(', ')}` : ', and give each <nav> its own aria-label'}`,
         }
       );
     }
@@ -183,10 +200,11 @@ export const landmarkRegionsRule = defineRule({
         missing,
         landmarks,
         warnings,
+        ...(contentHeader && topBar($) && { topBar: topBar($) }),
         recommendation: [
           ...(missing.length > toMove.length + Number(contentHeader) ? ['Add landmark regions for better screen reader navigation'] : []),
           ...(toMove.length > 0 ? [`Move the page's ${toMove.join(' and ')} out of the element ${toMove.length > 1 ? 'they are' : 'it is'} in, beside <main>`] : []),
-          ...(contentHeader ? [`Leave the content's own <header> where it is, and put the site's top bar${topBar($)} in a <header> beside <main>`] : []),
+          ...(contentHeader ? ["Leave the content's own <header> where it is, and put the site's top bar in a <header> beside <main>"] : []),
           ...(unlabelledNavs > 0 ? ['Give each <nav> its own aria-label, so a screen reader can tell them apart'] : []),
           ...(mainElements.length > 1 ? ['Keep one <main> element'] : []),
         ].join('. '),

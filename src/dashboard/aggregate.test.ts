@@ -51,6 +51,9 @@ const META: AuditMetaDto = {
   status: 'completed',
   source: 'dashboard',
   engineVersion: '3.4.0',
+  crawl: true,
+  change: null,
+  scoringModelChanged: null, coverageDiffers: null,
   totalRules: 0,
   run: null,
 };

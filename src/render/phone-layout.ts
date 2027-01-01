@@ -206,6 +206,7 @@ export const FONT_SIZE_PROBE: RenderProbe = {
   ${ZOOM}
   const root = document.body || document.documentElement;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const line = document.createRange();
   const out = { sampledNodes: 0, sampledChars: 0, smallChars: 0, small: [], zoom: Math.round(zoom * 1000) / 1000 };
   for (let node = walker.nextNode(); node && out.sampledNodes < ${TEXT_SAMPLE}; node = walker.nextNode()) {
     const text = node.nodeValue.replace(/\\s+/g, ' ').trim();
@@ -215,6 +216,13 @@ export const FONT_SIZE_PROBE: RenderProbe = {
     if (typeof el.checkVisibility === 'function' && !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
     const box = el.getBoundingClientRect();
     if (box.width < 1 || box.height < 1) continue;
+    // Text pushed out of its box so that a picture shows in its place: nobody
+    // sees it. What waits to the right in a carousel is read once swiped to
+    line.selectNodeContents(node);
+    const own = line.getBoundingClientRect();
+    if (own.right + scrollX <= 0 || own.bottom + scrollY <= 0) continue;
+    const { overflowX, textIndent } = getComputedStyle(el);
+    if (overflowX !== 'visible' && parseFloat(textIndent) > 0 && own.left >= box.right - 1) continue;
     const size = parseFloat(getComputedStyle(el).fontSize) * zoom;
     if (!isFinite(size)) continue;
     out.sampledNodes++;
@@ -319,6 +327,26 @@ export const TAP_TARGET_PROBE: RenderProbe = {
     }
     return best;
   };
+  // An inline link is drawn as high as its line of text, and the picture or
+  // block inside it takes the tap too
+  const linkBox = (el, own) => {
+    if (getComputedStyle(el).display !== 'inline') return own;
+    let { left, top, right, bottom } = own;
+    for (const child of el.querySelectorAll('*')) {
+      const style = getComputedStyle(child);
+      if (style.visibility !== 'visible' || style.pointerEvents === 'none' || /^(inline|contents|none)$/.test(style.display) && !child.matches('img, svg, picture, video, canvas')) continue;
+      if (child.parentElement.closest('svg')) continue;
+      const box = child.getBoundingClientRect();
+      if (box.width < 1 || box.height < 1) continue;
+      left = Math.min(left, box.left);
+      top = Math.min(top, box.top);
+      right = Math.max(right, box.right);
+      bottom = Math.max(bottom, box.bottom);
+    }
+    return { left, top, right, bottom, width: right - left, height: bottom - top };
+  };
+  // A picture that loads once scrolled to has no size yet, nor has its link
+  const waitsForPicture = (el) => [...el.querySelectorAll('img')].some((img) => !(img.complete && img.naturalWidth > 0) && (img.loading === 'lazy' || img.dataset.src || img.dataset.srcset || /(^|\\s)lazy/.test(img.className)));
   const targets = [];
   const found = document.querySelectorAll(selector);
   let lookedAt = 0;
@@ -328,7 +356,7 @@ export const TAP_TARGET_PROBE: RenderProbe = {
     if (el.disabled || el.closest('[inert]')) continue;
     const style = getComputedStyle(el);
     if (style.display === 'none' || style.visibility !== 'visible' || style.pointerEvents === 'none') continue;
-    const rect = el.getBoundingClientRect();
+    const rect = linkBox(el, el.getBoundingClientRect());
     if (rect.width < 1 || rect.height < 1) continue;
     // In a closed <details>, or an accordion item folded to no height
     if (typeof el.checkVisibility === 'function' && !el.checkVisibility()) continue;
@@ -341,7 +369,9 @@ export const TAP_TARGET_PROBE: RenderProbe = {
     // As displayed: a zoomed-out page shows every target smaller
     const shown = (r) => ({ left: r.left * zoom, top: r.top * zoom, right: r.right * zoom, bottom: r.bottom * zoom, width: r.width * zoom, height: r.height * zoom });
     const box = shown(tapBox(el, rect));
-    targets.push({ el, box, own: shown(rect), small: box.width < MIN || box.height < MIN });
+    const small = box.width < MIN || box.height < MIN;
+    if (small && waitsForPicture(el)) continue;
+    targets.push({ el, box, own: shown(rect), small });
   }
   const distanceToBox = (x, y, box) => Math.hypot(Math.max(box.left - x, 0, x - box.right), Math.max(box.top - y, 0, y - box.bottom));
   const out = { checked: targets.length, ...(lookedAt < found.length && { notLookedAt: found.length - lookedAt }), undersized: 0, crowded: 0, examples: [], zoom: Math.round(zoom * 1000) / 1000 };

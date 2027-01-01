@@ -1,8 +1,8 @@
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
-import { isOffPage, readText, visibleText } from './visible-text.js';
+import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { hiddenByClass, isOffPage, isWrittenByScript, readText, visibleText } from './visible-text.js';
 import { agree, counted } from '../count.js';
 
 /** Input types whose `value` is the text drawn on the button, and so its name */
@@ -56,25 +56,51 @@ function namedByLabel($: CheerioAPI, el: Element): boolean {
 /** An icon inside may carry the name: `<img alt>`, or `<svg role="img" aria-label>` */
 export function namedByChild($: CheerioAPI, el: Element): boolean {
   return $(el)
-    .find('img[alt], [aria-label]')
+    .find('img, [aria-label]')
     .toArray()
-    .some((child) => $(child).closest('[aria-hidden="true"]').length === 0 && visibleText($(child).attr('aria-label') || $(child).attr('alt')) !== '');
+    .some((child) => $(child).closest('[aria-hidden="true"]').length === 0 && visibleText($(child).attr('aria-label') || imageName(child)) !== '');
+}
+
+/** An image is called by its `alt`, and by its `title` where it has none; `alt=""` says it is decoration (HTML-AAM, "img element") */
+const imageName = ({ name, attribs }: Element): string | undefined => (name === 'img' ? (attribs['alt'] ?? attribs['title']) : attribs['alt']);
+
+/** Two states a script takes a button's name from, by the last word of their `data-` attributes */
+const STATE_PAIRS = [['collapse', 'expand'], ['open', 'close'], ['show', 'hide'], ['play', 'pause'], ['mute', 'unmute'], ['light', 'dark'], ['on', 'off'], ['more', 'less']];
+
+/**
+ * Whether an empty button carries a name for each of its two states
+ * (`data-collapse="Collapse sidebar" data-expand="Expand sidebar"`): a script
+ * puts the one that holds in its `aria-label`, which the source does not show.
+ */
+function holdsStateNames({ attribs }: Element): boolean {
+  const states = new Set(
+    Object.entries(attribs)
+      .filter(([name, value]) => name.startsWith('data-') && /^\p{L}[\p{L}\p{M}'’-]*(?:\s+\p{L}[\p{L}\p{M}'’-]*)+$/u.test(value.trim()))
+      .map(([name]) => name.split('-').at(-1))
+  );
+  return STATE_PAIRS.some((pair) => pair.every((state) => states.has(state)));
 }
 
 /** Buttons a result names; the count is of all of them */
 const LISTED = 8;
 
-function unnamedButtons($: CheerioAPI): { unnamed: string[]; total: number } {
+/** `byScript` counts the buttons whose text a framework's script writes: the source does not say it */
+function unnamedButtons($: CheerioAPI): { unnamed: string[]; total: number; byScript: number } {
   const unnamed: string[] = [];
   let total = 0;
+  let byScript = 0;
   $('button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"]').each((_, el) => {
-    if (hasName($, el) || $(el).closest('[aria-hidden="true"]').length > 0 || isOffPage($, el)) return;
+    if (hasName($, el) || $(el).closest('[aria-hidden="true"]').length > 0 || isOffPage($, el) || hiddenByClass($, el)) return;
+    if (isWrittenByScript($, el) || holdsStateNames(el)) {
+      byScript++;
+      return;
+    }
     total++;
     if (unnamed.length >= LISTED) return;
     const node = $(el);
     unnamed.push(node.attr('id') || node.attr('class') || node.prop('tagName')?.toString() || 'button');
   });
-  return { unnamed, total };
+  return { unnamed, total, byScript };
 }
 
 /**
@@ -90,9 +116,23 @@ export const buttonNameRule = defineRule({
   category: 'a11y',
   weight: 6,
   run: ({ $, rendered$ }: AuditContext) => {
-    let { unnamed, total } = unnamedButtons($);
+    let { unnamed, total, byScript } = unnamedButtons($);
     // A script may name the button once it runs, and a reader hears that name
-    if (total > 0 && rendered$) ({ unnamed, total } = unnamedButtons(rendered$));
+    if (total + byScript > 0 && rendered$) {
+      ({ unnamed, total, byScript } = unnamedButtons(rendered$));
+      // The script has run: a text it left empty is empty
+      total += byScript;
+      byScript = 0;
+    }
+
+    if (total === 0 && byScript > 0) {
+      return notMeasured(
+        'a11y-button-name',
+        `${counted(byScript, 'button')} ${agree(byScript, 'has', 'have')} a name a script writes; what ${agree(byScript, 'it says', 'they say')} needs a rendered check`,
+        { unnamed: [], writtenByScript: byScript },
+        'needs-render'
+      );
+    }
 
     if (total === 0) {
       return pass('a11y-button-name', 'Buttons have accessible names, or the page has none', {
@@ -103,6 +143,7 @@ export const buttonNameRule = defineRule({
     return warn('a11y-button-name', `${counted(total, 'button')} ${agree(total, 'has', 'have')} no accessible name`, {
       unnamed,
       totalUnnamed: total,
+      ...(byScript > 0 && { writtenByScript: byScript }),
       recommendation:
         'Give the button text, an aria-label, or an img alt (a value on an input button). An icon alone is not a name.',
     });

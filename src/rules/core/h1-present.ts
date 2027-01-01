@@ -2,7 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import type { Cheerio, CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
-import { isLoading, visibleText } from '../a11y/visible-text.js';
+import { isLoading, isWrittenByScript, visibleText } from '../a11y/visible-text.js';
 
 /** What a heading says: its text, else the alt of its images (a logo), else its ARIA label. '' when nobody can see any of it */
 function headingText($: CheerioAPI, h1: Cheerio<Element>): string {
@@ -36,9 +36,20 @@ export const h1PresentRule = defineRule({
       );
     }
 
-    const h1Text = headingText($, h1Elements.first());
+    const headings = h1Elements.toArray();
+    // An empty one beside it is a11y-empty-heading's finding
+    const h1Text = headings.map((el) => headingText($, $(el))).find(Boolean);
 
-    if (!h1Text && isLoading($, h1Elements.get(0)!)) {
+    if (!h1Text && !context.rendered$ && headings.some((el) => isWrittenByScript($, el))) {
+      return notMeasured(
+        'core-h1-present',
+        'The H1 is empty in the HTML the server sends, and a script writes its text: rerun with --render',
+        { found: true, writtenByScript: true, count: h1Elements.length },
+        'needs-render'
+      );
+    }
+
+    if (!h1Text && headings.some((el) => isLoading($, el))) {
       return notMeasured(
         'core-h1-present',
         'The H1 is a loading placeholder (aria-busy): a script writes its text, which js-rendered-h1 checks in a browser',

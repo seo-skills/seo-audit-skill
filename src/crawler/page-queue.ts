@@ -381,6 +381,12 @@ export class PageQueue {
     this.outcomes.requeue(key);
   }
 
+  /** Ask a page that has a result again: what comes takes that result's place, whatever it is */
+  askAgain(form: string, key: string): void {
+    this.retryQueue.push(form);
+    this.outcomes.askAgain(key);
+  }
+
   /** A request taken from the queue is over, whatever it ended in */
   finished(taken: TakenPage): void {
     this.activeCount--;

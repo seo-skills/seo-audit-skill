@@ -121,7 +121,9 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // 95 -> 94, a pass to not measured: the fixture's HTML declares no font but
   // links a stylesheet nobody read, so perf-font-loading no longer says the
   // page has none.
-  perf: [94, 13, 2, 0, 19],
+  // 94 -> 97, a warning to a pass: the fixture is under 2 KB, so sending it
+  // compressed would save next to nothing.
+  perf: [97, 14, 1, 0, 19],
   // 97 -> 78: links-broken-internal weighs 15 instead of 1, as a broken image
   // does, and the fixture has a broken link.
   links: [78, 17, 1, 1, 9],
@@ -173,7 +175,10 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // eeat-author-byline and eeat-content-dates ask nothing of it.
   // Passes 12 -> 10: eeat-trust-signals and eeat-ymyl-detection became advisory
   // (neither can warn).
-  eeat: [100, 10, 0, 0, 4],
+  // Passes 10 -> 9: eeat-disclaimers became advisory
+  // Passes 9 -> 7, not measured 4 -> 6: eeat-terms-of-service asks pages with a
+  // shop or accounts, eeat-editorial-policy the articles of a publication.
+  eeat: [100, 7, 0, 0, 6],
   // Passes 14 -> 13: url-http-https-duplicate became advisory (it repeats
   // security-https-redirect). No score moves.
   url: [100, 13, 0, 0, 0],
@@ -187,13 +192,16 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   legal: [100, 1, 0, 0, 0],
   js: [100, 3, 0, 0, 14],
   // Passes 8 -> 7: redirect-resource became advisory (security-mixed-content scores it).
-  redirect: [100, 7, 0, 0, 3],
+  // Not measured 3 -> 4: redirect-resource-once (advisory) has no answer about the page's files. No score moves.
+  redirect: [100, 7, 0, 0, 4],
   htmlval: [100, 11, 0, 0, 0],
   // Passes 8 -> 7: geo-noai-signals became advisory.
-  geo: [81, 7, 5, 0, 0],
+  // 81 -> 92, a warning to a pass: geo-semantic-html finds nothing missing, as
+  // the fixture is not an article.
+  geo: [92, 8, 4, 0, 0],
 };
-// 93 -> 90 with the two weights above
-const EXPECTED_OVERALL = 90;
+// 93 -> 90 with the two weights above; 90 -> 91 with the perf warning gone
+const EXPECTED_OVERALL = 91;
 
 describe('scoring baseline', () => {
   beforeEach(() => {

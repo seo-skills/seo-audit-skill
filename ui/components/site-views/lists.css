@@ -1,0 +1,52 @@
+/*
+ * What stands over the lists of an audit: one bar that says what the list is
+ * made of, and one row to narrow it, with the pager at its right (DESIGN.md).
+ * Colours only from tokens. Unlayered, to be over the parts it lays out.
+ */
+
+.list-bar { margin-bottom: 10px; }
+.list-bar .segmented { display: inline-flex; max-width: 100%; margin-bottom: 10px; }
+.list-bar .segment { min-height: 26px; padding: 2px 10px; }
+/* As high as the bar and one line of its key, so that nothing under it moves when the numbers come */
+.list-bar-room { min-height: 49px; }
+.list-bar .chart-key { margin-top: 5px; }
+
+.list-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.list-tools .field { height: 32px; }
+.list-tools > .field[type='search'] { width: 210px; }
+.list-tools > .pager { flex: 1 1 300px; max-width: 400px; margin: 0 0 0 auto; }
+.list-tools .pager-range { margin-left: auto; margin-right: 0; }
+.list-tools .pager-field { height: 28px; }
+
+/* A number and how long it is beside the largest of the column */
+.cell-meter { display: inline-flex; align-items: center; gap: 8px; }
+.cell-meter > .chart-meter { width: 40px; background: none; }
+
+@media (max-width: 767px) {
+  .list-tools > .field[type='search'] { width: 100%; }
+  .list-tools > select { flex: 1 1 140px; min-width: 0; max-width: none; }
+  .list-tools > .pager { flex-basis: 100%; max-width: none; }
+  .list-tools .pager-range { margin-left: 0; margin-right: auto; }
+}
+
+/* Ways on from what is counted: one line, which a phone moves sideways */
+.list-offers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; font-size: 13px; line-height: 20px; color: var(--color-text-secondary); }
+@media (max-width: 767px) {
+  .list-offers { flex-wrap: nowrap; overflow-x: auto; margin-inline: -16px; padding: 3px 16px; }
+  .list-offers > * { flex: none; }
+  .list-offers > span { flex: 0 1 200px; min-width: 200px; }
+}
+
+/* The history of a check: its fails and its warnings beside each other, where there is room */
+.history-part .status { white-space: normal; }
+.history-columns { display: grid; gap: 20px 32px; }
+.history-columns .chart-columns > li { max-width: 96px; }
+@media (min-width: 1100px) {
+  .history-columns[data-several] { grid-template-columns: 1fr 1fr; }
+}
+/* One line each, so that a folder stays a row; a finger needs 24px, and these stand two to a cell */
+.folder-check { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 24px; text-align: left; }
+.folder-check-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-check:hover > .folder-check-name { text-decoration: underline; text-underline-offset: 3px; }
+/* In the block of a page on a phone a bar stands under no other bar */
+.table-cards .cell-meter > .chart-meter { display: none; }

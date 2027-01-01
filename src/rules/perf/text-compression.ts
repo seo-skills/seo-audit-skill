@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { MIN_COMPRESSIBLE_BYTES } from '../../site/resources.js';
 
 /**
  * Supported compression encodings
@@ -11,7 +12,9 @@ const SUPPORTED_ENCODINGS = ['gzip', 'br', 'deflate', 'zstd'] as const;
  *
  * Text compression (gzip, Brotli, deflate, zstd) significantly reduces
  * transfer size, improving page load time. Most modern servers and CDNs
- * support at least gzip; Brotli offers ~15-20% better compression.
+ * support at least gzip; Brotli offers ~15-20% better compression. A response
+ * of 2 KB or less, a verification file or a bare notice, has next to nothing
+ * to save: the limit perf-asset-compression has for a file.
  */
 export const textCompressionRule = defineRule({
   id: 'perf-text-compression',
@@ -26,6 +29,11 @@ export const textCompressionRule = defineRule({
       contentEncoding: encoding || 'none',
       supportedEncodings: [...SUPPORTED_ENCODINGS],
     };
+
+    const bytes = Buffer.byteLength(context.html, 'utf8');
+    if (!encoding && bytes <= MIN_COMPRESSIBLE_BYTES) {
+      return pass('perf-text-compression', `The response is not compressed, and at ${bytes.toLocaleString('en-US')} bytes has next to nothing to save`, { ...details, bytes });
+    }
 
     if (!encoding) {
       return warn(

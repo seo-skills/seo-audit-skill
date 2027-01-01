@@ -1,4 +1,4 @@
-/** What the views of an audit share: the bar with the other views, the heading, and the audit's checks to choose from */
+/** What the views of an audit share: a place in its menu, the heading, and the audit's checks to choose from */
 
 import type { ReactNode } from 'react';
 import { getReads } from '../../lib/api-client.js';
@@ -7,12 +7,19 @@ import { formatDate } from '../../lib/format.js';
 import type { HistoryAudit, RuleHistoryDto } from '../../../electron/shared/ipc-types.js';
 import { NoPages, nothingAudited } from '../NothingAudited.js';
 import { PageError, readFailure } from '../PageError.js';
-import { AuditBar, type AuditView } from './AuditNav.js';
+import { AuditHead as ScreenHead } from '../shell/AuditHead.js';
+import type { AuditView } from '../shell/AuditMenu.js';
+import { useAuditMenu } from '../shell/AuditShell.js';
+
+/** The heading of a view: what it is, of which audit, and its export */
+export { ScreenHead };
 
 /** A check as this audit ran it */
 export interface AuditCheck {
   ruleId: string;
   ruleName: string;
+  /** What it is called as an issue */
+  issueName?: string;
   categoryId: string;
   advisory: boolean;
   fail: number;
@@ -31,8 +38,8 @@ export function headOf(history: RuleHistoryDto): AuditHead {
   return {
     domain: history.domain,
     audit: history.audits.at(-1)!,
-    checks: history.rules.map(({ ruleId, ruleName, categoryId, advisory, ...rule }) => ({
-      ruleId, ruleName, categoryId, advisory,
+    checks: history.rules.map(({ ruleId, ruleName, issueName, categoryId, advisory, ...rule }) => ({
+      ruleId, ruleName, issueName, categoryId, advisory,
       fail: rule.fail.at(-1) ?? 0, warn: rule.warn.at(-1) ?? 0, checked: rule.checked.at(-1) ?? 0,
     })),
   };
@@ -51,6 +58,7 @@ export function AuditScreen({
   title,
   head,
   action,
+  wide = false,
   children,
 }: {
   auditId: string;
@@ -59,8 +67,12 @@ export function AuditScreen({
   head: AsyncState<AuditHead | null>;
   /** At the right of the heading */
   action?: ReactNode;
+  /** A table of many columns: as wide as the window */
+  wide?: boolean;
   children: ReactNode;
 }) {
+  const { audit, domain } = head.data ?? {};
+  useAuditMenu({ auditId, domain, current: view, crawl: audit?.crawl });
   const failure = readFailure(head) ?? (!head.loading && !head.data ? 'not-found' : null);
   if (failure) {
     return (
@@ -71,30 +83,13 @@ export function AuditScreen({
       />
     );
   }
-  const { audit, domain } = head.data ?? {};
   // The history of the site's checks goes on without it
   const empty = view !== 'history' && audit !== undefined && nothingAudited({ status: audit.status, pagesAudited: audit.pages });
   return (
-    <div className="max-w-[var(--content-max-width)] mx-auto px-4 md:px-6 pb-10">
-      <AuditBar auditId={auditId} domain={domain} current={view} crawl={audit?.crawl ?? true} />
+    <div className={`audit-page ${wide ? 'is-wide' : ''}`}>
       <ScreenHead title={title} domain={domain} facts={audit && `${formatDate(audit.startedAt)} · ${audit.pages.toLocaleString('en-US')} ${audit.pages === 1 ? 'page' : 'pages'}`} action={!empty && action} />
       {empty ? <NoPages auditId={auditId} /> : children}
     </div>
-  );
-}
-
-/** The heading of a view: what it is, of which audit, and its export */
-export function ScreenHead({ title, domain, facts, action }: { title: string; domain?: string; facts?: string; action?: ReactNode }) {
-  return (
-    <header className="flex flex-wrap items-end gap-x-4 gap-y-3 pt-1 pb-5">
-      <div className="mr-auto min-w-0">
-        <h1 data-title={domain ? `${title} · ${domain}` : title} className="text-xl leading-7 font-semibold">
-          {title}
-        </h1>
-        <p className="mt-1 min-h-4 figure text-xs text-[var(--color-text-muted)] [overflow-wrap:anywhere]">{facts && `${domain} · ${facts}`}</p>
-      </div>
-      {action}
-    </header>
   );
 }
 

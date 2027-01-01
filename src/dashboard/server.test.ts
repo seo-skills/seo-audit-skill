@@ -32,7 +32,7 @@ beforeAll(async () => {
   db = temp.db;
   cleanup = temp.cleanup;
 
-  // Two audits of one domain, so compare and trend have something to work on.
+  // Two crawls of one domain, so compare and trend have something to work on.
   const first = saveAuditToDatabase(
     makeAuditResult(URL_UNDER_TEST, {
       core: {
@@ -40,7 +40,7 @@ beforeAll(async () => {
         'core-h1': [{ pageUrl: URL_UNDER_TEST, status: 'warn', weight: 0 }],
       },
     }, 40),
-    { db }
+    { db, run: { crawl: true } as never }
   );
   firstAuditId = first.auditId;
   const second = saveAuditToDatabase(
@@ -53,7 +53,7 @@ beforeAll(async () => {
         'core-h1': [{ pageUrl: URL_UNDER_TEST, status: 'warn', weight: 0 }],
       },
     }, 85),
-    { db }
+    { db, run: { crawl: true } as never }
   );
   auditId = second.auditId;
   ruleId = 'core-title';

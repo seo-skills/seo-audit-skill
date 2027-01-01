@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { estimatePixelWidth, DESCRIPTION_FONT_PX } from './utils/pixel-width.js';
+import { whyNotInSearch } from '../../pages/shown-instead.js';
+import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
+import { estimatePixelWidth, onOneLine, DESCRIPTION_FONT_PX } from './utils/pixel-width.js';
 
 /**
  * Google SERP meta description pixel width thresholds
@@ -9,6 +10,10 @@ import { estimatePixelWidth, DESCRIPTION_FONT_PX } from './utils/pixel-width.js'
  */
 const MAX_GOOD_WIDTH = 920;
 const MAX_WARN_WIDTH = 990;
+
+/** Chinese, Japanese and Korean letters are as wide as the font is high: 920px hold 65 of them, not 155 */
+const WIDE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
+const isWide = (text: string): boolean => (text.match(WIDE)?.length ?? 0) > text.length / 2;
 
 /**
  * Rule: Estimate meta description pixel width for SERP display
@@ -41,7 +46,7 @@ export const descriptionPixelWidthRule = defineRule({
       );
     }
 
-    const trimmedDescription = description.trim();
+    const trimmedDescription = onOneLine(description);
     const estimatedWidth = estimatePixelWidth(trimmedDescription, DESCRIPTION_FONT_PX);
 
     const details = {
@@ -54,6 +59,11 @@ export const descriptionPixelWidthRule = defineRule({
       },
     };
 
+    const hidden = whyNotInSearch(context);
+    if (hidden) {
+      return notMeasured('content-description-pixel-width', `Not judged: ${hidden}, so no search result shows its description`, details, 'not-applicable');
+    }
+
     if (estimatedWidth > MAX_WARN_WIDTH) {
       return fail(
         'content-description-pixel-width',
@@ -63,7 +73,7 @@ export const descriptionPixelWidthRule = defineRule({
           impact:
             'Truncated descriptions lose the call-to-action and may reduce click-through rates',
           recommendation:
-            'Shorten the description to fit within 920px (about 155 characters). Place the most compelling information first.',
+            `Shorten the description to fit within 920px (about ${isWide(trimmedDescription) ? 65 : 155} characters). Place the most compelling information first.`,
         }
       );
     }

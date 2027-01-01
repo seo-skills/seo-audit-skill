@@ -6,11 +6,15 @@ import type {
   HydratedAuditCategory,
 } from '../types.js';
 import { getCategoryById } from '../../categories/index.js';
+import { hasCategoryScore } from '../../scoring/category-score.js';
 import { getAuditById } from './audits.js';
 import { getCategories } from './results.js';
 import { hasRuleCounts } from './page-store.js';
 import { parseSqliteUtc } from '../sqlite-time.js';
 import { scoringVersionOfStoredRun } from './scoring-model.js';
+import { IS_CRAWL, type ScoreTrendPoint } from './audit-kinds.js';
+
+export type { ScoreTrendPoint };
 
 /**
  * Hydrate a comparison record
@@ -55,6 +59,7 @@ function calculateCategoryDeltas(
       previousScore,
       currentScore: current.score,
       delta: current.score - previousScore,
+      measured: { previous: previous !== undefined && hasCategoryScore(previous), current: hasCategoryScore(current) },
     });
   }
 
@@ -238,25 +243,6 @@ export function getComparisonsByDomain(
 }
 
 /**
- * One point of a domain's score history.
- */
-export interface ScoreTrendPoint {
-  auditId: string;
-  score: number;
-  date: Date;
-  /** null for audits stored before 3.4.0 */
-  engineVersion: string | null;
-  /**
-   * The scoring model that produced `score`; null when the audit does not
-   * record one (stored before 7.0.0; before 5.0.0 for `analyze`). See
-   * `scoring-model.ts`.
-   */
-  scoringVersion: number | null;
-  /** How many pages the score is of */
-  pagesAudited: number;
-}
-
-/**
  * Get score trend for a domain, oldest first.
  *
  * This is the only place the order is reversed; consumers must not reverse
@@ -275,7 +261,7 @@ export function getScoreTrend(
   const rows = db
     .prepare(
       `
-    SELECT audit_id, overall_score, started_at, engine_version, run_json, pages_audited
+    SELECT audit_id, overall_score, started_at, engine_version, run_json, pages_audited, ${IS_CRAWL} AS crawl
     FROM audits
     WHERE domain = ? AND status = 'completed' AND pages_audited > 0
     ORDER BY started_at DESC, id DESC
@@ -289,6 +275,7 @@ export function getScoreTrend(
     engine_version: string | null;
     run_json: string | null;
     pages_audited: number;
+    crawl: number;
   }>;
 
   return rows
@@ -299,6 +286,7 @@ export function getScoreTrend(
       engineVersion: r.engine_version ?? null,
       scoringVersion: scoringVersionOfStoredRun(r.run_json),
       pagesAudited: r.pages_audited,
+      crawl: Boolean(r.crawl),
     }))
     .reverse();
 }

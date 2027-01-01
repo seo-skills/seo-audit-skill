@@ -1,7 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, fail } from '../define-rule.js';
+import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
-import { isOffPage, hiddenByClass, quoted } from './visible-text.js';
+import { isInvisible, isOffPage, hiddenByClass, quoted } from './visible-text.js';
 import { agree, counted } from '../count.js';
 
 /** Elements that are keyboard-focusable without needing a tabindex */
@@ -20,6 +21,49 @@ const OPENED_BY_SCRIPT = ['dialog', 'alertdialog', 'tooltip', 'menu', 'listbox',
   .join(', ');
 
 /**
+ * Class names that say the stylesheet hides the part while a script has not
+ * opened it: `invisible`, `is-hidden`, `banner--hidden`, or what a tooltip or
+ * a popover is called. `visually-hidden` is none: Tab still stops there.
+ */
+const NAMED_CLOSED = /(?:^|\s)(?:!?invisible|(?:is|js)-hidden|(?!\S*(?:visually|sr)-)\S+--hidden|(?:\S*[-_])?(?:popover|tooltip)(?:[-_]\S*)?)(?=\s|$)/i;
+
+/** What stands in a window or opens one, and is none itself: `modal-header`, `popup-trigger`, `lightbox-gallery` */
+const WINDOW_PART = 'gallery|header|body|footer|title|trigger|toggle|opener|button|btn|link|close|item|image|thumb|thumbnail';
+
+/** What a window that a script opens is called, or a layer of one: `exit-modal__shade`, `modal fade` */
+const NAMED_WINDOW = new RegExp(String.raw`(?:^|\s)(?:\S*[-_])?(?:modal|popup|lightbox)(?!\S*[-_](?:${WINDOW_PART})s?(?:[-_\s]|$))(?:[-_]\S*)?(?=\s|$)`, 'i');
+
+/** What such a window is called while it is open: `modal show`, Bootstrap 3's `modal in`, `modal--open`, `is-visible` */
+const NAMED_OPEN = /(?:^|\s)(?:(?:\S*[-_])?(?:show|shown|open|opened|active|visible)|in)(?=\s|$)/i;
+
+/** Whether a window on the element, or on what is around it, says it is open: a `<dialog open>`, or its class, `data-state` or inline `display` */
+const isOpenWindow = ({ name, attribs }: Element): boolean =>
+  (name === 'dialog' && 'open' in attribs) ||
+  (NAMED_WINDOW.test(attribs['class'] ?? '') &&
+    (attribs['data-state'] === 'open' || NAMED_OPEN.test(attribs['class'] ?? '') || /(?:^|;)\s*display\s*:\s*(?!none)/i.test(attribs['style'] ?? '')));
+
+/** Whether such a name is on the element or on what is around it. A window's counts where the window is `aria-hidden` itself, and none of them is open */
+function isNamedClosed($: CheerioAPI, el: Element): boolean {
+  const around = [el, ...$(el).parents().toArray()] as Element[];
+  if (around.some(({ attribs }) => NAMED_CLOSED.test(attribs['class'] ?? ''))) return true;
+  return around.some(({ attribs }) => attribs['aria-hidden'] === 'true' && NAMED_WINDOW.test(attribs['class'] ?? '')) && !around.some(isOpenWindow);
+}
+
+/** An address a mail-protection script writes out as plain text in the place of the link */
+const PROTECTED_ADDRESS = 'a.__cf_email__[data-cfemail]';
+
+/** A form control of a disabled `<fieldset>` takes no focus, unless it is in the fieldset's first `<legend>`; a link in it does */
+const FORM_CONTROL = 'button, input, select, textarea';
+function isDisabled($: CheerioAPI, el: Element): boolean {
+  if (el.attribs['disabled'] !== undefined) return true;
+  if (!$(el).is(FORM_CONTROL)) return false;
+  return $(el)
+    .parents('fieldset[disabled]')
+    .toArray()
+    .some((set) => $(set).children('legend').first().find(el).length === 0);
+}
+
+/**
  * Rule: Check aria-hidden is not applied over focusable content
  *
  * `aria-hidden="true"` removes an element from the accessibility tree but not
@@ -28,7 +72,7 @@ const OPENED_BY_SCRIPT = ['dialog', 'alertdialog', 'tooltip', 'menu', 'listbox',
  * control that announces nothing.
  *
  * Whether an element is on the page at all is for the stylesheet to say. A
- * closed dialog or panel, a part whose class is `hidden`, and a link that is itself `aria-hidden` (the `#`
+ * closed dialog or panel, a part whose class says it is hidden, and a link that is itself `aria-hidden` (the `#`
  * beside a heading), are therefore not measured without a render.
  */
 export const ariaHiddenFocusableRule = defineRule({
@@ -54,7 +98,8 @@ export const ariaHiddenFocusableRule = defineRule({
     const hasDismiss = (el: Element): boolean => $(el).find('[data-bs-dismiss], [data-dismiss], [data-a11y-dialog-hide], [data-micromodal-close]').length > 0;
     const takesFocus = (el: Element): boolean => {
       const tabindex = $(el).attr('tabindex');
-      if ($(el).attr('disabled') !== undefined || $(el).closest('[inert]').length > 0 || isOffPage($, el)) return false;
+      if (isDisabled($, el) || $(el).closest('[inert]').length > 0 || isOffPage($, el) || isInvisible($, el)) return false;
+      if ($(el).is(PROTECTED_ADDRESS)) return false;
       if (hiddenByClass($, el) === 'stated') return false;
       return tabindex === undefined || Number(tabindex) >= 0;
     };
@@ -75,7 +120,7 @@ export const ariaHiddenFocusableRule = defineRule({
         undecided.push({ problem: 'focusable-itself', detail: `<${tag}> is itself a control` });
       }
       if (focusable.length > 0) {
-        ($el.closest(closedParts).length === 0 && byClass === null && !hasDismiss(el) ? issues : undecided).push({
+        ($el.closest(closedParts).length === 0 && byClass === null && !isNamedClosed($, el) && !hasDismiss(el) ? issues : undecided).push({
           problem: 'focusable-descendant',
           detail: `<${tag}> hides ${counted(focusable.length, 'focusable element')}`,
         });

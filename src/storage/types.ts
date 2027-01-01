@@ -7,6 +7,8 @@
  * - *Options: Query/filter options for list operations
  */
 
+import type { AdviceDiffers } from '../reporters/fix-kinds.js';
+import type { SitePair } from '../shared/contrast-pairs.js';
 import type { RuleStatus, AuditRunOptions } from '../types.js';
 
 // The run options belong to the result, not to its persistence; re-exported so
@@ -335,6 +337,8 @@ export interface HydratedAudit {
   engineVersion: string | null;
   /** null for audits stored before 3.4.0 */
   run: AuditRunOptions | null;
+  /** The ids of the rules a crawl was asked for, kept until it is complete; null for any other audit, and when it was not recorded */
+  askedRules: string[] | null;
   /**
    * Run-level data stored with the audit (caps, override marks, crawl-wide
    * sections). Null when none was stored, or when the stored value could not
@@ -475,6 +479,10 @@ export interface StoredRuleSummary {
   notMeasured: boolean;
   /** Up to five pages, worst first */
   samplePages: Array<{ pageUrl: string; status: RuleResultStatus; message: string }>;
+  /** The colours behind a contrast finding on all its pages; absent for other rules and in audits stored before they were kept */
+  contrastPairs?: SitePair[];
+  /** Set when the advice in `details` is not that of the finding: one page's, or an older version's */
+  adviceDiffers?: AdviceDiffers;
   /** From an advisory rule: reported, not counted in the score */
   advisory: boolean;
   /** Why the rule took no reading, when it measured nothing; null when unrecorded */
@@ -541,9 +549,14 @@ export interface DbAuditComparison {
 export interface CategoryDelta {
   categoryId: string;
   categoryName: string;
+  /** 0 also for a category without a score: see `measured` */
   previousScore: number;
   currentScore: number;
   delta: number;
+  /** Whether each audit has a score for it. Where one has none, every check took no reading and `delta` is no change. Absent from rows stored before 9.1 */
+  measured?: { previous: boolean; current: boolean };
+  /** Went up, and no issue of it was fixed: pages that had some now answer with an error, redirect or show no page. Absent otherwise, and from a stored row */
+  gainNotFixed?: true;
 }
 
 /**

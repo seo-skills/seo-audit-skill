@@ -78,7 +78,7 @@ describe('a second set of sites', () => {
     const text = (extra: string) => `<h1>Speed test</h1><p>${prose(260)}</p>${extra}`;
     const names = (tag: (i: number) => string) => `<ul>${Array.from({ length: 45 }, (_, i) => tag(i)).join('')}</ul>`;
     expect((await run(keywordStuffingRule, text(names((i) => `<li><a href="/t-${i}">${letters(i)}z Generator</a></li>`)))).status).toBe('pass');
-    expect((await run(keywordStuffingRule, text(names((i) => `<li>${letters(i)}z generator</li>`)))).status).toBe('warn');
+    expect((await run(keywordStuffingRule, text(names((i) => `<li>${letters(i)}z generator</li>`)))).status).toBe('pass');
   });
 
   it('content-broken-html reads an attribute written twice in the source', async () => {
@@ -234,9 +234,9 @@ describe('content-keyword-stuffing', () => {
     expect((await run(keywordStuffingRule, `<p>${prose(230)}</p><pre><code>${'width: 100px; '.repeat(60)}</code></pre>`)).status).toBe('pass');
   });
 
-  it('still finds a word repeated in the text, and in lines of their own', async () => {
+  it('still finds a word repeated in the text, and takes one alone on a line for a label', async () => {
     expect((await run(keywordStuffingRule, `<p>${prose(230)} ${'cheap '.repeat(40)}</p>`)).status).toBe('warn');
-    expect((await run(keywordStuffingRule, `<p>${prose(230)}</p>${'<div><span>cheap</span></div>'.repeat(40)}`)).status).toBe('warn');
+    expect((await run(keywordStuffingRule, `<p>${prose(230)}</p>${'<div><span>cheap</span></div>'.repeat(40)}`)).status).toBe('pass');
   });
 
   it('still finds the stuffed text under a shop category', async () => {

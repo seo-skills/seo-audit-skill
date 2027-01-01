@@ -1,7 +1,9 @@
+import type { Cheerio } from 'cheerio';
+import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { agree, counted, every } from '../count.js';
-import { isPagerTable } from './pager-table.js';
+import { isLayoutTable, own } from './pager-table.js';
 import { quoted, visibleText } from './visible-text.js';
 
 /**
@@ -10,7 +12,8 @@ import { quoted, visibleText } from './visible-text.js';
  * A caption is how a screen reader user decides whether a table is worth
  * exploring. A full-width first row styled to look like a title serves sighted
  * users only — to assistive technology it is just a data row. A name given
- * with `aria-label` or `aria-labelledby` is read out as a caption is.
+ * with `aria-label` or `aria-labelledby` is read out as a caption is, and the
+ * HTML Standard names the `<figcaption>` of a figure around the table as another.
  */
 export const tableCaptionRule = defineRule({
   id: 'a11y-table-caption',
@@ -27,10 +30,11 @@ export const tableCaptionRule = defineRule({
     $('table').each((_, el) => {
       const $table = $(el);
       // Layout tables carry no data semantics and need no caption.
-      if ($table.attr('role') === 'presentation' || $table.attr('role') === 'none' || isPagerTable($table)) return;
+      if (isLayoutTable($, $table)) return;
 
-      const rows = $table.find('tr').length;
-      const cols = $table.find('tr').first().children().length;
+      const $rows = own($, $table, 'tr');
+      const rows = $rows.length;
+      const cols = $rows.first().children().length;
       // Below this size a "table" is usually layout scaffolding.
       if (rows < 2 || cols < 2) return;
       dataTables++;
@@ -39,11 +43,12 @@ export const tableCaptionRule = defineRule({
       const labelledBy = ($table.attr('aria-labelledby') ?? '').split(/\s+/).filter(Boolean);
       const named =
         hasCaption ||
+        captionedFigure($table) ||
         visibleText($table.attr('aria-label')) !== '' ||
         labelledBy.some((id) => visibleText($(`[id="${quoted(id)}"]`).first().text()) !== '');
 
       // A first row whose only cell spans the table is a caption in disguise.
-      const $firstRowCells = $table.find('tr').first().children();
+      const $firstRowCells = $rows.first().children();
       const spanning =
         $firstRowCells.length === 1 && Number($firstRowCells.first().attr('colspan') ?? 0) > 1;
 
@@ -76,6 +81,12 @@ export const tableCaptionRule = defineRule({
     );
   },
 });
+
+/** Whether a `<figure>` holds this table alone and says in its `<figcaption>` what it is */
+function captionedFigure($table: Cheerio<Element>): boolean {
+  const figure = $table.closest('figure');
+  return figure.find('table').length === 1 && visibleText(figure.find('figcaption').first().text()) !== '';
+}
 
 function normaliseText(text: string): string {
   return text.toLowerCase().replace(/\s+/g, ' ').trim();

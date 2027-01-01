@@ -27,7 +27,7 @@ export interface RuleExplanation {
   advisory: boolean;
   /** Advisory for good: a note that is never counted in the score */
   informational: boolean;
-  /** Measured only with a browser render (`--cwv`) */
+  /** Measured only with a browser render (`--render`) */
   requiresRender: boolean;
   /** Judged only on a run that renders; without one, not measured (not requested) */
   renderOptional: boolean;

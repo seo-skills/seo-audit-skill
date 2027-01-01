@@ -5,14 +5,13 @@
  * "Resolved" is green, and only what came or got worse red.
  */
 
-import { Link } from 'react-router-dom';
 import { SITE_FINDING_FATES, type SiteFindingChange, type SiteFindingSide } from '../../../src/storage/audits-db/crawl-diff-model.js';
 import { sameWords } from '../../../src/rules/count.js';
 import type { CrawlChanges } from '../../../electron/shared/ipc-types.js';
-import { STAY, jumpTo } from '../../lib/navigation.js';
 import { Status } from '../Status.js';
-import { CHANGED_PAGES } from './ChangedPages.js';
-import { Section, count } from './words.js';
+import { ToPages } from './ToPages.js';
+import { count } from './words.js';
+import { issueNameOf } from '../../lib/fixes.js';
 
 /** The section's place on the screen, for what jumps to it */
 export const SITE_FINDINGS = 'site-findings';
@@ -24,11 +23,21 @@ const COLORS: Partial<Record<SiteFindingChange['change'], string>> = {
   resolved: 'var(--color-pass)',
 };
 
+const stands = ({ change, differs }: SiteFindingChange): boolean => change === 'stayed' && !differs;
+
+/** For its closed row: how many changed, and which */
+export function siteFindingsAnswer({ siteFindings }: Pick<CrawlChanges, 'siteFindings'>): string {
+  const names = [...new Set(siteFindings.filter((finding) => !stands(finding)).map(issueNameOf))];
+  const same = siteFindings.filter(stands).length;
+  if (names.length === 0) return `none changed, ${count(same)} still there`;
+  return `${count(siteFindings.length - same)} changed: ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${count(names.length - 3)} more` : ''}`;
+}
+
 const found = (side: SiteFindingSide | null): boolean => side?.status === 'fail' || side?.status === 'warn';
 
 export function SiteFindings({ changes: { siteFindings } }: { changes: CrawlChanges }) {
   if (siteFindings.length === 0) return null;
-  const same = siteFindings.filter(({ change, differs }) => change === 'stayed' && !differs);
+  const same = siteFindings.filter(stands);
   const hosts = new Set(siteFindings.flatMap((finding) => finding.hosts)).size > 1;
   const groups = SITE_FINDING_FATES.map(({ change, label }) => ({
     change,
@@ -37,11 +46,10 @@ export function SiteFindings({ changes: { siteFindings } }: { changes: CrawlChan
   })).filter(({ findings }) => findings.length > 0);
 
   return (
-    <Section
-      id={SITE_FINDINGS}
-      title="Site findings"
-      note="About the sitemap, robots.txt and other things the site has one of. Each is listed once here, and no page counts as changed for it."
-    >
+    <>
+      <p className="mb-4 text-[13px] text-[var(--color-text-secondary)] max-w-[80ch]">
+        About the sitemap, robots.txt and other things the site has one of. Each is listed once here, and no page counts as changed for it.
+      </p>
       <div className="space-y-6">
         {groups.length === 0 && <p className="text-[13px] text-[var(--color-text-muted)]">None came, went or changed.</p>}
         {groups.map(({ change, label, findings }) => (
@@ -61,7 +69,7 @@ export function SiteFindings({ changes: { siteFindings } }: { changes: CrawlChan
           </details>
         )}
       </div>
-    </Section>
+    </>
   );
 }
 
@@ -83,7 +91,7 @@ function Finding({ finding, hosts }: { finding: SiteFindingChange; hosts: boolea
   return (
     <li className="px-3 py-2 border-b border-[var(--color-border)] last:border-b-0">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="font-medium">{finding.ruleName}</span>
+        <span className="font-medium" title={finding.ruleName}>{issueNameOf(finding)}</span>
         <code className="text-xs text-[var(--color-text-muted)]">
           {finding.ruleId}
           {finding.advisory && ' · advisory'}
@@ -123,16 +131,9 @@ function Finding({ finding, hosts }: { finding: SiteFindingChange; hosts: boolea
           ))}
         </ul>
       )}
-      <Link
-        to={{ search: `?rule=${encodeURIComponent(finding.ruleId)}&all=1` }}
-        state={STAY}
-        onClick={(event) => {
-          if (!event.metaKey && !event.ctrlKey && !event.shiftKey) jumpTo(CHANGED_PAGES);
-        }}
-        className="mt-1 inline-block text-xs text-[var(--color-text-muted)] underline underline-offset-[3px]"
-      >
+      <ToPages search={`?rule=${encodeURIComponent(finding.ruleId)}&all=1`} className="mt-1 inline-block min-h-6 leading-6 text-xs text-[var(--color-text-muted)] underline underline-offset-[3px]">
         The pages it is stored on: <span className="figure">{count(before?.pages ?? 0)} → {count(after?.pages ?? 0)}</span>
-      </Link>
+      </ToPages>
     </li>
   );
 }

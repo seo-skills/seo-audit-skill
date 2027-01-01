@@ -36,6 +36,15 @@ const LANGUAGE_TAG = new RegExp(
  */
 const HREFLANG_CODE = /^([a-z]{2})(?:-[a-z]{4})?(?:-[a-z]{2})?$/i;
 
+/** Short enough to hold no sentence: a language, and a script or a region or both */
+const NAMEABLE = /^(?:x-default|[a-z]{2,3}(?:-[a-z]{4})?(?:-(?:[a-z]{2}|\d{3}))?)$/i;
+
+/**
+ * A page's language code as advice may name it, or `instead` where it is some
+ * other text: an agent acts on advice, so no free text of the site goes in it.
+ */
+export const nameable = (code: string | undefined, instead: string): string => (code !== undefined && NAMEABLE.test(code) ? code : instead);
+
 const LANGUAGE_NAMES = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' });
 
 /**
@@ -43,8 +52,38 @@ const LANGUAGE_NAMES = new Intl.DisplayNames(['en'], { type: 'language', fallbac
  * a country code stand in for a language, as in `hreflang="GB"`, which the
  * old case-sensitive patterns rejected only because it was upper case.
  */
-function isTwoLetterLanguage(code: string): boolean {
+export function isTwoLetterLanguage(code: string): boolean {
   return LANGUAGE_NAMES.of(code.toLowerCase()) !== undefined;
+}
+
+/** The English name of a language code, `Basque` of `eu`; undefined for a code that names none */
+export function languageName(code: string): string | undefined {
+  try {
+    return LANGUAGE_NAMES.of(code);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Languages with a code of their own that hreflang can only call `zh` */
+const CHINESE = new Set(['cmn', 'yue']);
+
+/** What a primary subtag calls its language, in lower case: `english` of `en`, `eng` and `english` */
+const tongueOf = (primary: string): string => (CHINESE.has(primary) ? 'chinese' : (languageName(primary) ?? primary).toLowerCase());
+
+/** Whether an `<html lang>` written in another way (`eng`, `english`, `deutsch`) means the language of an ISO 639-1 code */
+export function meansLanguage(written: string, code: string): boolean {
+  return tongueOf(written) === tongueOf(code) || new Intl.DisplayNames([code], { type: 'language' }).of(code)?.toLowerCase() === written;
+}
+
+let namesOfCodes: Set<string> | undefined;
+
+/** Whether a tag names a language that ISO 639-1 has no code for (`gsw`), so no hreflang can match it */
+export function hasNoHreflangCode(primary: string): boolean {
+  if (primary.length !== 3 || languageName(primary) === undefined) return false;
+  const letters = [...'abcdefghijklmnopqrstuvwxyz'];
+  namesOfCodes ??= new Set(letters.flatMap((a) => letters.map((b) => tongueOf(a + b))));
+  return !namesOfCodes.has(tongueOf(primary));
 }
 
 /** A well-formed BCP 47 tag whose two-letter primary language, if it has one, exists */
@@ -88,6 +127,9 @@ const COUNTRY_CODES = new Set(
   ).split(' ')
 );
 
+/** Whether two letters are a country's ISO 3166-1 code, in any case */
+export const isCountryCode = (code: string): boolean => COUNTRY_CODES.has(code.toUpperCase());
+
 /** Codes people write for a country whose ISO code is a different one */
 const MISTAKEN_FOR: Record<string, string> = {
   UK: 'GB', // the United Kingdom is GB; UK is only reserved
@@ -96,6 +138,9 @@ const MISTAKEN_FOR: Record<string, string> = {
 
 /** Reserved codes that name a group of countries, so no single country can replace them */
 const GROUPINGS = new Set(['EU', 'EZ', 'UN']);
+
+/** Whether two letters can stand for a place: a country, or a group of them such as `eu` */
+export const isRegionCode = (code: string): boolean => isCountryCode(code) || GROUPINGS.has(code.toUpperCase());
 
 /** ISO 3166-1 keeps AA, QM to QZ, XA to XZ and ZZ for private use */
 function isPrivateUse(region: string): boolean {

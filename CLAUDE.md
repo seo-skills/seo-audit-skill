@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-SEOmator is a comprehensive SEO audit tool (`@seomator/seo-audit`) with 418 rules across 20 categories. It ships as both a **CLI tool** (published to npm) and an **Electron desktop app** (local only). It fetches web pages, parses HTML with Cheerio, optionally measures Core Web Vitals via Playwright, and scores pages against SEO best practices.
+SEOmator is a comprehensive SEO audit tool (`@seomator/seo-audit`) with 425 rules across 20 categories. It ships as both a **CLI tool** (published to npm) and an **Electron desktop app** (local only). It fetches web pages, parses HTML with Cheerio, optionally measures Core Web Vitals via Playwright, and scores pages against SEO best practices.
 
 ## Critical Rules (read before making changes)
 
@@ -25,12 +25,12 @@ The `package.json` serves **both** the npm CLI package and the Electron desktop 
 
 - **`dependencies`**: Only CLI packages (cheerio, commander, playwright, etc.). These are what npm users install.
 - **`optionalDependencies`**: `better-sqlite3` alone. Where it cannot be compiled, the install still succeeds and audits run without being stored, so only `src/storage/open-database.ts` may load it, and never with a static `import`.
-- **`devDependencies`**: Electron-only packages (react, react-dom, react-router-dom, recharts, zustand, electron, electron-vite, tailwindcss, etc.).
-- **Never move react/zustand/recharts/electron packages into `dependencies`** — npm users would download ~15MB of unused Electron UI code.
+- **`devDependencies`**: Electron-only packages (react, react-dom, react-router-dom, zustand, electron, electron-vite, tailwindcss, etc.).
+- **Never move react/zustand/electron packages into `dependencies`** — npm users would download ~15MB of unused Electron UI code.
 
 ### npm Publishing Checklist
 
-1. Verify `dependencies` contains only CLI packages (no react, zustand, recharts, electron)
+1. Verify `dependencies` contains only CLI packages (no react, zustand, electron)
 2. Verify `files: ["dist"]` — only CLI build ships
 3. `npm run build` → cleans `dist/`, builds the CLI and library with tsup, then the dashboard bundle (`web:build`)
 4. `npm pack --dry-run` → confirm only `dist/` files + README + package.json
@@ -41,7 +41,7 @@ The `package.json` serves **both** the npm CLI package and the Electron desktop 
    and `seomator skill install` reports `skill-not-published` for the new version.
    Setup, rollback and the leaked-key runbook: `docs/RELEASING.md`
 
-Published as `@seomator/seo-audit` on npm. Current version: **9.0.0**.
+Published as `@seomator/seo-audit` on npm. Current version: **9.1.0**.
 
 ### Version Numbers
 
@@ -209,7 +209,7 @@ core(11%), perf(10%), links(8%), images(8%), security(8%), a11y(7%), technical(7
 2. `fetchSinglePage()` (`page-render.ts`) → HTTP fetch + Cheerio parse → `AuditContext`
 3. (Optional) `renderSinglePage()` (`page-render.ts`) → CWV metrics + rendered DOM
 4. `enrichContext()` → fetches robots.txt + sitemap once per audit
-5. `askForPage()` (`request-checks.ts`) → external links and images, then `RuleRunner.runCategories()` (`rule-runner.ts`) → each category's enabled rules
+5. `askForPage()` (`request-checks.ts`) → external links, images, then scripts and stylesheets (`run-files.ts`), then `RuleRunner.runCategories()` (`rule-runner.ts`) → each category's enabled rules
 6. `buildAuditResult()` → weighted scoring
 
 A crawl (`auditWithCrawl()`) scores in two parts. The crawler hands each 2xx
@@ -246,7 +246,7 @@ field it names is no longer returned.
 
 | To change | Open |
 |---|---|
-| What one rule says | `src/rules/<category>/<rule-name>.ts`; its fix text in `src/reporters/fix-suggestions.ts` |
+| What one rule says | `src/rules/<category>/<rule-name>.ts`; its fix text in `src/reporters/fix-suggestions.ts`, and by kind of finding in `fix-kinds.ts`. A `recommendation` in the details goes before both, on every surface (`own-advice.ts`) |
 | The order an audit runs in | `src/audit/auditor.ts`; its options in `auditor-options.ts` |
 | How one page's rules are run, and which are on | `src/audit/rule-runner.ts`, `rule-selection.ts` |
 | What is scored during a crawl and what after it | `src/audit/page-scorer.ts`; the checks asked first in `request-checks.ts`, `run-images.ts` |
@@ -273,7 +273,7 @@ named after it, `<file>.<behaviour>.test.ts`.
 - `src/pages/` - What is known about one page: its document, label, limits, metrics, indexability, error and redirect pages
 - `src/shared/` - Small helpers used everywhere: errors, CSV, readable URLs
 - `src/testing/` - Test helpers: `test-context.ts` (an `AuditContext` for a rule test), `test-results.ts`, `test-bundle.ts`
-- `src/rules/` - 418 audit rules in 20 category subdirectories
+- `src/rules/` - 425 audit rules in 20 category subdirectories
 - `src/categories/` - Category definitions with weights
 - `src/commands/` - CLI command handlers (audit, crawl, init, config, db, etc.)
 - `src/crawler/` - HTTP fetcher, queue-based crawler, URL normalization
@@ -335,7 +335,7 @@ The desktop app wraps the existing audit engine without modifying `src/`:
 - **Electron** + **electron-vite** (triple build: main/preload/renderer)
 - **React** with **Tailwind CSS v4** (uses `@theme {}` block for custom properties)
 - **Zustand** for state management
-- **Recharts** for score trend charts
+- Charts of our own in SVG and CSS (`ui/components/charts/`, imported from its `index.ts`), with no chart library. No ring, pie, gauge or donut: DESIGN.md, Components
 - **electron-builder** for packaging
 
 ## Design System

@@ -106,6 +106,18 @@ describe('links-external-redirect: where a link ended is not always its new addr
     expect((await redirected(from, to, 'https://shop.test/another?ref=help')).status).toBe('warn');
   });
 
+  it('does not call a last slash a move where the site turned the check away', async () => {
+    const answered = (status: number, verdict: string, to: string) => {
+      const from = 'https://social.example/in/jane/';
+      const results = new Map([[from, { url: from, status, finalUrl: to, verdict, headers: {}, contentType: null, contentLength: null } as UrlInfo]]);
+      return run(externalRedirectRule, createTestContext('', { url: HOME, links: [link(from, false)], externalLinks: { enabled: true, results, notChecked: new Set<string>(), linkedFrom: new Map() } }));
+    };
+    expect(await answered(999, 'blocked', 'https://social.example/in/jane')).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
+    // One that answered, and one that moved elsewhere before it refused, are told
+    expect((await answered(200, 'ok', 'https://social.example/in/jane')).status).toBe('warn');
+    expect((await answered(403, 'blocked', 'https://social.example/people/jane')).status).toBe('warn');
+  });
+
   it('never offers an error page or a bot check as the new address', async () => {
     for (const to of ['https://data.example/human-test/continue?return=x', 'https://data.example/html/error/maintenance.html', 'https://data.example/Home/ErrorPage?code=405']) {
       const result = await redirected('https://data.example/report', to);
@@ -174,7 +186,7 @@ describe('links-external-valid: a server error is not a page that is gone', () =
     const error = await judge(500);
     expect(error).toMatchObject({ status: 'warn', details: { brokenLinks: [{ reason: 'HTTP 500 (server error)' }] } });
     expect(error.details!.recommendation).not.toContain('no longer exist');
-    expect((await judge(404)).details!.recommendation).toBe('Update or remove links to pages that no longer exist.');
+    expect((await judge(404)).details!.recommendation).toBe('Update or remove links to pages that do not exist.');
   });
 });
 

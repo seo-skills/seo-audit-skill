@@ -17,6 +17,7 @@ import { inFolder, parseFolder, placeOf, type DuplicateGroup, type FolderQuery, 
 import { saveAuditToDatabase } from '../storage/save-audit.js';
 import type { AuditRunOptions } from '../storage/types.js';
 import type { PageRecord } from '../site/page-record.js';
+import { compareStored } from './comparison.js';
 import { createServer } from './server.js';
 import { createSiteViewRoutes } from './site-views-api.js';
 import { flatFolders, getRuleHistory, getSiteRuleHistory, listAuditFolders, listDuplicateGroups, ruleHistoryCsv, type HistoryAudit } from './site-views.js';
@@ -145,6 +146,21 @@ describe('issues by folder', () => {
     expect(shop.topRules[0]).toMatchObject({ ruleId: 'core-title-unique', failPages: 4, warnPages: 0, categoryId: 'core' });
   });
 
+  it('keeps what advisory checks found apart, with every check and with one chosen', () => {
+    const counts = ({ fails, warnings, scoredFails, scoredWarnings, advisoryFails, advisoryWarnings }: FolderRow) => [fails, warnings, scoredFails, scoredWarnings, advisoryFails, advisoryWarnings];
+    db.getDb().prepare("UPDATE audit_rules SET advisory = 1 WHERE rule_id = 'content-duplicate-near'").run();
+    const [shop] = folders().folders as [FolderRow];
+    expect(counts(shop)).toEqual([5, 2, 4, 1, 1, 1]);
+    // The folders below and the page list add up to the same
+    expect(counts(shop.children![0]!)).toEqual([4, 2, 3, 1, 1, 1]);
+    const pages = listAuditPages(db, auditId, { filters: ['host=shop.test'], limit: -1 })!.rows;
+    const sum = (name: string) => pages.reduce((all, row) => all + Number(row[name]), 0);
+    expect(['fails', 'warnings', 'scored_fails', 'scored_warnings', 'advisory_fails', 'advisory_warnings'].map(sum)).toEqual(counts(shop));
+    expect(counts(folders({ ruleIds: ['content-duplicate-near'] }).folders[0]!)).toEqual([1, 1, 0, 0, 1, 1]);
+    expect(counts(folders({ ruleIds: ['core-title-unique'] }).folders[0]!)).toEqual([4, 0, 4, 0, 0, 0]);
+    expect(folders({ sort: '-scored_fails' }).folders.map(({ host }) => host)).toEqual(['shop.test', 'help.shop.test']);
+  });
+
   it('opens one folder, and sums up to what a deeper read gives', () => {
     const answer = folders({ folder: 'shop.test/blog' });
     expect(brief([answer.parent!])).toEqual([['/blog', 5, 3]]);
@@ -209,6 +225,18 @@ describe('the history of an issue', () => {
     // Every check of the latest audit in one call, or only those with an issue
     expect(getSiteRuleHistory(db, 'shop.test')!.rules.map(({ ruleId }) => ruleId)).toEqual(['core-title-unique']);
     expect(getRuleHistory(db, ids[0]!, { affected: true })!.rules).toEqual([]);
+  });
+
+  it('holds an audit against the one Compare takes, past a crawl that read far less', () => {
+    const first = save(on([]), { day: 1, run: crawl, pages: read(AUDITED) });
+    const cut = save(on([], AUDITED.slice(0, 1)), { day: 2, run: crawl, pages: read(AUDITED.slice(0, 1)) });
+    const last = save(on([]), { day: 3, run: crawl, pages: read(AUDITED) });
+    const { audits } = getRuleHistory(db, last)!;
+    expect(audits.map(({ since }) => since?.auditId ?? null)).toEqual([null, first, first]);
+    expect(audits[2]!.since!.auditId).toBe(compareStored(db, last)!.previous.auditId);
+    expect(audits[2]!.since!.notices).toContainEqual(expect.objectContaining({ code: 'passed-over', message: expect.stringContaining(cut) }));
+    // The short one itself may be a site that broke: it is held against the one before it
+    expect(getRuleHistory(db, cut)!.audits.at(-1)!.since!.auditId).toBe(first);
   });
 
   it('marks an interrupted audit, and holds the next one against the last complete one', () => {
@@ -344,6 +372,15 @@ describe('an audits.db from 8.1.0', () => {
     expect(folders.notice).toContain('kept only the results');
     expect(folders.folders).toMatchObject([{ level: 0, pages, checkedPages: pages }]);
     expect(folders.folders[0]!.affectedPages).toBeGreaterThan(0);
+    // Its rows say which check is advisory
+    const issue = "FROM audit_results WHERE audit_id = (SELECT id FROM audits WHERE audit_id = ?) AND status IN ('fail', 'warn') AND weight IS NOT 0 AND advisory = 1";
+    const { fails, warnings, scoredFails, scoredWarnings, advisoryFails, advisoryWarnings } = folders.folders[0]!;
+    old.getDb().prepare("UPDATE audit_results SET advisory = 1 WHERE rule_id = (SELECT rule_id FROM audit_results WHERE status = 'fail' AND weight IS NOT 0 LIMIT 1)").run();
+    const after = listAuditFolders(old, id)!.folders[0]!;
+    expect([scoredFails + advisoryFails, scoredWarnings + advisoryWarnings]).toEqual([fails, warnings]);
+    expect(after.advisoryFails).toBeGreaterThan(advisoryFails);
+    expect(after.advisoryFails + after.advisoryWarnings).toBe(old.getDb().prepare(`SELECT COUNT(*) ${issue}`).pluck().get(id));
+    expect([after.fails, after.scoredFails]).toEqual([fails, fails - after.advisoryFails]);
 
     const history = getRuleHistory(old, id, { ruleIds: ['core-favicon-present'] })!;
     const last = history.audits.length - 1;

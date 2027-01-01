@@ -43,6 +43,7 @@ export function Issues({ detail, check }: { detail: PageDetailDto; /** The check
             ...(issue.details && { details: issue.details }),
             ...(issue.advisory && { advisory: true }),
             ...(issue.reason && { reason: issue.reason as NotMeasuredReason }),
+            ...(issue.adviceDiffers && { adviceDiffers: issue.adviceDiffers }),
           }}
           metadata={ruleMetadata[issue.ruleId]}
           collapsed

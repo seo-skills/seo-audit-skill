@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { hreflangIncomingConflictRule } from './hreflang-incoming-conflict.js';
 import { hreflangReciprocityRule } from './hreflang-reciprocity.js';
 import { hreflangTargetCanonicalizedRule } from './hreflang-target-canonicalized.js';
+import { hreflangToNoindexRule } from './hreflang-to-noindex.js';
 import { createTestContext } from '../../testing/test-context.js';
 import type { AuditContext, SiteContext, SitePageInfo } from '../../types.js';
 import type { RobotsSnapshot } from '../../crawler/robots.js';
@@ -212,6 +213,56 @@ describe('hreflangReciprocityRule', () => {
     const html = `<html><head><link rel="alternate" hreflang="fr" href="${PAGE_B}"></head></html>`;
     const result = await hreflangReciprocityRule.run(pageIn(PAGE_A, site, html));
     expect(result.status).toBe('warn');
+  });
+});
+
+describe('hreflang targets that gave no page to read', () => {
+  const crawl = (target: Partial<SitePageInfo>) => makeSite(HOME, { [PAGE_A]: { hreflangOut: { en: PAGE_A, fr: PAGE_B } }, [PAGE_B]: target });
+
+  it.each([
+    ['a bot check', { statusCode: 403, botProtected: true, noindex: true }],
+    ['an error', { statusCode: 404, noindex: true }],
+    ['a bad gateway', { statusCode: 502 }],
+  ])('neither the return tag nor the noindex of %s is the target\'s own', async (_name, target) => {
+    expect(await hreflangReciprocityRule.run(pageIn(PAGE_A, crawl(target)))).toMatchObject({ status: 'pass', details: { targetsCrawled: 1, uncheckedTargets: 1 } });
+    expect((await hreflangToNoindexRule.run(pageIn(PAGE_A, crawl(target)))).status).toBe('not-measured');
+  });
+
+  it('a target that answers still counts', async () => {
+    expect((await hreflangReciprocityRule.run(pageIn(PAGE_A, crawl({})))).status).toBe('warn');
+    expect((await hreflangToNoindexRule.run(pageIn(PAGE_A, crawl({ noindex: true })))).status).toBe('fail');
+  });
+});
+
+describe('which side of a missing return tag to change', () => {
+  const advice = async (url: string, pages: Record<string, Partial<SitePageInfo>>, html?: string) => (await hreflangReciprocityRule.run(pageIn(url, makeSite(HOME, pages), html))).details?.recommendation;
+  const LIST = 'https://example.com/list';
+
+  it('a later page of a list that annotates the list has the wrong address itself', async () => {
+    const page = `${LIST}?page=3`;
+    const result = await advice(page, { [page]: { hreflangOut: { tr: LIST } }, [LIST]: {} }, '<html lang="tr"></html>');
+    expect(result).toContain('Correct the annotation on this page: give tr the address of this page');
+  });
+
+  it('a site that chooses the language in the query is asked for the return tag', async () => {
+    const page = `${LIST}?lang=tr`;
+    const result = await advice(page, { [page]: { hreflangOut: { tr: page, en: LIST } }, [LIST]: {} }, '<html lang="tr"></html>');
+    expect(result).toContain('Add reciprocal hreflang annotations');
+  });
+
+  it('a target that many pages of one language name is not the counterpart of each', async () => {
+    const [one, two, front] = ['https://example.com/tr/1', 'https://example.com/tr/2', 'https://example.com/en/news'];
+    const pages = { [one]: { hreflangOut: { tr: one, en: front } }, [two]: { hreflangOut: { tr: two, en: front } }, [front]: {} };
+    expect(await advice(one, pages)).toContain(`A tag back from ${front} would not make it the counterpart`);
+  });
+
+  it('versions in several languages, or for several regions, do share one', async () => {
+    const [tr, de, front] = ['https://example.com/tr/', 'https://example.com/de/', 'https://example.com/en/'];
+    const languages: Record<string, Partial<SitePageInfo>> = { [tr]: { hreflangOut: { tr, en: front } }, [de]: { hreflangOut: { de, en: front } }, [front]: {} };
+    expect(await advice(tr, languages)).toContain('Add reciprocal');
+    const [at, ch] = ['https://example.com/at/', 'https://example.com/ch/'];
+    const set = { 'de-AT': at, 'de-CH': ch, en: front };
+    expect(await advice(at, { [at]: { hreflangOut: set }, [ch]: { hreflangOut: set }, [front]: {} })).toContain('Add reciprocal');
   });
 });
 

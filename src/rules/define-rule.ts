@@ -1,4 +1,4 @@
-import type { AuditRule, NotMeasuredReason, RuleOptionSpec, RuleOptionValues, RuleResult } from '../types.js';
+import { ALL_ADDRESSES, type AuditRule, type NotMeasuredReason, type RuleOptionSpec, type RuleOptionValues, type RuleResult } from '../types.js';
 
 /**
  * Validates that an audit rule has all required fields
@@ -132,6 +132,11 @@ export function notMeasured(
     weight: 0,
     ...(details && { details }),
   };
+}
+
+/** Keep every address of a finding whose details list only the first `listed` of them */
+export function withAllAddresses(result: RuleResult, addresses: readonly string[], listed: number): RuleResult {
+  return addresses.length > listed ? { ...result, [ALL_ADDRESSES]: addresses } : result;
 }
 
 /** Why `what` is missing from a page that was rendered: no flag of the CLI brings it */

@@ -28,6 +28,14 @@ describe('images-loaded-not-shown (advisory)', () => {
     expect(result.details?.loadedNotShown).toBe(2);
   });
 
+  it('leaves out the image the browser painted as the LCP element', async () => {
+    const context = rendered({ images: [shown], loadedNotShown: 1, loadedNotShownSample: ['https://example.com/snow.png'] });
+    context.cwv = { lcp: 900, lcpResourceUrl: 'https://example.com/snow.png' };
+    expect((await loadedNotShownRule.run(context)).status).toBe('pass');
+    context.cwv = { lcp: 900, lcpResourceUrl: 'https://example.com/a.png' };
+    expect((await loadedNotShownRule.run(context)).status).toBe('warn');
+  });
+
   it("adds what the listed images weighed, from the render's network ledger", async () => {
     const context = rendered({
       images: [shown],

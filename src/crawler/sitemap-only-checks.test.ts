@@ -134,11 +134,10 @@ describe('sitemap URLs the crawl did not reach', () => {
       redirects: [{ url: `${base}/moved`, statusCode: 301 }],
       sitemapChecks: { enabled: true, eligible: 3, cap: 10, checked: 3, notChecked: 0, judgedByCheckOnly: 3 },
     });
-    // Statuses, not pages: the crawl still has two pages, and the three stay orphans
+    // Statuses, not pages: the crawl still has two pages, and what no page
+    // links to stays an orphan. /moved leads to /a, which is linked
     expect(result.crawledPages).toBe(2);
-    expect(rule(result, 'crawl-sitemap-orphan-urls')?.details?.['orphanUrls']).toEqual(
-      expect.arrayContaining([`${base}/gone`, `${base}/moved`, `${base}/fine`])
-    );
+    expect(rule(result, 'crawl-sitemap-orphan-urls')?.details?.['orphanUrls']).toEqual([`${base}/gone`, `${base}/fine`]);
     // One first response each: the redirect is not followed, the 200 not downloaded
     expect(requestsFor('/fine')).toEqual(['HEAD /fine']);
     expect(requestsFor('/moved')).toEqual(['HEAD /moved']);
@@ -248,8 +247,8 @@ describe('sitemap URLs the crawl did not reach', () => {
     expect(result.coverage?.sitemapChecked).toBeGreaterThanOrEqual(1);
   }, 30000);
 
-  it('stops a check waiting out a 429 at the time limit, and counts it as not checked', async () => {
-    for (const i of [0, 1]) routes[`/busy/${i}`] = { status: 429, headers: { 'retry-after': '10' } };
+  it.each([429, 503])('stops a check waiting out a %i at the time limit, and counts it as not checked', async (status) => {
+    for (const i of [0, 1]) routes[`/busy/${i}`] = { status, headers: { 'retry-after': '10' } };
     sitemaps['/sitemap.xml'] = urlset(['/busy/0', '/busy/1']);
     const limitMs = 3000;
     const startedAt = Date.now();

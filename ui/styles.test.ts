@@ -3,9 +3,10 @@ import { readFileSync } from 'node:fs';
 import postcss, { type AtRule, type Rule } from 'postcss';
 import { describe, expect, it } from 'vitest';
 
-const sheet = postcss.parse(readFileSync(new URL('./styles/globals.css', import.meta.url), 'utf8'));
 const rules: Rule[] = [];
-sheet.walkRules((rule) => void rules.push(rule));
+for (const file of ['./styles/globals.css', './components/charts/charts.css', './components/report.css', './components/site-views/lists.css']) {
+  postcss.parse(readFileSync(new URL(file, import.meta.url), 'utf8')).walkRules((rule) => void rules.push(rule));
+}
 const mediaOf = (rule: Rule): string => (rule.parent?.type === 'atrule' && (rule.parent as AtRule).name === 'media' ? (rule.parent as AtRule).params : '');
 const has = (rule: Rule, selector: string) => rule.selectors.some((one) => one.replace(/\s+/g, ' ') === selector);
 /** What a selector's rules come to, in their order: all of these have one specificity */
@@ -30,6 +31,10 @@ describe('the line on the left of what is selected', () => {
     expect(style['border-top-left-radius']).toMatch(/^0(px)?$/);
     expect(style['border-bottom-left-radius']).toMatch(/^0(px)?$/);
   });
+});
+
+it('a scrollbar that comes and goes moves nothing: what scrolls down has its track always', () => {
+  for (const selector of ['html', '.panel-rail', '.panel-content']) expect(styleOf(selector)['overflow-y'], selector).toBe('scroll');
 });
 
 it('the close button of the panel has a corner of its own on a phone', () => {
@@ -59,4 +64,18 @@ it('a pager is one line on the narrowest phone, with everything it has on a wide
   // "99,901–100,000" over "of 120,000" at 12px mono, the field, "of 1,200", two buttons and what is between them
   const wide = 14 * 7.2 + px(narrow('.pager-field').width) + px(narrow('.pager-go').gap) + 8 * 7 + 2 * px(narrow('.pager > .btn').width) + 3 * px(styleOf('.pager').gap);
   expect(wide).toBeLessThanOrEqual(320 - 2 * 16 + 8);
+});
+
+/** What is only for a screen reader is placed by the nearest box with a position: without one here its place is the document's, which grows by all that the box had cut off */
+it.each(['.table-sticky', '.table-boxed', '.panel-content'])('a box that scrolls holds what is only for a screen reader: %s', (selector) => {
+  expect(styleOf(selector).position).toBe('relative');
+});
+
+// It is written first, so that it is read before its number, as the label says it
+it.each(['.chart-column-name'])('the name of a column is drawn under it: %s', (selector) => {
+  expect(styleOf(selector).order).toBe('1');
+});
+
+it('a check named beside a folder is as high as a finger needs', () => {
+  expect(Number.parseInt(styleOf('.folder-check')['min-height']!, 10)).toBeGreaterThanOrEqual(24);
 });

@@ -37,7 +37,13 @@ function reopened(rules: readonly RobotsRule[], disallow: RobotsRule, path: stri
 /** A rule for one file of another type, `/wp-content/uploads/demos/index.html`: it covers no CSS or JS */
 const OTHER_FILE = /\/[^/*]+\.(?!css$|js$)[a-z][a-z0-9]{1,4}\$?$/;
 
+/** A rule for one other file type to its end, `/wp-content/uploads/*.pdf$` */
+const OTHER_FILE_TYPE = /\*\.(?!css\$|js\$)[a-z][a-z0-9]{1,4}\$$/;
+
 const WOOCOMMERCE_FOLDER = /^\/wp-content\/uploads\/(?:wc-|woocommerce)/;
+
+/** Where Shopify serves the scripts of web pixels, which count visits and draw nothing. Its own robots.txt disallows them in every shop */
+const SHOPIFY_PIXELS = /^\/cdn\/wpm\//;
 
 /** The Disallow rules of one group that keep CSS or JS from the crawler it governs */
 function findBlockedResources(rules: readonly RobotsRule[]): { paths: string[]; extensions: string[] } {
@@ -48,12 +54,13 @@ function findBlockedResources(rules: readonly RobotsRule[]): { paths: string[]; 
     if (rule.allow) continue;
     const { pattern } = rule;
     const lower = pattern.toLowerCase();
+    if (SHOPIFY_PIXELS.test(lower)) continue;
     /** An address the pattern covers; one that ends in `$` covers no longer one */
     const covered = pattern.replace(/\$$/, '').replaceAll('*', 'x');
 
     // WooCommerce disallows its folders of logs and downloads in every shop; a
     // page loads no CSS or JS from them. Page builders do keep CSS in other uploads
-    const directory = WOOCOMMERCE_FOLDER.test(lower) || OTHER_FILE.test(lower) ? undefined : RESOURCE_DIRECTORIES.find(([path]) => lower.startsWith(path));
+    const directory = WOOCOMMERCE_FOLDER.test(lower) || OTHER_FILE.test(lower) || OTHER_FILE_TYPE.test(lower) ? undefined : RESOURCE_DIRECTORIES.find(([path]) => lower.startsWith(path));
     if (directory) {
       const files = pattern.endsWith('$') ? [covered] : directory[1].map((extension) => `${covered}x${extension}`);
       if (!files.every((file) => reopened(rules, rule, file))) paths.push(pattern);

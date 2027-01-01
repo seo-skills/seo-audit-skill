@@ -10,47 +10,7 @@ import { hasRuleCounts } from './page-store.js';
 import { chosenRules, resultPages, resultRules } from './affected.js';
 import type { RuleHistoryQuery, RuleHistoryRow } from './site-views-model.js';
 
-/** The crawl flag of a run; an audit that kept no run options is a crawl when it has several pages */
-const IS_CRAWL = `COALESCE(CASE WHEN json_valid(run_json) THEN json_extract(run_json, '$.crawl') END, pages_audited > 1)`;
-
-export interface HistoryAudits {
-  /** Oldest first, the audit asked for last */
-  ids: number[];
-  /** Audits of the same time left out, by why */
-  leftOut: { partial: number; otherKind: number };
-}
-
-/** The audits of a site up to and including one of them */
-export function historyAudits(db: Database.Database, auditId: number, query: Pick<RuleHistoryQuery, 'limit' | 'partial' | 'allKinds'> = {}): HistoryAudits {
-  const rows = db
-    .prepare(
-      `SELECT a.id, a.status, ${IS_CRAWL.replace(/run_json|pages_audited/g, 'a.$&')} AS crawl
-       FROM audits a JOIN audits me ON me.id = @id
-       WHERE a.domain = me.domain AND (a.started_at < me.started_at OR (a.started_at = me.started_at AND a.id <= me.id))
-         AND (a.id = me.id OR a.status <> 'running')
-       ORDER BY a.started_at DESC, a.id DESC`
-    )
-    .all({ id: auditId }) as Array<{ id: number; status: string; crawl: number }>;
-  const crawl = rows[0]?.crawl;
-  const { limit = 10, partial = true, allKinds = false } = query;
-  const ids: number[] = [];
-  const leftOut = { partial: 0, otherKind: 0 };
-  for (const row of rows) {
-    if (ids.length === limit) break;
-    if (row.id !== auditId) {
-      if (!allKinds && row.crawl !== crawl) {
-        leftOut.otherKind++;
-        continue;
-      }
-      if (!partial && row.status !== 'completed') {
-        leftOut.partial++;
-        continue;
-      }
-    }
-    ids.push(row.id);
-  }
-  return { ids: ids.reverse(), leftOut };
-}
+export { historyAudits, isCrawl, type HistoryAudits } from './audit-kinds.js';
 
 interface Counts {
   ruleId: string;

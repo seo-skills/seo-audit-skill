@@ -1,10 +1,29 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { readRobotsTxt, robotsTxtUrlOf } from '../../crawler/robots.js';
+import { whyNotTold } from './robots-txt-exists.js';
 import { noAnswer } from '../no-answer.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
 import { counted } from '../count.js';
 import { isHtmlDocument } from '../../shared/html-document.js';
+
+/** Lines that belong to a group, and mean nothing before a `User-agent` */
+const GROUP_RULES = new Set(['allow', 'disallow', 'crawl-delay', 'request-rate', 'visit-time', 'noindex']);
+
+/** How many letters have to be added, left out or changed to turn one word into the other */
+function lettersApart(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length];
+}
+
+/** The known name that an unknown one is a slip of: `dissalow`, `user agent`, `sitemaps` */
+const meantBy = (name: string, known: string[]): string | undefined =>
+  known.find((one) => lettersApart(name, one) <= Math.max(1, Math.floor(one.length / 4)));
 
 /**
  * Validates robots.txt content syntax
@@ -12,18 +31,23 @@ import { isHtmlDocument } from '../../shared/html-document.js';
  */
 function validateRobotsTxt(content: string): {
   isValid: boolean;
-  hasUserAgent: boolean;
+  /** Rules in a file without any User-agent */
+  orphanRules: boolean;
   hasDirectives: boolean;
   issues: string[];
   userAgents: string[];
   sitemapUrls: string[];
+  otherRecords: string[];
 } {
   const lines = content.split('\n').map((line) => line.trim());
   const issues: string[] = [];
   const userAgents: string[] = [];
   const sitemapUrls: string[] = [];
+  /** Names of lines the standard does not define: a file may hold them, and a crawler passes them over (RFC 9309, 2.2.4) */
+  const otherRecords = new Set<string>();
   let hasUserAgent = false;
   let hasDirectives = false;
+  let hasGroupRules = false;
   let currentUserAgent = false;
 
   const validDirectives = [
@@ -65,9 +89,15 @@ function validateRobotsTxt(content: string): {
 
     // Validate directive name
     if (!validDirectives.includes(directive)) {
-      issues.push(`Line ${lineNum}: Unknown directive "${directive}"`);
+      const meant = meantBy(directive, validDirectives);
+      if (meant !== undefined) issues.push(`Line ${lineNum}: Unknown directive "${directive}", probably meant as "${meant}"`);
+      // `https://…` alone on a line has a colon and no name
+      else if (!/^[a-z][\w-]*$/.test(directive) || value.startsWith('//')) issues.push(`Line ${lineNum}: Unknown directive "${directive}"`);
+      else otherRecords.add(directive);
       continue;
     }
+
+    if (GROUP_RULES.has(directive)) hasGroupRules = true;
 
     // Track User-agent
     if (directive === 'user-agent') {
@@ -98,22 +128,19 @@ function validateRobotsTxt(content: string): {
     }
   }
 
-  // Overall validation
-  if (!hasUserAgent) {
-    issues.unshift('No User-agent directive found');
-  }
-
-  if (!hasDirectives && hasUserAgent) {
-    issues.push('Has User-agent but no Allow or Disallow directives');
-  }
+  // A file needs no group, and a group no rule (RFC 9309, 2.2): only rules
+  // that name no crawler are a fault
+  const orphanRules = hasGroupRules && !hasUserAgent;
+  if (orphanRules) issues.unshift('No User-agent directive found');
 
   return {
     isValid: issues.length === 0,
-    hasUserAgent,
+    orphanRules,
     hasDirectives,
     issues,
     userAgents,
     sitemapUrls,
+    otherRecords: [...otherRecords],
   };
 }
 
@@ -124,7 +151,7 @@ export const robotsTxtValidRule = defineRule({
   id: 'technical-robots-txt-valid',
   name: 'Robots.txt Valid Syntax',
   description:
-    'Checks that robots.txt file has valid syntax with User-agent and Allow/Disallow directives',
+    'Checks that the lines of robots.txt can be read, and that its rules follow a User-agent',
   category: 'technical',
   weight: 1,
   run: async (context: AuditContext) => {
@@ -134,9 +161,12 @@ export const robotsTxtValidRule = defineRule({
       const result = await readRobotsTxt(context);
 
       if (result.statusCode !== 200) {
+        const why = await whyNotTold(context, result);
         return notMeasured(
           'technical-robots-txt-valid',
-          `robots.txt answered HTTP ${result.statusCode}, so there is no syntax to check; technical-robots-txt-exists reports it`,
+          why === null
+            ? `robots.txt answered HTTP ${result.statusCode}, so there is no syntax to check; technical-robots-txt-exists reports it`
+            : `There is no syntax to check: robots.txt was not read (${why})`,
           { url: robotsTxtUrl, statusCode: result.statusCode },
           'not-applicable'
         );
@@ -161,23 +191,25 @@ export const robotsTxtValidRule = defineRule({
       }
       const validation = validateRobotsTxt(content);
 
+      const others = validation.otherRecords.length > 0 ? { otherRecords: validation.otherRecords } : {};
       if (validation.isValid) {
         return pass(
           'technical-robots-txt-valid',
-          'robots.txt has valid syntax',
+          validation.hasDirectives ? 'robots.txt has valid syntax' : 'robots.txt has valid syntax and no Allow or Disallow rule: crawlers may fetch every page',
           {
             url: robotsTxtUrl,
             userAgents: validation.userAgents,
             sitemapUrls: validation.sitemapUrls,
             hasDirectives: validation.hasDirectives,
+            ...others,
           }
         );
       }
 
-      if (!validation.hasUserAgent) {
+      if (validation.orphanRules) {
         return fail(
           'technical-robots-txt-valid',
-          'robots.txt missing required User-agent directive',
+          'robots.txt has rules but no User-agent directive, so they apply to no crawler',
           {
             url: robotsTxtUrl,
             issues: validation.issues,
@@ -191,6 +223,7 @@ export const robotsTxtValidRule = defineRule({
         {
           url: robotsTxtUrl,
           issues: validation.issues,
+          ...others,
           userAgents: validation.userAgents,
           sitemapUrls: validation.sitemapUrls,
         }

@@ -16,8 +16,12 @@ import { MIN_SHINGLES, shingleText } from '../site/near-duplicates.js';
 import { bodyText as visibleBodyText } from '../rules/content/utils/visible-text.js';
 import { mainContentHash } from '../site/stable-text.js';
 import { fileSize } from './html-answer.js';
+import { isBotProtection } from '../pages/bot-protection.js';
 import type { PageRenderResult, CrawledPage } from './crawl-types.js';
 import { parseHtml } from '../pages/parse-html.js';
+import { lacksLegalTexts } from '../rules/eeat/legal-texts.js';
+import { schemaTypesOf } from '../structured-data/read.js';
+import { hreflangCodesOf, modifiedDayOf } from '../pages/page-says.js';
 
 /**
  * Put a render's results on a page's context: the rendered DOM, diagnostics,
@@ -28,6 +32,8 @@ export function applyRender(context: AuditContext, render: PageRenderResult): vo
   if (render.html) {
     context.renderedHtml = render.html;
     context.rendered$ = parseHtml(render.html);
+    if (render.finalUrl) context.renderedUrl = render.finalUrl;
+    if (render.statusCode) context.renderedStatus = render.statusCode;
   }
   if (render.diagnostics) context.renderDiagnostics = render.diagnostics;
   if (render.assets) context.assets = render.assets;
@@ -137,6 +143,7 @@ export function buildSitePageInfo(
     disallowed,
     hreflangOut: {},
     ...(page.rateLimited && { rateLimited: true }),
+    ...(isBotProtection(page.context) && { botProtected: true }),
   };
 
   // One classifier for every reader of indexability: the score caps, these
@@ -208,6 +215,11 @@ export function buildSitePageInfo(
     page.url
   );
   if (schemaNodes.length > 0) info.schemaNodes = schemaNodes;
+  info.schemaTypes = schemaTypesOf($, baseUrlOf(page.context));
+  info.hreflangCodes = hreflangCodesOf($, headers);
+  info.modifiedOn = modifiedDayOf($);
+  const lacking = lacksLegalTexts(page.context, main);
+  if (lacking) info.lacksLegalTexts = lacking;
 
   return info;
 }

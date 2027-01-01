@@ -4,15 +4,17 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { oncePerDocument } from '../../pages/page-document.js';
 import { agree, counted } from '../count.js';
+import { inCodeBoxes } from './utils/code-boxes.js';
 import { PANEL } from './utils/text-extractor.js';
 
 /**
  * Inline styles that remove text from view. Stylesheets are not fetched.
  * `opacity: 0` alone is none of them: it is how an element a script fades in
- * starts, whatever library does it.
+ * starts, whatever library does it. A property of the site's own is none
+ * either: `--card-display: none` hides nothing by itself.
  */
-const REMOVED = /display\s*:\s*none|visibility\s*:\s*hidden|text-indent\s*:\s*-\d{3,}px/i;
-const NO_SIZE = /font-size\s*:\s*0(?![.\d])/i;
+const REMOVED = /(?<![\w-])(?:display\s*:\s*none|visibility\s*:\s*hidden|text-indent\s*:\s*-\d{3,}px)/i;
+const NO_SIZE = /(?<![\w-])font-size\s*:\s*0(?![.\d])/i;
 /** A size of its own: a share of the parent's (`em`, `%`) is nothing where the parent has none */
 const OWN_SIZE = /font-size\s*:\s*(?!0(?![.\d]))(?:[\d.]+(?:px|pt|pc|rem|v[wh]|vmin|vmax|cm|mm|in)|(?:x{0,3}-)?(?:small|large)\b|medium|calc|clamp|min|max)|(?:^|;)\s*font\s*:[^;]*\d(?:px|pt|rem)/i;
 
@@ -33,9 +35,19 @@ const NOT_COPY = 'script, style, noscript, template, textarea, pre, code';
 /** The choices of a filter or a form: a button opens them, and none is writing */
 const CHOICES = 'select, option, datalist, button, label:has(input), label:has(select)';
 
-/** A closed panel of the menu: links in the site's header. Words that are no links are still reported */
+/** A box that calls itself a menu: `mobile-nav`, `mainMenu` */
+const NAMES_MENU = /(?:^|[\s_-])(?:nav|navbar|navigation|menu|menü)(?=$|[\s_-])/i;
+const namesMenu = ({ attribs }: Element): boolean =>
+  NAMES_MENU.test(`${attribs['class'] ?? ''} ${attribs['id'] ?? ''}`.replace(/([a-z])([A-Z])/g, '$1-$2'));
+
+/**
+ * A closed panel of the menu: links in the site's header, or in a box named for
+ * a menu or around a `<nav>` and its button, which a phone's often is, outside it. Words that are no links are
+ * still reported.
+ */
 function isMenuPanel($: CheerioAPI, el: Element): boolean {
-  if ($(el).closest('header, [role="banner"]').length === 0 || $(el).closest('main, [role="main"], article').length > 0) return false;
+  if ($(el).closest('header, [role="banner"]').length === 0 && !namesMenu(el) && $(el).has('nav, [role="navigation"]').has('button').length === 0) return false;
+  if ($(el).closest('main, [role="main"], article').length > 0) return false;
   // The template of its headlines is no text
   const node = $(el).clone();
   node.find(NOT_COPY).remove();
@@ -45,6 +57,25 @@ function isMenuPanel($: CheerioAPI, el: Element): boolean {
   const named = headingsAndLinks.toArray().reduce((total, item) => total + words($(item).text()), 0);
   return node.find('nav, a[href]').length >= 1 && named >= words(node.text()) * 0.8;
 }
+
+/** Data a script reads from the page, such as the order a tracker reports: no words for anyone */
+function isData(text: string): boolean {
+  if (!/^[{[]/.test(text)) return false;
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The classes a style in `<noscript>` puts in view: where scripts run, a script does the same */
+const shownWithoutScripts = oncePerDocument(($: CheerioAPI): readonly string[] =>
+  $('noscript')
+    .toArray()
+    .flatMap((el) => [...($(el).html() ?? '').matchAll(/([^{}]+)\{[^{}]*(?<![\w-])(?:display\s*:(?!\s*none)|visibility\s*:\s*visible)[^{}]*\}/gi)])
+    .flatMap(([, selectors]) => [...selectors!.matchAll(/\.([\w-]+)\s*(?=,|$)/g)].map(([, name]) => name!))
+);
 
 /** The whole of a title the page shows, cut short where it is long: "World health statistics 2026: monitoring..." beside its full wording */
 function isFullTitle($: CheerioAPI, el: Element, text: string): boolean {
@@ -80,6 +111,28 @@ const LOOKUP = /(?:getElementById\(\s*["'`]|(?:querySelector|\$|jQuery)\(\s*["'`
 
 const handlersOf = (control: Element): string =>
   Object.entries(control.attribs).filter(([name]) => name.startsWith('on')).map(([, code]) => code).join(';');
+
+/** Sets an element in view, or in and out of it, by its style */
+const SETS_IN_VIEW = /\.style\.(?:display|visibility)\s*=\s*["'`](?!none|hidden)|\.(?:slideToggle|slideDown|fadeToggle|fadeIn|toggle|show)\(/;
+
+/** The inline scripts that show what comes after the element clicked */
+const openersOfNext = oncePerDocument(($: CheerioAPI): readonly string[] =>
+  $('script:not([src])').toArray().map((el) => $(el).text()).filter((code) => NEXT_ELEMENT.test(code) && SETS_IN_VIEW.test(code))
+);
+
+/** Whether an inline script names a class of this element, and near it shows the element that follows */
+function opensNext($: CheerioAPI, el: Element): boolean {
+  const classes = (el.attribs['class'] ?? '').split(/\s+/).filter(Boolean);
+  if (classes.length === 0) return false;
+  return openersOfNext($).some((code) =>
+    [...code.matchAll(/["'`]\.?([\w-]+)["'`]/g)].some((found) => {
+      if (!classes.includes(found[1]!)) return false;
+      const rest = code.slice(found.index, found.index + NEAR);
+      const next = rest.search(NEXT_ELEMENT);
+      return next !== -1 && SETS_IN_VIEW.test(rest.slice(next));
+    })
+  );
+}
 
 /** The ids the page's controls name, each with those controls, and the ids its inline scripts show or write into */
 const openedIds = oncePerDocument(($: CheerioAPI): { byControl: ReadonlyMap<string, Element[]>; byScript: ReadonlySet<string> } => {
@@ -126,7 +179,7 @@ function isShownOnDemand($: CheerioAPI, el: Element): boolean {
   if (el.attribs['popover'] !== undefined) return true;
   let before = el.prev;
   while (before && !isTag(before)) before = before.prev;
-  if (before && NEXT_ELEMENT.test(handlersOf(before))) return true;
+  if (before && (NEXT_ELEMENT.test(handlersOf(before)) || opensNext($, before))) return true;
   const id = el.attribs['id']?.trim();
   if (!id) return false;
   const { byControl, byScript } = openedIds($);
@@ -245,27 +298,33 @@ export const hiddenTextRule = defineRule({
   run: (context: AuditContext) => {
     const { $ } = context;
     const samples: string[] = [];
+    let blocks = 0;
+    let withData = 0;
+    const codeBoxes = inCodeBoxes($);
 
     $('[style]').each((_, el) => {
-      if (samples.length >= SAMPLE_LIMIT) return;
       const node = $(el);
       if (!REMOVED.test(styleOf(el)) && !NO_SIZE.test(styleOf(el))) return;
-      if (node.closest('script, style, noscript, svg, template, nav, [role="navigation"], [role="dialog"], [role="menu"]').length) {
+      if (codeBoxes.has(el)) return;
+      if (node.closest('script, style, noscript, svg, template, pre, code, nav, [role="navigation"], [role="dialog"], [role="menu"]').length) {
         return;
       }
       if (isInHiddenBox($, el)) return;
       const classAndId = `${node.attr('class') || ''} ${node.attr('id') || ''}`;
       if (EXEMPT.test(classAndId) || node.closest(PANEL).length) return;
 
+      if (shownWithoutScripts($).some((name) => node.hasClass(name))) return;
       if (isMenuPanel($, el)) return;
 
       const text = hiddenCopy($, el).replace(/\s+/g, ' ').trim();
-      if (text.length < MIN_CHARS) return;
+      if (text.length < MIN_CHARS || isData(text)) return;
       if (isShownOnDemand($, el) || isShownByFramework($, el) || isFullTitle($, el, text) || isAlternative($, el, text)) return;
-      samples.push(text.slice(0, 120));
+      blocks++;
+      if (node.is('[itemscope]') || node.find('[itemscope]').length > 0) withData++;
+      if (samples.length < SAMPLE_LIMIT) samples.push(text.slice(0, 120));
     });
 
-    if (samples.length === 0) {
+    if (blocks === 0) {
       return pass('content-hidden-text', 'No long text hidden with an inline style', {
         samples: [],
       });
@@ -273,11 +332,16 @@ export const hiddenTextRule = defineRule({
 
     return warn(
       'content-hidden-text',
-      `${counted(samples.length, 'block')} of text ${agree(samples.length, 'is', 'are')} hidden with an inline style`,
+      `${counted(blocks, 'block')} of text ${agree(blocks, 'is', 'are')} hidden with an inline style`,
       {
         samples,
+        blocks,
         recommendation:
-          'Remove text that is hidden from visitors, unless a script on the page shows it. Screen-reader text should use a dedicated class such as sr-only, which this rule ignores.',
+          `Check that a visitor can open this text: a tab, a menu or a form message that a script file shows is fine. ${
+            withData > 0
+              ? `${withData === blocks ? 'It holds' : `${counted(withData, 'block')} of it ${agree(withData, 'holds', 'hold')}`} the page's structured data (itemscope), so do not delete it as it is: show the same facts on the page, or move them to JSON-LD.`
+              : 'Remove text that nothing shows.'
+          } Screen-reader text should use a dedicated class such as sr-only, which this rule ignores.`,
       }
     );
   },

@@ -34,8 +34,8 @@ const PAGE_WITH: Record<string, (value: number) => AuditContext> = {
   word_count: (n) => createTestContext(main(`<p>${words(n)}</p>`)),
   title_words: (n) => createTestContext(`<html><head><title>${words(n)}</title></head></html>`),
   description_length: (n) => createTestContext(`<html><head><meta name="description" content="${'a'.repeat(n)}"></head></html>`),
-  // Only an article is held to it
-  links_per_100_words: (n) => createTestContext(main(`<p>${words(1000 - Math.round(n * 10))}</p> ${'<a href="/x">word</a> '.repeat(Math.round(n * 10))}`), { url: 'https://example.com/blog/post' }),
+  // Only an article is held to it, for the links in its paragraphs
+  links_per_100_words: (n) => createTestContext(main(`<p>${words(1000 - Math.round(n * 10))} ${'<a href="/x">word</a> '.repeat(Math.round(n * 10))}</p>`), { url: 'https://example.com/blog/post' }),
   url_length: (n) => createTestContext('<p>x</p>', { url: `https://example.com/${'a'.repeat(n - 20)}` }),
   url_parameters: (n) => createTestContext('<p>x</p>', { url: `https://example.com/?${Array.from({ length: n }, (_, i) => `p${i}=1`).join('&')}` }),
   depth: (n) => createTestContext('<p>x</p>', { site: { normalize: (url: string) => url, depthByUrl: new Map([['https://example.com/', n]]), entryUrl: 'https://example.com/start', pageCount: 9 } as unknown as SiteContext }),

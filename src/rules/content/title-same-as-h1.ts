@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
+import { writtenText } from './utils/text-extractor.js';
 import { visibleText } from '../a11y/visible-text.js';
 
 /**
@@ -53,6 +54,8 @@ export const titleSameAsH1Rule = defineRule({
     const normalizedH1 = normalizeText(h1);
 
     if (normalizedTitle === normalizedH1) {
+      // A logo in the first H1 is the site's name: a title that says no more lacks the page's subject
+      const subject = $('h1').toArray().map((el) => visibleText(writtenText($, el))).find((text) => text && normalizeText(text) !== normalizedH1);
       return warn(
         'content-title-same-as-h1',
         'Title tag and H1 heading are identical',
@@ -63,8 +66,10 @@ export const titleSameAsH1Rule = defineRule({
           normalizedH1,
           impact:
             'Identical title and H1 miss an opportunity for keyword variety in SERPs',
-          recommendation:
-            'Differentiate the title from the H1. For example, add your brand name to the title or use a slightly different phrasing to target additional keywords.',
+          ...(subject && { otherH1: subject.replace(/\s+/g, ' ') }),
+          recommendation: subject
+            ? 'Add what the page is about to the title: another H1 on it says that, and the title does not.'
+            : 'Differentiate the title from the H1. For example, add your brand name to the title or use a slightly different phrasing to target additional keywords.',
         }
       );
     }

@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { noPageHere } from '../../site/groups.js';
+import { asFarAsRead } from './partial-crawl.js';
 import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
 import { agree, counted, every } from '../count.js';
 
@@ -36,7 +37,7 @@ export const inboundAllNofollowRule = defineRule({
     };
 
     if (nofollowCount === edges.length) {
-      return warn(
+      return asFarAsRead(context, warn(
         'links-inbound-all-nofollow',
         `${every(edges.length, 'inbound internal link')} ${agree(edges.length, 'is', 'are')} nofollow, so no link equity reaches this page`,
         {
@@ -44,7 +45,7 @@ export const inboundAllNofollowRule = defineRule({
           suggestion:
             'If these pages should pass ranking signal, remove nofollow from the internal links pointing here',
         }
-      );
+      ));
     }
 
     return pass(

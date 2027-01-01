@@ -4,6 +4,7 @@
  */
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import { streamJson, stringifyValue } from '../reporters/json.js';
+import { withFixFirst } from '../reporters/fix-first.js';
 import type { AuditDetail } from './contract.js';
 
 /** Text is handed over in pieces of about this many characters */
@@ -14,8 +15,9 @@ export function summaryDocument(detail: AuditDetail): { contents: string } & Aud
   return {
     contents:
       'Summary: one entry per check, with how many pages it affects and a few of them. ' +
-      `For every finding on every page, export "JSON, every finding" or run: seomator report ${detail.audit.auditId} --format json --all-findings`,
+      `For every finding on every page, export "JSON, every finding" or run: ${detail.result.origin?.commands?.findings ?? `seomator report ${detail.audit.auditId} --format json --all-findings`}`,
     ...detail,
+    result: withFixFirst(detail.result),
   };
 }
 
@@ -33,6 +35,7 @@ export function* fullJson(db: AuditsDatabase, detail: AuditDetail): Generator<st
     {
       contents: 'Complete: `result` has one entry per check, `findings` every check and page that did not pass. Passes are counted, not listed.',
       ...detail,
+      result: withFixFirst(detail.result),
     },
     (chunk) => head.push(chunk)
   );

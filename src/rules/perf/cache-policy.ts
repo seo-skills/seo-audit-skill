@@ -11,6 +11,14 @@ function parseMaxAge(cacheControl: string): number {
 }
 
 /**
+ * What Vercel says of a page it answered from its cache. It takes `s-maxage`
+ * and `stale-while-revalidate` out of the header it sends on, so a header that
+ * held only these arrives empty, and whole when the page came from the origin:
+ * https://vercel.com/docs/caching/cache-control-headers
+ */
+const SERVED_FROM_CDN = /^(?:HIT|STALE|PRERENDER|REVALIDATED)$/i;
+
+/**
  * Rule: Check HTTP caching headers
  *
  * Proper caching headers reduce server load and improve repeat-visit
@@ -37,16 +45,22 @@ export const cachePolicyRule = defineRule({
     const hasAnyCachingHeader = hasCacheControl || hasExpires || hasEtag || hasLastModified;
 
     const details: Record<string, unknown> = {
-      cacheControl: cacheControl || 'not set',
+      cacheControl: cacheControl || (context.headers['cache-control'] === undefined ? 'not set' : 'sent empty'),
       expires: expires || 'not set',
       etag: etag ? 'present' : 'not set',
       lastModified: lastModified || 'not set',
     };
 
+    if (!hasAnyCachingHeader && context.headers['cache-control'] !== undefined && SERVED_FROM_CDN.test(context.headers['x-vercel-cache'] ?? '')) {
+      return pass('perf-cache-policy', 'The CDN keeps the page: it answered from its cache, and took its own directives out of Cache-Control', details);
+    }
+
     if (!hasAnyCachingHeader) {
       return warn(
         'perf-cache-policy',
-        'No caching headers found — browsers cannot cache this response efficiently',
+        context.headers['cache-control'] === undefined
+          ? 'No caching headers found — browsers cannot cache this response efficiently'
+          : 'Cache-Control was sent empty, with no other caching header — browsers cannot cache this response efficiently',
         details
       );
     }

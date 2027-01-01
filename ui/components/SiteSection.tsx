@@ -58,12 +58,28 @@ function Subheading({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function SiteSection({ result, auditId }: { result: StoredAuditResult; /** Given when the audit keeps its pages */ auditId?: string }) {
+/** Whether the audit has anything to say here */
+export const hasSiteSection = (result: StoredAuditResult): boolean =>
+  Boolean(result.extras?.['crawl'] || result.extras?.externalLinks || result.extras?.linkScoreSummary || coverageText(result));
+
+/** Its answer, for the closed row it is in */
+export function siteAnswer(result: StoredAuditResult): string {
+  const external = result.extras?.externalLinks as ExternalLinksExtras | undefined;
+  const hosts = result.coverage?.hosts?.filter(({ pages }) => pages > 0).length ?? 0;
+  return [
+    hosts > 1 && `${hosts} hosts`,
+    external && `${external.checked.toLocaleString('en-US')} external links checked, ${external.broken === 0 ? 'none' : external.broken.toLocaleString('en-US')} broken`,
+    result.extras?.linkScoreSummary && 'the pages by Link Score',
+    result.extras?.['crawl'] && 'what the crawl met',
+  ].filter(Boolean).join(' · ') || 'How much of the site was read';
+}
+
+export function SiteSection({ result, auditId, bare = false }: { result: StoredAuditResult; /** Given when the audit keeps its pages */ auditId?: string; /** Inside a row that has its name and its address */ bare?: boolean }) {
   const crawl = result.extras?.['crawl'] as CrawlExtras | undefined;
   const external = result.extras?.externalLinks as ExternalLinksExtras | undefined;
   const links = result.extras?.linkScoreSummary as LinkScoreSummary | undefined;
   const asReported = coverageText(result);
-  if (!crawl && !external && !links && !asReported) return null;
+  if (!hasSiteSection(result)) return null;
 
   const coverage = result.coverage;
   const severalHosts = coversSeveralHosts(result);
@@ -108,10 +124,12 @@ export function SiteSection({ result, auditId }: { result: StoredAuditResult; /*
   ].filter(Boolean) as string[];
 
   return (
-    <section id="site" className="scroll-mt-4">
-      <h2 className="text-xl leading-7 font-semibold tracking-[-0.01em]" style={{ color: 'var(--color-text)' }}>
-        Site
-      </h2>
+    <section id={bare ? undefined : 'site'} className="scroll-mt-4">
+      {!bare && (
+        <h2 className="text-xl leading-7 font-semibold tracking-[-0.01em]" style={{ color: 'var(--color-text)' }}>
+          Site
+        </h2>
+      )}
 
       {crawlNotes.length > 0 && (
         <ul className="mt-2 space-y-1 text-sm" style={{ color: 'var(--color-text-secondary)' }}>
@@ -140,7 +158,7 @@ export function SiteSection({ result, auditId }: { result: StoredAuditResult; /*
               {external.notChecked > 0 && `, ${external.notChecked} not checked`}.
             </p>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="relative overflow-x-auto">
               <table className="tbl text-[13px]">
                 <thead>
                   <tr>

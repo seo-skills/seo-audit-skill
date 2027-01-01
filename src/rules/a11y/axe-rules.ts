@@ -1,6 +1,9 @@
 import type { AuditContext, AuditRule, RuleOptionValues, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured, readRuleOptions } from '../define-rule.js';
+import { isBotProtection } from '../../pages/bot-protection.js';
 import type { AxeResult, AxeViolation } from '../../render/axe.js';
+import { contrastPairsOf, describePair } from '../../shared/contrast-pairs.js';
+import { counted } from '../count.js';
 
 /**
  * axe rules a static SEOmator rule also answers. Accessibility rules whose
@@ -187,7 +190,20 @@ function staticGroupOf(axeId: string): string {
   return STATIC_ID_GROUP[axeId] ?? 'other';
 }
 
+/**
+ * Whether bot protection answered the browser in place of the site: axe then
+ * read the page of the service. Its scripts can stand on the site's own pages
+ * too, which have a heading or a link, and a check of the browser has neither.
+ */
+function isProtectionRender({ rendered$, renderedHtml, headers }: AuditContext): boolean {
+  if (!rendered$ || !renderedHtml || rendered$('h1, a[href]').length > 0) return false;
+  // The status of the browser's own request is not kept, so one that such a page is sent with stands in for it
+  const { 'cf-mitigated': _, 'x-amzn-waf-action': __, ...others } = headers;
+  return isBotProtection({ statusCode: 403, headers: others, html: renderedHtml });
+}
+
 function axeResult(context: AuditContext): AxeResult | undefined {
+  if (isProtectionRender(context)) return undefined;
   const axe = context.probes?.['axe'] as AxeResult | undefined;
   return axe && Array.isArray(axe.violations) ? axe : undefined;
 }
@@ -202,7 +218,7 @@ function fromViolations(ruleId: string, version: string, area: string, violation
   }
   // What a site can choose to meet comes after what it is expected to
   const ordered = [...violations].sort((a, b) => Number(isEnhanced(a)) - Number(isEnhanced(b)));
-  const findings = ordered.map((v) => ({ axeRule: v.id, impact: v.impact, wcag: v.tags, help: v.help, helpUrl: v.helpUrl, elements: v.nodes, examples: v.targets }));
+  const findings = ordered.map((v) => ({ axeRule: v.id, impact: v.impact, wcag: v.tags, help: v.help, helpUrl: v.helpUrl, elements: v.nodes, ...(v.colors && { colors: v.colors }), examples: v.targets }));
   const message = `axe found ${area} problems: ${ordered.map((v) => `${v.id} (${v.impact ?? 'unrated'}${isEnhanced(v) ? ', beyond WCAG AA: level AAA' : ''}, ${v.nodes} element${v.nodes === 1 ? '' : 's'})`).join('; ')}`;
   const details = { engine: `axe-core ${version}`, violations: findings };
   return violations.some((v) => v.impact && SERIOUS.has(v.impact) && !isEnhanced(v)) ? fail(ruleId, message, details) : warn(ruleId, message, details);
@@ -267,7 +283,10 @@ function withReview(result: RuleResult, reviews: AxeViolation[]): RuleResult {
 export function axeVerdict(context: AuditContext, ruleId: string, axeId: string, area: string): RuleResult | null {
   const axe = axeResult(context);
   if (!axe) return null;
-  return fromViolations(ruleId, axe.version, area, axe.violations.filter((v) => v.id === axeId));
+  const result = fromViolations(ruleId, axe.version, area, axe.violations.filter((v) => v.id === axeId));
+  const [first, ...others] = contrastPairsOf(result.details);
+  if (!first) return result;
+  return { ...result, message: `${result.message}; colours: ${describePair(first)}${others.length > 0 ? ` and ${counted(others.length, 'more pair')}` : ''}` };
 }
 
 /**
@@ -346,6 +365,9 @@ function groupRule(group: (typeof GROUPS)[number]): AuditRule {
     },
     run: (context: AuditContext, options?: RuleOptionValues) => {
       const axe = axeResult(context);
+      if (!axe && isProtectionRender(context)) {
+        return notMeasured(id, 'Bot protection answered the browser in place of the site, so its pages were not checked', undefined, 'could-not-verify');
+      }
       if (!axe) {
         return notMeasured(id, 'The accessibility engine did not run in this render', undefined, 'probe-failed');
       }

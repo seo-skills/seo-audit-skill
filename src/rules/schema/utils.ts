@@ -108,6 +108,33 @@ const nodesById = oncePerDocument(($: CheerioAPI): ReadonlyMap<string, Record<st
 });
 
 /**
+ * All the page says of the node with an item's `@id`. JSON-LD may describe one
+ * thing in several places: a plugin names the organization, a second script
+ * adds its `sameAs` under the same `@id`. What the item says itself goes first.
+ */
+export function wholeNode($: CheerioAPI, item: TypedItem): TypedItem {
+  const id = item.data['@id'];
+  const rest = typeof id === 'string' ? mergedById($).get(id) : undefined;
+  if (!rest) return item;
+  const data = { ...item.data };
+  for (const [key, value] of Object.entries(rest)) if (!hasField(item, key)) data[key] = value;
+  return { ...item, data, fields: Object.keys(data).filter((key) => !key.startsWith('@')) };
+}
+
+/** The fields given under each `@id`, wherever on the page; the first value of each that is not empty */
+const mergedById = oncePerDocument(($: CheerioAPI): ReadonlyMap<string, Record<string, unknown>> => {
+  const nodes = new Map<string, Record<string, unknown>>();
+  for (const item of extractJsonLdScripts($).flatMap((script) => extractTypedItems(script))) {
+    const id = item.data['@id'];
+    if (typeof id !== 'string') continue;
+    const known = nodes.get(id) ?? {};
+    for (const key of Object.keys(item.data)) if (!(key in known) && hasField(item, key)) known[key] = item.data[key];
+    nodes.set(id, known);
+  }
+  return nodes;
+});
+
+/**
  * What the page says of the thing a JSON-LD value stands for. `"author":
  * {"@id": "#ada"}` only points at the node that names Ada, elsewhere in the
  * page's JSON-LD; fields written beside the `@id` go before that node's.
@@ -125,7 +152,7 @@ export function resolveNode($: CheerioAPI, value: unknown): Record<string, unkno
  * when that has none, in its microdata and RDFa. JSON-LD speaks first because
  * a theme's half-filled microdata often stands beside a plugin's full JSON-LD.
  */
-export function findItemsByType(context: AuditContext, targetTypes: string | string[]): TypedItem[] {
+export function findItemsByType(context: MarkupPage, targetTypes: string | string[]): TypedItem[] {
   const inJsonLd = findJsonLdItemsByType(context.$, targetTypes);
   if (inJsonLd.length > 0) return inJsonLd;
   const targets = [targetTypes].flat();
@@ -150,8 +177,11 @@ export function findJsonLdItemsByType($: CheerioAPI, targetTypes: string | strin
  * Handles null, undefined, empty string, and empty arrays
  */
 export function hasField(item: TypedItem, field: string): boolean {
-  const value = item.data[field];
+  return isFilled(item.data[field]);
+}
 
+/** Whether a value is there and not empty */
+export function isFilled(value: unknown): boolean {
   if (value === null || value === undefined) {
     return false;
   }
@@ -193,7 +223,53 @@ export function getMissingFields(item: TypedItem, required: string[]): string[] 
   return required.filter((field) => !hasField(item, field));
 }
 
-const REF_KEYS = ['publisher', 'author', 'isPartOf', 'mainEntityOfPage', 'about', 'brand', 'provider'];
+/**
+ * A date whose year, month and day are written as ISO 8601 writes them, in part
+ * or in full. What follows the day is not judged: a space before the time is
+ * common, and leaves no doubt about the date.
+ */
+const ISO_DATE = /^\d{4}(-\d{2}(-\d{2}(?!\d).*)?)?$|^\d{8}(T.*)?$/;
+
+/** A script that looks the page's JSON-LD up, as one that rewrites its dates does. A framework's copy of the page data does not */
+const FINDS_JSON_LD = /script\[type|getElementsByTagName\(\s*["'`]script/;
+
+function rewritesDates($: CheerioAPI): boolean {
+  return $('script:not([src]):not([type="application/ld+json"])')
+    .toArray()
+    .some((el) => {
+      const code = $(el).text();
+      return code.includes('application/ld+json') && /datePublished|dateModified/.test(code) && FINDS_JSON_LD.test(code);
+    });
+}
+
+/** A document of the page, as served or as rendered, and the addresses it is read with */
+export type MarkupPage = Pick<AuditContext, '$' | 'url' | 'finalUrl' | 'baseUrl'>;
+
+/**
+ * Dates written another way than ISO 8601, which Google asks for: 06/07/2026
+ * is a day in June or in July. One problem a field, which names the first such value. The rendered
+ * page's dates count where there is one; without it, a page whose own script
+ * may rewrite them is not judged.
+ *
+ * @param find - The items to judge, in the document it is given
+ */
+export function dateProblems(context: AuditContext, fields: string[], find: (page: MarkupPage) => TypedItem[]): string[] {
+  const { rendered$ } = context;
+  const inRendered = rendered$ ? find({ ...addressesOfPage(context), $: rendered$ }) : [];
+  if (!rendered$ && rewritesDates(context.$)) return [];
+  const items = inRendered.length > 0 ? inRendered : find(context);
+  return fields.flatMap((field) => {
+    const wrong = items.map((item) => item.data[field]).find((value) => typeof value === 'string' && value.trim() !== '' && !ISO_DATE.test(value.trim()));
+    return wrong === undefined ? [] : [`${field} “${String(wrong).trim().slice(0, 40)}” should be ISO 8601 (YYYY-MM-DD)`];
+  });
+}
+
+function addressesOfPage({ url, finalUrl, baseUrl }: AuditContext): Omit<MarkupPage, '$'> {
+  return { url, ...(finalUrl !== undefined && { finalUrl }), ...(baseUrl !== undefined && { baseUrl }) };
+}
+
+/** Properties whose value stands for a node or a page described elsewhere */
+export const REF_KEYS = ['publisher', 'author', 'isPartOf', 'mainEntityOfPage', 'about', 'brand', 'provider'];
 const NODE_CAP = 40;
 
 function textValue(value: unknown): string | undefined {

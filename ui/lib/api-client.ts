@@ -8,7 +8,8 @@
 
 import { getAPI as getElectronAPI } from './ipc-client.js';
 import { httpApi, httpRuns, subscribeToRun } from './http-api.js';
-import type { AppInfoIpc, ProjectSettingsDto, UpdateStatusDto, AuditHtmlDto, AuditLinksDto, AuditPagesDto, BrokenLinksDto, CsvDelimiterName, PageContentsDto, PageDetailDto, PagePlaceDto, PageQuery, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditStartResult, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, LinkQuery, LinkTargetQuery, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, ReportFormat, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions, AuditDuplicatesDto, AuditFoldersDto, DbRuleHistoryArgs, DuplicateQuery, FolderQuery, HistoryExportQuery, RuleHistoryDto, ComparisonCsvKind } from '../../electron/shared/ipc-types.js';
+import type { AppInfoIpc, ProjectSettingsDto, UpdateStatusDto, AuditHtmlDto, AllLinksDto, AllLinksQuery, AuditLinksDto, AuditPagesDto, BrokenLinksDto, CsvDelimiterName, PageContentsDto, PageDetailDto, PagePlaceDto, PageQuery, PageSchemaDto, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditStartResult, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, LinkQuery, LinkTargetQuery, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, ReportFormat, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions, AuditDuplicatesDto, MenuCounts, AuditFoldersDto, DbRuleHistoryArgs, DuplicateQuery, FolderQuery, HistoryExportQuery, RuleHistoryDto, ComparisonCsvKind, AuditFilesDto, FileQuery } from '../../electron/shared/ipc-types.js';
+import type { SiteReportQuery, SiteReportsDto } from '../../electron/shared/ipc-types.js';
 
 
 export type Host = 'electron' | 'web';
@@ -48,6 +49,8 @@ export interface DashboardReads {
   getPagePlace(auditId: string, url: string, query?: PageQuery): Promise<PagePlaceDto | null>;
   /** The images and structured data in a page's stored HTML; `stored: false` says why there is none to read */
   getPageContents(auditId: string, url: string, document?: DbPageHtmlArgs['document']): Promise<PageContentsDto | null>;
+  /** A page's structured data as a tree, its issues on the fields they are about */
+  getPageSchema(auditId: string, url: string, document?: DbPageHtmlArgs['document']): Promise<PageSchemaDto | null>;
   /** Save the links of a page that match as CSV */
   exportLinks(auditId: string, url: string, query: LinkQuery, delimiter: CsvDelimiterName): Promise<void>;
   /** Save every matching page as CSV: a download in the browser, a save dialog in the desktop app */
@@ -56,6 +59,10 @@ export interface DashboardReads {
   listLinks(auditId: string, url: string, query?: LinkQuery): Promise<AuditLinksDto | null>;
   /** The audit's broken links, each URL with the pages that carry it */
   listBrokenLinks(auditId: string, query?: LinkTargetQuery): Promise<BrokenLinksDto | null>;
+  /** Every link of the audit, the URLs they lead to, or their texts, a slice at a time. `stored: false` is an audit without a link list. */
+  listAllLinks(auditId: string, query?: AllLinksQuery): Promise<AllLinksDto | null>;
+  /** Save every row of one of those lists that matches as CSV */
+  exportAllLinks(auditId: string, query: AllLinksQuery, delimiter: CsvDelimiterName): Promise<void>;
   /** Whether an audit's HTML is stored; with `url`, also the audits that have that page */
   getHtmlStatus(args: { auditId: string; url?: string; document?: DbPageHtmlArgs['document'] }): Promise<AuditHtmlDto | null>;
   /** A page's stored HTML, whole; null when it is not stored */
@@ -64,16 +71,26 @@ export interface DashboardReads {
   getPageLines(query: PageLinesQuery): Promise<PageLinesDto | { unavailable: string } | null>;
   /** What changed on a page between two audits; null when an audit does not exist */
   diffPage(options: StoredPageDiffOptions): Promise<StoredPageDiff | null>;
+  /** The crawl in numbers and distributions, by section */
+  getSiteReports(auditId: string, query?: SiteReportQuery): Promise<SiteReportsDto | null>;
+  /** Save the numbers of the sections asked for as CSV */
+  exportSiteReports(auditId: string, query: SiteReportQuery, delimiter: CsvDelimiterName): Promise<void>;
   /** Issues by host and folder, opened a level at a time */
   listFolders(auditId: string, query?: FolderQuery): Promise<AuditFoldersDto | null>;
   /** On how many pages each check had an issue, audit by audit: one check, or all in one call */
   getRuleHistory(args: DbRuleHistoryArgs): Promise<RuleHistoryDto | null>;
+  /** How many rows each list of the audit opens with, for the menu; null for a list it did not store */
+  getMenuCounts(auditId: string): Promise<MenuCounts | null>;
   /** Pages that are duplicates of each other, as groups */
   listDuplicates(auditId: string, query?: DuplicateQuery): Promise<AuditDuplicatesDto | null>;
+  /** The images, scripts and stylesheets the pages use */
+  listFiles(auditId: string, query?: FileQuery): Promise<AuditFilesDto | null>;
   /** Save the whole folder tree as CSV, whatever is open on the screen */
   exportFolders(auditId: string, query: FolderQuery, delimiter: CsvDelimiterName): Promise<void>;
   /** Save every page of every group that matches as CSV */
   exportDuplicates(auditId: string, query: DuplicateQuery, delimiter: CsvDelimiterName): Promise<void>;
+  /** Save every file that matches as CSV */
+  exportFiles(auditId: string, query: FileQuery, delimiter: CsvDelimiterName): Promise<void>;
   /** Save a history of checks as CSV, a record for each check and audit */
   exportHistory(auditId: string, query: HistoryExportQuery, delimiter: CsvDelimiterName): Promise<void>;
   deleteAudit(auditId: string): Promise<void>;
@@ -170,6 +187,7 @@ export function getReads(): DashboardReads {
     getPageDetail: (auditId, url) => electron.getPageDetail(auditId, url),
     getPagePlace: (auditId, url, query) => electron.getPagePlace(auditId, url, query),
     getPageContents: (auditId, url, document) => electron.getPageContents(auditId, url, document),
+    getPageSchema: (auditId, url, document) => electron.getPageSchema(auditId, url, document),
     exportLinks: async (auditId, url, query, delimiter) => {
       await electron.exportLinks(auditId, url, query, delimiter);
     },
@@ -178,13 +196,23 @@ export function getReads(): DashboardReads {
     },
     listLinks: (auditId, url, query) => electron.listLinks(auditId, url, query),
     listBrokenLinks: (auditId, query) => electron.listBrokenLinks(auditId, query),
+    listAllLinks: (auditId, query) => electron.listAllLinks(auditId, query),
+    exportAllLinks: async (auditId, query, delimiter) => {
+      await electron.exportAllLinks(auditId, query, delimiter);
+    },
     getHtmlStatus: (args) => electron.getHtmlStatus(args),
     getPageHtml: (args) => electron.getPageHtml(args),
     getPageLines: (query) => electron.getPageLines(query),
     diffPage: (options) => electron.diffPage(options),
+    getSiteReports: (auditId, query) => electron.getSiteReports(auditId, query),
+    exportSiteReports: async (auditId, query, delimiter) => {
+      await electron.exportSiteReports(auditId, query, delimiter);
+    },
     listFolders: (auditId, query) => electron.listFolders(auditId, query),
     getRuleHistory: (args) => electron.getRuleHistory(args),
+    getMenuCounts: (auditId) => electron.getMenuCounts(auditId),
     listDuplicates: (auditId, query) => electron.listDuplicates(auditId, query),
+    listFiles: (auditId, query) => electron.listFiles(auditId, query),
     exportFolders: async (auditId, query, delimiter) => {
       await electron.exportFolders(auditId, query, delimiter);
     },
@@ -193,6 +221,9 @@ export function getReads(): DashboardReads {
     },
     exportDuplicates: async (auditId, query, delimiter) => {
       await electron.exportDuplicates(auditId, query, delimiter);
+    },
+    exportFiles: async (auditId, query, delimiter) => {
+      await electron.exportFiles(auditId, query, delimiter);
     },
     deleteAudit: (auditId) => electron.deleteAudit(auditId),
     exportUrl: (auditId, format) => `/api/audits/${auditId}/export?format=${format}`,

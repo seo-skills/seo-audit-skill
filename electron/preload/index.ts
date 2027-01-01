@@ -10,8 +10,12 @@ import { handlerError } from '../shared/ipc-error.js';
 import { IPC_CHANNELS } from '../shared/ipc-types.js';
 import type {
   AuditDuplicatesDto,
+  AuditFilesDto,
+  MenuCounts,
   AuditFoldersDto,
   AuditHtmlDto,
+  AllLinksDto,
+  AllLinksQuery,
   AuditLinksDto,
   AuditPagesDto,
   BrokenLinksDto,
@@ -35,12 +39,16 @@ import type {
   DbScoreTrendArgs,
   DomainSummary,
   DuplicateQuery,
+  FileQuery,
+  SiteReportQuery,
+  SiteReportsDto,
   FolderQuery,
 
   MenuCommand,
   PageContentsDto,
   PageDetailDto,
   PageDocument,
+  PageSchemaDto,
   PagePlaceDto,
   PageHtmlDto,
   PageLinesDto,
@@ -107,6 +115,8 @@ export interface ElectronAPI {
   getPagePlace: (auditId: string, url: string, query?: PageQuery) => Promise<PagePlaceDto | null>;
   /** The images and structured data in a page's stored HTML, or why there are none to read */
   getPageContents: (auditId: string, url: string, document?: PageDocument) => Promise<PageContentsDto | null>;
+  /** A page's structured data as a tree with its issues, or why there is none to read */
+  getPageSchema: (auditId: string, url: string, document?: PageDocument) => Promise<PageSchemaDto | null>;
   /** A page's links as CSV, through a save dialog; null if cancelled */
   exportLinks: (auditId: string, url: string, query: LinkQuery, delimiter: CsvDelimiterName) => Promise<string | null>;
   /** Every matching page as CSV, through a save dialog; resolves with the written path, or null if cancelled */
@@ -115,6 +125,10 @@ export interface ElectronAPI {
   listLinks: (auditId: string, url: string, query?: LinkQuery) => Promise<AuditLinksDto | null>;
   /** The audit's broken links, each URL with the pages that carry it */
   listBrokenLinks: (auditId: string, query?: LinkTargetQuery) => Promise<BrokenLinksDto | null>;
+  /** Every link of the audit, the URLs they lead to, or their texts */
+  listAllLinks: (auditId: string, query?: AllLinksQuery) => Promise<AllLinksDto | null>;
+  /** One of those lists as CSV, through a save dialog; null if cancelled */
+  exportAllLinks: (auditId: string, query: AllLinksQuery, delimiter: CsvDelimiterName) => Promise<string | null>;
 
   // Stored page HTML
   /** Whether an audit's HTML is stored; with `url`, also the audits that have that page */
@@ -131,10 +145,18 @@ export interface ElectronAPI {
   /** On how many pages each check had an issue, audit by audit: one check, or all in one call */
   getRuleHistory: (args: DbRuleHistoryArgs) => Promise<RuleHistoryDto | null>;
   /** Pages that are duplicates of each other, as groups */
+  getMenuCounts: (auditId: string) => Promise<MenuCounts | null>;
   listDuplicates: (auditId: string, query?: DuplicateQuery) => Promise<AuditDuplicatesDto | null>;
-  /** The whole folder tree, every page of every group, or a history of checks audit by audit, as CSV through a save dialog; null if cancelled */
+  /** The images, scripts and stylesheets the pages use */
+  listFiles: (auditId: string, query?: FileQuery) => Promise<AuditFilesDto | null>;
+  /** The audit in numbers and distributions, beside the crawl before it */
+  getSiteReports: (auditId: string, query?: SiteReportQuery) => Promise<SiteReportsDto | null>;
+  /** Those numbers as CSV, through a save dialog; null if cancelled */
+  exportSiteReports: (auditId: string, query: SiteReportQuery, delimiter: CsvDelimiterName) => Promise<string | null>;
+  /** The whole folder tree, every page of every group, every file, or a history of checks audit by audit, as CSV through a save dialog; null if cancelled */
   exportFolders: (auditId: string, query: FolderQuery, delimiter: CsvDelimiterName) => Promise<string | null>;
   exportDuplicates: (auditId: string, query: DuplicateQuery, delimiter: CsvDelimiterName) => Promise<string | null>;
+  exportFiles: (auditId: string, query: FileQuery, delimiter: CsvDelimiterName) => Promise<string | null>;
   exportHistory: (auditId: string, query: HistoryExportQuery, delimiter: CsvDelimiterName) => Promise<string | null>;
 
   // Build facts
@@ -203,10 +225,13 @@ const electronAPI: ElectronAPI = {
   getPageDetail: (auditId, url) => invoke(IPC_CHANNELS.DB_PAGE_DETAIL, auditId, url),
   getPagePlace: (auditId, url, query) => invoke(IPC_CHANNELS.DB_PAGE_PLACE, auditId, url, query),
   getPageContents: (auditId, url, document) => invoke(IPC_CHANNELS.DB_PAGE_CONTENTS, auditId, url, document),
+  getPageSchema: (auditId, url, document) => invoke(IPC_CHANNELS.DB_PAGE_SCHEMA, auditId, url, document),
   exportLinks: (auditId, url, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_LINKS, auditId, url, query, delimiter),
   exportPages: (auditId, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_PAGES, auditId, query, delimiter),
   listLinks: (auditId, url, query) => invoke(IPC_CHANNELS.DB_LIST_LINKS, auditId, url, query),
   listBrokenLinks: (auditId, query) => invoke(IPC_CHANNELS.DB_BROKEN_LINKS, auditId, query),
+  listAllLinks: (auditId, query) => invoke(IPC_CHANNELS.DB_ALL_LINKS, auditId, query),
+  exportAllLinks: (auditId, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_ALL_LINKS, auditId, query, delimiter),
 
   // Stored page HTML
   getHtmlStatus: (args) => invoke(IPC_CHANNELS.DB_HTML_STATUS, args),
@@ -217,10 +242,15 @@ const electronAPI: ElectronAPI = {
   // An audit's issues and pages, put together another way
   listFolders: (auditId, query) => invoke(IPC_CHANNELS.DB_FOLDERS, auditId, query),
   getRuleHistory: (args) => invoke(IPC_CHANNELS.DB_RULE_HISTORY, args),
+  getMenuCounts: (auditId) => invoke(IPC_CHANNELS.DB_MENU_COUNTS, auditId),
   listDuplicates: (auditId, query) => invoke(IPC_CHANNELS.DB_DUPLICATES, auditId, query),
+  listFiles: (auditId, query) => invoke(IPC_CHANNELS.DB_FILES, auditId, query),
+  getSiteReports: (auditId, query) => invoke(IPC_CHANNELS.DB_SITE_REPORTS, auditId, query),
+  exportSiteReports: (auditId, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_SITE_REPORTS, auditId, query, delimiter),
   exportFolders: (auditId, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_FOLDERS, auditId, query, delimiter),
   exportHistory: (auditId, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_HISTORY, auditId, query, delimiter),
   exportDuplicates: (auditId, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_DUPLICATES, auditId, query, delimiter),
+  exportFiles: (auditId, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_FILES, auditId, query, delimiter),
 
   // Build facts
   getAppInfo: () => invoke(IPC_CHANNELS.APP_GET_INFO),

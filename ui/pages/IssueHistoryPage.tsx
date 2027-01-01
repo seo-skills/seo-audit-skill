@@ -9,15 +9,16 @@ import { getReads } from '../lib/api-client.js';
 import { useAsync } from '../lib/hooks.js';
 import { useAddress } from '../lib/useAddress.js';
 import { formatDate } from '../lib/format.js';
-import { CATEGORY_NAMES } from '../lib/fixes.js';
+import { CATEGORY_NAMES, issueNameOf } from '../lib/fixes.js';
 import { percent } from '../lib/folder-tree.js';
 import { issueLinks } from '../components/site-views/IssueTrends.js';
 import { historyHref } from '../lib/site-view-links.js';
-import { apart, before, historyLines, noReading, readingsOf, signed, sortLines, whyApart, type HistoryLine, type Reading } from '../lib/issue-history.js';
+import { apart, before, historyLines, noReading, passedOver, readingsOf, signed, sortLines, whyApart, type HistoryLine, type Reading } from '../lib/issue-history.js';
 import { AuditScreen, ReadProblem, useAuditHead } from '../components/site-views/AuditScreen.js';
 import { ExportCsv } from '../components/ExportCsv.js';
 import { CheckPicker } from '../components/site-views/CheckPicker.js';
 import { HistoryChart } from '../components/site-views/HistoryChart.js';
+import { leftOutNote } from '../components/ScorePanel.js';
 import { SortHead } from '../components/site-views/SortHead.js';
 import { Sparkline } from '../components/site-views/Sparkline.js';
 import { Paged } from '../components/Pager.js';
@@ -61,8 +62,8 @@ export function IssueHistoryPage() {
   );
 
   return (
-    <AuditScreen auditId={id} view="history" title={rule ? `History of ${rule.ruleName}` : 'Issue history'} head={head} action={exporting}>
-      <div className="flex flex-wrap items-center gap-2 mb-4">
+    <AuditScreen auditId={id} view="history" title={rule ? `Issue history: ${issueNameOf(rule)}` : 'Issue history'} head={head} action={exporting}>
+      <div className="list-tools">
         <CheckPicker checks={head.data?.checks ?? []} check={check} category={params.get('category')} every="Every check" onPick={pick} />
         {!check && <SearchField value={params.get('q') ?? ''} onChange={(q) => setParams({ q, from: null })} placeholder="Find a check" label="Find a check by name or id" />}
         {check && (
@@ -120,14 +121,18 @@ export function HistoryNotes({ history }: { history: RuleHistoryDto }) {
 export function CheckHistory({ auditId, history, readings, ruleId, by }: { auditId: string; history: RuleHistoryDto; readings: Reading[]; ruleId: string; by: 'pages' | 'share' }) {
   const { crawl } = history.audits.at(-1)!;
   const links = issueLinks({ auditId, crawl }, ruleId).slice(0, -1);
+  // As on the report: a crawl that read far less has fewer pages with the issue for that alone. The table has it.
+  const left = passedOver(history.audits);
+  const leftOut = leftOutNote(history);
   const breaks = readings.filter(({ audit }) => apart(audit));
   return (
     <>
       <section className="tbl p-4" aria-label="Chart">
-        <HistoryChart readings={readings} by={by} />
+        <HistoryChart readings={readings.filter(({ audit }) => !left.has(audit.auditId))} by={by} />
+        {leftOut && <p className="mt-2 text-[13px] text-[var(--color-text-muted)]">{leftOut}.</p>}
         {breaks.length > 0 && (
           <p className="mt-2 text-[13px] text-[var(--color-text-muted)]">
-            The line breaks where two audits do not compare: {breaks.map(({ audit }) => `${formatDate(audit.startedAt, history.audits.map((one) => one.startedAt))} (${whyApart(audit)})`).join('; ')}.
+            From these audits on the numbers do not compare with those before: {breaks.map(({ audit }) => `${formatDate(audit.startedAt, history.audits.map((one) => one.startedAt))} (${whyApart(audit)})`).join('; ')}.
           </p>
         )}
       </section>
@@ -137,7 +142,7 @@ export function CheckHistory({ auditId, history, readings, ruleId, by }: { audit
       {links.length > 0 && (
         <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
           {links.map(({ to, label }) => (
-            <Link key={to} to={to} className="underline underline-offset-[3px]">
+            <Link key={to} to={to} className="inline-block min-h-6 leading-6 underline underline-offset-[3px]">
               {label}
             </Link>
           ))}
@@ -230,7 +235,7 @@ const linesFor = (history: RuleHistoryDto, params: URLSearchParams): HistoryLine
   const find = (params.get('q') ?? '').trim().toLowerCase();
   const category = params.get('category');
   return sortLines(
-    historyLines(history).filter(({ rule }) => (!category || rule.categoryId === category) && (!find || rule.ruleName.toLowerCase().includes(find) || rule.ruleId.includes(find))),
+    historyLines(history).filter(({ rule }) => (!category || rule.categoryId === category) && (!find || [issueNameOf(rule), rule.ruleName, rule.ruleId].some((text) => text.toLowerCase().includes(find)))),
     params.get('sort') ?? '-now'
   );
 };
@@ -298,10 +303,10 @@ export function EveryCheck({ auditId, history, params, onChange }: { auditId: st
                   >
                     <td className="min-w-[220px]">
                       <Link to={historyHref(auditId, rule.ruleId)} className="font-medium hover:underline underline-offset-[3px]">
-                        {rule.ruleName}
+                        {issueNameOf(rule)}
                       </Link>
                       <span className="block figure text-xs text-[var(--color-text-muted)]">
-                        {rule.ruleId}
+                        {rule.ruleName} · {rule.ruleId}
                         {rule.advisory && ' · advisory'}
                       </span>
                     </td>

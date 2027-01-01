@@ -23,10 +23,27 @@ export interface ExternalLinksExtras {
   broken: number;
   couldNotVerify: number;
   notChecked: number;
+  /** Those of `notChecked` the time limit left out; absent when none */
+  outOfTime?: number;
   /** Answered from the persisted link cache */
   fromCache: number;
   brokenTargets: Array<{ url: string; status: number; reason: string; linkedFrom: string[]; linkedFromCount: number }>;
   unverifiedTargets: Array<{ url: string; status: number; reason: string; linkedFromCount: number }>;
+}
+
+/** The broken links of a site to itself, by the URL they lead to, on most pages first */
+export interface BrokenInternalLinks {
+  /** Broken URLs in all: `targets` has the first 50 */
+  total: number;
+  targets: Array<{
+    url: string;
+    /** What it answered, in words */
+    reason: string;
+    /** The first three pages that link to it, name it as canonical or redirect to it; none when only its own page does */
+    pages: string[];
+    /** Those pages in all */
+    pageCount: number;
+  }>;
 }
 
 /** Every image of the run, each file asked once */

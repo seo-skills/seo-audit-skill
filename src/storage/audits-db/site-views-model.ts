@@ -51,6 +51,8 @@ export const FOLDER_SORTS = {
   affected: 'Pages with an issue',
   share: 'Share of checked pages with an issue',
   pages: 'Pages',
+  scored_fails: 'Scored fails',
+  scored_warnings: 'Scored warnings',
   fails: 'Fails',
   warnings: 'Warnings',
   name: 'Name',
@@ -82,6 +84,8 @@ export interface FolderQuery {
 export interface FolderRule {
   ruleId: string;
   ruleName: string;
+  /** What it is called as an issue: the headline of its fix. The dashboard's reads add it. */
+  issueName?: string;
   categoryId: string;
   /** Reported, never scored */
   advisory: boolean;
@@ -109,9 +113,15 @@ export interface FolderRow {
   affectedPages: number;
   failPages: number;
   warnPages: number;
-  /** Failed and warned checks, summed over the pages */
+  /** Failed and warned checks, summed over the pages, advisory ones too */
   fails: number;
   warnings: number;
+  /** Those that count for the score */
+  scoredFails: number;
+  scoredWarnings: number;
+  /** Those of advisory checks: reported, never scored */
+  advisoryFails: number;
+  advisoryWarnings: number;
   /** The checks on the most pages, most first */
   topRules: FolderRule[];
   /** Folders directly below, at most `limit`; null when that level was not asked for */
@@ -141,6 +151,8 @@ export interface RuleHistoryQuery {
 export interface RuleHistoryRow {
   ruleId: string;
   ruleName: string;
+  /** As in {@link FolderRule} */
+  issueName?: string;
   categoryId: string;
   advisory: boolean;
   /** Pages it failed on; null where it measured no page or did not run */

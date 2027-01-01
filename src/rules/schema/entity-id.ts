@@ -14,6 +14,9 @@ const IDENTITY = new Set([
   'Person',
 ]);
 
+/** Types the advice may name: any other word is the site's own, and no text of the site goes in advice */
+const NAMEABLE = new Set([...IDENTITY, 'Article', 'BlogPosting', 'BreadcrumbList', 'CollectionPage', 'Event', 'FAQPage', 'ImageObject', 'ItemList', 'NewsArticle', 'Offer', 'Place', 'Product', 'ProfilePage', 'Service', 'WebPage']);
+
 function isIdentity(type: string): boolean {
   return IDENTITY.has(type) || type.endsWith('Organization') || type.endsWith('Business');
 }
@@ -56,6 +59,9 @@ export const entityIdRule = defineRule({
   advisory: true,
   run: (context: AuditContext) => {
     const missing: string[] = [];
+    /** Which node each one is: beside the site's own Organization, its parent company is another */
+    const missingNodes: Array<{ type: string; property?: string; name?: string }> = [];
+    const found = new Set<string>();
     const relative: string[] = [];
     const seen = new Set<string>();
 
@@ -69,10 +75,18 @@ export const entityIdRule = defineRule({
         }
 
         if (id === null) {
-          if (isSharedEntity(item)) missing.push(item.type);
+          if (isSharedEntity(item)) {
+            const { name } = item.data;
+            missing.push(item.type);
+            found.add(item.type);
+            missingNodes.push({ type: item.type, ...(item.within && { property: item.within.key }), ...(typeof name === 'string' && name.trim() && { name: name.trim() }) });
+          }
           continue;
         }
-        if (!/^https?:\/\//i.test(id)) relative.push(`${item.type} @id ${id}`);
+        if (!/^https?:\/\//i.test(id)) {
+          relative.push(`${item.type} @id ${id}`);
+          found.add(item.type);
+        }
       }
     }
 
@@ -84,14 +98,15 @@ export const entityIdRule = defineRule({
     }
 
     const parts: string[] = [];
-    if (missing.length > 0) parts.push(`${[...new Set(missing)].join(', ')} missing @id`);
+    if (missing.length > 0) parts.push(`${[...new Set(missingNodes.map(({ type, property }) => (property ? `${type} in ${property}` : type)))].join(', ')} missing @id`);
     if (relative.length > 0) parts.push(`relative @id: ${relative.slice(0, 5).join('; ')}`);
 
+    const types = [...found].filter((type) => NAMEABLE.has(type));
     return warn('schema-entity-id', parts.join('. '), {
       missing,
+      missingNodes: missingNodes.slice(0, 10),
       relative,
-      recommendation:
-        'Give each Organization, WebSite, and Person one absolute @id, such as https://example.com/#organization, and reuse that URL on every page.',
+      recommendation: `Give each ${types.join(', ') || 'item'} one absolute @id, such as https://example.com/#${types[0]?.toLowerCase() ?? 'organization'}, and reuse that URL wherever the same thing is meant.`,
     });
   },
 });

@@ -10,23 +10,34 @@ import {
   operatorsOf,
   pageField,
   parsePageFilter,
+  screenLabel,
   type PageOperator,
 } from '../../../src/storage/audits-db/page-explorer-model.js';
 import type { PagesOverviewDto } from '../../../electron/shared/ipc-types.js';
 import { Popover } from '../Popover.js';
+import { issueNameOf } from '../../lib/fixes.js';
 
 const isStatus = (name: string) => name === 'status' || name === 'final_status';
 const RULE_NAMES = Object.keys(RULE_FILTERS) as Array<keyof typeof RULE_FILTERS>;
 const COUNT = { issue: (r: Rule) => r.fail + r.warn, fail: (r: Rule) => r.fail, warn: (r: Rule) => r.warn, not_measured: (r: Rule) => r.notMeasured };
 type Rule = PagesOverviewDto['rules'][number];
 
-export function FilterBuilder({ rules, fields, onAdd }: { rules: readonly Rule[]; fields: ReadonlySet<string>; onAdd: (filter: string) => void }) {
+interface FilterFormProps {
+  rules: readonly Rule[];
+  fields: ReadonlySet<string>;
+  /** The hosts of the crawl, to pick one instead of typing it */
+  hosts?: PagesOverviewDto['hosts'];
+  onAdd: (filter: string) => void;
+}
+
+export function FilterBuilder({ rules, fields, hosts, onAdd }: FilterFormProps) {
   return (
     <Popover label="Add a filter" button="Add filter" width={400}>
       {(close) => (
         <FilterForm
           rules={rules}
           fields={fields}
+          hosts={hosts}
           onAdd={(filter) => {
             onAdd(filter);
             close();
@@ -37,7 +48,7 @@ export function FilterBuilder({ rules, fields, onAdd }: { rules: readonly Rule[]
   );
 }
 
-export function FilterForm({ rules, fields, onAdd }: { rules: readonly Rule[]; fields: ReadonlySet<string>; onAdd: (filter: string) => void }) {
+export function FilterForm({ rules, fields, hosts = [], onAdd }: FilterFormProps) {
   const [name, setName] = useState('word_count');
   const [op, setOp] = useState<PageOperator>('<');
   const [value, setValue] = useState('');
@@ -50,9 +61,9 @@ export function FilterForm({ rules, fields, onAdd }: { rules: readonly Rule[]; f
     const nextField = pageField(next);
     setName(next);
     setProblem(null);
-    // A status code is matched, not measured: "4xx" goes with "is"
-    setOp(nextField && !isStatus(next) ? operatorsOf(nextField)[0]! : '=');
-    setValue(nextField?.type === 'yesno' ? 'yes' : (nextField?.choices?.[0]?.value ?? ''));
+    // A status code is matched, not measured: "4xx" goes with "is"; so does a host picked from the list
+    setOp(nextField && !isStatus(next) && !(next === 'host' && hosts.length > 0) ? operatorsOf(nextField)[0]! : '=');
+    setValue(nextField?.type === 'yesno' ? 'yes' : (nextField?.choices?.[0]?.value ?? (next === 'host' ? (hosts[0]?.host ?? '') : '')));
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -66,7 +77,9 @@ export function FilterForm({ rules, fields, onAdd }: { rules: readonly Rule[]; f
     }
   };
 
-  const options = field?.type === 'yesno' ? [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }] : field?.choices;
+  // "contains" is of a part of a name, which is typed
+  const named = name === 'host' && hosts.length > 0 && (op === '=' || op === '!=');
+  const options = field?.type === 'yesno' ? [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }] : named ? hosts.map(({ host, count }) => ({ value: host, label: `${host} (${count.toLocaleString('en-US')})` })) : field?.choices;
   return (
     <form onSubmit={submit} className="p-3 space-y-3">
       <label className="block">
@@ -83,7 +96,7 @@ export function FilterForm({ rules, fields, onAdd }: { rules: readonly Rule[]; f
             <optgroup key={group} label={group}>
               {PAGE_FIELDS.filter((one) => one.group === group).map((one) => (
                 <option key={one.name} value={one.name}>
-                  {one.label}
+                  {screenLabel(one)}
                   {fields.has(one.name) ? '' : ' (no values)'}
                 </option>
               ))}
@@ -108,8 +121,8 @@ export function FilterForm({ rules, fields, onAdd }: { rules: readonly Rule[]; f
             {rules
               .filter((rule) => ruleCount(rule) > 0)
               .map((rule) => (
-                <option key={rule.ruleId} value={rule.ruleId}>
-                  {rule.ruleName} ({ruleCount(rule).toLocaleString('en-US')})
+                <option key={rule.ruleId} value={rule.ruleId} title={rule.ruleName}>
+                  {issueNameOf(rule)} ({ruleCount(rule).toLocaleString('en-US')})
                 </option>
               ))}
           </select>

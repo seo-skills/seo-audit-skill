@@ -19,14 +19,17 @@ vi.mock('electron', () => ({
 }));
 
 import { AuditsDatabase } from '@core/storage/audits-db/index.js';
-import { makeAuditResult, saveLinkedAudit } from '@core/storage/audits-db/test-fixtures.js';
+import { makeAuditResult, saveFilesAudit, saveLinkedAudit } from '@core/storage/audits-db/test-fixtures.js';
 import { saveAuditToDatabase } from '@core/storage/save-audit.js';
 import { compareChangedPages, compareChanges, comparePage, compareStored } from '@core/dashboard/comparison.js';
 import { IPC_CHANNELS } from '../shared/ipc-types.js';
 import { registerDbHandlers } from './db-bridge.js';
 import { registerPageHandlers } from './pages-bridge.js';
-import { listAuditLinks, listBrokenLinks } from '@core/dashboard/links.js';
+import { listAllLinks, listAuditLinks, listBrokenLinks } from '@core/dashboard/links.js';
 import { registerSiteViewHandlers } from './site-views-bridge.js';
+import { filesCsv, listAuditFiles } from '@core/dashboard/files.js';
+import { getMenuCounts } from '@core/dashboard/menu-counts.js';
+import { getSiteReports, siteReportsCsv } from '@core/dashboard/site-reports.js';
 import { duplicatesCsv, foldersCsv, getRuleHistory, getSiteRuleHistory, ruleHistoryCsv, listAuditFolders, listDuplicateGroups } from '@core/dashboard/site-views.js';
 
 const SITE = 'https://desktop.test/';
@@ -68,6 +71,27 @@ describe('comparison over IPC', () => {
     expect(compareChanges(db, after, before)!.issues[0]).toMatchObject({ resolved: 1, stayed: 1 });
   });
 
+  it('picks the audit of the same kind, and lists the change since it', () => {
+    const db = AuditsDatabase.getInstance();
+    const site = 'https://kinds.test/';
+    const save = (crawl: boolean, score: number) =>
+      saveAuditToDatabase(makeAuditResult(site, { core: { 'core-title-present': [{ pageUrl: site, status: 'pass' }] } }, score), { db, run: { crawl } as never }).auditId;
+    const [first, page, last] = [save(true, 60), save(false, 90), save(true, 65)] as [string, string, string];
+    expect(invoke(IPC_CHANNELS.DB_COMPARE, last)).toMatchObject({ previous: { auditId: first }, scoreDelta: 5 });
+    expect(invoke(IPC_CHANNELS.DB_COMPARE, page)).toBeNull();
+    expect(invoke(IPC_CHANNELS.DB_LIST_AUDITS, { domain: 'kinds.test' })).toMatchObject([{ change: 5 }, { change: null }, { change: null }]);
+  });
+
+  it('passes over a crawl that read far less, and says so', () => {
+    const db = AuditsDatabase.getInstance();
+    const site = 'https://sizes.test/';
+    const crawl = (pages: number) =>
+      saveAuditToDatabase(makeAuditResult(site, { core: { 'core-title-present': Array.from({ length: pages }, (_, i) => ({ pageUrl: `${site}${i || ''}`, status: 'pass' as const })) } }, 80), { db, run: { crawl: true } as never }).auditId;
+    const [whole, cut, last] = [crawl(12), crawl(1), crawl(12)];
+    expect(invoke(IPC_CHANNELS.DB_COMPARE, last)).toMatchObject({ previous: { auditId: whole }, notices: [{ code: 'passed-over', message: expect.stringContaining(cut!) }] });
+    expect(invoke(IPC_CHANNELS.DB_COMPARE_CHANGES, last)).toMatchObject({ previousAuditId: whole });
+  });
+
   it('answers null where there is nothing to compare', () => {
     expect(invoke(IPC_CHANNELS.DB_COMPARE_CHANGES, ids[0])).toBeNull();
     expect(invoke(IPC_CHANNELS.DB_COMPARE_PAGE, ids[1], ids[0], `${SITE}never`)).toBeNull();
@@ -83,13 +107,41 @@ describe('links over IPC', () => {
     expect(invoke(IPC_CHANNELS.DB_LIST_LINKS, id, `${SITE}a`)).toMatchObject({ stored: true, total: 1, rows: [{ anchor: 'Second' }] });
     expect(invoke(IPC_CHANNELS.DB_BROKEN_LINKS, id)).toEqual(listBrokenLinks(db, id));
     expect(invoke(IPC_CHANNELS.DB_BROKEN_LINKS, id)).toMatchObject({ total: 1, rows: [{ pages: 2 }] });
+    for (const all of [{}, { list: 'targets', check: 'broken' }, { list: 'anchors', limit: 1 }] as const) expect(invoke(IPC_CHANNELS.DB_ALL_LINKS, id, all)).toEqual(listAllLinks(db, id, all));
+    expect(invoke(IPC_CHANNELS.DB_ALL_LINKS, id)).toMatchObject({ total: 3 });
+    expect(invoke(IPC_CHANNELS.DB_ALL_LINKS, 'nope')).toBeNull();
     // Stored without its links, and an audit that does not exist
     expect(invoke(IPC_CHANNELS.DB_LIST_LINKS, ids[0], SITE)).toMatchObject({ stored: false, total: 0, counts: null });
     expect(invoke(IPC_CHANNELS.DB_BROKEN_LINKS, 'nope')).toBeNull();
   });
 });
 
+describe('files over IPC', () => {
+  it('are what the shared queries return, and are saved whole', async () => {
+    const db = AuditsDatabase.getInstance();
+    const id = saveFilesAudit(db, 'https://files.desktop.test/');
+    const query = { kind: 'script', sort: 'url', limit: 1, uses: 1 } as const;
+    expect(invoke(IPC_CHANNELS.DB_FILES, id, query)).toEqual(listAuditFiles(db, id, query));
+    expect(invoke(IPC_CHANNELS.DB_FILES, id)).toMatchObject({ stored: true, total: 7 });
+    expect(invoke(IPC_CHANNELS.DB_FILES, ids[0])).toMatchObject({ stored: false, total: 0 });
+    expect(invoke(IPC_CHANNELS.DB_FILES, '2020-01-01-aaaaaa')).toBeNull();
+    const file = join(home, 'files.csv');
+    save.mockResolvedValue({ canceled: false, filePath: file });
+    expect(await handlers.get(IPC_CHANNELS.DB_EXPORT_FILES)!({}, id, query, 'semicolon')).toBe(file);
+    expect(save).toHaveBeenLastCalledWith({ defaultPath: `files.desktop.test-files-${id}.csv` });
+    expect(readFileSync(file, 'utf8')).toBe(filesCsv(listAuditFiles(db, id, { kind: 'script', sort: 'url', limit: -1 })!, ';'));
+    expect(readFileSync(file, 'utf8').trim().split('\r\n')).toHaveLength(1 + 3);
+  });
+});
+
 describe('folders, histories and duplicates over IPC', () => {
+  it('counts the lists of the menu', () => {
+    const counts = invoke(IPC_CHANNELS.DB_MENU_COUNTS, ids[0]);
+    expect(counts).toEqual(getMenuCounts(AuditsDatabase.getInstance(), ids[0]!));
+    expect(counts).toMatchObject({ files: null, fixes: 1 });
+    expect(invoke(IPC_CHANNELS.DB_MENU_COUNTS, '2020-01-01-aaaaaa')).toBeNull();
+  });
+
   it('answer with what the shared queries return', () => {
     const db = AuditsDatabase.getInstance();
     const last = ids[1]!;
@@ -130,5 +182,30 @@ describe('folders, histories and duplicates over IPC', () => {
     save.mockResolvedValue({ canceled: true });
     expect(await run(IPC_CHANNELS.DB_EXPORT_FOLDERS, id, {}, 'comma')).toBeNull();
     expect(await run(IPC_CHANNELS.DB_EXPORT_FOLDERS, '2020-01-01-aaaaaa', {}, 'comma')).toBeNull();
+  });
+});
+
+describe('the reports over IPC', () => {
+  it('are what the shared query returns, and null for an audit that is not there', () => {
+    const db = AuditsDatabase.getInstance();
+    const id = saveLinkedAudit(db, SITE);
+    const query = { sections: ['pages', 'links'], against: null } as const;
+    const answer = invoke(IPC_CHANNELS.DB_SITE_REPORTS, id, query);
+    expect(answer).toEqual(getSiteReports(db, id, { ...query, sections: [...query.sections] }));
+    expect(answer).toMatchObject({ previous: null, sections: [{ id: 'pages' }, { id: 'links' }] });
+    expect(invoke(IPC_CHANNELS.DB_SITE_REPORTS, '2020-01-01-aaaaaa')).toBeNull();
+    expect(() => invoke(IPC_CHANNELS.DB_SITE_REPORTS, id, { against: '2020-01-01-aaaaaa' })).toThrow('no stored audit');
+  });
+
+  it('are saved to the file the person chooses', async () => {
+    const id = ids[1]!;
+    const file = join(home, 'reports.csv');
+    const run = (...args: unknown[]) => handlers.get(IPC_CHANNELS.DB_EXPORT_SITE_REPORTS)!({}, ...args);
+    save.mockResolvedValue({ canceled: false, filePath: file });
+    expect(await run(id, { sections: ['content'] }, 'tab')).toBe(file);
+    expect(save).toHaveBeenLastCalledWith({ defaultPath: `desktop.test-reports-${id}.tsv` });
+    expect(readFileSync(file, 'utf8')).toBe(siteReportsCsv(getSiteReports(AuditsDatabase.getInstance(), id, { sections: ['content'] })!, '\t'));
+    save.mockResolvedValue({ canceled: true });
+    expect(await run(id, {}, 'comma')).toBeNull();
   });
 });

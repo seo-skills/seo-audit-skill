@@ -2,12 +2,13 @@
  * What a run keeps about each page, and hands to its recorder: the page's
  * row, its links and its HTML. No page's document is held here.
  */
-import type { AuditContext, CategoryResult, PageMetrics, SiteContext } from '../types.js';
+import type { AuditContext, CategoryResult, FileCheck, PageMetrics, SiteContext } from '../types.js';
 import type { CrawledPage } from '../crawler/index.js';
 import type { UrlService } from '../net/url-service.js';
 import { collectMetrics, pageMetricsOf } from '../pages/page-metrics.js';
 import { isListed } from '../scoring/rule-tally.js';
 import { isHiddenMailUrl, restoresHiddenMail } from '../site/hidden-mail.js';
+import { FileRecords, type AuditFiles, type UsedFile } from '../site/file-records.js';
 import { linksOfPage, resolveLinkTargets, type AuditLinks, type PageLink } from '../site/page-links.js';
 import type { PageRecord } from '../site/page-record.js';
 import type { AuditRecorder } from './audit-recorder.js';
@@ -24,13 +25,16 @@ export class RunRecords {
   private readonly unrestoredMail = new Set<string>();
   private readonly keptLinks = new Map<number, PageLink[]>();
   private settledLinks: AuditLinks | undefined;
+  private readonly fileRecords = new FileRecords();
+  private readonly keptFiles = new Map<number, UsedFile[]>();
+  private settledFiles: AuditFiles | undefined;
 
   constructor(private readonly options: Pick<ResolvedAuditorOptions, 'recorder' | 'keepLinks'>) {}
 
   /**
    * Count a page's results, and hand the page to the recorder when there is one.
    *
-   * @param first - The page, on the first of its visits: its links go with it
+   * @param first - The page, on the first of its visits: its links and files go with it
    */
   keepResults(ledger: ResultLedger, position: number, results: CategoryResult[], describe: () => PageRecord, first?: CrawledPage): void {
     for (const category of results) ledger.add(position, category.categoryId, category.results);
@@ -53,13 +57,21 @@ export class RunRecords {
     const { recorder, keepLinks } = this.options;
     const links = first && (recorder || keepLinks) ? this.takeLinks(first, described) : undefined;
     if (links && keepLinks) this.keptLinks.set(page.position, links);
-    recorder?.page(described, categories, links);
+    const files = first && (recorder || keepLinks) ? this.takeFiles(first, described) : undefined;
+    if (files && keepLinks) this.keptFiles.set(page.position, files);
+    recorder?.page(described, categories, links, files);
   }
 
-  /** Keep the page of a single-page audit with its links, which go to no recorder */
+  /** Keep the page of a single-page audit with its links and files, which go to no recorder */
   keepOnlyPage(page: CrawledPage, record: PageRecord): void {
     this.records[0] = record;
     this.keptLinks.set(0, this.takeLinks(page, record));
+    this.keptFiles.set(0, this.takeFiles(page, record));
+  }
+
+  /** The files of a page read for the first time: none for a URL that gave no page of its own */
+  private takeFiles(page: CrawledPage, record: PageRecord): UsedFile[] {
+    return record.state === 'audited' && page.context ? this.fileRecords.take(page.context) : [];
   }
 
   /** The links of a page read for the first time, their URLs noted for `settleLinks` */
@@ -82,6 +94,21 @@ export class RunRecords {
     const targets = await resolveLinkTargets(this.linkedUrls, { pages: this.list(), site, service, external, unrestoredMail: this.unrestoredMail });
     recorder?.linkTargets?.(targets);
     if (this.keptLinks.size > 0) this.settledLinks = { pages: this.keptLinks, targets };
+  }
+
+  /** Once nothing more is asked: what came of every file, for the recorder or for `files`. Returns how many files of pages could not be listed */
+  settleFiles(check: FileCheck | undefined): number {
+    const { recorder } = this.options;
+    if (!recorder?.files && this.keptFiles.size === 0) return 0;
+    const settled = this.fileRecords.settle(check);
+    recorder?.files?.(settled.files, settled.leftOut, settled.uncounted);
+    if (this.keptFiles.size > 0) this.settledFiles = { pages: this.keptFiles, ...settled };
+    return settled.uncounted;
+  }
+
+  /** The files of a single-page audit, or of a crawl run with `keepLinks`; a recorder gets a crawl's instead */
+  files(): AuditFiles | undefined {
+    return this.settledFiles;
   }
 
   /** The links of a single-page audit, or of a crawl run with `keepLinks`; a recorder gets a crawl's instead */

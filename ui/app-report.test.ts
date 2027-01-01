@@ -8,7 +8,7 @@ import { saveAuditToDatabase } from '../src/storage/save-audit.js';
 import { openChannel } from '../src/update/check.js';
 import { patchCache } from '../src/update/cache.js';
 import { makeAuditResult, simpleSpec, tempDatabase } from '../src/storage/audits-db/test-fixtures.js';
-import { $, click, close, control, open, press, settle, text, until, useApp } from './test-app.js';
+import { $, close, open, press, settle, text, until, useApp } from './test-app.js';
 
 const SITE = 'https://shop.test/';
 const { db, cleanup } = tempDatabase();
@@ -21,46 +21,30 @@ const save = (scoringVersion: number) => {
   const run = { crawl: false, maxPages: 1, concurrency: 1, measureCwv: false, mobile: false, simulateInteraction: false, categories: [], timeout: 1000, scoringVersion };
   return saveAuditToDatabase(makeAuditResult(SITE, simpleSpec(SITE, 'fail'), 60), { db, run }).auditId;
 };
-let first: string;
 let moved: string;
 let same: string;
 beforeAll(() => {
-  first = save(8);
+  save(8);
   moved = save(11);
   same = save(11);
 });
 
-const news = () => $('#new-scoring-model');
-
-it('tells of a new scoring model where the score is read, until it is put away', async () => {
-  await open(`/audits/${moved}`);
-  await until(news);
-  expect(news()!.parentElement!.textContent).toContain('scored by model 8, this one by model 11');
-  await click(control('Got it')!);
-  expect(news()).toBeNull();
+it('says in one line, and in no notice, that the audit before it was scored by another model', async () => {
   await open(`/audits/${moved}`);
   await until(() => $('#fix-queue'));
   await settle();
-  expect(news()).toBeNull();
+  const said = [...document.querySelectorAll('#main a')].filter((link) => link.textContent?.includes('scoring model'));
+  expect(said.map((link) => link.textContent)).toEqual(['scoring model 8 → 11']);
+  expect(document.body.textContent).not.toContain('New scoring model');
+  // The line of the chart breaks there, and says at what
+  expect(text('.chart-apart-name')).toBe('model 11');
 });
 
-it('has nothing to tell of the first audit, or of one scored as the audit before it', async () => {
-  for (const id of [first, same]) {
-    await open(`/audits/${id}`);
-    await until(() => $('#fix-queue'));
-    await settle();
-    expect(news()).toBeNull();
-  }
-});
-
-it('leads to each section the report has, with the focus', async () => {
+it('has no row for what the audit has none of', async () => {
   await open(`/audits/${same}`);
-  const nav = await until(() => $('nav[aria-label="Sections of this report"]'));
-  await until(() => nav.querySelector('a'));
-  expect([...nav.querySelectorAll('a')].map((link) => link.textContent)).toContain('All checks');
-  expect(nav.textContent).not.toContain('Custom checks');
-  await click(control('All checks', nav)!);
-  expect(document.activeElement!.id).toBe('all-checks');
+  await until(() => $('#all-checks'));
+  expect($('#custom-checks')).toBeNull();
+  expect($('#did-not-run')).toBeNull();
 });
 
 it('puts the cursor in the address on /, and leaves the key alone in a field', async () => {

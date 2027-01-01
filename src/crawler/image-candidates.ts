@@ -146,6 +146,21 @@ function slotWidth(sizes: string | undefined, written: string | undefined, scree
   return width > 0 ? Math.min(width, screen.width) : screen.width;
 }
 
+/**
+ * How wide a tag's own `sizes` says the image is on a screen, in CSS pixels;
+ * null without one, and for `auto` or what cannot be worked out.
+ */
+export function statedSlot({ attribs }: Element, screen: Pick<Screen, 'width' | 'height'>): number | null {
+  const at = { ...screen, pixelRatio: 1 };
+  for (const entry of splitOutside(attribs['sizes'] ?? '', /,/)) {
+    const words = splitOutside(entry, /\s/);
+    const length = words.pop();
+    if (!length || /^auto$/i.test(length)) continue;
+    if (words.length === 0 || matches(words.join(' '), at)) return pixels(length, at);
+  }
+  return null;
+}
+
 interface Candidate {
   url: string;
   /** Image pixels, or the pixel ratio it is for */

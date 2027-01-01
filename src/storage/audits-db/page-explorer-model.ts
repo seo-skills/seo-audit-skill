@@ -11,6 +11,7 @@
 import { COLUMN_METRICS, PAGE_METRICS, type MetricUnit } from '../../pages/page-metrics.js';
 import { parseFolder } from './site-views-model.js';
 import type { Indexability, PageState, RenderState } from '../../site/page-record.js';
+import type { HtmlCompression } from '../../pages/page-says.js';
 
 export type PageFieldType = 'text' | 'number' | 'choice' | 'yesno';
 
@@ -23,11 +24,16 @@ export interface PageField {
   /** Stable name, for commands and addresses */
   name: string;
   type: PageFieldType;
+  /** In a CSV heading, a terminal and `--list-fields`. Scripts read files by it: it keeps its meaning. */
   label: string;
+  /** On the screen, where it differs: there the plain word is for the count that makes the score */
+  screenLabel?: string;
   /** What the label cannot say in a column's width */
   hint?: string;
   group: PageFieldGroup;
   unit?: MetricUnit;
+  /** A text that holds several values, as `de, en-gb`: `=` finds the pages that have this one among them */
+  list?: true;
   /** Every value a `choice` can have, with its words */
   choices?: ReadonlyArray<{ value: string; label: string }>;
 }
@@ -59,6 +65,28 @@ const RENDER: Record<RenderState, string> = {
   failed: 'Failed',
   skipped: 'Skipped',
   off: 'Not asked for',
+};
+
+const CANONICAL: Record<string, string> = {
+  self: 'The page itself',
+  other: 'Another page',
+  none: 'None',
+};
+
+const ROBOTS: Record<string, string> = {
+  'index-follow': 'index, follow',
+  'noindex-follow': 'noindex, follow',
+  'index-nofollow': 'index, nofollow',
+  'noindex-nofollow': 'noindex, nofollow',
+};
+
+const COMPRESSION: Record<HtmlCompression, string> = {
+  br: 'Brotli',
+  gzip: 'gzip',
+  zstd: 'Zstandard',
+  deflate: 'deflate',
+  other: 'Another kind',
+  none: 'Not compressed',
 };
 
 const choices = (words: Record<string, string>) => Object.entries(words).map(([value, label]) => ({ value, label }));
@@ -116,30 +144,41 @@ const metricFields: PageField[] = [
   unit,
   label: SHORT[name] ?? label,
   ...(SHORT[name] && { hint: label }),
+  // The panel counts links, this counts pages; a file keeps the name scripts read
+  ...(name === 'inlinks' && { screenLabel: 'Pages linking in' }),
   group: metricGroup(name, ruleId, render),
 }));
 
 const FIELDS: PageField[] = [
   { name: 'url', type: 'text', label: 'URL', group: 'Page' },
   { name: 'host', type: 'text', label: 'Host', hint: 'The host in the URL, for a crawl of several', group: 'Page' },
+  { name: 'protocol', type: 'text', label: 'Protocol', hint: 'http or https, as in the URL', group: 'Page' },
   { name: 'status', type: 'number', label: 'Status', hint: 'The HTTP status the URL itself answered with', group: 'Page' },
   { name: 'final_status', type: 'number', label: 'Final status', hint: 'The HTTP status after redirects', group: 'Page' },
   { name: 'indexability', type: 'choice', label: 'Indexability', hint: 'Whether a search engine may index the page', group: 'Page', choices: choices(INDEXABILITY) },
   { name: 'indexability_reason', type: 'text', label: 'Why not indexable', group: 'Page' },
   { name: 'canonical', type: 'text', label: 'Canonical', group: 'Page' },
+  { name: 'canonical_to', type: 'choice', label: 'Canonical names', hint: 'Which page its canonical names; empty for a URL that is not a page', group: 'Page', choices: choices(CANONICAL) },
   { name: 'in_sitemap', type: 'yesno', label: 'In sitemap', group: 'Page' },
   { name: 'nofollow', type: 'yesno', label: 'Nofollow', hint: 'Its robots meta tag or header says not to follow its links', group: 'Page' },
+  { name: 'robots', type: 'choice', label: 'Robots directives', hint: 'Its robots meta tag and X-Robots-Tag header together; index, follow without one', group: 'Page', choices: choices(ROBOTS) },
+  { name: 'compression', type: 'choice', label: 'HTML compression', hint: 'How the HTML came compressed', group: 'Page', choices: choices(COMPRESSION) },
   { name: 'redirect_target', type: 'text', label: 'Redirects to', hint: 'Where the first redirect points', group: 'Page' },
   { name: 'final_url', type: 'text', label: 'Final URL', hint: 'Where the redirects ended', group: 'Page' },
   { name: 'state', type: 'choice', label: 'Crawl result', group: 'Page', choices: choices(STATES) },
   { name: 'error', type: 'text', label: 'Error', group: 'Page' },
   { name: 'content_type', type: 'text', label: 'Content type', group: 'Page' },
+  { name: 'media_type', type: 'text', label: 'Type of file', hint: 'The content type without its parameters: text/html', group: 'Page' },
   { name: 'page_kind', type: 'text', label: 'Kind of page', group: 'Page' },
+  { name: 'schema_types', type: 'text', label: 'Structured data', hint: 'The schema.org types on the page', group: 'Page' },
   { name: 'render_state', type: 'choice', label: 'Browser render', group: 'Page', choices: choices(RENDER) },
   { name: 'title', type: 'text', label: 'Title', group: 'Content' },
   { name: 'description', type: 'text', label: 'Description', hint: 'The meta description', group: 'Content' },
   { name: 'h1', type: 'text', label: 'H1', group: 'Content' },
   { name: 'lang', type: 'text', label: 'Language', group: 'Content' },
+  { name: 'hreflang', type: 'text', list: true, label: 'Hreflang', hint: 'The hreflang codes in its HTML or HTTP header; = finds the pages that name one code', group: 'Content' },
+  { name: 'modified_on', type: 'text', label: 'Last changed', hint: 'The day the page itself says it was last changed', group: 'Content' },
+  { name: 'modified_days', type: 'number', unit: 'days', label: 'Days since last changed', hint: 'From the day the page says it was last changed to the day of the audit', group: 'Content' },
   { name: 'duplicates', type: 'number', label: 'Exact duplicates', hint: 'Other indexable pages with the same content', group: 'Content' },
   { name: 'title_duplicates', type: 'number', label: 'Same title', hint: 'Other indexable pages with the same title', group: 'Content' },
   { name: 'description_duplicates', type: 'number', label: 'Same description', hint: 'Other indexable pages with the same meta description', group: 'Content' },
@@ -147,8 +186,12 @@ const FIELDS: PageField[] = [
   { name: 'content_hash', type: 'text', label: 'Content hash', hint: 'Equal on pages with the same content', group: 'Content' },
   { name: 'link_score', type: 'number', unit: 'score', label: 'Link Score', hint: 'How much of the site’s internal links lead here, 0 to 100', group: 'Links and URL' },
   { name: 'finding', type: 'text', label: 'What we saw', hint: 'What the checks filtered by said on this page: set with an issue=, fail=, warn= or not_measured= filter', group: 'Issues' },
-  { name: 'fails', type: 'number', label: 'Fails', hint: 'Checks that failed on this page', group: 'Issues' },
-  { name: 'warnings', type: 'number', label: 'Warnings', hint: 'Checks that warned on this page', group: 'Issues' },
+  { name: 'scored_fails', type: 'number', label: 'Scored fails', screenLabel: 'Fails', hint: 'Checks that failed on this page and count for the score', group: 'Issues' },
+  { name: 'scored_warnings', type: 'number', label: 'Scored warnings', screenLabel: 'Warnings', hint: 'Checks that warned on this page and count for the score', group: 'Issues' },
+  { name: 'advisory_fails', type: 'number', label: 'Advisory fails', hint: 'Advisory checks that failed on this page: reported, never scored', group: 'Issues' },
+  { name: 'advisory_warnings', type: 'number', label: 'Advisory warnings', hint: 'Advisory checks that warned on this page: reported, never scored', group: 'Issues' },
+  { name: 'fails', type: 'number', label: 'Fails', screenLabel: 'Fails with advisory', hint: 'Every check that failed on this page, advisory ones too', group: 'Issues' },
+  { name: 'warnings', type: 'number', label: 'Warnings', screenLabel: 'Warnings with advisory', hint: 'Every check that warned on this page, advisory ones too', group: 'Issues' },
   { name: 'unmeasured', type: 'number', label: 'Not measured', hint: 'Checks that took no reading on this page', group: 'Issues' },
   ...metricFields,
 ];
@@ -158,10 +201,18 @@ export const PAGE_FIELDS: readonly PageField[] = GROUPS.flatMap((group) => FIELD
 
 const byName = new Map(FIELDS.map((field) => [field.name, field]));
 export const pageField = (name: string): PageField | undefined => byName.get(name);
+export const screenLabel = ({ label, screenLabel: own }: Pick<PageField, 'label' | 'screenLabel'>): string => own ?? label;
+
+/** The counts that make the score, each with the one that is written beside it: `4 +2 advisory` */
+export const ADVISORY_BESIDE: Readonly<Record<string, string>> = { scored_fails: 'advisory_fails', scored_warnings: 'advisory_warnings' };
+/** The sums of both, and what a list a person reads has in their place */
+const SCORED: Readonly<Record<string, string>> = { fails: 'scored_fails', warnings: 'scored_warnings' };
 
 export const DEFAULT_COLUMNS: readonly string[] = [
   'url', 'status', 'indexability', 'title', 'word_count', 'depth', 'inlinks', 'in_sitemap', 'fails', 'warnings', 'response_ms',
 ];
+/** After every other column, so a script that reads a file by position still finds the older ones */
+const APART: readonly string[] = Object.entries(ADVISORY_BESIDE).flat();
 
 /** Filters on a check: what it said on the page */
 export const RULE_FILTERS = {
@@ -286,13 +337,15 @@ export function describePageFilter(filter: PageFilter): string {
   if (filter.kind === 'folder') return `In ${filter.values[0]}`;
   const { field, op, values } = filter;
   const words = values.map((value) => field.choices?.find((choice) => choice.value === value)?.label ?? value);
-  return [field.label, PAGE_OPERATORS[op], words.join(' or ')].filter(Boolean).join(' ');
+  return [screenLabel(field), PAGE_OPERATORS[op], words.join(' or ')].filter(Boolean).join(' ');
 }
 
 /** Ready-made filters */
 export interface PageView {
   id: string;
   label: string;
+  /** As of a field */
+  screenLabel?: string;
   filters: readonly string[];
   /** Which pages it holds, in a sentence */
   hint: string;
@@ -321,7 +374,8 @@ export const PAGE_VIEWS: readonly PageView[] = [
   { id: 'no-inlinks', label: 'No links to it', filters: ['inlinks=0', INDEXABLE], hint: 'Indexable pages that no crawled page links to at their own address' },
   { id: 'slow', label: 'Slow to answer', filters: ['response_ms>800'], hint: 'URLs that took more than 800 ms to answer', sort: '-response_ms' },
   { id: 'slow-lcp', label: 'Slow LCP', filters: ['lcp_ms>2500'], hint: 'Pages whose largest content took more than 2.5 s to show', sort: '-lcp_ms', columns: ['lcp_ms'] },
-  { id: 'failing', label: 'With failures', filters: ['fails>0'], hint: 'Pages with a failed check', sort: '-fails' },
+  { id: 'scored-failing', label: 'With scored failures', screenLabel: 'With failures', filters: ['scored_fails>0'], hint: 'Pages with a failed check that counts for the score', sort: '-scored_fails' },
+  { id: 'failing', label: 'With failures', screenLabel: 'With failures, advisory too', filters: ['fails>0'], hint: 'Pages with a failed check, advisory ones too', sort: '-fails' },
 ];
 
 export interface PageQuery {
@@ -362,8 +416,17 @@ export interface ResolvedPageQuery {
 
 /** The columns a view shows when none are chosen */
 export function viewColumns(view: PageView | undefined): string[] {
-  return [...new Set([...DEFAULT_COLUMNS, ...(view?.columns ?? [])])];
+  return [...new Set([...DEFAULT_COLUMNS, ...(view?.columns ?? []), ...APART])];
 }
+
+/** The same for a list a person reads: an advisory count stands beside its scored one, in no column of its own */
+export function listColumns(view: PageView | undefined): string[] {
+  return viewColumns(view).filter((name) => !APART.includes(name)).map((name) => SCORED[name] ?? name);
+}
+
+/** The advisory counts to read with these columns and write beside them */
+export const besideColumns = (columns: readonly string[]): string[] =>
+  columns.flatMap((name) => (ADVISORY_BESIDE[name] && !columns.includes(ADVISORY_BESIDE[name]) ? [ADVISORY_BESIDE[name]] : []));
 
 /** @throws {PageQueryError} */
 export function resolvePageQuery(query: PageQuery): ResolvedPageQuery {

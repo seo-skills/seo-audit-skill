@@ -1,5 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { keptNames } from '../url/kept-names.js';
+import { BETWEEN_WORDS } from '../url/underscores.js';
 import { pathText } from '../url-text.js';
 
 /**
@@ -33,13 +35,14 @@ function nameOf(character: string): string {
  * Analyzes URL structure for SEO best practices. Uppercase letters are left to
  * `url-uppercase`: one letter cost a page twice when both judged it.
  */
-function analyzeUrlStructure(url: string): {
+function analyzeUrlStructure(context: AuditContext): {
   hasUnderscores: boolean;
   pathLength: number;
   totalLength: number;
   issues: string[];
   path: string;
 } {
+  const { url } = context;
   const issues: string[] = [];
 
   try {
@@ -49,8 +52,8 @@ function analyzeUrlStructure(url: string): {
     // What a server or a browser limits is the encoded URL it is sent
     const totalLength = url.length;
 
-    // Check for underscores in path
-    const hasUnderscores = path.includes('_');
+    // Check for underscores in path, those between words as url-underscores reads them
+    const hasUnderscores = keptNames(context, path).words.search(BETWEEN_WORDS) !== -1;
     if (hasUnderscores) {
       issues.push('URL contains underscores (use hyphens instead)');
     }
@@ -123,7 +126,7 @@ export const urlStructureRule = defineRule({
   weight: 1,
   run: async (context: AuditContext) => {
     const { url } = context;
-    const analysis = analyzeUrlStructure(url);
+    const analysis = analyzeUrlStructure(context);
 
     if (analysis.issues.length === 0) {
       return pass(

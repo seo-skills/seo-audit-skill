@@ -13,6 +13,8 @@ import { anchorTextRule } from './anchor-text.js';
 import { avoidableRedirectRule } from './avoidable-redirect.js';
 import { brokenFragmentRule } from './broken-fragment.js';
 import { brokenInternalRule } from './broken-internal.js';
+import { deadEndPagesRule } from './dead-end-pages.js';
+import { internalPresentRule } from './internal-present.js';
 import { chromeInboundRule } from './chrome-inbound.js';
 import { externalRedirectRule } from './external-redirect.js';
 import { inboundAnchorTextRule } from './inbound-anchor-text.js';
@@ -468,4 +470,37 @@ describe('links-broken-fragment, where a script scrolls', () => {
     expect(await run(brokenFragmentRule, page(PAGE, LINKS + anchor(300)))).toMatchObject({ status: 'warn', details: { brokenFragments: ['puzzle-500'], leftToScript: 1 } });
     expect((await run(brokenFragmentRule, page(PAGE, '<a href="#a" data-anchor="a">A</a><li data-index="a"></li>'))).status).toBe('warn');
   });
+});
+
+describe('a "#" in a table of contents', () => {
+  const toc = (...lines: string[]) => page('https://example.com/post', `<h1>Telegraph</h1><ul>${lines.map((line) => `<li>${line}</li>`).join('')}</ul><h2 id="a">A</h2><h2 id="b">B</h2>`);
+  const [A, B] = ['<a href="#a">A</a>', '<a href="#b">B</a>'];
+
+  it.each([
+    ['its first line', toc('<a href="#">Overview</a>', A, B)],
+    ['a way back to the top', toc(A, B, '<a href="#">Back to top</a>')],
+  ])('is right as %s', async (_, context) => {
+    expect((await run(invalidLinksRule, context)).status).toBe('pass');
+  });
+
+  it('is a heading without an id further down', async () => {
+    expect((await run(invalidLinksRule, toc(A, B, '<a href="#">.-.. . --.</a>'))).status).toBe('warn');
+  });
+});
+
+describe('a tab that loads its content', () => {
+  it('needs no element with its name', async () => {
+    const tab = (more: string) => page('https://example.com/unit', `<a href="#news"${more}>News</a>`);
+    expect((await run(brokenFragmentRule, tab(' data-href="items?type=news"'))).status).toBe('not-measured');
+    expect((await run(brokenFragmentRule, tab(''))).status).toBe('warn');
+  });
+});
+
+it('a page whose only links stand in a template waits for a render', async () => {
+  const text = `<p>${'Pick a colour for the demo shop. '.repeat(30)}</p>`;
+  const wizard = (link: string) => page('https://example.com/demo', `${text}<template v-if="ready">${link}</template>`);
+  for (const rule of [deadEndPagesRule, internalPresentRule]) {
+    expect((await run(rule, wizard('<a href="/">Home</a>'))).status).toBe('not-measured');
+    expect((await run(rule, wizard('<a href="${url}">Row</a>'))).status).toBe('warn');
+  }
 });

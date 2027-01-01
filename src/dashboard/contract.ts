@@ -5,6 +5,8 @@
  * structured-clone boundary or a JSON one unchanged.
  */
 
+import type { AdviceDiffers } from '../reporters/fix-kinds.js';
+import type { SitePair } from '../shared/contrast-pairs.js';
 import type { UpdateState } from '../update/check.js';
 import type { RuleResult, StoredAuditResult } from '../types.js';
 import type {
@@ -17,7 +19,7 @@ import type {
 } from '../storage/types.js';
 import type { RuleDiff } from '../storage/audits-db/rule-diff.js';
 import type { ProfileDifference } from '../storage/audits-db/run-profile.js';
-import type { PageChangeCounts, RuleIssueChange, SiteChanges, SiteFindingChange } from '../storage/audits-db/crawl-diff-model.js';
+import type { PageChangeCounts, RuleIssueChange, SiteChanges, SiteFindingChange, SameHtmlChanges } from '../storage/audits-db/crawl-diff-model.js';
 
 /** One row of the audit list */
 /** What the last update check left in its cache; `message` is there when there is something to do about it */
@@ -52,6 +54,18 @@ export interface AuditSummaryDto {
   source: AuditSource | null;
   /** null for audits stored before 3.4.0 */
   engineVersion: string | null;
+  /** A crawl, or an audit of one page */
+  crawl: boolean;
+  /**
+   * Score points since the last completed audit of the same kind, the one
+   * Compare picks; null without one, for an audit that is not completed, and
+   * when either audited no page
+   */
+  change: number | null;
+  /** True when `change` crosses a change of scoring model, so it is not the site's alone; null with no `change` */
+  scoringModelChanged: boolean | null;
+  /** True when one of the two crawls behind `change` read far less of the site than the other, so it is not the site's alone; null with no `change` */
+  coverageDiffers: boolean | null;
 }
 
 /** Everything about the stored audit row itself, without its results */
@@ -71,6 +85,8 @@ export interface ScoreTrendPointDto {
   scoringVersion: number | null;
   /** How many pages the score is of: one page and a crawl are not one trend */
   pagesAudited?: number;
+  /** Of a crawl, and not of an audit of one page */
+  crawl?: boolean;
 }
 
 /** Display metadata for a rule, resolved from the registry at read time */
@@ -112,6 +128,15 @@ export interface RuleSummary extends RuleResult {
   warnedPages?: number;
   notMeasured: boolean;
   samplePages: Array<{ pageUrl: string; status: RuleResultStatus; message: string }>;
+  /** The colours behind a contrast finding on all its pages; absent for other rules and in audits stored before they were kept */
+  contrastPairs?: SitePair[];
+  /**
+   * Set when the check gave its pages different advice, so `recommendation` in
+   * `details` is one page's: `address` when only what it names differs, `kind`
+   * when there is something else to do; `older` when the audit is from before
+   * 9.1, whose advice may since have been corrected. Absent for one advice, or none.
+   */
+  adviceDiffers?: AdviceDiffers;
 }
 
 /** A stored audit rebuilt for display */
@@ -138,7 +163,7 @@ export interface DomainSummary {
   domain: string;
   auditCount: number;
   latest: AuditSummaryDto;
-  /** Score movement since the previous audit; null when there is no previous one */
+  /** `latest.change`: since the last audit of the same kind; null when there is none */
   scoreDelta: number | null;
   /**
    * The scoring model behind each side of `scoreDelta` (null for an audit that
@@ -153,14 +178,18 @@ export interface DomainSummary {
   improvedRules: number | null;
   /** Up to the last ten scores, oldest first */
   sparkline: number[];
+  /** Up to the last seven audits of the latest one's kind, oldest first */
+  trend: ScoreTrendPointDto[];
 }
 
 /** Something to know before believing a difference between two audits */
 export interface ComparisonNotice {
-  code: 'same-audit' | 'different-site' | 'partial' | 'reversed' | 'page-limit' | 'not-all-fetched' | 'no-page-data';
+  code: 'same-audit' | 'different-site' | 'different-kind' | 'other-address' | 'different-pages' | 'different-coverage' | 'passed-over' | 'partial' | 'reversed' | 'page-limit' | 'not-all-fetched' | 'no-page-data' | 'measurement-changed' | 'no-page-now';
   /** The two are then not like-for-like, whatever their settings */
   material: boolean;
   message: string;
+  /** The newer of the two with an earlier audit that it does compare with, when these two do not and there is one */
+  instead?: { previous: string; current: string; command: string };
 }
 
 /** Two stored audits compared on demand */
@@ -169,6 +198,8 @@ export interface StoredComparison {
   previous: AuditSummaryDto;
   /** null when one of the two has no score, because no page was audited */
   scoreDelta: number | null;
+  /** As on a category: the score went up and no issue was fixed. Absent otherwise */
+  gainNotFixed?: true;
   categoryDeltas: CategoryDelta[];
   /** True when both engine versions are known and differ */
   engineChanged: boolean;
@@ -197,6 +228,10 @@ export interface CrawlChanges {
   pages: PageChangeCounts;
   /** Every rule with an issue in either crawl; those about the site carry `site: true` */
   issues: RuleIssueChange[];
+  /** What differs on pages whose HTML does not: the measurement changed there, not the page */
+  sameHtml: SameHtmlChanges;
+  /** Addresses that answer 200 now and show no page, which they did not before, and what the audit says of the first; null when there is none */
+  noPage: { pages: number; why: string } | null;
   /** The findings about the site, once each: they change no page */
   siteFindings: SiteFindingChange[];
   site: SiteChanges;
@@ -208,7 +243,7 @@ export function scoreOf(audit: { overallScore: number; pagesAudited: number }): 
 }
 
 /** Serialize a storage summary for transport */
-export function toAuditSummaryDto(summary: AuditSummary): AuditSummaryDto {
+export function toAuditSummaryDto(summary: AuditSummary, standing: Pick<AuditSummaryDto, 'crawl' | 'change' | 'scoringModelChanged' | 'coverageDiffers'>): AuditSummaryDto {
   return {
     id: summary.id,
     auditId: summary.auditId,
@@ -225,5 +260,9 @@ export function toAuditSummaryDto(summary: AuditSummary): AuditSummaryDto {
     status: summary.status,
     source: summary.source,
     engineVersion: summary.engineVersion,
+    crawl: standing.crawl,
+    change: standing.change,
+    scoringModelChanged: standing.scoringModelChanged,
+    coverageDiffers: standing.coverageDiffers,
   };
 }

@@ -52,6 +52,14 @@ describe('the second timing', () => {
     expect(pages[0]!.responseTime).toBe(4287);
   });
 
+  it('keeps the faster of two when the first is slow as well: the connection was still to be opened', async () => {
+    const { base, asked } = await serve((_, nth, res) => void setTimeout(() => ok(res), nth === 1 ? 1000 : 0));
+    const page = slowPage(`${base}/a`, 1200);
+    await run(base, [page]);
+    expect(asked).toEqual(['/a', '/a']);
+    expect(page.responseTimeAgain).toBeLessThan(800);
+  });
+
   it('stops at a host that refuses', async () => {
     const { base, asked } = await serve((_, __, res) => res.writeHead(403).end());
     const pages = [slowPage(`${base}/a`), slowPage(`${base}/b`)];
@@ -60,11 +68,36 @@ describe('the second timing', () => {
     expect(pages[0]!.responseTimeAgain).toBeUndefined();
   });
 
+  it('marks what it did not reach when the line was slow, and not when the server was', async () => {
+    const { base, asked } = await serve((path, _, res) => (path === '/cut' ? res.destroy() : path === '/no' ? void res.writeHead(403).end() : ok(res)));
+    const mixed = [slowPage(`${base}/cut`), slowPage(`${base}/a`), slowPage(`${base}/no`), slowPage(`${base}/b`)];
+    await run(base, mixed);
+    expect(asked).toContain('/a');
+    expect(asked).not.toContain('/b');
+    expect(mixed.map((page) => page.responseTimeUnconfirmed)).toEqual([true, undefined, true, true]);
+    const refused = [slowPage(`${base}/no`), slowPage(`${base}/b`)];
+    await run(base, refused);
+    expect(refused.map((page) => page.responseTimeUnconfirmed)).toEqual([undefined, undefined]);
+  });
+
   it('leaves a site alone that is slow each time', async () => {
     const { base, asked } = await serve((_, __, res) => void setTimeout(() => ok(res), 1850));
-    await run(base, Array.from({ length: 8 }, (_, i) => slowPage(`${base}/${i}`)));
-    expect(asked).toHaveLength(5);
-  }, 20_000);
+    const pages = Array.from({ length: 8 }, (_, i) => slowPage(`${base}/${i}`));
+    await run(base, pages);
+    expect(new Set(asked).size).toBe(5);
+    expect(asked).toHaveLength(10);
+    // Both ends were slow: what one reading says of the others stands
+    expect(pages.some((page) => page.responseTimeUnconfirmed)).toBe(false);
+  }, 30_000);
+
+  it('asks from both ends of the crawl, so a late page can say that the line was slow', async () => {
+    const { base, asked } = await serve((path, _, res) => void setTimeout(() => ok(res), path === '/11' ? 0 : 850));
+    const pages = Array.from({ length: 12 }, (_, i) => slowPage(`${base}/${i}`, 1200));
+    await run(base, pages);
+    // The first, the last, and five more that are slow again
+    expect([...new Set(asked)]).toEqual(['/0', '/11', '/1', '/10', '/2', '/9', '/3']);
+    expect(pages.filter((page) => page.responseTimeUnconfirmed).map((page) => new URL(page.url).pathname)).toEqual(['/4', '/5', '/6', '/7', '/8']);
+  }, 30_000);
 
   it('asks for at most 100 pages', async () => {
     const { base, asked } = await serve((_, __, res) => ok(res));
@@ -107,6 +140,14 @@ describe('what the rules say of the two readings', () => {
     expect((await judge('perf-response-time', 4287, undefined)).status).toBe('fail');
     expect((await judge('cwv-ttfb', 4287, undefined, { ttfb: 4230 })).status).toBe('fail');
     expect((await judge('technical-timeout', 4287, undefined)).status).toBe('warn');
+  });
+
+  it('does not judge one reading that the others put in doubt', async () => {
+    await loadAllRules();
+    for (const id of ['perf-response-time', 'technical-timeout']) {
+      const result = await getRuleById(id)!.run(createTestContext('<p>x</p>', { responseTime: 4287, responseTimeUnconfirmed: true }));
+      expect(result, id).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
+    }
   });
 
   it('warns when the second is better and still not good', async () => {

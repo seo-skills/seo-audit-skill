@@ -1,7 +1,9 @@
 import type { CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { withStreamedParts } from '../../pages/streamed.js';
+import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { isPagePart, PAGE_PART } from '../../pages/page-part.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 import { inTemplate } from '../../crawler/image-source.js';
 import { foldAccents } from '../eeat/fold-accents.js';
@@ -15,13 +17,18 @@ const SKIP_WORDS = [
   /jump\s*to\s*content/,
   /jump\s*to\s*main/,
   /go\s*to\s*(main)?\s*content/,
+  /^skip\s+to\s+the\s+(?!(?:\w+\s+)?(?:footer|search|menu|nav\w*)\b)[\w-]+(?:\s+[\w-]+)?$/, // "Skip to the handbook"
   /icerige\s+(gec|atla|git)/, // Turkish
   /(zum|zu\s+den)\s+(haupt)?inhalt/, // German
+  /^(?:direkt\s+)?(?:zum|zur|zu\s+den)\s+(?!(?:fuss|footer|suche|menu|navigation|anfang|seitenanfang)\w*\s)[\w-]+\s+springen$/, // "Zum Handbuch springen"
   /(aller|passer|acceder)\s+(directement\s+)?au\s+contenu/, // French
   /(saltar|ir|pasar)\s+(directamente\s+)?al\s+contenido/, // Spanish
   /(vai|salta|passa)\s+(direttamente\s+)?al\s+contenuto/, // Italian
   /(ir|pular|saltar)\s+(diretamente\s+)?para\s+o\s+conteudo/, // Portuguese
 ];
+
+/** "Jump to navigation": a skip link too, that leads to the menu as it says */
+const TO_THE_MENU = /(?:skip|jump|go)\s*to\s*(?:the\s*)?(?:main\s*)?(?:navigation|menu)/;
 
 /** Ids a skip link's target commonly has */
 const COMMON_TARGETS = new Set(['main', 'main-content', 'maincontent', 'content', 'page-content', 'primary', 'skip-target']);
@@ -156,14 +163,17 @@ export const skipLinkRule = defineRule({
   category: 'a11y',
   weight: 6,
   run: (context: AuditContext) => {
-    const { $ } = context;
+    if (isPagePart(context)) return notMeasured('a11y-skip-link', PAGE_PART, undefined, 'not-applicable');
+    // A part of the page React streams after the rest is in its place once it runs
+    const $ = withStreamedParts(context.$);
 
     const nameOf = (el: Element) => $(el).text().replace(/\s+/g, ' ').trim() || $(el).attr('aria-label')?.trim() || '';
-    const saysSkip = (el: Element) =>
+    const says = (el: Element, wordings: RegExp[]) =>
       [$(el).text(), $(el).attr('aria-label') ?? ''].some((text) => {
         const folded = foldAccents(text.toLowerCase()).replace(/ı/g, 'i');
-        return SKIP_WORDS.some((words) => words.test(folded));
+        return wordings.some((words) => words.test(folded));
       });
+    const saysSkip = (el: Element) => says(el, SKIP_WORDS);
 
     const focusable = $('body')
       .find(FOCUSABLE)
@@ -173,12 +183,33 @@ export const skipLinkRule = defineRule({
     let skipLinkInfo: { text: string; href: string; isVisible: boolean } | null = null;
     /** The first link that says it skips and does not reach the content */
     let missesContent: { text: string; href: string } | undefined;
+    let toMenu: { text: string; href: string } | undefined;
+    /** One that reaches the content, but stands past the menu it was to skip */
+    let late: { text: string; href: string; stopsBefore: number } | undefined;
     let page: ReturnType<typeof layout> | undefined;
-    for (const [index, el] of focusable.slice(0, FIRST_FOCUSABLE_NAMED).entries()) {
+    const hasMenuAfter = (el: Element) => {
+      page ??= layout($);
+      const { spans } = page;
+      const from = spans.get(el)?.order ?? Infinity;
+      return $(NAVIGATION).toArray().some((nav) => (spans.get(nav)?.order ?? -1) > from && $(nav).find(FOCUSABLE).length > 0);
+    };
+    // One that says what it is can come after a long bar at the top, as long as there is a menu left to skip
+    for (const [index, el] of focusable.entries()) {
+      if (index >= FIRST_FOCUSABLE_NAMED && !saysSkip(el)) continue;
       const $el = $(el);
       const href = $el.attr('href')?.trim() ?? '';
       if (el.name !== 'a') continue;
+      // Further on, one that does lead to the content is there, and too late to help
+      if (index >= MANY_STOPS) {
+        const target = late || missesContent ? undefined : targetOf($, fragmentHere(href, context));
+        if (target && leadsToContent($, el, target, true, (page ??= layout($)))) late = { text: nameOf(el), href, stopsBefore: index };
+        continue;
+      }
       const fragment = fragmentHere(href, context);
+      if (fragment && says(el, [TO_THE_MENU])) {
+        toMenu ??= { text: nameOf(el), href };
+        continue;
+      }
       if (!fragment) {
         // Copied with another page's address before the `#`, it leaves this page
         if (href.includes('#') && saysSkip(el)) missesContent ??= { text: nameOf(el), href };
@@ -195,6 +226,11 @@ export const skipLinkRule = defineRule({
       page ??= layout($);
       if (!leadsToContent($, el, target, named, page)) {
         if (saysSkip(el)) missesContent ??= { text: nameOf(el), href };
+        continue;
+      }
+
+      if (index >= FIRST_FOCUSABLE_NAMED && !hasMenuAfter(el)) {
+        late ??= { text: nameOf(el), href, stopsBefore: index };
         continue;
       }
 
@@ -227,6 +263,18 @@ export const skipLinkRule = defineRule({
       });
     }
 
+    const button = focusable
+      .slice(0, MANY_STOPS)
+      .find((el) => (el.name === 'button' || $(el).attr('role') === 'button') && saysSkip(el) && !says(el, [TO_THE_MENU]));
+    if (button && !missesContent) {
+      return notMeasured(
+        'a11y-skip-link',
+        `"${nameOf(button)}" is a button: where a script moves the focus cannot be read from the HTML`,
+        { skipButton: nameOf(button), hasMainLandmark },
+        'could-not-verify'
+      );
+    }
+
     // Check if page is simple enough to not need skip link
     const navElements = $('nav, [role="navigation"]').length;
     const headerSize = $('header').text().trim().length;
@@ -255,18 +303,24 @@ export const skipLinkRule = defineRule({
       'a11y-skip-link',
       missesContent
         ? `The skip link "${missesContent.text}" (${missesContent.href}) does not lead to the main content`
+        : late
+        ? `The skip link "${late.text}" (${late.href}) comes after the menu, ${late.stopsBefore} stops of the Tab key into the page`
+        : toMenu
+        ? `The skip link "${toMenu.text}" (${toMenu.href}) leads to the menu, and none leads to the main content`
         : 'No skip link found for keyboard navigation',
       {
         hasMainLandmark,
-        ...(missesContent && { skipLink: missesContent }),
+        ...((missesContent ?? late ?? toMenu) && { skipLink: missesContent ?? late ?? toMenu }),
         recommendation: missesContent
           ? `Mend the link that is there instead of adding a second one: point it at an element with that id ${hasMainLandmark ? 'on or just inside <main>' : 'where the main content starts'}, past the navigation`
+          : late
+          ? 'Move the skip link that is there to the top of the page, before the menu'
           : hasMainLandmark
           ? sidebarStops > 0
             ? 'Add a skip link pointing past the navigation inside your <main> element, to where the content starts'
             : 'Add a skip link pointing to your <main> element'
           : 'Add <main> landmark and a skip link at the top of the page',
-        ...(!missesContent && { example: '<a href="#main" class="skip-link">Skip to content</a>' }),
+        ...(!missesContent && !late && { example: '<a href="#main" class="skip-link">Skip to content</a>' }),
       }
     );
   },

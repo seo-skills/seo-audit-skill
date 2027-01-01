@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
-import { renderedGoogleTags, tagIdsInData } from './google-tags.js';
+import { optimizeIds, renderedGoogleTags, tagCode, tagIdsInData } from './google-tags.js';
 
 const GTM_ID_PATTERN = /\bGTM-[A-Z0-9]+\b/g;
 
@@ -22,6 +22,9 @@ function collectGtmContainerIds($: AuditContext['$'], rendered: string[]): strin
   });
 
   for (const src of [...rendered, ...tagIdsInData($)]) for (const id of src.match(GTM_ID_PATTERN) ?? []) ids.add(id);
+
+  const code = [tagCode($), ...rendered].join('\n');
+  for (const id of optimizeIds(code)) ids.delete(id);
 
   return [...ids].sort();
 }

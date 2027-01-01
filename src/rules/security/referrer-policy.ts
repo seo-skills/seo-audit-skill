@@ -57,7 +57,10 @@ export const referrerPolicyRule = defineRule({
       );
     }
 
-    const normalizedPolicy = policy.toLowerCase().trim();
+    // A header may list several for older browsers: the last known one applies (W3C Referrer Policy, 8.1). A meta tag holds one
+    const known = source === 'header' ? policy.split(',').map((one) => one.trim()).filter((one) => VALID_POLICIES.includes(one.toLowerCase())) : [];
+    const applied = known.at(-1) ?? policy;
+    const normalizedPolicy = applied.toLowerCase().trim();
 
     // Invalid policy value
     if (!VALID_POLICIES.includes(normalizedPolicy)) {
@@ -81,6 +84,7 @@ export const referrerPolicyRule = defineRule({
         {
           url,
           policy,
+          ...(applied !== policy && { applied }),
           source,
           recommendation: 'strict-origin-when-cross-origin',
         }
@@ -91,10 +95,11 @@ export const referrerPolicyRule = defineRule({
 
     return pass(
       'security-referrer-policy',
-      `Referrer-Policy is set to "${policy}"${isRecommended ? ' (recommended)' : ''}`,
+      `Referrer-Policy is set to "${applied}"${isRecommended ? ' (recommended)' : ''}`,
       {
         url,
         policy,
+        ...(applied !== policy && { applied }),
         source,
         isRecommended,
       }

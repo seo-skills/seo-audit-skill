@@ -8,10 +8,27 @@
 import { CSV_BOM, csvRecord, type CsvDelimiter, type CsvDelimiterName } from '../shared/csv.js';
 import { spellings } from '../diff/stored.js';
 import { endedWithoutPages } from './queries.js';
+import { storedBy } from './read-scope.js';
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import type { LinksState } from '../storage/audits-db/link-store.js';
 import { findLinkedUrl, getLinksState, linkedSpelling, readLinks, readLinkTargets } from '../storage/audits-db/links.js';
-import { checkLinkQuery, checkLinkTargetQuery, type LinkCounts, type LinkQuery, type LinkRow, type LinkTargetQuery, type LinkTargetRow } from '../storage/audits-db/links-model.js';
+import { countAllLinkRows, countAllLinks, countWithoutAnchor, findAllLinks, findAnchors, findTargets, type LinkRows } from '../storage/audits-db/all-links.js';
+import {
+  checkAllLinksQuery,
+  checkLinkQuery,
+  checkLinkTargetQuery,
+  type AllLinksCounts,
+  type AllLinksQuery,
+  type AnchorNumbers,
+  type AnchorSummary,
+  type LinkCheckCounts,
+  type LinkCounts,
+  type LinkQuery,
+  type LinkRow,
+  type LinkTargetQuery,
+  type LinkTargetRow,
+  type TargetSummary,
+} from '../storage/audits-db/links-model.js';
 import type { HydratedAudit } from '../storage/types.js';
 
 interface LinkAnswer {
@@ -46,13 +63,33 @@ export interface BrokenLinksDto extends LinkAnswer {
   rows: LinkTargetRow[];
 }
 
+/** `GET /api/audits/:id/links/all`, the desktop app's `db:all-links`, and `seomator links --all --format json` */
+export type AllLinksDto = LinkAnswer & {
+  /** Rows that match the filters */
+  total: number;
+  /** Links behind those rows; for the list of links, `total` */
+  links: number;
+  /** `total` with each `check` instead of the query's own; null when the audit has no list of links */
+  checks: LinkCheckCounts | null;
+  /** The whole audit, before any filter; null when it has no list of links */
+  counts: AllLinksCounts | null;
+} & (
+    | { list: 'links'; rows: LinkRow[] }
+    | { list: 'targets'; rows: TargetSummary[] }
+    | {
+        list: 'anchors';
+        /** The links that match and have no text, which are in no row; a `search` does not narrow them */
+        withoutAnchor: AnchorNumbers;
+        rows: AnchorSummary[];
+      }
+  );
+
 function answerFor(audit: HydratedAudit, state: LinksState | null): LinkAnswer {
   const { auditId, status, engineVersion } = audit;
-  const by = engineVersion ? ` (SEOmator ${engineVersion})` : '';
   const without = endedWithoutPages(audit);
   const notice =
     state === null
-      ? `Link list not stored for this audit: it was stored by an older version${by}. Audit the site again to get one.`
+      ? `Link list not stored for this audit: it was stored by ${storedBy(engineVersion)}. Audit the site again to get one.`
       : state === 'missing'
         ? 'Link list not stored for this audit: its pages could not be written while it ran, or it was imported without them. Audit the site again to get one.'
         : state === 'complete'
@@ -127,6 +164,80 @@ export function listBrokenLinks(db: AuditsDatabase, auditId: string, query: Link
   return { ...answer, ...(answer.stored ? readLinkTargets(db.getDb(), audit.id, query) : { total: 0, links: 0, rows: [] }) };
 }
 
+/** Rows read at a time where all of them go to a file */
+const BATCH = 500;
+
+const FIND = { links: findAllLinks, targets: findTargets, anchors: findAnchors } as const;
+type AnyRow = LinkRow | TargetSummary | AnchorSummary;
+
+/**
+ * {@link answerFor} for the lists of a whole audit. One that ended before any
+ * page was read has nothing they could count: what the site has is not known,
+ * which is not 0.
+ */
+function answerForAll(db: AuditsDatabase, audit: HydratedAudit): LinkAnswer {
+  const answer = answerFor(audit, getLinksState(db.getDb(), audit.id));
+  const without = endedWithoutPages(audit);
+  return answer.stored && without ? { ...answer, stored: false, notice: `${without}, so there are no links to list.` } : answer;
+}
+
+/** Everything of the answer but its rows, and a way to read those */
+function openAllLinks(db: AuditsDatabase, auditId: string, query: AllLinksQuery): { answer: AllLinksDto; rows: LinkRows<AnyRow> } | null {
+  checkAllLinksQuery(query);
+  const audit = db.getAudit(auditId);
+  if (!audit) return null;
+  const raw = db.getDb();
+  const answer = answerForAll(db, audit);
+  const { list = 'links' } = query;
+  const empty = { list, rows: [], ...(list === 'anchors' && { withoutAnchor: { links: 0, pages: 0, targets: 0 } }) };
+  if (!answer.stored) return { answer: { ...answer, total: 0, links: 0, checks: null, counts: null, ...empty } as AllLinksDto, rows: { length: 0, read: () => [] } };
+  const { checks, links } = countAllLinkRows(raw, audit.id, query);
+  return {
+    answer: {
+      ...answer,
+      total: checks[query.check ?? 'all'],
+      links,
+      checks,
+      counts: countAllLinks(raw, audit.id),
+      ...empty,
+      ...(list === 'anchors' && { withoutAnchor: countWithoutAnchor(raw, audit.id, query) }),
+    } as AllLinksDto,
+    rows: FIND[list](raw, audit.id, query),
+  };
+}
+
+/**
+ * Every link of an audit, the URLs they lead to, or their texts: a slice of
+ * what matches. Null when there is no such audit.
+ *
+ * @throws {PageQueryError} When the query names a value that does not exist
+ */
+export function listAllLinks(db: AuditsDatabase, auditId: string, query: AllLinksQuery = {}): AllLinksDto | null {
+  const found = openAllLinks(db, auditId, query);
+  return found && ({ ...found.answer, rows: found.rows.read(0, found.rows.length) } as AllLinksDto);
+}
+
+/**
+ * The same answer as JSON, a piece at a time: a million links are more text
+ * than one string holds.
+ */
+export function allLinksJson(db: AuditsDatabase, auditId: string, query: AllLinksQuery): { answer: AllLinksDto; pieces: Generator<string> } | null {
+  const found = openAllLinks(db, auditId, query);
+  if (!found) return null;
+  const { answer, rows } = found;
+  return {
+    answer,
+    pieces: (function* () {
+      const { rows: _none, ...head } = answer;
+      yield `${JSON.stringify(head, null, 2).slice(0, -2)},\n  "rows": [`;
+      for (let at = 0; at < rows.length; at += BATCH) {
+        yield rows.read(at, at + BATCH).map((row, i) => `${at + i > 0 ? ',' : ''}\n${JSON.stringify(row, null, 2).replace(/^/gm, '    ')}`).join('');
+      }
+      yield rows.length > 0 ? '\n  ]\n}\n' : ']\n}\n';
+    })(),
+  };
+}
+
 const CSV_COLUMNS = [
   'Source URL', 'Source status', 'Source redirects to', 'Target URL', 'Internal', 'Check', 'Target status', 'Target redirects to', 'Reason',
   'Anchor text', 'Type', 'Nofollow', 'Sponsored', 'UGC', 'Placement',
@@ -156,6 +267,46 @@ export function auditLinksCsv(db: AuditsDatabase, auditId: string, url: string, 
   const links = listAuditLinks(db, auditId, url, { ...query, limit: -1, offset: 0 });
   return links && links.stored ? linksCsv(links.rows, delimiter) : null;
 }
+
+const TARGET_COLUMNS = ['Target URL', 'Internal', 'Check', 'Target status', 'Target redirects to', 'Reason', 'Links', 'Pages', 'Nofollow links', 'Anchor texts'];
+const ANCHOR_COLUMNS = ['Anchor text', 'Links', 'Pages', 'Target URLs', 'Image links', 'Only target URL'];
+
+/**
+ * Every row that matches, as CSV: a link, a linked URL or a text each. In the
+ * file of texts the links without one are the last record. Null when
+ * {@link listAllLinks} has nothing to list. `limit` and `offset` count here only when they are given.
+ *
+ * @throws {PageQueryError} When the query names a value that does not exist
+ */
+export function allLinksCsv(db: AuditsDatabase, auditId: string, query: AllLinksQuery = {}, delimiter: CsvDelimiter = ','): Generator<string> | null {
+  checkAllLinksQuery(query);
+  const audit = db.getAudit(auditId);
+  if (!audit) return null;
+  const raw = db.getDb();
+  if (!answerForAll(db, audit).stored) return null;
+  const { list = 'links' } = query;
+  const all = { ...query, limit: query.limit ?? -1 };
+  const line = (row: AnyRow): string => {
+    if ('source' in row) return csvLine(row, delimiter);
+    if ('target' in row) {
+      const { target, links, pages, nofollow, anchors } = row;
+      return csvRecord([target.url, target.internal, target.check, target.status, target.redirectsTo, target.reason, links, pages, nofollow, anchors], delimiter);
+    }
+    return csvRecord([row.anchor, row.links, row.pages, row.targets, row.images, row.onlyTarget?.url], delimiter);
+  };
+  return (function* () {
+    const rows: LinkRows<AnyRow> = FIND[list](raw, audit.id, all);
+    yield CSV_BOM + csvRecord({ links: CSV_COLUMNS, targets: TARGET_COLUMNS, anchors: ANCHOR_COLUMNS }[list], delimiter);
+    for (let at = 0; at < rows.length; at += BATCH) yield rows.read(at, at + BATCH).map(line).join('');
+    if (list !== 'anchors' || query.search || all.limit >= 0) return;
+    const { links, pages, targets } = countWithoutAnchor(raw, audit.id, query);
+    if (links > 0) yield csvRecord([null, links, pages, targets, null, null], delimiter);
+  })();
+}
+
+/** What a file of a whole audit's links is called */
+export const allLinksFileName = (auditId: string, list: AllLinksQuery['list'], delimiter?: CsvDelimiterName): string =>
+  `${{ links: 'all-links', targets: 'linked-urls', anchors: 'anchor-texts' }[list ?? 'links']}-${auditId}.${delimiter === 'tab' ? 'tsv' : 'csv'}`;
 
 /** What a file of one page's links is called */
 export const linksFileName = (auditId: string, direction: LinkQuery['direction'], delimiter?: CsvDelimiterName): string =>

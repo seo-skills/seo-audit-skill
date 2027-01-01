@@ -8,8 +8,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
-/** `code` there names a remark on a comparison, not a failure */
-const NOT_ERRORS = ['src/dashboard/contract.ts', 'src/dashboard/comparison.ts'];
+/** `code` there names a remark on a comparison or on structured data, not a failure */
+const NOT_ERRORS = ['src/dashboard/contract.ts', 'src/dashboard/comparison.ts', 'src/structured-data/check-google.ts', 'src/structured-data/read.ts'];
 /** Never shown under these names: `classifyError` puts a code of the page on the first, and the second is for the recorded test sites */
 const INTERNAL = ['body-too-large', 'replay-miss'];
 const UNIONS = ['AuditErrorCode', 'ApiErrorCode', 'UpdateErrorCode'];

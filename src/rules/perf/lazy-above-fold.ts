@@ -3,7 +3,9 @@ import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { preloadedLazyImage } from './lcp-hints.js';
 import { isUnrenderedScriptShell } from '../../pages/script-shell.js';
 import { lazyHeroInHtml } from './lazy-hero.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
 import { agree, counted } from '../count.js';
+import { SMALL_PX } from '../images/first-screen.js';
 import { readImageSizing } from '../../render/image-sizing.js';
 
 /**
@@ -17,19 +19,33 @@ const ABOVE_FOLD_COUNT = 3;
  * measured no positions. One it did not list had not loaded or is hidden: the
  * browser itself judged it far from the screen. An image in a closed menu can
  * share its file with one the page shows, so each is matched to its own copy.
+ * `small` are those drawn as an icon or an avatar, no side over {@link SMALL_PX}.
  */
-function onFirstScreen(context: AuditContext, lazy: AuditContext['images']): AuditContext['images'] | undefined {
+function onFirstScreen(context: AuditContext, lazy: AuditContext['images']): { drawn: AuditContext['images']; small: AuditContext['images'] } | undefined {
   const sizing = readImageSizing(context.probes?.['imageSizing']);
   const screen = sizing?.screenHeight;
   if (!sizing || !screen) return undefined;
   const key = (file: string, copy: number): string => `${copy} ${file}`;
-  const above = new Set(
-    sizing.images.filter(({ top }) => top !== undefined && top < screen).map(({ src, copy }) => key(src, copy ?? 0))
+  const above = new Map(
+    sizing.images.filter(({ top }) => top !== undefined && top < screen).map((box) => [key(box.src, box.copy ?? 0), box] as const)
   );
-  return lazy.filter((img) => {
+  const boxOf = (img: AuditContext['images'][number]) => {
     const copy = context.images.slice(0, context.images.indexOf(img)).filter(({ src }) => src === img.src).length;
-    return [img.src, ...(img.loaded ?? [])].some((file) => above.has(key(file, copy)));
+    return [img.src, ...(img.loaded ?? [])].map((file) => above.get(key(file, copy))).find((box) => box !== undefined);
+  };
+  const drawn = lazy.filter((img) => boxOf(img) !== undefined);
+  const small = drawn.filter((img) => {
+    const box = boxOf(img)!;
+    return box.width <= SMALL_PX && box.height <= SMALL_PX;
   });
+  return { drawn, small };
+}
+
+/** Whether the page's head asks for an image before its scripts and styles are read */
+function isPreloaded(context: AuditContext, src: string): boolean {
+  const base = baseUrlOf(context);
+  const fileOf = (url: string): string => (URL.canParse(url, base) ? new URL(url, base).href : url);
+  return context.$('link[rel~="preload" i][as="image" i][href]').toArray().some((el) => fileOf(el.attribs['href']!) === fileOf(src));
 }
 
 /**
@@ -45,7 +61,7 @@ function onFirstScreen(context: AuditContext, lazy: AuditContext['images']): Aud
  * when lazy wherever it is in the source, and a lazy first image that is not
  * the LCP element warns instead of failing, unless the render measured where
  * it is drawn and that is below the first screen (a page whose only images
- * are in its footer). Without one, an image that is both
+ * are in its footer) or it is drawn as small as an avatar. Without one, an image that is both
  * lazy and fetchpriority="high" fails, and a lazy image the HTML itself places
  * on the first screen (the first large one after the H1, or a full-width one
  * at the very top) warns; other lazy images among the first three are not
@@ -109,7 +125,8 @@ export const lazyAboveFoldRule = defineRule({
           measured
         );
       }
-      const drawnAbove = onFirstScreen(context, lazyAboveFold);
+      const screen = onFirstScreen(context, lazyAboveFold);
+      const drawnAbove = screen?.drawn;
       if (lazyAboveFold.length > 0 && drawnAbove?.length === 0) {
         return pass(
           'perf-lazy-above-fold',
@@ -117,9 +134,19 @@ export const lazyAboveFoldRule = defineRule({
           { ...measured, lazyOnFirstScreen: 0 }
         );
       }
+      // An avatar that comes a moment later delays neither the LCP nor what the visitor came for
+      if (screen && screen.small.length > 0 && screen.small.length === screen.drawn.length) {
+        const { length } = screen.small;
+        return notMeasured(
+          'perf-lazy-above-fold',
+          `The LCP element (${lcpLabel}) loads without lazy loading; the ${counted(length, 'lazy image')} on the first screen ${agree(length, 'is', 'are')} drawn at ${SMALL_PX}px or less, too small to matter`,
+          { ...measured, lazyOnFirstScreen: length, smallLazyImages: screen.small.map((img) => img.src) },
+          'not-applicable'
+        );
+      }
       if (lazyAboveFold.length > 0) {
-        // Where the render measured positions, only the images it drew there count
-        const lazy = drawnAbove ?? lazyAboveFold;
+        // Where the render measured positions, only the images it drew there count, and no icon or avatar
+        const lazy = screen ? screen.drawn.filter((img) => !screen.small.includes(img)) : lazyAboveFold;
         return warn(
           'perf-lazy-above-fold',
           `${lazy.length} of the first ${ABOVE_FOLD_COUNT} images ${agree(lazy.length, 'has', 'have')} loading="lazy"${drawnAbove ? ` and ${agree(lazy.length, 'is', 'are')} drawn on the first screen` : ''} (the LCP element, ${lcpLabel}, does not)`,
@@ -145,11 +172,13 @@ export const lazyAboveFoldRule = defineRule({
     }
 
     // An image preloaded and lazy at once is perf-lcp-hints' finding
-    const hero = preloadedLazyImage(context) === null ? lazyHeroInHtml(context) : null;
+    const found = preloadedLazyImage(context) === null ? lazyHeroInHtml(context) : null;
+    // A preload fetches it at once, whatever the image says
+    const hero = found && isPreloaded(context, found.src) ? null : found;
     if (hero) {
       return warn(
         'perf-lazy-above-fold',
-        `The image ${hero.src} ${hero.where} and has loading="lazy", so the browser waits for layout before fetching it`,
+        `The image ${hero.src} ${hero.where} and has loading="lazy", so the browser waits for layout before fetching it, a delay visitors see where it is on their first screen`,
         { ...details, lazyHero: hero.src }
       );
     }

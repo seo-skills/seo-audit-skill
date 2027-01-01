@@ -85,6 +85,26 @@ describe('indexSelections', () => {
     expect($('nav').end().length).toBe(1);
   });
 
+  it('climbs to what cheerio climbs to, from every element, for every selector the rules use', async () => {
+    const { selectors } = await selectorsRulesUse(PAGE);
+    const plain = cheerio.load(PAGE);
+    const indexed = indexSelections(cheerio.load(PAGE));
+    const outline = ($: CheerioAPI) => new Map<AnyNode, number>($('*').toArray().map((el, i) => [el, i]));
+    const [from, to] = [outline(plain), outline(indexed)];
+    const starts = [...from.keys()];
+    const same = [...to.keys()];
+    for (const selector of [...selectors, 'nav, header', '.nav a', ':not(body)', '[class]:not(a)', 'p:has(span)']) {
+      // Asked of each element in turn, so the first answers are cheerio's own and the rest looked up
+      const wanted = starts.map((el) => plain(el).closest(selector).toArray().map((at) => from.get(at)));
+      expect(same.map((el) => indexed(el).closest(selector).toArray().map((at) => to.get(at))), selector).toEqual(wanted);
+      expect(indexed('a, p').closest(selector).toArray().map((at) => to.get(at)), selector).toEqual(plain('a, p').closest(selector).toArray().map((at) => from.get(at)));
+    }
+    // A part cut from the page, and one in a template, still climb
+    for (let i = 0; i < 20; i++) expect(indexed('<nav><i></i></nav>').find('i').closest('nav').length).toBe(1);
+    const text = indexed('span').contents().first();
+    expect(text.closest('p').length).toBe(plain('span').contents().first().closest('p').length);
+  });
+
   it('walks the document once however often a selector is asked', () => {
     const $ = cheerio.load(PAGE);
     const walk = vi.spyOn($.prototype as { find: () => unknown }, 'find');

@@ -8,7 +8,10 @@ import { googleHeaderDirectives, isNoindex } from '../../pages/indexability.js';
 import { checksCutShort } from '../../crawler/sitemap-checks.js';
 import { siteAddress } from '../../site/address-scheme.js';
 import { counted } from '../count.js';
+import { forwardsTo } from '../content/utils/unread-page.js';
 import { withUpperCaseEscapes } from '../url-text.js';
+import { decodeXml, parseTextSitemap } from '../../crawler/sitemap.js';
+import { isTrackingParam } from '../url/tracking-params.js';
 
 const RULE_ID = 'crawl-noindex-in-sitemap';
 
@@ -25,36 +28,43 @@ function getBaseUrl(url: string): string {
 }
 
 /**
- * Normalize URL for comparison
+ * Normalize URL for comparison. The query stays, in one order: `/?s=word` is
+ * a search page, and the sitemap that lists `/` does not list it. Only
+ * parameters that name where a visit came from are left out.
  *
  * @param home - An address of the site: its host with and without www. is one
  */
 function normalizeUrl(url: string, home: string): string {
   try {
     const urlObj = new URL(url);
-    // Normalize: http read as https, lowercase host, remove trailing slash, remove query params for comparison
+    // Normalize: http read as https, lowercase host, remove trailing slash
     let path = urlObj.pathname;
     if (path.length > 1 && path.endsWith('/')) {
       path = path.slice(0, -1);
     }
-    return siteAddress(withUpperCaseEscapes(`${urlObj.protocol}//${urlObj.host.toLowerCase()}${path}`), home);
+    for (const name of [...urlObj.searchParams.keys()]) if (isTrackingParam(name)) urlObj.searchParams.delete(name);
+    urlObj.searchParams.sort();
+    return siteAddress(withUpperCaseEscapes(`${urlObj.protocol}//${urlObj.host.toLowerCase()}${path}${urlObj.search}`), home);
   } catch {
     return url.toLowerCase().replace(/\/$/, '');
   }
 }
 
 /**
- * Extracts URLs from sitemap XML content
+ * Extracts URLs from sitemap XML content, or from a plain text sitemap
  */
 function extractUrlsFromSitemap(content: string): string[] {
   const urls: string[] = [];
+
+  const text = parseTextSitemap(content);
+  if (text) return text;
 
   // Match <loc>...</loc> tags
   const locRegex = /<loc>\s*([^<]+)\s*<\/loc>/gi;
   let match;
 
   while ((match = locRegex.exec(content)) !== null) {
-    const url = match[1].trim();
+    const url = decodeXml(match[1].trim());
     if (url) {
       urls.push(url);
     }
@@ -165,8 +175,10 @@ async function judgePage(context: AuditContext): Promise<RuleResult> {
   const normalizedCurrentUrl = normalizeUrl(url, url);
 
   // Check if current URL is in sitemap
+  // `/install` that only forwards to `/install/` is not the address listed as `/install/`
+  const endsAlike = (entry: string) => forwardsTo(context) === null || /\/(?:[?#]|$)/.test(entry) === /\/(?:[?#]|$)/.test(url);
   const isInSitemap = allSitemapUrls.some(
-    (sitemapEntry) => normalizeUrl(sitemapEntry, url) === normalizedCurrentUrl
+    (sitemapEntry) => normalizeUrl(sitemapEntry, url) === normalizedCurrentUrl && endsAlike(sitemapEntry)
   );
 
   if (isInSitemap) {
@@ -179,7 +191,7 @@ async function judgePage(context: AuditContext): Promise<RuleResult> {
         sitemapUrl: fetchedSitemapUrl,
         isSitemapIndex: isIndex,
         impact: 'Sitemaps indicate pages should be indexed; noindex contradicts this',
-        recommendation: 'Either remove the page from sitemap or remove the noindex directive',
+        recommendation: 'Take the page out of the sitemap; remove the noindex only if the page should be found in search',
       }
     );
   }
@@ -287,7 +299,7 @@ function withCheckedOnly(context: AuditContext, own: RuleResult): RuleResult {
     return fail(RULE_ID, foundText, {
       ...details,
       impact: 'Sitemaps indicate pages should be indexed; noindex contradicts this',
-      recommendation: 'Either remove these URLs from the sitemap or remove the noindex directive',
+      recommendation: 'Take these URLs out of the sitemap; remove the noindex only from pages that should be found in search',
     });
   }
   const cutShort = checksCutShort(checks);

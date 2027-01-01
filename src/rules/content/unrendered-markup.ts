@@ -3,14 +3,19 @@ import { isTag, type AnyNode } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { GIVES_EXAMPLE } from './utils/example-words.js';
-import { bodyText, collectVisibleText } from './utils/visible-text.js';
+import { isNamedInTitle } from './utils/others-words.js';
+import { bodyText, collectOwnText } from './utils/visible-text.js';
+
+/** A letter or digit of a script that puts spaces between words; Chinese or Japanese has none before a bold word */
+const WORD = String.raw`(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー])[\p{L}\p{N}]`;
 
 /** Markdown that reached the reader as characters instead of formatting. */
 const MARKDOWN = [
   // Two marks and no third: `A*** B***` is a masked name, `___ at ___` two blanks to fill in
-  /(?<!\*)\*\*(?!\*)[^*\n]{1,120}(?<!\*)\*\*(?!\*)/,
-  // Not a Python name such as __init__ or __version__
-  /(?<!_)__(?!_|[a-z0-9]+__)[^_\n]{1,120}(?<!_)__(?!_)/,
+  // Not two that both stand after a word: "19:15**, 19:45**" are footnotes, "F**k" is masked
+  new RegExp(String.raw`(?<!\*|${WORD})\*\*(?!\*)[^*\n]{1,120}\*\*(?!\*)|(?<=${WORD})\*\*(?!\*)[^*\n]{0,119}[^*\n\s\p{L}\p{N}]\*\*(?!\*)`, 'u'),
+  // Not a name in code such as __init__, __DIR__ or __{key}__, nor a part of one: file__a1B__.js
+  /(?<![\p{L}\p{N}_])__(?![_\s]|(?:[a-z0-9]+|[A-Z0-9]+|\{[^{}\n]*\})__)[^_\n]{1,120}(?<!\s)__(?![\p{L}\p{N}_])/u,
   // Three are bold italics where they hold the words between them, with no letter or space on the wrong side
   /(?<![\p{L}\p{N}*:])\*{3}(?![\s*])[^*\n]{0,120}\p{L}[^*\n]{0,120}(?<!\s)\*{3}(?![\p{L}\p{N}*])/u,
   /(?<![\p{L}\p{N}_:])_{3}(?![\s_])[^_\n]{0,120}\p{L}[^_\n]{0,120}(?<!\s)_{3}(?![\p{L}\p{N}_])/u,
@@ -41,20 +46,31 @@ function leadTo($: CheerioAPI, node: AnyNode): string {
   return words;
 }
 
+/** Languages that write bold and italics with these marks, or teach theirs beside Markdown's */
+const MARKUP_LANGUAGE = /\b(?:markdown|commonmark|asciidoc(?:tor)?|restructuredtext|mediawiki|wikitext)\b/i;
+
+/** Whether the marks and what they make of the same words stand side by side in a table, as a guide to a markup language shows them */
+function showsItsEffect($: CheerioAPI, node: AnyNode, mark: string): boolean {
+  const cell = $(node).closest('td, th');
+  const words = mark.replace(/^[*_]+|[*_]+$/g, '').trim();
+  return cell.siblings('td, th').find('strong, b, em, i').toArray().some((el) => $(el).text().trim() === words);
+}
+
 /**
- * The Markdown a page shows on purpose: the page names Markdown, and the words
- * that lead to the marks give an example.
+ * The Markdown a page shows on purpose: the page names Markdown or a language
+ * like it, and the words that lead to the marks give an example. Or its effect
+ * stands beside it.
  */
 function shownExamples($: CheerioAPI): Set<string> {
   const shown = new Set<string>();
-  if (!/\bmarkdown\b/i.test(bodyText($))) return shown;
+  const namesLanguage = MARKUP_LANGUAGE.test(bodyText($));
   const leftOver = new Set<string>();
   for (const el of $('body, body *').toArray()) {
     for (const node of el.children) {
       const mark = node.type === 'text' ? markdownIn(node.data) : undefined;
       if (node.type !== 'text' || mark === undefined) continue;
       const lead = `${leadTo($, node)} ${node.data.slice(0, node.data.indexOf(mark))}`;
-      (GIVES_EXAMPLE.test(lead) ? shown : leftOver).add(node.data);
+      ((namesLanguage && GIVES_EXAMPLE.test(lead)) || showsItsEffect($, node, mark) ? shown : leftOver).add(node.data);
     }
   }
   for (const text of leftOver) shown.delete(text);
@@ -67,7 +83,8 @@ const SAMPLE_LIMIT = 3;
  * Rule: Unrendered Markdown in visible text
  *
  * A CMS that prints a Markdown field as text leaves **bold** and
- * [label](url) on the page. Text inside code and pre is ignored.
+ * [label](url) on the page. Text inside code and pre, readers' comments and
+ * quotations are not read.
  */
 export const unrenderedMarkupRule = defineRule({
   id: 'content-unrendered-markup',
@@ -76,9 +93,13 @@ export const unrenderedMarkupRule = defineRule({
   category: 'content',
   weight: 6,
   run: (context: AuditContext) => {
+    if (isNamedInTitle(context.$, MARKUP_LANGUAGE)) {
+      return pass('content-unrendered-markup', 'The page is about a markup language, so the marks it shows are examples', { samples: [] });
+    }
+
     const samples: string[] = [];
 
-    const found = collectVisibleText(context.$).filter((chunk) => markdownIn(chunk) !== undefined);
+    const found = collectOwnText(context.$).filter((chunk) => markdownIn(chunk) !== undefined);
     const examples = found.length > 0 ? shownExamples(context.$) : new Set<string>();
     for (const chunk of found) {
       const match = markdownIn(chunk);
@@ -97,7 +118,7 @@ export const unrenderedMarkupRule = defineRule({
 
     return warn(
       'content-unrendered-markup',
-      `Visible text contains unrendered Markdown: ${samples.join('; ')}`,
+      `Visible text contains Markdown: ${samples.join('; ')}. Unless the page shows it as an example, it was printed and not rendered`,
       {
         samples,
         recommendation:

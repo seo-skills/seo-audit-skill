@@ -18,9 +18,17 @@ export function missingFilesHost(context: Pick<AuditContext, 'url' | 'finalUrl' 
   return URL.canParse(url) ? new URL(url).host : '';
 }
 
+/**
+ * A file of Google's ads. An ad asks for it by a path without a host, so it is
+ * looked for on the site that shows the ad, where it never was.
+ */
+export function isAdFile(url: string): boolean {
+  return URL.canParse(url) && new URL(url).pathname.startsWith('/pagead/');
+}
+
 /** A stylesheet, script, image or font of the page's own site that the server says is not there */
 function isMissingOwnFile({ url, resourceType, statusCode }: FailedRequestInfo, pageUrl: string): boolean {
-  return (statusCode === 404 || statusCode === 410) && STATIC_TYPES.has(resourceType) && sameSite(url, pageUrl);
+  return (statusCode === 404 || statusCode === 410) && STATIC_TYPES.has(resourceType) && sameSite(url, pageUrl) && !isAdFile(url);
 }
 
 /** @param pages - The pages of a finished crawl, each once; those not rendered are left out */

@@ -1,9 +1,20 @@
 import type { AuditContext } from '../../types.js';
+import { noRulesWords } from '../../crawler/robots.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { blockedBots } from './blocked-bots.js';
 
-/** Keys the Content-Signal draft defines. */
-const KNOWN_KEYS = new Set(['search', 'ai-input', 'ai-train']);
+const YES_OR_NO = ['yes', 'no'];
+
+/**
+ * The keys and what each may say. `use` is on trial at Cloudflare, whose managed
+ * robots.txt writes it; the draft itself has the other three.
+ */
+const KNOWN_KEYS = new Map([
+  ['search', YES_OR_NO],
+  ['ai-input', YES_OR_NO],
+  ['ai-train', YES_OR_NO],
+  ['use', ['immediate', 'reference', 'full']],
+]);
 
 /**
  * Training crawlers. Blocking these while declaring ai-train=yes contradicts
@@ -34,18 +45,18 @@ function parseSignals(content: string): SignalParse {
     }
     for (const part of body.split(',')) {
       const token = part.trim();
-      const kv = /^([a-z0-9-]+)\s*=\s*(yes|no)$/i.exec(token);
-      if (!kv) {
-        errors.push(token || 'empty token');
-        continue;
-      }
-      const key = kv[1].toLowerCase();
-      if (!KNOWN_KEYS.has(key)) errors.push(`unknown key ${key}`);
-      else pairs.set(key, kv[2].toLowerCase());
+      const kv = /^([a-z0-9-]+)\s*=\s*([a-z]+)$/i.exec(token);
+      const key = kv?.[1].toLowerCase() ?? '';
+      const value = kv?.[2].toLowerCase() ?? '';
+      const allowed = KNOWN_KEYS.get(key);
+      if (allowed?.includes(value)) pairs.set(key, value);
+      else if (!allowed && YES_OR_NO.includes(value)) errors.push(`unknown key ${key}`);
+      else errors.push(token || 'empty token');
     }
   }
 
-  return { present, pairs, errors };
+  // Written once per group of crawlers, one mistake is still one
+  return { present, pairs, errors: [...new Set(errors)] };
 }
 
 /**
@@ -88,7 +99,7 @@ export const contentSignalsRule = defineRule({
     };
 
     if (!parsed.present) {
-      return pass('geo-content-signals', absent ? 'The site has no robots.txt, so no Content-Signal directive' : 'robots.txt has no Content-Signal directive', details);
+      return pass('geo-content-signals', absent ? `${noRulesWords(context.robotsTxt?.status)}, so no Content-Signal directive` : 'robots.txt has no Content-Signal directive', details);
     }
 
     if (parsed.errors.length > 0 || contradiction) {
@@ -99,7 +110,7 @@ export const contentSignalsRule = defineRule({
       return warn('geo-content-signals', `Content-Signal problem: ${parts.join('; ')}`, {
         ...details,
         recommendation:
-          'Use search, ai-input, and ai-train with yes or no. If training crawlers are disallowed, set ai-train=no.',
+          'Use search, ai-input, and ai-train with yes or no, and use with immediate, reference or full. If training crawlers are disallowed, set ai-train=no.',
       });
     }
 

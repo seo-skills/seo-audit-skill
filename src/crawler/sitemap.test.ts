@@ -127,15 +127,20 @@ describe('parseSitemapDeclarations', () => {
       'sitemap: https://example.com/sitemap-news.xml',
     ].join('\n');
 
-    expect(parseSitemapDeclarations(robots)).toEqual([
+    expect(parseSitemapDeclarations(robots, 'https://example.com/robots.txt')).toEqual([
       'https://example.com/sitemap-posts.xml',
       'https://example.com/sitemap-pages.xml',
       'https://example.com/sitemap-news.xml',
     ]);
   });
 
+  it('reads a path against robots.txt, leaves out a comment, and names each once', () => {
+    const robots = 'Sitemap: /a.xml # main\r\nSitemap: https://example.com/a.xml\r\nSitemap:\r\nSitemap: b.xml';
+    expect(parseSitemapDeclarations(robots, 'https://example.com/robots.txt')).toEqual(['https://example.com/a.xml', 'https://example.com/b.xml']);
+  });
+
   it('returns nothing when robots.txt declares no sitemap', () => {
-    expect(parseSitemapDeclarations('User-agent: *\nDisallow:')).toEqual([]);
+    expect(parseSitemapDeclarations('User-agent: *\nDisallow:', 'https://example.com/robots.txt')).toEqual([]);
   });
 });
 
@@ -264,13 +269,13 @@ describe('fetchSitemap says when its inventory is partial', () => {
   it('names a child sitemap that could not be fetched', async () => {
     serveMap({ 'https://example.com/sitemap.xml': index(['https://example.com/one.xml', 'https://example.com/two.xml']), 'https://example.com/one.xml': urlset(1) });
     const result = await fetchSitemap('https://example.com/');
-    expect(result.gaps).toEqual([{ kind: 'fetch-failed', url: 'https://example.com/two.xml', status: 404 }]);
+    expect(result.gaps).toEqual([{ kind: 'fetch-failed', url: 'https://example.com/two.xml', status: 404, fromIndex: true }]);
   });
 
   it('names a document that is not a sitemap', async () => {
     serveMap({ 'https://example.com/sitemap.xml': '<!doctype html><html><body>Not here</body></html>' });
     const result = await fetchSitemap('https://example.com/');
-    expect(result.gaps).toEqual([{ kind: 'invalid', url: 'https://example.com/sitemap.xml' }]);
+    expect(result.gaps).toEqual([{ kind: 'invalid', url: 'https://example.com/sitemap.xml', html: true }]);
     expect(result.complete).toBe(false);
   });
 

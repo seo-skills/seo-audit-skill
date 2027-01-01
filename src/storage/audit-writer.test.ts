@@ -27,6 +27,7 @@ import { findInterrupted, pruneJournals, RunJournal } from './run-journal.js';
 import type { PageAnswers } from '../pages/page-answers.js';
 import { saveAuditToDatabase } from './save-audit.js';
 import { SCORING_VERSION } from '../scoring/scoring.js';
+import type { AuditRunOptions } from '../types.js';
 
 const PAGES = 24;
 let server: http.Server;
@@ -72,11 +73,11 @@ const isPageRequest = (req: http.IncomingMessage) =>
 
 const options = { perHostDelayMs: 0, delayMs: 0, measureCwv: false, externalLinks: { enabled: false } } as const;
 
-/** What a stored audit says, without its ids and times */
+/** What a stored audit says, without its ids and times, and what changed since the one before it */
 function readable(db: AuditsDatabase, auditId: string) {
   const { audit, result, ruleMetadata } = getAuditDetail(db, auditId)!;
-  const { id: _i, auditId: _a, startedAt: _s, completedAt: _c, ...row } = audit;
-  const { timestamp: _t, extras: _e, ...rest } = result;
+  const { id: _i, auditId: _a, startedAt: _s, completedAt: _c, change: _d, scoringModelChanged: _m, coverageDiffers: _v, ...row } = audit;
+  const { timestamp: _t, extras: _e, origin: _o, ...rest } = result;
   const pages = db.listPages(audit.id, { limit: -1 }).pages.map(({ id, auditId: _, ...page }) => ({
     page,
     findings: db.getPageFindings(id),
@@ -85,6 +86,39 @@ function readable(db: AuditsDatabase, auditId: string) {
   const links = pages.flatMap(({ page }) => listAuditLinks(db, auditId, page.url, { direction: 'out', self: true, limit: -1 })!.rows);
   return { row, rest, ruleMetadata, pages, links, state: getLinksState(db.getDb(), audit.id) };
 }
+
+describe('the rules a crawl was asked for', () => {
+  const run = { crawl: true, categories: ['core', 'links'], disableRules: ['links-depth'] } as unknown as AuditRunOptions;
+  const asked = (db: AuditsDatabase, auditId: string) => db.getAudit(auditId)!.askedRules;
+
+  it('are recorded with its first pages, and gone once it is complete', async () => {
+    const { db } = open();
+    const writer = AuditWriter.begin(base, { db, run });
+    expect(asked(db, writer.auditId)).toBeNull();
+    const seen: Array<string[] | null> = [];
+    const auditor = new Auditor({ ...options, categories: ['core', 'links'], recorder: writer, onPageComplete: () => (writer.flush(), seen.push(asked(db, writer.auditId))) });
+    const result = await auditor.auditWithCrawl(base, 5, 1);
+    expect(seen[0]).toContain('links-broken-internal');
+    expect(seen[0]).not.toContain('links-depth');
+    expect(seen[0]!.every((id) => /^(?:core|links)-/.test(id))).toBe(true);
+    expect(db.getAudit(writer.auditId)!.run).toEqual(run);
+    const { auditId } = writer.complete(result);
+    expect(asked(db, auditId)).toBeNull();
+    expect(db.getAudit(auditId)!.run).toMatchObject(run);
+  });
+
+  it('count what an interrupted one did not run', async () => {
+    const { db } = open();
+    const writer = AuditWriter.begin(base, { db, run });
+    let ids: string[] = [];
+    const auditor = new Auditor({ ...options, categories: ['core', 'links'], recorder: writer, onPageComplete: () => (writer.flush(), (ids = asked(db, writer.auditId)!)) });
+    await auditor.auditWithCrawl(base, 5, 1);
+    writer.interrupt(true);
+    const { interrupted } = getAuditDetail(db, writer.auditId)!.result;
+    expect(ids.length).toBeGreaterThan(20);
+    expect(interrupted!.rulesAsked).toBe(ids.length);
+  });
+});
 
 describe('storing a crawl while it runs', () => {
   it('ends as the audit a save at the end would have stored', async () => {
@@ -282,6 +316,9 @@ describe('a crawl continued after it was cut short', () => {
   beforeAll(() => void server.on('request', listen));
   afterAll(() => void server.off('request', listen));
 
+  /** Pages whose next requests get no answer, and how many */
+  const silent = new Map<string, number>();
+
   /** Crawl, stopping once `stopAt` pages are fetched */
   async function run(writer: AuditWriter, journal: RunJournal, stopAt?: number, extra: object = {}) {
     const controller = new AbortController();
@@ -290,7 +327,12 @@ describe('a crawl continued after it was cut short', () => {
       has: (url) => journal.has(url),
       render: (url, load) => journal.render(url, load),
       page: async (url, load) => {
-        const answer = await journal.page(url, load);
+        const answer = await journal.page(url, async () => {
+          const left = silent.get(new URL(url).pathname) ?? 0;
+          if (left === 0) return load();
+          silent.set(new URL(url).pathname, left - 1);
+          throw new TypeError('fetch failed', { cause: Object.assign(new Error('reset'), { code: 'ECONNRESET' }) });
+        });
         if (++fetched === stopAt) setTimeout(() => controller.abort(), 0);
         return answer;
       },
@@ -345,6 +387,39 @@ describe('a crawl continued after it was cut short', () => {
       return JSON.parse(all) as unknown;
     };
     expect(facts(first.auditId)).toEqual(facts(straight.auditId));
+  }, 60_000);
+
+  it('keeps the pages it read again after a short break of the connection, in their places', async () => {
+    const { db } = open();
+    const first = AuditWriter.begin(base, { db });
+    let journal = RunJournal.create(db, first.auditId, {})!;
+    // Page 5 fails its second request too, so 6, 7 and 8 have theirs only after its last page
+    for (const [path, times] of [['/p/5', 2], ['/p/6', 1], ['/p/7', 1], ['/p/8', 1]] as const) silent.set(path, times);
+    asked = [];
+    await expect(run(first, journal, 13)).rejects.toThrow();
+    // Cut short once the first of them was read; the next may be on its way
+    expect(asked.slice(11, 13)).toEqual(['/p/14', '/p/6']);
+    // The connection is well when the crawl goes on
+    silent.clear();
+    first.interrupt(true);
+    journal.close();
+
+    const found = findInterrupted(db, base)!;
+    journal = found.journal;
+    const writer = AuditWriter.resume(found, { db })!;
+    const { id } = writer.complete(await run(writer, journal));
+    journal.remove();
+    expect(db.listPages(id).total).toBe(16);
+
+    // As a crawl whose connection never broke, page by page and rule by rule
+    const straight = AuditWriter.begin(base, { db });
+    straight.complete(await new Auditor({ ...options, recorder: straight }).auditWithCrawl(base, 16, 1));
+    const facts = (auditId: string) =>
+      JSON.stringify(readable(db, auditId))
+        .replace(/nonexistent-page-\w+/g, 'nonexistent-page')
+        .replace(/"response(?:TimeMs|Time|Ms)":\d+/g, '"response":0')
+        .replace(/(response time is|first byte was) \d+ms/g, '$1');
+    expect(JSON.parse(facts(first.auditId))).toEqual(JSON.parse(facts(straight.auditId)));
   }, 60_000);
 
   it('waits for no delay before a page it already has', async () => {

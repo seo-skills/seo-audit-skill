@@ -1,16 +1,18 @@
 /**
  * Writing an audit's pages, and what its rules found on them.
  *
- * Its links go to `link-store.ts`. Four tables: `audit_pages` (one row per URL), `audit_rules` (one row per
+ * Its links go to `link-store.ts`, its files to `file-store.ts`. Four tables: `audit_pages` (one row per URL), `audit_rules` (one row per
  * rule, with the counts), `audit_findings` (one row per page a rule did not
  * pass on) and `audit_page_metrics` (the numbers rules read, pass or not). A crawl adds pages while it runs, a few per transaction, so the
  * rows on disk agree with each other whenever the process stops.
  */
 import type Database from 'better-sqlite3';
-import type { RuleResult, RuleTally } from '../../types.js';
+import { ALL_ADDRESSES, type RuleResult, type RuleTally } from '../../types.js';
 import type { PageCategory } from '../../audit/audit-recorder.js';
 import type { PageRecord } from '../../site/page-record.js';
 import type { PageLink } from '../../site/page-links.js';
+import type { UsedFile } from '../../site/file-records.js';
+import { FileStore } from './file-store.js';
 import { LinkStore } from './link-store.js';
 import { getRuleById, getRulesByCategory } from '../../rules/registry.js';
 import { categories as categoryDefinitions } from '../../categories/index.js';
@@ -23,6 +25,8 @@ export interface PageBatchEntry {
   categories: PageCategory[];
   /** The links it carries, on one of its visits only */
   links?: PageLink[] | undefined;
+  /** The files it uses, on the same visit */
+  files?: UsedFile[] | undefined;
 }
 
 /** `audit_pages` columns filled from a {@link PageRecord}, in table order */
@@ -40,12 +44,17 @@ const PAGE_COLUMNS: Array<[column: string, read: (page: PageRecord) => string | 
   ['indexability', (p) => p.indexability],
   ['indexability_reason', (p) => p.indexabilityReason],
   ['nofollow', (p) => (p.nofollow ? 1 : 0)],
+  ['noindex', (p) => (typeof p.noindex === 'boolean' ? Number(p.noindex) : null)],
   ['title', (p) => p.title],
   ['description', (p) => p.description],
   ['h1', (p) => p.h1],
   ['canonical', (p) => p.canonical],
   ['lang', (p) => p.lang],
   ['page_kind', (p) => p.pageKind],
+  ['schema_types', (p) => p.schemaTypes ?? null],
+  ['hreflang', (p) => p.hreflangCodes ?? null],
+  ['modified_on', (p) => p.modifiedOn ?? null],
+  ['compression', (p) => p.compression ?? null],
   ['word_count', (p) => p.wordCount],
   ['response_ms', (p) => p.responseMs],
   ['size_bytes', (p) => p.sizeBytes],
@@ -94,6 +103,7 @@ export class PageStore {
   private metrics = new Map<string, number>();
   private readonly statements;
   readonly links: LinkStore;
+  readonly files: FileStore;
 
   constructor(
     db: Database.Database,
@@ -101,6 +111,7 @@ export class PageStore {
     private readonly auditId: number
   ) {
     this.links = new LinkStore(db, auditId);
+    this.files = new FileStore(db, auditId);
     const names = PAGE_COLUMNS.map(([name]) => name);
     this.statements = {
       page: db.prepare(`
@@ -127,8 +138,8 @@ export class PageStore {
       `),
       sample: db.prepare('UPDATE audit_rules SET pass_page_url = ?, pass_message = ?, pass_details_json = ?, pass_more_json = ? WHERE id = ?'),
       finding: db.prepare(`
-        INSERT INTO audit_findings (rule_ref, page_id, position, status, score, reason, message, details_json)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO audit_findings (rule_ref, page_id, position, status, score, reason, message, details_json, addresses_json)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `),
       metricName: db.prepare(`
         INSERT INTO metrics (name, unit) VALUES (?, ?)
@@ -146,7 +157,7 @@ export class PageStore {
    */
   write(batch: readonly PageBatchEntry[]): void {
     const touched = new Map<string, { categoryId: string; tally: RuleTally }>();
-    for (const { page, categories, links } of batch) {
+    for (const { page, categories, links, files } of batch) {
       const listed = categories.flatMap((category) => category.results);
       const count = (status: RuleResult['status']) =>
         listed.filter((result) => (isNotMeasured(result) ? 'not-measured' : result.status) === status).length;
@@ -160,6 +171,7 @@ export class PageStore {
       ) as { id: number };
 
       if (links) this.links.writePage(pageId, links);
+      if (files) this.files.writePage(pageId, files);
       for (const [name, value] of Object.entries(page.metrics)) {
         // Its column above holds it
         if (name !== 'dom_nodes') this.statements.metric.run(pageId, this.metric(name), value);
@@ -175,7 +187,8 @@ export class PageStore {
             result.score,
             result.reason ?? null,
             result.message,
-            detailsJson(result, page.url)
+            detailsJson(result, page.url),
+            result[ALL_ADDRESSES] ? JSON.stringify(result[ALL_ADDRESSES]) : null
           );
         }
       }
@@ -188,6 +201,7 @@ export class PageStore {
     this.rules.clear();
     this.metrics.clear();
     this.links.forget();
+    this.files.forget();
   }
 
   /** Store a rule's counts, replacing what the row held */

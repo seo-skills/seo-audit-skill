@@ -36,7 +36,7 @@ const LINKS: Record<string, string[]> = {
   '/d': ['/ok', '/refused'],
   '/e': ['/gone'],
 };
-const REDIRECTING = ['/a', '/b', '/c'];
+const REDIRECTING = ['/a', '/b'];
 
 let site: http.Server;
 let other: http.Server;
@@ -133,6 +133,8 @@ describe('a second crawl with the answers of the first', () => {
     const warm = await crawl();
 
     expect(redirectPages(cold, 'warn')).toEqual(REDIRECTING);
+    // Its link ends at a 404: links-external-valid has it
+    expect(redirectPages(cold, 'not-measured')).toContain('/c');
     expect(verdicts(warm)).toEqual(verdicts(cold));
     expect(storedTargets(warm)).toEqual(storedTargets(cold));
     expect(storedTargets(warm)).toContainEqual({ url: `${away}/moved`, verdict: 'ok', status: 200, redirectsTo: `${away}/new` });
@@ -176,18 +178,18 @@ describe('a link that stops redirecting', () => {
 
     const fresh = await crawl({ cache, refresh: true });
     // `/twice` still leads to `/moved`
-    expect(redirectPages(fresh, 'warn')).toEqual(['/b', '/c']);
-    expect(issuesOf(before, fresh).find(({ ruleId }) => ruleId === RULE)).toMatchObject({ before: 3, after: 2, resolved: 1, stayed: 2 });
+    expect(redirectPages(fresh, 'warn')).toEqual(['/b']);
+    expect(issuesOf(before, fresh).find(({ ruleId }) => ruleId === RULE)).toMatchObject({ before: 2, after: 1, resolved: 1, stayed: 1 });
     // And the next run reads that from the cache
-    expect(redirectPages(await crawl(), 'warn')).toEqual(['/b', '/c']);
+    expect(redirectPages(await crawl(), 'warn')).toEqual(['/b']);
   }, 40_000);
 
   it('is not resolved when it gave no answer this time', async () => {
     const before = await crawl({ cache: undefined });
     silent.add('/moved');
     const after = await crawl({ cache: undefined });
-    expect(redirectPages(after, 'not-measured')).toEqual(['/a', '/b']);
-    expect(issuesOf(before, after).find(({ ruleId }) => ruleId === RULE)).toMatchObject({ before: 3, after: 1, resolved: 0, notMeasuredNow: 2 });
+    expect(redirectPages(after, 'not-measured')).toEqual(['/a', '/b', '/c']);
+    expect(issuesOf(before, after).find(({ ruleId }) => ruleId === RULE)).toMatchObject({ before: 2, after: 0, resolved: 0, notMeasuredNow: 2 });
   }, 40_000);
 });
 

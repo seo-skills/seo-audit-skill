@@ -159,6 +159,30 @@ describe('Content Rules', () => {
       expect(result.status).toBe('pass');
     });
 
+    it('reads running text only: no list, table, label, form, frame or code', async () => {
+      const prose = `<p>${generateText(450)}</p>`;
+      const sized = async (extra: string) => keywordStuffingRule.run(createContext(`<html><head><meta property="og:site_name" content="Kestrel Tools"></head><body><main><h1>Notes</h1>${prose}${extra}</main></body></html>`));
+      const line = 'boat hire and boat sales for every boat owner who wants a boat or a second boat this year in town';
+      const many = (html: string) => Array.from({ length: 12 }, () => html).join('');
+      for (const extra of [`<ul>${many(`<li>${line}</li>`)}</ul>`, `<table>${many(`<tr><td>${line}</td></tr>`)}</table>`, many('<div><span>boat</span></div>').repeat(8), many(`<label>${line}</label>`), many(`<button>${line}</button>`), many(`<select><option>${line}</option></select>`), many(`<iframe src="/w">${line}</iframe>`), many(`<noscript>${line}</noscript>`), many(`<pre>${line}</pre>`), many(`<h2>${line}</h2>`)]) {
+        expect((await sized(extra)).status, extra.slice(0, 60)).toBe('pass');
+      }
+      // In a paragraph, straight in its box, or between line breaks it is writing
+      for (const extra of [many(`<p>${line}</p>`), many(`<div>${line}</div>`), `<div>${many(`${line}<br>`)}</div>`]) expect((await sized(extra)).status, extra.slice(0, 60)).toBe('warn');
+    });
+
+    it('does not count the name of the site, the company or a product, or what is left of an entity', async () => {
+      const sized = async (word: string, head = '') => flagged(await keywordStuffingRule.run(createContext(`<html><head>${head}</head><body><main><p>${generateText(400)}</p>${`<p>With ${word} you plan a day, and ${word} keeps the plan where the whole office can read it later.</p>`.repeat(45)}</main></body></html>`)));
+      const flagged = ({ details }: { details?: Record<string, unknown> }) => [details?.overusedWords, details?.severelyOverusedWords].flat() as Array<{ word: string } | undefined>;
+      const has = (words: ReturnType<typeof flagged>, word: string) => words.some((one) => one?.word === word);
+      expect(has(await sized('kestrel'), 'kestrel')).toBe(true);
+      expect(has(await sized('kestrel', '<meta property="og:site_name" content="Kestrel">'), 'kestrel')).toBe(false);
+      for (const type of ['Organization', 'Product', 'SoftwareApplication']) expect(has(await sized('kestrel', `<script type="application/ld+json">{"@type":"${type}","name":"Kestrel"}</script>`), 'kestrel'), type).toBe(false);
+      // An article's headline names nothing
+      expect(has(await sized('kestrel', '<script type="application/ld+json">{"@type":"Article","name":"Kestrel"}</script>'), 'kestrel')).toBe(true);
+      expect(has(await sized('&amp;nbsp;'), 'nbsp')).toBe(false);
+    });
+
     it('should warn when keyword density is high', async () => {
       // Repeat "keyword" many times, on a page long enough to be analysed
       const stuffedContent = 'keyword '.repeat(60) + generateText(400);

@@ -199,6 +199,7 @@ async function renderInWindow(
   const html = await win.webContents.executeJavaScript(
     'document.documentElement.outerHTML',
   );
+  const finalUrl = win.webContents.getURL();
 
   // Measure Core Web Vitals: from the collector, or as before without it
   progress.step = 'reading Core Web Vitals';
@@ -224,6 +225,7 @@ async function renderInWindow(
 
   return {
     html,
+    finalUrl,
     statusCode,
     responseTime: Math.round(loadTime),
     cwv,

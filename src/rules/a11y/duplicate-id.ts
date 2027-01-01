@@ -1,13 +1,34 @@
+import { isTag, isText, type AnyNode, type Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { agree, counted } from '../count.js';
+import { inTemplate } from '../../crawler/image-source.js';
+import { withStreamedParts } from '../../pages/streamed.js';
+
+/** What an element reads out: its text, and the names of what is drawn in it. Walked without recursion, for markup nested thousands deep */
+function wordsOf(el: Element): string {
+  const said: string[] = [];
+  const left: AnyNode[] = [el];
+  for (let node = left.pop(); node; node = left.pop()) {
+    if (isText(node)) said.push(node.data);
+    if (!isTag(node)) continue;
+    said.push(` ${node.attribs['aria-label'] ?? ''} ${node.attribs['alt'] ?? ''} `);
+    for (let i = node.children.length - 1; i >= 0; i--) left.push(node.children[i]!);
+  }
+  return said.join('').replace(/\s+/g, ' ').trim();
+}
 
 /**
  * Rule: Check that element IDs are unique
  *
  * `aria-labelledby`, `aria-describedby` and `<label for>` all resolve an ID to
  * the first match. A duplicate silently points every reference at one element
- * and leaves the others unnamed.
+ * and leaves the others unnamed. What a `<template>` holds is no part of the
+ * page, and a streamed part takes the place of the markup shown before it.
+ *
+ * A description is only text to read out. Where every element with the ID says
+ * the same, `aria-describedby` reads the right words whichever one it finds, as
+ * with a glossary note written beside each use of its term: that warns.
  */
 export const duplicateIdRule = defineRule({
   id: 'a11y-duplicate-id',
@@ -16,7 +37,8 @@ export const duplicateIdRule = defineRule({
   category: 'a11y',
   weight: 4,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { url } = context;
+    const $ = withStreamedParts(context.$);
 
     const counts = new Map<string, number>();
     // IDs inside <svg> are tracked separately. Inlining the same icon twice
@@ -27,7 +49,7 @@ export const duplicateIdRule = defineRule({
     $('[id]').each((_, el) => {
       const $el = $(el);
       const id = $el.attr('id')?.trim();
-      if (!id) return;
+      if (!id || inTemplate(el)) return;
       counts.set(id, (counts.get(id) ?? 0) + 1);
       if ($el.closest('svg').length > 0) svgInternal.add(id);
     });
@@ -35,17 +57,17 @@ export const duplicateIdRule = defineRule({
     // Collect every ID something actually points at, so a duplicate that breaks
     // a real reference can be reported ahead of a merely untidy one.
     const referenced = new Set<string>();
+    /** Those a name, a label or a control needs, for which the element itself matters */
+    const needsElement = new Set<string>();
     $('[aria-labelledby], [aria-describedby], [aria-controls], label[for]').each((_, el) => {
+      if (inTemplate(el)) return;
       const $el = $(el);
-      const refs = [
-        $el.attr('aria-labelledby'),
-        $el.attr('aria-describedby'),
-        $el.attr('aria-controls'),
-        $el.attr('for'),
-      ];
-      for (const ref of refs) {
-        if (!ref) continue;
-        for (const id of ref.trim().split(/\s+/)) referenced.add(id);
+      for (const attribute of ['aria-labelledby', 'aria-describedby', 'aria-controls', 'for']) {
+        for (const id of ($el.attr(attribute) ?? '').trim().split(/\s+/)) {
+          if (!id) continue;
+          referenced.add(id);
+          if (attribute !== 'aria-describedby') needsElement.add(id);
+        }
       }
     });
 
@@ -59,13 +81,38 @@ export const duplicateIdRule = defineRule({
       }));
 
     const breaking = duplicates.filter((d) => d.referenced);
+    const idsWithWords = new Map<string, Set<string>>();
+    if (breaking.length > 0) {
+      const wanted = new Set(breaking.map(({ id }) => id));
+      $('[id]').each((_, el) => {
+        const id = $(el).attr('id')?.trim();
+        if (!id || !wanted.has(id) || inTemplate(el)) return;
+        const said = idsWithWords.get(id) ?? new Set<string>();
+        // Two that differ settle it
+        if (said.size < 2) idsWithWords.set(id, said.add(wordsOf(el)));
+      });
+    }
+    /** Descriptions that read the same whichever element answers */
+    const sameWords = breaking.filter(({ id }) => {
+      const said = [...(idsWithWords.get(id) ?? [])];
+      return !needsElement.has(id) && said.length === 1 && said[0] !== '';
+    });
     const documentLevel = duplicates.filter((d) => !d.svgInternal && !d.referenced);
     const details = {
       url,
       duplicates,
       breakingCount: breaking.length,
+      ...(sameWords.length > 0 && { sameDescriptionCount: sameWords.length }),
       svgInternalCount: duplicates.length - documentLevel.length - breaking.length,
     };
+
+    if (breaking.length > 0 && sameWords.length === breaking.length) {
+      return warn(
+        'a11y-duplicate-id',
+        `${counted(breaking.length, 'duplicated ID')} ${agree(breaking.length, 'is', 'are')} read as a description, with the same text in every copy, so what is read is right: ${breaking.map((d) => d.id).join(', ')}`,
+        details
+      );
+    }
 
     if (breaking.length > 0) {
       return fail(

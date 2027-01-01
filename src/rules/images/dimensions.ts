@@ -14,7 +14,7 @@ const isPixels = (size: string | undefined): boolean => isSizeAttribute(size) &&
  * Missing dimensions can cause Cumulative Layout Shift (CLS) issues. An image
  * whose place CSS holds moves nothing: its own `style`, or a rule of the
  * page's `<style>` blocks, that positions it or gives it both sizes, or one
- * and an `aspect-ratio`. Class names of Tailwind CSS and Bootstrap that say
+ * and an `aspect-ratio`, or a parent whose padding in percent makes its place, or a box of known size that cuts off what is larger. Class names of Tailwind CSS and Bootstrap that say
  * the same (`size-6`, `absolute inset-0`, `h-full w-full` in a box of known
  * height) count too, as does a box named for its aspect ratio
  * (`aspect-ratio-box`); they are counted apart, for their stylesheet is not read.
@@ -41,6 +41,8 @@ export const dimensionsRule = defineRule({
       hasHeight: boolean;
       /** The side nothing says the length of, the attributes and the CSS read alike */
       missing: 'width' | 'height' | 'width and height';
+      /** `height="100%"`: written, and no length before the parent has one */
+      heightInPercent?: true;
     }> = [];
 
     const markup = imageMarkup(context);
@@ -60,7 +62,7 @@ export const dimensionsRule = defineRule({
       const hasHeight = isPixels(img.height);
       const sides = place?.missing ?? { width: !hasWidth, height: !hasHeight };
       if (!sides.width && !sides.height) continue;
-      missingDimensions.push({ src: img.src, hasWidth, hasHeight, missing: sides.width && sides.height ? 'width and height' : sides.width ? 'width' : 'height' });
+      missingDimensions.push({ src: img.src, hasWidth, hasHeight, missing: sides.width && sides.height ? 'width and height' : sides.width ? 'width' : 'height', ...(sides.height && isSizeAttribute(img.height) && !hasHeight && { heightInPercent: true as const }) });
     }
     const tallied = {
       ...(heldByClassNames > 0 && { heldByClassNames, classNamesOf: classNamesOf(context.$) }),
@@ -70,7 +72,8 @@ export const dimensionsRule = defineRule({
     if (missingDimensions.length > 0) {
       const percentage = ((missingDimensions.length / images.length) * 100).toFixed(1);
       const only = (side: 'width' | 'height') => missingDimensions.every(({ missing }) => missing === side);
-      const lacking = only('width') ? 'a width' : only('height') ? 'a height' : 'a width, a height or both';
+      const inPercent = missingDimensions.every(({ heightInPercent }) => heightInPercent);
+      const lacking = only('width') ? 'a width' : only('height') ? (inPercent ? 'a height in pixels (it is written in percent)' : 'a height') : 'a width, a height or both';
 
       return warn(ID, `Found ${counted(missingDimensions.length, 'image')} missing ${lacking} (${percentage}% of images)`, {
         issueCount: missingDimensions.length,

@@ -28,11 +28,25 @@ export interface TypedItem {
 interface Item {
   type: string[];
   data: Record<string, unknown>;
+  syntax: 'microdata' | 'rdfa';
+  /** The types as written, those of other vocabularies too */
+  written: string[];
+  id: string | null;
+  /** RDFa properties that are not schema.org's, by the name written: no rule reads them */
+  others: { data: Record<string, unknown> };
+}
+
+/** All the page's markup holds, of schema.org or not: for whoever shows it as it is */
+export interface PageMarkup {
+  /** The items no other one holds, in document order */
+  top: Item[];
+  /** Every item, by the object that stands for it in the item that holds it */
+  byData: ReadonlyMap<unknown, Item>;
 }
 
 /** A property whose value is its element's text, read once the walk is over */
 interface TextValue {
-  owners: Item[];
+  owners: Array<Pick<Item, 'data'>>;
   names: string[];
   from: number;
   to: number;
@@ -88,7 +102,7 @@ function attributeValue(el: Element, resolve: (url: string) => string, rdfa: boo
   return name === 'meta' ? '' : undefined;
 }
 
-function add(owner: Item, name: string, value: unknown): void {
+function add(owner: Pick<Item, 'data'>, name: string, value: unknown): void {
   const known = owner.data[name];
   if (Array.isArray(known)) known.push(value);
   else if (known !== undefined) owner.data[name] = [known, value];
@@ -102,9 +116,9 @@ interface Place {
   vocab: boolean;
 }
 
-/** Every typed schema.org item in the page's microdata and RDFa, in document order */
-function readMarkupItems($: CheerioAPI, baseUrl: string): TypedItem[] {
-  if ($('[itemscope], [typeof]').length === 0) return [];
+/** Every item in the page's microdata and RDFa, in document order; `typed` are those of schema.org */
+function readMarkup($: CheerioAPI, baseUrl: string): PageMarkup & { typed: TypedItem[] } {
+  if ($('[itemscope], [typeof]').length === 0) return { typed: [], top: [], byData: new Map() };
   const resolve = (url: string): string => {
     try {
       return new URL(url.trim(), baseUrl).href;
@@ -114,11 +128,14 @@ function readMarkupItems($: CheerioAPI, baseUrl: string): TypedItem[] {
   };
 
   const items: Item[] = [];
+  const every: Item[] = [];
   /** By microdata element, made before the walk: an itemref may name an element that comes first */
   const scopes = new Map<Element, Item>();
   const referrers = new Map<string, Item[]>();
   for (const el of $('[itemscope]').toArray() as Element[]) {
-    const item: Item = { type: words(el.attribs.itemtype).flatMap((type) => schemaName(type) ?? []), data: {} };
+    const written = words(el.attribs.itemtype);
+    const id = el.attribs.itemid ? resolve(el.attribs.itemid) : null;
+    const item: Item = { type: written.flatMap((type) => schemaName(type) ?? []), data: {}, syntax: 'microdata', written, id, others: { data: {} } };
     if (item.type.length > 0) item.data['@type'] = item.type.length === 1 ? item.type[0] : item.type;
     scopes.set(el, item);
     for (const id of words(el.attribs.itemref)) {
@@ -158,10 +175,23 @@ function readMarkupItems($: CheerioAPI, baseUrl: string): TypedItem[] {
       const scope = scopes.get(el);
       const types = words(attribs.typeof).flatMap((term) => rdfaName(term, vocab) ?? []);
       const node_: Item | undefined =
-        attribs.typeof === undefined ? undefined : { type: types, data: types.length > 0 ? { '@type': types.length === 1 ? types[0] : types } : {} };
-      for (const item of [scope, node_]) if (item && item.type.length > 0) items.push(item);
+        attribs.typeof === undefined
+          ? undefined
+          : {
+              type: types,
+              data: types.length > 0 ? { '@type': types.length === 1 ? types[0] : types } : {},
+              syntax: 'rdfa',
+              written: words(attribs.typeof),
+              id: attribs.resource || attribs.about ? resolve((attribs.resource || attribs.about)!) : null,
+              others: { data: {} },
+            };
+      for (const item of [scope, node_]) {
+        if (!item) continue;
+        every.push(item);
+        if (item.type.length > 0) items.push(item);
+      }
 
-      const read = (owners: Item[], names: string[], own: Item | undefined, rdfa: boolean) => {
+      const read = (owners: Array<Pick<Item, 'data'>>, names: string[], own: Item | undefined, rdfa: boolean) => {
         if (owners.length === 0 || names.length === 0) return;
         const value = own ? own.data : attributeValue(el, resolve, rdfa);
         if (value === undefined) {
@@ -177,6 +207,9 @@ function readMarkupItems($: CheerioAPI, baseUrl: string): TypedItem[] {
         node_,
         true
       );
+      if (place.rdfa.length > 0) {
+        read(place.rdfa.map(({ others }) => others), words(attribs.property).filter((term) => rdfaName(term, vocab) === null), node_, true);
+      }
       inside = { micro: scope ? [scope] : micro, rdfa: node_ ? [node_] : place.rdfa, vocab };
     }
     if (waiting.length > 0) open.push({ node, place, closes: waiting });
@@ -196,21 +229,35 @@ function readMarkupItems($: CheerioAPI, baseUrl: string): TypedItem[] {
     }
   }
 
-  return items.flatMap(({ type, data }) => {
+  const typed = items.flatMap(({ type, data }) => {
     const within = holders.get(data);
     const fields = Object.keys(data).filter((key) => !key.startsWith('@'));
     return type.map((name) => ({ type: name, data, fields, ...(within && { within }) }));
   });
+  const byData = new Map<unknown, Item>(every.map((item) => [item.data, item]));
+  const held = new Set<unknown>();
+  for (const { data, others } of every) for (const value of [...Object.values(data), ...Object.values(others.data)]) for (const part of [value].flat()) if (byData.has(part)) held.add(part);
+  return { typed, top: every.filter(({ data }) => !held.has(data)), byData };
 }
 
-const read = new WeakMap<CheerioAPI, TypedItem[]>();
+const read = new WeakMap<CheerioAPI, ReturnType<typeof readMarkup>>();
 
-/** The page's microdata and RDFa items, read once for all the rules that ask */
-export function markupItems($: CheerioAPI, baseUrl: string): TypedItem[] {
-  let items = read.get($);
-  if (!items) {
-    items = readMarkupItems($, baseUrl);
-    read.set($, items);
+/** Read once for all the rules that ask */
+function markupOf($: CheerioAPI, baseUrl: string): ReturnType<typeof readMarkup> {
+  let markup = read.get($);
+  if (!markup) {
+    markup = readMarkup($, baseUrl);
+    read.set($, markup);
   }
-  return items;
+  return markup;
+}
+
+/** The page's microdata and RDFa items of schema.org */
+export function markupItems($: CheerioAPI, baseUrl: string): TypedItem[] {
+  return markupOf($, baseUrl).typed;
+}
+
+/** The page's microdata and RDFa as it is, other vocabularies too */
+export function pageMarkup($: CheerioAPI, baseUrl: string): PageMarkup {
+  return markupOf($, baseUrl);
 }

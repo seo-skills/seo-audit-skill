@@ -22,14 +22,15 @@ import { buildAuditResult, withTallies } from '../scoring/scoring.js';
 import { refuseCredentialedUrl, throwIfAborted } from '../shared/errors.js';
 import { listsPage } from '../site/address-scheme.js';
 import type { ExternalLinksExtras } from '../site/external-links.js';
+import type { AuditFiles } from '../site/file-records.js';
 import type { AuditLinks } from '../site/page-links.js';
 import { pageRecord, type PageRecord } from '../site/page-record.js';
 import { summarizeResources } from '../site/resources.js';
 import type { PageHtml } from './audit-recorder.js';
 import { newAuditRun, type AuditRun } from './audit-run.js';
 import { resolveAuditorOptions, type AuditorOptions, type ResolvedAuditorOptions, type RunStep } from './auditor-options.js';
-import { robotsCoverage } from './coverage-counts.js';
-import { crawlCoverage, crawlExtras } from './crawl-result.js';
+import { isUnreadShell, robotsCoverage } from './coverage-counts.js';
+import { type FileGaps, crawlCoverage, crawlExtras } from './crawl-result.js';
 import type { PhaseReading } from './crawl-phases.js';
 import { applyCertificate, applyRobots, applySitemapData, htmlOf, readRobots, type SiteFiles } from './page-context.js';
 import { fetchSinglePage, renderSinglePage, type SinglePageRender } from './page-render.js';
@@ -209,6 +210,7 @@ export class Auditor {
       metrics,
     });
     await run.records.settleLinks(undefined, context.externalLinks, run.urls);
+    run.records.settleFiles(context.fileCheck);
 
     // Build the final result, then hold the score down for any condition the
     // category average cannot express (see score-caps.ts)
@@ -227,6 +229,7 @@ export class Auditor {
         ...(context.finalUrl !== undefined && { finalUrls: { [stripUserinfo(url)]: stripUserinfo(context.finalUrl) } }),
         ...robotsCoverage(context.robotsTxt),
         ...renderCoverage([context]),
+        ...(isUnreadShell(context) && { shellPages: 1 }),
       }
     );
     result.pageMetrics = run.records.metrics();
@@ -337,6 +340,7 @@ export class Auditor {
         site,
         inSitemap: site.discoverySourceByUrl?.get(site.normalize(page.url))?.has('sitemap') === true,
       });
+    let fileGaps: FileGaps = {};
     const allCategoryResults = await scorer
       .finish(
         onSite,
@@ -347,6 +351,8 @@ export class Auditor {
           settle: async () => {
             for (const page of crawledPages) if (page.offHost || page.notHtml) run.records.recordPage(describe(page), [], page);
             await run.records.settleLinks(site, onSite.find((page) => page.context?.externalLinks)?.context.externalLinks, run.urls);
+            const files = onSite.find((page) => page.context?.fileCheck)?.context.fileCheck;
+            fileGaps = { ...files?.notAsked, notListed: run.records.settleFiles(files) };
           },
         },
         (page) => {
@@ -360,7 +366,7 @@ export class Auditor {
     // pages behind it, it moved the score by a point (see score-caps.ts).
     const timestamp = new Date().toISOString();
     const report = crawler.getReport();
-    const coverage = crawlCoverage(crawled, onSite, report, { maxPages, sitemapCap });
+    const coverage = crawlCoverage(crawled, onSite, report, { maxPages, sitemapCap, shellPages: run.shellPages, fileGaps });
     const built = buildAuditResult(
       stripUserinfo(url),
       allCategoryResults,
@@ -388,6 +394,11 @@ export class Auditor {
   /** The links of a single-page audit, or of a crawl run with `keepLinks`; a recorder gets a crawl's instead */
   getPageLinks(): AuditLinks | undefined {
     return this.run.records.links();
+  }
+
+  /** The files of a single-page audit's page, or of a crawl's run with `keepLinks`; a recorder gets a crawl's instead */
+  getPageFiles(): AuditFiles | undefined {
+    return this.run.records.files();
   }
 
   /** The HTML of the page the last `audit()` read. A crawl hands its pages' HTML to the recorder instead. */
@@ -436,9 +447,10 @@ export class Auditor {
         {
           position: (page) => position.get(page)!,
           describe: (page) => pageRecord(page, position.get(page)!, page.context?.site && { site: page.context.site }),
-          settle: () => {
+          settle: async () => {
             const read = pages.find((page) => page.context?.site)?.context;
-            return run.records.settleLinks(read?.site, read?.externalLinks, run.urls);
+            await run.records.settleLinks(read?.site, read?.externalLinks, run.urls);
+            run.records.settleFiles(pages.find((page) => page.context?.fileCheck)?.context.fileCheck);
           },
         },
         afterPage

@@ -3,12 +3,12 @@
 import type { RunState } from '../../electron/shared/ipc-types.js';
 
 export interface RunProgress {
-  /** "23 / 60": what the header has room for */
+  /** "23 of 163 found", "23 / 60": what the header has room for */
   short: string;
   /** "23 pages read, 163 found, limit 450" */
   sentence: string;
   value: number;
-  /** What the bar is measured against. While a crawl is still finding pages that is its limit, so the bar never moves back. */
+  /** What the bar is measured against: while a crawl is still finding pages, those it found, up to its limit. Finding more moves it back, which is what happened. */
   total: number;
   unit: 'pages' | 'categories';
   crawling: boolean;
@@ -19,13 +19,15 @@ const n = (value: number) => value.toLocaleString('en-US');
 export function runProgress(run: Pick<RunState, 'phase' | 'crawl' | 'pages' | 'args' | 'categories'>): RunProgress {
   const crawl = run.crawl;
   if (run.phase === 'crawling' && crawl) {
-    const limit = Math.max(crawl.maxPages, crawl.crawled, 1);
     const found = Math.max(crawl.discovered, crawl.total, crawl.crawled);
+    // The limit is no amount of work: a site of 31 pages under a limit of 10,000 would look stuck at its start
+    const limited = found > crawl.maxPages;
+    const ahead = Math.max(limited ? crawl.maxPages : found, crawl.crawled, 1);
     return {
-      short: `${n(crawl.crawled)} / ${n(limit)}`,
+      short: limited ? `${n(crawl.crawled)} of ${n(ahead)} (limit)` : `${n(crawl.crawled)} of ${n(ahead)} found`,
       sentence: `${n(crawl.crawled)} ${crawl.crawled === 1 ? 'page' : 'pages'} read · ${n(found)} found · limit ${n(crawl.maxPages)}`,
       value: crawl.crawled,
-      total: limit,
+      total: ahead,
       unit: 'pages',
       crawling: true,
     };

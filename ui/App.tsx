@@ -7,7 +7,9 @@
  */
 
 import { useEffect } from 'react';
-import { HashRouter, BrowserRouter, Routes, Route, Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { HashRouter, BrowserRouter, Routes, Route, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { AuditShell } from './components/shell/AuditShell.js';
+import { ChartTips } from './components/charts/ChartTips.js';
 import { Header } from './components/Header.js';
 import { JumpLink } from './components/JumpLink.js';
 import { PageError } from './components/PageError.js';
@@ -18,10 +20,13 @@ import { HomePage } from './pages/HomePage.js';
 import { AuditDetailPage } from './pages/AuditDetailPage.js';
 import { ComparePage } from './pages/ComparePage.js';
 import { PagesPage } from './pages/PagesPage.js';
-
+import { OverviewPage } from './pages/OverviewPage.js';
+import { LinksPage } from './pages/LinksPage.js';
 import { FoldersPage } from './pages/FoldersPage.js';
 import { DuplicatesPage } from './pages/DuplicatesPage.js';
+import { FilesPage } from './pages/FilesPage.js';
 import { IssueHistoryPage } from './pages/IssueHistoryPage.js';
+import { IssuePage } from './pages/IssuePage.js';
 import { RunPage } from './pages/RunPage.js';
 import { getHost } from './lib/api-client.js';
 import { useRunFeed } from './hooks/useAudit.js';
@@ -40,11 +45,10 @@ export function App() {
       <RouteEffects />
       <Shortcuts />
       {host === 'electron' && <MenuCommands />}
-      <JumpLink to="main" className="skip-link">
-        Skip to content
-      </JumpLink>
+      <SkipLinks />
       <Header canRunAudits />
-      <main id="main" className="pt-[var(--header-height)]">
+      <AuditShell>
+      <main id="main">
         {/* All but the page panel, which stands beside it: covered by the panel, it is put out of reach */}
         <div id="screen">
         <Routes>
@@ -52,14 +56,18 @@ export function App() {
           {/* The old two-tab shell linked here; keep the URL working. */}
           <Route path="/history" element={<Navigate to="/" replace />} />
           <Route path="/audits/:id" element={<AuditDetailPage />} />
+          <Route path="/audits/:id/overview" element={<OverviewPage />} />
           <Route path="/audits/:id/pages" element={<PagesPage />} />
           {/* A page had screens of its own before the panel; their addresses are bookmarked and shared */}
           <Route path="/audits/:id/page" element={<MovedPage from="page" />} />
           <Route path="/audits/:id/page/html" element={<MovedPage from="html" />} />
           <Route path="/audits/:id/page/diff" element={<MovedPage from="diff" />} />
 
+          <Route path="/audits/:id/issues/:ruleId" element={<IssuePage />} />
+          <Route path="/audits/:id/links" element={<LinksPage />} />
           <Route path="/audits/:id/folders" element={<FoldersPage />} />
           <Route path="/audits/:id/duplicates" element={<DuplicatesPage />} />
+          <Route path="/audits/:id/files" element={<FilesPage />} />
           <Route path="/audits/:id/history" element={<IssueHistoryPage />} />
           <Route path="/compare/:id" element={<ComparePage />} />
           <Route path="/compare/:id/:against" element={<ComparePage />} />
@@ -69,6 +77,8 @@ export function App() {
         </Routes>
         </div>
       </main>
+      </AuditShell>
+      <ChartTips />
       {host === 'electron' && <FindBar />}
     </Router>
   );
@@ -79,6 +89,23 @@ function MovedPage({ from }: { from: (typeof OLD_PAGE_VIEWS)[number] }) {
   const [params] = useSearchParams();
   const to = movedPageAddress(from, id, against, params);
   return to ? <Navigate to={to} replace /> : <PageError kind="not-found" message="This address names no page." />;
+}
+
+/** A report is long: its queue is one step from the start of the page */
+function SkipLinks() {
+  const { pathname } = useLocation();
+  return (
+    <>
+      <JumpLink to="main" className="skip-link">
+        Skip to content
+      </JumpLink>
+      {/^\/audits\/[^/]+\/?$/.test(pathname) && (
+        <JumpLink to="fix-queue" className="skip-link">
+          Skip to the fix queue
+        </JumpLink>
+      )}
+    </>
+  );
 }
 
 function NotFound() {

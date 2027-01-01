@@ -1,6 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { agree, counted } from '../count.js';
+import { withStreamedParts } from '../../pages/streamed.js';
+import { isOffPage } from './visible-text.js';
 
 /** Global ARIA attributes that force an element back into the accessibility tree */
 const GLOBAL_ARIA = [
@@ -17,7 +19,8 @@ const NATIVELY_FOCUSABLE = 'a[href], button:not([disabled]), input:not([type="hi
  *
  * These roles ask the browser to drop an element from the accessibility tree.
  * A global ARIA attribute or focusability overrides that request, so the element
- * is exposed anyway — with semantics the author believed were removed.
+ * is exposed anyway — with semantics the author believed were removed. One
+ * under `aria-hidden` or off the page is exposed to nobody.
  */
 export const presentationRoleConflictRule = defineRule({
   id: 'a11y-presentation-role-conflict',
@@ -26,25 +29,30 @@ export const presentationRoleConflictRule = defineRule({
   category: 'a11y',
   weight: 3,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { url } = context;
+    const $ = withStreamedParts(context.$);
 
     const conflicts: { tag: string; reason: string }[] = [];
 
     $('[role="none"], [role="presentation"]').each((_, el) => {
       const $el = $(el);
+      if ($el.closest('[aria-hidden="true"]').length > 0 || isOffPage($, el)) return;
+      const reasons: string[] = [];
       const tag = ((el as { tagName?: string }).tagName ?? '?').toLowerCase();
 
       const globals = GLOBAL_ARIA.filter((attr) => $el.attr(attr) !== undefined);
       if (globals.length > 0) {
-        conflicts.push({ tag, reason: `carries ${globals.join(', ')}` });
+        reasons.push(`carries ${globals.join(', ')}`);
       }
 
       const tabindex = $el.attr('tabindex');
       if (tabindex !== undefined && Number(tabindex) >= 0) {
-        conflicts.push({ tag, reason: `focusable via tabindex="${tabindex}"` });
+        reasons.push(`focusable via tabindex="${tabindex}"`);
       } else if ($el.is(NATIVELY_FOCUSABLE)) {
-        conflicts.push({ tag, reason: `<${tag}> takes focus by itself` });
+        reasons.push(`<${tag}> takes focus by itself`);
       }
+      // One element is one conflict, for however many reasons
+      if (reasons.length > 0) conflicts.push({ tag, reason: reasons.join('; ') });
     });
 
     const details = { url, conflicts };

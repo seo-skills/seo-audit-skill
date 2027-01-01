@@ -23,6 +23,38 @@ function textKey(value: string): string {
     .trim();
 }
 
+/** A country's codes and names in English, all read as its two-letter code: "USA", "United States" and "US" are one */
+const COUNTRY_CODES: ReadonlyMap<string, string> = (() => {
+  const codes = new Map([
+    ['usa', 'us'], ['united states of america', 'us'], ['uk', 'gb'], ['gbr', 'gb'], ['great britain', 'gb'],
+    ['tur', 'tr'], ['turkey', 'tr'], ['deu', 'de'], ['deutschland', 'de'], ['fra', 'fr'], ['esp', 'es'], ['espana', 'es'],
+    ['ita', 'it'], ['italia', 'it'], ['nld', 'nl'], ['nederland', 'nl'], ['can', 'ca'], ['aus', 'au'], ['ind', 'in'],
+  ]);
+  const names = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' });
+  for (let i = 0; i < 26 * 26; i++) {
+    const code = String.fromCharCode(65 + Math.floor(i / 26), 65 + (i % 26));
+    const name = names.of(code);
+    if (name && !codes.has(textKey(name))) codes.set(textKey(name), code.toLowerCase());
+  }
+  return codes;
+})();
+
+/** An address for comparison. Its last part is the country where the markup states one */
+function addressKey(address: string): string {
+  const parts = address.split(',').map(textKey).filter(Boolean);
+  const last = parts.pop() ?? '';
+  return [...parts, COUNTRY_CODES.get(last) ?? last].join(' ');
+}
+
+/**
+ * The `@id` of a place among others: a directory gives each branch it lists its
+ * own (`/wacfm#business`). `#organization` is the site's one organization,
+ * whose `@id` many templates build anew on every page.
+ */
+function placeId(node: SchemaNodeSummary): string | null {
+  return node.id && !/#[^#]*(?:org|identity|publisher)[^#]*$/i.test(node.id) && node.id.includes('#') ? node.id : null;
+}
+
 /** Organization names with more than one phone number or address */
 const disagreements = fromSchemaNodes((nodes) => {
   const phones = new Map<string, Set<string>>();
@@ -32,10 +64,20 @@ const disagreements = fromSchemaNodes((nodes) => {
   const stated = new Map<string, number>();
   const count = (what: string): void => void stated.set(what, (stated.get(what) ?? 0) + 1);
 
+  const places = new Map<string, Set<string>>();
+  for (const node of nodes) {
+    const id = placeId(node);
+    if (!isIdentity(node) || !node.name || !id) continue;
+    const name = textKey(node.name);
+    places.set(name, (places.get(name) ?? new Set()).add(id));
+  }
+
   for (const node of nodes) {
     if (!isIdentity(node) || !node.name) continue;
-    const key = textKey(node.name);
-    if (!key) continue;
+    const name = textKey(node.name);
+    if (!name) continue;
+    // Two shops of one name, each with an `@id` of its own, are two places
+    const key = (places.get(name)?.size ?? 0) > 1 ? `${name} ${placeId(node) ?? ''}` : name;
     labels.set(key, node.name);
     if (node.telephone) {
       const phone = phoneKey(node.telephone);
@@ -47,7 +89,7 @@ const disagreements = fromSchemaNodes((nodes) => {
       }
     }
     if (node.address) {
-      const address = textKey(node.address);
+      const address = addressKey(node.address);
       if (address) {
         const set = addresses.get(key) ?? new Set<string>();
         set.add(address);

@@ -188,10 +188,10 @@ describe('Social Rules', () => {
 
     it('should warn when only one platform detected', async () => {
       const context = createContext(`
-        <html><body>
+        <html><head><script type="application/ld+json">{"@type":"BlogPosting","headline":"A post"}</script></head><body>
           <a href="https://www.facebook.com/sharer/sharer.php?u=test">Share on Facebook</a>
         </body></html>
-      `);
+      `, 'https://example.com/blog/a-post');
       const result = await shareButtonsRule.run(context);
       expect(result.status).toBe('warn');
       expect(result.details?.limitedPlatforms).toBe(true);

@@ -119,6 +119,9 @@ export const wwwRedirectRule = defineRule({
 
     // Check canonical link
     const canonicalHostname = getCanonicalHostname(context);
+    // A canonical on another site says nothing about the two names of this one
+    const bareName = (host: string) => host.replace(/^www\./, '');
+    const namesThisSite = canonicalHostname !== null && bareName(canonicalHostname) === bareName(currentHostname);
 
     // Check if both www and non-www are accessible
     const www = await follow(context, wwwUrl);
@@ -157,7 +160,7 @@ export const wwwRedirectRule = defineRule({
     }
 
     // If canonical is set, use that to verify
-    if (canonicalHostname) {
+    if (namesThisSite) {
       const canonicalIsWww = canonicalHostname.startsWith('www.');
       const canonicalMatchesCurrent =
         (canonicalIsWww && isWww) || (!canonicalIsWww && !isWww);
@@ -181,6 +184,21 @@ export const wwwRedirectRule = defineRule({
     // the site
     if (www.host === nonWww.host) {
       return pass('technical-www-redirect', `www and non-www both lead to ${www.host}`, details);
+    }
+
+    // One of the names leads to a third host: the site is not served twice, but
+    // half of who types its address ends up somewhere else
+    const [away, asked] = [
+      [www, wwwUrl],
+      [nonWww, nonWwwUrl],
+    ].map(([end, asked]) => [end, asked] as [typeof www, string]).find(([end]) => end.status === 200 && bareName(end.host) !== bareName(currentHostname)) ?? [];
+    if (away && asked) {
+      const askedHost = new URL(asked).hostname;
+      return fail('technical-www-redirect', `${askedHost} leads to ${away.host}, not to ${currentHostname}`, {
+        ...details,
+        leadsTo: away.host,
+        recommendation: `Redirect https://${askedHost} to https://${currentHostname}`,
+      });
     }
 
     // Both accessible, no canonical - this is a problem

@@ -1,17 +1,20 @@
 /**
  * Runs rules over one page: category by category, telling the caller as it goes.
  */
-import type { AuditContext, AuditRule, CategoryResult, RuleResult } from '../types.js';
+import { ALL_ADDRESSES, type AuditContext, type AuditRule, type CategoryResult, type RuleResult } from '../types.js';
 import { redactUserinfo, redactUserinfoDeep, stripUserinfo } from '../crawler/url-filter.js';
 import { replayScope } from '../net/replay.js';
+import { isBotProtection } from '../pages/bot-protection.js';
 import { ERROR_PAGE_RULES, isErrorPage } from '../pages/error-pages.js';
-import { instantRefreshTarget, NOT_ASKED_OF_REFRESH } from '../pages/refresh-pages.js';
+import { noPage } from '../pages/no-page.js';
+import { runOnPage } from './rendered-verdict.js';
 import { isBareShell, NOT_KNOWN_OF_SHELL } from '../pages/script-shell.js';
 import { notMeasured, RENDER_NOT_REQUESTED } from '../rules/define-rule.js';
 import { getRulesByCategory } from '../rules/registry.js';
 import { buildCategoryResult } from '../scoring/scoring.js';
 import { rethrowIfAborted, throwIfAborted } from '../shared/errors.js';
 import type { ResolvedAuditorOptions } from './auditor-options.js';
+import { ANSWER_RULES, isAskedOf } from './page-rules.js';
 import type { RuleSelection } from './rule-selection.js';
 import { pageOnlyViews, SITE_RULES } from './site-rules.js';
 
@@ -47,8 +50,9 @@ export class RuleRunner {
       throwIfAborted(this.options.signal);
 
       const enabled = this.rules.enabledIn(category.id);
-      // An answer that is an error is judged as one, not as a page of content
-      const isError = isErrorPage(context);
+      // An answer that is an error is judged as one, not as a page of content,
+      // and so is a protection page, which may come with 202
+      const isError = isErrorPage(context) || isBotProtection(context);
 
       // A category with every rule filtered out is not a category that scored
       // zero. calculateCategoryScore([]) returns 0, so keeping it would drag
@@ -124,6 +128,18 @@ export class RuleRunner {
     context: AuditContext,
     watch?: ReturnType<ReturnType<typeof pageOnlyViews>>
   ): Promise<RuleResult | undefined> {
+    // A redirect, an error screen, a feed, a sign-in form: no page to ask
+    // Not decided for a rule that is asked of every answer: that would parse the
+    // body of each URL that redirects, which nothing opens and so nothing closes
+    const instead = ANSWER_RULES.has(rule.id) ? null : noPage(context);
+    if (instead && !isAskedOf(rule.id, instead.kind)) {
+      const result: RuleResult = {
+        ...notMeasured(rule.id, redactUserinfo(instead.message), { pageUrl: stripUserinfo(context.url) }, 'not-applicable'),
+        ...(rule.advisory && { advisory: true }),
+      };
+      this.options.onRuleComplete(rule.id, rule.name, result);
+      return result;
+    }
     // A render-only rule on a page with no render: not measured, without
     // running it, and the same answer from every such rule
     // A render-optional rule likewise, except that a run which did not ask
@@ -146,22 +162,7 @@ export class RuleRunner {
       this.options.onRuleComplete(rule.id, rule.name, result);
       return result;
     }
-    // A page that only sends the reader on has no reader of its own
-    const goesTo = NOT_ASKED_OF_REFRESH.has(rule.id) ? instantRefreshTarget(context) : undefined;
-    if (goesTo !== undefined) {
-      const result: RuleResult = {
-        ...notMeasured(
-          rule.id,
-          redactUserinfo(`This page only redirects, by an instant refresh to ${goesTo}; redirect-meta-refresh reports it`),
-          { pageUrl: stripUserinfo(context.url) },
-          'not-applicable'
-        ),
-        ...(rule.advisory && { advisory: true }),
-      };
-      this.options.onRuleComplete(rule.id, rule.name, result);
-      return result;
-    }
-    // Nor is what is missing from the body known before a script fills it
+    // What is missing from the body is not known before a script fills it
     if (NOT_KNOWN_OF_SHELL.has(rule.id) && isBareShell(context)) {
       const result: RuleResult = {
         ...notMeasured(
@@ -178,7 +179,7 @@ export class RuleRunner {
     // Under replay, a rule whose request had no recording took no reading
     const scope = replayScope('rule');
     try {
-      const run = () => rule.run(watch?.view ?? context, this.rules.optionsFor(rule));
+      const run = () => runOnPage(rule, watch?.view ?? context, this.rules.optionsFor(rule));
       const result = await (scope ? scope.run(run) : run());
       if (watch?.touchedSite()) return undefined;
       if (scope?.missed) return this.notRecorded(rule, context, scope.missed);
@@ -195,6 +196,7 @@ export class RuleRunner {
         ruleId: rule.id,
         weight: result.weight ?? rule.weight,
         ...(rule.advisory && { advisory: true }),
+        ...(result[ALL_ADDRESSES] && { [ALL_ADDRESSES]: redactUserinfoDeep(result[ALL_ADDRESSES]) }),
         details: {
           ...redactUserinfoDeep(result.details),
           pageUrl: stripUserinfo(context.url),

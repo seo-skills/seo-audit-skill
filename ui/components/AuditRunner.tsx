@@ -22,8 +22,9 @@ import { getHost } from '../lib/api-client.js';
 import { CATEGORY_NAMES } from '../lib/fixes.js';
 import { hostPatternProblem } from '../../src/crawler/scope.js';
 import {
-  DEFAULTS, HOUR, MOST_PAGES, MOST_TIME, TIME_LIMIT, cliCommand, coversHosts, loadOptions, rememberOption, renderCost, timeLimit, wholeSitePlan, type RunFormOptions,
+  DEFAULTS, HOUR, MOST_PAGES, MOST_TIME, TIME_LIMIT, cliCommand, coversHosts, loadOptions, rememberOption, renderCost, runArgs, timeLimit, wholeSitePlan, type RunFormOptions,
 } from '../lib/run-options.js';
+import { withScheme } from '../lib/typed-address.js';
 import { ToolbarActions } from './Header.js';
 import { Popover } from './Popover.js';
 import { ProjectInUse, ProjectSettings } from './ProjectSettings.js';
@@ -123,12 +124,10 @@ export function AuditRunner({
   ].filter((change): change is string => typeof change === 'string');
 
   // Always closed at first; a host that is none opens it when the run is sent off
-  const [moreOpen, setMoreOpen] = useState(false);
+  // A link that brings the crawl-delay switched off shows it: it is asked of somebody's server, not carried along
+  const [moreOpen, setMoreOpen] = useState(initialOptions?.ignoreCrawlDelay === true);
 
-  const trimmed = url.trim();
-  // "example.com" gets https; "ftp://example.com" is sent as typed, so the
-  // refusal names it instead of a host called "ftp"
-  const normalizedUrl = trimmed && !/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? `https://${trimmed}` : trimmed;
+  const normalizedUrl = withScheme(url);
 
   const toggleCategory = (id: string) => {
     const next = chosen.includes(id) ? chosen.filter((c) => c !== id) : [...chosen, id];
@@ -146,32 +145,7 @@ export function AuditRunner({
       document.querySelector<HTMLElement>('#audit-crawl [aria-invalid=true]')?.focus();
       return;
     }
-    const o = options;
-    onRun(normalizedUrl, {
-      measureCwv: o.measureCwv && canRender,
-      ...(o.measureCwv && canMobile && { mobile: o.mobile }),
-      ...(o.measureCwv && canInteract && { simulateInteraction: o.simulateInteraction }),
-      crawl: o.crawl,
-      ...(o.crawl && {
-        maxPages: o.maxPages,
-        concurrency: o.concurrency,
-        ignoreCrawlDelay: o.ignoreCrawlDelay,
-        // What the form shows is what runs: said even when it is off, or a project's own setting would come in its place
-        maxDuration: o.maxDuration > 0 ? o.maxDuration : TIME_LIMIT,
-        checkSitemapUrls: o.checkSitemapUrls,
-        crawlSitemapUrls: o.checkSitemapUrls && o.crawlSitemapUrls,
-        includeSubdomains: o.includeSubdomains,
-        hosts: o.hosts,
-        excludeHosts: coversHosts(o) ? o.excludeHosts : [],
-        maxPagesPerHost: coversHosts(o) ? o.maxPagesPerHost : 0,
-        phoneLayout: o.measureCwv && canRender && canPhone && o.phoneLayout,
-      }),
-      staging: o.staging,
-      ...(o.categories.length > 0 && { categories: o.categories }),
-      timeout: o.timeout * 1000,
-      refresh: o.refresh,
-      save: o.save && canSave,
-    });
+    onRun(normalizedUrl, runArgs(options, capabilities));
   };
 
   const commandParts = cliCommand(normalizedUrl, canPhone ? options : { ...options, phoneLayout: false }, allCategories.length, project?.file ?? null);

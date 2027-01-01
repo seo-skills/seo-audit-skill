@@ -12,25 +12,36 @@ function isDecoration($: CheerioAPI, img: Element): boolean {
   return $(img).closest('[aria-hidden="true"]').length > 0 || role === 'presentation' || role === 'none';
 }
 
+/** "icon-loading.png", "spinner.gif" with an empty alt: what turns until the photo beside it is there */
+const isLoadingIcon = ({ attribs }: Element): boolean => attribs['alt']?.trim() === '' && /(?:^|[/_-])(?:loading|loader|spinner)\.(?:gif|png|svg|webp)(?:$|\?)/i.test(attribs['src'] ?? '');
+
 /**
  * Whether a figure needs no caption: its images say what they show, it has a
  * name of its own, or its author says it is no figure (`role="presentation"`,
  * an avatar beside a name). An image hidden from assistive technology is
- * decoration laid over the figure, and says nothing about the others.
+ * decoration laid over the figure, and says nothing about the others; so is
+ * a loading icon with an empty alt. A figure in a link or button with words of
+ * its own is the picture of those words.
  */
 function isDescribed($: CheerioAPI, figure: Element): boolean {
   const role = (figure.attribs['role'] ?? '').trim().toLowerCase();
   if (role === 'presentation' || role === 'none' || $(figure).closest('[aria-hidden="true"]').length > 0) return true;
   if (figure.attribs['aria-label']?.trim() || figure.attribs['aria-labelledby']?.trim()) return true;
+  const control = $(figure).closest('a, button');
+  if (control.length > 0 && control.text().trim() !== $(figure).text().trim()) return true;
   return $(figure)
     .find('img')
     .toArray()
-    .filter((img) => !isDecoration($, img))
+    .filter((img) => !isDecoration($, img) && !isLoadingIcon(img))
     .every((img) => {
       const source = imageSource($, img);
       return Boolean((source ? imageAttribute(img, source, 'alt') : img.attribs['alt'])?.trim());
     });
 }
+
+/** Whether an element, or one around it, is taken off the page by its own style */
+const isHidden = ($: CheerioAPI, el: Element): boolean =>
+  $(el).closest('[style*="display" i]').toArray().some((at) => /(?:^|;)\s*display\s*:\s*none/i.test((at as Element).attribs['style'] ?? ''));
 
 /**
  * Rule: Check for proper use of figure and figcaption elements
@@ -57,8 +68,11 @@ export const figureCaptionsRule = defineRule({
     // The same elements in the same order as `figures`
     const elements = $('figure').toArray().filter((el) => !inTemplate(el));
     const uncaptioned = figures.map((f, at) => ({ ...f, at })).filter((f) => !f.hasFigcaption && f.imageCount > 0);
-    const withoutCaptions = uncaptioned.filter(({ at }) => !elements[at] || !isDescribed($, elements[at]));
-    const described = uncaptioned.length - withoutCaptions.length;
+    const bare = uncaptioned.filter(({ at }) => !elements[at] || !isDescribed($, elements[at]));
+    const described = uncaptioned.length - bare.length;
+    // A hidden second copy of a figure, kept for an editor, is the same figure
+    const shown = new Set(bare.filter(({ at }) => !elements[at] || !isHidden($, elements[at])).flatMap(({ images }) => images ?? []));
+    const withoutCaptions = bare.filter(({ at, images }) => !elements[at] || !images?.length || !isHidden($, elements[at]) || !images.every((src) => shown.has(src)));
     // A figure may hold a quote, code, a table or a video instead (WHATWG HTML)
     const withoutImages = figures.filter((f) => f.imageCount === 0);
 

@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { headLayout, shareKey } from '../htmlval/head-source.js';
 import { agree, counted, every } from '../count.js';
+import { STREAMED_METADATA, isNextStream } from './open-graph.js';
 
 const ID = 'social-tags-in-body';
 
@@ -16,6 +17,9 @@ const SAMPLE_LIMIT = 10;
  * web page"). A tag written in <body>, often by a widget or a page builder
  * block, does not set the preview, and the presence rules no longer count it.
  * This note names each one, so the reason a preview is missing is visible.
+ *
+ * A page streamed by Next.js is told apart: the framework writes the tags in
+ * `<body>` for browsers only.
  *
  * Advisory: it never moves the score, and its worst result is a warning. A
  * tag written in the head after something that closed the head early is not
@@ -41,9 +45,13 @@ export const tagsInBodyRule = defineRule({
     }
 
     const keys = [...new Set(inBody.map((tag) => shareKey(tag)!))];
+    const headKeys = new Set(layout.tags.map(shareKey));
+    const copies = keys.filter((key) => headKeys.has(key));
+    const streamed = isNextStream(context);
+    const written = `${counted(inBody.length, 'Open Graph or Twitter tag')} ${agree(inBody.length, 'is', 'are')} written in <body>`;
     return warn(
       ID,
-      `${counted(inBody.length, 'Open Graph or Twitter tag')} ${agree(inBody.length, 'is', 'are')} written in <body>, where share previews do not read them: ${keys.join(', ')}`,
+      streamed ? `${written} of this answer: ${keys.join(', ')}. ${STREAMED_METADATA}` : `${written}, where share previews do not read them: ${keys.join(', ')}`,
       {
         inHead,
         inBody: inBody.length,
@@ -51,7 +59,14 @@ export const tagsInBodyRule = defineRule({
           key: shareKey(tag),
           line: context.html.slice(0, tag.start).split('\n').length,
         })),
-        recommendation: 'Move these <meta> tags into <head>, next to the page title.',
+        ...(copies.length > 0 && copies.length < keys.length && { alreadyInHead: copies }),
+        recommendation: streamed
+          ? 'Test the page with a preview debugger. If a reader you need does not get the tags, add it to htmlLimitedBots in the Next.js configuration.'
+          : copies.length === 0
+            ? 'Move these <meta> tags into <head>, next to the page title.'
+            : copies.length === keys.length
+              ? 'Delete these <meta> tags: <head> already has each of them, and moving them would write it twice.'
+              : 'Delete those that <head> already has, and move the others into <head>, next to the page title.',
       }
     );
   },

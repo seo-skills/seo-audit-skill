@@ -11,7 +11,7 @@
 
 import type { RuleOptionSpec, RuleOptionValues, SiteContext, SitePageInfo } from '../types.js';
 import { canonicalLanding, landingKey, redirectsTo } from './redirect-aliases.js';
-import { findNearDuplicates, MIN_SHINGLES, type NearDuplicateAnalysis } from './near-duplicates.js';
+import { findNearDuplicates, MIN_SHINGLES, type NearDuplicateAnalysis, type ShingledPage } from './near-duplicates.js';
 
 /** Which pages a duplicate check compares */
 export interface EligibilityOptions {
@@ -43,6 +43,21 @@ export function pageOutcome(info: Pick<SitePageInfo, 'statusCode'> & { rateLimit
 export function pageStatus(info: Pick<SitePageInfo, 'statusCode'> & { rateLimited?: boolean }): number | null {
   return pageOutcome(info) === 'unknown' ? null : info.statusCode;
 }
+
+/** The address of a page as the crawl asked for it, from its key: the one that opens it */
+export const addressOf = (site: SiteContext, key: string): string => site.pages?.get(key)?.address ?? key;
+
+/**
+ * Whether the server turned the crawl's request down: bot protection, or a 401,
+ * 403 or 429. A visitor and a search engine may get the page all the same, so
+ * a check may say it could not verify the URL, and not that the URL is broken.
+ */
+export function refusedToCrawl(info: Pick<SitePageInfo, 'statusCode'> & { botProtected?: boolean }): boolean {
+  return info.botProtected === true || isRefusal(info.statusCode);
+}
+
+/** A status that refuses the one who asks and says nothing about the page */
+export const isRefusal = (status: number): boolean => status === 401 || status === 403 || status === 429;
 
 /**
  * Why there is no page here to improve: the URL answered with an error, or the
@@ -89,7 +104,7 @@ export function pageEligibility(site: SiteContext, url: string, options: Eligibi
   if (outcome === 'error') return { eligible: false, reason: `the page returned HTTP ${info.statusCode}` };
 
   const page = redirectsTo(site, key);
-  if (page !== undefined) return { eligible: false, reason: `redirects to ${page}` };
+  if (page !== undefined) return { eligible: false, reason: `redirects to ${addressOf(site, page)}` };
 
   if (!options.includeNonIndexable) {
     if (info.noindex) return { eligible: false, reason: 'noindex' };
@@ -222,12 +237,17 @@ export function duplicatesOf(
   return group.filter((other) => other !== key);
 }
 
-/** For each page, the crawled pages its own hreflang tags name */
+/** For each page, the pages its own hreflang tags name, each under the address it ends at */
 const hreflangTargets = oncePerCrawl((site) => {
   const targets = new Map<string, Set<string>>();
   for (const [url, info] of site.pages ?? []) {
     const named = Object.values(info.hreflangOut);
-    if (named.length > 0) targets.set(url, new Set(named.map((to) => site.normalize(to))));
+    if (named.length === 0) continue;
+    // An address that redirects speaks for the page it leads to
+    const key = landingKey(site, url);
+    const known = targets.get(key) ?? new Set<string>();
+    for (const to of named) known.add(landingKey(site, to));
+    targets.set(key, known);
   }
   return targets;
 });
@@ -238,16 +258,66 @@ const hreflangTargets = oncePerCrawl((site) => {
  * compete with each other however alike they look.
  */
 export function areAlternates(site: SiteContext, a: string, b: string): boolean {
-  const [one, two] = [site.normalize(a), site.normalize(b)];
+  const [one, two] = [landingKey(site, a), landingKey(site, b)];
   const targets = hreflangTargets(site);
   return targets.get(one)?.has(two) === true || targets.get(two)?.has(one) === true;
+}
+
+/** The language of a tag and the script it is written in: `en-SG` and `en` are one, `zh-CN` and `zh-TW` are not */
+function writtenIn(tag: string | undefined): string | undefined {
+  try {
+    const { language, script } = new Intl.Locale((tag ?? '').trim().replace(/_/g, '-')).maximize();
+    return `${language}-${script}`;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * For each of the pages, those that are its version for another region of the
+ * same language. Google, "Tell Google about localized versions of your page",
+ * names content with "small regional variations" in one language as a use of
+ * hreflang, and calls versions duplicates only where the main content is not
+ * translated. So everything has to agree on the language: the `lang` of both
+ * pages, and every code either of the two gives to one of them. A page in
+ * English that is called `pt`, or `eu`, is no regional version.
+ */
+function regionalVersions(site: SiteContext, urls: string[]): Map<string, Set<string>> {
+  const pageAt = new Map(urls.map((url) => [landingKey(site, url), url]));
+  /** Page → the pages its tags name, itself among them → the codes given */
+  const codes = new Map<string, Map<string, string[]>>();
+  for (const url of urls) {
+    const given = new Map<string, string[]>();
+    for (const [code, to] of Object.entries(site.pages!.get(url)!.hreflangOut)) {
+      const named = pageAt.get(landingKey(site, to));
+      if (named !== undefined && code.toLowerCase() !== 'x-default') given.set(named, [...(given.get(named) ?? []), code.toLowerCase()]);
+    }
+    if (given.size > 0) codes.set(url, given);
+  }
+
+  const versions = new Map<string, Set<string>>();
+  const add = (url: string, version: string) => versions.set(url, (versions.get(url) ?? new Set()).add(version));
+  for (const [a, given] of codes) {
+    const language = writtenIn(site.pages!.get(a)!.lang);
+    if (language === undefined) continue;
+    for (const b of given.keys()) {
+      if (a === b || writtenIn(site.pages!.get(b)!.lang) !== language) continue;
+      const [ofA, ofB] = [a, b].map((page) => [...(given.get(page) ?? []), ...(codes.get(b)?.get(page) ?? [])]);
+      if (ofA!.length === 0 || ofA!.some((code) => ofB!.includes(code))) continue;
+      if (![...ofA!, ...ofB!].every((code) => writtenIn(code) === language)) continue;
+      add(a, b);
+      add(b, a);
+    }
+  }
+  return versions;
 }
 
 const nearCache = new WeakMap<object, Map<string, NearDuplicateAnalysis>>();
 
 /**
  * Near-duplicate pairs among eligible pages, computed once per crawl and
- * shared by every page's check.
+ * shared by every page's check. The versions of a page for other regions of its
+ * language are kept apart from them.
  */
 export function nearDuplicateAnalysis(
   site: SiteContext,
@@ -260,12 +330,14 @@ export function nearDuplicateAnalysis(
   const cached = perSite.get(cacheKey);
   if (cached) return cached;
 
-  const pages = [];
+  const pages: ShingledPage[] = [];
   for (const [url, info] of site.pages ?? []) {
     if (!info.shingles || info.shingles.length < MIN_SHINGLES) continue;
     if (!pageEligibility(site, url, options).eligible) continue;
     pages.push({ url, shingles: info.shingles, ...(info.proseShingles && { prose: info.proseShingles }) });
   }
+  const versions = regionalVersions(site, pages.map((page) => page.url));
+  for (const page of pages) if (versions.has(page.url)) page.versions = versions.get(page.url)!;
   const analysis = findNearDuplicates(pages, above);
   perSite.set(cacheKey, analysis);
   return analysis;
@@ -296,7 +368,7 @@ export function eligibilityFrom(options: RuleOptionValues): EligibilityOptions {
   };
 }
 
-/** A capped list of URLs for a finding's details, with the total */
-export function listedUrls(urls: string[]): { urls: string[]; total: number } {
-  return { urls: urls.slice(0, MAX_LISTED_URLS), total: urls.length };
+/** A capped list of pages for a finding's details, from their keys: each at the address the crawl asked for, with the total */
+export function listedUrls(site: SiteContext, keys: readonly string[]): { urls: string[]; total: number } {
+  return { urls: keys.slice(0, MAX_LISTED_URLS).map((key) => addressOf(site, key)), total: keys.length };
 }

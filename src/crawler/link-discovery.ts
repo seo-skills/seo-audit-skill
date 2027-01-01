@@ -14,7 +14,9 @@ import type { PageQueue } from './page-queue.js';
 
 const NON_HTML_EXTENSIONS = [
   '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx',
-  '.zip', '.rar', '.tar', '.gz',
+  '.zip', '.rar', '.tar', '.gz', '.tgz', '.bz2', '.xz', '.7z',
+  // Installers and disk images: a download page links one per system, each tens of megabytes
+  '.exe', '.msi', '.pkg', '.dmg', '.deb', '.rpm', '.apk', '.iso',
   '.jpg', '.jpeg', '.png', '.gif', '.svg', '.webp', '.ico',
   '.mp3', '.mp4', '.avi', '.mov', '.wmv',
   '.css', '.js', '.json', '.xml',
@@ -191,7 +193,8 @@ export class LinkDiscovery {
         if (this.scope.covers(canonicalUrl) && !isNonHtmlResource(canonicalUrl)) {
           const form = this.urlFilter.requestForm(canonicalUrl);
           const normalizedCanonical = this.urlFilter.normalizeUrl(form);
-          this.recordSource(normalizedCanonical, 'canonical');
+          // A page that names itself was found some other way
+          if (normalizedCanonical !== this.urlFilter.normalizeUrl(context.url)) this.recordSource(normalizedCanonical, 'canonical');
 
           if (this.mayFetch(form, normalizedCanonical)) {
             // A canonical declares page equivalence, so the target sits at the
@@ -251,7 +254,7 @@ export class LinkDiscovery {
       if (!this.scope.covers(url) || isNonHtmlResource(url)) return;
       const form = this.urlFilter.requestForm(url);
       const key = this.urlFilter.normalizeUrl(form);
-      this.recordSource(key, source);
+      if (key !== this.urlFilter.normalizeUrl(context.url)) this.recordSource(key, source);
       if (this.queue.isKnown(key)) return;
       if (!this.mayFetch(form, key)) return;
       // From a page no link leads to: by now every link's page has had its turn

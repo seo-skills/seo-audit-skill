@@ -135,6 +135,13 @@ export function authorization(proxy: URL): Record<string, string> {
   return { 'proxy-authorization': `Basic ${Buffer.from(user).toString('base64')}` };
 }
 
+/**
+ * How many bytes of response headers are read: what browsers read. Node's own
+ * limit is 16 KB, and a page with a long Content-Security-Policy and Link
+ * header sends more, so a page every visitor sees was reported as failing.
+ */
+export const MAX_RESPONSE_HEADER_BYTES = 256 * 1024;
+
 /** One agent per proxy, kept for the life of the process: a machine has one or two */
 const tunnels = new Map<string, Dispatcher>();
 /** How long a proxy may take to open a tunnel: what a connection may take directly */
@@ -150,7 +157,7 @@ let forwarder: Agent | undefined;
 function tunnelThrough(proxy: URL): Dispatcher {
   let agent = tunnels.get(proxy.href);
   if (!agent) {
-    agent = proxy.protocol.startsWith('socks') ? new ProxyAgent({ uri: proxy.href }) : new Agent({ connect: tunnelConnector(proxy) });
+    agent = proxy.protocol.startsWith('socks') ? new ProxyAgent({ uri: proxy.href, maxHeaderSize: MAX_RESPONSE_HEADER_BYTES }) : new Agent({ connect: tunnelConnector(proxy), maxHeaderSize: MAX_RESPONSE_HEADER_BYTES });
     tunnels.set(proxy.href, agent);
   }
   return agent;
@@ -174,7 +181,7 @@ function tunnelConnector(proxy: URL): buildConnector.connector {
 export function dispatchThrough(proxy: URL, options: Dispatcher.DispatchOptions, handler: Dispatcher.DispatchHandler): boolean {
   const origin = new URL(String(options.origin));
   if (origin.protocol === 'https:' || proxy.protocol.startsWith('socks')) return tunnelThrough(proxy).dispatch(options, handler);
-  forwarder ??= new Agent();
+  forwarder ??= new Agent({ maxHeaderSize: MAX_RESPONSE_HEADER_BYTES });
   return forwarder.dispatch(
     {
       ...options,

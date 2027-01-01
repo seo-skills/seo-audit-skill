@@ -6,6 +6,8 @@ import type { PageRecord } from '../site/page-record.js';
 import { getAuditsDatabase, type AuditsDatabase } from './audits-db/index.js';
 import { PageStore, type PageBatchEntry } from './audits-db/page-store.js';
 import { writeAuditLinks } from './audits-db/link-store.js';
+import { writeAuditFiles } from './audits-db/file-store.js';
+import type { AuditFiles } from '../site/file-records.js';
 import type { AuditLinks } from '../site/page-links.js';
 import { writeSiteFiles, type SiteFiles } from './audits-db/site-files.js';
 import { getCategoryById } from '../categories/index.js';
@@ -65,6 +67,8 @@ export interface SaveAuditOptions {
   site?: SiteFiles | undefined;
   /** Every page's links (`Auditor.getPageLinks()`); a crawl stored while it runs has them already */
   links?: AuditLinks | undefined;
+  /** The files its pages use (`Auditor.getPageFiles()`), likewise */
+  files?: AuditFiles | undefined;
   /**
    * How page HTML is kept (`[storage]`, see `html-store.ts`). Without it a
    * crawl stored while it runs keeps none, and neither does any other audit.
@@ -247,6 +251,7 @@ export function saveAuditToDatabase(result: AuditResult, options: SaveAuditOptio
     const { id, auditId } = createAuditRow(db, result.url, options);
     new PageStore(db.getDb(), id).write(pages);
     writeAuditLinks(db.getDb(), id, options.pages && options.links);
+    writeAuditFiles(db.getDb(), id, options.pages && options.files);
     return finishAudit(db, id, auditId, result, options);
   });
   const saved = withBusyRetry(() => write(), options.retry);
@@ -309,6 +314,7 @@ function storedCoverageDetail(coverage: AuditResult['coverage']): Record<string,
     detail['sitemapCap'] = coverage.sitemapCap ?? coverage.sitemapEligible;
     detail['sitemapNotChecked'] = coverage.sitemapNotChecked ?? 0;
   }
+  for (const name of ['filesNotAsked', 'filesHostStopped', 'filesNotListed'] as const) if (coverage[name]) detail[name] = coverage[name];
   if (coverage.sitemapPages) detail['sitemapPages'] = coverage.sitemapPages;
   if (coverage.hosts) detail['hosts'] = coverage.hosts;
   if (coverage.outOfScope) {
@@ -324,6 +330,9 @@ function storedCoverageDetail(coverage: AuditResult['coverage']): Record<string,
     detail['robotsTxtProblem'] = { url: stripUserinfo(coverage.robotsTxtProblem.url), problem: coverage.robotsTxtProblem.problem };
   }
   if (coverage.sitemapProblems?.length) detail['sitemapProblems'] = coverage.sitemapProblems;
+  if (coverage.sitemapsNotRead) detail['sitemapsNotRead'] = coverage.sitemapsNotRead;
+  if (coverage.sitemapUrlLimit) detail['sitemapUrlLimit'] = coverage.sitemapUrlLimit;
+  if (coverage.shellPages) detail['shellPages'] = coverage.shellPages;
   if (coverage.finalUrls && Object.keys(coverage.finalUrls).length > 0) {
     detail['finalUrls'] = Object.fromEntries(
       Object.entries(coverage.finalUrls).map(([requested, served]) => [stripUserinfo(requested), stripUserinfo(served)])

@@ -4,6 +4,8 @@ import { HEAVY_BYTES, pageImageTargets, pageImages } from '../../site/image-chec
 import { imageCheckFor } from './broken.js';
 import { agree, counted } from '../count.js';
 
+const MODERN = /\.(?:webp|avif)(?:$|[?#])/i;
+
 /**
  * Rule: Check image file sizes aren't excessive
  *
@@ -54,17 +56,21 @@ export const sizeRule = defineRule({
     const aside =
       (page.loadedNotChecked > 0 ? `; for ${page.loadedNotChecked} only src was weighed, not the file screens load (request budget)` : '') +
       (page.narrowerNotChecked > 0 ? `; for ${page.narrowerNotChecked} the narrower files small screens load were not asked for` : '');
+    const noSize = page.sizeNotStated + page.unsized + page.sizeUnanswered;
+    const sizeless = noSize > 0 ? `; no size is known for ${noSize} more` : '';
     const oversized = known.filter((image) => image.bytes > HEAVY_BYTES).sort((a, b) => b.bytes - a.bytes || a.src.localeCompare(b.src));
     if (oversized.length > 0) {
       const [largest] = oversized;
       return warn(
         'images-size',
-        `${counted(oversized.length, 'image file')} ${agree(oversized.length, 'is', 'are')} over 200 KB; the largest is ${Math.round(largest.bytes / 1024)} KB (${largest.src})${notChecked > 0 ? `; ${notChecked} more ${agree(notChecked, 'was', 'were')} not checked (request budget)` : ''}${aside}`,
+        `${counted(oversized.length, 'image file')} ${agree(oversized.length, 'is', 'are')} over 200 KB; the largest is ${Math.round(largest.bytes / 1024)} KB (${largest.src})${notChecked > 0 ? `; ${notChecked} more ${agree(notChecked, 'was', 'were')} not checked (request budget)` : ''}${sizeless}${aside}`,
         {
           ...details,
           oversizedCount: oversized.length,
           images: oversized.slice(0, 10).map(({ src, bytes }) => ({ src, sizeKB: Math.round(bytes / 1024), ...(page.imageOf.has(src) && { loadedFor: page.imageOf.get(src) }) })),
-          suggestion: 'Compress or resize large images, or serve them as WebP or AVIF',
+          suggestion: oversized.every(({ src }) => MODERN.test(src))
+            ? 'They are WebP or AVIF already: resize them to the width they are drawn at, compress them more, and make a long animation a video'
+            : 'Compress or resize large images, or serve them as WebP or AVIF',
         }
       );
     }
@@ -76,6 +82,14 @@ export const sizeRule = defineRule({
         'could-not-verify'
       );
     }
+    if (page.sizeUnanswered > 0) {
+      return notMeasured(
+        'images-size',
+        `No server answered for ${page.sizeUnanswered} of ${counted(page.total, 'image')}${known.length > 0 ? `; the ${known.length} with a stated size ${agree(known.length, 'is', 'are')} at most 200 KB` : ''}`,
+        details,
+        'could-not-verify'
+      );
+    }
     const notAsked =
       page.sizeNotAsked > 0
         ? `; for ${page.sizeNotAsked} the answer to HEAD states none, and the request budget ended or the server refused before GET could tell`
@@ -83,7 +97,7 @@ export const sizeRule = defineRule({
     if (page.sizeNotStated > 0) {
       return notMeasured(
         'images-size',
-        `${page.sizeNotAsked > 0 ? 'No size is known' : 'The server states no size'} for the file screens load for ${page.sizeNotStated} of ${counted(page.total, 'image')}${notAsked}${known.length > 0 ? `; the ${known.length} with a stated size ${agree(known.length, 'is', 'are')} at most 200 KB` : ''}`,
+        `${page.sizeNotAsked > 0 || page.unanswered > 0 ? 'No size is known' : 'The server states no size'} for the file screens load for ${page.sizeNotStated} of ${counted(page.total, 'image')}${notAsked}${known.length > 0 ? `; the ${known.length} with a stated size ${agree(known.length, 'is', 'are')} at most 200 KB` : ''}`,
         details,
         'could-not-verify'
       );

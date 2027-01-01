@@ -135,26 +135,63 @@ function lastSegment(url: string): string {
 
 const HEADINGS = 'h1, h2, h3, h4, h5, h6';
 
-/** The heading an address within this page leads to, by its text; '' for any other address */
-function headingAt(context: AuditContext, to: string): string {
+/** The element an address within this page leads to; null for any other address */
+function targetOf(context: AuditContext, to: string) {
   const { $ } = context;
   const [page, id] = to.split('#');
-  if (!id || page !== finalUrlOf(context).split('#')[0]) return '';
+  if (!id || page !== finalUrlOf(context).split('#')[0]) return null;
   let name = id;
   try {
     name = decodeURIComponent(id);
   } catch {
     // An id with a bare "%" is looked for as written
   }
-  const target = $('[id]').filter((_, el) => $(el).attr('id') === name).first();
+  return $('[id]').filter((_, el) => $(el).attr('id') === name).first();
+}
+
+/** The heading an address within this page leads to, by its text; '' for any other address */
+function headingAt(context: AuditContext, to: string): string {
+  const target = targetOf(context, to);
+  if (target === null) return '';
   const heading = target.closest(HEADINGS);
   return visibleText((heading.length > 0 ? heading : target.find(HEADINGS).first()).text());
+}
+
+/** The part of an address after `#`, as text */
+function fragmentOf(url: string): string {
+  const [, fragment = ''] = url.split('#');
+  try {
+    return decodeURIComponent(fragment);
+  } catch {
+    return fragment;
+  }
+}
+
+/** Whether a word is the name of the entry it leads to on this page: "page" on `#param-page`, where the row of the field `page` starts */
+function namesEntryHere(context: AuditContext, to: string, word: string): boolean {
+  if (fold(fragmentOf(to).split(/[-_.:]/).at(-1)!) !== word) return false;
+  const target = targetOf(context, to);
+  if (target === null) return false;
+  // The first words written there, in whichever cell or tag they stand
+  const first = target.find('*').addBack().contents().toArray().find((node) => node.type === 'text' && visibleText(node.data) !== '');
+  return first?.type === 'text' && fold(visibleText(first.data).split(/\s/)[0]!) === word;
+}
+
+/** Whether a word is the site's own name on a link to its home page: "Go" on the logo of `go.example` */
+function isSiteName(context: AuditContext, to: string, word: string): boolean {
+  const url = new URL(to);
+  const here = new URL(finalUrlOf(context));
+  if (url.pathname !== '/' || url.search !== '' || url.hostname !== here.hostname) return false;
+  const stated = context.$('meta[property="og:site_name"]').attr('content') ?? '';
+  return fold(url.hostname.replace(/^www\./, '').split('.')[0]!) === word || fold(stated) === word;
 }
 
 /**
  * Whether a generic word is the right one for this link after all: it is the
  * name of the page or of the heading here it leads to ("Link" on
- * `/prop-types/link`, "Page" on `#component-page`), or it turns the pages of
+ * `/prop-types/link`, "Page" on `#component-page`, "Go" on `/languages#go`), or of
+ * the field described here ("page" on `#param-page`),
+ * it is the site's own name on the link to its home page, or it turns the pages of
  * the list it stands on ("Weiter" on `?page=2`). A word that leads to several
  * addresses here (`/a/details`, `/b/details`) names none.
  */
@@ -167,10 +204,13 @@ export function genericTextFits(context: AuditContext, text: string, href: strin
   }
   if (pagesOfOneList(to, finalUrlOf(context))) return true;
   const word = fold(text);
+  // An entry of a table of contents repeats its heading, whatever the heading says. It may hold a link to itself: "# site"
+  if (fold(headingAt(context, to).replace(/^[#¶\s]+|[#¶\s]+$/g, '')) === word) return true;
   if (!names.has(word)) return false;
+  if (isSiteName(context, to, word) || fold(fragmentOf(to)) === word || namesEntryHere(context, to, word)) return true;
   const { $ } = context;
-  if (fold(headingAt(context, to)) === word) return true;
-  if (lastSegment(to) !== word) return false;
+  const segment = lastSegment(to);
+  if ((segment === 'dl' || segment === 'downloads' ? 'download' : segment) !== word) return false;
   return $('a[href]').toArray().every((el) => {
     if (fold($(el).text()) !== word) return true;
     try {

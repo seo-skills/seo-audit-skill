@@ -7,11 +7,12 @@ import { act } from 'react';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tempDatabase } from '../src/storage/audits-db/test-fixtures.js';
 import type { PageOutcome } from '../src/storage/audits-db/test-fixtures.js';
+import { closeStayingRows } from './components/charts/ClosedRow.js';
 import { forgetEntries } from './lib/entry-store.js';
 import { formatDate } from './lib/format.js';
 import { surfaces, offered } from './test-desktop.js';
 import { $, choose, click, close, control, csvColumn, exported, failing, open, page, press, text, type, until, useApp } from './test-app.js';
-import { linkTarget, pageLink, startOf, store } from './test-site.js';
+import { called, linkTarget, pageLink, startOf, store } from './test-site.js';
 
 vi.mock('electron', async () => (await import('./test-desktop.js')).electron);
 
@@ -21,6 +22,7 @@ useApp(() => db);
 beforeEach(() => {
   localStorage.clear();
   forgetEntries();
+  closeStayingRows();
   page.narrow = false;
 });
 afterEach(close);
@@ -138,6 +140,8 @@ const NOW = store(db, {
 });
 const LATER = store(db, { site: S, day: 18, pages: [[S], [HUB, { ...hubNow, title: 'Hub, later' }]], rules: outcomes({ core: { 'core-title-length': [[S, 'pass'], [HUB, 'pass']] } }), html: { [HUB]: { source: html(`<h1>The hub</h1>${text1200('later')}`) } } });
 const day = (n: number) => formatDate(startOf(n));
+
+const comparing = (n: number) => [...document.querySelectorAll<HTMLElement>('button')].find((one) => /^Compare with .*Choose another crawl$/.test(one.getAttribute('aria-label') ?? '') && one.getAttribute('aria-label')!.includes(`the crawl of ${day(n)}.`));
 
 const here = () => new URLSearchParams(window.location.search);
 const address = (url: string, section?: string, more: Record<string, string> = {}, audit = NOW) => `/audits/${audit}/pages?${new URLSearchParams({ page: url, ...(section && { section }), ...more })}`;
@@ -264,18 +268,25 @@ const cells = () => Object.fromEntries([...document.querySelectorAll('.panel-cel
 
 describe('Overview', () => {
   const facts = () => Object.fromEntries(table('The page').map(([name, value]) => [name, value]));
+  const row = (id: string) => $<HTMLDetailsElement>(`.panel-content #${id}`);
+  /** Shown when it is asked for */
+  async function openFacts() {
+    expect([row('page-facts')!.open, $('.panel-content [aria-label="The page"]')]).toEqual([false, null]);
+    await click(row('page-facts')!.querySelector('summary')!);
+    await until(() => $('.panel-content [aria-label="The page"]'));
+  }
 
   it('has the numbers of the page beside those of the audit before, advisory ones apart', async () => {
     await show(HUB, 'overview', counted);
     expect(cells()).toEqual({
       Fails: '3 ▲1 more than in the audit compared with+1 advisory', Warnings: '4 ▲1 more than in the audit compared with+1 advisory',
-      'Links in': '5 from 4 pages +2 canonical or redirect', LCP: '3,000 ms',
+      'Links in': '5 from 4 pages +2 canonical or redirect', 'Main content appears': '3,000 ms ▲1,800 ms later than in the audit compared with',
     });
     // Against the first audit it has more of both; seen from the one before, fewer
     await open(address(HUB, 'overview', {}, LATER));
     await until(() => tabs()['Changes'] !== null);
     expect([cells().Fails, cells().Warnings]).toEqual(['0 ▼3 fewer than in the audit compared with', '0 ▼4 fewer than in the audit compared with']);
-    expect([...document.querySelectorAll('.panel-cells small')].map((one) => (one as HTMLElement).style.color)).toEqual(['var(--color-pass)', 'var(--color-pass)']);
+    expect([...document.querySelectorAll('.panel-cells small')].map((one) => (one as HTMLElement).style.color)).toEqual(['var(--color-pass)', 'var(--color-pass)', '']);
     await show(LEAD, 'overview', counted);
     expect(cells()).toEqual({ Fails: '0 same', Warnings: '0 same', 'Links in': '0', 'Response time': '100 ms' });
     await show(DEAD, 'overview', counted);
@@ -289,19 +300,10 @@ describe('Overview', () => {
   it('says what changed since the audit before that has the page, and leads to all of it', async () => {
     await show(HUB, 'overview', counted);
     const since = `Changed since ${day(12)}`;
-    expect(table(since)).toEqual([
-      ['What', 'Before', 'After'],
-      ['Indexability', 'indexable', 'canonicalised (its canonical names another page)'],
-      ['Canonical', 'none', 'https://panel.test/canon'],
-      ['Title', 'Old hub', 'Hub'],
-      ['Words of main content', '400', '250'],
-      ['Issues', 'Appeared 1, Resolved 1, Not measured this time 2 +1 advisory, Not measured before 4 +1 advisory, Now fails 1, Now warns 1'],
-      ['Numbers', '2 moved'],
-      ['Page text', 'Edited. See it side by side'],
-    ]);
     const part = block(since)!;
+    // One sentence; Changes has every value before and after
+    expect(clean(part)).toBe(`${since}All 19 changesIndexability, canonical and title changed. Words of main content 400 → 250. Issues: appeared 1, resolved 1, not measured this time 2 +1 advisory, not measured before 4 +1 advisory, now fails 1, now warns 1. 2 numbers moved. The text was edited. See it side by side`);
     expect(leads(linkTo('All 19 changes', part))).toEqual({ section: 'changes' });
-    expect(leads(linkTo('2 moved', part))).toEqual({ section: 'changes' });
     expect(leads(linkTo('See it side by side', part))).toEqual({ section: 'source', against: BEFORE });
   });
 
@@ -311,14 +313,42 @@ describe('Overview', () => {
     await show(A, 'overview', counted);
     expect(leads(linkTo('See its source', block('New in this audit')!))).toEqual({ section: 'source', against: 'none' });
     await show(LEAD, 'overview', counted);
-    expect(table(`Changed since ${day(12)}`)).toEqual([['What', 'Before', 'After'], ['Title', 'Page 2', 'Lead'], ['Numbers', '1 moved'], ['Page text', 'The HTML of both audits is not stored, so the text cannot be set side by side.']]);
+    expect(clean(block(`Changed since ${day(12)}`)!.querySelector('p'))).toBe('Title changed. 1 number moved. The HTML of both audits is not stored, so the text cannot be set side by side. It is not known whether the page changed or the measurement: the HTML of the two audits was not compared.');
     expect(linkTo('All 2 changes')).toBeTruthy();
     // Against a later one it is not "since", and Before is still the older of the two
     await open(address(HUB, 'overview', { against: LATER }));
-    await until(() => block('Changed between the two audits')?.querySelector('tr'));
-    expect(table('Changed between the two audits')[1]).toEqual(['Title', 'Hub', 'Hub, later']);
+    await until(() => said().includes('Title changed'));
+    expect(block('Changed between the two audits')).toBeTruthy();
     // And what is not known to be before is not in the numbers either
     expect(cells().Fails).toBe('3 +1 advisory');
+  });
+
+  it('draws its issues audit by audit, each column that audit of the page, and what was not there as not measured', async () => {
+    await show(HUB, 'overview', counted);
+    const columns = [...block('Issues on this page, by audit')!.querySelectorAll('[data-column]')];
+    const at = (audit: string) => columns.find((one) => one.getAttribute('data-column') === audit)!;
+    // The oldest first, and as many of this audit as its Issues section has
+    expect(columns.map((one) => one.getAttribute('data-column'))).toEqual([FIRST, BEFORE, GAP, NOW, LATER]);
+    expect(text(`[data-column="${NOW}"] .chart-column-value`)).toBe(tabs()['Issues']!.split(' ')[0]);
+    expect(new URL(at(BEFORE).querySelector('a')!.getAttribute('href')!, S).pathname).toBe(`/audits/${BEFORE}/pages`);
+    // An audit that did not have the page has neither a number nor a link
+    expect([clean(at(GAP).querySelector('.chart-column-box')), at(GAP).querySelector('a')]).toEqual(['not measured', null]);
+  });
+
+  it('counts the links in by place, and a press lists as many', async () => {
+    await show(HUB, 'overview', () => counted() && $('.panel-content [data-part=navigation]'), { 'l.rel': 'followed' });
+    const number = (place: string) => clean($(`.panel-content [data-part=${place}] .chart-number`))!.split(' ')[0];
+    expect([number('content'), number('navigation')]).toEqual(['6', '1']);
+    expect(clean(block('Links in, by place'))).toContain('With 2 canonical or redirect, which are listed as content.');
+    await click($('.panel-content [data-part=content] a')!);
+    await until(() => document.querySelectorAll('.tbl-links tbody tr').length === 6);
+    expect([here().get('section'), here().get('l.place'), here().has('l.rel'), here().get('page')]).toEqual(['links-in', 'content', false, HUB]);
+  });
+
+  it('says in the closed row whether other pages are duplicates of it', async () => {
+    await show(HUB, 'overview', () => row('page-duplicates') && !clean(row('page-duplicates'))!.includes('…'));
+    expect(clean(row('page-duplicates'))).toMatch(/^Duplicates of this page (no other page|not known|Same|Similar)/);
+    expect(row('page-duplicates')!.open).toBe(false);
   });
 
   it('names the five that weigh most first, each on its way to its issue', async () => {
@@ -339,7 +369,7 @@ describe('Overview', () => {
     await show(DEAD, 'overview', counted);
     expect(clean(block('Fix first on this page'))).toBe('Fix first on this pageThe page gave no answer, so no check could run on it.');
     // What gave no page has no duplicates to look for
-    expect(block('Duplicates of this page')).toBeUndefined();
+    expect(row('page-duplicates')).toBeNull();
   });
 
   const COMMON = { Sitemap: 'Not known: this audit read no sitemap', 'robots.txt': 'Googlebot may fetch it', 'Browser render': 'Not asked for', 'Language and kind': 'en · text/html' };
@@ -358,11 +388,40 @@ describe('Overview', () => {
     ['no answer', DEAD, { ...COMMON, Status: 'Error: timed out.', Indexability: 'Error (the page could not be fetched)', Title: 'not read', 'Meta description': 'not read', H1: 'not read', Canonical: 'not read', 'Links to it': '1 click from the start page. 0 pages of the site link here.', 'Links from it': '0 pages of the site, 0 links to other sites. See them', 'Stored HTML': `Audit ${NOW} has no HTML of ${DEAD}.` }],
   ])('has every fact of %s', async (_what, url, expected) => {
     await show(url, 'overview', counted);
+    await openFacts();
     expect(facts()).toEqual(expected);
+  });
+
+  it('keeps The page open from page to page once it is opened, and closed once it is closed', async () => {
+    const step = async (name: string, of: string) => {
+      await click(control(name, $('.panel-actions')!)!);
+      await until(() => here().get('page') === of && row('page-facts'));
+    };
+    await show(S, 'overview', () => text('.panel-actions .figure') && row('page-facts'));
+    await openFacts();
+    await step('Next page', A);
+    expect(row('page-facts')!.open).toBe(true);
+    expect(facts().Canonical).toBeTruthy();
+    // Of this page, and not what was read for the one before
+    await step('Next page', HUB);
+    expect([row('page-facts')!.open, facts().Title]).toEqual([true, expect.stringContaining('Hub')]);
+    // Another list, another visit
+    await show(LEAD, 'overview', () => row('page-facts'));
+    expect(row('page-facts')!.open).toBe(true);
+    // The others open where they were opened, and nowhere else
+    await show(HUB, 'overview', () => row('page-duplicates'));
+    await click(row('page-duplicates')!.querySelector('summary')!);
+    expect(row('page-duplicates')!.open).toBe(true);
+    await click(row('page-facts')!.querySelector('summary')!);
+    await until(() => text('.panel-actions .figure'));
+    await step('Previous page', A);
+    await until(() => row('page-duplicates'));
+    expect([row('page-facts')!.open, row('page-duplicates')!.open]).toEqual([false, false]);
   });
 
   it('leads from a fact to what is behind it', async () => {
     await show(HUB, 'overview', counted);
+    await openFacts();
     expect(Object.fromEntries(['See which', 'See them', 'View stored HTML', 'View the rendered page', 'Compare with the previous crawl'].map((name) => [name, leads(linkTo(name))]))).toEqual({
       'See which': { section: 'links-in' }, 'See them': { section: 'links-out' }, 'View stored HTML': { section: 'source', source: 'html', against: 'none' },
       'View the rendered page': { section: 'source', source: 'rendered', against: 'none' }, 'Compare with the previous crawl': { section: 'source' },
@@ -400,14 +459,14 @@ describe('Issues', () => {
   ])('opens at the check of the address: %s', async (check, within) => {
     await show(HUB, 'issues', () => within(), { check });
     const open = [...document.querySelectorAll('.panel-content button[aria-expanded=true]')].filter((one) => clean(one) === 'Less');
-    expect(open.map((one) => one.getAttribute('aria-label'))).toEqual([`Less about ${check}`]);
+    expect(open.map((one) => one.getAttribute('aria-label'))).toEqual([`Less about ${check === 'perf-unused-js' ? check : called(check)}`]);
     expect(within()!.contains(open[0]!)).toBe(true);
   });
 
   it('opens a card to its details, and leads from it to all the pages with the issue', async () => {
     await show(HUB, 'issues', () => block('Issues on this page'));
     expect(block('Issues on this page')!.querySelector('a')).toBeNull();
-    await click(control('More about links-depth')!);
+    await click(control(`More about ${called('links-depth')}`)!);
     const link = [...block('Issues on this page')!.querySelectorAll('a')].find((one) => one.getAttribute('href')!.includes('issue'));
     expect(new URL(link!.getAttribute('href')!, S).searchParams.getAll('f')).toEqual(['issue=links-depth']);
     expect(said()).not.toContain('Clicks: 7');
@@ -428,14 +487,14 @@ describe('Changes', () => {
     ]);
     expect(clean(block('The page'))).toContain('The main content was edited.Same in both: Status code, Meta description, H1, In sitemap');
     expect(groups()).toEqual({
-      'Appeared 1': ['perf-response-timeperf-response-timePasses→WarningIt took 950 ms'],
-      'Resolved 1': ['core-h1-presentcore-h1-presentFails→PassesHad no H1'],
-      'Not measured this time 2 +1 advisory': ['core-canonical-presentcore-canonical-presentWarning→Not runHad no canonical', 'perf-unused-jsperf-unused-jsWarning→Not measuredThe browser did not run', 'geo-semantic-htmlgeo-semantic-html · advisoryWarning→Not runNo main'],
-      'Not measured before 4 +1 advisory': ['perf-unused-cssperf-unused-cssNot measured→WarningMuch unused', 'links-depthlinks-depthNot run→FailsDeep', 'content-word-countcontent-word-countNot run→Warning250 words', 'legal-privacy-policylegal-privacy-policyNot run→FailsNo policy', 'geo-content-structuregeo-content-structure · advisoryNot run→FailsNo answer'],
-      'Now fails 1': ['core-title-lengthcore-title-lengthWarning→FailsOne word'],
-      'Now warns 1': ['perf-dom-sizeperf-dom-sizeFails→Warning900 nodes'],
+      'Appeared 1': [`${called('perf-response-time')}perf-response-timePasses→WarningIt took 950 ms`],
+      'Resolved 1': [`${called('core-h1-present')}core-h1-presentFails→PassesHad no H1`],
+      'Not measured this time 2 +1 advisory': [`${called('core-canonical-present')}core-canonical-presentWarning→Not runHad no canonical`, `${called('perf-unused-js')}perf-unused-jsWarning→Not measuredThe browser did not run`, `${called('geo-semantic-html')}geo-semantic-html · advisoryWarning→Not runNo main`],
+      'Not measured before 4 +1 advisory': [`${called('perf-unused-css')}perf-unused-cssNot measured→WarningMuch unused`, `${called('links-depth')}links-depthNot run→FailsDeep`, `${called('content-word-count')}content-word-countNot run→Warning250 words`, `${called('legal-privacy-policy')}legal-privacy-policyNot run→FailsNo policy`, `${called('geo-content-structure')}geo-content-structure · advisoryNot run→FailsNo answer`],
+      'Now fails 1': [`${called('core-title-length')}core-title-lengthWarning→FailsOne word`],
+      'Now warns 1': [`${called('perf-dom-size')}perf-dom-sizeFails→Warning900 nodes`],
       // The site has the file or not, whichever page is open: no change of this one
-      'About the site, not this page 1': ['geo-llms-txtgeo-llms-txt · advisoryStill thereNo llms.txt'],
+      'About the site, not this page 1': [`${called('geo-llms-txt')}geo-llms-txt · advisoryStill thereNo llms.txt`],
     });
     // The later audit's numbers are the ones the menu, the Issues section and Overview have
     expect(clean(block('Issues')!.querySelector('p'))).toBe('Issues found: 5 +2 advisory in the earlier audit, 7 +2 advisory in the later one. Advisory results are reported, and never part of the score.');
@@ -486,7 +545,7 @@ describe('Changes', () => {
   it('has what the one audit found on a page that only it has', async () => {
     await show(FRESH, 'changes', () => block('What this audit found on it'));
     expect(clean(block('New in this audit'))).toBe(`New in this auditThe audit of ${day(14)} did not request this address: the page is new, or that crawl did not reach it. There is nothing to compare it with. See the page’s source`);
-    expect([...block('What this audit found on it')!.querySelectorAll('li')].map(clean)).toEqual(['core-title-lengthcore-title-lengthFailsFresh and short']);
+    expect([...block('What this audit found on it')!.querySelectorAll('li')].map(clean)).toEqual([`${called('core-title-length')}core-title-lengthFailsFresh and short`]);
     await show(DEAD, 'changes', () => block('What this audit found on it'));
     expect(clean(block('What this audit found on it'))).toContain('No issue.');
     await open(address(HUB, 'changes', { against: BEFORE }, GAP));
@@ -776,17 +835,31 @@ describe('Images', () => {
   ])('says why there are none: %s', async (url, words) => {
     await show(url, 'images', () => !said().includes('Reading'));
     expect(said()).toBe(words.replace('{NOW}', NOW));
+    // The menu says so before it is opened, and the way to have it is a press away
+    const marked = [...document.querySelectorAll('.panel-tab')].filter((tab) => tab.textContent!.includes('HTML is not stored')).map((tab) => tab.firstElementChild!.textContent);
+    expect(marked).toEqual(url === LEAD ? ['Images', 'Structured data', 'Source'] : []);
+    if (url === LEAD) {
+      await click(linkTo('Audit the site again')!);
+      await until(() => window.location.pathname === '/run');
+      expect([here().get('url'), here().get('again')]).toEqual([S, NOW]);
+    }
   });
 });
 
 it('Structured data has every item with its type, format and properties, and what is wrong with it', async () => {
-  await show(HUB, 'structured-data', () => table('Structured data').length > 0);
-  expect(clean(block('3 items')!.querySelector('p'))).toBe('As written in the HTML the server sent. Whether each is complete is said by the schema checks, in Issues.');
-  const [head, product, broken, person] = table('Structured data');
-  expect(head).toEqual(['Type', 'Format', 'Properties']);
-  expect([product!.slice(0, 2), broken!.slice(0, 2), person]).toEqual([['Product, Thing', 'JSON-LD'], ['Not valid JSON', 'JSON-LD'], ['Person', 'Microdata', 'name']]);
-  expect(product![2]).toMatch(/^name, priceAs written\{ "@context"/);
-  expect(broken![2]).toMatch(/^Expected .*As written\{ "@type": "Broken", \}$/);
+  await show(HUB, 'structured-data', () => content().querySelectorAll('.schema-item').length > 0);
+  const items = [...content().querySelectorAll('.schema-item')].map(clean);
+  expect(said()).toMatch(/^All 3With a problem 2All issues 3Schema\.org 1Google 1Copy as JSON3 items in the HTML the server sent\./);
+  expect(items).toHaveLength(3);
+  expect(items[0]).toMatch(/^Product and ThingJSON-LD2 issues.*Error: Google needs one of these for the "Product snippet" result\. GooglenameShoeprice5Warning: schema\.org lists price for .*As written\{ "@context"/);
+  expect(items[1]).toMatch(/^A script that cannot be readJSON-LD1 issue.*Error: Not valid JSON: .*As written\{ "@type": "Broken", \}$/);
+  expect(items[2]).toBe('PersonMicrodataNo issues');
+  // The menu has the shape of the worst of them, on every section
+  await show(HUB, 'images', () => $('.panel-tab [title="Has errors"]'));
+  expect(clean($('.panel-tab [title="Has errors"]')!.closest('.panel-tab'))).toBe('Structured datahas errors, 3');
+  await show(HUB, 'structured-data', () => control('With a problem 2'));
+  await click(control('With a problem 2')!);
+  await until(() => content().querySelectorAll('.schema-item').length === 2);
   await show(A, 'structured-data', () => said().includes('no structured data'));
   expect(said()).toBe('This page has no structured data in its HTML: no JSON-LD, no microdata and no RDFa.');
   await show(LEAD, 'structured-data', () => said().includes('blocks are read'));
@@ -892,7 +965,9 @@ describe('Source', () => {
     await click([...document.querySelectorAll<HTMLElement>('[role^=menuitem]')][0]!);
     await until(() => about()?.includes('208 removed'));
     expect(shown()).toEqual({ against: LATER });
-    await click(control(`Compared with ${day(18)}. Choose another crawl`)!);
+    // What the button shows is within its name, for whoever says it aloud
+    expect(comparing(18)!.getAttribute('aria-label')).toContain(clean(comparing(18)!));
+    await click(comparing(18)!);
     expect([...document.querySelectorAll('[role^=menuitem]')].map((one) => one.getAttribute('aria-checked'))).toEqual(['true', 'false']);
   });
 
@@ -974,7 +1049,7 @@ describe('Source', () => {
   it('is set against the last audit before that has the HTML, and not the first', async () => {
     await open(address(HUB, 'source', {}, LATER));
     await until(about);
-    expect(control(`Compared with ${day(16)}. Choose another crawl`)).toBeTruthy();
+    expect(comparing(16)).toBeTruthy();
   });
 
   it('says so when the HTML could not be copied', async () => {
@@ -1040,4 +1115,52 @@ it('a page this audit does not have says so, and leads to the audit that has it'
   await open(address(HUB, undefined, { against: BEFORE }, GAP));
   const link = await until(() => linkTo('Look for it in the other audit'));
   expect([new URL(link.getAttribute('href')!, S).pathname, $('.panel-tab[aria-current]')!.textContent]).toEqual([`/audits/${BEFORE}/pages`, 'Changes']);
+});
+
+it('passes over with Tab what of the list is under the panel, for as long as it is beside the list', async () => {
+  const real = Element.prototype.getBoundingClientRect;
+  const rects = Element.prototype.getClientRects;
+  const box = (left: number, right: number) => ({ left, right, top: 0, bottom: 9, width: right - left, height: 9 }) as DOMRect;
+  Element.prototype.getBoundingClientRect = function () {
+    return this.classList.contains('page-panel') ? box(400, 1440) : this.id === 'under' ? box(600, 700) : box(0, 100);
+  };
+  Element.prototype.getClientRects = () => [box(0, 1)] as never;
+  try {
+    await open(address(HUB, 'overview'));
+    await until(() => $('.panel-content'));
+    const under = Object.assign(document.createElement('button'), { id: 'under' });
+    $('#screen')!.append(under);
+    const tab = () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+      under.focus();
+      return document.activeElement!;
+    };
+    expect($('.page-panel')!.contains(tab())).toBe(true);
+    await click(control('Expand to the whole window')!);
+    // Then the whole list is out of reach, and nothing is left to pass over
+    expect($('#screen')!.hasAttribute('inert')).toBe(true);
+    expect(tab().id).toBe('under');
+  } finally {
+    Object.assign(Element.prototype, { getBoundingClientRect: real, getClientRects: rects });
+  }
+});
+
+it('on a phone puts out of reach what comes behind it later too, and gives all of it back', async () => {
+  page.narrow = true;
+  await open(address(HUB, 'overview'));
+  await until(() => $('.panel-content'));
+  const late = Object.assign(document.createElement('nav'), { className: 'audit-rail' });
+  $('#main')!.append(late);
+  await until(() => late.hasAttribute('inert'));
+  await press('Escape');
+  await until(() => !$('.page-panel'));
+  expect([late.hasAttribute('inert'), $('#screen')!.hasAttribute('inert')]).toEqual([false, false]);
+});
+
+it('closed over a list without the page, gives the focus to the name of the screen', async () => {
+  await open(`${address(HUB, 'overview')}&q=nothing-like-it`);
+  await until(() => $('.panel-content') && $('#screen h1'));
+  await press('Escape');
+  await until(() => !$('.page-panel'));
+  expect(document.activeElement).toBe($('#screen h1'));
 });

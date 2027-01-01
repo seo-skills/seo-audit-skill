@@ -71,15 +71,25 @@ export function subjectTags(selector: string): string[] | null {
  */
 export const NOT_A_TEST = /:(?:first|last|eq|gt|lt|nth|even|odd|scope|root)|(?:^|[,(])\s*[>+~]/;
 
+const indexed = new WeakSet<CheerioAPI>();
+
+/** From this many times on, `closest(selector)` looks its answer up: one search of the page costs more than a few climbs */
+const ASKED_OFTEN = 8;
+
 /**
  * Make `$('selector')` over the whole document answer from memory the second
  * time, and the first time test only the elements it could match, from one
  * list of the document's elements instead of a new walk through its nodes.
  *
+ * The same for `$(el).closest('selector')`, which rules ask of every link or
+ * image: whether an ancestor is among the matches, not a test of each ancestor.
+ *
  * Results are those of cheerio, in document order. Selections under an
  * element (`$(el).find(...)`) are untouched. Returns the same `$`.
  */
 export function indexSelections($: CheerioAPI): CheerioAPI {
+  if (indexed.has($)) return $;
+  indexed.add($);
   const root = $.root()[0] as Document;
   const prototype = $.prototype as Cheerio<AnyNode>;
   const find = prototype.find;
@@ -128,5 +138,28 @@ export function indexSelections($: CheerioAPI): CheerioAPI {
     }
     return this._make(nodes);
   } as typeof find;
+
+  const closest = prototype.closest;
+  const asked = new Map<string, number>();
+  const matches = new Map<string, Set<AnyNode>>();
+  prototype.closest = function (this: Cheerio<AnyNode>, selector?: unknown) {
+    if (typeof selector !== 'string' || selector === '' || NOT_A_TEST.test(selector)) return closest.call(this, selector as string);
+    let matching = matches.get(selector);
+    if (!matching) {
+      const times = (asked.get(selector) ?? 0) + 1;
+      asked.set(selector, times);
+      if (times < ASKED_OFTEN) return closest.call(this, selector);
+      matches.set(selector, (matching = new Set($(selector).toArray())));
+    }
+    const found = new Set<AnyNode>();
+    for (const start of this.toArray()) {
+      let at: AnyNode | null = start;
+      while (at && at.type !== 'root' && !matching.has(at)) at = at.parent;
+      // Under a <template>, a document of its own, or cut from the page
+      if (!at || (at.type === 'root' && at !== root)) return closest.call(this, selector);
+      if (at !== root) found.add(at);
+    }
+    return this._make([...found] as Element[]);
+  } as typeof closest;
   return $;
 }

@@ -1,7 +1,9 @@
+import { advisedAddress } from '../../shared/advised-address.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
-import { linkName } from './visible-text.js';
+import { withStreamedParts } from '../../pages/streamed.js';
+import { hiddenByClass, isInvisible, isOffPage, linkName, waitsToOpen } from './visible-text.js';
 import { agree, counted } from '../count.js';
 import { observedRedirectEnd } from '../../site/first-hops.js';
 import { isTrackingParam } from '../url/tracking-params.js';
@@ -38,7 +40,7 @@ const NUMBER_SPACING = /(?:%20|[\s().\-/])+/g;
 /**
  * The page an address leads to, and the form to compare it by. Tracking
  * parameters (`utm_source`, `ref`) say where a click came from, and `http:`
- * is the page `https:` is; a redirect the crawl met ends where it sent the
+ * is the page `https:` is, as `www.` leads to the same site; a redirect the crawl met ends where it sent the
  * crawl.
  */
 function destinationOf(href: string, base: string, site: AuditContext['site']): { shown: string; same: string } {
@@ -48,6 +50,8 @@ function destinationOf(href: string, base: string, site: AuditContext['site']): 
   try {
     const url = new URL(href, base);
     if (url.protocol === 'tel:') return { shown: url.href, same: url.href.replace(NUMBER_SPACING, '') };
+    // Domain names are read alike in any case, and mailboxes are in practice
+    if (url.protocol === 'mailto:') return { shown: url.href, same: url.href.toLowerCase().replace(/%20/g, '') };
     url.hash = '';
     const end = observedRedirectEnd(site, url.href);
     const known = end && !end.loop ? end.finalUrl : site?.redirectTargetByUrl?.get(site.normalize(url.href));
@@ -57,7 +61,7 @@ function destinationOf(href: string, base: string, site: AuditContext['site']): 
     for (const name of [...final.searchParams.keys()]) if (isTrackingParam(name)) final.searchParams.delete(name);
     // Written again whether or not a parameter went, so `%20` and `+` compare alike
     if (final.search) final.search = final.searchParams.toString();
-    return { shown, same: bare(final.href).replace(/^http:/, 'https:') };
+    return { shown, same: bare(final.href).replace(/^https?:\/\/(?:www\.)?/, 'https://') };
   } catch {
     // An href that does not parse is compared as written
     return { shown: bare(href), same: bare(href) };
@@ -98,7 +102,8 @@ export const identicalLinksPurposeRule = defineRule({
   category: 'a11y',
   weight: 4,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { url } = context;
+    const $ = withStreamedParts(context.$);
 
     const base = baseUrlOf(context);
     /** By the compared form of the name: the name as the page writes it, and each destination by its compared form */
@@ -110,7 +115,11 @@ export const identicalLinksPurposeRule = defineRule({
       if (!name) return;
 
       const href = $el.attr('href')?.trim();
-      if (!href || href.startsWith('#')) return;
+      // A script's button goes nowhere by itself, whatever tag it is written with
+      if (!href || /^(?:#|javascript:)/i.test(href)) return;
+      // Nobody meets it in the list of links
+      const isHidden = $el.closest('[aria-hidden="true"]').length > 0 || isOffPage($, el) || isInvisible($, el) || hiddenByClass($, el) === 'stated';
+      if (isHidden && !waitsToOpen($, el)) return;
 
       const key = normalise(name);
       if (!key) return;
@@ -138,7 +147,7 @@ export const identicalLinksPurposeRule = defineRule({
       ambiguous,
       ...(first && {
         wrongLanguage,
-        recommendation: `Keep the text and correct the address: the link to ${first.other} should go to ${first.own}, the same page in this page's language`,
+        recommendation: `Keep the text and correct the address: the link to ${advisedAddress(first.other)} should go to ${advisedAddress(first.own)}, the same page in this page's language`,
       }),
     };
 

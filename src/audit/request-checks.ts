@@ -1,9 +1,10 @@
 /**
  * The links and images a run asks before its rules read the answers.
  */
-import type { AuditContext, SiteContext, UrlInfo } from '../types.js';
+import { observationOf } from '../crawler/site-page-info.js';
+import type { AuditContext, SiteContext, UrlInfo, UrlObservation } from '../types.js';
 import { finalUrlOf } from '../crawler/url-filter.js';
-import type { UrlService } from '../net/url-service.js';
+import { PASSING_ERRORS, type UrlService } from '../net/url-service.js';
 import { canonicalFromLinkHeader } from '../pages/indexability.js';
 import { internalLinkTargets } from '../rules/links/link-targets.js';
 import { getRuleById } from '../rules/registry.js';
@@ -23,7 +24,7 @@ import type { ResolvedAuditorOptions } from './auditor-options.js';
 import type { RuleSelection } from './rule-selection.js';
 
 type CheckOptions = Pick<ResolvedAuditorOptions, 'externalLinks' | 'onExternalLinks' | 'onLinkChecks' | 'onWaiting' | 'signal'>;
-type CheckRun = Pick<AuditRun, 'urls' | 'images' | 'phases' | 'externalLinks'>;
+type CheckRun = Pick<AuditRun, 'urls' | 'images' | 'files' | 'phases' | 'externalLinks'>;
 
 /**
  * Link checks started at a time. The run's request limits, far below this,
@@ -50,14 +51,15 @@ async function whileChecking(urls: UrlService | undefined, options: CheckOptions
 /** Ask the external links and the images of a page audited alone */
 export async function askForPage(run: CheckRun, context: AuditContext, rules: RuleSelection, options: CheckOptions): Promise<void> {
   const progress = new CheckProgress(run.urls, options.onLinkChecks);
-  await whileChecking(run.urls, options, progress, () =>
-    Promise.all([
+  await whileChecking(run.urls, options, progress, async () => {
+    await Promise.all([
       askExternalLinks(run.urls, [context], false, rules, options, progress).then((report) => {
         run.externalLinks = report;
       }),
       run.images.ask(run.urls, [context], false, progress),
-    ])
-  );
+    ]);
+    await run.files.ask(run.urls, [context], null, run.images.limits, progress, run.images.heard);
+  });
 }
 
 /**
@@ -65,27 +67,31 @@ export async function askForPage(run: CheckRun, context: AuditContext, rules: Ru
  * pages. The site's link checks, the external ones and the images run side by
  * side, in the site's request pool and the external one, before any rule that
  * reads their answers. A crawl asked for images on other hosts while it
- * fetched pages.
+ * fetched pages. The scripts and stylesheets come last, so that they take no
+ * time from the images.
  */
 export async function askForCrawl(run: CheckRun, audited: AuditContext[], rules: RuleSelection, options: CheckOptions): Promise<void> {
   const progress = new CheckProgress(run.urls, options.onLinkChecks);
-  await whileChecking(run.urls, options, progress, () => Promise.all([
-    run.phases.time('ownLinkChecks', () => askOwnLinks(run.urls, audited, rules, options.signal, progress)),
-    askCanonicalTargets(run.urls, audited, rules, options.signal),
-    audited.some((context) => !context.externalLinks)
-      ? run.phases.time('externalChecks', async () => {
-          run.externalLinks = await askExternalLinks(run.urls, audited, true, rules, options, progress);
-        })
-      : undefined,
-    audited.some((context) => !context.imageCheck)
-      ? run.phases.time('imageChecks', () => run.images.ask(run.urls, audited, true, progress), {
-          ms: 0,
-          get requests() {
-            return run.images.earlyRequests.requests;
-          },
-        })
-      : undefined,
-  ]));
+  await whileChecking(run.urls, options, progress, async () => {
+    await Promise.all([
+      run.phases.time('ownLinkChecks', () => askOwnLinks(run.urls, audited, rules, options.signal, progress)),
+      askCanonicalTargets(run.urls, audited, rules, options.signal),
+      audited.some((context) => !context.externalLinks)
+        ? run.phases.time('externalChecks', async () => {
+            run.externalLinks = await askExternalLinks(run.urls, audited, true, rules, options, progress);
+          })
+        : undefined,
+      audited.some((context) => !context.imageCheck)
+        ? run.phases.time('imageChecks', () => run.images.ask(run.urls, audited, true, progress), {
+            ms: 0,
+            get requests() {
+              return run.images.earlyRequests.requests;
+            },
+          })
+        : undefined,
+    ]);
+    if (audited.some((context) => !context.fileCheck)) await run.phases.time('fileChecks', () => run.files.ask(run.urls, audited, run.phases.readings().crawl.ms, run.images.limits, progress, run.images.heard));
+  });
 }
 
 /**
@@ -134,7 +140,8 @@ async function askExternalLinks(
  * scoring and in the site's own request pool: the answers
  * `links-broken-internal` reads. A target the crawl already fetched or
  * checked is read from what it answered then, as the rule does, so it is
- * not asked. One that got no answer is asked once more after the others.
+ * not asked, unless that was a 500, 502 or 504, which may have passed. One
+ * that got no answer or such an error is asked once more after the others.
  * Skipped when the rule will not run.
  */
 async function askOwnLinks(
@@ -146,13 +153,19 @@ async function askOwnLinks(
 ): Promise<void> {
   if (!rules.willRun('links-broken-internal')) return;
   const targets = new Set<string>();
+  const failedInCrawl = new Set<string>();
   for (const context of contexts) {
     for (const href of internalLinkTargets(context.links, finalUrlOf(context))) {
-      if (observedFinalStatus(context.site, href) === undefined) targets.add(href);
+      const observed = observedFinalStatus(context.site, href);
+      if (observed === undefined) targets.add(href);
+      else if (observed !== null && PASSING_ERRORS.has(observed)) {
+        targets.add(href);
+        failedInCrawl.add(href);
+      }
     }
   }
-  let checked = 0;
-  progress.begin('own-links', targets.size, () => checked);
+  const left = new Set(targets);
+  progress.begin('own-links', targets.size, () => targets.size - left.size, () => left);
   const askAll = async (hrefs: ReadonlySet<string>, inHand: number, ask: (href: string) => Promise<UrlInfo>, onAnswer: (href: string, info: UrlInfo) => void) => {
     const waiting = hrefs.values();
     const worker = async () => {
@@ -168,8 +181,10 @@ async function askOwnLinks(
     await Promise.all(Array.from({ length: Math.min(inHand, hrefs.size) }, worker));
   };
   const unanswered = new Set<string>();
-  await askAll(targets, LINKS_IN_HAND, (href) => urls!.status(href).finally(() => checked++), (href, { failure }) => {
+  await askAll(targets, LINKS_IN_HAND, (href) => (failedInCrawl.has(href) ? urls!.get(href, { method: 'GET' }) : urls!.status(href)).finally(() => left.delete(href)), (href, { failure, status }) => {
     if (failure === 'timeout' || failure === 'network') unanswered.add(href);
+    // One the crawl saw fail has had its second try
+    else if (PASSING_ERRORS.has(status) && !failedInCrawl.has(href)) unanswered.add(href);
   });
   // ikea.com's /cat/dogs-39570/ timed out here and answered a rule's request
   // minutes later, yet stayed in the report as not checked
@@ -219,26 +234,33 @@ export async function askCanonicalTargets(
     if (ask || !targets.has(key)) targets.set(key, { site, url: canonical, ask });
   }
   const ends = new Map<string, string>();
+  const answers = new Map<string, UrlObservation>();
   const waiting = targets.entries();
   const worker = async () => {
     for (const [key, { site, url, ask }] of waiting) {
-      const end = await endOf(urls, site, url, ask).catch((error: unknown) => rethrowIfAborted(error, signal));
-      if (end) ends.set(key, site.normalize(end));
+      const way = await endOf(urls, site, url, ask).catch((error: unknown) => rethrowIfAborted(error, signal));
+      if (way?.end) ends.set(key, site.normalize(way.end));
+      if (way?.answer) answers.set(key, way.answer);
     }
   };
   await Promise.all(Array.from({ length: Math.min(LINKS_IN_HAND, targets.size) }, worker));
-  for (const site of sites) site.canonicalEnds = ends;
+  for (const site of sites) {
+    site.canonicalEnds = ends;
+    site.canonicalAnswers = answers;
+  }
 }
 
-/** The address a URL's redirects end at; undefined when a step gave no answer */
-async function endOf(urls: UrlService, site: SiteContext, url: string, ask: boolean): Promise<string | undefined> {
+/** The address a URL's redirects end at, unless a step gave no answer, and what the last address answered, unless the crawl read it or it refused */
+async function endOf(urls: UrlService, site: SiteContext, url: string, ask: boolean): Promise<{ end?: string; answer?: UrlObservation } | undefined> {
   let current = url;
   for (let hop = 0; hop < CANONICAL_HOPS; hop++) {
     // The page itself, or another the crawl read
-    if (hop > 0 && site.pages!.has(site.normalize(current))) return current;
-    const answer = observationFor(site, current) ?? (ask ? await urls.get(current, { followRedirects: false }) : (await urls.known(current)).first);
-    if (!answer || answer.rateLimited || answer.status === 0) return undefined;
-    if (!(answer.status >= 300 && answer.status < 400 && answer.location)) return current;
+    if (hop > 0 && site.pages!.has(site.normalize(current))) return { end: current };
+    const learned = observationFor(site, current) ?? (ask ? await urls.get(current, { followRedirects: false }) : (await urls.known(current)).first);
+    if (!learned || learned.rateLimited) return undefined;
+    const answer = 'headers' in learned ? observationOf(learned) : learned;
+    if (answer.status === 0) return { answer };
+    if (!(answer.status >= 300 && answer.status < 400 && answer.location)) return { end: current, answer };
     current = answer.location;
   }
   return undefined;

@@ -27,12 +27,12 @@ describe('an app without a rating or a review', () => {
   it('fails, naming both, when a required field is missing too', async () => {
     const result = await run(app({}));
     expect(result.status).toBe('fail');
-    expect(result.message).toBe('1 type missing required fields: SoftwareApplication: missing offers, and one of aggregateRating or review');
+    expect(result.message).toBe('1 type missing required fields of Google\'s app rich result: SoftwareApplication: missing offers, and one of aggregateRating or review');
   });
 
   it('fails without the rating clause when only offers is missing', async () => {
     const result = await run(app({ aggregateRating }));
-    expect(result).toMatchObject({ status: 'fail', message: '1 type missing required fields: SoftwareApplication: missing offers' });
+    expect(result).toMatchObject({ status: 'fail', message: '1 type missing required fields of Google\'s app rich result: SoftwareApplication: missing offers' });
     expect(result.details?.recommendation).toBeUndefined();
   });
 

@@ -6,7 +6,7 @@ ground in more depth — read it for anything not spelled out here.
 ## Project Overview
 
 SEOmator (`@seomator/seo-audit`) is an SEO audit engine:
-**418 rules across 20 weighted categories**, shipped as (a) an npm CLI, (b) an
+**425 rules across 20 weighted categories**, shipped as (a) an npm CLI, (b) an
 Electron desktop app, (c) a Claude Code skill. It fetches pages, parses HTML with Cheerio, optionally
 renders with Playwright (Core Web Vitals + rendered DOM), and produces weighted
 scores and reports.
@@ -16,7 +16,7 @@ scores and reports.
 - `ui/` — the React app that the desktop app and `seomator serve` both render
 - `docs/` — documentation, including `SEO-AUDIT-RULES.md` (rule reference)
 - `skill/` — the published agent skill. `SKILL.md` and `references/` in the root
-  are copies of its files: change both, they must stay identical
+  are copies of its files: edit `skill/`, then `npm run sync:docs` writes them
 
 ## Commands
 
@@ -41,8 +41,8 @@ Silicon (see `CLAUDE.md`).
 1. **`package.json` is dual-purpose.** `main` = Electron entry
    (`./dist-electron/main/index.js`), `exports`/`bin` = CLI (`./dist/cli.js`),
    `files: ["dist"]` = only the CLI ships to npm. Do not repoint `main`.
-2. **Dependency split.** `dependencies` = CLI only. React/zustand/recharts/
-   electron stay in `devDependencies` or npm users download ~15MB of UI code.
+2. **Dependency split.** `dependencies` = CLI only. React/zustand/electron
+   stay in `devDependencies` or npm users download ~15MB of UI code.
 3. **`src/` stays Electron-free.** Electron reaches `src/` via the `@core`
    alias; never the reverse.
 4. **Category weights sum to exactly 100** (`validateCategoryWeights()` in

@@ -1,10 +1,21 @@
-import type { AuditContext } from '../../types.js';
+import type { AuditContext, ImageInfo } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { judgeRobotsTargets, STAGING_NOT_APPLICABLE } from '../../crawler/robots.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
+import { imageFormat } from '../../crawler/image-proxy.js';
 import { counted } from '../count.js';
 
 const MAX_LISTED = 10;
+
+/**
+ * An image drawn one pixel large counts visits; no search shows it. One with an
+ * alt text is a picture whose size a script or the stylesheet sets, and on an SVG
+ * the same numbers say only that WordPress could not read its size.
+ */
+const isCountingPixel = ({ width, height, src, alt }: ImageInfo): boolean => {
+  const [w, h] = [width, height].map((size) => (size === undefined || size.trim() === '' ? NaN : Number(size.replace(/px$/i, ''))));
+  return !alt?.trim() && w <= 1 && h <= 1 && imageFormat(src) !== 'svg';
+};
 
 /**
  * The crawler that asks for images. It obeys the group that names it, else
@@ -31,7 +42,7 @@ export const blockedImagesRule = defineRule({
     const base = baseUrlOf(context);
     const urls = new Set<string>();
     for (const image of context.images) {
-      if (!image.src) continue;
+      if (!image.src || isCountingPixel(image)) continue;
       try {
         urls.add(new URL(image.src, base).href);
       } catch {

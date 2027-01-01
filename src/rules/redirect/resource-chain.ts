@@ -1,5 +1,6 @@
 import type { AssetInfo, AuditContext } from '../../types.js';
 import { uninspectedRows } from '../../site/resources.js';
+import { resourceRequests } from '../../site/resource-requests.js';
 import { defineRule, pass, warn, renderRecordMissing } from '../define-rule.js';
 import { agree, counted } from '../count.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
@@ -46,12 +47,14 @@ export const resourceChainRedirectRule = defineRule({
         'redirect-resource-chain',
         context,
         'the files the page loads',
-        'Rendered page assets not captured - run with --cwv to measure resource redirects'
+        'Rendered page assets not captured - run with --render to measure resource redirects'
       );
     }
 
-    const singleHopCount = assets.filter((asset) => asset.redirectChain.length === 1).length;
-    const chained = assets.filter((asset) => !asset.redirectLoop && asset.redirectChain.length >= 2);
+    // Once per file: the browser has a row for each redirect on the way too
+    const files = resourceRequests(assets).flatMap(({ loop, asset }) => (loop ? [] : [asset]));
+    const singleHopCount = files.filter((asset) => asset.redirectChain.length === 1).length;
+    const chained = files.filter((asset) => asset.redirectChain.length >= 2);
 
     if (chained.length === 0) {
       const uninspected = uninspectedRows(context.resourceLedger);

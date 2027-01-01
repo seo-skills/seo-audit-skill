@@ -59,9 +59,9 @@ export const textHtmlRatioRule = defineRule({
         {
           ...details,
           impact:
-            'Extremely low text ratio suggests too much code and too little content for search engines to index',
+            'Most of the HTML is code or data. Search engines index the text whatever its share; the weight is what a visitor waits for',
           recommendation:
-            'Reduce unnecessary markup, inline styles, and scripts. Add more meaningful text content.',
+            'Reduce unnecessary markup, inline styles, scripts and data in the HTML',
         }
       );
     }
@@ -73,9 +73,9 @@ export const textHtmlRatioRule = defineRule({
         {
           ...details,
           impact:
-            'Low text ratio may indicate bloated code or insufficient content',
+            'Much of the HTML is code or data. Search engines index the text whatever its share; the weight is what a visitor waits for',
           recommendation:
-            'Aim for at least 25% text-to-HTML ratio by reducing code bloat or adding more content',
+            'Reduce unnecessary markup, inline styles, scripts and data in the HTML',
         }
       );
     }

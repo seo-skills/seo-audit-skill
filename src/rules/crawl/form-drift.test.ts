@@ -45,18 +45,6 @@ describe('crawl-canonical-form-drift', () => {
     expect(result.status).toBe('pass');
   });
 
-  it('warns when canonicals mix www and the apex', async () => {
-    const result = await canonicalFormDriftRule.run(
-      createTestContext('<html></html>', {
-        site: site({
-          'https://example.com/': 'https://example.com/',
-          'https://example.com/about': 'https://www.example.com/about',
-        }),
-      })
-    );
-    expect(result.status).toBe('warn');
-  });
-
   const drift = (canonicals: Record<string, string>) =>
     canonicalFormDriftRule.run(createTestContext('<html></html>', { site: site(canonicals) }));
 
@@ -69,13 +57,79 @@ describe('crawl-canonical-form-drift', () => {
     expect(result.status).toBe('pass');
   });
 
-  it('warns when the pages of one host name two hosts', async () => {
-    const result = await drift({
+  const onPage = (url: string, canonicals: Record<string, string>) =>
+    canonicalFormDriftRule.run(createTestContext('<html></html>', { url, site: site(canonicals) }));
+
+  it('warns on the page that names another host of the site, and only there', async () => {
+    const pages = {
       'https://example.com/': 'https://example.com/',
       'https://example.com/a': 'https://staging.example.com/a',
       'https://help.example.com/': 'https://help.example.com/',
+    };
+    const named = await onPage('https://example.com/a', pages);
+    expect(named).toMatchObject({
+      status: 'warn',
+      message: 'The canonical of this page names staging.example.com, which 2 of 3 canonicals do not',
+      details: { otherHostPages: [{ url: 'https://example.com/a', canonical: 'https://staging.example.com/a' }] },
     });
-    expect(result).toMatchObject({ status: 'warn', message: 'Canonicals disagree on hostnames example.com, staging.example.com' });
+    expect(await onPage('https://example.com/', pages)).toMatchObject({ status: 'pass', details: { otherHostCount: 1 } });
+  });
+
+  describe('www and the bare name', () => {
+    const numbered = (host: string, count: number) => Object.fromEntries(Array.from({ length: count }, (_, i) => [`https://${host}/p${i}`, `https://${host}/p${i}`]));
+
+    it('warns on the one page that names the other form, and counts right', async () => {
+      const pages = { ...numbered('www.example.com', 99), 'https://www.example.com/odd': 'https://example.com/odd' };
+      expect(await onPage('https://www.example.com/odd', pages)).toMatchObject({
+        status: 'warn',
+        message: 'The canonical of this page names example.com, which 99 of 100 canonicals do not',
+        details: { issues: [], otherHostCount: 1 },
+      });
+      expect(await onPage('https://www.example.com/p1', pages)).toMatchObject({ status: 'pass', details: { otherHostCount: 1 } });
+    });
+
+    it('warns on a home page that names the other form', async () => {
+      const pages = { ...numbered('example.com', 5), 'https://example.com/': 'https://www.example.com/' };
+      expect((await onPage('https://example.com/', pages)).status).toBe('warn');
+    });
+
+    it('passes a www address that redirects to the bare name its canonical gives', async () => {
+      const crawl = site({ ...numbered('www.example.com', 3), 'https://www.example.com/pricing': 'https://example.com/pricing' });
+      crawl.redirectTargetByUrl = new Map([['https://www.example.com/pricing', 'https://example.com/pricing']]);
+      const judge = (url: string) => canonicalFormDriftRule.run(createTestContext('<html></html>', { url, site: crawl }));
+      expect((await judge('https://www.example.com/pricing')).status).toBe('pass');
+      expect(await judge('https://www.example.com/p1')).toMatchObject({ status: 'pass', message: 'Each canonical names the host that serves its page, with www or without, and one form of each address' });
+    });
+
+    it('still warns on every page of a site that both forms serve, each naming itself', async () => {
+      const split = { ...numbered('www.example.com', 3), ...numbered('example.com', 3) };
+      for (const url of Object.keys(split)) {
+        expect(await onPage(url, split)).toMatchObject({ status: 'warn', message: 'Canonicals disagree on www and apex hosts', details: { issues: ['www and apex hosts'] } });
+      }
+      // Also when one page of it names the other form
+      const odd = { ...split, 'https://www.example.com/odd': 'https://example.com/odd' };
+      expect((await onPage('https://example.com/p1', odd)).status).toBe('warn');
+      expect((await onPage('https://www.example.com/odd', odd)).message).toContain('names example.com, which 3 of 7 canonicals do not');
+    });
+  });
+
+  it('takes a canonical on another site for a pointer to an original', async () => {
+    const pages = {
+      'https://example.com/': 'https://example.com/',
+      'https://example.com/press/42': 'https://news.test/2024/the-story',
+    };
+    for (const url of Object.keys(pages)) expect((await onPage(url, pages)).status).toBe('pass');
+  });
+
+  it('warns when some pages name the same path on another domain', async () => {
+    const pages = { 'https://example.com/a': 'https://example.com/a', 'https://example.com/b': 'https://example.net/b' };
+    expect((await onPage('https://example.com/b', pages)).status).toBe('warn');
+  });
+
+  it('leaves out the canonical of an error page', async () => {
+    const crawl = site({ 'https://example.com/': 'https://example.com/', 'https://example.com/gone': 'http://www.example.com/' });
+    crawl.pages!.get('https://example.com/gone')!.statusCode = 404;
+    expect((await canonicalFormDriftRule.run(createTestContext('<html></html>', { site: crawl }))).status).toBe('pass');
   });
 });
 

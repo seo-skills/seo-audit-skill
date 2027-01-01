@@ -13,6 +13,7 @@ import { redactUserinfo, stripUserinfo } from '../crawler/url-filter.js';
 import { buildSitePageInfo } from '../crawler/crawler.js';
 import { linkingPageCount } from './redirect-aliases.js';
 import { onlyRedirects } from '../pages/redirect-pages.js';
+import { compressionOf, type HtmlCompression } from '../pages/page-says.js';
 
 /** How the page's fetch ended */
 export type PageState =
@@ -67,12 +68,22 @@ export interface PageRecord {
   /** Why it is not indexable, in words; null when it is */
   indexabilityReason: string | null;
   nofollow: boolean;
+  /** Its own robots directives say noindex, whatever else keeps it out of the index; null when there was no page to read */
+  noindex?: boolean | null;
   title: string | null;
   description: string | null;
   h1: string | null;
   canonical: string | null;
   lang: string | null;
   pageKind: string | null;
+  /** Types of its structured data (`Product, Offer`); empty when it has none, null when that is not known */
+  schemaTypes?: string | null;
+  /** The hreflang codes it names (`de, en-gb`); empty when it names none, null when that is not known */
+  hreflangCodes?: string | null;
+  /** The day it says it was last changed; empty when it says none, null when that is not known */
+  modifiedOn?: string | null;
+  /** How its HTML came compressed; null without a page, or without the headers of its response */
+  compression?: HtmlCompression | null;
   /** Words of main content */
   wordCount: number | null;
   /** Time to the response, in ms */
@@ -179,6 +190,7 @@ export function pageRecord(
   const redirect = state === 'redirect';
   const info: SitePageInfo = redirect ? { ...NOTHING_READ, statusCode: page.context.statusCode } : (options.info ?? (context ? buildSitePageInfo(page, false) : NOTHING_READ));
   const chain = context?.redirectChain ?? [];
+  const headers = context?.headers ?? {};
   const served = context?.finalUrl ?? page.url;
   const key = site?.normalize(page.url);
   const same = (a: string, b: string) => (site ? site.normalize(a) === site.normalize(b) : a === b);
@@ -198,12 +210,17 @@ export function pageRecord(
     depth: (key !== undefined ? site?.depthByUrl.get(key) : undefined) ?? options.depth ?? null,
     ...indexabilityOf(state, info, served, same),
     nofollow: info.nofollow,
+    noindex: read ? info.noindex : null,
     title: text(info.title),
     description: text(info.description),
     h1: text(info.h1),
     canonical: info.canonical ? stripUserinfo(info.canonical) : null,
     lang: info.lang ?? null,
     pageKind: info.pageKind ?? null,
+    schemaTypes: info.schemaTypes ?? null,
+    hreflangCodes: info.hreflangCodes ?? null,
+    modifiedOn: info.modifiedOn ?? null,
+    compression: read && Object.keys(headers).length > 0 ? compressionOf(headers) : null,
     wordCount: info.wordCount ?? null,
     responseMs: read || state === 'not-html' ? Math.round(context!.responseTime) : null,
     sizeBytes: info.sizeBytes ?? null,

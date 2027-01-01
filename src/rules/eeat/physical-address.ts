@@ -6,7 +6,8 @@ import { finalUrlOf } from '../../crawler/url-filter.js';
 import { CONTACT_LINK_TEXT, everyLanguage } from '../local-phrases.js';
 import { foldAccents, foldHref } from './fold-accents.js';
 import { pathOf } from './legal-link.js';
-import { leadsToOwnSite, namedWith, shopParts } from './page-elements.js';
+import { bodyTextWithout } from '../content/utils/text-extractor.js';
+import { leadsToAnotherSite, leadsToOwnSite, namedWith, shopParts } from './page-elements.js';
 import { ORG_TYPES } from '../schema/organization.js';
 import { LOCAL_TYPES } from '../schema/local-business.js';
 
@@ -38,12 +39,27 @@ const ADDRESS_PATTERNS = {
   uk: /\d{1,6} (?:[\w ]{2,160}|[\w ]{1,80},[\w ]{1,80}),? ?[A-Z]{1,2}\d{1,2}[A-Z]? ?\d[A-Z]{2}/i,
   // Generic: number + street name + city/region pattern
   generic: /\d{1,6}[- ]?\d{0,6} [\w ]{3,30}\b(?:street|st|avenue|ave|road|rd|drive|dr|lane|ln|way|plaza|square|park|parkway|pkwy|broadway|highway|hwy|freeway|fwy|expressway|expy|gateway)\.?[ ,]{1,3}[\w ]+/i,
+  // Turkish: İpek Sokak No.5, 34433 Beyoğlu. The street word needs a house number or a postal code behind it
+  tr: /(?<!\p{L})(?:cad(?:desi|\.)|cd\.|sok(?:a[kğ][ıi]?|\.)|sk\.|bulvar[ıi]|blv\.|mah(?:allesi|\.)).{0,60}?(?:(?<!\p{L})no ?[:.]? ?\d{1,4}(?!\d)|(?<!\d)\d{5}(?!\d) ?\p{L})/iu,
+  // Turkish without a street word: Örnek Yolu 8. Km. 34000 Merkez/Örnek. The postal code stands before "district/province"
+  trPlace: /(?<!\d)\d{5} \p{L}[\p{L} ]{1,40} ?\/ ?\p{L}{3}/iu,
+  // German and Dutch: Karl-Beispiel-Allee 10, 30625 Hannover; Voorbeeldstraat 200, 1013 CP Amsterdam
+  deNl: /(?:stra(?:ß|ss)e|str\.|allee|weg|platz|gasse|damm|ufer|straat|laan|plein|gracht|kade|singel) \d{1,4} ?[a-z]?(?: ?[-–/] ?\d{1,4})?[ ,|·•-]{1,4}(?:[a-z]{1,2}-)?(?:\d{5}|\d{4}(?: ?[a-z]{2})?) \p{L}{2}/iu,
   // PO Box
   poBox: /p\.?o\.? ?box ?\d{1,10}/i,
 };
 
 /** More footer text than any real footer holds; a backstop, not a sample */
 const MAX_SEARCH_CHARS = 100_000;
+
+/** An address with its postal code or house number, which no other text looks like */
+const FULL_ADDRESSES = [ADDRESS_PATTERNS.us, ADDRESS_PATTERNS.uk, ADDRESS_PATTERNS.tr, ADDRESS_PATTERNS.deNl];
+
+/** The address a pattern found, from the word it begins in: the pattern may start at the end of "Voorbeeldstraat" */
+function shownAddress(text: string, match: RegExpMatchArray): string {
+  const start = match.index ?? 0;
+  return text.slice(text.lastIndexOf(' ', start) + 1, start + match[0].length + 20).slice(0, 100).trim();
+}
 
 /** Text the address patterns can search: whitespace collapsed, length capped */
 function searchableText(text: string): string {
@@ -142,7 +158,9 @@ export const physicalAddressRule = defineRule({
                   addr.addressCountry,
                 ].filter(Boolean);
 
-                if (parts.length >= 2) {
+                // The whole address may stand in the street line, its number and town with it
+                const isWhole = typeof addr.streetAddress === 'string' && /\d/.test(addr.streetAddress) && addr.streetAddress.trim().split(/\s+/).length >= 4;
+                if (parts.length >= 2 || isWhole) {
                   foundAddresses.push({
                     source: 'Schema.org',
                     value: parts.join(', ').slice(0, 100),
@@ -175,7 +193,7 @@ export const physicalAddressRule = defineRule({
             if (match) {
               foundAddresses.push({
                 source: `HTML (${selector})`,
-                value: match[0].slice(0, 100),
+                value: shownAddress(searchable, match),
               });
               return; // Stop checking this element
             }
@@ -193,7 +211,7 @@ export const physicalAddressRule = defineRule({
         if (match) {
           foundAddresses.push({
             source: 'Footer',
-            value: match[0].slice(0, 100),
+            value: shownAddress(footerText, match),
           });
           break;
         }
@@ -220,13 +238,23 @@ export const physicalAddressRule = defineRule({
     }
 
     // Determine if site likely needs an address
-    const isBusinessSite = sellsSomething($);
+    const isBusinessSite = sellsSomething(context);
 
     const isLocalBusiness = $('script[type="application/ld+json"]').filter((_, el) => {
       const content = $(el).html() || '';
       // The type of a node, not a word in its text: a news article may be about an app store
       return /"@type"\s*:\s*(?:\[[^\]]*)?"[^"]*(?:LocalBusiness|Store|Restaurant|Hotel|MedicalBusiness)"/.test(content);
     }).length > 0;
+
+    // Before saying that a business gives none: an imprint, or a footer without a name, holds it in its
+    // text. On another page an address in the text or on a card may be anybody's
+    if (foundAddresses.length === 0 && (isLocalBusiness || isBusinessSite)) {
+      const path = foldHref(pathOf(finalUrlOf(context), finalUrlOf(context)) ?? '');
+      const unread = IMPRINT.path.test(path) || CONTACT.path.test(path) ? '' : ', main, article, [class*="card" i]';
+      const text = searchableText(bodyTextWithout($, `script, style, noscript, template${unread}`));
+      const match = FULL_ADDRESSES.map((pattern) => text.match(pattern)).find(Boolean);
+      if (match) foundAddresses.push({ source: 'Page text', value: shownAddress(text, match) });
+    }
 
     // Deduplicate addresses
     const uniqueAddresses = foundAddresses.filter(
@@ -332,11 +360,21 @@ function isOtherMenuEntry($: AuditContext['$'], el: Element, word: string): bool
  * Whether the page is a business's that sells or takes bookings. "product" alone
  * does not say so: a magazine names its review cards that.
  */
-function sellsSomething($: AuditContext['$']): boolean {
+function sellsSomething(context: AuditContext): boolean {
+  const { $ } = context;
+  // The links of an element, or the one it stands in
+  const linksOf = (el: Element): string[] => ($(el).closest('a[href]').length > 0 ? $(el).closest('a[href]') : $(el).find('a[href]')).toArray().map((link) => $(link).attr('href') ?? '');
+  // A button to an app store, a card of a theme others sell: the seller is there
+  const isSoldElsewhere = (el: Element): boolean => {
+    const links = linksOf(el);
+    return links.length > 0 && $(el).find('form, button').length === 0 && links.every((href) => leadsToAnotherSite(context, href));
+  };
   if ($('form[action*="checkout"]').length > 0) return true;
-  if (['cart', 'shop', 'booking', 'appointment'].some((word) => shopParts($, word).some((el) => !isOtherMenuEntry($, el, word)))) return true;
+  if (['cart', 'shop', 'booking', 'appointment'].some((word) => shopParts($, word).some((el) => !isOtherMenuEntry($, el, word) && !isSoldElsewhere(el)))) return true;
   // A theme of the shop platform names every section so; an app button of the same name is on other pages too
   if (namedWith($, 'shopify-section').length > 0) return true;
-  if (shopParts($, 'store').some((el) => !/(?:app|play|web|google)[-_]?store/i.test($(el).attr('class') ?? ''))) return true;
+  if (shopParts($, 'store').some((el) => !/(?:app|play|web|google)[-_]?store/i.test($(el).attr('class') ?? '') && !isSoldElsewhere(el))) return true;
+  const products = namedWith($, 'product').filter((el) => linksOf(el).length > 0);
+  if (products.length > 0 && products.every(isSoldElsewhere)) return false;
   return namedWith($, 'product').length > 0 && (namedWith($, 'price').length > 0 || $('[itemprop="price"]').length > 0);
 }

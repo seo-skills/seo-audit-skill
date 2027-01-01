@@ -19,7 +19,9 @@ describe('security-csp', () => {
     expect(status).toBe('warn');
     expect(details!['recommendation']).toMatch(/^Keep the policy you send and add default-src, script-src/);
     expect(details!['recommendation']).toContain('Report-Only');
-    expect((await judge("script-src 'self'; style-src 'self'; img-src 'self'; frame-ancestors 'self'")).details!['recommendation']).not.toContain('Report-Only');
+    // Any new directive can stop a host the page uses, not only one for scripts
+    const rest = (await judge("script-src 'self'; style-src 'self'; img-src 'self'; frame-ancestors 'self'")).details!['recommendation'];
+    expect(rest).toMatch(/^Keep the policy you send and add default-src to it\. .*Content-Security-Policy-Report-Only first$/);
     expect((await judge()).details!['recommendation']).toBeUndefined();
   });
 });
@@ -48,9 +50,9 @@ describe('perf-asset-cache-policy', () => {
   it('says whose the files are when none is the site\'s', async () => {
     const { status, message, details } = await judge(EMAIL, 'https://widget.test/w.js');
     expect(status).toBe('warn');
-    expect(message).toContain('none is a file of the site itself: 1 is added by the CDN (Cloudflare) and 1 comes from another domain');
+    expect(message).toContain('; 1 is added by the CDN (Cloudflare) and 1 comes from another domain (if you run that server, set the header there)');
     expect(details).toMatchObject({ addedByCdnCount: 1, otherDomainCount: 1 });
-    expect(details!['recommendation']).toContain('Nothing to set on your own server');
+    expect(details!['recommendation']).toContain('If you run the other domain, set the header there');
   });
 
   it('leaves the general advice where a file is its own', async () => {

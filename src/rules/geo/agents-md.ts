@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
-import { looksLikeHtml, probeOnce } from './probe.js';
+import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { leftOpen, looksLikeHtml, probeOnce } from './probe.js';
 import { siteOriginOf } from '../../crawler/robots.js';
 
 const PATHS = ['/AGENTS.md', '/.well-known/AGENTS.md', '/docs/AGENTS.md'];
@@ -9,7 +9,8 @@ const PATHS = ['/AGENTS.md', '/.well-known/AGENTS.md', '/docs/AGENTS.md'];
  * Rule: AGENTS.md
  *
  * Looks once per origin for an instructions file coding agents can read.
- * An HTML document at that path is a single-page fallback, not the file.
+ * An HTML document at that path is a single-page fallback, not the file, and a
+ * server that broke down or turned the request away does not say that there is none.
  */
 export const agentsMdRule = defineRule({
   id: 'geo-agents-md',
@@ -45,6 +46,17 @@ export const agentsMdRule = defineRule({
         path: html.path,
         recommendation: 'Serve AGENTS.md as text or Markdown, not the site HTML fallback.',
       });
+    }
+
+    const open = await leftOpen(context, checks);
+    if (open.length > 0) {
+      const asked = open.map(({ path, why }) => `${path} (${why})`).join(', ');
+      return notMeasured(
+        'geo-agents-md',
+        `Whether there is an AGENTS.md is not known: ${asked}${open.length < PATHS.length ? '; it is not at the other usual paths' : ''}`,
+        { paths: PATHS, unanswered: open.map(({ path }) => path) },
+        'could-not-verify'
+      );
     }
 
     return warn('geo-agents-md', 'No AGENTS.md at the usual paths', {

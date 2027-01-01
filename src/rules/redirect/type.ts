@@ -1,8 +1,9 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isHomepageUrl } from '../content/page-kind.js';
 import { isSignInUrl } from '../visitor-url.js';
-import { addsLanguage } from '../language-redirect.js';
+import { addsLanguage, changesLanguage } from '../language-redirect.js';
 import { pageRedirectChain } from './page-chain.js';
 
 /** HTTP status codes that represent permanent redirects */
@@ -79,6 +80,27 @@ export const redirectTypeRule = defineRule({
       });
     }
 
+    const codes = temporary.map((entry) => entry.statusCode).join(', ');
+    const temporaryHops = temporary.map((entry) => ({ url: entry.url, statusCode: entry.statusCode }));
+    if (changesLanguage(hops[0].url, end)) {
+      return warn('redirect-type', `Temporary redirect (${codes}) to the version for another country or language; a crawler elsewhere cannot see the one asked for`, {
+        statusCodes,
+        type: 'other-language',
+        temporaryHops,
+        languageUrl: end,
+        recommendation: 'Serve each version at its own address to everyone, and offer the visitor a switch instead of a redirect. A permanent redirect here would hide the version for good.',
+      });
+    }
+    // Every wrong address sent to the front page: a permanent redirect would only fix that in place
+    if (isHomepageUrl(end) && !isHomepageUrl(hops[0].url)) {
+      return warn('redirect-type', `Temporary redirect (${codes}) from an inner address to the home page, which search engines may read as a missing page`, {
+        statusCodes,
+        type: 'homepage',
+        temporaryHops,
+        recommendation: 'Where the address never existed, correct the links to it and answer 404. Where the page moved, redirect (301 or 308) to the page that took its place.',
+      });
+    }
+
     // Temporary redirect - not ideal for SEO
     return warn(
       'redirect-type',
@@ -87,7 +109,7 @@ export const redirectTypeRule = defineRule({
         statusCodes,
         type: 'temporary',
         temporaryHops: temporary.map((entry) => ({ url: entry.url, statusCode: entry.statusCode })),
-        recommendation: 'Change to 301 (Moved Permanently) or 308 (Permanent Redirect) if the move is permanent',
+        recommendation: 'Where the address never existed, correct the links to it and answer 404. If the move is permanent, change to 301 or 308',
       }
     );
   },

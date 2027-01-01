@@ -1,4 +1,5 @@
 import type { AuditContext, InboundEdge, SiteContext } from '../../types.js';
+import { formsNaming } from '../../site/canonical-forms.js';
 import { addressesOf, landingKey, linksInFrom } from '../../site/redirect-aliases.js';
 
 /**
@@ -56,4 +57,25 @@ export function linkingPages(site: SiteContext, url: string): Map<string, Inboun
     }
   }
   return new Map([...readings].map(([from, records]) => [from, records.get(from) ?? [...records.values()][0]!]));
+}
+
+/**
+ * The pages that link to another form of a page, one whose canonical names it
+ * (`/form?ref=menu` for `/form`): a search engine takes such a link for one to
+ * the page. `others` are the different pages that name it as canonical, whose
+ * links do not count.
+ */
+export function linksToForms(site: SiteContext, url: string): { from: Set<string>; others: string[] } {
+  const own = landingKey(site, url);
+  const { forms, others } = formsNaming(site, own);
+  const same = new Set([own, ...forms.map((form) => landingKey(site, form))]);
+  const from = new Set<string>();
+  for (const address of forms.flatMap((form) => addressesOf(site, form))) {
+    for (const linker of site.inboundLinksByUrl.get(address) ?? []) {
+      const page = landingKey(site, linker);
+      // One form of the page linking to another is the page linking to itself
+      if (!same.has(page)) from.add(page);
+    }
+  }
+  return { from, others };
 }

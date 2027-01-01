@@ -94,7 +94,11 @@ function reasonOf(error: unknown): Reason | undefined {
   return last;
 }
 
-const codeOf = (error: unknown): string => reasonOf(error)?.code ?? '';
+/** The code that says why, from anywhere in an error's cause chain; '' without one */
+export const codeOf = (error: unknown): string => reasonOf(error)?.code ?? '';
+
+/** Whether the server did answer, with more response headers than are read */
+export const isHeadersOverflow = (error: unknown): boolean => codeOf(error) === 'UND_ERR_HEADERS_OVERFLOW';
 
 const isHttpParseError = (reason: Reason | undefined): boolean =>
   /^HPE_/.test(reason?.code ?? '') || /does not match the HTTP\/1\.1 protocol/.test(reason?.message ?? '');
@@ -140,7 +144,7 @@ function sentenceFor(reason: Reason): string | undefined {
     case 'UND_ERR_HEADERS_TIMEOUT':
       return 'The server accepted the connection and did not answer in time';
     case 'UND_ERR_HEADERS_OVERFLOW':
-      return 'The server sent more response headers than are accepted';
+      return 'The server answered with more response headers than a browser accepts';
     case 'ERR_SSL_WRONG_VERSION_NUMBER':
       return 'The server does not speak HTTPS on that port';
     case 'ERR_INVALID_URL':

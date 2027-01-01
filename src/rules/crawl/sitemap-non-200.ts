@@ -1,7 +1,7 @@
 import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { sitemapUnread } from '../sitemap-text.js';
-import { pageStatus } from '../../site/groups.js';
+import { isRefusal, pageStatus, refusedToCrawl } from '../../site/groups.js';
 import { landingKey } from '../../site/redirect-aliases.js';
 import { checksCutShort } from '../../crawler/sitemap-checks.js';
 import { crawledKeyOf, homeOf, onOwnHost, otherScheme, sitemapCheckOf } from '../../site/address-scheme.js';
@@ -24,6 +24,8 @@ const listed = (...parts: Array<[count: number, text: string]>): string[] => par
 type Reading =
   | { kind: 'ok' }
   | { kind: 'server-error' | 'client-error' | 'redirect'; status: number }
+  /** The server turned the request down (401, 403, 429, bot protection): a visitor may get the page */
+  | { kind: 'refused'; status: number }
   /** Fetched for content and got no page: timed out or kept rate-limited */
   | { kind: 'timed-out' }
   /** Only status-checked, and the check got no answer: could not verify */
@@ -36,6 +38,7 @@ interface Analysis {
   clientErrors: BucketEntry[];
   redirects: BucketEntry[];
   timedOut: string[];
+  refused: BucketEntry[];
   notVerified: string[];
   judged: number;
   notReached: number;
@@ -48,6 +51,7 @@ interface Analysis {
 }
 
 function byStatus(status: number): Reading {
+  if (isRefusal(status)) return { kind: 'refused', status };
   if (status >= 500) return { kind: 'server-error', status };
   if (status >= 400) return { kind: 'client-error', status };
   if (status >= 300) return { kind: 'redirect', status };
@@ -65,6 +69,16 @@ function byStatus(status: number): Reading {
  * itself is read at the crawl's address.
  */
 function readingOf(site: SiteContext, url: string): { reading: Reading; checkedOnly: boolean; underOther?: boolean } {
+  const { reading, ...how } = answerOf(site, url);
+  // What the crawl saw in the page's body says more than the status: a block page may come with a 400 or a 503
+  if (reading.kind === 'client-error' || reading.kind === 'server-error') {
+    const info = site.pages?.get(crawledKeyOf(site, url));
+    if (info && refusedToCrawl(info)) return { reading: { kind: 'refused', status: reading.status }, ...how };
+  }
+  return { reading, ...how };
+}
+
+function answerOf(site: SiteContext, url: string): { reading: Reading; checkedOnly: boolean; underOther?: boolean } {
   const other = otherScheme(url);
   const own = site.formStatus?.get(url);
   const check = own ? undefined : sitemapCheckOf(site, url);
@@ -122,6 +136,7 @@ async function readAll(site: SiteContext, sitemapUrls: string[], urls: AuditCont
     clientErrors: [],
     redirects: [],
     timedOut: [],
+    refused: [],
     notVerified: [],
     judged: 0,
     notReached: 0,
@@ -134,6 +149,10 @@ async function readAll(site: SiteContext, sitemapUrls: string[], urls: AuditCont
     const reading = own.kind === 'not-reached' ? ((await learnedElsewhere(urls, url)) ?? own) : own;
     if (reading.kind === 'not-reached') {
       analysis.notReached++;
+      continue;
+    }
+    if (reading.kind === 'refused') {
+      analysis.refused.push({ url, statusCode: reading.status });
       continue;
     }
     if (reading.kind === 'not-verified') {
@@ -159,7 +178,9 @@ async function readAll(site: SiteContext, sitemapUrls: string[], urls: AuditCont
  * the crawl's own fetch, or the status check a crawl makes of sitemap URLs it
  * did not reach (`check_sitemap_urls`, up to 500 or `max_pages`), or the check
  * of a link to it that another rule made. A URL that was none of them carries no reading; one whose check got no answer could not be
- * verified, and is never called broken.
+ * verified, and is never called broken. Nor is one that turned the request
+ * down (401, 403, 429 or a bot protection page): it is counted beside the
+ * others and says nothing about the page a visitor gets.
  *
  * 4xx and 5xx fail outright. Redirects (3xx) warn: the target may still be
  * fine, but the sitemap should name the final URL. A timeout says nothing
@@ -203,13 +224,21 @@ export const sitemapNon200Rule = defineRule({
     const [listedForm, readForm] = a.otherHost > 0 ? ['', `${new URL(homeOf(site)).origin}/`] : [`${listedAs} `, readAt];
     const schemeNote =
       a.otherForm > 0 ? `; ${counted(a.otherForm, `listed ${listedForm}address was`, `listed ${listedForm}addresses were`)} read at ${a.otherForm === 1 ? 'its' : 'their'} ${readForm} address` : '';
+    const refusedStatuses = [...new Set(a.refused.map(({ statusCode }) => statusCode))].sort((x, y) => x - y).join(', ');
+    const refusedText = `${counted(a.refused.length, 'sitemap URL')} refused the crawl (HTTP ${refusedStatuses}) and could not be verified`;
+    // What the numbers of a finding do not cover
+    const notCovered = [
+      a.refused.length > 0 ? `; ${refusedText}` : '',
+      a.notReached > 0 ? `; ${counted(a.notReached, 'more listed URL was', 'more listed URLs were')} neither crawled nor checked` : '',
+    ].join('');
     const details = {
       sitemapUrlCount: sitemapUrls.length,
       checkedCount: a.judged,
       notCrawledCount: a.notReached,
       serverErrorCount: a.serverErrors.length,
       clientErrorCount: a.clientErrors.length,
-      forbiddenCount: a.clientErrors.filter((e) => e.statusCode === 403).length,
+      refusedCount: a.refused.length,
+      forbiddenCount: a.refused.filter((e) => e.statusCode === 403).length,
       redirectCount: a.redirects.length,
       timedOutCount: a.timedOut.length,
       ...(a.otherForm > 0 && { readUnderCrawlScheme: a.otherForm }),
@@ -217,6 +246,7 @@ export const sitemapNon200Rule = defineRule({
       serverErrors: a.serverErrors.slice(0, MAX_LISTED),
       clientErrors: a.clientErrors.slice(0, MAX_LISTED),
       redirects: a.redirects.slice(0, MAX_LISTED),
+      refusedUrls: a.refused.slice(0, MAX_LISTED),
       timedOutUrls: a.timedOut.slice(0, MAX_LISTED),
       notVerifiedUrls: a.notVerified.slice(0, MAX_LISTED),
       ...(checks && {
@@ -238,7 +268,7 @@ export const sitemapNon200Rule = defineRule({
       const total = a.serverErrors.length + a.clientErrors.length;
       return fail(
         'crawl-sitemap-non-200',
-        `${counted(total, 'sitemap URL returns', 'sitemap URLs return')} an error status (${listed([a.serverErrors.length, `${a.serverErrors.length} 5xx`], [a.clientErrors.length, `${a.clientErrors.length} 4xx`]).join(', ')})${schemeNote}`,
+        `${counted(total, 'sitemap URL returns', 'sitemap URLs return')} an error status (${listed([a.serverErrors.length, `${a.serverErrors.length} 5xx`], [a.clientErrors.length, `${a.clientErrors.length} 4xx`]).join(', ')})${schemeNote}${notCovered}`,
         {
           ...details,
           impact:
@@ -270,7 +300,7 @@ export const sitemapNon200Rule = defineRule({
       }
       return notMeasured(
         'crawl-sitemap-non-200',
-        (checks && checksCutShort(checks)) ?? 'No sitemap URL was crawled or answered a status check',
+        (checks && checksCutShort(checks)) ?? (a.refused.length > 0 ? refusedText : undefined) ?? 'No sitemap URL was crawled or answered a status check',
         details,
         'could-not-verify'
       );
@@ -284,6 +314,17 @@ export const sitemapNon200Rule = defineRule({
       return notMeasured(
         'crawl-sitemap-non-200',
         cutShort + (found > 0 ? `; among those read, ${listed([a.redirects.length, counted(a.redirects.length, 'redirects', 'redirect')], [a.timedOut.length, `${a.timedOut.length} timed out`]).join(' and ')}` : ''),
+        details,
+        'could-not-verify'
+      );
+    }
+
+    // The site turned some of the requests down: the others say nothing for them
+    if (a.redirects.length === 0 && a.refused.length > 0) {
+      const read = a.judged - a.timedOut.length;
+      return notMeasured(
+        'crawl-sitemap-non-200',
+        refusedText + (a.timedOut.length > 0 ? `, ${a.timedOut.length} timed out` : '') + (read > 0 ? `; the other ${read} read ${read === 1 ? 'returns' : 'return'} a success status` : '') + schemeNote,
         details,
         'could-not-verify'
       );
@@ -305,20 +346,20 @@ export const sitemapNon200Rule = defineRule({
         listed(
           [a.redirects.length, `${counted(a.redirects.length, 'sitemap URL redirects', 'sitemap URLs redirect')} (3xx)`],
           [a.timedOut.length, `${a.timedOut.length} could not be fetched during the crawl (timed out or rate-limited)`]
-        ).join(' and ') + schemeNote,
+        ).join(' and ') + schemeNote + notCovered,
         {
           ...details,
           impact:
             'Sitemaps should list final destination URLs; redirects and timeouts waste crawl budget.',
           recommendation:
-            'Replace redirected URLs with their final targets and investigate timed-out pages.',
+            `Replace redirected URLs with their final targets${a.timedOut.length > 0 ? ', and find out why the others gave no answer' : ''}`,
         }
       );
     }
 
     return pass(
       'crawl-sitemap-non-200',
-      `${every(a.judged, 'sitemap URL')} the crawl fetched or checked ${a.judged === 1 ? 'returns' : 'return'} a success status${schemeNote}`,
+      `${every(a.judged, 'sitemap URL')} the crawl fetched or checked ${a.judged === 1 ? 'returns' : 'return'} a success status${schemeNote}${notCovered}`,
       details
     );
   },

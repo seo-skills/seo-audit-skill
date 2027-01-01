@@ -1,10 +1,12 @@
 import type { AuditContext, ImageCheck, RuleOptionValues } from '../../types.js';
-import { defineRule, pass, fail, notMeasured, readRuleOptions } from '../define-rule.js';
+import { defineRule, pass, fail, notMeasured, readRuleOptions, withAllAddresses } from '../define-rule.js';
 import { urlServiceFor } from '../../net/url-service.js';
 import { SINGLE_PAGE_IMAGE_BUDGET_MS, checkImages, pageImages } from '../../site/image-checks.js';
 import { agree, counted, every } from '../count.js';
 
 const ID = 'images-broken';
+/** Broken images the details list */
+const LISTED = 10;
 
 /** The run's image check, or this page's own when the rule is called alone */
 export async function imageCheckFor(context: AuditContext, options?: RuleOptionValues): Promise<ImageCheck> {
@@ -26,8 +28,9 @@ export async function imageCheckFor(context: AuditContext, options?: RuleOptionV
  * is gone (404, 410, 5xx, a domain that does not resolve) or whose address
  * its server rejects (400) is broken, and so is one whose `srcset` or
  * `<picture>` makes screens load such a file in place of a good `src`. A
- * refusal (401, 403, 429) or no answer in time says nothing about visitors: it
- * is counted and changes nothing. A page with images past the budget does not
+ * refusal (401, 403, 429) says nothing about visitors: it is counted and
+ * changes nothing. No answer, after a second try, leaves open whether the image
+ * loads, so the page does not pass. A page with images past the budget does not
  * pass; where only the other file of an image is past it, the result says so.
  */
 export const brokenRule = defineRule({
@@ -68,6 +71,7 @@ export const brokenRule = defineRule({
       checkedCount: page.checked,
       notCheckedCount: page.notChecked,
       unverifiedCount: page.unverified,
+      ...(page.unanswered > 0 && { unansweredCount: page.unanswered }),
       ...(page.loadedNotChecked > 0 && { loadedNotCheckedCount: page.loadedNotChecked }),
       ...(page.narrowerNotChecked > 0 && { narrowerNotCheckedCount: page.narrowerNotChecked }),
       totalImages: context.images.length,
@@ -75,12 +79,13 @@ export const brokenRule = defineRule({
     const aside =
       (page.loadedNotChecked > 0 ? `; for ${page.loadedNotChecked} only src was checked, not the file screens load (request budget)` : '') +
       (page.narrowerNotChecked > 0 ? `; for ${page.narrowerNotChecked} the narrower files small screens load were not asked for` : '');
+    const unanswered = page.unanswered > 0 ? `; no server answered for ${page.unanswered} more` : '';
     const unread = page.notChecked > 0 ? `; ${page.notChecked} more ${agree(page.notChecked, 'was', 'were')} not checked (request budget)` : '';
 
     if (page.broken.length > 0) {
-      return fail(ID, `Found ${counted(page.broken.length, 'broken image')} of ${page.checked} checked${unread}${aside}`, {
+      const found = fail(ID, `Found ${counted(page.broken.length, 'broken image')} of ${page.checked} checked${unread}${unanswered}${aside}`, {
         ...details,
-        brokenImages: page.broken.slice(0, 10).map((info) => ({
+        brokenImages: page.broken.slice(0, LISTED).map((info) => ({
           src: info.url,
           status: info.status,
           ...(info.failure && { reason: info.failure }),
@@ -89,6 +94,7 @@ export const brokenRule = defineRule({
         })),
         suggestion: 'Fix or remove broken image references',
       });
+      return withAllAddresses(found, page.broken.map(({ url }) => url), LISTED);
     }
     if (page.notChecked > 0) {
       return notMeasured(
@@ -100,6 +106,14 @@ export const brokenRule = defineRule({
     }
     if (page.checked === 0 && page.unverified > 0) {
       return notMeasured(ID, `No image server answered for the ${counted(page.unverified, 'image')} on the page`, details, 'could-not-verify');
+    }
+    if (page.unanswered > 0) {
+      return notMeasured(
+        ID,
+        `No server answered for ${page.unanswered} of ${counted(page.total, 'image')}; the ${page.checked} checked ${agree(page.checked, 'loads', 'load')}`,
+        details,
+        'could-not-verify'
+      );
     }
     return pass(
       ID,

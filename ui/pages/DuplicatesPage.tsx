@@ -10,14 +10,18 @@ import { getReads } from '../lib/api-client.js';
 import { useAsync } from '../lib/hooks.js';
 import { readableUrl } from '../lib/url-display.js';
 import { useAddress } from '../lib/useAddress.js';
-import { GROUPS_PER_PAGE, STATE_WORDS, duplicatesAddress, kindCounts, reportedNotes, stateCounts } from '../lib/duplicates.js';
+import { GROUPS_PER_PAGE, STATE_WORDS, duplicatesAddress, groupsWords, kindCounts, reportedNotes, stateCounts, stateParts } from '../lib/duplicates.js';
 import type { AuditDuplicatesDto } from '../../electron/shared/ipc-types.js';
 import { AuditScreen, Notice, ReadProblem, useAuditHead } from '../components/site-views/AuditScreen.js';
 import { GroupTable } from '../components/site-views/GroupTable.js';
 import { ExportCsv } from '../components/ExportCsv.js';
-import { Paged } from '../components/Pager.js';
+import { ListBar } from '../components/site-views/ListBar.js';
+import { Pick } from '../components/page-panel/Links.js';
+import { Pager } from '../components/Pager.js';
 import { SearchField } from '../components/SearchField.js';
 import { count } from '../components/compare/words.js';
+
+const GROUPS = ['group', 'groups'] as const;
 
 export function DuplicatesPage() {
   const { id = '' } = useParams();
@@ -30,7 +34,7 @@ export function DuplicatesPage() {
     <AuditScreen
       auditId={id}
       view="duplicates"
-      title="Duplicate pages"
+      title="Duplicate groups"
       head={head}
       action={
         <ExportCsv
@@ -73,43 +77,31 @@ export function Groups({ answer, busy = false }: { answer: AuditDuplicatesDto; b
   const counted = search === null && url === null;
   const narrowed = kind !== null || state !== null || search !== null || url !== null;
 
+  const kinds = kindCounts(answer.kinds, state);
+  const states = stateCounts(answer.kinds, kind, state);
+  const numbered = (label: string, groups: number | null) => (counted ? `${label} ${count(groups ?? 0)}` : label);
+  const pager = { offset, shown: answer.groups.length, total: answer.total, size: GROUPS_PER_PAGE, top: 'groups', onMove: (from: number) => set({ from: from ? String(from) : null }) };
+
   return (
     <>
-      <div className="flex flex-wrap gap-1.5 mb-3" role="group" aria-label="What is the same">
-        {kindCounts(answer.kinds, state).map((one) => {
-          const on = one.kind === kind;
-          return (
-            <button
-              key={one.label}
-              type="button"
-              aria-pressed={on}
-              className="btn"
-              style={on ? { backgroundColor: 'var(--color-accent)', borderColor: 'var(--color-accent)', color: 'var(--color-on-accent)' } : undefined}
-              onClick={() => set({ kind: one.kind })}
-            >
-              {one.label}
-              {(counted || one.groups === null) && <span className="figure opacity-70">{one.groups === null ? '–' : count(one.groups)}</span>}
-            </button>
-          );
-        })}
-      </div>
-      <div className="flex flex-wrap items-center gap-2 mb-3">
-        <div className="segmented flex-wrap" role="group" aria-label="State">
-          {stateCounts(answer.kinds, kind, state).map((one) => (
-            <button
-              key={one.label}
-              type="button"
-              aria-pressed={one.state === state}
-              title={one.state ? STATE_WORDS[one.state].hint : undefined}
-              className={`segment gap-1.5 ${one.state === state ? 'segment-active' : ''}`}
-              onClick={() => set({ state: one.state })}
-            >
-              {one.label}
-              {counted && <span className="figure opacity-70">{count(one.groups)}</span>}
-            </button>
-          ))}
-        </div>
+      <ListBar label="Groups by what is to do" unit={GROUPS} parts={stateParts(params, answer.kinds, kind)} />
+      <div className="list-tools">
         <SearchField value={search ?? ''} onChange={(q) => set({ q })} placeholder="Find in URL or text" label="Find groups by a URL or by the text they share" />
+        <Pick
+          label="What is the same"
+          any={numbered(kinds[0]!.label, kinds[0]!.groups)}
+          value={kind ?? undefined}
+          options={Object.fromEntries(kinds.slice(1).map((one) => [one.kind, one.groups === null ? `${one.label} –` : numbered(one.label, one.groups)]))}
+          onPick={(next) => set({ kind: next })}
+        />
+        <Pick
+          label="State"
+          any={numbered('Any state', states[0]!.groups)}
+          value={state ?? undefined}
+          options={Object.fromEntries(states.slice(1).map((one) => [one.state, numbered(one.label, one.groups)]))}
+          onPick={(next) => set({ state: next })}
+        />
+        {answer.groups.length > 0 && <Pager {...pager} />}
       </div>
       {url && (
         <div className="mb-3">
@@ -126,9 +118,10 @@ export function Groups({ answer, busy = false }: { answer: AuditDuplicatesDto; b
         </Notice>
       ))}
 
-      <p className="mb-2 text-[13px] text-[var(--color-text-secondary)]" aria-live="polite">
-        {count(answer.total)} {answer.total === 1 ? 'group' : 'groups'}
+      <p className="mb-3 text-[13px] text-[var(--color-text-secondary)]" aria-live="polite">
+        {counted && state === null && answer.total > 0 ? groupsWords(answer.total, states.find((one) => one.state === 'open')?.groups ?? 0) : `${count(answer.total)} ${answer.total === 1 ? 'group' : 'groups'}`}
         {answer.total > 1 && state === null && ', open ones first'}
+        {state !== null && `. ${STATE_WORDS[state].hint}.`}
       </p>
       {answer.groups.length === 0 ? (
         untold.length === chosen.length ? null : (
@@ -142,9 +135,10 @@ export function Groups({ answer, busy = false }: { answer: AuditDuplicatesDto; b
           </p>
         )
       ) : (
-        <Paged offset={offset} shown={answer.groups.length} total={answer.total} size={GROUPS_PER_PAGE} top="groups" onMove={(from) => set({ from: from ? String(from) : null })}>
+        <>
           <GroupTable auditId={answer.auditId} groups={answer.groups} open={open} onOpen={(next) => setParams({ open: next })} busy={busy} />
-        </Paged>
+          <Pager {...pager} />
+        </>
       )}
       {counted && notes.length > 0 && (
         <details className="mt-3 text-[13px] text-[var(--color-text-muted)] max-w-[80ch]" open={notes.length === 1}>

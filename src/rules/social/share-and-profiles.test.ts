@@ -61,14 +61,14 @@ describe('social-share-buttons finds buttons, not the word "share"', () => {
   });
 
   it('a WhatsApp link with a phone number is a chat, not a share', async () => {
-    expect((await share('<a href="https://wa.me/905551112233?text=Merhaba">WhatsApp</a>')).message).toContain('No social sharing buttons');
-    expect((await share('<a href="https://api.whatsapp.com/send?phone=905551112233&text=Merhaba">WhatsApp</a>')).message).toContain('No social sharing buttons');
+    expect((await share('<a href="https://wa.me/905551112233?text=Merhaba">WhatsApp</a>')).message).toContain('recognises no share buttons');
+    expect((await share('<a href="https://api.whatsapp.com/send?phone=905551112233&text=Merhaba">WhatsApp</a>')).message).toContain('recognises no share buttons');
     expect((await share('<a href="https://web.whatsapp.com/send?text=https%3A%2F%2Fexample.com">WhatsApp</a>')).details?.platforms).toEqual(['WhatsApp']);
   });
 
   it('asks none of a homepage, though a template marks it up as an article', async () => {
     expect(await share('<h1>Help center</h1>', { url: 'https://help.example.com/' })).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
-    expect((await share('<h1>Set up</h1>', { url: 'https://help.example.com/set-up' })).status).toBe('warn');
+    expect((await share('<h1>Set up</h1>', { url: 'https://blog.example.com/set-up' })).status).toBe('warn');
   });
 
   it('does not take the field of an API reference for a widget', async () => {

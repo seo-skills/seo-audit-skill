@@ -1,173 +1,19 @@
 import type { AuditContext, RuleOptionValues } from '../../types.js';
 import { defineRule, pass, fail, readRuleOptions } from '../define-rule.js';
-import { DOCUMENT_TITLE } from '../document-title.js';
 import { isArticlePage } from '../content/page-kind.js';
-import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
-import { foldAccents } from '../eeat/fold-accents.js';
-import { MISSING_PAGE } from '../local-phrases.js';
+import { bodyBlocks, bodyText as visibleBodyText } from '../content/utils/visible-text.js';
+import {
+  MAX_WORDS_WITH_BODY_SIGNAL,
+  MAX_WORDS_WITH_TITLE_SIGNAL,
+  errorShapedBody,
+  errorShapedHeading,
+  headingsOf,
+  explainsAnError,
+  localErrorHeading,
+  shownServerError,
+} from '../../pages/error-screen.js';
 
-/**
- * Title or H1 text that, as a whole segment, says the page does not exist.
- *
- * Matched against whole segments, never as substrings: "Error Handling in
- * Rust", "Terrorism Studies MA" and "Book Room 404" are real pages, and a
- * substring match failed all three. "error" alone is not on the list; it
- * matches too much.
- */
-const TITLE_PHRASES = [
-  '404',
-  'page not found',
-  'not found',
-  'error 404',
-  '404 not found',
-  'this page could not be found',
-  "oops! that page can't be found",
-];
-
-/**
- * A phrase in another language, spelled one way: no accents, and one i for
- * i, ı, İ and I. "BULUNAMADI" in lower case is "bulunamadi" to JavaScript,
- * and "bulunamadı" to a reader of Turkish.
- */
-function fold(text: string): string {
-  return foldAccents(text).replace(/ı/g, 'i').replace(/ß/g, 'ss');
-}
-
-const byFold = (phrases: string[]): Map<string, string> => new Map(phrases.map((phrase) => [fold(phrase), phrase]));
-const LOCAL = Object.values(MISSING_PAGE);
-const LOCAL_HEADINGS = byFold(LOCAL.flatMap((language) => language.heading));
-const LOCAL_NUMBERS = byFold(LOCAL.flatMap((language) => language.number));
-
-/**
- * Body text that, on a thin page, says the page does not exist.
- * Matched on word boundaries.
- */
-const BODY_PHRASES = [
-  'not found',
-  "doesn't exist",
-  'does not exist',
-  'no longer available',
-  'page removed',
-  'page has been removed',
-  'page has been deleted',
-  'could not be found',
-  'cannot be found',
-];
-
-/**
- * How thin a page must be for each signal to count.
- *
- * An error-shaped title or H1 is a strong signal, so it needs only a page
- * shorter than a real article. A body phrase alone is weak ("not found" is
- * ordinary prose in a FAQ), so it needs a nearly empty page.
- */
-const MAX_WORDS_WITH_TITLE_SIGNAL = 500;
-const MAX_WORDS_WITH_BODY_SIGNAL = 100;
-
-/** Characters trimmed from the end of a segment */
-const TRAILING = new Set([' ', '.', '!', '?', '\u2026', ':', ';', ',']);
-
-/** Longest text normalised: a heading or a thin page's text is far shorter */
-const MAX_NORMALIZED_CHARS = 10_000;
-
-/**
- * Lower-case, straighten curly apostrophes and trim trailing punctuation,
- * so "Oops! That page can\u2019t be found." compares equal to the phrase.
- *
- * Trimmed with a loop, not an end-anchored regex: a pattern like `[.!?]+$`
- * backtracks quadratically over a long run of punctuation that is not at
- * the end, and page text is whatever the audited site serves.
- */
-function normalize(text: string): string {
-  const collapsed = text
-    .slice(0, MAX_NORMALIZED_CHARS)
-    .toLowerCase()
-    .replace(/[\u2018\u2019\u02bc]/g, "'")
-    .replace(/\s+/g, ' ')
-    .trim();
-  let end = collapsed.length;
-  while (end > 0 && TRAILING.has(collapsed[end - 1])) end--;
-  return collapsed.slice(0, end);
-}
-
-/**
- * Split a title into the segments a site name is joined with.
- *
- * "404 - Page Not Found | Shop" is three segments: "404", "Page Not Found"
- * and "Shop". A hyphen separates only when spaced, so "e-commerce" stays
- * whole; a colon separates when a space follows it, as in "404: This page
- * could not be found".
- */
-export function titleSegments(text: string): string[] {
-  return text
-    .slice(0, MAX_NORMALIZED_CHARS)
-    .split(/\s*[|·–—]\s*|\s+-\s+|:\s+/u)
-    .map(normalize)
-    .filter((segment) => segment.length > 0);
-}
-
-/** The phrase a title or H1 matches as a whole segment, or null */
-export function errorShapedHeading(text: string, extraPhrases: readonly string[] = []): string | null {
-  const extra = extraPhrases.map(normalize);
-  for (const segment of titleSegments(text)) {
-    if (TITLE_PHRASES.includes(segment) || extra.includes(segment)) return segment;
-  }
-  return null;
-}
-
-/**
- * The phrase of another language a title or H1 matches, or null.
- *
- * `certain` when that is all the heading says beside a site name: "Sayfa
- * bulunamadı | Mağaza", "404 - Seite nicht gefunden". Articles about the error
- * start the same way and go on after a colon ("Page introuvable : que
- * faire ?"), and a bare "Fehler 404" may head either; those are not certain.
- */
-export function localErrorHeading(text: string): { phrase: string; certain: boolean } | null {
-  let uncertain: string | null = null;
-  for (const part of text.slice(0, MAX_NORMALIZED_CHARS).split(/\s*[|·–—]\s*|\s+-\s+/u)) {
-    const pieces = part.split(/\s*:\s+/u).map((piece) => fold(normalize(piece))).filter(Boolean);
-    for (const [index, piece] of pieces.entries()) {
-      const phrase = LOCAL_HEADINGS.get(piece) ?? LOCAL_HEADINGS.get(piece.replace(/^404[\s,.!]+|[\s,.(]+404\)?$/g, ''));
-      if (phrase && index === pieces.length - 1) return { phrase, certain: true };
-      uncertain ??= phrase ?? LOCAL_NUMBERS.get(piece) ?? null;
-    }
-  }
-  return uncertain === null ? null : { phrase: uncertain, certain: false };
-}
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function phrasePattern(phrase: string): RegExp {
-  return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(phrase)}(?![\\p{L}\\p{N}])`, 'u');
-}
-
-const BODY_PATTERNS = BODY_PHRASES.map((phrase) => [phrase, phrasePattern(phrase)] as const);
-const LOCAL_BODY_PATTERNS = LOCAL.flatMap(({ body }) => body.map((phrase) => [phrase, phrasePattern(fold(phrase))] as const));
-
-/** The body phrase found on word boundaries, or null */
-export function errorShapedBody(text: string, extraPhrases: readonly string[] = []): string | null {
-  const normalized = normalize(text);
-  const patterns = [
-    ...BODY_PATTERNS,
-    ...extraPhrases.map((phrase) => [phrase, phrasePattern(normalize(phrase))] as const),
-  ];
-  for (const [phrase, pattern] of patterns) {
-    if (pattern.test(normalized)) return phrase;
-  }
-  const folded = fold(normalized);
-  for (const [phrase, pattern] of LOCAL_BODY_PATTERNS) {
-    if (pattern.test(folded)) return phrase;
-  }
-  return null;
-}
-
-function countWords(text: string): number {
-  const trimmed = text.trim();
-  return trimmed.length === 0 ? 0 : trimmed.split(/\s+/).length;
-}
+export { errorShapedBody, errorShapedHeading, localErrorHeading, titleSegments } from '../../pages/error-screen.js';
 
 /**
  * Rule: Detect soft 404 pages
@@ -180,6 +26,9 @@ function countWords(text: string): number {
  * Phrases in German, Spanish, French, Italian, Dutch, Portuguese and Turkish
  * are in `local-phrases.ts`. An uncertain one, and any on a page that marks
  * itself up as an article, needs a page as thin as a body phrase does.
+ *
+ * A server error shown with status 200 is the same fault with another answer
+ * due: it is named as one (`shownServerError`).
  */
 export const soft404Rule = defineRule({
   id: 'technical-soft-404',
@@ -236,10 +85,8 @@ export const soft404Rule = defineRule({
       );
     }
 
-    const title = $(DOCUMENT_TITLE).first().text().trim();
-    const h1 = $('h1').first().text().trim();
+    const { title, h1, wordCount } = headingsOf($);
     const bodyText = visibleBodyText($);
-    const wordCount = countWords(bodyText);
 
     const indicators: string[] = [];
     const localHeading = (text: string): string | null => {
@@ -249,7 +96,7 @@ export const soft404Rule = defineRule({
       return wordCount < maxWordsBody || (match.certain && !isArticlePage($, '')) ? match.phrase : null;
     };
 
-    if (wordCount < maxWordsTitle) {
+    if (wordCount < maxWordsTitle && !explainsAnError($)) {
       const titleMatch = errorShapedHeading(title, extraTitle) ?? localHeading(title);
       if (titleMatch) indicators.push(`title reads "${titleMatch}"`);
       const h1Match = errorShapedHeading(h1, extraTitle) ?? localHeading(h1);
@@ -257,7 +104,7 @@ export const soft404Rule = defineRule({
     }
 
     if (wordCount < maxWordsBody) {
-      const bodyMatch = errorShapedBody(bodyText, extraBody);
+      const bodyMatch = errorShapedBody(bodyText, extraBody, bodyBlocks($));
       if (bodyMatch) indicators.push(`the text says "${bodyMatch}"`);
     }
 
@@ -274,6 +121,19 @@ export const soft404Rule = defineRule({
           fix: 'Return a proper 404 status code for pages that do not exist',
         }
       );
+    }
+
+    const serverError = shownServerError(context);
+    if (serverError !== null) {
+      return fail('technical-soft-404', `Page returns 200 but shows a server error: "${serverError}", on a page of ${wordCount} words`, {
+        statusCode,
+        indicators: [`the page is headed "${serverError}"`],
+        title: title || '(empty)',
+        h1: h1 || '(empty)',
+        wordCount,
+        recommendation:
+          'Find out why the server fails at this address, and answer such a failure with a 5xx status, so that search engines come back instead of indexing the error',
+      });
     }
 
     return pass('technical-soft-404', 'Page does not appear to be a soft 404', { statusCode, wordCount });

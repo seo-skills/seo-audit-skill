@@ -39,6 +39,17 @@ function countSitemapUrls(content: string): number {
   return count;
 }
 
+/** The address of a file without the number it carries: `products.xml`, `products1.xml` and `products-2.xml` are one series */
+const seriesOf = (url: string): string => url.replace(/[-_]?\d*(\.xml(?:\.gz)?)(?=$|\?)/i, '$1');
+
+/**
+ * Whether a full file is one of a series that goes on in a file with room left:
+ * the site splits its URLs already, and nothing is cut off.
+ */
+function goesOn(full: { url: string }, files: ReadonlyArray<{ url: string; urlCount: number }>): boolean {
+  return files.some((file) => file.url !== full.url && file.urlCount > 0 && file.urlCount < MAX_URLS && seriesOf(file.url) === seriesOf(full.url));
+}
+
 /**
  * Rule: Sitemap URL Limit
  *
@@ -107,7 +118,16 @@ export const sitemapUrlLimitRule = defineRule({
       );
     }
 
-    if (urlCount > WARN_THRESHOLD) {
+    const isSplit = urlCount === MAX_URLS && files.filter((file) => file.urlCount === MAX_URLS).every((file) => goesOn(file, files));
+    if (urlCount === MAX_URLS && !isSplit && skippedSitemaps > 0) {
+      return notMeasured(
+        'crawl-sitemap-url-limit',
+        `${subject} is full, with ${MAX_URLS.toLocaleString()} URLs. ${counted(skippedSitemaps, 'more sitemap')} of the site ${skippedSitemaps === 1 ? 'was' : 'were'} not read, so whether the list goes on in another file is not known`,
+        details,
+        'could-not-verify'
+      );
+    }
+    if (urlCount > WARN_THRESHOLD && !isSplit) {
       return warn(
         'crawl-sitemap-url-limit',
         `${subject} contains ${urlCount.toLocaleString()} URLs, ${urlCount === MAX_URLS ? 'the most a file may hold' : `approaching the ${MAX_URLS.toLocaleString()} limit`}`,

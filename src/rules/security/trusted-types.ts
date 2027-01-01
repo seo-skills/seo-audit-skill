@@ -18,8 +18,9 @@ export const trustedTypesRule = defineRule({
   run: (context: AuditContext) => {
     const { headers, url } = context;
 
-    const header =
-      headers['content-security-policy'] ?? headers['content-security-policy-report-only'];
+    const enforced = headers['content-security-policy'];
+    const header = enforced ?? headers['content-security-policy-report-only'];
+    const reportOnly = enforced === undefined;
 
     if (!header) {
       return notMeasured(
@@ -44,19 +45,24 @@ export const trustedTypesRule = defineRule({
       url,
       requiresTrustedTypes,
       hasTrustedTypesDirective: normalized.includes('trusted-types'),
+      ...(reportOnly && { reportOnly }),
     };
 
     if (!requiresTrustedTypes) {
       return warn(
         'security-trusted-types',
-        "Content-Security-Policy does not set require-trusted-types-for 'script', which would block DOM-based XSS sinks.",
+        reportOnly
+          ? 'The Content-Security-Policy is report-only, so it blocks nothing; nor does it set require-trusted-types-for'
+          : "Content-Security-Policy does not set require-trusted-types-for 'script', which would block DOM-based XSS sinks.",
         details
       );
     }
 
     return pass(
       'security-trusted-types',
-      'Content-Security-Policy requires Trusted Types for script sinks',
+      reportOnly
+        ? 'The Content-Security-Policy asks for Trusted Types, but it is report-only, so nothing is enforced yet'
+        : 'Content-Security-Policy requires Trusted Types for script sinks',
       details
     );
   },

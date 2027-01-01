@@ -21,8 +21,9 @@ import {
   type PagesOverviewDto,
 } from '@core/dashboard/pages.js';
 import { getPageContents, type PageContentsDto } from '@core/dashboard/page-contents.js';
-import { auditLinksCsv, linksFileName, listAuditLinks, listBrokenLinks, type AuditLinksDto, type BrokenLinksDto } from '@core/dashboard/links.js';
-import { IPC_CHANNELS, type CsvDelimiterName, type LinkQuery, type LinkTargetQuery, type PageDocument, type PageQuery } from '../shared/ipc-types.js';
+import { allLinksCsv, allLinksFileName, auditLinksCsv, linksFileName, listAllLinks, listAuditLinks, listBrokenLinks, type AllLinksDto, type AuditLinksDto, type BrokenLinksDto } from '@core/dashboard/links.js';
+import { IPC_CHANNELS, type AllLinksQuery, type CsvDelimiterName, type LinkQuery, type LinkTargetQuery, type PageDocument, type PageQuery } from '../shared/ipc-types.js';
+import { getPageSchema, type PageSchemaDto } from '@core/dashboard/page-schema.js';
 
 import { saveCsv } from './csv-file.js';
 
@@ -53,6 +54,11 @@ export function registerPageHandlers(): void {
   );
 
   ipcMain.handle(
+    IPC_CHANNELS.DB_PAGE_SCHEMA,
+    (_event, auditId: string, url: string, document?: PageDocument): Promise<PageSchemaDto | null> => getPageSchema(AuditsDatabase.getInstance(), auditId, url, document)
+  );
+
+  ipcMain.handle(
     IPC_CHANNELS.DB_EXPORT_LINKS,
     async (_event, auditId: string, url: string, query: LinkQuery, delimiter: CsvDelimiterName): Promise<string | null> => {
       const pieces = auditLinksCsv(AuditsDatabase.getInstance(), auditId, url, query, CSV_DELIMITERS[delimiter]);
@@ -69,6 +75,20 @@ export function registerPageHandlers(): void {
   ipcMain.handle(
     IPC_CHANNELS.DB_BROKEN_LINKS,
     (_event, auditId: string, query?: LinkTargetQuery): BrokenLinksDto | null => listBrokenLinks(AuditsDatabase.getInstance(), auditId, query)
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.DB_ALL_LINKS,
+    (_event, auditId: string, query?: AllLinksQuery): AllLinksDto | null => listAllLinks(AuditsDatabase.getInstance(), auditId, query)
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.DB_EXPORT_ALL_LINKS,
+    async (_event, auditId: string, query: AllLinksQuery, delimiter: CsvDelimiterName): Promise<string | null> => {
+      const pieces = allLinksCsv(AuditsDatabase.getInstance(), auditId, query, CSV_DELIMITERS[delimiter]);
+      if (!pieces) throw new Error('This audit has no list of links to export.');
+      return saveCsv(allLinksFileName(auditId, query.list, delimiter), pieces);
+    }
   );
 
   ipcMain.handle(

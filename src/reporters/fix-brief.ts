@@ -4,19 +4,48 @@
  * text split into a headline, the points format, the cap headlines, and the
  * agent's one sentence (DESIGN.md "The agent in the product").
  *
- * Pure and dependency-free: `ui/` imports it as it imports `coverage-line.ts`.
+ * Pure, with no rule registry behind it: `ui/` imports it as it imports
+ * `coverage-line.ts`.
  */
+import type { OverridePriority } from '../types.js';
+import { overridePriorityFactor } from '../rules/overrides.js';
 
 /** What the wording needs to know about a fix */
 export interface PointedFix {
   points: number;
 }
 
+/** What the place of a fix in the queue is read from */
+export interface RankedFix extends PointedFix {
+  ruleId: string;
+  priority: number;
+  override?: OverridePriority | undefined;
+}
+
+/**
+ * The order of the fix queue, for every surface that has one.
+ *
+ * Overrides scale the points-only sort key, not the points printed or the
+ * score. The server's priority breaks ties and orders an older payload that
+ * sent no points; the rule id makes the order total.
+ */
+export function byFixOrder(a: RankedFix, b: RankedFix): number {
+  const rank = (fix: RankedFix) => fix.points * overridePriorityFactor(fix.override);
+  return rank(b) - rank(a) || b.priority - a.priority || a.ruleId.localeCompare(b.ruleId);
+}
+
 /** What the wording needs to know about the audit */
 export interface FixBriefAudit {
   crawledPages: number;
+  /** Whether it was a crawl; without it, an audit of more than one page is one */
+  run?: { crawl?: boolean };
   scoreCap?: unknown;
 }
+
+/** What a colon belongs to and does not end: a header (`X-Frame-Options: DENY`), a property (`max-width: 100%`) or a scheme (`file: URLs`) */
+const NAMES_A_VALUE = /(?:^|[\s"(])(?:[A-Z][A-Za-z]*(?:-[A-Z][A-Za-z]*)+|Accept|Sitemap|position|[a-z]+-(?:width|display|x)|javascript|mailto|file|tel)$/;
+
+const inParentheses = (text: string): boolean => text.lastIndexOf('(') > text.lastIndexOf(')');
 
 /**
  * Split a rule's fix text into a headline and the rest.
@@ -27,11 +56,20 @@ export interface FixBriefAudit {
  */
 export function splitFix(fix: string): { headline: string; rest: string } {
   const text = fix.trim().replace(/\.$/, '');
-  const match = /^(.+?)[:;]\s+(.+)$/.exec(text);
-  if (!match) return { headline: text, rest: '' };
-  const rest = match[2]!.replace(/\.$/, '');
-  return { headline: match[1]!, rest: rest.charAt(0).toUpperCase() + rest.slice(1) };
+  for (const { index, 0: mark } of text.matchAll(/[:;]\s+/g)) {
+    const headline = text.slice(0, index);
+    if (index === 0 || (mark.startsWith(':') && NAMES_A_VALUE.test(headline)) || inParentheses(headline)) continue;
+    const rest = text.slice(index + mark.length);
+    return { headline, rest: rest.charAt(0).toUpperCase() + rest.slice(1) };
+  }
+  return { headline: text, rest: '' };
 }
+
+/** The fix text of a check that has none of its own: it says nothing about the issue */
+export const NO_OWN_FIX = 'Review and fix this issue based on SEO best practices';
+
+/** What an issue is called, for every screen: the headline of its fix, or the check's name where the fix says nothing of it */
+export const headlineOf = (fix: string | null | undefined, name: string): string => (fix && !fix.startsWith(NO_OWN_FIX) ? splitFix(fix).headline : name);
 
 /** What the score is missing: every fix's points added up */
 export function missingPoints(fixes: readonly PointedFix[]): number {
@@ -58,8 +96,8 @@ const CAP_HEADLINES: Record<string, string> = {
   'no-title': 'Add a <title>',
 };
 
-export function capHeadline(capId: string): string {
-  return CAP_HEADLINES[capId] ?? 'Lift the score cap';
+export function capHeadline({ id, fix }: { id: string; fix?: string }): string {
+  return fix ?? CAP_HEADLINES[id] ?? 'Lift the score cap';
 }
 
 /**
@@ -70,7 +108,7 @@ export function capHeadline(capId: string): string {
  * printed when it is true and never as a slogan.
  */
 export function agentLine(fixes: readonly PointedFix[], result: FixBriefAudit, totalMissing?: number): string {
-  const where = result.crawledPages > 1 ? 'this site' : 'this page';
+  const where = (result.run?.crawl ?? result.crawledPages > 1) ? 'this site' : 'this page';
   if (result.scoreCap) return 'Lift the score cap first. Nothing in this queue moves the score until it is gone.';
   if (fixes.length === 0) return 'Nothing to fix in what we measured.';
 

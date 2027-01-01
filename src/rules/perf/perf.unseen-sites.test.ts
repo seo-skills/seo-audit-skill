@@ -98,7 +98,7 @@ describe('perf-lazy-above-fold and a file shown twice', () => {
       createTestContext(`<nav><img loading="lazy" src="${src}"></nav><h1>Products</h1>`, {
         images: [image, ...['a', 'b'].map((name) => ({ ...image, src: `https://www.example.org/${name}.png`, isLazyLoaded: false })), { ...image }] as unknown as AuditContext['images'],
         cwv: { lcp: 700, lcpElement: 'div>p', lcpNode: { tag: 'p' } } as AuditContext['cwv'],
-        probes: { imageSizing: { images: [{ src, naturalWidth: 64, naturalHeight: 64, width: 64, height: 64, top: 300, ...(copy && { copy }) }], screenHeight: 800 } },
+        probes: { imageSizing: { images: [{ src, naturalWidth: 640, naturalHeight: 640, width: 164, height: 164, top: 300, ...(copy && { copy }) }], screenHeight: 800 } },
       })
     );
   };

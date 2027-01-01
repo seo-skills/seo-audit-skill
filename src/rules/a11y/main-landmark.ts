@@ -1,5 +1,8 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { inTemplate } from '../../crawler/image-source.js';
+import { withStreamedParts } from '../../pages/streamed.js';
+import { isPagePart, PAGE_PART } from '../../pages/page-part.js';
+import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 
 /**
  * Rule: Check for exactly one main landmark
@@ -15,12 +18,17 @@ export const mainLandmarkRule = defineRule({
   category: 'a11y',
   weight: 5,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { url } = context;
+    const $ = withStreamedParts(context.$);
 
-    // A nested <main> inside a hidden template is still markup the browser
-    // exposes, so count what is actually in the document.
-    const count = $('main, [role="main"]').length;
+    // A <main> in a <template> is on no page until a script puts it there, and
+    // a streamed one takes the place of the one shown while it loads
+    const count = $('main, [role="main"]').filter((_, el) => !inTemplate(el)).length;
     const details = { url, count };
+
+    if (count === 0 && isPagePart(context)) {
+      return notMeasured('a11y-main-landmark', PAGE_PART, details, 'not-applicable');
+    }
 
     if (count === 0) {
       return fail(

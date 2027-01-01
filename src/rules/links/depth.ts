@@ -1,6 +1,6 @@
 import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
-import { noPageHere, oncePerCrawl } from '../../site/groups.js';
+import { addressOf, noPageHere, oncePerCrawl } from '../../site/groups.js';
 import { isHomepageUrl } from '../content/page-kind.js';
 import { counted } from '../count.js';
 
@@ -114,7 +114,7 @@ export const depthRule = defineRule({
 
     if (clicks === Infinity) {
       return notMeasured('links-depth', 'Page was not reached by following links from the entry point', {
-        url,
+        url: addressOf(site, url),
       });
     }
 

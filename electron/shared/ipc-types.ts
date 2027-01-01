@@ -55,21 +55,30 @@ export type {
 } from '../../src/storage/audits-db/crawl-diff-model.js';
 
 export type { PageContentsDto, PageImage, StructuredItem } from '../../src/dashboard/page-contents.js';
+export type { PageSchemaDto } from '../../src/dashboard/page-schema.js';
 export type { AuditPagesDto, PageDetailDto, PageHistoryRow, PageNumber, PagePlaceDto, PagesOverviewDto } from '../../src/dashboard/pages.js';
 export type { PageQuery, PageRow, PageValue } from '../../src/storage/audits-db/page-explorer-model.js';
-export type { AuditLinksDto, BrokenLinksDto } from '../../src/dashboard/links.js';
+export type { AllLinksDto, AuditLinksDto, BrokenLinksDto } from '../../src/dashboard/links.js';
 export type {
+  AllLinksCounts,
+  AllLinksQuery,
+  AnchorNumbers,
+  AnchorSummary,
   LinkCheck,
+  LinkCheckCounts,
   LinkCounts,
+  LinkList,
   LinkQuery,
   LinkRow,
   LinkTargetQuery,
   LinkTargetRow,
   LinkType,
+  TargetSummary,
 } from '../../src/storage/audits-db/links-model.js';
 export type { ProjectSettingsDto } from '../../src/dashboard/project-settings.js';
 export type { CsvDelimiterName } from '../../src/shared/csv.js';
 
+export type { MenuCounts } from '../../src/dashboard/menu-counts.js';
 export type { AuditDuplicatesDto, AuditFoldersDto, HistoryAudit, RuleHistoryDto } from '../../src/dashboard/site-views.js';
 export type {
   DuplicateGroup,
@@ -84,6 +93,12 @@ export type {
   RuleHistoryQuery,
   RuleHistoryRow,
 } from '../../src/storage/audits-db/site-views-model.js';
+
+export type { AuditFilesDto } from '../../src/dashboard/files.js';
+export type { FileCell, FileCheckFilter, FileQuery, FileRow, FileScope } from '../../src/storage/audits-db/files-model.js';
+export type { FileKind, FileVerdict } from '../../src/types/files.js';
+export type { SiteReportsDto } from '../../src/dashboard/site-reports.js';
+export type { SiteReportQuery, SiteReports } from '../../src/storage/audits-db/site-reports-model.js';
 
 export type { RuleChange, RuleDiff } from '../../src/storage/audits-db/rule-diff.js';
 
@@ -220,13 +235,20 @@ export const IPC_CHANNELS = {
   DB_PAGE_PLACE: 'db:page-place',
   /** The images and structured data in a page's stored HTML */
   DB_PAGE_CONTENTS: 'db:page-contents',
+  DB_PAGE_SCHEMA: 'db:page-schema',
   /** A page's links as CSV, through a save dialog */
   DB_EXPORT_LINKS: 'db:export-links',
   DB_EXPORT_PAGES: 'db:export-pages',
   DB_LIST_LINKS: 'db:list-links',
   DB_BROKEN_LINKS: 'db:broken-links',
+  /** Every link of an audit, by link, linked URL or text */
+  DB_ALL_LINKS: 'db:all-links',
+  DB_MENU_COUNTS: 'db:menu-counts',
+  /** One of those lists as CSV, through a save dialog */
+  DB_EXPORT_ALL_LINKS: 'db:export-all-links',
   DB_EXPORT_FOLDERS: 'db:export-folders',
   DB_EXPORT_DUPLICATES: 'db:export-duplicates',
+  DB_EXPORT_FILES: 'db:export-files',
   DB_EXPORT_HISTORY: 'db:export-history',
   DB_HTML_STATUS: 'db:html-status',
   DB_PAGE_HTML: 'db:page-html',
@@ -235,6 +257,10 @@ export const IPC_CHANNELS = {
   DB_FOLDERS: 'db:folders',
   DB_RULE_HISTORY: 'db:rule-history',
   DB_DUPLICATES: 'db:duplicates',
+  DB_FILES: 'db:files',
+  /** The audit in numbers and distributions, section by section */
+  DB_SITE_REPORTS: 'db:site-reports',
+  DB_EXPORT_SITE_REPORTS: 'db:export-site-reports',
   APP_GET_INFO: 'app:get-info',
   /** The configuration the next run reads */
   PROJECT_SETTINGS: 'project:settings',

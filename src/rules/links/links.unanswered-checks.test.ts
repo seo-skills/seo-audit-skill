@@ -15,7 +15,7 @@ import { createTestContext } from '../../testing/test-context.js';
 import { brokenInternalRule } from './broken-internal.js';
 import { redirectChainsRule } from './redirect-chains.js';
 import { fetchUrl } from '../../crawler/fetcher.js';
-import type { LinkInfo } from '../../types.js';
+import type { LinkInfo, SiteContext } from '../../types.js';
 
 const PAGE = 'https://example.com/docs/page';
 
@@ -70,6 +70,22 @@ describe('links-broken-internal (ISSUE-005)', () => {
     const result = await brokenInternalRule.run(context);
     expect(result.status).not.toBe('fail');
     expect(result.message).toMatch(/could not be checked/);
+  });
+
+  it('lists a redirect loop apart from a link that gave no answer', async () => {
+    stubServer({ [`${PAGE}/slow`]: { HEAD: 'network-error', GET: 'network-error' } });
+    const formStatus = new Map([[`${PAGE}/round`, { status: 302, location: `${PAGE}/round` }]]);
+    const site = { formStatus, normalize: (url: string) => url } as unknown as SiteContext;
+    const judge = (...paths: string[]) => brokenInternalRule.run(createTestContext('<html></html>', { url: PAGE, site, links: paths.map((path) => link(PAGE + path)) }));
+
+    const loop = await judge('/round');
+    expect(loop).toMatchObject({ status: 'not-measured', details: { loopCount: 1, loopingLinks: [`${PAGE}/round`], note: expect.stringContaining('links-redirect-chains') } });
+    expect(loop.message).toBe('No broken internal links found, but 1 of 1 redirects in a loop, which links-redirect-chains reports');
+    expect(loop.details).not.toHaveProperty('uncheckedLinks');
+
+    const both = await judge('/round', '/slow');
+    expect(both).toMatchObject({ status: 'not-measured', details: { loopingLinks: [`${PAGE}/round`], uncheckedCount: 1, uncheckedLinks: [`${PAGE}/slow`] } });
+    expect(both.message).toContain('1 of 2 could not be checked');
   });
 
   it('fails on a real 404', async () => {
@@ -142,5 +158,14 @@ describe('links-redirect-chains sample (ISSUE-024)', () => {
     const result = await redirectChainsRule.run(createTestContext('<html></html>', { url: PAGE, links }));
     expect(result.details?.totalChecked).toBe(2);
     expect(new Set(calls.map((call) => call.split(' ')[1]))).toEqual(new Set([`${PAGE}/a`, `${PAGE}/c`]));
+  });
+});
+
+describe('links-redirect-chains and a link without an answer', () => {
+  it('does not pass', async () => {
+    stubServer({ 'https://example.com/silent': { HEAD: 'network-error', GET: 'network-error' } });
+    const run = (...paths: string[]) => redirectChainsRule.run(createTestContext('<html></html>', { url: PAGE, links: paths.map((path) => link(`https://example.com${path}`)) }));
+    expect((await run('/fine')).status).toBe('pass');
+    expect(await run('/fine', '/silent')).toMatchObject({ status: 'not-measured', message: expect.stringContaining('1 of 2 internal links could not be checked') });
   });
 });

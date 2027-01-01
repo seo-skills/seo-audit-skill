@@ -1,5 +1,5 @@
 import { landingKey } from '../../site/redirect-aliases.js';
-import { canonicalElsewhere, crawlOf, noPageHere } from '../../site/groups.js';
+import { addressOf, canonicalElsewhere, crawlOf, noPageHere } from '../../site/groups.js';
 import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { asFarAsRead } from './partial-crawl.js';
@@ -43,7 +43,22 @@ function targetsByAnchor(site: SiteContext): Map<string, number> {
   return counts;
 }
 
-function isGenericAnchor(anchor: string): boolean {
+/** Whether a link of an A to Z index names its page: "K" to `/index/K` or `?letter=K` */
+function namesLetterPage(anchor: string, url: string): boolean {
+  const letter = anchor.trim().toLowerCase();
+  if (!/^\p{L}$/u.test(letter) || !URL.canParse(url)) return false;
+  const { pathname, searchParams } = new URL(url);
+  let last = pathname.split('/').filter(Boolean).at(-1) ?? '';
+  try {
+    last = decodeURIComponent(last);
+  } catch {
+    // A stray `%`: the part as it is written
+  }
+  return [last, ...searchParams.values()].some((value) => value.toLowerCase() === letter);
+}
+
+function isGenericAnchor(anchor: string, url: string): boolean {
+  if (namesLetterPage(anchor, url)) return false;
   const text = anchor.trim().toLowerCase();
 
   if (!text || text.length < 2) return true;
@@ -65,7 +80,7 @@ function othersWith(site: SiteContext, from: string, anchor: string, own: string
     if (site.inboundEdgesByUrl?.get(url)?.some((edge) => edge.from === from && anchorKey(from, edge.anchor) === key)) others.add(page);
     if (others.size === MAX_OTHERS) break;
   }
-  return [...others];
+  return [...others].map((other) => addressOf(site, other));
 }
 
 export const inboundAnchorTextRule = defineRule({
@@ -103,8 +118,8 @@ export const inboundAnchorTextRule = defineRule({
 
     /** How many pages the linking page gives this text to, this one included */
     const pagesWith = (edge: (typeof followed)[number]) => targetsByAnchor(context.site!).get(anchorKey(edge.from, edge.anchor)) ?? 0;
-    const isShared = (edge: (typeof followed)[number]) => !isGenericAnchor(edge.anchor) && pagesWith(edge) >= MIN_SHARED;
-    const generic = followed.filter((edge) => isGenericAnchor(edge.anchor) || isShared(edge));
+    const isShared = (edge: (typeof followed)[number]) => !isGenericAnchor(edge.anchor, context.url) && pagesWith(edge) >= MIN_SHARED;
+    const generic = followed.filter((edge) => isGenericAnchor(edge.anchor, context.url) || isShared(edge));
     const shared = generic.filter(isShared);
     const own = pageAt(context.site!, context.url);
     const details = {
@@ -112,7 +127,7 @@ export const inboundAnchorTextRule = defineRule({
       genericAnchorCount: generic.length,
       ...(shared.length > 0 && { sharedAnchorCount: shared.length }),
       genericAnchors: generic.slice(0, 5).map((edge) => ({
-        from: edge.from,
+        from: addressOf(context.site!, edge.from),
         anchor: edge.anchor,
         ...(isShared(edge) && { alsoLeadsTo: othersWith(context.site!, edge.from, edge.anchor, own), otherPages: pagesWith(edge) - 1 }),
       })),
@@ -134,7 +149,7 @@ export const inboundAnchorTextRule = defineRule({
         `${every(followed.length, 'followed inbound internal link')} ${agree(followed.length, 'uses', 'use')} ${
           shared.length === 0
             ? 'generic anchor text'
-            : `${shared.length === generic.length ? 'a text' : 'generic anchor text, or one'} that also leads to other pages: "${shared[0].anchor.trim()}" leads to ${pagesWith(shared[0]) - 1} others from ${shared[0].from}`
+            : `${shared.length === generic.length ? 'a text' : 'generic anchor text, or one'} that also leads to other pages: "${shared[0].anchor.trim()}" leads to ${pagesWith(shared[0]) - 1} others from ${addressOf(context.site!, shared[0].from)}`
         }`,
         {
           ...details,

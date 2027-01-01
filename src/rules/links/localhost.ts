@@ -1,11 +1,12 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, fail } from '../define-rule.js';
+import { defineRule, pass, fail, warn } from '../define-rule.js';
 import { isIP } from 'node:net';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 import { registrableDomain } from '../../crawler/scope.js';
 import { isBlockedAddress } from '../../net/address.js';
 import { isAuditedLocalServer, isLoopbackHost, notToldFromLoopback } from '../loopback.js';
 import { counted } from '../count.js';
+import { visibleText } from '../a11y/visible-text.js';
 
 /** Common development server ports */
 const DEV_PORTS = new Set(['3000', '8080', '8000', '4200', '5173', '5000']);
@@ -124,6 +125,27 @@ export const localhostRule = defineRule({
     });
 
     if (found.length > 0) {
+      // `<a href="http://localhost:8000">http://localhost:8000</a>` shows the address itself, or its
+      // path, as a tutorial does: it may be the reader's own server
+      const bare = (address: string) => address.trim().replace(/^[a-z]+:\/\//i, '').replace(/\/$/, '').toLowerCase();
+      const spelledOut = new Set<string>();
+      const otherwise = new Set<string>();
+      context.$('a[href]').each((_i, el) => {
+        const node = context.$(el);
+        const url = hostedUrl(node.attr('href')!, baseUrlOf(context));
+        if (!url) return;
+        const text = bare(visibleText(node.text()));
+        const shown = text === bare(node.attr('href')!) || (url.pathname !== '/' && text === bare(url.pathname));
+        (shown ? spelledOut : otherwise).add(url.href);
+      });
+      if (found.every(({ element, href }) => element === 'a' && URL.canParse(href) && spelledOut.has(new URL(href).href) && !otherwise.has(new URL(href).href))) {
+        return warn('links-localhost', `${counted(found.length, 'link shows', 'links show')} a localhost address to the reader, as a tutorial does`, {
+          localhostCount: found.length,
+          localhostLinks: found.slice(0, 10),
+          recommendation: "Where the address is the reader's own server, write it as <code> without a link. Otherwise put the production URL in its place.",
+        });
+      }
+
       return fail(
         'links-localhost',
         `Found ${counted(found.length, 'localhost/development URL reference')}`,

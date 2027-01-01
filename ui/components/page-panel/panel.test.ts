@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { HtmlRecorder } from '../../../src/storage/html-recorder.js';
 import { saveLinkedAudit, tempDatabase } from '../../../src/storage/audits-db/test-fixtures.js';
-import { SECTIONS, checkOfList, movedPageAddress, readPanel, withPage, withoutPanel } from '../../lib/panel-address.js';
+import { SECTIONS, atCheck, checkOfList, movedPageAddress, readPanel, withPage, withoutPanel } from '../../lib/panel-address.js';
 import { pageDiffHref, pageHref, pageHtmlHref } from '../../lib/page-links.js';
 import { htmlGone } from '../../lib/page-html.js';
 import { issueSums, tally } from './Changes.js';
@@ -13,7 +13,7 @@ import { groupIssues } from './Issues.js';
 import { linkQueryOf, linkSentence } from './Links.js';
 import { PanelHeader, auditPair, sourceAgainst } from './PagePanel.js';
 import { neighboursIn, nextEntry, type PanelList } from './usePanel.js';
-import { drawSection, readAll } from './test-panel.js';
+import { drawFacts, drawSection, readAll } from './test-panel.js';
 
 const SITE = 'https://shop.test/';
 const { db, cleanup } = tempDatabase();
@@ -56,6 +56,19 @@ describe('the address of the panel', () => {
     expect(withPage(at, 'b', { step: true, from: 200 }).toString()).toBe('from=200&page=b&section=links-in&l.rel=nofollow&against=x');
     expect(withPage(params('from=100'), 'b', { step: true, from: 0 }).has('from')).toBe(false);
     expect(withPage(at, 'b').toString()).toBe('page=b');
+  });
+
+  it('leaves the list of all links its own `check`', () => {
+    const list = 'check=broken&scope=internal';
+    const open = withPage(params(list), 'u');
+    expect(readPanel(open)!.check).toBeNull();
+    expect(withoutPanel(open).toString()).toBe(list);
+    // At a rule's result the list is still the same
+    const issue = params(`${open}&section=issues`);
+    for (const [key, value] of Object.entries(atCheck(issue, 'core-title'))) issue.set(key, value);
+    expect(readPanel(issue)!.check).toBe('core-title');
+    expect(withoutPanel(issue).toString()).toBe(list);
+    expect(atCheck(params('page=u'), 'core-title')).toEqual({ check: 'core-title' });
   });
 
   it('opens at the check a list was filtered by', () => {
@@ -178,7 +191,7 @@ describe('the sections', () => {
     const overview = say(second, 'overview');
     expect(overview).toContain(`All ${counts.changes} changes`);
     expect(counts.changes).toBeGreaterThan(1);
-    expect(overview).toMatch(/Title The old shop.*H1 Old/);
+    expect(overview).toMatch(/itle.*h1.* changed\./i);
     expect(say(second, 'changes')).toContain('The old shop');
   });
 
@@ -252,7 +265,7 @@ it('a URL that redirects says so, in every section, and sends the reader to the 
     const said = words(html);
     expect(said).toContain('Only the redirect was checked here; the page it ends at has the rest.');
     expect(html).toContain(encodeURIComponent(`${SITE}new`));
-    expect(said).toContain('Title none of its own: it redirects');
+    expect(words(drawFacts(t.db, now, SITE))).toContain('Title none of its own: it redirects');
     expect(said).not.toMatch(/gave no answer|Everything below is of the page it ends at|in the audit compared with/);
     const changes = words(drawSection(t.db, now, SITE, 'changes', `against=${was}`));
     expect(changes).toContain(`The address now redirects to ${SITE}new`);

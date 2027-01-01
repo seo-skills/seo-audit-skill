@@ -30,9 +30,9 @@ import { getUserAgent } from '../crawler/user-agent.js';
 import { ReplayMissError } from './replay-miss.js';
 import { deliverError } from './deliver-error.js';
 import { KeptConnections, MAX_SENDS } from './head-connections.js';
-import { HopWatcher, type OnAnswer } from './hop-watcher.js';
+import { HopWatcher, type AnswerWatch } from './hop-watcher.js';
 import { bodyReadError } from './failure-words.js';
-import { dispatchThrough, proxyFor, proxySettings, type ProxySettings } from './proxy.js';
+import { MAX_RESPONSE_HEADER_BYTES, dispatchThrough, proxyFor, proxySettings, type ProxySettings } from './proxy.js';
 
 type LookupCallback = (err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void;
 
@@ -148,6 +148,7 @@ function agentFor(policy: NetPolicy): Agent {
   const guarded = guardedLookupFor(pinnedAddresses);
   const base = buildConnector({ lookup: guarded as never });
   const agent = new Agent({
+    maxHeaderSize: MAX_RESPONSE_HEADER_BYTES,
     connect: (options, callback) => {
       const port = options.port || (options.protocol === 'https:' ? '443' : '80');
       let lookup: Lookup;
@@ -181,7 +182,7 @@ let openAgent: Agent | undefined;
  * {@link netFetch}.
  */
 export function networkDispatcher(policy: NetPolicy): Dispatcher {
-  const direct = () => (policy.blockPrivate ? agentFor(policy) : (openAgent ??= new Agent()));
+  const direct = () => (policy.blockPrivate ? agentFor(policy) : (openAgent ??= new Agent({ maxHeaderSize: MAX_RESPONSE_HEADER_BYTES })));
   const proxies = proxySettings();
   return proxies ? new ProxyRouter(policy, proxies, direct) : direct();
 }
@@ -296,16 +297,16 @@ export function countRequests<T>(tally: RequestTally, fn: () => T): T {
 /**
  * `fetch`, under the current run's network policy.
  *
- * With no blocking policy and no proxy this is the platform `fetch`,
- * unchanged. Under a policy,
+ * With no blocking policy and no proxy this is the platform `fetch`, which
+ * only reads longer response headers. Under a policy,
  * a refused destination rejects like a network error, with a
  * {@link PrivateAddressError} as its cause. A run that replays recordings
  * (`replay.ts`) is answered from them instead.
  *
- * @param onAnswer - Told each answer on the way when redirects are followed.
- *        Never told by a replayed run, nor by one with neither policy nor proxy
+ * @param told - Told each answer on the way when redirects are followed, and
+ *        the size of what arrives. Never told by a replayed run
  */
-export async function netFetch(input: string | URL, init?: RequestInit, onAnswer?: OnAnswer): Promise<Response> {
+export async function netFetch(input: string | URL, init?: RequestInit, told?: AnswerWatch): Promise<Response> {
   const tally = tallies.getStore();
   if (tally) tally.requests++;
   const policy = currentNetPolicy();
@@ -316,15 +317,17 @@ export async function netFetch(input: string | URL, init?: RequestInit, onAnswer
     const method = (init?.method ?? 'GET').toUpperCase();
     throw new ReplayMissError(method, String(input), process.env['SEOMATOR_REPLAY_DIR'] ?? '(no SEOMATOR_REPLAY_DIR)');
   }
+  const watched = (network: Dispatcher): Dispatcher => (told ? new HopWatcher(network, told) : network);
   if (!policy.blockPrivate) {
     // A caller with a dispatcher of its own (the update check) keeps it
-    if ((init as { dispatcher?: unknown } | undefined)?.dispatcher || !proxySettings()) return globalThis.fetch(input, init);
+    if ((init as { dispatcher?: unknown } | undefined)?.dispatcher) return globalThis.fetch(input, init);
+    if (!proxySettings()) return globalThis.fetch(input, { ...init, dispatcher: watched(networkDispatcher(policy)) } as RequestInit);
   }
 
   // The platform fetch with a guarded dispatcher, rather than undici's own
   // fetch: one fetch implementation for every request, policy or not.
   const send = (network: Dispatcher) =>
-    globalThis.fetch(input, { ...init, dispatcher: onAnswer ? new HopWatcher(network, onAnswer) : network } as RequestInit);
+    globalThis.fetch(input, { ...init, dispatcher: watched(network) } as RequestInit);
   const network = networkDispatcher(policy);
   const repeatable = !init?.method || init.method === 'GET' || init.method === 'HEAD';
   for (let sends = 1; ; sends++) {
@@ -403,6 +406,20 @@ export async function readBodyCapped(response: Response, maxBytes: number): Prom
  */
 export async function readTextCapped(response: Response, maxBytes: number): Promise<string> {
   return new TextDecoder('utf-8').decode(await readBodyCapped(response, maxBytes));
+}
+
+/** The size of a body after decompression, counted as it arrives and not kept; at most about `maxBytes`, where the download stops */
+export async function countBodyBytes(response: Response, maxBytes: number): Promise<number> {
+  if (!response.body) return 0;
+  const reader = response.body.getReader();
+  let total = 0;
+  while (total <= maxBytes) {
+    const { done, value } = await reader.read();
+    if (done) return total;
+    total += value.byteLength;
+  }
+  await reader.cancel().catch(() => {});
+  return total;
 }
 
 /**

@@ -99,7 +99,7 @@ export function ComparePicker({
     <div className="src-compare" data-on={comparing || undefined}>
       {others.length > 0 ? (
         <Menu
-          label={comparing && compared ? `Compared with ${formatDate(compared.startedAt, dates)}. Choose another crawl` : 'Compare with another crawl'}
+          label={comparing && compared ? `Compare with ${shortDate(compared.startedAt, dates)}, now with the crawl of ${formatDate(compared.startedAt, dates)}. Choose another crawl` : 'Compare with another crawl'}
           align="left"
           {...(others.length > 12 && { filter: 'Find a crawl' })}
           button={button}

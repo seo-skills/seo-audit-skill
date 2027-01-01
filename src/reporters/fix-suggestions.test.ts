@@ -6,8 +6,11 @@
 // Report: .gstack/qa-reports/qa-report-audit-cli-2026-09-02.md
 import { describe, it, expect } from 'vitest';
 import { FIX_SUGGESTIONS, getFixSuggestion } from './fix-suggestions.js';
+import { splitFix } from './fix-brief.js';
 import { getAllRules } from '../rules/registry.js';
 import '../rules/loader.js';
+import { lengthRule } from '../rules/url/length.js';
+import { createTestContext } from '../testing/test-context.js';
 
 const rules = getAllRules();
 const suggestionIds = new Set(Object.keys(FIX_SUGGESTIONS));
@@ -44,4 +47,17 @@ describe('fix suggestion coverage', () => {
   it('still falls back for an unknown rule id', () => {
     expect(getFixSuggestion('not-a-rule')).toMatch(/SEO best practices/);
   });
+});
+
+it('technical-soft-404: the headline holds for any error, not only for a missing page', () => {
+  const { headline, rest } = splitFix(getFixSuggestion('technical-soft-404'));
+  expect(headline).toBe('Answer an error page with the status of its error, not 200');
+  expect(headline).not.toMatch(/404/);
+  for (const status of ['404', '410', '5xx']) expect(rest).toContain(status);
+});
+
+it('url-length: the advice names the limits the rule judges by', async () => {
+  const { details } = await lengthRule.run(createTestContext('', { url: 'https://example.com/a' }));
+  const numbers = FIX_SUGGESTIONS['url-length'].match(/\d+/g)!.map(Number);
+  expect(numbers).toEqual([details!.maxAcceptable, details!.maxRecommended]);
 });

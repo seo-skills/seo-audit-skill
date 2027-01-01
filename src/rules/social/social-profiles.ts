@@ -1,9 +1,11 @@
+import { onErrorScreen } from '../error-screen.js';
 import type { AuditContext } from '../../types.js';
 import type { Cheerio, CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { siteName } from '../../shared/site-name.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { isVisitorUrl } from '../visitor-url.js';
 import { extractJsonLdScripts, extractTypedItems, resolveNode } from '../schema/utils.js';
 
 /**
@@ -12,11 +14,11 @@ import { extractJsonLdScripts, extractTypedItems, resolveNode } from '../schema/
 const SOCIAL_PROFILE_PATTERNS = [
   { platform: 'Facebook', pattern: /^https?:\/\/([\w-]+\.)?facebook\.com\/(?!sharer|share)([\w.-]+|(pages|people)\/[^/]+\/\d+)\/?$/i },
   { platform: 'Facebook', pattern: /^https?:\/\/([\w-]+\.)?facebook\.com\/profile\.php\?id=\d+$/i },
-  { platform: 'Twitter/X', pattern: /^https?:\/\/((www|mobile)\.)?(twitter|x)\.com\/(?!intent|share)@?[\w]+\/?$/i },
+  { platform: 'Twitter/X', pattern: /^https?:\/\/((www|mobile)\.)?(twitter|x)\.com\/(?!intent|share|home\/?$)@?[\w]+\/?$/i },
   // The follow button of X. intent/tweet and intent/post share a page
   { platform: 'Twitter/X', pattern: /^https?:\/\/((www|mobile)\.)?(twitter|x)\.com\/intent\/(follow|user)\/?\?(screen_name|user_id)=\w+$/i },
   { platform: 'Instagram', pattern: /^https?:\/\/(www\.)?instagram\.com\/[\w.]+\/?$/i },
-  { platform: 'LinkedIn', pattern: /^https?:\/\/([\w-]+\.)?linkedin\.com\/(company|in|school|showcase)\/[\w%-]+\/?$/i },
+  { platform: 'LinkedIn', pattern: /^https?:\/\/([\w-]+\.)?linkedin\.com\/(company|in|school|showcase)\/[\w.%-]+(\/(home|about|posts|mycompany))?\/?$/i },
   { platform: 'YouTube', pattern: /^https?:\/\/((www|m)\.)?youtube\.com\/(@[\w.%-]+|channel\/[\w-]+|c\/[\w%-]+|user\/[\w-]+)\/?$/i },
   // The short address of a channel, youtube.com/angular, and a subscribe link
   { platform: 'YouTube', pattern: /^https?:\/\/((www|m)\.)?youtube\.com\/(?!(?:watch|playlist|embed|shorts|live|results|feed|hashtag|gaming|premium|music|redirect|about|t|c|user|channel|subscription_center)\/?$)[\w-]+\/?$/i },
@@ -25,7 +27,8 @@ const SOCIAL_PROFILE_PATTERNS = [
   { platform: 'Pinterest', pattern: /^https?:\/\/([\w-]+\.)?pinterest\.[a-z.]{2,6}\/[\w]+\/?$/i },
   { platform: 'GitHub', pattern: /^https?:\/\/(www\.)?github\.com\/[\w-]+\/?$/i },
   { platform: 'Threads', pattern: /^https?:\/\/(www\.)?threads\.(net|com)\/@[\w.]+\/?$/i },
-  { platform: 'Bluesky', pattern: /^https?:\/\/bsky\.app\/profile\/[\w.-]+\/?$/i },
+  // A handle, or the account's own id: did:plc:oxl6rq
+  { platform: 'Bluesky', pattern: /^https?:\/\/bsky\.app\/profile\/[\w.:-]+\/?$/i },
   // t.me/name is a public channel or account; t.me/+x and /joinchat/x are invitations
   { platform: 'Telegram', pattern: /^https?:\/\/(t|telegram)\.me\/(?!share|joinchat)(s\/)?\w+\/?$/i },
   { platform: 'Medium', pattern: /^https?:\/\/(www\.)?medium\.com\/@[\w.-]+\/?$/i },
@@ -50,6 +53,9 @@ function withoutNoise(href: string): string {
 /** A class or id that names the person who wrote the page, as a word of its own */
 const AUTHOR_WORD = /(?:^|[-_\s])(?:author|byline|bio|contributor)s?(?:$|[-_\s])/i;
 
+/** The page of one author: `/author/jane-doe` */
+const AUTHOR_PAGE = /\/(?:authors?|contributors?|yazar(?:lar)?)\/[^/]+\/?$/i;
+
 /** Whether a link stands in an author's bio: it is that person's account, not the site's */
 function isAuthorLink($: CheerioAPI, link: Cheerio<Element>): boolean {
   // The page's own header and footer are the site's, whoever it is named after
@@ -72,8 +78,9 @@ function isAuthorLink($: CheerioAPI, link: Cheerio<Element>): boolean {
  * the name of the site (`@SmashingMagazineVideos` on smashingmagazine.com). A
  * link in the text to somebody else's account is none of the site's.
  */
-function isOwnAccount($: CheerioAPI, link: Cheerio<Element>, site: string | undefined): boolean {
-  if (/(?:^|\s)me(?:\s|$)/i.test(link.attr('rel') ?? '')) return true;
+function isOwnAccount($: CheerioAPI, link: Cheerio<Element>, site: string | undefined, onAuthorPage: boolean): boolean {
+  // On an author's page `rel="me"` speaks for the author
+  if (!onAuthorPage && /(?:^|\s)me(?:\s|$)/i.test(link.attr('rel') ?? '')) return true;
   if ($('main, article, [role="main"]').length > 0 && link.closest('main, article, [role="main"]').length === 0) return true;
   const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   const name = letters(site ?? '');
@@ -84,8 +91,9 @@ function isOwnAccount($: CheerioAPI, link: Cheerio<Element>, site: string | unde
  * JSON-LD nodes of the page that may carry the site's `sameAs`: the top ones,
  * and those of an `@graph` but a person, who is a post's author. Whom a
  * `WebSite` names as its publisher is the site's owner, person or not, and
- * counts wherever the node with the owner's fields stands. Any other nested
- * node (a brand, a seller) is not the site's.
+ * counts wherever the node with the owner's fields stands. So does the
+ * `contactPoint` of any of them, where some shops write the accounts. Any other
+ * nested node (a brand, a seller) is not the site's.
  */
 function profileOwners($: CheerioAPI): Array<Record<string, unknown>> {
   const scripts = extractJsonLdScripts($);
@@ -102,7 +110,12 @@ function profileOwners($: CheerioAPI): Array<Record<string, unknown>> {
     const entries = graph.filter((entry) => entry !== null && typeof entry === 'object') as Array<Record<string, unknown>>;
     return [node, ...entries.filter((entry) => !isType(entry, 'Person'))];
   });
-  return [...publishers, ...stated];
+  const owners = [...publishers, ...stated];
+  const contactPoints = owners
+    .flatMap((owner) => [owner.contactPoint].flat())
+    .map((point) => resolveNode($, point))
+    .filter((point) => point !== null);
+  return [...owners, ...contactPoints];
 }
 
 /**
@@ -135,8 +148,22 @@ export const socialProfilesRule = defineRule({
   run: async (context: AuditContext) => {
     const { $ } = context;
 
+    const error = onErrorScreen('social-profiles', context);
+    if (error) return error;
     const detectedProfiles: { platform: string; url: string }[] = [];
     const platforms = new Set<string>();
+    let site: string | undefined;
+    let onAuthorPage = false;
+    try {
+      const { hostname, pathname } = new URL(finalUrlOf(context));
+      site = siteName(hostname);
+      onAuthorPage = AUTHOR_PAGE.test(pathname);
+    } catch {
+      // No hostname to compare with
+    }
+    // The content of an author's page is about that person, but for an account named after the site
+    const isAuthors = (link: Cheerio<Element>): boolean =>
+      isAuthorLink($, link) || (onAuthorPage && link.closest('header, footer, nav').filter((_, frame) => $(frame).closest('main, article').length === 0).length === 0 && !isOwnAccount($, link, site, true));
 
     // Check links in header/footer (common locations for social links)
     const socialLinkContainers = [
@@ -163,7 +190,7 @@ export const socialProfilesRule = defineRule({
     for (const container of socialLinkContainers) {
       try {
         $(`${container} a[href]`).each((_, el) => {
-          if (isAuthorLink($, $(el) as Cheerio<Element>)) return;
+          if (isAuthors($(el) as Cheerio<Element>)) return;
           const href = $(el).attr('href') || '';
           const { isProfile, platform } = isProfileLink(href);
           if (isProfile && platform && !platforms.has(platform)) {
@@ -177,18 +204,12 @@ export const socialProfilesRule = defineRule({
     }
 
     // Links elsewhere that are the site's own all the same
-    let site: string | undefined;
-    try {
-      site = siteName(new URL(finalUrlOf(context)).hostname);
-    } catch {
-      // No hostname to compare with
-    }
     $('a[href]').each((_, el) => {
       const link = $(el) as Cheerio<Element>;
       const href = link.attr('href') || '';
       const { isProfile, platform } = isProfileLink(href);
       if (!isProfile || !platform || platforms.has(platform)) return;
-      if (isAuthorLink($, link) || !isOwnAccount($, link, site)) return;
+      if (isAuthors(link) || !isOwnAccount($, link, site, onAuthorPage)) return;
       platforms.add(platform);
       detectedProfiles.push({ platform, url: href });
     });
@@ -196,7 +217,7 @@ export const socialProfilesRule = defineRule({
     // Also check all links as fallback
     if (detectedProfiles.length === 0) {
       $('a[href]').each((_, el) => {
-        if (isAuthorLink($, $(el) as Cheerio<Element>)) return;
+        if (isAuthors($(el) as Cheerio<Element>)) return;
         const href = $(el).attr('href') || '';
         const { isProfile, platform } = isProfileLink(href);
         if (isProfile && platform && !platforms.has(platform)) {
@@ -234,6 +255,10 @@ export const socialProfilesRule = defineRule({
           suggestion: 'Add links to major platforms like Facebook, Twitter/X, Instagram, or LinkedIn',
         }
       );
+    }
+
+    if (isVisitorUrl(finalUrlOf(context))) {
+      return notMeasured('social-profiles', "Not judged: a visitor's own page, such as a sign-in or a basket, is kept to its form", { hasProfiles: false, profileCount: 0 }, 'not-applicable');
     }
 
     // No profiles found

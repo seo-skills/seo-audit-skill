@@ -1,7 +1,12 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import { counted } from '../count.js';
-import { forwardsTo } from '../content/utils/unread-page.js';
+import { isBotProtection } from '../../pages/bot-protection.js';
+import { isVisitorUrl } from '../visitor-url.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { awaitsScript, forwardsTo } from '../content/utils/unread-page.js';
+import { isCertainArticle } from '../content/certain-article.js';
+import { whyNotInSearch } from '../../pages/shown-instead.js';
 
 /**
  * Semantic HTML5 elements that help AI systems understand content structure.
@@ -29,6 +34,10 @@ const SEMANTIC_ELEMENTS = [
  */
 const RECOMMENDED_ELEMENTS = ['main', 'article', 'header', 'footer', 'nav'];
 
+/** Only what the page lacks: advice to add an element it has is wrong */
+const addMissing = (missing: readonly string[]): string =>
+  `Add ${missing.map((name) => `<${name}>`).join(', ')} around the part of the page each is for, so that screen readers and other programs can tell the parts apart`;
+
 /**
  * Rule: Semantic HTML for AI/GEO Readiness
  *
@@ -39,7 +48,7 @@ const RECOMMENDED_ELEMENTS = ['main', 'article', 'header', 'footer', 'nav'];
  *
  * Scoring:
  * - 5+ distinct semantic elements: pass
- * - 3-4 distinct semantic elements: warn
+ * - 3-4 distinct semantic elements: warn, or pass when no recommended one is missing
  * - 0-2 distinct semantic elements: fail
  */
 export const semanticHtmlRule = defineRule({
@@ -51,6 +60,9 @@ export const semanticHtmlRule = defineRule({
   weight: 25,
   run: (context: AuditContext) => {
     const { $ } = context;
+    if (isBotProtection(context)) {
+      return notMeasured('geo-semantic-html', 'Not judged: a bot protection page answered in place of this page', undefined, 'could-not-verify');
+    }
     const target = forwardsTo(context);
     if (target !== null) {
       return notMeasured('geo-semantic-html', `Not judged: the page forwards to ${target} at once`, undefined, 'not-applicable');
@@ -71,9 +83,9 @@ export const semanticHtmlRule = defineRule({
 
     // Determine which recommended elements are missing
     for (const element of RECOMMENDED_ELEMENTS) {
-      if (!found.includes(element)) {
-        missing.push(element);
-      }
+      // A landing page or a list has no article to mark up
+      if (found.includes(element) || (element === 'article' && !isCertainArticle($, finalUrlOf(context)))) continue;
+      missing.push(element);
     }
 
     const distinctCount = found.length;
@@ -94,21 +106,37 @@ export const semanticHtmlRule = defineRule({
       );
     }
 
+    if (distinctCount >= 3 && missing.length === 0) {
+      return pass('geo-semantic-html', `The page has every semantic element it needs (${found.join(', ')})`, details);
+    }
+
+    if (isVisitorUrl(finalUrlOf(context))) {
+      return notMeasured('geo-semantic-html', "Not judged: a visitor's own page, such as a sign-in or a basket, holds nothing for an AI system to read", details, 'not-applicable');
+    }
+
+    if (awaitsScript(context)) {
+      return notMeasured('geo-semantic-html', "Not judged: a script writes this page's content; audit it with rendering to read its structure", details, 'needs-render');
+    }
+
+    const hidden = whyNotInSearch(context);
+    if (hidden) {
+      return notMeasured('geo-semantic-html', `Not judged: ${hidden}, so AI answers built on search do not show it`, details, 'not-applicable');
+    }
+
     if (distinctCount >= 3) {
       return warn(
         'geo-semantic-html',
-        `Good semantic structure (${distinctCount} elements), could improve by adding: ${missing.join(', ') || 'more semantic elements'}`,
-        details
+        `Partial semantic structure (${distinctCount} distinct semantic elements), could improve by adding: ${missing.join(', ')}`,
+        { ...details, recommendation: addMissing(missing) }
       );
     }
 
     return fail(
       'geo-semantic-html',
-      `Poor semantic HTML - AI systems struggle to parse content (only ${counted(distinctCount, 'semantic element')} found)`,
+      `The page has ${distinctCount === 0 ? 'no semantic element' : `only ${counted(distinctCount, 'semantic element')}`}, and no ${missing.map((name) => `<${name}>`).join(', ')}`,
       {
         ...details,
-        recommendation:
-          'Add semantic elements like <main>, <article>, <header>, <footer>, and <nav> to help AI understand your content structure',
+        recommendation: addMissing(missing),
       }
     );
   },

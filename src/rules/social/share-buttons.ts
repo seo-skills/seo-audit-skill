@@ -2,7 +2,8 @@ import type { CheerioAPI } from 'cheerio';
 import type { AuditContext } from '../../types.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import type { AnyNode } from 'domhandler';
-import { isArticlePage } from '../content/page-kind.js';
+import { isCertainArticle } from '../content/certain-article.js';
+import { isDocumentationUrl, isHelpUrl } from '../content/page-kind.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
 /**
@@ -10,11 +11,13 @@ import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
  */
 const SHARE_PATTERNS = [
   // URL-based sharing links
-  { platform: 'Facebook', pattern: /facebook\.com\/share/i },
+  // facebook.com/share/19vRfPzFEt/ is the short address of a profile or a post, not a share dialog
+  { platform: 'Facebook', pattern: /facebook\.com\/share(?!\/\w)/i },
   { platform: 'Facebook', pattern: /facebook\.com\/sharer/i },
   { platform: 'Twitter/X', pattern: /twitter\.com\/intent\/tweet/i },
   { platform: 'Twitter/X', pattern: /twitter\.com\/share/i },
   { platform: 'Twitter/X', pattern: /x\.com\/intent\/tweet/i },
+  { platform: 'Twitter/X', pattern: /\/\/(?:www\.)?(?:twitter|x)\.com\/home\/?\?(?:.*&)?status=/i },
   // /share, /shareArticle, /sharing/share-offsite and the older /cws/share
   { platform: 'LinkedIn', pattern: /linkedin\.com\/(?:cws\/)?(?:share|sharing)/i },
   { platform: 'Pinterest', pattern: /pinterest\.com\/pin\/create/i },
@@ -46,9 +49,13 @@ const HIDDEN = '[hidden], template, noscript';
 function namesSharing($: CheerioAPI, el: AnyNode): boolean {
   const $el = $(el);
   if ($el.attr('data-share') !== undefined) return true;
+  // What the site's script finds its buttons by: `data-selector="custom-share-link"`, `<button data-social-sharing-x>`
+  const split = (name: string): string => name.replace(/([a-z])([A-Z])/g, '$1-$2').replace(/_/g, '-');
+  const hooks = [$el.attr('data-selector'), $el.attr('data-behavior'), ...($el.is(CONTROL) ? Object.keys($el.attr() ?? {}).filter((name) => name.startsWith('data-')) : [])];
+  if (hooks.some((name) => name !== undefined && SHARE_WORD.test(split(name)) && !SETTING_ID.test(split(name)))) return true;
   // The id of a section is its anchor: `<section id="sharing-data">`
   const id = $el.is(`div, ul, nav, aside, ${CONTROL}`) ? $el.attr('id') : undefined;
-  const [className, idName] = [$el.attr('class'), id].map((name) => name?.replace(/([a-z])([A-Z])/g, '$1-$2').replace(/_/g, '-'));
+  const [className, idName] = [$el.attr('class'), id].map((name) => name && split(name));
   return [className, idName !== undefined && SETTING_ID.test(idName) ? undefined : idName, $el.attr('aria-label')].some((name) => name !== undefined && SHARE_WORD.test(name));
 }
 
@@ -60,7 +67,7 @@ function namesSharing($: CheerioAPI, el: AnyNode): boolean {
 function findShareWidget($: CheerioAPI): 'shown' | 'unclear' | undefined {
   if ($(WIDGETS).length > 0) return 'shown';
   let found: 'shown' | 'unclear' | undefined;
-  for (const el of $('body [class], body [id], body [aria-label], body [data-share]').toArray()) {
+  for (const el of $(`body :is([class], [id], [aria-label], [data-share], [data-selector], [data-behavior], ${CONTROL})`).toArray()) {
     const $el = $(el);
     if (!namesSharing($, el) || $el.is('script, style') || $el.closest(NOT_A_WIDGET).length > 0) continue;
     const controls = $el.is(CONTROL) ? $el : $el.find(CONTROL);
@@ -80,7 +87,7 @@ function isWordPressPage($: CheerioAPI): boolean {
 }
 
 /**
- * Rule: share buttons on articles and other content pages
+ * Rule: share buttons on articles (advisory: a site may do without them)
  *
  * Detects common social sharing mechanisms including:
  * - Direct share URLs (Facebook, Twitter, LinkedIn, etc.)
@@ -90,10 +97,10 @@ function isWordPressPage($: CheerioAPI): boolean {
 export const shareButtonsRule = defineRule({
   id: 'social-share-buttons',
   name: 'Social Share Buttons',
-  description:
-    'Looks for share buttons on articles and other content pages',
+  description: 'Looks for share buttons on articles',
   category: 'social',
   weight: 1,
+  advisory: true,
   run: async (context: AuditContext) => {
     const { $ } = context;
 
@@ -154,8 +161,10 @@ export const shareButtonsRule = defineRule({
       );
     }
 
-    // Only one platform detected
-    if (platformCount === 1) {
+    // Nothing is asked of a page that is no article for certain, and a page of a help center needs none at all
+    const isHelp = isHelpUrl(finalUrlOf(context));
+    const isArticle = isCertainArticle($, finalUrlOf(context)) && !isWordPressPage($) && !isDocumentationUrl(finalUrlOf(context));
+    if (platformCount === 1 && isArticle && !isHelp) {
       return warn(
         'social-share-buttons',
         `Only found share button for ${platforms[0]}. Consider adding more platforms (Facebook, Twitter/X, LinkedIn)`,
@@ -168,8 +177,8 @@ export const shareButtonsRule = defineRule({
       );
     }
 
-    if (!isArticlePage($, finalUrlOf(context)) || isWordPressPage($)) {
-      return notMeasured('social-share-buttons', 'Not an article, so it needs no share buttons', { hasShareButtons: false }, 'not-applicable');
+    if (!isArticle || isHelp) {
+      return notMeasured('social-share-buttons', isArticle ? 'A page of a help center, so it needs no share buttons' : 'Nothing says for certain that this page is an article, so no share buttons are asked of it', { hasShareButtons: platformCount > 0 }, 'not-applicable');
     }
 
     if (widget === 'unclear') {
@@ -184,7 +193,7 @@ export const shareButtonsRule = defineRule({
     // No share buttons found
     return warn(
       'social-share-buttons',
-      'No social sharing buttons detected. Add share buttons to encourage social engagement',
+      'This check recognises no share buttons on this article',
       {
         hasShareButtons: false,
         platformCount: 0,

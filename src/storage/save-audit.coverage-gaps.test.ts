@@ -182,6 +182,21 @@ describe('a stored crawl keeps its coverage notes', () => {
   });
 });
 
+describe('a stored crawl keeps what its limits and its scripts left unread', () => {
+  it('reads the counts back, and an audit stored without them has none', () => {
+    const counts = { attempted: 2, measured: 2, rateLimited: 0, failed: 0, notFetched: 0 };
+    const unread = { sitemapsNotRead: 48_969, sitemapUrlLimit: 50_000, shellPages: 1 };
+    const stored = storedCopy(crawl('completed', { ...counts, ...unread }));
+    expect(stored.coverage).toMatchObject(unread);
+    expect(coverageLine(stored)).toBe(
+      'Sitemap limit: 48,969 sitemaps were not read and URLs past 50,000 were dropped, so pages only listed there may be missing' +
+        ' · 1 of 2 pages is a shell that a script fills, so what it holds was not read: run again with --render'
+    );
+    const older = storedCopy(crawl('completed', counts));
+    for (const field of Object.keys(unread)) expect(older.coverage).not.toHaveProperty(field);
+  });
+});
+
 describe('a stored crawl keeps the pages whose render did not finish', () => {
   it('reads back how many, how many hit the time limit, and which, without credentials', () => {
     const stored = storedCopy(

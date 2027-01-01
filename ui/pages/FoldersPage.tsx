@@ -13,18 +13,21 @@ import { Link, useParams } from 'react-router-dom';
 import { getReads } from '../lib/api-client.js';
 import { readableUrl } from '../lib/url-display.js';
 import { useAsync } from '../lib/hooks.js';
+import { rowUnit, urlsWords, type UrlCounts } from '../lib/url-counts.js';
 import { useAddress } from '../lib/useAddress.js';
 import { useEntryState } from '../lib/useEntryState.js';
 import { pagesHref } from '../lib/page-links.js';
 import { historyHref } from '../lib/site-view-links.js';
-import { CATEGORY_NAMES } from '../lib/fixes.js';
-import { FOLDERS_PER_LIST, folderAddress, folderKey, foldersToRead, nextFolderSort, percent, treeRows, type Below, type FolderColumn, type TreeRow } from '../lib/folder-tree.js';
+import { CATEGORY_NAMES, issueNameOf } from '../lib/fixes.js';
+import { FOLDERS_PER_LIST, folderAddress, folderKey, failsPerPage, foldersToRead, nextFolderSort, percent, treeRows, type Below, type FolderColumn, type TreeRow } from '../lib/folder-tree.js';
 import type { AuditFoldersDto, FolderQuery, FolderRow } from '../../electron/shared/ipc-types.js';
 import { AuditScreen, Notice, ReadProblem, useAuditHead, type AuditCheck } from '../components/site-views/AuditScreen.js';
 import { CheckPicker, withIssue, worthPlacing } from '../components/site-views/CheckPicker.js';
 import { SortHead } from '../components/site-views/SortHead.js';
 import { ExportCsv } from '../components/ExportCsv.js';
-import { Paged } from '../components/Pager.js';
+import { Pager } from '../components/Pager.js';
+import { Meter } from '../components/charts/index.js';
+import '../components/site-views/lists.css';
 import { StatusShape } from '../components/Status.js';
 import { count } from '../components/compare/words.js';
 
@@ -56,24 +59,27 @@ export function FoldersPage() {
   /** Another selection starts the list over */
   const set = (next: Parameters<typeof setParams>[0]) => setParams({ from: null, ...next });
   const checks = head.data?.checks ?? [];
+  const pager = { offset, shown: answer?.folders.length ?? 0, total: answer?.total ?? 0, size: FOLDERS_PER_LIST, top: TABLE, onMove: (from: number) => setParams({ from: from ? String(from) : null }) };
 
   return (
     <AuditScreen
       auditId={id}
       view="folders"
-      title="Issues by folder"
+      title="By folder"
       head={head}
       action={<ExportCsv label="Export CSV of every folder" disabled={!answer} save={(delimiter) => getReads().exportFolders(id, query, delimiter)} />}
     >
-      <div className="flex flex-wrap items-center gap-2 mb-3">
+      <div className="list-tools">
         <CheckPicker checks={checks} check={check} category={category} every="Every check" onPick={(next) => set({ ...next, sort: null })} />
         <label className="inline-flex items-center gap-2 px-1 min-h-8 text-[13px] cursor-pointer">
           <input type="checkbox" className="accent-[var(--color-accent)]" checked={affected} onChange={(event) => set({ affected: event.target.checked ? '1' : null })} />
           Only folders with an issue
         </label>
+        {rows.length > 0 && <Pager {...pager} />}
       </div>
 
       <Counted auditId={id} checks={checks} check={check} category={category} onPick={(ruleId) => set({ check: ruleId, category: null, sort: null })} />
+      {answer?.urls && answer.urls.files > 0 && <Notice>These folders have {urlsWords(answer.urls)}. A file is in no check, so in no issue either.</Notice>}
       {answer?.notice && <Notice>{answer.notice}</Notice>}
 
       {read.error ? (
@@ -96,20 +102,22 @@ export function FoldersPage() {
           )}
         </p>
       ) : (
-        <Paged offset={offset} shown={answer.folders.length} total={answer.total} size={FOLDERS_PER_LIST} top={TABLE} onMove={(from) => setParams({ from: from ? String(from) : null })}>
+        <>
           <FolderTable
             auditId={id}
             rows={rows}
             sort={sort}
             one={check !== null}
             issue={check ? [check] : category ? withIssue(checks).filter((one) => one.categoryId === category).map(({ ruleId }) => ruleId) : []}
+            urls={answer.urls}
             busy={read.loading}
             onSort={(column) => set({ sort: nextFolderSort(column, sort) })}
             onToggle={(row) => setToggled((old) => ({ ...old, [folderKey(row)]: !isOpen(row) }))}
             onMore={readMore}
             onPick={(ruleId) => set({ check: ruleId, sort: null })}
           />
-        </Paged>
+          <Pager {...pager} />
+        </>
       )}
     </AuditScreen>
   );
@@ -164,49 +172,37 @@ export function Counted({ auditId, checks, check, category, onPick }: { auditId:
     return (
       <p className="mb-4 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[13px] text-[var(--color-text-secondary)]">
         <span>
-          {picked.ruleName} has an issue on {count(pages)} of the {count(picked.checked)} {picked.checked === 1 ? 'page' : 'pages'} it measured{picked.advisory && '. It is advisory, and moves no score'}.
+          <span title={picked.ruleName}>{issueNameOf(picked)}</span>: an issue on {count(pages)} of the {count(picked.checked)} {picked.checked === 1 ? 'page' : 'pages'} it measured{picked.advisory && '. It is advisory, and moves no score'}.
         </span>
         {pages > 0 && (
-          <Link to={pagesHref(auditId, `issue=${picked.ruleId}`)} className="underline underline-offset-[3px]">
+          <Link to={pagesHref(auditId, `issue=${picked.ruleId}`)} className="inline-block min-h-6 leading-6 underline underline-offset-[3px]">
             {pages === 1 ? 'The page' : `All ${count(pages)} pages`}
           </Link>
         )}
-        <Link to={historyHref(auditId, picked.ruleId)} className="underline underline-offset-[3px]">
+        <Link to={historyHref(auditId, picked.ruleId)} className="inline-block min-h-6 leading-6 underline underline-offset-[3px]">
           Its history
         </Link>
       </p>
     );
   }
   const suggested = check ? [] : worthPlacing(checks.filter(({ categoryId }) => category === null || categoryId === category));
-  // One advisory check chosen says so itself; among many, how much of the numbers below it is
-  const advisory = check ? [] : checks.filter((one) => one.advisory && one.fail + one.warn > 0 && (category === null || one.categoryId === category));
-  const told = advisory.length > 0 && (
-    <p className="mb-3 text-[13px] text-[var(--color-text-secondary)]">
-      Advisory checks, which are never scored, are counted too: {count(sum(advisory, 'fail'))} of the fails and {count(sum(advisory, 'warn'))} of the warnings are theirs.
-    </p>
-  );
-  if (suggested.length === 0) return told || null;
+  if (suggested.length === 0) return null;
   return (
-    <>
-      <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[13px] text-[var(--color-text-secondary)]">
+      <div className="list-offers">
         <span className="mr-1">
           {category ? `Every check of ${CATEGORY_NAMES[category] ?? category} is counted.` : 'Every check is counted, so nearly every folder has an issue.'} See where one is:
         </span>
         {suggested.map((one) => (
-          <button key={one.ruleId} type="button" className="btn" title={`On ${count(one.fail + one.warn)} of ${count(one.checked)} pages`} onClick={() => onPick(one.ruleId)}>
-            {one.ruleName}
+          <button key={one.ruleId} type="button" className="btn" title={`${one.ruleName}: on ${count(one.fail + one.warn)} of ${count(one.checked)} pages`} onClick={() => onPick(one.ruleId)}>
+            {issueNameOf(one)}
             <span className="figure opacity-70">{count(one.fail + one.warn)}</span>
           </button>
         ))}
       </div>
-      {told}
-    </>
   );
 }
 
-const sum = (checks: readonly AuditCheck[], status: 'fail' | 'warn') => checks.reduce((all, one) => all + one[status], 0);
-
-const ADVISORY_TOO = 'One for each check of each page. Advisory checks, which are never scored, are counted too';
+const EACH = 'One for each check of each page. What advisory checks found is beside it, and is never scored';
 
 const INDENT = 22;
 /** Where an outermost folder's name starts: the cell's padding, the button that opens it, the gap */
@@ -218,6 +214,7 @@ export function FolderTable({
   sort,
   one,
   issue,
+  urls,
   busy = false,
   onSort,
   onToggle,
@@ -231,6 +228,8 @@ export function FolderTable({
   one: boolean;
   /** The checks counted, for the way to a folder's pages; none is every check */
   issue: readonly string[];
+  /** What the crawl asked for: the first column counts files too */
+  urls?: UrlCounts | null;
   busy?: boolean;
   onSort: (column: FolderColumn) => void;
   onToggle: (row: FolderRow) => void;
@@ -242,37 +241,40 @@ export function FolderTable({
       {label}
     </SortHead>
   );
+  const most = Math.max(0, ...rows.map((entry) => (entry.type === 'folder' ? (failsPerPage(entry.row) ?? 0) : 0)));
   return (
     <div className="table-sticky" aria-busy={busy}>
       <table id={TABLE} className={`tbl text-[13px] ${one ? 'min-w-[760px]' : 'max-[919px]:min-w-[1080px]'} scroll-mt-[calc(var(--header-height)+16px)]`}>
         <thead>
           <tr>
             {head('name', 'Folder')}
-            {head('pages', 'Pages')}
-            {head('affected', 'With an issue', 'Pages with a fail or a warning')}
+            {head('pages', rowUnit(urls)[1] === 'URLs' ? 'URLs' : 'Pages', urls && urls.files > 0 ? urlsWords(urls) : undefined)}
+            {head('affected', 'With an issue', 'Pages with a fail or a warning, an advisory one too')}
             {head('share', 'Share', 'Of the pages that were checked')}
-            {head('fails', <><Shape status="fail" />Fails</>, one ? undefined : ADVISORY_TOO)}
-            {head('warnings', <><Shape status="warn" />Warnings</>, one ? undefined : ADVISORY_TOO)}
+            {head('scored_fails', <><Shape status="fail" />Fails</>, one ? undefined : EACH)}
+            {head('scored_warnings', <><Shape status="warn" />Warnings</>, one ? undefined : EACH)}
+            {!one && <th scope="col" className="num" title="Fails for each page that was checked, without the advisory ones. The longest bar is the folder with the most.">Fails a page</th>}
             {!one && <th scope="col">Checks on the most pages</th>}
           </tr>
         </thead>
         <tbody>
           {rows.map((entry) =>
             entry.type === 'folder' ? (
-              <Folder key={entry.key} auditId={auditId} entry={entry} one={one} issue={issue} onToggle={onToggle} onPick={onPick} />
+              <Folder key={entry.key} auditId={auditId} entry={entry} most={most} one={one} issue={issue} onToggle={onToggle} onPick={onPick} />
             ) : entry.type === 'here' ? (
               <tr key={entry.key} className="text-[var(--color-text-muted)]">
                 <td style={{ paddingLeft: NAME_AT + entry.depth * INDENT }}>Directly here</td>
                 <td className="num figure">{count(entry.pages)}</td>
                 <td className="num figure">{entry.counts ? count(entry.counts.affectedPages) : '–'}</td>
                 <td />
-                <td className="num figure">{entry.counts ? count(entry.counts.fails) : '–'}</td>
-                <td className="num figure">{entry.counts ? count(entry.counts.warnings) : '–'}</td>
+                {entry.counts ? <Counts scored={entry.counts.scoredFails} advisory={entry.counts.advisoryFails} /> : <td className="num figure">–</td>}
+                {entry.counts ? <Counts scored={entry.counts.scoredWarnings} advisory={entry.counts.advisoryWarnings} /> : <td className="num figure">–</td>}
+                {!one && <td />}
                 {!one && <td />}
               </tr>
             ) : (
               <tr key={entry.key}>
-                <td colSpan={one ? 6 : 7} className="text-[var(--color-text-muted)]" style={{ paddingLeft: NAME_AT + entry.depth * INDENT }}>
+                <td colSpan={one ? 6 : 8} className="text-[var(--color-text-muted)]" style={{ paddingLeft: NAME_AT + entry.depth * INDENT }}>
                   {entry.type === 'loading' ? (
                     'Reading its folders…'
                   ) : entry.type === 'clean' ? (
@@ -299,9 +301,19 @@ export function FolderTable({
   );
 }
 
+/** `1,204`, and under it `+88 advisory` */
+const Counts = ({ scored, advisory }: { scored: number; advisory: number }) => (
+  <td className={`num figure ${scored === 0 ? 'text-[var(--color-text-muted)]' : ''}`}>
+    {count(scored)}
+    {advisory > 0 && ' '}
+    {advisory > 0 && <span className="block whitespace-nowrap font-sans text-xs leading-4 text-[var(--color-text-muted)]">+{count(advisory)} advisory</span>}
+  </td>
+);
+
 function Folder({
   auditId,
   entry: { key, row, depth, expandable, open },
+  most,
   one,
   issue,
   onToggle,
@@ -309,12 +321,15 @@ function Folder({
 }: {
   auditId: string;
   entry: Extract<TreeRow, { type: 'folder' }>;
+  /** The most fails a page of any folder on the screen */
+  most: number;
   one: boolean;
   issue: readonly string[];
   onToggle: (row: FolderRow) => void;
   onPick: (ruleId: string) => void;
 }) {
   const share = row.checkedPages === 0 ? null : row.affectedPages / row.checkedPages;
+  const perPage = failsPerPage(row);
   // With a check chosen, to the pages that have it; where none does, to the folder's pages
   const filters = [`folder=${key}`, ...(issue.length > 0 && row.affectedPages > 0 ? [`issue=${issue.join(',')}`] : [])];
   const name = row.level === 0 ? row.name : `/${row.name}`;
@@ -339,7 +354,7 @@ function Folder({
           ) : (
             <span className="w-8 shrink-0" />
           )}
-          <Link to={pagesHref(auditId, ...filters)} title={`The pages of ${key}${filters.length > 1 ? ' with this issue' : ''}`} className={`row-link-target font-mono text-xs leading-5 hover:underline underline-offset-[3px] [overflow-wrap:anywhere] ${row.level === 0 ? 'font-semibold' : ''}`}>
+          <Link to={pagesHref(auditId, ...filters)} title={`The pages of ${readableUrl(key)}${filters.length > 1 ? ' with this issue' : ''}`} className={`row-link-target font-mono text-xs leading-5 hover:underline underline-offset-[3px] [overflow-wrap:anywhere] ${row.level === 0 ? 'font-semibold' : ''}`}>
             {name}
           </Link>
         </span>
@@ -352,22 +367,33 @@ function Folder({
             –
           </span>
         ) : (
-          <span className="inline-flex items-center gap-2">
-            <span aria-hidden="true" className="meter-track relative inline-block w-14 h-1.5 overflow-hidden">
-              <span className="absolute inset-0 origin-left bg-[var(--color-text)]" style={{ transform: `scaleX(${share})` }} />
-            </span>
+          <span className="cell-meter">
+            {/* With every check counted nearly every share is 100%, which a bar would only repeat */}
+            {one && <Meter value={row.affectedPages} total={row.checkedPages} />}
             <span className={`w-9 ${share === 0 ? 'text-[var(--color-text-muted)]' : ''}`}>{percent(share)}</span>
           </span>
         )}
       </td>
-      <td className={`num figure ${row.fails === 0 ? 'text-[var(--color-text-muted)]' : ''}`}>{count(row.fails)}</td>
-      <td className={`num figure ${row.warnings === 0 ? 'text-[var(--color-text-muted)]' : ''}`}>{count(row.warnings)}</td>
+      <Counts scored={row.scoredFails} advisory={row.advisoryFails} />
+      <Counts scored={row.scoredWarnings} advisory={row.advisoryWarnings} />
+      {!one && (
+        <td className="num figure">
+          {perPage === null ? (
+            <span className="text-[var(--color-text-muted)]">–</span>
+          ) : (
+            <span className="cell-meter">
+              <span className={perPage === 0 ? 'text-[var(--color-text-muted)]' : ''}>{perPage.toLocaleString('en-US', { maximumFractionDigits: 1, minimumFractionDigits: perPage > 0 ? 1 : 0 })}</span>
+              <Meter value={perPage} total={most} tone="fail" />
+            </span>
+          )}
+        </td>
+      )}
       {!one && (
         <td className="max-w-[320px]">
-          <span className="flex flex-wrap gap-x-3 gap-y-0.5">
+          <span className="block min-w-[240px]">
             {row.topRules.slice(0, 2).map((rule) => (
-              <button key={rule.ruleId} type="button" className="text-left hover:underline underline-offset-[3px]" title={`Count ${rule.ruleName} alone`} onClick={() => onPick(rule.ruleId)}>
-                {rule.ruleName} <span className="figure text-[var(--color-text-muted)]">{count(rule.failPages + rule.warnPages)}</span>
+              <button key={rule.ruleId} type="button" className="folder-check" title={`${issueNameOf(rule)}\nCount this check alone: ${rule.ruleName}`} onClick={() => onPick(rule.ruleId)}>
+                <span className="folder-check-name">{issueNameOf(rule)}</span> <span className="figure text-[var(--color-text-muted)]">{count(rule.failPages + rule.warnPages)}</span>
               </button>
             ))}
           </span>

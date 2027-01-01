@@ -36,7 +36,7 @@ wait) and an `http-error` with a 5xx status are worth trying again unchanged.
 | `dns` | The hostname has no address | Check it for typos, and that you are online |
 | `unreachable` | Nothing answered: refused, reset or no route. Also a port Node refuses to request, such as 6000, and a proxy that does not answer, which the message then names | Check the URL and port, and that the site is running |
 | `tls` | The certificate was rejected. `details.certificate` has `host`, `problem`, `validFrom`, `expires` and `issuer` for one that expired or is not valid yet | Fix the certificate, or audit the `http://` URL |
-| `timeout` | No response within `--timeout` | Try again, or raise `--timeout` |
+| `timeout` | No response within `--timeout`, or no connection within 10 s. The page request was sent twice; a local or intranet URL, and a crawl over MCP, also got one request before it that reads where the URL redirects | Try again, or raise `--timeout`; it does not move the limit of a connection, so check the network and firewall for that |
 | `http-error` | The start page answered 4xx or 5xx | Audit a URL that returns 200 |
 | `non-html` | The start page is a file, an API or a feed | Audit an HTML page |
 | `rate-limited` | The start page kept answering 429 or 503 after its retries. `details` has `status`, and `retryAfterS` when the site named a wait | Wait, set `--concurrency 1`, or set `crawler.per_host_delay_ms` |
@@ -64,9 +64,10 @@ From `compare`, `report`, `pages`, `links`, `folders`, `duplicates`, `diff`,
 | `audit-not-found` | No audit has this id | `seomator report --list` |
 | `no-audits` | The site has no completed audit | Audit it |
 | `no-target` | `compare` was given no site | Name a domain or a URL |
-| `nothing-to-compare` | The site has only one audit | Audit it again, or name one with `--from` |
+| `nothing-to-compare` | The site has no earlier audit of the same kind: it has one audit, or its others are crawls and this one is of a single page, or the other way round | Run the command in the hint: it names the two audits with `--from` and `--to`. Or audit the site again the way the earlier audit ran. See [Gate on what changed](./ci-gates.md#gate-on-what-changed) |
 | `audit-not-complete` | One side of a comparison is running or was interrupted | Compare another, or pass `--allow-partial` |
 | `other-site` | The audit named with `--to` is of another site | `seomator report --list` |
+| `no-page-html` | The HTML of this page was not stored, so its structured data cannot be read | Audit the site again |
 | `page-not-found` | The audit does not have this page | Give the full URL as crawled |
 | `no-page-data` | The audit kept no page records; the message says why | Audit the site again |
 | `links-not-stored` | The audit kept no links; the message says why | Audit the site again |

@@ -1,9 +1,11 @@
+import type { CheerioAPI } from 'cheerio';
+import type { Element } from 'domhandler';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { laidOutWiderThanScreen, type ContentWidth } from '../../render/phone-layout.js';
 import { agree, counted } from '../count.js';
 import { isDrawn } from '../images/css-box.js';
-import { hasNoBox, isClippedAway } from './markup.js';
+import { hasNoBox, hasOwnRule, isClippedAway } from './markup.js';
 
 interface ScrollIssue {
   /** Element description */
@@ -24,6 +26,35 @@ const WIDE_LINE_CHARS = 60;
  */
 const MEDIA = new Set(['img', 'svg', 'image', 'picture', 'source', 'video', 'iframe', 'canvas', 'embed', 'object']);
 
+/** The boxes WordPress writes with the size of the picture or the video inside; its themes cap them as they cap the picture */
+const MEDIA_BOX = /(?:^|\s)(?:wp-caption|wp-video)(?=\s|$)/;
+/** Tailwind's cap at the width of what is around */
+const CAPPED = /(?:^|\s)!?max-w-(?:full|screen|\[100(?:%|vw)\])(?=\s|$)/;
+/** Class names of a box that scrolls or clips what is wider: Tailwind's and Bootstrap's, and the frames of slider libraries */
+const HOLDS = /(?:^|\s)!?(?:overflow-(?:x-)?(?:hidden|clip|auto|scroll)|table-responsive|owl-stage-outer|owl-carousel|swiper|swiper-container|slick-list)(?=\s|$)/;
+const OVERFLOW = /(?:^|;)\s*overflow(?:-x)?\s*:\s*(?:auto|scroll|hidden|clip)/i;
+/** A width no wider than what is around, which wins over the inline one, or a cap on it */
+const OWN_CAP = /(?:^|;)\s*(?:max-width\s*:\s*(?:100%|100vw|[\d.]+%)|width\s*:\s*[\d.]+%\s*!\s*important)/i;
+
+/** Whether a box around the element scrolls or clips it. What `<body>` clips is still cut off for the reader */
+const isHeld = ($: CheerioAPI, box: Element): boolean =>
+  HOLDS.test(box.attribs['class'] ?? '') || (box.name !== 'body' && box.name !== 'html' && hasOwnRule($, box, OVERFLOW));
+
+/** A cell's width shares out the table's, so a table as wide as its box keeps its cells in it */
+function sharesWidth($: CheerioAPI, cell: Element): boolean {
+  const { style = '', width = '' } = ($(cell).closest('table').get(0) as Element | undefined)?.attribs ?? {};
+  return /^[\d.]+%/.test(property(style, 'width') ?? width.trim());
+}
+
+/** What makes a phone lay the page out wider than its screen, and the rule that reports it if one does; null when the viewport tag fits the page to the phone, as one that gives only a scale does too */
+function whyWiderThanScreen($: CheerioAPI): string | null {
+  const viewport = $('meta[name="viewport" i]').attr('content')?.trim() ?? '';
+  if (/device-width|initial-scale/i.test(viewport)) return null;
+  if (viewport === '') return 'has no viewport tag with content (core-viewport-present reports it)';
+  if (/width\s*=\s*\d/i.test(viewport)) return 'sets a fixed width in its viewport tag (mobile-viewport-width reports it)';
+  return `has a viewport tag that sets no width, "${viewport.slice(0, 80)}"`;
+}
+
 const property = (style: string, name: string): string | undefined =>
   new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`, 'i').exec(style)?.[1].trim().toLowerCase();
 
@@ -34,14 +65,16 @@ const property = (style: string, name: string): string | undefined =>
  *
  * Without a render the rule can only read what the HTML itself fixes: an
  * inline `width` in pixels wider than a phone, or a wide `width` attribute on
- * a table, with no `max-width` and no inline scrolling or clipping around it.
+ * a table, with no `max-width` and nothing around it that scrolls or clips it
+ * by its inline style, by the page's own `<style>` or by a class name known for
+ * it (`overflow-hidden`, a slider's frame).
  * An element with no box on a phone (`hidden xl:grid`, or a rule of the page's
  * own `<style>`) is left out, and so is
  * one an inline `clip-path` cuts away entirely.
  * It warns at most, because a stylesheet it cannot read may still hold the
  * element in. An image, video or iframe is judged only on a page with no
- * stylesheet at all, and so is a <pre> with long lines: nothing can be holding
- * those in. On other pages their width is the file's size, and the site's CSS
+ * stylesheet at all, and so is a <pre> with long lines, and the box WordPress
+ * puts around a picture: nothing can be holding those in. On other pages their width is the file's size, and the site's CSS
  * decides how wide they are drawn. Finding nothing proves nothing either: a
  * stylesheet can still make the page wider than the screen, so the rule then
  * says it was not measured.
@@ -56,7 +89,7 @@ const property = (style: string, name: string): string | undefined =>
  * and the message says so.
  * A page without a device-width viewport is laid out wider than the screen
  * and shown zoomed out, however wide its content; that is the viewport
- * rules' finding, so this rule only says so.
+ * rules' finding, so this rule only says so, with a render or without.
  */
 export const horizontalScrollRule = defineRule({
   id: 'mobile-horizontal-scroll',
@@ -71,6 +104,8 @@ export const horizontalScrollRule = defineRule({
     const { $ } = context;
 
     const issues: ScrollIssue[] = [];
+    /** Widths of the boxes a WordPress theme caps, or fails to */
+    const mediaBoxes: number[] = [];
 
     const unstyled = $('link[rel~="stylesheet" i], link[as="style" i], style').length === 0;
     if (unstyled) {
@@ -89,13 +124,14 @@ export const horizontalScrollRule = defineRule({
       if (isMedia && (!unstyled || tag === 'source' || tag === 'image' || 'srcset' in el.attribs || 'sizes' in el.attribs)) return;
       const $el = $(el);
       const style = $el.attr('style') ?? '';
-      if (property(style, 'max-width') || isClippedAway(style)) return;
-
+      const className = $el.attr('class') ?? '';
+      if (property(style, 'max-width') || CAPPED.test(className) || isClippedAway(style)) return;
       const inline = /^(\d+(?:\.\d+)?)px\b/.exec(property(style, 'width') ?? property(style, 'min-width') ?? '');
       const attribute = /^\s*(\d+)\s*(?:px)?\s*$/i.exec(property(style, 'width') ? '' : ($el.attr('width') ?? ''));
       const takesWidth = isMedia || tag === 'table' || tag === 'td' || tag === 'th';
       const width = inline ? parseFloat(inline[1]) : takesWidth && attribute ? parseInt(attribute[1], 10) : 0;
-      if (width <= PHONE_WIDTH || hasNoBox($, el)) return;
+      if (width <= PHONE_WIDTH || hasNoBox($, el) || hasOwnRule($, el, OWN_CAP)) return;
+      if ((tag === 'td' || tag === 'th') && sharesWidth($, el)) return;
 
       // The page's own <style> takes it off a phone: the wide drawing of a pair, say
       if ([el, ...$el.parents().toArray()].some((node) => isDrawn($, node, 'phone') !== true)) return;
@@ -105,31 +141,49 @@ export const horizontalScrollRule = defineRule({
         const around = $(parent).attr('style') ?? '';
         return (
           /auto|scroll|hidden|clip/.test(`${property(around, 'overflow') ?? ''} ${property(around, 'overflow-x') ?? ''}`) ||
-          $(parent).hasClass('table-responsive')
+          isHeld($, parent)
         );
       });
       if (held) return;
+      if (!unstyled && MEDIA_BOX.test(className)) {
+        mediaBoxes.push(width);
+        return;
+      }
 
       const id = $el.attr('id');
-      const className = $el.attr('class')?.trim().split(/\s+/)[0];
+      const [firstClass] = className.trim().split(/\s+/);
       issues.push({
-        element: id ? `${tag}#${id}` : className ? `${tag}.${className}` : tag,
+        element: id ? `${tag}#${id}` : firstClass ? `${tag}.${firstClass}` : tag,
         cause: inline ? `width: ${width}px` : `width="${width}"`,
       });
     });
 
     if (issues.length === 0) {
+      const found =
+        mediaBoxes.length > 0
+          ? `${counted(mediaBoxes.length, 'box', 'boxes')} WordPress puts around a picture or a video ${agree(mediaBoxes.length, 'is', 'are')} written up to ${Math.max(...mediaBoxes)}px wide. Most themes cap them at the width of the screen; whether this one does`
+          : 'No visible element in the HTML is fixed wider than a phone screen, but whether the page scrolls sideways';
       return notMeasured(
         'mobile-horizontal-scroll',
-        'No visible element in the HTML is fixed wider than a phone screen, but whether the page scrolls sideways is known only once a phone lays it out: audit the page by itself with --mobile, or crawl with --render --phone-layout',
-        { totalIssues: 0 },
+        `${found} is known only once a phone lays it out: audit the page by itself with --mobile, or crawl with --render --phone-layout`,
+        { totalIssues: 0, ...(mediaBoxes.length > 0 && { mediaBoxes: mediaBoxes.length, widestMediaBoxPx: Math.max(...mediaBoxes) }) },
+        'needs-render'
+      );
+    }
+
+    const wider = whyWiderThanScreen($);
+    if (wider) {
+      return notMeasured(
+        'mobile-horizontal-scroll',
+        `The page ${wider}, so a phone lays it out wider than the screen and shows it zoomed out. Set width=device-width first, then check the width again`,
+        { totalIssues: 0, wideElements: issues.length },
         'needs-render'
       );
     }
 
     return warn(
       'mobile-horizontal-scroll',
-      `${counted(issues.length, 'element')} ${agree(issues.length, 'is', 'are')} fixed wider than a phone screen and may scroll the page sideways`,
+      `${counted(issues.length, 'element')} ${agree(issues.length, 'is', 'are')} fixed wider than a phone screen and may scroll the page sideways or be cut off at its edge`,
       {
         issues: issues.slice(0, 10),
         totalIssues: issues.length,
@@ -173,7 +227,7 @@ function judgeMeasured(context: AuditContext): RuleResult | null {
     return fail(
       'mobile-horizontal-scroll',
       `The page is ${width.contentWidth}px wide on a ${width.viewportWidth}px phone screen${zoomed}${widest}`,
-      box ? { ...details, recommendation: `Give ${box} position: relative, so that its overflow holds the absolutely positioned elements inside it too.` } : details
+      box ? { ...details, recommendation: 'Give the scrolling box the message names position: relative, so that its overflow holds the absolutely positioned elements inside it too.' } : details
     );
   }
   return pass(

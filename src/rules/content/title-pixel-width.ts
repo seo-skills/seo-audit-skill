@@ -1,6 +1,8 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { estimatePixelWidth, TITLE_FONT_PX } from './utils/pixel-width.js';
+import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
+import { isNoindex } from '../../pages/indexability.js';
+import { whyNotInSearch } from '../../pages/shown-instead.js';
+import { estimatePixelWidth, onOneLine, TITLE_FONT_PX } from './utils/pixel-width.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
 import { visibleText } from '../a11y/visible-text.js';
 
@@ -28,7 +30,7 @@ export const titlePixelWidthRule = defineRule({
   run: async (context: AuditContext) => {
     const { $ } = context;
 
-    const title = visibleText($(DOCUMENT_TITLE).first().text());
+    const title = visibleText(onOneLine($(DOCUMENT_TITLE).first().text()));
 
     if (!title) {
       // Missing title is handled by core rules
@@ -53,6 +55,11 @@ export const titlePixelWidthRule = defineRule({
         warn: MAX_WARN_WIDTH,
       },
     };
+
+    const hidden = isNoindex(context) ? 'the page is noindex' : whyNotInSearch(context);
+    if (hidden) {
+      return notMeasured('content-title-pixel-width', `Not judged: ${hidden}, so no search result shows its title`, details, 'not-applicable');
+    }
 
     if (estimatedWidth > MAX_WARN_WIDTH) {
       return fail(

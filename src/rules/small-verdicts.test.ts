@@ -106,6 +106,7 @@ describe('links', () => {
       externalLinks: {
         enabled: true,
         results: new Map(Object.entries(answers).map(([url, answer]) => [url, { ...answer, finalUrl: url }])),
+        notChecked: new Set(),
       } as unknown as AuditContext['externalLinks'],
     },
   });
@@ -121,7 +122,7 @@ describe('links', () => {
 
 describe('trust and authorship', () => {
   const privacy = async (body: string) => (await run('eeat-privacy-policy', doc(body))).status;
-  const terms = async (body: string) => (await run('eeat-terms-of-service', doc(`<div class="cart"></div>${body}`))).status;
+  const terms = async (body: string) => (await run('eeat-terms-of-service', doc(`<a href="/cart">Cart</a><span class="product-price">$5</span>${body}`))).status;
   it.each([
     ['<a href="/en-US/docs/Web/Privacy">Privacy</a>', 'warn'],
     ['<a href="/differential-privacy-explained">Noise</a>', 'warn'],
@@ -142,9 +143,9 @@ describe('trust and authorship', () => {
 
   cases([
     ['eeat-author-byline', 'a group credited in the text', doc('<p>This page was last modified on Mar 1 by <a href="/c">MDN contributors</a>.</p>'), 'pass', /1 signal/, { url: POST }],
-    ['eeat-author-byline', 'contributors nobody is credited as', doc('<p>Maintained by many contributors.</p>'), 'warn', /No author/, { url: POST }],
+    ['eeat-author-byline', 'contributors nobody is credited as', doc('<p>Maintained by many contributors.</p>', '<script type="application/ld+json">{"@type":"BlogPosting","headline":"A post"}</script>'), 'warn', /finds no author/, { url: POST }],
     ['eeat-editorial-policy', 'writing guidelines', doc('<a href="/docs/MDN/Writing_guidelines">Writing guidelines</a>'), 'pass', /policy page found/, { url: POST }],
-    ['eeat-editorial-policy', 'an article about writing', doc('<a href="/writing-tips">Writing tips</a>'), 'warn', /No editorial/, { url: POST }],
+    ['eeat-editorial-policy', 'an article about writing', doc('<a href="/writing-tips">Writing tips</a>', '<script type="application/ld+json">{"@type":"BlogPosting","publisher":{"@type":"NewsMediaOrganization","name":"The Example"}}</script>'), 'warn', /knows for an editorial policy/, { url: POST }],
     ['eeat-trust-signals', 'words that only contain a trust word', doc('<label class="remember-me">Keep me</label><div class="preview wordpress compressed">x</div>'), 'pass', /No trust signals/],
     ['eeat-trust-signals', 'member logos and a camel-case review', doc('<div class="member-logos">x</div><div class="customerReviews">y</div>'), 'pass', /reviews, professional/],
   ]);

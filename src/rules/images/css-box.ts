@@ -14,6 +14,8 @@
  */
 import type { CheerioAPI } from 'cheerio';
 import { isTag, type Element } from 'domhandler';
+import { statedSlot } from '../../crawler/image-candidates.js';
+import { drawnStyles, scopeOf, type StyleScope } from '../../pages/page-styles.js';
 import { ALWAYS, both, classDeclarations, frameworkNames, frameworksOf, type Property, type When } from './class-names.js';
 
 /**
@@ -38,12 +40,14 @@ interface SizeRule {
   declarations: Declaration[];
   specificity: number;
   order: number;
+  /** The shadow root the rule is written in, which it does not reach out of */
+  scope: StyleScope;
 }
 
 /** A page's rules that set a size or a position, by what the selector's last part asks of the element */
 type SizeRules = Map<string, SizeRule[]>;
 
-const PROPERTIES = 'width|height|min-height|aspect-ratio|position|display|inset|top|bottom|flex-direction|flex-flow|flex-wrap|align-items|align-self';
+const PROPERTIES = 'width|height|min-height|aspect-ratio|position|display|inset|top|bottom|overflow|flex-direction|flex-flow|flex-wrap|align-items|align-self';
 const SIZING = new RegExp(`(?:^|[;{\\s])(?:${PROPERTIES})\\s*:`, 'i');
 const DECLARATION = new RegExp(`(?:^|;)\\s*(${PROPERTIES})\\s*:\\s*([^;]+)`, 'gi');
 
@@ -88,17 +92,53 @@ const conditionOf = (prelude: string): When | null => {
   return media ? screensOf(media[1]!) : { ...ALWAYS, maybe: true };
 };
 
+/** One selector of a rule, with the specificity its place in the stylesheet gives it */
+interface Selector {
+  text: string;
+  specificity: number;
+}
+
+/** The selectors of a rule's prelude, each with those of the rules it is nested in; worked out when asked, for most rules set no size */
+type Selectors = () => Selector[];
+
+const outermost = (prelude: string): Selector[] =>
+  selectorsOf(prelude).map((written) => ({ text: written.trim(), specificity: specificityOf(written.trim()) }));
+
+/**
+ * The selectors of a rule written inside another one (CSS Nesting Module Level
+ * 1): `&` is an element the outer rule matches, and a selector without it is
+ * about what is inside one. `&` counts as much as the most specific of the
+ * outer selectors, whichever of them matched.
+ */
+function nested(prelude: string, outer: Selector[]): Selector[] {
+  const around = outer.filter(({ text }) => text !== '');
+  if (around.length === 0) return [];
+  const most = Math.max(...around.map(({ specificity }) => specificity));
+  return selectorsOf(prelude).flatMap((written) => {
+    const inner = written.trim();
+    // `&-title` is Sass, which no browser reads; an `&` in quotes or after a backslash is a character
+    if (inner === '' || /&[\w-]|["'\\][^"']*&/.test(inner)) return [];
+    const relative = inner.includes('&') ? inner : `& ${inner}`;
+    const times = relative.split('&').length - 1;
+    const text =
+      around.length === 1 && times === 1 && relative.startsWith('&')
+        ? around[0]!.text + relative.slice(1)
+        : relative.replaceAll('&', () => `:is(${around.map(({ text }) => text).join(', ')})`);
+    return [{ text, specificity: specificityOf(relative.replaceAll('&', '')) + times * most }];
+  });
+}
+
 /** Every style rule of `css` that sets a size, in source order */
-function readRules(css: string, within: When, add: (selector: string, declarations: Declaration[], when: When) => void): void {
+function readRules(css: string, within: When, add: (selectors: Selector[], declarations: Declaration[], when: When) => void): void {
   const text = css.replace(/\/\*[\s\S]*?\*\//g, '');
   // What each open brace belongs to: a rule's selector, a group of rules, or something to pass over
-  const open: Array<{ selector: string | null; skipped: boolean; when: When }> = [];
+  const open: Array<{ selectors: Selectors | null; skipped: boolean; when: When }> = [];
   const mark = /[{};]|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g;
   let from = 0;
   let own = '';
   const flush = () => {
     const at = open[open.length - 1];
-    if (at?.selector && !at.skipped && SIZING.test(own)) add(at.selector, declarationsOf(own), at.when);
+    if (at?.selectors && !at.skipped && SIZING.test(own)) add(at.selectors(), declarationsOf(own), at.when);
     own = '';
   };
   for (let match = mark.exec(text); match; match = mark.exec(text)) {
@@ -111,10 +151,11 @@ function readRules(css: string, within: When, add: (selector: string, declaratio
       from = match.index + 1;
       flush();
       const at = open[open.length - 1];
-      const inherited = { selector: at?.selector ?? null, skipped: at?.skipped ?? false, when: at?.when ?? within };
+      const inherited = { selectors: at?.selectors ?? null, skipped: at?.skipped ?? false, when: at?.when ?? within };
       if (!prelude.startsWith('@')) {
-        // A rule nested in another one is left out: its selector needs its parent's
-        open.push({ ...inherited, selector: prelude, skipped: inherited.skipped || inherited.selector !== null });
+        const outer = inherited.selectors;
+        let read: Selector[] | undefined;
+        open.push({ ...inherited, selectors: () => (read ??= outer ? nested(prelude, outer()) : outermost(prelude)) });
       } else if (UNCONDITIONAL.test(prelude)) open.push(inherited);
       else {
         const when = CONDITIONAL.test(prelude) ? conditionOf(prelude) : null;
@@ -172,23 +213,23 @@ function specificityOf(selector: string): number {
 function sizeRules($: CheerioAPI): SizeRules {
   const rules: SizeRules = new Map();
   let order = 0;
-  $('style').each((_, el) => {
+  for (const el of drawnStyles($)) {
     const media = (el.attribs['media'] ?? '').trim().toLowerCase();
     const screens = media === '' ? ALWAYS : screensOf(media);
-    if (!screens || $(el).closest('noscript, template').length > 0) return;
-    readRules($(el).text(), screens, (prelude, declarations, when) => {
+    if (!screens || $(el).closest('noscript').length > 0) continue;
+    const scope = scopeOf($, el);
+    readRules($(el).text(), screens, (selectors, declarations, when) => {
       order++;
-      for (const written of selectorsOf(prelude)) {
-        const selector = written.trim();
+      for (const { text: selector, specificity } of selectors) {
         const key = selector && selector.length <= MAX_SELECTOR && keyOf(selector);
         if (!key) continue;
-        const rule = { selector, when, declarations, specificity: specificityOf(selector), order };
+        const rule = { selector, when, declarations, specificity, order, scope };
         const known = rules.get(key);
         if (known) known.push(rule);
         else rules.set(key, [rule]);
       }
     });
-  });
+  }
   return rules;
 }
 
@@ -222,8 +263,10 @@ function appliedTo($: CheerioAPI, el: Element, style = el.attribs['style']): App
   const rules = rulesOf($);
   const names = classesOf(el);
   const keys = rules.size === 0 ? [] : [el.name, '*', ...names.map((name) => `.${name}`), ...(el.attribs['id'] ? [`#${el.attribs['id']}`] : [])];
+  const around = keys.length > 0 ? scopeOf($, el) : null;
   for (const key of new Set(keys)) {
-    for (const { selector, when, declarations, specificity, order } of rules.get(key) ?? []) {
+    for (const { selector, when, declarations, specificity, order, scope } of rules.get(key) ?? []) {
+      if (scope !== around) continue;
       if (selector !== key) {
         try {
           if (!$(el).is(selector)) continue;
@@ -325,6 +368,32 @@ class At {
     return parent !== null && this.stretched(el, parent) && this.definite(parent, depth + 1);
   }
 
+  /** Whether an element's width is known without what is in it: a length, or that of the block it fills */
+  private hasOwnWidth(el: Element): boolean {
+    if (this.all(el, 'width', isWidth)) return true;
+    const parent = el.parent && isTag(el.parent) ? el.parent : null;
+    return (
+      this.all(el, 'width', (value) => value === undefined || value === 'auto') &&
+      this.all(el, 'position', (value) => !isPlaced(value)) &&
+      this.all(el, 'display', (value) => (value === undefined ? BLOCKS.has(el.name) : /^(?:block|flex|grid|flow-root)$/.test(value))) &&
+      parent !== null &&
+      this.all(parent, 'display', (value) => value === undefined || !value.includes('flex'))
+    );
+  }
+
+  /**
+   * Whether the image stands alone in a box that is as large before the file is
+   * there as after it, and cuts off what is larger: `aspect-ratio: 3/4; overflow: hidden`
+   */
+  private boxed(el: Element): boolean {
+    let box = el.parent;
+    for (let depth = 0; depth < BOX_DEPTH && box && isTag(box); depth++, box = box.parent) {
+      if (this.$(box).text().trim() !== '' || this.$(box).find('img').length !== 1) return false;
+      if (this.all(box, 'overflow', (value) => value === 'hidden' || value === 'clip') && this.definite(box) && this.hasOwnWidth(box)) return true;
+    }
+    return false;
+  }
+
   /** Which sides of the image's place wait for its file; none when it takes the same place before and after */
   unknown(el: Element, attribute: Attribute): Sides {
     if (this.all(el, 'position', isPlaced)) return NONE;
@@ -335,6 +404,7 @@ class At {
     // One that fills its parent has a height when the parent has one without the image
     const height = known('height', isFixed) || (known('height', isShare) && this.definite(parent));
     if ((width || height) && this.all(el, 'aspect-ratio', isRatio)) return NONE;
+    if ((!width || !height) && this.boxed(el)) return NONE;
     return { width: !width, height: !height };
   }
 
@@ -391,6 +461,10 @@ function pixelsOf(value: Value, screen: number): number | null {
 }
 
 const MAX_PARENTS = 8;
+/** Elements between an image and the box that holds its place: a wrapper, a link, a `<picture>` */
+const BOX_DEPTH = 3;
+/** Elements that fill the width they are given where no CSS says otherwise */
+const BLOCKS: ReadonlySet<string> = new Set(['div', 'figure', 'section', 'article', 'li', 'p', 'header', 'footer', 'main', 'aside']);
 
 const shown = new WeakMap<Element, readonly boolean[]>();
 const EVERYWHERE = SCREENS.map(() => true);
@@ -439,13 +513,23 @@ const RATIO_BOX = /(?:^|[-_])(?:aspect-?ratio|ratio)[-_]?(?:box|container|wrappe
 /** Elements between the box and its image: a wrapper, a `<picture>` */
 const RATIO_BOX_DEPTH = 3;
 
-function inRatioBox(el: Element): boolean {
+function inRatioBox(el: Element, isBox: (at: Element) => boolean = (at) => classesOf(at).some((name) => RATIO_BOX.test(name))): boolean {
   let at = el.parent;
   for (let depth = 0; depth < RATIO_BOX_DEPTH && at && isTag(at); depth++, at = at.parent) {
-    if (classesOf(at).some((name) => RATIO_BOX.test(name))) return true;
+    if (isBox(at)) return true;
   }
   return false;
 }
+
+/** The padding that makes the box, in its own style: `padding-bottom: 66.67%`; under a tenth of the width it is space around something */
+const RATIO_PADDING = /(?:^|;)\s*padding-(?:bottom|top)\s*:\s*(\d+(?:\.\d+)?)%/i;
+
+/** A box with nothing in it but the image, as high as a share of its width: the place is there before the file */
+const isPaddedBox = ($: CheerioAPI) => (at: Element): boolean =>
+  Number(RATIO_PADDING.exec(at.attribs['style'] ?? '')?.[1]) >= 10 && $(at).find('img').length === 1 && $(at).text().trim() === '';
+
+/** Whether an element is what a `<video>`, an `<audio>` or an `<object>` holds for a browser that cannot play it: no other draws it */
+export const isFallback = ($: CheerioAPI, el: Element): boolean => $(el).closest('video, audio, object').length > 0;
 
 export type Held = 'css' | 'class' | 'never shown' | null;
 
@@ -457,14 +541,15 @@ export interface Place {
 
 /**
  * What holds the image's place on every screen that shows it: `css` for its
- * attributes, its `style` and the page's own `<style>`; `class` when class
+ * attributes, its `style`, the page's own `<style>` and a parent's padding in
+ * percent; `class` when class
  * names of a framework, or a box named for its aspect ratio, have to say so; null when nothing the page shows does.
  * `never shown` when no screen draws it, which moves nothing either: so is
  * what a `<video>`, an `<audio>` or an `<object>` holds for a browser that
  * cannot play it.
  */
 export function placeOf($: CheerioAPI, el: Element, style: string | undefined, attribute: Attribute = (name) => el.attribs[name]): Place {
-  if ($(el).closest('video, audio, object').length > 0) return { held: 'never shown', missing: NONE };
+  if (isFallback($, el)) return { held: 'never shown', missing: NONE };
   // The style of a lazy image's <noscript> copy counts as its own
   if (style !== undefined && style !== el.attribs['style']) {
     applied.delete(el);
@@ -478,6 +563,7 @@ export function placeOf($: CheerioAPI, el: Element, style: string | undefined, a
     return { width: each.some(({ width }) => width), height: each.some(({ height }) => height) };
   };
   const sides = missing(true);
+  if ((sides.width || sides.height) && inRatioBox(el, isPaddedBox($))) return { held: 'css', missing: NONE };
   if ((sides.width || sides.height) && inRatioBox(el)) return { held: 'class', missing: NONE };
   if (sides.width || sides.height) return { held: null, missing: sides };
   const byCss = missing(false);
@@ -487,8 +573,24 @@ export function placeOf($: CheerioAPI, el: Element, style: string | undefined, a
 /** On whose class names `class` rests: "Tailwind CSS", or the site's own where it uses no framework */
 export const classNamesOf = ($: CheerioAPI): string => frameworkNames(frameworksOf($)) || 'the site';
 
+/**
+ * An image's size attributes as it is drawn on a screen. Shopify and others
+ * write the file's own pixels there (`width="2000"`) beside the slot it is
+ * shown in (`sizes="267px"`): a narrower slot is the width, in proportion.
+ */
+function drawnAttribute(el: Element, view: View, attribute: Attribute): Attribute {
+  const width = parseFloat(attributeSize(attribute('width')) ?? '');
+  const slot = attribute('width')?.includes('%') ? null : statedSlot(el, { width: VIEWS[view], height: LAPTOP_HEIGHT });
+  if (slot === null || !(slot < width)) return attribute;
+  return (name) => {
+    const written = attribute(name);
+    return attributeSize(written)?.endsWith('px') ? String((parseFloat(written!) * slot) / width) : written;
+  };
+}
+
 /** About the size an image is drawn at on a screen, in CSS pixels; null for a side what is read does not say */
 export function drawnSize($: CheerioAPI, el: Element, view: View, attribute: Attribute = (name) => el.attribs[name]): { width: number | null; height: number | null } {
   const at = new At($, VIEWS[view], true);
-  return { width: at.size(el, 'width', attribute), height: at.size(el, 'height', attribute) };
+  const drawn = drawnAttribute(el, view, attribute);
+  return { width: at.size(el, 'width', drawn), height: at.size(el, 'height', drawn) };
 }

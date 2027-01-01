@@ -1,13 +1,20 @@
 import type { CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
+import { isConsentWindow } from '../../../pages/consent-window.js';
 import { oncePerDocument } from '../../../pages/page-document.js';
 
-/** Elements that are not the page's main content: code, chrome, hidden copy */
-export const NON_CONTENT_SELECTOR =
+/** Elements that are not the page's main content: code and chrome */
+const CODE_AND_CHROME =
   'script, style, noscript, nav, footer, header, aside, ' +
   '[role="navigation"], [role="banner"], [role="contentinfo"], ' +
-  '[aria-hidden="true"], .nav, .navigation, .footer, .header, .sidebar, ' +
+  '.nav, .navigation, .footer, .header, ' +
   '[role="complementary"], .widget-area, #respond, .comment-respond, .comment-form';
+
+/** What a header inside the content may be as well, and is then no part of it */
+const OTHER_CHROME = 'nav, footer, aside, [role="navigation"], [role="contentinfo"], .nav, .navigation, .footer, [role="complementary"], [aria-hidden="true"]';
+
+/** Those, and hidden copy */
+export const NON_CONTENT_SELECTOR = `${CODE_AND_CHROME}, [aria-hidden="true"]`;
 
 /** What a card, a table or an article calls its own last row, which is content */
 const OWN_FOOTER = /^(?:card|entry|article|post|product|item|modal|table|panel|quote|section|content)[-_]/;
@@ -19,16 +26,14 @@ const OWN_FOOTER = /^(?:card|entry|article|post|product|item|modal|table|panel|q
  */
 const SPEAKS_OF_IT = /:|(?:^|[-_])(?:no|has|with|without|and)[-_]|(?:list|grid|content|main|layout|page)__|^(?:bg|text|border)[-_]/;
 const namesSidebar = (name: string): boolean => /(?:^|[-_])side-?bar(?:$|[-_])/.test(name) && !SPEAKS_OF_IT.test(name);
+const HEADER = /^(?:(?:site|main|global|top)-?)?header$/;
 function namesMenuOrFooter(name: string): boolean {
   if (SPEAKS_OF_IT.test(name)) return false;
-  if (/^(?:(?:site|main|global|top)-?)?header$|^masthead$/.test(name)) return true;
+  if (HEADER.test(name) || name === 'masthead') return true;
   if (/^cookie[-_]?law(?:$|[-_])/.test(name)) return true;
   if (/^(?:push|mobile|mega|side|hamburger)[-_]?menu(?:$|[-_])|^off-?canvas(?:$|[-_])/.test(name)) return true;
   return (/^footer(?:$|[-_])|[-_]footer$/.test(name)) && !OWN_FOOTER.test(name);
 }
-
-/** The banner that asks about cookies, which a script adds to the rendered page */
-const COOKIE_BANNER = /(?:cookie|consent)s?[-_]?(?:banner|bar|popup|pop-up|notice|modal|dialog|consent)|^onetrust|^cookiebot/;
 
 /**
  * Windows and forms that are off the page until a click or a script asks for
@@ -43,8 +48,16 @@ const WINDOW = /(?:^|[-_])(?:banner|modal|dialog|pop-?up|popover|drawer|toast|co
 export const PANEL =
   '[role="tabpanel"], [class*="tab-pane"], [class*="tabpanel"], [class*="tab-content"], [class*="tab-group"], [class*="accordion"], [class*="collapse"], details';
 
+/** Those of them that name the whole set, with its panels inside; `border-collapse` is the look of a table, `sidebar-collapse` of a page */
+const PANEL_SET = '[class*="tab-content"], [class*="tab-group"], [class*="accordion"], [class*="collapse"]:not([class*="border-collapse"], [class*="sidebar-collapse"])';
+/** What names one panel */
+const ONE_PANEL = '[role="tabpanel"], [class*="tab-pane"], [class*="tabpanel"], details';
+
 /** What Vue, Angular and Alpine keep off the screen until their script has drawn it */
 export const CLOAK = '[v-cloak], [x-cloak], [ng-cloak], [data-ng-cloak], .ng-cloak';
+
+/** Boxes whose `{{ }}` a visitor does not see as it is served: cloaked, hidden inline, or under a condition of Vue, Alpine or Angular */
+export const UNDRAWN = `${CLOAK}, [style*="display:none" i], [style*="display: none" i], [v-if], [v-else-if], [v-else], [v-show], [x-if], [x-show], [ng-if], [ng-show], [data-ng-if], [data-ng-show]`;
 
 /** Running text of this length is the page's own, whatever its box is called */
 const RUNNING_WORDS = 100;
@@ -92,6 +105,9 @@ function isOwnHeader($: CheerioAPI, el: Element): boolean {
   return !isLinkList($, el);
 }
 
+/** What a header that is the menu of its page is called too: `header navigation-scroll` */
+const NAMES_MENU = /(?:^|[-_])(?:nav|navbar|navigation|menu)(?:$|[-_])/;
+
 /** Links a page of links has at least */
 const INDEX_LINKS = 15;
 
@@ -113,6 +129,55 @@ function menusBeforeTitle($: CheerioAPI, main: AnyNode, dropped: ReadonlySet<Any
   return menus;
 }
 
+/** Hidden boxes that explain a word of the text when it is pointed at: a glossary repeated on every page is not its length */
+function hiddenTooltips($: CheerioAPI): Element[] {
+  const hidden = $('[hidden][id], [hidden][role="tooltip"]').get() as Element[];
+  if (hidden.length === 0) return hidden;
+  const describing = new Set($('[aria-describedby]').get().flatMap((el) => $(el).attr('aria-describedby')!.split(/\s+/)));
+  return hidden.filter(({ attribs }) => attribs.role === 'tooltip' || describing.has(attribs.id!));
+}
+
+/** The copy of a slide that a carousel makes to run in a circle: `slick-cloned`, `swiper-slide-duplicate` */
+const SLIDE_COPY = '[class*="clone"], [class*="duplicate"]';
+
+const namesOf = (el: Element): string[] => `${el.attribs.class ?? ''} ${el.attribs.id ?? ''}`.toLowerCase().split(/\s+/);
+
+/** Whether a set of panels stands in a window, such as the choices of a cookie notice. A box around the page's title is none, and neither is a `link-banner` in its text */
+const inWindow = ($: CheerioAPI, set: Element): boolean =>
+  ($(set).parentsUntil('body').get() as Element[]).some(
+    (box) => namesOf(box).some((name) => WINDOW.test(name.replace(/banner/g, ''))) && !$(box).is('main') && $(box).find('main, [role="main"], h1').length === 0
+  );
+
+/** Whether most of what a panel says is a form's: of the forms for each subject a visitor opens one, and their labels are no text */
+function isFormPanel($: CheerioAPI, el: Element): boolean {
+  const code = new Set<AnyNode>($(el).find('script, style, noscript').get());
+  return wordsIn(textOf($(el).find('form').get(), code)) > wordsIn(textOf([el], code)) / 2;
+}
+
+/**
+ * The boxes `aria-hidden` closes that are the panels of an accordion or a tab
+ * set, whose text a click shows. An icon, a menu, a window, a form, the copy of
+ * a slide or of a title are none, though they stand in one.
+ */
+function closedPanels($: CheerioAPI): Element[] {
+  /** What each set shows while its panels are closed */
+  const shown = new Map<Element, string>();
+  const plain = (text: string): string => ` ${text.replace(/\s+/g, ' ').trim()} `;
+  return ($('[aria-hidden="true"]').get() as Element[]).filter((el) => {
+    if (!BLOCK.has(el.name) || el.name === 'button' || $(el).is(CODE_AND_CHROME)) return false;
+    if (namesOf(el).some((name) => WINDOW.test(name) || /icon/.test(name))) return false;
+    const around = $(el).parentsUntil('body').filter(`${PANEL_SET}, ${ONE_PANEL}`).get() as Element[];
+    // Inside an open tab or a `<details>` such a box is a drawing or a second copy: only what lies in an accordion is its panel
+    if (!$(el).is(`${PANEL_SET}, ${ONE_PANEL}`) && !(around.length > 0 && $(around[0]).is(PANEL_SET))) return false;
+    if ($(el).closest(`${CLOSED}, [role="dialog"], [role="alertdialog"], ${SLIDE_COPY}`).length > 0) return false;
+    if (inWindow($, around.at(-1) ?? el) || isLinkList($, el) || isFormPanel($, el)) return false;
+    if (around.length === 0) return true;
+    const set = around[0];
+    if (!shown.has(set)) shown.set(set, plain(textOf([set], new Set<AnyNode>($(set).find('script, style, noscript, [aria-hidden="true"]').get()))));
+    return !shown.get(set)!.includes(plain(writtenText($, el)));
+  });
+}
+
 /**
  * The elements that are not the page's own content: what
  * {@link NON_CONTENT_SELECTOR} matches, boxes that are closed or not drawn yet,
@@ -126,7 +191,15 @@ function menusBeforeTitle($: CheerioAPI, main: AnyNode, dropped: ReadonlySet<Any
 export const nonContentElements = oncePerDocument(($: CheerioAPI): ReadonlySet<AnyNode> => {
   const dropped = new Set<AnyNode>($(NON_CONTENT_SELECTOR).get());
   // The header of an article or a section is its title and its first lines, not the site's
-  for (const el of $('main header, [role="main"] header, article header').get() as Element[]) if (isOwnHeader($, el)) dropped.delete(el);
+  const ownHeaders = new Set<AnyNode>();
+  for (const el of $(':is(main, [role="main"], article) :is(header, .header, #header)').get() as Element[]) {
+    if (!isOwnHeader($, el) || (el.name !== 'header' && namesOf(el).some((name) => NAMES_MENU.test(name)))) continue;
+    // `Terminal window`, `src/main.js`: the label of a code box is no more text than its code
+    if (el.name === 'figcaption' && $(el).parent().find('pre').length > 0) continue;
+    ownHeaders.add(el);
+    if (!$(el).is(OTHER_CHROME)) dropped.delete(el);
+  }
+  for (const el of closedPanels($)) dropped.delete(el);
   const inDropped = (el: AnyNode): boolean => {
     for (let at = el.parent; at; at = at.parent) if (dropped.has(at)) return true;
     return false;
@@ -136,22 +209,34 @@ export const nonContentElements = oncePerDocument(($: CheerioAPI): ReadonlySet<A
     `${attribs.class ?? ''} ${attribs.id ?? ''}`.toLowerCase().split(/\s+/).some((name) => WINDOW.test(name))
   );
   const closed = [...($(CLOSED).get() as Element[]), ...windows].filter((box) => !holdsContent($, box) && $(box).closest(PANEL).length === 0);
-  for (const el of [...closed, ...undrawnTemplates($)]) dropped.add(el);
+  for (const el of [...closed, ...undrawnTemplates($), ...hiddenTooltips($)]) dropped.add(el);
 
   let words: number | undefined;
+  /** Boxes named for a sidebar that hold half the page: what is in them is the content, whatever it is called */
+  const kept = new Set<AnyNode>();
+  const inKept = (el: AnyNode): boolean => {
+    for (let at = el.parent; at; at = at.parent) if (kept.has(at)) return true;
+    return false;
+  };
   for (const el of $('body [class], body [id]').get() as Element[]) {
     // The id of a heading or a link is made from its words: "footer-card"
     if (/^(?:h[1-6]|p|a|main)$/.test(el.name)) continue;
     const names = `${el.attribs.class ?? ''} ${el.attribs.id ?? ''}`.toLowerCase().split(/\s+/);
-    const banner = names.some((name) => COOKIE_BANNER.test(name));
-    const furniture = banner || names.some(namesMenuOrFooter);
+    const banner = isConsentWindow($, el);
+    const furniture = banner || names.some((name) => namesMenuOrFooter(name) && !(HEADER.test(name) && ownHeaders.has(el)));
     if (!furniture && !names.some(namesSidebar)) continue;
     if (dropped.has(el) || inDropped(el) || $(el).find('main, [role="main"], h1').length > 0) continue;
-    if (!banner && runningWords($, el) >= RUNNING_WORDS) continue;
+    const hasText = !banner && runningWords($, el) >= RUNNING_WORDS;
+    if (hasText && furniture) continue;
     if (!furniture) {
       // `product-list__side-bar` is the list beside a sidebar: what holds half the page is not its side
       words ??= wordsIn(bodyTextWithout($, NON_CONTENT_SELECTOR));
-      if (wordsIn(textOf([el], dropped)) >= words / 2) continue;
+      if (inKept(el)) continue;
+      if (wordsIn(textOf([el], dropped)) >= words / 2) {
+        kept.add(el);
+        continue;
+      }
+      if (hasText) continue;
     }
     dropped.add(el);
   }
@@ -177,7 +262,7 @@ export function inMainContent($: CheerioAPI, el: AnyNode): boolean {
 }
 
 /** Elements a browser puts on a line or in a cell of their own */
-const BLOCK = new Set(
+export const BLOCK = new Set(
   ('address article aside blockquote br button dd details dialog div dl dt fieldset figcaption figure footer form ' +
     'h1 h2 h3 h4 h5 h6 header hr li main nav ol option p pre section summary table tbody td tfoot th thead tr ul').split(' ')
 );
@@ -194,11 +279,14 @@ export function bodyTextWithout($: CheerioAPI, selector: string): string {
 /** A `<template>` shows nothing until a script copies it out, unless it is a declarative shadow root */
 const isInertTemplate = (node: AnyNode): boolean => 'attribs' in node && node.name === 'template' && node.attribs.shadowrootmode === undefined;
 
+/** What stands inside is for browsers without frames */
+const isFrame = (node: AnyNode): boolean => 'name' in node && (node.name === 'iframe' || node.name === 'noframes');
+
 function textOf(roots: readonly AnyNode[], dropped: ReadonlySet<AnyNode>): string {
   const parts: string[] = [];
   const walk = (nodes: readonly AnyNode[]): void => {
     for (const node of nodes) {
-      if (dropped.has(node) || isInertTemplate(node)) continue;
+      if (dropped.has(node) || isInertTemplate(node) || isFrame(node)) continue;
       if (node.type === 'text') parts.push(node.data);
       else if ('children' in node) {
         // Two cells or list items are two words, though no space divides them
@@ -211,6 +299,11 @@ function textOf(roots: readonly AnyNode[], dropped: ReadonlySet<AnyNode>): strin
   };
   walk(roots);
   return parts.join('');
+}
+
+/** One element's text without code, style sheets and templates, which `.text()` returns too */
+export function writtenText($: CheerioAPI, el: AnyNode): string {
+  return textOf([el], new Set<AnyNode>($(el).find('script, style, noscript').get()));
 }
 
 /** The page's own content, without what `selector` matches and the elements of `besides` */
@@ -248,6 +341,9 @@ export function stripUrls(text: string): string {
   return text.replace(EMAIL_PATTERN, ' ').replace(URL_PATTERN, ' ');
 }
 
+/** Characters that show nothing and stand inside a word: a soft hyphen, and the zero-width space, joiners and byte order mark */
+const INVISIBLE = /[\u00AD\u200B-\u200D\u2060\uFEFF]/g;
+
 /**
  * Tokenize text into words
  *
@@ -255,10 +351,12 @@ export function stripUrls(text: string): string {
  * `\w` is ASCII-only in JavaScript, so the old `[^\w\s]` deleted every
  * Cyrillic letter and cut accented words in two: a 400-word Russian page
  * counted as 18 words (issue #17). Plain ASCII text tokenizes exactly as before.
+ * A soft hyphen says where a word may break at the end of a line, and is no end of it.
  */
 export function tokenize(text: string): string[] {
   return text
     .toLowerCase()
+    .replace(INVISIBLE, '')
     .replace(/[^\p{L}\p{M}\p{N}_\s]/gu, ' ')
     .split(/\s+/)
     .filter((word) => word.length > 0);

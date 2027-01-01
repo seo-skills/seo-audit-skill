@@ -2,10 +2,12 @@ import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { isHidden, isOffScreen, styleValue } from './markup.js';
-import { quoted } from '../a11y/visible-text.js';
-import { CLOAK } from '../content/utils/text-extractor.js';
+import { inTemplate } from '../../crawler/image-source.js';
+import { isHidden, isMovedAwayByOwnRule, isOffScreen, styleValue } from './markup.js';
+import { NOT_ON_PAGE, neverDrawn, quoted, shownText } from '../a11y/visible-text.js';
+import { CLOAK, bodyTextWithout } from '../content/utils/text-extractor.js';
 import { agree, counted } from '../count.js';
+import { withStreamedParts } from '../../pages/streamed.js';
 
 interface InterstitialIssue {
   /** Element description */
@@ -20,6 +22,37 @@ const POPUP_NAME = /popup|modal|overlay|lightbox|interstitial|newsletter|subscri
 
 /** Dialogs Google's guidance accepts, and page furniture that is fixed on purpose */
 const ACCEPTED_NAME = /cookie|consent|gdpr|privacy|age-verification|age-gate|login|auth|\bnav|navbar|header|\bmenu/i;
+
+/** Whether the box, or one around it, is marked as the consent banner in an attribute: `<div data-consent-banner="open">` */
+const isConsent = ($: CheerioAPI, el: Element): boolean =>
+  [el, ...$(el).parentsUntil('body').toArray()].some((box) => Object.keys((box as Element).attribs).some((name) => /^data-.*(?:cookie|consent|gdpr)/i.test(name)));
+
+/** A box called a disclaimer: `disclaimer-7`, `investor-disclaimer`; not one that has a disclaimer in it, `has-disclaimer` */
+const DISCLAIMER = /(?<![a-z])(?<!\b(?:has|with|no|without|show|hide)[-_]+)disclaimer/i;
+
+/** Words of an offer, a sign-up or an app, anywhere in a window: a price or a share off, a gift, a newsletter */
+const OFFERS =
+  /%|[$€£₺¥]\s?\d|\d\s?(?:[$€£₺]|(?:tl|try|usd|eur|gbp)\b)|\b(?:free|gifts?|win|coupons?|vouchers?|discounts?|promo\w*|newsletters?|notifications?|sign(?:ing)?[ -]?up|log ?in|(?:create|your) (?:an |your )?account|apps?|giveaway|gratis|kostenlos|gutschein|rabatt|gewinnspiel)\b|[iİ]ndirim|f[ıi]rsat|kampanya|hediye|kupon|b[üu]lten|bedava|[üu]cretsiz|çekili[şs]|[üu]ye ol|kay[ıi]t ol|haberdar/iu;
+/** The same in a title or on a button, where the words of a legal text do not stand */
+const SELLS = /\b(?:shop|buy|order|subscribe|register|join|download|get|save|sale|deals?|offers?|styles?)\b|sat[ıi]n al|sipari[şs]|abone/iu;
+
+/**
+ * Whether a window is a disclaimer to agree to before the page is read, which
+ * the law makes a site ask for. Known by the name of the window alone: what it
+ * says is no sign, for an offer has the same words in its small print. One that
+ * offers something, or has a field or a form of another site in it, is none
+ * whatever its name; in doubt it is reported.
+ */
+function isDisclaimer($: CheerioAPI, el: Element): boolean {
+  if (!DISCLAIMER.test(`${el.attribs['class'] ?? ''} ${el.attribs['id'] ?? ''}`)) return false;
+  const box = $(el);
+  if (box.find('input:not([type="hidden"], [type="submit"], [type="button"]), select, textarea, iframe').length > 0) return false;
+  const loud = box.find('h1, h2, h3, h4, h5, h6, button, a, [role="button"], input').toArray().map((node) => `${$(node).text()} ${node.attribs['value'] ?? ''}`).join(' ');
+  return !OFFERS.test(`${shownText($, el)} ${loud}`) && !SELLS.test(loud) && !POPUP_OFFER.test(`${el.attribs['class'] ?? ''} ${el.attribs['id'] ?? ''}`);
+}
+
+/** What a window for an offer is called */
+const POPUP_OFFER = /promo|offer|sale|discount|coupon|newsletter|subscribe|sign-?up|register|campaign|exit-intent/i;
 
 /** Whether an inline style lays the element over at least half of the screen */
 function coversScreen(style: string): boolean {
@@ -36,12 +69,71 @@ function fixedByClass(className: string): boolean {
   return names.has('inset-0') || (names.has('top-0') && (names.has('bottom-0') || names.has('h-screen') || names.has('h-full') || names.has('vh-100')));
 }
 
+const NOT_TEXT = 'script, style, noscript, template';
+
+/**
+ * Whether a box over the screen is the page itself, which scrolls inside it:
+ * it holds the main content or the title, and half the text or more, and no
+ * main content stands outside it. A window
+ * is never that, however little stands behind it.
+ */
+function holdsThePage($: CheerioAPI, el: Element): boolean {
+  const { class: className = '', id = '', role } = el.attribs;
+  if (el.name === 'dialog' || role === 'dialog' || role === 'alertdialog' || el.attribs['aria-modal'] === 'true' || POPUP_NAME.test(`${className} ${id}`)) return false;
+  if ($(el).find('main, [role="main"], h1').length === 0) return false;
+  if ($('main, [role="main"]').toArray().some((main) => main !== el && $(main).closest(el).length === 0)) return false;
+  const length = (text: string): number => text.replace(/\s+/g, '').length;
+  // Hidden text counts for the page and not for the box
+  const box = $(el).clone();
+  box.find(`${NOT_TEXT}, ${NOT_ON_PAGE}`).remove();
+  return length(box.text()) >= length(bodyTextWithout($, NOT_TEXT)) / 2;
+}
+
 /** Class names that libraries put on a dialog while it is open */
 const OPEN_STATE = /(?:^|\s)(?:show|shown|in|open|opened|is-open|is-active|is-visible|modal-open|modal--open|popup-open)(?:\s|$)/i;
 
 /** An inline script that opens a dialog as the page loads, the two within one short handler */
 const OPENS_ON_LOAD =
   /(?:DOMContentLoaded|window\.onload|addEventListener\(\s*["']load["']|\)\.ready\(|\$\(\s*(?:function|\(\)\s*=>))[\s\S]{0,300}?\.?\b(?:showModal|showPopup|openPopup|openModal)\s*\(/;
+
+/** What OPENS_ON_LOAD starts with */
+const ON_LOAD = /^(?:DOMContentLoaded|window\.onload|addEventListener\(\s*["']load["']|\)\.ready\(|\$\()/;
+
+/** A function given a name, or one that waits for something other than the load: what it holds runs later */
+const RUNS_LATER = /[\w$]\s*[=:]\s*(?:async\s*)?(?:function\b|\([^()]*\)\s*=>)|\bfunction\s+[\w$]+\s*\(|(?:\.on\(|addEventListener\()\s*["'](?!load\b|DOMContentLoaded\b)[\w-]+["']/g;
+
+/**
+ * The script's call that opens a dialog with the page, or null. One that only
+ * an address with a certain `#part` reaches is not such a call, nor is one in
+ * a function that a click or another script runs.
+ */
+function opensOnLoad(code: string): string | null {
+  const search = new RegExp(OPENS_ON_LOAD.source, 'g');
+  for (let found = search.exec(code); found; found = search.exec(code)) {
+    const call = found[0];
+    const before = code.slice(Math.max(0, found.index - 200), found.index);
+    const opener = ON_LOAD.exec(call)![0].length;
+    const waits = /\bif\s*\([^{;]*location\.hash/.test(before + call);
+    const later = [...call.matchAll(RUNS_LATER)].some(({ index }) => index >= opener && !closes(call.slice(index)));
+    if (!waits && !later) return call;
+    search.lastIndex = found.index + 1;
+  }
+  return null;
+}
+
+/** Whether the block a piece of code opens first is closed in it */
+function closes(code: string): boolean {
+  let depth = 0;
+  for (const char of code) {
+    if (char === '{') depth++;
+    else if (char === '}' && --depth === 0) return true;
+  }
+  return false;
+}
+
+/** Closed by the page's own `<style>`, itself or something around it: `#search{display:none}`, a drawer moved off the screen */
+const isClosedByCss = ($: CheerioAPI, el: Element): boolean =>
+  [el, ...$(el).parents().toArray()].some((node) => neverDrawn($, node) || isMovedAwayByOwnRule($, node));
 
 /** The attributes by which Alpine, Vue and Angular show an element while something is true */
 const SHOWN_WHILE = ['x-show', 'v-show', 'v-if', 'ng-show', 'data-ng-show', 'ng-if', 'data-ng-if'];
@@ -100,7 +192,7 @@ function overlaysIn($: CheerioAPI, isSource: boolean, rendered$?: CheerioAPI): {
     const el = node as Element;
     const { style = '', class: className = '', id = '' } = el.attribs;
     const names = `${className} ${id}`;
-    if (ACCEPTED_NAME.test(names) || isHidden($, el) || isOffScreen($, el)) return;
+    if (ACCEPTED_NAME.test(names) || isConsent($, el) || inTemplate(el) || isHidden($, el) || isOffScreen($, el) || isClosedByCss($, el) || isDisclaimer($, el)) return;
     if (isSource && startsClosed($, el)) return;
     const drawn = rendered$ && id ? rendered$(`[id="${quoted(id)}"]`).get(0) : undefined;
     if (rendered$ && drawn && isHidden(rendered$, drawn)) return;
@@ -111,8 +203,8 @@ function overlaysIn($: CheerioAPI, isSource: boolean, rendered$?: CheerioAPI): {
     // An empty layer (a backdrop image, a progress bar's track) hides nothing
     const empty = $(el).text().trim() === '' && $(el).find('img, form, iframe, video').length === 0;
     if (covers) {
-      if (!empty) covering.push({ element, type: 'Full-screen fixed element', evidence: (fixed ? style : className).slice(0, 120) });
-    } else if (fixed && POPUP_NAME.test(names)) {
+      if (!empty && !holdsThePage($, el)) covering.push({ element, type: 'Full-screen fixed element', evidence: (fixed ? style : className).slice(0, 120) });
+    } else if (!empty && fixed && POPUP_NAME.test(names)) {
       named.push({ element, type: 'Popup/Modal overlay', evidence: `position: fixed on "${names.trim().slice(0, 80)}"` });
     } else if (!empty && el.name === 'dialog') {
       named.push({ element, type: 'Popup/Modal overlay', evidence: '<dialog open>' });
@@ -124,8 +216,8 @@ function overlaysIn($: CheerioAPI, isSource: boolean, rendered$?: CheerioAPI): {
   $('script:not([src])').each((_, el) => {
     // Data, not code: JSON, and a framework's payload that quotes the article's text
     if (/json|template|text\/plain/i.test(el.attribs['type'] ?? '') || /^\s*(?:self|window)\.__\w+/.test($(el).text())) return;
-    const opens = OPENS_ON_LOAD.exec($(el).text());
-    if (opens) named.push({ element: 'script', type: 'On-load popup', evidence: opens[0].replace(/\s+/g, ' ').slice(-100) });
+    const opens = opensOnLoad($(el).text());
+    if (opens) named.push({ element: 'script', type: 'On-load popup', evidence: opens.replace(/\s+/g, ' ').slice(-100) });
   });
   return { covering, named };
 }
@@ -134,13 +226,18 @@ function overlaysIn($: CheerioAPI, isSource: boolean, rendered$?: CheerioAPI): {
  * Rule: Intrusive Interstitials
  *
  * Finds overlays that cover the page when it opens (Google Search Central,
- * "Avoid intrusive interstitials and dialogs"). Cookie consent, age checks
- * and logins are accepted there and are not flagged.
+ * "Avoid intrusive interstitials and dialogs"). Cookie consent, age checks,
+ * disclaimers and logins are accepted there and are not flagged. They are known
+ * by their names in the markup, never by what they say.
  *
  * Only what is on the screen by itself counts. An element that its inline
  * style or utility classes fix over the screen fails; a popup that is fixed or
  * open in the markup, or that an inline script opens as the page loads, warns.
  * A window whose framework state starts closed is not open, cloaked or not.
+ * A box that holds the page itself is its scroller, and a "loading" screen that
+ * the HTML's own stream replaces is gone when the page opens.
+ * What a `<template>` holds is no part of the page, and a box that the page's
+ * own `<style>` takes off the screen is closed.
  * With a render, the page after its scripts ran is read as well, so a popup
  * that a script inserted is seen, and one that a script closed is not. "Exit intent" and `mouseout` handlers are not
  * evidence: most analytics and widget bundles have them, and a phone has no
@@ -155,7 +252,7 @@ export const interstitialsRule = defineRule({
   run: (context: AuditContext) => {
     // The phone's own render when there is one, the desktop render otherwise
     const rendered$ = context.mobile$ ?? context.rendered$;
-    const source = overlaysIn(context.$, true, rendered$);
+    const source = overlaysIn(withStreamedParts(context.$), true, rendered$);
     const rendered = rendered$ ? overlaysIn(rendered$, false) : { covering: [], named: [] };
     const merge = (a: InterstitialIssue[], b: InterstitialIssue[]) => [
       ...a,

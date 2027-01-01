@@ -3,6 +3,9 @@ export const TITLE_FONT_PX = 20;
 /** Font size of a result's description on a desktop results page */
 export const DESCRIPTION_FONT_PX = 14;
 
+/** A title or a description as a results page writes it: a line break or several spaces in the HTML are one space */
+export const onOneLine = (text: string): string => text.replace(/[ \t\n\r\f]+/g, ' ').trim();
+
 /** Arial's advance widths, in thousandths of the font size */
 const ARIAL_WIDTHS: Array<[string, number]> = [
   ["'", 191],
@@ -30,6 +33,34 @@ const ARIAL_WIDTHS: Array<[string, number]> = [
 
 const WIDTHS = new Map<string, number>(
   ARIAL_WIDTHS.flatMap(([chars, width]) => [...chars].map((char): [string, number] => [char, width]))
+);
+
+/**
+ * Arial's kerning: how much closer the letters after the first one are drawn,
+ * in thousandths of the font size. Browsers apply it to a results page, and it
+ * takes about 6px off a title with two "Yo" in it.
+ */
+const ARIAL_KERNING: Array<[string, Array<[string, number]>]> = [
+  [' ', [['A', 55], ['TY', 18]]],
+  ['1', [['1', 74]]],
+  ['A', [[' ', 55], ['TVY', 74], ['W', 37], ['vwy', 18]]],
+  ['F', [[',.', 111], ['A', 55]]],
+  ['L', [[' y', 37], ['TVWY', 74]]],
+  ['P', [[' ', 18], [',.', 129], ['A', 74]]],
+  ['R', [['TVWY', 18]]],
+  ['T', [[' O', 18], [',.:;aceos', 111], ['-wy', 55], ['A', 74], ['iru', 37]]],
+  ['V', [[',.', 92], ['-eo', 55], [':;ruy', 37], ['Aa', 74], ['i', 18]]],
+  ['W', [[',.', 55], ['-:;eoru', 18], ['Aa', 37], ['y', 9]]],
+  ['Y', [[' ', 18], [',.', 129], ['-eoq', 92], [':uv', 55], [';', 65], ['Aap', 74], ['i', 37]]],
+  ['f', [['f', 18]]],
+  ['r', [[',.', 55]]],
+  ['v', [[',.', 74]]],
+  ['w', [[',.', 55]]],
+  ['y', [[',.', 74]]],
+];
+
+const KERNING = new Map<string, number>(
+  ARIAL_KERNING.flatMap(([first, after]) => after.flatMap(([chars, by]) => [...chars].map((char): [string, number] => [first + char, by])))
 );
 
 /** Scripts and emoji drawn about one em wide */
@@ -71,6 +102,10 @@ function charWidth(char: string): number {
  */
 export function estimatePixelWidth(text: string, fontPx: number): number {
   let width = 0;
-  for (const char of text) width += charWidth(char);
+  let before = '';
+  for (const char of text) {
+    width += charWidth(char) - (KERNING.get(before + char) ?? 0);
+    before = char;
+  }
   return Math.round((width * fontPx) / 1000);
 }

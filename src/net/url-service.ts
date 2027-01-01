@@ -9,7 +9,7 @@
  * are settled facts also persist across runs in the link cache.
  */
 import { isIP } from 'node:net';
-import { lookupUnder, netFetch, readBodyCapped, readBytesPrefix, refusePrivateLiteral, MAX_PAGE_BYTES } from './fetch.js';
+import { countBodyBytes, lookupUnder, netFetch, readBodyCapped, readBytesPrefix, refusePrivateLiteral, MAX_PAGE_BYTES } from './fetch.js';
 import { currentNetPolicy } from './policy.js';
 import { findPrivateAddressError } from './address.js';
 import { requestSignal } from './request-signal.js';
@@ -21,9 +21,10 @@ import { currentReplay, markReplayMiss } from './replay.js';
 import { findReplayMiss } from './replay-miss.js';
 import { readCertificate, tlsHostOf } from './tls.js';
 import { endsAtErrorPage } from './error-destination.js';
+import { isMissingName, nameNotFound } from './missing-name.js';
 import { HostPatience, type GivenUpHost, type GivenUpReason } from './host-patience.js';
 import { proxyFailure, proxyFor, proxySettings } from './proxy.js';
-import type { HostWait, RequestPace, TlsReading, UrlFailure, UrlInfo, UrlRequest, UrlRequester, UrlVerdict } from '../types.js';
+import type { HostWait, PacedTime, RequestPace, TlsReading, UrlFailure, UrlInfo, UrlRequest, UrlRequester, UrlVerdict } from '../types.js';
 
 export type { RequestPace, UrlFailure, UrlInfo } from '../types.js';
 
@@ -77,10 +78,10 @@ export const MEMO_BODY_BYTES = 64 * 1024 * 1024;
 const BROWSER_ACCEPT = 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8';
 
 /** Headers kept on a `UrlInfo` */
-const KEPT_HEADERS = ['x-robots-tag', 'link', 'content-type', 'content-length', 'content-range', 'location'];
+const KEPT_HEADERS = ['x-robots-tag', 'link', 'content-type', 'content-length', 'content-encoding', 'content-range', 'location', 'cf-mitigated', 'x-amzn-waf-action'];
 
 /** The statuses `fetch` follows */
-const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+export const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 
 /** Server errors that are often gone on a second try */
 export const PASSING_ERRORS: ReadonlySet<number> = new Set([500, 502, 504]);
@@ -114,6 +115,8 @@ export function failureOf(error: unknown, timedOut: boolean): UrlFailure {
   if (code === 'ENOTFOUND') return 'dns';
   if (code === 'ECONNREFUSED') return 'refused';
   if ((error as Error)?.name === 'BodyTooLargeError') return 'too-large';
+  // It answered, each time with another redirect. A browser that keeps cookies may get through
+  if ((error as { cause?: { message?: string } })?.cause?.message === 'redirect count exceeded') return 'redirect-loop';
   return 'network';
 }
 
@@ -210,12 +213,15 @@ export class UrlService implements UrlRequester {
   /** The size of each body the memo holds, by its key, oldest first */
   private readonly bodies = new Map<string, number>();
   private bodyBytes = 0;
+  /** Host names the system's lookup did not find, and whether a DNS server says so too */
+  private readonly missingNames = new Map<string, Promise<boolean>>();
   /** By host, with its port */
   private readonly certificates = new Map<string, Promise<TlsReading>>();
   /** Every host but the audited site's */
   private readonly global: Slots;
   /** The audited site's own host, apart from the rest */
   private readonly own: Slots;
+  private readonly ownLimit: number;
   private readonly hosts = new Map<string, Slots>();
   private readonly pausedUntil = new Map<string, number>();
   /** Whether the run's policy lets a request through, by origin */
@@ -255,7 +261,8 @@ export class UrlService implements UrlRequester {
     this.timeoutMs = options.timeoutMs ?? 10000;
     this.global = new Slots(options.concurrency ?? 5);
     this.perHost = options.perHostConcurrency ?? 2;
-    this.own = new Slots(Math.max(1, options.ownConcurrency ?? this.perHost));
+    this.ownLimit = Math.max(1, options.ownConcurrency ?? this.perHost);
+    this.own = new Slots(this.ownLimit);
     this.maxRetryAfterMs = options.maxRetryAfterMs ?? 120000;
     this.backoffBaseMs = options.backoffBaseMs ?? 5000;
     this.patience = new HostPatience(this.maxRetryAfterMs);
@@ -288,6 +295,34 @@ export class UrlService implements UrlRequester {
   }
 
   /**
+   * About how long asking `urls` takes, one request each: the hosts that ask
+   * for a gap run side by side, so it is the time of the one that takes
+   * longest. Undefined when none of them asks for a gap.
+   */
+  pacedTime(urls: Iterable<string>): PacedTime | undefined {
+    const pace = this.pace;
+    if (!pace) return undefined;
+    const byHost = new Map<string, { url: string; requests: number }>();
+    for (const url of urls) {
+      const { host } = new URL(url);
+      const seen = byHost.get(host);
+      if (seen) seen.requests++;
+      else byHost.set(host, { url, requests: 1 });
+    }
+    // The site's `www.` form and its bare name wait in one queue
+    const byQueue = new Map<string, number>();
+    for (const [host, { url, requests }] of byHost) {
+      if (this.patience.isOver(host)) continue;
+      const queue = this.isOwn(url) ? '' : host;
+      byQueue.set(queue, (byQueue.get(queue) ?? 0) + requests * pace.gapMs(url));
+    }
+    const ms = Math.max(0, ...byQueue.values());
+    if (ms === 0) return undefined;
+    const left = Math.max(0, (pace.endsAt?.() ?? Infinity) - Date.now());
+    return { ms: Math.min(ms, left), limited: ms > left };
+  }
+
+  /**
    * Stop using the link cache: the run is over and its owner may close it.
    * The service still answers from memory.
    */
@@ -314,9 +349,21 @@ export class UrlService implements UrlRequester {
     return bare(new URL(url).host) === bare(this.siteHost);
   }
 
+  /** Most requests in flight at once to a URL's host */
+  requestsAtOnce(url: string): number {
+    return this.isOwn(url) ? this.ownLimit : this.perHost;
+  }
+
   /** A status check: HEAD, confirmed with GET when HEAD fails or is sent to an error page */
   status(url: string, signal?: AbortSignal): Promise<UrlInfo> {
     return this.get(url, {}, signal);
+  }
+
+  /** Whether a name the system did not find has no address, asked once per name */
+  private isMissing(hostname: string): Promise<boolean> {
+    let answer = this.missingNames.get(hostname);
+    if (!answer) this.missingNames.set(hostname, (answer = isMissingName(hostname)));
+    return answer;
   }
 
   /**
@@ -395,6 +442,11 @@ export class UrlService implements UrlRequester {
     this.memo.set(key, Promise.resolve(info));
   }
 
+  /** Forget what a URL answered first: a page that gave no answer was asked again, and its new answer is recorded next */
+  forgetFirstHop(url: string): void {
+    this.memo.delete(memoKey(url, { followRedirects: false }));
+  }
+
   /**
    * The URL to ask when a question is about the origin and not about one
    * page: does http lead to https, do www. and the bare name lead to one
@@ -445,7 +497,11 @@ export class UrlService implements UrlRequester {
     if (!known) {
       this.memo.set(key, started);
       started.then(
-        (info) => this.countBody(key, started, info),
+        (info) => {
+          this.countBody(key, started, info);
+          // The caller asks again itself, and must not read the refusal
+          if (request.refusedAtOnce && info.rateLimited && this.memo.get(key) === started) this.memo.delete(key);
+        },
         () => {
           if (this.memo.get(key) === started) this.memo.delete(key);
         }
@@ -636,9 +692,13 @@ export class UrlService implements UrlRequester {
       this.throwIfGivenUp(host);
       let info: UrlInfo;
       try {
-        info = await this.limited(host, own, () => this.attempt(url, request, signal), signal, paced, () => this.throwIfGivenUp(host));
+        info = await this.limited(host, own, () => this.attempt(url, request, signal), signal, paced, () => {
+          this.throwIfGivenUp(host);
+          this.throwIfPausedPastEnd(host);
+        });
       } catch (error) {
         if (refusal && error instanceof HostGivenUpError) return refusal;
+        if (refusal && error instanceof TimeLimitError) return { ...refusal, retryCut: true };
         throw error;
       }
       const silent = this.silences.get(info);
@@ -654,6 +714,8 @@ export class UrlService implements UrlRequester {
         if (info.status !== 0) this.pace?.answered(info.finalUrl);
         return info;
       }
+
+      if (request.refusedAtOnce) return { ...info, rateLimited: true, verdict: 'blocked' };
 
       const now = Date.now();
       const pausedUntil = this.pausedUntil.get(by) ?? 0;
@@ -682,6 +744,13 @@ export class UrlService implements UrlRequester {
   /** @throws {HostGivenUpError} */
   private throwIfGivenUp(host: string): void {
     if (this.patience.isOver(host)) throw new HostGivenUpError(this.patience.skip(host));
+  }
+
+  /** @throws {TimeLimitError} When the host's pause ends after the run's time limit: a `Retry-After` may be minutes */
+  private throwIfPausedPastEnd(host: string): void {
+    const endsAt = this.pace?.endsAt?.();
+    const until = this.pausedUntil.get(host) ?? 0;
+    if (endsAt !== undefined && until > Date.now() && until >= endsAt) throw new TimeLimitError();
   }
 
   /**
@@ -795,24 +864,39 @@ export class UrlService implements UrlRequester {
     /** The URL an answer is waited for: what the last redirect led to */
     let waitingFor: string | undefined = url;
     let redirectStatus: number | undefined;
+    let redirects = 0;
     const sent = performance.now();
+    request.heard?.(0);
     try {
       const response = await netFetch(
         url,
         { method, headers, redirect: follows ? 'follow' : 'manual', signal: timer.signal },
-        (status, answered) => {
-          learn?.(status, answered);
-          const target = answered.get('location');
-          if (waitingFor === url && follows && REDIRECTS.has(status) && target !== null) redirectStatus ??= status;
-          waitingFor = follows && REDIRECTS.has(status) && target !== null && URL.canParse(target, waitingFor) ? new URL(target, waitingFor).href : undefined;
+        {
+          onAnswer: (status, answered) => {
+            learn?.(status, answered);
+            const target = answered.get('location');
+            if (waitingFor === url && follows && REDIRECTS.has(status) && target !== null) redirectStatus ??= status;
+            if (follows && REDIRECTS.has(status) && target !== null) redirects++;
+            waitingFor = follows && REDIRECTS.has(status) && target !== null && URL.canParse(target, waitingFor) ? new URL(target, waitingFor).href : undefined;
+          },
         }
       );
       const responseMs = Math.round(performance.now() - sent);
+      request.heard?.(response.status);
       const kept = keptHeaders(response.headers);
       let bytes: Uint8Array | undefined;
+      let bodyBytes: number | undefined;
+      let bodyCut = false as boolean;
       if (request.needBytes === 'all') bytes = await readBodyCapped(response, request.maxBytes ?? MAX_PAGE_BYTES);
       else if (typeof request.needBytes === 'number') bytes = await readBytesPrefix(response, request.needBytes);
-      else await response.body?.cancel().catch(() => {});
+      else if (request.countBody !== undefined) {
+        bodyBytes = await countBodyBytes(response, request.countBody).catch((error: unknown) => {
+          // The status stands; only the size is not known
+          if (this.options.signal?.aborted || signal?.aborted) throw error;
+          bodyCut = true;
+          return undefined;
+        });
+      } else await response.body?.cancel().catch(() => {});
       return {
         url,
         status: response.status,
@@ -821,16 +905,23 @@ export class UrlService implements UrlRequester {
         contentLength: fullLength(kept),
         finalUrl: response.url || url,
         ...(redirectStatus !== undefined && { redirectStatus }),
+        ...(redirects > 0 && { redirects }),
         ...(request.timed && { responseMs }),
         ...(kept['location'] && { location: new URL(kept['location'], url).href }),
         ...(bytes && { bytes }),
+        ...(bodyBytes !== undefined && { bodyBytes: Math.min(bodyBytes, request.countBody!) }),
+        ...(bodyBytes !== undefined && bodyBytes > request.countBody! && { bodyCapped: true as const }),
+        ...(bodyCut && { bodyCut: true as const }),
         verdict: verdictFor(response.status),
       };
     } catch (error) {
       throwIfAborted(this.options.signal);
       throwIfAbandoned(signal);
-      const failure = failureOf(error, timer.timedOut());
-      const info: UrlInfo = { url, status: 0, headers: {}, contentType: null, contentLength: null, finalUrl: url, verdict: verdictFor(0, failure), failure };
+      let failure = failureOf(error, timer.timedOut());
+      const missing = failure === 'dns' ? nameNotFound(error) : undefined;
+      if (missing !== undefined && !(await this.isMissing(missing))) failure = 'network';
+      const info: UrlInfo = { url, status: 0, headers: {}, contentType: null, contentLength: null, finalUrl: url, verdict: verdictFor(0, failure), failure, ...(redirectStatus !== undefined && { redirectStatus }) };
+      if (failure === 'dns' && missing !== undefined && missing !== new URL(url).hostname) info.missingHost = missing;
       const code = (error as { cause?: { code?: string } })?.cause?.code;
       if (waitingFor !== undefined && (failure === 'timeout' || (failure === 'network' && SILENT_CODES.has(code ?? '')))) {
         this.silences.set(info, new URL(waitingFor).host);
@@ -875,7 +966,7 @@ function memoKey(url: string, request: UrlRequest): string {
         .map(([k, v]) => [k.toLowerCase(), v])
         .sort(([a], [b]) => a.localeCompare(b))
     : [];
-  return JSON.stringify([url, request.method ?? 'STATUS', request.followRedirects !== false, headers, request.needBytes ?? null, request.maxBytes ?? null, ...(request.timed ? ['timed'] : [])]);
+  return JSON.stringify([url, request.method ?? 'STATUS', request.followRedirects !== false, headers, request.needBytes ?? null, request.maxBytes ?? null, ...(request.countBody !== undefined ? [`counted ${request.countBody}`] : []), ...(request.timed ? [`timed ${Number(request.timed)}`] : [])]);
 }
 
 /**

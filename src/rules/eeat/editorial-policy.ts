@@ -1,9 +1,13 @@
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 import { isArticlePage, isListingUrl } from '../content/page-kind.js';
-import type { AuditContext, RuleResult } from '../../types.js';
-import { defineRule } from '../define-rule.js';
+import { isCertainArticle } from '../content/certain-article.js';
+import { oncePerCrawl, pageOutcome } from '../../site/groups.js';
+import { extractJsonLdScripts, extractTypedItems } from '../schema/utils.js';
+import { missingLink, soughtPage } from './missing-link.js';
+import type { AuditContext, RuleResult, SiteContext } from '../../types.js';
+import { defineRule, notMeasured } from '../define-rule.js';
 import { EDITORIAL_LINK_TEXT, everyLanguage } from '../local-phrases.js';
-import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
+import { bodyTextWithout } from '../content/utils/text-extractor.js';
 import { leadsToOwnSite } from './page-elements.js';
 
 /**
@@ -72,6 +76,51 @@ const EDITORIAL_SIGNALS = {
 /** Sections of a site that explain its product. Their pages may be marked up as articles; no reader asks who edits them */
 const PRODUCT_SECTION = /^(?:integrations?|help(?:-cent(?:er|re))?|support|docs|documentation|features?|products?|solutions)$/i;
 
+/** Folders of what a company announces about itself. It has no editors to answer for it */
+const ANNOUNCES =
+  /^(?:(?:press|media|news|corporate|stock-exchange|investor)-releases?|pressemitteilung(?:en)?|communiques?-de-presse|comunicados?(?:-de-(?:prensa|imprensa))?|comunicati-stampa|persberichten|pressmeddelanden|basin-bulten(?:i|leri))$/i;
+
+/** Whether a page stands in such a folder: `/media/press-releases/new-plant` */
+export function isAnnouncement(url: string): boolean {
+  try {
+    return new URL(url).pathname.split('/').filter(Boolean).slice(0, -1).some((folder) => ANNOUNCES.test(folder));
+  } catch {
+    return false;
+  }
+}
+
+/** What a publisher of news calls itself */
+const PUBLISHER_TYPE = /^(?:NewsMediaOrganization|Newspaper|Periodical|Magazine)$/;
+/** What the pages of a publication are: its stories, or the blog the whole site is */
+const PUBLISHED_TYPE = /^(?:\w*NewsArticle|BlogPosting|LiveBlogPosting|Blog)$/;
+
+/** Whether more than half of the crawled pages are stories by their own data, or one names the site a news organization */
+const isPublicationByCrawl = oncePerCrawl((site: SiteContext): boolean => {
+  let pages = 0;
+  let stories = 0;
+  for (const info of site.pages?.values() ?? []) {
+    if (pageOutcome(info) !== 'ok' || info.notHtml) continue;
+    const types = (info.schemaTypes ?? '').split(', ');
+    if (types.some((type) => PUBLISHER_TYPE.test(type))) return true;
+    pages++;
+    if (types.some((type) => PUBLISHED_TYPE.test(type))) stories++;
+  }
+  return stories > pages / 2;
+});
+
+/** Whether the site says that it is a publication. A shop's or a company's blog is a part of it that says so of itself alone */
+function isPublication(context: AuditContext): boolean {
+  const types = extractJsonLdScripts(context.$).flatMap((script) => extractTypedItems(script)).map(({ type }) => type);
+  if (types.some((type) => PUBLISHER_TYPE.test(type))) return true;
+  return context.site?.pages !== undefined && isPublicationByCrawl(context.site);
+}
+
+const EDITORIAL = soughtPage({
+  what: 'editorial policy',
+  named: (text, href) => !isListingUrl(href) && (EDITORIAL_PATTERNS.linkText.some((pattern) => pattern.test(text)) || EDITORIAL_PATTERNS.urlPaths.some((pattern) => pattern.test(href))),
+  near: /(?<!\p{L})(?:editorial\s+(?:policy|policies|guidelines?|standards?|principles|process|team|board|independence|values)|editorial\s+code|ethics|code\s+of\s+(?:ethics|practice)|corrections?(?:\s+polic(?:y|ies))?$|masthead|redaktion\p{L}*|redactie\p{L}*|(?:charte|politique|ligne)\s+editoriale|(?:politica|normas|linea)\s+editoriale?\p{L}*|yay[ıi]n\s+(?:[ıi]lke\p{L}*|pol[ıi]t[ıi]ka\p{L}*|kurul\p{L}*)|et[ıi]k\s+(?:[ıi]lke\p{L}*|kural\p{L}*|kod\p{L}*)|kunye\p{L}*|editoryal\s+\p{L}+)(?!\p{L})/iu,
+});
+
 const absolute = (href: string, base: string): string => {
   try {
     return new URL(href, base).href;
@@ -95,7 +144,8 @@ function isInProductSection(url: string): boolean {
  *
  * Editorial policies demonstrate commitment to content quality
  * and fact-checking, which are important E-E-A-T signals,
- * especially for news and YMYL content.
+ * especially for news and YMYL content. Asked only of the articles of a site
+ * that says it is a publication (`isPublication`).
  */
 export const editorialPolicyRule = defineRule({
   id: 'eeat-editorial-policy',
@@ -110,7 +160,9 @@ export const editorialPolicyRule = defineRule({
     // Only an article has editorial standards to point to; a class name with
     // "blog" or "article" in it is on most marketing pages
     const url = finalUrlOf(context);
-    const isContentSite = isArticlePage($, url) && !isInProductSection(url);
+    const isArticle = isCertainArticle($, url) && !isInProductSection(url) && !isAnnouncement(url);
+    // Looser than what is asked of a page: whether the word "Ethics" beside it is an editor's
+    const isContentSite = isArticlePage($, url) && !isInProductSection(url) && !isAnnouncement(url);
     const foundSignals: string[] = [];
 
     // Check for editorial policy links
@@ -145,8 +197,8 @@ export const editorialPolicyRule = defineRule({
       }
     });
 
-    // Check for editorial signals in page content
-    const bodyText = visibleBodyText($);
+    // Check for editorial signals in page content; a prompt or an example shown as code is not the page's own word
+    const bodyText = bodyTextWithout($, 'script, style, noscript, pre, code');
 
     for (const [signalType, patterns] of Object.entries(EDITORIAL_SIGNALS)) {
       for (const pattern of patterns) {
@@ -232,15 +284,17 @@ export const editorialPolicyRule = defineRule({
       };
     }
 
-    // No editorial policy - warn for content sites
-    if (isContentSite) {
+    if (isArticle && isPublication(context)) {
+      const missing = missingLink(context, EDITORIAL);
+      if (missing.settled) return notMeasured('eeat-editorial-policy', missing.message, undefined, 'not-applicable');
       return {
         ruleId: 'eeat-editorial-policy',
         status: 'warn',
         score: 50,
-        message: 'No editorial policy linked from this page - recommended for content-focused sites',
+        message: missing.message,
         details: {
           hasEditorialPolicy: false,
+          ...missing.details,
           signals: [],
           isContentSite: true,
           recommendation: 'Link your editorial policy from every article; if the site has none yet, publish one that explains how content is written, reviewed and corrected',
@@ -248,16 +302,13 @@ export const editorialPolicyRule = defineRule({
       };
     }
 
-    return {
-      ruleId: 'eeat-editorial-policy',
-      status: 'pass',
-      score: 100,
-      message: 'No editorial policy (may not be applicable for this site type)',
-      details: {
-        hasEditorialPolicy: false,
-        signals: [],
-        isContentSite: false,
-      },
-    };
+    return notMeasured(
+      'eeat-editorial-policy',
+      isArticle
+        ? 'The site does not say that it is a publication, so no editorial policy is asked of its articles'
+        : 'Nothing says for certain that this page is an article of the publication, so no editorial policy is asked of it',
+      { hasEditorialPolicy: false, signals: [], isContentSite: false },
+      'not-applicable'
+    );
   },
 });

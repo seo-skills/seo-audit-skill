@@ -144,7 +144,7 @@ describe('E-E-A-T Rules', () => {
     });
 
     it('should warn when no author found', async () => {
-      const html = `<html><body><article>Content without author</article></body></html>`;
+      const html = `<html><head><script type="application/ld+json">{"@type":"BlogPosting","headline":"A post"}</script></head><body><article>Content without author</article></body></html>`;
       const result = await authorBylineRule.run(createContext(html, 'https://example.com/blog/post'));
       expect(result.status).toBe('warn');
     });
@@ -181,8 +181,8 @@ describe('E-E-A-T Rules', () => {
 
     it('should warn when author exists but no expertise signals', async () => {
       const html = `
-        <html><head><meta name="author" content="Someone"></head>
-        <body>Content</body></html>
+        <html><head><script type="application/ld+json">{"@type":"BlogPosting","headline":"A post"}</script></head>
+        <body><p class="byline">By Jane Smith</p>Content</body></html>
       `;
       const result = await authorExpertiseRule.run(createContext(html, 'https://example.com/blog/a-post'));
       expect(result.status).toBe('warn');
@@ -280,7 +280,7 @@ describe('E-E-A-T Rules', () => {
     });
 
     it('should warn when no dates found', async () => {
-      const html = `<html><body><article>Content without dates</article></body></html>`;
+      const html = `<html><head><script type="application/ld+json">{"@type":"BlogPosting","headline":"A post"}</script></head><body><article>Content without dates</article></body></html>`;
       const result = await contentDatesRule.run(createContext(html, 'https://example.com/blog/post'));
       expect(result.status).toBe('warn');
     });
@@ -314,7 +314,7 @@ describe('E-E-A-T Rules', () => {
 
     it('should warn for YMYL content without disclaimer', async () => {
       const html = `
-        <html><head><title>Living with diabetes</title></head><body>
+        <html><head><title>Living with diabetes</title><script type="application/ld+json">{"@type":"MedicalWebPage"}</script></head><body>
           <article>
             Comprehensive guide to symptoms and treatment for diabetes.
             Managing your blood pressure and medication dosage.
@@ -353,10 +353,10 @@ describe('E-E-A-T Rules', () => {
       expect(result.status).toBe('pass');
     });
 
-    it('should return pass/info when no editorial policy on non-content site', async () => {
+    it('does not ask a page that is no article for an editorial policy', async () => {
       const html = `<html><body><main>Simple page</main></body></html>`;
       const result = await editorialPolicyRule.run(createContext(html));
-      expect(['pass', 'info']).toContain(result.status);
+      expect(result).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
     });
   });
 
@@ -530,10 +530,10 @@ describe('E-E-A-T Rules', () => {
       expect(result.status).toBe('warn');
     });
 
-    it('should pass when no ToS on simple site', async () => {
+    it('does not ask a simple site for terms', async () => {
       const html = `<html><body><main>Simple blog post</main></body></html>`;
       const result = await termsOfServiceRule.run(createContext(html));
-      expect(result.status).toBe('pass');
+      expect(result).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
     });
   });
 

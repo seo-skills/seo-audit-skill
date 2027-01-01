@@ -1,15 +1,28 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
-import { renderedGoogleTags, tagIdsInData } from './google-tags.js';
+import { GA4_ID, renderedGoogleTags, tagCode, tagIdsInData } from './google-tags.js';
 
-const GA_ID_PATTERN = /\bUA-\d+(?:-\d+)?\b|\bG-[A-Z0-9]+\b/g;
+const GA_ID_PATTERN = new RegExp(String.raw`\bUA-\d+(?:-\d+)?\b|${GA4_ID}`, 'gu');
+const TAG_MANAGER = /googletagmanager\.com\/(?:gtm\.js|ns\.html)|\bGTM-(?=[A-Z]*\d)[A-Z0-9]{4,}\b/;
+/** The settings of a Firebase app name an Analytics property, which only its Analytics module reports to */
+const FIREBASE_ID = /\\?["']?measurementId\\?["']?\s*:\s*\\?["'](G-[A-Z0-9]+)\\?["']/g;
+const FIREBASE_ANALYTICS = /firebase-analytics|\bgetAnalytics\s*\(|\.analytics\s*\(/;
+
+/** A comment that begins its line. One after code is left: `//` stands in addresses too */
+const COMMENT = /^[ \t]*(?:\/\/.*$|\/\*[\s\S]*?\*\/)/gm;
 
 function collectGaPropertyIds($: AuditContext['$'], rendered: string[]): string[] {
   const ids = new Set<string>();
 
+  const firebaseAnalytics = $('script').toArray().some((el) => FIREBASE_ANALYTICS.test(`${el.attribs['src'] ?? ''}\n${$(el).html() ?? ''}`));
+
   $('script').each((_, script) => {
+    // Structured data describes the page: `G-` there is part of a name
+    if (/ld\+json/i.test(script.attribs['type'] ?? '')) return;
     const src = $(script).attr('src') ?? '';
-    const inline = $(script).html() ?? '';
+    // An ID only a comment names measures nothing
+    const html = ($(script).html() ?? '').replace(COMMENT, '');
+    const inline = firebaseAnalytics ? html : html.replace(FIREBASE_ID, '');
 
     for (const text of [src, inline]) {
       const matches = text.match(GA_ID_PATTERN);
@@ -53,6 +66,16 @@ export const duplicateGaRule = defineRule({
           propertyIds,
           fix: 'Verify all properties are intentional; remove duplicate or legacy tracking codes where possible',
         }
+      );
+    }
+
+    // A container holds its tags where the served page does not show them
+    if (propertyIds.length === 0 && !context.rendered$ && TAG_MANAGER.test(tagCode($))) {
+      return notMeasured(
+        'technical-duplicate-ga',
+        'The page loads Google Tag Manager, whose container may add Analytics properties: rerun with --render to see them',
+        { propertyIds, tagManager: true },
+        'needs-render'
       );
     }
 

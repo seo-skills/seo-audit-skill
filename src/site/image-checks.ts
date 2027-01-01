@@ -33,6 +33,7 @@
 import type { ImageCheck, ImageInfo, UrlInfo, UrlRequester } from '../types.js';
 import { RequestAbandonedError } from '../net/url-service.js';
 import { waitUnlessAborted } from '../shared/errors.js';
+import { listen, type Heard } from './file-words.js';
 
 /** A file larger than this is reported by `images-size` */
 export const HEAVY_BYTES = 200 * 1024;
@@ -60,8 +61,10 @@ export interface ImageBudget {
   signal?: AbortSignal;
   /** Ask for no file screens load in place of `src`: only `images-size` and `images-broken` read them */
   srcOnly?: boolean;
+  /** Where to note how far each request got that stops with the budget, for the list of files */
+  heard?: Heard;
   /** Told how many images the run is about to check, those already known among them, and how to read how many are answered */
-  onStart?: (total: number, checked: () => number) => void;
+  onStart?: (total: number, checked: () => number, left: () => string[]) => void;
 }
 
 /** The URL to request for an image, or null for one that is not http(s) */
@@ -150,6 +153,8 @@ function split(images: ReadonlyArray<ImageRef>, { maxPerPage, srcOnly }: Pick<Im
 const delayFor = ({ hostDelayMs = 0 }: Pick<ImageBudget, 'hostDelayMs'>, host: string): number =>
   typeof hostDelayMs === 'function' ? hostDelayMs(host) : hostDelayMs;
 
+const hearing = ({ heard }: Pick<ImageBudget, 'heard'>, target: string) => heard && { heard: listen(heard, target) };
+
 /** Requests one host gets at a time from {@link EarlyImageChecks}: the service's own per-host default */
 const EARLY_PER_HOST = 2;
 
@@ -190,7 +195,7 @@ export class EarlyImageChecks {
 
   constructor(
     private readonly service: UrlRequester,
-    private readonly budget: Pick<ImageBudget, 'maxPerPage' | 'maxUrls' | 'hostDelayMs' | 'signal' | 'srcOnly'>
+    private readonly budget: Pick<ImageBudget, 'maxPerPage' | 'maxUrls' | 'hostDelayMs' | 'signal' | 'srcOnly' | 'heard'>
   ) {}
 
   /** Queue a page's images that are not on a host the crawl fetches pages from */
@@ -290,7 +295,7 @@ export class EarlyImageChecks {
       host.rest.delete(target);
       host.instead.delete(target);
       this.seen.add(target);
-      let info = await this.service.get(target, spaced ? { beforeFallback: () => turn(stop) } : {}, stop);
+      let info = await this.service.get(target, { ...hearing(this.budget, target), ...(spaced && { beforeFallback: () => turn(stop) }) }, stop);
       this.results.set(target, info);
       if (info.rateLimited) host.rateLimited = true;
       if (!isUnsized(info)) continue;
@@ -304,7 +309,7 @@ export class EarlyImageChecks {
 }
 
 /** Requests to one host queued at a time among the first images: enough to keep the host's slots full */
-const FIRST_LANES = 8;
+export const FIRST_LANES = 8;
 /**
  * The same for the others meanwhile, where they are spaced: about a third of
  * the host's turns, for the {@link FIRST_LANES} would leave one of them one in
@@ -367,7 +372,7 @@ export async function checkImages(
   /** Files whose GET was answered: what it did not state, the server does not state */
   const weighed = new Set<string>();
   const total = new Set([...known.keys(), ...first, ...queue]).size;
-  if (total > known.size) budget.onStart?.(total, () => results.size);
+  if (total > known.size) budget.onStart?.(total, () => results.size, () => [...first, ...queue].filter((target) => !results.has(target)));
   const refusedBy = new Set([...known.values()].filter((info) => info.rateLimited).map((info) => new URL(info.url).host));
   /** Each host's first answer, which says whether it can take more */
   const answered = new Map<string, Promise<unknown>>();
@@ -385,12 +390,33 @@ export async function checkImages(
       await Promise.all(Array.from({ length: FIRST_LANES }, lane));
     })
   );
+  /**
+   * The images that timed out, asked once more, one at a time per host: a
+   * broken one is found on the second try. A host that never answered, or
+   * stays silent again, is left alone.
+   */
+  const askSilentAgain = async () => {
+    const answering = new Set([...results.values()].filter((info) => info.status > 0).map((info) => new URL(info.url).host));
+    const silent = [...results].filter(([, info]) => info.failure === 'timeout').map(([target]) => target);
+    await Promise.all(
+      [...byHost(silent)].map(async ([host, own]) => {
+        if (!answering.has(host)) return;
+        for (const target of own) {
+          if (budget.signal?.aborted || refusedBy.has(host) || (budget.deadline !== undefined && Date.now() >= budget.deadline)) return;
+          const info = await service.statusAgain(target);
+          results.set(target, info);
+          if (info.rateLimited) refusedBy.add(host);
+          if (info.status === 0) return;
+        }
+      })
+    );
+  };
   const window = new Window(budget, firsts);
   try {
     await Promise.all([
       firsts,
       askWithin(queue, window, refusedBy, budget, async (target, stop, turn) => {
-        let info = await service.get(target, { beforeFallback: turn }, stop);
+        let info = await service.get(target, { beforeFallback: turn, ...hearing(budget, target) }, stop);
         results.set(target, info);
         // An answer from the link cache left the turn unused
         if (isUnsized(info)) {
@@ -400,6 +426,7 @@ export async function checkImages(
         return info;
       }, answered),
     ]);
+    await askSilentAgain();
     // The size is asked for once more, or a second crawl within the cache's
     // lifetime would no longer see the heavy images the first one reported
     const unsized = [...results].filter(([, info]) => isUnsized(info)).map(([target]) => target);
@@ -427,7 +454,7 @@ export async function checkImages(
     };
     const confirmHeavy = () => confirm((target, info) => (statedSize(info) ?? 0) > heaviestOf(target));
     const askSize = async (target: string, stop?: AbortSignal, turn?: () => Promise<void>) => {
-      let info = results.get(target) ?? (await service.get(target, turn ? { beforeFallback: turn } : {}, stop));
+      let info = results.get(target) ?? (await service.get(target, { ...hearing(budget, target), ...(turn && { beforeFallback: turn }) }, stop));
       if (isUnsized(info)) {
         const sized = await service.get(target, { method: 'HEAD' }, stop);
         if (sized.status === 200) info = sized;
@@ -472,7 +499,7 @@ export async function checkImages(
   return { results, notChecked, sizeNotAsked };
 }
 
-function byHost(targets: string[]): Map<string, string[]> {
+export function byHost(targets: string[]): Map<string, string[]> {
   const hosts = new Map<string, string[]>();
   for (const target of targets) {
     const { host } = new URL(target);
@@ -484,13 +511,13 @@ function byHost(targets: string[]): Map<string, string[]> {
 }
 
 /** When the images past the first ones may be asked: until the budget, counted from the end of `firsts`, or the run's time limit ends */
-class Window {
+export class Window {
   private readonly stop = new AbortController();
   private readonly timers: NodeJS.Timeout[] = [];
   /** The first images are done: the host's slots are free */
   firstsDone = false;
 
-  constructor(budget: ImageBudget, firsts: Promise<unknown>) {
+  constructor(budget: Pick<ImageBudget, 'budgetMs' | 'deadline'>, firsts: Promise<unknown>) {
     if (budget.budgetMs <= 0) this.close();
     if (budget.deadline !== undefined) this.closeIn(budget.deadline - Date.now());
     firsts.then(
@@ -519,11 +546,11 @@ class Window {
 }
 
 /** Run `ask` over `targets`, host by host, one request started per host each `hostDelayMs`, while `window` is open */
-async function askWithin(
+export async function askWithin(
   targets: string[],
   window: Window,
   refusedBy: Set<string>,
-  budget: ImageBudget,
+  budget: Pick<ImageBudget, 'hostDelayMs' | 'signal'>,
   ask: (target: string, stop: AbortSignal, turn: () => Promise<void>) => Promise<UrlInfo>,
   answered: ReadonlyMap<string, Promise<unknown>> = new Map()
 ): Promise<void> {
@@ -578,6 +605,10 @@ export interface PageImages {
   notChecked: number;
   /** Images whose server refused, or did not answer in time */
   unverified: number;
+  /** Of those, the ones no server answered for: whether they load is not known */
+  unanswered: number;
+  /** Plain images whose size is not known, for no server answered for them */
+  sizeUnanswered: number;
   /** One answer for each image that does not load: its `src`, or else the file screens load in its place */
   broken: UrlInfo[];
   /** The bytes the server states for each image's `src` */
@@ -622,7 +653,7 @@ const isUnread = (info: UrlInfo | undefined): boolean => !info || info.failure =
 export function pageImages(check: ImageCheck, images: ReadonlyArray<ImageRef>): PageImages {
   const shown = shownFiles(images);
   const page: PageImages = {
-    total: shown.size, checked: 0, notChecked: 0, unverified: 0, broken: [],
+    total: shown.size, checked: 0, notChecked: 0, unverified: 0, unanswered: 0, sizeUnanswered: 0, broken: [],
     stated: new Map(), sizes: new Map(), imageOf: new Map(), sizeNotChecked: 0, narrowerNotChecked: 0, loadedNotChecked: 0, sizeNotStated: 0, loadedGone: 0, unsized: 0, sizeNotAsked: 0,
   };
   const broken = new Set<string>();
@@ -637,7 +668,10 @@ export function pageImages(check: ImageCheck, images: ReadonlyArray<ImageRef>): 
       broken.add(dead.url);
       if (dead !== own && !shown.has(dead.url)) page.imageOf.set(dead.url, target);
     } else if (isUnread(own)) page.notChecked++;
-    else if (asked.some((info) => !isUnread(info) && info!.verdict !== 'ok')) page.unverified++;
+    else if (asked.some((info) => !isUnread(info) && info!.verdict !== 'ok')) {
+      page.unverified++;
+      if (asked.some((info) => info && !isUnread(info) && info.status === 0)) page.unanswered++;
+    }
     else page.checked++;
 
     const unasked = !isUnread(own) && asked.some(isUnread);
@@ -673,7 +707,8 @@ export function pageImages(check: ImageCheck, images: ReadonlyArray<ImageRef>): 
     if (heaviest) {
       page.sizes.set(heaviest.file, heaviest.bytes);
       if (!shown.has(heaviest.file)) page.imageOf.set(heaviest.file, target);
-    } else if (bytes !== null) page.loadedGone++;
+    } else if (own?.status === 0 && !isBrokenImage(own)) page.sizeUnanswered++;
+    else if (bytes !== null) page.loadedGone++;
     else if (own?.verdict === 'ok') {
       page.unsized++;
       if (check.sizeNotAsked?.has(target)) page.sizeNotAsked++;

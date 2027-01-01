@@ -21,6 +21,11 @@ export const imageMapsRule = defineRule({
       );
     }
 
+    // A <map> without an area has nothing to tap
+    if (areaCount === 0) {
+      return pass('mobile-image-maps', 'No image map has an area to tap', { mapCount, areaCount });
+    }
+
     return warn(
       'mobile-image-maps',
       `Page uses image maps (${mapCount} <map>, ${areaCount} <area>); their fixed-coordinate tap targets do not adapt to mobile screens`,

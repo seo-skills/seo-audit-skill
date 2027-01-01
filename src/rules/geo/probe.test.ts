@@ -42,8 +42,9 @@ describe('a range answered with 206', () => {
     expect(whole).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the first answer when the second request gets none', async () => {
+  it('does not know when the second request gets no answer', async () => {
     serve([206, 'text/html', HTML], new TypeError('fetch failed'));
-    expect((await ask())?.status).toBe(200);
+    expect(await ask()).toBeNull();
+    expect(await agentsMdRule.run(createTestContext(''))).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
   });
 });

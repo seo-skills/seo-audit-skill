@@ -1,8 +1,11 @@
 import type { Element } from 'domhandler';
+import { SHARES } from '../share-links.js';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, notMeasured } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
-import { isArticlePage, isDocumentationUrl, isHomepageUrl } from '../content/page-kind.js';
+import { isCertainArticle } from '../content/certain-article.js';
+import { isDocumentationUrl, isHelpUrl } from '../content/page-kind.js';
+import { isAnnouncement } from './editorial-policy.js';
 import { extractJsonLdScripts, extractTypedItems } from '../schema/utils.js';
 import { inMainContent, isLinkIndex } from '../content/utils/text-extractor.js';
 import { counted } from '../count.js';
@@ -16,6 +19,7 @@ const AUTHORITATIVE_DOMAINS = {
     /\.gov$/i,
     /\.gov\.[a-z]{2}$/i, // e.g., .gov.uk
     /\.mil$/i,
+    /(?:^|\.)ico\.org\.uk$/i, // The data protection authority of the United Kingdom
   ],
   education: [
     /\.edu$/i,
@@ -46,6 +50,9 @@ const AUTHORITATIVE_DOMAINS = {
     /researchgate\.net/i,
     /arxiv\.org/i,
     /doi\.org/i,
+    // Institutes that publish their own studies and figures
+    /(?:^|\.)(?:nngroup|baymard|statista)\.com$/i,
+    /(?:^|\.)pewresearch\.org$/i,
     // Peer-reviewed journals of medicine
     /(?:^|\.)(?:jamanetwork|nejm|bmj|thelancet)\.(?:com|org)$/i,
   ],
@@ -83,23 +90,6 @@ const CITATION_SELECTORS = [
  * Quality content often cites authoritative sources to back up claims.
  * This is especially important for YMYL content.
  */
-/**
- * A button that posts the page to a network, hands it to a chat assistant as a
- * question, or adds the site to the reader's preferred sources leads to no source
- */
-const SHARES = new RegExp(
-  [
-    /\/sharer|\/intent\/|\/share(?:article|-?offsite)?(?:[/?]|$)|\/submit\?|\/pin\/create|whatsapp\.com\/send|\/share\/url/.source,
-    /\/\/wa\.me\/\?(?:.*&)?text=/.source,
-    /\/\/(?:www\.)?google\.com\/preferences\/source/.source,
-    // The question asked of an assistant; `udm=50` is the search engine's own
-    /\/\/(?:chat\.openai\.com|(?:www\.)?(?:chatgpt\.com|perplexity\.ai|claude\.ai|grok\.com))\/[^?]*\?(?:.*&)?q=/.source,
-    /\/\/(?:x|twitter)\.com\/i\/grok\?/.source,
-    /\/\/(?:www\.)?google\.com\/search\?(?:.*&)?udm=50(?:&|$)/.source,
-  ].join('|'),
-  'i'
-);
-
 /**
  * The registrable part of a hostname, approximately: the last two labels, or
  * three under a country second level such as co.uk. Enough to tell a
@@ -240,10 +230,11 @@ export const citationsRule = defineRule({
       };
     }
 
-    // Check if page has external links at all. On a page with one <main> its text
-    // is in there; a survey or a banner beside it is the site's
-    const main = $('main');
-    const inText = (el: Element): boolean => main.length !== 1 || main.text().trim() === '' || $(el).closest('main').length > 0;
+    // Check if page has external links at all. On a page with a <main> its text
+    // is in there; a survey or a banner beside it is the site's. A template may
+    // also wrap its header and its footer in one
+    const main = $('main').filter((_, el) => $(el).parents('header, footer, nav, aside').length === 0);
+    const inText = (el: Element): boolean => main.text().trim() === '' || $(el).closest(main).length > 0;
     const externalLinkCount = $('a[href^="http"]').filter((_, el) => {
       const href = $(el).attr('href') || '';
       try {
@@ -256,7 +247,9 @@ export const citationsRule = defineRule({
 
     const pageUrl = finalUrlOf(context);
     const unknown = otherOrg.size + documentation.size;
-    if (unknown > 0 && isArticlePage($, pageUrl) && !isHomepageUrl(pageUrl) && !isLinkIndex($)) {
+    // Documentation is the source itself, and so is a company on its own news
+    const isAsked = isCertainArticle($, pageUrl) && !isLinkIndex($) && !isDocumentationUrl(pageUrl) && !isAnnouncement(pageUrl);
+    if (unknown > 0 && isAsked) {
       const linked = [
         ...(otherOrg.size > 0 ? [`${counted(otherOrg.size, '.org site')}, such as ${[...otherOrg][0]}`] : []),
         ...(documentation.size > 0 ? [`the documentation at ${[...documentation][0]}${documentation.size > 1 ? ` and ${documentation.size - 1} more` : ''}`] : []),
@@ -275,7 +268,10 @@ export const citationsRule = defineRule({
         'could-not-verify'
       );
     }
-    if (externalLinkCount > 0 && isArticlePage($, pageUrl) && !isHomepageUrl(pageUrl) && !isLinkIndex($)) {
+    if (externalLinkCount > 0 && isAsked) {
+      if (isHelpUrl(pageUrl)) {
+        return notMeasured('eeat-citations', 'A page of a help center explains the product itself, so it needs no outside source', { citationCount: 0, externalLinkCount, hasCitationMarkup, hasReferencesSection }, 'not-applicable');
+      }
       return {
         ruleId: 'eeat-citations',
         status: 'warn',

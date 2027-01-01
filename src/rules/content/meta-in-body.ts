@@ -8,7 +8,8 @@ import { movedFromHeadNote, outsideHead } from '../htmlval/head-source.js';
 
 /**
  * What an element says, for finding its twin: the kind and name in any case,
- * the content as written but for the spaces around its separators.
+ * the content as written but for the spaces around its separators and the
+ * zeros of "1.0".
  */
 function said({ name, attribs }: Element, base: string): string {
   if (name === 'link') {
@@ -16,9 +17,13 @@ function said({ name, attribs }: Element, base: string): string {
     return `icon ${href && URL.canParse(href, base) ? new URL(href, base).href : href}`;
   }
   const kind = ['name', 'http-equiv', 'charset'].find((attribute) => attribs[attribute] !== undefined) ?? '';
-  const content = (attribs['content'] ?? '').replace(/\s+/g, ' ').replace(/ ?([,;=]) ?/g, '$1').trim();
+  const content = (attribs['content'] ?? '').replace(/\s+/g, ' ').replace(/ ?([,;=]) ?/g, '$1').replace(/(?<==)(\d+)\.0+(?=$|[,;])/g, '$1').trim();
   return `${kind} ${(attribs[kind] ?? '').trim().toLowerCase()} ${content}`;
 }
+
+/** "7 meta elements and 5 icon links": an icon is no meta element */
+const namesOf = (metas: number, icons: number): string =>
+  [metas > 0 && counted(metas, 'meta element'), icons > 0 && counted(icons, 'icon link')].filter(Boolean).join(' and ');
 
 const isIcon = ({ attribs }: Element): boolean => /^(?:shortcut )?icon$/.test((attribs['rel'] ?? '').trim().toLowerCase());
 
@@ -87,6 +92,7 @@ export const metaInBodyRule = defineRule({
       });
     }
 
+    const metaCount = issues.length;
     // Icons written in <body>
     for (const el of links.writtenInBody) {
       if (!isIcon(el)) continue;
@@ -100,10 +106,12 @@ export const metaInBodyRule = defineRule({
     const moved = metas.movedFromHead.length + links.movedFromHead.length;
     const note = moved > 0 ? { afterHeadBreak: movedFromHeadNote(context, moved, moved === 1 ? 'element' : 'elements') } : {};
 
+    const found = namesOf(metaCount, issues.length - metaCount);
+
     if (issues.length > 0 && copies === issues.length) {
       return warn(
         'content-meta-in-body',
-        `${counted(copies, 'meta element')} in the document body ${agree(copies, 'repeats one', 'repeat ones')} <head> already has`,
+        `${found} in the document body ${agree(copies, 'repeats one', 'repeat ones')} <head> already has`,
         {
           issues,
           ...note,
@@ -116,7 +124,7 @@ export const metaInBodyRule = defineRule({
     if (issues.length > 0) {
       return fail(
         'content-meta-in-body',
-        `Found ${issues.length} meta element${issues.length > 1 ? 's' : ''} incorrectly placed in document body`,
+        `Found ${found} incorrectly placed in document body`,
         {
           issues,
           ...note,

@@ -5,6 +5,9 @@ function withoutFragment(url: string): string {
   return hash === -1 ? url : url.slice(0, hash);
 }
 
+/** Links of a page that `links-redirect-chains` follows itself; of those past them it knows only what the crawl met */
+export const LINKS_FOLLOWED = 20;
+
 /**
  * The distinct pages a page's internal links point to.
  *
@@ -22,3 +25,10 @@ export function internalLinkTargets(links: LinkInfo[], pageUrl: string): string[
     ...new Set(links.filter((link) => link.isInternal).map((link) => withoutFragment(link.href))),
   ].filter((target) => target !== page);
 }
+
+/**
+ * A link that ends on a page that is gone or failing: links-broken-internal
+ * names it, and its last address is no better. A 401, 403 or 429 may be the
+ * answer to the crawler alone, so the redirect in front of it still counts.
+ */
+export const endsBroken = (status: number): boolean => status === 404 || status === 410 || status >= 500;

@@ -26,6 +26,12 @@ function extractSitemapDirectives(content: string): string[] {
   return sitemapUrls;
 }
 
+/** Whether the run looked for a sitemap and the site has none: a place that gave no answer, or refused, may hold one */
+function hasNoSitemap({ sitemapUrls, sitemapContent, sitemapGaps = [] }: AuditContext): boolean {
+  if (sitemapUrls?.length !== 0 || sitemapContent !== undefined || sitemapGaps.length === 0) return false;
+  return sitemapGaps.every((gap) => gap.kind === 'invalid' || (gap.kind === 'fetch-failed' && (gap.status === 404 || gap.status === 410)));
+}
+
 /**
  * Rule: Sitemap in robots.txt
  *
@@ -73,8 +79,15 @@ export const sitemapInRobotstxtRule = defineRule({
         'robots.txt does not reference a sitemap',
         {
           ...details,
-          impact: 'Search engines may not discover the sitemap without a Sitemap: directive',
-          recommendation: 'Add a Sitemap: directive to robots.txt (e.g., Sitemap: https://example.com/sitemap.xml)',
+          ...(hasNoSitemap(context)
+            ? {
+                impact: 'Search engines have no sitemap to read, only links to follow',
+                recommendation: 'No sitemap was found either: create one first, then name it here (e.g., Sitemap: https://example.com/sitemap.xml)',
+              }
+            : {
+                impact: 'Search engines may not discover the sitemap without a Sitemap: directive',
+                recommendation: 'Add a Sitemap: directive to robots.txt (e.g., Sitemap: https://example.com/sitemap.xml)',
+              }),
         }
       );
     }

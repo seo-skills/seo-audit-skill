@@ -10,41 +10,11 @@
  *
  * Unlike a URL that redirects over HTTP, the crawl holds this page's own
  * document, so rules about its answer (headers, links, robots, a canonical it
- * does have) still run.
+ * does have) still run. Which do not is in `audit/page-rules.ts`.
  */
 import type { AuditContext } from '../types.js';
 import { baseUrlOf, finalUrlOf } from '../crawler/url-filter.js';
 import { parseRefresh } from '../rules/redirect/refresh.js';
-
-/** Rules that ask for something only a page people read needs */
-export const NOT_ASKED_OF_REFRESH: ReadonlySet<string> = new Set([
-  'a11y-landmark-regions',
-  'a11y-main-landmark',
-  'content-heading-hierarchy',
-  'content-text-html-ratio',
-  'content-thin-vs-site',
-  'content-word-count',
-  'core-canonical-present',
-  'core-description-present',
-  'core-favicon-present',
-  'core-h1-present',
-  'core-title-length',
-  'core-title-present',
-  'core-title-unique',
-  'core-viewport-present',
-  'eeat-about-page',
-  'eeat-contact-page',
-  'eeat-privacy-policy',
-  'geo-content-structure',
-  'geo-markdown-page',
-  'geo-semantic-html',
-  'i18n-lang-attribute',
-  'schema-present',
-  'social-og-title',
-  'social-profiles',
-  'social-share-buttons',
-  'social-twitter-card',
-]);
 
 /** The URL a refresh within `withinSeconds` sends this page to; undefined when it stays, waits longer, or only reloads itself */
 export function instantRefreshTarget(

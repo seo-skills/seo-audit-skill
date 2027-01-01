@@ -1,9 +1,12 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
-import { canonicalElsewhere, noPageHere } from '../../site/groups.js';
+import { pageNumberInUrl } from '../../pages/indexability.js';
+import { addressOf, canonicalElsewhere, noPageHere } from '../../site/groups.js';
 import { redirectsTo } from '../../site/redirect-aliases.js';
 import { getOwnPageInfo } from '../crawl/site-page-utils.js';
-import { asFarAsRead } from './partial-crawl.js';
+import { searchSigns } from '../url/internal-search.js';
+import { onErrorScreen } from '../error-screen.js';
+import { asFarAsRead, folderAdvice } from './partial-crawl.js';
 import { getInboundEdges, linkingPages, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
 
 /**
@@ -33,15 +36,27 @@ export const weakInboundRule = defineRule({
     const missing = noPageHere(context.site, context.url);
     if (missing !== undefined) return notMeasured('links-weak-inbound', `Not judged: ${missing}`, undefined, 'not-compared');
 
+    // Nobody is to be led to an error, whatever status it is sent with
+    const error = onErrorScreen('links-weak-inbound', context);
+    if (error) return error;
+
     if (context.site.normalize(context.url) === context.site.normalize(context.site.entryUrl)) {
       return pass('links-weak-inbound', 'The crawl entry URL is not judged for a single inbound link', {
         inbound: edges.length,
       });
     }
 
+    // The series links its pages one to the next, and what it lists is what is to be found
+    // (an article of a guide names its neighbours too, and has no page number)
+    // `?p=12` is a post in WordPress as often as a page number
+    const number = pageNumberInUrl(context.url);
+    if (getOwnPageInfo(context)?.isPaginated && number !== undefined && number.method !== 'p' && number.pageNumber > 1) {
+      return notMeasured('links-weak-inbound', 'Not judged: a later page of a series, which the pages beside it link to', undefined, 'not-applicable');
+    }
+
     const page = redirectsTo(context.site, context.url);
     if (page !== undefined) {
-      return notMeasured('links-weak-inbound', `Not judged: redirects to ${page}, where links to this URL count`, undefined, 'not-compared');
+      return notMeasured('links-weak-inbound', `Not judged: redirects to ${addressOf(context.site, page)}, where links to this URL count`, undefined, 'not-compared');
     }
 
     // More links help a page to be found in search, which this one asks not to be
@@ -53,6 +68,11 @@ export const weakInboundRule = defineRule({
     const canonical = canonicalElsewhere(context.site, context.url);
     if (canonical !== undefined) {
       return notMeasured('links-weak-inbound', `Not judged: the page names ${canonical} as its canonical, so that is the page to link to`, undefined, 'not-applicable');
+    }
+
+    // A search result is to be kept out of the index, not given more links
+    if (searchSigns(new URL(context.url))) {
+      return notMeasured('links-weak-inbound', 'Not judged: the URL looks like an internal search result, which url-internal-search reports', undefined, 'not-applicable');
     }
 
     // Links that lead here, whichever address they name; a nofollow link passes nothing
@@ -74,12 +94,12 @@ export const weakInboundRule = defineRule({
     }
 
     const redirected = throughRedirects === followed.length ? ', through a URL that redirects here' : '';
-    const finding = warn('links-weak-inbound', `Only one page links here with a followed internal link${redirected}`, {
-      from: linking[0].from,
+    const finding = warn('links-weak-inbound', `Only one page of the crawl links here with a followed internal link${redirected}`, {
+      from: addressOf(context.site, linking[0].from),
       anchor: followed[0].anchor,
       followed: followed.length,
       ...through,
-      recommendation: 'Add a followed internal link from another relevant page.',
+      recommendation: `Add a followed internal link from another relevant page.${folderAdvice(context)}`,
     });
     return asFarAsRead(context, finding);
   },

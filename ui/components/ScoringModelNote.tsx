@@ -17,7 +17,7 @@ type ScoringModelComparison = Pick<
 >;
 
 /** Which model scored each audit, in a sentence. An unrecorded model is said to be unrecorded, never guessed. */
-export function modelsSentence(previous: number | null, current: number | null): string {
+function modelsSentence(previous: number | null, current: number | null): string {
   return previous === null
     ? `The earlier audit does not record which scoring model scored it; this one used model ${current}.`
     : current === null

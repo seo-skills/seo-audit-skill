@@ -21,6 +21,29 @@ describe('technical-consent-mode and Tag Manager', () => {
     expect((await run(both)).status).toBe('warn');
   });
 
+  it('does not ask for a consent call for dead Universal Analytics code beside a container', async () => {
+    const gtm = '<script src="https://www.googletagmanager.com/gtm.js?id=GTM-ABC1234"></script>';
+    const ua = "<script>ga('create', 'UA-1234567-1', 'auto'); ga('send', 'pageview');</script>";
+    const both = await run(gtm + ua);
+    expect(both).toMatchObject({ status: 'not-measured', reason: 'could-not-verify', details: { tagManager: true, universalAnalytics: true } });
+    expect(both.message).toMatch(/UA-1234567-1.*can be removed/);
+    const script = '<script src="https://www.google-analytics.com/analytics.js"></script>';
+    expect(await run(script + ua)).toMatchObject({ status: 'warn', message: expect.stringContaining('only Universal Analytics') });
+    expect((await run(`${gtm}${ua}<script>gtag('config', 'G-EP331KDLPN')</script>`)).status).toBe('warn');
+    expect((await run(`${gtm}<script>gtag('config', 'UA-1234567-1')</script>`)).status).toBe('warn');
+    // Its own script sends the hits, whatever the ID
+    expect(await run(`${gtm}${ua}<script>fetch('https://www.google-analytics.com/collect?tid=UA-1234567-1')</script>`)).toMatchObject({ status: 'warn', message: expect.stringContaining('own script sends') });
+  });
+
+  it('does not take the ID of a Google Optimize experiment for a container', async () => {
+    const optimize = "<script>ga('create', 'UA-1234567-1', 'auto'); ga('require', 'GTM-OPT4567');</script>";
+    for (const script of ['', '<script src="https://www.google-analytics.com/analytics.js"></script>']) {
+      expect(await run(script + optimize)).toMatchObject({ status: 'warn', message: expect.stringContaining('only Universal Analytics') });
+    }
+    const loaded = '<script src="https://www.googletagmanager.com/gtm.js?id=GTM-OPT4567"></script>';
+    expect(await run(optimize + loaded)).toMatchObject({ status: 'not-measured', details: { tagManager: true } });
+  });
+
   it('passes a container beside a consent default', async () => {
     const consent = `<script>gtag('consent','default',{ad_storage:'denied'})</script><script src="https://www.googletagmanager.com/gtm.js?id=GTM-ABC1234"></script>`;
     expect((await run(consent)).status).toBe('pass');
@@ -58,6 +81,12 @@ describe('technical-consent-mode and Tag Manager', () => {
     expect((await duplicateGtmRule.run(one)).message).toContain('GTM-MW3R8V');
     expect((await duplicateGtmRule.run(page('data-gtm-container-id="GTM-MW3R8V" data-gtm-old="GTM-ABC1234"'))).status).toBe('warn');
     expect((await consentModeRule.run(page('data-sku="G-SHOCK"'))).status).toBe('pass');
+  });
+
+  it('does not say that Universal Analytics is the only thing that measures visits', async () => {
+    const result = await run('<script src="https://www.google-analytics.com/analytics.js"></script><script defer src="https://stats.example/js/count.js"></script>');
+    expect(result).toMatchObject({ status: 'warn', message: expect.stringContaining("Of Google's tags the page loads only Universal Analytics") });
+    expect(result.details?.recommendation).toContain('If it was the only source of your visitor numbers');
   });
 
   it('sees the frame Tag Manager puts in noscript', async () => {

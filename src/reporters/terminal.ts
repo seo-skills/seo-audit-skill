@@ -15,13 +15,16 @@ import { rulePriority } from '../rules/priority.js';
 import { collectIgnoredFindings, isIgnoredByConfig } from '../rules/overrides.js';
 import { coversSeveralHosts, pageLabel } from '../pages/page-label.js';
 import { coverageLine } from './coverage-line.js';
-import { PARTIAL_SCORE, interruptedLine } from './interrupted.js';
+import { PARTIAL_SCORE, WAITING_NOTE, WAITING_TITLE, interruptedLine, waitingPages } from './interrupted.js';
 import { brokenExternalSection } from './external-links-section.js';
 import { customResults, customSearchRows } from './custom-section.js';
-import { notMeasuredGroups, notMeasuredReason } from './not-measured.js';
+import { WAITING, notMeasuredGroups, notMeasuredReason } from './not-measured.js';
 import type { OverridePriority } from '../types.js';
-import { addWording, findingKey, mostCommonFirst, reportRank, wordingNote, type Finding, type Wording } from './findings.js';
-import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
+import { addWording, copiesIn, copiesNote, findingKey, mostCommonFirst, pagesNamingAnother, reportRank, wordingNote, type Finding, type Wording } from './findings.js';
+import { NAMED_IMAGES, imageNames } from './image-names.js';
+import { adviceSpread, givesWay, type AdviceDiffers } from './fix-kinds.js';
+import { getFixSuggestion } from './fix-suggestions.js';
+import { ADVICE_FIELDS, ownAdvice } from './own-advice.js';
 import { advisoryFindings, measuredPages, pagesOfResult, ruleTallies } from '../scoring/rule-tally.js';
 import { SITE_WIDE_LABEL, siteWideKind } from './site-wide.js';
 import type { RuleSummary } from '../dashboard/contract.js';
@@ -39,6 +42,10 @@ interface GroupedIssue {
   message: string;
   /** What the rule said on the other pages, when it names something else there */
   others?: Wording[];
+  /** The numbers of `message` are the first page's */
+  numbersVary?: true;
+  /** How many of `pages` name another URL as their canonical */
+  copies?: number;
   /** Carried through so unmeasured checks can be labelled as such, not as warnings. */
   weight?: number;
   /** Why a not-measured check took no reading */
@@ -53,8 +60,10 @@ interface GroupedIssue {
   details: Array<{ key: string; value: string }>;
   /** What an image rule found, one line per image */
   images: Set<string>;
-  /** How to fix it, for an image rule */
+  /** How to fix it; for a check that took no reading, what the check itself says to do about that */
   advice: string | null;
+  /** A stored row says itself that its pages have different advice */
+  adviceDiffers?: AdviceDiffers;
   /** Set once grouping is done; see the sort in `groupIssuesByCategory`. */
   priority: number;
   /** Pages of the audit the rule took a reading on, passes included */
@@ -127,7 +136,7 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
   const groupsByKey = new Map<string, GroupedIssue>();
   // What each group already lists, for the same reason: a finding on every
   // page of a 5,000-page crawl searched its own growing list 5,000 times.
-  const listed = new Map<GroupedIssue, { wordings: Map<string, Wording>; details: Set<string> }>();
+  const listed = new Map<GroupedIssue, { wordings: Map<string, Wording>; details: Set<string>; pageDetails: Array<RuleResult['details']> }>();
 
   for (const categoryResult of result.categoryResults) {
     const category = getCategoryById(categoryResult.categoryId);
@@ -182,20 +191,22 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
           advisory: ruleResult.advisory === true,
           details: [],
           images: new Set(),
-          advice: imageAdvice(ruleResult),
+          advice: null,
           priority: 0,
           checkedPages: (ruleResult as Partial<RuleSummary>).measuredPages ?? checkedByRule.get(ruleResult.ruleId) ?? 0,
           ...(ruleResult.overridden?.priority && { override: ruleResult.overridden.priority }),
         };
         categoryIssues.issues.push(existingIssue);
         groupsByKey.set(groupKey, existingIssue);
-        listed.set(existingIssue, { wordings: new Map(), details: new Set() });
+        listed.set(existingIssue, { wordings: new Map(), details: new Set(), pageDetails: [] });
       }
       const known = listed.get(existingIssue)!;
 
+      known.pageDetails.push(ruleResult.details);
       addWording(known.wordings, ruleResult, seenOn.urls, seenOn.count);
       existingIssue.pageCount += seenOn.count;
-      const { failedPages, warnedPages } = ruleResult as Partial<RuleSummary>;
+      const { failedPages, warnedPages, adviceDiffers } = ruleResult as Partial<RuleSummary>;
+      if (adviceDiffers) existingIssue.adviceDiffers = adviceDiffers;
       if (failedPages && warnedPages) existingIssue.split = { failed: failedPages, warned: warnedPages };
 
       for (const name of imageNames(ruleResult)) existingIssue.images.add(name);
@@ -203,7 +214,7 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
       // Collect non-URL details
       if (ruleResult.details) {
         for (const [key, strValue] of printedDetails(ruleResult.details)) {
-          if (key === 'pageUrl' || key === 'url') continue;
+          if (key === 'pageUrl' || key === 'url' || ADVICE_FIELDS.has(key)) continue;
           // Only add if not already present
           const entry = `${key}\0${strValue}`;
           if (!known.details.has(entry)) {
@@ -228,12 +239,18 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
   // register, so a weight-1 warning could print above a weight-25 one. This is
   // the same ranking the HTML, markdown and LLM reports use, so every surface
   // answers "what first?" the same way.
+  const copies = pagesNamingAnother(result);
   for (const category of categories) {
     for (const issue of category.issues) {
       const [most, ...others] = mostCommonFirst(listed.get(issue)!.wordings);
       issue.message = most.message;
+      const adviceDiffers = adviceSpread(issue.ruleId, listed.get(issue)!.pageDetails) ?? issue.adviceDiffers;
+      const finding = { ...issue, details: most.details, adviceDiffers };
+      issue.advice = isNotMeasured(issue) ? (givesWay(finding) ? null : ownAdvice(finding)) : getFixSuggestion(issue.ruleId, finding);
       issue.pages = [...new Set([most, ...others].flatMap((wording) => wording.pages))];
       if (others.length > 0) issue.others = others;
+      if (most.numbersVary) issue.numbersVary = true;
+      issue.copies = copiesIn(issue.ruleId, issue.pages, copies);
       issue.priority = rulePriority({
         ruleId: issue.ruleId,
         categoryId: category.categoryId,
@@ -385,6 +402,7 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
     console.log(chalk.gray(`  Capped from ${result.scoreCap.uncappedScore}, the category average:`));
     for (const cap of result.scoreCap.caps) {
       console.log(chalk.gray(`  • ${cap.reason}`));
+      if (cap.fix) console.log(chalk.gray(`    Fix: ${cap.fix}`));
     }
   }
   // A crawl that could not measure every page says so under the score.
@@ -395,6 +413,7 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
     console.log(chalk.gray('  Waived for staging, would cap the score in production:'));
     for (const cap of result.waivedCaps) {
       console.log(chalk.gray(`  • ${cap.reason} (cap ${cap.ceiling})`));
+      if (cap.fix) console.log(chalk.gray(`    Fix: ${cap.fix}`));
     }
   }
   console.log();
@@ -485,11 +504,12 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
       console.log(chalk.bold(`${categoryIssues.categoryName}`) + chalk.gray(` (${header})`));
 
       for (const issue of categoryIssues.issues) {
+        const waits = waitingPages(result, issue.ruleId);
         // Issue type indicator
         const typeLabel = issue.status === 'fail'
           ? chalk.red('(error)')
           : isNotMeasured(issue)
-            ? chalk.gray(`(not measured${issue.reason ? `: ${notMeasuredReason(issue.reason).label}` : ''})`)
+            ? chalk.gray(`(not measured${waits ? `: ${WAITING.label}` : issue.reason ? `: ${notMeasuredReason(issue.reason).label}` : ''})`)
             : chalk.yellow('(warning)');
 
         // Rule ID and name, and where the config moved it
@@ -507,7 +527,7 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
             : chalk.yellow('⚠');
         const everywhere = isNotMeasured(issue) ? null : siteWideKind({ ruleId: issue.ruleId, affectedPages: issue.pageCount, measuredPages: issue.checkedPages });
         const pageCount = issue.pageCount > 1 ? ` (${issue.pageCount} pages${issue.split ? `: ${issue.split.failed} failed, ${issue.split.warned} with a warning` : ''})${everywhere ? `, ${SITE_WIDE_LABEL[everywhere]}` : ''}` : '';
-        console.log(`    ${icon} ${issue.ruleId}: ${issue.message}${chalk.gray(`${pageCount}${wordingNote(issue.pageCount, issue.others)}`)}`);
+        console.log(`    ${icon} ${issue.ruleId}: ${issue.message}${chalk.gray(`${pageCount}${wordingNote(issue.pageCount, issue.others, issue.numbersVary)}${issue.copies ? `, ${copiesNote(issue.copies)}` : ''}${waits ? `; ${waits} yet` : ''}`)}`);
 
         // Show affected pages
         if (issue.pages.length > 0) {
@@ -606,9 +626,18 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
   }
 
   if (result.interrupted && result.interrupted.skippedRules.length > 0) {
-    const { skippedRules } = result.interrupted;
-    console.log(chalk.bold(`DID NOT RUN (${skippedRules.length})`) + chalk.gray(' (the crawl was interrupted)'));
+    const { skippedRules, rulesAsked } = result.interrupted;
+    console.log(chalk.bold(`DID NOT RUN${rulesAsked === null ? '' : ` (${skippedRules.length})`}`) + chalk.gray(' (the crawl was interrupted)'));
+    if (result.interrupted.skippedRulesNote) console.log(chalk.gray(`  ${result.interrupted.skippedRulesNote}`));
     for (const ruleId of skippedRules) console.log(`  ${chalk.gray(ruleId)} ${displayNameFor(ruleId)}`);
+    console.log();
+  }
+
+  const waiting = result.interrupted?.waitingRules ?? [];
+  if (waiting.length > 0) {
+    console.log(chalk.bold(`${WAITING_TITLE.toUpperCase()} (${waiting.length})`));
+    console.log(chalk.gray(`  ${WAITING_NOTE}`));
+    for (const { ruleId } of waiting) console.log(`  ${chalk.gray(ruleId)} ${displayNameFor(ruleId)}: ${waitingPages(result, ruleId)}`);
     console.log();
   }
 
@@ -625,7 +654,7 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
       ? ` ${chalk.gray('•')} ${chalk.gray(`${totalNotMeasured} not measured`)}`
       : '') +
     (totalAdvisoryStr ? ` ${chalk.gray('•')} ${chalk.gray(`advisory, not scored: ${advisoryStr('failed')}`)}` : '') +
-    (interrupted ? ` ${chalk.gray('•')} ${chalk.yellow(`interrupted, ${result.interrupted!.skippedRules.length} did not run`)}` : '')
+    (interrupted ? ` ${chalk.gray('•')} ${chalk.yellow(`interrupted, ${result.interrupted!.rulesAsked === null ? 'the checks that need the whole site' : result.interrupted!.skippedRules.length} did not run`)}` : '')
   );
   console.log(renderSeparator(50));
   console.log();

@@ -62,13 +62,22 @@ export const caseNormalizationRule = defineRule({
 
     // Case-insensitive match but case-sensitive difference
     if (lowerCaseAddress(urlText) === lowerCaseAddress(canonicalText)) {
+      // The server sends the canonical's own spelling here: a redirect the other way would loop
+      const sentFromCanonical = [context.url, ...(redirectChain ?? []).slice(0, -1).map((hop) => hop.url)].some((asked) => URL.canParse(asked) && addressText(new URL(asked).href) === canonicalText);
+      if (sentFromCanonical) {
+        return warn('redirect-case-normalization', 'The canonical names an address that redirects to this one, which differs only by letter casing', {
+          url: normalizedUrl,
+          canonical: normalizedCanonical,
+          recommendation: 'Write the canonical tag with the address the server serves, in the same letter case.',
+        });
+      }
       return warn(
         'redirect-case-normalization',
         'Canonical URL differs from current URL only by letter casing; add a case-normalization redirect',
         {
           url: normalizedUrl,
           canonical: normalizedCanonical,
-          recommendation: 'Configure the server to redirect non-canonical URL casings to the canonical form',
+          recommendation: 'Redirect this address to the canonical one, and link to that; where the server serves this letter case and not the other, write the canonical in it instead',
         }
       );
     }

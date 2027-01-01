@@ -5,6 +5,7 @@ import { agree, counted } from '../count.js';
 import { judgeRobotsTargets, TARGET_AGENT } from '../../crawler/robots.js';
 import { urlServiceFor } from '../../net/url-service.js';
 import { observationFor } from '../../site/first-hops.js';
+import { inTemplate } from '../../crawler/image-source.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
 import { isHiddenMailUrl } from '../../site/hidden-mail.js';
 import { isActionUrl, isVisitorUrl } from '../visitor-url.js';
@@ -66,7 +67,7 @@ async function onlyPassesOn(context: AuditContext, url: string): Promise<boolean
  * edge. External and sponsored links are covered by links-nofollow-appropriate.
  *
  * Where the target is nothing to crawl, nofollow is right or changes nothing:
- * an address that acts ("add to basket"), a sign-in, account or basket page,
+ * an address that acts ("add to basket", "share"), a sign-in, account or basket page,
  * one that only passes the visitor on, and one the site's robots.txt keeps
  * Googlebot from. Those are counted apart.
  */
@@ -78,14 +79,20 @@ export const nofollowInternalRule = defineRule({
   weight: 4,
   run: async (context: AuditContext) => {
     const nofollowed: Array<{ href: string; text: string; target: string }> = [];
+    let paidOrHidden = 0;
 
     context.$('a[href]').each((_, el) => {
       const node = context.$(el);
       const rel = (node.attr('rel') || '').toLowerCase().split(/\s+/);
-      if (!rel.includes('nofollow')) return;
+      if (!rel.includes('nofollow') || inTemplate(el)) return;
       const href = node.attr('href') || '';
       const target = internalTarget(href, context);
       if (target === undefined) return;
+      // Paid for, or a link no visitor is shown: nofollow is right on both
+      if (rel.includes('sponsored') || (node.attr('hidden') !== undefined && node.text().trim() === '' && node.children().length === 0)) {
+        paidOrHidden++;
+        return;
+      }
       nofollowed.push({ target, href, text: node.text().replace(/\s+/g, ' ').trim().slice(0, 80) });
     });
 
@@ -94,13 +101,13 @@ export const nofollowInternalRule = defineRule({
     const toPages = nofollowed.filter(({ target }) => !isActionUrl(target) && !isVisitorUrl(target) && !disallowed.has(target));
     const passedOn = await Promise.all(toPages.map(({ target }) => onlyPassesOn(context, target)));
     const found = toPages.filter((_, i) => !passedOn[i]);
-    const notForCrawlers = nofollowed.length - found.length;
+    const notForCrawlers = nofollowed.length - found.length + paidOrHidden;
 
     if (found.length === 0) {
       const message =
         notForCrawlers === 0
           ? 'No internal links carry rel=nofollow'
-          : `No internal link to a page for search carries rel=nofollow; ${counted(notForCrawlers, 'that does leads', 'that do lead')} to an action, a visitor's own page, a click counter or an address robots.txt disallows`;
+          : `No internal link to a page for search carries rel=nofollow; ${counted(notForCrawlers, 'that does is', 'that do are')} paid or hidden, or lead to an action, a visitor's own page, a click counter or an address robots.txt disallows`;
       return pass('links-nofollow-internal', message, { links: [], ...(notForCrawlers > 0 && { notForCrawlers }) });
     }
 

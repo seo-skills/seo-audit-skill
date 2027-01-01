@@ -1,4 +1,5 @@
 import type { AuditContext, RuleResult } from '../../types.js';
+import { cssByScope, scopeOf } from '../../pages/page-styles.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { isHidden, topLevelRules } from '../mobile/markup.js';
 import { axeVerdict } from './axe-rules.js';
@@ -65,7 +66,8 @@ export const touchTargetsRule = defineRule({
 
     // The same sizes set for a link or button in the page's own CSS. Width and
     // height do nothing on a plain inline link, and padding adds to them
-    for (const rule of topLevelRules($('style').toArray().map((el) => $(el).text()).join('\n'))) {
+    const rules = [...cssByScope($)].flatMap(([scope, css]) => topLevelRules(css).map((rule) => ({ ...rule, scope })));
+    for (const rule of rules) {
       const size = [...rule.body.matchAll(/(?<![-\w])(width|height)\s*:\s*(\d+(?:\.\d+)?)px/gi)].find(
         (match) => parseFloat(match[2]) > 0 && parseFloat(match[2]) < MIN_TARGET_PX
       );
@@ -74,7 +76,7 @@ export const touchTargetsRule = defineRule({
         if (!isInteractiveSubject(candidate)) return false;
         if (/^a(?![\w-])/i.test(subjectOf(candidate)) && !/display\s*:\s*(?:inline-)?(?:block|flex|grid)/i.test(rule.body)) return false;
         try {
-          return $(candidate).toArray().some((el) => !isHidden($, el));
+          return $(candidate).toArray().some((el) => scopeOf($, el) === rule.scope && !isHidden($, el));
         } catch {
           return false; // A selector the parser cannot read, such as ::part()
         }

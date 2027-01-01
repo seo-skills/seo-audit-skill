@@ -4,7 +4,7 @@
 
 In this tutorial you install SEOmator, audit one web page, read the report, and
 then compare two audits of the same site. SEOmator checks a page against
-**418 rules** across **20 categories** and gives it a score out of 100.
+**425 rules** across **20 categories** and gives it a score out of 100.
 
 You will audit https://example.com, a public page reserved for documentation
 examples. When you are done, swap in the URL of your own site.
@@ -42,7 +42,7 @@ seomator --version
 ```
 
 ```
-9.0.0
+9.1.0
 ```
 
 Then check your setup:
@@ -91,7 +91,7 @@ audit takes about five to ten seconds. You will see output like this (trimmed):
  ███████║███████╗╚██████╔╝██║ ╚═╝ ██║██║  ██║   ██║   ╚██████╔╝██║  ██║
  ╚══════╝╚══════╝ ╚═════╝ ╚═╝     ╚═╝╚═╝  ╚═╝   ╚═╝    ╚═════╝ ╚═╝  ╚═╝
 
-  v9.0.0  •  https://seomator.com
+  v9.1.0  •  https://seomator.com
 ──────────────────────────────────────────────────
 Config: (none, using defaults)
 Auditing: example.com
@@ -105,7 +105,7 @@ Auditing: example.com
   ✗ AI/GEO Readiness      45 4 passed, 4 warnings, 2 failed, 2 not measured
 
 ✓ Audited 1 page in 3.9s
-  Saved as 2026-12-25-05a700 — compare with: seomator compare example.com
+  Saved as 2026-12-25-05a700 — compare with: seomator compare --from 2026-12-24-91c3e2 --to 2026-12-25-05a700
 
 ──────────────────────────────────────────────────
 SEOMATOR REPORT
@@ -217,7 +217,8 @@ seomator audit https://example.com --cwv
 seomator compare example.com
 ```
 
-`compare` matches the newest audit of example.com against the one before it:
+`compare` matches the newest audit of example.com against the one of the same kind before it,
+a crawl against a crawl and one page against one page:
 
 ```
 Comparing example.com

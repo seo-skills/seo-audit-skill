@@ -4,13 +4,13 @@ import { horizontalScrollRule } from './horizontal-scroll.js';
 import { isClippedAway } from './markup.js';
 
 const judge = (body: string) =>
-  horizontalScrollRule.run(createTestContext(`<html><head><link rel="stylesheet" href="/a.css"></head><body>${body}</body></html>`));
+  horizontalScrollRule.run(createTestContext(`<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/a.css"></head><body>${body}</body></html>`));
 const TABLE = '<table style="width:880px"><tr><td>1</td></tr></table>';
 
 describe('mobile-horizontal-scroll leaves out what a phone does not draw', () => {
   it('counts a table once when its desktop copy is hidden on a phone', async () => {
     const result = await judge(`<div class="hidden xl:grid">${TABLE}</div><div class="xl:hidden">${TABLE}</div>`);
-    expect(result.message).toBe('1 element is fixed wider than a phone screen and may scroll the page sideways');
+    expect(result.message).toBe('1 element is fixed wider than a phone screen and may scroll the page sideways or be cut off at its edge');
   });
 
   it('skips a box its inline clip-path cuts away entirely', async () => {

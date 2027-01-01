@@ -11,6 +11,14 @@ function createContext(html: string, url = 'https://example.com/'): AuditContext
 }
 
 describe('cookieConsentRule', () => {
+  it('knows the window of a consent service by the name the service gives it', async () => {
+    const run = (name: string) => cookieConsentRule.run(createContext(`<html><body><div ${name}><p>Choose</p></div><main>Content</main></body></html>`));
+    for (const name of ['id="didomi-host"', 'class="efilli-layout-default"', 'id="usercentrics-root"', 'class="cerez-uyarisi"']) {
+      expect((await run(name)).details, name).toMatchObject({ hasConsent: true });
+    }
+    expect((await run('class="choices"')).details).toMatchObject({ hasConsent: false });
+  });
+
   it('should pass when cookie consent banner is present', async () => {
     const html = `
       <html>

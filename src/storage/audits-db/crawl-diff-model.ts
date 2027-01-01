@@ -34,6 +34,7 @@ export const CHANGE_KINDS = [
   { kind: 'issues-appeared', label: 'Issues appeared', tier: 2, hint: 'A check that passed on this page now warns or fails' },
   { kind: 'issues-resolved', label: 'Issues resolved', tier: 2, hint: 'A check that warned or failed on this page now passes' },
   { kind: 'issues-severity', label: 'Issue severity', tier: 2, hint: 'A warning became a failure, or a failure a warning' },
+  { kind: 'issues-addresses', label: 'Broken addresses', tier: 2, hint: 'Had broken links or images in both crawls, and not the same ones' },
 ] as const satisfies ReadonlyArray<{ kind: string; label: string; tier: 1 | 2 | 3; hint: string }>;
 export type ChangeKind = (typeof CHANGE_KINDS)[number]['kind'];
 
@@ -59,6 +60,85 @@ export const ISSUE_CHANGES = [
 export type IssueChange = (typeof ISSUE_CHANGES)[number]['change'];
 
 /**
+ * How the broken addresses of one issue differ on one page that has the issue
+ * in both crawls. Only for the checks that name addresses: broken internal and
+ * external links, broken images, broken fragments.
+ */
+export interface AddressChange {
+  /** Broken now; in the earlier crawl it worked, or the page did not have it */
+  added: string[];
+  /** Broken before; now it works, or the page no longer has it */
+  gone: string[];
+  /** At least this many more are broken now that were not: the check counted them and the audit did not keep which. Absent when 0 */
+  addedUnnamed?: number;
+  /** At least this many more are no longer broken. Absent when 0 */
+  goneUnnamed?: number;
+  /** Why some or all of it cannot be told; absent when the two lists are the whole answer */
+  unknown?: string;
+}
+
+/** What a gate reads of an audit whose only baseline read far less of the site */
+export interface SharedPages {
+  /** Pages both audits read */
+  pages: number;
+  /** Checks whose worst result on those pages got worse */
+  regressed: string[];
+  /** Checks with an issue on one of those pages that was not there */
+  appeared: string[];
+  /** Checks with an issue on pages where the earlier audit had no answer: it may have been there. Not in the two lists for these pages */
+  notCheckedBefore: Array<{ ruleId: string; pages: number }>;
+  /** Checks with an answer on pages before, and now without one for all or part of the page: a new issue would not show */
+  notCheckedNow: Array<{ ruleId: string; pages: number }>;
+  /** Checks that failed on a page before too, where whether an address is newly broken cannot be told */
+  unknown: Array<{ ruleId: string; pages: number; why: string }>;
+  /** Checks worse on those pages, and not read: they judge a page by the rest of the crawl, of which there is more now */
+  leftOut: string[];
+}
+
+/** {@link AddressChange} over all the pages that have a rule's issue in both crawls */
+export interface RuleAddressChange {
+  /** Pages with an address added or gone */
+  pages: number;
+  /** Of them, pages with one added: a new fault, though the check failed there before */
+  pagesWithAdded: number;
+  /** Pages where some or all of it cannot be told */
+  pagesUnknown: number;
+  /** Distinct addresses */
+  added: number;
+  gone: number;
+  /** {@link AddressChange.addedUnnamed} and `goneUnnamed`, added up page by page. Absent when 0 */
+  addedUnnamed?: number;
+  goneUnnamed?: number;
+  /** Why, for the first page that cannot be told; null when every page can */
+  whyUnknown: string | null;
+}
+
+/**
+ * Of the pages where a rule's issue came, went or changed: those whose HTML is
+ * the same in both audits. The page did not change there; the measurement did.
+ */
+export interface RuleSameHtml {
+  /** Of `appeared` */
+  appeared: number;
+  /** Of `resolved`: nothing was fixed on these */
+  resolved: number;
+  /** Of `worse` and `lighter` */
+  severity: number;
+  /** Pages of any of them whose HTML is not stored in both audits, or was not compared: nothing is known about these */
+  unknown: number;
+}
+
+/** What differs between two audits on pages whose HTML does not */
+export interface SameHtmlChanges {
+  /** Pages with such a difference, whether a value or an issue: those with `sameHtml` in the list of pages */
+  pages: number;
+  /** The values that differ, the most pages first; the rules are in {@link RuleIssueChange.sameHtml} */
+  values: Array<{ name: string; label: string; pages: number }>;
+  /** Pages with a difference of the same kind, where the HTML of both is not stored or was not compared */
+  unknown: number;
+}
+
+/**
  * One rule's affected pages (failed or warned) in two crawls.
  *
  * Two sums always hold, so no page is unaccounted for:
@@ -68,9 +148,16 @@ export type IssueChange = (typeof ISSUE_CHANGES)[number]['change'];
 export interface RuleIssueChange {
   ruleId: string;
   ruleName: string;
+  /** What it is called as an issue: the headline of its fix. The dashboard's reads add it. */
+  issueName?: string;
   categoryId: string;
   /** Reported, never scored */
   advisory: boolean;
+  /**
+   * What became of the issue, in words: see {@link issueSummary}. Before the two
+   * totals, whose difference reads as a number of fixes and is not one.
+   */
+  summary?: string;
   /** Pages affected in each crawl */
   before: number;
   after: number;
@@ -99,6 +186,12 @@ export interface RuleIssueChange {
   onUnseenPages: number;
   /** Had it, on a page of both crawls where the check took no reading this time */
   notMeasuredNow: number;
+  /**
+   * Of `notMeasuredNow`: the address now answers 200 with something that is no
+   * page, such as an error screen or a feed. Whether the check has nothing to
+   * read there or passes for want of content, nothing was fixed.
+   */
+  noPageNow: number;
   /** Has it, on a page of both crawls where the check took no reading before */
   newlyMeasured: number;
   /** Has it in both, whatever its severity */
@@ -109,6 +202,10 @@ export interface RuleIssueChange {
   lighter: number;
   /** Why the later crawl took no reading, when `notMeasuredNow` is not 0 */
   whyNotMeasured: string | null;
+  /** On the pages of `stayed`, whether the addresses are the same. Absent for a check that names none, and when `stayed` is 0 */
+  addresses?: RuleAddressChange;
+  /** Absent for a rule that reads more than the page's HTML (`src/audit/html-rules.ts`), and when its issue moved on no page of both */
+  sameHtml?: RuleSameHtml;
   /** Its answer is about the site and the same on every page: see {@link SiteFindingChange}. Absent otherwise */
   site?: true;
 }
@@ -132,6 +229,8 @@ export interface SiteFindingSide {
 export interface SiteFindingChange {
   ruleId: string;
   ruleName: string;
+  /** What it is called as an issue: the headline of its fix. The dashboard's reads add it. */
+  issueName?: string;
   categoryId: string;
   advisory: boolean;
   /** Without `www.` */
@@ -162,9 +261,96 @@ export type SiteFindingFate = (typeof SITE_FINDING_FATES)[number]['change'];
 /** The issues that are the page's own: a finding about the site says nothing about it */
 export const ownIssues = <T extends { site?: true }>(issues: readonly T[]): T[] => issues.filter((issue) => !issue.site);
 
+/** An issue there in both crawls that names other addresses than before */
+export const OTHER_ADDRESSES = 'Still there, not the same addresses';
+
+/** Whether an issue that is still there names other addresses than before */
+export const addressesDiffer = ({ addresses }: Pick<PageIssueChange, 'addresses'>): boolean => addresses !== undefined && addedCount(addresses) + goneCount(addresses) > 0;
+
+/** How many are known to have come, named or not */
+export const addedCount = ({ added, addedUnnamed = 0 }: AddressChange): number => added.length + addedUnnamed;
+export const goneCount = ({ gone, goneUnnamed = 0 }: AddressChange): number => gone.length + goneUnnamed;
+
+const count = (n: number): string => n.toLocaleString('en-US');
+const pagesOf = (n: number): string => `${count(n)} ${n === 1 ? 'page' : 'pages'}`;
+
+/** What is said of a page whose HTML is the same in both audits and what was read from it is not, on every surface */
+export const MEASUREMENT_CHANGED = 'the page did not change; the measurement did';
+
+/** What is said of an issue on an address that shows no page now, on every surface */
+export const NO_PAGE_NOW = 'no longer checked: the address shows no page now, which fixes nothing';
+
+/** How many issues are no longer checked because their page is none now, site findings left out */
+export const noLongerChecked = (issues: readonly RuleIssueChange[]): number => ownIssues(issues).reduce((sum, rule) => sum + rule.noPageNow, 0);
+
+/** The same of the whole comparison, in a sentence; null when every page still is one */
+export function noPageSentence({ noPage, issues }: { noPage: { pages: number; why: string } | null; issues: readonly RuleIssueChange[] }): string | null {
+  if (!noPage) return null;
+  const { pages, why } = noPage;
+  const lost = noLongerChecked(issues);
+  const had = lost > 0 ? ` ${count(lost)} ${lost === 1 ? 'issue' : 'issues'} ${pages === 1 ? 'it' : 'they'} had ${lost === 1 ? 'is' : 'are'} no longer checked, and not fixed.` : '';
+  return `${count(pages)} ${pages === 1 ? 'address of both audits answers' : 'addresses of both audits answer'} 200 and ${pages === 1 ? 'shows' : 'show'} no page now.${had} ${pages === 1 ? 'What the audit says of it' : 'What the audit says of the first of them'}: ${why}.`;
+}
+
+/** What a rule's issue did on pages whose HTML is the same: "resolved on 8 pages"; null when it did nothing there */
+export function sameHtmlWords({ sameHtml }: Pick<RuleIssueChange, 'sameHtml'>): string | null {
+  if (!sameHtml) return null;
+  const parts = ([['resolved', sameHtml.resolved], ['appeared', sameHtml.appeared], ['changed severity', sameHtml.severity]] as const).filter(([, pages]) => pages > 0);
+  return parts.length > 0 ? parts.map(([word, pages]) => `${word} on ${pagesOf(pages)}`).join(', ') : null;
+}
+
+/**
+ * Every part of a rule's change by its name, in one line: "79 resolved, 0
+ * appeared, 7 not measured now, 27 still there. Pages with the issue: 113 before,
+ * 27 after." Resolved and appeared are always there, a 0 too, and the parts add up
+ * to the two totals.
+ */
+export function issueSummary(rule: RuleIssueChange): string {
+  const lost = rule.noPageNow > 0 ? ` (${rule.noPageNow < rule.notMeasuredNow ? `${count(rule.noPageNow)} of them ` : ''}${NO_PAGE_NOW})` : '';
+  const same = (pages: number | undefined, meaning: string) => (pages ? ` (${count(pages)} with the same HTML: ${meaning})` : '');
+  const parts = [
+    `${count(rule.resolved)} resolved${same(rule.sameHtml?.resolved, 'measured differently, not fixed')}`,
+    `${count(rule.appeared)} appeared${same(rule.sameHtml?.appeared, 'measured differently, not new')}`,
+    ...(
+      [
+        [rule.notMeasuredNow, `not measured now${lost}`],
+        [rule.newlyMeasured, 'not measured before'],
+        [rule.onNewPages, 'on new pages'],
+        [rule.onBrokenPages, 'on addresses that now redirect or answer an error'],
+        [rule.onGonePages, 'gone with a page that now redirects or answers an error'],
+        [rule.onErrorPages, 'read from an error or a redirect before'],
+        [rule.onUnseenPages, 'on pages not crawled this time'],
+        [rule.stayed, 'still there'],
+      ] as const
+    ).flatMap(([pages, words]) => (pages > 0 ? [`${count(pages)} ${words}`] : [])),
+  ];
+  const unknown = rule.sameHtml?.unknown ? ` Not known on ${pagesOf(rule.sameHtml.unknown)} whether the HTML is the same.` : '';
+  return `${parts.join(', ')}. Pages with the issue: ${count(rule.before)} before, ${count(rule.after)} after.${unknown}`;
+}
+
+/**
+ * What differs though the HTML does not, in the words every surface uses; null
+ * when nothing does.
+ *
+ * @param most - Values and rules named, of each
+ */
+export function measurementChanged({ sameHtml, issues }: { sameHtml: SameHtmlChanges; issues: readonly RuleIssueChange[] }, most = 3): string | null {
+  if (sameHtml.pages === 0) return null;
+  const rules = issues
+    .flatMap((rule) => (rule.sameHtml ? [{ ruleId: rule.ruleId, words: sameHtmlWords(rule), pages: rule.sameHtml.resolved + rule.sameHtml.appeared + rule.sameHtml.severity }] : []))
+    .filter(({ words }) => words !== null)
+    .sort((a, b) => b.pages - a.pages);
+  const named = [...sameHtml.values.slice(0, most).map(({ label, pages }) => `${label} differs on ${pagesOf(pages)}`), ...rules.slice(0, most).map(({ ruleId, words }) => `${ruleId} ${words}`)];
+  const more = sameHtml.values.length + rules.length - named.length;
+  return (
+    `On ${pagesOf(sameHtml.pages)} the HTML is the same in both audits and what was read from it is not: ${MEASUREMENT_CHANGED}. ` +
+    `${named.join('; ')}${more > 0 ? `; and ${more} more` : ''}. Such a difference comes from SEOmator's version or its settings. It is no edit and no fix, and an issue that appeared this way was there before.`
+  );
+}
+
 /** Whether the issue itself came, went or changed on some page, beyond pages coming and going with it */
 export const issueMoved = (rule: RuleIssueChange): boolean =>
-  rule.appeared + rule.onBrokenPages + rule.resolved + rule.notMeasuredNow + rule.newlyMeasured + rule.worse + rule.lighter > 0;
+  rule.appeared + rule.onBrokenPages + rule.resolved + rule.notMeasuredNow + rule.newlyMeasured + rule.worse + rule.lighter + (rule.addresses?.pages ?? 0) > 0;
 
 /** Whether its count moved only because pages that have it are new, gone, not crawled this time, or were an error or a redirect before */
 export const issueCarried = (rule: RuleIssueChange): boolean => !issueMoved(rule) && rule.before + rule.after > 2 * rule.stayed;
@@ -191,6 +377,8 @@ export interface FactChange {
   /** Why, for a value that has a reason ("noindex in a robots meta tag") */
   beforeReason?: string;
   afterReason?: string;
+  /** The page's HTML is the same in both audits: it is read differently, and was not edited. Absent otherwise */
+  sameHtml?: true;
 }
 
 /** A fact on the view of one page, which lists the ones that did not change too */
@@ -207,6 +395,8 @@ export interface MetricChange {
   unit: MetricUnit;
   before: number;
   after: number;
+  /** As on {@link FactChange} */
+  sameHtml?: true;
 }
 
 export interface MetricRow extends Omit<MetricChange, 'before' | 'after'> {
@@ -228,12 +418,22 @@ export interface PageIssueChange {
   /** What the rule said in each crawl; null when it passed, did not run, or had no page */
   before: 'fail' | 'warn' | 'not-measured' | null;
   after: 'fail' | 'warn' | 'not-measured' | null;
+  /**
+   * The addresses that came and went, on an issue there in both crawls. In a
+   * list of pages only when one did; on the view of one page always, both lists
+   * empty when they are the same. Absent for a check that names no address
+   */
+  addresses?: AddressChange;
+  /** It appeared, was resolved or changed severity, and the HTML the rule reads is the same in both audits: the measurement changed, not the page. Absent otherwise */
+  sameHtml?: true;
   /** About the site, so not a change of this page and not counted as one. Absent otherwise */
   site?: true;
 }
 
 export interface PageIssueRow extends PageIssueChange {
   ruleName: string;
+  /** What it is called as an issue: the headline of its fix. The dashboard's reads add it. */
+  issueName?: string;
   categoryId: string;
   advisory: boolean;
   beforeMessage: string | null;
@@ -256,8 +456,10 @@ export interface PageChange {
   statusAfter: number | null;
   facts: FactChange[];
   metrics: MetricChange[];
-  /** Every issue that is not simply still there */
+  /** Every issue that is not simply still there: one that is, with other addresses, is listed too */
   issues: PageIssueChange[];
+  /** Something in `facts`, `metrics`, `issues` or the main content differs though the page's HTML does not. Absent otherwise */
+  sameHtml?: true;
 }
 
 export interface PageSide {
@@ -281,6 +483,8 @@ export interface PageComparison {
   after: PageSide | null;
   /** Whether the main text was edited; null when it cannot be told */
   contentEdited: boolean | null;
+  /** Whether the HTML as served is the same in both, but for what every request changes. Absent when it is not known: not stored in both, or the page answered differently */
+  html?: 'same' | 'changed';
   /** Empty when either audit has no page data stored */
   facts: FactRow[];
   metrics: MetricRow[];
@@ -298,7 +502,11 @@ export interface PageChangeQuery {
   unchanged?: boolean;
   /** Pages this rule has an issue on, in either crawl */
   ruleId?: string;
-  /** With `ruleId`: only where the issue went this way */
+  /** The same for any of several rules */
+  ruleIds?: readonly string[];
+  /** Only pages where something differs though their HTML does not */
+  sameHtml?: boolean;
+  /** With `ruleId` or `ruleIds`: only where the issue went this way */
   issue?: IssueChange;
   /** Text anywhere in the URL */
   search?: string;
@@ -474,8 +682,9 @@ export function answerNow(page: PageComparison | PageChange): string | null {
   return status >= 500 ? `answers ${status}, a server error` : status >= 400 ? `answers ${status}` : null;
 }
 
-/** The label of a kind of issue change on one page: it says what the address does now */
-export function issueChangeLabel(change: IssueChange, page: PageComparison | PageChange): string {
+/** The label of a kind of issue change on one page: it says what the address does now, or that the `issue` names others */
+export function issueChangeLabel(change: IssueChange, page: PageComparison | PageChange, issue?: Pick<PageIssueChange, 'addresses'>): string {
+  if (change === 'stayed' && issue && addressesDiffer(issue)) return OTHER_ADDRESSES;
   const now = change === 'broken-page' || change === 'gone' ? answerNow(page) : null;
   if (now) return change === 'gone' ? `Gone (the address now ${now})` : `On a changed address (it now ${now})`;
   return ISSUE_CHANGES.find((known) => known.change === change)!.label;

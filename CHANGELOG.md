@@ -406,6 +406,17 @@ All seven are advisory: they are reported and do not change the score.
   written for that country.
 - Sign-in, account and basket pages are known in more languages, and are not
   asked for an about or contact page.
+- The same pages are known by joined, capitalized and translated addresses
+  (`/iniciar-sesion`, `/Hesabim.aspx`), while an article about signing in is
+  judged as an article.
+- An error page sent with status 200 is reported by `technical-soft-404`, which
+  now knows server errors too, and no longer asked for an H1, a description,
+  share tags, social profiles or words in its address. An article that explains
+  an error is not taken for one.
+- A piece of HTML that a script loads into another page is not asked for a main
+  landmark, other landmarks or a skip link.
+- A link with an app's own scheme (`podcast://shop.test/feed`) is no longer
+  read as an internal link, and `links-external-count` counts web links only.
 - Google's site ownership file is not asked for a title, an icon, an H1 or the
   other parts of a page for readers.
 - A hidden part of a page is no longer judged as if a visitor met it: the
@@ -502,6 +513,9 @@ All seven are advisory: they are reported and do not change the score.
 - `links-localhost` warns instead of failing when every link found shows its
   own address, as in a tutorial. `links-https-downgrade` leaves out devices on
   the reader's own network (`192.168.x.x`).
+- `links-orphan-pages` advises to take a thank-you page out of the sitemap, and
+  not to link to it. `links-redirect-chains` has its own advice for links that
+  leave the site.
 
 #### Redirects
 
@@ -519,6 +533,8 @@ All seven are advisory: they are reported and do not change the score.
 
 #### Crawling, sitemaps and canonicals
 
+- `crawl-sitemap-orphan-urls` no longer counts the sitemap files that a sitemap
+  lists as pages without links.
 - `crawl-isolated-url` follows a link through an address that redirects to the
   page, or to another form whose canonical names it, on the whole way from the
   start page. It is not measured for a page that is noindex or names another
@@ -806,6 +822,8 @@ All seven are advisory: they are reported and do not change the score.
 - `js-failed-requests` no longer fails a page for Google's ads or for Google
   Analytics sent through the site's own address, and counts a request the
   browser dropped as cancelled.
+- `js-document-write` tells a few words of text from a file the call loads, and
+  says when it cannot see what is written.
 - `js-document-write` no longer counts a fallback for scripts from a CDN, or a
   call that writes a new document. `js-blocked-resources` leaves out scripts
   that draw nothing.
@@ -861,6 +879,8 @@ All seven are advisory: they are reported and do not change the score.
   for `<main>` only. `a11y-iframe-title` asks no title of a frame with
   `display:none`, and tells an `<iframe>` that is an unescaped word of the
   text.
+- `a11y-autocomplete` suggests `fax tel` for a fax number, and says which value
+  fits a field for both.
 - `a11y-autocomplete` accepts `username` on the email field of a sign-in form.
   `a11y-list-structure` accepts `<style>` and a `<slot>` in a list.
   `a11y-aria-required` follows `aria-owns`. `a11y-aria-valid` counts deprecated
@@ -891,6 +911,10 @@ All seven are advisory: they are reported and do not change the score.
 
 #### Images
 
+- `images-lazy-loading` and the rules about the first screen know an image that
+  a script loads late by `data-lazy-src` and the like, without a class that says
+  so. They no longer take an image for lazy when `src` already loads the file
+  that `data-src` names, so some sites get a new warning.
 - `images-lazy-loading` judges an image by the slot it is drawn in. A
   placeholder, a spinner and icons without a size no longer push the main image
   below the fold.

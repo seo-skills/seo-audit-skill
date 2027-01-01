@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { getHost, getReads, getRuns } from '../lib/api-client.js';
 import { getAPI } from '../lib/ipc-client.js';
-import { useAsync, usePolling } from '../lib/hooks.js';
+import { useAsync, usePolling, useHeld } from '../lib/hooks.js';
 import { useAddress } from '../lib/useAddress.js';
 import { useEntryState } from '../lib/useEntryState.js';
 import { entryName, readEntry } from '../lib/entry-store.js';
@@ -110,11 +110,16 @@ function Report() {
     () => (status === undefined || running ? Promise.resolve(undefined) : reads.compare(id)),
     [id, status]
   );
-  // The same two, page by page: slower on a large site, and the report does not wait for it
+  // The same two, page by page: slower on a large site, where the report does not wait for it long
   const against = comparison.data?.previous.auditId;
   const changes = useAsync(() => (against ? reads.compareChanges(id, against) : Promise.resolve(null)), [id, against]);
   // Every check over the site's audits, in one read. Asked for beside the report, not after it.
   const history = useIssueHistory(id, !running);
+  // Drawn once, with what the audit before it says
+  const reading = comparison.error
+    ? false
+    : comparison.loading || comparison.data === undefined || (against !== undefined && !changes.error && changes.data?.previousAuditId !== against);
+  const held = useHeld(detail.data ? id : '', !running && (reading || history.loading));
   const allFixes = useMemo(
     () => (detail.data ? rankedFixes(resultOf(detail.data), detail.data.ruleMetadata, { includeIgnored: true }) : []),
     [detail.data]
@@ -233,7 +238,7 @@ function Report() {
     );
   }
   if (!detail.loading && !detail.data) return <PageError kind="not-found" />;
-  if (!detail.data) return <ReportSkeleton />;
+  if (!detail.data || held) return <ReportSkeleton />;
 
   const { audit, ruleMetadata } = detail.data;
   const result = resultOf(detail.data);

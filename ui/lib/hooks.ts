@@ -6,7 +6,7 @@
  * screen.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { HttpApiError, ServerUnreachableError } from './http-api.js';
 
 export interface AsyncState<T> {
@@ -79,6 +79,26 @@ export function useAsync<T>(load: () => Promise<T>, deps: unknown[]): AsyncState
   }, [...deps, nonce]);
 
   return { data, error, serverGone, stale, notFound, loading, reload };
+}
+
+/** A read slower than this does not hold its screen back any longer */
+const HOLD_MS = 800;
+
+/**
+ * True while a screen waits for the last of its reads, so that it is drawn once
+ * and whole: each part that came in after the rest pushed down what was being
+ * read. `what` is what the screen shows; once shown, it is not taken away again.
+ */
+export function useHeld(what: string, pending: boolean): boolean {
+  const shown = useRef<string | null>(null);
+  const [late, setLate] = useState<string | null>(null);
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(() => setLate(what), HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [what, pending]);
+  if (!pending || late === what) shown.current = what;
+  return shown.current !== what;
 }
 
 /**

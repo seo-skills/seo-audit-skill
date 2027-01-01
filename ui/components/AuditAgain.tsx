@@ -12,7 +12,7 @@ import type { AuditDetail, AuditRunArgs, Capabilities, DomainSummary } from '../
 import { getReads } from '../lib/api-client.js';
 import { rerunHref, rerunOptions } from '../lib/audit-state.js';
 import { formatDate, getScoreColor } from '../lib/format.js';
-import { useAsync } from '../lib/hooks.js';
+import { useAsync, useHeld } from '../lib/hooks.js';
 import { DEFAULTS, cliCommand, runArgs, timeLimit, type RunFormOptions } from '../lib/run-options.js';
 import { trendLow } from '../lib/score-change.js';
 import { OnePage, Unknown } from './AuditList.js';
@@ -78,7 +78,9 @@ export function AuditAgain({ capabilities, onRun }: { capabilities: Capabilities
     }
   };
 
-  if (!sites.data?.length) return null;
+  // With what its rows say: a line that came in later would push down the rows under it
+  const held = useHeld(sites.data ? 'sites' : '', !details.data || details.loading || details.data.size === 0);
+  if (!sites.data?.length || held) return null;
   const low = trendLow(sites.data.map(({ trend }) => trend));
   return (
     <section aria-labelledby="audit-again" className="max-w-[820px] mx-auto pb-10">

@@ -326,6 +326,10 @@ name, the answer in one sentence, a small bar; the whole chart is inside. A char
 whose parts are all the same is a sentence instead. No number is on a screen twice,
 and none is left out: what is closed is in the export too.
 
+**No layout shift:** the page's scrollbar always has its track, so the width never changes.
+A screen is drawn once its reads are in, or after 0.8 seconds without the last of them;
+what comes later takes room that was kept for it.
+
 **Run screen:** the form is one centred column, 820px at most, and fits a laptop window without
 scrolling. Before a run, the left side is the form: the agent's sentence (the
 toolbar already says "New audit", so the page heading is for screen readers), a
@@ -350,6 +354,8 @@ seomator.com"), the agent is `crawling` beside one sentence that updates per
 step, a 2px orange line shows pages done, then elapsed time. **Read so far** shows the
 pages read by status, and **Found so far** the last three problems, not the last
 three events; it says that it is no ranking. The full log keeps every event. The right column is the run's scope and Stop.
+Nothing on it moves during a run: each part has its room from the start, a problem is two
+lines cut at the end, the address one, and the open log scrolls in a box of its own.
 The queue is not ranked live: it appears once, complete, when the run ends.
 
 Under the form, **Run again now**: the last five sites with their score; one click runs

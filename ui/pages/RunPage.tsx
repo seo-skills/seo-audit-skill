@@ -52,6 +52,9 @@ export function RunPage() {
     void navigate(`/audits/${run.auditId}`, { replace: true, state: { fromRun: true } });
   }, [status, run.auditId, run.runId, watching, navigate]);
 
+  // Until the report is there the run stays on the screen: the form in between was a flash that moved everything
+  const handingOver = status === 'complete' && run.auditId !== null && run.runId === watching;
+
   // Back at the form after a run that failed or was stopped, the keyboard
   // continues at the address: the Stop button it was on is gone
   const was = useRef(status);
@@ -118,7 +121,7 @@ export function RunPage() {
     <div className="max-w-[var(--content-max-width)] mx-auto px-4 md:px-6">
       {/* Above the form: under it, the message was a screen away from the
           button that caused it */}
-      <RunNotices
+      {!handingOver && <RunNotices
         run={run}
         saving={saving}
         saveFailure={saveFailure}
@@ -128,9 +131,9 @@ export function RunPage() {
         onSave={() => void handleSave()}
         onResume={(auditId) => void resumeAudit(auditId)}
         onDismiss={reset}
-      />
+      />}
 
-      {status === 'running' ? (
+      {status === 'running' || handingOver ? (
         <section aria-busy="true" className="border-b border-[var(--color-border)]">
           <ProgressStream run={run} onStop={() => void cancel()} onRestartWithoutDelay={restartWithoutDelay} />
         </section>

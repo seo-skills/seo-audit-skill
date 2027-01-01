@@ -61,12 +61,24 @@ describe('a run in progress', () => {
     expect(html).toContain('Read so far');
     expect(html).toContain('1,200');
     const found = html.slice(html.indexOf('Found so far'), html.indexOf('Full log'));
-    expect([...found.matchAll(/Said (\d)/g)].map(([, n]) => n)).toEqual(['4', '3', '2']);
+    expect([...found.matchAll(/>Said (\d)/g)].map(([, n]) => n)).toEqual(['4', '3', '2']);
     // An issue is called what the fix queue calls it, not by the name of the check that is right
     const named = progress({ ...run, recentProblems: [{ ...problem(5), ruleName: 'Privacy Policy', issueName: 'Link the privacy policy' }] } as never);
     expect(named).toContain('title="Privacy Policy">Link the privacy policy</span>');
     // One page has no pages to count
     expect(progress({ ...run, args: args({ crawl: false }), crawl: null } as never)).not.toContain('Read so far');
+  });
+
+  it('has the same parts before the first page as after it, so that none comes in and moves the others', () => {
+    const parts = (html: string) => [...html.matchAll(/<h[12][^>]*id="([^"]+)"/g)].map(([, id]) => id);
+    const crawl = (currentUrl: string | null) => ({ crawled: 0, total: 1, discovered: 1, maxPages: 10, currentUrl, done: false });
+    const first = running({ phase: 'crawling', args: args({}), crawl: crawl(null) } as never);
+    const long = { ruleId: 'core-1', ruleName: 'Check', status: 'fail', message: 'Said. '.repeat(80), pageUrl: `https://x.test/${'long-'.repeat(40)}` };
+    const later = { ...first, byStatus: { '2xx': 3, '3xx': 0, '4xx': 0, '5xx': 0, other: 0, none: 0 }, recentProblems: [long], crawl: crawl(long.pageUrl) } as never;
+    expect(parts(progress(first))).toEqual(['read-so-far', 'found-so-far']);
+    expect(parts(progress(later))).toEqual(parts(progress(first)));
+    // What a problem says is cut, and whole under the pointer
+    expect(progress(later)).toContain(`truncate text-[var(--color-text-secondary)]" title="${long.message}"`);
   });
 
   it('counts one page in the categories asked for', () => {

@@ -131,8 +131,9 @@ export function HomePage() {
       )}
 
       <section aria-labelledby="audits-heading">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3">
-          <h1 id="audits-heading" className="text-xl leading-7 font-semibold tracking-[-0.01em] mr-auto [overflow-wrap:anywhere]" style={{ color: 'var(--color-text)' }}>
+        {/* As high as with the controls, which come with the list: two rows on a phone */}
+        <div className="flex flex-wrap content-start items-center gap-x-4 gap-y-2 max-sm:min-h-[78px] mb-3">
+          <h1 id="audits-heading" className="py-[5px] text-xl leading-7 font-semibold tracking-[-0.01em] mr-auto [overflow-wrap:anywhere]" style={{ color: 'var(--color-text)' }}>
             {domain ? `Audits of ${domain}` : 'History'}
           </h1>
           {view === 'audits' && rows.length > 0 && rows.length < total && (

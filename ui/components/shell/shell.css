@@ -17,7 +17,7 @@
 .audit-site-name { display: block; font-size: 14px; font-weight: 600; line-height: 20px; overflow-wrap: anywhere; }
 .audit-site-time { display: flex; align-items: center; gap: 6px; font-size: 11px; line-height: 20px; color: var(--color-text-muted); white-space: nowrap; }
 
-.audit-menu { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 24px; }
+.audit-menu { flex: 1; min-height: 0; overflow-y: scroll; padding-bottom: 24px; }
 .audit-menu-group + .audit-menu-group { margin-top: 8px; padding-top: 8px; position: relative; }
 .audit-menu-group + .audit-menu-group::before { content: ''; position: absolute; inset: 0 10px auto; border-top: 1px solid var(--color-border); }
 .audit-menu-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; padding: 0 10px; font-size: 13px; line-height: 18px; }
@@ -44,6 +44,8 @@
 
 @media (max-width: 899px) {
   .audit-shell { display: block; }
+  /* The room of the closed menu and its line, kept as the column above is */
+  .audit-shell:not(:has(> .audit-rail)):not(:has([role='alert'] h1)) { padding-top: calc(var(--header-height) + 45px); }
   .audit-shell > main { min-height: 0; border-left: 0; }
   .audit-rail { position: relative; top: 0; height: auto; border-bottom: 1px solid var(--color-border); }
   .audit-bar { display: flex; align-items: center; gap: 8px; width: 100%; height: 44px; padding: 0 16px; font-size: 13px; text-align: left; white-space: nowrap; cursor: pointer; }

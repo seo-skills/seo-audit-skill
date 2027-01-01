@@ -33,6 +33,10 @@ describe('the line on the left of what is selected', () => {
   });
 });
 
+it('a scrollbar that comes and goes moves nothing: what scrolls down has its track always', () => {
+  for (const selector of ['html', '.panel-rail', '.panel-content']) expect(styleOf(selector)['overflow-y'], selector).toBe('scroll');
+});
+
 it('the close button of the panel has a corner of its own on a phone', () => {
   const phone = '(max-width: 767px)';
   const button = styleOf('.panel-close', phone);

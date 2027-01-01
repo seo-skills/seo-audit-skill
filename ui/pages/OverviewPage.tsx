@@ -49,7 +49,7 @@ export function OverviewPage() {
       head={head}
       action={<ExportCsv label={all ? 'Export CSV of every section' : `Export CSV of ${name}`} disabled={!answer} save={(delimiter) => getReads().exportSiteReports(id, query, delimiter)} />}
     >
-      <div id={SECTION} className="min-w-0" aria-busy={read.loading}>
+      <div id={SECTION} className="min-w-0 flow-root" aria-busy={read.loading}>
         {read.error && !read.loading ? (
           <ReadProblem action={against ? 'Compare with the crawl before it' : 'Try again'} onAction={against ? () => setParams({ against: null }) : read.reload}>
             The overview could not be read: {read.error}

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import { ChangeCounts, ComparisonView } from './ComparePage.js';
+import { ChangeCounts, Compared } from './ComparePage.js';
 import { CategoryPoints, CategoryScores } from '../components/compare/CategoryPoints.js';
 import { PageComparisonView, changeCount, changeSum } from '../components/page-panel/Changes.js';
 import { PageRow } from '../components/compare/ChangedPages.js';
@@ -268,7 +268,7 @@ it('keeps a check whose pages were not seen out of Improved', () => {
     notices: [{ code: 'partial', material: true, message: 'The later audit was interrupted.' }],
     rules: { regressed: [], improved: [change({ fixed: false })], added: [], removed: [] },
   } as unknown as StoredComparison;
-  const html = draw(createElement(ComparisonView, { comparison: { data, error: null, serverGone: false, stale: false, loading: false, reload: () => {} } }));
+  const html = draw(createElement(Compared, { comparison: data, changes: { data: null, error: null, reload: () => {} } }));
   expect(html).toContain('1 check: 1 not seen this time');
   const lists = draw(createElement(CheckChanges, { rules: data.rules, muted: false }));
   expect(lists).toContain('Not seen this time, not fixed (1)');

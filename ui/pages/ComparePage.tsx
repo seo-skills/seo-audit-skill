@@ -9,7 +9,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { getReads } from '../lib/api-client.js';
-import { useAsync, type AsyncState } from '../lib/hooks.js';
+import { useAsync, type AsyncState, useHeld } from '../lib/hooks.js';
 import { RUN_AGAIN, RUN_AGAIN_HINT, rerunHref } from '../lib/audit-state.js';
 import { formatDate, getScoreColor } from '../lib/format.js';
 import { MODEL_CHANGED, NOTHING_FIXED, pairUnlikeWhy } from '../lib/score-change.js';
@@ -92,9 +92,7 @@ export function ComparisonView({
   if (!comparison.data) {
     if (comparison.loading) {
       return (
-        <div className="audit-page text-sm" style={{ color: 'var(--color-text-muted)' }}>
-          Comparing…
-        </div>
+        <Comparing />
       );
     }
     // The read answered, and with no comparison: that is an answer, not a
@@ -106,6 +104,12 @@ export function ComparisonView({
 
   return <Comparison comparison={comparison.data} />;
 }
+
+const Comparing = () => (
+  <div className="audit-page text-sm" style={{ color: 'var(--color-text-muted)' }}>
+    Comparing…
+  </div>
+);
 
 /** Why the numbers of a pair are not a site getting better or worse; null for a pair that compares */
 function unlike({ comparable, scoringModelChanged, notices, runDifferences }: StoredComparison): string | null {
@@ -120,7 +124,20 @@ function unlike({ comparable, scoringModelChanged, notices, runDifferences }: St
 
 const PAIR = { crawls: 'two crawls', pages: 'two audits of one page', mixed: 'one page and a crawl' } as const;
 
+/** Reads what changed page by page, and draws the two audits once it is there */
 function Comparison({ comparison }: { comparison: StoredComparison }) {
+  const { current, previous } = comparison;
+  const nothing = [previous, current].some(nothingAudited);
+  const changes = useAsync(
+    () => (nothing ? Promise.resolve(null) : getReads().compareChanges(current.auditId, previous.auditId)),
+    [current.auditId, previous.auditId, nothing]
+  );
+  useAuditMenu({ auditId: current.auditId, domain: current.domain, current: 'compare', crawl: current.crawl });
+  const held = useHeld(`${current.auditId} ${previous.auditId}`, changes.loading);
+  return held ? <Comparing /> : <Compared comparison={comparison} changes={changes} />;
+}
+
+export function Compared({ comparison, changes }: { comparison: StoredComparison; changes: Pick<AsyncState<CrawlChanges | null>, 'data' | 'error' | 'reload'> }) {
   const { current, previous, scoreDelta, engineChanged, scoringModelChanged, rules } = comparison;
   // What the measurement changed has its own sentence, with a link to the pages, and the rest of it in a closed row
   const notices = comparison.notices.filter(({ code }) => code !== 'measurement-changed');
@@ -130,17 +147,11 @@ function Comparison({ comparison }: { comparison: StoredComparison }) {
   const why = unlike(comparison);
   // How much was read moves a score, and not what became of an issue on the pages of both
   const pair = PAIR[current.crawl !== previous.crawl ? 'mixed' : current.crawl ? 'crawls' : 'pages'];
-  // Read here, so the counts can stand beside the scores
-  const changes = useAsync(
-    () => (empty.length > 0 ? Promise.resolve(null) : getReads().compareChanges(current.auditId, previous.auditId)),
-    [current.auditId, previous.auditId, empty.length]
-  );
   const measured = measuredRules(changes.data?.issues ?? []);
   // Nor is a score the site's when only the measurement moved it
   const scoreWhy = why ?? pairUnlikeWhy(comparison) ?? (changes.data && onlyMeasurementMoved(changes.data) ? ONLY_MEASURED : null);
   // The categories have their own reason, each for itself
   const deltaWhy = scoreWhy ?? (comparison.gainNotFixed ? NOTHING_FIXED : null);
-  useAuditMenu({ auditId: current.auditId, domain: current.domain, current: 'compare', crawl: current.crawl });
 
   return (
     <div className="audit-page">

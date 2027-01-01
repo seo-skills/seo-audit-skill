@@ -325,6 +325,12 @@ All seven are advisory: they are reported and do not change the score.
 
 ### Fixed
 
+- **Screens no longer move while you read them.** The page's scrollbar came and
+  went during a crawl, and the whole dashboard moved sideways with it; its room
+  is now always kept. The run screen keeps the same height from the first page
+  to the last, and no longer shows the form for a moment before the report. A
+  report, a comparison and an issue are drawn once, with what the earlier audit
+  says, instead of in two or three steps.
 - **A leaked key is masked everywhere in a report.** `security-leaked-secrets`
   masked the key itself and showed it whole in the text around it. Audits
   stored before this still hold that text.

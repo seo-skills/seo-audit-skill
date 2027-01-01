@@ -39,7 +39,7 @@ import { getReads } from '../lib/api-client.js';
 import { checkState } from '../lib/checks.js';
 import { formatRuleIdAsName } from '../lib/format.js';
 import { CATEGORY_NAMES, fixOf, formatPoints, rankedFixes, type Fix } from '../lib/fixes.js';
-import { useAsync } from '../lib/hooks.js';
+import { useAsync, useHeld } from '../lib/hooks.js';
 import { before, passedOver, readingsOf } from '../lib/issue-history.js';
 import { pagesHref } from '../lib/page-links.js';
 import { changeOf, type Change } from '../lib/site-reports.js';
@@ -61,6 +61,9 @@ export function IssuePage() {
   const audit = detail.data?.audit;
   useAuditMenu({ auditId: id, domain: audit?.domain, current: 'report', crawl: audit?.crawl });
 
+  const history = useIssueHistory(id, audit !== undefined && audit.status !== 'running');
+  const held = useHeld(audit ? id : '', history.loading || (audit !== undefined && audit.status !== 'running' && !history.data && !history.error));
+
   const failure = readFailure(detail) ?? (!detail.loading && !detail.data ? 'not-found' : null);
   if (failure && !(failure === 'read-failed' && detail.data)) {
     return (
@@ -71,7 +74,7 @@ export function IssuePage() {
       />
     );
   }
-  if (!detail.data || !audit) return <div className="min-h-[60vh]" aria-busy="true" />;
+  if (!detail.data || !audit || held) return <div className="min-h-[60vh]" aria-busy="true" />;
   if (nothingAudited(audit)) {
     return (
       <div className="audit-page">
@@ -88,7 +91,7 @@ export function IssuePage() {
     );
   }
   // Another issue is another screen: its search and its place in the list start anew, and the heading takes the focus
-  const issue = <Issue key={rule} auditId={id} detail={detail.data} categoryId={category.categoryId} rule={found} />;
+  const issue = <Issue key={rule} auditId={id} detail={detail.data} categoryId={category.categoryId} rule={found} history={history.data} />;
   // A page opens over this list and not over all pages, so that the next one has the issue too and closing it is back here
   return audit.crawl ? (
     <PanelHost auditId={id} back="Issue" check={rule}>
@@ -99,7 +102,7 @@ export function IssuePage() {
   );
 }
 
-function Issue({ auditId, detail, categoryId, rule }: { auditId: string; detail: AuditDetail; categoryId: string; rule: RuleSummary }) {
+function Issue({ auditId, detail, categoryId, rule, history }: { auditId: string; detail: AuditDetail; categoryId: string; rule: RuleSummary; history: RuleHistoryDto | null }) {
   const { audit, result, ruleMetadata } = detail;
   const { ruleId } = rule;
   const { crawl } = audit;
@@ -107,7 +110,6 @@ function Issue({ auditId, detail, categoryId, rule }: { auditId: string; detail:
   const fix = fixOf(categoryId, rule, meta);
   const queue = useMemo(() => rankedFixes({ ...result, overallScore: result.overallScore ?? 0 }, ruleMetadata), [result, ruleMetadata]);
   const place = queue.findIndex((one) => one.ruleId === ruleId);
-  const history = useIssueHistory(auditId, audit.status !== 'running');
   const name = meta?.name ?? formatRuleIdAsName(ruleId);
   const state = checkState(rule);
   const status: StatusKind = fix ? fix.status : state === 'notmeasured' ? 'not-measured' : 'pass';
@@ -151,7 +153,7 @@ function Issue({ auditId, detail, categoryId, rule }: { auditId: string; detail:
         </div>
       </header>
       {fix ? (
-        <Found auditId={auditId} detail={detail} fix={fix} rule={rule} crawl={crawl} history={history.data} capped={Boolean(result.scoreCap)} />
+        <Found auditId={auditId} detail={detail} fix={fix} rule={rule} crawl={crawl} history={history} capped={Boolean(result.scoreCap)} />
       ) : (
         <div className="mt-5 tbl p-6">
           <h2 className="text-base leading-6 font-semibold">{state === 'notmeasured' ? 'This check took no reading' : crawl ? 'No page has this issue' : 'The page does not have this issue'}</h2>

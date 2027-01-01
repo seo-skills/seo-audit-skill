@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { onErrorScreen } from '../error-screen.js';
 import type { Cheerio, CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { isLoading, visibleText } from '../a11y/visible-text.js';
@@ -28,6 +29,8 @@ export const h1PresentRule = defineRule({
   // accessibility.
   weight: 15,
   run: async (context: AuditContext) => {
+    const error = onErrorScreen('core-h1-present', context);
+    if (error) return error;
     const { $ } = context;
     const h1Elements = $('h1');
 

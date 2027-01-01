@@ -3,6 +3,7 @@ import type { AnyNode, Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { withStreamedParts } from '../../pages/streamed.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { isPagePart, PAGE_PART } from '../../pages/page-part.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 import { inTemplate } from '../../crawler/image-source.js';
 import { foldAccents } from '../eeat/fold-accents.js';
@@ -162,6 +163,7 @@ export const skipLinkRule = defineRule({
   category: 'a11y',
   weight: 6,
   run: (context: AuditContext) => {
+    if (isPagePart(context)) return notMeasured('a11y-skip-link', PAGE_PART, undefined, 'not-applicable');
     // A part of the page React streams after the rest is in its place once it runs
     const $ = withStreamedParts(context.$);
 

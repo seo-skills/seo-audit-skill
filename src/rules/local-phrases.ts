@@ -341,6 +341,21 @@ export const MISSING_PAGE: Record<Exclude<LocalLanguage, 'ar' | 'az' | 'hu' | 'i
 };
 
 /**
+ * A title or H1 that is this, with or without its number, says that the server
+ * failed (`pages/error-screen.ts`). Compared like {@link MISSING_PAGE}.
+ */
+export const SERVER_ERROR_HEADING: Record<'en' | keyof typeof MISSING_PAGE, readonly string[]> = {
+  en: ['server error', 'internal server error', 'temporary server error', 'bad gateway', 'service unavailable', 'service temporarily unavailable', 'gateway timeout', 'gateway time-out'],
+  de: ['serverfehler', 'interner serverfehler', 'dienst nicht verfügbar'],
+  es: ['error del servidor', 'error de servidor', 'error interno del servidor', 'servicio no disponible'],
+  fr: ['erreur serveur', 'erreur du serveur', 'erreur interne du serveur', 'service indisponible'],
+  it: ['errore del server', 'errore interno del server', 'servizio non disponibile'],
+  nl: ['serverfout', 'interne serverfout', 'dienst niet beschikbaar'],
+  pt: ['erro do servidor', 'erro no servidor', 'erro interno do servidor', 'serviço indisponível'],
+  tr: ['sunucu hatası', 'sunucu hatası oluştu', 'dahili sunucu hatası', 'iç sunucu hatası', 'hizmet kullanılamıyor'],
+};
+
+/**
  * Whether a text matches a pattern as it is written or with its accents
  * removed: "BİZE ULAŞIN" is "bize ulaşın" only without the dot on its capital.
  */

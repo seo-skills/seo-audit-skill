@@ -4,7 +4,8 @@ import { withStreamedParts } from '../../pages/streamed.js';
 import { isInvisible, isOffPage } from './visible-text.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isAccountFormUrl, isSignInUrl } from '../visitor-url.js';
-import { countedUnder, defineRule, pass, warn } from '../define-rule.js';
+import { countedUnder, defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { isPagePart, PAGE_PART } from '../../pages/page-part.js';
 
 interface LandmarkInfo {
   /** Landmark type */
@@ -61,6 +62,7 @@ export const landmarkRegionsRule = defineRule({
   category: 'a11y',
   weight: 6,
   run: (context: AuditContext) => {
+    if (isPagePart(context)) return notMeasured('a11y-landmark-regions', PAGE_PART, undefined, 'not-applicable');
     const $ = withStreamedParts(context.$);
 
     const landmarks: Record<string, LandmarkInfo> = {};

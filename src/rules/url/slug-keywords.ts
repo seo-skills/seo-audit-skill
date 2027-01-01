@@ -1,3 +1,4 @@
+import { onErrorScreen } from '../error-screen.js';
 import type { AuditContext } from '../../types.js';
 import { NOT_SHOWN, shownAddress } from './search-address.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
@@ -243,6 +244,8 @@ export const slugKeywordsRule = defineRule({
     if (isVerificationFile(context)) {
       return pass('url-slug-keywords', 'A file that proves to Google who owns the site; Google gives it its name', { url });
     }
+    const error = onErrorScreen('url-slug-keywords', context);
+    if (error) return error;
     const analysis = analyzeSlug(address, `${$(DOCUMENT_TITLE).first().text()} ${$('h1').first().text()}`);
 
     const details = {

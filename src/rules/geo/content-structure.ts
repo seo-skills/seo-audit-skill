@@ -1,6 +1,7 @@
 import type { CheerioAPI } from 'cheerio';
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
+import { onErrorScreen } from '../error-screen.js';
 import { countWords } from '../content/utils/text-extractor.js';
 import { isBotProtection } from '../../pages/bot-protection.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
@@ -46,6 +47,8 @@ export const contentStructureRule = defineRule({
   category: 'geo',
   weight: 25,
   run: (context: AuditContext) => {
+    const error = onErrorScreen('geo-content-structure', context);
+    if (error) return error;
     if (isBotProtection(context)) {
       return notMeasured('geo-content-structure', 'Not judged: a bot protection page answered in place of this page', undefined, 'could-not-verify');
     }

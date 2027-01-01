@@ -1,3 +1,4 @@
+import { onErrorScreen } from '../error-screen.js';
 import type { AuditContext } from '../../types.js';
 import type { Cheerio, CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
@@ -147,6 +148,8 @@ export const socialProfilesRule = defineRule({
   run: async (context: AuditContext) => {
     const { $ } = context;
 
+    const error = onErrorScreen('social-profiles', context);
+    if (error) return error;
     const detectedProfiles: { platform: string; url: string }[] = [];
     const platforms = new Set<string>();
     let site: string | undefined;

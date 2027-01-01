@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { onErrorScreen } from '../error-screen.js';
 import { headTags$, isShareTag, sharedInBody, withHeadBreakNote } from '../htmlval/head-source.js';
 import { STREAMED_METADATA, isStreamedTag } from './open-graph.js';
 
@@ -23,6 +24,8 @@ const check = defineRule({
   category: 'social',
   weight: 1,
   run: async (context: AuditContext) => {
+    const error = onErrorScreen('social-twitter-card', context);
+    if (error) return error;
     // Only tags written in <head> count: share previews do not read <body>
     const $ = headTags$(context);
     // X's card parser falls back to `property=`, so a card declared that way

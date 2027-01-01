@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { onErrorScreen } from '../error-screen.js';
 
 /**
  * Rule: Check that a <meta name="description"> tag exists in the document
@@ -16,6 +17,8 @@ export const descriptionPresentRule = defineRule({
   // below title.
   weight: 15,
   run: async (context: AuditContext) => {
+    const error = onErrorScreen('core-description-present', context);
+    if (error) return error;
     const { $ } = context;
     const descriptionElement = $('meta[name="description" i]');
 

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { onErrorScreen } from '../error-screen.js';
 import { findOgTag, hasOpenGraphTags, nameAttributeMessage, NO_OPEN_GRAPH_TAGS } from './open-graph.js';
 import { headTags$, isShareTag, sharedInBody, withHeadBreakNote } from '../htmlval/head-source.js';
 
@@ -22,6 +23,8 @@ const check = defineRule({
   category: 'social',
   weight: 1,
   run: async (context: AuditContext) => {
+    const error = onErrorScreen('social-og-description', context);
+    if (error) return error;
     // Only tags written in <head> count: share previews do not read <body>
     const $ = headTags$(context);
     const tag = findOgTag($, 'og:description');

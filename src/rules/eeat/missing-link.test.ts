@@ -97,6 +97,14 @@ describe('a crawl that found the link on other pages', () => {
     }
   });
 
+  it('knows that page by an address that only adds where the visitor came from', async () => {
+    const link = '<a href="/p/17">About us</a>';
+    const result = await inCrawl(aboutPageRule, { '/landing': '<a href="/p/17?ref=footer">The full tale</a>', '/b': link, '/c': link });
+    expect(result.message).toContain('by another name: "The full tale"');
+    const other = await inCrawl(aboutPageRule, { '/landing': '<a href="/p/18?ref=footer">The full tale</a>', '/b': link, '/c': link });
+    expect(other.message).toMatch(/^This page does not link the site's about page/);
+  });
+
   it('does not say a page lacks a link it has under another name', async () => {
     const link = '<a href="/p/17">About us</a>';
     expect(await inCrawl(aboutPageRule, { '/landing': '<a href="/p/17">The full tale</a>', '/b': link, '/c': link })).toMatchObject({

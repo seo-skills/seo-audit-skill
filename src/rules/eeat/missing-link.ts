@@ -120,9 +120,14 @@ function linkedAs(context: AuditContext, site: SiteContext, address: string): st
   const { $ } = context;
   const base = baseUrlOf(context);
   const sought = landingKey(site, address);
+  // `/contact?ref=footer` leads to `/contact`: a query on an address that has none only says where the visitor came from
+  const bare = !address.includes('?');
   const el = $('a[href]').toArray().find((link) => {
     const href = $(link).attr('href') ?? '';
-    return URL.canParse(href, base) && landingKey(site, new URL(href, base).href) === sought;
+    if (!URL.canParse(href, base)) return false;
+    const url = new URL(href, base);
+    if (bare) url.search = '';
+    return landingKey(site, url.href) === sought;
   });
   return el ? linkName($, el).replace(/\s+/g, ' ').trim().slice(0, MAX_NAME) : null;
 }

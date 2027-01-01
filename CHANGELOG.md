@@ -272,6 +272,8 @@ All seven are advisory: they are reported and do not change the score.
 
 #### Command line and reports
 
+- An interrupted crawl says which checks wait for its end, and for how many pages,
+  in every report and on the audit page (`interrupted.waitingRules` in JSON).
 - A site is found with or without `www.` when only the other form is stored.
   The command says which one it read.
 - The Markdown report says how to fix every failure and warning, prints rule
@@ -380,6 +382,15 @@ All seven are advisory: they are reported and do not change the score.
 
 #### Several rules
 
+- Rules that ask something of an article (`eeat-author-byline`,
+  `eeat-author-expertise`, `eeat-content-dates`, `schema-article-missing`,
+  `social-share-buttons`) speak only where the page is an article for certain: its
+  own data says so, or more than one sign does. Other pages are not measured.
+- `eeat-author-byline`, `eeat-author-expertise`, `social-share-buttons` and
+  `eeat-terms-of-service` are advisory and move no score.
+- `content-placeholder-text`, `content-unrendered-markup`, `content-mojibake` and
+  `htmlval-lorem-ipsum` no longer report examples in documentation, readers'
+  comments or articles about the subject.
 - Rules that ask for the content of a page no longer judge an answer that is
   none: the body of a redirect, an error screen sent with status 200, a sign-in
   form in place of the page, a feed, or a page that only sends the visitor on.
@@ -621,6 +632,11 @@ All seven are advisory: they are reported and do not change the score.
 
 #### Titles, headings and technical checks
 
+- `core-description-present` does not measure noindex pages, as
+  `core-description-length` already did.
+- `content-title-pixel-width` and `content-description-pixel-width` measure a line
+  break or several spaces as one space, and advise a length that fits Chinese,
+  Japanese and Korean.
 - `technical-consent-mode` says that it speaks of Google tags only when the page
   loads just Universal Analytics.
 - `core-h1-present` reads the first H1 with text, and is not measured without a
@@ -680,6 +696,8 @@ All seven are advisory: they are reported and do not change the score.
 
 #### Structured data and social tags
 
+- `schema-present` does not fail a page whose script may add JSON-LD; it asks for
+  a render.
 - `schema-breadcrumb` does not judge a noindex page.
 - `schema-breadcrumb` warns when a JSON-LD breadcrumb item has no name, an item
   other than the last has no address, or the positions do not start at 1.
@@ -743,6 +761,10 @@ All seven are advisory: they are reported and do not change the score.
 
 #### Content
 
+- `content-keyword-stuffing` reads running text only, and does not count the names
+  of the site, its company and its products.
+- `content-word-count` does not count template patterns such as `${item.title}` as
+  words, and waits for a render where a short page holds unfilled ones.
 - `content-hidden-text` no longer reports menus, the JSON a tracker reads, the
   source of a code box, a custom property such as `--card-display: none`, a
   class that a `<noscript>` style shows, or sections that an inline script
@@ -798,6 +820,19 @@ All seven are advisory: they are reported and do not change the score.
 
 #### Trust (E-E-A-T)
 
+- The rules for about, contact, privacy, terms and editorial pages say that no
+  link has a name they know, not that the page is missing. They show the closest
+  link (`nearest`) when its name or address resembles the page sought and, in a
+  crawl, the page other pages link by such a name (`linkedElsewhere`).
+- `eeat-terms-of-service` asks for terms only where a page shows two different
+  signs of a shop or an account, and lists them in `evidence`.
+- `eeat-contact-page` counts a link to the site's own help or support host when
+  the link's name says help, support or contact, and not a request for donations.
+- `eeat-disclaimers` measures only pages that state a health or finance type, or
+  are a calculator on such a subject. `eeat-editorial-policy` measures only the
+  articles of a site that marks itself as a publication.
+- `eeat-affiliate-disclosure` no longer takes a `?ref=` parameter alone for a paid
+  link, and `eeat-citations` warns on articles only.
 - `eeat-about-page` and `eeat-contact-page` read a link by its accessible name
   and know these pages by more names and in more languages. A link to another
   site's "About" page no longer counts. `eeat-contact-page` reads an e-mail
@@ -836,6 +871,8 @@ All seven are advisory: they are reported and do not change the score.
 
 #### AI search and JavaScript
 
+- `geo-semantic-html` passes a page that lacks no element and names only the
+  missing ones.
 - `js-ssr-check` no longer takes a page with its text in the HTML for an empty
   shell because of its `noscript` note.
 - `geo-schema-drift` compares both texts as a reader sees them, and only the

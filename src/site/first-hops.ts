@@ -44,6 +44,19 @@ export function observedRedirectEnd(
   return null;
 }
 
+/** The address a URL's redirects lead to, as far as the crawl saw them; the URL itself when it does not redirect, or in a loop */
+export function knownEnd(site: SiteContext, url: string): string {
+  const seen = new Set([url]);
+  let current = url;
+  for (let hop = 0; hop < MAX_HOPS; hop++) {
+    const observation = observationFor(site, current);
+    if (!observation?.location || observation.status < 300 || observation.status >= 400) return current;
+    if (seen.has(observation.location)) return url;
+    seen.add((current = observation.location));
+  }
+  return url;
+}
+
 /**
  * Where a URL's redirects end, read from the crawl's observations alone.
  *

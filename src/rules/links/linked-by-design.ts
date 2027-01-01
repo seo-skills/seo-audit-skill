@@ -3,7 +3,9 @@ import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 import { readPagination } from '../../pages/indexability.js';
 import { canonicalElsewhere } from '../../site/groups.js';
 import { parseRefresh } from '../redirect/refresh.js';
+import { headingsOf } from '../../pages/error-screen.js';
 import { isHomepageUrl } from '../content/page-kind.js';
+import { foldAccents } from '../eeat/fold-accents.js';
 
 /** `/gb/en/`: the front page of one country in one language, as `isHomepageUrl` knows `/en-gb/` */
 const COUNTRY_AND_LANGUAGE = /^\/([a-z]{2})\/([a-z]{2})\/?$/i;
@@ -49,6 +51,21 @@ export function linkedByDesign(context: AuditContext): string | undefined {
   const place = series?.bare && context.site && canonicalElsewhere(context.site, url) !== undefined;
   if ((series?.pageNumber !== undefined && !place) || isWebflowPage(finalUrlOf(context))) return 'A page of a series is linked by its number, from the pager, by design';
   return undefined;
+}
+
+/** One path segment that names the page after a form, whole: `/thank-you-for-being-a-friend` is a post */
+const THANKS = /^(?:thanks?|thank-?you|thankyou|tesekkur(?:ler)?|danke|vielen-dank|merci|gracias|obrigad[oa]|grazie|bedankt)(?:-?(?:page|sayfasi|seite|download|contact|subscribe|newsletter|form))?(?:\.\w{2,5})?$/i;
+
+/** What the title or H1 of such a page says: thanks for something done, or that it was sent */
+const SENT =
+  /\bthank(?:s| you)\b.*\b(?:for (?:your|contacting|subscribing|signing|registering|downloading|joining|getting)|we)\b|\b(?:has been|was|successfully) (?:sent|submitted|received)\b|gonderildi|alindi|tesekkur|\b(?:gesendet|ubermittelt|vielen dank)\b|\bmerci (?:pour|de)\b|\benvoye|\bgracias por\b|\benviad[oa]\b|\bobrigad[oa] por\b|\bgrazie per\b|\binviat[oa]\b|\bbedankt voor\b|\bverzonden\b|送信|ありがとう/i;
+
+/** Whether a page is the one a visitor sees after sending a form: its address and its heading both say so */
+export function followsAForm(context: AuditContext): boolean {
+  const url = finalUrlOf(context);
+  if (!URL.canParse(url) || !new URL(url).pathname.split('/').some((segment) => THANKS.test(segment))) return false;
+  const { title, h1 } = headingsOf(context.$);
+  return [title, h1].some((text) => SENT.test(text) || SENT.test(foldAccents(text).replace(/ı/g, 'i')));
 }
 
 /** Where a refresh of no delay sends the visitor; undefined for a delayed one, and one that reloads the page */

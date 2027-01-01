@@ -5,15 +5,36 @@ import { redirectChain, urlServiceFor } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
 import { LINKS_FOLLOWED, endsBroken, internalLinkTargets } from './link-targets.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { registrableDomain } from '../../crawler/scope.js';
 import { counted, every } from '../count.js';
-import { AT_SECTION_ADVICE, endsAtHome, endsAtSection } from './lost-page.js';
+import { AT_SECTION_ADVICE, endsAtHome, endsAtSection, movedToOwnHost } from './lost-page.js';
 import { isActionUrl, isSignInUrl, isVisitorUrl } from '../visitor-url.js';
 import { addsLanguage } from '../language-redirect.js';
 
 const UPDATE = 'Update links to point directly to final destination URLs';
 
-/** What to do about the links, those apart that may have lost their page: an inner address sent to the home page, or to the section above it */
-function recommend(links: ReadonlyArray<{ url: string; finalUrl: string }>): string {
+const domainOf = (url: string): string => {
+  const { hostname } = new URL(url);
+  return registrableDomain(hostname) ?? hostname;
+};
+
+/** Whether an address of the site leads to another owner's, as a short one for an invitation or a repository does */
+const leavesTheSite = (link: { url: string; finalUrl: string }): boolean =>
+  domainOf(link.url) !== domainOf(link.finalUrl) && !movedToOwnHost(link.url, link.finalUrl) && !endsAtHome(link);
+
+/**
+ * What to do about the links. Apart are those that may have lost their page, an
+ * inner address sent to the home page or to the section above it, and those
+ * that leave the site: the place they lead to changes, and is changed in one place.
+ */
+function recommend(all: ReadonlyArray<{ url: string; finalUrl: string }>): string {
+  const own = all.filter((link) => !leavesTheSite(link));
+  const out = all.find(leavesTheSite);
+  const kept = out && `An address of yours that leads to another site (${out.url}) is best linked as it is where it stands for something that changes, such as an invitation: one change to the redirect then mends every link. Only make sure that it still leads there, in one step`;
+  return [...(own.length > 0 ? [adviceOn(own)] : []), ...(kept ? [kept] : [])].join('. ');
+}
+
+function adviceOn(links: ReadonlyArray<{ url: string; finalUrl: string }>): string {
   const advice = adviceFor(links);
   return links.some(endsAtSection) ? `${advice}. ${AT_SECTION_ADVICE}` : advice;
 }

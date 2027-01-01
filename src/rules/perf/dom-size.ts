@@ -161,11 +161,11 @@ export const domSizeRule = defineRule({
     };
 
     if (severity === 'fail') {
-      return fail('perf-dom-size', `DOM size is too large: ${issues.join('; ')}`, details);
+      return fail('perf-dom-size', `${stats.totalNodes > THRESHOLDS.nodes.warning ? 'DOM size is too large' : 'DOM is nested deeper than recommended'}: ${issues.join('; ')}`, details);
     }
 
     if (severity === 'warn') {
-      return warn('perf-dom-size', `DOM size could be optimized: ${issues.join('; ')}`, details);
+      return warn('perf-dom-size', `${stats.totalNodes > THRESHOLDS.nodes.good ? 'DOM size could be optimized' : 'DOM is small as a whole, with a part past the recommended size, which seldom slows a page'}: ${issues.join('; ')}`, details);
     }
 
     if (isUnrenderedScriptShell(context) && context.images.length === 0) {

@@ -11,6 +11,7 @@ import {
   pageEligibility,
   textKey,
 } from '../../site/groups.js';
+import { knownEnd } from '../../site/first-hops.js';
 
 /**
  * Whether the served HTML holds none of what this page is about: no text but the
@@ -80,14 +81,19 @@ export const duplicateExactRule = defineRule({
         }
       }
       const listed = listedUrls(context.site, others);
+      // Asked for at an address that redirects: the copy is the page it ends at
+      const site = context.site;
+      const ends = listed.urls.flatMap((from) => (knownEnd(site, from) === from ? [] : [{ url: from, endsAt: knownEnd(site, from) }]));
+      const first = ends.find(({ url: from }) => from === listed.urls[0]);
       return fail(
         'content-duplicate-exact',
-        `Exact duplicate content detected on ${others.length + 1} pages (matches ${listed.urls[0]})`,
+        `Exact duplicate content detected on ${others.length + 1} pages (matches ${first ? `${first.endsAt}, where ${first.url} redirects` : listed.urls[0]})`,
         {
           url,
           duplicateOf: listed.urls[0],
           duplicateUrls: listed.urls,
           duplicateCount: listed.total,
+          ...(ends.length > 0 && { redirectedCopies: ends }),
           impact: 'Identical pages compete for the same queries and split the links that point at them',
           recommendation:
             'Consolidate duplicate pages using canonical tags, 301 redirects, or by removing the duplicate. Ensure each URL serves unique content.',

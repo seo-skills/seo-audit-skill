@@ -1,9 +1,15 @@
+import type { CheerioAPI } from 'cheerio';
+import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { agree, counted } from '../count.js';
 import { inTemplate } from '../../crawler/image-source.js';
 import { withStreamedParts } from '../../pages/streamed.js';
+import { foldAccents } from '../eeat/fold-accents.js';
 import { NOT_DRAWN } from './visible-text.js';
+
+/** The token for a fax number: the kind of line, then the number (HTML Standard, "Autofill") */
+const FAX = 'fax tel';
 
 const EXPECTED: Record<string, string> = {
   email: 'email',
@@ -34,6 +40,16 @@ function takesAnotherNumber(attribs: Record<string, string>, tokens: string[]): 
   return [attribs['name'], attribs['id']].some((name) => CODE_NAME.test((name ?? '').replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase()));
 }
 
+/** Names of boxes for a fax number, in the languages the forms of the other lists are read in */
+const FAX_NAME = /(?:^|[^\p{L}])(?:tele)?(?:fax|faks|telecopie|belgegecer)(?:$|[^\p{L}]|n(?:o|r|um|umber|ummer|umarasi)(?:$|[^\p{L}]))/iu;
+
+/** Whether a `type="tel"` box takes a fax number, by its name, its label or its example */
+function takesFax($: CheerioAPI, el: Element): boolean {
+  const { name, id, placeholder, 'aria-label': label } = el.attribs;
+  const labels = [$(el).closest('label').text(), ...(id ? $('label').toArray().filter((one) => one.attribs['for'] === id).map((one) => $(one).text()) : [])];
+  return [name, id, placeholder, label, ...labels].some((text) => FAX_NAME.test(foldAccents((text ?? '').replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')).replace(/ı/g, 'i')));
+}
+
 /**
  * Rule: Autocomplete tokens on email and telephone fields
  *
@@ -49,7 +65,7 @@ export const autocompleteRule = defineRule({
   category: 'a11y',
   weight: 3,
   run: (context: AuditContext) => {
-    const missing: Array<{ type: string; name?: string }> = [];
+    const missing: Array<{ type: string; name?: string; token?: string }> = [];
 
     const $ = withStreamedParts(context.$);
     $('input[type="email"], input[type="tel"]').each((_, el) => {
@@ -62,7 +78,7 @@ export const autocompleteRule = defineRule({
       // A trap for bots, off the page, is filled by no visitor's browser
       if (node.closest(NOT_DRAWN).length > 0 || inTemplate(el)) return;
       if (type === 'tel' && takesAnotherNumber(el.attribs, tokens)) return;
-      missing.push({ type, ...(node.attr('name') ? { name: node.attr('name') } : {}) });
+      missing.push({ type, ...(node.attr('name') ? { name: node.attr('name') } : {}), ...(type === 'tel' && takesFax($, el) && { token: FAX }) });
     });
 
     if (missing.length === 0) {
@@ -71,12 +87,15 @@ export const autocompleteRule = defineRule({
       });
     }
 
+    const fax = missing.filter(({ token }) => token === FAX).length;
+    const onPhone = `Set autocomplete="email" on email fields (or "username" where it signs in to an account) and autocomplete="tel" on telephone fields that ask for the visitor's own data.`;
+    const onFax = `Set autocomplete="${FAX}" on a field for the visitor's own fax number; "tel" alone fills in the phone number.`;
     return warn(
       'a11y-autocomplete',
       `${counted(missing.length, 'email or telephone input')} ${agree(missing.length, 'is', 'are')} missing the matching autocomplete token, needed where ${agree(missing.length, 'it asks', 'they ask')} for the visitor's own data`,
       {
         missing,
-        recommendation: 'Set autocomplete="email" on email fields (or "username" where it signs in to an account) and autocomplete="tel" on telephone fields that ask for the visitor\'s own data. A field for somebody else\'s address or number needs none.',
+        recommendation: `${[...(fax < missing.length ? [onPhone] : []), ...(fax > 0 ? [onFax] : [])].join(' ')} A field for somebody else's address or number needs none.`,
       }
     );
   },

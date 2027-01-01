@@ -53,6 +53,41 @@ function writesNewDocument(before: string): boolean {
 /** The file of a `<script src>` the call writes, its markup plain or escaped */
 const WRITES_SCRIPT = /^\s*(?:unescape\s*\(\s*)?["'`]\s*(?:<|%3C|\\x3C)script\b[^>]*?\ssrc\s*=\s*\\?["']?([^"'\\\s>]+)/i;
 
+/** Markup that makes the parser fetch a file before it goes on, plain or escaped */
+const LOADS_FILE = /(?:<|%3C|\\x3C|\\u003C)\s*(?:script|link|iframe)\b/i;
+/** Text whose content cannot be read here: escaped, encoded, or put together by code */
+const ENCODED = /unescape|decodeURI|atob|fromCharCode|%[0-9a-f]{2}|\\x[0-9a-f]{2}|\\u[0-9a-f]{4}/i;
+/** A piece of written text, or a part of a date: `new Date().getFullYear()` */
+const TEXT = /["'`]|\.(?:get(?:UTC)?(?:FullYear|Month|Date|Day)|to(?:Locale)?(?:Date|Time)?String)\s*\(/;
+
+type Written = 'text' | 'file' | 'unknown';
+
+/** What a call writes: a file the browser has to fetch, a few words (the year in a footer), or what cannot be told */
+function writtenBy(call: string): Written {
+  let depth = 1;
+  let end = 0;
+  // To the bracket that closes the call, brackets within strings left out
+  const bare = call.replace(STRING_OR_COMMENT, (part) => part.replace(/[()]/g, ' '));
+  while (end < bare.length && depth > 0) {
+    if (bare[end] === '(') depth++;
+    else if (bare[end] === ')') depth--;
+    end++;
+  }
+  // `'<scr' + 'ipt'` hides the tag from the HTML parser, not from this
+  const argument = call.slice(0, end).replace(/(["'`])\s*\+\s*\1/g, '');
+  if (LOADS_FILE.test(argument)) return 'file';
+  return depth === 0 && TEXT.test(argument) && !ENCODED.test(argument) ? 'text' : 'unknown';
+}
+
+/** What to say of several: the one that costs most */
+const heaviest = (all: readonly Written[]): Written => (['file', 'unknown', 'text'] as const).find((one) => all.includes(one)) ?? 'unknown';
+
+const COST: Record<Written, string> = {
+  file: 'What it writes makes the browser fetch a file before it reads on, which delays the first paint.',
+  text: 'It writes a few words or tags in place, which costs little; put them in the HTML, or set them with a script after the page has loaded.',
+  unknown: 'It holds the parser while it writes, for long where that is a script to fetch.',
+};
+
 /** The library a script file holds, without its version: `jquery` for `/libs/jquery-1.8.2.min.js` */
 const libraryOf = (src: string): string =>
   (src.split(/[?#]/)[0].split('/').pop() ?? '').toLowerCase().replace(/(?:[.-]min)?\.js$/, '').replace(/[-._@]v?\d+(?:\.\d+)*$/, '').replace(/[.-]min$/, '');
@@ -84,7 +119,7 @@ export const documentWriteRule = defineRule({
   run: (context: AuditContext) => {
     const { $, url } = context;
 
-    const occurrences: { snippet: string; count: number }[] = [];
+    const occurrences: { snippet: string; count: number; writes: Written }[] = [];
     const fallbacks: string[] = [];
     /** The libraries that scripts further up load, and that arrived as far as is known */
     const loaded = new Set<string>();
@@ -120,6 +155,7 @@ export const documentWriteRule = defineRule({
       occurrences.push({
         snippet: source.slice(Math.max(0, index - 20), index + 60).replace(/\s+/g, ' ').trim(),
         count: running.length,
+        writes: heaviest(running.map((call) => writtenBy(source.slice(call.index + call[0].length)))),
       });
     });
 
@@ -130,7 +166,7 @@ export const documentWriteRule = defineRule({
     if (total > 0) {
       return warn(
         'js-document-write',
-        `${counted(total, 'document.write() call')} found in ${counted(occurrences.length, 'inline script')}. This blocks the parser and delays first paint.${fallbacks.length > 0 ? ` Not counted: ${fallbackNote}.` : ''}`,
+        `${counted(total, 'document.write() call')} found in ${counted(occurrences.length, 'inline script')}. ${COST[heaviest(occurrences.map(({ writes }) => writes))]}${fallbacks.length > 0 ? ` Not counted: ${fallbackNote}.` : ''}`,
         details
       );
     }

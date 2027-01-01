@@ -4,7 +4,7 @@ import { sitemapUnread } from '../sitemap-text.js';
 import { pageOutcome } from '../../site/groups.js';
 import { landingKey } from '../../site/redirect-aliases.js';
 import { crawledKeyOf, homeOf, siteAddress, sitemapCheckOf } from '../../site/address-scheme.js';
-import { describeSitemapGaps } from '../../crawler/sitemap.js';
+import { describeSitemapGaps, isSitemapFile } from '../../crawler/sitemap.js';
 import { counted } from '../count.js';
 import { MAX_UNREAD_SHARE, unreadPages } from './unread-pages.js';
 
@@ -16,6 +16,8 @@ interface OrphanAnalysis {
   deadCount: number;
   /** On hosts this crawl did not read, so what links to them is not known */
   outsideCount: number;
+  /** Other sitemap files listed as if they were pages: nobody links to one */
+  fileCount: number;
 }
 
 /**
@@ -48,7 +50,12 @@ function analyse(site: SiteContext, sitemapUrls: string[], isInternalHost: Audit
   const listed = new Map<string, string>();
   const outside = new Set<string>();
   const homeHost = new URL(home).hostname;
+  const files = new Set<string>();
   for (const url of sitemapUrls) {
+    if (isSitemapFile(url)) {
+      files.add(url);
+      continue;
+    }
     try {
       const key = site.normalize(url);
       const address = siteAddress(key, home);
@@ -70,7 +77,7 @@ function analyse(site: SiteContext, sitemapUrls: string[], isInternalHost: Audit
     const info = site.pages?.get(crawledKeyOf(site, url));
     return !info || pageOutcome(info) !== 'error';
   });
-  const analysis = { reachedCount: reached.size, sitemapCount: listed.size, orphanUrls, deadCount: unlinked.length - orphanUrls.length, outsideCount: outside.size };
+  const analysis = { reachedCount: reached.size, sitemapCount: listed.size, orphanUrls, deadCount: unlinked.length - orphanUrls.length, outsideCount: outside.size, fileCount: files.size };
   analyses.set(site, { sitemapUrls, analysis });
   return analysis;
 }
@@ -107,7 +114,7 @@ export const sitemapOrphanUrlsRule = defineRule({
       });
     }
 
-    const { reachedCount, sitemapCount, orphanUrls, deadCount, outsideCount } = analyse(context.site, sitemapUrls, context.isInternalHost);
+    const { reachedCount, sitemapCount, orphanUrls, deadCount, outsideCount, fileCount } = analyse(context.site, sitemapUrls, context.isInternalHost);
     // A partial sitemap can still show real orphans; it cannot show there are none
     const partial = context.sitemapComplete === false ? describeSitemapGaps(context.sitemapGaps ?? []) : '';
     const details = {
@@ -117,6 +124,7 @@ export const sitemapOrphanUrlsRule = defineRule({
       orphanUrls: orphanUrls.slice(0, 10),
       ...(deadCount > 0 && { unlinkedErrorUrls: deadCount }),
       ...(outsideCount > 0 && { outsideCrawlCount: outsideCount }),
+      ...(fileCount > 0 && { sitemapFilesListed: fileCount }),
       ...(partial && { sitemapIncomplete: partial }),
     };
     if (sitemapCount === 0) {
@@ -124,7 +132,9 @@ export const sitemapOrphanUrlsRule = defineRule({
         'crawl-sitemap-orphan-urls',
         outsideCount > 0
           ? `All ${counted(outsideCount, 'sitemap URL')} ${outsideCount === 1 ? 'is' : 'are'} on hosts this crawl did not read, so what links to them is not known`
-          : 'The sitemap lists no address that can be read',
+          : fileCount > 0
+            ? `The sitemap lists no page, only ${counted(fileCount, 'other sitemap file')}; files are listed in a <sitemapindex>, not as pages in a <urlset>`
+            : 'The sitemap lists no address that can be read',
         details,
         'not-compared'
       );

@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { registrableDomain } from '../../crawler/scope.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { externalTarget } from '../../site/external-links.js';
 import { counted } from '../count.js';
 
 /** The registered domain a URL is on, or undefined for one without (an IP address, `localhost`) */
@@ -31,7 +32,8 @@ export const externalCountRule = defineRule({
     const { links } = context;
 
     const own = domainOf(finalUrlOf(context));
-    const offHost = links.filter((link) => !link.isInternal);
+    // `whatsapp://send` opens an app and leads to no site
+    const offHost = links.filter((link) => !link.isInternal && externalTarget(link.href) !== null);
     const externalLinks = offHost.filter((link) => own === undefined || domainOf(link.href) !== own);
     const ownDomain = offHost.length > externalLinks.length && { ownDomainLinks: offHost.length - externalLinks.length };
     const externalCount = externalLinks.length;
@@ -53,14 +55,14 @@ export const externalCountRule = defineRule({
     if (externalCount > threshold) {
       return warn(
         'links-external-count',
-        `Page has ${externalCount} external links (exceeds ${threshold} threshold)`,
+        `Page has ${externalCount} external links, more than ${threshold}. That is fine for a list of sources or a directory; look through them where it is neither`,
         {
           externalLinkCount: externalCount,
           uniqueDomains: externalDomains.length,
           topDomains: externalDomains.slice(0, 10),
           ...ownDomain,
           threshold,
-          recommendation: 'Reduce external links to essential, high-quality resources only',
+          recommendation: 'Keep the links a reader has a use for, such as sources; remove those left over, and mark paid ones rel="sponsored"',
         }
       );
     }

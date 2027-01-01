@@ -193,3 +193,27 @@ describe('crawl-sitemap-orphan-urls: what the crawl can know', () => {
     expect((await run([`${O}/a`, `${O}/b`], site)).details).toMatchObject({ orphanUrls: [`${O}/b`] });
   });
 });
+
+describe('other sitemap files listed as pages', () => {
+  const site = () => graph({ [`${O}/`]: {}, [`${O}/a`]: {} }, { [`${O}/a`]: [`${O}/`] });
+
+  it('are no pages without links', async () => {
+    const { context } = await siteWith({ [`${O}/sitemap.xml`]: urlset(`${O}/a`, `${O}/lone`, `${O}/sitemap_products.xml`, `${O}/sitemap_pages.xml.gz`) });
+    context.site = site();
+    expect((await sitemapOrphanUrlsRule.run(context)).details).toMatchObject({ orphanUrls: [`${O}/lone`], sitemapUrlCount: 2, sitemapFilesListed: 2 });
+  });
+
+  it('leave nothing to judge where the sitemap lists only them', async () => {
+    const { context } = await siteWith({ [`${O}/sitemap.xml`]: urlset(`${O}/sitemap_products.xml`, `${O}/sitemap_pages.xml`) });
+    context.site = site();
+    const result = await sitemapOrphanUrlsRule.run(context);
+    expect(result.status).toBe('not-measured');
+    expect(result.message).toContain('only 2 other sitemap files');
+  });
+
+  it('a page whose address only names a sitemap is a page', async () => {
+    const { context } = await siteWith({ [`${O}/sitemap.xml`]: urlset(`${O}/what-is-sitemap-xml`, `${O}/sitemap.xml/guide`) });
+    context.site = site();
+    expect((await sitemapOrphanUrlsRule.run(context)).details).toMatchObject({ orphanCount: 2 });
+  });
+});

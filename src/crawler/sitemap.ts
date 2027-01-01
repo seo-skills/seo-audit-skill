@@ -31,6 +31,11 @@ function isGzip(bytes: Uint8Array): boolean {
   return bytes.length > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
 }
 
+/** Whether an address is a sitemap file and no page: a list of pages may name the site's other sitemaps */
+export function isSitemapFile(url: string): boolean {
+  return URL.canParse(url) && /\.xml(?:\.gz)?$/i.test(new URL(url).pathname);
+}
+
 /** A sitemap document's bytes as text, unpacked when they are a gzip file; null for one that does not unpack */
 export function unpackSitemap(bytes: Uint8Array): string | null {
   if (!isGzip(bytes)) return new TextDecoder('utf-8').decode(bytes);

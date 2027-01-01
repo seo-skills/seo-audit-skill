@@ -14,6 +14,28 @@ import { parseHtml } from '../pages/parse-html.js';
 export const LAZY_SRC = ['data-src', 'data-lazy-src', 'data-original', 'data-original-src', 'data-lazy', 'data-ll-src'];
 export const LAZY_SRCSET = ['data-srcset', 'data-lazy-srcset', 'data-original-set', 'data-ll-srcset'];
 
+/** Of those, the names that galleries also use for the full-size file a click opens */
+const FULL_SIZE = /^data-original/;
+
+/**
+ * Whether an attribute of a lazy loader names another file than `src`, which
+ * then holds the place of it until a script comes. The same file in both is
+ * loaded at once, whatever the attribute is called.
+ */
+export function namesLaterFile({ attribs }: Element, names: readonly string[] = [...LAZY_SRC, ...LAZY_SRCSET]): boolean {
+  const src = attribs['src']?.trim() ?? '';
+  return names.some((name) => {
+    const value = attribs[name]?.trim();
+    if (!value) return false;
+    return LAZY_SRCSET.includes(name) ? srcsetUrls(value).every((url) => url !== src) : value !== src;
+  });
+}
+
+const LOADER_ONLY = [...LAZY_SRC, ...LAZY_SRCSET].filter((name) => !FULL_SIZE.test(name));
+
+/** Whether a script loads the file an `<img>` shows, whatever small copy of it `src` has until then */
+export const waitsForScript = (el: Element): boolean => namesLaterFile(el, LOADER_ONLY);
+
 /** A file whose name says it only holds the place, "/img/blank.gif", "/w-lazy-load-951.jpg" */
 const PLACEHOLDER_FILE = /(?:^|\/)(?:blank|spacer|placeholder|transparent|pixel|1x1|(?:[a-z]{1,2}-)?lazy(?:[-_]?load(?:er|ing)?)?|loading|loader|load(?=\.))(?:[-_.][\w-]*)?\.(?:gif|png|svg|jpe?g|webp)(?:[?#]|$)/i;
 

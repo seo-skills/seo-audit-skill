@@ -22,7 +22,7 @@ import type { AnswerWatch } from '../net/hop-watcher.js';
 import { isInSiteFrame, pageAnchors } from './page-anchors.js';
 import { linkedFiles } from '../site/page-files.js';
 import { namedImages } from '../site/named-images.js';
-import { imageAttribute, imageSource, inTemplate, pageImgs, srcsetUrls } from './image-source.js';
+import { imageAttribute, imageSource, inTemplate, pageImgs, srcsetUrls, waitsForScript } from './image-source.js';
 import { loadedFiles } from './image-candidates.js';
 import { stripUserinfo } from './url-filter.js';
 import { mistypedHttpScheme } from './mistyped-scheme.js';
@@ -533,8 +533,9 @@ function extractLinks($: CheerioAPI, baseUrl: string, internalHosts: { has(host:
         continue;
       }
 
-      // Determine if internal: against the site, not wherever <base> points
-      const isInternal = internalHosts.has(resolvedUrl.host);
+      // Determine if internal: against the site, not wherever <base> points.
+      // `podcast://example.com/feed` opens an app and is no page of the site
+      const isInternal = /^https?:$/.test(resolvedUrl.protocol) && internalHosts.has(resolvedUrl.host);
 
       // Check for nofollow
       const rel = ($el.attr('rel') || '').toLowerCase();
@@ -700,7 +701,7 @@ export function extractImages($: CheerioAPI, baseUrl: string): ImageInfo[] {
       hasAlt: alt !== undefined,
       width: sized.attribs['width'],
       height: sized.attribs['height'],
-      isLazyLoaded: loading === 'lazy' || source.lazy || $el.attr('data-src') !== undefined,
+      isLazyLoaded: loading === 'lazy' || source.lazy || waitsForScript(element),
       ...(loaded !== null && { loaded }),
     });
   }

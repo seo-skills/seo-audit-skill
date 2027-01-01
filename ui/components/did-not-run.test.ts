@@ -47,6 +47,14 @@ describe('an interrupted crawl in the app', () => {
     expect(row(STOPPED)).toBe('');
   });
 
+  it('names the button where there is one, and the command where there is none', () => {
+    const waits: AuditResult = { ...RESULT, interrupted: { ...STOPPED.interrupted!, waitingRules: [{ ruleId: 'eeat-contact-page', pages: 20 }] } };
+    const note = (resumable: boolean) => renderToStaticMarkup(createElement(WaitingList, { result: waits, names: NAMES, resumable }));
+    expect(note(true)).toContain('no answer for those pages yet; press Resume at the top of this report to get it.');
+    expect(note(true)).not.toContain('--resume');
+    expect(note(false)).toContain('finish the crawl with --resume to get it.');
+  });
+
   it('lists the checks by name, or by id when the build does not know them', () => {
     expect(list(STOPPED)).toContain('External Links Valid');
     expect(list(STOPPED)).toContain('crawl-sitemap-domain');

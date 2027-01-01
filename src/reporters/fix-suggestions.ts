@@ -170,7 +170,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'technical-trailing-slash': 'Be consistent with trailing slashes; redirect duplicates',
   'technical-www-redirect': 'Choose www or non-www and redirect the other version',
   'technical-404-page': 'Answer 404 for addresses that do not exist, not 200 or a redirect to another page, with a custom page that has navigation links and search',
-  'technical-soft-404': 'Return proper 404 status code for missing pages instead of 200; avoid soft 404s that waste crawl budget',
+  'technical-soft-404': 'Answer an error page with the status of its error, not 200: 404 or 410 for a page that is gone, 5xx for a fault of the server; bring the page back if it should be there',
   'technical-server-error': 'Fix 5xx server errors; check server logs, increase resources, or fix application bugs',
   'technical-4xx-non-404': 'Fix 4xx errors (403 Forbidden, 410 Gone, etc.); check permissions, authentication, and removed content',
   'technical-timeout': 'Reduce page response time; optimize server, enable caching, or increase timeout thresholds',

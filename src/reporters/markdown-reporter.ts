@@ -140,6 +140,9 @@ function fixLines(finding: Finding, origin: AuditOrigin | undefined): string[] {
   ];
 }
 
+/** What lifts a cap, where it has words of its own for it */
+const capFix = ({ fix }: { fix?: string }): string => (fix ? ` **How to fix:** ${escapeMarkdown(fix)}` : '');
+
 /** A finding's details, one field a line */
 function detailLines({ ruleId, status, details }: Finding, origin: AuditOrigin | undefined, indent: string): string[] {
   return printedDetails(details).flatMap(([key, value]) => {
@@ -300,7 +303,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
     lines.push(`Capped from **${result.scoreCap.uncappedScore}**, the category average:`);
     lines.push('');
     for (const cap of result.scoreCap.caps) {
-      lines.push(`- ${cap.reason}`);
+      lines.push(`- ${cap.reason}${capFix(cap)}`);
     }
     lines.push('');
   }
@@ -308,7 +311,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
     lines.push('Waived for staging, would cap the score in production:');
     lines.push('');
     for (const cap of result.waivedCaps) {
-      lines.push(`- ${cap.reason} (cap ${cap.ceiling})`);
+      lines.push(`- ${cap.reason} (cap ${cap.ceiling})${capFix(cap)}`);
     }
     lines.push('');
   }

@@ -24,7 +24,7 @@ import { collectIgnoredFindings } from '../rules/overrides.js';
 import { coverageLine } from './coverage-line.js';
 import { PARTIAL_SCORE, WAITING_NOTE, interruptedLine, waitingPages } from './interrupted.js';
 import { brokenExternalSection } from './external-links-section.js';
-import type { LinkScoreSummary, StoredResources } from '../types.js';
+import type { LinkScoreSummary, ScoreCap, StoredResources } from '../types.js';
 import { customResults, customSearchRows } from './custom-section.js';
 import { AUDIT_SCHEMA_VERSION, hasScore, type AuditOrigin, type AuditResult, type StoredAuditResult } from '../types.js';
 import { printedDetails } from './details.js';
@@ -378,10 +378,11 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
 
   // A model reading score="20" beside categories in the 90s would go looking
   // for an arithmetic error. The cap says there is none, and why.
+  const capFix = ({ id, fix }: ScoreCap): string => (fix ? `<fix>${fixMarkup(id, fix, nonce)}</fix>` : '');
   if (result.scoreCap) {
     lines.push(`${t1}<score-cap uncapped="${result.scoreCap.uncappedScore}">${nl}`);
     for (const cap of result.scoreCap.caps) {
-      lines.push(`${t2}<cap id="${escapeXml(cap.id)}" ceiling="${cap.ceiling}">${escapeXml(cap.reason)}</cap>${nl}`);
+      lines.push(`${t2}<cap id="${escapeXml(cap.id)}" ceiling="${cap.ceiling}">${escapeXml(cap.reason)}${capFix(cap)}</cap>${nl}`);
     }
     lines.push(`${t1}</score-cap>${nl}`);
   }
@@ -389,7 +390,7 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
   if (result.waivedCaps) {
     lines.push(`${t1}<waived-caps reason="staging">${nl}`);
     for (const cap of result.waivedCaps) {
-      lines.push(`${t2}<cap id="${escapeXml(cap.id)}" ceiling="${cap.ceiling}">${escapeXml(cap.reason)}</cap>${nl}`);
+      lines.push(`${t2}<cap id="${escapeXml(cap.id)}" ceiling="${cap.ceiling}">${escapeXml(cap.reason)}${capFix(cap)}</cap>${nl}`);
     }
     lines.push(`${t1}</waived-caps>${nl}`);
   }

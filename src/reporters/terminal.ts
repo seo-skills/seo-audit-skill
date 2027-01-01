@@ -402,6 +402,7 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
     console.log(chalk.gray(`  Capped from ${result.scoreCap.uncappedScore}, the category average:`));
     for (const cap of result.scoreCap.caps) {
       console.log(chalk.gray(`  • ${cap.reason}`));
+      if (cap.fix) console.log(chalk.gray(`    Fix: ${cap.fix}`));
     }
   }
   // A crawl that could not measure every page says so under the score.
@@ -412,6 +413,7 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
     console.log(chalk.gray('  Waived for staging, would cap the score in production:'));
     for (const cap of result.waivedCaps) {
       console.log(chalk.gray(`  • ${cap.reason} (cap ${cap.ceiling})`));
+      if (cap.fix) console.log(chalk.gray(`    Fix: ${cap.fix}`));
     }
   }
   console.log();

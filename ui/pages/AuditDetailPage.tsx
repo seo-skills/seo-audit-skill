@@ -473,7 +473,7 @@ function Report() {
       <ClosedRows>
         <MeasurementGaps result={result} hint={hint} onShow={(reason) => showChecks({ checks: 'notmeasured', reason })} />
         <DidNotRun result={result} names={ruleMetadata} />
-        <WaitingChecks result={result} names={ruleMetadata} />
+        <WaitingChecks result={result} names={ruleMetadata} resumable={Boolean(detail.data.resume)} />
         <AdvisoryNote result={result} names={ruleMetadata} onShow={() => showChecks({ checks: 'advisory' })} onReveal={reveal} />
         {hasSiteSection(result) && (
           <ClosedRow id="site" title="Site" answer={siteAnswer(result)}>

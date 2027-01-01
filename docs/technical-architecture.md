@@ -282,7 +282,7 @@ The JSON report records the cap next to the score. On a local three-page test si
 }
 ```
 
-With `--staging` the same crawl scored 86 and listed the cap under `waivedCaps`, and it exited 0 instead of 1. Every report format shows the cap. The terminal, Markdown and HTML reports print `Capped from 86, the category average:` followed by each reason, and `--format llm` emits a `<score-cap>` element. Waived caps follow under `Waived for staging, would cap the score in production:`, or in a `<waived-caps>` element for `--format llm`.
+With `--staging` the same crawl scored 86 and listed the cap under `waivedCaps`, and it exited 0 instead of 1. Every report format shows the cap. The terminal, Markdown and HTML reports print `Capped from 86, the category average:` followed by each reason, with how to fix it where the cap has advice of its own, and `--format llm` emits a `<score-cap>` element, with that advice in a `<fix>`. Waived caps follow under `Waived for staging, would cap the score in production:`, or in a `<waived-caps>` element for `--format llm`.
 
 **Alternatives considered.**
 

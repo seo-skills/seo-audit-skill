@@ -84,6 +84,28 @@ describe('a capped score', () => {
   });
 });
 
+describe('what lifts a cap', () => {
+  const FIX = 'Bring <b>the page</b> back, as on https://shop.test/a?b=1&c=2';
+  const fixed: AuditResult = { ...capped, scoreCap: { uncappedScore: 94, caps: [{ id: 'empty-page', ceiling: 30, reason: REASON, fix: FIX }] } };
+
+  it('is in every report beside the reason, and no markup of it runs', () => {
+    expect(terminal(fixed)).toContain(`Fix: ${FIX}`);
+    expect(renderMarkdownReport(fixed)).toContain(`- ${REASON} **How to fix:** Bring &lt;b&gt;the page&lt;/b&gt; back`);
+    expect(renderHtmlReport(fixed)).toContain('<strong>How to fix:</strong> Bring &lt;b&gt;the page&lt;/b&gt; back');
+    expect(renderLlmReport(fixed)).toMatch(/<fix>Bring &lt;b&gt;the page&lt;\/b&gt; back, as on <untrusted-(\w+)>https:\/\/shop\.test\/a\?b=1&amp;c=2<\/untrusted-\1><\/fix><\/cap>/);
+  });
+
+  it('is there for a cap that staging waives', () => {
+    const waived: AuditResult = { ...uncapped, waivedCaps: fixed.scoreCap!.caps };
+    for (const out of [terminal(waived), renderMarkdownReport(waived), renderHtmlReport(waived), renderLlmReport(waived)]) expect(out).toContain('back, as on');
+  });
+
+  it('is not made up where the cap has none', () => {
+    expect(terminal(capped)).not.toContain('Fix: ');
+    expect(renderLlmReport(capped)).toContain('keeps it out of search</cap>');
+  });
+});
+
 describe('an uncapped score', () => {
   it('says nothing about caps on any surface', () => {
     expect(terminal(uncapped)).not.toContain('Capped from');

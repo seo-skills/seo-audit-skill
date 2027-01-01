@@ -43,7 +43,9 @@ export function checksNotRun({ rulesAsked, rulesRan, skippedRules }: Interrupted
 
 /** Over the checks that answered for a part of the pages */
 export const WAITING_TITLE = 'Waited for the end of the crawl';
-export const WAITING_NOTE = 'On some pages these checks need what the whole crawl knows, and the crawl was interrupted before that. They have no answer for those pages yet; finish the crawl with --resume to get it.';
+/** @param finish - How the reader goes on with the crawl: the app has a button for it */
+export const waitingNote = (finish: string): string => `On some pages these checks need what the whole crawl knows, and the crawl was interrupted before that. They have no answer for those pages yet; ${finish} to get it.`;
+export const WAITING_NOTE = waitingNote('finish the crawl with --resume');
 
 /** "no answer for 20 of 22 pages" for a check that waited, or null */
 export function waitingPages({ interrupted }: Pick<StoredAuditResult, 'interrupted'>, ruleId: string): string | null {

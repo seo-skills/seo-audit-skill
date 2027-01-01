@@ -50,6 +50,9 @@ import { generateScript } from './html-report/script.js';
 import { advisoryPart } from '../scoring/rule-tally.js';
 import { hasCategoryScore } from '../scoring/category-score.js';
 
+/** What lifts a cap, where it has words of its own for it */
+const capFix = ({ fix }: { fix?: string }): string => (fix ? ` <strong>How to fix:</strong> ${escapeHtml(fix)}` : '');
+
 /** That a failure or warning is one problem for the whole site, or on every page checked */
 function everywhereNote(issue: AggregatedIssue, before = ''): string {
   if (issue.status !== 'fail' && issue.status !== 'warn') return '';
@@ -481,11 +484,11 @@ export function renderHtmlReport(result: StoredAuditResult): string {
           </div>`}
           ${result.scoreCap ? `<div class="score-cap">
             Capped from ${result.scoreCap.uncappedScore}, the category average:
-            <ul>${result.scoreCap.caps.map((cap) => `<li>${escapeHtml(cap.reason)}</li>`).join('')}</ul>
+            <ul>${result.scoreCap.caps.map((cap) => `<li>${escapeHtml(cap.reason)}${capFix(cap)}</li>`).join('')}</ul>
           </div>` : ''}
           ${result.waivedCaps ? `<div class="score-cap">
             Waived for staging, would cap the score in production:
-            <ul>${result.waivedCaps.map((cap) => `<li>${escapeHtml(cap.reason)} (cap ${cap.ceiling})</li>`).join('')}</ul>
+            <ul>${result.waivedCaps.map((cap) => `<li>${escapeHtml(cap.reason)} (cap ${cap.ceiling})${capFix(cap)}</li>`).join('')}</ul>
           </div>` : ''}
           <dl class="score-facts">
             <dt>Missing</dt><dd>${missingPoints.toFixed(1)} pts</dd>

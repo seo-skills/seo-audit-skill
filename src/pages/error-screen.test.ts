@@ -1,3 +1,4 @@
+import { ownAdvice } from '../reporters/own-advice.js';
 import { describe, expect, it } from 'vitest';
 import { createTestContext } from '../testing/test-context.js';
 import { socialProfilesRule } from '../rules/social/social-profiles.js';
@@ -125,7 +126,8 @@ describe('an error page that answers 200', () => {
   it('a server error is told to answer 5xx, not 404', async () => {
     const { message, details } = await soft404Rule.run(page('Sunucu Hatası - Shop', 'Sunucu Hatası', 301, { text: SORRY }));
     expect(message).toContain('shows a server error');
-    expect(details?.fix).toContain('5xx');
+    // Every report prints this as the fix; the check's general text is about pages that do not exist
+    expect(ownAdvice({ ruleId: 'technical-soft-404', details })).toContain('5xx');
   });
 
   it('the rules still judge every other page', async () => {

@@ -131,7 +131,8 @@ export const soft404Rule = defineRule({
         title: title || '(empty)',
         h1: h1 || '(empty)',
         wordCount,
-        fix: 'Find out why the server fails at this address, and answer such a failure with a 5xx status, so that search engines come back instead of indexing the error',
+        recommendation:
+          'Find out why the server fails at this address, and answer such a failure with a 5xx status, so that search engines come back instead of indexing the error',
       });
     }
 

@@ -385,6 +385,14 @@ All seven are advisory: they are reported and do not change the score.
   `links-chrome-inbound`, nor warned by `geo-content-structure` and
   `geo-semantic-html`. With `--staging` it still is.
   `content-title-pixel-width` and `core-nosnippet` do not judge it either.
+- A page whose canonical names another page is no longer judged on what a search
+  result shows, by `content-word-count`, `schema-article-missing`,
+  `schema-present`, `schema-breadcrumb`, `core-description-length`, the two
+  pixel width rules, `content-keyword-stuffing`, `geo-semantic-html` and
+  `geo-content-structure`. It is judged when that other page is an error,
+  noindex, blocked or on a host that does not exist, when it is the homepage,
+  the page's own folder or the first page of its list, and when the whole site
+  names one other page.
 - What counts as an article is read more carefully, for every rule that asks
   (bylines, dates, share buttons, Article markup and others). Category lists,
   documentation, software guides, short "About" pages, help centers, shop pages
@@ -658,6 +666,7 @@ All seven are advisory: they are reported and do not change the score.
 
 #### Structured data and social tags
 
+- `schema-breadcrumb` does not judge a noindex page.
 - `schema-breadcrumb` warns when a JSON-LD breadcrumb item has no name, an item
   other than the last has no address, or the positions do not start at 1.
 - `schema-article` warns when an author has a type and no name. It asks no
@@ -763,6 +772,8 @@ All seven are advisory: they are reported and do not change the score.
   products is not stuffing.
 - `content-heading-unique` leaves out a heading written once per screen size
   with classes such as `hidden-phone`.
+- `content-unrendered-markup` passes the examples in a guide to a markup
+  language.
 - `content-unrendered-markup` no longer takes footnote marks, masked words or
   names in code (`__DIR__`) for Markdown. `content-meta-in-body` warns of a
   copy, and no longer of a lost signal, where `<body>` repeats a viewport with
@@ -775,9 +786,16 @@ All seven are advisory: they are reported and do not change the score.
   and know these pages by more names and in more languages. A link to another
   site's "About" page no longer counts. `eeat-contact-page` reads an e-mail
   address written as "name [at] example.com".
+- `eeat-about-page` knows a link with the site's own name in every supported
+  language ("Über Example", "À propos de Example"). `eeat-contact-page` knows
+  one that joins the contact with another page of the site ("Hilfe & Kontakt").
+- Where the footer links one page for all legal texts, `eeat-privacy-policy` and
+  `eeat-terms-of-service` read it: a text that is not there is a finding, and
+  not measured when the crawl did not read the page.
 - `eeat-author-byline` and `eeat-content-dates` read the line under the title,
   where most sites print the author and the date without markup, and Dublin
-  Core dates. They ask nothing of a license agreement or a donation form.
+  Core dates. They ask nothing of a license agreement, a donation form or a
+  page marked up as a product or a service.
 - `eeat-author-expertise` no longer judges an author line without a name, or
   one that names a team, the agency that built the site, a slogan or a "Press
   Release" label. It reads a job title that stands under the name.
@@ -798,7 +816,7 @@ All seven are advisory: they are reported and do not change the score.
   two places.
 - `eeat-citations` counts only the links inside the page's main text and knows
   more research institutes and authorities. `eeat-editorial-policy` does not
-  read code samples.
+  read code samples, and asks nothing of a press release.
 
 #### AI search and JavaScript
 

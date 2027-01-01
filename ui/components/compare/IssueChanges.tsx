@@ -27,13 +27,14 @@ export function IssueChanges({ changes, muted = false }: { changes: CrawlChanges
   // What is about the site has a row of its own; the export has it here too
   const issues = ownIssues(changes.issues);
   const carried = issues.filter(issueCarried);
-  const moved = issues.filter((rule) => issueMoved(rule) || (carriedToo && issueCarried(rule)));
+  // The biggest change first, whichever way it went
+  const moved = issues.filter((rule) => issueMoved(rule) || (carriedToo && issueCarried(rule))).sort((a, b) => b.resolved + b.appeared - (a.resolved + a.appeared));
   const rows = all ? moved : moved.slice(0, FIRST);
   // One scale for all, so that a row does not grow when the list is cut
   const most = Math.max(1, ...moved.flatMap(({ resolved, appeared }) => [resolved, appeared]));
 
   return (
-    <Section id="issue-changes" plain title="Issues that moved" aside="Pages crawled both times, worst first">
+    <Section id="issue-changes" plain title="Issues that moved" aside="Pages crawled both times, biggest change first">
       {rows.length === 0 ? (
         <p className="text-[13px] text-[var(--color-text-muted)]">No issue came or went on a page of both audits.</p>
       ) : (

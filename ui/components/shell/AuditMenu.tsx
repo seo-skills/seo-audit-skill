@@ -29,10 +29,13 @@ interface Entry {
   count?: (counts: MenuCounts) => { short: string; words: string } | null;
 }
 
-const rows = (of: 'fixes' | 'links' | 'files', unit: ChartUnit): Entry['count'] => (counts) => {
+const rows = (of: 'links' | 'files', unit: ChartUnit): Entry['count'] => (counts) => {
   const value = counts[of];
   return value === null ? null : { short: number(value), words: amount(value, unit) };
 };
+
+/** Beside "Report" a bare number reads as the score */
+const fixRows: Entry['count'] = ({ fixes }) => (fixes === null ? null : { short: amount(fixes, ['fix', 'fixes']), words: amount(fixes, ['fix', 'fixes']) });
 
 /** With files among the URLs the number is not the heading's, so it says what it counts */
 const pageRows: Entry['count'] = ({ pages, urls }) => (pages === null ? null : { short: urls && urls.files > 0 ? amount(pages, rowUnit(urls)) : number(pages), words: urlsWords(urls ?? { total: pages, files: 0 }) });
@@ -44,7 +47,7 @@ const groupRows: Entry['count'] = ({ openDuplicateGroups: open, duplicateGroups:
 /** In groups: what to do, what there is, and over time */
 const MENU: ReadonlyArray<readonly Entry[]> = [
   [
-    { view: 'report', label: 'Report', to: reportHref, count: rows('fixes', ['fix', 'fixes']) },
+    { view: 'report', label: 'Report', to: reportHref, count: fixRows },
     { view: 'overview', label: 'Overview', to: (id) => overviewHref(id), crawl: true },
   ],
   [

@@ -36,6 +36,8 @@ it('says in one line, and in no notice, that the audit before it was scored by a
   const said = [...document.querySelectorAll('#main a')].filter((link) => link.textContent?.includes('scoring model'));
   expect(said.map((link) => link.textContent)).toEqual(['scoring model 8 → 11']);
   expect(document.body.textContent).not.toContain('New scoring model');
+  // The line of the chart breaks there, and says at what
+  expect(text('.chart-apart-name')).toBe('model 11');
 });
 
 it('has no row for what the audit has none of', async () => {

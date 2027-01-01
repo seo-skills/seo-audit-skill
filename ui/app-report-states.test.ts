@@ -168,16 +168,18 @@ describe('the queue', () => {
     expect([window.location.search, $('#fix-core-title-present')!.getAttribute('aria-expanded')]).toEqual(['?open=core-title-present', 'true']);
   });
 
-  it('is one press away from the strip, which is one stop walked by the arrows', async () => {
-    await report(`/audits/${second}`);
-    const strip = [...document.querySelectorAll<HTMLElement>('.strip [data-rove], .strip-names [data-rove]')];
-    expect(strip).toHaveLength(2);
-    expect(strip.map((one) => one.tabIndex)).toEqual([0, -1]);
-    strip[0]!.focus();
+  it('is one press away from the points list, which is one stop walked by the arrows', async () => {
+    const site = 'https://two.test/';
+    const id = store(db, { site, day: 3, pages: pagesOf(site, '', 'a'), rules: { core: { 'core-title-present': at(site, 'fail', '', 'a') }, perf: { 'perf-dom-size': at(site, 'warn', '', 'a') } } });
+    await report(`/audits/${id}`);
+    const list = [...document.querySelectorAll<HTMLElement>('.points-rows [data-rove]')];
+    expect(list).toHaveLength(2);
+    expect(list.map((one) => one.tabIndex)).toEqual([0, -1]);
+    list[0]!.focus();
     await press('ArrowRight');
-    expect(document.activeElement).toBe(strip[1]);
-    expect(strip.map((one) => one.tabIndex)).toEqual([-1, 0]);
-    await click(strip[0]!);
+    expect(document.activeElement).toBe(list[1]);
+    expect(list.map((one) => one.tabIndex)).toEqual([-1, 0]);
+    await click(list[0]!);
     expect(window.location.search).toBe('?category=core');
     expect(text('#main')).toContain('Showing Core only.');
   });

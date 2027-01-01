@@ -72,7 +72,7 @@ it.each(['.table-sticky', '.table-boxed', '.panel-content'])('a box that scrolls
 });
 
 // It is written first, so that it is read before its number, as the label says it
-it.each(['.chart-column-name', '.strip-name'])('the name of a column is drawn under it: %s', (selector) => {
+it.each(['.chart-column-name'])('the name of a column is drawn under it: %s', (selector) => {
   expect(styleOf(selector).order).toBe('1');
 });
 

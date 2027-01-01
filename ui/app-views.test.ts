@@ -351,7 +351,7 @@ describe('issues by folder', () => {
   it('counts a check that is pressed in a row, and has two of them there', async () => {
     await show('?sort=name');
     const button = control(`${called(H1)} 2`)!;
-    expect(button.title).toBe(`Count this check alone: ${H1}`);
+    expect(button.title).toBe(`${called(H1)}\nCount this check alone: ${H1}`);
     await click(button);
     await until(() => here() === `?check=${H1}` && headOf('folder-table', 'With an issue').closest('th')!.hasAttribute('aria-sort'));
     expect([...document.querySelectorAll('#folder-table th')].at(-1)!.textContent).toContain('Warnings');

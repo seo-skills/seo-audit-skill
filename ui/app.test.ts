@@ -445,13 +445,13 @@ describe('Back', () => {
 
     it.each<[string, Record<string, number>, string, boolean?]>([
       ['a heading', { 'Where the points went': 1900 }, 'Where the points went'],
-      ['a button without an id', { 'Show as a table': 1900 }, 'Show as a table'],
+      ['a button without an id', { 'Show all 2 categories': 1900 }, 'Show all 2 categories'],
       ['a closed row', { 'All checks': 1900 }, 'All checks'],
       ['what is under the bar rather than what it covers', { 'Where the points went': 1710, 'All checks': 1800 }, 'All checks'],
       ['what the bar covers when there is nothing else', { 'Where the points went': 1710 }, 'Where the points went'],
       ['the thing nearest to what was pressed', { 'Where the points went': 1800, 'Open the overview': 2300, 'All checks': 2260 }, 'Open the overview', true],
-      ['what is on the screen when what was pressed is above it', { 'All checks': 1800, 'Open the overview': 900, 'Show as a table': 1710 }, 'All checks', true],
-      ['what is on the screen when what was pressed is below it', { 'All checks': 1800, 'Open the overview': 3900, 'Show as a table': 2400 }, 'All checks', true],
+      ['what is on the screen when what was pressed is above it', { 'All checks': 1800, 'Open the overview': 900, 'Show all 2 categories': 1710 }, 'All checks', true],
+      ['what is on the screen when what was pressed is below it', { 'All checks': 1800, 'Open the overview': 3900, 'Show all 2 categories': 2400 }, 'All checks', true],
       ['the first of two things, in their order in the window and not in the page', { 'Where the points went': 2100, 'All checks': 1800 }, 'All checks'],
     ])('holds the place by %s', async (_what, places, held, pressed) => {
       stands = { ...places };

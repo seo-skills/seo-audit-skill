@@ -112,7 +112,7 @@ function Issue({ auditId, detail, categoryId, rule, history }: { auditId: string
   const place = queue.findIndex((one) => one.ruleId === ruleId);
   const name = meta?.name ?? formatRuleIdAsName(ruleId);
   const state = checkState(rule);
-  const status: StatusKind = fix ? fix.status : state === 'notmeasured' ? 'not-measured' : 'pass';
+  const status: StatusKind = fix ? (rule.advisory ? 'advisory' : fix.status) : state === 'notmeasured' ? 'not-measured' : 'pass';
   const said = [fix ? (fix.status === 'fail' ? 'fails' : 'warns') : state === 'notmeasured' ? 'not measured' : 'passes', rule.advisory && 'advisory, not scored', fix?.override === 'ignore' && 'ignored by config'].filter(Boolean).join(', ');
 
   return (

@@ -176,7 +176,7 @@ describe('a pair that does not compare', () => {
   it('has no colour for better or worse when one is a page and the other a crawl, and says why', async () => {
     await open(`/compare/${mixed}`);
     await until(() => $('.moved, #issue-changes') && $('.compare-delta'));
-    expect(text('#screen')).toContain('No number here is green or red as better or worse, because one of the two is an audit of one page and the other a crawl.');
+    expect(text('#screen')).toContain('Shown without green and red: one of the two is an audit of one page and the other a crawl.');
     const coloured = '[style*="--color-pass"], [style*="--color-fail"], [data-way="better"], [data-way="worse"]';
     expect(document.querySelectorAll(`.compare-delta ${coloured.replaceAll(', ', ', .compare-delta ')}, .compare-line [style], .moved [data-way="better"], .moved [data-way="worse"]`)).toHaveLength(0);
     // The same numbers have their colour where the two are alike

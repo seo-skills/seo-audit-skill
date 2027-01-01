@@ -249,18 +249,19 @@ ${REPORT_FONT_FACES}
     /* ========================================
        Where the points went
        ======================================== */
-    .strip { display: flex; gap: 2px; height: 120px; }
-    .strip-col { container-type: inline-size; display: flex; flex-direction: column; flex-basis: 0; min-width: 0; overflow: hidden; }
-    .strip-lost { height: 18px; text-align: center; white-space: nowrap; font-family: var(--font-mono); font-size: 11px; line-height: 18px; }
-    .strip-bar { position: relative; height: 84px; background: var(--color-strip); }
-    .strip-hole { position: absolute; inset: 0 0 auto; border-bottom: 1px solid var(--color-text); background: var(--color-bg); }
-    .strip-hole.fail { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-fail) 55%, transparent) 0 1.5px, transparent 1.5px 5px), var(--color-bg); }
-    .strip-hole.warn { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-warn) 55%, transparent) 0 1.5px, transparent 1.5px 5px), var(--color-bg); }
-    .strip-hole.none { border-bottom-color: transparent; }
-    .strip-name { height: 18px; text-align: center; white-space: nowrap; font-family: var(--font-mono); font-size: 10px; line-height: 18px; color: var(--color-text-muted); }
-    /* A label that does not fit is left out: the links and the table under the strip have every name */
-    @container (max-width: 34px) { .strip-lost, .strip-name { visibility: hidden; } }
-    @container (max-width: 58px) { .strip-name.long { visibility: hidden; } }
+    .points-list { list-style: none; margin: 0; padding: 0; }
+    .points-list > li + li { border-top: 1px solid var(--color-border); }
+    .points-row { display: grid; grid-template-columns: 220px minmax(0, 1fr) 9ch; align-items: center; gap: 10px; min-height: 30px; font-size: 13px; color: var(--color-text); text-decoration: none; }
+    .points-row:hover .points-name { text-decoration: underline; text-underline-offset: 3px; }
+    .points-track { height: 14px; }
+    .points-bar { display: block; min-width: 3px; height: 100%; background: var(--color-text-muted); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    .points-bar.fail { background: var(--color-fail); }
+    .points-bar.warn { background: var(--color-warn); }
+    .points-lost { text-align: right; white-space: nowrap; font-family: var(--font-mono); font-size: 12px; }
+    @media (max-width: 640px) {
+      .points-row { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 6px 0; }
+      .points-track { order: 9; grid-column: 1 / -1; height: 8px; }
+    }
 
     /* ========================================
        Closed rows, and boxes a wide table scrolls in
@@ -1337,7 +1338,7 @@ ${REPORT_FONT_FACES}
       .scroll-box, .heading-outline, .pages-list { overflow: visible; max-height: none; }
       .scroll-box td { min-width: 0; }
       /* A finding, a row and a heading with what it is of stay on one page */
-      .rule-card, .score-overview, .strip, .issues-table tr, .issues-summary-header {
+      .rule-card, .score-overview, .points-list > li, .issues-table tr, .issues-summary-header {
         break-inside: avoid;
       }
       .category-header, .category-progress-title, .issues-summary-header, h2, h3 {

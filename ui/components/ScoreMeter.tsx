@@ -2,8 +2,8 @@
  * A score as a measured bar, not a dial (DESIGN.md, R3).
  *
  * The filled part is the score, in ink at 80 and above, amber below, red under
- * 70; the hatched rest is what it is missing — the same hatch the points strip
- * uses for lost points. The large meter marks where each grade starts (50, 70,
+ * 70; the hatched rest is what it is missing — the hatch of what
+ * is lacking. The large meter marks where each grade starts (50, 70,
  * 80, 90), so a reader sees how far the next grade is without doing sums.
  *
  * It fills once, and only on the arrival from a run (the report's one authored

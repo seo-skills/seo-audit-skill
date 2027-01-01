@@ -214,7 +214,7 @@ An audit has its own menu, with the same screens in the app and in the browser:
 | Screen | What it is for |
 |---|---|
 | **History** | Every audit on your computer, by date or by site, with the change since the one before and a site's score over time |
-| **Report** | The score and what the next grade costs, then the fixes, the one worth the most points first. **Where the points went** shows what each category costs; click one to keep only its fixes. Under them, every check |
+| **Report** | The score and what the next grade costs, then the fixes, the one worth the most points first. **Where the points went** lists what each category costs, the most expensive first; click one to keep only its fixes. Under them, every check |
 | **Overview** | A crawl in numbers: status codes, indexability, links, redirects, content, speed and more, each beside the crawl before. Click a part of a chart for the list it counts |
 | **All pages** | Every URL of the crawl, with ready-made views, filters, a choice of columns and export |
 | **All links** | Every link: the page it is on, where it leads, its text and what the target answered. Or one row for each linked URL or anchor text |

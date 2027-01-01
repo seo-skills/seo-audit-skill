@@ -28,7 +28,7 @@ import { RowLink } from './ReportHead.js';
 import { PAGES, TrendLine, amount, type TrendPoint } from './charts/index.js';
 import { PARTIAL_SCORE, checksNotRun } from '../../src/reporters/interrupted.js';
 import { capHeadline, nextGradeLine, type Fix } from '../lib/fixes.js';
-import { noLongerChecked, ownIssues } from '../../src/storage/audits-db/crawl-diff-model.js';
+import { CHANGE_KINDS, noLongerChecked, ownIssues } from '../../src/storage/audits-db/crawl-diff-model.js';
 import { rowUnit } from '../lib/url-counts.js';
 import { describeScoringModelChange } from '../../src/storage/audits-db/scoring-model.js';
 import './report.css';
@@ -75,9 +75,12 @@ export function scorePoints(history: Pick<RuleHistoryDto, 'audits'> | null, audi
     value: audit.score,
     to: reportHref(audit.auditId),
     note: amount(audit.pages, PAGES),
-    ...(audit.partial ? { apart: 'interrupted, so it read a part of the site' } : apart(audit) && { apart: whyApart(audit) }),
+    ...(audit.partial ? { apart: 'interrupted, so it read a part of the site' } : apart(audit) && { apart: whyApart(audit), apartShort: apartName(audit) }),
   }));
 }
+
+/** What a break in the line is called on the chart; its tip says all of it */
+const apartName = ({ since }: RuleHistoryDto['audits'][number]): string => (since?.scoringModelChanged && since.scoringVersions.current !== null ? `model ${since.scoringVersions.current}` : 'other settings');
 
 /** Which crawls the line leaves out for reading far less, or null */
 export function leftOutNote(history: Pick<RuleHistoryDto, 'audits'> | null): string | null {
@@ -194,6 +197,8 @@ function Since({ comparison, changes, auditId, crawl }: { comparison: StoredComp
   const among = (rules: typeof worse) => measuredNote({ all: rules.length, measured: rules.filter(({ ruleId }) => differently.has(ruleId)).length }, 'checks');
   const lost = noLongerChecked(changes?.issues ?? []);
   const gone = lost > 0 ? [{ to: '', n: lost, one: 'issue no longer checked, not fixed', many: 'issues no longer checked, not fixed', mark: '', color: 'inherit', measured: null }] : [];
+  // As on Compare: between two that do not measure the same, neither number is good or bad news of the site
+  const unlike = pairUnlikeWhy(comparison) !== null;
   const lines = crawl
     ? kinds && [
         { to: '?kind=issues-resolved', n: kinds['issues-resolved'], one: 'page with an issue resolved', many: 'pages with an issue resolved', mark: '▼', color: 'var(--color-pass)', measured: measured('resolved') },
@@ -207,6 +212,8 @@ function Since({ comparison, changes, auditId, crawl }: { comparison: StoredComp
         { to: '', n: worse.length, one: 'check got worse', many: 'checks got worse', mark: '▲', color: 'var(--color-fail)', measured: among(worse) },
         ...gone,
       ];
+  // A row of zeros is one thing to say
+  const still = crawl && lines?.every(({ n }) => n === 0) ? (kinds && CHANGE_KINDS.every(({ kind }) => kinds[kind] === 0) ? 'No page changed' : 'No page has a new or a resolved issue') : null;
   return (
     <div className="mt-3">
       <div className="label">
@@ -223,9 +230,10 @@ function Since({ comparison, changes, auditId, crawl }: { comparison: StoredComp
         )}
       </div>
       <p className="flex flex-wrap gap-x-5 text-[13px] text-[var(--color-text-secondary)]">
-        {(lines ?? []).map(({ to, n, one, many, mark, color, measured }) => (
+        {still && <Line to={compareHref(auditId)}>{still}</Line>}
+        {(still ? [] : (lines ?? [])).map(({ to, n, one, many, mark, color, measured }) => (
           <Line key={one} to={n > 0 ? `${compareHref(auditId)}${to}` : null}>
-            <span className="figure font-medium" style={n > 0 && !measured?.all ? { color } : undefined}>
+            <span className="figure font-medium" style={n > 0 && !unlike && !measured?.all ? { color } : undefined}>
               {n > 0 && <span aria-hidden="true">{mark}</span>}
               {n.toLocaleString('en-US')}
             </span>{' '}

@@ -46,9 +46,11 @@ export function againNote(detail: Pick<AuditDetail, 'audit' | 'result'>): string
       : 'Checking links again was not recorded: starts at the default';
   }
   if (run.ignoreCrawlDelay) return 'It ignored the site\'s crawl-delay: opens the form, where that can be turned off';
-  if (run.maxDuration === null) return `It had no time limit: this one stops asking for pages after ${timeLimit(DEFAULTS)}`;
   return null;
 }
+
+/** Whether it ran as long as it took, which an audit started here does not: said once, over the list */
+export const hadNoLimit = (detail: Pick<AuditDetail, 'audit' | 'result'>): boolean => runOf(detail)?.maxDuration === null;
 
 export function AuditAgain({ capabilities, onRun }: { capabilities: Capabilities | null; onRun: (url: string, options: Omit<AuditRunArgs, 'url'>) => void }) {
   const navigate = useNavigate();
@@ -86,7 +88,7 @@ export function AuditAgain({ capabilities, onRun }: { capabilities: Capabilities
     <section aria-labelledby="audit-again" className="max-w-[820px] mx-auto pb-10">
       <div className="flex flex-wrap items-baseline gap-x-3 mb-2">
         <h2 id="audit-again" className="text-sm font-semibold">Run again now</h2>
-        <span className="text-sm text-[var(--color-text-secondary)]">one click starts it with the settings of the last run</span>
+        <span className="text-sm text-[var(--color-text-secondary)]">one click starts it with the settings of the last run{[...details.data!.values()].some(hadNoLimit) && `, for up to ${timeLimit(DEFAULTS)}`}</span>
       </div>
       {failure && <p role="alert" className="mb-2 text-[13px] text-[var(--color-fail)]">{failure}</p>}
       <ul className="again-list">

@@ -43,7 +43,7 @@ import {
   scoredRuleCounts,
   fixQueue,
 } from './html-report/issues.js';
-import { renderPointsStrip } from './html-report/points-strip.js';
+import { renderPointsLost } from './html-report/points-lost.js';
 import { getIcon, SEOMATOR_FAVICON, SEOMATOR_TOOL_URL, SEOMATOR_WORDMARK } from './html-report/brand.js';
 import { generateStyles } from './html-report/styles.js';
 import { generateScript } from './html-report/script.js';
@@ -403,13 +403,13 @@ export function renderHtmlReport(result: StoredAuditResult): string {
     `;
   }).join('');
 
-  const pointsStrip = renderPointsStrip(result.categoryResults, issuePoints);
+  const pointsLost = renderPointsLost(result.categoryResults, issuePoints);
   const snapshot = renderPageSnapshot(result.page, result.url);
   const blockers = renderCrawlBlockers(result);
   const sections = [renderNotMeasured(result), renderDidNotRun(result), renderWaiting(result), renderBrokenExternal(result), renderLinkScores(result), renderCustomChecks(result), renderReadMore(result)].filter(Boolean);
   const contents: Array<[id: string, label: string, count?: number]> = [
     ['score', 'Score'],
-    ...(pointsStrip ? [['points', 'Where the points went'] as [string, string]] : []),
+    ...(pointsLost ? [['points', 'Where the points went'] as [string, string]] : []),
     ...(blockers ? [['crawl-blockers', 'Blockers'] as [string, string]] : []),
     ...(failures.length + warnings.length > 0 ? [['fixes', 'Fixes', rankedIssues.length] as [string, string, number]] : []),
     ...(snapshot ? [['page', 'The page'] as [string, string]] : []),
@@ -504,7 +504,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
         </div>
       </div>
 
-      ${pointsStrip}
+      ${pointsLost}
 
       ${blockers}
 

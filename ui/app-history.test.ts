@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { saveAuditToDatabase } from '../src/storage/save-audit.js';
 import { makeAuditResult, tempDatabase } from '../src/storage/audits-db/test-fixtures.js';
 import type { AuditRunOptions } from '../src/types.js';
-import { againNote, againOptions } from './components/AuditAgain.js';
+import { againNote, againOptions, hadNoLimit } from './components/AuditAgain.js';
 import { forgetEntries } from './lib/entry-store.js';
 import { DEFAULTS } from './lib/run-options.js';
 import { $, click, close, open, text, until, useApp } from './test-app.js';
@@ -120,7 +120,8 @@ describe('audit again', () => {
     expect(againOptions(detail(last))).toMatchObject({ ignoreCrawlDelay: false, maxDuration: 1800, refresh: true });
     expect(againNote(detail(last))).toBeNull();
     expect(againOptions(detail(settings({ ignoreCrawlDelay: false, maxDuration: null, refresh: false }))).maxDuration).toBe(0);
-    expect(againNote(detail(settings({ ignoreCrawlDelay: false, maxDuration: null, refresh: false })))).toContain('no time limit');
+    const endless = detail(settings({ ignoreCrawlDelay: false, maxDuration: null, refresh: false }));
+    expect([againNote(endless), hadNoLimit(endless), hadNoLimit(detail(last))]).toEqual([null, true, false]);
   });
 
   it('says what an older run did not record', () => {

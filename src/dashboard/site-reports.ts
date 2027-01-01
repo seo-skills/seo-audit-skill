@@ -56,7 +56,7 @@ export function getSiteReports(db: AuditsDatabase, auditId: string, query: SiteR
       unfinished(audit, 'these are the numbers of the pages it stored, without what is worked out at the end of a crawl.'),
       inlinksNotice(db, audit),
       previous && previous.domain !== audit.domain ? `The audit compared with is of another site, ${previous.domain}: a difference is one between the two sites, not a change of ${audit.domain}.` : null,
-      apart.length > 0 ? `The audit compared with ran with other options, so a difference need not be a change of the site: ${apart.map((one) => `${one.option} ${one.previous} then, ${one.current} now`).join('; ')}.` : null,
+      apart.length > 0 ? `Other options than the audit compared with, so some differences are not the site's: ${apart.map((one) => `${one.option} ${one.previous} then, ${one.current} now`).join('; ')}.` : null,
       ...read
     ),
     coverageDiffers: between ? between.notices.some(({ code }) => code === 'different-coverage') : null,

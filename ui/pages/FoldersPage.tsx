@@ -390,10 +390,10 @@ function Folder({
       )}
       {!one && (
         <td className="max-w-[320px]">
-          <span className="flex flex-wrap gap-x-3 gap-y-0.5">
+          <span className="block min-w-[240px]">
             {row.topRules.slice(0, 2).map((rule) => (
-              <button key={rule.ruleId} type="button" className="folder-check text-left hover:underline underline-offset-[3px]" title={`Count this check alone: ${rule.ruleName}`} onClick={() => onPick(rule.ruleId)}>
-                {issueNameOf(rule)} <span className="figure text-[var(--color-text-muted)]">{count(rule.failPages + rule.warnPages)}</span>
+              <button key={rule.ruleId} type="button" className="folder-check" title={`${issueNameOf(rule)}\nCount this check alone: ${rule.ruleName}`} onClick={() => onPick(rule.ruleId)}>
+                <span className="folder-check-name">{issueNameOf(rule)}</span> <span className="figure text-[var(--color-text-muted)]">{count(rule.failPages + rule.warnPages)}</span>
               </button>
             ))}
           </span>

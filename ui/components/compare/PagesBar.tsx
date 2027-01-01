@@ -102,7 +102,7 @@ export function PagesBar({ changes, earlier, audited }: { changes: CrawlChanges;
       )}
       {bar && bar.changed > 0 && (
         <p className="mt-2 text-[13px] text-[var(--color-text-secondary)]">
-          Changed counts {files > 0 ? 'an address' : 'a page'} when anything read of it differs, its issues and numbers too
+          Changed also counts {files > 0 ? 'addresses' : 'pages'} where only issues or numbers differ
           {sameHtml.pages > 0 && (
             <>
               . Among them are the <ToPages search="?html=same">{pagesOf(sameHtml.pages)}</ToPages> whose HTML is the same

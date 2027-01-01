@@ -93,7 +93,7 @@ export const LIGHT = {
   'color-on-agent': '#ffffff',
   // The agent speaking: its one sentence on the report and the run screen.
   'color-agent-text': '#b83800',
-  // The kept part of a "Where the points went" column.
+  // The track under a bar that is a share of a whole.
   'color-strip': '#e5e5e5',
 
   // Parts of a chart that no check calls wrong: first, as a rule the largest (chart-2), the

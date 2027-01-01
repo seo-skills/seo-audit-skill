@@ -189,7 +189,7 @@ export function Compared({ comparison, changes }: { comparison: StoredComparison
           <>
             {why !== null && (
               <p className="mt-3 text-[13px] text-[var(--color-text-secondary)] max-w-[70ch]">
-                No number here is green or red as better or worse, because {why}.
+                Shown without green and red: {why}.
               </p>
             )}
             {changes.data && <MeasuredNote changes={changes.data} />}

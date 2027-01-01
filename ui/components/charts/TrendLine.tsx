@@ -24,6 +24,8 @@ export interface TrendPoint {
   note?: string;
   /** Not to be joined with the point before it, and why */
   apart?: string;
+  /** The same in a word or two, written at the line between them: "model 12" */
+  apartShort?: string;
 }
 
 /** The scale: tens around the values, with room over the last one's number */
@@ -50,6 +52,7 @@ export function TrendLine({ label, points, height = 132, most = 100 }: { label: 
   const x = (index: number) => (index / (points.length - 1)) * 100;
   const y = (value: number) => (1 - (value - low) / (high - low)) * 100;
   const [first, last] = [known[0]!, known.at(-1)!];
+  const named = points.reduce((last, { apartShort }, index) => (apartShort === undefined ? last : index), -1);
   return (
     <div className="chart-trend" role="group" aria-label={label} style={{ height }} {...rove.group}>
       <div className="chart-plot">
@@ -58,7 +61,16 @@ export function TrendLine({ label, points, height = 132, most = 100 }: { label: 
             <span>{number(tick)}</span>
           </span>
         ))}
-        {points.map(({ id, apart }, index) => apart !== undefined && index > 0 && <span key={id} data-apart="" className="chart-apart" style={{ left: `${(x(index - 1) + x(index)) / 2}%` }} {...tip(points[index]!.label, apart)} />)}
+        {points.map(({ id, apart, apartShort }, index) => {
+          if (apart === undefined || index === 0) return null;
+          const at = (x(index - 1) + x(index)) / 2;
+          return (
+            <span key={id} data-apart="" className="chart-apart" style={{ left: `${at}%` }} {...tip(points[index]!.label, apart)}>
+              {/* Away from the end it is near, whose point has its number there; the tip has it where two would meet */}
+              {apartShort && index === named && <span aria-hidden="true" className="chart-apart-name" data-side={at > 50 ? 'left' : 'right'}>{apartShort}</span>}
+            </span>
+          );
+        })}
         {/* Stretched to its box; the text and the points are not, so they keep their size */}
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           {linesOf(points).map((line) => (

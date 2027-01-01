@@ -168,13 +168,13 @@ it('a check is not improved when only the measurement moved it, on Compare and o
 it('says what the bar of pages counts, so that it does not deny the sentence above it', async () => {
   const said = async (pair: string) => {
     await shown(pair);
-    await until(() => [...document.querySelectorAll('p')].some((one) => one.textContent!.startsWith('Changed counts')));
-    return [...document.querySelectorAll('p')].find((one) => one.textContent!.startsWith('Changed counts'))!;
+    await until(() => [...document.querySelectorAll('p')].some((one) => one.textContent!.startsWith('Changed also counts')));
+    return [...document.querySelectorAll('p')].find((one) => one.textContent!.startsWith('Changed also counts'))!;
   };
   const line = await said(all);
-  expect(line.textContent).toBe('Changed counts a page when anything read of it differs, its issues and numbers too. Among them are the 4 pages whose HTML is the same.');
+  expect(line.textContent).toBe('Changed also counts pages where only issues or numbers differ. Among them are the 4 pages whose HTML is the same.');
   expect(line.querySelector('a')!.getAttribute('href')).toContain('html=same');
-  expect((await said(unknown)).textContent).toBe('Changed counts a page when anything read of it differs, its issues and numbers too.');
+  expect((await said(unknown)).textContent).toBe('Changed also counts pages where only issues or numbers differ.');
 });
 
 describe('one page of it, in the panel', () => {

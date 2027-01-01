@@ -476,9 +476,16 @@ input[type='number']::-webkit-outer-spin-button {
   .tbl-sort { display: inline-flex; min-width: 24px; min-height: 24px; align-items: center; vertical-align: bottom; gap: 4px; font: inherit; text-align: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
   .tbl-sort:hover, [aria-sort] > .tbl-sort { color: var(--color-text); }
   .tbl-sort:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-  @media (max-width: 767px) {
-    .table-boxed > .tbl :is(th, td):first-child { position: static; }
-  }
+  /* A page as a block: its address, then each number with its name */
+  .table-cards { border: 1px solid var(--color-border); background: var(--color-bg-elevated); }
+  .table-cards > .tbl, .table-cards > .tbl > :is(thead, tbody) { display: block; border: 0; }
+  .table-cards > .tbl > colgroup { display: none; }
+  .table-cards > .tbl tr { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 10px 12px; border-bottom: 1px solid var(--color-border); }
+  .table-cards > .tbl > tbody > tr:last-child { border-bottom: 0; }
+  .table-cards > .tbl :is(th, td) { position: static; width: auto; padding: 0; border: 0; box-shadow: none; text-align: left; }
+  .table-cards > .tbl td:is(:first-child, [data-wide]) { flex: 1 0 100%; min-width: 0; }
+  .table-cards > .tbl td[data-label] { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; font-size: 13px; line-height: 20px; }
+  .table-cards > .tbl td[data-label]::before { content: attr(data-label); font-family: var(--font-sans); font-size: 12px; font-weight: 400; color: var(--color-text-muted); }
 
   /* An address on one line, cut to its column by UrlList; the last ellipsis is for one that was not */
   .url-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: isolate; direction: ltr; }

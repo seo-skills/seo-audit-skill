@@ -30,6 +30,9 @@ export function columnWidth(field: PageField): number {
   return Math.max(METERED.has(name) ? 104 : name === 'in_sitemap' ? 84 : type === 'choice' ? 132 : 68, Math.ceil(word * 7.3) + 28 + shape);
 }
 
+/** Narrower than this, px, a page is a block and no row */
+const CARDS = 640;
+
 const shareOf = ({ name, type }: PageField): number => (type !== 'text' ? 0 : name === 'url' ? 2 : 1);
 
 export function PageTable({
@@ -70,7 +73,9 @@ export function PageTable({
     return () => size.disconnect();
   }, []);
   // Columns that do not fit scroll inside a box of the window's height, where the header and the address stay; else the window scrolls
-  const boxed = room !== null && room < least;
+  // On a phone one column would fill the window, so each page is a block that says what its numbers are
+  const cards = room !== null && room < CARDS;
+  const boxed = room !== null && room < least && !cards;
   // The address is what a row is known by: of the width left over it takes two shares, any other text one
   const shares = fields.reduce((sum, field) => sum + shareOf(field), 0);
   const widthOf = (field: PageField) => (room === null && field.type === 'text' ? undefined : columnWidth(field) + (shares > 0 ? (Math.max(0, (room ?? 0) - least) * shareOf(field)) / shares : 0));
@@ -86,8 +91,8 @@ export function PageTable({
     else panel.open(url);
   };
   return (
-    <UrlList boxRef={box} urls={rows.map(({ url }) => url)} withHost={withHost} whole={whole} className={boxed ? 'table-boxed' : 'table-sticky'} aria-busy={busy} {...(boxed && { tabIndex: 0, role: 'region', 'aria-label': 'Pages' })}>
-      <table className="tbl tbl-pages text-[13px]" style={{ minWidth: least }}>
+    <UrlList boxRef={box} urls={rows.map(({ url }) => url)} withHost={withHost} whole={whole} className={cards ? 'table-cards' : boxed ? 'table-boxed' : 'table-sticky'} aria-busy={busy} {...(boxed && { tabIndex: 0, role: 'region', 'aria-label': 'Pages' })}>
+      <table className="tbl tbl-pages text-[13px]" style={cards ? undefined : { minWidth: least }}>
         <colgroup>
           {fields.map((field) => (
             <col key={field.name} style={{ width: widthOf(field) }} />
@@ -129,7 +134,7 @@ export function PageTable({
                     {titled && <Title value={row.title} />}
                   </td>
                 ) : SHAPES[field.name] && typeof row[field.name] === 'number' ? (
-                  <CountCell key={field.name} value={row[field.name] as number} most={METERED.has(field.name) ? most(field.name) : null} advisory={columns.includes(ADVISORY_BESIDE[field.name] ?? '') ? 0 : Number(row[ADVISORY_BESIDE[field.name] ?? ''] ?? 0)} />
+                  <CountCell key={field.name} label={screenLabel(field)} value={row[field.name] as number} most={METERED.has(field.name) ? most(field.name) : null} advisory={columns.includes(ADVISORY_BESIDE[field.name] ?? '') ? 0 : Number(row[ADVISORY_BESIDE[field.name] ?? ''] ?? 0)} />
                 ) : (
                   <Cell key={field.name} field={field} value={row[field.name]} />
                 )
@@ -143,10 +148,10 @@ export function PageTable({
 }
 
 /** A count of checks, with its bar, and under it what advisory checks add: reported, never scored */
-function CountCell({ value, most, advisory }: { value: number; most: number | null; advisory: number }) {
+function CountCell({ label, value, most, advisory }: { label: string; value: number; most: number | null; advisory: number }) {
   const number = value.toLocaleString('en-US');
   return (
-    <td className={`num figure ${value === 0 ? 'text-[var(--color-text-muted)]' : ''}`}>
+    <td data-label={label} className={`num figure ${value === 0 ? 'text-[var(--color-text-muted)]' : ''}`}>
       {most === null ? (
         number
       ) : (
@@ -180,13 +185,13 @@ function Cell({ field, value }: { field: PageField; value: PageRow[string] | und
   const text = pageValue(value, field);
   const number = field.type === 'number';
   if (text === null) {
-    return <td className={`${number ? 'num figure ' : ''}text-[var(--color-text-muted)]`}>{field.type === 'text' ? 'none' : '–'}</td>;
+    return <td data-label={screenLabel(field)} className={`${number ? 'num figure ' : ''}text-[var(--color-text-muted)]`}>{field.type === 'text' ? 'none' : '–'}</td>;
   }
   // Colour only where something is wrong: an address that answers with an error
   const broken = (field.name === 'status' || field.name === 'final_status') && Number(value) >= 400;
   const zero = value === 0;
   return (
-    <td className={`${number ? 'num figure ' : ''}${zero ? 'text-[var(--color-text-muted)]' : ''}`} style={broken ? { color: 'var(--color-fail)' } : undefined}>
+    <td data-label={screenLabel(field)} data-wide={field.type === 'text' || undefined} className={`${number ? 'num figure ' : ''}${zero ? 'text-[var(--color-text-muted)]' : ''}`} style={broken ? { color: 'var(--color-fail)' } : undefined}>
       {field.type === 'text' ? (
         // Three lines say what it is; the panel has all of it
         <span className="line-clamp-3 [overflow-wrap:anywhere]" title={text.length > 60 ? text : undefined}>

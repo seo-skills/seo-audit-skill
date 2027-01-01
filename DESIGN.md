@@ -30,7 +30,7 @@ colors:
   agent-hover: "#E64800"
   agent-text: "#B83800"         # the agent speaking, 5.8:1 on surface
   on-agent: "#FFFFFF"           # text on an orange fill: white, as seomator.com; 3.3:1, AA large only (owner call)
-  strip: "#E5E5E5"              # the kept part of a points-strip column
+  strip: "#E5E5E5"              # the track under a bar that is a share of a whole
   chart-1: "#525252"            # the second part of a chart, 7.5:1 on page
   chart-2: "#8A8A8A"            # the largest part, and bars of one colour, 3.3:1 on page
   chart-3: "#C4C4C4"            # the third part and past columns; 1.7:1, so always inside a 1px chart-2 line
@@ -94,7 +94,7 @@ typography:
     lineHeight: 1.125rem
 
 rounded:
-  none: 0px                     # tables, rows, bands, the points strip
+  none: 0px                     # tables, rows, bands, bars
   control: 4px                  # buttons, fields, chips, segmented controls
   panel: 6px                    # menus, dialogs, popovers: the cap
 
@@ -292,7 +292,7 @@ is a table, a field or a menu, never a box around a section.
 **The report, top to bottom:**
 1. **Head.** The title "Report" (20px), then one mono meta line: URL · date and time · pages · rendered or not · engine version · checks. Right: Export ▾ (HTML, Markdown, JSON, LLM text), ⋯ (copy link, open data folder, then Delete), Run again (the orange). The site's name and Compare are in the menu.
 2. **Score**, split 5/6. Left: `82/100`, the grade word and the change, the meter with its grade notches, one sentence on the next grade (while a cap holds, the cap instead: "Holds the score", the fix that lifts it, its reason, the ceiling and the uncapped score), then "Since {date}": page issues resolved (green) and new (red). Right: the score of the last crawls as a line; it is left out with fewer than two audits of the same kind.
-3. **Where the points went.** The points strip (below), and "Show as a table". When something stands in the way of crawling or indexing the site, whatever its points, it is listed under the strip and over the queue; otherwise nothing is there.
+3. **Where the points went.** The points list (below). When something stands in the way of crawling or indexing the site, whatever its points, it is listed under the list and over the queue; otherwise nothing is there.
 4. **Fix queue** (rank · status · fix, with its category and what we saw on one line under it · pages as a bar of all pages, on a crawl only · trend over the last crawls · points), from 01, with no fix singled out above it. The docked agent (`focused`, 28px) introduces it with its one sentence. Eight rows, then "Show N more". A row opens in place to how to fix it, where most of it is, and "Open the issue: all N pages". Filter: All / Fails / Warnings.
 5. **The crawl**, on a crawl: status and indexability, one bar each, and the way to the Overview.
 6. **Closed rows**, each with its answer in one sentence: Not measured, Did not run, Advisory, Your own checks, All checks, Where the numbers come from. A row that is asked for by a link opens itself. Not measured gives reasons with counts: needs a crawl, needs a mobile render, does not apply, could not check. All checks has filters and search over every result, grouped by category; tabs and categories count checks, and on a crawl one sentence under the tabs says how many times the fails and warnings occur over all pages. Where the numbers come from says how the score, the points and caps are computed, and the engine and scoring versions.
@@ -302,22 +302,16 @@ many pages have it and the change; then how to fix it and why; pages with it cra
 by crawl; where it is, by folder and by what it points to; then its pages, with
 Export CSV. Next issue follows the queue.
 
-The report has no category menu: the strip and the table are its categories.
+The report has no category menu: the points list and its table are its categories.
 
-**The points strip:** one row of 20 columns in the engine's category order
-(`src/categories`, the same between audits so two reports line up), each as
-wide as its category weight, 84px tall. What every category kept is not drawn: the
-strip starts at the smallest kept share, rounded down to 5%, and says so ("The lower
-65%, which every category kept, is not drawn"). Lost areas keep their proportion to
-each other. When a category kept nothing the strip is drawn whole. The kept part is
-`strip`; the empty top is what the category
-costs the score, hatched `fail` when it has failures and `warn` when it only
-warns, with its points ("−2.3") above when they reach 0.3. A column's area is
-still its lost points. Labels show where they fit; every column has an
-`aria-label` and a title with name, score, weight and points, and the table
-fallback lists them all. Clicking a column filters the queue. Under 640px the
-buttons under the strip are the eight categories that lost most; the table has all
-twenty.
+**The points list:** a row per category, the one that lost most first: name with the shape
+of its worst finding, a bar as long as the points it lost, the points ("−1.4"). The
+longest bar has the full length; `fail` when the category has failures, `warn` when it
+only warns. Six rows, without the categories that lost nothing, and no sentence that
+explains the chart. "Show all 20 categories" puts a table in their place, with the
+bars, the weight, the score and the counts. A click on a row filters the queue. Under
+430px the bar goes under the name. The HTML report has the same rows, as links to the
+category's findings.
 
 **The Overview** opens on "At a glance": a row for each section with its subject, one
 bar of its parts, the worst number in it and the change. A section opens on one to
@@ -466,11 +460,10 @@ behind it is out of reach, and its sections run sideways under the header. Its
 link lists are stacked, status first, with their filters behind one button. The
 line under the title wraps between its parts, never through one.
 
-**Under 900px:** the score, then since-last-run, the points strip, then the queue as one block per fix (rank,
+**Under 900px:** the score, then since-last-run, the points list, then the queue as one block per fix (rank,
 status and points on the first line; fix and what we saw under it). Other
-tables scroll inside their own box. The strip keeps proportions and drops its
-labels; every category it cannot label or that is under 24px across is a named
-button under the strip, 24px at least. Grid children set `min-width: 0`, so long URLs and selectors wrap
+tables scroll inside their own box. The list of all pages has a
+block per page instead, its address first and each number with its name. Grid children set `min-width: 0`, so long URLs and selectors wrap
 instead of pushing the page wide.
 
 ## Elevation & Depth
@@ -482,7 +475,7 @@ frosted panels.
 
 ## Shapes
 
-0 for tables, rows, bands and the strip; 4px for controls; 6px is the cap, for
+0 for tables, rows, bands and bars; 4px for controls; 6px is the cap, for
 menus, dialogs and popovers. No pills, including the grade word, which is plain
 text. The emblem keeps its own squircle and is never redrawn. An item with an
 accent line on its left has square left corners: the line is straight, end to end.
@@ -506,11 +499,11 @@ and no chart library.
 - *Distribution:* the parts of one whole in one bar, 20px, what is wrong at the right end, a 2px gap between parts, the key with every number under it.
 - *Ranges, ranking, coverage:* a row each: name, bar, number, share, change on one line; under 640px the bar goes under the name. A coverage bar has a track; the part without it is hatched when a check calls that wrong.
 - *Stacked rows:* one row for each depth, on one scale.
-- *Line:* the score over time, 2px ink, only audits of the same kind, broken at a new scoring model.
+- *Line:* the score over time, 2px ink, only audits of the same kind, broken at a new scoring model, whose dashed line says "model 12".
 - *Columns:* one number crawl by crawl, the last one stronger.
 - *Two directions:* resolved to the left in green, new to the right in red.
 
-The points strip and the line are one Tab stop each; the arrow keys go through their
+The points list and the line are one Tab stop each; the arrow keys go through their
 parts. Every number is written, every part leads to the list it was counted from, and
 a part under 3px is drawn at 3px. A chart is a table or a list to a screen reader. None
 is "None in this audit."; not measured is a dashed box, a dash and what would measure
@@ -555,7 +548,7 @@ data, never a slogan, never a claim the numbers don't support. Examples:
 - **Do** design the zero-fix, capped, not-rendered and crawl variants of the report, not only the happy path.
 - **Don't** add a score ring, gauge, donut or traffic-light grade.
 - **Don't** paint passes green, or use green for anything but improvement.
-- **Don't** add tiles: 20 equal category boxes is content of unequal weight in equal boxes. The strip and its table carry the categories.
+- **Don't** add tiles: 20 equal category boxes is content of unequal weight in equal boxes. The points list and its table carry the categories.
 - **Don't** put a card in a card, a coloured edge on a card or a block, pills, or a kicker label above a heading.
 - **Don't** fetch fonts or assets at runtime, and don't hand-write a hex in `ui/`.
 
@@ -603,6 +596,8 @@ data, never a slogan, never a claim the numbers don't support. Examples:
 | 2026-12-31 | The screens of an audit are a menu at the left, one row under 900px, in place of a bar of tabs | Owner: simplicity and charts. Nine screens and eleven sections do not fit a bar; its tabs already took two rows on a phone. It lists screens, never categories, so R4 stands |
 | 2026-12-31 | The report: score with its trend, where the points went, the queue, the crawl, then closed rows that say their answer | Owner: simplicity and charts. The strip stood under the whole queue, and most of a long page answered questions few readers ask. Every number stays, one click away |
 | 2026-12-31 | The points strip is 84px and starts at the share every category kept, in words beside it | On a good site the lost points were a few pixels of 168. The areas keep their proportion; a cut scale that is not said would mislead |
+| 2027-01-01 | The points list replaces the points strip: a bar per category, the costliest first, six rows, the rest in a table | Owner: the strip looked cluttered. Its widths were weights and its heights shares, so a category that lost 0.6 points looked worse than one that lost 1.4, and narrow columns had no name |
+| 2027-01-01 | A folder names its two checks on one line each; on a phone a page of the list is a block with the name of each number | Owner: rows of 250px could not be compared. On a phone the address scrolled out of sight |
 | 2026-12-31 | Charts of our own in SVG and CSS, with three greys; a ring, gauge or donut stays forbidden | Owner: simplicity and charts. The bars were 6px under a name and read as a table. Grey is a count, red and amber only what a check calls wrong |
 | 2026-12-31 | History: the change since the audit of the same kind, and a Sites view in place of the table on request | Scores from 93 to 99 cannot be told apart as bars. The list of sites does not come back above the table (owner, 2026-11-18) |
 | 2026-12-31 | Compare opens on charts, and picks the audit before of the same kind | It was words only, and held a crawl of a whole site against an audit of one page |

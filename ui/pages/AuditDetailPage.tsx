@@ -38,7 +38,7 @@ import { SiteSection, hasSiteSection, siteAnswer } from '../components/SiteSecti
 import { CustomChecksSection } from '../components/CustomChecksSection.js';
 import { ScorePanel } from '../components/ScorePanel.js';
 import { FixQueue } from '../components/FixQueue.js';
-import { PointsStrip } from '../components/PointsStrip.js';
+import { PointsLost } from '../components/PointsLost.js';
 import { AdvisoryNote, DidNotRun, WaitingChecks, MeasurementGaps, NumbersNote } from '../components/ReportNotes.js';
 import { useAuditMenu } from '../components/shell/AuditShell.js';
 import { IssueTrends, useIssueHistory } from '../components/site-views/IssueTrends.js';
@@ -438,7 +438,7 @@ function Report() {
       />
 
       {detail.data.categoryWeights && (
-        <PointsStrip
+        <PointsLost
           categories={result.categoryResults}
           weights={detail.data.categoryWeights}
           fixes={allFixes}
@@ -446,7 +446,7 @@ function Report() {
           onPick={(categoryId) => {
             setParams({ category: categoryId });
             const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-            // The strip stays in view when the queue is too
+            // The list stays in view when the queue is too
             if (categoryId) document.getElementById('fix-queue')?.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
           }}
         />

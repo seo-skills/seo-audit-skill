@@ -69,6 +69,9 @@ a.chart-key-part > .chart-key-name { text-decoration: underline; text-decoration
 .chart-dates { display: flex; justify-content: space-between; margin: 0 2px 0 30px; }
 .chart-apart { position: absolute; top: -10px; bottom: 0; width: 9px; margin-left: -4px; }
 .chart-apart::before { content: ''; position: absolute; inset: 0 auto 0 4px; border-left: 1px dashed var(--color-text-muted); }
+.chart-apart-name { position: absolute; top: -4px; font-size: 11px; line-height: 12px; white-space: nowrap; color: var(--color-text-muted); }
+.chart-apart-name[data-side='right'] { left: 10px; }
+.chart-apart-name[data-side='left'] { right: 10px; }
 .chart-point { position: absolute; display: grid; place-items: center; width: 26px; height: 26px; margin: -13px 0 0 -13px; }
 .chart-point::before { content: ''; width: 12px; height: 12px; border: 2px solid var(--color-text); border-radius: 50%; background: var(--color-bg); }
 .chart-point.is-last::before { background: var(--color-text); }

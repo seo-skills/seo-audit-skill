@@ -44,5 +44,9 @@
 @media (min-width: 1100px) {
   .history-columns[data-several] { grid-template-columns: 1fr 1fr; }
 }
-/* A finger needs 24px, and these stand two to a cell */
-.folder-check { min-height: 24px; }
+/* One line each, so that a folder stays a row; a finger needs 24px, and these stand two to a cell */
+.folder-check { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 24px; text-align: left; }
+.folder-check-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-check:hover > .folder-check-name { text-decoration: underline; text-underline-offset: 3px; }
+/* In the block of a page on a phone a bar stands under no other bar */
+.table-cards .cell-meter > .chart-meter { display: none; }

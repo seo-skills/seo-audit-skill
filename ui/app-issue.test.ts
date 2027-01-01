@@ -162,6 +162,8 @@ it('says of a check that found nothing, or took no reading, that it did', async 
 it('gives no points to an advisory check', async () => {
   await issue(id, 'core-robots-meta');
   expect(figure('Worth')!.textContent).toBe('0points: advisory, not scored');
+  // Its mark is a ring, not the square of a fail
+  expect($('h1 .queue-shape circle')).not.toBeNull();
   expect(number('Pages with it')).toBe(3);
   expect(rows()).toHaveLength(3);
 });

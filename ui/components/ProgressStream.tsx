@@ -272,7 +272,7 @@ export function ProgressStream({ run, onStop, onRestartWithoutDelay }: ProgressS
           Stop
         </button>
         <p className="mt-6 text-xs text-[var(--color-text-muted)]">
-          You can leave this screen: the run goes on, and the bar at the top counts it. What to fix comes when it ends.
+          You can leave this screen; the run goes on.
         </p>
         {delay && (
           <div className="mt-8 pt-4 border-t border-[var(--color-border)] max-w-[72ch] text-[13px]">

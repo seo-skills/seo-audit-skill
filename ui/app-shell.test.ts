@@ -44,7 +44,9 @@ describe('the numbers of the menu', () => {
     await until(() => count('All pages'));
     expect(count('All pages')).toBe('3');
     expect(count('All links')).toBe(String(listAllLinks(db, now, {})!.total));
-    expect(count('Report')).toBe(String(document.querySelectorAll('[id^="fix-core-"][aria-expanded]').length));
+    // Beside "Report" a number alone would read as the score
+    expect(count('Report')).toBe('1 fix');
+    expect(document.querySelectorAll('[id^="fix-core-"][aria-expanded]')).toHaveLength(1);
     // Of a screen that is no list there is none
     expect(count('Overview')).toBeUndefined();
     await click(inMenu('All pages')!);

@@ -9,22 +9,17 @@
 /* A link among words, in a box a finger can hit */
 .report-hit { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; }
 
-/* ── Where the points went: each column as wide as its category weighs ── */
-.strip { display: flex; gap: 2px; }
-.strip-col { display: flex; flex: 0 1 auto; flex-direction: column; min-width: 0; padding: 0; border: 0; background: none; text-align: center; cursor: pointer; }
-.strip-lost { height: 18px; overflow: hidden; font-family: var(--font-mono); font-size: 12px; line-height: 16px; white-space: nowrap; color: var(--color-text-secondary); }
-.strip-bar { display: block; height: 84px; background: var(--color-strip); }
-.strip-hole { display: block; box-sizing: border-box; background: var(--color-bg); }
-.strip-hole.is-fail { border-bottom: 1px solid var(--color-text); background: repeating-linear-gradient(135deg, var(--color-fail) 0 1.5px, transparent 1.5px 5px), var(--color-bg); }
-.strip-hole.is-warn { border-bottom: 1px solid var(--color-text); background: repeating-linear-gradient(135deg, var(--color-warn) 0 1.5px, transparent 1.5px 5px), var(--color-bg); }
-.strip-name { order: 1; height: 20px; overflow: hidden; font-family: var(--font-mono); font-size: 11px; line-height: 20px; white-space: nowrap; color: var(--color-text-muted); }
-.strip-col:is([aria-pressed='true'], [data-active='true']) > .strip-bar { outline: 2px solid var(--color-accent); }
-.strip-col[aria-pressed='true'] > .strip-name { font-weight: 600; color: var(--color-text); }
-.strip-col:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-.strip-names { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; margin-top: 4px; font-size: 13px; color: var(--color-text-secondary); }
-.strip-pick { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 24px; min-height: 24px; color: var(--color-text); text-decoration: underline; text-decoration-color: var(--color-border-control); text-underline-offset: 3px; cursor: pointer; }
-.strip-pick[aria-pressed='true'] { font-weight: 600; text-decoration-color: currentColor; }
-.strip-pick:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+/* ── Where the points went: a row per category, which filters the queue ── */
+.points-row { width: 100%; text-align: left; cursor: pointer; }
+.points-row[aria-pressed='true'] { background: var(--color-bg-hover); font-weight: 600; box-shadow: inset 2px 0 var(--color-accent); }
+.points-row[aria-pressed='true'] > .chart-name { padding-left: 8px; }
+.points-row:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+@media (hover: hover) {
+  .points-row:hover { background: var(--color-bg-hover); }
+}
+.points-pick { display: inline-flex; align-items: center; min-width: 24px; min-height: 24px; color: var(--color-text); text-decoration: underline; text-decoration-color: var(--color-border-control); text-underline-offset: 3px; cursor: pointer; }
+.points-pick[aria-pressed='true'] { font-weight: 600; text-decoration-color: currentColor; }
+.points-pick:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 
 /* ── The fix queue: a line each, the numbers at the right ── */
 /* What the skip link goes to. Its heading and filters stand above it, and stay in view. */

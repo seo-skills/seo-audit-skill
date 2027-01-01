@@ -247,6 +247,17 @@ All seven are advisory: they are reported and do not change the score.
 - **The "New scoring model" notice above a report is gone.** It asked for
   nothing. The line under the score still names both models and leads to the
   comparison.
+- **"Where the points went" is a list of bars**, the category that cost the most
+  first. "Show all 20 categories" has the weight, score and counts of each. The
+  HTML report has the same list.
+- Compare puts the issue that moved most at the top. Before, one resolved on
+  hundreds of pages could stand under rows of two or three.
+- Across two scoring models the report no longer shows resolved issues in green
+  and new ones in red, as Compare already did not. The score chart names the
+  new model at its dashed line, and a crawl in which nothing moved says so.
+- By folder names each check on one line, so more folders fit on the screen.
+- On a phone, All pages shows each page as a block with its address and the name
+  of each number. Before, the address scrolled out of sight.
 - The screens of an audit share a menu at the left, with the number of rows of
   each list. The site's name at its top opens the site's other audits.
 - The report shows the score crawl by crawl and leads to the pages that got
@@ -325,6 +336,11 @@ All seven are advisory: they are reported and do not change the score.
 
 ### Fixed
 
+- **Words in separate blocks of a link are no longer glued together.** A card
+  with "Staff" over "All records" was read as "StaffAll records" in All links
+  and in the checks of link text.
+- An advisory check has its own mark on its page, not the red square of a
+  failure.
 - **Screens no longer move while you read them.** The page's scrollbar came and
   went during a crawl, and the whole dashboard moved sideways with it; its room
   is now always kept. The run screen keeps the same height from the first page

@@ -227,7 +227,7 @@ function judgeMeasured(context: AuditContext): RuleResult | null {
     return fail(
       'mobile-horizontal-scroll',
       `The page is ${width.contentWidth}px wide on a ${width.viewportWidth}px phone screen${zoomed}${widest}`,
-      box ? { ...details, recommendation: `Give ${box} position: relative, so that its overflow holds the absolutely positioned elements inside it too.` } : details
+      box ? { ...details, recommendation: 'Give the scrolling box the message names position: relative, so that its overflow holds the absolutely positioned elements inside it too.' } : details
     );
   }
   return pass(

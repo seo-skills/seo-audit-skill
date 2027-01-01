@@ -77,7 +77,7 @@ export const caseNormalizationRule = defineRule({
         {
           url: normalizedUrl,
           canonical: normalizedCanonical,
-          recommendation: 'Configure the server to redirect non-canonical URL casings to the canonical form',
+          recommendation: 'Redirect this address to the canonical one, and link to that; where the server serves this letter case and not the other, write the canonical in it instead',
         }
       );
     }

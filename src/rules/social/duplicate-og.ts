@@ -106,7 +106,7 @@ export const duplicateOgRule = defineRule({
     }
     return warn(ID, shared.map((entry) => `${entry.tag} is shared with ${counted(entry.others.length, 'other page')}`).join('; '), {
       ...details,
-      recommendation: 'Write a share title and description for each page.',
+      recommendation: 'Write an og:title and og:description for each page, and a twitter:title and twitter:description where the page has them.',
     });
   },
 });

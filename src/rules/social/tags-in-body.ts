@@ -59,13 +59,14 @@ export const tagsInBodyRule = defineRule({
           key: shareKey(tag),
           line: context.html.slice(0, tag.start).split('\n').length,
         })),
+        ...(copies.length > 0 && copies.length < keys.length && { alreadyInHead: copies }),
         recommendation: streamed
           ? 'Test the page with a preview debugger. If a reader you need does not get the tags, add it to htmlLimitedBots in the Next.js configuration.'
           : copies.length === 0
             ? 'Move these <meta> tags into <head>, next to the page title.'
             : copies.length === keys.length
               ? 'Delete these <meta> tags: <head> already has each of them, and moving them would write it twice.'
-              : `Delete those that <head> already has (${copies.join(', ')}), and move the others into <head>, next to the page title.`,
+              : 'Delete those that <head> already has, and move the others into <head>, next to the page title.',
       }
     );
   },

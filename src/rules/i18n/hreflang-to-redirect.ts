@@ -1,3 +1,4 @@
+import { advisedAddress } from '../../shared/advised-address.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { pageStatus } from '../../site/groups.js';
@@ -6,7 +7,7 @@ import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 import { counted } from '../count.js';
 import { comparableUrl } from '../crawl/comparable-url.js';
 import { judgeRobotsTargets, TARGET_AGENT } from '../../crawler/robots.js';
-import { isXDefault } from './language-tag.js';
+import { isXDefault, nameable } from './language-tag.js';
 
 type Redirecting = { hreflang: string; href: string; statusCode?: number; finalUrl?: string; leadsTo?: string; blocked?: true };
 
@@ -18,11 +19,11 @@ function advice(httpCount: number, redirecting: Redirecting[]): string {
   if (elsewhere.length > 0) {
     const [{ hreflang, leadsTo }] = elsewhere as [Redirecting];
     parts.push(
-      `Do not write the final address where a version leads to another one (${hreflang} leads to the ${leadsTo} version): the set would lose a language. If the site sends visitors on by their country or language, let each version answer at its own address; if a version is gone, remove its annotation.`
+      `Do not write the final address where a version leads to another one (${nameable(hreflang, 'one')} leads to the ${nameable(leadsTo, 'other')} version): the set would lose a language. If the site sends visitors on by their country or language, let each version answer at its own address; if a version is gone, remove its annotation.`
     );
   }
   if (blocked.length > 0) {
-    parts.push(`${blocked[0].finalUrl} is disallowed by robots.txt, so do not write it in the set either: let the address in the set answer without a redirect.`);
+    parts.push(`${advisedAddress(blocked[0].finalUrl)} is disallowed by robots.txt, so do not write it in the set either: let the address in the set answer without a redirect.`);
   }
   if (httpCount > 0 || redirecting.length > elsewhere.length + blocked.length) {
     parts.push(`Update ${parts.length > 0 ? 'the other' : 'hreflang'} URLs to point at the final HTTPS destination to avoid redirect chains`);

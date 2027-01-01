@@ -1,3 +1,4 @@
+import { advisedAddress } from '../../shared/advised-address.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { walkCanonical } from './site-page-utils.js';
@@ -72,8 +73,8 @@ export const canonicalChainRule = defineRule({
             ...(walk.endStatus !== undefined && { endStatus: walk.endStatus }),
             recommendation:
               walk.endStatus === undefined
-                ? `Point the canonical directly at ${walk.targetCanonical}.`
-                : `The chain ends at an address that answers HTTP ${walk.endStatus}, so correct the canonical of ${walk.target} first; then point this one at the page that is left.`,
+                ? `Point the canonical directly at ${advisedAddress(walk.targetCanonical)}.`
+                : `The chain ends at an address that answers HTTP ${walk.endStatus}, so correct the canonical of ${advisedAddress(walk.target)} first; then point this one at the page that is left.`,
           }
         );
     }

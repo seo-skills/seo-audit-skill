@@ -197,7 +197,7 @@ export const wwwRedirectRule = defineRule({
       return fail('technical-www-redirect', `${askedHost} leads to ${away.host}, not to ${currentHostname}`, {
         ...details,
         leadsTo: away.host,
-        recommendation: `Redirect ${askedHost} to ${currentHostname}`,
+        recommendation: `Redirect https://${askedHost} to https://${currentHostname}`,
       });
     }
 

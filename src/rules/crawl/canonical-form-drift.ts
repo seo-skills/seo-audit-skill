@@ -1,3 +1,4 @@
+import { advisedAddress } from '../../shared/advised-address.js';
 import { registrableDomain } from '../../crawler/scope.js';
 import { oncePerCrawl, pageOutcome } from '../../site/groups.js';
 import { landingKey, repeatedRecords } from '../../site/redirect-aliases.js';
@@ -176,7 +177,7 @@ export const canonicalFormDriftRule = defineRule({
       recommendation:
         issues.length > 0
           ? 'Pick one canonical form (https, one host, and each address with or without its trailing slash) and use it on every page.'
-          : `Name this page's own address as its canonical, unless ${own} is the page you want in search instead of it.`,
+          : `Name this page's own address as its canonical, unless ${advisedAddress(own)} is the page you want in search instead of it.`,
     });
   },
 });

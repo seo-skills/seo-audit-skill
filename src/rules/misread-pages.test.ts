@@ -219,7 +219,7 @@ describe('what the advice names', () => {
     const advice = async (head: string, body: string) => ((await judge(tagsInBodyRule, `<html><head><title>a</title>${head}</head><body><p>a</p>${body}</body></html>`)).details as { recommendation: string }).recommendation;
     expect(await advice(tag('og:title'), tag('og:title'))).toMatch(/^Delete these/);
     expect(await advice('', tag('og:title'))).toMatch(/^Move these/);
-    expect(await advice(tag('og:title'), tag('og:title') + tag('og:type'))).toContain('(og:title), and move the others');
+    expect(await advice(tag('og:title'), tag('og:title') + tag('og:type'))).toBe('Delete those that <head> already has, and move the others into <head>, next to the page title.');
   });
 
   it('the form fields or embedded images that make a page heavy', async () => {

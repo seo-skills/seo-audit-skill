@@ -56,6 +56,7 @@ export function getPageFindings(db: AuditsDatabase, detail: AuditDetail, url: st
         priority: measured ? (rule?.priority ?? 0) : 0,
         advisory: issue.advisory,
         ...(issue.reason && { reason: issue.reason as Finding['reason'] }),
+        ...(issue.adviceDiffers && { adviceDiffers: issue.adviceDiffers }),
       };
     })
     .sort((a, b) => reportRank(a) - reportRank(b) || b.priority - a.priority || a.ruleId.localeCompare(b.ruleId));

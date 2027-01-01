@@ -86,6 +86,32 @@ function hasEmptyMain($: CheerioAPI): boolean {
   return main.length === 1 && countWords(withoutHidden($, main.get(0)!)) === 0 && main.find(MEDIA).length === 0;
 }
 
+/** Places for a small thing, whatever is drawn there: a like button, a share count, one field */
+const SMALL_PLACE = 'p, li, button, a, label, figure, form, table';
+/** What the server says of a page it did not find: the browser draws an error page there, which is short too */
+const NOT_FOUND = /^NEXT_(?:HTTP_ERROR_FALLBACK|NOT_FOUND)/;
+
+/**
+ * Whether React left a part of the main content to the browser. It writes
+ * `<!--$!-->` where the server could not draw a part, or was told not to. What
+ * belongs there is not in the HTML, so a list of articles reads as its heading
+ * alone. Outside `<main>` it is as often a banner or a message box, of which a
+ * short page is no longer.
+ */
+function leavesMainToBrowser($: CheerioAPI): boolean {
+  return $('main, [role="main"]')
+    .find('*')
+    .addBack()
+    .contents()
+    .toArray()
+    .some((node) => {
+      if (node.type !== 'comment' || node.data !== '$!') return false;
+      const { next } = node;
+      const reason = next?.type === 'tag' && next.name === 'template' ? (next.attribs['data-dgst'] ?? '') : '';
+      return !NOT_FOUND.test(reason) && inMainContent($, node) && $(node).closest(SMALL_PLACE).length === 0;
+    });
+}
+
 /** A template a script in the page fills with data: Kendo, Handlebars, Mustache. `text/template` is left out: every WooCommerce page carries some */
 const CLIENT_TEMPLATE = 'script[type*="kendo-t" i], script[type*="handlebars" i], script[type*="mustache" i], script[type*="x-tmpl" i], script[type="text/ng-template" i]';
 
@@ -96,8 +122,8 @@ const CLIENT_TEMPLATE = 'script[type*="kendo-t" i], script[type*="handlebars" i]
  * filled from a template is the same: its HTML holds the filter above it. So is
  * an application's empty `<div id="root"></div>` in the content, with a skip link
  * or a line beside it or none: its script is in a file of its own, and nothing
- * here says what it draws. An empty `<main>`
- * and an empty box named for React or Vue say as much.
+ * here says what it draws. An empty `<main>`, an empty box named for React or Vue
+ * and a part of `<main>` that React left to the browser say as much.
  */
 export const textIsInScript = oncePerDocument(($: CheerioAPI): boolean => {
   const own = countWords(extractMainContent($));
@@ -107,7 +133,7 @@ export const textIsInScript = oncePerDocument(($: CheerioAPI): boolean => {
   if (emptyRoot !== null && runsScripts && inMainContent($, $(emptyRoot).get(0)!) && (own === 0 || !isFilledRoot($, emptyRoot))) return true;
   if (wordsInAttributes($) > Math.max(own, 50)) return true;
   if (runsScripts) {
-    if (hasEmptyMain($)) return true;
+    if (hasEmptyMain($) || leavesMainToBrowser($)) return true;
     if ($(DRAWS_NOTHING_YET).toArray().some((el) => FRAMEWORK.test(el.attribs['id']!) && $(el).children().length === 0 && $(el).text().trim() === '' && inMainContent($, el))) return true;
   }
   return $('body script:not([src])')

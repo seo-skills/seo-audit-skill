@@ -68,7 +68,7 @@ export const titleSameAsH1Rule = defineRule({
             'Identical title and H1 miss an opportunity for keyword variety in SERPs',
           ...(subject && { otherH1: subject.replace(/\s+/g, ' ') }),
           recommendation: subject
-            ? `Add what the page is about to the title: another H1 on it says "${subject.replace(/\s+/g, ' ')}", and the title only "${title}".`
+            ? 'Add what the page is about to the title: another H1 on it says that, and the title does not.'
             : 'Differentiate the title from the H1. For example, add your brand name to the title or use a slightly different phrasing to target additional keywords.',
         }
       );

@@ -1,3 +1,4 @@
+import { advisedAddress } from '../../shared/advised-address.js';
 import type { AuditContext } from '../../types.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 import { readCanonical } from '../../pages/indexability.js';
@@ -59,7 +60,7 @@ export const mainEntityPageRule = defineRule({
     const finalUrl = finalUrlOf(context);
     const base = baseUrlOf(context);
     const canonical = readCanonical({ $, headers, url, finalUrl, baseUrl: base });
-    const own = [url, finalUrl, canonical].filter((address): address is string => !!address && URL.canParse(address)).map((address) => new URL(address));
+    const own = [url, finalUrl, canonical].filter((address): address is string => !!address && URL.canParse(address) && /^https?:/i.test(address)).map((address) => new URL(address));
     const ownKeys = new Set(own.map(pageKey));
     const ownHosts = new Set(own.map((address) => pageKey(new URL('/', address))));
 
@@ -95,8 +96,8 @@ export const mainEntityPageRule = defineRule({
       mainEntityOfPage: address.href,
       expected,
       recommendation: canonical
-        ? `Set mainEntityOfPage to the page's canonical address, ${expected}`
-        : `The page has no canonical: decide which address is its own, and give it in the canonical and in mainEntityOfPage. It was read at ${expected}`,
+        ? `Set mainEntityOfPage to the page's canonical address, ${advisedAddress(expected)}`
+        : `The page has no canonical: decide which address is its own, and give it in the canonical and in mainEntityOfPage. It was read at ${advisedAddress(expected)}`,
     });
   },
 });

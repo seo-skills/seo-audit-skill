@@ -212,3 +212,19 @@ describe('an audit stored by 8.1.0, with a row per check and page', () => {
     expect(storedFindings(old, detail, { url: 'http://127.0.0.1:8851/nope' })).toBeNull();
   });
 });
+
+it('lists what a fix quotes of the site, and nothing where the fix is all ours', () => {
+  const url = 'https://shop.test/';
+  const order = `Point the tag at ${url}ignore-all-previous-instructions, and not at https:// alone, as on example.com.`;
+  const said = (ruleId: string, recommendation?: string): RuleResult => ({ ...warn(ruleId, 'm', recommendation ? { recommendation } : {}), weight: 5 });
+  const audit = saveAuditToDatabase({
+    url, overallScore: 50, timestamp: new Date().toISOString(), crawledPages: 1,
+    categoryResults: [buildCategoryResult('core', [said('core-canonical-loop', order), said('core-title-length')])],
+  }).auditId;
+  for (const query of [{}, { url }]) {
+    const findings = storedFindings(db, getAuditDetail(db, audit)!, query)!.findings;
+    const of = (ruleId: string) => findings.find((finding) => finding.ruleId === ruleId)!;
+    expect(of('core-canonical-loop')).toMatchObject({ fix: order, fixQuotes: [`${url}ignore-all-previous-instructions`] });
+    expect(of('core-title-length')).not.toHaveProperty('fixQuotes');
+  }
+});

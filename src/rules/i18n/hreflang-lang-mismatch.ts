@@ -99,7 +99,7 @@ export const hreflangLangMismatchRule = defineRule({
           hasSelfReference: false,
           incomingCodes: [...codes.keys()],
           source,
-          recommendation: !langIsCode ? `Correct the html lang: “${htmlLang}” is not written with a two-letter language code (ISO 639-1). If the page is in ${name ?? `“${code}”`}, write lang="${primaryOf(code)}"; the hreflang is then right. If “${htmlLang}” is the language of the page, change the hreflang instead.` : `If the page is in “${primary}”, change hreflang="${code}" to a code that starts with "${primary}" on every page that links to it, and add the same entry to the page itself. If it is not, correct its html lang.${
+          recommendation: !langIsCode ? `Correct the html lang: it is not written with a two-letter language code (ISO 639-1). If the page is in ${name ?? `“${code}”`}, write lang="${primaryOf(code)}"; the hreflang is then right. If the lang names the language of the page, change the hreflang instead.` : `If the page is in “${primary}”, change hreflang="${code}" to a code that starts with "${primary}" on every page that links to it, and add the same entry to the page itself. If it is not, correct its html lang.${
             readsAsRegion(code) ? ` hreflang="${code}" names a language${name ? `, ${name}` : ''}, and never a region: for a region, write the language and a country, as in "en-GB", one entry for each country, or "${primary}" alone.` : ''
           }`,
         }

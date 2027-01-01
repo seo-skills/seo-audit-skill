@@ -245,7 +245,7 @@ describe('the history of an issue', () => {
 });
 
 describe('a check on the report', () => {
-  const fix = { ruleId: RULE, name: 'Title Uniqueness', headline: 'Write one title a page', rest: '', message: 'Duplicate title', description: '', messageFrom: null, status: 'fail', categoryName: 'Core', categoryId: 'core', points: 1, affectedPages: 3, measuredPages: 6, samples: [], advisory: false } as unknown as Fix;
+  const fix = { ruleId: RULE, name: 'Title Uniqueness', headline: 'Write one title a page', rest: '', howTo: 'Write one title a page.', message: 'Duplicate title', description: '', messageFrom: null, status: 'fail', categoryName: 'Core', categoryId: 'core', points: 1, affectedPages: 3, measuredPages: 6, samples: [], advisory: false } as unknown as Fix;
   const queue = createElement(FixQueue, { fixes: [fix], result: { url: SHOP } as AuditResult, crawl: true, auditId: 'now', capped: false, category: null, totalMissing: 1, onClearCategory: nothing, onReveal: nothing } as never);
   const audits = ['then', 'now'].map((auditId) => ({ auditId, startedAt: '2026-01-01T00:00:00Z', partial: false, since: null, crawl: true, pages: 6 }) as unknown as HistoryAudit);
   const history = { domain: 'shop.test', audits, rules: [{ ruleId: RULE, ruleName: 'Title Uniqueness', categoryId: 'core', fail: [4, 3], warn: [0, 0], checked: [6, 6], share: [0.67, 0.5] }], leftOut: { otherKind: 0, partial: 0 } } as unknown as RuleHistoryDto;

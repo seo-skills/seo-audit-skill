@@ -202,7 +202,7 @@ export const titlePatternRule = defineRule({
         dominant,
         dominantCount,
         ...(section !== undefined && { section }),
-        recommendation: `End the title with the same separator and "${dominant}" the rest of the ${section === undefined ? 'site' : 'section'} uses, or drop the suffix everywhere.`,
+        recommendation: `End the title with the same separator and suffix as the rest of the ${section === undefined ? 'site' : 'section'}, or drop the suffix everywhere.`,
       }
     );
   },

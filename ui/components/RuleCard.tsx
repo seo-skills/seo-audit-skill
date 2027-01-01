@@ -18,7 +18,7 @@ import { LivePage } from './LivePage.js';
 import { IssueTrend, issueLinks, useIssueTrends } from './site-views/IssueTrends.js';
 
 const STATUS_WORDS = { pass: 'Passes', warn: 'Warning', fail: 'Fails', 'not-measured': 'Not measured' } as const;
-import { fixForKind } from '../../src/reporters/fix-kinds.js';
+import { fixForFinding } from '../../src/reporters/fix-kinds.js';
 import { getFixSuggestion } from '../lib/fix-suggestions.js';
 import { ADVISORY_CHIP, INFORMATIONAL_CHIP, reasonInfo, reasonOf } from '../lib/audit-state.js';
 import { nameOfFinding } from '../lib/fixes.js';
@@ -110,11 +110,13 @@ export function RuleCard({ rule, metadata, showPage = false, withHost = false, p
     rule.status === 'warn' || rule.status === 'fail'
       ? // Fix text comes from the main-process registry metadata; the local
         // fix-suggestions map is the offline fallback only.
-        (fixForKind(rule) ?? metadata?.fix ?? getFixSuggestion(rule.ruleId))
+        (fixForFinding(rule) ?? metadata?.fix ?? getFixSuggestion(rule.ruleId))
       : null;
   const details = rule.details ?? {};
   const pageUrl = details.pageUrl as string | undefined;
-  const suggestion = (details.suggestion ?? details.recommendation ?? details.note) as string | undefined;
+  // With a fix below, the check's advice is that fix, or was left out as one page's
+  const advice = details.suggestion ?? details.recommendation;
+  const suggestion = (fixText !== null && advice ? undefined : (advice ?? details.note)) as string | undefined;
 
   // Rule name from metadata (main process registry) or fallback from ruleId
   const checkName = metadata?.name ?? formatRuleIdAsName(rule.ruleId);

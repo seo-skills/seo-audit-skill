@@ -66,7 +66,7 @@ export function FixQueue({ fixes, totalMissing, result, crawl, auditId, capped, 
   // Counted within the category and the search, so the numbers are of the list under them
   const inView = fixes
     .map((fix, index) => ({ fix, rank: index + 1 }))
-    .filter(({ fix }) => (category === null || fix.categoryId === category.id) && matchesFind(find, fix.name, fix.headline, fix.rest, fix.message, fix.ruleId, fix.categoryName));
+    .filter(({ fix }) => (category === null || fix.categoryId === category.id) && matchesFind(find, fix.name, fix.headline, fix.howTo, fix.message, fix.ruleId, fix.categoryName));
   const rows = inView.filter(({ fix }) => filter === 'all' || fix.status === filter);
   const shown = showAll ? rows : rows.slice(0, VISIBLE);
   // The row that was left open stays on the screen it is come back to
@@ -258,9 +258,8 @@ function Opened({ fix, auditId, crawl }: { fix: Fix; auditId: string; crawl: boo
     <div className={`grid gap-x-10 gap-y-4 py-2 min-[900px]:pl-14 ${crawl ? 'min-[900px]:grid-cols-2' : ''}`}>
       <div className="min-w-0 max-w-[72ch]">
         <div className="label">How to fix</div>
-        <p className="mt-1">
-          <FixText text={fix.headline} />
-          {fix.rest && <>. <FixText text={fix.rest} /></>}.
+        <p className="mt-1 [overflow-wrap:anywhere]">
+          <FixText text={fix.howTo} />
         </p>
         <div className="label mt-3">What we saw</div>
         <p className="mt-1 text-[13px] text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">

@@ -42,6 +42,11 @@ export interface FixBriefAudit {
   scoreCap?: unknown;
 }
 
+/** What a colon belongs to and does not end: a header (`X-Frame-Options: DENY`), a property (`max-width: 100%`) or a scheme (`file: URLs`) */
+const NAMES_A_VALUE = /(?:^|[\s"(])(?:[A-Z][A-Za-z]*(?:-[A-Z][A-Za-z]*)+|Accept|Sitemap|position|[a-z]+-(?:width|display|x)|javascript|mailto|file|tel)$/;
+
+const inParentheses = (text: string): boolean => text.lastIndexOf('(') > text.lastIndexOf(')');
+
 /**
  * Split a rule's fix text into a headline and the rest.
  *
@@ -51,10 +56,13 @@ export interface FixBriefAudit {
  */
 export function splitFix(fix: string): { headline: string; rest: string } {
   const text = fix.trim().replace(/\.$/, '');
-  const match = /^(.+?)[:;]\s+(.+)$/.exec(text);
-  if (!match) return { headline: text, rest: '' };
-  const rest = match[2]!.replace(/\.$/, '');
-  return { headline: match[1]!, rest: rest.charAt(0).toUpperCase() + rest.slice(1) };
+  for (const { index, 0: mark } of text.matchAll(/[:;]\s+/g)) {
+    const headline = text.slice(0, index);
+    if (index === 0 || (mark.startsWith(':') && NAMES_A_VALUE.test(headline)) || inParentheses(headline)) continue;
+    const rest = text.slice(index + mark.length);
+    return { headline, rest: rest.charAt(0).toUpperCase() + rest.slice(1) };
+  }
+  return { headline: text, rest: '' };
 }
 
 /** The fix text of a check that has none of its own: it says nothing about the issue */

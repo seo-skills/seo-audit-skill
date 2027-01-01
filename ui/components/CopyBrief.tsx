@@ -8,7 +8,7 @@ export function brief(fix: Fix, url: string): string {
   return [
     fix.headline,
     `What we saw: ${fix.message}`,
-    `How to fix: ${fix.headline}${fix.rest ? `. ${fix.rest}` : ''}.`,
+    `How to fix: ${fix.howTo}`,
     `Check: ${fix.ruleId} (${fix.categoryName}) · ${fix.advisory ? 'advisory, not scored' : `${formatPoints(fix.points)} score points`}`,
     `Page: ${page}${fix.affectedPages > 1 ? ` (and ${(fix.affectedPages - 1).toLocaleString()} more)` : ''}`,
   ].join('\n');

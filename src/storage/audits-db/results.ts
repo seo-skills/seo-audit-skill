@@ -10,6 +10,8 @@ import type {
   RuleResultStatus,
   StoredRuleSummary,
 } from '../types.js';
+import { adviceSpread, type AdviceDiffers } from '../../reporters/fix-kinds.js';
+import { adviceText, isOlderThanAdvice } from '../../reporters/own-advice.js';
 import { CONTRAST_RULE, contrastPairsOf, pairsAcrossPages } from '../../shared/contrast-pairs.js';
 import { hashUrl } from '../utils/hash.js';
 import { parseSqliteUtc } from '../sqlite-time.js';
@@ -379,8 +381,8 @@ export const RULE_SUMMARY_SAMPLE_PAGES = PASS_SAMPLES;
 /**
  * Aggregate an audit's results per rule, in SQL.
  *
- * Two fixed queries regardless of page count: one GROUP BY for the counts and
- * one window query for the worst rows. A row with weight 0 was not measured
+ * Three fixed queries regardless of page count: one GROUP BY for the counts,
+ * one window query for the worst rows, and one for the advice pages differ in. A row with weight 0 was not measured
  * (the rule could not take a reading on that page); such rows count toward
  * `totalPages` but never toward the status. A rule whose rows are all
  * unmeasured comes back with `notMeasured: true`, status 'warn' and score 50,
@@ -391,7 +393,15 @@ export const RULE_SUMMARY_SAMPLE_PAGES = PASS_SAMPLES;
  * @returns One summary per rule, in first-seen order
  */
 export function getRuleSummaries(db: Database.Database, auditId: number): StoredRuleSummary[] {
-  return hasRuleCounts(db, auditId) ? summariesFromCounts(db, auditId) : summariesFromRows(db, auditId);
+  const summaries = hasRuleCounts(db, auditId) ? summariesFromCounts(db, auditId) : summariesFromRows(db, auditId);
+  const older = isOlderThanAdvice(db.prepare('SELECT engine_version FROM audits WHERE id = ?').pluck().get(auditId) as string | null | undefined);
+  const many = summaries.some(({ affectedPages }) => affectedPages > 1);
+  if (!many && !older) return summaries;
+  const spreads = many ? adviceSpreads(db, auditId) : new Map<string, AdviceDiffers>();
+  return summaries.map((summary) => {
+    const adviceDiffers = spreads.get(summary.ruleId) ?? (older && adviceText(summary.details) ? 'older' : undefined);
+    return adviceDiffers ? { ...summary, adviceDiffers } : summary;
+  });
 }
 
 /** Of audits that ended, whose reasons do not change any more: by `audits.audit_id`, which no later audit takes over */
@@ -421,6 +431,47 @@ function largestReasons(db: Database.Database, auditId: number): ReadonlyMap<num
   const reasons = new Map(rows);
   if (audit?.status === 'completed') known.set(audit.name, reasons);
   return reasons;
+}
+
+/** Of audits that ended, kept like `knownReasons` */
+const knownSpreads = new WeakMap<Database.Database, Map<string, ReadonlyMap<string, AdviceDiffers>>>();
+
+/** The advice in a finding's details, as `own-advice.ts` reads it */
+const ADVICE_SQL = `CASE WHEN json_valid(details_json) THEN COALESCE(json_extract(details_json, '$.suggestion'), json_extract(details_json, '$.recommendation')) END`;
+
+/**
+ * How the advice of each check differs over its pages, by rule id. The summary
+ * keeps the details of one page: without this its "redirect /a to /b" would
+ * read as what to do on all of them.
+ */
+function adviceSpreads(db: Database.Database, auditId: number): ReadonlyMap<string, AdviceDiffers> {
+  const audit = db.prepare('SELECT audit_id AS name, status FROM audits WHERE id = ?').get(auditId) as { name: string; status: string } | undefined;
+  const known = knownSpreads.get(db) ?? new Map<string, ReadonlyMap<string, AdviceDiffers>>();
+  knownSpreads.set(db, known);
+  const before = audit && known.get(audit.name);
+  if (before) return before;
+  // Read page by page, for the reason `largestReasons` is
+  const texts = hasRuleCounts(db, auditId)
+    ? `SELECT r.rule_id, a.advice FROM (
+         SELECT DISTINCT f.rule_ref AS rule, ${ADVICE_SQL} AS advice FROM audit_pages p
+         CROSS JOIN audit_findings f INDEXED BY idx_findings_page ON f.page_id = p.id
+         WHERE p.audit_id = ? AND f.status IN ('fail', 'warn')
+       ) a JOIN audit_rules r ON r.id = a.rule`
+    : `SELECT DISTINCT rule_id, ${ADVICE_SQL} FROM audit_results
+       WHERE audit_id = ? AND status IN ('fail', 'warn') AND NOT ${NOT_MEASURED_SQL}`;
+  const byRule = new Map<string, Array<Record<string, unknown>>>();
+  for (const [ruleId, recommendation] of db.prepare(texts).raw().iterate(auditId) as Iterable<[string, unknown]>) {
+    const list = byRule.get(ruleId);
+    if (list) list.push({ recommendation });
+    else byRule.set(ruleId, [{ recommendation }]);
+  }
+  const spreads = new Map<string, AdviceDiffers>();
+  for (const [ruleId, advice] of byRule) {
+    const spread = adviceSpread(ruleId, advice);
+    if (spread) spreads.set(ruleId, spread);
+  }
+  if (audit?.status === 'completed') known.set(audit.name, spreads);
+  return spreads;
 }
 
 /** The counts are stored; the sample pages come off an index, a few per rule */

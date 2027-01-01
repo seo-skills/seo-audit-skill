@@ -10,6 +10,8 @@ import { storedFindings } from '../../src/mcp/stored-findings.js';
 import { makeAuditResult, tempDatabase } from '../../src/storage/audits-db/test-fixtures.js';
 import { saveAuditToDatabase } from '../../src/storage/save-audit.js';
 import { fixFirst } from '../../src/reporters/fix-first.js';
+import { renderLlmReport } from '../../src/reporters/llm-reporter.js';
+import { renderMarkdownReport } from '../../src/reporters/markdown-reporter.js';
 import { RuleCard } from '../components/RuleCard.js';
 import { drawSection } from '../components/page-panel/test-panel.js';
 import type { AuditResult } from '../../src/types.js';
@@ -56,6 +58,7 @@ it('speaks of every kind where pages of the crawl differ, and of its own on each
   const { detail, rule, meta } = summary(id);
   expect(fixOf('perf', rule, meta)!.headline).toContain('Replace BMP/TIFF');
   expect(storedFindings(db, detail, {})!.findings[0]!.fix).toContain('Replace BMP/TIFF');
+  for (const report of [renderMarkdownReport(detail.result), renderLlmReport(detail.result)]) expect(report).not.toContain(OWN);
   expect(storedFindings(db, detail, { url: `${SITE}a` })!.findings[0]!.fix).toContain(OWN);
   expect(fixFirst(detail.result as AuditResult).fixes[0]!.fix).toContain('Replace BMP/TIFF');
   expect(drawSection(db, id, SITE, 'overview')).toContain('Replace BMP/TIFF');

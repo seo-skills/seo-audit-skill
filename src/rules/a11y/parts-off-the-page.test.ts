@@ -102,11 +102,14 @@ describe('a <header> inside <main>', () => {
   const NAV = '<nav class="topbar wide"><a href="/">Home</a></nav>';
   const FOOTER = '<footer>Contact</footer>';
   const advice = async (html: string) => String((await run(landmarkRegionsRule, html)).details!['recommendation']);
+  const topBar = async (html: string) => (await run(landmarkRegionsRule, html)).details!['topBar'];
 
   it("with the H1 stays, and the site's top bar gets one", async () => {
     const text = await advice(`${NAV}<main><header><h1>Title</h1></header><p>Text</p></main>${FOOTER}`);
     expect(text).toContain("Leave the content's own <header> where it is");
-    expect(text).toContain('<nav class="topbar">');
+    // Named in the details: advice holds no text of the site
+    expect(text).not.toContain('topbar');
+    expect(await topBar(`${NAV}<main><header><h1>Title</h1></header><p>Text</p></main>${FOOTER}`)).toBe('<nav class="topbar">');
     expect(text).not.toContain('Move');
   });
 

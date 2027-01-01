@@ -6,8 +6,10 @@ import type { OverridePriority, CategoryResult, AuditResult } from '../../types.
 import type { RuleSummary } from '../../dashboard/contract.js';
 import { rulePriority } from '../../rules/priority.js';
 import { getCategoryById } from '../../categories/index.js';
-import { imageNames, imageAdvice } from '../image-names.js';
-import { fixForKind } from '../fix-kinds.js';
+import { imageNames } from '../image-names.js';
+import { adviceSpread, fixForKind, type AdviceDiffers, givesWay } from '../fix-kinds.js';
+import { getFixSuggestion } from '../fix-suggestions.js';
+import { ownAdvice } from '../own-advice.js';
 import { normalizeMessage, type Finding } from '../findings.js';
 import { ruleTallies, passedPages, pagesOfResult, measuredPages } from '../../scoring/rule-tally.js';
 import { getRuleById } from '../../rules/registry.js';
@@ -50,9 +52,12 @@ export interface AggregatedIssue {
   priority: number;
   /** `[rules.override]` priority, when the config set one */
   override?: OverridePriority;
-  /** What an image rule found, one line per image, and how it says to fix it */
+  /** What an image rule found, one line per image */
   images?: Set<string>;
-  advice?: string | null;
+  /** How to fix it: what the check itself says, where it says the same on every page */
+  advice?: string;
+  /** A stored row says itself that its pages have different advice */
+  adviceDiffers?: AdviceDiffers;
   /** What to do about this kind of finding; empty where the check's general text is the one */
   kindFix?: string;
   /** From an advisory rule: reported, worth nothing to the score, never a fix to rank */
@@ -111,6 +116,8 @@ export function aggregateIssuesByRule(
 
     // Group by ruleId + status within this category
     const ruleGroups = new Map<string, AggregatedIssue>();
+    /** The details of each group's pages, for the advice in them */
+    const pageDetails = new Map<AggregatedIssue, Array<Record<string, unknown> | undefined>>();
 
     for (const r of cat.results) {
       // Group on the display status, so a rule that warned on one page and
@@ -142,7 +149,9 @@ export function aggregateIssuesByRule(
       if (displayStatus === 'notmeasured' && r.reason) (group.reasons ??= new Set()).add(r.reason);
       if (displayStatus !== 'pass') {
         for (const name of imageNames(r)) (group.images ??= new Set()).add(name);
-        group.advice ??= imageAdvice(r);
+        const known = pageDetails.get(group);
+        if (known) known.push(r.details);
+        else pageDetails.set(group, [r.details]);
         // Pages with findings of several kinds take the general text, which speaks of them all
         const kindFix = fixForKind(r) ?? '';
         group.kindFix = group.kindFix === undefined || group.kindFix === kindFix ? kindFix : '';
@@ -150,7 +159,8 @@ export function aggregateIssuesByRule(
       const seenOn = pagesOfResult(r, url);
       seenOn.urls.forEach((page) => group.pages.push({ url: page, details: page === url ? r.details || {} : {} }));
       group.pageCount += seenOn.count;
-      const { affectedPages = 0, failedPages, warnedPages } = r as Partial<RuleSummary>;
+      const { affectedPages = 0, failedPages, warnedPages, adviceDiffers } = r as Partial<RuleSummary>;
+      if (adviceDiffers) group.adviceDiffers = adviceDiffers;
       if (displayStatus !== 'pass' && (affectedPages > 1 || (r.message !== group.message && normalizeMessage(r.message) !== normalizeMessage(group.message)))) group.ofFirstPage = true;
       if (failedPages && warnedPages) group.split = { failed: failedPages, warned: warnedPages };
 
@@ -160,6 +170,12 @@ export function aggregateIssuesByRule(
       if (typeof stored === 'number') group.priority = stored;
       const measured = (r as Partial<RuleSummary>).measuredPages;
       if (typeof measured === 'number') group.measuredPages = measured;
+    }
+
+    for (const [group, details] of pageDetails) {
+      const adviceDiffers = adviceSpread(group.ruleId, details) ?? group.adviceDiffers;
+      // `kindFix` is already empty where the pages have findings of several kinds
+      group.advice = (givesWay({ ruleId: group.ruleId, adviceDiffers }) ? null : ownAdvice({ ruleId: group.ruleId, details: details[0] })) ?? (group.kindFix || getFixSuggestion(group.ruleId));
     }
 
     // Passing pages are counted, not listed: their group comes from the

@@ -36,6 +36,15 @@ const LANGUAGE_TAG = new RegExp(
  */
 const HREFLANG_CODE = /^([a-z]{2})(?:-[a-z]{4})?(?:-[a-z]{2})?$/i;
 
+/** Short enough to hold no sentence: a language, and a script or a region or both */
+const NAMEABLE = /^(?:x-default|[a-z]{2,3}(?:-[a-z]{4})?(?:-(?:[a-z]{2}|\d{3}))?)$/i;
+
+/**
+ * A page's language code as advice may name it, or `instead` where it is some
+ * other text: an agent acts on advice, so no free text of the site goes in it.
+ */
+export const nameable = (code: string | undefined, instead: string): string => (code !== undefined && NAMEABLE.test(code) ? code : instead);
+
 const LANGUAGE_NAMES = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' });
 
 /**

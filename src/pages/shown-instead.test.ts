@@ -43,6 +43,12 @@ describe('canonicalOfAnotherPage', () => {
     expect(canonicalOfAnotherPage(page(canonical, url))).toBeUndefined();
   });
 
+  it('takes the address a page was asked for, and redirected from, for the page itself', () => {
+    const moved = createTestContext('<link rel="canonical" href="/old/lamps">', { url: 'https://www.example.com/old/lamps', finalUrl: URL_HERE });
+    expect(canonicalOfAnotherPage(moved)).toBeUndefined();
+    expect(canonicalOfAnotherPage(page('/old/lamps'))).toBe('https://www.example.com/old/lamps');
+  });
+
   it('says why a search shows no such page, noindex first', () => {
     expect(whyNotInSearch(page('/blog/all-lamps'))).toBe('its canonical names another page, https://www.example.com/blog/all-lamps');
     expect(whyNotInSearch(createTestContext('<meta name="robots" content="noindex"><link rel="canonical" href="/x">', { url: URL_HERE }))).toBe('the page is noindex');

@@ -1,7 +1,8 @@
 /**
  * The links and images a run asks before its rules read the answers.
  */
-import type { AuditContext, SiteContext, UrlInfo } from '../types.js';
+import { observationOf } from '../crawler/site-page-info.js';
+import type { AuditContext, SiteContext, UrlInfo, UrlObservation } from '../types.js';
 import { finalUrlOf } from '../crawler/url-filter.js';
 import { PASSING_ERRORS, type UrlService } from '../net/url-service.js';
 import { canonicalFromLinkHeader } from '../pages/indexability.js';
@@ -233,26 +234,33 @@ export async function askCanonicalTargets(
     if (ask || !targets.has(key)) targets.set(key, { site, url: canonical, ask });
   }
   const ends = new Map<string, string>();
+  const answers = new Map<string, UrlObservation>();
   const waiting = targets.entries();
   const worker = async () => {
     for (const [key, { site, url, ask }] of waiting) {
-      const end = await endOf(urls, site, url, ask).catch((error: unknown) => rethrowIfAborted(error, signal));
-      if (end) ends.set(key, site.normalize(end));
+      const way = await endOf(urls, site, url, ask).catch((error: unknown) => rethrowIfAborted(error, signal));
+      if (way?.end) ends.set(key, site.normalize(way.end));
+      if (way?.answer) answers.set(key, way.answer);
     }
   };
   await Promise.all(Array.from({ length: Math.min(LINKS_IN_HAND, targets.size) }, worker));
-  for (const site of sites) site.canonicalEnds = ends;
+  for (const site of sites) {
+    site.canonicalEnds = ends;
+    site.canonicalAnswers = answers;
+  }
 }
 
-/** The address a URL's redirects end at; undefined when a step gave no answer */
-async function endOf(urls: UrlService, site: SiteContext, url: string, ask: boolean): Promise<string | undefined> {
+/** The address a URL's redirects end at, unless a step gave no answer, and what the last address answered, unless the crawl read it or it refused */
+async function endOf(urls: UrlService, site: SiteContext, url: string, ask: boolean): Promise<{ end?: string; answer?: UrlObservation } | undefined> {
   let current = url;
   for (let hop = 0; hop < CANONICAL_HOPS; hop++) {
     // The page itself, or another the crawl read
-    if (hop > 0 && site.pages!.has(site.normalize(current))) return current;
-    const answer = observationFor(site, current) ?? (ask ? await urls.get(current, { followRedirects: false }) : (await urls.known(current)).first);
-    if (!answer || answer.rateLimited || answer.status === 0) return undefined;
-    if (!(answer.status >= 300 && answer.status < 400 && answer.location)) return current;
+    if (hop > 0 && site.pages!.has(site.normalize(current))) return { end: current };
+    const learned = observationFor(site, current) ?? (ask ? await urls.get(current, { followRedirects: false }) : (await urls.known(current)).first);
+    if (!learned || learned.rateLimited) return undefined;
+    const answer = 'headers' in learned ? observationOf(learned) : learned;
+    if (answer.status === 0) return { answer };
+    if (!(answer.status >= 300 && answer.status < 400 && answer.location)) return { end: current, answer };
     current = answer.location;
   }
   return undefined;

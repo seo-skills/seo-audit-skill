@@ -103,6 +103,9 @@ export function noindexSources(page: Pick<IndexabilityInput, '$' | 'headers'>): 
   return [...new Set(places)];
 }
 
+/** The same of a response whose body was not read, by its X-Robots-Tag alone */
+export const saysNoindexInHeader = (header: string | undefined): boolean => saysNoindex(googleHeaderDirectives(header));
+
 /** Whether Google is told not to index the page */
 export function isNoindex(page: Pick<IndexabilityInput, '$' | 'headers'>): boolean {
   return saysNoindex(googleRobotsDirectives(page));

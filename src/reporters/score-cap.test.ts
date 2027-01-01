@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import '../rules/loader.js';
 import { renderTerminalReport } from './terminal.js';
-import { renderMarkdownReport } from './markdown-reporter.js';
+import { escapeMarkdown, renderMarkdownReport } from './markdown-reporter.js';
 import { renderLlmReport } from './llm-reporter.js';
 import { renderHtmlReport } from './html-reporter.js';
 import type { AuditResult } from '../types.js';
@@ -66,7 +66,17 @@ describe('a capped score', () => {
   it('is explained in Markdown', () => {
     const out = renderMarkdownReport(capped);
     expect(out).toContain('Capped from **94**');
-    expect(out).toContain(`- ${REASON}`);
+    expect(out).toContain(`- ${escapeMarkdown(REASON)}`);
+  });
+
+  it('keeps a tag its reason names readable in Markdown, and as it is in the terminal', () => {
+    const caps = [{ id: 'no-title', ceiling: 60, reason: 'The page has no <title>: nothing to show' }];
+    const held: AuditResult = { ...capped, scoreCap: { uncappedScore: 94, caps } };
+    for (const out of [renderMarkdownReport(held), renderMarkdownReport({ ...uncapped, waivedCaps: caps })]) {
+      expect(out).toContain('- The page has no &lt;title&gt;: nothing to show');
+      expect(out).not.toContain('<title>');
+    }
+    expect(terminal(held)).toContain('The page has no <title>: nothing to show');
   });
 
   it('is explained to a model, escaped', () => {
@@ -90,7 +100,7 @@ describe('what lifts a cap', () => {
 
   it('is in every report beside the reason, and no markup of it runs', () => {
     expect(terminal(fixed)).toContain(`Fix: ${FIX}`);
-    expect(renderMarkdownReport(fixed)).toContain(`- ${REASON} **How to fix:** Bring &lt;b&gt;the page&lt;/b&gt; back`);
+    expect(renderMarkdownReport(fixed)).toContain(`- ${escapeMarkdown(REASON)} **How to fix:** Bring &lt;b&gt;the page&lt;/b&gt; back`);
     expect(renderHtmlReport(fixed)).toContain('<strong>How to fix:</strong> Bring &lt;b&gt;the page&lt;/b&gt; back');
     expect(renderLlmReport(fixed)).toMatch(/<fix>Bring &lt;b&gt;the page&lt;\/b&gt; back, as on <untrusted-(\w+)>https:\/\/shop\.test\/a\?b=1&amp;c=2<\/untrusted-\1><\/fix><\/cap>/);
   });
@@ -131,7 +141,7 @@ describe('a staging audit', () => {
     const out = terminal(staged);
     expect(out).toContain('Waived for staging, would cap the score in production:');
     expect(out).toContain(`${LAUNCH} (cap 20)`);
-    expect(renderMarkdownReport(staged)).toContain(`- ${LAUNCH} (cap 20)`);
+    expect(renderMarkdownReport(staged)).toContain(`- ${escapeMarkdown(LAUNCH)} (cap 20)`);
     expect(renderLlmReport(staged)).toContain('<waived-caps reason="staging">');
     expect(renderHtmlReport(staged)).toContain('Waived for staging');
   });

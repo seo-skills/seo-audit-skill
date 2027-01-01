@@ -303,7 +303,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
     lines.push(`Capped from **${result.scoreCap.uncappedScore}**, the category average:`);
     lines.push('');
     for (const cap of result.scoreCap.caps) {
-      lines.push(`- ${cap.reason}${capFix(cap)}`);
+      lines.push(`- ${escapeMarkdown(cap.reason)}${capFix(cap)}`);
     }
     lines.push('');
   }
@@ -311,7 +311,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
     lines.push('Waived for staging, would cap the score in production:');
     lines.push('');
     for (const cap of result.waivedCaps) {
-      lines.push(`- ${cap.reason} (cap ${cap.ceiling})${capFix(cap)}`);
+      lines.push(`- ${escapeMarkdown(cap.reason)} (cap ${cap.ceiling})${capFix(cap)}`);
     }
     lines.push('');
   }

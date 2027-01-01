@@ -181,8 +181,8 @@ up in **History** and in `seomator compare <domain>`.
   to one of them opens it and moves the keyboard focus there, so **Tab** goes on from it.
 - `/` opens the form of a new audit with the cursor in its address, from any
   screen. In a page's panel it opens the search of the source instead.
-- The first report scored by a newer scoring model than the audit before it says
-  so above the score. **Got it** puts the note away until the next model.
+- A report scored by another scoring model than the audit before it names both under the
+  score, with a link to the comparison.
 
 ## See an audit in numbers
 

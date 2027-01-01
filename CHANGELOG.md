@@ -244,6 +244,9 @@ All seven are advisory: they are reported and do not change the score.
 
 #### Screens
 
+- **The "New scoring model" notice above a report is gone.** It asked for
+  nothing. The line under the score still names both models and leads to the
+  comparison.
 - The screens of an audit share a menu at the left, with the number of rows of
   each list. The site's name at its top opens the site's other audits.
 - The report shows the score crawl by crawl and leads to the pages that got

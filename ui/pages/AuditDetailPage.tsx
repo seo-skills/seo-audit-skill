@@ -36,7 +36,6 @@ import { formatDate } from '../lib/format.js';
 import { pairUnlikeWhy } from '../lib/score-change.js';
 import { SiteSection, hasSiteSection, siteAnswer } from '../components/SiteSection.js';
 import { CustomChecksSection } from '../components/CustomChecksSection.js';
-import { ScoringModelNews } from '../components/ScoringModelNews.js';
 import { ScorePanel } from '../components/ScorePanel.js';
 import { FixQueue } from '../components/FixQueue.js';
 import { PointsStrip } from '../components/PointsStrip.js';
@@ -420,8 +419,6 @@ function Report() {
       </ReportHead>
 
       <div className="pt-4 empty:hidden">{alerts}</div>
-
-      <ScoringModelNews comparison={comparison.data} auditId={audit.auditId} />
 
       <ScorePanel
         result={result}

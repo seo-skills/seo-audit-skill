@@ -14,7 +14,7 @@ import { getRulesByCategory } from '../rules/registry.js';
 import { buildCategoryResult } from '../scoring/scoring.js';
 import { rethrowIfAborted, throwIfAborted } from '../shared/errors.js';
 import type { ResolvedAuditorOptions } from './auditor-options.js';
-import { isAskedOf } from './page-rules.js';
+import { ANSWER_RULES, isAskedOf } from './page-rules.js';
 import type { RuleSelection } from './rule-selection.js';
 import { pageOnlyViews, SITE_RULES } from './site-rules.js';
 
@@ -129,7 +129,9 @@ export class RuleRunner {
     watch?: ReturnType<ReturnType<typeof pageOnlyViews>>
   ): Promise<RuleResult | undefined> {
     // A redirect, an error screen, a feed, a sign-in form: no page to ask
-    const instead = noPage(context);
+    // Not decided for a rule that is asked of every answer: that would parse the
+    // body of each URL that redirects, which nothing opens and so nothing closes
+    const instead = ANSWER_RULES.has(rule.id) ? null : noPage(context);
     if (instead && !isAskedOf(rule.id, instead.kind)) {
       const result: RuleResult = {
         ...notMeasured(rule.id, redactUserinfo(instead.message), { pageUrl: stripUserinfo(context.url) }, 'not-applicable'),

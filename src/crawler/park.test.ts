@@ -264,4 +264,23 @@ describe('a crawl keeps no parsed document once it is scored', () => {
     }
     expect(parkCounters()).toEqual({ parses: 6, outsideWindow: 3 });
   }, 60_000);
+
+  it('opens no document of a URL that redirects, which the page it leads to speaks for', async () => {
+    const site = siteFetch();
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (/\/old-\d$/.test(url)) return new Response(null, { status: 301, headers: { location: `${SITE}about` } });
+      if (url !== `${SITE}contact`) return site(input, init);
+      const links = '<a href="/old-1">One</a> <a href="/old-2">Two</a></body>';
+      return new Response(init?.method === 'HEAD' ? null : sitePage('Contact').replace('</body>', links), { headers: { 'content-type': 'text/html' } });
+    }));
+    const { Crawler } = await import('./crawler.js');
+    const crawl = vi.spyOn(Crawler.prototype, 'crawl');
+    await new Auditor({ measureCwv: false }).auditWithCrawl(SITE, 10, 1);
+    const pages: Array<{ url: string; context: AuditContext }> = await crawl.mock.results[0].value;
+
+    expect(pages.filter(({ url }) => url.includes('/old-'))).toHaveLength(2);
+    expect(pages.filter(({ context }) => holdsDocument(context)).map(({ url }) => url)).toEqual([]);
+    expect(parkCounters().outsideWindow).toBe(0);
+  }, 60_000);
 });

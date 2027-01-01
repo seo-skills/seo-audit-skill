@@ -15,3 +15,14 @@ describe('a short post on a page without <main>', () => {
     expect(result.message).toContain('too short');
   });
 });
+
+it('counts an address to write to, to call or to run a script for no link', async () => {
+  const other = '<a href="mailto:jane@example.com">Write</a> <a href="tel:+15550100">Call</a> <a href="javascript:print()">Print</a>';
+  const counted = async (more: string) => {
+    const html = `<html><head><meta property="og:type" content="article"></head><body><main><h1>Lamps</h1><p>${words(900)} <a href="/docs">docs</a> ${more}</p></main></body></html>`;
+    const { details, status } = await articleLinksRule.run(createTestContext(html, { url: 'https://example.com/blog/lamps' }));
+    return { ...details, status };
+  };
+  expect(await counted(other)).toEqual(await counted('Write Call Print'));
+  expect(await counted('<a href="/lamps">Lamps</a>')).not.toEqual(await counted('Lamps'));
+});

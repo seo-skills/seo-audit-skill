@@ -9,7 +9,7 @@ describe('content-meta-in-body', () => {
   it('asks to delete copies of what <head> has, and says nothing is lost', async () => {
     const result = await run('<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="msvalidate.01" content="AbC1"><link rel="shortcut icon" href="https://example.com/favicon.ico">');
     expect(result.status).toBe('warn');
-    expect(result.message).toBe('4 meta elements in the document body repeat ones <head> already has');
+    expect(result.message).toBe('3 meta elements and 1 icon link in the document body repeat ones <head> already has');
     expect(result.details?.recommendation).toContain('Delete');
     expect(result.details?.issues).toHaveLength(4);
   });

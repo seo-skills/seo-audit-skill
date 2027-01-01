@@ -10,4 +10,14 @@ describe('content-meta-in-body', () => {
     expect((await run('1')).status).toBe('warn');
     expect((await run('10')).status).toBe('fail');
   });
+
+  it('counts meta elements and icon links apart', async () => {
+    const body = (html: string, head = '') => metaInBodyRule.run(createTestContext(`<html><head>${head}</head><body><p>Text</p>${html}</body></html>`));
+    const metas = '<meta name="author" content="Ada Bell"><meta name="theme-color" content="#fff">';
+    const icon = '<link rel="icon" href="/icon.png">';
+    expect((await body(metas + icon)).message).toBe('Found 2 meta elements and 1 icon link incorrectly placed in document body');
+    expect((await body(metas)).message).toBe('Found 2 meta elements incorrectly placed in document body');
+    expect((await body(icon)).message).toBe('Found 1 icon link incorrectly placed in document body');
+    expect((await body(metas + icon, metas + icon)).message).toBe('2 meta elements and 1 icon link in the document body repeat ones <head> already has');
+  });
 });

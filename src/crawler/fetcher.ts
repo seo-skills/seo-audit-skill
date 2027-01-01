@@ -30,6 +30,7 @@ import { decodeHtml, type PageEncoding } from '../net/decode.js';
 import { replayedResponseTime, replayScope } from '../net/replay.js';
 import { requestSignal } from '../net/request-signal.js';
 import { parseHtml } from '../pages/parse-html.js';
+import { writtenText } from '../pages/written-text.js';
 
 /**
  * Result of fetching a page
@@ -430,13 +431,13 @@ interface LinkExtractionResult {
 /**
  * An element's text as a visitor with scripts on reads it. `.text()` also
  * returns what a <noscript> holds: a lazy image inside a link was read as the
- * link's text, tag and all.
+ * link's text, tag and all. Words in blocks of their own stay apart.
  */
 export function shownText($el: Cheerio<Element>): string {
-  if ($el.find('noscript, script, style, template').length === 0) return $el.text().trim();
+  if ($el.find('noscript, script, style, template').length === 0) return writtenText($el).trim();
   const copy = $el.clone();
   copy.find('noscript, script, style, template').remove();
-  return copy.text().trim();
+  return writtenText(copy).trim();
 }
 
 /** What the images in a link say, for a link with no text of its own */

@@ -2,6 +2,7 @@ import type { CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
 import { inTemplate } from '../../crawler/image-source.js';
 import { oncePerDocument } from '../../pages/page-document.js';
+import { writtenText } from '../../pages/written-text.js';
 import { cssByScope, scopeOf, type StyleScope } from '../../pages/page-styles.js';
 import { isDrawn } from '../images/css-box.js';
 import { topLevelRules } from '../mobile/markup.js';
@@ -197,10 +198,10 @@ const NOT_SHOWN = 'noscript, script, style, template';
 /** The text of an element as it is written, without what no visitor with scripts on meets */
 export function shownText($: CheerioAPI, el: Element, leaveOut = NOT_SHOWN): string {
   const node = $(el);
-  if (node.find(leaveOut).length === 0) return node.text();
+  if (node.find(leaveOut).length === 0) return writtenText(node);
   const copy = node.clone();
   copy.find(leaveOut).remove();
-  return copy.text();
+  return writtenText(copy);
 }
 
 /**

@@ -8,6 +8,7 @@ import {
   errorShapedBody,
   errorShapedHeading,
   headingsOf,
+  explainsAnError,
   localErrorHeading,
   shownServerError,
 } from '../../pages/error-screen.js';
@@ -95,7 +96,7 @@ export const soft404Rule = defineRule({
       return wordCount < maxWordsBody || (match.certain && !isArticlePage($, '')) ? match.phrase : null;
     };
 
-    if (wordCount < maxWordsTitle) {
+    if (wordCount < maxWordsTitle && !explainsAnError($)) {
       const titleMatch = errorShapedHeading(title, extraTitle) ?? localHeading(title);
       if (titleMatch) indicators.push(`title reads "${titleMatch}"`);
       const h1Match = errorShapedHeading(h1, extraTitle) ?? localHeading(h1);

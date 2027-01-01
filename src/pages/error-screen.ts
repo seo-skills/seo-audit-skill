@@ -7,12 +7,13 @@
  */
 import type { CheerioAPI } from 'cheerio';
 import type { AuditContext } from '../types.js';
+import { registrableDomain } from '../crawler/scope.js';
 import { finalUrlOf } from '../crawler/url-filter.js';
 import { isArticlePage, isDocumentationUrl, isHelpUrl } from '../rules/content/page-kind.js';
 import { bodyText } from '../rules/content/utils/visible-text.js';
 import { DOCUMENT_TITLE } from '../rules/document-title.js';
 import { foldAccents } from '../rules/eeat/fold-accents.js';
-import { MISSING_PAGE, SERVER_ERROR_HEADING } from '../rules/local-phrases.js';
+import { ERROR_APOLOGY, MISSING_PAGE, SERVER_ERROR_HEADING } from '../rules/local-phrases.js';
 
 /**
  * Title or H1 text that, as a whole segment, says the page does not exist.
@@ -192,15 +193,66 @@ const NUMBER_AFTER = /[\s,.(]+5\d\d\)?$/;
 /** What a server's own page is headed with: "Error 500", "Server Error in '/' Application" */
 const SERVER_OWN = /^(?:(?:http )?error 5\d\d|(?:http )?5\d\d error|server error in '.*' application)$/;
 
-/** The server error a title or H1 names as a whole segment, or null. A bare "500" is none: it is a product's name too */
-export function serverErrorHeading(text: string): string | null {
-  for (const segment of titleSegments(text)) {
-    if (SERVER_OWN.test(segment)) return segment;
-    const piece = fold(segment);
-    const phrase = SERVER_HEADINGS.get(piece) ?? SERVER_HEADINGS.get(piece.replace(NUMBER_BEFORE, '')) ?? SERVER_HEADINGS.get(piece.replace(NUMBER_AFTER, ''));
-    if (phrase) return phrase;
+/** The server error one piece of a heading names, or null. A bare "500" is none: it is a product's name too */
+function serverPhrase(piece: string): string | null {
+  if (SERVER_OWN.test(piece)) return piece;
+  const folded = fold(piece);
+  return SERVER_HEADINGS.get(folded) ?? SERVER_HEADINGS.get(folded.replace(NUMBER_BEFORE, '')) ?? SERVER_HEADINGS.get(folded.replace(NUMBER_AFTER, '')) ?? null;
+}
+
+const missingPhrase = (piece: string): string | null => errorShapedHeading(piece) ?? localErrorHeading(piece)?.phrase ?? null;
+
+/** What may stand beside the phrase and adds nothing: its number, "Error", "Oops" */
+const ADDS_NOTHING = /^(?:(?:http )?[45]\d\d|error|oops|ooops|hata|fehler|erreur|errore|erro|fout)$/;
+
+/** The phrase names a page, as a sentence does; "404" and "Not Found" are also what a film, a room or a lesson is called */
+const NAMES_A_PAGE = /(?:^|[^\p{L}])(?:page|seite|pagina|sayfa|sayfayi)(?:$|[^\p{L}])/u;
+
+interface Said {
+  phrase: string;
+  /** What else stands in it is the name of the site, or nothing */
+  alone: boolean;
+  /** It goes on to a subject after a colon */
+  goesOn: boolean;
+}
+
+/**
+ * The error a title or H1 states, or null. What follows a colon is the subject
+ * of an article ("502 Bad Gateway: How to Fix It"); what follows a dash may be
+ * that or the site, and is `alone` only when it is the site's name.
+ */
+export function statedError(text: string, phraseOf: (piece: string) => string | null, isSite: (piece: string) => boolean): Said | null {
+  for (const part of text.slice(0, MAX_NORMALIZED_CHARS).split(/\s*[|·]\s*/u)) {
+    const said: string[] = [];
+    let alone = true;
+    let goesOn = false;
+    for (const side of part.split(/\s*[–—]\s*|\s+-\s+/u)) {
+      for (const [index, piece] of side.split(/\s*:\s+/u).map(normalize).filter(Boolean).entries()) {
+        const phrase = phraseOf(piece);
+        if (phrase !== null) said.push(phrase);
+        else if (!ADDS_NOTHING.test(fold(piece)) && !isSite(piece)) {
+          alone = false;
+          if (index > 0) goesOn = true;
+        }
+      }
+    }
+    if (said.length > 0) return { phrase: said.find((one) => NAMES_A_PAGE.test(fold(one))) ?? said[said.length - 1]!, alone, goesOn };
   }
   return null;
+}
+
+const squeezed = (text: string): string => fold(text.toLowerCase()).replace(/[^\p{L}\p{N}]/gu, '');
+
+/** Whether a piece of a title is the site's name: as its host has it ("Shop Online" on shop.test), or as `og:site_name` does */
+function siteNameOf({ $, url, finalUrl }: Page): (piece: string) => boolean {
+  const address = finalUrlOf({ url, finalUrl });
+  const host = URL.canParse(address) ? new URL(address).hostname : '';
+  const label = squeezed((registrableDomain(host) ?? host).split('.')[0]);
+  const named = squeezed($('meta[property="og:site_name" i]').first().attr('content') ?? '');
+  return (piece) => {
+    const name = squeezed(piece);
+    return name !== '' && ((label !== '' && name.startsWith(label)) || name === named);
+  };
 }
 
 /** The title and the first H1 of a document, and how many words it shows */
@@ -210,40 +262,94 @@ export function headingsOf($: CheerioAPI): { title: string; h1: string; wordCoun
 
 type Page = Pick<AuditContext, '$' | 'url' | 'finalUrl' | 'statusCode'>;
 
+/** The name of the protocol in running text: who explains an error writes it, who meets one does not */
+const EXPLAINS = /(?<![\p{L}\p{N}])http(?!s?:)(?![\p{L}\p{N}])/iu;
+
+const APOLOGIES = Object.values(ERROR_APOLOGY).flat().map((phrase) => phrasePattern(fold(phrase)));
+const speaksToVisitor = (text: string): boolean => {
+  const said = fold(normalize(text));
+  return APOLOGIES.some((pattern) => pattern.test(said));
+};
+
 /**
- * The phrase a page's headings say with one voice, or null. An H1 that goes on
- * ("What is a 500 Internal Server Error?") is a page about the error, and so
- * may be an article, a manual or a help page that is headed by its name: only
- * one with next to no text counts.
+ * The phrase by which a page says that it is an error page, or null. One sign
+ * is not enough, as an article or a video can carry the name of an error:
+ *
+ * - On a page of next to no text, a heading that is a sentence about the page
+ *   ("Sayfa bulunamadı"), or a bare name ("404") with such a sentence in the text.
+ * - On a longer one, the title and the H1 both. Where one of them is missing or
+ *   says more, the page's text or description has to say it too.
+ *
+ * A server error on a longer page also has to speak to its visitor ("try again
+ * later"): its name alone heads a glossary entry too.
  */
-function saidByHeadings(context: Page, phraseOf: (text: string) => string | null): string | null {
-  const { title, h1, wordCount } = headingsOf(context.$);
+function saidByPage(context: Page, phraseOf: (piece: string) => string | null, server: boolean): string | null {
+  const { $ } = context;
+  const { title, h1, wordCount } = headingsOf($);
   if (wordCount >= MAX_WORDS_WITH_TITLE_SIGNAL) return null;
-  const [inTitle, inH1] = [phraseOf(title), phraseOf(h1)];
-  if (wordCount < MAX_WORDS_WITH_BODY_SIGNAL) return inTitle ?? inH1;
-  if (inH1 === null && (inTitle === null || h1 !== '')) return null;
+  const isSite = siteNameOf(context);
+  const inTitle = statedError(title, phraseOf, isSite);
+  const stated = statedError(h1, phraseOf, isSite);
+  // One of them that goes on tells what the other is the short name of
+  if (inTitle?.goesOn || stated?.goesOn) return null;
+  const inH1 = stated?.alone ? stated : null;
+  const said = inH1 ?? (inTitle?.alone ? inTitle : null);
+  if (said === null) return null;
   const url = finalUrlOf(context);
-  if (isHelpUrl(url) || isDocumentationUrl(url) || isArticlePage(context.$, '')) return null;
-  return inH1 ?? inTitle;
+  const thin = wordCount < MAX_WORDS_WITH_BODY_SIGNAL;
+  if (isHelpUrl(url) || isDocumentationUrl(url) || isArticlePage($, thin ? '' : url)) return null;
+
+  const text = bodyText($);
+  const phrase = [inH1, inTitle].find((one) => one && NAMES_A_PAGE.test(fold(one.phrase)))?.phrase;
+  if (thin) {
+    if (server) return inH1 !== null || h1 === '' ? said.phrase : null;
+    // The status line whole, number and name, is no title of anything
+    return phrase ?? (said.phrase === '404 not found' || saysPageIsGone(text) || speaksToVisitor(text) ? said.phrase : null);
+  }
+  if (EXPLAINS.test(text)) return null;
+  if (server) return inH1 !== null && inTitle !== null && speaksToVisitor(text) ? said.phrase : null;
+  if (phrase === undefined) return null;
+  if (inH1 !== null && inTitle?.alone) return phrase;
+  const description = $('meta[name="description" i]').first().attr('content') ?? '';
+  if (inH1 === null && h1 !== '') return null;
+  return saysPageIsGone(description) || speaksToVisitor(text) ? phrase : null;
 }
+
+/** Whether a text says that the page is gone, and not only that something was not found */
+const saysPageIsGone = (text: string): boolean => {
+  const phrase = errorShapedBody(text);
+  return phrase !== null && phrase !== 'not found';
+};
 
 /** The server error a page that answered 200 shows, or null: "Sunucu Hatası - Shop" */
 export function shownServerError(context: Page): string | null {
-  return context.statusCode === 200 ? saidByHeadings(context, serverErrorHeading) : null;
+  return context.statusCode === 200 ? saidByPage(context, serverPhrase, true) : null;
+}
+
+/**
+ * Whether a page is about the error and does not show it: an H1 that asks what
+ * the error is, over a text that names the protocol. "404 - are you lost?"
+ * does neither.
+ */
+export function explainsAnError($: CheerioAPI): boolean {
+  const asked = headingsOf($).h1.split(/\s*[|·–—]\s*|\s+-\s+|:\s+|[.!]\s+/u).at(-1)!;
+  if (!/[?？]$/.test(asked) || !/[45]\d\d/.test(asked)) return false;
+  const text = bodyText($);
+  return countWords(text) >= MAX_WORDS_WITH_BODY_SIGNAL && EXPLAINS.test(text);
 }
 
 const answers = new WeakMap<CheerioAPI, string | null>();
 
 /**
  * The words by which a page that answered 200 says it is an error page, or null.
- * Stricter than `technical-soft-404`: text alone, and a title the H1 does not
- * agree with, are for that rule to report and hide nothing.
+ * Stricter than `technical-soft-404`: one sign alone is for that rule to
+ * report, and hides nothing.
  */
 export function showsErrorPage(context: Page): string | null {
   if (context.statusCode !== 200) return null;
   let answer = answers.get(context.$);
   if (answer === undefined) {
-    answer = saidByHeadings(context, (text) => errorShapedHeading(text) ?? localErrorHeading(text)?.phrase ?? serverErrorHeading(text));
+    answer = saidByPage(context, missingPhrase, false) ?? shownServerError(context);
     answers.set(context.$, answer);
   }
   return answer;

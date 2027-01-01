@@ -355,6 +355,18 @@ export const SERVER_ERROR_HEADING: Record<'en' | keyof typeof MISSING_PAGE, read
   tr: ['sunucu hatası', 'sunucu hatası oluştu', 'dahili sunucu hatası', 'iç sunucu hatası', 'hizmet kullanılamıyor'],
 };
 
+/** How an error page speaks to the one who met the error. Compared like {@link MISSING_PAGE} */
+export const ERROR_APOLOGY: Record<'en' | keyof typeof MISSING_PAGE, readonly string[]> = {
+  en: ['the page you requested', "the page you're looking for", 'the page you are looking for', 'please try again', 'try again later', "we're sorry", 'we are sorry', 'we apologize'],
+  de: ['versuchen sie es', 'die gesuchte seite', 'wir entschuldigen uns', 'bitte entschuldigen sie'],
+  es: ['inténtelo de nuevo', 'inténtalo de nuevo', 'vuelva a intentarlo', 'lo sentimos'],
+  fr: ['veuillez réessayer', 'réessayez', 'nous sommes désolés', 'veuillez nous excuser'],
+  it: ['riprova più tardi', 'riprovare più tardi', 'ci scusiamo', 'siamo spiacenti'],
+  nl: ['probeer het later', 'probeer het opnieuw', 'onze excuses'],
+  pt: ['tente novamente', 'lamentamos', 'pedimos desculpa'],
+  tr: ['tekrar deneyin', 'tekrar deneyiniz', 'aradığınız sayfa', 'özür dileriz', 'üzgünüz'],
+};
+
 /**
  * Whether a text matches a pattern as it is written or with its accents
  * removed: "BİZE ULAŞIN" is "bize ulaşın" only without the dot on its capital.
